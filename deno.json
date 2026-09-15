@@ -1,0 +1,21 @@
+{
+  "workspace": ["./stroma/packages/*", "./rorqual"],
+  "imports": {
+    "@std/assert": "jsr:@std/assert@^1.0.0"
+  },
+  "fmt": {
+    "lineWidth": 100,
+    "semiColons": false,
+    "exclude": ["research/", "stroma-rorqual.md"]
+  },
+  "lint": {
+    "exclude": ["research/"]
+  },
+  "test": {
+    "exclude": ["research/"]
+  },
+  "tasks": {
+    "test": "deno test",
+    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts"
+  }
+}
