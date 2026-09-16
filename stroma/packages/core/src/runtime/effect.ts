@@ -117,10 +117,11 @@ export class EffectStack {
    *
    * Las entradas añadidas durante la reversión también se revierten (un disposer puede
    * instalar efectos nuevos), así que el bucle no termina hasta que el acumulador y las
-   * instalaciones en vuelo están vacíos. Los errores se recolectan sin omitir el resto.
+   * instalaciones en vuelo están vacíos. Los errores se reportan al sink sin omitir el resto:
+   * el sink es el canal único, porque los de un teardown anidado también llegan ahí y
+   * devolverlos por separado daría una lista incompleta.
    */
-  async drain(): Promise<unknown[]> {
-    const errors: unknown[] = []
+  async drain(): Promise<void> {
     while (this.#entries.length || this.pending.size) {
       await this.pending.settle()
       const cleanup = this.#entries.pop()
@@ -129,11 +130,9 @@ export class EffectStack {
         const result = cleanup()
         if (isThenable(result)) await result
       } catch (error) {
-        errors.push(error)
         this.#sink.report(error)
       }
     }
-    return errors
   }
 }
 

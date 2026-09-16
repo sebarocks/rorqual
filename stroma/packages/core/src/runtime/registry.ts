@@ -10,6 +10,17 @@ export interface Dependency {
   value: unknown
 }
 
+/**
+ * Una dependencia está disponible cuando su proveedor está activo.
+ *
+ * Es el criterio único de disponibilidad: lo usan la resolución de dependencias de una fiber
+ * y la lectura reflexiva estricta, de modo que `ctx.get(name)` y el acceso mediado no puedan
+ * discrepar sobre si una key está disponible.
+ */
+export function isAvailable(dependency: Dependency): boolean {
+  return dependency.fiber.state === FiberState.ACTIVE
+}
+
 /** Fiber que sigue unas keys y debe re-evaluar su resolución cuando alguna cambia. */
 export interface Consumer {
   _refresh(): void
@@ -60,7 +71,7 @@ export class Registry {
   resolve(name: string, strict = true): unknown {
     const dependency = this.#dependencies.get(name)
     if (!dependency) return undefined
-    if (strict && dependency.fiber.state !== FiberState.ACTIVE) return undefined
+    if (strict && !isAvailable(dependency)) return undefined
     return dependency.value
   }
 

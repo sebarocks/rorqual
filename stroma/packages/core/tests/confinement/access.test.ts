@@ -1,6 +1,6 @@
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert"
 import { Context, ErrorCode, type Fiber, FiberState, StromaError } from "@stroma/core"
-import { effects, mediated, mediatedSet } from "../support/helpers.ts"
+import { deferred, effects, mediated, mediatedSet } from "../support/helpers.ts"
 import type { Counter } from "../support/services.ts"
 
 function counter(name: string, count = 0): Counter {
@@ -157,7 +157,52 @@ Deno.test("una fiber de infraestructura no está confinada", async () => {
 
   await stop()
   assertEquals(ctx.get("counter"), undefined)
-  assertEquals(mediated(ctx, "counter"), undefined)
+  // La key ya no está en el registro, así que el acceso mediado la denuncia en vez de
+  // devolver `undefined` en silencio.
+  const error = assertThrows(() => mediated(ctx, "counter"), StromaError)
+  assertEquals(error.code, ErrorCode.UNDECLARED_ACCESS)
+})
+
+Deno.test("una key que el registro no conoce es un acceso no declarado, también en el raíz", () => {
+  const ctx = Context.create()
+
+  // El contrato del acceso mediado es el mismo en toda la cadena: si la key no es visible, es
+  // no declarada. Lo que distingue al raíz es que no le exige al proveedor estar activo (D9).
+  const rootError = assertThrows(() => mediated(ctx, "greeting"), StromaError)
+  assertEquals(rootError.code, ErrorCode.UNDECLARED_ACCESS)
+  // La lectura reflexiva sigue siendo la forma de comprobar ausencia, y no lanza.
+  assertEquals(ctx.get("greeting"), undefined)
+  assertEquals(ctx.get("greeting", false), undefined)
+
+  const derived = ctx.derive()
+  const derivedError = assertThrows(() => mediated(derived, "greeting"), StromaError)
+  assertEquals(derivedError.code, ErrorCode.UNDECLARED_ACCESS)
+})
+
+Deno.test("una fiber de infraestructura lee una key cuyo proveedor todavía no está activo", async () => {
+  const ctx = Context.create()
+  const published = deferred()
+  const gate = deferred()
+  const provider = ctx.use({
+    inject: [],
+    provide: ["counter"],
+    apply: async (c) => {
+      c.provide("counter", counter("loading"))
+      published.resolve()
+      await gate.promise
+      return effects()
+    },
+  })
+
+  await published.promise
+  // El proveedor publicó durante su `apply`, así que la key está en el registro pero su fiber
+  // todavía está LOADING. La lectura reflexiva estricta la considera ausente; la del raíz la ve.
+  assertEquals(ctx.get("counter"), undefined)
+  assertEquals((mediated(ctx, "counter") as Counter).name, "loading")
+
+  gate.resolve()
+  await provider.await()
+  assertEquals((ctx.get("counter") as Counter).name, "loading")
 })
 
 Deno.test("un componente hijo ve las dependencias que resolvió su fiber padre", async () => {

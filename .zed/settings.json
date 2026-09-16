@@ -1,0 +1,5 @@
+{
+  // research/ queda fuera del escaneo, del panel de proyecto,
+  // del buscador de archivos y de la búsqueda de proyecto.
+  "file_scan_exclusions": ["**/research", "**/research/**", "..."]
+}

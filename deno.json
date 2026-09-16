@@ -1,5 +1,6 @@
 {
   "workspace": ["./stroma/packages/*", "./rorqual"],
+  "exclude": ["research/"],
   "imports": {
     "@std/assert": "jsr:@std/assert@^1.0.0"
   },

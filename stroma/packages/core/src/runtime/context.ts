@@ -14,7 +14,7 @@ const RESERVED = ["prototype", "then"]
  * son el espacio de los detalles internos del runtime.
  */
 function isSpecialName(name: string): boolean {
-  return RESERVED.includes(name) || String(parseInt(name)) === name || name.startsWith("_")
+  return RESERVED.includes(name) || /^\d+$/.test(name) || name.startsWith("_")
 }
 
 /**
@@ -103,7 +103,8 @@ export class Context {
    * Lectura reflexiva de una key del registro.
    *
    * Con `strict` (por defecto) exige que el proveedor esté activo, y es la forma de comprobar
-   * de manera explícita la ausencia de una dependencia opcional.
+   * de manera explícita la ausencia de una dependencia opcional. A diferencia del acceso
+   * mediado, no lanza: una key no disponible se resuelve como `undefined`.
    */
   get(name: string, strict = true): unknown {
     return this[REGISTRY].resolve(name, strict)

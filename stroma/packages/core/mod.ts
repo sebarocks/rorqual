@@ -4,7 +4,8 @@
  * La Fase 1 expone el Context, la Fiber que posee los efectos y los primitivos de efecto con
  * inversos revertibles en LIFO. La Fase 2 añade las dependencias declarativas: `inject`,
  * `provide`, el acceso mediado y confinado, y la activación de un componente cuando sus
- * dependencias están satisfechas.
+ * dependencias están satisfechas. La Fase 3 añade el lifecycle reactivo: una fiber se descarga y
+ * se recarga cuando su resolución cambia, con `UNLOADING`/`FAILED`, `restart()` y `update()`.
  *
  * Este módulo es el punto de extensión: Stroma no conoce ninguna key de dominio. Las
  * aplicaciones (como Rorqual) aumentan `Services` por declaration merging, de modo que

@@ -6,11 +6,11 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 
 ## Estado
 
-| Fase | Alcance                       | Estado    | Tests            |
-| ---- | ----------------------------- | --------- | ---------------- |
-| 1    | Context y efectos revertibles | cerrada   | 19               |
-| 2    | Dependencias y componentes    | cerrada   | 26 (45 en total) |
-| 3    | Lifecycle reactivo            | pendiente | —                |
+| Fase | Alcance                       | Estado   | Tests            |
+| ---- | ----------------------------- | -------- | ---------------- |
+| 1    | Context y efectos revertibles | cerrada  | 19               |
+| 2    | Dependencias y componentes    | cerrada  | 31 (50 en total) |
+| 3    | Lifecycle reactivo            | en curso | 8 (58 en total)  |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -23,6 +23,8 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
   explícitamente el estado actual para no perderlo.
 - Las desviaciones respecto al paper se marcan como tales, con lo que habría que hacer para volver a
   él.
+- Lo que se decide no resolver todavía se registra en **Deuda diferida (P8)** con un identificador
+  (`P8.1`, `P8.2`, …) para poder referenciarlo más adelante.
 
 ---
 
@@ -148,7 +150,8 @@ ejemplo la que publica un componente hermano. Ambos casos están cubiertos por t
 raíz y los contextos de `ctx.derive()`) no puede declarar `inject`, así que puede publicar cualquier
 key y su acceso mediado lee del registro sin comprobación estricta. Es el equivalente al "fiber-less
 def site keeps unchecked root access" de Cordis y es lo que hace utilizable el contexto raíz. El
-confinamiento es una regla de los componentes.
+confinamiento es una regla de los componentes. D18 precisa después qué es lo que no se comprueba: el
+lifecycle del proveedor, no la existencia de la key.
 
 **D10 · `ctx.set` y `ctx.provide` sí están confinados a `provide`.** El paper lo pide de forma
 explícita ("Restringir `ctx.set` a las keys declaradas en `provide`", y "Un componente solo puede
@@ -166,21 +169,260 @@ resueltas. Es hoy la forma de observar por qué una fiber permanece inactiva, in
 ciclo de dependencias requeridas, que el paper exige que permanezca `PENDING` y sea diagnosticable.
 La Fase 3 lo enriquecerá con un diagnóstico con contexto.
 
-### Huecos conocidos (los cubre la Fase 3)
+**D13 · Criterio único de disponibilidad: el proveedor debe estar `ACTIVE`.** Antes había dos
+criterios que no coincidían: `_refresh` aceptaba cualquier publicación y `Registry.resolve(strict)`
+exigía `ACTIVE`. Consecuencia observable: durante una activación en cadena, `ctx.counter` funcionaba
+y `ctx.get("counter")` devolvía `undefined` dentro del mismo `apply`. Ahora los dos usan
+`isAvailable`. Como el proveedor publica durante su `apply`, cuando todavía está `LOADING`, la
+corrección exige además que notifique las keys que publicó al alcanzar `ACTIVE`. Es el criterio del
+paper: "dependencia declarada y activa" (líneas 544-555) y "el proveedor debe dejar de estar
+disponible para nuevas activaciones antes de ejecutar sus propios inversos" (línea 511). Alternativa
+descartada: relajar `Registry.resolve`, que habría contradicho el paper y el contrato de `ctx.get`.
 
-- **Sin desactivación ni reload**: una fiber activa que pierde una dependencia o cuyo proveedor
-  cambia todavía no se descarga; conserva el `store` con el que se activó. Tampoco está el orden "el
-  proveedor se retira después de sus consumidores".
-- **Sin encadenamiento (`inertia`)**: una transición en vuelo bloquea la siguiente y el epoch no se
-  re-evalúa al terminar. Caso concreto que falla: un componente que inyecta una key que él mismo
-  publica no se activa hasta que llegue otra notificación.
-- **Estados**: `FAILED` y la descarga en cascada de un contexto padre a sus hijos no están
-  implementados.
+**D14 · `#inertia` se publica antes de arrancar la transición.** La asignación
+`this.#inertia = this.#activate()...` ocurría después del prefijo sincrónico de `#activate`, así que
+una notificación disparada desde dentro de `apply` reentraba con `#inertia` todavía en `undefined`:
+arrancaba una segunda transición y la asignación externa sobrescribía a la primera, de modo que el
+`finally` de la segunda limpiaba `#inertia` mientras la primera seguía viva. El síntoma era un
+segundo `apply`, un `PROVIDER_CONFLICT` espurio y un `await()` que podía volver antes de tiempo.
+Ahora `#transition` publica una puerta como `#inertia` antes de invocar `#activate` y solo la limpia
+si sigue siendo la suya. El cambio de epoch que llega durante la transición se sigue descartando:
+eso es `inertia`, y es Fase 3.
+
+**D15 · `dispose()` espera la transición en vuelo.** El teardown drenaba el acumulador sin esperar a
+`#inertia`: el drenaje revertía un scope vacío y terminaba, y después la activación retomaba,
+instalaba sus efectos y volvía a declarar `ACTIVE` una fiber ya `DISPOSED`. Ahora el teardown espera
+a que la transición se asiente antes de drenar.
+
+**D16 · `await()` re-comprueba tras el settle.** Comprobaba `#inertia` una sola vez, antes de
+`pending.settle()`; una transición arrancada durante el settle no se esperaba. El bucle ahora vuelve
+a comprobar. Es una corrección defensiva: no se encontró un caso determinista que la dispare, pero
+el contrato de `await()` es "esperar el asentamiento de la fiber".
+
+**D17 · El sink es el canal único de errores de teardown.** `EffectStack.drain` devolvía una lista
+de errores que `#teardown` ignoraba y que además era incompleta: los errores de un
+`scope.teardown()` anidado se reportan al sink pero no se devuelven desde `drain`. Ahora `drain`
+devuelve `void` y la única lectura es `ErrorLog`.
+
+**Correcciones menores.** `Fiber.unresolved` ahora documenta la tercera causa de `PENDING` (una
+activación fallida, observable en `errors`), e `isSpecialName` usa `/^\d+$/` en lugar de
+`String(parseInt(name)) === name`, que dejaba pasar `"01"` o `"1e3"` como keys de servicio.
+
+### Huecos conocidos (los cerró la Fase 3)
+
+Los tres huecos que se registraron aquí al cerrar la Fase 2 los cubre la Fase 3:
+
+- **Sin desactivación ni reload** → lo cierran D20 y D21: perder una dependencia o cambiar de
+  proveedor descarga la fiber y la vuelve a cargar. Queda fuera el orden "el proveedor se retira
+  después de sus consumidores", que pasa a **Huecos conocidos** de la Fase 3.
+- **Sin encadenamiento (`inertia`)** → lo cierra D20: la transición en vuelo re-evalúa el epoch al
+  terminar y encadena la contraria, así que un cambio durante una transición ya no se pierde. El
+  caso concreto que fallaba (inyectar una key que la propia fiber publica) lo cierra además D25.
+- **Estados** → `FAILED` se implementa (D22/D23). La descarga en cascada de un contexto padre a sus
+  hijos sigue sin implementarse: el paper la atribuye a que la retirada de una fiber es un efecto de
+  su padre, y en Stroma la vida de una fiber no está atada al `dispose` de su padre. Es material de
+  la Fase 4 (loader de componentes hijos).
 
 ### Validación
 
-26 tests nuevos (14 de dependencias y componentes, 12 de confinamiento), 45 en total, repetidos
-cinco veces para descartar flakiness.
+31 tests nuevos (18 de dependencias y componentes, 13 de confinamiento), 50 en total. El desglose
+original de este log decía "14 y 12"; el recuento real de la Fase 2 era 15 y 11, esta revisión
+añadió tres tests de regresión (el consumidor que espera al proveedor activo, D13; la notificación
+reentrante que no duplica la transición, D14; y la descarga durante una activación en vuelo, D15) y
+el cierre de P8 añade dos más de acceso mediado en una fiber de infraestructura (D18).
+
+### Deuda diferida (P8)
+
+Sin entradas abiertas. P8.1 y P8.2 se cierran en el runtime (D18 y D19) y P8.3 se cierra al abrir la
+Fase 3 (D20-D26). El resto de P8 — `FAILED` sin usar, la descarga en cascada de un padre a sus
+hijos, el orden "consumidores antes que proveedores" y el `inertia` real — se cubrió en la Fase 3 o
+quedó en sus **Huecos conocidos**.
+
+**D18 · El acceso mediado de una fiber de infraestructura distingue la key ausente.** `_read` de una
+fiber sin componente consultaba el registro con `resolve(name, false)`, así que devolvía `undefined`
+tanto para una key retirada como para una que nunca existió, y el contexto raíz nunca producía
+`UNDECLARED_ACCESS`: un error de tecleo se propagaba como un `undefined` silencioso. Ahora la
+lectura comprueba la existencia y lanza `UNDECLARED_ACCESS` si el registro no conoce la key; si la
+conoce, devuelve el valor sin comprobar el lifecycle del proveedor. Se conserva, por tanto, la parte
+de D9 que hace utilizable el contexto raíz (no exigir `ACTIVE`) y se cierra la que era un agujero
+(la key invisible).
+
+La alternativa era un código distinto para "key retirada" frente a "key inexistente". Se descarta:
+el paper enumera tres resultados para el acceso mediado —declarada y activa, declarada pero no
+activa, y no declarada (líneas 544-555)— y una key retirada ya no la declara nadie, así que un
+cuarto código inventaría una distinción que el registro solo podría sostener guardando lápidas, sin
+ningún consumidor que las necesite. La lectura reflexiva (`ctx.get`) sigue sin lanzar, y es la forma
+de comprobar ausencia de manera explícita.
+
+**D19 · `Fiber.state` y `Fiber.uid` son de solo lectura.** Eran campos públicos mutables porque
+`#teardown` necesita escribir `DISPOSED` y `null`, y el tipo no distinguía el punto de vista interno
+del externo. Ahora son campos privados con getters, así que el paper (líneas 458 y 466) se cumple
+sin cambiar el comportamiento. Cierra P8.2 antes del momento que este log le había asignado (el
+congelamiento de la API al cerrar la Fase 3): el cambio es mecánico y no depende de la
+desactivación, así que no había razón para esperar. Nota: Cordis expone `state` como campo público
+mutable, así que acá se sigue al paper y no al código de referencia.
+
+**P8.3 · `Fiber.restart()` y `Fiber.update()` — cerrada al abrir la Fase 3.** El paper los declara
+en la interfaz (líneas 469-470) y el hueco era de tipos, no de ejecución: dependían del ejecutor de
+transiciones, que no existía. Se implementaron junto con él (D20-D26).
+
+La referencia de cómo se resuelve está en Cordis, y el hallazgo importante es que **no los
+implementa como primitivas de lifecycle**: son dos envoltorios sobre el epoch que ya existe.
+`restart()` fuerza `_setEpoch(INACTIVE)`, recalcula la resolución con `_refresh()` y espera el
+asentamiento con `await()`; `update(config)` valida la config, la pasa por un evento
+`internal/update` que puede vetar el reinicio, limpia `_error` y llama a `restart()`
+(`research/cordis/packages/core/src/fiber.ts`, líneas 470-496).
+
+Lo que lo sostiene son tres piezas, que son las tres que la Fase 3 implementó como D20-D22:
+
+- **`_unload` no terminal, separado del sello terminal.** En Cordis el drenaje (`_unload`,
+  línea 439) no retira la fiber: lo terminal (`uid = null`, retirada del registro) vive en el
+  inverso de `dispose`, que es un efecto registrado en la fiber padre. En Stroma `#teardown` mezcla
+  el drenaje con el sello (`#sealed`, `uid = null`, `DISPOSED`), y por eso `restart()` no podía
+  reutilizarlo: lo separa D21.
+- **El ping-pong `_reload`/`_unload`.** Cada transición re-lee el epoch al terminar: si no se movió,
+  limpia `inertia` (convergió); si se movió, encadena la transición contraria en vez de perderse
+  (líneas 417-460). Funciona porque `_setEpoch` (línea 399) graba el epoch **antes** de mirar
+  `inertia`, así que el último escritor gana y la transición en vuelo solo tiene que mirar al
+  terminar. Era exactamente el hueco que declaraba **Huecos conocidos**: es D20.
+- **Estado derivado.** `_getState()` (línea 348) calcula `DISPOSED`/`FAILED`/`ACTIVE`/`PENDING`
+  desde `uid`, `_error` y el epoch; `LOADING` y `UNLOADING` son los únicos transitorios y los
+  publica el callback de `_updateState`, que además aprovecha el cruce del límite `ACTIVE` para
+  notificar a los consumidores (el equivalente de D13, pero dirigido por el estado en vez de por el
+  código de activación).
+
+Las dos consecuencias de diseño que este log dejó anotadas para decidir en la Fase 3 se decidieron
+al implementarla, y en los dos casos Stroma se separa de Cordis:
+
+- **Fallo de activación**: Cordis lo marca `FAILED`; Stroma lo deja `PENDING` y reacciona (D23).
+- **La deferencia del callback**: Cordis no necesita el arreglo de D14 porque hace
+  `await Promise.resolve()` antes de invocar el callback del componente. Stroma la adopta (D24), así
+  que D14 queda reemplazada.
+
+---
+
+## Fase 3 — Lifecycle reactivo
+
+### Resumen
+
+| Archivo                | Responsabilidad                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/runtime/fiber.ts` | Ejecutor de transiciones: `#reload`/`#unload` en ping-pong, estado derivado, `restart()`/`update()` |
+| `tests/lifecycle/`     | Descarga por pérdida de dependencia, cambio de proveedor, `restart`, `update` y `FAILED`            |
+
+Semántica conseguida:
+
+- **Un único escritor por fiber**: como mucho hay una transición en vuelo (`#inertia`). El epoch se
+  graba antes de mirar `#inertia`, así que el último cambio gana y la transición en curso lo detecta
+  al terminar.
+- **Ping-pong**: `#reload` y `#unload` re-leen el epoch al terminar. Si no cambió, limpian
+  `#inertia` y convergen; si cambió, encadenan la transición contraria. Un cambio que llega durante
+  una transición ya no se pierde.
+- **Descarga sin retirada**: `#unload` revierte los efectos, deja de publicar y conserva el `uid`,
+  así que el epoch puede volver a activar la fiber. El sello terminal sigue en `dispose()`.
+- **Descarga reactiva**: perder una dependencia o cambiar de proveedor descarga la fiber, y una
+  resolución que vuelve a satisfacerse la recarga (`apply` corre una vez por resolución).
+- **`LOADING` y `UNLOADING`** son los únicos estados transitorios; el resto se deriva de `uid`, el
+  fallo y el epoch.
+- **`FAILED`** lo produce una descarga cuyos inversos fallan. Bloquea las transiciones siguientes:
+  la salida es `restart()` o `update()`.
+- **`restart()` y `update()`** son envoltorios del epoch, no primitivas nuevas.
+
+### Decisiones
+
+**D20 · El ejecutor son dos transiciones en ping-pong sobre el epoch.** `#reload` y `#unload`
+capturan el epoch con el que arrancan y, al terminar, lo comparan: si sigue igual limpian `#inertia`
+(la transición convergió); si cambió encadenan la contraria. Como `_setEpoch` graba el epoch antes
+de comprobar `#inertia`, el cambio nunca se pierde y no hace falta abortar la transición en vuelo.
+La transición es `#reload` cuando pasa de inactivo a activo, y `#unload` en cualquier otro cambio
+(descarga, o cambio de un epoch activo a otro, que es lo que produce un cambio de proveedor). Cordis
+usa la misma estructura (`research/cordis/packages/core/src/fiber.ts:399-460`).
+
+**D21 · `#unload` no es terminal.** Drena el acumulador, vacía `#store` y `#published`, y conserva
+el `uid`, `#resolved` y `#sealed`. El sello (`#sealed`, `uid = null`, `DISPOSED`) se queda en
+`#teardown`, que además espera a la transición en vuelo. Sin esta separación, `restart()` tendría
+que duplicar el drenaje o reutilizar un teardown que mata la fiber.
+
+**D22 · El estado se publica en un único punto y se deriva en reposo.** `#restState()` calcula
+`DISPOSED`/`FAILED`/`ACTIVE`/`PENDING` desde el `uid`, el fallo y el epoch; `#setState` publica ese
+valor o el transitorio que le pide una transición, y notifica a los consumidores cuando la fiber
+cruza el límite `ACTIVE` (en ambos sentidos). Eso generaliza la notificación que D13 hacía a mano al
+final de la activación, y es lo que hace que retirar una publicación se note igual que publicarla.
+
+**D23 · Una activación fallida queda `PENDING`; `FAILED` se reserva a la descarga que no pudo
+revertir.** El paper dice que la fiber queda `PENDING` "si el teardown se asentó con errores
+recuperables" y `FAILED` "si el runtime no puede establecer un estado consistente" (líneas 536-538).
+Una activación que falla revierte sus etapas y deja el estado consistente, así que es recuperable:
+`PENDING`, y vuelve a intentarlo cuando la resolución cambie (es lo que ya sostenía D11). `FAILED`
+queda para una `#unload` cuyos inversos fallaron, donde el runtime ya no puede afirmar que los
+efectos se revirtieron. Una fiber `FAILED` congela su epoch y no reacciona a cambios de dependencia.
+
+**Desviación de Cordis**: Cordis marca `FAILED` el fallo de activación y `_setEpoch` sale temprano
+si hay `_error`, de modo que la única salida es `update()`. Se sigue al paper y no al código de
+referencia: para un harness es peor que un componente que depende de algo que todavía no está quede
+muerto hasta que alguien recuerde llamar a `update()`. Volver a Cordis es quitar el
+`#epoch = INACTIVE` del fallo de `#reload` y marcar el fallo.
+
+**D24 · El callback del componente corre fuera del prefijo sincrónico.** `#reload` hace
+`await Promise.resolve()` antes de invocar `apply`, como Cordis. Cuando el componente instala
+efectos y notifica a sus consumidores, `#inertia` ya está publicado, así que la reentrada no puede
+arrancar una segunda transición: **D24 reemplaza el truco de D14** (publicar una puerta como
+`#inertia` antes del prefijo), que parcheaba el síntoma. La invariante de D14 se conserva y su test
+sigue en pie.
+
+**D25 · Las publicaciones propias no entran en el epoch.** `_refresh` ignora las dependencias cuyo
+proveedor es esta misma fiber: las ve por su propio `store`, que es lo que pide el paper ("la
+resolución debe usar el store interno de la fiber", línea 557). Sin esto, publicar una key que la
+fiber inyecta la hacía oscilar, porque al activarse la key quedaba disponible (el epoch cambiaba) y
+al descargarse volvía a desaparecer. Una self-dependencia **requerida** sigue siendo un ciclo: queda
+`PENDING` y diagnosticable, porque un proveedor necesita estar activo para estar disponible.
+
+**D26 · `restart()` y `update()` no añaden primitivas.** `restart()` es "limpia el fallo, fuerza
+`_setEpoch(INACTIVE)`, recalcula con `_refresh()` y espera con `await()`"; `update(config)` asigna
+la config y delega en `restart()`. Es además la salida explícita de `FAILED`. **Desviación de
+Cordis**: no valida la config (Standard Schema) ni pasa por un evento `internal/update` vetable,
+porque esas dos capas no existen todavía en Stroma.
+
+### Huecos conocidos
+
+- **Un ciclo con alguna arista opcional oscila indefinidamente.** Un sondeo acotado lo confirma: con
+  A que requiere `greeting` y publica `counter`, y B que inyecta `counter` como opcional y publica
+  `greeting`, A y B se cargan y descargan sin parar (25 y 26 aplicaciones y todavía en marcha), y
+  como el bucle vive en microtasks ni siquiera llegan a correr los timers, así que `await()` no
+  vuelve. Un ciclo con **todas** las aristas requeridas no oscila: queda `PENDING` y diagnosticable.
+  La causa es que el epoch incluye la identidad del proveedor, así que descargar retira
+  publicaciones que cambian el epoch de otros, que a su vez se descargan. **Mientras no se cierre,
+  conviene no componer ciclos con aristas opcionales.**
+- **El orden "consumidores antes que proveedores" no está.** El paper (línea 511) pide que el
+  proveedor deje de estar disponible antes de ejecutar sus inversos y que espere a los consumidores
+  antes de retirar su `store`. Lo primero sí está (la fiber sale de `ACTIVE` antes de drenar, y
+  `ACTIVE` es el criterio de disponibilidad); lo segundo no, y es el candidato a cerrar la
+  oscilación de arriba. En Cordis es el inverso de `provide` quien notifica a los consumidores y
+  espera su asentamiento antes de borrar su propia entrada
+  (`research/cordis/packages/core/src/reflect.ts`).
+- **Los eventos de lifecycle del paper no existen.** El paper los quiere para observar inserción,
+  activación, transición, cancelación, teardown, fallo y reemplazo, y para publicar el
+  `TeardownResult` (líneas 526-538 y 704-709). Hoy la observación es `state`, `errors` y
+  `unresolved`. Consecuencia abierta de D5: mientras no existan, `dispose()` sigue devolviendo
+  `TeardownResult` en vez de `Promise<void>`.
+- **`update()` no valida la config ni es vetable** (D26), y `Fiber.config` sigue siendo un campo
+  público mutable, así que la config se puede cambiar sin pasar por `update()`. Cerrarlo es mecánico
+  cuando exista la capa de validación.
+- **Un cambio que llega durante una activación que falla se descarta.** El fallo fuerza el epoch a
+  inactivo y la transición se asienta sin re-leer el cambio, así que la fiber queda `PENDING` hasta
+  la siguiente notificación o un `restart()`. Es un resto del hueco que D20 cierra para las
+  transiciones que sí terminan bien.
+- **La descarga en cascada de un padre a sus hijos** sigue sin implementarse (viene de la Fase 2):
+  la vida de una fiber no está atada al `dispose` de su padre. Es material de la Fase 4.
+
+### Validación
+
+8 tests nuevos en `tests/lifecycle/transitions.test.ts` (58 en total): descarga por pérdida de
+dependencia, recarga con un proveedor nuevo de la misma key, `restart`, `update`, `FAILED` por error
+de descarga, desbloqueo de `FAILED` con `restart`, congelación del epoch de una fiber `FAILED` y
+exigencia de fiber viva en `restart`/`update`. Además se ajustaron dos tests: el del acceso mediado
+del raíz (D18) y el de la notificación reentrante, que ahora comprueba que el callback no corre dos
+veces en paralelo y que la publicación propia no provoca una recarga (D24/D25).
 
 ---
 

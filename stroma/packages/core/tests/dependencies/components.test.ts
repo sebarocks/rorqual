@@ -7,7 +7,7 @@ import {
   FiberState,
   StromaError,
 } from "@stroma/core"
-import { effects } from "../support/helpers.ts"
+import { deferred, effects } from "../support/helpers.ts"
 import type { Counter } from "../support/services.ts"
 
 /** Constructor del servicio de prueba `counter`. */
@@ -326,4 +326,92 @@ Deno.test("la descarga de una fiber no afecta a los efectos de otra", async () =
   await a.dispose()
   assertEquals(log, ["inactive"])
   assertEquals(b.state, FiberState.ACTIVE)
+})
+
+Deno.test("un consumidor espera a que su proveedor esté activo", async () => {
+  const ctx = Context.create()
+  const gate = deferred()
+  const log: string[] = []
+  const provider = ctx.use({
+    inject: [],
+    provide: ["counter"],
+    apply: async (c) => {
+      c.provide("counter", counter("slow"))
+      await gate.promise
+      return effects()
+    },
+  })
+  const consumer = ctx.use({
+    inject: ["counter"],
+    provide: [],
+    apply: (c) => {
+      log.push(c.counter.name)
+      return effects()
+    },
+  })
+
+  await consumer.await()
+  assertEquals(consumer.state, FiberState.PENDING)
+  assertEquals(log, [])
+  // La lectura reflexiva estricta y el acceso mediado coinciden: el proveedor no está activo.
+  assertEquals(ctx.get("counter"), undefined)
+
+  gate.resolve()
+  await provider.await()
+  await consumer.await()
+  assertEquals(consumer.state, FiberState.ACTIVE)
+  assertEquals(log, ["slow"])
+  assertEquals((ctx.get("counter") as Counter).name, "slow")
+})
+
+Deno.test("una notificación reentrante durante la activación no arranca una segunda transición", async () => {
+  const ctx = Context.create()
+  let applies = 0
+  let concurrent = 0
+  let maxConcurrent = 0
+  const fiber = ctx.use({
+    inject: [],
+    optional: ["counter"],
+    provide: ["counter"],
+    apply: (c) => {
+      applies++
+      concurrent++
+      maxConcurrent = Math.max(maxConcurrent, concurrent)
+      // Publicar una key que esta misma fiber inyecta opcionalmente notifica a la fiber mientras
+      // su transición está en vuelo. La reentrada no puede arrancar una segunda transición, y la
+      // key propia no cuenta como resolución: la fiber la ve por su propio store.
+      const stop = c.provide("counter", counter("self"))
+      concurrent--
+      return effects(stop)
+    },
+  })
+
+  await fiber.await()
+  assertEquals(maxConcurrent, 1)
+  assertEquals(applies, 1)
+  assertEquals(fiber.state, FiberState.ACTIVE)
+  assertEquals(fiber.errors, [])
+  assertEquals((ctx.get("counter") as Counter).name, "self")
+})
+
+Deno.test("descargar una fiber durante su activación no deja efectos instalados", async () => {
+  const ctx = Context.create()
+  const gate = deferred()
+  const log: string[] = []
+  const fiber = ctx.use({
+    inject: [],
+    provide: [],
+    apply: async () => {
+      await gate.promise
+      return effects(() => void log.push("undone"))
+    },
+  })
+
+  const disposal = fiber.dispose()
+  gate.resolve()
+  await disposal
+
+  assertEquals(fiber.state, FiberState.DISPOSED)
+  assertEquals(fiber.pendingEffects, 0)
+  assertEquals(log, ["undone"])
 })
