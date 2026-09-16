@@ -75,7 +75,7 @@ export class Fiber implements Consumer {
   readonly inject: readonly string[]
   readonly optional: readonly string[]
   readonly provide: readonly string[]
-  config: unknown
+  #config: unknown
 
   #uid: string | null
   #state: FiberState
@@ -108,7 +108,7 @@ export class Fiber implements Consumer {
     this.#uid = init.uid ?? `fiber-${++counter}`
     this.parent = init.parent
     this.component = init.component
-    this.config = init.config
+    this.#config = init.config
 
     if (init.component !== undefined && typeof init.component.apply !== "function") {
       throw new StromaError(ErrorCode.INVALID_COMPONENT, "`apply` must be a function")
@@ -123,9 +123,11 @@ export class Fiber implements Consumer {
     this.#state = this.#restState()
 
     this.#registry = ctx[REGISTRY]
-    this.#untrack = this.component
-      ? this.#registry.track(this, [...this.inject, ...this.optional])
-      : undefined
+    // Solo las keys requeridas hacen a la fiber consumidora: la resolución (y por tanto su
+    // transición) se compone únicamente de `inject`, así que una key de `optional` no puede
+    // provocar un cambio de epoch. Además, un proveedor que espera a sus consumidores al retirarse
+    // (D28) no debe esperar a quien no depende de él: hacerlo cierra ciclos de espera mutua.
+    this.#untrack = this.component ? this.#registry.track(this, this.inject) : undefined
   }
 
   /** El Context ligado a esta fiber. */
@@ -141,6 +143,17 @@ export class Fiber implements Consumer {
   /** Estado de lifecycle de la fiber. */
   get state(): FiberState {
     return this.#state
+  }
+
+  /**
+   * Configuración con la que se activó el componente.
+   *
+   * Es de solo lectura: la única forma de reemplazarla es `update()`, que pasa por el lifecycle y
+   * recalcula la resolución. Un campo público mutable dejaría cambiar la config sin recargar, con
+   * el `store` y los efectos describiendo una composición que ya no es la declarada.
+   */
+  get config(): unknown {
+    return this.#config
   }
 
   /** Entradas pendientes de reversión. Cero tras un teardown completo. */
@@ -232,13 +245,16 @@ export class Fiber implements Consumer {
   /**
    * Reemplaza la configuración de la fiber y la recarga.
    *
+   * Es la única vía de cambio: `config` es de solo lectura, así que no se puede reescribir sin
+   * pasar por el lifecycle.
+   *
    * Desviación de Cordis: no valida la config ni pasa por un evento vetable, porque esas capas
    * (validación por esquema y eventos de lifecycle) todavía no existen en Stroma. El contrato
    * mínimo del paper (`update(config): Promise<void>`) sí se cumple.
    */
   async update(config: unknown): Promise<void> {
     this.assertActive()
-    this.config = config
+    this.#config = config
     await this.restart()
   }
 
@@ -327,6 +343,13 @@ export class Fiber implements Consumer {
    * Incluirla haría oscilar a la fiber, porque al activarse la key se vuelve disponible (el epoch
    * cambiaría) y al descargarse vuelve a desaparecer. Si además la declara en `inject` sin
    * alternativa, sigue siendo un ciclo: un proveedor necesita estar activo para estar disponible.
+   *
+   * Solo las dependencias **requeridas** componen el epoch. Una opcional se resuelve en el `store`
+   * cuando está presente al activarse, pero su aparición o desaparición no recarga la fiber. Si
+   * contara, un ciclo con una arista opcional oscilaría: activarse vuelve disponible la key que la
+   * propia fiber consume, lo que cambia su epoch, la descarga, retira su publicación y vuelve a
+   * cambiar el epoch del otro extremo, sin punto fijo. Es la misma razón por la que Cordis no
+   * notifica a un consumidor por una key que no declara en `inject`.
    */
   _refresh(): void {
     const resolved = new Map<string, Dependency>()
@@ -341,7 +364,7 @@ export class Fiber implements Consumer {
         continue
       }
       resolved.set(name, dependency)
-      epoch += `:${dependency.fiber.uid ?? "retired"}`
+      if (this.inject.includes(name)) epoch += `:${dependency.fiber.uid ?? "retired"}`
     }
     this.#resolved = resolved
     this._setEpoch(satisfied ? epoch : INACTIVE)
@@ -420,14 +443,25 @@ export class Fiber implements Consumer {
     return dependency
   }
 
-  /** Retira una publicación propia y notifica a sus consumidores. */
-  _retract(dependency: Dependency): void {
+  /**
+   * Retira una publicación propia y espera a sus consumidores.
+   *
+   * La fiber ya salió de `ACTIVE` antes de drenar, así que el proveedor dejó de estar disponible
+   * para nuevas activaciones. Aquí se retira del registro, se notifica a los consumidores que
+   * todavía dependían de él y se espera a que terminen su teardown antes de borrar su propia
+   * entrada del `store`. Es el orden que pide el paper (el proveedor se retira después de sus
+   * consumidores) y lo que permite que un consumidor siga leyendo la dependencia contra la que se
+   * activó mientras su cleanup termina. Un consumidor fallido también se asienta, así que no
+   * bloquea indefinidamente al proveedor.
+   */
+  async _retract(dependency: Dependency): Promise<void> {
     this.#registry.remove(dependency)
+    this.#published.delete(dependency.name)
+    const consumers = this.#registry.notify([dependency.name])
+    await Promise.allSettled(consumers.map((consumer) => consumer.await()))
     if (this.#store.get(dependency.name) === dependency) {
       this.#store.delete(dependency.name)
     }
-    this.#published.delete(dependency.name)
-    this.#registry.notify([dependency.name])
   }
 
   /** Confina `provide` y `set` a las keys declaradas. La infraestructura no está confinada. */
@@ -477,7 +511,10 @@ export class Fiber implements Consumer {
       remove()
       await scope.teardown()
       this.#store = new Map()
-      this.#epoch = INACTIVE
+      // Un cambio que llegó durante la activación no se descarta: si el epoch ya se movió, se
+      // conserva y el encadenamiento de abajo reintenta con la resolución nueva. Solo se fuerza
+      // inactivo cuando la resolución sigue siendo la que falló, para no reintentar en bucle.
+      if (this.#epoch === startEpoch) this.#epoch = INACTIVE
     }
     if (this.#epoch === startEpoch) {
       this.#inertia = undefined

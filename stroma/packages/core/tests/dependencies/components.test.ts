@@ -7,7 +7,7 @@ import {
   FiberState,
   StromaError,
 } from "@stroma/core"
-import { deferred, effects } from "../support/helpers.ts"
+import { deferred, effects, until } from "../support/helpers.ts"
 import type { Counter } from "../support/services.ts"
 
 /** Constructor del servicio de prueba `counter`. */
@@ -364,34 +364,70 @@ Deno.test("un consumidor espera a que su proveedor esté activo", async () => {
   assertEquals((ctx.get("counter") as Counter).name, "slow")
 })
 
-Deno.test("una notificación reentrante durante la activación no arranca una segunda transición", async () => {
+Deno.test("publicar una key que la fiber declara opcional no la recarga a sí misma", async () => {
   const ctx = Context.create()
   let applies = 0
-  let concurrent = 0
-  let maxConcurrent = 0
   const fiber = ctx.use({
     inject: [],
     optional: ["counter"],
     provide: ["counter"],
     apply: (c) => {
       applies++
-      concurrent++
-      maxConcurrent = Math.max(maxConcurrent, concurrent)
-      // Publicar una key que esta misma fiber inyecta opcionalmente notifica a la fiber mientras
-      // su transición está en vuelo. La reentrada no puede arrancar una segunda transición, y la
-      // key propia no cuenta como resolución: la fiber la ve por su propio store.
-      const stop = c.provide("counter", counter("self"))
-      concurrent--
-      return effects(stop)
+      // Publicar una key que esta misma fiber declara opcional no la recarga: no es una resolución
+      // propia (la fiber la ve por su store, D25) ni compone el epoch (D27), y solo las keys
+      // requeridas hacen consumidora a la fiber. Antes esta autoreferencia la hacía oscilar.
+      return effects(c.provide("counter", counter("self")))
     },
   })
 
   await fiber.await()
-  assertEquals(maxConcurrent, 1)
   assertEquals(applies, 1)
   assertEquals(fiber.state, FiberState.ACTIVE)
   assertEquals(fiber.errors, [])
   assertEquals((ctx.get("counter") as Counter).name, "self")
+})
+
+Deno.test("una notificación reentrante durante la activación no arranca una segunda transición", async () => {
+  const ctx = Context.create()
+  const gate = deferred()
+  let applies = 0
+  let concurrent = 0
+  let maxConcurrent = 0
+
+  const greeting = ctx.derive()
+  const stopGreeting = greeting.provide("greeting", { greet: () => "hi" })
+  const stopCounter = ctx.provide("counter", counter("p"))
+
+  const fiber = ctx.use({
+    inject: ["counter", "greeting"],
+    provide: [],
+    apply: async () => {
+      applies++
+      concurrent++
+      maxConcurrent = Math.max(maxConcurrent, concurrent)
+      await gate.promise
+      concurrent--
+      return effects()
+    },
+  })
+  await until(() => applies === 1)
+
+  // Retirar `greeting` con la activación en vuelo notifica a la fiber y mueve su epoch. La
+  // reentrada no arranca una segunda transición: el epoch se graba y la transición en curso lo
+  // detecta al terminar. La retirada espera a la fiber, así que no se espera aquí.
+  const disposal = stopGreeting()
+  await until(() => ctx.get("greeting", false) === undefined)
+  gate.resolve()
+  await fiber.await()
+
+  assertEquals(maxConcurrent, 1)
+  assertEquals(applies, 1)
+  // La resolución perdida converge sin declarar activa a una fiber que no instaló sus efectos.
+  assertEquals(fiber.state, FiberState.PENDING)
+  assertEquals(fiber.pendingEffects, 0)
+
+  await disposal
+  await stopCounter()
 })
 
 Deno.test("descargar una fiber durante su activación no deja efectos instalados", async () => {

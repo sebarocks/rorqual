@@ -24,6 +24,11 @@ export function isAvailable(dependency: Dependency): boolean {
 /** Fiber que sigue unas keys y debe re-evaluar su resolución cuando alguna cambia. */
 export interface Consumer {
   _refresh(): void
+  /**
+   * Espera a que la fiber se asiente. Lo usa el proveedor para retirarse después de sus
+   * consumidores, en vez de borrar su entrada mientras ellos todavía la están revirtiendo.
+   */
+  await(): Promise<unknown>
 }
 
 /**
@@ -75,7 +80,13 @@ export class Registry {
     return dependency.value
   }
 
-  /** Registra una fiber como consumidora de las keys indicadas. */
+  /**
+   * Registra una fiber como consumidora requerida de las keys indicadas.
+   *
+   * Solo `inject` entra aquí: una key de `optional` no compone la resolución de la fiber, así que
+   * no puede hacerla transicionar y no debe contarla como consumidora a la que un proveedor tenga
+   * que esperar al retirarse.
+   */
   track(consumer: Consumer, names: readonly string[]): () => void {
     for (const name of names) {
       const consumers = this.#consumers.get(name) ?? new Set<Consumer>()

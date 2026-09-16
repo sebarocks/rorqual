@@ -24,6 +24,18 @@ export function effects(...cleanups: Cleanup[]): EffectIterator {
   })()
 }
 
+/**
+ * Deja correr microtasks hasta que `condition` se cumpla.
+ *
+ * El lifecycle vive en microtasks, así que un punto intermedio de una transición se observa
+ * cediendo el control repetidamente, no con un timer. El límite evita un cuelgue si la condición
+ * nunca se cumple.
+ */
+export async function until(condition: () => boolean, limit = 1000): Promise<void> {
+  for (let i = 0; i < limit && !condition(); i++) await Promise.resolve()
+  if (!condition()) throw new Error("`until` no alcanzó la condición")
+}
+
 /** Lee una key por el acceso mediado saltándose el tipado, para probar confinamiento. */
 export function mediated(ctx: Context, name: string): unknown {
   return (ctx as unknown as Record<string, unknown>)[name]

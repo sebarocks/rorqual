@@ -7,7 +7,7 @@
   "fmt": {
     "lineWidth": 100,
     "semiColons": false,
-    "exclude": ["research/", "stroma-rorqual.md"]
+    "exclude": ["research/", "stroma-rorqual.md", ".zed"]
   },
   "lint": {
     "exclude": ["research/"]

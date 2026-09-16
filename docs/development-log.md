@@ -10,7 +10,7 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 | ---- | ----------------------------- | -------- | ---------------- |
 | 1    | Context y efectos revertibles | cerrada  | 19               |
 | 2    | Dependencias y componentes    | cerrada  | 31 (50 en total) |
-| 3    | Lifecycle reactivo            | en curso | 8 (58 en total)  |
+| 3    | Lifecycle reactivo            | en curso | 12 (62 en total) |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -322,6 +322,13 @@ Semántica conseguida:
   así que el epoch puede volver a activar la fiber. El sello terminal sigue en `dispose()`.
 - **Descarga reactiva**: perder una dependencia o cambiar de proveedor descarga la fiber, y una
   resolución que vuelve a satisfacerse la recarga (`apply` corre una vez por resolución).
+- **Reversibilidad acotada a las aristas requeridas**: una key de `optional` se resuelve al
+  activarse, pero no compone el epoch, así que un ciclo con una arista opcional converge en vez de
+  oscilar.
+- **El proveedor se retira después de sus consumidores**: el inverso de `provide` espera el
+  asentamiento de los consumidores antes de borrar su propia entrada del `store`.
+- **Un cambio en vuelo sobrevive a una activación fallida**: el fallo no pisa la resolución nueva,
+  así que la fiber reintenta en vez de quedarse pendiente.
 - **`LOADING` y `UNLOADING`** son los únicos estados transitorios; el resto se deriva de `uid`, el
   fallo y el epoch.
 - **`FAILED`** lo produce una descarga cuyos inversos fallan. Bloquea las transiciones siguientes:
@@ -383,46 +390,89 @@ la config y delega en `restart()`. Es además la salida explícita de `FAILED`. 
 Cordis**: no valida la config (Standard Schema) ni pasa por un evento `internal/update` vetable,
 porque esas dos capas no existen todavía en Stroma.
 
+**D27 · Las dependencias opcionales no componen el epoch.** El epoch solo concatena la identidad de
+los proveedores de las keys de `inject`; una key de `optional` se resuelve en el `store` cuando está
+presente al activarse, pero su aparición o desaparición no dispara una transición. Es lo que cierra
+la oscilación: en un ciclo con una arista opcional, activarse vuelve disponible la key que la propia
+fiber consume, así que incluirla en el epoch no tiene punto fijo. La fiber se activa, el epoch
+cambia, se descarga, retira su publicación, cambia el epoch del otro extremo, y el ciclo se repite
+en microtasks sin que `await()` vuelva. Es además la semántica de Cordis, que solo notifica a un
+consumidor por una key que declara en `inject` (`research/cordis/packages/core/src/reflect.ts`,
+`notify`). Stroma se alinea del todo: solo `inject` hace consumidora a la fiber, así que una key de
+`optional` ni siquiera la notifica. Notificarla no podría provocar una transición (su epoch no la
+incluye) y, con D28, sí podría cerrar un ciclo de espera mutua.
+
+**D28 · El proveedor se retira después de sus consumidores.** El inverso de `provide` (`_retract`)
+retira la entrada del registro, notifica a los consumidores y espera su asentamiento antes de borrar
+su propia entrada del `store`. Cierra la mitad que faltaba del orden del paper (línea 511): el
+proveedor ya salía de `ACTIVE` antes de drenar (y `ACTIVE` es el criterio de disponibilidad), pero
+no esperaba a nadie. Un consumidor fallido también se asienta, así que no bloquea indefinidamente al
+proveedor. `Consumer` gana `await()` para que el proveedor pueda esperar.
+
+La espera es solo sobre consumidores **requeridos** (D27). Un sondeo lo confirmó: con A que requiere
+`pad` y depende opcionalmente de `greeting`, y B que requiere `counter` (de A) y publica `greeting`,
+retirar el proveedor de `pad` descargaba A (no terminal), A retiraba `counter`, B se descargaba y
+retiraba `greeting`, y entonces B esperaba a A mientras A esperaba a B: bloqueo mutuo, con
+`await stopPad()` sin resolverse nunca. Un consumidor opcional no se descarga por esa key —no está
+en su epoch—, así que esperarlo no aporta nada y sí cierra el ciclo. Los ciclos con todas las
+aristas requeridas ni siquiera se activan (quedan `PENDING`), así que la relación de espera entre
+fibers activas es acíclica y la espera no puede bloquearse.
+
+**D29 · Un cambio en vuelo sobrevive a una activación fallida.** `#reload` ya no fuerza `INACTIVE` a
+ciegas cuando la activación falla: solo lo hace si el epoch sigue siendo el que falló. Si un cambio
+llegó durante la activación, se conserva y el encadenamiento `#unload`/`#reload` reintenta con la
+resolución nueva, en vez de dejar la fiber `PENDING` hasta la siguiente notificación. El guardo
+`this.#epoch === startEpoch` es lo que evita el bucle: una resolución que falla dos veces no se
+reintenta sola.
+
+**D30 · `Fiber.config` es de solo lectura.** Era un campo público mutable, así que se podía
+reescribir la config sin pasar por `update()` y dejar el `store` y los efectos describiendo una
+composición distinta de la declarada. Ahora es un campo privado con getter, y `update()` es la única
+vía de cambio. Es la parte mecánica del hueco de configuración, cerrada antes del momento previsto
+(el congelamiento de la API al cerrar la fase), igual que D19 hizo con `state` y `uid`; lo que queda
+abierto es la validación por esquema y el evento vetable.
+
 ### Huecos conocidos
 
-- **Un ciclo con alguna arista opcional oscila indefinidamente.** Un sondeo acotado lo confirma: con
-  A que requiere `greeting` y publica `counter`, y B que inyecta `counter` como opcional y publica
-  `greeting`, A y B se cargan y descargan sin parar (25 y 26 aplicaciones y todavía en marcha), y
-  como el bucle vive en microtasks ni siquiera llegan a correr los timers, así que `await()` no
-  vuelve. Un ciclo con **todas** las aristas requeridas no oscila: queda `PENDING` y diagnosticable.
-  La causa es que el epoch incluye la identidad del proveedor, así que descargar retira
-  publicaciones que cambian el epoch de otros, que a su vez se descargan. **Mientras no se cierre,
-  conviene no componer ciclos con aristas opcionales.**
-- **El orden "consumidores antes que proveedores" no está.** El paper (línea 511) pide que el
-  proveedor deje de estar disponible antes de ejecutar sus inversos y que espere a los consumidores
-  antes de retirar su `store`. Lo primero sí está (la fiber sale de `ACTIVE` antes de drenar, y
-  `ACTIVE` es el criterio de disponibilidad); lo segundo no, y es el candidato a cerrar la
-  oscilación de arriba. En Cordis es el inverso de `provide` quien notifica a los consumidores y
-  espera su asentamiento antes de borrar su propia entrada
-  (`research/cordis/packages/core/src/reflect.ts`).
+Los tres huecos que bloqueaban el cierre de la fase —la oscilación de los ciclos con aristas
+opcionales, el orden "consumidores antes que proveedores" y el cambio en vuelo descartado por una
+activación fallida— están cerrados por D27, D28 y D29. Quedan tres, ninguno de ellos un bug de
+corrección:
+
 - **Los eventos de lifecycle del paper no existen.** El paper los quiere para observar inserción,
   activación, transición, cancelación, teardown, fallo y reemplazo, y para publicar el
   `TeardownResult` (líneas 526-538 y 704-709). Hoy la observación es `state`, `errors` y
   `unresolved`. Consecuencia abierta de D5: mientras no existan, `dispose()` sigue devolviendo
-  `TeardownResult` en vez de `Promise<void>`.
-- **`update()` no valida la config ni es vetable** (D26), y `Fiber.config` sigue siendo un campo
-  público mutable, así que la config se puede cambiar sin pasar por `update()`. Cerrarlo es mecánico
-  cuando exista la capa de validación.
-- **Un cambio que llega durante una activación que falla se descarta.** El fallo fuerza el epoch a
-  inactivo y la transición se asienta sin re-leer el cambio, así que la fiber queda `PENDING` hasta
-  la siguiente notificación o un `restart()`. Es un resto del hueco que D20 cierra para las
-  transiciones que sí terminan bien.
+  `TeardownResult` en vez de `Promise<void>`. Es el hueco mayor que queda y el único que es una
+  superficie de diseño nueva (qué eventos, con qué carga, sincrónicos o no, vetables o no) sin
+  decisión tomada, así que conviene abrirlo como paso propio antes de congelar la API.
+- **`update()` no valida la config ni es vetable** (D26). `Fiber.config` ya es de solo lectura
+  (D30), así que la config no se puede reescribir sin pasar por el lifecycle; falta la capa de
+  validación por esquema y el evento `internal/update` vetable, que no existen todavía.
 - **La descarga en cascada de un padre a sus hijos** sigue sin implementarse (viene de la Fase 2):
-  la vida de una fiber no está atada al `dispose` de su padre. Es material de la Fase 4.
+  la vida de una fiber no está atada al `dispose` de su padre, así que retirar un padre deja vivos a
+  sus hijos y a sus efectos. Es material de la Fase 4: en Cordis la retirada del hijo es un efecto
+  del padre, y el loader es quien va a decidir qué efectos registra al crear componentes hijos.
 
 ### Validación
 
-8 tests nuevos en `tests/lifecycle/transitions.test.ts` (58 en total): descarga por pérdida de
-dependencia, recarga con un proveedor nuevo de la misma key, `restart`, `update`, `FAILED` por error
-de descarga, desbloqueo de `FAILED` con `restart`, congelación del epoch de una fiber `FAILED` y
-exigencia de fiber viva en `restart`/`update`. Además se ajustaron dos tests: el del acceso mediado
-del raíz (D18) y el de la notificación reentrante, que ahora comprueba que el callback no corre dos
-veces en paralelo y que la publicación propia no provoca una recarga (D24/D25).
+11 tests en `tests/lifecycle/transitions.test.ts` y 1 más en `tests/dependencies/components.test.ts`
+(62 en total). Los de lifecycle: descarga por pérdida de dependencia, recarga con un proveedor nuevo
+de la misma key, `restart`, `update`, `FAILED` por error de descarga, desbloqueo de `FAILED` con
+`restart`, congelación del epoch de una fiber `FAILED`, exigencia de fiber viva en
+`restart`/`update`, y los tres que cierran los huecos: un ciclo con una arista opcional converge en
+vez de oscilar (D27), el proveedor se retira después de sus consumidores (D28) y un cambio de
+proveedor durante una activación fallida no se descarta (D29). Además se ajustaron dos tests: el del
+acceso mediado del raíz (D18) y el de la notificación reentrante, que se parte en dos: uno comprueba
+que publicar una key que la fiber declara opcional no la recarga, y el otro que una notificación
+reentrante durante la activación (retirar un proveedor del que depende) no arranca una segunda
+transición. El disparador del original —la auto-notificación por una key opcional— dejó de existir
+con D27, así que se reapuntó a la notificación reentrante real.
+
+El test del ciclo lleva un guardo en el propio componente para que una oscilación sea un fallo
+acotado y no un cuelgue: el bucle vive en microtasks, así que `await()` nunca volvería y ningún
+timer llegaría a correr. El helper `until` de `tests/support/helpers.ts` cede microtasks hasta que
+se cumple una condición, que es como se observa un punto intermedio de una transición sin timers.
 
 ---
 
