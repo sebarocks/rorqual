@@ -1,6 +1,6 @@
 import { assertEquals, assertThrows } from "@std/assert"
 import { Context, StromaError } from "@stroma/core"
-import { deferred } from "./helpers.ts"
+import { deferred } from "../support/helpers.ts"
 
 Deno.test("cada efecto instalado devuelve un inverso", async () => {
   const ctx = Context.create()

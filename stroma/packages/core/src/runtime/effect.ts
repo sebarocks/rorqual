@@ -167,6 +167,7 @@ export class EffectScope {
   readonly #epoch: () => unknown
   #entries: Cleanup[] = []
   #teardown: Promise<TeardownResult> | undefined
+  #failed = false
 
   constructor(stack: EffectStack, sink: ErrorSink, epoch: () => unknown) {
     this.#stack = stack
@@ -177,6 +178,15 @@ export class EffectScope {
   /** Inversos que este scope todavía posee. */
   get size(): number {
     return this.#entries.length
+  }
+
+  /**
+   * Si una instalación falló. Un fallo revierte las etapas ya completadas y deja el estado
+   * observable para quien esté esperando el asentamiento (por ejemplo, la activación de un
+   * componente, que debe quedarse inactiva).
+   */
+  get failed(): boolean {
+    return this.#failed
   }
 
   /**
@@ -213,6 +223,7 @@ export class EffectScope {
 
   /** Registra el fallo de una instalación y revierte las etapas que sí se completaron. */
   async #fail(error: unknown): Promise<void> {
+    this.#failed = true
     this.#sink.report(error)
     await this.#revert()
   }
