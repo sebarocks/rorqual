@@ -607,10 +607,13 @@ export class Fiber implements Consumer {
     this.#store = new Map()
     this.#published.clear()
     this.#sealed = true
-    this.#uid = null
-    this.#setState()
+    // El estado terminal y el evento de teardown se publican con el `uid` todavía puesto: son la
+    // notificación de la retirada, y un observador necesita identificar la fiber. El `uid` se
+    // vacía después, así que en reposo sigue valiendo `DISPOSED` ⟺ `uid === null`.
+    this.#setState(FiberState.DISPOSED)
     const result: TeardownResult = { errors: this.#log.errors.slice(from), settled: true }
     this._emit(LifecycleEvent.DISPOSE, [this, result])
+    this.#uid = null
     return result
   }
 }

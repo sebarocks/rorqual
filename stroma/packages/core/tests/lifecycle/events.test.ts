@@ -170,6 +170,30 @@ Deno.test("un observador que lanza no interrumpe el lifecycle ni a los demás", 
   await stop()
 })
 
+Deno.test("los eventos terminales identifican la fiber con su uid", async () => {
+  const ctx = Context.create()
+  const observer = ctx.derive()
+  const statuses: [string | null, string, string][] = []
+  const disposed: (string | null)[] = []
+  observer.on(LifecycleEvent.STATUS, (fiber, previous, current) => {
+    if (current === FiberState.DISPOSED) {
+      statuses.push([(fiber as Fiber).uid, previous as string, current as string])
+    }
+  })
+  observer.on(LifecycleEvent.DISPOSE, (fiber) => void disposed.push((fiber as Fiber).uid))
+
+  const fiber = ctx.use({ inject: [], provide: [], apply: () => effects() })
+  await fiber.await()
+  const uid = fiber.uid
+  await fiber.dispose()
+
+  // La notificación de la retirada lleva el uid, así que un observador puede identificar la fiber.
+  assertEquals(statuses, [[uid, "UNLOADING", "DISPOSED"]])
+  assertEquals(disposed, [uid])
+  // En reposo el uid ya está vacío: `DISPOSED` ⟺ `uid === null`.
+  assertEquals(fiber.uid, null)
+})
+
 Deno.test("retirar un padre retira a sus hijos", async () => {
   const ctx = Context.create()
   const log: string[] = []

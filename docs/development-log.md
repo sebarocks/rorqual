@@ -10,7 +10,7 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 | ---- | ----------------------------- | ------- | ---------------- |
 | 1    | Context y efectos revertibles | cerrada | 19               |
 | 2    | Dependencias y componentes    | cerrada | 31 (50 en total) |
-| 3    | Lifecycle reactivo            | cerrada | 23 (73 en total) |
+| 3    | Lifecycle reactivo            | cerrada | 24 (74 en total) |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -469,6 +469,11 @@ el evento se emite después de drenar el acumulador, así que un observador regi
 fiber ya se retiró; el observador debe vivir en un contexto estable (el raíz o un hermano). Los dos
 tests de `effect.test.ts` que leían el resultado de `dispose()` pasan a observar el evento.
 
+Los eventos terminales (`internal/status` con `DISPOSED` e `internal/dispose`) se publican con el
+`uid` todavía puesto, para que un observador pueda identificar la fiber: sin eso, el log de sesión
+de Rorqual no podría nombrar el componente que se retiró. El `uid` se vacía después, así que en
+reposo sigue valiendo `DISPOSED` ⟺ `uid === null`.
+
 **D34 · `update()` es vetable por `internal/update`; sin esquema formal.** Opción C: el veto es el
 punto de validación de la config del MVP. Un observador que devuelve `false` cancela el reemplazo
 (la config y la resolución quedan intactas). La validación por esquema (Standard Schema, como
@@ -503,8 +508,8 @@ Lo que queda abierto no bloquea la fase:
 
 ### Validación
 
-11 tests en `tests/lifecycle/transitions.test.ts`, 11 en `tests/lifecycle/events.test.ts` y 1 más en
-`tests/dependencies/components.test.ts` (73 en total). Los de lifecycle: descarga por pérdida de
+11 tests en `tests/lifecycle/transitions.test.ts`, 12 en `tests/lifecycle/events.test.ts` y 1 más en
+`tests/dependencies/components.test.ts` (74 en total). Los de lifecycle: descarga por pérdida de
 dependencia, recarga con un proveedor nuevo de la misma key, `restart`, `update`, `FAILED` por error
 de descarga, desbloqueo de `FAILED` con `restart`, congelación del epoch de una fiber `FAILED`,
 exigencia de fiber viva en `restart`/`update`, y los tres que cierran los huecos: un ciclo con una
@@ -526,7 +531,7 @@ Los tests de eventos cubren: la suscripción como efecto que se retira con la fi
 publicación y retirada, `internal/fiber` en la inserción (y su ausencia en un contexto de
 infraestructura), `internal/error`, el veto de `internal/update` y su ausencia, un observador que
 lanza sin interrumpir a los demás ni al lifecycle, la cascada padre→hijos y su recreación en un
-reload, y que el bus es único por árbol.
+reload, que el bus es único por árbol, y que los eventos terminales identifican la fiber con su uid.
 
 ---
 
@@ -539,3 +544,7 @@ el documento de diseño a 100 columnas. Los clones se restauraron con `git check
 
 **Comandos.** `deno test`, `deno lint`, `deno task check` (type-check de los entrypoints) y
 `deno fmt`. El mapa `Services` de los tests se aumenta en `tests/support/services.ts`.
+
+**Ejemplo ejecutable.** `examples/hello.ts` (`deno run examples/hello.ts`) usa la API pública sin el
+loader ni el harness: composición, dependencias declarativas, acceso mediado, eventos de lifecycle y
+descarga reactiva. Sirve de humo manual y de documentación viva de la superficie actual.
