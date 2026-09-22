@@ -6,11 +6,11 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 
 ## Estado
 
-| Fase | Alcance                       | Estado   | Tests            |
-| ---- | ----------------------------- | -------- | ---------------- |
-| 1    | Context y efectos revertibles | cerrada  | 19               |
-| 2    | Dependencias y componentes    | cerrada  | 31 (50 en total) |
-| 3    | Lifecycle reactivo            | en curso | 12 (62 en total) |
+| Fase | Alcance                       | Estado  | Tests            |
+| ---- | ----------------------------- | ------- | ---------------- |
+| 1    | Context y efectos revertibles | cerrada | 19               |
+| 2    | Dependencias y componentes    | cerrada | 31 (50 en total) |
+| 3    | Lifecycle reactivo            | cerrada | 23 (73 en total) |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -79,11 +79,11 @@ drenaje del iterator de `apply` (Fase 2).
 **D4 · Factory en lugar de constructor.** `Context.create()` en lugar de `new Context()`, para poder
 construir el contexto raíz y su fiber mutuamente referenciados y envolver el raíz en su proxy (D6).
 
-**D5 · Desviación: `fiber.dispose()` devuelve `Promise<TeardownResult>`.** El paper declara
-`dispose(): Promise<void>`. Se devuelve el resultado de teardown para poder observar los errores
-recolectados sin depender de eventos de lifecycle, que no existen hasta la Fase 3. **Abierta**:
-cuando existan los eventos de lifecycle, se puede volver a `Promise<void>` publicando el
-`TeardownResult` por evento. Vigilar si el tipo estorba.
+**D5 · Desviación: `fiber.dispose()` devolvía `Promise<TeardownResult>`.** El paper declara
+`dispose(): Promise<void>`. Se devolvía el resultado de teardown para poder observar los errores
+recolectados sin depender de eventos de lifecycle, que no existían hasta la Fase 3. **Cerrada por
+D33**: con los eventos de lifecycle, `dispose()` vuelve a `Promise<void>` y el `TeardownResult` se
+publica por `internal/dispose`.
 
 **D6 · El epoch es un token reemplazable, expuesto como `_epoch()` / `_setEpoch()`.** El paper dice
 que el epoch no es API pública. Se expone con prefijo `_` porque en la Fase 1 no hay proveedores que
@@ -334,6 +334,10 @@ Semántica conseguida:
 - **`FAILED`** lo produce una descarga cuyos inversos fallan. Bloquea las transiciones siguientes:
   la salida es `restart()` o `update()`.
 - **`restart()` y `update()`** son envoltorios del epoch, no primitivas nuevas.
+- **Eventos de lifecycle**: el runtime publica `internal/*` por un bus único del árbol. `on` es un
+  efecto mediado (se retira con la fiber), `emit` es sincrónico y `bail` es asíncrono y vetable.
+- **Descarga en cascada**: la vida de un hijo está atada a la de su padre, así que retirar el padre
+  retira a sus hijos y un reload del padre los recrea.
 
 ### Decisiones
 
@@ -432,47 +436,97 @@ vía de cambio. Es la parte mecánica del hueco de configuración, cerrada antes
 (el congelamiento de la API al cerrar la fase), igual que D19 hizo con `state` y `uid`; lo que queda
 abierto es la validación por esquema y el evento vetable.
 
+**D31 · Bus de eventos único por árbol, fusionado en el `Context`.** `Events` se fusiona en
+`Context` (como `Services`), con `on`, `emit` y `bail`. El bus vive en el árbol (símbolo `EVENTS`,
+heredado por la cadena de prototipos), no por contexto: `on` registra un observador en el bus y lo
+devuelve como efecto de la fiber, así que la suscripción se retira en su teardown y la propia
+observabilidad cumple las reglas de composición. `emit` es sincrónico (observación) y `bail`
+asíncrono (veto). Un observador que lanza se reporta al log de quien emite y no interrumpe a los
+demás ni al lifecycle. Alternativa descartada: bubbling por contexto como Cordis, que añade
+recorrido de ancestros sin un consumidor que lo necesite en el MVP. Desviación: los nombres de
+evento son `string`; el tipado por mapa de eventos (declaration merging de `Events` con nombres,
+como Cordis) queda para cuando Rorqual necesite eventos de dominio.
+
+**D32 · Catálogo `internal/*`.** Seis eventos, con nombres y cargas al estilo de Cordis:
+
+| Evento             | Carga                             | Cubre                                      |
+| ------------------ | --------------------------------- | ------------------------------------------ |
+| `internal/fiber`   | `(fiber)`                         | inserción de una fiber de componente       |
+| `internal/status`  | `(fiber, previous, current)`      | activación, transición, cancelación, fallo |
+| `internal/service` | `(name, value \| undefined)`      | publicación y retirada (reemplazo)         |
+| `internal/dispose` | `(fiber, result: TeardownResult)` | teardown terminal                          |
+| `internal/error`   | `(error)`                         | error recolectado                          |
+| `internal/update`  | `(fiber, config)` — **vetable**   | reemplazo de configuración                 |
+
+`internal/status` se publica en `#setState` (el único punto que publica estado), `internal/service`
+en `_publish`/`_retract`, `internal/fiber` en `use()`, `internal/dispose` al final de `#teardown` y
+`internal/error` en el sink de la fiber, así que todo error de instalación o reversión es observable
+por evento además de por `errors`.
+
+**D33 · `dispose()` vuelve a `Promise<void>` (cierra D5).** El `TeardownResult` se publica por
+`internal/dispose`, que es la vía de observación que el paper pide (líneas 526-538). Consecuencia:
+el evento se emite después de drenar el acumulador, así que un observador registrado en la propia
+fiber ya se retiró; el observador debe vivir en un contexto estable (el raíz o un hermano). Los dos
+tests de `effect.test.ts` que leían el resultado de `dispose()` pasan a observar el evento.
+
+**D34 · `update()` es vetable por `internal/update`; sin esquema formal.** Opción C: el veto es el
+punto de validación de la config del MVP. Un observador que devuelve `false` cancela el reemplazo
+(la config y la resolución quedan intactas). La validación por esquema (Standard Schema, como
+Cordis) queda para la Fase 8. Cierra la parte de D26 que seguía abierta.
+
+**D35 · La descarga en cascada es un efecto de `use()`.** `use()` registra `() => fiber.dispose()`
+como efecto de la fiber padre, así que la vida del hijo queda atada a la del padre: retirar el padre
+retira a sus hijos y un reload del padre los recrea al volver a ejecutar `apply`. Como el efecto se
+registra después de la entrada del scope de `#reload`, revierte antes que los efectos propios del
+padre (LIFO). Cierra el hueco que venía de la Fase 2. En Cordis la retirada del hijo es un efecto
+del padre y el loader decide qué efectos registra; Stroma adopta ya el efecto mínimo, y el loader de
+la Fase 4 lo reutiliza tal cual.
+
 ### Huecos conocidos
 
-Los tres huecos que bloqueaban el cierre de la fase —la oscilación de los ciclos con aristas
-opcionales, el orden "consumidores antes que proveedores" y el cambio en vuelo descartado por una
-activación fallida— están cerrados por D27, D28 y D29. Quedan tres, ninguno de ellos un bug de
-corrección:
+Los tres huecos que bloqueaban el cierre de la fase están cerrados: la oscilación de los ciclos con
+aristas opcionales (D27), el orden "consumidores antes que proveedores" (D28) y el cambio en vuelo
+descartado por una activación fallida (D29). Los tres que quedaban también:
 
-- **Los eventos de lifecycle del paper no existen.** El paper los quiere para observar inserción,
-  activación, transición, cancelación, teardown, fallo y reemplazo, y para publicar el
-  `TeardownResult` (líneas 526-538 y 704-709). Hoy la observación es `state`, `errors` y
-  `unresolved`. Consecuencia abierta de D5: mientras no existan, `dispose()` sigue devolviendo
-  `TeardownResult` en vez de `Promise<void>`. Es el hueco mayor que queda y el único que es una
-  superficie de diseño nueva (qué eventos, con qué carga, sincrónicos o no, vetables o no) sin
-  decisión tomada, así que conviene abrirlo como paso propio antes de congelar la API.
-- **`update()` no valida la config ni es vetable** (D26). `Fiber.config` ya es de solo lectura
-  (D30), así que la config no se puede reescribir sin pasar por el lifecycle; falta la capa de
-  validación por esquema y el evento `internal/update` vetable, que no existen todavía.
-- **La descarga en cascada de un padre a sus hijos** sigue sin implementarse (viene de la Fase 2):
-  la vida de una fiber no está atada al `dispose` de su padre, así que retirar un padre deja vivos a
-  sus hijos y a sus efectos. Es material de la Fase 4: en Cordis la retirada del hijo es un efecto
-  del padre, y el loader es quien va a decidir qué efectos registra al crear componentes hijos.
+- **Los eventos de lifecycle del paper** existen (D31, D32) y publican el `TeardownResult` (D33).
+- **`update()` es vetable** (D34); la validación por esquema queda para la Fase 8.
+- **La descarga en cascada** está implementada (D35).
+
+Lo que queda abierto no bloquea la fase:
+
+- **Validación por esquema de la config** (Fase 8). El veto de `internal/update` es el punto de
+  validación del MVP.
+- **El loader decide qué efectos registra al crear componentes hijos** (Fase 4). La cascada de D35
+  es el efecto mínimo; el loader lo reutiliza.
+- **`isolate` e `intercept`** siguen sin existir (Fase 8), y con ellos la intercepción de metadata
+  sin reload.
 
 ### Validación
 
-11 tests en `tests/lifecycle/transitions.test.ts` y 1 más en `tests/dependencies/components.test.ts`
-(62 en total). Los de lifecycle: descarga por pérdida de dependencia, recarga con un proveedor nuevo
-de la misma key, `restart`, `update`, `FAILED` por error de descarga, desbloqueo de `FAILED` con
-`restart`, congelación del epoch de una fiber `FAILED`, exigencia de fiber viva en
-`restart`/`update`, y los tres que cierran los huecos: un ciclo con una arista opcional converge en
-vez de oscilar (D27), el proveedor se retira después de sus consumidores (D28) y un cambio de
-proveedor durante una activación fallida no se descarta (D29). Además se ajustaron dos tests: el del
-acceso mediado del raíz (D18) y el de la notificación reentrante, que se parte en dos: uno comprueba
-que publicar una key que la fiber declara opcional no la recarga, y el otro que una notificación
-reentrante durante la activación (retirar un proveedor del que depende) no arranca una segunda
-transición. El disparador del original —la auto-notificación por una key opcional— dejó de existir
-con D27, así que se reapuntó a la notificación reentrante real.
+11 tests en `tests/lifecycle/transitions.test.ts`, 11 en `tests/lifecycle/events.test.ts` y 1 más en
+`tests/dependencies/components.test.ts` (73 en total). Los de lifecycle: descarga por pérdida de
+dependencia, recarga con un proveedor nuevo de la misma key, `restart`, `update`, `FAILED` por error
+de descarga, desbloqueo de `FAILED` con `restart`, congelación del epoch de una fiber `FAILED`,
+exigencia de fiber viva en `restart`/`update`, y los tres que cierran los huecos: un ciclo con una
+arista opcional converge en vez de oscilar (D27), el proveedor se retira después de sus consumidores
+(D28) y un cambio de proveedor durante una activación fallida no se descarta (D29). Además se
+ajustaron dos tests: el del acceso mediado del raíz (D18) y el de la notificación reentrante, que se
+parte en dos: uno comprueba que publicar una key que la fiber declara opcional no la recarga, y el
+otro que una notificación reentrante durante la activación (retirar un proveedor del que depende) no
+arranca una segunda transición. El disparador del original —la auto-notificación por una key
+opcional— dejó de existir con D27, así que se reapuntó a la notificación reentrante real.
 
 El test del ciclo lleva un guardo en el propio componente para que una oscilación sea un fallo
 acotado y no un cuelgue: el bucle vive en microtasks, así que `await()` nunca volvería y ningún
 timer llegaría a correr. El helper `until` de `tests/support/helpers.ts` cede microtasks hasta que
 se cumple una condición, que es como se observa un punto intermedio de una transición sin timers.
+
+Los tests de eventos cubren: la suscripción como efecto que se retira con la fiber,
+`internal/status` en la activación y en el ciclo completo de `restart`, `internal/service` en
+publicación y retirada, `internal/fiber` en la inserción (y su ausencia en un contexto de
+infraestructura), `internal/error`, el veto de `internal/update` y su ausencia, un observador que
+lanza sin interrumpir a los demás ni al lifecycle, la cascada padre→hijos y su recreación en un
+reload, y que el bus es único por árbol.
 
 ---
 

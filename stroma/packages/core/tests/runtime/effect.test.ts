@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from "@std/assert"
-import { Context, StromaError } from "@stroma/core"
+import { Context, LifecycleEvent, StromaError, type TeardownResult } from "@stroma/core"
 import { deferred } from "../support/helpers.ts"
 
 Deno.test("cada efecto instalado devuelve un inverso", async () => {
@@ -109,38 +109,48 @@ Deno.test("un cambio de epoch detiene el drenaje y no revierte etapas que no ocu
 
 Deno.test("los errores de teardown se recolectan sin omitir inversos posteriores", async () => {
   const ctx = Context.create()
+  // El observador vive en un contexto estable: `internal/dispose` se publica después de drenar el
+  // acumulador, así que un observador registrado en la propia fiber ya se habría retirado.
+  const observer = ctx.derive()
   const log: string[] = []
+  let result: TeardownResult | undefined
+  observer.on(LifecycleEvent.DISPOSE, (_fiber, value) => void (result = value as TeardownResult))
 
-  ctx.effect(() => () => void log.push("first"))
-  ctx.effect(() => () => {
+  const target = ctx.derive()
+  target.effect(() => () => void log.push("first"))
+  target.effect(() => () => {
     log.push("second")
     throw new Error("boom")
   })
 
-  const result = await ctx.fiber.dispose()
+  await target.fiber.dispose()
   assertEquals(log, ["second", "first"])
-  assertEquals(result.errors.length, 1)
-  assertEquals(result.settled, true)
+  assertEquals(result?.errors.length, 1)
+  assertEquals(result?.settled, true)
 })
 
 Deno.test("un disposer que falla no impide los inversos siguientes", async () => {
   const ctx = Context.create()
+  const observer = ctx.derive()
   const log: string[] = []
+  let result: TeardownResult | undefined
+  observer.on(LifecycleEvent.DISPOSE, (_fiber, value) => void (result = value as TeardownResult))
 
-  ctx.effect(() => () => void log.push("first"))
-  ctx.effect(() => () => {
+  const target = ctx.derive()
+  target.effect(() => () => void log.push("first"))
+  target.effect(() => () => {
     log.push("sync")
     throw new Error("sync failure")
   })
-  ctx.effect(() => () => {
+  target.effect(() => () => {
     log.push("async")
     return Promise.reject(new Error("async failure"))
   })
 
-  const result = await ctx.fiber.dispose()
+  await target.fiber.dispose()
   assertEquals(log, ["async", "sync", "first"])
-  assertEquals(result.errors.length, 2)
-  assertEquals(ctx.fiber.errors.length, 2)
+  assertEquals(result?.errors.length, 2)
+  assertEquals(target.fiber.errors.length, 2)
 })
 
 Deno.test("un disposer puede registrar nuevos efectos sin corromper el orden", async () => {

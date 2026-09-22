@@ -1,9 +1,10 @@
 import type { Component } from "./component.ts"
 import type { Cleanup, EffectSetup } from "./effect.ts"
+import { EventBus, type Events, LifecycleEvent, type Listener } from "./events.ts"
 import { Fiber, type FiberInit } from "./fiber.ts"
 import { Registry } from "./registry.ts"
 import type { Services } from "./services.ts"
-import { REGISTRY } from "./symbols.ts"
+import { EVENTS, REGISTRY } from "./symbols.ts"
 
 /** Propiedades que nunca se resuelven como acceso mediado. */
 const RESERVED = ["prototype", "then"]
@@ -53,20 +54,22 @@ const HANDLER: ProxyHandler<Context> = {
  * Los contextos derivados forman una cadena de prototipos sobre su padre: las lecturas caen
  * hacia los contextos ancestros mientras cada contexto conserva su propia fiber.
  */
-export interface Context extends Services {}
+export interface Context extends Services, Events {}
 
 export class Context {
   declare readonly root: Context
   declare readonly fiber: Fiber
   declare readonly [REGISTRY]: Registry
+  declare readonly [EVENTS]: EventBus
 
   private constructor() {}
 
-  /** Crea un contexto raíz ligado a su fiber raíz y al registro del árbol. */
+  /** Crea un contexto raíz ligado a su fiber raíz, al registro y al bus del árbol. */
   static create(): Context {
     const target = Object.create(Context.prototype) as Context
     const root = new Proxy(target, HANDLER)
     Object.defineProperty(target, REGISTRY, { value: new Registry() })
+    Object.defineProperty(target, EVENTS, { value: new EventBus() })
     Object.defineProperties(target, {
       root: { value: root, enumerable: true },
       fiber: { value: new Fiber(root, { uid: "root" }), enumerable: true },
@@ -90,8 +93,34 @@ export class Context {
     this.fiber.assertActive()
     const ctx = this._derive({ parent: this.fiber, component, config })
     const fiber = ctx.fiber
+    // La vida del hijo queda atada a la del padre: retirar el padre retira a sus hijos, y un reload
+    // del padre los recrea al volver a ejecutar `apply`. Es un efecto del padre, así que revierte
+    // en su teardown y en el orden LIFO del acumulador (los hijos antes que los efectos propios).
+    this.fiber.effect(() => () => fiber.dispose())
+    this.fiber._emit(LifecycleEvent.FIBER, [fiber])
     fiber._start()
     return fiber
+  }
+
+  /**
+   * Suscribe un observador a un evento, como efecto de la fiber de este contexto.
+   *
+   * La suscripción se atribuye a la fiber y se retira en su teardown, así que la observabilidad
+   * cumple las mismas reglas de composición que cualquier otra operación del runtime.
+   */
+  on(name: string, listener: Listener): Cleanup {
+    const bus = this[EVENTS]
+    return this.fiber.effect(() => bus.add(name, listener))
+  }
+
+  /** Publica un evento de forma sincrónica. */
+  emit(name: string, ...args: unknown[]): void {
+    this.fiber._emit(name, args)
+  }
+
+  /** Publica un evento vetable y devuelve si ningún observador lo vetó. */
+  bail(name: string, ...args: unknown[]): Promise<boolean> {
+    return this.fiber._bail(name, args)
   }
 
   /** Instala un efecto atribuido a la fiber de este contexto. */

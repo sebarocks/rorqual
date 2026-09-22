@@ -6,11 +6,13 @@ import {
   type EffectSetup,
   EffectStack,
   ErrorLog,
+  type ErrorSink,
   type TeardownResult,
 } from "./effect.ts"
 import { ErrorCode, StromaError } from "./errors.ts"
+import { type EventBus, LifecycleEvent } from "./events.ts"
 import { type Consumer, type Dependency, isAvailable, type Registry } from "./registry.ts"
-import { REGISTRY } from "./symbols.ts"
+import { EVENTS, REGISTRY } from "./symbols.ts"
 
 /** Estados de lifecycle de una fiber. */
 export enum FiberState {
@@ -87,8 +89,14 @@ export class Fiber implements Consumer {
   #failed = false
 
   readonly #ctx: Context
-  readonly #stack: EffectStack
+  readonly #bus: EventBus
   readonly #log = new ErrorLog()
+  /**
+   * Sink de los efectos de esta fiber. Reporta al log y publica `internal/error`, así que un fallo
+   * de instalación o de reversión es observable por evento además de por `errors`.
+   */
+  readonly #sink: ErrorSink = { report: (error) => this.#report(error) }
+  readonly #stack: EffectStack
   readonly #registry: Registry
   #untrack: (() => void) | undefined
   /** Resolución objetivo, recalculada por `_refresh`. */
@@ -101,10 +109,11 @@ export class Fiber implements Consumer {
   /** Transición en vuelo. Es el único escritor del lifecycle. */
   #inertia: Promise<void> | undefined
   #sealed = false
-  #disposal: Promise<TeardownResult> | undefined
+  #disposal: Promise<void> | undefined
 
   constructor(ctx: Context, init: FiberInit = {}) {
     this.#ctx = ctx
+    this.#bus = ctx[EVENTS]
     this.#uid = init.uid ?? `fiber-${++counter}`
     this.parent = init.parent
     this.component = init.component
@@ -117,7 +126,7 @@ export class Fiber implements Consumer {
     this.optional = normalizeKeys(init.component?.optional, "optional")
     this.provide = normalizeKeys(init.component?.provide, "provide")
 
-    this.#stack = new EffectStack(this.#log)
+    this.#stack = new EffectStack(this.#sink)
     // Una fiber sin componente es infraestructura: no declara keys y está activa desde el inicio.
     this.#epoch = this.component ? INACTIVE : ""
     this.#state = this.#restState()
@@ -191,7 +200,7 @@ export class Fiber implements Consumer {
    */
   effect(setup: EffectSetup): Cleanup {
     this.assertActive()
-    const scope = new EffectScope(this.#stack, this.#log, () => this.#epoch)
+    const scope = new EffectScope(this.#stack, this.#sink, () => this.#epoch)
     const dispose = (): Promise<void> => scope.teardown().then(() => {})
     const remove = this.#stack.append(dispose)
     try {
@@ -222,9 +231,14 @@ export class Fiber implements Consumer {
     }
   }
 
-  /** Revierte todos los efectos de esta fiber. Idempotente. */
-  dispose(): Promise<TeardownResult> {
-    return (this.#disposal ??= this.#teardown())
+  /**
+   * Revierte todos los efectos de esta fiber y la retira. Idempotente.
+   *
+   * Devuelve `Promise<void>` (el paper): el `TeardownResult` se publica por el evento
+   * `internal/dispose`, que es la vía de observación de los errores recolectados (D5).
+   */
+  dispose(): Promise<void> {
+    return (this.#disposal ??= this.#teardown().then(() => {}))
   }
 
   /**
@@ -246,14 +260,14 @@ export class Fiber implements Consumer {
    * Reemplaza la configuración de la fiber y la recarga.
    *
    * Es la única vía de cambio: `config` es de solo lectura, así que no se puede reescribir sin
-   * pasar por el lifecycle.
-   *
-   * Desviación de Cordis: no valida la config ni pasa por un evento vetable, porque esas capas
-   * (validación por esquema y eventos de lifecycle) todavía no existen en Stroma. El contrato
-   * mínimo del paper (`update(config): Promise<void>`) sí se cumple.
+   * pasar por el lifecycle. Antes de aplicar el cambio publica `internal/update`, que es vetable:
+   * un observador que devuelve `false` cancela el reemplazo (la config y la resolución quedan
+   * intactas). Es el punto de validación de la config del MVP; un esquema formal es Fase 8.
    */
   async update(config: unknown): Promise<void> {
     this.assertActive()
+    const allowed = await this._bail(LifecycleEvent.UPDATE, [this, config])
+    if (!allowed) return
     this.#config = config
     await this.restart()
   }
@@ -261,6 +275,27 @@ export class Fiber implements Consumer {
   /** Token del epoch actual. */
   _epoch(): unknown {
     return this.#epoch
+  }
+
+  /** Publica un evento de lifecycle. Detalle interno. */
+  _emit(name: string, args: readonly unknown[]): void {
+    this.#bus.emit(name, args, this.#log)
+  }
+
+  /** Publica un evento vetable y devuelve si ningún observador lo vetó. Detalle interno. */
+  _bail(name: string, args: readonly unknown[]): Promise<boolean> {
+    return this.#bus.bail(name, args, this.#log)
+  }
+
+  /**
+   * Registra un error en el log y lo publica como `internal/error`.
+   *
+   * El evento se emite con el log como sink, no con `#report`: un observador de `internal/error`
+   * que lance se registra sin volver a publicar, así que no hay recursión.
+   */
+  #report(error: unknown): void {
+    this.#log.report(error)
+    this._emit(LifecycleEvent.ERROR, [error])
   }
 
   /**
@@ -313,6 +348,7 @@ export class Fiber implements Consumer {
     const previous = this.#state
     this.#state = transition ?? this.#restState()
     if (previous === this.#state) return
+    this._emit(LifecycleEvent.STATUS, [this, previous, this.#state])
     if (previous !== FiberState.ACTIVE && this.#state !== FiberState.ACTIVE) return
     if (this.#published.size) this.#registry.notify([...this.#published])
   }
@@ -327,7 +363,7 @@ export class Fiber implements Consumer {
    */
   #transition(task: Promise<void>): Promise<void> {
     return task.catch((error) => {
-      this.#log.report(error)
+      this.#report(error)
       this.#epoch = INACTIVE
       this.#inertia = undefined
       this.#setState()
@@ -439,6 +475,7 @@ export class Fiber implements Consumer {
     this.#registry.insert(dependency)
     this.#store.set(name, dependency)
     this.#published.add(name)
+    this._emit(LifecycleEvent.SERVICE, [name, value])
     this.#registry.notify([name])
     return dependency
   }
@@ -457,6 +494,7 @@ export class Fiber implements Consumer {
   async _retract(dependency: Dependency): Promise<void> {
     this.#registry.remove(dependency)
     this.#published.delete(dependency.name)
+    this._emit(LifecycleEvent.SERVICE, [dependency.name, undefined])
     const consumers = this.#registry.notify([dependency.name])
     await Promise.allSettled(consumers.map((consumer) => consumer.await()))
     if (this.#store.get(dependency.name) === dependency) {
@@ -490,7 +528,7 @@ export class Fiber implements Consumer {
     if (!component) return
     this.#store = new Map(this.#resolved)
     const startEpoch = this.#epoch
-    const scope = new EffectScope(this.#stack, this.#log, () => this.#epoch)
+    const scope = new EffectScope(this.#stack, this.#sink, () => this.#epoch)
     const dispose = (): Promise<void> => scope.teardown().then(() => {})
     const remove = this.#stack.append(dispose)
     let failed = false
@@ -505,7 +543,7 @@ export class Fiber implements Consumer {
       await this.#stack.pending.settle()
     } catch (error) {
       failed = true
-      this.#log.report(error)
+      this.#report(error)
     }
     if (failed || scope.failed) {
       remove()
@@ -571,6 +609,8 @@ export class Fiber implements Consumer {
     this.#sealed = true
     this.#uid = null
     this.#setState()
-    return { errors: this.#log.errors.slice(from), settled: true }
+    const result: TeardownResult = { errors: this.#log.errors.slice(from), settled: true }
+    this._emit(LifecycleEvent.DISPOSE, [this, result])
+    return result
   }
 }
