@@ -6,11 +6,12 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 
 ## Estado
 
-| Fase | Alcance                       | Estado  | Tests            |
-| ---- | ----------------------------- | ------- | ---------------- |
-| 1    | Context y efectos revertibles | cerrada | 19               |
-| 2    | Dependencias y componentes    | cerrada | 31 (50 en total) |
-| 3    | Lifecycle reactivo            | cerrada | 24 (74 en total) |
+| Fase | Alcance                       | Estado  | Tests             |
+| ---- | ----------------------------- | ------- | ----------------- |
+| 1    | Context y efectos revertibles | cerrada | 19                |
+| 2    | Dependencias y componentes    | cerrada | 31 (50 en total)  |
+| 3    | Lifecycle reactivo            | cerrada | 24 (74 en total)  |
+| 4    | Loader declarativo            | cerrada | 26 (100 en total) |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -535,6 +536,126 @@ reload, que el bus es único por árbol, y que los eventos terminales identifica
 
 ---
 
+## Fase 4 — Loader declarativo
+
+### Resumen
+
+Paquete `@stroma/core`, carpeta `src/loader/`:
+
+| Archivo                  | Responsabilidad                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| `configuration.ts`       | `ComponentEntry`, `Configuration` versionada, validación y parseo/serialización |
+| `normalize-component.ts` | Normaliza las formas de módulo (componente, `component`, `default`, fábrica)    |
+| `import-component.ts`    | `ModuleImporter` inyectable y `importComponent`                                 |
+| `reconcile.ts`           | `diffEntries`: el cambio mínimo entre dos configuraciones                       |
+| `loader.ts`              | `Loader`: importación previa, aplicación por fases, asentamiento y reversión    |
+
+Semántica conseguida:
+
+- **Configuración como fuente de verdad**: el loader mantiene las entradas comprometidas y
+  reconcilia las fibers activas con ellas. `reconcile(entries)` devuelve un reporte
+  (`added`/`removed`/`updated`/`failed`) y deja `entries` describiendo lo que realmente corre.
+- **Cambio mínimo**: la identidad es `id`; `disabled` gana sobre `url` y `config`, y `url` gana
+  sobre `config`. Una entrada sin cambios no se toca, así que su fiber no se reinicia.
+- **Transaccional por entrada**: primero importa todo lo nuevo (una entrada que no puede importarse
+  no destruye la fiber anterior), después retira lo que desaparece o se reemplaza —liberando las
+  keys antes de crear proveedores nuevos—, crea lo nuevo, actualiza configuraciones y asienta. Una
+  entrada que no alcanza un estado consistente se revierte a su estado anterior.
+- **Confluencia**: el asentamiento del lote es un bucle hasta que ninguna fiber cambie de estado,
+  así que un lote converge una sola vez por fiber afectada sin importar el orden de creación.
+- **Subárbol propio**: el loader posee un contexto derivado, así que los componentes cargados
+  cuelgan de él, pueden crear hijos con `ctx.use` y se retiran en cascada; retirar el contexto que
+  creó el loader retira la composición entera.
+- **Formato versionado**: `Configuration` con `version` y `entries`, con `parseConfiguration` y
+  `serializeConfiguration`; la persistencia durable queda diferida.
+
+### Decisiones
+
+**D36 · El loader es un paquete de Stroma con un contexto derivado propio.** `src/loader/` no conoce
+ninguna key de dominio, como el resto del runtime. El loader posee `ctx.derive()`, y su vida queda
+atada a la del contexto que lo crea mediante un efecto del padre, así que retirar el padre retira la
+composición cargada. **Desviación del paper**: `ComponentEntry` no incluye `isolate` ni `intercept`,
+porque el runtime todavía no los implementa (Fase 8); los campos desconocidos se conservan al
+normalizar para que una configuración escrita para una fase posterior sobreviva a un ciclo de
+reconciliación.
+
+**D37 · La identidad de reconciliación es `id` y el cambio mínimo gana.** `diffEntries` compara por
+`id` y produce un único cambio por entrada: `disabled` gana sobre `url` y `config` (una entrada
+deshabilitada no se activa aunque cambie su módulo), y `url` gana sobre `config` (reemplazar el
+módulo ya entrega la configuración nueva). Una entrada sin cambios no produce cambio, que es lo que
+hace que reconciliar no reinicie componentes no afectados.
+
+**D38 · Reconciliación transaccional por entrada, con importación previa.** El orden es: importar
+todo lo nuevo, retirar lo que desaparece o se reemplaza, crear lo nuevo, actualizar configuraciones
+y asentar. Importar antes de tocar el runtime es lo que cumple "una entrada que no puede importarse
+no debe destruir la fiber anterior". Retirar antes de crear libera las keys, de modo que un
+proveedor nuevo de la misma key no choca con el viejo. Una entrada que no alcanza un estado
+consistente se revierte a su estado anterior, y la configuración comprometida refleja lo que
+realmente corre. Alternativa descartada: revertir el lote entero ante un fallo, que destruiría el
+progreso de entradas que sí eran válidas.
+
+**D39 · El asentamiento del lote es un bucle, no un `await` único.** `fiber.await()` solo espera las
+transiciones ya arrancadas. Una activación que publica una key notifica a sus consumidores y les
+arranca una transición _después_ de que su propio `await()` haya vuelto, así que una sola pasada
+deja fibers en `LOADING`. `#settle` repite pasadas hasta que una pasada completa no cambie ningún
+estado y no quede ninguna fiber transitoria. Es lo que hace que un lote converja una sola vez por
+fiber afectada sin importar el orden en que se crearon las fibers. Un límite de pasadas convierte
+una divergencia en un error acotado en vez de un cuelgue.
+
+**D40 · La consistencia se mide por estado y errores nuevos.** Una entrada es inconsistente si su
+fiber quedó `FAILED` (un teardown que no pudo revertir) o `PENDING` con errores nuevos (una
+activación que falló, por ejemplo un conflicto de provider). Una `PENDING` sin errores nuevos solo
+está esperando una dependencia y no se revierte. Un veto de `internal/update` se detecta comparando
+`fiber.config` con la configuración pedida: si no cambió, el reemplazo fue vetado y la entrada
+conserva la anterior.
+
+**D41 · El importador recibe la `url` tal como está escrita.** La resolución contra la base la hace
+el importador por defecto (`import(resolveUrl(url, base))`), no el loader. Así un importador propio
+(un registro en memoria, una política de red) ve la misma `url` que la configuración, y el loader es
+testeable sin tocar el sistema de ficheros. El `import()` dinámico de Deno no resuelve una `url`
+relativa contra el módulo que llama, así que la base es explícita (por defecto, el directorio de
+trabajo).
+
+**D42 · Formato de configuración versionado; persistencia durable diferida.** `Configuration`
+(`version` + `entries`) con `parseConfiguration`/`serializeConfiguration` cumple el "formato
+versionado" del paper. La escritura atómica a disco (temporal + rename, o log append-only de
+intención) que el paper pide para que el agente modifique la configuración en vivo sin corromperla
+queda diferida: el MVP mantiene la configuración en memoria y la reconcilia. `config` debe ser
+serializable a JSON para persistirse.
+
+**D43 · `deepEqual` estructural para comparar configuraciones.** Primitivos por `Object.is`, arrays
+elemento a elemento y objetos planos por clave; cualquier otro objeto se compara por referencia. Es
+lo que permite detectar un cambio de `config` sin reemplazar el módulo, y lo que detecta el veto de
+`internal/update`.
+
+### Huecos conocidos
+
+Lo que queda abierto no bloquea la fase:
+
+- **Persistencia durable de la configuración** (escritura atómica o log append-only). El formato
+  versionado existe; falta el almacenamiento.
+- **`isolate` e `intercept`** en `ComponentEntry` (Fase 8).
+- **Una entrada `PENDING` cuya dependencia requerida nunca se satisface** no se detecta como
+  inconsistente: solo `FAILED` y `PENDING` con errores nuevos lo son. El diagnóstico queda en
+  `fiber.unresolved`.
+- **El loader no emite eventos propios**; el reporte de `reconcile` es la vía de observación. Los
+  eventos de lifecycle de las fibers cargadas sí se publican por el bus del árbol.
+
+### Validación
+
+26 tests: 5 en `tests/loader/configuration.test.ts` (validación de entradas, `id` duplicado, versión
+y round-trip del formato), 6 en `tests/loader/normalize.test.ts` (las formas de módulo y la fábrica)
+y 15 en `tests/loader/reconcile.test.ts` (100 en total). Los de reconciliación cubren las seis
+invariantes del grupo **Loader** del paper: la configuración final determina la composición
+quiescente, reconciliar no reinicia componentes no afectados, un lote converge con una sola
+transición por fiber afectada, una entrada deshabilitada no mantiene efectos activos, un fallo de
+reload conserva la composición anterior, y reemplazar una entrada no descarga el módulo de Deno.
+Además: enable/disable/remove, cambio de config sin reemplazar el módulo, veto de `internal/update`,
+conflicto de provider, fallo de importación y de activación con reversión, hijos en cascada, `id`
+duplicado y `dispose`.
+
+---
+
 ## Operativa
 
 **Exclusiones de Deno.** `deno fmt` sin exclusiones reformateó los clones de `research/` y reflowó
@@ -548,3 +669,7 @@ el documento de diseño a 100 columnas. Los clones se restauraron con `git check
 **Ejemplo ejecutable.** `examples/hello.ts` (`deno run examples/hello.ts`) usa la API pública sin el
 loader ni el harness: composición, dependencias declarativas, acceso mediado, eventos de lifecycle y
 descarga reactiva. Sirve de humo manual y de documentación viva de la superficie actual.
+
+**Ejemplo del loader.** `examples/loader.ts` (`deno run examples/loader.ts`) carga componentes
+locales desde una configuración declarativa (`examples/components/`), observa la composición, la
+deshabilita y retira el loader. Es el humo manual de la Fase 4.

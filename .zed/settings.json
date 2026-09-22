@@ -1,5 +1,9 @@
 {
-  // research/ queda fuera del escaneo, del panel de proyecto,
-  // del buscador de archivos y de la búsqueda de proyecto.
-  "file_scan_exclusions": ["**/research", "**/research/**", "..."]
+  // research/ NO está en file_scan_exclusions: los agentes y la búsqueda
+  // pueden leerla. El LSP de Deno la ignora vía "exclude" en deno.json.
+
+  "languages": {
+    "TypeScript": { "language_servers": ["!vtsls"] },
+    "JavaScript": { "language_servers": ["!vtsls"] },
+  }
 }

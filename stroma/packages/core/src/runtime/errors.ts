@@ -16,6 +16,18 @@ export const ErrorCode = {
   UNPROVIDED_SET: "cannot set a key this fiber does not provide",
   /** Ya existe un proveedor para la key. */
   PROVIDER_CONFLICT: "key is already provided",
+  /** Una entrada de la configuración declarativa no cumple el contrato. */
+  INVALID_ENTRY: "invalid component entry",
+  /** Dos entradas de la configuración comparten `id`. */
+  DUPLICATE_ENTRY: "duplicate component entry id",
+  /** El módulo de un componente no pudo importarse. */
+  IMPORT_FAILED: "cannot import component module",
+  /** El reemplazo de configuración fue vetado por `internal/update`. */
+  UPDATE_VETOED: "configuration update was vetoed",
+  /** Se operó sobre un loader ya retirado. */
+  LOADER_DISPOSED: "loader is disposed",
+  /** Una reconciliación no convergió a un estado quiescente. */
+  RECONCILE_DIVERGED: "reconciliation did not converge",
 } as const
 
 export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]
@@ -24,8 +36,8 @@ export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode]
 export class StromaError extends Error {
   readonly code: ErrorCode
 
-  constructor(code: ErrorCode, details?: string) {
-    super(details ? `${code}: ${details}` : code)
+  constructor(code: ErrorCode, details?: string, options?: { cause?: unknown }) {
+    super(details ? `${code}: ${details}` : code, options)
     this.name = "StromaError"
     this.code = code
   }
