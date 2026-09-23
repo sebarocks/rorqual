@@ -628,6 +628,34 @@ elemento a elemento y objetos planos por clave; cualquier otro objeto se compara
 lo que permite detectar un cambio de `config` sin reemplazar el módulo, y lo que detecta el veto de
 `internal/update`.
 
+**D44 · Contrato de retirada: administrativa por defecto, auto-retirada permitida fuera de la propia
+activación.** `dispose()` sigue siendo la única API. La retirada es administrativa por defecto: la
+ejecuta el loader o el padre por la cascada de D35. Un componente **puede** retirarse a sí mismo con
+`ctx.fiber.dispose()`, pero **no debe esperarlo desde dentro de su propia activación** (`apply`):
+`#teardown` espera la transición en vuelo, y esperarla desde el código que la está ejecutando es un
+ciclo. Es una propiedad del modelo "dispose espera la transición en vuelo", no una desviación:
+Cordis lo comparte (`fiber.dispose` es el disposer del efecto del padre y su cleanup hace
+`while (this.inertia) await this.inertia`, `research/cordis/packages/core/src/fiber.ts:170-199`),
+así que no lo introdujo Stroma. El runtime ya tiene la semántica —`dispose()` es idempotente, retira
+publicaciones y el efecto de cascada del padre que vuelve a llamarlo es un no-op—, así que lo que
+falta no es runtime sino libro mayor del loader.
+
+Consecuencias decididas, para cuando se implemente la reacción:
+
+- **Auto-retirarse = quitarse de la composición.** El loader marcará la entrada `disabled` en la
+  configuración comprometida (paridad con Cordis) y el llamador adopta `loader.entries`. No es un
+  evento efímero: si la entrada siguiera viva, un `reconcile` posterior la recrearía, el componente
+  volvería a retirarse y habría churn.
+- **Detectar la auto-retirada** exige distinguirla de una disposición propia del loader (un flag por
+  `id` más un "disposing todo" para `dispose()`), observando `internal/dispose` desde el contexto
+  padre del loader.
+- **Observabilidad:** `internal/dispose` no distingue la auto-retirada de un dispose administrativo,
+  así que hará falta una señal de nivel loader (un evento `loader/*` o un callback en
+  `LoaderOptions`).
+- **Sin guardo del deadlock:** la restricción es documental, como en Cordis.
+
+El contrato queda fijado aquí; la reacción del loader se difiere.
+
 ### Huecos conocidos
 
 Lo que queda abierto no bloquea la fase:
@@ -640,6 +668,10 @@ Lo que queda abierto no bloquea la fase:
   `fiber.unresolved`.
 - **El loader no emite eventos propios**; el reporte de `reconcile` es la vía de observación. Los
   eventos de lifecycle de las fibers cargadas sí se publican por el bus del árbol.
+- **La reacción del loader a la auto-retirada** queda diferida (D44): el contrato está fijado, pero
+  la detección, el marcado `disabled` y la señal de observabilidad no están implementados. Hoy un
+  componente que se retire a sí mismo funciona (el runtime ya lo soporta), pero deja el libro mayor
+  del loader stale.
 
 ### Validación
 
