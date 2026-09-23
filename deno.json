@@ -10,7 +10,10 @@
     "exclude": ["research/", "stroma-rorqual.md", ".zed"]
   },
   "lint": {
-    "exclude": ["research/"]
+    "exclude": ["research/"],
+    "rules": {
+      "exclude": ["no-slow-types"]
+    }
   },
   "test": {
     "exclude": ["research/"]

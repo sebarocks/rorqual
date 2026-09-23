@@ -6,12 +6,13 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 
 ## Estado
 
-| Fase | Alcance                       | Estado  | Tests             |
-| ---- | ----------------------------- | ------- | ----------------- |
-| 1    | Context y efectos revertibles | cerrada | 19                |
-| 2    | Dependencias y componentes    | cerrada | 31 (50 en total)  |
-| 3    | Lifecycle reactivo            | cerrada | 24 (74 en total)  |
-| 4    | Loader declarativo            | cerrada | 26 (100 en total) |
+| Fase | Alcance                       | Estado   | Tests             |
+| ---- | ----------------------------- | -------- | ----------------- |
+| 1    | Context y efectos revertibles | cerrada  | 19                |
+| 2    | Dependencias y componentes    | cerrada  | 31 (50 en total)  |
+| 3    | Lifecycle reactivo            | cerrada  | 24 (74 en total)  |
+| 4    | Loader declarativo            | cerrada  | 26 (100 en total) |
+| 5    | Agent harness mínimo          | en curso | 3 (103 en total)  |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -685,6 +686,41 @@ reload conserva la composición anterior, y reemplazar una entrada no descarga e
 Además: enable/disable/remove, cambio de config sin reemplazar el módulo, veto de `internal/update`,
 conflicto de provider, fallo de importación y de activación con reversión, hijos en cascada, `id`
 duplicado y `dispose`.
+
+---
+
+## Fase 5 — Agent harness mínimo (en curso)
+
+### Alcance inicial
+
+- `llm`, `tools` y `session` son servicios tipados por declaration merging en `@stroma/core`.
+- `llmProvider`, `toolsProvider` y `memorySessionProvider` publican implementaciones mediante
+  Stroma.
+- `agentComponent` consume los tres servicios y publica `agent.run(input, { signal })`.
+- Cada llamada añade el mensaje de usuario, mensajes del asistente y resultados de tools a la
+  sesión. Errores de ejecución de tools se registran como resultados para que el LLM pueda
+  recuperarse.
+- La interfaz `Llm` es neutral respecto al proveedor: no requiere red ni credenciales. El harness
+  pasa las tools disponibles, el historial y el `AbortSignal` a cada completion.
+
+### Decisiones
+
+**D45 · Contrato del LLM inyectable y neutral al proveedor.** La Fase 5 define el contrato de
+completion y tool calls, pero no adopta todavía un SDK o protocolo propietario. Esto permite probar
+el loop de forma determinista y deja la elección del backend como provider intercambiable.
+
+**D46 · La sesión en memoria es el provider inicial.** Conserva el transcript durante la vida de la
+instancia del provider; la persistencia y políticas de truncado quedan fuera del alcance mínimo.
+
+**D47 · El agente es un servicio publicado por un consumidor.** `agentComponent` espera a `llm`,
+`tools` y `session` y publica `agent` al activarse. Cada `run` es explícito, recibe cancelación
+cooperativa y tiene un límite configurable de turnos para evitar loops ilimitados.
+
+### Validación
+
+3 tests cubren una secuencia con tool call, transcript completo, errores de tools y cancelación
+previa a iniciar. `deno test` pasa con 103 tests; `deno task check` pasa. La integración de un
+provider LLM real y capacidades de tools con efectos externos siguen pendientes.
 
 ---
 
