@@ -108,7 +108,7 @@ siendo explícita.
 - Crear un registry global de componentes.
 - Implementar un sistema completo de bundles y lockfiles.
 - Soportar múltiples runtimes además de Deno.
-- Implementar una Web UI completa.
+- Implementar una Web UI completa desde el inicio.
 - Garantizar rollback de emisiones externas irreversibles.
 - Implementar migración automática del estado interno de una versión de componente.
 
@@ -623,6 +623,45 @@ componentes y capacidades, no mecanismos especiales del núcleo.
 Estas capacidades serán providers normales. Por ejemplo, el agent loop consumirá `llm`, `tools` y
 `session`, pero no conocerá cómo se implementan.
 
+### Composición plugin-first
+
+Las capacidades, los servicios de coordinación y los transportes interactivos se implementarán como
+componentes de Stroma. No habrá un `HarnessRuntime` monolítico paralelo al runtime de composición.
+
+El bootstrap de la aplicación solo creará el Context raíz, cargará la configuración y utilizará
+`ctx.use()` para instalar la composición inicial. Todo lo que posea lifecycle, dependencias, recursos
+externos, listeners o configuración dinámica deberá ser un componente o provider:
+
+```text
+Context raíz
+  ├── llm provider
+  ├── tools provider
+  ├── session-store component
+  ├── run-manager component
+  ├── events component
+  ├── approval component
+  ├── agent component
+  ├── CLI component
+  └── HTTP/SSE component
+```
+
+`SessionManager` y `HarnessRuntime` pueden permanecer como nombres conceptuales de servicios, pero no
+como clases que posean directamente toda la aplicación. El `session-store` publicará las operaciones
+de sesiones y creará contextos derivados; el `run-manager` coordinará ejecuciones, locks y
+cancelación; los transportes consumirán esos servicios mediante `inject`.
+
+Una sesión podrá representarse como un contexto derivado con su propia sesión y agent fiber:
+
+```text
+root context
+  ├── session A context ── session A + agent A
+  └── session B context ── session B + agent B
+```
+
+La CLI, HTTP/SSE y Web no implementarán variantes del agent loop. Convertirán entradas externas en
+llamadas a los servicios mediados y observarán eventos comunes. El cliente Web será externo; el
+servidor de assets, si se necesita, será otro componente.
+
 ### Agent loop
 
 El loop será un componente consumidor de capacidades:
@@ -682,7 +721,9 @@ Al descargar el componente, la tool debe desaparecer automáticamente del regist
 
 ### Sesiones
 
-Las sesiones pertenecen a Rorqual, no al núcleo Stroma.
+Las sesiones pertenecen a Rorqual, no al núcleo Stroma. El almacenamiento de sesiones será un provider
+y la coordinación de sesiones será un componente; ambos podrán reemplazarse sin modificar el agent
+loop.
 
 La implementación inicial utilizará un log append-only JSONL con eventos como:
 
@@ -940,14 +981,6 @@ stroma-rorqual/
     deno.json                    # importa Stroma como dependencia
     mod.ts
     src/
-      harness/
-        agent-loop.ts
-        messages.ts
-        tool-service.ts
-        llm-service.ts
-        session-service.ts
-        approval-service.ts
-        plugin-author.ts
       providers/
         llm/
         tools/
@@ -957,12 +990,18 @@ stroma-rorqual/
         session/
         approval/
         subagent/
-      interfaces/
+      components/
+        agent.ts
+        events.ts
+        session-store.ts
+        run-manager.ts
         cli.ts
         http.ts
-      components/
-        core/
+        sse.ts
+        web-assets.ts
+        approval.ts
         generated/
+      bootstrap.ts
     tests/
       harness/
 ```
@@ -971,7 +1010,8 @@ Frontera entre paquetes:
 
 - `runtime/` y `loader/` pertenecen a Stroma: son el modelo de composición y no conocen `llm`,
   `tools`, `session` ni ninguna otra key del dominio de agentes.
-- `harness/`, `providers/`, `interfaces/` y `components/` pertenecen a Rorqual.
+- `providers/`, `components/` y `bootstrap.ts` pertenecen a Rorqual; los componentes de interfaz son
+  plugins normales, no una capa paralela al runtime.
 - Los tests de `runtime/`, `lifecycle/`, `dependencies/` y `loader/` prueban contratos de Stroma sin
   depender de Rorqual.
 - El agente consume Stroma mediante su API pública, igual que cualquier otra aplicación.
@@ -1046,6 +1086,48 @@ sobre el runtime ya estabilizado.
 - Registrar mensajes, llamadas y resultados.
 - Añadir cancelación y errores.
 
+### Fase 5.1: Plugins interactivos locales
+
+Esta fase compone los servicios interactivos sobre Stroma y entrega primero la CLI.
+
+- Implementar el componente `session-store`, que crea contextos derivados por sesión.
+- Implementar el componente `run-manager`, que coordina ejecuciones, locks y cancelación.
+- Implementar el componente `events` para publicar eventos comunes de ejecución.
+- Añadir `sessionId`, `runId`, estado de ejecución y lock por sesión.
+- Rechazar ejecuciones concurrentes sobre una misma sesión hasta definir una política de concurrencia.
+- Publicar eventos de ejecución: inicio, mensajes, tool calls, resultados, finalización, error y
+  cancelación.
+- Implementar cancelación por ejecución mediante `AbortController`.
+- Añadir el plugin `cli` con `/new`, `/sessions`, `/use`, `/history`, `/cancel`, `/tools` y `/quit`.
+- Persistir sesiones como log JSONL append-only básico y recuperar sesiones al iniciar.
+
+La CLI será el primer transporte, pero no contendrá lógica específica del agent loop. Consumirá los
+servicios publicados por los componentes de sesiones, ejecución y eventos.
+
+### Fase 5.2: API interactiva
+
+- Añadir el plugin HTTP para exponer sesiones y ejecuciones.
+- Implementar `POST /sessions`, `GET /sessions`, `GET /sessions/:id` y `DELETE /sessions/:id`.
+- Implementar `POST /sessions/:id/messages` y `POST /sessions/:id/cancel`.
+- Añadir el plugin SSE para exponer eventos mediante `GET /sessions/:id/events`.
+- Mantener API keys y credenciales exclusivamente en el proceso del harness.
+- Añadir límites de tamaño, autenticación inicial, errores HTTP estables y rate limiting básico.
+- Encauzar approval remoto a través del mismo bus de eventos.
+
+SSE será el transporte inicial de eventos servidor-cliente. WebSocket no será necesario hasta que la
+interacción bidireccional, approval o streaming justifiquen su coste.
+
+### Fase 5.3: Cliente Web mínimo
+
+- Implementar un cliente web externo que consuma la API HTTP y los eventos SSE.
+- Mostrar sesiones, historial, estado de ejecución, tool calls y resultados.
+- Permitir enviar mensajes y cancelar ejecuciones.
+- Mostrar y resolver solicitudes de approval cuando exista esa capacidad.
+- Mantener la lógica de composición y del agente exclusivamente en el servidor.
+
+Esta fase no intenta construir una plataforma web completa; entrega una interfaz mínima de observación
+y operación sobre el harness.
+
 ### Fase 6: Capacidades externas
 
 - Implementar `fs` limitado por roots.
@@ -1079,7 +1161,8 @@ Añadir solamente cuando exista una necesidad demostrada:
 - Versionado y compatibilidad estructural de dependencias.
 - Replay, fork y migraciones de sesiones.
 - Migración de estado entre versiones de componentes.
-- API HTTP/WebSocket completa.
+- WebSocket completo cuando SSE no sea suficiente.
+- API HTTP/WebSocket versionada y completa.
 
 ## Tests e invariantes
 

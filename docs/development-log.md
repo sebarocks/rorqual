@@ -6,13 +6,16 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 
 ## Estado
 
-| Fase | Alcance                       | Estado  | Tests             |
-| ---- | ----------------------------- | ------- | ----------------- |
-| 1    | Context y efectos revertibles | cerrada | 19                |
-| 2    | Dependencias y componentes    | cerrada | 31 (50 en total)  |
-| 3    | Lifecycle reactivo            | cerrada | 24 (74 en total)  |
-| 4    | Loader declarativo            | cerrada | 26 (100 en total) |
-| 5    | Agent harness mínimo          | cerrada | 10 (110 en total) |
+| Fase | Alcance                       | Estado    | Tests             |
+| ---- | ----------------------------- | --------- | ----------------- |
+| 1    | Context y efectos revertibles | cerrada   | 19                |
+| 2    | Dependencias y componentes    | cerrada   | 31 (50 en total)  |
+| 3    | Lifecycle reactivo            | cerrada   | 24 (74 en total)  |
+| 4    | Loader declarativo            | cerrada   | 26 (100 en total) |
+| 5    | Agent harness mínimo          | cerrada   | 10 (110 en total) |
+| 5.1  | Harness interactivo local     | pendiente | —                 |
+| 5.2  | API interactiva HTTP/SSE      | pendiente | —                 |
+| 5.3  | Cliente Web mínimo            | pendiente | —                 |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -745,7 +748,30 @@ ninguno requiere credenciales en CI. `deno test` pasa con 110 tests y `deno task
 
 La prueba contra un proveedor real sigue el patrón opt-in de `research/deepseek-harness`: se ejecuta
 manualmente con variables de entorno y no forma parte del conjunto automático. La Fase 5 queda
-cerrada; filesystem, web, shell y approval pertenecen a la Fase 6.
+cerrada; la interactividad se desglosa en las fases 5.1, 5.2 y 5.3; filesystem, web, shell y
+approval pertenecen a la Fase 6.
+
+### Plan de interacción
+
+**D52 · La interactividad sigue el modelo plugin-first.** CLI, HTTP/SSE y Web no implementarán
+variantes del agent loop ni dependerán de un runtime monolítico paralelo a Stroma. Los componentes
+`session-store`, `run-manager` y `events` publicarán las operaciones de sesiones, ejecuciones,
+cancelación, locks y eventos; cada transporte las consumirá mediante `inject`.
+
+**D53 · La interactividad se entrega en tres subfases.** La Fase 5.1 implementará primero los
+componentes interactivos locales, sesiones aisladas, eventos, cancelación, persistencia JSONL básica
+y el plugin CLI. La Fase 5.2 añadirá los plugins HTTP y SSE, con autenticación y límites iniciales.
+La Fase 5.3 añadirá un cliente Web externo que consuma esos endpoints. WebSocket completo, replay,
+fork y migraciones permanecen en la Fase 8.
+
+**D54 · SSE precede a WebSocket.** SSE cubre la observación servidor-cliente y mantiene simple el
+primer transporte de eventos. WebSocket solo se incorporará cuando approval bidireccional, streaming
+o control interactivo demuestren que SSE no es suficiente.
+
+**D55 · El bootstrap es la única capa no componible.** El proceso de arranque crea el Context raíz,
+carga la configuración e instala la composición inicial con `ctx.use()`. Todo lo que tenga
+lifecycle, dependencias, listeners, recursos externos o configuración dinámica debe ser un provider
+o componente de Rorqual y quedar sujeto al teardown de Stroma.
 
 ---
 
