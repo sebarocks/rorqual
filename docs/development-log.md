@@ -6,13 +6,13 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 
 ## Estado
 
-| Fase | Alcance                       | Estado   | Tests             |
-| ---- | ----------------------------- | -------- | ----------------- |
-| 1    | Context y efectos revertibles | cerrada  | 19                |
-| 2    | Dependencias y componentes    | cerrada  | 31 (50 en total)  |
-| 3    | Lifecycle reactivo            | cerrada  | 24 (74 en total)  |
-| 4    | Loader declarativo            | cerrada  | 26 (100 en total) |
-| 5    | Agent harness mínimo          | en curso | 3 (103 en total)  |
+| Fase | Alcance                       | Estado  | Tests             |
+| ---- | ----------------------------- | ------- | ----------------- |
+| 1    | Context y efectos revertibles | cerrada | 19                |
+| 2    | Dependencias y componentes    | cerrada | 31 (50 en total)  |
+| 3    | Lifecycle reactivo            | cerrada | 24 (74 en total)  |
+| 4    | Loader declarativo            | cerrada | 26 (100 en total) |
+| 5    | Agent harness mínimo          | cerrada | 10 (110 en total) |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -689,7 +689,7 @@ duplicado y `dispose`.
 
 ---
 
-## Fase 5 — Agent harness mínimo (en curso)
+## Fase 5 — Agent harness mínimo
 
 ### Alcance inicial
 
@@ -716,11 +716,56 @@ instancia del provider; la persistencia y políticas de truncado quedan fuera de
 `tools` y `session` y publica `agent` al activarse. Cada `run` es explícito, recibe cancelación
 cooperativa y tiene un límite configurable de turnos para evitar loops ilimitados.
 
+**D48 · El provider LLM real usa el protocolo OpenAI-compatible sin SDK.**
+`openAiCompatibleProvider` usa `fetch` nativo, recibe `apiKey`, `model` y un `baseUrl` opcional, y
+traduce el contrato neutral de Rorqual al endpoint `/chat/completions`. El `fetch` puede inyectarse
+para tests deterministas. Así el harness no queda acoplado a OpenAI y también puede usar gateways
+compatibles o servidores locales.
+
+**D49 · Las respuestas del LLM pueden no tener contenido textual.** `LlmResponse.content` es
+opcional y nullable, porque una respuesta que solo solicita tools puede devolver `null`. El agent
+loop conserva el transcript como `content: ""` para mantener el contrato interno de `Message`.
+
+**D50 · La sesión en memoria acepta un límite de historial.** `memorySessionProvider` puede recibir
+`initialMessages` y `maxMessages`; el límite descarta los mensajes más antiguos. La persistencia
+durable y el truncado por tokens requieren políticas específicas y quedan fuera de esta fase.
+
+**D51 · `calculate` es la tool de referencia de la Fase 5.** Es una tool pura que evalúa solo
+números, operadores aritméticos básicos y paréntesis mediante un parser restringido. No usa `eval`,
+no accede a recursos externos y permite probar tool calling real sin introducir todavía las
+políticas de la Fase 6.
+
 ### Validación
 
-3 tests cubren una secuencia con tool call, transcript completo, errores de tools y cancelación
-previa a iniciar. `deno test` pasa con 103 tests; `deno task check` pasa. La integración de un
-provider LLM real y capacidades de tools con efectos externos siguen pendientes.
+10 tests cubren el loop, el transcript, errores de tools, cancelación, errores del LLM, la
+traducción OpenAI-compatible, respuestas con tool calls sin contenido, mensajes assistant/tool,
+errores HTTP, la sesión acotada y `calculate`. El ejemplo `examples/agent.ts` recorre una
+interacción simulada y `examples/openai-agent.ts` es un smoke test opt-in contra un endpoint real;
+ninguno requiere credenciales en CI. `deno test` pasa con 110 tests y `deno task check` pasa.
+
+La prueba contra un proveedor real sigue el patrón opt-in de `research/deepseek-harness`: se ejecuta
+manualmente con variables de entorno y no forma parte del conjunto automático. La Fase 5 queda
+cerrada; filesystem, web, shell y approval pertenecen a la Fase 6.
+
+---
+
+## Fase 6 — Capacidades externas (siguiente)
+
+La implementación seguirá este orden para introducir primero una capacidad útil y acotada, y dejar
+las operaciones de mayor riesgo detrás de políticas explícitas:
+
+1. **Filesystem de solo lectura:** `fs.readTextFile` limitado a roots configurados, con resolución
+   canónica, bloqueo de escapes mediante `..` y límite de tamaño.
+2. **Approval:** provider normal del harness para solicitar autorización antes de escritura, shell u
+   otras operaciones sensibles.
+3. **Shell:** `Deno.Command` con argumentos estructurados, allowlist de comandos, cwd controlado,
+   límites de salida, timeout, cancelación y approval.
+4. **Web:** allowlist de dominios, límites de bytes y redirects, timeout, métodos permitidos y
+   políticas para redes privadas.
+
+En esta fase también se aplicarán intercepción y metadata por servicio, y se distinguirán efectos
+reversibles, compensables e irreversibles. La primera entrega no añadirá escritura de archivos ni
+shell sin approval.
 
 ---
 

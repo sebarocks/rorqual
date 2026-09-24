@@ -30,12 +30,12 @@ export function agentComponent(options: AgentOptions = {}): Component {
             signal?.throwIfAborted()
             const assistantMessage: Message = {
               role: "assistant",
-              content: response.content,
+              content: response.content ?? "",
               ...(response.toolCalls ? { toolCalls: response.toolCalls } : {}),
             }
             await ctx.session.append(assistantMessage)
 
-            if (!response.toolCalls?.length) return response.content
+            if (!response.toolCalls?.length) return response.content ?? ""
             for (const call of response.toolCalls) {
               signal?.throwIfAborted()
               await executeTool(ctx, call, signal)

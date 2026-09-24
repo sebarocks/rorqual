@@ -104,3 +104,54 @@ Deno.test("agent honors cancellation before recording input", async () => {
   assertEquals(ctx.session.messages(), [])
   await ctx.fiber.dispose()
 })
+
+Deno.test("agent forwards cancellation to an in-flight completion", async () => {
+  const ctx = Context.create()
+  let markStarted!: () => void
+  const started = new Promise<void>((resolve) => markStarted = resolve)
+  const providers = [
+    ctx.use(llmProvider({
+      complete({ signal }) {
+        markStarted()
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+        })
+      },
+    })),
+    ctx.use(toolsProvider([])),
+    ctx.use(memorySessionProvider()),
+  ]
+  await Promise.all(providers.map((fiber) => fiber.await()))
+  const fiber = ctx.use(agentComponent())
+  await fiber.await()
+  const controller = new AbortController()
+  const run = ctx.agent.run("wait", { signal: controller.signal })
+  await started
+  controller.abort()
+
+  await assertRejects(() => run)
+  assertEquals(ctx.session.messages(), [{ role: "user", content: "wait" }])
+  await ctx.fiber.dispose()
+})
+
+Deno.test("agent propagates LLM errors without fabricating an assistant message", async () => {
+  const ctx = Context.create()
+  const failure = new Error("LLM unavailable")
+  const providers = [
+    ctx.use(llmProvider({ complete: () => Promise.reject(failure) })),
+    ctx.use(toolsProvider([])),
+    ctx.use(memorySessionProvider()),
+  ]
+  await Promise.all(providers.map((fiber) => fiber.await()))
+  const fiber = ctx.use(agentComponent())
+  await fiber.await()
+
+  try {
+    await ctx.agent.run("hello")
+    throw new Error("expected the LLM error to propagate")
+  } catch (error) {
+    assertEquals(error, failure)
+  }
+  assertEquals(ctx.session.messages(), [{ role: "user", content: "hello" }])
+  await ctx.fiber.dispose()
+})

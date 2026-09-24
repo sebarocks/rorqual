@@ -33,7 +33,12 @@ export interface Llm {
     readonly messages: readonly Message[]
     readonly tools: readonly Omit<ToolDefinition, "execute">[]
     readonly signal?: AbortSignal
-  }): Promise<Pick<Message, "content" | "toolCalls">>
+  }): Promise<LlmResponse>
+}
+
+export interface LlmResponse {
+  readonly content?: string | null
+  readonly toolCalls?: readonly ToolCall[]
 }
 
 export interface Session {

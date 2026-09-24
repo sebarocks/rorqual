@@ -2,6 +2,7 @@
 export type {
   Agent,
   Llm,
+  LlmResponse,
   Message,
   Session,
   ToolCall,
@@ -9,4 +10,12 @@ export type {
   ToolSet,
 } from "./src/contracts.ts"
 export { agentComponent, type AgentOptions } from "./src/agent.ts"
-export { llmProvider, memorySessionProvider, toolsProvider } from "./src/providers.ts"
+export {
+  llmProvider,
+  type MemorySessionOptions,
+  memorySessionProvider,
+  type OpenAiCompatibleOptions,
+  openAiCompatibleProvider,
+  toolsProvider,
+} from "./src/providers.ts"
+export { calculateTool } from "./src/tools.ts"
