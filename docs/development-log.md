@@ -13,7 +13,7 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 | 3    | Lifecycle reactivo            | cerrada   | 24 (74 en total)  |
 | 4    | Loader declarativo            | cerrada   | 26 (100 en total) |
 | 5    | Agent harness mínimo          | cerrada   | 10 (110 en total) |
-| 5.1  | Harness interactivo local     | pendiente | —                 |
+| 5.1  | Harness interactivo local     | cerrada   | 5 (115 en total)  |
 | 5.2  | API interactiva HTTP/SSE      | pendiente | —                 |
 | 5.3  | Cliente Web mínimo            | pendiente | —                 |
 
@@ -775,7 +775,47 @@ o componente de Rorqual y quedar sujeto al teardown de Stroma.
 
 ---
 
-## Fase 6 — Capacidades externas (siguiente)
+## Fase 5.1 — Plugins interactivos locales
+
+### Alcance implementado
+
+- `eventsComponent` publica un bus de eventos de harness; los errores de observadores no interrumpen
+  la ejecución del agente.
+- `sessionStoreComponent` mantiene sesiones independientes, recupera metadata y transcript desde
+  JSONL y elimina sus árboles de contexto al retirarse.
+- Cada sesión compone su propio `Context.create()` con los providers LLM y tools actuales, su
+  Session persistente y `agentComponent`.
+- `runManagerComponent` asigna `runId`, mantiene un lock por sesión, rechaza solapamientos y ofrece
+  cancelación mediante `AbortController`. Publica inicio, mensajes, tool calls/resultados y estado
+  terminal.
+- `cliComponent` consume los servicios por `inject`, admite IO inyectable para pruebas y ofrece
+  `/new`, `/sessions`, `/use`, `/history`, `/cancel`, `/tools`, `/quit` y `/help`. Las ejecuciones
+  no bloquean el lector de comandos, por lo que `/cancel` sigue disponible durante una llamada al
+  LLM.
+- `examples/cli.ts` compone providers y plugins para ejecutar la CLI contra un endpoint
+  OpenAI-compatible.
+
+**D56 · Cada sesión interactiva tiene un árbol Stroma raíz independiente.** `Context.derive()`
+hereda el registro del árbol y Stroma admite un provider por key en ese registro. Por tanto, varias
+sesiones no pueden publicar cada una sus propios `session` y `agent` en un mismo árbol derivado.
+Cada sesión usa `Context.create()` y registra en ese árbol las implementaciones compartidas de
+LLM/tools junto con su Session y agent propios. `sessionStore` es dueño explícito de esos árboles y
+los descarga en su teardown; el árbol principal sigue componiendo el store, el run manager, los
+eventos y la CLI.
+
+La persistencia recibe una interfaz `SessionFileSystem` con un adapter Deno por defecto. Esto
+permite probar serialización y recuperación sin ampliar los permisos del proceso de tests, y deja la
+frontera de filesystem inyectable.
+
+### Validación
+
+5 tests nuevos cubren aislamiento entre sesiones, publicación de eventos, correlación de tool calls,
+concurrencia/cancelación, recuperación del JSONL y comandos locales. `deno test` pasa con 115 tests;
+`deno lint`, `deno task check` y `deno fmt --check` pasan.
+
+---
+
+## Fase 6 — Capacidades externas
 
 La implementación seguirá este orden para introducir primero una capacidad útil y acotada, y dejar
 las operaciones de mayor riesgo detrás de políticas explícitas:
@@ -812,3 +852,6 @@ descarga reactiva. Sirve de humo manual y de documentación viva de la superfici
 **Ejemplo del loader.** `examples/loader.ts` (`deno run examples/loader.ts`) carga componentes
 locales desde una configuración declarativa (`examples/components/`), observa la composición, la
 deshabilita y retira el loader. Es el humo manual de la Fase 4.
+
+**CLI local.** `examples/cli.ts` compone el harness interactivo. Requiere API key/modelo y permisos
+explícitos de red, entorno y lectura/escritura en `.rorqual/sessions`.

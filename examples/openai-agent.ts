@@ -56,7 +56,11 @@ try {
       `${call.name}(${JSON.stringify(call.input)})`
     ).join(", ")
     const label = message.name ? `${message.role}:${message.name}` : message.role
-    console.log(`  [${label}] ${message.content || "(sin texto)"}${toolCalls ? ` | tool calls: ${toolCalls}` : ""}`)
+    console.log(
+      `  [${label}] ${message.content || "(sin texto)"}${
+        toolCalls ? ` | tool calls: ${toolCalls}` : ""
+      }`,
+    )
   }
 } catch (error) {
   console.error("[error] Falló la ejecución del agente:", error)
