@@ -877,6 +877,11 @@ dependencias dejaba al agente inactivo. Las dependencias compartidas y el transc
 esperan primero, y la composición se monta después **en orden de declaración**: cada componente
 puede depender de los anteriores. Corrige F1, R2, R3 y R10, y la etapa 5.
 
+Queda un acoplamiento aceptado: el store sigue inyectando `llm` y `tools`, así que un cambio de esos
+providers lo recarga. Con la apertura bajo demanda el coste se limita a las sesiones abiertas, y el
+rebuild pasa a ser deseable, porque la sesión debe ver el LLM vigente; el aborto de los runs en esa
+recarga lo cubre D44.
+
 ### Validación
 
 5 tests nuevos cubren aislamiento entre sesiones, publicación de eventos, correlación de tool calls,
@@ -910,6 +915,17 @@ Nota de observabilidad: `restore()` publica `session.restored` por simetría con
 pero hoy ningún suscriptor puede verlo, porque la recuperación ocurre durante la composición del
 store y los transportes se montan después. La observabilidad del arranque depende del buffer de
 eventos de P8.6; mientras tanto, lo que sí es visible es `quarantined()` y el aviso de la CLI.
+
+**Menores de la revisión (F7).** El contenido de un `tool.result` se trunca en la CLI a 500
+caracteres; la normalización de `directory` colapsa las barras repetidas; y el `ctx.effect` que
+atiende la cancelación se libera al terminar cada invocación de `run()`, en vez de acumularse sobre
+el contexto. El cuarto punto de F7 —los permisos de `examples/cli.ts`— se descartó al verificarlo
+con Deno 2.9.6: `Deno.mkdir` recursivo funciona con `--allow-write` sobre el propio directorio de
+sesiones, así que el comando documentado es correcto y no requiere permisos nuevos.
+
+La revisión extensa de la fase, con la evidencia línea a línea y el registro de cada etapa, quedó
+condensada en `docs/fase-5.1-revision.md`; el detalle intermedio sigue disponible en el historial de
+git de ese archivo.
 
 ### Deuda diferida (P8)
 
