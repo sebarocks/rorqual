@@ -55,6 +55,14 @@ export interface SessionInfo {
   readonly createdAt: string
 }
 
+/** Sesión cuyo `.jsonl` no se pudo leer y quedó apartado del conjunto activo. */
+export interface QuarantinedSession {
+  readonly id: string
+  /** Nombre del archivo en cuarentena, relativo al directorio de sesiones. */
+  readonly file: string
+  readonly error: string
+}
+
 export interface ManagedSession extends SessionInfo {
   readonly session: Session
   readonly agent: Agent
@@ -67,11 +75,39 @@ export interface SessionStore {
   create(): Promise<ManagedSession>
   get(id: string): ManagedSession | undefined
   list(): readonly SessionInfo[]
+  /** Archivos apartados por no poder leerse; nunca abortan el arranque. */
+  quarantined(): readonly QuarantinedSession[]
   remove(id: string): Promise<boolean>
+}
+
+export type SessionStatus = "missing" | "idle" | "running" | "removing"
+
+/** Derecho exclusivo de ejecución sobre una sesión. `release` es idempotente. */
+export interface SessionLease {
+  release(): void
+}
+
+/**
+ * Estado de ejecución de las sesiones.
+ *
+ * Lo publica el dueño de las sesiones, que es quien puede garantizar la invariante: una sesión con
+ * un lease vivo no se puede borrar. `acquire` es sincrónico, así que no hay ventana entre comprobar
+ * y actuar.
+ */
+export interface SessionRuns {
+  /** Adquiere el derecho exclusivo de ejecución; lanza si la sesión no está libre. */
+  acquire(sessionId: string): SessionLease
+  status(sessionId: string): SessionStatus
 }
 
 export type HarnessEvent =
   | { readonly type: "session.created"; readonly sessionId: string }
+  | { readonly type: "session.restored"; readonly sessionId: string }
+  | {
+    readonly type: "session.corrupt"
+    readonly sessionId: string
+    readonly error: string
+  }
   | { readonly type: "session.deleted"; readonly sessionId: string }
   | {
     readonly type: "run.started"
@@ -132,7 +168,6 @@ export interface RunManager {
   start(sessionId: string, input: string): RunHandle
   cancel(sessionId: string): boolean
   active(sessionId: string): RunHandle | undefined
-  removeSession(sessionId: string): Promise<boolean>
 }
 
 export interface Cli {
@@ -148,6 +183,7 @@ declare module "@stroma/core" {
     session: Session
     agent: Agent
     sessionStore: SessionStore
+    sessionRuns: SessionRuns
     events: HarnessEvents
     runManager: RunManager
     cli: Cli

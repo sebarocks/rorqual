@@ -826,13 +826,29 @@ instancia se monta en N árboles y el dato per-sesión viaja por el `config` de 
 factory, sin key de servicio nueva y sin cerrar la puerta al loader (`normalizeComponent`). Corrige
 F1 y se implementa en la etapa 5 del plan de corrección.
 
-**D58 · La autoridad del borrado vive en el dueño de las sesiones — aprobada, pendiente de
-implementar.** El store mantendrá una máquina `idle | running | removing` con leases
-(`SessionRuns.acquire`/`release`, publicados como key propia para no ensanchar `SessionStore`);
-`acquire` y la transición a `removing` son sincrónicos, así que no hay ventana TOCTOU.
-`RunManager.removeSession` y el `Set deleting` desaparecen, y el borrado pasa a ser transaccional
-con una tumba por `rename` (`<id>.jsonl.deleting` → `dispose` → `unlink`). Corrige F5 y se
-implementa en la etapa 3.
+**D58 · La autoridad del borrado vive en el dueño de las sesiones — cerrada.** El store mantiene una
+máquina `idle | running | removing` con leases (`SessionRuns.acquire`/`release`, publicados como key
+propia para no ensanchar `SessionStore`); `acquire` y la transición a `removing` son sincrónicos,
+así que no hay ventana TOCTOU. `RunManager.removeSession` y el `Set deleting` desaparecieron: el
+manager pide el lease y el `active` queda como simple índice de handles para `cancel`/`active`, con
+el lease como autoridad. El borrado es transaccional: `rename` del transcript a
+`<id>.jsonl.deleting` → `dispose` → `unlink` de la tumba, con vuelta al nombre original si el
+`dispose` falla y limpieza de tumbas huérfanas al arrancar. La CLI gana `/delete <id>` y ya no
+depende de que el evento terminal llegue: `run.done` reporta el fallo cuando el evento se perdió
+(por ejemplo, tras cambiar de sesión con `/use`). Corrige F5 y la etapa 3.
+
+**D59 · Un `.jsonl` ilegible se aparta en cuarentena y nunca impide arrancar — cerrada.**
+`restore()` aísla el fallo por archivo: la sesión se omite, el archivo se mueve a
+`<id>.jsonl.corrupt` —de forma best-effort y no destructiva, para poder inspeccionarlo o borrarlo a
+mano— y se publica `session.corrupt`. El store expone `quarantined()` y la CLI avisa al arrancar,
+porque un evento publicado durante la recuperación no lo ve ningún suscriptor todavía. La validación
+de `isMessage` cubre ahora los tipos de todos los campos, incluidas las tool calls, pero no exige
+coherencia de protocolo (por ejemplo, que un mensaje `tool` traiga `toolCallId`): apartar una sesión
+entera por eso sería desproporcionado y el proveedor lo rechazaría de forma visible. La última línea
+sin salto se sigue descartando como escritura truncada, que es el caso real de un `kill` a mitad de
+`append`. La ventana TOCTOU entre `listFiles` y `readTextFile` se cierra en el puerto:
+`readTextFile` devuelve `undefined` cuando el archivo no existe y se añade `rename`, que devuelve
+`false` si el origen desapareció. Corrige F4 y la etapa 2 del plan de corrección.
 
 ### Validación
 
@@ -845,6 +861,20 @@ más: el camino real de la CLI con cancelación en vuelo, `run.failed`, la coher
 que expone la sesión y el que recibe el LLM, y dos pruebas que hoy fallan y quedan ignoradas hasta
 las etapas 2 y 3 (un `.jsonl` corrupto y el borrado directo bajo una ejecución activa). Con eso,
 `deno test` pasa con 118 tests, 0 fallos y 2 ignorados.
+
+La Etapa 2 activó la prueba de corrupción y añadió dos más (un archivo que desaparece entre listar y
+leer, y la validación de transcripts con tool calls válidas y malformadas). La Etapa 3 activó la
+última prueba pendiente —el borrado bajo ejecución activa— y añadió tres: `/delete` en la CLI, la
+limpieza de una tumba `.deleting` huérfana al arrancar, y el reporte de un fallo cuyo evento se
+perdió al cambiar de sesión. Con eso, `deno test` pasa con 125 tests, 0 fallos y ninguna prueba
+ignorada. La cuarentena y el borrado también se verificaron contra el adapter Deno real: un archivo
+con una cola truncada por un `kill` se recupera sin cuarentena, un archivo ilegible se mueve a
+`.corrupt` sin abortar el arranque, y un borrado no deja rastro ni tumba.
+
+Nota de observabilidad: `restore()` publica `session.restored` por simetría con `session.created`,
+pero hoy ningún suscriptor puede verlo, porque la recuperación ocurre durante la composición del
+store y los transportes se montan después. La observabilidad del arranque depende del buffer de
+eventos de P8.6; mientras tanto, lo que sí es visible es `quarantined()` y el aviso de la CLI.
 
 ### Deuda diferida (P8)
 

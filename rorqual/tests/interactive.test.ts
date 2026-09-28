@@ -8,6 +8,7 @@ import {
   runManagerComponent,
   type SessionFileSystem,
   sessionStoreComponent,
+  type ToolDefinition,
   toolsProvider,
 } from "../mod.ts"
 import "../src/contracts.ts"
@@ -54,9 +55,9 @@ Deno.test("run manager rejects a second run on one session and cancels the activ
   const run = ctx.runManager.start(session.id, "wait")
   await started
 
-  assertThrows(() => ctx.runManager.start(session.id, "overlap"), Error, "already running")
+  assertThrows(() => ctx.runManager.start(session.id, "overlap"), Error, "running")
   await assertRejects(
-    () => ctx.runManager.removeSession(session.id),
+    () => ctx.sessionStore.remove(session.id),
     Error,
     "Cannot delete a running session",
   )
@@ -130,7 +131,7 @@ Deno.test("JSONL sessions restore transcripts across harness restarts", async ()
     restoredContext.sessionStore.get(session.id)?.session.messages().map(({ content }) => content),
     ["keep me", "persisted"],
   )
-  assertEquals(await restoredContext.runManager.removeSession(session.id), true)
+  assertEquals(await restoredContext.sessionStore.remove(session.id), true)
   assertEquals(restoredContext.sessionStore.list(), [])
 
   await restoredContext.fiber.dispose()
@@ -218,49 +219,120 @@ Deno.test("un fallo del LLM publica run.failed y devuelve un RunResult fallido",
   await ctx.fiber.dispose()
 })
 
-// Etapa 2 del plan de corrección: hoy `restore()` aborta el arranque ante la primera línea inválida.
-Deno.test({
-  name: "un archivo JSONL corrupto no impide arrancar y sale del conjunto de sesiones",
-  ignore: true, // Etapa 2: restore() aborta ante una línea inválida; se activa con la cuarentena.
-  fn: async () => {
-    const fileSystem = new MemorySessionFileSystem()
-    await fileSystem.appendTextFile("sessions/broken.jsonl", "{no es json}\n")
-    const ctx = Context.create()
-    await installInteractive(ctx, fileSystem, {
-      complete: () => Promise.resolve({ content: "unused" }),
-    })
+Deno.test("un .jsonl corrupto queda en cuarentena y no impide arrancar la CLI", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  await fileSystem.appendTextFile("sessions/broken.jsonl", "{no es json}\n")
+  const ctx = Context.create()
+  await installBase(ctx, { complete: () => Promise.resolve({ content: "unused" }) })
+  const corrupt: string[] = []
+  ctx.events.subscribe((event) => {
+    if (event.type === "session.corrupt") corrupt.push(event.sessionId)
+  })
+  await installStorage(ctx, fileSystem)
 
-    assertEquals(ctx.sessionStore.list(), [])
-    const files = await fileSystem.listFiles("sessions")
-    assertEquals(files.filter((name) => name.endsWith(".jsonl")), [])
+  assertEquals(corrupt, ["broken"])
+  assertEquals(ctx.sessionStore.list(), [])
+  assertEquals(
+    ctx.sessionStore.quarantined().map(({ id, file }) => ({ id, file })),
+    [{ id: "broken", file: "broken.jsonl.corrupt" }],
+  )
+  assertEquals(await fileSystem.listFiles("sessions"), ["broken.jsonl.corrupt"])
 
-    await ctx.fiber.dispose()
-  },
+  const output: string[] = []
+  const commands = async function* () {
+    yield "/quit"
+  }
+  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  await cli.await()
+  await ctx.cli.run()
+  assertEquals(output.some((line) => line.includes("quarantined")), true)
+  assertEquals(output.some((line) => line.includes("broken")), true)
+
+  await ctx.fiber.dispose()
 })
 
-// Etapa 3 del plan de corrección: hoy `SessionStore.remove` desmantela el árbol bajo un run en vuelo.
-Deno.test({
-  name: "SessionStore.remove rechaza borrar una sesión con una ejecución activa",
-  ignore: true, // Etapa 3: remove() esquiva el lock del run manager; se activa con los leases de D58.
-  fn: async () => {
-    const fileSystem = new MemorySessionFileSystem()
-    const ctx = Context.create()
-    let markStarted!: () => void
-    const started = new Promise<void>((resolve) => markStarted = resolve)
-    await installInteractive(ctx, fileSystem, blockingLlm(markStarted))
-    const session = await ctx.sessionStore.create()
-    const run = ctx.runManager.start(session.id, "hold")
-    await started
+Deno.test("un archivo que desaparece entre listar y leer no rompe el arranque", async () => {
+  const ctx = Context.create()
+  await installBase(ctx, { complete: () => Promise.resolve({ content: "unused" }) })
+  await installStorage(ctx, new GhostFileSystem())
 
-    await assertRejects(() => ctx.sessionStore.remove(session.id), Error, "running")
-    assertEquals(ctx.sessionStore.list().map(({ id }) => id), [session.id])
-    assertEquals(ctx.runManager.cancel(session.id), true)
-    assertEquals(await run.done, { status: "cancelled" })
-    assertEquals(await ctx.sessionStore.remove(session.id), true)
-    assertEquals(ctx.sessionStore.list(), [])
+  assertEquals(ctx.sessionStore.list(), [])
+  assertEquals(ctx.sessionStore.quarantined(), [])
 
-    await ctx.fiber.dispose()
-  },
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un transcript con tool calls válidas se restaura y uno malformado se aparta", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  await fileSystem.appendTextFile(
+    "sessions/good.jsonl",
+    `${
+      [
+        { type: "session", id: "good", createdAt: "2026-09-28T00:00:00.000Z" },
+        { type: "message", message: { role: "user", content: "calcula" } },
+        {
+          type: "message",
+          message: {
+            role: "assistant",
+            content: "",
+            toolCalls: [{ id: "call-1", name: "calculate", input: "1 + 2" }],
+          },
+        },
+        {
+          type: "message",
+          message: { role: "tool", name: "calculate", toolCallId: "call-1", content: "3" },
+        },
+      ].map((record) => JSON.stringify(record)).join("\n")
+    }\n`,
+  )
+  await fileSystem.appendTextFile(
+    "sessions/bad.jsonl",
+    `${
+      [
+        { type: "session", id: "bad", createdAt: "2026-09-28T00:00:00.000Z" },
+        {
+          type: "message",
+          message: { role: "assistant", content: "x", toolCalls: "no soy un array" },
+        },
+      ].map((record) => JSON.stringify(record)).join("\n")
+    }\n`,
+  )
+
+  const ctx = Context.create()
+  await installBase(ctx, { complete: () => Promise.resolve({ content: "unused" }) })
+  await installStorage(ctx, fileSystem)
+
+  assertEquals(ctx.sessionStore.list().map(({ id }) => id), ["good"])
+  assertEquals(
+    ctx.sessionStore.get("good")?.session.messages().map(({ role }) => role),
+    ["user", "assistant", "tool"],
+  )
+  assertEquals(ctx.sessionStore.quarantined().map(({ id }) => id), ["bad"])
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("SessionStore.remove rechaza borrar una sesión con una ejecución activa", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  let markStarted!: () => void
+  const started = new Promise<void>((resolve) => markStarted = resolve)
+  await installInteractive(ctx, fileSystem, blockingLlm(markStarted))
+  const session = await ctx.sessionStore.create()
+  const run = ctx.runManager.start(session.id, "hold")
+  await started
+
+  assertEquals(ctx.sessionRuns.status(session.id), "running")
+  await assertRejects(() => ctx.sessionStore.remove(session.id), Error, "Cannot delete a running")
+  assertEquals(ctx.sessionStore.list().map(({ id }) => id), [session.id])
+  assertEquals(ctx.runManager.cancel(session.id), true)
+  assertEquals(await run.done, { status: "cancelled" })
+  assertEquals(ctx.sessionRuns.status(session.id), "idle")
+  assertEquals(await ctx.sessionStore.remove(session.id), true)
+  assertEquals(ctx.sessionStore.list(), [])
+  assertEquals(ctx.sessionRuns.status(session.id), "missing")
+
+  await ctx.fiber.dispose()
 })
 
 Deno.test("el toolset que expone la sesión es el que el agente envía al LLM", async () => {
@@ -283,21 +355,122 @@ Deno.test("el toolset que expone la sesión es el que el agente envía al LLM", 
   await ctx.fiber.dispose()
 })
 
+Deno.test("la CLI borra una sesión con /delete", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  await installInteractive(ctx, fileSystem, {
+    complete: () => Promise.resolve({ content: "unused" }),
+  })
+  const output: string[] = []
+  const commands = async function* () {
+    yield "/new"
+    yield "/delete"
+    yield "/sessions"
+    yield "/quit"
+  }
+  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  await cli.await()
+  await ctx.cli.run()
+
+  assertEquals(output.some((line) => line.startsWith("Deleted session ")), true)
+  assertEquals(ctx.sessionStore.list(), [])
+  assertEquals(await fileSystem.listFiles("sessions"), [])
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("una tumba .deleting de un borrado interrumpido se limpia al arrancar", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  await fileSystem.appendTextFile(
+    "sessions/gone.jsonl.deleting",
+    `${JSON.stringify({ type: "session", id: "gone", createdAt: "2026-09-28T00:00:00.000Z" })}\n`,
+  )
+  const ctx = Context.create()
+  await installInteractive(ctx, fileSystem, {
+    complete: () => Promise.resolve({ content: "unused" }),
+  })
+
+  assertEquals(ctx.sessionStore.list(), [])
+  assertEquals(await fileSystem.listFiles("sessions"), [])
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un fallo se reporta aunque el evento se pierda al cambiar de sesión", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  let markInFlight!: () => void
+  const inFlight = new Promise<void>((resolve) => markInFlight = resolve)
+  let fail!: (error: Error) => void
+  await installInteractive(ctx, fileSystem, {
+    complete() {
+      markInFlight()
+      return new Promise((_resolve, reject) => fail = reject)
+    },
+  })
+  const away = await ctx.sessionStore.create()
+  let markFailed!: () => void
+  const failed = new Promise<void>((resolve) => markFailed = resolve)
+  ctx.events.subscribe((event) => {
+    if (event.type === "run.failed") markFailed()
+  })
+
+  const output: string[] = []
+  const commands = async function* () {
+    yield "/new"
+    yield "boom"
+    await inFlight
+    yield `/use ${away.id}`
+    fail(new Error("boom while away"))
+    await failed
+    // Deja correr el handler de `run.done`, que es quien reporta el fallo en este camino.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    yield "/quit"
+  }
+  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  await cli.await()
+  await ctx.cli.run()
+
+  assertEquals(
+    output.filter((line) => line.includes("failed: boom while away")).length,
+    1,
+  )
+
+  await ctx.fiber.dispose()
+})
+
 async function installInteractive(
   ctx: Context,
   fileSystem: SessionFileSystem,
   llm: Llm,
 ): Promise<void> {
+  await installBase(ctx, llm)
+  await installStorage(ctx, fileSystem)
+}
+
+const TEST_TOOLS: readonly ToolDefinition[] = [{
+  name: "calculate",
+  description: "Safe arithmetic",
+  execute: () => 1,
+}]
+
+/** Providers compartidos: eventos, LLM y tools. */
+async function installBase(ctx: Context, llm: Llm): Promise<void> {
   const providers = [
     ctx.use(eventsComponent()),
     ctx.use(llmProvider(llm)),
-    ctx.use(toolsProvider([{
-      name: "calculate",
-      description: "Safe arithmetic",
-      execute: () => 1,
-    }])),
+    ctx.use(toolsProvider(TEST_TOOLS)),
   ]
   await Promise.all(providers.map((fiber) => fiber.await()))
+}
+
+/**
+ * Sesiones y ejecuciones.
+ *
+ * Se separa de `installBase` para que un test pueda suscribirse a los eventos antes de que el
+ * store recupere del disco y observe los avisos del arranque.
+ */
+async function installStorage(ctx: Context, fileSystem: SessionFileSystem): Promise<void> {
   const sessions = ctx.use(sessionStoreComponent({ directory: "sessions", fileSystem }))
   await sessions.await()
   const runs = ctx.use(runManagerComponent())
@@ -332,10 +505,8 @@ class MemorySessionFileSystem implements SessionFileSystem {
     )
   }
 
-  readTextFile(path: string): Promise<string> {
-    const content = this.#files.get(path)
-    if (content === undefined) return Promise.reject(new Error(`File not found: ${path}`))
-    return Promise.resolve(content)
+  readTextFile(path: string): Promise<string | undefined> {
+    return Promise.resolve(this.#files.get(path))
   }
 
   appendTextFile(path: string, content: string): Promise<void> {
@@ -343,8 +514,23 @@ class MemorySessionFileSystem implements SessionFileSystem {
     return Promise.resolve()
   }
 
+  rename(from: string, to: string): Promise<boolean> {
+    const content = this.#files.get(from)
+    if (content === undefined) return Promise.resolve(false)
+    this.#files.delete(from)
+    this.#files.set(to, content)
+    return Promise.resolve(true)
+  }
+
   remove(path: string): Promise<void> {
     this.#files.delete(path)
     return Promise.resolve()
+  }
+}
+
+/** Simula un archivo que aparece al listar pero ya no existe al leer (ventana TOCTOU). */
+class GhostFileSystem extends MemorySessionFileSystem {
+  override listFiles(_path: string): Promise<readonly string[]> {
+    return Promise.resolve(["ghost.jsonl"])
   }
 }

@@ -17,7 +17,7 @@ existentes sin renumerarlos. El detalle está en el Anexo C.
 | Fecha de revisión | 2026-09-25 (revisión 1) · 2026-09-28 (revisión 2, verificada)                                                                                |
 | Método            | Lectura del diff completo, contraste con `research/deepseek-harness` y con D52–D55; verificación línea a línea de cada cita en la revisión 2 |
 | Validación        | `deno test` (115/115, re-ejecutado), `deno lint`, `deno task check`, `deno fmt --check` — en verde                                           |
-| Estado            | Discusión cerrada. Etapas 0 y 1 **aplicadas** (2026-09-28), sin cambios en `rorqual/src`; etapas 2–6 pendientes                              |
+| Estado            | Discusión cerrada. Etapas 0, 1, 2 y 3 **aplicadas** (2026-09-28); etapas 4–6 pendientes                                                      |
 | Decisiones        | **R1–R10 aprobadas** (2026-09-28); R2 y R6 con diseño detallado en su sección, el resto con la recomendación aceptada                        |
 
 ## Resumen ejecutivo
@@ -592,7 +592,7 @@ la CLI llaman a `sessionStore.remove` sin conocer el manager.
 
 Ordenados para minimizar riesgo. Cada etapa declara su alcance y su criterio de cierre.
 
-**Estado de ejecución (2026-09-28):** etapas 0 y 1 **aplicadas**; etapas 2–6 pendientes.
+**Estado de ejecución (2026-09-28):** etapas 0, 1, 2 y 3 **aplicadas**; etapas 4–6 pendientes.
 
 **Etapa 0 — Documental (coste: muy bajo). ✅ Aplicada.** Restaurar la viñeta original de la Fase 5.1
 en `stroma-rorqual.md`; convertir D56 en decisión abierta con la desviación y su camino de vuelta
@@ -614,21 +614,34 @@ pero eso mantendría el repositorio sin arranque verde durante las etapas 2 y 3.
 `ignore: true` y el motivo escrito al lado, de modo que el rojo queda como evidencia verificada y no
 como estado permanente del conjunto de tests.
 
-**Etapa 2 — Robustez de persistencia (coste: medio).** Cuarentena de archivos corruptos (`rename` a
-`<id>.jsonl.corrupt`) con evento `session.corrupt` y arranque que no aborta; cierre de la ventana
-TOCTOU (`listFiles` → `readTextFile`); validación completa de `isMessage` (`toolCalls`,
-`toolCallId`). _Cierre:_ un `.jsonl` corrupto ya no impide arrancar y la sesión dañada queda visible
-en cuarentena.
+**Etapa 2 — Robustez de persistencia (coste: medio). ✅ Aplicada.** Cuarentena de archivos corruptos
+(`rename` a `<id>.jsonl.corrupt`) con evento `session.corrupt` y arranque que no aborta; cierre de
+la ventana TOCTOU (`listFiles` → `readTextFile`) haciendo que el puerto devuelva `undefined` cuando
+el archivo no existe; validación completa de `isMessage` (`toolCalls`, `toolCallId`). _Cierre:_ un
+`.jsonl` corrupto ya no impide arrancar y la sesión dañada queda visible en cuarentena.
 
-**Etapa 3 — Locks, borrado y contratos (coste: medio).** Implementar R6: `SessionStatus`,
-`SessionLease` y `SessionRuns.acquire/status` en el store; `remove` con guard síncrono y borrado
-transaccional por tumba (`<id>.jsonl.deleting` → `dispose` → `unlink`, con limpieza al arrancar);
-`runManager` adquiere el lease y pierde `removeSession` y el `Set deleting`; `/delete <id>` en la
-CLI; visibilidad de `run.failed` sin depender del suscriptor; evento para sesiones recuperadas. En
-la misma pasada, los menores de F7: truncado de `tool.result`, normalización de `directory` y
-`ctx.effect` fuera de `run()`. _Cierre:_ ningún camino puede borrar una sesión en ejecución;
-`DELETE` y `/delete` no conocen el manager; un fallo de run es observable desde la CLI aunque el
-evento se pierda.
+**Añadido durante la Etapa 2.** Para que la cuarentena sea visible se añadió
+`SessionStore.quarantined()` —consulta de solo lectura, no ensancha el rol de CRUD del contrato— y
+un aviso al arrancar la CLI: un evento publicado durante `restore()` no lo ve todavía ningún
+suscriptor. La validación de coherencia de protocolo (por ejemplo, exigir `toolCallId` en un mensaje
+`tool`) se dejó fuera a propósito: apartar una sesión entera por eso sería desproporcionado y el
+proveedor lo rechaza de forma visible.
+
+**Etapa 3 — Locks, borrado y contratos (coste: medio). ✅ Aplicada.** R6 implementado:
+`SessionStatus`, `SessionLease` y `SessionRuns.acquire/status` en el store; `remove` con guard
+síncrono y borrado transaccional por tumba (`<id>.jsonl.deleting` → `dispose` → `unlink`, con vuelta
+atrás si el `dispose` falla y limpieza de tumbas huérfanas al arrancar); `runManager` adquiere el
+lease y perdió `removeSession` y el `Set deleting`; `/delete <id>` en la CLI; visibilidad de
+`run.failed` vía `run.done` cuando el evento se pierde; evento `session.restored` para sesiones
+recuperadas. En la misma pasada, los menores de F7: truncado de `tool.result`, normalización de
+`directory` y `ctx.effect` fuera de `run()`. _Cierre:_ ningún camino puede borrar una sesión en
+ejecución; `DELETE` y `/delete` no conocen el manager; un fallo de run es observable desde la CLI
+aunque el evento se pierda.
+
+**Nota sobre `session.restored`.** El evento se publica por simetría con `session.created`, pero hoy
+ningún suscriptor puede verlo: la recuperación ocurre durante la composición del store y los
+transportes se montan después. Su observabilidad real depende del buffer de eventos de P8.6; lo que
+sí es visible desde ya es `quarantined()` y el aviso de arranque de la CLI.
 
 **Etapa 4 — Contrato de eventos (coste: medio). — bloquea 5.2** Un único canal canónico para el
 transcript, sin duplicar `tool.call`/`tool.result`; semántica de `publish` declarada en
@@ -650,18 +663,18 @@ identificador y camino de vuelta.
 
 ### Resumen de cambios por archivo
 
-| Archivo                             | Cambio                                                                                                                                                   | Etapa   |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| `stroma-rorqual.md`                 | Viñeta de la Fase 5.1 restaurada; Fase 6 sin la coletilla; referencias a la deuda P8                                                                     | 0       |
-| `docs/development-log.md`           | D56 como desviación con camino de vuelta; decisiones de composición (R2) y leases (R6); entradas P8.x                                                    | 0, 6    |
-| `rorqual/tests/interactive.test.ts` | Cinco tests nuevos: CLI real, `run.failed`, corrupción, borrado directo y coherencia de tools                                                            | 1       |
-| `rorqual/src/sessions.ts`           | Cuarentena + TOCTOU + `isMessage`; máquina de estados y leases; borrado transaccional; `composition`; `list`/`open` lazy                                 | 2, 3, 5 |
-| `rorqual/src/contracts.ts`          | `SessionStatus`/`SessionLease`/`SessionRuns`; quitar `removeSession`; eventos sin duplicación y semántica de `publish`; `SessionStore` con `list`/`open` | 3, 4, 5 |
-| `rorqual/src/runs.ts`               | Adquiere y libera el lease; sin `deleting` ni `removeSession`; mensajes por un solo canal                                                                | 3, 4    |
-| `rorqual/src/events.ts`             | Semántica de `publish` declarada; errores de observador contados o republicados                                                                          | 4       |
-| `rorqual/src/cli.ts`                | `/delete`; `printEvent` con truncado de `tool.result`; `run.failed` observable; `/help` actualizado                                                      | 3       |
-| `rorqual/mod.ts`                    | Exportar los tipos nuevos y, si aplica, la composición por defecto                                                                                       | 3, 5    |
-| `examples/cli.ts`                   | Composición explícita (opcional); sin permisos nuevos                                                                                                    | 5       |
+| Archivo                             | Cambio                                                                                                                                                                                             | Etapa      |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
+| `stroma-rorqual.md`                 | Viñeta de la Fase 5.1 restaurada; Fase 6 sin la coletilla; referencias a la deuda P8                                                                                                               | 0          |
+| `docs/development-log.md`           | D56 como desviación con camino de vuelta; decisiones de composición (R2) y leases (R6); entradas P8.x                                                                                              | 0, 6       |
+| `rorqual/tests/interactive.test.ts` | Cinco tests nuevos: CLI real, `run.failed`, corrupción, borrado directo y coherencia de tools                                                                                                      | 1          |
+| `rorqual/src/sessions.ts`           | Cuarentena + TOCTOU + `isMessage`; máquina de estados y leases; borrado transaccional; `composition`; `list`/`open` lazy                                                                           | 2, 3, 5    |
+| `rorqual/src/contracts.ts`          | `session.corrupt` y `QuarantinedSession`; `SessionStatus`/`SessionLease`/`SessionRuns`; quitar `removeSession`; eventos sin duplicación y semántica de `publish`; `SessionStore` con `list`/`open` | 2, 3, 4, 5 |
+| `rorqual/src/runs.ts`               | Adquiere y libera el lease; sin `deleting` ni `removeSession`; mensajes por un solo canal                                                                                                          | 3, 4       |
+| `rorqual/src/events.ts`             | Semántica de `publish` declarada; errores de observador contados o republicados                                                                                                                    | 4          |
+| `rorqual/src/cli.ts`                | `/delete`; `printEvent` con truncado de `tool.result`; `run.failed` observable; `/help` actualizado                                                                                                | 3          |
+| `rorqual/mod.ts`                    | Exportar los tipos nuevos y, si aplica, la composición por defecto                                                                                                                                 | 2, 3, 5    |
+| `examples/cli.ts`                   | Composición explícita (opcional); sin permisos nuevos                                                                                                                                              | 5          |
 
 ---
 
@@ -698,6 +711,26 @@ deno test  → 118 passed | 0 failed | 2 ignored (tres repeticiones idénticas, 
 Rojo verificado desactivando el `ignore` de las dos pruebas pendientes:
   (c) .jsonl corrupto           → StromaError: cannot access undeclared key: sessionStore
   (d) SessionStore.remove       → AssertionError: Expected function to reject
+```
+
+Ejecución de la Etapa 2 (2026-09-28):
+
+```
+deno test        → 121 passed | 0 failed | 1 ignored (exit 0); la prueba (c) quedó activa y verde
+Contra el adapter Deno real (no solo el filesystem en memoria):
+  archivo ilegible               → movido a broken.jsonl.corrupt, evento session.corrupt, arranque OK
+  prefijo válido + cola truncada → sesión recuperada sin cuarentena (caso real de un kill)
+  archivo ausente entre listar y leer → se omite sin cuarentena ni error
+```
+
+Ejecución de la Etapa 3 (2026-09-28):
+
+```
+deno test → 125 passed | 0 failed | 0 ignored (exit 0); la prueba (d) quedó activa y verde
+Contra el adapter Deno real:
+  crear y borrar una sesión → sin rastro del .jsonl ni de la tumba; status pasa a "missing"
+  tumba .deleting huérfana  → limpiada al arrancar; la sesión no reaparece
+  borrado con run activo    → rechazado por el guard del store (antes lo permitía)
 ```
 
 ## Anexo B — Referencias de código citadas
@@ -737,3 +770,4 @@ Rojo verificado desactivando el `ignore` de las dos pruebas pendientes:
 | 18 | **R6 aprobada** y detallada: reemplaza la recomendación de la revisión 1 (sacar `remove` del contrato) por leases en el dueño de las sesiones, tumba por `rename` y `/delete`  | El `DELETE` de 5.2 convertiría al manager en cuello de botella de todo borrado futuro                               |
 | 19 | Etapas 2, 3 y 5 reescritas para incorporar R2/R6 (cuarentena y tumba, máquina de estados, composición configurable) y añadido el resumen de cambios por archivo                | El plan debe reflejar las decisiones aprobadas                                                                      |
 | 20 | Preguntas abiertas 2 y 5 marcadas como respondidas; F1-B y F5 con su resolución aprobada                                                                                       | Trazabilidad decisión → hallazgo                                                                                    |
+| 21 | Etapa 2 ejecutada con un añadido sobre el plan: `SessionStore.quarantined()` y aviso al arrancar la CLI, para que la cuarentena sea visible en vez de silenciosa               | Un evento publicado durante `restore()` no lo ve ningún suscriptor; sin esto, una sesión desaparecería sin rastro   |
