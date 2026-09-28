@@ -1,8 +1,9 @@
 import { assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { Context } from "@stroma/core"
+import { type Component, Context } from "@stroma/core"
 import {
   cliComponent,
   eventsComponent,
+  type HarnessEvent,
   type Llm,
   llmProvider,
   runManagerComponent,
@@ -69,7 +70,7 @@ Deno.test("run manager rejects a second run on one session and cancels the activ
   await ctx.fiber.dispose()
 })
 
-Deno.test("run manager correlates assistant tool calls and results with the run", async () => {
+Deno.test("cada mensaje del run se publica una sola vez y el ciclo de tools se deriva", async () => {
   const fileSystem = new MemorySessionFileSystem()
   const ctx = Context.create()
   let completion = 0
@@ -83,27 +84,24 @@ Deno.test("run manager correlates assistant tool calls and results with the run"
       )
     },
   })
-  const events: Array<{ type: string; runId?: string }> = []
-  ctx.events.subscribe((event) =>
-    events.push({ type: event.type, runId: "runId" in event ? event.runId : undefined })
-  )
+  const events: HarnessEvent[] = []
+  ctx.events.subscribe((event) => events.push(event))
   const session = await ctx.sessionStore.create()
   const run = ctx.runManager.start(session.id, "calculate")
-
   assertEquals(await run.done, { status: "completed", answer: "3" })
+
+  const ofRun = events.filter((event) => "runId" in event && event.runId === run.id)
   assertEquals(
-    events.filter((event) => event.runId === run.id).map((event) => event.type),
-    [
-      "run.started",
-      "run.message",
-      "run.message",
-      "tool.call",
-      "run.message",
-      "tool.result",
-      "run.message",
-      "run.completed",
-    ],
+    ofRun.map((event) => event.type),
+    ["run.started", "run.message", "run.message", "run.message", "run.message", "run.completed"],
   )
+  const messages = ofRun.flatMap((event) => event.type === "run.message" ? [event.message] : [])
+  assertEquals(messages.map((message) => message.role), ["user", "assistant", "tool", "assistant"])
+  // La llamada y su resultado viven en el transcript, sin eventos que los dupliquen.
+  assertEquals(messages[1].toolCalls?.map((call) => call.id), ["call-1"])
+  assertEquals(messages[2].toolCallId, "call-1")
+  assertEquals(messages[2].content, "1")
+  assertEquals(events.some((event) => event.type.startsWith("tool.")), false)
 
   await ctx.fiber.dispose()
 })
@@ -439,6 +437,67 @@ Deno.test("un fallo se reporta aunque el evento se pierda al cambiar de sesión"
   await ctx.fiber.dispose()
 })
 
+Deno.test("un observador que falla no interrumpe la ejecución y queda contabilizado", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  const reported: unknown[] = []
+  await installBase(
+    ctx,
+    { complete: () => Promise.resolve({ content: "ok" }) },
+    eventsComponent({ onError: (error) => reported.push(error) }),
+  )
+  await installStorage(ctx, fileSystem)
+  ctx.events.subscribe(() => {
+    throw new Error("observador roto")
+  })
+  const session = await ctx.sessionStore.create()
+  const run = ctx.runManager.start(session.id, "hola")
+
+  assertEquals(await run.done, { status: "completed", answer: "ok" })
+  assertEquals(ctx.events.observerErrors() > 0, true)
+  assertEquals(reported.length, ctx.events.observerErrors())
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("la CLI imprime la llamada y el resultado de la tool desde el transcript", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  let completion = 0
+  await installInteractive(ctx, fileSystem, {
+    complete() {
+      completion++
+      return Promise.resolve(
+        completion === 1
+          ? { content: "", toolCalls: [{ id: "call-1", name: "calculate", input: "1 + 2" }] }
+          : { content: "3" },
+      )
+    },
+  })
+  let markSettled!: () => void
+  const settled = new Promise<void>((resolve) => markSettled = resolve)
+  ctx.events.subscribe((event) => {
+    if (event.type === "run.completed") markSettled()
+  })
+  const output: string[] = []
+  const commands = async function* () {
+    yield "calcula"
+    await settled
+    // Deja correr el handler de `run.done` antes de cerrar.
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    yield "/quit"
+  }
+  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  await cli.await()
+  await ctx.cli.run()
+
+  assertEquals(output.includes('Tool call: calculate("1 + 2")'), true)
+  assertEquals(output.includes("Tool result: 1"), true)
+  assertEquals(output.includes("Assistant: 3"), true)
+
+  await ctx.fiber.dispose()
+})
+
 async function installInteractive(
   ctx: Context,
   fileSystem: SessionFileSystem,
@@ -455,9 +514,13 @@ const TEST_TOOLS: readonly ToolDefinition[] = [{
 }]
 
 /** Providers compartidos: eventos, LLM y tools. */
-async function installBase(ctx: Context, llm: Llm): Promise<void> {
+async function installBase(
+  ctx: Context,
+  llm: Llm,
+  events: Component = eventsComponent(),
+): Promise<void> {
   const providers = [
-    ctx.use(eventsComponent()),
+    ctx.use(events),
     ctx.use(llmProvider(llm)),
     ctx.use(toolsProvider(TEST_TOOLS)),
   ]

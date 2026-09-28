@@ -165,13 +165,16 @@ function truncate(text: string): string {
 }
 
 function printEvent(event: HarnessEvent, output: (line: string) => void): void {
-  if (event.type === "run.message" && event.message.role === "assistant") {
-    if (event.message.content) output(`Assistant: ${event.message.content}`)
-    for (const call of event.message.toolCalls ?? []) {
-      output(`Tool call: ${call.name}(${JSON.stringify(call.input)})`)
+  if (event.type === "run.message") {
+    const message = event.message
+    if (message.role === "assistant") {
+      if (message.content) output(`Assistant: ${message.content}`)
+      for (const call of message.toolCalls ?? []) {
+        output(`Tool call: ${call.name}(${JSON.stringify(call.input)})`)
+      }
+    } else if (message.role === "tool") {
+      output(`Tool result: ${truncate(message.content)}`)
     }
-  } else if (event.type === "tool.result") {
-    output(`Tool result: ${truncate(event.message.content)}`)
   } else if (event.type === "run.completed") {
     output(`Run ${event.runId} completed`)
   } else if (event.type === "run.failed") {

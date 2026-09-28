@@ -17,7 +17,7 @@ existentes sin renumerarlos. El detalle está en el Anexo C.
 | Fecha de revisión | 2026-09-25 (revisión 1) · 2026-09-28 (revisión 2, verificada)                                                                                |
 | Método            | Lectura del diff completo, contraste con `research/deepseek-harness` y con D52–D55; verificación línea a línea de cada cita en la revisión 2 |
 | Validación        | `deno test` (115/115, re-ejecutado), `deno lint`, `deno task check`, `deno fmt --check` — en verde                                           |
-| Estado            | Discusión cerrada. Etapas 0, 1, 2 y 3 **aplicadas** (2026-09-28); etapas 4–6 pendientes                                                      |
+| Estado            | Discusión cerrada. Etapas 0, 1, 2, 3 y 4 **aplicadas** (2026-09-28); etapas 5 y 6 pendientes                                                 |
 | Decisiones        | **R1–R10 aprobadas** (2026-09-28); R2 y R6 con diseño detallado en su sección, el resto con la recomendación aceptada                        |
 
 ## Resumen ejecutivo
@@ -468,18 +468,18 @@ Dependencia adicional: R6 (aprobada) debe estar implementada **antes** del `DELE
 Cada decisión lleva recomendación explícita y su estado. **R1–R10 están aprobadas** (2026-09-28); R2
 y R6 se detallan en la sección siguiente.
 
-| #   | Estado       | Decisión                          | Opciones                                                                    | Recomendación                                                                                                                                        | Bloquea 5.2                        |
-| --- | ------------ | --------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| R1  | **Aprobada** | Modelo de sesión en 5.x           | A/B (árbol propio) vs C (scope de Fase 8)                                   | A/B ahora; C queda en Fase 8 con deuda P8 registrada                                                                                                 | No                                 |
-| R2  | **Aprobada** | Forma de la composición de sesión | factory inyectable vs componente(s) de sesión por configuración             | `composition?: Component \| readonly Component[]` montado con `ctx.use(c, { id, createdAt })`; el store publica `session`; sin key de servicio nueva | No                                 |
-| R3  | **Aprobada** | Contrato de apertura de sesión    | `get` sincrónico (eager) vs `list`/`open` (lazy)                            | `list()` metadata + `open(id)` asíncrono con caché de árboles construidos                                                                            | No                                 |
-| R4  | **Aprobada** | Canal de eventos                  | `run.message` canónico + tool.* derivados vs canales separados sin duplicar | `run.message` canónico del transcript; `tool.call`/`tool.result` como vistas sin repetir payload                                                     | **Sí**                             |
-| R5  | **Aprobada** | Semántica de `publish`            | sincrónico declarado vs cola no bloqueante                                  | Sincrónico declarado en 5.1; abrir P8 para backpressure antes de SSE                                                                                 | **Sí** (declarar)                  |
-| R6  | **Aprobada** | Propiedad del borrado y locks     | guard en el manager vs guard en el dueño de las sesiones                    | Máquina `idle/running/removing` con leases en el store; `RunManager.removeSession` se elimina; tumba por `rename`; `/delete` en la CLI               | No, pero antes del `DELETE` de 5.2 |
-| R7  | **Aprobada** | Política ante `.jsonl` corrupto   | cuarentena vs reparación vs fallo aislado                                   | Cuarentena: renombrar, publicar `session.corrupt`, seguir arrancando; validar `toolCalls`/`toolCallId`                                               | No                                 |
-| R8  | **Aprobada** | Single-writer                     | registrarlo como deuda vs resolverlo ya                                     | Registrarlo como P8.x (lease + generaciones inmutables); resolverlo con el servidor de 5.2 si es multiproceso                                        | No                                 |
-| R9  | **Aprobada** | Registro de D56                   | restaurar el plan vs aceptar la redacción nueva                             | Restaurar la viñeta, D56 como desviación con camino de vuelta, P8.x para `isolate`                                                                   | No                                 |
-| R10 | **Aprobada** | `ManagedSession.tools`            | toolset real de la sesión vs eliminarlo del contrato                        | Exponer el toolset con el que la sesión realmente ejecuta, y un test que falle si divergen                                                           | No                                 |
+| #   | Estado       | Decisión                          | Opciones                                                                    | Recomendación                                                                                                                                                          | Bloquea 5.2                        |
+| --- | ------------ | --------------------------------- | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| R1  | **Aprobada** | Modelo de sesión en 5.x           | A/B (árbol propio) vs C (scope de Fase 8)                                   | A/B ahora; C queda en Fase 8 con deuda P8 registrada                                                                                                                   | No                                 |
+| R2  | **Aprobada** | Forma de la composición de sesión | factory inyectable vs componente(s) de sesión por configuración             | `composition?: Component \| readonly Component[]` montado con `ctx.use(c, { id, createdAt })`; el store publica `session`; sin key de servicio nueva                   | No                                 |
+| R3  | **Aprobada** | Contrato de apertura de sesión    | `get` sincrónico (eager) vs `list`/`open` (lazy)                            | `list()` metadata + `open(id)` asíncrono con caché de árboles construidos                                                                                              | No                                 |
+| R4  | **Aprobada** | Canal de eventos                  | `run.message` canónico + tool.* derivados vs canales separados sin duplicar | `run.message` canónico del transcript; el ciclo de las tools se deriva de los mensajes `assistant`/`tool` (refinado en la etapa 4: los eventos `tool.*` se eliminaron) | **Sí**                             |
+| R5  | **Aprobada** | Semántica de `publish`            | sincrónico declarado vs cola no bloqueante                                  | Sincrónico declarado en 5.1; abrir P8 para backpressure antes de SSE                                                                                                   | **Sí** (declarar)                  |
+| R6  | **Aprobada** | Propiedad del borrado y locks     | guard en el manager vs guard en el dueño de las sesiones                    | Máquina `idle/running/removing` con leases en el store; `RunManager.removeSession` se elimina; tumba por `rename`; `/delete` en la CLI                                 | No, pero antes del `DELETE` de 5.2 |
+| R7  | **Aprobada** | Política ante `.jsonl` corrupto   | cuarentena vs reparación vs fallo aislado                                   | Cuarentena: renombrar, publicar `session.corrupt`, seguir arrancando; validar `toolCalls`/`toolCallId`                                                                 | No                                 |
+| R8  | **Aprobada** | Single-writer                     | registrarlo como deuda vs resolverlo ya                                     | Registrarlo como P8.x (lease + generaciones inmutables); resolverlo con el servidor de 5.2 si es multiproceso                                                          | No                                 |
+| R9  | **Aprobada** | Registro de D56                   | restaurar el plan vs aceptar la redacción nueva                             | Restaurar la viñeta, D56 como desviación con camino de vuelta, P8.x para `isolate`                                                                                     | No                                 |
+| R10 | **Aprobada** | `ManagedSession.tools`            | toolset real de la sesión vs eliminarlo del contrato                        | Exponer el toolset con el que la sesión realmente ejecuta, y un test que falle si divergen                                                                             | No                                 |
 
 ## Detalle de las decisiones aprobadas (R2 y R6)
 
@@ -592,7 +592,7 @@ la CLI llaman a `sessionStore.remove` sin conocer el manager.
 
 Ordenados para minimizar riesgo. Cada etapa declara su alcance y su criterio de cierre.
 
-**Estado de ejecución (2026-09-28):** etapas 0, 1, 2 y 3 **aplicadas**; etapas 4–6 pendientes.
+**Estado de ejecución (2026-09-28):** etapas 0, 1, 2, 3 y 4 **aplicadas**; etapas 5 y 6 pendientes.
 
 **Etapa 0 — Documental (coste: muy bajo). ✅ Aplicada.** Restaurar la viñeta original de la Fase 5.1
 en `stroma-rorqual.md`; convertir D56 en decisión abierta con la desviación y su camino de vuelta
@@ -643,11 +643,21 @@ ningún suscriptor puede verlo: la recuperación ocurre durante la composición 
 transportes se montan después. Su observabilidad real depende del buffer de eventos de P8.6; lo que
 sí es visible desde ya es `quarantined()` y el aviso de arranque de la CLI.
 
-**Etapa 4 — Contrato de eventos (coste: medio). — bloquea 5.2** Un único canal canónico para el
-transcript, sin duplicar `tool.call`/`tool.result`; semántica de `publish` declarada en
-`contracts.ts`; errores de observador contados o republicados como evento interno. _Cierre:_ el test
-de eventos no necesita conocer la duplicación y el contrato está escrito antes de que SSE lo
-serialice.
+**Etapa 4 — Contrato de eventos (coste: medio). ✅ Aplicada. — bloquea 5.2** `run.message` queda
+como único canal canónico del transcript; los eventos `tool.call` y `tool.result` **se eliminaron**
+(ver refinamiento de R4 más abajo); semántica de `publish` declarada en `contracts.ts` como
+sincrónica, con el modo no bloqueante en P8.6; fallos de observador contados en
+`HarnessEvents.observerErrors()` y ofrecidos a un hook opcional `eventsComponent({ onError })`.
+_Cierre:_ el test de eventos ya no conoce ninguna duplicación y el contrato está escrito antes de
+que SSE lo serialice.
+
+**Refinamiento de R4 durante la Etapa 4.** La decisión aprobada hablaba de conservar
+`tool.call`/`tool.result` como vistas sin payload. Al implementarlo quedó claro que, con el
+contenido viviendo en `run.message`, ningún consumidor real las usaría: la CLI lee las llamadas del
+mensaje `assistant` y el resultado del mensaje `tool`, así que los eventos habrían sido ceremonia y
+habrían mantenido vivo el hecho duplicado que F3 señalaba. Se eliminaron, y el ciclo de una tool se
+deriva de los roles: un mensaje `assistant` con `toolCalls` abre llamadas y un mensaje `tool` con
+`toolCallId` las cierra.
 
 **Etapa 5 — Composición por configuración + lazy (coste: medio-alto). — antes de Fase 6**
 Implementar R2 (`composition?: Component | readonly Component[]` montado con `ctx.use(c, config)` y
@@ -733,6 +743,16 @@ Contra el adapter Deno real:
   borrado con run activo    → rechazado por el guard del store (antes lo permitía)
 ```
 
+Ejecución de la Etapa 4 (2026-09-28):
+
+```
+deno test → 127 passed | 0 failed | 0 ignored (exit 0)
+Contrato verificado por test:
+  un mensaje con tool calls → 4 run.message (user, assistant, tool, assistant) y ningún evento tool.*
+  observador que lanza     → la ejecución termina igual y observerErrors() lo cuenta
+  CLI                      → imprime llamada y resultado leídos del transcript
+```
+
 ## Anexo B — Referencias de código citadas
 
 | Hallazgo    | Ubicación                                                                                                                                                                                                                                                                                                                             |
@@ -771,3 +791,4 @@ Contra el adapter Deno real:
 | 19 | Etapas 2, 3 y 5 reescritas para incorporar R2/R6 (cuarentena y tumba, máquina de estados, composición configurable) y añadido el resumen de cambios por archivo                | El plan debe reflejar las decisiones aprobadas                                                                      |
 | 20 | Preguntas abiertas 2 y 5 marcadas como respondidas; F1-B y F5 con su resolución aprobada                                                                                       | Trazabilidad decisión → hallazgo                                                                                    |
 | 21 | Etapa 2 ejecutada con un añadido sobre el plan: `SessionStore.quarantined()` y aviso al arrancar la CLI, para que la cuarentena sea visible en vez de silenciosa               | Un evento publicado durante `restore()` no lo ve ningún suscriptor; sin esto, una sesión desaparecería sin rastro   |
+| 22 | R4 refinada en la Etapa 4: los eventos `tool.call`/`tool.result` se eliminaron en vez de conservarse sin payload                                                               | Con el contenido en `run.message`, ningún consumidor real los usaba y mantenían vivo el hecho duplicado de F3       |

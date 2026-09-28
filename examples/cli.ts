@@ -24,7 +24,8 @@ if (!apiKey || !model) {
 
 const ctx = Context.create()
 const providers = [
-  ctx.use(eventsComponent()),
+  // Un observador que falla no interrumpe el agente, pero tampoco debe ser invisible.
+  ctx.use(eventsComponent({ onError: (error) => console.error("observer error:", error) })),
   ctx.use(openAiCompatibleProvider({
     apiKey,
     model,

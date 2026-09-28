@@ -850,6 +850,17 @@ sin salto se sigue descartando como escritura truncada, que es el caso real de u
 `readTextFile` devuelve `undefined` cuando el archivo no existe y se añade `rename`, que devuelve
 `false` si el origen desapareció. Corrige F4 y la etapa 2 del plan de corrección.
 
+**D60 · Un único canal de eventos para el transcript — cerrada.** `run.message` es el único canal
+canónico: cada mensaje se publica una sola vez con su rol y su contenido, incluidos los resultados
+de tools. Los eventos `tool.call` y `tool.result` se **eliminaron** en vez de adelgazarse: con el
+contenido viviendo en el transcript, ningún consumidor real los usaba —la CLI lee las llamadas del
+mensaje `assistant` y el resultado del mensaje `tool`— y mantenerlos habría conservado el hecho
+duplicado que F3 señalaba. El ciclo de una tool se deriva de los roles: un mensaje `assistant` con
+`toolCalls` abre llamadas y un mensaje `tool` con `toolCallId` las cierra. `publish` queda declarado
+como **sincrónico** en el contrato, con el modo no bloqueante diferido a P8.6; los fallos de
+observadores se cuentan (`HarnessEvents.observerErrors()`) y se ofrecen a un hook opcional
+(`eventsComponent({ onError })`), en vez de descartarse en silencio. Corrige F3 y la etapa 4.
+
 ### Validación
 
 5 tests nuevos cubren aislamiento entre sesiones, publicación de eventos, correlación de tool calls,
@@ -866,10 +877,13 @@ La Etapa 2 activó la prueba de corrupción y añadió dos más (un archivo que 
 leer, y la validación de transcripts con tool calls válidas y malformadas). La Etapa 3 activó la
 última prueba pendiente —el borrado bajo ejecución activa— y añadió tres: `/delete` en la CLI, la
 limpieza de una tumba `.deleting` huérfana al arrancar, y el reporte de un fallo cuyo evento se
-perdió al cambiar de sesión. Con eso, `deno test` pasa con 125 tests, 0 fallos y ninguna prueba
-ignorada. La cuarentena y el borrado también se verificaron contra el adapter Deno real: un archivo
-con una cola truncada por un `kill` se recupera sin cuarentena, un archivo ilegible se mueve a
-`.corrupt` sin abortar el arranque, y un borrado no deja rastro ni tumba.
+perdió al cambiar de sesión. La Etapa 4 reescribió la prueba de correlación para que verifique que
+cada mensaje se publica una sola vez, y añadió dos: un observador que falla sin interrumpir la
+ejecución, y la impresión de la llamada y el resultado de una tool desde el transcript. Con eso,
+`deno test` pasa con 127 tests, 0 fallos y ninguna prueba ignorada. La cuarentena y el borrado
+también se verificaron contra el adapter Deno real: un archivo con una cola truncada por un `kill`
+se recupera sin cuarentena, un archivo ilegible se mueve a `.corrupt` sin abortar el arranque, y un
+borrado no deja rastro ni tumba.
 
 Nota de observabilidad: `restore()` publica `session.restored` por simetría con `session.created`,
 pero hoy ningún suscriptor puede verlo, porque la recuperación ocurre durante la composición del

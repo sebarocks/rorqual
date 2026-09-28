@@ -29,14 +29,8 @@ export function runManagerComponent(options: RunManagerOptions = {}): Component 
             const id = createId()
             const controller = new AbortController()
             const onMessage = session.onMessage((message) => {
+              // Único canal del transcript: el ciclo de las tools se deriva de los roles.
               events.publish({ type: "run.message", sessionId, runId: id, message })
-              if (message.role === "assistant") {
-                for (const call of message.toolCalls ?? []) {
-                  events.publish({ type: "tool.call", sessionId, runId: id, call })
-                }
-              } else if (message.role === "tool") {
-                events.publish({ type: "tool.result", sessionId, runId: id, message })
-              }
             })
 
             const done = Promise.resolve().then(() =>

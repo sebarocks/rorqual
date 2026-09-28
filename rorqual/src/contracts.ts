@@ -100,6 +100,17 @@ export interface SessionRuns {
   status(sessionId: string): SessionStatus
 }
 
+/**
+ * Eventos del harness.
+ *
+ * El contrato, fijado antes de exponer SSE:
+ *
+ * - `run.message` es el **único canal canónico del transcript**. Cada mensaje se publica una sola
+ *   vez, con su rol y su contenido, incluidos los resultados de tools. El ciclo de una tool se
+ *   deriva de ahí: un mensaje `assistant` con `toolCalls` abre llamadas y un mensaje `tool` con
+ *   `toolCallId` las cierra. No hay eventos `tool.*` que dupliquen ese hecho.
+ * - Los eventos `session.*` y el resto de `run.*` describen ciclo de vida, no contenido.
+ */
 export type HarnessEvent =
   | { readonly type: "session.created"; readonly sessionId: string }
   | { readonly type: "session.restored"; readonly sessionId: string }
@@ -122,18 +133,6 @@ export type HarnessEvent =
     readonly message: Message
   }
   | {
-    readonly type: "tool.call"
-    readonly sessionId: string
-    readonly runId: string
-    readonly call: ToolCall
-  }
-  | {
-    readonly type: "tool.result"
-    readonly sessionId: string
-    readonly runId: string
-    readonly message: Message
-  }
-  | {
     readonly type: "run.completed"
     readonly sessionId: string
     readonly runId: string
@@ -148,8 +147,15 @@ export type HarnessEvent =
   | { readonly type: "run.cancelled"; readonly sessionId: string; readonly runId: string }
 
 export interface HarnessEvents {
+  /**
+   * Publica un evento de forma **sincrónica**: los observadores lo ven en el mismo tick en que se
+   * produce. Un observador lento bloquea al emisor; el modo no bloqueante es deuda P8.6 y debe
+   * resolverse antes de exponer SSE.
+   */
   publish(event: HarnessEvent): void
   subscribe(listener: (event: HarnessEvent) => void): () => void
+  /** Fallos acumulados de observadores desde el arranque; no interrumpen al emisor. */
+  observerErrors(): number
 }
 
 export interface RunResult {
