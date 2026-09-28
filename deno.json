@@ -20,6 +20,7 @@
   },
   "tasks": {
     "test": "deno test",
-    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts"
+    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts",
+    "smoke:store": "deno run --allow-read=.rorqual --allow-write=.rorqual examples/session-store.ts"
   }
 }

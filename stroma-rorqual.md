@@ -1099,10 +1099,15 @@ Esta fase compone los servicios interactivos sobre Stroma y entrega primero la C
   cancelación.
 - Implementar cancelación por ejecución mediante `AbortController`.
 - Añadir el plugin `cli` con `/new`, `/sessions`, `/use`, `/history`, `/cancel`, `/tools` y `/quit`.
-- Persistir sesiones como log JSONL append-only básico y recuperar sesiones al iniciar.
+- Persistir sesiones como log JSONL append-only básico y recuperar sesiones al iniciar. El
+  single-writer entre procesos queda como deuda **P8.5** (`docs/development-log.md`).
 
 La CLI será el primer transporte, pero no contendrá lógica específica del agent loop. Consumirá los
 servicios publicados por los componentes de sesiones, ejecución y eventos.
+
+La implementación entregada se aparta del modelo de contextos derivados: cada sesión usa hoy un árbol
+`Context` propio, porque el aislamiento lógico por namespaces todavía no existe. La desviación, su
+motivo y su camino de vuelta están registrados como **P8.4** (`docs/development-log.md`).
 
 ### Fase 5.2: API interactiva
 
@@ -1116,6 +1121,10 @@ servicios publicados por los componentes de sesiones, ejecución y eventos.
 
 SSE será el transporte inicial de eventos servidor-cliente. WebSocket no será necesario hasta que la
 interacción bidireccional, approval o streaming justifiquen su coste.
+
+Este transporte hereda el contrato de eventos de la Fase 5.1 —un único canal `run.message` con
+publicación sincrónica—, así que el modo no bloqueante y el buffer de arranque de eventos son deuda
+**P8.6**, y el lease de lectura para observadores largos es **P8.7** (`docs/development-log.md`).
 
 ### Fase 5.3: Cliente Web mínimo
 
@@ -1152,7 +1161,7 @@ y operación sobre el harness.
 Añadir solamente cuando exista una necesidad demostrada:
 
 - Interceptores tipados.
-- Namespaces de aislamiento lógico más finos.
+- Namespaces de aislamiento lógico más finos (**P8.4**).
 - Multiplexación mediante brokers.
 - HMR transaccional.
 - Componentes remotos.

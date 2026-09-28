@@ -73,7 +73,12 @@ export interface ManagedSession extends SessionInfo {
 
 export interface SessionStore {
   create(): Promise<ManagedSession>
-  get(id: string): ManagedSession | undefined
+  /**
+   * Materializa una sesión: monta su árbol la primera vez y devuelve la misma instancia después.
+   * Devuelve `undefined` si la sesión no existe (o está en borrado).
+   */
+  open(id: string): Promise<ManagedSession | undefined>
+  /** Metadata de todas las sesiones conocidas; no monta ningún árbol. */
   list(): readonly SessionInfo[]
   /** Archivos apartados por no poder leerse; nunca abortan el arranque. */
   quarantined(): readonly QuarantinedSession[]
@@ -171,7 +176,13 @@ export interface RunHandle {
 }
 
 export interface RunManager {
-  start(sessionId: string, input: string): RunHandle
+  /**
+   * Inicia una ejecución.
+   *
+   * Es asíncrono porque abrir la sesión puede montar su árbol: quien arranca un run materializa la
+   * sesión, y el resto de los transportes no necesita conocer esa frontera.
+   */
+  start(sessionId: string, input: string): Promise<RunHandle>
   cancel(sessionId: string): boolean
   active(sessionId: string): RunHandle | undefined
 }

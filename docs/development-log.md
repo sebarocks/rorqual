@@ -861,6 +861,22 @@ como **sincrónico** en el contrato, con el modo no bloqueante diferido a P8.6; 
 observadores se cuentan (`HarnessEvents.observerErrors()`) y se ofrecen a un hook opcional
 (`eventsComponent({ onError })`), en vez de descartarse en silencio. Corrige F3 y la etapa 4.
 
+**D61 · La composición de una sesión es configuración y las sesiones se abren bajo demanda —
+cerrada.** `sessionStoreComponent` acepta `composition?: Component | readonly Component[]` y monta
+cada sesión con `ctx.use(component, { id, createdAt })`; el store publica el transcript y deja de
+decidir qué es una sesión, de modo que añadir una capacidad de Fase 6 no toca `sessions.ts`. El
+`get` sincrónico se reemplazó por `open(id)` asíncrono con caché: `list()` devuelve metadata y el
+arranque solo lee y valida transcripts, así que abrir el harness con N sesiones ya no construye N
+árboles. `RunManager.start` pasó a ser asíncrono y es quien abre la sesión, para que los transportes
+no conozcan la frontera lazy. `ManagedSession.tools` es el mismo ToolSet que resuelve el agente.
+
+Detalle del runtime que provocó el único fallo de la etapa y conviene recordar: una fiber no se
+activa hasta que sus `inject` están disponibles, y `Fiber.await()` no espera a una fiber que todavía
+no puede activarse —devuelve de inmediato—, así que montar la composición en el mismo lote que sus
+dependencias dejaba al agente inactivo. Las dependencias compartidas y el transcript se montan y se
+esperan primero, y la composición se monta después **en orden de declaración**: cada componente
+puede depender de los anteriores. Corrige F1, R2, R3 y R10, y la etapa 5.
+
 ### Validación
 
 5 tests nuevos cubren aislamiento entre sesiones, publicación de eventos, correlación de tool calls,
@@ -885,6 +901,11 @@ también se verificaron contra el adapter Deno real: un archivo con una cola tru
 se recupera sin cuarentena, un archivo ilegible se mueve a `.corrupt` sin abortar el arranque, y un
 borrado no deja rastro ni tumba.
 
+La Etapa 6 no añadió tests al conjunto automático, pero consolidó esas verificaciones manuales en
+`examples/session-store.ts`, ejecutable con `deno task smoke:store`: persistencia, cuarentena, tumba
+huérfana, apertura bajo demanda y borrado con y sin ejecución activa contra el sistema de archivos
+real. Es opt-in, como la prueba contra un proveedor real, y no amplía los permisos de `deno test`.
+
 Nota de observabilidad: `restore()` publica `session.restored` por simetría con `session.created`,
 pero hoy ningún suscriptor puede verlo, porque la recuperación ocurre durante la composición del
 store y los transportes se montan después. La observabilidad del arranque depende del buffer de
@@ -901,14 +922,19 @@ eventos de P8.6; mientras tanto, lo que sí es visible es `quarantined()` y el a
   inválida que hoy impide arrancar. Patrón de referencia:
   `research/deepseek-harness/packages/session/session-persistence-jsonl/src/lease.ts`. Debe
   resolverse antes de que la Fase 5.2 admita más de un proceso.
-- **P8.6 · Backpressure y modos de evento.** `publish` recorre a los observadores de forma
-  sincrónica, así que un observador lento (SSE) bloquearía el agent loop. El harness de referencia
+- **P8.6 · Backpressure, buffer de arranque y modos de evento.** `publish` recorre a los
+  observadores de forma sincrónica, así que un observador lento (SSE) bloquearía el agent loop; y
+  como los transportes se montan después del store, los eventos de la recuperación
+  (`session.restored`, `session.corrupt`) no los ve ningún suscriptor. El harness de referencia
   separa `emit`/`parallel`/`serial`/`waterfall`
   (`research/deepseek-harness/docs/event-producer-consumer.md`). Debe resolverse antes de exponer
   SSE.
 - **P8.7 · Lease de lectura para observadores largos.** El lease de D58 cubre ejecuciones, no
   lecturas: un stream SSE abierto no impide borrar la sesión que está transmitiendo. Extender el
   mismo mecanismo con un modo de lectura cuando exista el transporte.
+
+Con esto el plan de corrección de la fase (`docs/fase-5.1-revision.md`, etapas 0–6) queda completo:
+D56 es una desviación con camino de vuelta y lo de arriba es lo único que se difiere.
 
 ---
 

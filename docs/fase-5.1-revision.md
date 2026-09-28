@@ -17,7 +17,7 @@ existentes sin renumerarlos. El detalle está en el Anexo C.
 | Fecha de revisión | 2026-09-25 (revisión 1) · 2026-09-28 (revisión 2, verificada)                                                                                |
 | Método            | Lectura del diff completo, contraste con `research/deepseek-harness` y con D52–D55; verificación línea a línea de cada cita en la revisión 2 |
 | Validación        | `deno test` (115/115, re-ejecutado), `deno lint`, `deno task check`, `deno fmt --check` — en verde                                           |
-| Estado            | Discusión cerrada. Etapas 0, 1, 2, 3 y 4 **aplicadas** (2026-09-28); etapas 5 y 6 pendientes                                                 |
+| Estado            | Discusión cerrada. Etapas 0–6 **aplicadas** (2026-09-28). Lo diferido vive como deuda P8.4–P8.7 en el log                                    |
 | Decisiones        | **R1–R10 aprobadas** (2026-09-28); R2 y R6 con diseño detallado en su sección, el resto con la recomendación aceptada                        |
 
 ## Resumen ejecutivo
@@ -592,7 +592,8 @@ la CLI llaman a `sessionStore.remove` sin conocer el manager.
 
 Ordenados para minimizar riesgo. Cada etapa declara su alcance y su criterio de cierre.
 
-**Estado de ejecución (2026-09-28):** etapas 0, 1, 2, 3 y 4 **aplicadas**; etapas 5 y 6 pendientes.
+**Estado de ejecución (2026-09-28):** etapas 0–6 **aplicadas**. El plan de corrección está cerrado;
+lo que queda abierto es la deuda P8.4–P8.7.
 
 **Etapa 0 — Documental (coste: muy bajo). ✅ Aplicada.** Restaurar la viñeta original de la Fase 5.1
 en `stroma-rorqual.md`; convertir D56 en decisión abierta con la desviación y su camino de vuelta
@@ -659,17 +660,32 @@ habrían mantenido vivo el hecho duplicado que F3 señalaba. Se eliminaron, y el
 deriva de los roles: un mensaje `assistant` con `toolCalls` abre llamadas y un mensaje `tool` con
 `toolCallId` las cierra.
 
-**Etapa 5 — Composición por configuración + lazy (coste: medio-alto). — antes de Fase 6**
-Implementar R2 (`composition?: Component | readonly Component[]` montado con `ctx.use(c, config)` y
-`session` publicado por el store) y R3 (`list()` metadata + `open(id)` con caché de árboles).
-_Cierre:_ añadir una capacidad de Fase 6 (`fs`, `approval`) no toca `sessions.ts`; abrir el CLI con
-N sesiones no construye N árboles; una composición de prueba con agente falso funciona sin
-`agentComponent`.
+**Etapa 5 — Composición por configuración + lazy (coste: medio-alto). ✅ Aplicada. — antes de Fase
+6** R2 implementado (`composition?: Component | readonly Component[]` montado con
+`ctx.use(c, config)` y `session` publicado por el store) y R3 (`list()` metadata + `open(id)` con
+caché de árboles; `get` sincrónico eliminado). `RunManager.start` pasó a ser asíncrono y es quien
+abre la sesión, así que los transportes no conocen la frontera lazy. `ManagedSession.tools` es ahora
+el mismo ToolSet que resuelve el agente (R10). _Cierre:_ añadir una capacidad de Fase 6 (`fs`,
+`approval`) no toca `sessions.ts`; abrir el CLI con N sesiones no construye N árboles; una
+composición de prueba con agente falso funciona sin `agentComponent`.
 
-**Etapa 6 — Deuda P8 (coste: bajo).** Registrar y enlazar desde el plan lo que no se resuelve ahora:
-`isolate`, lease de escritura/generaciones inmutables, backpressure de eventos, lease de lectura
-para streams, y los modos de evento del harness de referencia. _Cierre:_ cada diferimiento tiene
-identificador y camino de vuelta.
+**Hallazgo de runtime durante la Etapa 5.** Montar la composición en el mismo lote que sus
+dependencias deja al agente inactivo: una fiber no se activa hasta que sus `inject` están
+disponibles, y `Fiber.await()` no espera a una fiber que todavía no puede activarse, así que
+devuelve de inmediato y `ctx.get("agent")` queda en `undefined`. La solución es montar y esperar
+primero las dependencias compartidas y el transcript, y después la composición **en orden de
+declaración**, de modo que cada componente pueda depender de los anteriores.
+
+**Etapa 6 — Deuda P8 (coste: bajo). ✅ Aplicada.** Deuda registrada y enlazada desde el plan:
+`isolate` (**P8.4**), single-writer con lease y generaciones inmutables (**P8.5**), backpressure,
+buffer de arranque y modos de evento (**P8.6**), y lease de lectura para streams (**P8.7**). Los
+enlaces viven en la Fase 5.1, la Fase 5.2 y la Fase 8 de `stroma-rorqual.md`. _Cierre:_ cada
+diferimiento tiene identificador y camino de vuelta.
+
+**Añadido durante la Etapa 6.** Las verificaciones contra el sistema de archivos real que se venían
+haciendo a mano en las etapas 2, 3 y 5 se consolidaron en `examples/session-store.ts`, ejecutable
+con `deno task smoke:store`. Cubre persistencia, cuarentena, tumba huérfana, apertura bajo demanda y
+borrado con y sin ejecución activa, sin ampliar los permisos de `deno test`.
 
 ### Resumen de cambios por archivo
 
@@ -685,6 +701,7 @@ identificador y camino de vuelta.
 | `rorqual/src/cli.ts`                | `/delete`; `printEvent` con truncado de `tool.result`; `run.failed` observable; `/help` actualizado                                                                                                | 3          |
 | `rorqual/mod.ts`                    | Exportar los tipos nuevos y, si aplica, la composición por defecto                                                                                                                                 | 2, 3, 5    |
 | `examples/cli.ts`                   | Composición explícita (opcional); sin permisos nuevos                                                                                                                                              | 5          |
+| `examples/session-store.ts`         | Smoke opt-in contra el sistema de archivos real (`deno task smoke:store`)                                                                                                                          | 6          |
 
 ---
 
@@ -753,6 +770,25 @@ Contrato verificado por test:
   CLI                      → imprime llamada y resultado leídos del transcript
 ```
 
+Ejecución de la Etapa 5 (2026-09-28):
+
+```
+deno test → 129 passed | 0 failed | 0 ignored (exit 0)
+Contra el adapter Deno real, con 3 sesiones en disco y una composición de prueba:
+  tras el arranque            → 3 sesiones listadas y 0 árboles montados
+  primer run                  → 1 árbol; abrir de nuevo la misma sesión no monta otro
+  composición sin 'agent'     → create() falla con "Session composition did not provide 'agent'"
+  open() de un id inexistente → undefined
+```
+
+Ejecución de la Etapa 6 (2026-09-28):
+
+```
+deno test        → 129 passed | 0 failed | 0 ignored (exit 0)
+deno task smoke:store → 9 comprobaciones ok contra el sistema de archivos real (exit 0)
+Enlaces añadidos: Fase 5.1 (P8.4, P8.5), Fase 5.2 (P8.6, P8.7) y Fase 8 (P8.4) de stroma-rorqual.md
+```
+
 ## Anexo B — Referencias de código citadas
 
 | Hallazgo    | Ubicación                                                                                                                                                                                                                                                                                                                             |
@@ -768,27 +804,29 @@ Contrato verificado por test:
 
 ## Anexo C — Cambios respecto a la revisión 1
 
-| #  | Cambio                                                                                                                                                                         | Motivo                                                                                                              |
-| -- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| 1  | F7.1 (permisos de `examples/cli.ts`) descartado y tachado                                                                                                                      | Verificado empíricamente con Deno 2.9.6: el comando documentado funciona                                            |
-| 2  | F2 degradado de Alto a Medio (proceso)                                                                                                                                         | Es registro, no arquitectura; se corrige sin tocar código                                                           |
-| 3  | F4 elevado a Medio-Alto en impacto                                                                                                                                             | Sin single-writer ni fsync, el propio sistema de escritura puede fabricar la línea inválida que bloquea el arranque |
-| 4  | Cita corregida: “Registry por árbol” `context.ts:134` → `context.ts:68-78`                                                                                                     | La línea 134 era `Context.get`; el registro se crea en 68-78                                                        |
-| 5  | Cita corregida: normalización de `directory` `sessions.ts:160-167` → `sessions.ts:91`                                                                                          | 160-167 era `dispose`                                                                                               |
-| 6  | Citas corregidas: `isMessage` 285-289 → 277-281; `session.created` 136 → 138; `remove` 152-168 → 152-161; `printEvent` 117-138 → 117-132                                       | Verificación línea a línea                                                                                          |
-| 7  | F1 punto 3 ampliado con la causa próxima (contrato sincrónico de `get`)                                                                                                        | Explica por qué el eager no es un descuido y qué cuesta hacerlo lazy                                                |
-| 8  | F1 punto 6 nuevo: divergencia `ManagedSession.tools` vs toolset del agente                                                                                                     | Evidencia adicional para el snapshot de tools (F1.5) y para F6                                                      |
-| 9  | F3 punto 4 nuevo: la CLI enmascara la duplicación                                                                                                                              | Explica por qué la duplicación no produce bug visible todavía                                                       |
-| 10 | F1 opción B precisada: factory como configuración (no como key) y `ComponentFactory` ya disponible                                                                             | Evita introducir una dependencia más que dispare el rebuild del punto 4                                             |
-| 11 | Sección nueva: Decisiones a tomar (R1–R10)                                                                                                                                     | Respuestas propuestas a las preguntas abiertas                                                                      |
-| 12 | Sección nueva: Cambios a realizar (etapas 0–6)                                                                                                                                 | Plan ordenado con criterios de cierre                                                                               |
-| 13 | Matiz a la secuencia: separar contrato de eventos (bloquea 5.2) de composición por configuración (antes de Fase 6)                                                             | Tienen dependientes distintos y no necesitan ir juntos                                                              |
-| 14 | Anexo A ampliado con la verificación de la revisión 2                                                                                                                          | Trazabilidad de lo comprobado                                                                                       |
-| 15 | F6 corregido: el camino exitoso de `runManager.removeSession` **sí** estaba cubierto (`interactive.test.ts:133`); lo que falta es el borrado directo por `SessionStore.remove` | Verificación línea a línea del test de restauración                                                                 |
-| 16 | Etapa 1 precisada en consecuencia: (d) pasa a ser “borrado directo” y (e) pasa a ser guarda de regresión, no test rojo                                                         | La revisión 1 daba por ausente un test que ya existía                                                               |
-| 17 | **R2 aprobada** y detallada: composición por configuración con `ctx.use(c, { id, createdAt })`, `session` publicado por el store y sin key de servicio nueva                   | Decisión del 2026-09-28; descarta la factory de la recomendación inicial                                            |
-| 18 | **R6 aprobada** y detallada: reemplaza la recomendación de la revisión 1 (sacar `remove` del contrato) por leases en el dueño de las sesiones, tumba por `rename` y `/delete`  | El `DELETE` de 5.2 convertiría al manager en cuello de botella de todo borrado futuro                               |
-| 19 | Etapas 2, 3 y 5 reescritas para incorporar R2/R6 (cuarentena y tumba, máquina de estados, composición configurable) y añadido el resumen de cambios por archivo                | El plan debe reflejar las decisiones aprobadas                                                                      |
-| 20 | Preguntas abiertas 2 y 5 marcadas como respondidas; F1-B y F5 con su resolución aprobada                                                                                       | Trazabilidad decisión → hallazgo                                                                                    |
-| 21 | Etapa 2 ejecutada con un añadido sobre el plan: `SessionStore.quarantined()` y aviso al arrancar la CLI, para que la cuarentena sea visible en vez de silenciosa               | Un evento publicado durante `restore()` no lo ve ningún suscriptor; sin esto, una sesión desaparecería sin rastro   |
-| 22 | R4 refinada en la Etapa 4: los eventos `tool.call`/`tool.result` se eliminaron en vez de conservarse sin payload                                                               | Con el contenido en `run.message`, ningún consumidor real los usaba y mantenían vivo el hecho duplicado de F3       |
+| #  | Cambio                                                                                                                                                                         | Motivo                                                                                                                                                     |
+| -- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1  | F7.1 (permisos de `examples/cli.ts`) descartado y tachado                                                                                                                      | Verificado empíricamente con Deno 2.9.6: el comando documentado funciona                                                                                   |
+| 2  | F2 degradado de Alto a Medio (proceso)                                                                                                                                         | Es registro, no arquitectura; se corrige sin tocar código                                                                                                  |
+| 3  | F4 elevado a Medio-Alto en impacto                                                                                                                                             | Sin single-writer ni fsync, el propio sistema de escritura puede fabricar la línea inválida que bloquea el arranque                                        |
+| 4  | Cita corregida: “Registry por árbol” `context.ts:134` → `context.ts:68-78`                                                                                                     | La línea 134 era `Context.get`; el registro se crea en 68-78                                                                                               |
+| 5  | Cita corregida: normalización de `directory` `sessions.ts:160-167` → `sessions.ts:91`                                                                                          | 160-167 era `dispose`                                                                                                                                      |
+| 6  | Citas corregidas: `isMessage` 285-289 → 277-281; `session.created` 136 → 138; `remove` 152-168 → 152-161; `printEvent` 117-138 → 117-132                                       | Verificación línea a línea                                                                                                                                 |
+| 7  | F1 punto 3 ampliado con la causa próxima (contrato sincrónico de `get`)                                                                                                        | Explica por qué el eager no es un descuido y qué cuesta hacerlo lazy                                                                                       |
+| 8  | F1 punto 6 nuevo: divergencia `ManagedSession.tools` vs toolset del agente                                                                                                     | Evidencia adicional para el snapshot de tools (F1.5) y para F6                                                                                             |
+| 9  | F3 punto 4 nuevo: la CLI enmascara la duplicación                                                                                                                              | Explica por qué la duplicación no produce bug visible todavía                                                                                              |
+| 10 | F1 opción B precisada: factory como configuración (no como key) y `ComponentFactory` ya disponible                                                                             | Evita introducir una dependencia más que dispare el rebuild del punto 4                                                                                    |
+| 11 | Sección nueva: Decisiones a tomar (R1–R10)                                                                                                                                     | Respuestas propuestas a las preguntas abiertas                                                                                                             |
+| 12 | Sección nueva: Cambios a realizar (etapas 0–6)                                                                                                                                 | Plan ordenado con criterios de cierre                                                                                                                      |
+| 13 | Matiz a la secuencia: separar contrato de eventos (bloquea 5.2) de composición por configuración (antes de Fase 6)                                                             | Tienen dependientes distintos y no necesitan ir juntos                                                                                                     |
+| 14 | Anexo A ampliado con la verificación de la revisión 2                                                                                                                          | Trazabilidad de lo comprobado                                                                                                                              |
+| 15 | F6 corregido: el camino exitoso de `runManager.removeSession` **sí** estaba cubierto (`interactive.test.ts:133`); lo que falta es el borrado directo por `SessionStore.remove` | Verificación línea a línea del test de restauración                                                                                                        |
+| 16 | Etapa 1 precisada en consecuencia: (d) pasa a ser “borrado directo” y (e) pasa a ser guarda de regresión, no test rojo                                                         | La revisión 1 daba por ausente un test que ya existía                                                                                                      |
+| 17 | **R2 aprobada** y detallada: composición por configuración con `ctx.use(c, { id, createdAt })`, `session` publicado por el store y sin key de servicio nueva                   | Decisión del 2026-09-28; descarta la factory de la recomendación inicial                                                                                   |
+| 18 | **R6 aprobada** y detallada: reemplaza la recomendación de la revisión 1 (sacar `remove` del contrato) por leases en el dueño de las sesiones, tumba por `rename` y `/delete`  | El `DELETE` de 5.2 convertiría al manager en cuello de botella de todo borrado futuro                                                                      |
+| 19 | Etapas 2, 3 y 5 reescritas para incorporar R2/R6 (cuarentena y tumba, máquina de estados, composición configurable) y añadido el resumen de cambios por archivo                | El plan debe reflejar las decisiones aprobadas                                                                                                             |
+| 20 | Preguntas abiertas 2 y 5 marcadas como respondidas; F1-B y F5 con su resolución aprobada                                                                                       | Trazabilidad decisión → hallazgo                                                                                                                           |
+| 21 | Etapa 2 ejecutada con un añadido sobre el plan: `SessionStore.quarantined()` y aviso al arrancar la CLI, para que la cuarentena sea visible en vez de silenciosa               | Un evento publicado durante `restore()` no lo ve ningún suscriptor; sin esto, una sesión desaparecería sin rastro                                          |
+| 22 | R4 refinada en la Etapa 4: los eventos `tool.call`/`tool.result` se eliminaron en vez de conservarse sin payload                                                               | Con el contenido en `run.message`, ningún consumidor real los usaba y mantenían vivo el hecho duplicado de F3                                              |
+| 23 | Etapa 5 ejecutada con dos cambios de contrato sobre el plan: `SessionStore.get` se reemplazó por `open(id)` y `RunManager.start` pasó a ser asíncrono                          | El `get` sincrónico era lo que obligaba a construir eager; el manager es quien materializa la sesión para que los transportes no conozcan la frontera lazy |
+| 24 | Etapa 6 ejecutada con un añadido sobre el plan: `examples/session-store.ts` y la tarea `smoke:store`, que consolidan las verificaciones manuales contra el adapter Deno real   | Esas comprobaciones se hacían a mano en las etapas 2, 3 y 5 y se perdían; ahora son repetibles sin ampliar los permisos de `deno test`                     |

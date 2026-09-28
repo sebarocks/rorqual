@@ -35,6 +35,7 @@ export {
 } from "./src/providers.ts"
 export { runManagerComponent, type RunManagerOptions } from "./src/runs.ts"
 export {
+  type SessionConfig,
   type SessionFileSystem,
   sessionStoreComponent,
   type SessionStoreOptions,

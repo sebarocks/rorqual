@@ -19,11 +19,10 @@ export function runManagerComponent(options: RunManagerOptions = {}): Component 
       const active = new Map<string, ActiveRun>()
       const events: HarnessEvents = ctx.events
       const manager: RunManager = {
-        start(sessionId, input) {
-          const session = ctx.sessionStore.get(sessionId)
+        async start(sessionId, input) {
+          // Abrir la sesión puede montar su árbol; a partir de ahí el lease es la autoridad.
+          const session = await ctx.sessionStore.open(sessionId)
           if (!session) throw new Error(`Unknown session: ${sessionId}`)
-          // El lease es la autoridad sobre el estado de la sesión: una sesión ocupada o en borrado
-          // no admite otra ejecución, y mientras el lease viva la sesión no se puede borrar.
           const lease = ctx.sessionRuns.acquire(sessionId)
           try {
             const id = createId()

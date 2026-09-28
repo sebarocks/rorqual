@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects, assertThrows } from "@std/assert"
+import { assertEquals, assertRejects } from "@std/assert"
 import { type Component, Context } from "@stroma/core"
 import {
   cliComponent,
@@ -7,8 +7,10 @@ import {
   type Llm,
   llmProvider,
   runManagerComponent,
+  type SessionConfig,
   type SessionFileSystem,
   sessionStoreComponent,
+  type SessionStoreOptions,
   type ToolDefinition,
   toolsProvider,
 } from "../mod.ts"
@@ -28,8 +30,8 @@ Deno.test("interactive sessions have isolated transcripts and publish run events
   const first = await ctx.sessionStore.create()
   const second = await ctx.sessionStore.create()
 
-  const firstRun = ctx.runManager.start(first.id, "alpha")
-  const secondRun = ctx.runManager.start(second.id, "beta")
+  const firstRun = await ctx.runManager.start(first.id, "alpha")
+  const secondRun = await ctx.runManager.start(second.id, "beta")
   assertEquals(await firstRun.done, { status: "completed", answer: "answer:alpha" })
   assertEquals(await secondRun.done, { status: "completed", answer: "answer:beta" })
   assertEquals(first.session.messages().map(({ content }) => content), ["alpha", "answer:alpha"])
@@ -53,10 +55,10 @@ Deno.test("run manager rejects a second run on one session and cancels the activ
     },
   })
   const session = await ctx.sessionStore.create()
-  const run = ctx.runManager.start(session.id, "wait")
+  const run = await ctx.runManager.start(session.id, "wait")
   await started
 
-  assertThrows(() => ctx.runManager.start(session.id, "overlap"), Error, "running")
+  await assertRejects(() => ctx.runManager.start(session.id, "overlap"), Error, "running")
   await assertRejects(
     () => ctx.sessionStore.remove(session.id),
     Error,
@@ -87,7 +89,7 @@ Deno.test("cada mensaje del run se publica una sola vez y el ciclo de tools se d
   const events: HarnessEvent[] = []
   ctx.events.subscribe((event) => events.push(event))
   const session = await ctx.sessionStore.create()
-  const run = ctx.runManager.start(session.id, "calculate")
+  const run = await ctx.runManager.start(session.id, "calculate")
   assertEquals(await run.done, { status: "completed", answer: "3" })
 
   const ofRun = events.filter((event) => "runId" in event && event.runId === run.id)
@@ -113,7 +115,7 @@ Deno.test("JSONL sessions restore transcripts across harness restarts", async ()
     complete: () => Promise.resolve({ content: "persisted" }),
   })
   const session = await firstContext.sessionStore.create()
-  const run = firstContext.runManager.start(session.id, "keep me")
+  const run = await firstContext.runManager.start(session.id, "keep me")
   assertEquals(await run.done, { status: "completed", answer: "persisted" })
   await firstContext.fiber.dispose()
 
@@ -125,10 +127,11 @@ Deno.test("JSONL sessions restore transcripts across harness restarts", async ()
     id: session.id,
     createdAt: session.createdAt,
   }])
-  assertEquals(
-    restoredContext.sessionStore.get(session.id)?.session.messages().map(({ content }) => content),
-    ["keep me", "persisted"],
-  )
+  const restored = await restoredContext.sessionStore.open(session.id)
+  assertEquals(restored?.session.messages().map(({ content }) => content), [
+    "keep me",
+    "persisted",
+  ])
   assertEquals(await restoredContext.sessionStore.remove(session.id), true)
   assertEquals(restoredContext.sessionStore.list(), [])
 
@@ -189,7 +192,7 @@ Deno.test("la CLI envía un mensaje, observa eventos en vuelo y cancela la ejecu
   assertEquals(output.some((line) => line.includes("cancelled")), true)
   const session = ctx.sessionStore.list()[0]
   assertEquals(
-    ctx.sessionStore.get(session.id)?.session.messages().map(({ content }) => content),
+    (await ctx.sessionStore.open(session.id))?.session.messages().map(({ content }) => content),
     ["hello"],
   )
 
@@ -207,7 +210,7 @@ Deno.test("un fallo del LLM publica run.failed y devuelve un RunResult fallido",
     if (event.type === "run.failed") failures.push({ runId: event.runId, error: event.error })
   })
   const session = await ctx.sessionStore.create()
-  const run = ctx.runManager.start(session.id, "boom")
+  const run = await ctx.runManager.start(session.id, "boom")
 
   assertEquals(await run.done, { status: "failed", error: "provider exploded" })
   assertEquals(failures, [{ runId: run.id, error: "provider exploded" }])
@@ -302,7 +305,7 @@ Deno.test("un transcript con tool calls válidas se restaura y uno malformado se
 
   assertEquals(ctx.sessionStore.list().map(({ id }) => id), ["good"])
   assertEquals(
-    ctx.sessionStore.get("good")?.session.messages().map(({ role }) => role),
+    (await ctx.sessionStore.open("good"))?.session.messages().map(({ role }) => role),
     ["user", "assistant", "tool"],
   )
   assertEquals(ctx.sessionStore.quarantined().map(({ id }) => id), ["bad"])
@@ -317,7 +320,7 @@ Deno.test("SessionStore.remove rechaza borrar una sesión con una ejecución act
   const started = new Promise<void>((resolve) => markStarted = resolve)
   await installInteractive(ctx, fileSystem, blockingLlm(markStarted))
   const session = await ctx.sessionStore.create()
-  const run = ctx.runManager.start(session.id, "hold")
+  const run = await ctx.runManager.start(session.id, "hold")
   await started
 
   assertEquals(ctx.sessionRuns.status(session.id), "running")
@@ -344,7 +347,7 @@ Deno.test("el toolset que expone la sesión es el que el agente envía al LLM", 
     },
   })
   const session = await ctx.sessionStore.create()
-  const run = ctx.runManager.start(session.id, "hola")
+  const run = await ctx.runManager.start(session.id, "hola")
 
   assertEquals(await run.done, { status: "completed", answer: "ok" })
   assertEquals(advertised, [["calculate"]])
@@ -451,7 +454,7 @@ Deno.test("un observador que falla no interrumpe la ejecución y queda contabili
     throw new Error("observador roto")
   })
   const session = await ctx.sessionStore.create()
-  const run = ctx.runManager.start(session.id, "hola")
+  const run = await ctx.runManager.start(session.id, "hola")
 
   assertEquals(await run.done, { status: "completed", answer: "ok" })
   assertEquals(ctx.events.observerErrors() > 0, true)
@@ -498,6 +501,57 @@ Deno.test("la CLI imprime la llamada y el resultado de la tool desde el transcri
   await ctx.fiber.dispose()
 })
 
+Deno.test("la composición es configurable y el arranque no monta árboles", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const seed = Context.create()
+  await installInteractive(seed, fileSystem, {
+    complete: () => Promise.resolve({ content: "unused" }),
+  })
+  const created = await seed.sessionStore.create()
+  await created.session.append({ role: "user", content: "hola" })
+  await seed.fiber.dispose()
+
+  const built: SessionConfig[] = []
+  const ctx = Context.create()
+  await installBase(ctx, { complete: () => Promise.resolve({ content: "unused" }) })
+  await installStorage(ctx, fileSystem, {
+    composition: fakeAgentComponent((config) => built.push(config)),
+  })
+
+  assertEquals(ctx.sessionStore.list().map(({ id }) => id), [created.id])
+  assertEquals(built, []) // recuperar del disco no monta el árbol
+  assertEquals(await ctx.sessionStore.open("desconocida"), undefined)
+
+  const [first, second] = await Promise.all([
+    ctx.sessionStore.open(created.id),
+    ctx.sessionStore.open(created.id),
+  ])
+  assertEquals(built, [{ id: created.id, createdAt: created.createdAt }])
+  assertEquals(first === second, true)
+  assertEquals(await ctx.sessionStore.open(created.id) === first, true)
+  assertEquals(first?.session.messages().map(({ content }) => content), ["hola"])
+  assertEquals(await first?.agent.run("x"), "fake:x")
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("una composición sin 'agent' falla con un mensaje claro", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  await installBase(ctx, { complete: () => Promise.resolve({ content: "unused" }) })
+  await installStorage(ctx, fileSystem, {
+    composition: { inject: [], provide: [], apply: async function* () {} },
+  })
+
+  await assertRejects(
+    () => ctx.sessionStore.create(),
+    Error,
+    "Session composition did not provide 'agent'",
+  )
+
+  await ctx.fiber.dispose()
+})
+
 async function installInteractive(
   ctx: Context,
   fileSystem: SessionFileSystem,
@@ -533,11 +587,31 @@ async function installBase(
  * Se separa de `installBase` para que un test pueda suscribirse a los eventos antes de que el
  * store recupere del disco y observe los avisos del arranque.
  */
-async function installStorage(ctx: Context, fileSystem: SessionFileSystem): Promise<void> {
-  const sessions = ctx.use(sessionStoreComponent({ directory: "sessions", fileSystem }))
+async function installStorage(
+  ctx: Context,
+  fileSystem: SessionFileSystem,
+  options: SessionStoreOptions = {},
+): Promise<void> {
+  const sessions = ctx.use(
+    sessionStoreComponent({ directory: "sessions", fileSystem, ...options }),
+  )
   await sessions.await()
   const runs = ctx.use(runManagerComponent())
   await runs.await()
+}
+
+/** Composición de prueba: publica un agente falso y avisa cuándo se monta el árbol. */
+function fakeAgentComponent(onBuild: (config: SessionConfig) => void): Component {
+  return {
+    inject: ["session"],
+    provide: ["agent"],
+    apply: async function* (ctx, config) {
+      onBuild(config as SessionConfig)
+      yield ctx.provide("agent", {
+        run: (input: string) => Promise.resolve(`fake:${input}`),
+      })
+    },
+  }
 }
 
 /** LLM que no responde hasta que la ejecución en vuelo se cancela. */

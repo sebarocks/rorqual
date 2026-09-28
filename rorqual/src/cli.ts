@@ -75,13 +75,15 @@ export function cliComponent(options: CliOptions = {}): Component {
                   }
                 } else if (command === "/use") {
                   const id = args[0]
-                  if (!id || !ctx.sessionStore.get(id)) output("Session not found. Use /sessions.")
-                  else {
+                  // `list()` es metadata: comprobar que la sesión existe no monta su árbol.
+                  if (!id || !ctx.sessionStore.list().some((session) => session.id === id)) {
+                    output("Session not found. Use /sessions.")
+                  } else {
                     selectedId = id
                     output(`Using session ${id}`)
                   }
                 } else if (command === "/history") {
-                  const session = selectedId ? ctx.sessionStore.get(selectedId) : undefined
+                  const session = selectedId ? await ctx.sessionStore.open(selectedId) : undefined
                   if (!session) output("No active session. Use /new or send a message.")
                   else {
                     for (const message of session.session.messages()) {
@@ -95,7 +97,7 @@ export function cliComponent(options: CliOptions = {}): Component {
                       : "No active run for this session.",
                   )
                 } else if (command === "/tools") {
-                  const session = selectedId ? ctx.sessionStore.get(selectedId) : undefined
+                  const session = selectedId ? await ctx.sessionStore.open(selectedId) : undefined
                   if (!session) output("No active session. Use /new or send a message.")
                   else {
                     for (const tool of session.tools.list()) {
@@ -127,7 +129,7 @@ export function cliComponent(options: CliOptions = {}): Component {
                 output(`Created session ${session.id}`)
               }
               try {
-                const run = ctx.runManager.start(selectedId, line)
+                const run = await ctx.runManager.start(selectedId, line)
                 output(`Started run ${run.id}`)
                 // `run.done` es la fuente de verdad del desenlace: si el evento terminal se perdió
                 // (por ejemplo, porque el usuario cambió de sesión con `/use` mientras corría), el

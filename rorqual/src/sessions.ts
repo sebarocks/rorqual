@@ -1,4 +1,4 @@
-import { type Component, Context, type Fiber } from "@stroma/core"
+import { type Component, Context } from "@stroma/core"
 import type {
   Agent,
   HarnessEvents,
@@ -22,6 +22,19 @@ export interface SessionStoreOptions {
   readonly createId?: () => string
   readonly now?: () => Date
   readonly fileSystem?: SessionFileSystem
+  /**
+   * Lo que una sesión **es**: los componentes que se montan en su árbol.
+   *
+   * Debe publicar `agent`. Por defecto, `[agentComponent()]`. Es el punto de extensión de las
+   * capacidades por sesión (`fs`, `approval`, …) sin tocar este módulo.
+   */
+  readonly composition?: Component | readonly Component[]
+}
+
+/** Configuración que recibe cada componente de la composición de sesión. */
+export interface SessionConfig {
+  readonly id: string
+  readonly createdAt: string
 }
 
 export interface SessionFileSystem {
@@ -54,6 +67,7 @@ export function sessionStoreComponent(options: SessionStoreOptions = {}): Compon
   const createId = options.createId ?? (() => crypto.randomUUID())
   const now = options.now ?? (() => new Date())
   const fileSystem = options.fileSystem ?? denoFileSystem
+  const composition = toComposition(options.composition)
 
   return {
     inject: ["llm", "tools", "events"],
@@ -64,6 +78,7 @@ export function sessionStoreComponent(options: SessionStoreOptions = {}): Compon
         ctx.llm,
         ctx.tools,
         ctx.events,
+        composition,
         createId,
         now,
         fileSystem,
@@ -76,9 +91,23 @@ export function sessionStoreComponent(options: SessionStoreOptions = {}): Compon
   }
 }
 
-/** Entrada del store: la sesión montada y su estado de ejecución. */
+/** Normaliza la composición: un componente suelto, una lista, o el agente por defecto. */
+function toComposition(
+  composition: Component | readonly Component[] | undefined,
+): readonly Component[] {
+  if (!composition) return [agentComponent()]
+  return Array.isArray(composition) ? composition : [composition as Component]
+}
+
+/** Entrada del store: metadata siempre disponible, árbol montado solo si se abrió. */
 interface SessionEntry {
-  readonly managed: ManagedSession
+  readonly id: string
+  readonly createdAt: string
+  /** Transcript validado pendiente de montar; se libera al abrir la sesión. */
+  messages?: readonly Message[]
+  managed?: ManagedSession
+  /** Montaje en vuelo, para que dos aperturas simultáneas no construyan dos árboles. */
+  opening?: Promise<ManagedSession>
   status: "idle" | "running" | "removing"
   leases: number
 }
@@ -88,6 +117,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   readonly #llm: Parameters<typeof llmProvider>[0]
   readonly #tools: ToolSet
   readonly #events: HarnessEvents
+  readonly #composition: readonly Component[]
   readonly #createId: () => string
   readonly #now: () => Date
   readonly #fileSystem: SessionFileSystem
@@ -100,6 +130,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     llm: Parameters<typeof llmProvider>[0],
     tools: ToolSet,
     events: HarnessEvents,
+    composition: readonly Component[],
     createId: () => string,
     now: () => Date,
     fileSystem: SessionFileSystem,
@@ -109,6 +140,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#llm = llm
     this.#tools = tools
     this.#events = events
+    this.#composition = composition
     this.#createId = createId
     this.#now = now
     this.#fileSystem = fileSystem
@@ -139,18 +171,17 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       }
     }
     records.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-    try {
-      for (const record of records) {
-        this.#sessions.set(record.id, {
-          managed: await this.#build(record.id, record.createdAt, record.messages),
-          status: "idle",
-          leases: 0,
-        })
-        this.#events.publish({ type: "session.restored", sessionId: record.id })
-      }
-    } catch (error) {
-      await this.dispose()
-      throw error
+    for (const record of records) {
+      // El arranque solo lee y valida transcripts: el árbol se monta en el primer `open()`. Así,
+      // abrir el harness con N sesiones no construye N árboles.
+      this.#sessions.set(record.id, {
+        id: record.id,
+        createdAt: record.createdAt,
+        messages: record.messages,
+        status: "idle",
+        leases: 0,
+      })
+      this.#events.publish({ type: "session.restored", sessionId: record.id })
     }
   }
 
@@ -186,25 +217,58 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       throw new Error(`Invalid or duplicate session id: ${id}`)
     }
     const createdAt = this.#now().toISOString()
-    const managed = await this.#build(id, createdAt, [])
+    const entry: SessionEntry = { id, createdAt, status: "idle", leases: 0, messages: [] }
+    const managed = await this.#build(entry)
     try {
       await appendRecord(this.#fileSystem, this.#path(id), { type: "session", id, createdAt })
     } catch (error) {
       await managed.dispose()
       throw error
     }
-    this.#sessions.set(id, { managed, status: "idle", leases: 0 })
+    entry.managed = managed
+    entry.messages = undefined
+    this.#sessions.set(id, entry)
     this.#events.publish({ type: "session.created", sessionId: id })
     return managed
   }
 
-  get(id: string): ManagedSession | undefined {
-    return this.#sessions.get(id)?.managed
+  /**
+   * Abre una sesión: monta su árbol la primera vez y devuelve la misma instancia después.
+   *
+   * Es la operación que materializa una sesión recuperada del disco; `list()` no la necesita.
+   */
+  async open(id: string): Promise<ManagedSession | undefined> {
+    this.#assertLive()
+    const entry = this.#sessions.get(id)
+    if (!entry) return undefined
+    if (entry.managed) return entry.managed
+    if (entry.opening) return await entry.opening
+    if (entry.status !== "idle") return undefined
+
+    const opening = this.#open(entry)
+    entry.opening = opening
+    try {
+      return await opening
+    } finally {
+      entry.opening = undefined
+    }
+  }
+
+  async #open(entry: SessionEntry): Promise<ManagedSession> {
+    const managed = await this.#build(entry)
+    // El borrado pudo empezar mientras se montaba el árbol: se desmonta y no se publica.
+    if (entry.status !== "idle") {
+      await managed.dispose()
+      throw new Error(`Session is ${entry.status}: ${entry.id}`)
+    }
+    entry.managed = managed
+    entry.messages = undefined
+    return managed
   }
 
   list(): readonly SessionInfo[] {
     return [...this.#sessions.values()]
-      .map(({ managed }) => ({ id: managed.id, createdAt: managed.createdAt }))
+      .map(({ id, createdAt }) => ({ id, createdAt }))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
   }
 
@@ -265,7 +329,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     }
 
     try {
-      await entry.managed.dispose()
+      await entry.managed?.dispose()
     } catch (error) {
       let detail = error instanceof Error ? error.message : String(error)
       if (moved) {
@@ -297,7 +361,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#disposed = true
     const entries = [...this.#sessions.values()]
     this.#sessions.clear()
-    await Promise.all(entries.map((entry) => entry.managed.dispose()))
+    // Una sesión que nunca se abrió no tiene árbol que desmontar.
+    await Promise.all(entries.flatMap((entry) => entry.managed ? [entry.managed.dispose()] : []))
   }
 
   #assertLive(): void {
@@ -312,13 +377,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     return this.#file(`${id}.jsonl`)
   }
 
-  async #build(
-    id: string,
-    createdAt: string,
-    initialMessages: readonly Message[],
-  ): Promise<ManagedSession> {
+  async #build(entry: SessionEntry): Promise<ManagedSession> {
+    const { id, createdAt } = entry
     const ctx = Context.create()
-    const messages = [...initialMessages]
+    const messages = [...entry.messages ?? []]
     const messageListeners = new Set<(message: Message) => void>()
     const session: Session = {
       messages: () => messages.slice(),
@@ -328,29 +390,38 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         for (const listener of [...messageListeners]) listener(message)
       },
     }
-    const tools = this.#toolDefinitions()
-    const fibers: Fiber[] = [
-      ctx.use(llmProvider(this.#llm)),
-      ctx.use(toolsProvider(tools)),
-      ctx.use({
-        inject: [],
-        provide: ["session"],
-        apply: async function* (scope) {
-          yield scope.provide("session", session)
-        },
-      }),
-    ]
+    // El store es dueño del transcript: lo publica en el árbol y la composición lo consume.
+    const config: SessionConfig = { id, createdAt }
+    const sessionProvider: Component = {
+      inject: [],
+      provide: ["session"],
+      apply: async function* (scope) {
+        yield scope.provide("session", session)
+      },
+    }
     try {
-      await Promise.all(fibers.map((fiber) => fiber.await()))
-      const agentFiber = ctx.use(agentComponent())
-      await agentFiber.await()
-      const agent: Agent = ctx.agent
+      // Fase 1: dependencias compartidas y transcript. Se esperan antes de montar la composición,
+      // porque una fiber no se activa hasta que sus `inject` están disponibles y `await()` no
+      // espera a una fiber que todavía no puede activarse.
+      await Promise.all([
+        ctx.use(llmProvider(this.#llm)).await(),
+        ctx.use(toolsProvider(this.#toolDefinitions())).await(),
+        ctx.use(sessionProvider).await(),
+      ])
+      // Fase 2: la composición, en orden de declaración. Cada componente puede depender de los
+      // anteriores, que a esta altura ya están activos.
+      for (const component of this.#composition) {
+        await ctx.use(component, config).await()
+      }
+      const agent = ctx.get("agent") as Agent | undefined
+      if (!agent) throw new Error(`Session composition did not provide 'agent': ${id}`)
       return {
         id,
         createdAt,
         session,
         agent,
-        tools: this.#tools,
+        // El mismo ToolSet que resuelve el agente, no el del árbol principal.
+        tools: ctx.tools,
         onMessage(listener) {
           messageListeners.add(listener)
           return () => messageListeners.delete(listener)
