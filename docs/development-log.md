@@ -26,8 +26,11 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 - Una decisión **cerrada** significa que ya está implementada y probada. Una decisión **abierta**
   significa que hay comportamiento implementado pero conviene confirmarlo o revisarlo; se documenta
   explícitamente el estado actual para no perderlo.
-- Las desviaciones respecto al paper se marcan como tales, con lo que habría que hacer para volver a
-  él.
+- Las desviaciones respecto al paper **y al plan de fases** (`stroma-rorqual.md`) se marcan como
+  tales, con lo que habría que hacer para volver a ellos.
+- Los cambios del plan no viajan en el mismo commit que la implementación que los motivó: si la
+  implementación se desvía, primero se registra aquí la desviación y el plan se corrige después, por
+  separado.
 - Lo que se decide no resolver todavía se registra en **Deuda diferida (P8)** con un identificador
   (`P8.1`, `P8.2`, …) para poder referenciarlo más adelante.
 
@@ -795,23 +798,73 @@ o componente de Rorqual y quedar sujeto al teardown de Stroma.
 - `examples/cli.ts` compone providers y plugins para ejecutar la CLI contra un endpoint
   OpenAI-compatible.
 
-**D56 · Cada sesión interactiva tiene un árbol Stroma raíz independiente.** `Context.derive()`
-hereda el registro del árbol y Stroma admite un provider por key en ese registro. Por tanto, varias
-sesiones no pueden publicar cada una sus propios `session` y `agent` en un mismo árbol derivado.
-Cada sesión usa `Context.create()` y registra en ese árbol las implementaciones compartidas de
-LLM/tools junto con su Session y agent propios. `sessionStore` es dueño explícito de esos árboles y
-los descarga en su teardown; el árbol principal sigue componiendo el store, el run manager, los
-eventos y la CLI.
+**D56 · Cada sesión interactiva usa un árbol Stroma raíz propio — desviación abierta.** El plan de
+la Fase 5.1 pedía “contextos derivados por sesión”, pero `Context.derive()` hereda el registro del
+árbol y Stroma admite un provider por key en ese registro: varias sesiones no pueden publicar cada
+una sus propios `session` y `agent` en un mismo árbol derivado. La implementación usa
+`Context.create()` por sesión y registra en ese árbol las implementaciones compartidas de LLM/tools
+junto con su Session y agent propios. `sessionStore` es dueño explícito de esos árboles y los
+descarga en su teardown; el árbol principal sigue componiendo el store, el run manager, los eventos
+y la CLI.
+
+La decisión se registra como **desviación, no como diseño deseado**: la solución de fondo es el
+aislamiento lógico por namespaces (`isolate`), que el plan ya prevé para la Fase 8 y que aquí queda
+diferido como **P8.4**. Camino de vuelta: cuando `isolate` exista, cada sesión podrá ser un contexto
+derivado del árbol principal con su propio namespace, y `sessionStore` dejará de crear árboles raíz.
+El hallazgo, su verificación y el plan de corrección están en `docs/fase-5.1-revision.md`.
 
 La persistencia recibe una interfaz `SessionFileSystem` con un adapter Deno por defecto. Esto
 permite probar serialización y recuperación sin ampliar los permisos del proceso de tests, y deja la
 frontera de filesystem inyectable.
+
+**D57 · La composición de una sesión es configuración, no código del store — aprobada, pendiente de
+implementar.** `sessionStoreComponent` recibirá `composition?: Component | readonly Component[]` y
+montará cada sesión con `ctx.use(component, { id, createdAt })`: el store publica `session` (el
+transcript durable) y las dependencias compartidas, y deja de decidir qué es una sesión. Un
+`Component` es un descriptor sin estado —el estado vive en el closure de `apply`—, así que la misma
+instancia se monta en N árboles y el dato per-sesión viaja por el `config` de `ctx.use`. Sin
+factory, sin key de servicio nueva y sin cerrar la puerta al loader (`normalizeComponent`). Corrige
+F1 y se implementa en la etapa 5 del plan de corrección.
+
+**D58 · La autoridad del borrado vive en el dueño de las sesiones — aprobada, pendiente de
+implementar.** El store mantendrá una máquina `idle | running | removing` con leases
+(`SessionRuns.acquire`/`release`, publicados como key propia para no ensanchar `SessionStore`);
+`acquire` y la transición a `removing` son sincrónicos, así que no hay ventana TOCTOU.
+`RunManager.removeSession` y el `Set deleting` desaparecen, y el borrado pasa a ser transaccional
+con una tumba por `rename` (`<id>.jsonl.deleting` → `dispose` → `unlink`). Corrige F5 y se
+implementa en la etapa 3.
 
 ### Validación
 
 5 tests nuevos cubren aislamiento entre sesiones, publicación de eventos, correlación de tool calls,
 concurrencia/cancelación, recuperación del JSONL y comandos locales. `deno test` pasa con 115 tests;
 `deno lint`, `deno task check` y `deno fmt --check` pasan.
+
+La Etapa 1 de la revisión posterior de la fase (`docs/fase-5.1-revision.md`) añadió cinco pruebas
+más: el camino real de la CLI con cancelación en vuelo, `run.failed`, la coherencia entre el toolset
+que expone la sesión y el que recibe el LLM, y dos pruebas que hoy fallan y quedan ignoradas hasta
+las etapas 2 y 3 (un `.jsonl` corrupto y el borrado directo bajo una ejecución activa). Con eso,
+`deno test` pasa con 118 tests, 0 fallos y 2 ignorados.
+
+### Deuda diferida (P8)
+
+- **P8.4 · Aislamiento lógico por sesión (`isolate`).** Mientras no existan los namespaces lógicos,
+  cada sesión usa un árbol raíz propio (D56) y el store reinstala los providers compartidos por
+  sesión. Patrón de referencia: `research/deepseek-harness/packages/core/scope` (`createScope`,
+  `ScopedLayers`, `scopeTarget`). El plan lo prevé para la Fase 8.
+- **P8.5 · Single-writer de la persistencia JSONL.** No hay lease, generaciones inmutables ni
+  `fsync`: dos procesos sobre el mismo directorio pueden intercalar escrituras y fabricar la línea
+  inválida que hoy impide arrancar. Patrón de referencia:
+  `research/deepseek-harness/packages/session/session-persistence-jsonl/src/lease.ts`. Debe
+  resolverse antes de que la Fase 5.2 admita más de un proceso.
+- **P8.6 · Backpressure y modos de evento.** `publish` recorre a los observadores de forma
+  sincrónica, así que un observador lento (SSE) bloquearía el agent loop. El harness de referencia
+  separa `emit`/`parallel`/`serial`/`waterfall`
+  (`research/deepseek-harness/docs/event-producer-consumer.md`). Debe resolverse antes de exponer
+  SSE.
+- **P8.7 · Lease de lectura para observadores largos.** El lease de D58 cubre ejecuciones, no
+  lecturas: un stream SSE abierto no impide borrar la sesión que está transmitiendo. Extender el
+  mismo mecanismo con un modo de lectura cuando exista el transporte.
 
 ---
 

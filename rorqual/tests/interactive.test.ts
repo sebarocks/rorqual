@@ -161,6 +161,128 @@ Deno.test("CLI handles local session commands without owning agent-loop logic", 
   await ctx.fiber.dispose()
 })
 
+Deno.test("la CLI envía un mensaje, observa eventos en vuelo y cancela la ejecución", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  let markStarted!: () => void
+  const started = new Promise<void>((resolve) => markStarted = resolve)
+  let markSettled!: () => void
+  const settled = new Promise<void>((resolve) => markSettled = resolve)
+  await installInteractive(ctx, fileSystem, blockingLlm(markStarted))
+  ctx.events.subscribe((event) => {
+    if (event.type === "run.cancelled") markSettled()
+  })
+  const output: string[] = []
+  const commands = async function* () {
+    yield "hello"
+    await started
+    yield "/cancel"
+    await settled
+    yield "/quit"
+  }
+  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  await cli.await()
+  await ctx.cli.run()
+
+  assertEquals(output.some((line) => line.startsWith("Created session ")), true)
+  assertEquals(output.some((line) => line.startsWith("Started run ")), true)
+  assertEquals(output.some((line) => line.startsWith("Cancellation requested for ")), true)
+  assertEquals(output.some((line) => line.includes("cancelled")), true)
+  const session = ctx.sessionStore.list()[0]
+  assertEquals(
+    ctx.sessionStore.get(session.id)?.session.messages().map(({ content }) => content),
+    ["hello"],
+  )
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un fallo del LLM publica run.failed y devuelve un RunResult fallido", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  await installInteractive(ctx, fileSystem, {
+    complete: () => Promise.reject(new Error("provider exploded")),
+  })
+  const failures: Array<{ runId: string; error: string }> = []
+  ctx.events.subscribe((event) => {
+    if (event.type === "run.failed") failures.push({ runId: event.runId, error: event.error })
+  })
+  const session = await ctx.sessionStore.create()
+  const run = ctx.runManager.start(session.id, "boom")
+
+  assertEquals(await run.done, { status: "failed", error: "provider exploded" })
+  assertEquals(failures, [{ runId: run.id, error: "provider exploded" }])
+  assertEquals(ctx.runManager.active(session.id), undefined)
+  assertEquals(session.session.messages().map(({ content }) => content), ["boom"])
+
+  await ctx.fiber.dispose()
+})
+
+// Etapa 2 del plan de corrección: hoy `restore()` aborta el arranque ante la primera línea inválida.
+Deno.test({
+  name: "un archivo JSONL corrupto no impide arrancar y sale del conjunto de sesiones",
+  ignore: true, // Etapa 2: restore() aborta ante una línea inválida; se activa con la cuarentena.
+  fn: async () => {
+    const fileSystem = new MemorySessionFileSystem()
+    await fileSystem.appendTextFile("sessions/broken.jsonl", "{no es json}\n")
+    const ctx = Context.create()
+    await installInteractive(ctx, fileSystem, {
+      complete: () => Promise.resolve({ content: "unused" }),
+    })
+
+    assertEquals(ctx.sessionStore.list(), [])
+    const files = await fileSystem.listFiles("sessions")
+    assertEquals(files.filter((name) => name.endsWith(".jsonl")), [])
+
+    await ctx.fiber.dispose()
+  },
+})
+
+// Etapa 3 del plan de corrección: hoy `SessionStore.remove` desmantela el árbol bajo un run en vuelo.
+Deno.test({
+  name: "SessionStore.remove rechaza borrar una sesión con una ejecución activa",
+  ignore: true, // Etapa 3: remove() esquiva el lock del run manager; se activa con los leases de D58.
+  fn: async () => {
+    const fileSystem = new MemorySessionFileSystem()
+    const ctx = Context.create()
+    let markStarted!: () => void
+    const started = new Promise<void>((resolve) => markStarted = resolve)
+    await installInteractive(ctx, fileSystem, blockingLlm(markStarted))
+    const session = await ctx.sessionStore.create()
+    const run = ctx.runManager.start(session.id, "hold")
+    await started
+
+    await assertRejects(() => ctx.sessionStore.remove(session.id), Error, "running")
+    assertEquals(ctx.sessionStore.list().map(({ id }) => id), [session.id])
+    assertEquals(ctx.runManager.cancel(session.id), true)
+    assertEquals(await run.done, { status: "cancelled" })
+    assertEquals(await ctx.sessionStore.remove(session.id), true)
+    assertEquals(ctx.sessionStore.list(), [])
+
+    await ctx.fiber.dispose()
+  },
+})
+
+Deno.test("el toolset que expone la sesión es el que el agente envía al LLM", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  const advertised: string[][] = []
+  await installInteractive(ctx, fileSystem, {
+    complete({ tools }) {
+      advertised.push(tools.map((tool) => tool.name))
+      return Promise.resolve({ content: "ok" })
+    },
+  })
+  const session = await ctx.sessionStore.create()
+  const run = ctx.runManager.start(session.id, "hola")
+
+  assertEquals(await run.done, { status: "completed", answer: "ok" })
+  assertEquals(advertised, [["calculate"]])
+  assertEquals(session.tools.list().map((tool) => tool.name), advertised[0])
+
+  await ctx.fiber.dispose()
+})
+
 async function installInteractive(
   ctx: Context,
   fileSystem: SessionFileSystem,
@@ -180,6 +302,18 @@ async function installInteractive(
   await sessions.await()
   const runs = ctx.use(runManagerComponent())
   await runs.await()
+}
+
+/** LLM que no responde hasta que la ejecución en vuelo se cancela. */
+function blockingLlm(onStarted: () => void): Llm {
+  return {
+    complete({ signal }) {
+      onStarted()
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+      })
+    },
+  }
 }
 
 class MemorySessionFileSystem implements SessionFileSystem {

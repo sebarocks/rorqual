@@ -1090,7 +1090,7 @@ sobre el runtime ya estabilizado.
 
 Esta fase compone los servicios interactivos sobre Stroma y entrega primero la CLI.
 
-- Implementar `session-store`, con un árbol `Context` aislado por sesión y transcript persistente.
+- Implementar el componente `session-store`, que crea contextos derivados por sesión.
 - Implementar el componente `run-manager`, que coordina ejecuciones, locks y cancelación.
 - Implementar el componente `events` para publicar eventos comunes de ejecución.
 - Añadir `sessionId`, `runId`, estado de ejecución y lock por sesión.
@@ -1128,7 +1128,7 @@ interacción bidireccional, approval o streaming justifiquen su coste.
 Esta fase no intenta construir una plataforma web completa; entrega una interfaz mínima de observación
 y operación sobre el harness.
 
-### Fase 6: Capacidades externas (después de la interactividad)
+### Fase 6: Capacidades externas
 
 - Implementar `fs` limitado por roots.
 - Implementar `web` con límites de red.
