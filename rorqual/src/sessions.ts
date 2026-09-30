@@ -15,6 +15,7 @@ import type {
   ToolSet,
 } from "./contracts.ts"
 import { agentComponent } from "./agent.ts"
+import { HarnessError } from "./errors.ts"
 import { llmProvider, toolsProvider } from "./providers.ts"
 
 export interface SessionStoreOptions {
@@ -110,6 +111,8 @@ interface SessionEntry {
   opening?: Promise<ManagedSession>
   status: "idle" | "running" | "removing"
   leases: number
+  /** Lectores largos vivos (streams). No cambian el estado, pero bloquean el borrado. */
+  readers: number
 }
 
 class SessionStoreRuntime implements SessionStore, SessionRuns {
@@ -180,6 +183,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         messages: record.messages,
         status: "idle",
         leases: 0,
+        readers: 0,
       })
       this.#events.publish({ type: "session.restored", sessionId: record.id })
     }
@@ -217,7 +221,14 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       throw new Error(`Invalid or duplicate session id: ${id}`)
     }
     const createdAt = this.#now().toISOString()
-    const entry: SessionEntry = { id, createdAt, status: "idle", leases: 0, messages: [] }
+    const entry: SessionEntry = {
+      id,
+      createdAt,
+      status: "idle",
+      leases: 0,
+      readers: 0,
+      messages: [],
+    }
     const managed = await this.#build(entry)
     try {
       await appendRecord(this.#fileSystem, this.#path(id), { type: "session", id, createdAt })
@@ -272,6 +283,20 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
   }
 
+  /**
+   * Transcript de una sesión sin montar su árbol.
+   *
+   * Si la sesión ya está abierta, el transcript vivo es la fuente de verdad; si no, se devuelve el
+   * que se validó al recuperar del disco. Así un transporte puede servir historial sin materializar
+   * la sesión, que es la garantía que D61 dio a `list()`.
+   */
+  history(id: string): readonly Message[] | undefined {
+    const entry = this.#sessions.get(id)
+    if (!entry) return undefined
+    if (entry.managed) return entry.managed.session.messages()
+    return [...entry.messages ?? []]
+  }
+
   quarantined(): readonly QuarantinedSession[] {
     return [...this.#quarantined.values()].sort((a, b) => a.id.localeCompare(b.id))
   }
@@ -288,8 +313,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
    */
   acquire(id: string): SessionLease {
     const entry = this.#sessions.get(id)
-    if (!entry) throw new Error(`Unknown session: ${id}`)
-    if (entry.status !== "idle") throw new Error(`Session is ${entry.status}: ${id}`)
+    if (!entry) throw new HarnessError("not_found", `Unknown session: ${id}`)
+    if (entry.status !== "idle") {
+      throw new HarnessError("conflict", `Session is ${entry.status}: ${id}`)
+    }
     entry.leases += 1
     entry.status = "running"
     let released = false
@@ -299,6 +326,30 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         released = true
         entry.leases -= 1
         if (entry.status === "running" && entry.leases === 0) entry.status = "idle"
+      },
+    }
+  }
+
+  /**
+   * Adquiere un derecho de lectura para un observador largo.
+   *
+   * Comparte la comprobación sincrónica de `acquire`, pero no toca el estado de ejecución: leer una
+   * sesión que corre es legítimo. A cambio, mientras haya lectores vivos, `remove` falla con
+   * conflicto, así que un stream abierto no puede quedarse transmitiendo una sesión borrada (P8.7).
+   */
+  acquireRead(id: string): SessionLease {
+    const entry = this.#sessions.get(id)
+    if (!entry) throw new HarnessError("not_found", `Unknown session: ${id}`)
+    if (entry.status === "removing") {
+      throw new HarnessError("conflict", `Session is ${entry.status}: ${id}`)
+    }
+    entry.readers += 1
+    let released = false
+    return {
+      release: () => {
+        if (released) return
+        released = true
+        entry.readers -= 1
       },
     }
   }
@@ -315,7 +366,12 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#assertLive()
     const entry = this.#sessions.get(id)
     if (!entry) return false
-    if (entry.status !== "idle") throw new Error(`Cannot delete a ${entry.status} session: ${id}`)
+    if (entry.status !== "idle") {
+      throw new HarnessError("conflict", `Cannot delete a ${entry.status} session: ${id}`)
+    }
+    if (entry.readers > 0) {
+      throw new HarnessError("conflict", `Cannot delete a session with active readers: ${id}`)
+    }
 
     entry.status = "removing"
     const path = this.#path(id)

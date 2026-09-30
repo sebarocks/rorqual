@@ -80,6 +80,13 @@ export interface SessionStore {
   open(id: string): Promise<ManagedSession | undefined>
   /** Metadata de todas las sesiones conocidas; no monta ningún árbol. */
   list(): readonly SessionInfo[]
+  /**
+   * Transcript de una sesión sin montar su árbol.
+   *
+   * Es la lectura que necesita un transporte para servir historial sin materializar la sesión; si
+   * ya está abierta, devuelve los mensajes vivos. `undefined` si la sesión no existe.
+   */
+  history(id: string): readonly Message[] | undefined
   /** Archivos apartados por no poder leerse; nunca abortan el arranque. */
   quarantined(): readonly QuarantinedSession[]
   remove(id: string): Promise<boolean>
@@ -102,6 +109,13 @@ export interface SessionLease {
 export interface SessionRuns {
   /** Adquiere el derecho exclusivo de ejecución; lanza si la sesión no está libre. */
   acquire(sessionId: string): SessionLease
+  /**
+   * Adquiere un derecho de lectura para observadores largos (un stream SSE, por ejemplo).
+   *
+   * No impide ejecutar, pero impide borrar: mientras un lector esté vivo, `remove` falla con
+   * conflicto. `release` es idempotente y no cambia el estado de ejecución.
+   */
+  acquireRead(sessionId: string): SessionLease
   status(sessionId: string): SessionStatus
 }
 
@@ -151,16 +165,53 @@ export type HarnessEvent =
   }
   | { readonly type: "run.cancelled"; readonly sessionId: string; readonly runId: string }
 
+/** Evento del harness con su número de secuencia, para reanudar un stream. */
+export interface SequencedEvent {
+  readonly seq: number
+  readonly event: HarnessEvent
+}
+
+/**
+ * Stream acotado de eventos para transportes.
+ *
+ * `events` entrega primero el backlog solicitado y después los eventos en vivo, en orden. `close`
+ * termina el stream y libera al suscriptor; es idempotente.
+ */
+export interface HarnessEventStream {
+  readonly events: AsyncIterable<SequencedEvent>
+  close(): void
+}
+
+export interface EventStreamOptions {
+  /** Filtra por sesión. Sin valor, el stream recibe los eventos de todas las sesiones. */
+  readonly sessionId?: string
+  /**
+   * Última secuencia ya vista. El stream reproduce el backlog posterior (`since: 0` reencuentra
+   * los eventos del arranque). Por defecto solo recibe eventos en vivo.
+   */
+  readonly since?: number
+}
+
 export interface HarnessEvents {
   /**
-   * Publica un evento de forma **sincrónica**: los observadores lo ven en el mismo tick en que se
-   * produce. Un observador lento bloquea al emisor; el modo no bloqueante es deuda P8.6 y debe
-   * resolverse antes de exponer SSE.
+   * Publica un evento de forma **sincrónica**: los observadores in-process lo ven en el mismo tick
+   * en que se produce. Un observador lento bloquea al emisor; por eso los transportes no se
+   * suscriben con `subscribe`, sino con `stream`, cuya cola acotada nunca bloquea al emisor (P8.6).
    */
   publish(event: HarnessEvent): void
   subscribe(listener: (event: HarnessEvent) => void): () => void
+  /**
+   * Abre un stream acotado para un transporte. La cola del suscriptor tiene un tamaño máximo: al
+   * desbordar se descarta el evento más antiguo y se cuenta en `dropped()`, en vez de frenar al
+   * emisor.
+   */
+  stream(options?: EventStreamOptions): HarnessEventStream
   /** Fallos acumulados de observadores desde el arranque; no interrumpen al emisor. */
   observerErrors(): number
+  /** Eventos descartados por saturación de la cola de algún suscriptor. */
+  dropped(): number
+  /** Última secuencia publicada; `0` mientras no se publicó nada. */
+  lastSeq(): number
 }
 
 export interface RunResult {
@@ -191,6 +242,43 @@ export interface Cli {
   run(): Promise<void>
 }
 
+/**
+ * Ruta HTTP registrada por un plugin.
+ *
+ * `path` admite segmentos `:param` (por ejemplo `/sessions/:id/events`). El `signal` combina la
+ * cancelación del cliente con el cierre del servidor, para que un stream largo termine en el
+ * teardown de la fiber.
+ */
+export interface HttpRoute {
+  readonly method: string
+  readonly path: string
+  readonly handler: (
+    request: Request,
+    params: Readonly<Record<string, string>>,
+    signal: AbortSignal,
+  ) => Response | Promise<Response>
+}
+
+/**
+ * Servidor HTTP como servicio componible.
+ *
+ * `register` devuelve el inverso que retira la ruta; dos rutas con el mismo método y patrón son un
+ * error de composición. `fetch` es el despachador puro, para pruebas y para transportes que
+ * necesiten atender una petición sin socket. `address` informa dónde escucha, que es lo que
+ * necesita un ejemplo o un cliente para construir la URL.
+ */
+export interface HttpServer {
+  register(route: HttpRoute): () => void
+  fetch(request: Request): Promise<Response>
+  address(): HttpAddress | undefined
+}
+
+/** Dirección de escucha del servidor HTTP. */
+export interface HttpAddress {
+  readonly hostname: string
+  readonly port: number
+}
+
 // La ampliación es el mecanismo previsto por Stroma para que la app tipifique sus service keys.
 // deno-lint-ignore no-slow-types
 declare module "@stroma/core" {
@@ -204,6 +292,7 @@ declare module "@stroma/core" {
     events: HarnessEvents
     runManager: RunManager
     cli: Cli
+    httpServer: HttpServer
   }
 }
 

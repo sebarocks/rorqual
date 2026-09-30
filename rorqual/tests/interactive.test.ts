@@ -1,20 +1,16 @@
 import { assertEquals, assertRejects } from "@std/assert"
-import { type Component, Context } from "@stroma/core"
-import {
-  cliComponent,
-  eventsComponent,
-  type HarnessEvent,
-  type Llm,
-  llmProvider,
-  runManagerComponent,
-  type SessionConfig,
-  type SessionFileSystem,
-  sessionStoreComponent,
-  type SessionStoreOptions,
-  type ToolDefinition,
-  toolsProvider,
-} from "../mod.ts"
+import { Context } from "@stroma/core"
+import { cliComponent, eventsComponent, type HarnessEvent, type SessionConfig } from "../mod.ts"
 import "../src/contracts.ts"
+import {
+  blockingLlm,
+  fakeAgentComponent,
+  GhostFileSystem,
+  installBase,
+  installInteractive,
+  installStorage,
+  MemorySessionFileSystem,
+} from "./support/harness.ts"
 
 Deno.test("interactive sessions have isolated transcripts and publish run events", async () => {
   const fileSystem = new MemorySessionFileSystem()
@@ -551,123 +547,3 @@ Deno.test("una composición sin 'agent' falla con un mensaje claro", async () =>
 
   await ctx.fiber.dispose()
 })
-
-async function installInteractive(
-  ctx: Context,
-  fileSystem: SessionFileSystem,
-  llm: Llm,
-): Promise<void> {
-  await installBase(ctx, llm)
-  await installStorage(ctx, fileSystem)
-}
-
-const TEST_TOOLS: readonly ToolDefinition[] = [{
-  name: "calculate",
-  description: "Safe arithmetic",
-  execute: () => 1,
-}]
-
-/** Providers compartidos: eventos, LLM y tools. */
-async function installBase(
-  ctx: Context,
-  llm: Llm,
-  events: Component = eventsComponent(),
-): Promise<void> {
-  const providers = [
-    ctx.use(events),
-    ctx.use(llmProvider(llm)),
-    ctx.use(toolsProvider(TEST_TOOLS)),
-  ]
-  await Promise.all(providers.map((fiber) => fiber.await()))
-}
-
-/**
- * Sesiones y ejecuciones.
- *
- * Se separa de `installBase` para que un test pueda suscribirse a los eventos antes de que el
- * store recupere del disco y observe los avisos del arranque.
- */
-async function installStorage(
-  ctx: Context,
-  fileSystem: SessionFileSystem,
-  options: SessionStoreOptions = {},
-): Promise<void> {
-  const sessions = ctx.use(
-    sessionStoreComponent({ directory: "sessions", fileSystem, ...options }),
-  )
-  await sessions.await()
-  const runs = ctx.use(runManagerComponent())
-  await runs.await()
-}
-
-/** Composición de prueba: publica un agente falso y avisa cuándo se monta el árbol. */
-function fakeAgentComponent(onBuild: (config: SessionConfig) => void): Component {
-  return {
-    inject: ["session"],
-    provide: ["agent"],
-    apply: async function* (ctx, config) {
-      onBuild(config as SessionConfig)
-      yield ctx.provide("agent", {
-        run: (input: string) => Promise.resolve(`fake:${input}`),
-      })
-    },
-  }
-}
-
-/** LLM que no responde hasta que la ejecución en vuelo se cancela. */
-function blockingLlm(onStarted: () => void): Llm {
-  return {
-    complete({ signal }) {
-      onStarted()
-      return new Promise((_resolve, reject) => {
-        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
-      })
-    },
-  }
-}
-
-class MemorySessionFileSystem implements SessionFileSystem {
-  readonly #files = new Map<string, string>()
-
-  ensureDirectory(_path: string): Promise<void> {
-    return Promise.resolve()
-  }
-
-  listFiles(path: string): Promise<readonly string[]> {
-    const prefix = `${path}/`
-    return Promise.resolve(
-      [...this.#files.keys()].filter((file) => file.startsWith(prefix)).map((file) =>
-        file.slice(prefix.length)
-      ),
-    )
-  }
-
-  readTextFile(path: string): Promise<string | undefined> {
-    return Promise.resolve(this.#files.get(path))
-  }
-
-  appendTextFile(path: string, content: string): Promise<void> {
-    this.#files.set(path, (this.#files.get(path) ?? "") + content)
-    return Promise.resolve()
-  }
-
-  rename(from: string, to: string): Promise<boolean> {
-    const content = this.#files.get(from)
-    if (content === undefined) return Promise.resolve(false)
-    this.#files.delete(from)
-    this.#files.set(to, content)
-    return Promise.resolve(true)
-  }
-
-  remove(path: string): Promise<void> {
-    this.#files.delete(path)
-    return Promise.resolve()
-  }
-}
-
-/** Simula un archivo que aparece al listar pero ya no existe al leer (ventana TOCTOU). */
-class GhostFileSystem extends MemorySessionFileSystem {
-  override listFiles(_path: string): Promise<readonly string[]> {
-    return Promise.resolve(["ghost.jsonl"])
-  }
-}

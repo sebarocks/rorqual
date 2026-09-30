@@ -13,8 +13,8 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 | 3    | Lifecycle reactivo            | cerrada   | 24 (74 en total)  |
 | 4    | Loader declarativo            | cerrada   | 26 (100 en total) |
 | 5    | Agent harness mínimo          | cerrada   | 10 (110 en total) |
-| 5.1  | Harness interactivo local     | cerrada   | 5 (115 en total)  |
-| 5.2  | API interactiva HTTP/SSE      | pendiente | —                 |
+| 5.1  | Harness interactivo local     | cerrada   | 19 (129 en total) |
+| 5.2  | API interactiva HTTP/SSE      | cerrada   | 19 (148 en total) |
 | 5.3  | Cliente Web mínimo            | pendiente | —                 |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
@@ -937,20 +937,139 @@ git de ese archivo.
   `fsync`: dos procesos sobre el mismo directorio pueden intercalar escrituras y fabricar la línea
   inválida que hoy impide arrancar. Patrón de referencia:
   `research/deepseek-harness/packages/session/session-persistence-jsonl/src/lease.ts`. Debe
-  resolverse antes de que la Fase 5.2 admita más de un proceso.
+  resolverse antes de que la Fase 5.2 admita más de un proceso; la 5.2 se entregó como un **proceso
+  servidor único**, así que sigue diferido.
 - **P8.6 · Backpressure, buffer de arranque y modos de evento.** `publish` recorre a los
   observadores de forma sincrónica, así que un observador lento (SSE) bloquearía el agent loop; y
   como los transportes se montan después del store, los eventos de la recuperación
   (`session.restored`, `session.corrupt`) no los ve ningún suscriptor. El harness de referencia
   separa `emit`/`parallel`/`serial`/`waterfall`
-  (`research/deepseek-harness/docs/event-producer-consumer.md`). Debe resolverse antes de exponer
-  SSE.
+  (`research/deepseek-harness/docs/event-producer-consumer.md`). **Resuelto en la Fase 5.2** en su
+  mitad de backpressure y buffer (`events.stream`, con cola acotada, backlog y secuencia); los modos
+  de evento quedan como **P8.8**.
 - **P8.7 · Lease de lectura para observadores largos.** El lease de D58 cubre ejecuciones, no
   lecturas: un stream SSE abierto no impide borrar la sesión que está transmitiendo. Extender el
-  mismo mecanismo con un modo de lectura cuando exista el transporte.
+  mismo mecanismo con un modo de lectura cuando exista el transporte. **Resuelto en la Fase 5.2**
+  con `SessionRuns.acquireRead`, que el plugin SSE toma mientras dura el stream.
 
 Con esto el plan de corrección de la fase (`docs/fase-5.1-revision.md`, etapas 0–6) queda completo:
 D56 es una desviación con camino de vuelta y lo de arriba es lo único que se difiere.
+
+---
+
+## Fase 5.2 — API interactiva HTTP/SSE
+
+### Re-encuadre de deuda (etapa 0)
+
+El plan exige resolver **P8.6** antes de exponer SSE. Al desglosarlo se ve que la deuda mezcla dos
+cosas de coste y urgencia distintos: la **backpressure y el buffer de arranque**, que SSE necesita
+de verdad, y los **modos de evento** (`emit`/`parallel`/`serial`/`waterfall`), que solo usan
+approval e intercepción, capacidades de la Fase 6. Implementarlos ahora sería construir mecanismos
+sin consumidor. Esta entrada registra la desviación **antes** de la implementación:
+
+- **P8.6 queda acotado** a publicación no bloqueante para transportes y buffer con secuencia. El
+  `publish` sincrónico declarado en D60 se conserva para los observadores in-process (CLI y tests);
+  los transportes consumen un `stream()` con cola acotada, de modo que un SSE lento no bloquea al
+  agent loop. La mitad de "modos de evento" se traslada a la Fase 6 como **P8.8** (ver abajo).
+- **P8.7 se resuelve aquí**: el lease de lectura del store se extiende a los observadores largos y
+  el transporte SSE lo toma mientras dura el stream.
+- **P8.5 sigue diferido**: la 5.2 se entrega como un único proceso servidor; el single-writer solo
+  hace falta cuando la misma configuración la abran varios procesos.
+- **Approval remoto**: el transporte reserva el canal (eventos) y la ruta de respuesta, pero la
+  capacidad `approval` sigue siendo de la Fase 6. La ruta responde `501` mientras no exista servicio
+  que la resuelva, para que el contrato HTTP no cambie después.
+
+La corrección del plan (`stroma-rorqual.md`), que hoy presenta P8.6 como un bloque único y adelanta
+approval a la 5.2, viaja en un cambio aparte, como manda la convención.
+
+### Alcance implementado
+
+- `eventsComponent` publica `stream(options)`: un iterable acotado que reproduce el backlog con
+  número de secuencia (`since`) y sigue en vivo. La cola de cada suscriptor es finita; al desbordar
+  descarta el evento más antiguo y lo cuenta en `dropped()`. `subscribe` y la semántica sincrónica
+  de `publish` no cambian, así que CLI y tests siguen igual.
+- `SessionStore.history(id)` sirve el transcript sin montar el árbol, y
+  `SessionRuns.acquireRead(id)` añade el derecho de lectura que impide borrar una sesión mientras un
+  stream la observa.
+- `HarnessError` con códigos estables (`not_found`, `conflict`, `invalid_input`,
+  `payload_too_large`, `not_implemented`): el transporte mapea dominio a HTTP sin leer mensajes.
+- `httpComponent` publica el servicio `httpServer` (registro de rutas con inverso, `fetch` puro y
+  `address`) y sirve `GET /health`, `POST/GET /sessions`, `GET/DELETE /sessions/:id`,
+  `POST /sessions/:id/messages`, `POST /sessions/:id/cancel` y la ruta reservada de approval.
+- `sseComponent` registra `GET /sessions/:id/events` sobre ese registro, con `id` de secuencia,
+  `event: <tipo>`, heartbeat y reanudación por `Last-Event-ID` o `?since=`.
+- `examples/http.ts` documenta la composición real y `deno task smoke:http`
+  (`examples/http-smoke.ts`) la verifica contra un socket.
+
+### Decisiones
+
+**D62 · El bus gana un stream acotado para transportes y `publish` sigue sincrónico — cerrada.**
+`events.stream({ sessionId, since })` mantiene un backlog con secuencia monótona desde que se monta
+el bus —antes que el store, así que ve `session.restored` y `session.corrupt`— y encola en cada
+suscriptor sin esperar a nadie. Un cliente lento pierde eventos antiguos (`dropped()`) en vez de
+frenar el agent loop. Se conservó `publish` sincrónico para los observadores in-process porque
+cambiar su semántica habría roto la CLI y los tests sin ganar nada: el observador que podía ser
+lento es el transporte, y ese ya no se suscribe con `subscribe`. Resuelve la mitad de P8.6.
+
+**D63 · El estado de sesión se lee sin montarla y se observa con lease — cerrada.** `history(id)`
+devuelve el transcript validado del disco o el vivo si la sesión ya está abierta, y nunca monta el
+árbol: preserva la garantía de D61 de que observar no materializa. `acquireRead(id)` incrementa un
+contador de lectores que `remove` comprueba: leer una sesión que corre es legítimo, pero borrarla
+mientras alguien la transmite es conflicto. Los leases de lectura y de ejecución son independientes.
+Resuelve P8.7.
+
+**D64 · El transporte HTTP es un registro de rutas y no conoce el LLM — cerrada.** `httpComponent`
+publica `httpServer` e inyecta solo `sessionStore`, `sessionRuns` y `runManager`. La ausencia de
+`llm` en su `inject` no es un detalle: es la garantía estructural de que la API key del proveedor no
+puede salir por una respuesta. `sseComponent` se engancha al mismo registro, así que añadir otro
+transporte (los assets de la 5.3) no toca este módulo.
+
+**D65 · Autenticación obligatoria, límites y errores con código — cerrada.** El servidor no arranca
+sin `authToken` salvo `allowAnonymous` explícito; exige `Bearer` en todas las rutas salvo `/health`,
+y la dirección por defecto es `127.0.0.1`. El cuerpo se lee con corte (413), el rate limit es una
+ventana fija por credencial (429 + `Retry-After`) y los errores salen como
+`{ error: { code, message } }` con el código de `HarnessError`. `fetch` es inyectable y
+`serve: null` permite a los tests ejercitar el despachador sin permisos de red.
+
+**D66 · SSE consume el stream y toma el lease de lectura — cerrada.** El endpoint abre un `stream`
+filtrado por sesión, escribe `id`, `event` y `data` por frame, manda un frame `ready` con la última
+secuencia y mantiene un heartbeat. Sin `since` empieza en vivo (el cliente ya leyó el historial por
+HTTP); con `Last-Event-ID` o `?since=` reproduce el backlog. El lease de lectura dura lo que dura la
+respuesta y se libera al cancelar el consumidor, así que un stream abierto no puede quedarse
+transmitiendo una sesión borrada.
+
+**D67 · Approval se reserva en el transporte y se implementa en la Fase 6 — cerrada.** El canal
+servidor-cliente ya es el bus de eventos y el contrato HTTP reserva
+`POST /sessions/:id/approvals/:approvalId`, que hoy responde `501`. La capacidad `approval` —su
+servicio y su política— sigue siendo de la Fase 6, como el plan indica; adelantar la ruta evita que
+el cliente de la 5.3 cambie cuando llegue. Es la desviación registrada en la etapa 0.
+
+### Validación
+
+19 tests nuevos: 5 del bus (`tests/events.test.ts`) cubren backlog, filtro por sesión, saturación y
+cierre; 8 de HTTP (`tests/http.test.ts`) cubren credencial, rutas de sesiones, solapamiento, borrado
+con lock, límites, rate limit, la ruta de approval y el confinamiento del `inject`; 6 de SSE
+(`tests/sse.test.ts`) cubren el ciclo del run con secuencia, filtro y backlog, reanudación, el lease
+de lectura, el consumidor lento y la sesión desconocida. `deno test` pasa con 148 tests;
+`deno lint`, `deno task check` y `deno fmt --check` pasan. `deno task smoke:http` añade 9
+comprobaciones contra un socket real en `127.0.0.1` —autenticación, stream en vivo, transcript y
+borrado— y confirma que el teardown cierra el servidor.
+
+Los helpers de test compartidos se movieron a `rorqual/tests/support/harness.ts`, para que los
+transportes reutilicen el filesystem en memoria y el LLM controlable de la CLI sin duplicarlos.
+
+Queda una nota de operativa: `Deno.serve` avisa de que `request.signal` aborta al completar una
+respuesta (comportamiento heredado). Para SSE es lo que se quiere —aborta al desconectar el cliente
+o al cerrar el servidor—, y el código queda preparado para el modo nuevo; hoy solo añade un aviso en
+el arranque.
+
+### Deuda diferida (P8)
+
+- **P8.8 · Modos de evento (`parallel`/`serial`/`waterfall`).** La 5.2 resolvió la backpressure y el
+  buffer, pero el bus solo tiene `emit` (sincrónico) y `stream`. Los modos que esperan a los
+  observadores —y el `waterfall` vetable— los necesitan approval e intercepción, que son de la Fase
+  6. Patrón de referencia: `research/deepseek-harness/docs/event-producer-consumer.md`.
+- **P8.5 · Single-writer JSONL.** Sigue diferido: la 5.2 se entrega como un proceso servidor único.
 
 ---
 
@@ -994,3 +1113,12 @@ deshabilita y retira el loader. Es el humo manual de la Fase 4.
 
 **CLI local.** `examples/cli.ts` compone el harness interactivo. Requiere API key/modelo y permisos
 explícitos de red, entorno y lectura/escritura en `.rorqual/sessions`.
+
+**Servidor HTTP/SSE.** `examples/http.ts` compone el harness con los plugins HTTP y SSE. Requiere
+API key/modelo, `RORQUAL_HTTP_TOKEN` y permisos explícitos de red, entorno y lectura/escritura en
+`.rorqual/sessions`. `deno task smoke:http` (`examples/http-smoke.ts`) verifica el transporte contra
+un socket real en `127.0.0.1`, sin credenciales ni red externa.
+
+**Índice de ejemplos.** `examples/README.md` reúne los comandos, las variables de entorno, la receta
+del token (`deno task token`) y un recorrido HTTP con `curl`; los ejemplos quedan documentados ahí
+además de en su cabecera.

@@ -2,8 +2,13 @@
 export type {
   Agent,
   Cli,
+  EventStreamOptions,
   HarnessEvent,
   HarnessEvents,
+  HarnessEventStream,
+  HttpAddress,
+  HttpRoute,
+  HttpServer,
   Llm,
   LlmResponse,
   ManagedSession,
@@ -12,6 +17,7 @@ export type {
   RunHandle,
   RunManager,
   RunResult,
+  SequencedEvent,
   Session,
   SessionInfo,
   SessionLease,
@@ -24,7 +30,15 @@ export type {
 } from "./src/contracts.ts"
 export { agentComponent, type AgentOptions } from "./src/agent.ts"
 export { cliComponent, type CliOptions } from "./src/cli.ts"
+export { HarnessError, HarnessErrorCode } from "./src/errors.ts"
 export { eventsComponent } from "./src/events.ts"
+export {
+  httpComponent,
+  type HttpOptions,
+  type RateLimitOptions,
+  type ServeAddress,
+  type ServeFn,
+} from "./src/http.ts"
 export {
   llmProvider,
   type MemorySessionOptions,
@@ -40,4 +54,5 @@ export {
   sessionStoreComponent,
   type SessionStoreOptions,
 } from "./src/sessions.ts"
+export { sseComponent, type SseOptions } from "./src/sse.ts"
 export { calculateTool } from "./src/tools.ts"

@@ -1,5 +1,6 @@
 import type { Component } from "@stroma/core"
 import type { HarnessEvents, RunHandle, RunManager, RunResult } from "./contracts.ts"
+import { HarnessError } from "./errors.ts"
 
 export interface RunManagerOptions {
   readonly createId?: () => string
@@ -22,7 +23,9 @@ export function runManagerComponent(options: RunManagerOptions = {}): Component 
         async start(sessionId, input) {
           // Abrir la sesión puede montar su árbol; a partir de ahí el lease es la autoridad.
           const session = await ctx.sessionStore.open(sessionId)
-          if (!session) throw new Error(`Unknown session: ${sessionId}`)
+          if (!session) {
+            throw new HarnessError("not_found", `Unknown session: ${sessionId}`)
+          }
           const lease = ctx.sessionRuns.acquire(sessionId)
           try {
             const id = createId()

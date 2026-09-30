@@ -1111,20 +1111,27 @@ motivo y su camino de vuelta están registrados como **P8.4** (`docs/development
 
 ### Fase 5.2: API interactiva
 
-- Añadir el plugin HTTP para exponer sesiones y ejecuciones.
+- Añadir el plugin HTTP para exponer sesiones y ejecuciones. Publica el servicio `httpServer` —un
+  registro de rutas con inverso y un despachador puro— y no inyecta `llm` ni conoce credenciales del
+  proveedor.
 - Implementar `POST /sessions`, `GET /sessions`, `GET /sessions/:id` y `DELETE /sessions/:id`.
 - Implementar `POST /sessions/:id/messages` y `POST /sessions/:id/cancel`.
 - Añadir el plugin SSE para exponer eventos mediante `GET /sessions/:id/events`.
 - Mantener API keys y credenciales exclusivamente en el proceso del harness.
 - Añadir límites de tamaño, autenticación inicial, errores HTTP estables y rate limiting básico.
-- Encauzar approval remoto a través del mismo bus de eventos.
+- Reservar el canal y la ruta de respuesta del approval remoto; la capacidad llega en la Fase 6.
 
 SSE será el transporte inicial de eventos servidor-cliente. WebSocket no será necesario hasta que la
 interacción bidireccional, approval o streaming justifiquen su coste.
 
-Este transporte hereda el contrato de eventos de la Fase 5.1 —un único canal `run.message` con
-publicación sincrónica—, así que el modo no bloqueante y el buffer de arranque de eventos son deuda
-**P8.6**, y el lease de lectura para observadores largos es **P8.7** (`docs/development-log.md`).
+Este transporte hereda el contrato de eventos de la Fase 5.1 —un único canal `run.message`—. Para
+exponerlo se resolvió **P8.6** en su mitad de backpressure y buffer de arranque: `publish` sigue
+sincrónico para los observadores in-process y los transportes consumen `events.stream`, con backlog
+y cola acotada, de modo que un cliente lento no bloquea al agent loop. Los modos de evento
+(`parallel`/`serial`/`waterfall`) quedan como **P8.8**, que approval e intercepción necesitan en la
+Fase 6. **P8.7** se resolvió con el lease de lectura (`SessionRuns.acquireRead`) que el stream SSE
+toma mientras dura. **P8.5** sigue diferido mientras la 5.2 sea un proceso servidor único
+(`docs/development-log.md`, D62–D67).
 
 ### Fase 5.3: Cliente Web mínimo
 
@@ -1143,6 +1150,8 @@ y operación sobre el harness.
 - Implementar `web` con límites de red.
 - Implementar `shell` mediante `Deno.Command`.
 - Implementar `approval` como componente normal del harness.
+- Implementar los modos de evento (`parallel`, `serial`, `waterfall`) que approval e intercepción
+  requieren (**P8.8**).
 - Aplicar intercepción y metadata de configuración por servicio.
 - Distinguir efectos reversibles, compensables e irreversibles.
 

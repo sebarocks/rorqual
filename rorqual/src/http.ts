@@ -1,0 +1,491 @@
+import type { Component } from "@stroma/core"
+import type { HttpAddress, HttpRoute, HttpServer } from "./contracts.ts"
+import { HarnessError, type HarnessErrorCode } from "./errors.ts"
+
+/** Dirección donde quedó escuchando el servidor. */
+export type ServeAddress = HttpAddress
+
+export interface ServeOptions {
+  readonly hostname: string
+  readonly port: number
+  readonly signal: AbortSignal
+  readonly onListen?: (address: ServeAddress) => void
+}
+
+export interface ServeHandle {
+  shutdown(): Promise<void>
+}
+
+/** Bind inyectable para pruebas; el valor por defecto es `Deno.serve`. */
+export type ServeFn = (
+  options: ServeOptions,
+  handler: (request: Request) => Promise<Response>,
+) => ServeHandle
+
+export interface RateLimitOptions {
+  /** Ventana del limitador en milisegundos. Por defecto, un minuto. */
+  readonly windowMs?: number
+  /** Peticiones permitidas por ventana y credencial. Por defecto, 120. */
+  readonly max?: number
+}
+
+export interface HttpOptions {
+  /** Interfaz de escucha. Por defecto `127.0.0.1`: el servidor no lleva TLS ni política de origen. */
+  readonly hostname?: string
+  /** Puerto de escucha. Por defecto 8787; `0` pide uno asignado por el sistema. */
+  readonly port?: number
+  /**
+   * Token `Bearer` exigido en todas las rutas salvo `/health`.
+   *
+   * Es obligatorio: un servidor sin credencial no arranca, para que la exposición no sea un
+   * descuido. `allowAnonymous` es la excepción explícita para desarrollo y pruebas.
+   */
+  readonly authToken?: string
+  /** Desactiva la autenticación. Solo para desarrollo local y pruebas. */
+  readonly allowAnonymous?: boolean
+  /** Tamaño máximo del cuerpo de una petición. Por defecto, 64 KiB. */
+  readonly maxBodyBytes?: number
+  /** Límite básico por credencial. `false` lo desactiva. */
+  readonly rateLimit?: RateLimitOptions | false
+  readonly onListen?: (address: ServeAddress) => void
+  /** Inyectable para pruebas; `null` desactiva el bind y deja solo `httpServer.fetch`. */
+  readonly serve?: ServeFn | null
+  /** Destino de los errores internos. Por defecto, se descartan. */
+  readonly logger?: (line: string) => void
+}
+
+/**
+ * Plugin HTTP: sirve sesiones y ejecuciones sobre el harness.
+ *
+ * No inyecta `llm` ni conoce credenciales del proveedor: el transporte solo puede hablar de
+ * sesiones y ejecuciones, así que las API keys no salen del proceso del harness.
+ */
+export function httpComponent(options: HttpOptions = {}): Component {
+  const resolved = resolveOptions(options)
+  return {
+    inject: ["sessionStore", "sessionRuns", "runManager"],
+    provide: ["httpServer"],
+    apply: async function* (ctx) {
+      const runtime = new HttpRuntime(resolved)
+      for (const route of sessionRoutes(ctx, resolved)) runtime.register(route)
+      runtime.register(approvalRoute())
+
+      const server = resolved.serve === null ? undefined : (resolved.serve ?? defaultServe)({
+        hostname: resolved.hostname,
+        port: resolved.port,
+        signal: runtime.signal,
+        onListen: (address) => {
+          runtime.setAddress(address)
+          resolved.onListen?.(address)
+        },
+      }, (request) => runtime.fetch(request))
+
+      yield async () => {
+        // El abort cierra los streams en vuelo (SSE); `shutdown` espera a que las conexiones
+        // terminen, en vez de cortarlas a mitad de una respuesta.
+        runtime.abort()
+        await server?.shutdown()
+      }
+      yield ctx.provide("httpServer", runtime)
+    },
+  }
+}
+
+type ApplyContext = Parameters<NonNullable<Component["apply"]>>[0]
+
+const STATUS_BY_CODE: Readonly<Record<HarnessErrorCode, number>> = {
+  not_found: 404,
+  conflict: 409,
+  invalid_input: 400,
+  payload_too_large: 413,
+  not_implemented: 501,
+}
+
+function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonly HttpRoute[] {
+  return [
+    {
+      method: "GET",
+      path: "/health",
+      handler: () => jsonResponse(200, { status: "ok" }),
+    },
+    {
+      method: "POST",
+      path: "/sessions",
+      handler: async () => {
+        const session = await ctx.sessionStore.create()
+        return jsonResponse(201, { id: session.id, createdAt: session.createdAt })
+      },
+    },
+    {
+      method: "GET",
+      path: "/sessions",
+      handler: () =>
+        jsonResponse(200, {
+          sessions: ctx.sessionStore.list().map((session) => ({
+            ...session,
+            status: ctx.sessionRuns.status(session.id),
+          })),
+          quarantined: ctx.sessionStore.quarantined(),
+        }),
+    },
+    {
+      method: "GET",
+      path: "/sessions/:id",
+      handler: (_request, params) => {
+        const info = ctx.sessionStore.list().find((session) => session.id === params.id)
+        if (!info) throw new HarnessError("not_found", `Unknown session: ${params.id}`)
+        return jsonResponse(200, {
+          id: info.id,
+          createdAt: info.createdAt,
+          status: ctx.sessionRuns.status(info.id),
+          // `history` no monta el árbol: observar una sesión no la materializa.
+          messages: ctx.sessionStore.history(info.id) ?? [],
+        })
+      },
+    },
+    {
+      method: "DELETE",
+      path: "/sessions/:id",
+      handler: async (_request, params) => {
+        if (!await ctx.sessionStore.remove(params.id)) {
+          throw new HarnessError("not_found", `Unknown session: ${params.id}`)
+        }
+        return new Response(null, { status: 204 })
+      },
+    },
+    {
+      method: "POST",
+      path: "/sessions/:id/messages",
+      handler: async (request, params) => {
+        const body = await readJsonBody(request, options.maxBodyBytes)
+        if (!isRecord(body) || typeof body.message !== "string" || !body.message.trim()) {
+          throw new HarnessError(
+            "invalid_input",
+            "Body must be JSON of the form { message: string }",
+          )
+        }
+        const run = await ctx.runManager.start(params.id, body.message)
+        return jsonResponse(202, { runId: run.id })
+      },
+    },
+    {
+      method: "POST",
+      path: "/sessions/:id/cancel",
+      handler: (_request, params) => {
+        if (ctx.sessionRuns.status(params.id) === "missing") {
+          throw new HarnessError("not_found", `Unknown session: ${params.id}`)
+        }
+        return jsonResponse(200, { cancelled: ctx.runManager.cancel(params.id) })
+      },
+    },
+  ]
+}
+
+/**
+ * Ruta reservada para responder a un approval remoto.
+ *
+ * El canal servidor-cliente ya existe (SSE); la respuesta del cliente se cablea cuando la Fase 6
+ * publique el componente `approval`. Mientras tanto el contrato HTTP responde `501` en vez de
+ * desaparecer, para que el cliente de la 5.3 no cambie después.
+ */
+function approvalRoute(): HttpRoute {
+  return {
+    method: "POST",
+    path: "/sessions/:id/approvals/:approvalId",
+    handler: () => {
+      throw new HarnessError(
+        "not_implemented",
+        "Approval requests are delivered by the Phase 6 approval component",
+      )
+    },
+  }
+}
+
+class HttpRuntime implements HttpServer {
+  readonly #routes: HttpRoute[] = []
+  readonly #authToken?: string
+  readonly #allowAnonymous: boolean
+  readonly #limiter?: RateLimiter
+  readonly #logger?: (line: string) => void
+  readonly #closing = new AbortController()
+  #address?: HttpAddress
+
+  constructor(options: ResolvedHttpOptions) {
+    this.#authToken = options.authToken
+    this.#allowAnonymous = options.allowAnonymous
+    this.#limiter = options.rateLimit === false ? undefined : new RateLimiter(options.rateLimit)
+    this.#logger = options.logger
+  }
+
+  /** Señal de cierre del servidor; se combina con la de cada petición. */
+  get signal(): AbortSignal {
+    return this.#closing.signal
+  }
+
+  abort(): void {
+    this.#closing.abort()
+  }
+
+  /** Lo llama el `onListen` del bind real; con `serve: null` nunca hay dirección. */
+  setAddress(address: HttpAddress): void {
+    this.#address = address
+  }
+
+  address(): HttpAddress | undefined {
+    return this.#address
+  }
+
+  register(route: HttpRoute): () => void {
+    if (
+      this.#routes.some((candidate) =>
+        candidate.method === route.method && candidate.path === route.path
+      )
+    ) {
+      throw new Error(`Duplicate HTTP route: ${route.method} ${route.path}`)
+    }
+    this.#routes.push(route)
+    return () => {
+      const index = this.#routes.indexOf(route)
+      if (index >= 0) this.#routes.splice(index, 1)
+    }
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    try {
+      const path = normalizePath(new URL(request.url).pathname)
+      const matched = this.#match(request.method, path)
+      if (!matched) throw new HarnessError("not_found", `No route for ${request.method} ${path}`)
+
+      // `/health` queda fuera de autenticación y límite: sirve para saber si el proceso vive.
+      if (!(matched.route.method === "GET" && matched.route.path === "/health")) {
+        const unauthorized = this.#authorize(request)
+        if (unauthorized) return unauthorized
+        const limited = this.#limit(request)
+        if (limited) return limited
+      }
+
+      const signal = AbortSignal.any([request.signal, this.#closing.signal])
+      return await matched.route.handler(request, matched.params, signal)
+    } catch (error) {
+      return this.#failure(error)
+    }
+  }
+
+  #match(
+    method: string,
+    path: string,
+  ): { route: HttpRoute; params: Record<string, string> } | undefined {
+    for (const route of this.#routes) {
+      if (route.method !== method) continue
+      const params = matchPath(route.path, path)
+      if (params) return { route, params }
+    }
+    return undefined
+  }
+
+  #authorize(request: Request): Response | undefined {
+    if (this.#allowAnonymous) return undefined
+    const header = request.headers.get("authorization") ?? ""
+    const token = header.startsWith("Bearer ") ? header.slice("Bearer ".length) : ""
+    if (!this.#authToken || !token || !timingSafeEqual(token, this.#authToken)) {
+      return errorResponse(401, "unauthorized", "Missing or invalid credentials")
+    }
+    return undefined
+  }
+
+  #limit(request: Request): Response | undefined {
+    if (!this.#limiter) return undefined
+    // La credencial es la identidad más barata y suficiente para un límite básico: restringe por
+    // token, no por IP, porque el servidor habla con clientes autenticados.
+    const key = request.headers.get("authorization") ?? "anonymous"
+    const result = this.#limiter.check(key)
+    if (result.allowed) return undefined
+    return errorResponse(429, "rate_limited", "Too many requests", {
+      "retry-after": String(result.retryAfterSeconds),
+    })
+  }
+
+  #failure(error: unknown): Response {
+    if (error instanceof HarnessError) {
+      return errorResponse(STATUS_BY_CODE[error.code], error.code, error.message)
+    }
+    this.#logger?.(
+      `http: ${error instanceof Error ? error.stack ?? error.message : String(error)}`,
+    )
+    return errorResponse(500, "internal", "Internal error")
+  }
+}
+
+class RateLimiter {
+  readonly #windowMs: number
+  readonly #max: number
+  readonly #buckets = new Map<string, { count: number; resetAt: number }>()
+
+  constructor(options: { readonly windowMs: number; readonly max: number }) {
+    this.#windowMs = options.windowMs
+    this.#max = options.max
+  }
+
+  check(key: string, now = Date.now()): { allowed: boolean; retryAfterSeconds: number } {
+    let bucket = this.#buckets.get(key)
+    if (!bucket || bucket.resetAt <= now) {
+      bucket = { count: 0, resetAt: now + this.#windowMs }
+      this.#buckets.set(key, bucket)
+      this.#prune(now)
+    }
+    if (bucket.count >= this.#max) {
+      return {
+        allowed: false,
+        retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
+      }
+    }
+    bucket.count += 1
+    return { allowed: true, retryAfterSeconds: 0 }
+  }
+
+  /** Evita que el mapa crezca sin límite cuando llegan credenciales distintas. */
+  #prune(now: number): void {
+    if (this.#buckets.size <= 1024) return
+    for (const [key, bucket] of this.#buckets) if (bucket.resetAt <= now) this.#buckets.delete(key)
+  }
+}
+
+interface ResolvedHttpOptions {
+  readonly hostname: string
+  readonly port: number
+  readonly authToken?: string
+  readonly allowAnonymous: boolean
+  readonly maxBodyBytes: number
+  readonly rateLimit: false | { readonly windowMs: number; readonly max: number }
+  readonly onListen?: (address: ServeAddress) => void
+  readonly serve?: ServeFn | null
+  readonly logger?: (line: string) => void
+}
+
+function resolveOptions(options: HttpOptions): ResolvedHttpOptions {
+  const port = options.port ?? 8787
+  if (!Number.isInteger(port) || port < 0 || port > 65535) {
+    throw new RangeError("port must be an integer between 0 and 65535")
+  }
+  const maxBodyBytes = options.maxBodyBytes ?? 64 * 1024
+  if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1) {
+    throw new RangeError("maxBodyBytes must be a positive integer")
+  }
+  const allowAnonymous = options.allowAnonymous ?? false
+  if (!allowAnonymous && !options.authToken) {
+    // Falla cerrado: exponer el harness sin credencial no puede ser el camino por defecto.
+    throw new Error("httpComponent requires authToken, or allowAnonymous for local development")
+  }
+  return {
+    hostname: options.hostname ?? "127.0.0.1",
+    port,
+    authToken: options.authToken,
+    allowAnonymous,
+    maxBodyBytes,
+    rateLimit: options.rateLimit === false ? false : {
+      windowMs: options.rateLimit?.windowMs ?? 60_000,
+      max: options.rateLimit?.max ?? 120,
+    },
+    onListen: options.onListen,
+    serve: options.serve,
+    logger: options.logger,
+  }
+}
+
+const defaultServe: ServeFn = (options, handler) => Deno.serve(options, handler)
+
+function jsonResponse(status: number, body: unknown, headers?: HeadersInit): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", ...headers },
+  })
+}
+
+function errorResponse(
+  status: number,
+  code: string,
+  message: string,
+  headers?: HeadersInit,
+): Response {
+  return jsonResponse(status, { error: { code, message } }, headers)
+}
+
+async function readJsonBody(request: Request, maxBytes: number): Promise<unknown> {
+  const declared = request.headers.get("content-length")
+  if (declared !== null && Number(declared) > maxBytes) {
+    throw new HarnessError("payload_too_large", `Request body exceeds ${maxBytes} bytes`)
+  }
+  const text = await readTextBody(request, maxBytes)
+  if (!text) return undefined
+  try {
+    return JSON.parse(text)
+  } catch {
+    throw new HarnessError("invalid_input", "Request body was not valid JSON")
+  }
+}
+
+async function readTextBody(request: Request, maxBytes: number): Promise<string> {
+  const body = request.body
+  if (!body) return ""
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let total = 0
+  let text = ""
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined)
+        throw new HarnessError("payload_too_large", `Request body exceeds ${maxBytes} bytes`)
+      }
+      text += decoder.decode(value, { stream: true })
+    }
+    text += decoder.decode()
+    return text
+  } finally {
+    reader.releaseLock()
+  }
+}
+
+function normalizePath(pathname: string): string {
+  if (!pathname || pathname === "/") return "/"
+  const collapsed = pathname.replace(/\/{2,}/g, "/")
+  return collapsed.endsWith("/") ? collapsed.slice(0, -1) : collapsed
+}
+
+/** Empareja un patrón con segmentos `:param`; devuelve los parámetros o `undefined`. */
+function matchPath(pattern: string, path: string): Record<string, string> | undefined {
+  const expected = segments(pattern)
+  const actual = segments(path)
+  if (expected.length !== actual.length) return undefined
+  const params: Record<string, string> = {}
+  for (let index = 0; index < expected.length; index++) {
+    const segment = expected[index]
+    if (segment.startsWith(":")) {
+      params[segment.slice(1)] = decodeURIComponent(actual[index])
+      continue
+    }
+    if (segment !== actual[index]) return undefined
+  }
+  return params
+}
+
+function segments(path: string): string[] {
+  return path.split("/").filter((segment) => segment.length > 0)
+}
+
+/** Comparación de tokens sin cortocircuito por el primer byte distinto. */
+function timingSafeEqual(a: string, b: string): boolean {
+  const left = new TextEncoder().encode(a)
+  const right = new TextEncoder().encode(b)
+  if (left.length !== right.length) return false
+  let difference = 0
+  for (let index = 0; index < left.length; index++) difference |= left[index] ^ right[index]
+  return difference === 0
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}

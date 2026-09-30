@@ -1,16 +1,50 @@
 import type { Component } from "@stroma/core"
-import type { HarnessEvent, HarnessEvents } from "./contracts.ts"
+import type {
+  EventStreamOptions,
+  HarnessEvent,
+  HarnessEvents,
+  HarnessEventStream,
+  SequencedEvent,
+} from "./contracts.ts"
 
 export interface EventsOptions {
   /** Observa los fallos de los observadores; el transporte decide si los registra o los publica. */
   readonly onError?: (error: unknown, event: HarnessEvent) => void
+  /** Tamaño del backlog que se conserva para reanudar streams. Por defecto, 1024 eventos. */
+  readonly bufferSize?: number
+  /** Tamaño máximo de la cola de cada suscriptor. Por defecto, 256 eventos. */
+  readonly queueSize?: number
+}
+
+const DEFAULT_BUFFER_SIZE = 1024
+const DEFAULT_QUEUE_SIZE = 256
+
+/** Suscriptor de un stream: cola acotada que el emisor llena sin esperar a nadie. */
+interface StreamSubscriber {
+  readonly sessionId?: string
+  push(item: SequencedEvent): void
+  close(): void
 }
 
 export function eventsComponent(options: EventsOptions = {}): Component {
+  const bufferSize = positiveInteger(options.bufferSize ?? DEFAULT_BUFFER_SIZE, "bufferSize")
+  const queueSize = positiveInteger(options.queueSize ?? DEFAULT_QUEUE_SIZE, "queueSize")
   const listeners = new Set<(event: HarnessEvent) => void>()
+  const subscribers = new Set<StreamSubscriber>()
+  /** Backlog de arranque y de reanudación: se crea antes que el store, así que ve su recuperación. */
+  const backlog: SequencedEvent[] = []
   let observerErrors = 0
+  let dropped = 0
+  let seq = 0
+
   const events: HarnessEvents = {
     publish(event) {
+      seq += 1
+      const item: SequencedEvent = { seq, event }
+      backlog.push(item)
+      if (backlog.length > bufferSize) backlog.splice(0, backlog.length - bufferSize)
+
+      // Observadores in-process: sincrónicos y de confianza, como declaró D60.
       for (const listener of [...listeners]) {
         try {
           listener(event)
@@ -28,12 +62,87 @@ export function eventsComponent(options: EventsOptions = {}): Component {
           }
         }
       }
+
+      // Transportes: encolar es O(1) y nunca espera al consumidor. Un cliente lento pierde eventos
+      // antiguos antes que frenar al agent loop.
+      for (const subscriber of [...subscribers]) {
+        if (subscriber.sessionId !== undefined && subscriber.sessionId !== event.sessionId) continue
+        subscriber.push(item)
+      }
     },
     subscribe(listener) {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    stream(streamOptions: EventStreamOptions = {}) {
+      const backfill = backlog.filter((item) =>
+        item.seq > (streamOptions.since ?? seq) &&
+        (streamOptions.sessionId === undefined || item.event.sessionId === streamOptions.sessionId)
+      )
+      if (backfill.length > queueSize) {
+        dropped += backfill.length - queueSize
+        backfill.splice(0, backfill.length - queueSize)
+      }
+
+      let closed = false
+      let wake: (() => void) | undefined
+      const queue: SequencedEvent[] = backfill
+      const signal = (): void => {
+        const resolve = wake
+        wake = undefined
+        resolve?.()
+      }
+      const subscriber: StreamSubscriber = {
+        sessionId: streamOptions.sessionId,
+        push(item) {
+          if (closed) return
+          if (queue.length >= queueSize) {
+            // Saturación: se descarta el más antiguo y se cuenta, en vez de bloquear al emisor.
+            queue.shift()
+            dropped += 1
+          }
+          queue.push(item)
+          signal()
+        },
+        close() {
+          closed = true
+          signal()
+        },
+      }
+      subscribers.add(subscriber)
+
+      const iterator = (async function* (): AsyncGenerator<SequencedEvent> {
+        try {
+          while (true) {
+            const item = queue.shift()
+            if (item) {
+              yield item
+              continue
+            }
+            if (closed) return
+            await new Promise<void>((resolve) => wake = resolve)
+          }
+        } finally {
+          closed = true
+          subscribers.delete(subscriber)
+          signal()
+        }
+      })()
+
+      const stream: HarnessEventStream = {
+        events: iterator,
+        close() {
+          if (closed) return
+          closed = true
+          subscribers.delete(subscriber)
+          signal()
+        },
+      }
+      return stream
+    },
     observerErrors: () => observerErrors,
+    dropped: () => dropped,
+    lastSeq: () => seq,
   }
 
   return {
@@ -43,4 +152,11 @@ export function eventsComponent(options: EventsOptions = {}): Component {
       yield ctx.provide("events", events)
     },
   }
+}
+
+function positiveInteger(value: number, name: string): number {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new RangeError(`${name} must be a positive integer`)
+  }
+  return value
 }
