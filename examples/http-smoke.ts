@@ -116,10 +116,11 @@ try {
   await reader.cancel()
 
   const detail = await fetch(`${base}/sessions/${session.id}`, { headers })
-  const body = await detail.json() as { messages: Array<{ content: string }> }
+  const body = await detail.json() as { messages: Array<{ content: string }>; lastSeq: number }
   check(
-    "GET /sessions/:id devuelve el transcript",
-    body.messages.map((message) => message.content).join("|") === "hola|smoke answer",
+    "GET /sessions/:id devuelve el transcript y la marca de secuencia",
+    body.messages.map((message) => message.content).join("|") === "hola|smoke answer" &&
+      body.lastSeq === 5,
   )
 
   const deleted = await fetch(`${base}/sessions/${session.id}`, { method: "DELETE", headers })

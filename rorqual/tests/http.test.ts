@@ -69,11 +69,16 @@ Deno.test("POST /sessions crea y GET /sessions/:id sirve metadata, estado e hist
   assertEquals(typeof runId, "string")
   await completed
 
-  const detail = await readJson<{ status: string; messages: Array<{ content: string }> }>(
+  const detail = await readJson<
+    { status: string; lastSeq: number; messages: Array<{ content: string }> }
+  >(
     await fetch(api(`/sessions/${created.id}`, {}, TEST_TOKEN)),
   )
   assertEquals(detail.status, "idle")
   assertEquals(detail.messages.map((message) => message.content), ["hola", "answer:hola"])
+  // Marca de unión con el stream: la última secuencia publicada para esa sesión.
+  assertEquals(detail.lastSeq, ctx.events.lastSeqFor(created.id))
+  assertEquals(detail.lastSeq > 0, true)
   assertEquals((await fetch(api("/sessions/unknown", {}, TEST_TOKEN))).status, 404)
 
   await ctx.fiber.dispose()
@@ -213,6 +218,116 @@ Deno.test("la ruta de approval queda reservada y responde 501 hasta la Fase 6", 
 
 Deno.test("el transporte HTTP no inyecta el LLM ni conoce credenciales del proveedor", () => {
   const component = httpComponent({ serve: null, allowAnonymous: true })
-  assertEquals(component.inject, ["sessionStore", "sessionRuns", "runManager"])
+  // `events` entra solo para la marca de secuencia; la ausencia de `llm` es la garantía que importa.
+  assertEquals(component.inject, ["sessionStore", "sessionRuns", "runManager", "events"])
   assertEquals(component.inject?.includes("llm"), false)
+})
+
+Deno.test("el forcejeo de credencial también está limitado", async () => {
+  const ctx = await setup({ rateLimit: { windowMs: 60_000, max: 2 } })
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+
+  assertEquals((await fetch(api("/sessions", {}, "wrong"))).status, 401)
+  assertEquals((await fetch(api("/sessions", {}, "wrong"))).status, 401)
+  const limited = await fetch(api("/sessions", {}, "wrong"))
+  assertEquals(limited.status, 429)
+  assertEquals((await readError(limited)).code, "rate_limited")
+  // Rotar tokens no esquiva la cubeta compartida de intentos fallidos.
+  assertEquals((await fetch(api("/sessions", {}, "another"))).status, 429)
+  // La credencial buena sigue pasando mientras el forcejeo está limitado.
+  assertEquals((await fetch(api("/sessions", {}, TEST_TOKEN))).status, 200)
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un parámetro mal codificado responde 400 y no 500", async () => {
+  const ctx = await setup()
+  const response = await ctx.httpServer.fetch(api("/sessions/%", {}, TEST_TOKEN))
+  assertEquals(response.status, 400)
+  assertEquals((await readError(response)).code, "invalid_input")
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un cuerpo que no termina vence con 408", async () => {
+  const ctx = await setup({ bodyTimeoutMs: 30 })
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+  const created = await createSession(ctx)
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      // Un primer trozo válido y nunca el cierre: simula un cliente que se queda a medias.
+      controller.enqueue(new TextEncoder().encode("{"))
+    },
+  })
+  const response = await fetch(
+    new Request(`http://harness.test/sessions/${created.id}/messages`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${TEST_TOKEN}`, "content-type": "application/json" },
+      body,
+    }),
+  )
+  assertEquals(response.status, 408)
+  assertEquals((await readError(response)).code, "request_timeout")
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el bind inyectable informa la dirección y el teardown lo cierra", async () => {
+  let shutdowns = 0
+  const ctx = Context.create()
+  await installInteractive(ctx, new MemorySessionFileSystem(), echoLlm())
+  await installHttp(ctx, {
+    authToken: TEST_TOKEN,
+    allowAnonymous: false,
+    serve: (options) => {
+      options.onListen?.({ hostname: options.hostname, port: options.port })
+      return {
+        shutdown: () => {
+          shutdowns += 1
+          return Promise.resolve()
+        },
+      }
+    },
+  })
+
+  assertEquals(ctx.httpServer.address(), { hostname: "127.0.0.1", port: 8787 })
+  await ctx.fiber.dispose()
+  assertEquals(shutdowns, 1)
+})
+
+Deno.test("sin allowlist no hay CORS; con allowlist el preflight responde", async () => {
+  const sameOrigin = await setup()
+  const noCors = await sameOrigin.httpServer.fetch(api("/sessions", {}, TEST_TOKEN))
+  assertEquals(noCors.headers.get("access-control-allow-origin"), null)
+  assertEquals(
+    (await sameOrigin.httpServer.fetch(api("/sessions", { method: "OPTIONS" }, TEST_TOKEN))).status,
+    404,
+  )
+  await sameOrigin.fiber.dispose()
+
+  const ctx = await setup({ allowedOrigins: ["http://app.test"] })
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+  const allowed = await fetch(
+    api("/sessions", { headers: { origin: "http://app.test" } }, TEST_TOKEN),
+  )
+  assertEquals(allowed.headers.get("access-control-allow-origin"), "http://app.test")
+  const rejected = await fetch(
+    api("/sessions", { headers: { origin: "http://evil.test" } }, TEST_TOKEN),
+  )
+  assertEquals(rejected.headers.get("access-control-allow-origin"), null)
+
+  // El preflight no lleva credencial y responde por la ruta registrada.
+  const preflight = await fetch(api("/sessions", {
+    method: "OPTIONS",
+    headers: { origin: "http://app.test", "access-control-request-method": "POST" },
+  }))
+  assertEquals(preflight.status, 204)
+  assertEquals(
+    preflight.headers.get("access-control-allow-methods")?.includes("POST"),
+    true,
+  )
+  assertEquals(
+    preflight.headers.get("access-control-allow-headers")?.includes("authorization"),
+    true,
+  )
+
+  await ctx.fiber.dispose()
 })

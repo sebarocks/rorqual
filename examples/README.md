@@ -12,13 +12,14 @@ real del harness de referencia.
 
 ## Variables de entorno
 
-| Variable             | Para qué sirve                                                 |
-| -------------------- | -------------------------------------------------------------- |
-| `OPENAI_API_KEY`     | Credencial del proveedor OpenAI-compatible.                    |
-| `OPENAI_MODEL`       | Modelo a invocar (por ejemplo `gpt-4o-mini`).                  |
-| `OPENAI_BASE_URL`    | Endpoint alternativo; por defecto `https://api.openai.com/v1`. |
-| `RORQUAL_HTTP_TOKEN` | Token `Bearer` que autentica a los clientes del servidor HTTP. |
-| `RORQUAL_HTTP_PORT`  | Puerto del servidor; por defecto `8787` (`0` pide uno libre).  |
+| Variable               | Para qué sirve                                                 |
+| ---------------------- | -------------------------------------------------------------- |
+| `OPENAI_API_KEY`       | Credencial del proveedor OpenAI-compatible.                    |
+| `OPENAI_MODEL`         | Modelo a invocar (por ejemplo `gpt-4o-mini`).                  |
+| `OPENAI_BASE_URL`      | Endpoint alternativo; por defecto `https://api.openai.com/v1`. |
+| `RORQUAL_HTTP_TOKEN`   | Token `Bearer` que autentica a los clientes del servidor HTTP. |
+| `RORQUAL_HTTP_PORT`    | Puerto del servidor; por defecto `8787` (`0` pide uno libre).  |
+| `RORQUAL_HTTP_ORIGINS` | Orígenes CORS separados por comas; vacío = solo mismo origen.  |
 
 `.env` está en `.gitignore`. Deno no lo carga solo: pásalo con `--env-file=.env` (y declara el
 `--allow-env` correspondiente). Las recetas de abajo usan variables en línea para que se vean.
@@ -108,13 +109,14 @@ cuarentena de un `.jsonl` ilegible, limpieza de tumbas y borrado con y sin ejecu
 
 ```bash
 OPENAI_API_KEY=... OPENAI_MODEL=... RORQUAL_HTTP_TOKEN=... deno run \
-  --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,RORQUAL_HTTP_TOKEN,RORQUAL_HTTP_PORT \
+  --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,RORQUAL_HTTP_TOKEN,RORQUAL_HTTP_PORT,RORQUAL_HTTP_ORIGINS \
   --allow-net --allow-read=.rorqual/sessions --allow-write=.rorqual/sessions examples/http.ts
 ```
 
 Expone el harness en `http://127.0.0.1:8787`. La API key del proveedor **no sale del proceso**: el
-plugin HTTP solo inyecta sesiones y ejecuciones. Al recibir `Ctrl-C` descarga la fiber y cierra el
-servidor.
+plugin HTTP solo inyecta sesiones y ejecuciones (y el bus de eventos, para publicar la marca de
+secuencia). Un error del proveedor se registra localmente con su cuerpo crudo, pero lo que viaja en
+`run.failed` es solo el status. Al recibir `Ctrl-C` descarga la fiber y cierra el servidor.
 
 ### `http-smoke.ts` — smoke del transporte
 
@@ -147,22 +149,26 @@ curl -s -X POST -H "$AUTH" -H 'content-type: application/json' \
   "$BASE/sessions/$SESSION/messages"                       # 202, {runId}
 
 curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events"        # SSE en vivo; Ctrl-C para salir
-curl -s -H "$AUTH" "$BASE/sessions/$SESSION"               # 200, metadata y transcript
+curl -s -H "$AUTH" "$BASE/sessions/$SESSION"               # 200, metadata, transcript y lastSeq
+# Para no perder nada entre leer el historial y suscribirse:
+#   LAST=$(curl -s -H "$AUTH" "$BASE/sessions/$SESSION" | jq .lastSeq)
+#   curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events?since=$LAST"
 curl -s -X POST -H "$AUTH" "$BASE/sessions/$SESSION/cancel" # 200, {cancelled}
 curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"     # 204
 ```
 
-| Método   | Ruta                                  | Éxito                                   |
-| -------- | ------------------------------------- | --------------------------------------- |
-| `GET`    | `/health`                             | `200 {status}`                          |
-| `POST`   | `/sessions`                           | `201 {id, createdAt}`                   |
-| `GET`    | `/sessions`                           | `200 {sessions, quarantined}`           |
-| `GET`    | `/sessions/:id`                       | `200 {id, createdAt, status, messages}` |
-| `DELETE` | `/sessions/:id`                       | `204`                                   |
-| `POST`   | `/sessions/:id/messages`              | `202 {runId}`                           |
-| `POST`   | `/sessions/:id/cancel`                | `200 {cancelled}`                       |
-| `GET`    | `/sessions/:id/events`                | `200 text/event-stream`                 |
-| `POST`   | `/sessions/:id/approvals/:approvalId` | `501` hasta la Fase 6                   |
+| Método    | Ruta                                  | Éxito                                            |
+| --------- | ------------------------------------- | ------------------------------------------------ |
+| `GET`     | `/health`                             | `200 {status}`                                   |
+| `POST`    | `/sessions`                           | `201 {id, createdAt}`                            |
+| `GET`     | `/sessions`                           | `200 {sessions, quarantined}`                    |
+| `GET`     | `/sessions/:id`                       | `200 {id, createdAt, status, messages, lastSeq}` |
+| `DELETE`  | `/sessions/:id`                       | `204`                                            |
+| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                    |
+| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                |
+| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                          |
+| `OPTIONS` | cualquier ruta registrada             | `204` con preflight (solo con allowlist)         |
+| `POST`    | `/sessions/:id/approvals/:approvalId` | `501` hasta la Fase 6                            |
 
 Los errores usan un mismo sobre:
 
@@ -171,13 +177,29 @@ Los errores usan un mismo sobre:
 ```
 
 Códigos de dominio: `not_found` (404), `conflict` (409), `invalid_input` (400), `payload_too_large`
-(413), `not_implemented` (501). De transporte: `unauthorized` (401), `rate_limited` (429) e
-`internal` (500).
+(413), `request_timeout` (408), `too_many_streams` (429) y `not_implemented` (501). De transporte:
+`unauthorized` (401), `rate_limited` (429) e `internal` (500).
 
-El stream SSE manda un frame `ready` con la última secuencia, y después `id`, `event` y `data` por
-evento. Sin `?since=` empieza en vivo; para reanudar tras una desconexión, manda `Last-Event-ID` (lo
-hace `EventSource` solo) o `?since=<última secuencia>`. El transporte no repite el historial: eso se
-lee de `GET /sessions/:id`.
+El límite por credencial se aplica **antes** de autenticar, así que el forcejeo de token también
+tiene techo: los intentos inválidos se cobran a una cubeta compartida y, al agotarse, la respuesta
+es `429` en vez de `401`. El cuerpo de una petición tiene un plazo (30 s por defecto) para evitar
+que un cliente a medias retenga la conexión.
+
+El stream SSE manda un frame `ready` con `seq` —la marca de la sesión, **no** lo que el cliente ya
+vio— y el `since` que se pidió. Para unir historial y stream: lee `GET /sessions/:id`, quédate con
+`lastSeq` y abre `events?since=<lastSeq>`; así no se pierde lo publicado entre ambas lecturas. Para
+reanudar tras una desconexión, el valor autoritativo es el `id` del último frame recibido (o
+`Last-Event-ID`, que `EventSource` manda solo). Sin `since`, el stream empieza en vivo. El
+transporte no repite el historial: eso se lee de `GET /sessions/:id`.
+
+Cada stream tiene un presupuesto de bytes en vuelo (1 MiB por defecto): si un cliente no drena y un
+frame no cabe, el stream termina con `event: error` y `{code: "stream_overflow"}` en vez de acumular
+memoria. Además hay un tope de 8 streams simultáneos por credencial (`too_many_streams`).
+
+Con `allowedOrigins` (o `RORQUAL_HTTP_ORIGINS`) un navegador servido desde otro origen puede
+consumir la API: esos orígenes reciben `Access-Control-Allow-Origin` y el preflight `OPTIONS`
+responde con los métodos registrados. Sin allowlist el servidor es de mismo origen y no emite
+cabeceras CORS.
 
 ## Permisos por ejemplo
 

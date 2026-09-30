@@ -90,3 +90,20 @@ Deno.test("publish sigue siendo sincrónico para los observadores in-process", a
 
   await ctx.fiber.dispose()
 })
+
+Deno.test("lastSeqFor da la marca de cada sesión y la olvida al borrarla", async () => {
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  ctx.events.publish(created("a"))
+  ctx.events.publish(created("b"))
+  ctx.events.publish(created("a"))
+
+  assertEquals(ctx.events.lastSeqFor("a"), 3)
+  assertEquals(ctx.events.lastSeqFor("b"), 2)
+  assertEquals(ctx.events.lastSeqFor("z"), 0)
+
+  ctx.events.publish({ type: "session.deleted", sessionId: "a" })
+  assertEquals(ctx.events.lastSeqFor("a"), 0)
+
+  await ctx.fiber.dispose()
+})

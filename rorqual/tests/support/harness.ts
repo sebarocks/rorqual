@@ -18,6 +18,7 @@ import {
   sessionStoreComponent,
   type SessionStoreOptions,
   sseComponent,
+  type SseOptions,
   type ToolDefinition,
   toolsProvider,
 } from "../../mod.ts"
@@ -73,10 +74,14 @@ export async function installInteractive(
 }
 
 /** Transportes HTTP y SSE sin bind real: se ejercita `httpServer.fetch`. */
-export async function installHttp(ctx: Context, options: HttpOptions = {}): Promise<void> {
+export async function installHttp(
+  ctx: Context,
+  options: HttpOptions = {},
+  sseOptions: SseOptions = { heartbeatMs: false },
+): Promise<void> {
   const http = ctx.use(httpComponent({ serve: null, allowAnonymous: true, ...options }))
   await http.await()
-  const sse = ctx.use(sseComponent({ heartbeatMs: false }))
+  const sse = ctx.use(sseComponent(sseOptions))
   await sse.await()
 }
 

@@ -33,6 +33,8 @@ export function eventsComponent(options: EventsOptions = {}): Component {
   const subscribers = new Set<StreamSubscriber>()
   /** Backlog de arranque y de reanudación: se crea antes que el store, así que ve su recuperación. */
   const backlog: SequencedEvent[] = []
+  /** Última secuencia por sesión: la marca que une historial y stream (D69). */
+  const sessionSeq = new Map<string, number>()
   let observerErrors = 0
   let dropped = 0
   let seq = 0
@@ -41,6 +43,8 @@ export function eventsComponent(options: EventsOptions = {}): Component {
     publish(event) {
       seq += 1
       const item: SequencedEvent = { seq, event }
+      if (event.type === "session.deleted") sessionSeq.delete(event.sessionId)
+      else sessionSeq.set(event.sessionId, seq)
       backlog.push(item)
       if (backlog.length > bufferSize) backlog.splice(0, backlog.length - bufferSize)
 
@@ -143,6 +147,7 @@ export function eventsComponent(options: EventsOptions = {}): Component {
     observerErrors: () => observerErrors,
     dropped: () => dropped,
     lastSeq: () => seq,
+    lastSeqFor: (sessionId) => sessionSeq.get(sessionId) ?? 0,
   }
 
   return {

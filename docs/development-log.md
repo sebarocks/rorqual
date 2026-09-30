@@ -14,7 +14,7 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 | 4    | Loader declarativo            | cerrada   | 26 (100 en total) |
 | 5    | Agent harness mínimo          | cerrada   | 10 (110 en total) |
 | 5.1  | Harness interactivo local     | cerrada   | 19 (129 en total) |
-| 5.2  | API interactiva HTTP/SSE      | cerrada   | 19 (148 en total) |
+| 5.2  | API interactiva HTTP/SSE      | cerrada   | 31 (160 en total) |
 | 5.3  | Cliente Web mínimo            | pendiente | —                 |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
@@ -945,8 +945,9 @@ git de ese archivo.
   (`session.restored`, `session.corrupt`) no los ve ningún suscriptor. El harness de referencia
   separa `emit`/`parallel`/`serial`/`waterfall`
   (`research/deepseek-harness/docs/event-producer-consumer.md`). **Resuelto en la Fase 5.2** en su
-  mitad de backpressure y buffer (`events.stream`, con cola acotada, backlog y secuencia); los modos
-  de evento quedan como **P8.8**.
+  mitad de backpressure y buffer (`events.stream`, con cola acotada, backlog y secuencia); el
+  presupuesto de bytes de la respuesta SSE lo completa **D72**, y los modos de evento quedan como
+  **P8.8**.
 - **P8.7 · Lease de lectura para observadores largos.** El lease de D58 cubre ejecuciones, no
   lecturas: un stream SSE abierto no impide borrar la sesión que está transmitiendo. Extender el
   mismo mecanismo con un modo de lectura cuando exista el transporte. **Resuelto en la Fase 5.2**
@@ -1019,23 +1020,26 @@ mientras alguien la transmite es conflicto. Los leases de lectura y de ejecució
 Resuelve P8.7.
 
 **D64 · El transporte HTTP es un registro de rutas y no conoce el LLM — cerrada.** `httpComponent`
-publica `httpServer` e inyecta solo `sessionStore`, `sessionRuns` y `runManager`. La ausencia de
-`llm` en su `inject` no es un detalle: es la garantía estructural de que la API key del proveedor no
-puede salir por una respuesta. `sseComponent` se engancha al mismo registro, así que añadir otro
+publica `httpServer` e inyecta `sessionStore`, `sessionRuns`, `runManager` y —desde D69— `events`,
+solo para publicar la marca de secuencia por sesión. La ausencia de `llm` en su `inject` no es un
+detalle: es la garantía estructural de que la API key del proveedor no puede salir por una respuesta
+(el flujo de datos lo cierra D70). `sseComponent` se engancha al mismo registro, así que añadir otro
 transporte (los assets de la 5.3) no toca este módulo.
 
 **D65 · Autenticación obligatoria, límites y errores con código — cerrada.** El servidor no arranca
 sin `authToken` salvo `allowAnonymous` explícito; exige `Bearer` en todas las rutas salvo `/health`,
 y la dirección por defecto es `127.0.0.1`. El cuerpo se lee con corte (413), el rate limit es una
-ventana fija por credencial (429 + `Retry-After`) y los errores salen como
-`{ error: { code, message } }` con el código de `HarnessError`. `fetch` es inyectable y
-`serve: null` permite a los tests ejercitar el despachador sin permisos de red.
+ventana fija por credencial (429 + `Retry-After`) que desde D68 corre antes de autenticar y cubre
+también la credencial inválida, y los errores salen como `{ error: { code, message } }` con el
+código de `HarnessError`. `fetch` es inyectable y `serve: null` permite a los tests ejercitar el
+despachador sin permisos de red.
 
 **D66 · SSE consume el stream y toma el lease de lectura — cerrada.** El endpoint abre un `stream`
-filtrado por sesión, escribe `id`, `event` y `data` por frame, manda un frame `ready` con la última
-secuencia y mantiene un heartbeat. Sin `since` empieza en vivo (el cliente ya leyó el historial por
-HTTP); con `Last-Event-ID` o `?since=` reproduce el backlog. El lease de lectura dura lo que dura la
-respuesta y se libera al cancelar el consumidor, así que un stream abierto no puede quedarse
+filtrado por sesión, escribe `id`, `event` y `data` por frame, manda un frame `ready` con la marca
+de la sesión (D73) y mantiene un heartbeat. Sin `since` empieza en vivo (el cliente que ya leyó el
+historial trae su `lastSeq`); con `Last-Event-ID` o `?since=` reproduce el backlog. El lease de
+lectura dura lo que dura la respuesta y se libera al cancelar el consumidor, al vencer el
+presupuesto de bytes (D72) o al abortar el servidor, así que un stream abierto no puede quedarse
 transmitiendo una sesión borrada.
 
 **D67 · Approval se reserva en el transporte y se implementa en la Fase 6 — cerrada.** El canal
@@ -1063,12 +1067,70 @@ respuesta (comportamiento heredado). Para SSE es lo que se quiere —aborta al d
 o al cerrar el servidor—, y el código queda preparado para el modo nuevo; hoy solo añade un aviso en
 el arranque.
 
+### Corrección de la revisión (D68–D74)
+
+La revisión de la fase encontró once puntos y decidió R1–R10. Aquí se aplican R2–R10; R1 —que la
+corrección del plan viaje en un commit aparte de la implementación— es regla de proceso y no cambia
+código. La revisión completa queda en `docs/fase-5.2-revision.md`.
+
+**D68 · El límite cubre la credencial inválida y el cuerpo tiene plazo — cerrada.** `#limit` corre
+**antes** de autenticar, así que el forcejeo de token deja de ser un canal sin throttle; los
+intentos fallidos se cobran además a una cubeta compartida (clave `invalid`), que acota a quien rota
+tokens. `readTextBody` recibe un plazo (`bodyTimeoutMs`, 30 s por defecto) y responde
+`408 request_timeout` cuando el cuerpo no termina, en vez de retener la petición. Resuelve R2 y la
+mitad de R3.
+
+**D69 · La sesión publica su marca de secuencia — cerrada.** `events.lastSeqFor(sessionId)` mantiene
+la última secuencia por sesión y la olvida en `session.deleted`. `GET /sessions/:id` la devuelve
+como `lastSeq`, y el stream SSE la lee **antes** de abrir el stream, de modo que todo evento con
+secuencia mayor está en el backlog que se reproduce o en la cola viva, nunca en el hueco. El flujo
+correcto del cliente —detalle, `lastSeq`, `events?since=lastSeq`— queda probado de extremo a
+extremo. `httpComponent` pasa a inyectar `events` solo para esto; la ausencia de `llm` sigue siendo
+la garantía de D64. Resuelve R4.
+
+**D70 · El error del proveedor se sanea en la frontera — cerrada.** `openAiCompatibleProvider` ya no
+adjunta el cuerpo crudo del upstream al error que termina en `run.failed` y viaja por SSE: propaga
+el status y entrega el cuerpo por `onResponseError`, que se queda en el proceso del harness. D64
+valía para el grafo de componentes; esto cierra el flujo de datos. Resuelve R5.
+
+**D71 · Los errores de dominio siempre llevan código — cerrada.** `create()` y `#open` lanzan
+`HarnessError` (`invalid_input` / `conflict`) en vez de un `Error` pelado, y `matchPath` captura el
+`URIError` de un parámetro mal codificado y lo mapea a `invalid_input`. El 500 queda para lo que de
+verdad es interno. Resuelve R6 y R7.
+
+**D72 · El stream SSE tiene presupuesto de bytes y tope de streams — cerrada.** La respuesta se
+construye con una estrategia de cola medida en bytes (`maxBufferedBytes`, 1 MiB por defecto): el
+frame que no cabe cierra el stream con `event: error` y `code: stream_overflow`, en vez de acumular
+memoria que el bus no puede acotar (su cola cuenta eventos, no bytes). El cierre libera el lease por
+el mismo camino, así que un cliente que no drena tampoco bloquea el borrado.
+`maxStreamsPerCredential` (8) corta la multiplicación de conexiones con `too_many_streams`. Resuelve
+R3.
+
+**D73 · El `ready` informa la marca de la sesión — cerrada.** El frame `ready` lleva `seq` —la marca
+de la sesión, no «lo que el cliente ya vio»— y `since`, el punto de reanudación pedido. El valor
+autoritativo para reanudar sigue siendo el `id` del último frame recibido, o el `lastSeq` del
+detalle. Resuelve R8.
+
+**D74 · Mismo origen por defecto y allowlist explícita — cerrada.** Sin `allowedOrigins` el servidor
+no emite cabeceras CORS; con allowlist, el origen que coincide recibe `Access-Control-Allow-Origin`
+y el preflight `OPTIONS` responde por las rutas registradas con sus métodos. `examples/http.ts` la
+lee de `RORQUAL_HTTP_ORIGINS`. Resuelve R10.
+
+La corrección añade 12 pruebas —marca por sesión, forcejeo de credencial, parámetro mal codificado,
+vencimiento de cuerpo, bind inyectable con dirección y shutdown, CORS y preflight, heartbeat,
+desbordamiento con liberación del lease, tope de streams, cierre por teardown y conflicto al abrir
+durante el borrado—, así que `deno test` pasa con 160 tests.
+
 ### Deuda diferida (P8)
 
 - **P8.8 · Modos de evento (`parallel`/`serial`/`waterfall`).** La 5.2 resolvió la backpressure y el
   buffer, pero el bus solo tiene `emit` (sincrónico) y `stream`. Los modos que esperan a los
   observadores —y el `waterfall` vetable— los necesitan approval e intercepción, que son de la Fase
   6. Patrón de referencia: `research/deepseek-harness/docs/event-producer-consumer.md`.
+- **P8.9 · Endurecimiento de transporte pendiente.** La 5.2 acota eventos, bytes y streams, pero
+  siguen sin límite el tiempo de cabeceras y de conexión ociosa, el número de conexiones simultáneas
+  y la observabilidad de `dropped()` (no hay ruta ni contador que un operador pueda leer). Se
+  resuelve cuando la API se exponga fuera de `127.0.0.1`.
 - **P8.5 · Single-writer JSONL.** Sigue diferido: la 5.2 se entrega como un proceso servidor único.
 
 ---

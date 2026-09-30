@@ -15,6 +15,10 @@ export const HarnessErrorCode = {
   INVALID_INPUT: "invalid_input",
   /** El cuerpo supera el límite configurado. */
   PAYLOAD_TOO_LARGE: "payload_too_large",
+  /** El cuerpo no llegó completo dentro del plazo configurado. */
+  REQUEST_TIMEOUT: "request_timeout",
+  /** El cliente ya tiene abiertos demasiados streams simultáneos. */
+  TOO_MANY_STREAMS: "too_many_streams",
   /** La capacidad existe en el contrato pero todavía no tiene implementación. */
   NOT_IMPLEMENTED: "not_implemented",
 } as const

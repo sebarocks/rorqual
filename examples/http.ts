@@ -2,12 +2,13 @@
  * Harness HTTP/SSE server over the OpenAI-compatible provider.
  *
  *   OPENAI_API_KEY=... OPENAI_MODEL=... RORQUAL_HTTP_TOKEN=... deno run \
- *     --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,RORQUAL_HTTP_TOKEN,RORQUAL_HTTP_PORT \
+ *     --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,RORQUAL_HTTP_TOKEN,RORQUAL_HTTP_PORT,RORQUAL_HTTP_ORIGINS \
  *     --allow-net --allow-read=.rorqual/sessions --allow-write=.rorqual/sessions examples/http.ts
  *
  * La API key del proveedor no sale del proceso: el plugin HTTP solo inyecta sesiones y
  * ejecuciones. `RORQUAL_HTTP_TOKEN` es la credencial `Bearer` que autentica a los clientes, y el
- * servidor escucha en `127.0.0.1` salvo que se configure lo contrario.
+ * servidor escucha en `127.0.0.1` salvo que se configure lo contrario. Sin `RORQUAL_HTTP_ORIGINS`
+ * el servidor es de mismo origen; con una lista separada por comas, esos orígenes reciben CORS.
  */
 import { Context } from "@stroma/core"
 import {
@@ -37,6 +38,9 @@ const providers = [
     apiKey,
     model,
     baseUrl: Deno.env.get("OPENAI_BASE_URL"),
+    // El cuerpo del error del proveedor se queda en este proceso: `run.failed` viaja por SSE y no
+    // puede llevar detalles internos ni la credencial.
+    onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
   })),
   ctx.use(toolsProvider([calculateTool()])),
 ]
@@ -48,9 +52,15 @@ const runManager = ctx.use(runManagerComponent())
 await runManager.await()
 
 const port = Number(Deno.env.get("RORQUAL_HTTP_PORT") ?? "8787")
+// Sin allowlist el servidor es de mismo origen; con ella, esos orígenes reciben CORS y preflight.
+const allowedOrigins = (Deno.env.get("RORQUAL_HTTP_ORIGINS") ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter((origin) => origin.length > 0)
 const http = ctx.use(httpComponent({
   port,
   authToken,
+  allowedOrigins,
   onListen: ({ hostname, port }) => console.log(`Rorqual HTTP on http://${hostname}:${port}`),
 }))
 await http.await()

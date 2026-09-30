@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects } from "@std/assert"
+import { assertEquals } from "@std/assert"
 import { Context } from "@stroma/core"
 import { memorySessionProvider, openAiCompatibleProvider } from "../mod.ts"
 import "../src/contracts.ts"
@@ -91,20 +91,31 @@ Deno.test("OpenAI-compatible provider translates assistant and tool messages", a
   await ctx.fiber.dispose()
 })
 
-Deno.test("OpenAI-compatible provider forwards cancellation and reports HTTP errors", async () => {
+Deno.test("OpenAI-compatible provider forwards cancellation and sanea el error del upstream", async () => {
   const controller = new AbortController()
+  const seen: Array<{ status: number; body: string }> = []
   const fetcher = (_input: string | URL | Request, init?: RequestInit) => {
     assertEquals(init?.signal, controller.signal)
-    return Promise.resolve(new Response("upstream failed", { status: 502 }))
+    return Promise.resolve(new Response("upstream failed: sk-secret-123", { status: 502 }))
   }
   const ctx = Context.create()
-  const fiber = ctx.use(openAiCompatibleProvider({ apiKey: "key", model: "model", fetch: fetcher }))
+  const fiber = ctx.use(openAiCompatibleProvider({
+    apiKey: "key",
+    model: "model",
+    fetch: fetcher,
+    onResponseError: (info) => seen.push(info),
+  }))
   await fiber.await()
-  await assertRejects(
-    () => ctx.llm.complete({ messages: [], tools: [], signal: controller.signal }),
-    Error,
-    "HTTP 502",
-  )
+
+  const error = await ctx.llm
+    .complete({ messages: [], tools: [], signal: controller.signal })
+    .then(() => undefined, (failure: unknown) => failure)
+  assertEquals(error instanceof Error, true)
+  // El status viaja —y termina en `run.failed`—, pero el cuerpo del proveedor se queda dentro.
+  assertEquals((error as Error).message, "LLM request failed: HTTP 502")
+  assertEquals((error as Error).message.includes("sk-secret-123"), false)
+  assertEquals(seen, [{ status: 502, body: "upstream failed: sk-secret-123" }])
+
   await ctx.fiber.dispose()
 })
 

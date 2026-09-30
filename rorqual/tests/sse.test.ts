@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert"
 import { Context } from "@stroma/core"
+import type { SseOptions } from "../mod.ts"
 import "../src/contracts.ts"
 import {
   api,
@@ -55,6 +56,20 @@ class SseReader {
   async close(): Promise<void> {
     await this.#reader.cancel().catch(() => undefined)
   }
+
+  /** Drena hasta que el cuerpo termina; convierte un cierre esperado en un booleano. */
+  async closed(timeoutMs = 5000): Promise<boolean> {
+    while (true) {
+      const boundary = this.#buffer.indexOf("\n\n")
+      if (boundary >= 0) {
+        this.#buffer = this.#buffer.slice(boundary + 2)
+        continue
+      }
+      const { value, done } = await withTimeout(this.#reader.read(), timeoutMs)
+      if (done) return true
+      this.#buffer += this.#decoder.decode(value, { stream: true })
+    }
+  }
 }
 
 function parseFrame(raw: string): Frame | undefined {
@@ -72,10 +87,10 @@ function parseFrame(raw: string): Frame | undefined {
   return { event, id, data: payload ? JSON.parse(payload) : undefined }
 }
 
-async function setup(): Promise<Context> {
+async function setup(sseOptions: SseOptions = { heartbeatMs: false }): Promise<Context> {
   const ctx = Context.create()
   await installInteractive(ctx, new MemorySessionFileSystem(), echoLlm())
-  await installHttp(ctx, { authToken: TEST_TOKEN, allowAnonymous: false })
+  await installHttp(ctx, { authToken: TEST_TOKEN, allowAnonymous: false }, sseOptions)
   return ctx
 }
 
@@ -230,4 +245,127 @@ Deno.test("SSE responde 404 para una sesión desconocida", async () => {
   const response = await ctx.httpServer.fetch(api("/sessions/unknown/events", {}, TEST_TOKEN))
   assertEquals(response.status, 404)
   await ctx.fiber.dispose()
+})
+
+Deno.test("la marca de la sesión une el historial con el stream sin perder eventos", async () => {
+  const ctx = await setup()
+  const session = await createSession(ctx)
+  await startRun(ctx, session.id, "uno")
+
+  const detail = await (await ctx.httpServer.fetch(api(`/sessions/${session.id}`, {}, TEST_TOKEN)))
+    .json() as { lastSeq: number; messages: unknown[] }
+  assertEquals(detail.messages.length, 2)
+  assertEquals(detail.lastSeq, ctx.events.lastSeqFor(session.id))
+
+  // Eventos publicados en la ventana entre leer el historial y suscribirse.
+  await startRun(ctx, session.id, "dos")
+
+  // El cliente abre con la marca que leyó y recibe justo lo que pasó después.
+  const response = await ctx.httpServer.fetch(
+    api(`/sessions/${session.id}/events?since=${detail.lastSeq}`, {}, TEST_TOKEN),
+  )
+  const reader = new SseReader(response.body!)
+  const ready = await reader.next()
+  assertEquals(ready.event, "ready")
+  assertEquals((ready.data as { since: number }).since, detail.lastSeq)
+
+  const frames = await reader.collect(4)
+  assertEquals(frames.map((frame) => frame.event), [
+    "run.started",
+    "run.message",
+    "run.message",
+    "run.completed",
+  ])
+  assertEquals(frames[0].id! > detail.lastSeq, true)
+
+  await reader.close()
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el heartbeat no rompe los frames", async () => {
+  const ctx = await setup({ heartbeatMs: 20 })
+  const session = await createSession(ctx)
+  const response = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const reader = new SseReader(response.body!)
+  assertEquals((await reader.next()).event, "ready")
+
+  const completed = nextEvent(ctx, "run.completed")
+  await ctx.httpServer.fetch(
+    jsonApi(`/sessions/${session.id}/messages`, "POST", { message: "ping" }, TEST_TOKEN),
+  )
+  const frames: Frame[] = []
+  while (frames.at(-1)?.event !== "run.completed") frames.push(await reader.next())
+  await completed
+
+  assertEquals(frames.map((frame) => frame.event), [
+    "run.started",
+    "run.message",
+    "run.message",
+    "run.completed",
+  ])
+
+  await reader.close()
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un cliente que no drena se cierra por desbordamiento y libera el lease", async () => {
+  const ctx = await setup({ heartbeatMs: false, maxBufferedBytes: 256 })
+  const session = await createSession(ctx)
+  const response = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+
+  // Nadie lee todavía: el presupuesto de bytes no se repone, así que el primer evento que no cabe
+  // cierra el stream en vez de acumular memoria.
+  for (let index = 0; index < 5; index++) {
+    ctx.events.publish({
+      type: "run.message",
+      sessionId: session.id,
+      runId: "r",
+      message: { role: "assistant", content: "x".repeat(200) },
+    })
+  }
+
+  const reader = new SseReader(response.body!)
+  assertEquals((await reader.next()).event, "ready")
+  const overflow = await reader.next()
+  assertEquals(overflow.event, "error")
+  assertEquals((overflow.data as { code: string }).code, "stream_overflow")
+
+  // El cierre libera el lease: la sesión vuelve a poder borrarse.
+  const deleted = await ctx.httpServer.fetch(
+    api(`/sessions/${session.id}`, { method: "DELETE" }, TEST_TOKEN),
+  )
+  assertEquals(deleted.status, 204)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el tope de streams por credencial responde 429 y se libera al cerrar", async () => {
+  const ctx = await setup({ heartbeatMs: false, maxStreamsPerCredential: 1 })
+  const session = await createSession(ctx)
+  const first = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  assertEquals(first.status, 200)
+
+  const blocked = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  assertEquals(blocked.status, 429)
+  const body = await blocked.json() as { error: { code: string } }
+  assertEquals(body.error.code, "too_many_streams")
+
+  await first.body!.cancel()
+  const again = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  assertEquals(again.status, 200)
+  await again.body!.cancel()
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el teardown del servidor cierra los streams en vuelo", async () => {
+  const ctx = await setup()
+  const session = await createSession(ctx)
+  const response = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const reader = new SseReader(response.body!)
+  assertEquals((await reader.next()).event, "ready")
+
+  await ctx.fiber.dispose()
+
+  // El abort del cierre termina el cuerpo; el lector no se queda esperando para siempre.
+  assertEquals(await reader.closed(), true)
 })

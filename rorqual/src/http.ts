@@ -45,8 +45,18 @@ export interface HttpOptions {
   readonly allowAnonymous?: boolean
   /** Tamaño máximo del cuerpo de una petición. Por defecto, 64 KiB. */
   readonly maxBodyBytes?: number
+  /** Plazo máximo para leer el cuerpo de una petición. Por defecto, 30 s. */
+  readonly bodyTimeoutMs?: number
   /** Límite básico por credencial. `false` lo desactiva. */
   readonly rateLimit?: RateLimitOptions | false
+  /**
+   * Orígenes autorizados para CORS.
+   *
+   * Sin valor, el servidor es **de mismo origen**: no emite cabeceras CORS y un navegador servido
+   * desde otro origen no puede consumirlo. Con una lista, el origen que coincida recibe las
+   * cabeceras y el preflight `OPTIONS` responde por las rutas existentes (D74).
+   */
+  readonly allowedOrigins?: readonly string[]
   readonly onListen?: (address: ServeAddress) => void
   /** Inyectable para pruebas; `null` desactiva el bind y deja solo `httpServer.fetch`. */
   readonly serve?: ServeFn | null
@@ -63,7 +73,10 @@ export interface HttpOptions {
 export function httpComponent(options: HttpOptions = {}): Component {
   const resolved = resolveOptions(options)
   return {
-    inject: ["sessionStore", "sessionRuns", "runManager"],
+    // `events` entra solo para publicar la marca de secuencia por sesión (`lastSeq`), que es lo
+    // que permite unir historial y stream sin perder eventos; `llm` sigue fuera, que es la
+    // garantía que importa (D64, D69).
+    inject: ["sessionStore", "sessionRuns", "runManager", "events"],
     provide: ["httpServer"],
     apply: async function* (ctx) {
       const runtime = new HttpRuntime(resolved)
@@ -98,6 +111,8 @@ const STATUS_BY_CODE: Readonly<Record<HarnessErrorCode, number>> = {
   conflict: 409,
   invalid_input: 400,
   payload_too_large: 413,
+  request_timeout: 408,
+  too_many_streams: 429,
   not_implemented: 501,
 }
 
@@ -140,6 +155,9 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
           status: ctx.sessionRuns.status(info.id),
           // `history` no monta el árbol: observar una sesión no la materializa.
           messages: ctx.sessionStore.history(info.id) ?? [],
+          // Marca de unión con el stream: el cliente abre `events?since=lastSeq` y no pierde los
+          // eventos publicados entre esta lectura y la suscripción (D69).
+          lastSeq: ctx.events.lastSeqFor(info.id),
         })
       },
     },
@@ -157,7 +175,7 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
       method: "POST",
       path: "/sessions/:id/messages",
       handler: async (request, params) => {
-        const body = await readJsonBody(request, options.maxBodyBytes)
+        const body = await readJsonBody(request, options.maxBodyBytes, options.bodyTimeoutMs)
         if (!isRecord(body) || typeof body.message !== "string" || !body.message.trim()) {
           throw new HarnessError(
             "invalid_input",
@@ -206,6 +224,9 @@ class HttpRuntime implements HttpServer {
   readonly #authToken?: string
   readonly #allowAnonymous: boolean
   readonly #limiter?: RateLimiter
+  /** Cubeta compartida de intentos fallidos: frena el forcejeo que rota tokens (D68). */
+  readonly #failedLimiter?: RateLimiter
+  readonly #allowedOrigins: readonly string[]
   readonly #logger?: (line: string) => void
   readonly #closing = new AbortController()
   #address?: HttpAddress
@@ -214,6 +235,10 @@ class HttpRuntime implements HttpServer {
     this.#authToken = options.authToken
     this.#allowAnonymous = options.allowAnonymous
     this.#limiter = options.rateLimit === false ? undefined : new RateLimiter(options.rateLimit)
+    this.#failedLimiter = options.rateLimit === false
+      ? undefined
+      : new RateLimiter(options.rateLimit)
+    this.#allowedOrigins = options.allowedOrigins
     this.#logger = options.logger
   }
 
@@ -251,24 +276,72 @@ class HttpRuntime implements HttpServer {
   }
 
   async fetch(request: Request): Promise<Response> {
+    const cors = this.#corsHeaders(request)
     try {
       const path = normalizePath(new URL(request.url).pathname)
+      // El preflight de un navegador no lleva credencial: se responde antes de autenticar y solo
+      // si el origen está autorizado y la ruta existe.
+      if (request.method === "OPTIONS") return this.#preflight(path, cors)
+
       const matched = this.#match(request.method, path)
       if (!matched) throw new HarnessError("not_found", `No route for ${request.method} ${path}`)
 
       // `/health` queda fuera de autenticación y límite: sirve para saber si el proceso vive.
       if (!(matched.route.method === "GET" && matched.route.path === "/health")) {
-        const unauthorized = this.#authorize(request)
-        if (unauthorized) return unauthorized
+        // El límite corre **antes** de autenticar: una credencial inválida es el único canal que
+        // un atacante controla y no puede quedar sin throttle (D68).
         const limited = this.#limit(request)
-        if (limited) return limited
+        if (limited) return this.#withCors(limited, cors)
+        const unauthorized = this.#authorize(request)
+        if (unauthorized) {
+          return this.#withCors(this.#chargeInvalidFailure() ?? unauthorized, cors)
+        }
       }
 
       const signal = AbortSignal.any([request.signal, this.#closing.signal])
-      return await matched.route.handler(request, matched.params, signal)
+      return this.#withCors(await matched.route.handler(request, matched.params, signal), cors)
     } catch (error) {
-      return this.#failure(error)
+      return this.#withCors(this.#failure(error), cors)
     }
+  }
+
+  /** Cabeceras CORS del origen, si está en la allowlist; vacío en el modo de mismo origen. */
+  #corsHeaders(request: Request): Record<string, string> {
+    const origin = request.headers.get("origin")
+    if (!origin || this.#allowedOrigins.length === 0) return {}
+    if (!this.#allowedOrigins.includes(origin)) return {}
+    return { "access-control-allow-origin": origin, "vary": "origin" }
+  }
+
+  #withCors(response: Response, cors: Record<string, string>): Response {
+    if (Object.keys(cors).length === 0) return response
+    const headers = new Headers(response.headers)
+    for (const [name, value] of Object.entries(cors)) headers.set(name, value)
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    })
+  }
+
+  /** Preflight `OPTIONS`: responde por las rutas existentes con los métodos registrados. */
+  #preflight(path: string, cors: Record<string, string>): Response {
+    const methods = new Set<string>(["OPTIONS"])
+    if (Object.keys(cors).length > 0) {
+      for (const route of this.#routes) if (matchPath(route.path, path)) methods.add(route.method)
+    }
+    if (methods.size === 1) {
+      return errorResponse(404, "not_found", `No route for OPTIONS ${path}`)
+    }
+    return new Response(null, {
+      status: 204,
+      headers: {
+        ...cors,
+        "access-control-allow-methods": [...methods].join(", "),
+        "access-control-allow-headers": "authorization, content-type",
+        "access-control-max-age": "600",
+      },
+    })
   }
 
   #match(
@@ -298,9 +371,24 @@ class HttpRuntime implements HttpServer {
     // La credencial es la identidad más barata y suficiente para un límite básico: restringe por
     // token, no por IP, porque el servidor habla con clientes autenticados.
     const key = request.headers.get("authorization") ?? "anonymous"
-    const result = this.#limiter.check(key)
+    return this.#checkLimit(this.#limiter, key, "Too many requests")
+  }
+
+  /**
+   * Cobra el intento fallido a una cubeta compartida.
+   *
+   * El límite por credencial no frena a quien rota tokens: cada token presentado tiene su propia
+   * ventana. Esta cubeta es única, así que el total de intentos inválidos por ventana está acotado.
+   */
+  #chargeInvalidFailure(): Response | undefined {
+    if (!this.#failedLimiter) return undefined
+    return this.#checkLimit(this.#failedLimiter, "invalid", "Too many failed attempts")
+  }
+
+  #checkLimit(limiter: RateLimiter, key: string, message: string): Response | undefined {
+    const result = limiter.check(key)
     if (result.allowed) return undefined
-    return errorResponse(429, "rate_limited", "Too many requests", {
+    return errorResponse(429, "rate_limited", message, {
       "retry-after": String(result.retryAfterSeconds),
     })
   }
@@ -356,6 +444,8 @@ interface ResolvedHttpOptions {
   readonly authToken?: string
   readonly allowAnonymous: boolean
   readonly maxBodyBytes: number
+  readonly bodyTimeoutMs: number
+  readonly allowedOrigins: readonly string[]
   readonly rateLimit: false | { readonly windowMs: number; readonly max: number }
   readonly onListen?: (address: ServeAddress) => void
   readonly serve?: ServeFn | null
@@ -371,6 +461,10 @@ function resolveOptions(options: HttpOptions): ResolvedHttpOptions {
   if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1) {
     throw new RangeError("maxBodyBytes must be a positive integer")
   }
+  const bodyTimeoutMs = options.bodyTimeoutMs ?? 30_000
+  if (!Number.isInteger(bodyTimeoutMs) || bodyTimeoutMs < 1) {
+    throw new RangeError("bodyTimeoutMs must be a positive integer")
+  }
   const allowAnonymous = options.allowAnonymous ?? false
   if (!allowAnonymous && !options.authToken) {
     // Falla cerrado: exponer el harness sin credencial no puede ser el camino por defecto.
@@ -382,6 +476,8 @@ function resolveOptions(options: HttpOptions): ResolvedHttpOptions {
     authToken: options.authToken,
     allowAnonymous,
     maxBodyBytes,
+    bodyTimeoutMs,
+    allowedOrigins: options.allowedOrigins ?? [],
     rateLimit: options.rateLimit === false ? false : {
       windowMs: options.rateLimit?.windowMs ?? 60_000,
       max: options.rateLimit?.max ?? 120,
@@ -410,12 +506,16 @@ function errorResponse(
   return jsonResponse(status, { error: { code, message } }, headers)
 }
 
-async function readJsonBody(request: Request, maxBytes: number): Promise<unknown> {
+async function readJsonBody(
+  request: Request,
+  maxBytes: number,
+  timeoutMs: number,
+): Promise<unknown> {
   const declared = request.headers.get("content-length")
   if (declared !== null && Number(declared) > maxBytes) {
     throw new HarnessError("payload_too_large", `Request body exceeds ${maxBytes} bytes`)
   }
-  const text = await readTextBody(request, maxBytes)
+  const text = await readTextBody(request, maxBytes, timeoutMs)
   if (!text) return undefined
   try {
     return JSON.parse(text)
@@ -424,16 +524,34 @@ async function readJsonBody(request: Request, maxBytes: number): Promise<unknown
   }
 }
 
-async function readTextBody(request: Request, maxBytes: number): Promise<string> {
+async function readTextBody(
+  request: Request,
+  maxBytes: number,
+  timeoutMs: number,
+): Promise<string> {
   const body = request.body
   if (!body) return ""
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let total = 0
   let text = ""
+  let timedOut = false
+  // Un cliente que abre el cuerpo y no lo termina no puede retener la petición indefinidamente:
+  // al vencer el plazo se cancela la lectura y la respuesta es 408 (D68).
+  const timer = setTimeout(() => {
+    timedOut = true
+    try {
+      reader.cancel().catch(() => undefined)
+    } catch {
+      // El lector ya se liberó: la lectura terminó justo antes del plazo.
+    }
+  }, timeoutMs)
   try {
     while (true) {
       const { value, done } = await reader.read()
+      if (timedOut) {
+        throw new HarnessError("request_timeout", `Request body timed out after ${timeoutMs} ms`)
+      }
       if (done) break
       total += value.byteLength
       if (total > maxBytes) {
@@ -445,6 +563,7 @@ async function readTextBody(request: Request, maxBytes: number): Promise<string>
     text += decoder.decode()
     return text
   } finally {
+    clearTimeout(timer)
     reader.releaseLock()
   }
 }
@@ -464,7 +583,13 @@ function matchPath(pattern: string, path: string): Record<string, string> | unde
   for (let index = 0; index < expected.length; index++) {
     const segment = expected[index]
     if (segment.startsWith(":")) {
-      params[segment.slice(1)] = decodeURIComponent(actual[index])
+      try {
+        params[segment.slice(1)] = decodeURIComponent(actual[index])
+      } catch {
+        // Codificación inválida en un parámetro: es una petición mal formada, no un fallo del
+        // servidor. Antes escapaba del mapeo y salía como 500 (D71).
+        throw new HarnessError("invalid_input", "Path parameter was not valid percent-encoding")
+      }
       continue
     }
     if (segment !== actual[index]) return undefined

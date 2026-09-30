@@ -218,7 +218,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#assertLive()
     const id = this.#createId()
     if (!SESSION_ID.test(id) || this.#sessions.has(id)) {
-      throw new Error(`Invalid or duplicate session id: ${id}`)
+      throw new HarnessError("invalid_input", `Invalid or duplicate session id: ${id}`)
     }
     const createdAt = this.#now().toISOString()
     const entry: SessionEntry = {
@@ -267,10 +267,11 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
 
   async #open(entry: SessionEntry): Promise<ManagedSession> {
     const managed = await this.#build(entry)
-    // El borrado pudo empezar mientras se montaba el árbol: se desmonta y no se publica.
+    // El borrado pudo empezar mientras se montaba el árbol: se desmonta y no se publica. Es
+    // conflicto de estado, no fallo interno: el transporte responde 409 con código estable.
     if (entry.status !== "idle") {
       await managed.dispose()
-      throw new Error(`Session is ${entry.status}: ${entry.id}`)
+      throw new HarnessError("conflict", `Session is ${entry.status}: ${entry.id}`)
     }
     entry.managed = managed
     entry.messages = undefined

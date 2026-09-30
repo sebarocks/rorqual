@@ -212,6 +212,14 @@ export interface HarnessEvents {
   dropped(): number
   /** Última secuencia publicada; `0` mientras no se publicó nada. */
   lastSeq(): number
+  /**
+   * Última secuencia publicada **para una sesión**; `0` si no se publicó ninguna.
+   *
+   * Es la marca que permite a un cliente unir el historial de `GET /sessions/:id` con un stream
+   * SSE sin perder los eventos de la ventana entre ambas lecturas: lee el historial, y abre el
+   * stream con `since = lastSeq`.
+   */
+  lastSeqFor(sessionId: string): number
 }
 
 export interface RunResult {

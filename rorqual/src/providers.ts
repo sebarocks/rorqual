@@ -7,6 +7,14 @@ export interface OpenAiCompatibleOptions {
   readonly baseUrl?: string
   readonly temperature?: number
   readonly fetch?: typeof globalThis.fetch
+  /**
+   * Observa el cuerpo crudo de una respuesta de error del proveedor.
+   *
+   * El error que se propaga —y que termina publicado en `run.failed` y servido por SSE— lleva solo
+   * el status; el cuerpo puede citar credenciales o detalles internos, así que queda aquí, en el
+   * proceso del harness, para que el operador lo registre si lo necesita (D70).
+   */
+  readonly onResponseError?: (info: { readonly status: number; readonly body: string }) => void
 }
 
 export function llmProvider(llm: Llm): Component {
@@ -45,7 +53,12 @@ export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Comp
         signal,
       })
       const raw = await response.text()
-      if (!response.ok) throw new Error(`LLM request failed: HTTP ${response.status} ${raw}`)
+      if (!response.ok) {
+        // El cuerpo del proveedor no viaja al cliente: `run.failed` llega por SSE a cualquier
+        // cliente autenticado y ahí no puede salir ni la credencial ni el detalle interno.
+        options.onResponseError?.({ status: response.status, body: raw })
+        throw new Error(`LLM request failed: HTTP ${response.status}`)
+      }
 
       let payload: unknown
       try {

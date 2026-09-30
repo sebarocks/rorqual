@@ -1,6 +1,12 @@
 import { assertEquals, assertRejects } from "@std/assert"
 import { Context } from "@stroma/core"
-import { cliComponent, eventsComponent, type HarnessEvent, type SessionConfig } from "../mod.ts"
+import {
+  cliComponent,
+  eventsComponent,
+  HarnessError,
+  type HarnessEvent,
+  type SessionConfig,
+} from "../mod.ts"
 import "../src/contracts.ts"
 import {
   blockingLlm,
@@ -544,6 +550,34 @@ Deno.test("una composición sin 'agent' falla con un mensaje claro", async () =>
     Error,
     "Session composition did not provide 'agent'",
   )
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("abrir una sesión mientras se borra es conflicto, no fallo interno", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  await fileSystem.appendTextFile(
+    "sessions/abc.jsonl",
+    `${
+      JSON.stringify({
+        type: "session",
+        id: "abc",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      })
+    }\n`,
+  )
+  const ctx = Context.create()
+  await installBase(ctx, { complete: () => Promise.resolve({ content: "unused" }) })
+  await installStorage(ctx, fileSystem)
+
+  // El montaje arranca con la sesión libre y el borrado gana la carrera mientras se construye el
+  // árbol: el error debe llegar con código estable para que el transporte responda 409.
+  const opening = ctx.sessionStore.open("abc")
+  const removing = ctx.sessionStore.remove("abc")
+  const error = await opening.then(() => undefined, (failure: unknown) => failure)
+  assertEquals(error instanceof HarnessError, true)
+  assertEquals((error as HarnessError).code, "conflict")
+  assertEquals(await removing, true)
 
   await ctx.fiber.dispose()
 })
