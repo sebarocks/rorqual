@@ -1,0 +1,259 @@
+/**
+ * Smoke opt-in del cliente web contra un socket real y cross-origin.
+ *
+ *   deno task smoke:web
+ *
+ * Levanta el harness en `127.0.0.1` con un puerto libre, un LLM de mentira y un filesystem en
+ * memoria, y ejercita las **mismas** `web/lib/*.js` que usa el navegador: preflight CORS con la
+ * allowlist, alta de sesión, run, stream SSE reanudado desde `lastSeq`, transcript derivado y
+ * borrado. Comprueba además que el servidor de desarrollo sirve todos los assets declarados. No
+ * necesita credenciales, red externa ni navegador.
+ */
+import { Context } from "@stroma/core"
+import {
+  calculateTool,
+  eventsComponent,
+  httpComponent,
+  llmProvider,
+  runManagerComponent,
+  type SessionFileSystem,
+  sessionStoreComponent,
+  sseComponent,
+  toolsProvider,
+} from "@rorqual/harness"
+import { ApiError, createApi } from "../web/lib/api.js"
+import { streamEvents } from "../web/lib/sse.js"
+import { deriveTranscript } from "../web/lib/transcript.js"
+import { ASSET_PATHS, assetBody, createAssetHandler } from "./web-assets.ts"
+
+const TOKEN = "smoke-token"
+const WEB_ORIGIN = "http://127.0.0.1:8788"
+
+const checks: string[] = []
+const check = (label: string, ok: boolean): void => {
+  if (!ok) throw new Error(`smoke:web failed: ${label}`)
+  checks.push(label)
+}
+
+function memoryFileSystem(): SessionFileSystem {
+  const files = new Map<string, string>()
+  return {
+    ensureDirectory: () => Promise.resolve(),
+    listFiles: (path) =>
+      Promise.resolve(
+        [...files.keys()]
+          .filter((file) => file.startsWith(`${path}/`))
+          .map((file) => file.slice(path.length + 1)),
+      ),
+    readTextFile: (path) => Promise.resolve(files.get(path)),
+    appendTextFile: (path, content) => {
+      files.set(path, (files.get(path) ?? "") + content)
+      return Promise.resolve()
+    },
+    rename: (from, to) => {
+      const content = files.get(from)
+      if (content === undefined) return Promise.resolve(false)
+      files.delete(from)
+      files.set(to, content)
+      return Promise.resolve(true)
+    },
+    remove: (path) => {
+      files.delete(path)
+      return Promise.resolve()
+    },
+  }
+}
+
+// El handler de assets es puro: se comprueba antes de tocar la red.
+const assets = createAssetHandler()
+const html = assetBody("/") ?? ""
+const appJs = assetBody("/app.js") ?? ""
+check(
+  "GET / sirve el shell en HTML",
+  assets(new Request(`${WEB_ORIGIN}/`)).headers.get("content-type") === "text/html; charset=utf-8",
+)
+check(
+  "el shell carga app.js y styles.css",
+  html.includes("./app.js") && html.includes("./styles.css"),
+)
+check(
+  "app.js importa la lógica pura",
+  ["./lib/api.js", "./lib/sse.js", "./lib/transcript.js", "./lib/run-state.js"].every((module) =>
+    appJs.includes(module)
+  ),
+)
+// Un renombrado de id en el shell rompería la página en silencio: el smoke lo convierte en fallo.
+const selectors = [...appJs.matchAll(/querySelector\("#([^"]+)"\)/g)].map((match) => match[1])
+check(
+  "cada selector de app.js existe en el shell",
+  selectors.length > 0 && selectors.every((id) => html.includes(`id="${id}"`)),
+)
+check(
+  "todas las rutas declaradas responden 200",
+  ASSET_PATHS.every((path) => assets(new Request(`${WEB_ORIGIN}${path}`)).status === 200),
+)
+const missing = assets(new Request(`${WEB_ORIGIN}/no-existe.js`))
+check(
+  "un asset inexistente responde 404 con CSP y nosniff",
+  missing.status === 404 &&
+    missing.headers.get("x-content-type-options") === "nosniff" &&
+    (missing.headers.get("content-security-policy") ?? "").includes("connect-src"),
+)
+
+const ctx = Context.create()
+await ctx.use(eventsComponent()).await()
+await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "smoke answer" }) })).await()
+await ctx.use(toolsProvider([calculateTool()])).await()
+await ctx.use(sessionStoreComponent({ directory: "smoke", fileSystem: memoryFileSystem() })).await()
+await ctx.use(runManagerComponent()).await()
+await ctx.use(httpComponent({ port: 0, authToken: TOKEN, allowedOrigins: [WEB_ORIGIN] })).await()
+await ctx.use(sseComponent({ heartbeatMs: false })).await()
+
+let address = ctx.httpServer.address()
+for (let attempt = 0; address === undefined && attempt < 100; attempt++) {
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  address = ctx.httpServer.address()
+}
+check("el harness escucha en 127.0.0.1", address?.hostname === "127.0.0.1" && address.port > 0)
+const base = `http://127.0.0.1:${address!.port}`
+
+try {
+  const preflight = await fetch(`${base}/sessions`, {
+    method: "OPTIONS",
+    headers: {
+      origin: WEB_ORIGIN,
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "authorization, content-type",
+    },
+  })
+  check(
+    "el preflight del origen autorizado responde 204",
+    preflight.status === 204 && preflight.headers.get("access-control-allow-origin") === WEB_ORIGIN,
+  )
+  check(
+    "el preflight anuncia la cabecera authorization",
+    (preflight.headers.get("access-control-allow-headers") ?? "").toLowerCase().includes(
+      "authorization",
+    ),
+  )
+  await preflight.body?.cancel()
+
+  const unauthorized = await fetch(`${base}/sessions`, { headers: { origin: "http://evil.test" } })
+  check("sin credencial responde 401", unauthorized.status === 401)
+  check(
+    "un origen no autorizado no recibe cabeceras CORS",
+    unauthorized.headers.get("access-control-allow-origin") === null,
+  )
+  await unauthorized.body?.cancel()
+
+  const api = createApi({ baseUrl: base, token: TOKEN })
+  const created = await api.createSession()
+  const sessionId = created.id as string
+  check("createApi crea una sesión", typeof sessionId === "string" && sessionId.length > 0)
+
+  await api.sendMessage(sessionId, "hola")
+  const mark = await waitForMessages(api, sessionId, 2)
+  check("el primer run deja historial y marca de secuencia", mark.lastSeq >= 2)
+  check("el detalle informa el estado de la sesión", mark.status === "idle")
+
+  // La unión historial → stream: se abre `since=lastSeq` y se lanza un run en vivo. Ninguna
+  // ventana entre la lectura y la suscripción puede perderse (D69).
+  let streamError: unknown
+  let markOpen: (() => void) | undefined
+  const opened = new Promise<void>((resolve) => {
+    markOpen = resolve
+  })
+  const controller = new AbortController()
+  const seen: string[] = []
+  const streamDone = streamEvents({
+    url: api.eventsUrl(sessionId),
+    token: TOKEN,
+    since: mark.lastSeq,
+    signal: controller.signal,
+    onOpen: () => markOpen?.(),
+    onFrame: (frame) => {
+      seen.push(frame.event)
+      if (frame.event === "run.completed") controller.abort()
+    },
+    onError: (error) => {
+      streamError = error
+    },
+    retryBaseMs: 5,
+  })
+  await withTimeout(opened, 2000, "el stream no abrió")
+  await api.sendMessage(sessionId, "adios")
+  await withTimeout(streamDone, 5000, "el stream no cerró")
+
+  check(
+    "el stream con since recibe el run completo",
+    seen.includes("ready") && seen.includes("run.started") && seen.includes("run.message") &&
+      seen.includes("run.completed"),
+  )
+  check("el stream no reportó errores", streamError === undefined)
+
+  const detail = await api.getSession(sessionId)
+  const transcript = deriveTranscript(detail.messages)
+  check(
+    "deriveTranscript ve los dos turnos",
+    transcript.length === 4 && transcript[0].kind === "user" &&
+      transcript[1].kind === "assistant",
+  )
+
+  const corsStream = await fetch(`${base}/sessions/${sessionId}/events`, {
+    headers: { authorization: `Bearer ${TOKEN}`, origin: WEB_ORIGIN },
+  })
+  check(
+    "el stream responde con CORS para el origen autorizado",
+    corsStream.status === 200 &&
+      corsStream.headers.get("access-control-allow-origin") === WEB_ORIGIN,
+  )
+  await corsStream.body?.cancel()
+
+  let approvalCode = "none"
+  try {
+    await api.respondApproval(sessionId, "a1", { decision: "approve" })
+  } catch (error) {
+    approvalCode = error instanceof ApiError ? error.code : "other"
+  }
+  check("la ruta de approval sigue reservada (501)", approvalCode === "not_implemented")
+
+  await api.deleteSession(sessionId)
+  const afterDelete = await api.listSessions()
+  check(
+    "la sesión borrada desaparece de la lista",
+    !afterDelete.sessions.some((session: { id: string }) => session.id === sessionId),
+  )
+} finally {
+  await ctx.fiber.dispose()
+}
+
+console.log(`smoke:web ok (${checks.length} comprobaciones)`)
+for (const label of checks) console.log(`  - ${label}`)
+
+async function waitForMessages(
+  api: ReturnType<typeof createApi>,
+  sessionId: string,
+  count: number,
+): Promise<{ messages: ReadonlyArray<unknown>; lastSeq: number; status: string }> {
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline) {
+    const detail = await api.getSession(sessionId)
+    if (detail.messages.length >= count && detail.status !== "running") return detail
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error("smoke:web timed out waiting for the run")
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`smoke:web timed out: ${label}`)), ms)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}

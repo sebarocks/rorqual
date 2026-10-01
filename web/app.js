@@ -1,0 +1,445 @@
+/**
+ * Shell del cliente web de Rorqual.
+ *
+ * Solo cablea DOM sobre la lógica pura de `lib/`: el cliente observa y opera el harness por HTTP y
+ * SSE, pero no compone componentes ni ejecuta el agente. El token se guarda en `sessionStorage`
+ * (se pierde al cerrar la pestaña) y el stream se consume con `fetch` porque `EventSource` no
+ * permite la cabecera `Authorization`.
+ */
+import { ApiError, createApi } from "./lib/api.js"
+import { initialRunState, reduceRunState, withSequence } from "./lib/run-state.js"
+import { streamEvents } from "./lib/sse.js"
+import { deriveTranscript, hasPendingCalls } from "./lib/transcript.js"
+
+const BASE_KEY = "rorqual.baseUrl"
+const TOKEN_KEY = "rorqual.token"
+const DEFAULT_BASE_URL = "http://127.0.0.1:8787"
+const TERMINAL_RUN_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"])
+
+const els = {
+  form: document.querySelector("#connect-form"),
+  baseUrl: document.querySelector("#base-url"),
+  token: document.querySelector("#token"),
+  connection: document.querySelector("#connection"),
+  error: document.querySelector("#error"),
+  sessions: document.querySelector("#sessions"),
+  refresh: document.querySelector("#refresh"),
+  newSession: document.querySelector("#new-session"),
+  quarantine: document.querySelector("#quarantine"),
+  title: document.querySelector("#session-title"),
+  runStatus: document.querySelector("#run-status"),
+  cancel: document.querySelector("#cancel"),
+  transcript: document.querySelector("#transcript"),
+  composer: document.querySelector("#composer"),
+  input: document.querySelector("#input"),
+  send: document.querySelector("#send"),
+}
+
+const state = {
+  /** @type {ReturnType<typeof createApi> | undefined} */
+  api: undefined,
+  token: "",
+  /** @type {ReadonlyArray<{ id: string, createdAt: string, status: string }>} */
+  sessions: [],
+  selectedId: undefined,
+  /** @type {ReadonlyArray<{ role: string, content?: string, toolCallId?: string, toolCalls?: ReadonlyArray<{ id: string, name: string, input: unknown }> }>} */
+  messages: [],
+  run: initialRunState(),
+  /** @type {AbortController | undefined} */
+  stream: undefined,
+  connection: "desconectado",
+}
+
+/** @type {Map<string, ReturnType<typeof setTimeout>>} */
+const pendingDeletes = new Map()
+
+els.form.addEventListener("submit", (event) => {
+  event.preventDefault()
+  connect()
+})
+els.refresh.addEventListener("click", () => void loadSessions())
+els.newSession.addEventListener("click", () => void createSession())
+els.cancel.addEventListener("click", () => void cancelRun())
+els.composer.addEventListener("submit", (event) => {
+  event.preventDefault()
+  void sendMessage()
+})
+els.input.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault()
+    void sendMessage()
+  }
+})
+globalThis.addEventListener("beforeunload", () => closeStream())
+
+els.baseUrl.value = localStorage.getItem(BASE_KEY) ?? DEFAULT_BASE_URL
+els.token.value = sessionStorage.getItem(TOKEN_KEY) ?? ""
+renderConnection()
+renderRun()
+if (els.token.value) connect()
+
+function connect() {
+  try {
+    state.api = createApi({ baseUrl: els.baseUrl.value.trim(), token: els.token.value })
+  } catch (error) {
+    showError(error)
+    return
+  }
+  state.token = els.token.value
+  localStorage.setItem(BASE_KEY, els.baseUrl.value.trim())
+  sessionStorage.setItem(TOKEN_KEY, state.token)
+  clearError()
+  closeStream()
+  state.selectedId = undefined
+  state.messages = []
+  state.run = initialRunState()
+  renderTitle()
+  renderTranscript()
+  renderRun()
+  void loadSessions()
+}
+
+async function loadSessions() {
+  if (!state.api) return
+  try {
+    const payload = await state.api.listSessions()
+    state.sessions = payload.sessions ?? []
+    renderSessions()
+    renderQuarantine(payload.quarantined ?? [])
+  } catch (error) {
+    showError(error)
+  }
+}
+
+async function createSession() {
+  if (!state.api) return
+  try {
+    const created = await state.api.createSession()
+    clearError()
+    await loadSessions()
+    await selectSession(created.id)
+  } catch (error) {
+    showError(error)
+  }
+}
+
+async function deleteSession(id) {
+  if (!state.api) return
+  try {
+    await state.api.deleteSession(id)
+    if (state.selectedId === id) {
+      closeStream()
+      state.selectedId = undefined
+      state.messages = []
+      state.run = initialRunState()
+      renderTitle()
+      renderTranscript()
+      renderRun()
+    }
+    await loadSessions()
+  } catch (error) {
+    showError(error)
+  }
+}
+
+async function selectSession(id) {
+  if (!state.api) return
+  closeStream()
+  state.selectedId = id
+  state.messages = []
+  state.run = initialRunState()
+  renderTitle()
+  renderSessions()
+  renderTranscript()
+  renderRun()
+  try {
+    const detail = await state.api.getSession(id)
+    if (state.selectedId !== id) return
+    state.messages = detail.messages ?? []
+    state.run = withSequence(state.run, detail.lastSeq)
+    renderTranscript()
+    renderRun()
+    // El detalle trae `lastSeq`: abrir el stream desde ahí es lo que impide perder los eventos
+    // publicados entre la lectura y la suscripción (D69).
+    openStream(id, detail.lastSeq)
+  } catch (error) {
+    showError(error)
+  }
+}
+
+function openStream(id, since) {
+  if (!state.api) return
+  closeStream()
+  const controller = new AbortController()
+  state.stream = controller
+  setConnection("conectando", "connecting")
+  void streamEvents({
+    url: state.api.eventsUrl(id),
+    token: state.token,
+    since,
+    signal: controller.signal,
+    onOpen: () => setConnection("en vivo", "open"),
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 401) {
+        controller.abort()
+        state.token = ""
+        sessionStorage.removeItem(TOKEN_KEY)
+        setConnection("credencial inválida", "error")
+        showError(error)
+      } else if (error instanceof ApiError && error.status === 404) {
+        controller.abort()
+        state.selectedId = undefined
+        renderTitle()
+        setConnection("sesión ausente", "error")
+        showError(error)
+        void loadSessions()
+      } else {
+        setConnection("reconectando", "reconnecting")
+      }
+    },
+    onFrame: (frame) => {
+      if (state.selectedId === id) handleFrame(frame)
+    },
+  }).finally(() => {
+    if (state.stream === controller) {
+      state.stream = undefined
+      setConnection("desconectado", "idle")
+    }
+  })
+}
+
+function closeStream() {
+  state.stream?.abort()
+  state.stream = undefined
+}
+
+function handleFrame(frame) {
+  const seq = Number(frame.id)
+  if (Number.isInteger(seq)) state.run = withSequence(state.run, seq)
+
+  if (frame.event === "ready") {
+    renderRun()
+    return
+  }
+  if (frame.event === "error") {
+    const payload = parseData(frame.data)
+    showError(new Error(payload?.message ?? "stream error"))
+    return
+  }
+
+  const event = parseData(frame.data)
+  if (!event || typeof event.type !== "string") return
+
+  if (event.type === "run.message") {
+    state.messages = [...state.messages, event.message]
+    renderTranscript()
+  }
+  state.run = reduceRunState(state.run, event)
+  renderRun()
+
+  // El estado de la sesión cambió en el servidor: refrescar la lista sin polling. `run.message`
+  // queda fuera a propósito: es contenido, no un cambio de estado, y refrescar por cada mensaje
+  // gastaría el límite de peticiones por credencial.
+  if (
+    event.type === "run.started" || TERMINAL_RUN_EVENTS.has(event.type) ||
+    event.type.startsWith("session.")
+  ) {
+    void loadSessions()
+  }
+}
+
+async function sendMessage() {
+  const text = els.input.value.trim()
+  if (!state.api || !state.selectedId || !text) return
+  try {
+    await state.api.sendMessage(state.selectedId, text)
+    els.input.value = ""
+    if (!state.stream) openStream(state.selectedId, state.run.lastSeq)
+  } catch (error) {
+    showError(error)
+  }
+}
+
+async function cancelRun() {
+  if (!state.api || !state.selectedId) return
+  try {
+    await state.api.cancelRun(state.selectedId)
+  } catch (error) {
+    showError(error)
+  }
+}
+
+function renderSessions() {
+  els.sessions.replaceChildren()
+  if (state.sessions.length === 0) {
+    els.sessions.append(el("li", { class: "empty", text: "Sin sesiones" }))
+    return
+  }
+  for (const session of state.sessions) {
+    const selected = session.id === state.selectedId
+    const li = el("li", { class: selected ? "session selected" : "session" })
+    li.append(
+      el("button", {
+        type: "button",
+        class: "session-main",
+        onclick: () => void selectSession(session.id),
+      }, [
+        el("span", { class: "session-id", text: session.id }),
+        el("span", { class: `badge badge-${session.status}`, text: session.status }),
+      ]),
+      el("button", {
+        type: "button",
+        class: "session-delete",
+        text: "Borrar",
+        onclick: (event) => confirmDelete(event.currentTarget, session.id),
+      }),
+    )
+    els.sessions.append(li)
+  }
+}
+
+function renderQuarantine(quarantined) {
+  if (!quarantined.length) {
+    els.quarantine.hidden = true
+    els.quarantine.textContent = ""
+    return
+  }
+  const ids = quarantined.map((session) => session.id).join(", ")
+  els.quarantine.hidden = false
+  els.quarantine.textContent =
+    `${quarantined.length} archivo(s) en cuarentena: ${ids}. Revisa los .corrupt del directorio de sesiones.`
+}
+
+function renderTranscript() {
+  els.transcript.replaceChildren()
+  const items = deriveTranscript(state.messages)
+  if (items.length === 0) {
+    els.transcript.append(
+      el("p", {
+        class: "empty",
+        text: state.selectedId ? "Sin mensajes." : "Selecciona una sesión.",
+      }),
+    )
+    renderRun()
+    return
+  }
+  for (const item of items) {
+    if (item.kind === "assistant") {
+      const node = el("article", { class: "message message-assistant" }, [
+        el("span", { class: "message-role", text: "assistant" }),
+      ])
+      if (item.content) node.append(el("p", { class: "message-content", text: item.content }))
+      for (const call of item.toolCalls) node.append(toolCallNode(call))
+      els.transcript.append(node)
+    } else if (item.kind === "tool") {
+      els.transcript.append(
+        el("article", { class: "message message-tool" }, [
+          el("span", { class: "message-role", text: `tool${item.name ? `:${item.name}` : ""}` }),
+          el("p", { class: "message-content", text: item.content }),
+        ]),
+      )
+    } else {
+      els.transcript.append(
+        el("article", { class: "message message-user" }, [
+          el("span", { class: "message-role", text: "user" }),
+          el("p", { class: "message-content", text: item.content }),
+        ]),
+      )
+    }
+  }
+  els.transcript.scrollTop = els.transcript.scrollHeight
+  renderRun()
+}
+
+function toolCallNode(call) {
+  const node = el("div", { class: "tool-call" }, [
+    el("div", { class: "tool-call-head" }, [
+      el("strong", { text: call.name }),
+      el("span", {
+        class: call.state === "done" ? "badge badge-open" : "badge badge-running",
+        text: call.state === "done" ? "resultado" : "pendiente",
+      }),
+    ]),
+    el("pre", { text: JSON.stringify(call.input, null, 2) ?? String(call.input) }),
+  ])
+  if (call.state === "done") node.append(el("pre", { text: call.result ?? "" }))
+  return node
+}
+
+function renderRun() {
+  const hasSession = state.selectedId !== undefined
+  const items = deriveTranscript(state.messages)
+  els.runStatus.textContent = hasPendingCalls(items) ? "tools" : state.run.status
+  els.runStatus.className = `badge badge-${state.run.status === "running" ? "running" : "idle"}`
+  if (state.run.lastError) els.runStatus.title = state.run.lastError
+  else els.runStatus.removeAttribute("title")
+  els.cancel.disabled = !hasSession || state.run.status !== "running"
+  els.input.disabled = !hasSession
+  els.send.disabled = !hasSession
+}
+
+function renderTitle() {
+  els.title.textContent = state.selectedId ?? "Sin sesión"
+  els.title.title = state.selectedId ?? ""
+}
+
+function setConnection(text, kind) {
+  state.connection = text
+  els.connection.textContent = text
+  els.connection.className = `badge badge-${kind}`
+}
+
+function renderConnection() {
+  els.connection.textContent = state.connection
+}
+
+function confirmDelete(button, id) {
+  const timer = pendingDeletes.get(id)
+  if (timer !== undefined) {
+    clearTimeout(timer)
+    pendingDeletes.delete(id)
+    void deleteSession(id)
+    return
+  }
+  button.textContent = "¿Seguro?"
+  button.classList.add("danger")
+  pendingDeletes.set(
+    id,
+    setTimeout(() => {
+      pendingDeletes.delete(id)
+      button.textContent = "Borrar"
+      button.classList.remove("danger")
+    }, 3000),
+  )
+}
+
+function showError(error) {
+  const suffix = error instanceof ApiError && error.code !== "internal" ? ` [${error.code}]` : ""
+  els.error.textContent = `${error instanceof Error ? error.message : String(error)}${suffix}`
+  els.error.hidden = false
+}
+
+function clearError() {
+  els.error.hidden = true
+  els.error.textContent = ""
+}
+
+function parseData(data) {
+  try {
+    return JSON.parse(data)
+  } catch {
+    return undefined
+  }
+}
+
+function el(tag, props = {}, children = []) {
+  const node = document.createElement(tag)
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "class") node.className = value
+    else if (key === "text") node.textContent = value
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value)
+    else if (value !== undefined && value !== null) node.setAttribute(key, String(value))
+  }
+  for (const child of children) node.append(child)
+  return node
+}

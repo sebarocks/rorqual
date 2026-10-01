@@ -12,14 +12,15 @@ real del harness de referencia.
 
 ## Variables de entorno
 
-| Variable               | Para qué sirve                                                 |
-| ---------------------- | -------------------------------------------------------------- |
-| `OPENAI_API_KEY`       | Credencial del proveedor OpenAI-compatible.                    |
-| `OPENAI_MODEL`         | Modelo a invocar (por ejemplo `gpt-4o-mini`).                  |
-| `OPENAI_BASE_URL`      | Endpoint alternativo; por defecto `https://api.openai.com/v1`. |
-| `RORQUAL_HTTP_TOKEN`   | Token `Bearer` que autentica a los clientes del servidor HTTP. |
-| `RORQUAL_HTTP_PORT`    | Puerto del servidor; por defecto `8787` (`0` pide uno libre).  |
-| `RORQUAL_HTTP_ORIGINS` | Orígenes CORS separados por comas; vacío = solo mismo origen.  |
+| Variable               | Para qué sirve                                                     |
+| ---------------------- | ------------------------------------------------------------------ |
+| `OPENAI_API_KEY`       | Credencial del proveedor OpenAI-compatible.                        |
+| `OPENAI_MODEL`         | Modelo a invocar (por ejemplo `gpt-4o-mini`).                      |
+| `OPENAI_BASE_URL`      | Endpoint alternativo; por defecto `https://api.openai.com/v1`.     |
+| `RORQUAL_HTTP_TOKEN`   | Token `Bearer` que autentica a los clientes del servidor HTTP.     |
+| `RORQUAL_HTTP_PORT`    | Puerto del servidor; por defecto `8787` (`0` pide uno libre).      |
+| `RORQUAL_HTTP_ORIGINS` | Orígenes CORS separados por comas; vacío = solo mismo origen.      |
+| `RORQUAL_WEB_PORT`     | Puerto del servidor de desarrollo del cliente; por defecto `8788`. |
 
 `.env` está en `.gitignore`. Deno no lo carga solo: pásalo con `--env-file=.env` (y declara el
 `--allow-env` correspondiente). Las recetas de abajo usan variables en línea para que se vean.
@@ -128,6 +129,32 @@ Levanta el servidor en `127.0.0.1` con un puerto libre, un LLM falso y un filesy
 comprueba el flujo completo contra un socket real: `/health`, autenticación, alta de sesión, run,
 stream SSE y borrado. No necesita credenciales ni red externa.
 
+### `web.ts` — cliente web mínimo
+
+```bash
+RORQUAL_WEB_PORT=8788 deno run \
+  --allow-net=127.0.0.1 --allow-env=RORQUAL_WEB_PORT examples/web.ts
+```
+
+Sirve `web/` en `http://127.0.0.1:8788` sin build: los assets se importan como texto
+(`with { type: "text" }`), así que no hacen falta bundler ni permisos de disco. El cliente es
+estático y de **otro origen** que el harness; para que el navegador pueda llamar a la API hay que
+autorizar ese origen con `RORQUAL_HTTP_ORIGINS` (ver
+[Recorrido del cliente web](#recorrido-del-cliente-web)). La autenticación sigue siendo `Bearer`: el
+token se pega en la página y se guarda en `sessionStorage`.
+
+### `web-smoke.ts` — smoke del cliente web
+
+```bash
+deno task smoke:web
+```
+
+Levanta el harness con la allowlist CORS y un LLM falso, y ejercita las **mismas** `web/lib/*.js`
+que usa el navegador contra un socket real: preflight, alta de sesión, run, stream reanudado con
+`lastSeq`, transcript derivado, la ruta reservada de approval y borrado. Comprueba además que el
+servidor de desarrollo sirve todos los assets declarados. No necesita credenciales, red externa ni
+navegador.
+
 ## Recorrido HTTP con curl
 
 Con el servidor de `examples/http.ts` en marcha:
@@ -201,15 +228,41 @@ consumir la API: esos orígenes reciben `Access-Control-Allow-Origin` y el prefl
 responde con los métodos registrados. Sin allowlist el servidor es de mismo origen y no emite
 cabeceras CORS.
 
+## Recorrido del cliente web
+
+El cliente (`web/`) es estático, sin build y **de otro origen** que el harness. Se necesitan dos
+procesos:
+
+```bash
+# 1) harness: autoriza el origen del cliente
+OPENAI_API_KEY=... OPENAI_MODEL=... RORQUAL_HTTP_TOKEN=... \
+  RORQUAL_HTTP_ORIGINS=http://127.0.0.1:8788 \
+  deno run --allow-net --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,RORQUAL_HTTP_TOKEN,RORQUAL_HTTP_PORT,RORQUAL_HTTP_ORIGINS \
+  --allow-read=.rorqual/sessions --allow-write=.rorqual/sessions examples/http.ts
+
+# 2) cliente
+RORQUAL_WEB_PORT=8788 deno run \
+  --allow-net=127.0.0.1 --allow-env=RORQUAL_WEB_PORT examples/web.ts
+```
+
+Abre `http://127.0.0.1:8788`, pega la API (`http://127.0.0.1:8787`) y el token, y conecta. El
+cliente lista sesiones, crea y borra, muestra el historial y el ciclo de las tool calls, envía
+mensajes, cancela ejecuciones y sigue la sesión seleccionada con SSE. El token vive en
+`sessionStorage` y no aparece en ninguna URL: el stream se consume con `fetch` porque `EventSource`
+no permite la cabecera `Authorization`. La UI de approval llega con la Fase 6; la ruta ya está
+reservada y el cliente la trata como un error `not_implemented`.
+
 ## Permisos por ejemplo
 
-| Ejemplo            | Red         | Entorno | Disco                          |
-| ------------------ | ----------- | ------- | ------------------------------ |
-| `hello.ts`         | —           | —       | —                              |
-| `loader.ts`        | —           | —       | —                              |
-| `agent.ts`         | —           | —       | —                              |
-| `openai-agent.ts`  | sí          | sí      | —                              |
-| `cli.ts`           | sí          | sí      | `.rorqual/sessions`            |
-| `session-store.ts` | —           | —       | `.rorqual` (vía `smoke:store`) |
-| `http.ts`          | sí          | sí      | `.rorqual/sessions`            |
-| `http-smoke.ts`    | `127.0.0.1` | —       | —                              |
+| Ejemplo            | Red         | Entorno            | Disco                          |
+| ------------------ | ----------- | ------------------ | ------------------------------ |
+| `hello.ts`         | —           | —                  | —                              |
+| `loader.ts`        | —           | —                  | —                              |
+| `agent.ts`         | —           | —                  | —                              |
+| `openai-agent.ts`  | sí          | sí                 | —                              |
+| `cli.ts`           | sí          | sí                 | `.rorqual/sessions`            |
+| `session-store.ts` | —           | —                  | `.rorqual` (vía `smoke:store`) |
+| `http.ts`          | sí          | sí                 | `.rorqual/sessions`            |
+| `http-smoke.ts`    | `127.0.0.1` | —                  | —                              |
+| `web.ts`           | `127.0.0.1` | `RORQUAL_WEB_PORT` | —                              |
+| `web-smoke.ts`     | `127.0.0.1` | —                  | —                              |

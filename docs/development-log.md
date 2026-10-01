@@ -6,16 +6,16 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 
 ## Estado
 
-| Fase | Alcance                       | Estado    | Tests             |
-| ---- | ----------------------------- | --------- | ----------------- |
-| 1    | Context y efectos revertibles | cerrada   | 19                |
-| 2    | Dependencias y componentes    | cerrada   | 31 (50 en total)  |
-| 3    | Lifecycle reactivo            | cerrada   | 24 (74 en total)  |
-| 4    | Loader declarativo            | cerrada   | 26 (100 en total) |
-| 5    | Agent harness mínimo          | cerrada   | 10 (110 en total) |
-| 5.1  | Harness interactivo local     | cerrada   | 19 (129 en total) |
-| 5.2  | API interactiva HTTP/SSE      | cerrada   | 31 (160 en total) |
-| 5.3  | Cliente Web mínimo            | pendiente | —                 |
+| Fase | Alcance                       | Estado  | Tests             |
+| ---- | ----------------------------- | ------- | ----------------- |
+| 1    | Context y efectos revertibles | cerrada | 19                |
+| 2    | Dependencias y componentes    | cerrada | 31 (50 en total)  |
+| 3    | Lifecycle reactivo            | cerrada | 24 (74 en total)  |
+| 4    | Loader declarativo            | cerrada | 26 (100 en total) |
+| 5    | Agent harness mínimo          | cerrada | 10 (110 en total) |
+| 5.1  | Harness interactivo local     | cerrada | 19 (129 en total) |
+| 5.2  | API interactiva HTTP/SSE      | cerrada | 31 (160 en total) |
+| 5.3  | Cliente Web mínimo            | cerrada | 15 (175 en total) |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -1135,6 +1135,83 @@ durante el borrado—, así que `deno test` pasa con 160 tests.
 
 ---
 
+## Fase 5.3 — Cliente Web mínimo
+
+### Alcance implementado
+
+- Cliente estático en `web/` —HTML, CSS y JS nativo, sin build ni dependencias— que consume la API
+  HTTP y los eventos SSE. La lógica pura vive en `web/lib/` (`api`, `sse`, `transcript`,
+  `run-state`) y el cableado DOM en `web/app.js`. El cliente observa y opera; no compone componentes
+  ni ejecuta el agente.
+- Consumo del stream con `fetch` y parser SSE propio. `EventSource` no permite la cabecera
+  `Authorization`, y poner el token en la URL lo habría dejado en logs, historial y `Referer`. El
+  token se pega en la página y vive en `sessionStorage`.
+- Unión historial↔stream con `lastSeq`: el cliente lee `GET /sessions/:id`, abre
+  `events?since=lastSeq` y reanuda con `Last-Event-ID` y backoff. La lista de sesiones se refresca a
+  demanda y en los cambios de estado, sin polling, para no gastar el límite por credencial.
+- `examples/web.ts` sirve `web/` desde otro origen con text imports (`with { type: "text" }`): sin
+  bundler y sin `--allow-read`. El harness no sirve los assets: la 5.3 no cambió ni una línea de
+  `rorqual/`, como anticipaba D64.
+- `examples/web-smoke.ts` (`deno task smoke:web`) ejercita las **mismas** `web/lib/*.js` contra un
+  socket real, con la allowlist CORS de D74 y un LLM falso.
+
+### Decisiones
+
+**D75 · Cliente externo cross-origin; el harness no sirve assets — cerrada.** El cliente vive en su
+propio origen y consume la API con la allowlist de D74, que la revisión de la 5.2 añadió
+precisamente para esto. Servir el shell desde el harness habría exigido una noción de ruta pública
+en `HttpRoute` (hoy solo `/health` se salta la autenticación) y habría abierto una superficie nueva
+del transporte; la opción externa mantiene el paquete intacto y el navegador de la 5.3 no depende de
+para qué origen se haya configurado el servidor.
+
+**D76 · SSE por `fetch` y credencial en `sessionStorage` — cerrada.** `EventSource` no acepta
+cabeceras, así que el cliente implementa un parser SSE puro y el bucle de reconexión. El token no
+viaja en la URL —donde quedaría en logs, historial del navegador y `Referer`— ni en cookies, que
+habrían añadido un modo de autenticación y riesgo CSRF. La decisión conserva el modelo de D65/D68
+sin cambios. Cubre también la reanudación: el último `id` recibido se manda como `Last-Event-ID` y
+el `since` inicial sale del `lastSeq` del detalle (D69/D73).
+
+**D77 · Assets nativos sin build, servidos por el servidor de desarrollo — cerrada.** `EventSource`
+no permitía cabeceras y el proyecto no tiene bundler; el cliente se entrega como archivos planos que
+el servidor de desarrollo importa como texto (`with { type: "text" }`). Así no hay paso de
+generación, no se añade dependencia y el proceso que sirve los assets no necesita `--allow-read`. El
+mapa de rutas es fijo, de modo que no existe resolución de disco que pueda escapar del conjunto
+servido.
+
+**D78 · `lastSeq` como punto de unión y sin polling — cerrada.** El cliente abre el stream con el
+`lastSeq` del detalle, que es la garantía de D69: ningún evento publicado entre la lectura y la
+suscripción se pierde. La lista se refresca al arrancar, al crear o borrar, y cuando llega un evento
+de estado (`run.started`, terminales, `session.*`); `run.message` no la refresca porque es
+contenido, no estado. Evita el polling y el gasto del límite de 120 peticiones por minuto.
+
+**D79 · Approval reservado, no implementado — cerrada.** La ruta
+`POST /sessions/:id/approvals/:approvalId` responde `501` y la capacidad llega en la Fase 6 (D67).
+El cliente ya tiene el método que la usará y trata la respuesta como un error `not_implemented`; no
+se inventa el contrato de eventos de approval antes de que exista. Los eventos desconocidos se
+ignoran sin romper la vista.
+
+### Validación
+
+15 tests nuevos en `web/tests/client.test.ts` cubren el parser SSE (frames, `data` multilínea,
+comentarios de heartbeat, CRLF y cortes a mitad de frame, `id` y `retry`), el bucle de reconexión
+con `Last-Event-ID`, el cliente HTTP con su sobre de error y la ruta reservada de approval, la
+derivación del transcript con emparejamiento de tool calls y el estado del run. `deno test` pasa con
+**175 tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan. `deno task smoke:web`
+añade **20 comprobaciones** contra un socket real: assets servidos y selectores del shell, preflight
+CORS del origen autorizado, rechazo de un origen ajeno, autenticación, ciclo completo con el stream
+reanudado desde `lastSeq`, transcript derivado, `501` de approval y borrado.
+
+### Deuda diferida (P8)
+
+- **P8.10 · Lista de sesiones no viva.** El SSE es por sesión, así que el estado de las sesiones no
+  seleccionadas solo se actualiza al refrescar la lista. El bus ya soporta `stream({})` sin filtro:
+  un `GET /events` global lo resolvería si hiciera falta, a costa de un stream más por credencial.
+- **P8.11 · Cliente sin prueba de navegador.** La lógica pura y el flujo contra socket están
+  cubiertos, pero no hay una prueba de DOM ni de render real. Se resuelve si el cliente crece más
+  allá de una interfaz mínima.
+
+---
+
 ## Fase 6 — Capacidades externas
 
 La implementación seguirá este orden para introducir primero una capacidad útil y acotada, y dejar
@@ -1181,6 +1258,12 @@ API key/modelo, `RORQUAL_HTTP_TOKEN` y permisos explícitos de red, entorno y le
 `.rorqual/sessions`. `deno task smoke:http` (`examples/http-smoke.ts`) verifica el transporte contra
 un socket real en `127.0.0.1`, sin credenciales ni red externa.
 
+**Cliente web.** `web/` es el cliente estático (sin build): `web/lib/` concentra la lógica pura y
+`web/app.js` el DOM. `examples/web.ts` lo sirve en `127.0.0.1:8788` (`RORQUAL_WEB_PORT`) desde otro
+origen; el harness debe autorizarlo con `RORQUAL_HTTP_ORIGINS` para que el navegador pueda llamar a
+la API. `deno task smoke:web` (`examples/web-smoke.ts`) recorre el flujo cross-origin con las mismas
+`web/lib/*.js`, sin credenciales ni navegador.
+
 **Índice de ejemplos.** `examples/README.md` reúne los comandos, las variables de entorno, la receta
-del token (`deno task token`) y un recorrido HTTP con `curl`; los ejemplos quedan documentados ahí
-además de en su cabecera.
+del token (`deno task token`), un recorrido HTTP con `curl` y el recorrido del cliente web; los
+ejemplos quedan documentados ahí además de en su cabecera.

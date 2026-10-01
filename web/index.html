@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rorqual</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>Rorqual</h1>
+      <form id="connect-form" class="connect">
+        <label>
+          API
+          <input
+            id="base-url"
+            type="url"
+            required
+            spellcheck="false"
+            placeholder="http://127.0.0.1:8787"
+          />
+        </label>
+        <label>
+          Token
+          <input
+            id="token"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="RORQUAL_HTTP_TOKEN"
+          />
+        </label>
+        <button type="submit">Conectar</button>
+      </form>
+      <span id="connection" class="badge badge-idle">desconectado</span>
+    </header>
+
+    <p id="error" class="banner" hidden></p>
+
+    <main class="layout">
+      <aside class="sidebar">
+        <div class="sidebar-head">
+          <h2>Sesiones</h2>
+          <div class="actions">
+            <button id="refresh" type="button">Refrescar</button>
+            <button id="new-session" type="button">Nueva</button>
+          </div>
+        </div>
+        <ul id="sessions" class="sessions"></ul>
+        <p id="quarantine" class="quarantine" hidden></p>
+      </aside>
+
+      <section class="conversation">
+        <header class="conversation-head">
+          <h2 id="session-title">Sin sesión</h2>
+          <span id="run-status" class="badge badge-idle">idle</span>
+          <button id="cancel" type="button" disabled>Cancelar</button>
+        </header>
+        <div id="transcript" class="transcript">
+          <p class="empty">Crea una sesión o selecciona una para ver su historial.</p>
+        </div>
+        <form id="composer" class="composer">
+          <textarea id="input" rows="2" placeholder="Escribe un mensaje…" disabled></textarea>
+          <button id="send" type="submit" disabled>Enviar</button>
+        </form>
+      </section>
+    </main>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
