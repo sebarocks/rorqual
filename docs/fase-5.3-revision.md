@@ -1,8 +1,9 @@
 # Revisión de la Fase 5.3 — Cliente Web mínimo
 
-Revisión del commit `92f45d5`, **aplicada parcialmente**: F1–F3 están corregidos en el mismo árbol
-como **D80–D82** (R1–R3); F4–F7 quedan documentados y sin tocar. El camino feliz que declara el log
-es reproducible (179 tests, lint, check, fmt y 21 comprobaciones de smoke). El primer hallazgo era
+Revisión del commit `92f45d5`, **aplicada en su mayoría**: F1–F3 están corregidos en el commit
+`f7f6e2b` como **D80–D82** (R1–R3) y F6 se corrigió en un commit de plan aparte (R6), como manda la
+convención. F4–F5 y F7 quedan documentados y sin tocar. El camino feliz que declara el log es
+reproducible (179 tests, lint, check, fmt y 21 comprobaciones de smoke). El primer hallazgo era
 invisible para la validación original porque Deno no aplica CORS.
 
 ## Metadatos
@@ -11,8 +12,8 @@ invisible para la validación original porque Deno no aplica CORS.
 | -------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Commit revisado      | `92f45d5` — “Fase 5.3. Implementada” (`5a07709..92f45d5`)                                                      |
 | Revisión             | 2026-10-02                                                                                                     |
-| Estado               | **Parcial.** F1–F3 corregidos (**D80–D82**); F4–F7 documentados y pendientes                                   |
-| Decisiones           | R1–R3 aplicadas; R4–R7 pendientes                                                                              |
+| Estado               | **Parcial.** F1–F3 y F6 corregidos; F4–F5 y F7 documentados y pendientes                                       |
+| Decisiones           | R1–R3 y R6 aplicadas; R4–R5 y R7 pendientes                                                                    |
 | Validación posterior | `deno test` 179/179 · `deno lint` · `deno task check` · `deno fmt --check` · `deno task smoke:web` (21 checks) |
 
 ## Veredicto
@@ -38,7 +39,7 @@ original no veía F1 porque el smoke corre en Deno, que no aplica CORS.
 | **F3** | `selectSession` ignora `detail.status`: una sesión en ejecución se ve `idle`        | Medio-Bajo     | R3 → **D82** (aplicada) |
 | **F4** | La confirmación de borrado se puede saltar tras un refresco de la lista             | Bajo           | R4 (pendiente)          |
 | **F5** | La insignia de conexión se pisa y queda obsoleta                                    | Bajo           | R5 (pendiente)          |
-| **F6** | El plan sigue en `D62–D67` y la 5.3 no apunta a `D75–D79`/`P8.10–P8.11`             | Bajo (proceso) | R6 (pendiente)          |
+| **F6** | El plan seguía en `D62–D67` y la 5.3 no apuntaba a `D75–D82`/`P8.10–P8.11`          | Bajo (proceso) | R6 (aplicada)           |
 | **F7** | Menores de UX y huecos de cobertura                                                 | Informativo    | R7 (pendiente)          |
 
 ### F1 · La reanudación que D76 declara no pasa el preflight
@@ -136,13 +137,14 @@ generación que impida que un stream viejo la pise; exponer un `onClose` que mar
 
 ### F6 · El plan quedó dos rangos atrás
 
-`stroma-rorqual.md:1134` sigue apuntando a `D62–D67` para la 5.2 y la sección de la 5.3
-(`stroma-rorqual.md:1136-1142`) no referencia ninguna de las decisiones ni de la deuda que la fase
+`stroma-rorqual.md:1134` seguía apuntando a `D62–D67` para la 5.2 y la sección de la 5.3
+(`stroma-rorqual.md:1136-1142`) no referenciaba ninguna de las decisiones ni de la deuda que la fase
 introdujo (`D75–D79`, `P8.10–P8.11`). La revisión de la 5.2 (R1) había dejado esa actualización
 “para un cambio aparte” y el cambio no ocurrió.
 
-**Pendiente (R6):** un commit de plan separado —como manda la convención— que ponga la 5.2 en
-`D62–D74` y la 5.3 en `D75–D79`/`P8.10–P8.11`, sin viajar con la corrección.
+**Resuelto (R6):** en un commit de plan separado de la corrección, la 5.2 apunta a `D62–D74` y la
+5.3 a `D75–D82`/`P8.10–P8.11`, con el puntero a esta revisión para lo que queda pendiente. El plan
+no viajó en el commit de la implementación (`f7f6e2b`), como manda la convención.
 
 ### F7 · Menores y cobertura
 
@@ -167,7 +169,7 @@ entran ahora o se registran como deuda (**P8.12**). P8.11 se mantiene.
 | R3 | Sembrar el estado del run desde `detail.status`                                    | Aplicada  | **D82** + test         |
 | R4 | Confirmación de borrado que el re-render no pueda saltar                           | Pendiente | `web/app.js`           |
 | R5 | La insignia de conexión sigue el ciclo de vida del stream con guarda de generación | Pendiente | `web/app.js`           |
-| R6 | Actualizar el plan en un commit propio                                             | Pendiente | `stroma-rorqual.md`    |
+| R6 | Actualizar el plan en un commit propio                                             | Aplicada  | `stroma-rorqual.md`    |
 | R7 | Menores del cliente (token, plazos) y `checkJs`, o deuda explícita                 | Pendiente | `web/`, `deno.json`    |
 
 ## Verificación reproducible
@@ -180,9 +182,9 @@ deno fmt --check      → Checked 81 files
 deno task smoke:web   → smoke:web ok (21 comprobaciones)
 ```
 
-Los cuatro tests nuevos describen F2 y F3; la comprobación nueva del smoke describe F1. F4–F7 siguen
-sin prueba porque no se corrigieron: sus bordes viven en el DOM y en el proceso, que ni el test
-unitario ni el smoke en Deno ejercitan.
+Los cuatro tests nuevos describen F2 y F3; la comprobación nueva del smoke describe F1. F4–F5 y F7
+siguen sin prueba porque no se corrigieron: sus bordes viven en el DOM y en el proceso, que ni el
+test unitario ni el smoke en Deno ejercitan.
 
 ## Dónde vive cada cosa
 
@@ -191,4 +193,4 @@ unitario ni el smoke en Deno ejercitan.
 - **Contrato:** `rorqual/src/http.ts` (rutas, CORS, errores), `rorqual/src/sse.ts` (frames, lease,
   reanudación), `rorqual/src/events.ts` (secuencia y backlog).
 - **Registro:** `docs/development-log.md` — Fase 5.3, D75–D82, P8.10/P8.11.
-- **Plan pendiente de corregir (R6):** `stroma-rorqual.md` — Fase 5.2 (`D62–D67`) y Fase 5.3.
+- **Plan corregido (R6):** `stroma-rorqual.md` — Fase 5.2 (`D62–D74`) y Fase 5.3 (`D75–D82`).

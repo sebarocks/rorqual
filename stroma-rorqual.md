@@ -1131,7 +1131,7 @@ y cola acotada, de modo que un cliente lento no bloquea al agent loop. Los modos
 (`parallel`/`serial`/`waterfall`) quedan como **P8.8**, que approval e intercepción necesitan en la
 Fase 6. **P8.7** se resolvió con el lease de lectura (`SessionRuns.acquireRead`) que el stream SSE
 toma mientras dura. **P8.5** sigue diferido mientras la 5.2 sea un proceso servidor único
-(`docs/development-log.md`, D62–D67).
+(`docs/development-log.md`, D62–D74).
 
 ### Fase 5.3: Cliente Web mínimo
 
@@ -1143,6 +1143,13 @@ toma mientras dura. **P8.5** sigue diferido mientras la 5.2 sea un proceso servi
 
 Esta fase no intenta construir una plataforma web completa; entrega una interfaz mínima de observación
 y operación sobre el harness.
+
+La implementación vive en `web/` —cliente estático, sin build ni dependencias— y en
+`examples/web.ts`, que sirve los assets desde otro origen; el cliente consume la API con la
+allowlist CORS de D74. Las decisiones de la fase están registradas como D75–D82 y la deuda diferida
+como P8.10/P8.11 (`docs/development-log.md`). La revisión de la fase dejó pendientes la confirmación
+de borrado, la insignia de conexión y los menores del cliente (R4–R5, R7) en
+`docs/fase-5.3-revision.md`.
 
 ### Fase 6: Capacidades externas
 
