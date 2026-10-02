@@ -70,8 +70,31 @@ export function createApi(options) {
     createSession: () => request("/sessions", { method: "POST" }),
     /** `GET /sessions/:id` — `{ id, createdAt, status, messages, lastSeq }`. */
     getSession: (id) => request(`/sessions/${encodeURIComponent(id)}`),
-    /** `DELETE /sessions/:id` — 204. */
-    deleteSession: (id) => request(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    /**
+     * `DELETE /sessions/:id` — 204.
+     *
+     * Un stream SSE abierto retiene un lease de lectura del servidor, así que el `DELETE` responde
+     * `409` hasta que la conexión se cierra. El cliente corta el stream antes de borrar, pero la
+     * liberación del lease llega de forma asíncrona: se reintenta solo ese conflicto, un número
+     * acotado de veces, en vez de perder el borrado por una carrera de milisegundos.
+     *
+     * @param {string} id
+     * @param {{ attempts?: number, delayMs?: number, sleep?: (ms: number) => Promise<void> }} [options]
+     */
+    deleteSession: async (id, options = {}) => {
+      const attempts = options.attempts ?? 5
+      const delayMs = options.delayMs ?? 40
+      const sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)))
+      for (let attempt = 0;; attempt++) {
+        try {
+          return await request(`/sessions/${encodeURIComponent(id)}`, { method: "DELETE" })
+        } catch (error) {
+          const conflict = error instanceof ApiError && error.code === "conflict"
+          if (!conflict || attempt >= attempts) throw error
+          await sleep(delayMs)
+        }
+      }
+    },
     /** `POST /sessions/:id/messages` — 202 con `{ runId }`. */
     sendMessage: (id, message) =>
       request(`/sessions/${encodeURIComponent(id)}/messages`, {

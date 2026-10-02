@@ -7,7 +7,12 @@
  * permite la cabecera `Authorization`.
  */
 import { ApiError, createApi } from "./lib/api.js"
-import { initialRunState, reduceRunState, withSequence } from "./lib/run-state.js"
+import {
+  initialRunState,
+  reduceRunState,
+  runStateFromStatus,
+  withSequence,
+} from "./lib/run-state.js"
 import { streamEvents } from "./lib/sse.js"
 import { deriveTranscript, hasPendingCalls } from "./lib/transcript.js"
 
@@ -125,10 +130,14 @@ async function createSession() {
 
 async function deleteSession(id) {
   if (!state.api) return
+  const selected = state.selectedId === id
+  // El stream SSE retiene un lease de lectura del servidor (P8.7): si la sesión es la
+  // seleccionada hay que cortarlo antes del DELETE. El cliente reintenta el `409` que aparece
+  // mientras el servidor termina de soltar el lease.
+  if (selected) closeStream()
   try {
     await state.api.deleteSession(id)
-    if (state.selectedId === id) {
-      closeStream()
+    if (selected) {
       state.selectedId = undefined
       state.messages = []
       state.run = initialRunState()
@@ -138,6 +147,13 @@ async function deleteSession(id) {
     }
     await loadSessions()
   } catch (error) {
+    // El borrado pudo fallar porque la sesión seguía ocupada: se reabre el stream para no dejar
+    // la vista sin actualizaciones.
+    if (
+      selected && state.selectedId === id && error instanceof ApiError && error.code === "conflict"
+    ) {
+      openStream(id, state.run.lastSeq)
+    }
     showError(error)
   }
 }
@@ -156,7 +172,9 @@ async function selectSession(id) {
     const detail = await state.api.getSession(id)
     if (state.selectedId !== id) return
     state.messages = detail.messages ?? []
-    state.run = withSequence(state.run, detail.lastSeq)
+    // El detalle dice si la sesión corre; el estado del run debe nacer de ahí y no de `idle`, o
+    // una sesión viva se ve parada y sin cancelación hasta el próximo evento (F3).
+    state.run = withSequence(runStateFromStatus(detail.status), detail.lastSeq)
     renderTranscript()
     renderRun()
     // El detalle trae `lastSeq`: abrir el stream desde ahí es lo que impide perder los eventos

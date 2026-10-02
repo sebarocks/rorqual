@@ -10,7 +10,27 @@
 
 /** @returns {RunState} */
 export function initialRunState() {
-  return { status: "idle", runId: undefined, lastError: undefined, lastSeq: 0 }
+  return runStateFromStatus(undefined)
+}
+
+/**
+ * Estado inicial del run al seleccionar una sesión.
+ *
+ * `GET /sessions/:id` ya dice si la sesión está corriendo, aunque el cliente no haya visto ningún
+ * `run.*` —al recargar la página, al abrir una segunda pestaña o al volver a una sesión que sigue
+ * viva—. Sembrar el estado desde ahí es lo que evita mostrar `idle` y deshabilitar la cancelación
+ * con un run en curso.
+ *
+ * @param {string} [status] estado de la sesión que devuelve el detalle
+ * @returns {RunState}
+ */
+export function runStateFromStatus(status) {
+  return {
+    status: status === "running" ? "running" : "idle",
+    runId: undefined,
+    lastError: undefined,
+    lastSeq: 0,
+  }
 }
 
 /**

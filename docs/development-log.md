@@ -15,7 +15,7 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 | 5    | Agent harness mínimo          | cerrada | 10 (110 en total) |
 | 5.1  | Harness interactivo local     | cerrada | 19 (129 en total) |
 | 5.2  | API interactiva HTTP/SSE      | cerrada | 31 (160 en total) |
-| 5.3  | Cliente Web mínimo            | cerrada | 15 (175 en total) |
+| 5.3  | Cliente Web mínimo            | cerrada | 19 (179 en total) |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -1190,16 +1190,39 @@ El cliente ya tiene el método que la usará y trata la respuesta como un error 
 se inventa el contrato de eventos de approval antes de que exista. Los eventos desconocidos se
 ignoran sin romper la vista.
 
+**D80 · El preflight CORS permite `last-event-id` — cerrada.** La revisión de la fase encontró que
+la reanudación que D76 declara no sobrevivía a un navegador real: `last-event-id` no es una cabecera
+safelisted, así que el preflight de la reconexión exige permitirla, y la allowlist solo anunciaba
+`authorization, content-type`. El transporte conserva las dos vías de reanudación (`since` y
+`Last-Event-ID`); el preflight se centraliza en `CORS_ALLOWED_HEADERS` y un `EventSource`
+cross-origin también puede reanudar. Lo cubren `rorqual/tests/http.test.ts` y `smoke:web`.
+
+**D81 · El cliente corta el stream antes de borrar y reintenta el conflicto — cerrada.** El stream
+SSE retiene un lease de lectura (P8.7), así que borrar la sesión seleccionada respondía `409` porque
+el cliente cerraba el stream **después** del `DELETE`. Ahora `web/app.js` cierra primero y
+`web/lib/api.js` reintenta solo el `conflict` —la liberación del lease es asíncrona— con espera
+inyectable; si el borrado falla por otra causa y la sesión sigue viva, el cliente reabre el stream.
+
+**D82 · El estado del run se siembra desde el detalle de la sesión — cerrada.** `selectSession`
+descartaba el `status` que `GET /sessions/:id` ya devuelve, así que una sesión en ejecución se veía
+`idle` y con la cancelación deshabilitada hasta el próximo evento `run.*`. `runStateFromStatus`
+siembra `running` desde el detalle y el terminal del run la cierra igual aunque el cliente no
+conozca el `runId`.
+
+La revisión completa —con los hallazgos F1–F7 y lo que queda pendiente (R4–R7)— vive en
+`docs/fase-5.3-revision.md`.
+
 ### Validación
 
-15 tests nuevos en `web/tests/client.test.ts` cubren el parser SSE (frames, `data` multilínea,
+19 tests nuevos en `web/tests/client.test.ts` cubren el parser SSE (frames, `data` multilínea,
 comentarios de heartbeat, CRLF y cortes a mitad de frame, `id` y `retry`), el bucle de reconexión
 con `Last-Event-ID`, el cliente HTTP con su sobre de error y la ruta reservada de approval, la
-derivación del transcript con emparejamiento de tool calls y el estado del run. `deno test` pasa con
-**175 tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan. `deno task smoke:web`
-añade **20 comprobaciones** contra un socket real: assets servidos y selectores del shell, preflight
-CORS del origen autorizado, rechazo de un origen ajeno, autenticación, ciclo completo con el stream
-reanudado desde `lastSeq`, transcript derivado, `501` de approval y borrado.
+derivación del transcript con emparejamiento de tool calls, el estado del run sembrado desde el
+detalle, el reintento del borrado por conflicto y su agotamiento. `deno test` pasa con **179
+tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan. `deno task smoke:web` añade **21
+comprobaciones** contra un socket real: assets servidos y selectores del shell, preflight CORS del
+origen autorizado —incluida `last-event-id`—, rechazo de un origen ajeno, autenticación, ciclo
+completo con el stream reanudado desde `lastSeq`, transcript derivado, `501` de approval y borrado.
 
 ### Deuda diferida (P8)
 

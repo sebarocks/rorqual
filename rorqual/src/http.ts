@@ -65,6 +65,15 @@ export interface HttpOptions {
 }
 
 /**
+ * Cabeceras que el preflight autoriza.
+ *
+ * `authorization` y `content-type` son las del cliente HTTP; `last-event-id` es la reanudación del
+ * stream (`?since=` es equivalente, pero el cliente `fetch` de la 5.3 la manda como tal), que sin
+ * esta entrada el navegador rechazaba al reconectar (D80).
+ */
+const CORS_ALLOWED_HEADERS = "authorization, content-type, last-event-id"
+
+/**
  * Plugin HTTP: sirve sesiones y ejecuciones sobre el harness.
  *
  * No inyecta `llm` ni conoce credenciales del proveedor: el transporte solo puede hablar de
@@ -338,7 +347,7 @@ class HttpRuntime implements HttpServer {
       headers: {
         ...cors,
         "access-control-allow-methods": [...methods].join(", "),
-        "access-control-allow-headers": "authorization, content-type",
+        "access-control-allow-headers": CORS_ALLOWED_HEADERS,
         "access-control-max-age": "600",
       },
     })

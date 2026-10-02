@@ -317,17 +317,22 @@ Deno.test("sin allowlist no hay CORS; con allowlist el preflight responde", asyn
   // El preflight no lleva credencial y responde por la ruta registrada.
   const preflight = await fetch(api("/sessions", {
     method: "OPTIONS",
-    headers: { origin: "http://app.test", "access-control-request-method": "POST" },
+    headers: {
+      origin: "http://app.test",
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "authorization, content-type, last-event-id",
+    },
   }))
   assertEquals(preflight.status, 204)
   assertEquals(
     preflight.headers.get("access-control-allow-methods")?.includes("POST"),
     true,
   )
-  assertEquals(
-    preflight.headers.get("access-control-allow-headers")?.includes("authorization"),
-    true,
-  )
+  const allowedHeaders = preflight.headers.get("access-control-allow-headers")?.toLowerCase() ?? ""
+  assertEquals(allowedHeaders.includes("authorization"), true)
+  // La reanudación del stream manda `last-event-id`; sin permitirla, el navegador rechazaba el
+  // preflight de la reconexión (D80).
+  assertEquals(allowedHeaders.includes("last-event-id"), true)
 
   await ctx.fiber.dispose()
 })

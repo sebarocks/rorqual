@@ -123,19 +123,18 @@ try {
     headers: {
       origin: WEB_ORIGIN,
       "access-control-request-method": "POST",
-      "access-control-request-headers": "authorization, content-type",
+      "access-control-request-headers": "authorization, content-type, last-event-id",
     },
   })
   check(
     "el preflight del origen autorizado responde 204",
     preflight.status === 204 && preflight.headers.get("access-control-allow-origin") === WEB_ORIGIN,
   )
-  check(
-    "el preflight anuncia la cabecera authorization",
-    (preflight.headers.get("access-control-allow-headers") ?? "").toLowerCase().includes(
-      "authorization",
-    ),
-  )
+  const allowHeaders = (preflight.headers.get("access-control-allow-headers") ?? "").toLowerCase()
+  check("el preflight anuncia la cabecera authorization", allowHeaders.includes("authorization"))
+  // La reconexión del stream manda `last-event-id`; el preflight tiene que permitirla o el
+  // navegador rechaza la reanudación (D80).
+  check("el preflight permite last-event-id", allowHeaders.includes("last-event-id"))
   await preflight.body?.cancel()
 
   const unauthorized = await fetch(`${base}/sessions`, { headers: { origin: "http://evil.test" } })
@@ -200,10 +199,14 @@ try {
   )
 
   const corsStream = await fetch(`${base}/sessions/${sessionId}/events`, {
-    headers: { authorization: `Bearer ${TOKEN}`, origin: WEB_ORIGIN },
+    headers: {
+      authorization: `Bearer ${TOKEN}`,
+      origin: WEB_ORIGIN,
+      "last-event-id": String(mark.lastSeq),
+    },
   })
   check(
-    "el stream responde con CORS para el origen autorizado",
+    "el stream con Last-Event-ID responde con CORS para el origen autorizado",
     corsStream.status === 200 &&
       corsStream.headers.get("access-control-allow-origin") === WEB_ORIGIN,
   )

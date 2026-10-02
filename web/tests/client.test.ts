@@ -9,7 +9,12 @@ import { assert, assertEquals, assertRejects } from "@std/assert"
 import { ApiError, createApi } from "../lib/api.js"
 import { readFrames, SseParser, streamEvents } from "../lib/sse.js"
 import { deriveTranscript, hasPendingCalls } from "../lib/transcript.js"
-import { initialRunState, reduceRunState, withSequence } from "../lib/run-state.js"
+import {
+  initialRunState,
+  reduceRunState,
+  runStateFromStatus,
+  withSequence,
+} from "../lib/run-state.js"
 
 const encoder = new TextEncoder()
 
@@ -159,6 +164,69 @@ Deno.test("createApi mapea el sobre de error a ApiError", async () => {
   assertEquals(error.message, "Session is running: a")
 })
 
+Deno.test("deleteSession reintenta el conflicto del lease y luego borra", async () => {
+  let calls = 0
+  const fetchImpl = () => {
+    calls += 1
+    if (calls < 3) {
+      return Promise.resolve(
+        new Response(
+          '{"error":{"code":"conflict","message":"Cannot delete a session with active readers"}}',
+          { status: 409 },
+        ),
+      )
+    }
+    return Promise.resolve(new Response(null, { status: 204 }))
+  }
+  const api = createApi({ baseUrl: "http://harness.test", token: "tok", fetchImpl })
+  const sleeps: number[] = []
+  await api.deleteSession("a", {
+    attempts: 5,
+    delayMs: 10,
+    sleep: (ms) => {
+      sleeps.push(ms)
+      return Promise.resolve()
+    },
+  })
+  assertEquals(calls, 3)
+  assertEquals(sleeps, [10, 10])
+})
+
+Deno.test("deleteSession no reintenta un error que no es conflicto", async () => {
+  let calls = 0
+  const fetchImpl = () => {
+    calls += 1
+    return Promise.resolve(
+      new Response('{"error":{"code":"not_found","message":"Unknown session"}}', { status: 404 }),
+    )
+  }
+  const api = createApi({ baseUrl: "http://harness.test", token: "tok", fetchImpl })
+  const error = await assertRejects(
+    () => api.deleteSession("a", { sleep: () => Promise.resolve() }),
+    ApiError,
+  )
+  assertEquals(error.code, "not_found")
+  assertEquals(calls, 1)
+})
+
+Deno.test("deleteSession agota los reintentos y propaga el conflicto", async () => {
+  let calls = 0
+  const fetchImpl = () => {
+    calls += 1
+    return Promise.resolve(
+      new Response('{"error":{"code":"conflict","message":"busy"}}', { status: 409 }),
+    )
+  }
+  const api = createApi({ baseUrl: "http://harness.test", token: "tok", fetchImpl })
+  const error = await assertRejects(
+    () => api.deleteSession("a", { attempts: 2, sleep: () => Promise.resolve() }),
+    ApiError,
+  )
+  assertEquals(error.code, "conflict")
+  // Intento inicial más los dos reintentos pedidos.
+  assertEquals(calls, 3)
+})
+
 Deno.test("respondApproval usa la ruta reservada y propaga el 501", async () => {
   let url = ""
   let body: unknown
@@ -240,4 +308,16 @@ Deno.test("withSequence no retrocede", () => {
   assertEquals(state.lastSeq, 5)
   assertEquals(withSequence(state, 3).lastSeq, 5)
   assertEquals(withSequence(state, 8).lastSeq, 8)
+})
+
+Deno.test("runStateFromStatus siembra el run desde el detalle de la sesión", () => {
+  // Sin `run.*` vistos, el detalle es lo único que sabe si la sesión sigue corriendo (F3).
+  const running = runStateFromStatus("running")
+  assertEquals(running.status, "running")
+  assertEquals(running.lastSeq, 0)
+  assertEquals(runStateFromStatus("idle").status, "idle")
+  assertEquals(runStateFromStatus(undefined).status, "idle")
+  assertEquals(initialRunState(), runStateFromStatus(undefined))
+  // El terminal del run la cierra aunque el cliente no conociera el `runId`.
+  assertEquals(reduceRunState(running, { type: "run.completed", runId: "r1" }).status, "idle")
 })

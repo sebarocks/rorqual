@@ -225,7 +225,8 @@ memoria. Además hay un tope de 8 streams simultáneos por credencial (`too_many
 
 Con `allowedOrigins` (o `RORQUAL_HTTP_ORIGINS`) un navegador servido desde otro origen puede
 consumir la API: esos orígenes reciben `Access-Control-Allow-Origin` y el preflight `OPTIONS`
-responde con los métodos registrados. Sin allowlist el servidor es de mismo origen y no emite
+responde con los métodos registrados y las cabeceras `authorization`, `content-type` y
+`last-event-id` (la reanudación del stream). Sin allowlist el servidor es de mismo origen y no emite
 cabeceras CORS.
 
 ## Recorrido del cliente web
