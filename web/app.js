@@ -7,6 +7,7 @@
  * permite la cabecera `Authorization`.
  */
 import { ApiError, createApi } from "./lib/api.js"
+import { createConfirmation } from "./lib/confirm.js"
 import {
   initialRunState,
   reduceRunState,
@@ -53,10 +54,18 @@ const state = {
   /** @type {AbortController | undefined} */
   stream: undefined,
   connection: "desconectado",
+  /** @type {string} */
+  connectionKind: "idle",
 }
 
-/** @type {Map<string, ReturnType<typeof setTimeout>>} */
-const pendingDeletes = new Map()
+/**
+ * Generación del stream. Cada `closeStream` la invalida, así que los callbacks de un stream viejo
+ * no pueden pisar el estado del nuevo (F5).
+ */
+let streamGeneration = 0
+
+/** Confirmación de borrado en dos pasos; el estado no vive en el DOM porque se re-renderiza (F4). */
+const deleteConfirmations = createConfirmation({ onExpire: () => renderSessions() })
 
 els.form.addEventListener("submit", (event) => {
   event.preventDefault()
@@ -84,17 +93,22 @@ renderRun()
 if (els.token.value) connect()
 
 function connect() {
+  const baseUrl = els.baseUrl.value.trim()
+  const token = els.token.value.trim()
   try {
-    state.api = createApi({ baseUrl: els.baseUrl.value.trim(), token: els.token.value })
+    state.api = createApi({ baseUrl, token })
   } catch (error) {
     showError(error)
     return
   }
-  state.token = els.token.value
-  localStorage.setItem(BASE_KEY, els.baseUrl.value.trim())
-  sessionStorage.setItem(TOKEN_KEY, state.token)
+  state.token = token
+  // Un pegado con espacios o saltos de línea daría un 401 confuso: se normaliza en el campo.
+  els.token.value = token
+  localStorage.setItem(BASE_KEY, baseUrl)
+  sessionStorage.setItem(TOKEN_KEY, token)
   clearError()
   closeStream()
+  deleteConfirmations.clearAll()
   state.selectedId = undefined
   state.messages = []
   state.run = initialRunState()
@@ -130,6 +144,7 @@ async function createSession() {
 
 async function deleteSession(id) {
   if (!state.api) return
+  deleteConfirmations.clear(id)
   const selected = state.selectedId === id
   // El stream SSE retiene un lease de lectura del servidor (P8.7): si la sesión es la
   // seleccionada hay que cortarlo antes del DELETE. El cliente reintenta el `409` que aparece
@@ -189,6 +204,7 @@ function openStream(id, since) {
   if (!state.api) return
   closeStream()
   const controller = new AbortController()
+  const generation = ++streamGeneration
   state.stream = controller
   setConnection("conectando", "connecting")
   void streamEvents({
@@ -196,12 +212,21 @@ function openStream(id, since) {
     token: state.token,
     since,
     signal: controller.signal,
-    onOpen: () => setConnection("en vivo", "open"),
+    onOpen: () => {
+      if (generation === streamGeneration) setConnection("en vivo", "open")
+    },
+    // El stream terminó sin abort: el bucle interno va a reintentar. Sin este aviso la insignia
+    // se quedaba en "en vivo" durante la reconexión (F5).
+    onClose: () => {
+      if (generation === streamGeneration) setConnection("reconectando", "reconnecting")
+    },
     onError: (error) => {
+      if (generation !== streamGeneration) return
       if (error instanceof ApiError && error.status === 401) {
         controller.abort()
         state.token = ""
         sessionStorage.removeItem(TOKEN_KEY)
+        els.token.value = ""
         setConnection("credencial inválida", "error")
         showError(error)
       } else if (error instanceof ApiError && error.status === 404) {
@@ -219,16 +244,21 @@ function openStream(id, since) {
       if (state.selectedId === id) handleFrame(frame)
     },
   }).finally(() => {
-    if (state.stream === controller) {
-      state.stream = undefined
-      setConnection("desconectado", "idle")
-    }
+    if (generation !== streamGeneration) return
+    state.stream = undefined
+    // Un estado terminal fijado por `onError` no se pisa con el cierre genérico.
+    if (state.connectionKind !== "error") setConnection("desconectado", "idle")
   })
 }
 
 function closeStream() {
-  state.stream?.abort()
+  // Invalida los callbacks del stream que se cierra antes de abortarlo: su `.finally` no puede
+  // tocar el estado del stream siguiente (F5).
+  streamGeneration += 1
+  if (!state.stream) return
+  state.stream.abort()
   state.stream = undefined
+  if (state.connectionKind !== "error") setConnection("desconectado", "idle")
 }
 
 function handleFrame(frame) {
@@ -241,7 +271,8 @@ function handleFrame(frame) {
   }
   if (frame.event === "error") {
     const payload = parseData(frame.data)
-    showError(new Error(payload?.message ?? "stream error"))
+    const code = typeof payload?.code === "string" ? ` [${payload.code}]` : ""
+    showError(new Error(`${payload?.message ?? "stream error"}${code}`))
     return
   }
 
@@ -295,6 +326,7 @@ function renderSessions() {
   }
   for (const session of state.sessions) {
     const selected = session.id === state.selectedId
+    const armed = deleteConfirmations.isArmed(session.id)
     const li = el("li", { class: selected ? "session selected" : "session" })
     li.append(
       el("button", {
@@ -307,9 +339,9 @@ function renderSessions() {
       ]),
       el("button", {
         type: "button",
-        class: "session-delete",
-        text: "Borrar",
-        onclick: (event) => confirmDelete(event.currentTarget, session.id),
+        class: armed ? "session-delete danger" : "session-delete",
+        text: armed ? "¿Seguro?" : "Borrar",
+        onclick: () => requestDelete(session.id),
       }),
     )
     els.sessions.append(li)
@@ -403,32 +435,25 @@ function renderTitle() {
 
 function setConnection(text, kind) {
   state.connection = text
+  state.connectionKind = kind
   els.connection.textContent = text
   els.connection.className = `badge badge-${kind}`
 }
 
 function renderConnection() {
   els.connection.textContent = state.connection
+  els.connection.className = `badge badge-${state.connectionKind}`
 }
 
-function confirmDelete(button, id) {
-  const timer = pendingDeletes.get(id)
-  if (timer !== undefined) {
-    clearTimeout(timer)
-    pendingDeletes.delete(id)
-    void deleteSession(id)
-    return
-  }
-  button.textContent = "¿Seguro?"
-  button.classList.add("danger")
-  pendingDeletes.set(
-    id,
-    setTimeout(() => {
-      pendingDeletes.delete(id)
-      button.textContent = "Borrar"
-      button.classList.remove("danger")
-    }, 3000),
-  )
+/**
+ * Clic en "Borrar": el primero arma la confirmación y el segundo, dentro de la ventana, borra.
+ * El estado de la confirmación vive en `lib/confirm.js` y se repinta al re-render (F4).
+ *
+ * @param {string} id
+ */
+function requestDelete(id) {
+  if (deleteConfirmations.click(id)) void deleteSession(id)
+  else renderSessions()
 }
 
 function showError(error) {

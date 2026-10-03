@@ -23,12 +23,18 @@ export class ApiError extends Error {
 /**
  * Crea un cliente contra una base concreta.
  *
- * @param {{ baseUrl: string, token?: string, fetchImpl?: typeof fetch }} options
+ * @param {{
+ *   baseUrl: string,
+ *   token?: string,
+ *   fetchImpl?: typeof fetch,
+ *   timeoutMs?: number | false,
+ * }} options
  */
 export function createApi(options) {
   const baseUrl = normalizeBaseUrl(options.baseUrl)
   const fetchImpl = options.fetchImpl ?? fetch
   const token = options.token ?? ""
+  const timeoutMs = options.timeoutMs ?? 30_000
 
   /**
    * @param {string} path
@@ -42,7 +48,7 @@ export function createApi(options) {
       method: init.method ?? "GET",
       headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      signal: init.signal,
+      signal: requestSignal(init.signal, timeoutMs),
     })
     if (response.status === 204) {
       await response.body?.cancel()
@@ -136,4 +142,24 @@ function parseJson(text) {
 
 function isRecord(value) {
   return typeof value === "object" && value !== null
+}
+
+/**
+ * Señal de una petición: la de quien llama, un plazo, o ambas.
+ *
+ * Las peticiones JSON son cortas, así que sin plazo una API colgada dejaba la UI esperando; el
+ * stream SSE no pasa por aquí y conserva su propia reconexión. Un navegador sin `AbortSignal.any`
+ * conserva la señal de quien llama y pierde solo el plazo.
+ *
+ * @param {AbortSignal | undefined} signal
+ * @param {number | false} timeoutMs
+ * @returns {AbortSignal | undefined}
+ */
+function requestSignal(signal, timeoutMs) {
+  if (timeoutMs === false || timeoutMs <= 0) return signal
+  if (typeof AbortSignal.timeout !== "function") return signal
+  const timeout = AbortSignal.timeout(timeoutMs)
+  if (!signal) return timeout
+  if (typeof AbortSignal.any !== "function") return signal
+  return AbortSignal.any([signal, timeout])
 }

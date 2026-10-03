@@ -1,10 +1,9 @@
 # Revisión de la Fase 5.3 — Cliente Web mínimo
 
-Revisión del commit `92f45d5`, **aplicada en su mayoría**: F1–F3 están corregidos en el commit
-`f7f6e2b` como **D80–D82** (R1–R3) y F6 se corrigió en un commit de plan aparte (R6), como manda la
-convención. F4–F5 y F7 quedan documentados y sin tocar. El camino feliz que declara el log es
-reproducible (179 tests, lint, check, fmt y 21 comprobaciones de smoke). El primer hallazgo era
-invisible para la validación original porque Deno no aplica CORS.
+Revisión del commit `92f45d5`, **aplicada**: F1–F3 (D80–D82) y F4/F5/F7 (D83–D85) quedaron
+corregidos en los commits de corrección y F6 en un commit de plan aparte (R6). La única parte
+diferida de F7 es `checkJs`, registrada como **P8.12**. El primer hallazgo era invisible para la
+validación original porque Deno no aplica CORS.
 
 ## Metadatos
 
@@ -12,9 +11,9 @@ invisible para la validación original porque Deno no aplica CORS.
 | -------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Commit revisado      | `92f45d5` — “Fase 5.3. Implementada” (`5a07709..92f45d5`)                                                      |
 | Revisión             | 2026-10-02                                                                                                     |
-| Estado               | **Parcial.** F1–F3 y F6 corregidos; F4–F5 y F7 documentados y pendientes                                       |
-| Decisiones           | R1–R3 y R6 aplicadas; R4–R5 y R7 pendientes                                                                    |
-| Validación posterior | `deno test` 179/179 · `deno lint` · `deno task check` · `deno fmt --check` · `deno task smoke:web` (21 checks) |
+| Estado               | **Cerrada.** F1–F7 corregidos; `checkJs` diferido como **P8.12**                                               |
+| Decisiones           | R1–R7 aplicadas (R7 con `checkJs` → **P8.12**)                                                                 |
+| Validación posterior | `deno test` 183/183 · `deno lint` · `deno task check` · `deno fmt --check` · `deno task smoke:web` (23 checks) |
 
 ## Veredicto
 
@@ -26,21 +25,21 @@ unión historial↔stream por `lastSeq`, assets por text imports y smoke cross-o
 Lo que fallaba no era la lógica pura sino el **borde navegador** y la **orquestación del cliente**:
 la reanudación que D76 declaraba no sobrevivía al preflight CORS (F1), la sesión seleccionada no se
 podía borrar porque su propio stream retenía el lease de lectura (F2) y seleccionar una sesión en
-ejecución la mostraba como `idle` (F3). Esos tres quedaron corregidos; la confirmación de borrado y
-la insignia de conexión siguen con estado que sobrevive a los re-render (F4/F5). La validación
+ejecución la mostraba como `idle` (F3). A eso se sumaban estado de UI que sobrevivía a los re-render
+(F4/F5), el plan desactualizado (F6) y menores de cliente (F7). Todo quedó corregido. La validación
 original no veía F1 porque el smoke corre en Deno, que no aplica CORS.
 
 ## Hallazgos y resolución
 
-| #      | Hallazgo                                                                            | Severidad      | Resolución              |
-| ------ | ----------------------------------------------------------------------------------- | -------------- | ----------------------- |
-| **F1** | El preflight CORS no permite `last-event-id`: la reconexión del navegador falla     | Medio          | R1 → **D80** (aplicada) |
-| **F2** | Borrar la sesión seleccionada responde `409`: el stream retiene el lease de lectura | Medio          | R2 → **D81** (aplicada) |
-| **F3** | `selectSession` ignora `detail.status`: una sesión en ejecución se ve `idle`        | Medio-Bajo     | R3 → **D82** (aplicada) |
-| **F4** | La confirmación de borrado se puede saltar tras un refresco de la lista             | Bajo           | R4 (pendiente)          |
-| **F5** | La insignia de conexión se pisa y queda obsoleta                                    | Bajo           | R5 (pendiente)          |
-| **F6** | El plan seguía en `D62–D67` y la 5.3 no apuntaba a `D75–D82`/`P8.10–P8.11`          | Bajo (proceso) | R6 (aplicada)           |
-| **F7** | Menores de UX y huecos de cobertura                                                 | Informativo    | R7 (pendiente)          |
+| #      | Hallazgo                                                                            | Severidad      | Resolución               |
+| ------ | ----------------------------------------------------------------------------------- | -------------- | ------------------------ |
+| **F1** | El preflight CORS no permite `last-event-id`: la reconexión del navegador falla     | Medio          | R1 → **D80** (aplicada)  |
+| **F2** | Borrar la sesión seleccionada responde `409`: el stream retiene el lease de lectura | Medio          | R2 → **D81** (aplicada)  |
+| **F3** | `selectSession` ignora `detail.status`: una sesión en ejecución se ve `idle`        | Medio-Bajo     | R3 → **D82** (aplicada)  |
+| **F4** | La confirmación de borrado se puede saltar tras un refresco de la lista             | Bajo           | R4 → **D83** (aplicada)  |
+| **F5** | La insignia de conexión se pisa y queda obsoleta                                    | Bajo           | R5 → **D84** (aplicada)  |
+| **F6** | El plan seguía en `D62–D67` y la 5.3 no apuntaba a `D75–D82`/`P8.10–P8.11`          | Bajo (proceso) | R6 (aplicada)            |
+| **F7** | Menores de UX y huecos de cobertura                                                 | Informativo    | R7 → **D85** + **P8.12** |
 
 ### F1 · La reanudación que D76 declara no pasa el preflight
 
@@ -117,9 +116,10 @@ el estado aunque el cliente no conozca el `runId`. Una prueba nueva lo cubre.
 de 3 s, el botón nuevo vuelve a decir "Borrar" mientras el mapa conserva el temporizador: el
 **primer** clic sobre el botón nuevo encuentra la entrada y borra de inmediato, sin confirmación.
 
-**Pendiente (R4):** no conservar estado de confirmación que el re-render no pueda repintar
-—comprobar `button.isConnected`, o mover la confirmación al modelo de la lista y renderizarla— con
-una prueba que la cubra.
+**Resuelto (R4 → D83):** la confirmación vive en `web/lib/confirm.js` (`createConfirmation`), no en
+el nodo: `renderSessions` consulta `isArmed` y repinta "¿Seguro?", y el vencimiento avisa por
+`onExpire` para volver a pintar. Un refresco dentro de la ventana ya no salta la confirmación; tres
+pruebas cubren el armado y la confirmación, el vencimiento y la persistencia a través del re-render.
 
 ### F5 · La insignia de conexión se pisa y queda obsoleta
 
@@ -132,8 +132,11 @@ Tres caminos del mismo estado mal gestionado:
 - No se pasa `onClose`, así que el cierre tras un frame `error` de desbordamiento
   (`rorqual/src/sse.ts:199-222`) mantiene "en vivo" hasta la siguiente apertura.
 
-**Pendiente (R5):** que el ciclo de vida del stream sea el dueño de la insignia, con un contador de
-generación que impida que un stream viejo la pise; exponer un `onClose` que marque "reconectando".
+**Resuelto (R5 → D84):** `web/app.js` numera cada stream con una generación que `closeStream`
+invalida, así que los callbacks de un stream viejo no pisan al nuevo; `onError` fija un estado
+terminal (`connectionKind`) que el `.finally` ya no sobrescribe; `closeStream` deja "desconectado"
+en vez de una insignia obsoleta; y el nuevo `onClose` marca "reconectando" cuando el servidor cierra
+el stream —el caso del desbordamiento—. El frame `error` además incluye su `code`.
 
 ### F6 · El plan quedó dos rangos atrás
 
@@ -143,8 +146,8 @@ introdujo (`D75–D79`, `P8.10–P8.11`). La revisión de la 5.2 (R1) había dej
 “para un cambio aparte” y el cambio no ocurrió.
 
 **Resuelto (R6):** en un commit de plan separado de la corrección, la 5.2 apunta a `D62–D74` y la
-5.3 a `D75–D82`/`P8.10–P8.11`, con el puntero a esta revisión para lo que queda pendiente. El plan
-no viajó en el commit de la implementación (`f7f6e2b`), como manda la convención.
+5.3 a `D75–D82`/`P8.10–P8.11`, con el puntero a esta revisión. El plan no viajó en el commit de la
+implementación (`f7f6e2b`), como manda la convención.
 
 ### F7 · Menores y cobertura
 
@@ -157,40 +160,46 @@ no viajó en el commit de la implementación (`f7f6e2b`), como manda la convenci
 - `deno task check` no cubre el JS del cliente (no hay `checkJs`), así que los contratos JSDoc no se
   verifican; el smoke nunca fuerza una reconexión real y P8.11 sigue sin prueba de DOM.
 
-**Pendiente (R7):** recortar el token y decidir explícitamente si los plazos del cliente y `checkJs`
-entran ahora o se registran como deuda (**P8.12**). P8.11 se mantiene.
+**Resuelto (R7 → D85; `checkJs` → P8.12):** el token se recorta antes de usarse y al recibir un 401
+se limpia el campo; `createApi` aplica un plazo por defecto de 30 s a las peticiones JSON (el stream
+SSE no pasa por ahí y conserva su reconexión); y `smoke:web` fuerza una reconexión real —corta el
+stream en `run.started` y lo reabre con `Last-Event-ID`— comprobando que no pierde mensajes ni el
+terminal. `checkJs` queda como **P8.12**: activarlo produce 64 errores de anotación JSDoc en
+`web/lib/*.js` y `web/app.js`, un trabajo mayor que el que esta revisión justifica. P8.11 se
+mantiene.
 
 ## Decisiones (R1–R7)
 
-| #  | Decisión                                                                           | Estado    | Dónde quedó            |
-| -- | ---------------------------------------------------------------------------------- | --------- | ---------------------- |
-| R1 | Permitir `last-event-id` en el preflight y probarlo                                | Aplicada  | **D80** + test + smoke |
-| R2 | Cerrar el stream antes de borrar y reintentar el `conflict` acotadamente           | Aplicada  | **D81** + tests        |
-| R3 | Sembrar el estado del run desde `detail.status`                                    | Aplicada  | **D82** + test         |
-| R4 | Confirmación de borrado que el re-render no pueda saltar                           | Pendiente | `web/app.js`           |
-| R5 | La insignia de conexión sigue el ciclo de vida del stream con guarda de generación | Pendiente | `web/app.js`           |
-| R6 | Actualizar el plan en un commit propio                                             | Aplicada  | `stroma-rorqual.md`    |
-| R7 | Menores del cliente (token, plazos) y `checkJs`, o deuda explícita                 | Pendiente | `web/`, `deno.json`    |
+| #  | Decisión                                                                           | Estado   | Dónde quedó            |
+| -- | ---------------------------------------------------------------------------------- | -------- | ---------------------- |
+| R1 | Permitir `last-event-id` en el preflight y probarlo                                | Aplicada | **D80** + test + smoke |
+| R2 | Cerrar el stream antes de borrar y reintentar el `conflict` acotadamente           | Aplicada | **D81** + tests        |
+| R3 | Sembrar el estado del run desde `detail.status`                                    | Aplicada | **D82** + test         |
+| R4 | Confirmación de borrado que el re-render no pueda saltar                           | Aplicada | **D83** + tests        |
+| R5 | La insignia de conexión sigue el ciclo de vida del stream con guarda de generación | Aplicada | **D84**                |
+| R6 | Actualizar el plan en un commit propio                                             | Aplicada | `stroma-rorqual.md`    |
+| R7 | Menores del cliente (token, plazos) y `checkJs`, o deuda explícita                 | Aplicada | **D85** + **P8.12**    |
 
 ## Verificación reproducible
 
 ```
-deno test             → 179 passed | 0 failed
-deno lint             → Checked 71 files
+deno test             → 183 passed | 0 failed
+deno lint             → Checked 72 files
 deno task check       → sin errores
-deno fmt --check      → Checked 81 files
-deno task smoke:web   → smoke:web ok (21 comprobaciones)
+deno fmt --check      → Checked 82 files
+deno task smoke:web   → smoke:web ok (23 comprobaciones)
 ```
 
-Los cuatro tests nuevos describen F2 y F3; la comprobación nueva del smoke describe F1. F4–F5 y F7
-siguen sin prueba porque no se corrigieron: sus bordes viven en el DOM y en el proceso, que ni el
-test unitario ni el smoke en Deno ejercitan.
+Los ocho tests nuevos describen F2–F4 y F7; las comprobaciones nuevas del smoke describen F1 y F7
+(la reconexión real). `checkJs` (P8.12) y la prueba de DOM (P8.11) siguen fuera: son deuda
+declarada, no huecos de esta revisión.
 
 ## Dónde vive cada cosa
 
-- **Implementación revisada:** `web/` (cliente), `examples/web.ts` y `examples/web-assets.ts`
-  (servidor de assets), `examples/web-smoke.ts` (smoke), `web/tests/client.test.ts` (19 pruebas).
+- **Implementación revisada:** `web/` (cliente; la confirmación vive en `web/lib/confirm.js`),
+  `examples/web.ts` y `examples/web-assets.ts` (servidor de assets), `examples/web-smoke.ts`
+  (smoke), `web/tests/client.test.ts` (23 pruebas).
 - **Contrato:** `rorqual/src/http.ts` (rutas, CORS, errores), `rorqual/src/sse.ts` (frames, lease,
   reanudación), `rorqual/src/events.ts` (secuencia y backlog).
-- **Registro:** `docs/development-log.md` — Fase 5.3, D75–D82, P8.10/P8.11.
+- **Registro:** `docs/development-log.md` — Fase 5.3, D75–D85, P8.10–P8.12.
 - **Plan corregido (R6):** `stroma-rorqual.md` — Fase 5.2 (`D62–D74`) y Fase 5.3 (`D75–D82`).

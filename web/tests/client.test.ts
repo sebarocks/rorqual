@@ -7,6 +7,7 @@
  */
 import { assert, assertEquals, assertRejects } from "@std/assert"
 import { ApiError, createApi } from "../lib/api.js"
+import { createConfirmation } from "../lib/confirm.js"
 import { readFrames, SseParser, streamEvents } from "../lib/sse.js"
 import { deriveTranscript, hasPendingCalls } from "../lib/transcript.js"
 import {
@@ -320,4 +321,66 @@ Deno.test("runStateFromStatus siembra el run desde el detalle de la sesión", ()
   assertEquals(initialRunState(), runStateFromStatus(undefined))
   // El terminal del run la cierra aunque el cliente no conociera el `runId`.
   assertEquals(reduceRunState(running, { type: "run.completed", runId: "r1" }).status, "idle")
+})
+
+Deno.test("createConfirmation confirma solo con el segundo clic dentro de la ventana", () => {
+  const now = 1000
+  const conf = createConfirmation({
+    windowMs: 3000,
+    now: () => now,
+    schedule: () => 1,
+    cancel: () => {},
+  })
+  assertEquals(conf.isArmed("a"), false)
+  assertEquals(conf.click("a"), false) // primer clic: arma
+  assertEquals(conf.isArmed("a"), true)
+  assertEquals(conf.click("a"), true) // segundo clic dentro de la ventana: confirma
+  assertEquals(conf.isArmed("a"), false)
+})
+
+Deno.test("createConfirmation vence, avisa y hay que volver a armarla", () => {
+  let now = 0
+  let fire: (() => void) | undefined
+  const expired: string[] = []
+  const conf = createConfirmation({
+    windowMs: 1000,
+    now: () => now,
+    schedule: (fn) => {
+      fire = fn
+      return 1
+    },
+    cancel: () => {
+      fire = undefined
+    },
+    onExpire: (id) => expired.push(id),
+  })
+  conf.click("a")
+  now = 1001
+  fire?.()
+  assertEquals(expired, ["a"])
+  assertEquals(conf.isArmed("a"), false)
+  // Un clic después del vencimiento vuelve a armar la confirmación, no borra.
+  assertEquals(conf.click("a"), false)
+})
+
+Deno.test("createConfirmation sobrevive al re-render y clear lo descarta", () => {
+  // El defecto F4: el estado vivía en el nodo, que `renderSessions` reemplazaba. Aquí el estado
+  // es del modelo, así que el re-render lo consulta y el segundo clic confirma igual.
+  const conf = createConfirmation({ windowMs: 1000, schedule: () => 1, cancel: () => {} })
+  conf.click("a")
+  assertEquals(conf.isArmed("a"), true) // renderSessions pintaría "¿Seguro?"
+  conf.clear("a") // por ejemplo, al borrar o reconectar
+  assertEquals(conf.isArmed("a"), false)
+  assertEquals(conf.click("a"), false)
+})
+
+Deno.test("createApi aplica un plazo a las peticiones", async () => {
+  const fetchImpl = (_input: string | URL | Request, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal
+      signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+    })
+  const api = createApi({ baseUrl: "http://harness.test", fetchImpl, timeoutMs: 5 })
+  const error = await assertRejects(() => api.listSessions(), DOMException)
+  assertEquals(error.name, "TimeoutError")
 })

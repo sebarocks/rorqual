@@ -78,9 +78,13 @@ check(
 )
 check(
   "app.js importa la lógica pura",
-  ["./lib/api.js", "./lib/sse.js", "./lib/transcript.js", "./lib/run-state.js"].every((module) =>
-    appJs.includes(module)
-  ),
+  [
+    "./lib/api.js",
+    "./lib/confirm.js",
+    "./lib/sse.js",
+    "./lib/transcript.js",
+    "./lib/run-state.js",
+  ].every((module) => appJs.includes(module)),
 )
 // Un renombrado de id en el shell rompería la página en silencio: el smoke lo convierte en fallo.
 const selectors = [...appJs.matchAll(/querySelector\("#([^"]+)"\)/g)].map((match) => match[1])
@@ -198,6 +202,12 @@ try {
       transcript[1].kind === "assistant",
   )
 
+  // Reconexión real: se corta el stream al ver `run.started` y se reabre con `Last-Event-ID`; los
+  // mensajes y el terminal publicados después del corte no pueden perderse (D69/D76).
+  const resumed = await resumeAfterCut(api, sessionId)
+  check("la reconexión con Last-Event-ID recibe el terminal", resumed.sawTerminal)
+  check("la reconexión recibe los mensajes posteriores al corte", resumed.sawMessage)
+
   const corsStream = await fetch(`${base}/sessions/${sessionId}/events`, {
     headers: {
       authorization: `Bearer ${TOKEN}`,
@@ -259,4 +269,63 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
   } finally {
     if (timer !== undefined) clearTimeout(timer)
   }
+}
+
+/**
+ * Corta un stream en `run.started` y reabre desde el último `id` recibido.
+ *
+ * Es la reconexión que `streamEvents` hace sola cuando la conexión se cae, pero forzada y contra el
+ * socket real: lo que se comprueba es que el punto de reanudación (`Last-Event-ID`) no pierde nada
+ * de lo publicado durante el corte.
+ */
+async function resumeAfterCut(
+  api: ReturnType<typeof createApi>,
+  sessionId: string,
+): Promise<{ sawTerminal: boolean; sawMessage: boolean }> {
+  const before = await api.getSession(sessionId)
+  let lastId: string | undefined
+  let opened: (() => void) | undefined
+  const openPromise = new Promise<void>((resolve) => {
+    opened = resolve
+  })
+  const first = new AbortController()
+  const firstDone = streamEvents({
+    url: api.eventsUrl(sessionId),
+    token: TOKEN,
+    since: before.lastSeq,
+    signal: first.signal,
+    onOpen: () => opened?.(),
+    onFrame: (frame) => {
+      if (frame.event === "run.started") {
+        lastId = frame.id
+        first.abort()
+      }
+    },
+    onError: () => {},
+    retryBaseMs: 5,
+  })
+  await withTimeout(openPromise, 2000, "la reconexión no abrió el primer tramo")
+  await api.sendMessage(sessionId, "reanudar")
+  await withTimeout(firstDone, 5000, "la reconexión no cerró el primer tramo")
+
+  let sawTerminal = false
+  let sawMessage = false
+  const second = new AbortController()
+  const secondDone = streamEvents({
+    url: api.eventsUrl(sessionId),
+    token: TOKEN,
+    lastEventId: lastId,
+    signal: second.signal,
+    onFrame: (frame) => {
+      if (frame.event === "run.message") sawMessage = true
+      if (frame.event === "run.completed") {
+        sawTerminal = true
+        second.abort()
+      }
+    },
+    onError: () => {},
+    retryBaseMs: 5,
+  })
+  await withTimeout(secondDone, 5000, "la reconexión no cerró el segundo tramo")
+  return { sawTerminal, sawMessage }
 }

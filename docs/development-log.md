@@ -15,7 +15,7 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 | 5    | Agent harness mínimo          | cerrada | 10 (110 en total) |
 | 5.1  | Harness interactivo local     | cerrada | 19 (129 en total) |
 | 5.2  | API interactiva HTTP/SSE      | cerrada | 31 (160 en total) |
-| 5.3  | Cliente Web mínimo            | cerrada | 19 (179 en total) |
+| 5.3  | Cliente Web mínimo            | cerrada | 23 (183 en total) |
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -1209,20 +1209,40 @@ descartaba el `status` que `GET /sessions/:id` ya devuelve, así que una sesión
 siembra `running` desde el detalle y el terminal del run la cierra igual aunque el cliente no
 conozca el `runId`.
 
-La revisión completa —con los hallazgos F1–F7 y lo que queda pendiente (R4–R7)— vive en
+**D83 · La confirmación de borrado vive en el modelo, no en el botón — cerrada.** `renderSessions`
+reemplaza los nodos en cada refresco, así que el temporizador guardado en un mapa por id sobrevivía
+al nodo viejo y el primer clic del botón nuevo borraba sin confirmar. `web/lib/confirm.js`
+(`createConfirmation`) guarda el estado con vencimiento, la vista lo repinta con `isArmed` y el
+vencimiento avisa por `onExpire`; con reloj y temporizador inyectables queda probado sin DOM.
+
+**D84 · La insignia de conexión sigue el ciclo de vida del stream — cerrada.** El estado de la
+insignia se pisaba entre caminos: el `.finally` borraba el terminal de `onError`, `closeStream`
+dejaba "en vivo" obsoleto y no había aviso de cierre. Cada stream lleva una generación que
+`closeStream` invalida, `connectionKind` conserva el estado terminal y `onClose` marca
+"reconectando" cuando el servidor cierra la conexión.
+
+**D85 · Plazos del cliente, token normalizado y reconexión probada — cerrada.** El token se recorta
+antes de usarse —y se limpia al recibir un 401—, `createApi` aplica un plazo por defecto de 30 s a
+las peticiones JSON (el stream SSE conserva su propia reconexión) y `smoke:web` corta un stream en
+`run.started` y lo reabre con `Last-Event-ID` para comprobar que no pierde mensajes ni el terminal.
+El `checkJs` del cliente queda como **P8.12**.
+
+La revisión completa —hallazgos F1–F7, evidencia y decisiones R1–R7— vive en
 `docs/fase-5.3-revision.md`.
 
 ### Validación
 
-19 tests nuevos en `web/tests/client.test.ts` cubren el parser SSE (frames, `data` multilínea,
+23 tests nuevos en `web/tests/client.test.ts` cubren el parser SSE (frames, `data` multilínea,
 comentarios de heartbeat, CRLF y cortes a mitad de frame, `id` y `retry`), el bucle de reconexión
-con `Last-Event-ID`, el cliente HTTP con su sobre de error y la ruta reservada de approval, la
-derivación del transcript con emparejamiento de tool calls, el estado del run sembrado desde el
-detalle, el reintento del borrado por conflicto y su agotamiento. `deno test` pasa con **179
-tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan. `deno task smoke:web` añade **21
-comprobaciones** contra un socket real: assets servidos y selectores del shell, preflight CORS del
-origen autorizado —incluida `last-event-id`—, rechazo de un origen ajeno, autenticación, ciclo
-completo con el stream reanudado desde `lastSeq`, transcript derivado, `501` de approval y borrado.
+con `Last-Event-ID`, el cliente HTTP con su sobre de error, su plazo y la ruta reservada de
+approval, la derivación del transcript con emparejamiento de tool calls, el estado del run sembrado
+desde el detalle, el reintento del borrado por conflicto y su agotamiento, y la confirmación de
+borrado en dos pasos. `deno test` pasa con **183 tests**; `deno lint`, `deno task check` y
+`deno fmt --check` pasan. `deno task smoke:web` añade **23 comprobaciones** contra un socket real:
+assets servidos y selectores del shell, preflight CORS del origen autorizado —incluida
+`last-event-id`—, rechazo de un origen ajeno, autenticación, ciclo completo con el stream reanudado
+desde `lastSeq`, una reconexión real cortada en `run.started` y reabierta con `Last-Event-ID`,
+transcript derivado, `501` de approval y borrado.
 
 ### Deuda diferida (P8)
 
@@ -1232,6 +1252,9 @@ completo con el stream reanudado desde `lastSeq`, transcript derivado, `501` de 
 - **P8.11 · Cliente sin prueba de navegador.** La lógica pura y el flujo contra socket están
   cubiertos, pero no hay una prueba de DOM ni de render real. Se resuelve si el cliente crece más
   allá de una interfaz mínima.
+- **P8.12 · `checkJs` no cubre el cliente web.** `deno task check` solo mira los entrypoints, y
+  activar `checkJs` sobre `web/lib/*.js` y `web/app.js` produce 64 errores de anotación JSDoc. Se
+  resuelve si el cliente crece o si se quiere tipar su contrato interno.
 
 ---
 

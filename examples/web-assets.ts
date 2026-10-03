@@ -8,6 +8,7 @@
 import appJs from "../web/app.js" with { type: "text" }
 import indexHtml from "../web/index.html" with { type: "text" }
 import apiJs from "../web/lib/api.js" with { type: "text" }
+import confirmJs from "../web/lib/confirm.js" with { type: "text" }
 import runStateJs from "../web/lib/run-state.js" with { type: "text" }
 import sseJs from "../web/lib/sse.js" with { type: "text" }
 import transcriptJs from "../web/lib/transcript.js" with { type: "text" }
@@ -32,6 +33,7 @@ const ASSETS: ReadonlyMap<string, Asset> = new Map([
   ["/styles.css", { body: stylesCss, contentType: CSS }],
   ["/app.js", { body: appJs, contentType: JS }],
   ["/lib/api.js", { body: apiJs, contentType: JS }],
+  ["/lib/confirm.js", { body: confirmJs, contentType: JS }],
   ["/lib/sse.js", { body: sseJs, contentType: JS }],
   ["/lib/transcript.js", { body: transcriptJs, contentType: JS }],
   ["/lib/run-state.js", { body: runStateJs, contentType: JS }],
