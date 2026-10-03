@@ -1146,10 +1146,9 @@ y operación sobre el harness.
 
 La implementación vive en `web/` —cliente estático, sin build ni dependencias— y en
 `examples/web.ts`, que sirve los assets desde otro origen; el cliente consume la API con la
-allowlist CORS de D74. Las decisiones de la fase están registradas como D75–D82 y la deuda diferida
-como P8.10/P8.11 (`docs/development-log.md`). La revisión de la fase dejó pendientes la confirmación
-de borrado, la insignia de conexión y los menores del cliente (R4–R5, R7) en
-`docs/fase-5.3-revision.md`.
+allowlist CORS de D74. Las decisiones de la fase están registradas como D75–D85 y la deuda diferida
+como P8.10–P8.12 (`docs/development-log.md`); la revisión, con los hallazgos F1–F7 y sus
+correcciones, está en `docs/fase-5.3-revision.md`.
 
 ### Fase 6: Capacidades externas
 
