@@ -25,6 +25,14 @@ export interface ToolDefinition {
 
 export interface ToolSet {
   list(): readonly Omit<ToolDefinition, "execute">[]
+  /**
+   * Añade una tool al registro vivo y devuelve su retirada, que es idempotente.
+   *
+   * Registrar un nombre ya presente es un error de composición. La retirada se atribuye a la fiber
+   * del llamador —vía `ctx.effect`, como hace `registerTool`—, así que descargar el componente que
+   * registró la tool la retira del registro (D87).
+   */
+  register(definition: ToolDefinition): () => void
   execute(name: string, input: unknown, signal?: AbortSignal): Promise<unknown>
 }
 
@@ -192,6 +200,74 @@ export interface EventStreamOptions {
   readonly since?: number
 }
 
+/**
+ * Modo con que el emisor despacha un hook a sus observadores in-process (P8.8).
+ *
+ * - `serial`: en orden de registro, esperando a cada observador.
+ * - `parallel`: todos a la vez, esperando a que terminen.
+ * - `waterfall`: en cadena, cada observador recibe el valor del anterior.
+ */
+export type DispatchMode = "serial" | "parallel" | "waterfall"
+
+/**
+ * Origen de un fallo de observador, para que `onError` no reciba dos formas distintas.
+ *
+ * `event` es un evento del transporte; `hook` una llamada in-process despachada por el bus.
+ */
+export type ObserverSource =
+  | { readonly kind: "event"; readonly event: HarnessEvent }
+  | { readonly kind: "hook"; readonly name: string; readonly mode: DispatchMode }
+
+/**
+ * Marca de veto de un waterfall.
+ *
+ * Un observador la devuelve para cortar la cadena sin transformar el valor. Es un símbolo y no una
+ * propiedad convencional para que ningún payload legítimo pueda confundirse con un veto.
+ */
+export const VETO: unique symbol = Symbol("rorqual.waterfall.veto")
+
+export interface Veto {
+  readonly [VETO]: true
+  readonly reason?: string
+}
+
+/** Construye la marca de veto que corta un waterfall. */
+export function veto(reason?: string): Veto {
+  return { [VETO]: true, ...(reason === undefined ? {} : { reason }) }
+}
+
+/** Reconoce la marca de veto de un valor devuelto por un observador. */
+export function isVeto(value: unknown): value is Veto {
+  return typeof value === "object" && value !== null && VETO in value
+}
+
+/**
+ * Resultado de un waterfall.
+ *
+ * `ok` lleva el valor que sobrevivió a la cadena; `vetoed` el motivo de quien la cortó. Un
+ * observador que lanza también veta: el despacho es fail-closed.
+ */
+export type WaterfallOutcome<T> =
+  | { readonly status: "ok"; readonly value: T }
+  | { readonly status: "vetoed"; readonly reason?: string }
+
+/**
+ * Hooks in-process que el bus despacha.
+ *
+ * Un hook es una llamada dentro del proceso, no un evento de transporte: su payload y su resultado
+ * no viajan por SSE. Las capacidades declaran los suyos por declaration merging, igual que
+ * `Services`; el índice abierto permite despachar un nombre todavía sin contrato, con payload
+ * `unknown`.
+ */
+export interface HarnessHookMap {
+  readonly [name: string]: unknown
+}
+
+/** Observador de un hook: recibe el valor despachado y, en `waterfall`, devuelve el siguiente. */
+export type HookObserver<K extends keyof HarnessHookMap & string> = (
+  value: HarnessHookMap[K],
+) => unknown
+
 export interface HarnessEvents {
   /**
    * Publica un evento de forma **sincrónica**: los observadores in-process lo ven en el mismo tick
@@ -200,6 +276,37 @@ export interface HarnessEvents {
    */
   publish(event: HarnessEvent): void
   subscribe(listener: (event: HarnessEvent) => void): () => void
+  /**
+   * Registra un observador de un hook in-process y devuelve su retirada.
+   *
+   * Es una vía distinta de `subscribe`: los hooks no entran en el backlog ni en ningún stream, así
+   * que el contrato del transporte no cambia (D86). Un componente atribuye la retirada a su fiber
+   * cediéndola como etapa del efecto (`yield ctx.events.on(...)`).
+   */
+  on<K extends keyof HarnessHookMap & string>(
+    name: K,
+    observer: HookObserver<K>,
+  ): () => void
+  /** Despacha a los observadores en orden de registro, esperando a cada uno. */
+  serial<K extends keyof HarnessHookMap & string>(
+    name: K,
+    value: HarnessHookMap[K],
+  ): Promise<void>
+  /** Despacha a todos los observadores y espera a que terminen. */
+  parallel<K extends keyof HarnessHookMap & string>(
+    name: K,
+    value: HarnessHookMap[K],
+  ): Promise<void>
+  /**
+   * Encadena a los observadores: cada uno recibe el valor del anterior.
+   *
+   * Devolver `undefined` conserva el valor; devolver `veto(...)` corta la cadena. Un observador que
+   * lanza veta con el mensaje del error.
+   */
+  waterfall<K extends keyof HarnessHookMap & string>(
+    name: K,
+    value: HarnessHookMap[K],
+  ): Promise<WaterfallOutcome<HarnessHookMap[K]>>
   /**
    * Abre un stream acotado para un transporte. La cola del suscriptor tiene un tamaño máximo: al
    * desbordar se descarta el evento más antiguo y se cuenta en `dropped()`, en vez de frenar al

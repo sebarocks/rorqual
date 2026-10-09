@@ -1,11 +1,15 @@
 // Rorqual: el harness y el agente, construido sobre la API pública de Stroma.
+export { isVeto, VETO, veto } from "./src/contracts.ts"
 export type {
   Agent,
   Cli,
+  DispatchMode,
   EventStreamOptions,
   HarnessEvent,
   HarnessEvents,
   HarnessEventStream,
+  HarnessHookMap,
+  HookObserver,
   HttpAddress,
   HttpRoute,
   HttpServer,
@@ -13,6 +17,7 @@ export type {
   LlmResponse,
   ManagedSession,
   Message,
+  ObserverSource,
   QuarantinedSession,
   RunHandle,
   RunManager,
@@ -27,11 +32,13 @@ export type {
   ToolCall,
   ToolDefinition,
   ToolSet,
+  Veto,
+  WaterfallOutcome,
 } from "./src/contracts.ts"
 export { agentComponent, type AgentOptions } from "./src/agent.ts"
 export { cliComponent, type CliOptions } from "./src/cli.ts"
 export { HarnessError, HarnessErrorCode } from "./src/errors.ts"
-export { eventsComponent } from "./src/events.ts"
+export { eventsComponent, type EventsOptions } from "./src/events.ts"
 export {
   httpComponent,
   type HttpOptions,

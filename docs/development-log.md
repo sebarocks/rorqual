@@ -1276,6 +1276,44 @@ En esta fase también se aplicarán intercepción y metadata por servicio, y se 
 reversibles, compensables e irreversibles. La primera entrega no añadirá escritura de archivos ni
 shell sin approval.
 
+### Fase 6.0 — Infraestructura: modos de evento y registro de tools
+
+**Alcance implementado.** El bus de Rorqual gana la superficie de despacho que approval e
+intercepción necesitan (**P8.8**) y `tools` pasa de lista fija a registro por efecto:
+
+- `HarnessEvents.on` registra un observador de un hook in-process; `serial`, `parallel` y
+  `waterfall` lo despachan. Los hooks son una vía distinta de `subscribe`: no entran en el backlog
+  ni en ningún stream, así que `publish`/`stream` y el contrato SSE quedan intactos.
+- `HarnessHookMap` declara los hooks por declaration merging, igual que `Services`; el mapa base
+  admite cualquier nombre con payload `unknown` hasta que una capacidad lo tipa.
+- Un waterfall encadena el valor de observador en observador. Devolver `undefined` conserva el valor
+  y devolver `veto(motivo)` corta la cadena. Un observador que lanza se reporta y **veta**: el
+  despacho es fail-closed, que es lo que la autorización de la 6.2 necesita.
+- `onError` mantiene su forma de un argumento, pero el segundo pasa a ser un `ObserverSource` —el
+  evento o el nombre y modo del hook—; `observerErrors()` cuenta los fallos de ambas vías.
+- `ToolSet.register(definition)` añade al registro vivo y devuelve una retirada idempotente.
+  `toolsProvider` resuelve `list`/`execute` contra el registro, así que un alta o una baja posterior
+  al montaje se ven de inmediato. La retirada se atribuye a la fiber cediéndola como etapa del
+  efecto (`yield ctx.tools.register(...)`), el patrón que pide el paper.
+
+**Decisiones.**
+
+- **D86 · Confirmada.** Los modos de evento viven en el bus de Rorqual. Como los hooks van por una
+  vía distinta de `subscribe`, no hace falta marcar eventos internos ni ampliar `HarnessEvent`: el
+  stream de transporte no cambia. La ampliación de `HarnessEvent` queda para los eventos que el
+  cliente sí debe ver (`approval.requested`/`approval.resolved`, en la 6.2).
+- **D87 · Confirmada.** `tools` es un registro por efecto: `register` devuelve la retirada y se
+  revierte en el teardown. Registrar un nombre duplicado es un error de composición y cada retirada
+  es idempotente.
+
+**Validación.** 18 pruebas nuevas: 11 en `rorqual/tests/events-dispatch.test.ts` —orden de `serial`,
+arranque y espera de `parallel`, transformación y veto de `waterfall`, observador que lanza en los
+tres modos, retirada de un observador, aislamiento del stream de transporte, atribución de un hook a
+la fiber y origen del fallo de un evento— y 7 en `rorqual/tests/tools-registry.test.ts` —registro
+vivo, retirada idempotente que no pisa un reemplazo, duplicado, definición sin nombre, atribución a
+la fiber con la retirada diferida y ejecutada antes del teardown, y registro vacío—. `deno test`
+pasa con **201 tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan.
+
 ---
 
 ## Operativa

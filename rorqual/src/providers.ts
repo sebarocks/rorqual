@@ -72,16 +72,22 @@ export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Comp
   return llmProvider(llm)
 }
 
-export function toolsProvider(definitions: readonly ToolDefinition[]): Component {
+export function toolsProvider(definitions: readonly ToolDefinition[] = []): Component {
+  const registry = new Map<string, ToolDefinition>()
+  for (const definition of definitions) register(registry, definition)
+
   const tools: ToolSet = {
     list: () =>
-      definitions.map(({ name, description, inputSchema }) => ({
+      [...registry.values()].map(({ name, description, inputSchema }) => ({
         name,
         description,
         inputSchema,
       })),
+    register: (definition) => register(registry, definition),
     async execute(name, input, signal) {
-      const tool = definitions.find((definition) => definition.name === name)
+      // La resolución es contra el registro vivo: una tool registrada después de montar el
+      // proveedor se ejecuta igual, y una retirada deja de encontrarse.
+      const tool = registry.get(name)
       if (!tool) throw new Error(`Unknown tool: ${name}`)
       signal?.throwIfAborted()
       return await tool.execute(input, signal)
@@ -93,6 +99,20 @@ export function toolsProvider(definitions: readonly ToolDefinition[]): Component
     apply: async function* (ctx) {
       yield ctx.provide("tools", tools)
     },
+  }
+}
+
+/** Añade una tool al registro y devuelve su retirada, que es idempotente. */
+function register(registry: Map<string, ToolDefinition>, definition: ToolDefinition): () => void {
+  if (!definition.name) throw new Error("Tool definition requires a name")
+  if (registry.has(definition.name)) throw new Error(`Duplicate tool: ${definition.name}`)
+  registry.set(definition.name, definition)
+  let removed = false
+  return () => {
+    if (removed) return
+    removed = true
+    // Si otro registro reemplazó la entrada, la retirada del anterior no la borra.
+    if (registry.get(definition.name) === definition) registry.delete(definition.name)
   }
 }
 
