@@ -4,6 +4,7 @@ import {
   eventsComponent,
   type EventsOptions,
   type HarnessEvent,
+  isVeto,
   type ObserverSource,
   veto,
 } from "../mod.ts"
@@ -178,11 +179,91 @@ Deno.test("un observador que lanza veta el waterfall y queda reportado", async (
 
     const outcome = await ctx.events.waterfall("test.count", { value: 1 })
 
-    assertEquals(outcome, { status: "vetoed", reason: "boom" })
+    assertEquals(outcome, { status: "vetoed", reason: "boom", crashed: true })
     assertEquals(reached, false)
     assertEquals(ctx.events.observerErrors(), 1)
     assertEquals(sources, [{ kind: "hook", name: "test.count", mode: "waterfall" }])
   })
+})
+
+Deno.test("un waterfall sin observadores no veta: ok es ausencia de veto, no permiso", async () => {
+  await withEvents({}, async (ctx) => {
+    // La 6.2 no puede leer `ok` como autorización: el bus no decide, solo encadena.
+    assertEquals(await ctx.events.waterfall("test.count", { value: 1 }), {
+      status: "ok",
+      value: { value: 1 },
+    })
+  })
+})
+
+Deno.test("dos registros de la misma función son dos observadores independientes", async () => {
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  let calls = 0
+  const shared = () => {
+    calls += 1
+  }
+  const observer: Component = {
+    inject: ["events"],
+    provide: [],
+    apply: async function* (componentCtx) {
+      yield componentCtx.events.on("test.count", shared)
+    },
+  }
+
+  const first = ctx.use(observer)
+  await first.await()
+  const second = ctx.use(observer)
+  await second.await()
+
+  await ctx.events.serial("test.count", { value: 1 })
+  assertEquals(calls, 2)
+
+  // Retirar uno no cancela el registro del otro.
+  await first.dispose()
+  await ctx.events.serial("test.count", { value: 1 })
+  assertEquals(calls, 3)
+
+  await second.dispose()
+  await ctx.events.serial("test.count", { value: 1 })
+  assertEquals(calls, 3)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un restart de la fiber retira y vuelve a registrar los hooks", async () => {
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  let calls = 0
+  const component: Component = {
+    inject: ["events"],
+    provide: [],
+    apply: async function* (componentCtx) {
+      yield componentCtx.events.on("test.count", () => {
+        calls += 1
+      })
+    },
+  }
+
+  const fiber = ctx.use(component)
+  await fiber.await()
+  await ctx.events.serial("test.count", { value: 1 })
+  assertEquals(calls, 1)
+
+  // La descarga retira el hook y la recarga lo vuelve a poner: ni fuga por duplicado ni pérdida.
+  await fiber.restart()
+  await ctx.events.serial("test.count", { value: 1 })
+  assertEquals(calls, 2)
+
+  await fiber.dispose()
+  await ctx.events.serial("test.count", { value: 1 })
+  assertEquals(calls, 2)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("isVeto no confunde con un veto heredado por la cadena de prototipos", () => {
+  assertEquals(isVeto(veto("propio")), true)
+  assertEquals(isVeto(Object.create(veto("heredado"))), false)
+  assertEquals(isVeto({ reason: "parecido" }), false)
 })
 
 Deno.test("la retirada de un observador de hook lo saca del despacho", async () => {

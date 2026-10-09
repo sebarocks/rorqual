@@ -10,6 +10,7 @@ export type {
   HarnessEventStream,
   HarnessHookMap,
   HookObserver,
+  HookResult,
   HttpAddress,
   HttpRoute,
   HttpServer,

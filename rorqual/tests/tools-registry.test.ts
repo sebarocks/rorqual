@@ -63,19 +63,17 @@ Deno.test("list y execute resuelven contra el registro vivo", async () => {
   })
 })
 
-Deno.test("la retirada de una tool es idempotente y no borra un reemplazo", async () => {
+Deno.test("la retirada de una tool es idempotente y libera el nombre", async () => {
   await withTools([], async (_ctx, tools) => {
-    const first = textTool("probe", "first")
-    const remove = tools.register(first)
+    const remove = tools.register(textTool("probe", "first"))
     remove()
     remove()
+    assertEquals(tools.list(), [])
 
-    const replacement = textTool("probe", "replacement")
-    const removeReplacement = tools.register(replacement)
-    // Una retirada vieja ya consumida no toca la entrada nueva.
-    remove()
-    assertEquals(await tools.execute("probe", {}), "replacement")
-    removeReplacement()
+    // La baja libera el nombre: un alta nueva no choca con la entrada retirada.
+    const removeAgain = tools.register(textTool("probe", "second"))
+    assertEquals(await tools.execute("probe", {}), "second")
+    removeAgain()
     assertEquals(tools.list(), [])
   })
 })

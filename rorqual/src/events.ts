@@ -6,6 +6,7 @@ import type {
   HarnessEvents,
   HarnessEventStream,
   HarnessHookMap,
+  HookObserver,
   ObserverSource,
   SequencedEvent,
   WaterfallOutcome,
@@ -23,8 +24,13 @@ export interface EventsOptions {
 const DEFAULT_BUFFER_SIZE = 1024
 const DEFAULT_QUEUE_SIZE = 256
 
-/** Observador de un hook, ya borrado su tipo: el payload de un hook es `unknown` en el bus. */
+/** Observador de un hook, ya borrado su tipo: el bus guarda el payload como `unknown`. */
 type AnyHookObserver = (value: unknown) => unknown
+
+/** Una entrada por llamada a `on`, para que una retirada no cancele otro registro. */
+interface HookEntry {
+  readonly observer: AnyHookObserver
+}
 
 /** Suscriptor de un stream: cola acotada que el emisor llena sin esperar a nadie. */
 interface StreamSubscriber {
@@ -37,7 +43,7 @@ export function eventsComponent(options: EventsOptions = {}): Component {
   const bufferSize = positiveInteger(options.bufferSize ?? DEFAULT_BUFFER_SIZE, "bufferSize")
   const queueSize = positiveInteger(options.queueSize ?? DEFAULT_QUEUE_SIZE, "queueSize")
   const listeners = new Set<(event: HarnessEvent) => void>()
-  const hooks = new Map<string, Set<AnyHookObserver>>()
+  const hooks = new Map<string, Set<HookEntry>>()
   const subscribers = new Set<StreamSubscriber>()
   /** Backlog de arranque y de reanudación: se crea antes que el store, así que ve su recuperación. */
   const backlog: SequencedEvent[] = []
@@ -60,7 +66,10 @@ export function eventsComponent(options: EventsOptions = {}): Component {
     }
   }
 
-  const observersOf = (name: string): readonly AnyHookObserver[] => [...hooks.get(name) ?? []]
+  const observersOf = <K extends keyof HarnessHookMap & string>(
+    name: K,
+  ): readonly HookObserver<K>[] =>
+    [...hooks.get(name) ?? []].map((entry) => entry.observer as HookObserver<K>)
 
   const events: HarnessEvents = {
     publish(event) {
@@ -92,18 +101,23 @@ export function eventsComponent(options: EventsOptions = {}): Component {
       return () => listeners.delete(listener)
     },
     on(name, observer) {
-      const registered = observer as AnyHookObserver
-      const set = hooks.get(name) ?? new Set<AnyHookObserver>()
-      set.add(registered)
-      hooks.set(name, set)
+      // Una entrada por registro, no una por función: dos componentes que observan el mismo hook
+      // con la misma función son dos observadores, y retirar uno no debe cancelar al otro.
+      const entry: HookEntry = { observer: observer as AnyHookObserver }
+      const entries = hooks.get(name) ?? new Set<HookEntry>()
+      entries.add(entry)
+      hooks.set(name, entries)
       return () => {
         const current = hooks.get(name)
         if (!current) return
-        current.delete(registered)
+        current.delete(entry)
         if (!current.size) hooks.delete(name)
       }
     },
-    async serial(name, value) {
+    async serial<K extends keyof HarnessHookMap & string>(
+      name: K,
+      value: HarnessHookMap[K],
+    ): Promise<void> {
       const source: ObserverSource = { kind: "hook", name, mode: "serial" }
       for (const observer of observersOf(name)) {
         try {
@@ -113,7 +127,10 @@ export function eventsComponent(options: EventsOptions = {}): Component {
         }
       }
     },
-    async parallel(name, value) {
+    async parallel<K extends keyof HarnessHookMap & string>(
+      name: K,
+      value: HarnessHookMap[K],
+    ): Promise<void> {
       const source: ObserverSource = { kind: "hook", name, mode: "parallel" }
       await Promise.all(
         observersOf(name).map(async (observer) => {
@@ -130,26 +147,30 @@ export function eventsComponent(options: EventsOptions = {}): Component {
       value: HarnessHookMap[K],
     ): Promise<WaterfallOutcome<HarnessHookMap[K]>> {
       const source: ObserverSource = { kind: "hook", name, mode: "waterfall" }
-      let current: unknown = value
+      let current: HarnessHookMap[K] = value
       for (const observer of observersOf(name)) {
-        let next: unknown
         try {
-          next = await observer(current)
+          const next = await observer(current)
+          if (isVeto(next)) {
+            return {
+              status: "vetoed",
+              ...(next.reason === undefined ? {} : { reason: next.reason }),
+            }
+          }
+          // `undefined` es "sin cambios": deja pasar el valor tal como estaba.
+          if (next !== undefined) current = next
         } catch (error) {
-          // Fail-closed: un observador que no puede decidir no deja pasar el valor.
+          // Un observador que no puede decidir no deja pasar el valor, y el motivo queda marcado
+          // como crash para no confundirlo con un veto decidido.
           report(error, source)
           return {
             status: "vetoed",
             reason: error instanceof Error ? error.message : String(error),
+            crashed: true,
           }
         }
-        if (isVeto(next)) {
-          return { status: "vetoed", ...(next.reason === undefined ? {} : { reason: next.reason }) }
-        }
-        // `undefined` es "sin cambios": deja pasar el valor tal como estaba.
-        if (next !== undefined) current = next
       }
-      return { status: "ok", value: current as HarnessHookMap[K] }
+      return { status: "ok", value: current }
     },
     stream(streamOptions: EventStreamOptions = {}) {
       const backfill = backlog.filter((item) =>

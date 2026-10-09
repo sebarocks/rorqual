@@ -111,8 +111,9 @@ function register(registry: Map<string, ToolDefinition>, definition: ToolDefinit
   return () => {
     if (removed) return
     removed = true
-    // Si otro registro reemplazó la entrada, la retirada del anterior no la borra.
-    if (registry.get(definition.name) === definition) registry.delete(definition.name)
+    // El nombre no puede haberse reasignado a otra definición sin pasar por esta retirada: un
+    // registro duplicado lanza, así que borrar por nombre es borrar esta entrada.
+    registry.delete(definition.name)
   }
 }
 

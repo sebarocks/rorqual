@@ -1284,17 +1284,30 @@ intercepción necesitan (**P8.8**) y `tools` pasa de lista fija a registro por e
 - `HarnessEvents.on` registra un observador de un hook in-process; `serial`, `parallel` y
   `waterfall` lo despachan. Los hooks son una vía distinta de `subscribe`: no entran en el backlog
   ni en ningún stream, así que `publish`/`stream` y el contrato SSE quedan intactos.
-- `HarnessHookMap` declara los hooks por declaration merging, igual que `Services`; el mapa base
-  admite cualquier nombre con payload `unknown` hasta que una capacidad lo tipa.
+- `HarnessHookMap` declara los hooks por declaration merging, igual que `Services`. El mapa nace
+  **vacío y cerrado**: mientras una capacidad no declare un nombre, despacharlo no compila, así que
+  los typos no pasan. La 6.2 declarará ahí `tools.pre_execute` y `tools.post_execute`.
 - Un waterfall encadena el valor de observador en observador. Devolver `undefined` conserva el valor
-  y devolver `veto(motivo)` corta la cadena. Un observador que lanza se reporta y **veta**: el
-  despacho es fail-closed, que es lo que la autorización de la 6.2 necesita.
-- `onError` mantiene su forma de un argumento, pero el segundo pasa a ser un `ObserverSource` —el
-  evento o el nombre y modo del hook—; `observerErrors()` cuenta los fallos de ambas vías.
+  y devolver `veto(motivo)` corta la cadena. Un observador que lanza se reporta y **veta**, con
+  `crashed: true` para no confundir el crash con un veto decidido.
+- **`ok` no es una autorización**, es la ausencia de veto: un waterfall sin observadores, o con
+  observadores que no devuelven valor, termina en `ok`. La política de la 6.2 no puede leerlo como
+  permiso; deberá exigir la decisión explícita en el valor y denegar en su ausencia. Lo único
+  fail-closed del primitivo es que un observador que lanza impide pasar el valor.
+- Cada llamada a `on` es una entrada propia, no una entrada por identidad de función: dos
+  componentes que observan con la misma función son dos observadores, y retirar uno no cancela al
+  otro. La retirada se atribuye a la fiber cediéndola como etapa del efecto
+  (`yield ctx.events.on(...)`), igual que las tools.
+- `onError` conserva su forma de un argumento, pero el segundo pasa a ser un `ObserverSource` —el
+  evento o el nombre y modo del hook—; `observerErrors()` cuenta los fallos de ambas vías. Es un
+  cambio de contrato para un consumidor que leyera el `HarnessEvent` del segundo argumento; ningún
+  consumidor del repo lo hacía.
 - `ToolSet.register(definition)` añade al registro vivo y devuelve una retirada idempotente.
   `toolsProvider` resuelve `list`/`execute` contra el registro, así que un alta o una baja posterior
   al montaje se ven de inmediato. La retirada se atribuye a la fiber cediéndola como etapa del
-  efecto (`yield ctx.tools.register(...)`), el patrón que pide el paper.
+  efecto (`yield ctx.tools.register(...)`), el patrón que pide el paper. Añadir el método rompe a un
+  implementador externo de `ToolSet`, y `toolsProvider` ahora rechaza definiciones iniciales
+  duplicadas.
 
 **Decisiones.**
 
@@ -1306,14 +1319,15 @@ intercepción necesitan (**P8.8**) y `tools` pasa de lista fija a registro por e
   revierte en el teardown. Registrar un nombre duplicado es un error de composición y cada retirada
   es idempotente.
 
-**Validación.** 19 pruebas nuevas: 11 en `rorqual/tests/events-dispatch.test.ts` —orden de `serial`,
+**Validación.** 23 pruebas nuevas: 15 en `rorqual/tests/events-dispatch.test.ts` —orden de `serial`,
 arranque y espera de `parallel`, transformación y veto de `waterfall`, observador que lanza en los
-tres modos, retirada de un observador, aislamiento del stream de transporte, atribución de un hook a
-la fiber y origen del fallo de un evento— y 8 en `rorqual/tests/tools-registry.test.ts` —registro
-vivo, retirada idempotente que no pisa un reemplazo, duplicado, definición sin nombre, atribución a
-la fiber con la retirada diferida, retirada ejecutada antes del teardown, alta tras un restart de la
-fiber sin duplicar y registro vacío—. `deno test` pasa con **202 tests**; `deno lint`,
-`deno task check` y `deno fmt --check` pasan.
+tres modos, `ok` sin observadores, independencia de dos registros de la misma función, `isVeto` sin
+herencia de prototipos, retirada de un observador, recarga de hooks, aislamiento del stream de
+transporte, atribución de un hook a la fiber y origen del fallo de un evento— y 8 en
+`rorqual/tests/tools-registry.test.ts` —registro vivo, retirada idempotente que libera el nombre,
+duplicado, definición sin nombre, atribución a la fiber con la retirada diferida, retirada ejecutada
+antes del teardown, alta tras un restart de la fiber sin duplicar y registro vacío—. `deno test`
+pasa con **206 tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan.
 
 ---
 

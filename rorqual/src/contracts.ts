@@ -238,35 +238,55 @@ export function veto(reason?: string): Veto {
 
 /** Reconoce la marca de veto de un valor devuelto por un observador. */
 export function isVeto(value: unknown): value is Veto {
-  return typeof value === "object" && value !== null && VETO in value
+  // `hasOwn` y no `in`: un objeto que herede la marca por la cadena de prototipos no es un veto,
+  // y así `VETO` no puede hacer vetar a todo objeto si se contamina `Object.prototype`.
+  return typeof value === "object" && value !== null && Object.hasOwn(value, VETO)
 }
 
 /**
  * Resultado de un waterfall.
  *
  * `ok` lleva el valor que sobrevivió a la cadena; `vetoed` el motivo de quien la cortó. Un
- * observador que lanza también veta: el despacho es fail-closed.
+ * observador que lanza también veta —`crashed` lo distingue de un veto decidido—, así que el
+ * despacho nunca deja pasar un valor que un observador no pudo procesar.
+ *
+ * `ok` **no es una autorización**: es la ausencia de veto. Un consumidor que necesite un permiso
+ * explícito —la autorización de tools de la 6.2, por ejemplo— debe exigir que el valor lleve la
+ * decisión y denegar en su ausencia, también cuando el hook no tenga observadores.
  */
 export type WaterfallOutcome<T> =
   | { readonly status: "ok"; readonly value: T }
-  | { readonly status: "vetoed"; readonly reason?: string }
+  | { readonly status: "vetoed"; readonly reason?: string; readonly crashed?: boolean }
 
 /**
  * Hooks in-process que el bus despacha.
  *
  * Un hook es una llamada dentro del proceso, no un evento de transporte: su payload y su resultado
  * no viajan por SSE. Las capacidades declaran los suyos por declaration merging, igual que
- * `Services`; el índice abierto permite despachar un nombre todavía sin contrato, con payload
- * `unknown`.
+ * `Services`; mientras el mapa no declare un nombre, despacharlo no compila. Por eso la 6.2
+ * declarará aquí `tools.pre_execute` y `tools.post_execute`.
  */
-export interface HarnessHookMap {
-  readonly [name: string]: unknown
-}
+// La interfaz nace vacía a propósito: su contenido llega por declaration merging desde las
+// capacidades, y un índice abierto convertiría cualquier typo en un nombre válido.
+// deno-lint-ignore no-empty-interface
+export interface HarnessHookMap {}
 
-/** Observador de un hook: recibe el valor despachado y, en `waterfall`, devuelve el siguiente. */
+/**
+ * Resultado de un observador de hook.
+ *
+ * Devolver el valor lo transforma; devolver `undefined` lo conserva y devolver `veto(...)` corta la
+ * cadena. `serial` y `parallel` ignoran el resultado, pero comparten el tipo para que un observador
+ * sirva en los tres modos.
+ */
+export type HookResult<K extends keyof HarnessHookMap & string> =
+  | HarnessHookMap[K]
+  | Veto
+  | void
+
+/** Observador de un hook: recibe el valor despachado y devuelve el siguiente. */
 export type HookObserver<K extends keyof HarnessHookMap & string> = (
   value: HarnessHookMap[K],
-) => unknown
+) => HookResult<K> | Promise<HookResult<K>>
 
 export interface HarnessEvents {
   /**
