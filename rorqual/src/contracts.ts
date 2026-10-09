@@ -29,8 +29,8 @@ export interface ToolSet {
    * Añade una tool al registro vivo y devuelve su retirada, que es idempotente.
    *
    * Registrar un nombre ya presente es un error de composición. La retirada se atribuye a la fiber
-   * del llamador —vía `ctx.effect`, como hace `registerTool`—, así que descargar el componente que
-   * registró la tool la retira del registro (D87).
+   * cediéndola como etapa del efecto (`yield ctx.tools.register(...)`), así que descargar el
+   * componente que registró la tool la retira del registro (D87).
    */
   register(definition: ToolDefinition): () => void
   execute(name: string, input: unknown, signal?: AbortSignal): Promise<unknown>

@@ -1306,13 +1306,14 @@ intercepción necesitan (**P8.8**) y `tools` pasa de lista fija a registro por e
   revierte en el teardown. Registrar un nombre duplicado es un error de composición y cada retirada
   es idempotente.
 
-**Validación.** 18 pruebas nuevas: 11 en `rorqual/tests/events-dispatch.test.ts` —orden de `serial`,
+**Validación.** 19 pruebas nuevas: 11 en `rorqual/tests/events-dispatch.test.ts` —orden de `serial`,
 arranque y espera de `parallel`, transformación y veto de `waterfall`, observador que lanza en los
 tres modos, retirada de un observador, aislamiento del stream de transporte, atribución de un hook a
-la fiber y origen del fallo de un evento— y 7 en `rorqual/tests/tools-registry.test.ts` —registro
+la fiber y origen del fallo de un evento— y 8 en `rorqual/tests/tools-registry.test.ts` —registro
 vivo, retirada idempotente que no pisa un reemplazo, duplicado, definición sin nombre, atribución a
-la fiber con la retirada diferida y ejecutada antes del teardown, y registro vacío—. `deno test`
-pasa con **201 tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan.
+la fiber con la retirada diferida, retirada ejecutada antes del teardown, alta tras un restart de la
+fiber sin duplicar y registro vacío—. `deno test` pasa con **202 tests**; `deno lint`,
+`deno task check` y `deno fmt --check` pasan.
 
 ---
 

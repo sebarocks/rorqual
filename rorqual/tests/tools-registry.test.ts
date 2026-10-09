@@ -129,6 +129,25 @@ Deno.test("la retirada cedida se puede ejecutar antes del teardown", async () =>
   await ctx.fiber.dispose()
 })
 
+Deno.test("un restart de la fiber retira y vuelve a registrar la tool sin duplicarla", async () => {
+  const ctx = Context.create()
+  await ctx.use(toolsProvider([])).await()
+  const fiber = ctx.use(toolComponent(textTool("probe", "x")))
+  await fiber.await()
+  assertEquals(ctx.tools.list().map((tool) => tool.name), ["probe"])
+
+  await fiber.restart()
+
+  // La descarga revirtió el registro y la recarga lo volvió a instalar: ni «Duplicate tool» ni
+  // una entrada duplicada.
+  assertEquals(ctx.tools.list().map((tool) => tool.name), ["probe"])
+  assertEquals(await ctx.tools.execute("probe", {}), "x")
+
+  await fiber.dispose()
+  assertEquals(ctx.tools.list(), [])
+  await ctx.fiber.dispose()
+})
+
 Deno.test("el registro vacío del proveedor no impide registrar después", async () => {
   await withTools([], async (_ctx, tools) => {
     assertEquals(tools.list(), [])
