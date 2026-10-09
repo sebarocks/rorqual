@@ -9,6 +9,12 @@
 export const HarnessErrorCode = {
   /** La sesión (o el recurso) no existe. */
   NOT_FOUND: "not_found",
+  /** La ruta pedida queda fuera de los roots declarados por una capacidad. */
+  OUTSIDE_ROOTS: "outside_roots",
+  /** El recurso supera el límite de tamaño configurado. */
+  TOO_LARGE: "too_large",
+  /** El sistema operativo negó el acceso al recurso. */
+  PERMISSION_DENIED: "permission_denied",
   /** La operación choca con el estado actual: sesión en ejecución, con lectores o en borrado. */
   CONFLICT: "conflict",
   /** La petición no cumple el contrato (cuerpo ausente, JSON inválido, campo mal tipado). */

@@ -414,6 +414,30 @@ export interface HttpAddress {
   readonly port: number
 }
 
+/** Metadata de una entrada del filesystem, ya resuelta dentro de un root. */
+export interface FsStat {
+  /** Ruta canónica (symlinks resueltos) de la entrada. */
+  readonly path: string
+  readonly size: number
+  readonly kind: "file" | "directory"
+}
+
+/**
+ * Acceso a filesystem acotado por roots.
+ *
+ * La primera entrega de la capacidad es **solo lectura** (D89): no hay escritura, así que no hay
+ * operación sensible que autorizar. La implementación resuelve cada ruta de forma canónica y
+ * rechaza lo que caiga fuera de los roots, con fallo cerrado.
+ */
+export interface FsService {
+  /** Roots declarados al montar la capacidad, tal como se configuraron. */
+  readonly roots: readonly string[]
+  readTextFile(path: string): Promise<string>
+  /** Rutas canónicas de las entradas de un directorio, ordenadas. */
+  listDirectory(path: string): Promise<readonly string[]>
+  stat(path: string): Promise<FsStat>
+}
+
 // La ampliación es el mecanismo previsto por Stroma para que la app tipifique sus service keys.
 // deno-lint-ignore no-slow-types
 declare module "@stroma/core" {
@@ -428,6 +452,7 @@ declare module "@stroma/core" {
     runManager: RunManager
     cli: Cli
     httpServer: HttpServer
+    fs: FsService
   }
 }
 

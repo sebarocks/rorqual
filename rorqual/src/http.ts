@@ -123,6 +123,10 @@ const STATUS_BY_CODE: Readonly<Record<HarnessErrorCode, number>> = {
   request_timeout: 408,
   too_many_streams: 429,
   not_implemented: 501,
+  // Errores de capacidad: ninguna ruta HTTP los produce hoy, pero el mapa es exhaustivo.
+  outside_roots: 403,
+  too_large: 413,
+  permission_denied: 403,
 }
 
 function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonly HttpRoute[] {

@@ -5,6 +5,8 @@ export type {
   Cli,
   DispatchMode,
   EventStreamOptions,
+  FsService,
+  FsStat,
   HarnessEvent,
   HarnessEvents,
   HarnessEventStream,
@@ -37,6 +39,13 @@ export type {
   WaterfallOutcome,
 } from "./src/contracts.ts"
 export { agentComponent, type AgentOptions } from "./src/agent.ts"
+export {
+  type FileSystemPort,
+  type FileSystemStat,
+  fsProvider,
+  type FsProviderOptions,
+  fsTools,
+} from "./src/capabilities/fs.ts"
 export { cliComponent, type CliOptions } from "./src/cli.ts"
 export { HarnessError, HarnessErrorCode } from "./src/errors.ts"
 export { eventsComponent, type EventsOptions } from "./src/events.ts"

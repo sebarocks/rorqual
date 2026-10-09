@@ -1329,6 +1329,59 @@ duplicado, definición sin nombre, atribución a la fiber con la retirada diferi
 antes del teardown, alta tras un restart de la fiber sin duplicar y registro vacío—. `deno test`
 pasa con **206 tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan.
 
+### Fase 6.1 — `fs` de solo lectura
+
+**Alcance implementado.** Primera capacidad externa: `fsProvider` publica un `FsService` de solo
+lectura y `fsTools` registra las tools que lo consumen. No hay escritura, así que no hay operación
+sensible que autorizar; la mutación queda para una entrega con approval (P9.2).
+
+- La capacidad vive en `rorqual/src/capabilities/fs.ts`, con los contratos compartidos (`FsService`,
+  `FsStat`) en `src/contracts.ts` y la key `fs` añadida al mapa `Services` por declaration merging
+  (**D88**). `mod.ts` exporta `fsProvider`, `fsTools`, `FileSystemPort`, `FileSystemStat` y
+  `FsProviderOptions`.
+- `fsProvider({ roots, maxBytes, fileSystem })`: `roots` obligatorio y no vacío, validado al
+  construir el componente y no al montarlo; `maxBytes` por defecto 1 MiB. El puerto `FileSystemPort`
+  (`realPath`, `stat`, `readTextFile`, `readDir`) permite probar la política con un filesystem en
+  memoria; sin puerto se usan las APIs de Deno.
+- Resolución canónica (**D89**): una ruta relativa se normaliza léxicamente —un `..` que sale por
+  encima del punto de partida se rechaza con `outside_roots` aunque el destino no exista—, se une a
+  cada root en orden de declaración y gana el primero donde la ruta canónica existe. Una ruta
+  absoluta debe caer dentro de algún root. En ambos casos `realPath` resuelve symlinks y el
+  resultado se compara contra el root que lo produjo, así que un symlink que apunta fuera se
+  rechaza; ese chequeo canónico, y no la normalización léxica, es la frontera real. La resolución es
+  por ruta y no por descriptor: una carrera que cambie un symlink entre `realPath` y la lectura
+  queda fuera de este límite.
+- `readTextFile` mira el `stat` antes de leer: un directorio es `invalid_input`, superar `maxBytes`
+  es `too_large` y el resto se lee. `listDirectory` devuelve rutas canónicas ordenadas, no nombres
+  sueltos, y `stat` informa `{ path, size, kind }`.
+- Códigos nuevos en `HarnessErrorCode`: `outside_roots`, `too_large` y `permission_denied`; se
+  reutilizan `not_found` e `invalid_input`. El mapa `STATUS_BY_CODE` de `http.ts` es exhaustivo, así
+  que incluye los tres (403/413/403) aunque ninguna ruta HTTP los produzca hoy.
+- `fsTools()` registra `read_file` y `list_dir` con `inputSchema` y cede cada retirada como etapa
+  del efecto (`yield ctx.tools.register(...)`), el patrón de la 6.0: descargar el componente retira
+  sus tools. Las tools validan su input y solo hablan con `ctx.fs`; no tocan el filesystem.
+
+**Decisiones.**
+
+- **D88 · Confirmada.** La capacidad vive en `capabilities/` y se monta por sesión vía
+  `composition`; los roots son por sesión, que es lo que la composición permite sin `isolate` (la
+  desviación de P8.4 ya registrada en el plan).
+- **D89 · Confirmada, con tres precisiones.** (1) Con varios roots, una ruta relativa se busca en
+  orden de declaración y gana el primer acierto; una absoluta se acepta si cae dentro de alguno. (2)
+  `listDirectory` devuelve rutas canónicas: con varios roots un nombre suelto podría resolverse en
+  otro root y leer un archivo distinto del listado. (3) Los roots se canonicalizan una sola vez y se
+  memorizan; un root que no se puede resolver es un error de configuración y la primera operación
+  falla con `not_found` en vez de ignorarlo en silencio. La contrapartida es que un root creado
+  después no se recoge sin volver a montar el provider.
+
+**Validación.** 12 pruebas nuevas en `rorqual/tests/fs.test.ts` con el puerto en memoria: lectura,
+listado y `stat` dentro de un root, `..` que no escapa y `..` que escapa, symlink que sale y symlink
+que no, `maxBytes` justo y excedido, ruta inexistente, directorio como archivo, varios roots con
+orden de resolución y ruta absoluta, permiso denegado, root que no se resuelve, validación de
+opciones, registro y retirada de las tools, validación de input y una sesión compuesta con
+`fsProvider` + `fsTools()`. `deno test` pasa con **218 tests**; `deno lint`, `deno task check` y
+`deno fmt --check` pasan.
+
 ---
 
 ## Operativa
