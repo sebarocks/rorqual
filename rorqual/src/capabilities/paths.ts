@@ -25,13 +25,17 @@
  *
  * Las reglas de ruta de Windows solo se aplican en Windows: en POSIX `C:/x` y `\x` son nombres
  * relativos legales (F9).
+ *
+ * La superficie del módulo es la que las capacidades usan —`PathPort`, `RootResolution`,
+ * `createRootResolver`, `childPath` y `mapPortError`—; los ayudantes de normalización y contención
+ * son detalle interno de la política, no una API para que cada capacidad invente su variante.
  */
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 
-export const IS_WINDOWS = Deno.build.os === "windows"
-export const SEP = IS_WINDOWS ? "\\" : "/"
+const IS_WINDOWS = Deno.build.os === "windows"
+const SEP = IS_WINDOWS ? "\\" : "/"
 /** Separadores de segmentos válidos en la plataforma: en POSIX la barra invertida es un nombre. */
-export const SEGMENT_SEPARATORS = IS_WINDOWS ? /[\\/]+/ : /\/+/
+const SEGMENT_SEPARATORS = IS_WINDOWS ? /[\\/]+/ : /\/+/
 
 /**
  * Puerto mínimo que la resolución de roots necesita: resolver symlinks y saber si algo es un
@@ -169,7 +173,7 @@ function outsideRoots(path: string): HarnessError {
 }
 
 /** Nombre de un error del puerto, que es la parte estable entre Deno y un puerto falso. */
-export function errorName(error: unknown): string {
+function errorName(error: unknown): string {
   if (typeof error !== "object" || error === null || !("name" in error)) return ""
   const name = (error as { readonly name?: unknown }).name
   return typeof name === "string" ? name : ""
@@ -216,14 +220,14 @@ export function mapPortError(error: unknown, path: string): unknown {
  * `C:/notes.txt` y `\notes.txt` son nombres relativos legales y resolverlos contra el CWD de la
  * capacidad sería un error de resolución (F9).
  */
-export function isAbsolutePath(path: string): boolean {
+function isAbsolutePath(path: string): boolean {
   if (path.startsWith("/")) return true
   if (!IS_WINDOWS) return false
   return path.startsWith("\\") || /^[a-zA-Z]:[\\/]/.test(path)
 }
 
 /** Contención por segmento: `/ws2` no está dentro de `/ws`. */
-export function isInside(root: string, target: string): boolean {
+function isInside(root: string, target: string): boolean {
   const [base, candidate] = IS_WINDOWS ? [root.toLowerCase(), target.toLowerCase()] : [root, target]
   if (candidate === base) return true
   return candidate.startsWith(base.endsWith(SEP) ? base : `${base}${SEP}`)
@@ -235,7 +239,7 @@ export function isInside(root: string, target: string): boolean {
  * Devuelve `undefined` si un `..` sale por encima del punto de partida, que es el único caso que
  * interesa rechazar: `sub/../file.txt` es legítimo y se resuelve a `file.txt`.
  */
-export function normalizeRelative(path: string): string | undefined {
+function normalizeRelative(path: string): string | undefined {
   const segments: string[] = []
   for (const segment of path.split(SEGMENT_SEPARATORS)) {
     if (segment === "" || segment === ".") continue

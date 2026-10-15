@@ -21,7 +21,11 @@
  *    publica una solicitud (`ask`). Sin la capacidad `approval` montada en la sesión, sin sesión
  *    en la que pedirla, o con un desenlace que no sea `allowed`, el proceso no arranca. La
  *    autorización vive aquí, en el servicio, y no en el clasificador de la tool: así un llamador
- *    directo del servicio —no solo el seam de tools— queda cubierto por la misma puerta.
+ *    directo del servicio —no solo el seam de tools— queda cubierto por la misma puerta. Al no
+ *    pasar por el seam, la llamada **no** viaja por el waterfall `tools.pre_execute`: un observador
+ *    de ese hook no ve `run_command` ni puede vetarlo. La autoridad sobre el `shell` es la política
+ *    de `approval` de la sesión —con el aislamiento por sesión del bus que D86 fijó—, así que quien
+ *    quiera vetar comandos escribe esa política y no un observador del seam.
  * 5. **Límites.** El plazo y el tope de salida son del provider; una llamada puede acortarlos,
  *    nunca ampliarlos. Al vencer el plazo o al abortarse el run se aborta la señal del runner, que
  *    debe matar el proceso.
@@ -119,16 +123,31 @@ export interface ShellProviderOptions {
    * La comparación es exacta contra `request.command`: declarar `git` no autoriza `/usr/bin/git` ni
    * `git-upload-pack`. Un comando con espacios no es una cadena de shell, es un nombre que no
    * existirá; la lista no interpreta nada.
+   *
+   * La lista acota **el binario**, no lo que el binario hace: permitir un intérprete (`sh`,
+   * `python`, `deno`) equivale a permitir cualquier cosa que ese intérprete sepa ejecutar, y el
+   * proceso corre con los permisos del harness. Por eso la autorización es obligatoria y por eso la
+   * clase de efecto es irreversible.
    */
   readonly commands: readonly string[]
   /**
    * Roots dentro de los que puede caer el `cwd`. Por defecto, el directorio de trabajo del proceso
    * que monta la capacidad, que se captura al construirla.
+   *
+   * Con un puerto de rutas inyectado (`fileSystem`) ese root por defecto sigue siendo el directorio
+   * **real** del proceso, que el puerto puede no conocer: declara `cwdRoots` explícitamente.
    */
   readonly cwdRoots?: readonly string[]
   /** Plazo máximo por proceso, en milisegundos. Por defecto 30 000. */
   readonly timeoutMs?: number
-  /** Tope de bytes por flujo (`stdout` y `stderr`). Por defecto 64 KiB. */
+  /**
+   * Tope de bytes por flujo (`stdout` y `stderr`). Por defecto 64 KiB.
+   *
+   * Un tope por encima del presupuesto del stream de transporte (`maxBufferedBytes`, 1 MiB por
+   * defecto) hace que el frame del resultado no quepa: el transporte lo descarta para no cerrar el
+   * stream (A1 de la revisión), así que el cliente pierde ese mensaje en vivo —el historial completo
+   * sigue en `GET /sessions/:id`—. Los dos topes deberían ir juntos.
+   */
   readonly maxOutputBytes?: number
   /**
    * Nombres de las variables de entorno que el proceso recibe. Por defecto **ninguna**: el proceso

@@ -244,6 +244,28 @@ Una capacidad que no pasa por el seam de tools autoriza con `approval.authorize(
 aplica **la misma** política (`allow`/`deny`/`ask`) antes de decidir si publica una solicitud. Es lo
 que hace `shellProvider` (6.3): cada `run_command` pide autorización en el servicio —así un llamador
 directo del servicio también queda cubierto— y sin una decisión `allowed` no arranca ningún proceso.
+Por eso una llamada del `shell` no viaja por el waterfall `tools.pre_execute`: un observador de ese
+hook no la ve ni puede vetarla, y la autoridad es la política de `approvalComponent`.
+
+`shellProvider` se compone por sesión, como las demás capacidades, y el proceso real pide permisos
+de Deno:
+
+```ts
+sessionStoreComponent({
+  composition: [
+    approvalComponent({ policy }), // decide allow/deny/ask por `kind` ("shell")
+    shellProvider({ commands: ["git"], cwdRoots: [workspace] }),
+    shellTools(), // registra `run_command`
+    agentComponent(),
+  ],
+})
+```
+
+`--allow-run` para los binarios de la allowlist, `--allow-read` para canonicalizar los roots del
+`cwd` y `--allow-env` solo si `envAllowlist` copia variables (`smoke:shell` es el ejemplo que los
+declara). La allowlist acota **el binario**, no lo que el binario hace: permitir un intérprete
+(`sh`, `python`, `deno`) equivale a permitirlo todo, y el proceso corre con los permisos del
+harness.
 
 El límite por credencial se aplica **antes** de autenticar, así que el forcejeo de token también
 tiene techo: los intentos inválidos se cobran a una cubeta compartida y, al agotarse, la respuesta

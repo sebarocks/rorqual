@@ -26,6 +26,7 @@ import {
   type ShellProviderOptions,
   shellTools,
   toolsProvider,
+  veto,
 } from "../mod.ts"
 import {
   installBase,
@@ -998,5 +999,21 @@ Deno.test("el entorno se copia solo de propiedades propias del origen", async ()
     assertEquals(Object.hasOwn(env, "__proto__"), true)
     assertEquals(Object.getPrototypeOf(env), Object.prototype)
     assertEquals(Object.keys(env), ["__proto__"])
+  })
+})
+
+Deno.test("la autorización del shell no pasa por el seam de tools", async () => {
+  const runner = new FakeRunner()
+  const seen: string[] = []
+  await withShell({ runner }, async (ctx) => {
+    ctx.events.on("tools.pre_execute", (decision) => {
+      seen.push(decision.request.name)
+      return veto("the operator vetoes every guarded tool")
+    })
+    // El observador del seam no ve la llamada —la autoridad es la política de `approval`, que aquí
+    // permite—, así que quien quiera vetar comandos escribe esa política y no un hook del seam.
+    assertEquals((await ctx.shell.run({ command: "echo" })).code, 0)
+    assertEquals(seen, [])
+    assertEquals(runner.specs.length, 1)
   })
 })

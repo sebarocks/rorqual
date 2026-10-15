@@ -12,6 +12,8 @@
  *
  * Los procesos se piden con el propio intérprete de Deno como comando permitido
  * (`Deno.execPath()`), que es portable: no depende de `sh`, `echo` ni de ninguna ruta de POSIX.
+ * Permitir un intérprete equivale a permitir cualquier cosa que sepa ejecutar: es aceptable en un
+ * smoke y **no** es un patrón para copiar en una composición real (ver `ShellProviderOptions`).
  */
 import { Context } from "@stroma/core"
 import {

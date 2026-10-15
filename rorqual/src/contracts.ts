@@ -624,6 +624,10 @@ export interface ShellResult {
  * La allowlist se comprueba antes de pedir autorización, así que un comando no declarado ni
  * siquiera genera una solicitud. La clase de efecto es irreversible: el comando puede mutar el
  * sistema y la capacidad no puede deshacerlo.
+ *
+ * La autorización vive en el servicio y aplica la política de `approval`, así que la llamada no pasa
+ * por el waterfall `tools.pre_execute`: un observador de ese seam no ve `run_command` ni puede
+ * vetarlo. La autoridad es la política de la sesión, que decide por `kind` (`shell`).
  */
 export interface ShellService {
   /** Allowlist declarada al montar la capacidad, tal como se configuró. Comparación exacta. */
