@@ -6,12 +6,17 @@ cierre de la Fase 5.3 en `d11beb1`, con `deno test` en 183/183 y el árbol limpi
 ordena el trabajo, fija los contratos previstos y deja explícitas las decisiones que aún deben
 confirmarse.
 
+**Estado de ejecución (2026-10-15).** La 6.0 y la 6.1 están implementadas y revisadas (**D86–D89**
+confirmadas); la revisión de la 6.1, con los hallazgos F1–F10 y sus correcciones, está en
+`docs/fase-6.1-revision.md`. Las secciones 4–9 de este documento se conservan como propuesta: lo que
+cambió al implementar y al revisar vive en `docs/development-log.md`, que es el registro.
+
 ## Metadatos
 
 | Campo            | Valor                                                                                                 |
 | ---------------- | ----------------------------------------------------------------------------------------------------- |
 | Fase             | 6 — Capacidades externas                                                                              |
-| Estado           | **Propuesto.** Sin código; el árbol sigue en Fase 5.3                                                 |
+| Estado           | **En ejecución.** 6.0 y 6.1 implementadas y revisadas; 6.2–6.5 pendientes                             |
 | Punto de partida | `d11beb1`; `deno test` 183/183; `deno lint` / `check` / `fmt` verdes                                  |
 | Entregas         | 6.0 infraestructura · 6.1 `fs` solo lectura · 6.2 `approval` · 6.3 `shell` · 6.4 `web` · 6.5 política |
 | Decisiones       | D86–D96 (propuestas, se confirman al implementar)                                                     |
@@ -383,6 +388,10 @@ cambio de identidad/proveedor no se finge como actualización viva.
   de conexión ociosa, tope de conexiones y observabilidad de `dropped()`.
 - **P9.6 · Deuda de la 5.3 vigente.** P8.10 (lista de sesiones no viva), P8.11 (sin prueba de DOM) y
   P8.12 (`checkJs`).
+- **P9.7 · Endurecimiento de `fs` (revisión de la 6.1).** Resolución por descriptor —la ventana
+  entre `realPath`/`stat` y la lectura— y cobertura del puerto real de Deno con un `smoke:fs` sobre
+  un directorio temporal; ahí quedan cubiertos los tres huecos que la suite no ve con un puerto en
+  memoria: `NotADirectory` frente a `NotFound`, bytes que no son UTF-8 y el tamaño de un directorio.
 
 ## 9. Orden de commits propuesto
 
