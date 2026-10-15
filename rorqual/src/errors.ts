@@ -23,6 +23,13 @@ export const HarnessErrorCode = {
   PAYLOAD_TOO_LARGE: "payload_too_large",
   /** El cuerpo no llegó completo dentro del plazo configurado. */
   REQUEST_TIMEOUT: "request_timeout",
+  /**
+   * Una operación mediada no terminó dentro del plazo configurado.
+   *
+   * Es el plazo de la propia capacidad —un proceso externo que se mata al vencer (6.3)—, distinto
+   * del `request_timeout` del transporte, que habla del cuerpo de una petición HTTP.
+   */
+  TIMEOUT: "timeout",
   /** El cliente ya tiene abiertos demasiados streams simultáneos. */
   TOO_MANY_STREAMS: "too_many_streams",
   /** La capacidad existe en el contrato pero todavía no tiene implementación. */

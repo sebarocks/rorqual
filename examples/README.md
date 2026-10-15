@@ -157,6 +157,19 @@ que usa el navegador contra un socket real: preflight, alta de sesión, run, str
 contesta con `respondApproval`) y borrado. Comprueba además que el servidor de desarrollo sirve
 todos los assets declarados. No necesita credenciales, red externa ni navegador.
 
+### `shell-smoke.ts` — smoke del runner real de `shell`
+
+```bash
+deno task smoke:shell
+```
+
+Los tests de `shell` usan un puerto de procesos falso, así que no tocan `Deno.Command`. Este smoke
+cubre ese hueco con los puertos por defecto y el comando permitido `Deno.execPath()` (portable, sin
+`sh` ni `echo`): salida, código de salida, stderr, truncado por llamada, el plazo que mata el
+proceso, el `cwd` resuelto contra el root real y el ciclo de autorización completo —la solicitud se
+publica, el smoke la resuelve y solo entonces arranca el proceso; una denegada no arranca nada—.
+Requiere `--allow-run` (la tarea lo declara) y `--allow-read=.` para canonicalizar los roots.
+
 ## Recorrido HTTP con curl
 
 Con el servidor de `examples/http.ts` en marcha:
@@ -215,8 +228,9 @@ Los errores usan un mismo sobre:
 
 Códigos de dominio: `not_found` (404), `conflict` (409), `invalid_input` (400), `payload_too_large`
 (413), `request_timeout` (408), `too_many_streams` (429), `not_implemented` (501) y los de las
-capacidades: `outside_roots` (403), `too_large` (413) y `permission_denied` (403). De transporte:
-`unauthorized` (401), `rate_limited` (429) e `internal` (500).
+capacidades: `outside_roots` (403), `too_large` (413), `permission_denied` (403) y `timeout` (504,
+una operación mediada que no terminó en su plazo: el proceso de `shell`, por ejemplo). De
+transporte: `unauthorized` (401), `rate_limited` (429) e `internal` (500).
 
 La ruta de approval contesta una solicitud pendiente y es de **un solo uso**: un id desconocido, uno
 ya resuelto o una sesión cuya composición no monte `approvalComponent` responden `404`, y el cuerpo
@@ -225,6 +239,11 @@ ya resuelto o una sesión cuya composición no monte `approvalComponent` respond
 capacidad todavía: la composición de la sesión debe incluir `approvalComponent()`, y una tool que
 exija autorización la declara con `approval(input)` en su definición. Los smokes la montan y
 recorren el ciclo completo.
+
+Una capacidad que no pasa por el seam de tools autoriza con `approval.authorize(operation)`, que
+aplica **la misma** política (`allow`/`deny`/`ask`) antes de decidir si publica una solicitud. Es lo
+que hace `shellProvider` (6.3): cada `run_command` pide autorización en el servicio —así un llamador
+directo del servicio también queda cubierto— y sin una decisión `allowed` no arranca ningún proceso.
 
 El límite por credencial se aplica **antes** de autenticar, así que el forcejeo de token también
 tiene techo: los intentos inválidos se cobran a una cubeta compartida y, al agotarse, la respuesta
@@ -288,3 +307,4 @@ espera.
 | `http-smoke.ts`    | `127.0.0.1` | —                  | —                              |
 | `web.ts`           | `127.0.0.1` | `RORQUAL_WEB_PORT` | —                              |
 | `web-smoke.ts`     | `127.0.0.1` | —                  | —                              |
+| `shell-smoke.ts`   | —           | —                  | lectura (vía `smoke:shell`)    |

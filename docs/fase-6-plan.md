@@ -14,16 +14,18 @@ entrega está en `docs/fase-6.2-revision.md`, con seis hallazgos (`F1`–`F6`, n
 garantía de cierre) y las decisiones `R1`–`R7` aplicadas. Una auditoría adversarial previa a esa
 revisión encontró y corrigió cuatro hallazgos (`A1`–`A4`: el orden de la cola viva del bus, la
 promesa de `pending()` sin ruta que la cumpliera, el diagnóstico de un clasificador que lanza y la
-aritmética del registro). El detalle vive en `docs/development-log.md`, que es el registro. Las
-secciones 4–9 de este documento se conservan como propuesta: lo que cambió al implementar y al
-revisar vive en el log.
+aritmética del registro). El detalle vive en `docs/development-log.md`, que es el registro. La
+**6.3** (`shell`) está implementada —**D93** confirmada, con la precisión de que la autorización
+vive en el servicio y no en el clasificador de la tool— y pendiente de revisión. Las secciones 4–9
+de este documento se conservan como propuesta: lo que cambió al implementar y al revisar vive en el
+log.
 
 ## Metadatos
 
 | Campo            | Valor                                                                                                 |
 | ---------------- | ----------------------------------------------------------------------------------------------------- |
 | Fase             | 6 — Capacidades externas                                                                              |
-| Estado           | **En ejecución.** 6.0, 6.1 y 6.2 revisadas; 6.3–6.5 pendientes                                        |
+| Estado           | **En ejecución.** 6.0–6.2 revisadas; 6.3 implementada, sin revisar; 6.4–6.5 pendientes                |
 | Punto de partida | `d11beb1`; `deno test` 183/183; `deno lint` / `check` / `fmt` verdes                                  |
 | Entregas         | 6.0 infraestructura · 6.1 `fs` solo lectura · 6.2 `approval` · 6.3 `shell` · 6.4 `web` · 6.5 política |
 | Decisiones       | D86–D96 (propuestas, se confirman al implementar)                                                     |
@@ -401,10 +403,15 @@ cambio de identidad/proveedor no se finge como actualización viva.
   altas posteriores tampoco llegan. Hoy el store construye una vez por sesión y el árbol raíz no
   cambia en caliente; si la composición dinámica de la Fase 6.5 o el loader lo permiten, hace falta
   una vía de reconciliación.
-- **P9.7 · Endurecimiento de `fs` (revisión de la 6.1).** Resolución por descriptor —la ventana
-  entre `realPath`/`stat` y la lectura— y cobertura del puerto real de Deno con un `smoke:fs` sobre
-  un directorio temporal; ahí quedan cubiertos los tres huecos que la suite no ve con un puerto en
-  memoria: `NotADirectory` frente a `NotFound`, bytes que no son UTF-8 y el tamaño de un directorio.
+- **P9.7 · Endurecimiento de `fs` y del `cwd` de `shell` (revisión de la 6.1).** Resolución por
+  descriptor —la ventana entre `realPath`/`stat` y la lectura, que la 6.3 comparte para validar el
+  `cwd`— y cobertura del puerto real de Deno con un `smoke:fs` sobre un directorio temporal; ahí
+  quedan cubiertos los tres huecos que la suite no ve con un puerto en memoria: `NotADirectory`
+  frente a `NotFound`, bytes que no son UTF-8 y el tamaño de un directorio.
+- **P9.9 · Límites del proceso real de `shell`.** El tope de `maxOutputBytes` protege el contexto y
+  no la memoria —el runner materializa la salida antes de que la capacidad la recorte—, y el abort
+  mata al hijo directo, no a su árbol de descendientes: `Deno.Command` no ofrece grupo de procesos.
+  El endurecimiento pide lectura incremental con tope y una vía de matar el grupo entero.
 
 ## 9. Orden de commits propuesto
 

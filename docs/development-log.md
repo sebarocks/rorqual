@@ -1597,6 +1597,97 @@ en `tools-registry.test.ts`, 1 en `http.test.ts`, 1 en `sse.test.ts` y 3 en
 pasan; `smoke:http` (17) y `smoke:web` (31) recorren el ciclo de approval contra el socket real,
 incluidos el `details` y el cliente que llega tarde.
 
+### Fase 6.3 — `shell`
+
+**Alcance implementado.** Los procesos externos llegan como capacidad acotada: `shellProvider`
+publica un `ShellService` y `shellTools` registra `run_command`. Cada llamada pasa por cinco puertas
+—entrada validada, allowlist, `cwd` dentro de roots, autorización y límites— antes de que el runner
+vea nada.
+
+- **Contratos.** `ShellResult` (`code`, `stdout`, `stderr`, `truncated`), `ShellLimits`
+  (`timeoutMs`, `maxOutputBytes`), `ShellRunRequest` (command, args, cwd, timeoutMs, maxOutputBytes)
+  y `ShellService` (`commands`, `cwdRoots`, `limits`, `run`) en `contracts.ts`, con la key `shell`
+  en el mapa `Services`. `HarnessErrorCode` gana `timeout`, distinto del `request_timeout` del
+  transporte —el 408 habla del cuerpo de una petición HTTP—: `http.ts` lo mapea a 504 en su mapa
+  exhaustivo.
+- **Política de rutas compartida.** La resolución canónica que la 6.1 escribió para `fs`
+  —normalización léxica, orden de declaración de los roots, `realPath` y contención por segmento— se
+  extrae a `capabilities/paths.ts` (`createRootResolver`, `PathPort`, `mapPortError`) y `fs` pasa a
+  usarla. `shell` valida con ella el `cwd`: sin `cwd` se usa el primer root declarado —ningún
+  proceso hereda el directorio del harness—, y con `cwd` se exige que caiga dentro de un root, con
+  symlinks incluidos, y que sea un directorio. La refactorización no cambia el comportamiento de
+  `fs`, que sigue verde en sus 18 pruebas.
+- **Puerto de procesos.** `CommandRunner.run(spec)` recibe `{command, args, cwd, env, signal}` con
+  `cwd` y `env` **completos y obligatorios**: el runner no hereda directorio ni entorno, así que un
+  puerto falso y el real ejecutan exactamente lo decidido. El puerto por defecto usa `Deno.Command`
+  con `clearEnv`, `stdin: "null"` —un comando no puede robar la terminal a la CLI— y `signal` (Deno
+  mata el proceso al abortar). Los errores del puerto se traducen por nombre, como en `fs`.
+- **Límites.** Plazo por defecto 30 s y tope de 64 KiB **por flujo**; el provider los declara y una
+  llamada puede acortarlos, nunca ampliarlos. Al vencer el plazo o al abortarse el run se aborta la
+  señal del runner y la llamada falla con `timeout` o con el motivo del aborto, también cuando el
+  runner resuelve en la carrera: un proceso que terminó a destiempo no se presenta como éxito.
+- **Texto y entorno.** La salida se decodifica en UTF-8 **con reemplazo**, al contrario que el texto
+  de `fs` (F9): la salida de un proceso es arbitraria y un byte inválido no puede convertir un
+  comando que terminó bien en un error. `envAllowlist` (por defecto vacía) declara qué variables
+  recibe el proceso y `environment` de dónde se copian (por defecto `Deno.env.toObject()`); sin
+  permiso para leerlo, la llamada falla con `permission_denied` **antes** de pedir autorización.
+- **Tool.** `run_command` con esquema `{command, args?, cwd?}`, argumentos estructurados y nunca una
+  cadena de shell, y sin declarar `approval`: la autorización vive en el servicio (D93).
+- **Smoke real.** `deno task smoke:shell` es el primer ejercicio de los puertos por defecto
+  (`Deno.Command` y `realPath`/`stat` de Deno), que la suite no puede tocar sin permisos: 17
+  comprobaciones sobre el propio intérprete de Deno como comando permitido —salida, código de
+  salida, stderr, truncado por llamada, el plazo que mata un proceso dormido, el `cwd` real y el
+  ciclo de autorización completo, incluida la denegación que no arranca nada—.
+
+**Decisiones.**
+
+- **D93 · Confirmada, con cuatro precisiones.** (1) La autorización vive en el **servicio**, no en
+  el clasificador de la tool: `run` autoriza antes de lanzar, así que un llamador directo del
+  servicio queda cubierto por la misma puerta que el seam; la tool no declara `approval` para no
+  abrir una segunda solicitud por la misma llamada. (2) La allowlist se comprueba **antes** de pedir
+  autorización y por comparación exacta: declarar `git` no autoriza `/usr/bin/git`, y un comando no
+  declarado no molesta a quien decide. (3) `approval` es una dependencia **opcional** del provider:
+  sin ella la capacidad se monta y toda ejecución se deniega con `permission_denied`, el mismo fallo
+  cerrado que la 6.2 eligió para una tool sin bus; montada fuera de una sesión (config sin `id`) no
+  hay a quién pedir autorización y también deniega. (4) El `cwd` por defecto es el primer root
+  declarado, no el directorio del harness.
+- **D90/D91 · Precisadas con `ApprovalService.authorize`.** Al implementar apareció que `request`
+  **no** aplica la política: la política vivía en el observador del seam, así que una capacidad que
+  llamara a `request` directamente —el `shell`— habría ignorado una política `allow` (preguntando
+  igual) y una `deny` (colgando el run hasta el plazo en vez de negar). La decisión se extrae a
+  `service.authorize(operation)`, que aplica `allow`/`deny`/`ask` y solo publica una solicitud en
+  `ask`; el observador del seam pasa a usarla, así que la política no puede divergir entre los dos
+  caminos. `request` sigue siendo la consulta sin política y `ApprovalOperation` (`sessionId`,
+  `kind`, `tool?`, `input?`, `summary`, `details?`) es lo que la política ve. D91 no cambia: el seam
+  sigue siendo la vía de una tool que declara `approval`.
+- **Ampliaciones del contrato previsto.** (1) `args` es opcional en `ShellRunRequest` y vale `[]`:
+  el esquema de la tool solo exige `command` y un comando sin argumentos es el caso común. (2)
+  `ShellService` expone `commands`, `cwdRoots` y `limits`, como `FsService` expone roots y límites,
+  para que la tool describa lo que hará y las pruebas no adivinen. (3) `timeout` entra en
+  `HarnessErrorCode` en vez de reutilizar `request_timeout`, que el transporte reserva al cuerpo de
+  una petición.
+- **Límites conocidos que no se cierran aquí.** El tope de bytes protege el contexto y no la
+  memoria: el runner materializa la salida antes de devolverla, como el `fs` de la 6.1 con
+  `maxBytes`. El abort mata al hijo directo, no a sus descendientes, y el `cwd` se resuelve por ruta
+  y no por descriptor (la misma ventana que **P9.7**). Quedan como deuda **P9.9**, con P9.7 ampliada
+  a las dos capacidades.
+
+**Validación.** 30 pruebas nuevas netas sobre las 266 del cierre de la 6.2: 28 en
+`rorqual/tests/shell.test.ts` —allowlist exacta y previa a la autorización, fallo cerrado sin
+`approval` y sin sesión, políticas `deny` y `ask`, la solicitud con `cwd` y detalle resueltos,
+resumen acotado, plazo que mata, cancelación que aborta la señal del runner, un runner que resuelve
+tras el aborto, truncado por flujo y tope que cabe justo, acortar límites sin ampliarlos, salida no
+UTF-8, traducción de errores del runner, validación de `cwd` (relativo, absoluto, `..`, symlink,
+archivo, inexistente), varios roots, filtrado de entorno, denegación sin permiso de entorno,
+validación del input del servicio y de las opciones del provider, alta y retirada de la tool, input
+de la tool, una sesión compuesta que ejecuta el comando por la tool y por el agent loop, y una
+sesión sin `approval` que deja la denegación como resultado de tool— y 2 en
+`rorqual/tests/approval.test.ts` (`authorize` aplica la política y solo consulta en `ask`;
+`authorize` recibe `tool`/`input` y un veredicto inválido deniega en el acto). `deno test` pasa con
+**296 tests**; `deno lint` (83 archivos), `deno task check` y `deno fmt --check` (96) pasan. Los
+tres smokes que ya existían siguen verdes (`smoke:store`, `smoke:http` 17, `smoke:web` 31) y
+`smoke:shell` es nuevo (17 comprobaciones).
+
 ---
 
 ## Operativa

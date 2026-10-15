@@ -3,6 +3,7 @@ export { isJsonSerializable, isVeto, UNSERIALIZABLE, VETO, veto } from "./src/co
 export type {
   Agent,
   ApprovalDecision,
+  ApprovalOperation,
   ApprovalOutcome,
   ApprovalRequest,
   ApprovalService,
@@ -37,6 +38,10 @@ export type {
   SessionRuns,
   SessionStatus,
   SessionStore,
+  ShellLimits,
+  ShellResult,
+  ShellRunRequest,
+  ShellService,
   ToolApproval,
   ToolCall,
   ToolDefinition,
@@ -62,6 +67,16 @@ export {
   type FsProviderOptions,
   fsTools,
 } from "./src/capabilities/fs.ts"
+// Puerto de rutas compartido por las capacidades acotadas a roots (`fs` y el `cwd` de `shell`).
+export type { PathPort } from "./src/capabilities/paths.ts"
+export {
+  type CommandRunner,
+  type CommandRunOutput,
+  type CommandRunSpec,
+  shellProvider,
+  type ShellProviderOptions,
+  shellTools,
+} from "./src/capabilities/shell.ts"
 export { cliComponent, type CliOptions } from "./src/cli.ts"
 export { HarnessError, HarnessErrorCode } from "./src/errors.ts"
 export { eventsComponent, type EventsOptions } from "./src/events.ts"

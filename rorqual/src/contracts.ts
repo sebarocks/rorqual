@@ -582,6 +582,60 @@ export interface FsService {
 }
 
 /**
+ * Límites vigentes de la capacidad `shell`.
+ *
+ * El provider los declara y cada llamada puede acortarlos, nunca ampliarlos: la política es del
+ * componente, no del modelo ni de la tool.
+ */
+export interface ShellLimits {
+  /** Plazo máximo de un proceso, en milisegundos. */
+  readonly timeoutMs: number
+  /** Tope de bytes **por flujo**, aplicado a `stdout` y a `stderr` antes de devolver la salida. */
+  readonly maxOutputBytes: number
+}
+
+/** Petición de ejecución de un proceso, con argumentos estructurados y nunca una cadena de shell. */
+export interface ShellRunRequest {
+  readonly command: string
+  /** Argumentos, uno por elemento de `argv`. Omitirlos es ejecutar el comando sin argumentos. */
+  readonly args?: readonly string[]
+  /** Directorio de trabajo; debe caer dentro de un `cwdRoot`. Si falta, el primer root declarado. */
+  readonly cwd?: string
+  /** Plazo para esta llamada; se recorta al configurado en el provider. */
+  readonly timeoutMs?: number
+  /** Tope de bytes por flujo para esta llamada; se recorta al configurado en el provider. */
+  readonly maxOutputBytes?: number
+}
+
+/** Resultado de un proceso terminado. */
+export interface ShellResult {
+  readonly code: number
+  readonly stdout: string
+  readonly stderr: string
+  /** `true` si `stdout` o `stderr` se recortaron en `maxOutputBytes`. */
+  readonly truncated: boolean
+}
+
+/**
+ * Ejecución de procesos externos acotada por una allowlist de comandos y roots de `cwd` (D93).
+ *
+ * Cada llamada pasa por el `approval` de la sesión **antes** de lanzar nada: sin capacidad de
+ * autorización, sin sesión en la que pedirla o sin una decisión `allowed`, el proceso no arranca.
+ * La allowlist se comprueba antes de pedir autorización, así que un comando no declarado ni
+ * siquiera genera una solicitud. La clase de efecto es irreversible: el comando puede mutar el
+ * sistema y la capacidad no puede deshacerlo.
+ */
+export interface ShellService {
+  /** Allowlist declarada al montar la capacidad, tal como se configuró. Comparación exacta. */
+  readonly commands: readonly string[]
+  /** Roots dentro de los que puede caer el `cwd`, tal como se configuraron. */
+  readonly cwdRoots: readonly string[]
+  /** Límites aplicados por el provider. */
+  readonly limits: ShellLimits
+  run(request: ShellRunRequest, signal?: AbortSignal): Promise<ShellResult>
+}
+
+/**
  * Desenlace de una autorización.
  *
  * `cancelled` es «no hubo concesión y no por una decisión explícita»: cubre la cancelación de la
@@ -635,14 +689,43 @@ export interface ApprovalDecision {
 }
 
 /**
+ * Operación que se quiere autorizar, con lo que la política necesita para decidir (D90/D93).
+ *
+ * Es la solicitud **más** el `input` de la operación: la política decide por `kind`, `tool` y sus
+ * argumentos, mientras que el cliente que resuelve una consulta solo ve `kind`, `summary` y
+ * `details`. `tool` es opcional porque una capacidad que autoriza en su propio servicio —`shell`
+ * (6.3)— no habla en nombre de una tool del registro.
+ */
+export interface ApprovalOperation {
+  readonly sessionId: string
+  /** Clase de la operación: `shell`, `fs.write`, `web.mutate`, … */
+  readonly kind: string
+  readonly tool?: string
+  /** Argumentos de la operación, tal como los ve quien la ejecuta. */
+  readonly input?: unknown
+  readonly summary: string
+  readonly details?: unknown
+}
+
+/**
  * Autorización humana o automática (D90).
  *
- * `request` publica la solicitud y espera la decisión; `resolve` la contesta desde un transporte, y
+ * `authorize` es la puerta que aplica la **política** de la capacidad (`allow`/`deny`/`ask`) y
+ * consulta al cliente solo cuando la política lo pide; `request` es la consulta sin política, para
+ * quien ya decidió preguntar. `resolve` contesta una solicitud pendiente desde un transporte y
  * devuelve `false` si el id no existe o ya se resolvió, porque cada solicitud es de un solo uso.
  * `pending` es la vista de lo que espera, para que un cliente que llega tarde pueda mostrarlo.
  */
 export interface ApprovalService {
-  /** Pide autorización. Sin decisión antes del plazo se aplica el desenlace por defecto. */
+  /**
+   * Aplica la política a una operación y resuelve el desenlace.
+   *
+   * Es la vía que hace que una capacidad fuera del seam de tools (el `shell` de la 6.3) respete
+   * exactamente la misma política que una tool que declara `approval`: `allow` autoriza sin
+   * preguntar, `deny` niega y solo `ask` publica una solicitud.
+   */
+  authorize(operation: ApprovalOperation, signal?: AbortSignal): Promise<ApprovalDecision>
+  /** Pide autorización sin política. Sin decisión antes del plazo se aplica el desenlace por defecto. */
   request(request: Omit<ApprovalRequest, "id">, signal?: AbortSignal): Promise<ApprovalDecision>
   /** Contesta una solicitud pendiente; `false` si el id es desconocido o ya estaba resuelta. */
   resolve(id: string, decision: ApprovalDecision): boolean
@@ -666,6 +749,7 @@ declare module "@stroma/core" {
     httpServer: HttpServer
     fs: FsService
     approval: ApprovalService
+    shell: ShellService
   }
 }
 

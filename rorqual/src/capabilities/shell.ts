@@ -1,0 +1,551 @@
+/**
+ * Capacidad `shell` (entrega 6.3).
+ *
+ * `shellProvider` publica un `ShellService` que lanza procesos externos acotados por una allowlist
+ * de comandos, roots de `cwd`, un plazo y un tope de salida; `shellTools` registra la tool
+ * `run_command` que lo consume.
+ *
+ * La política, en orden, antes de lanzar nada:
+ *
+ * 1. **Entrada validada.** Argumentos estructurados, nunca una cadena de shell: `command` y `args`
+ *    viajan como argv, así que un espacio o un `;` dentro de un argumento es un carácter, no una
+ *    frontera. Se rechazan bytes NUL en cualquier campo —Deno los corta o los confunde con el final
+ *    de la cadena— y un `cwd`, un `timeoutMs` o un `maxOutputBytes` mal tipados.
+ * 2. **Allowlist (D93).** `command` debe estar en la lista declarada, comparado de forma **exacta**
+ *    (una ruta `/usr/bin/git` no es `git`). Un comando no declarado no llega a pedir autorización.
+ * 3. **`cwd` dentro de los roots.** Se resuelve con la misma política canónica que `fs` (symlinks y
+ *    `..` incluidos, `paths.ts`); si falta, se usa el primer root declarado, de modo que ningún
+ *    proceso herede el directorio de trabajo del harness. Un `cwd` que es un archivo se rechaza.
+ * 4. **Autorización (D93).** Cada llamada pasa por `approval.authorize({ kind: "shell" })` con el
+ *    comando y el `cwd` ya resueltos, así que la política de la sesión decide (`allow`/`deny`) o
+ *    publica una solicitud (`ask`). Sin la capacidad `approval` montada en la sesión, sin sesión
+ *    en la que pedirla, o con un desenlace que no sea `allowed`, el proceso no arranca. La
+ *    autorización vive aquí, en el servicio, y no en el clasificador de la tool: así un llamador
+ *    directo del servicio —no solo el seam de tools— queda cubierto por la misma puerta.
+ * 5. **Límites.** El plazo y el tope de salida son del provider; una llamada puede acortarlos,
+ *    nunca ampliarlos. Al vencer el plazo o al abortarse el run se aborta la señal del runner, que
+ *    debe matar el proceso.
+ *
+ * La salida se decodifica en UTF-8 **con reemplazo**, al contrario que el texto de `fs`: la salida
+ * de un proceso es arbitraria, y un byte inválido no puede convertir un comando que terminó bien en
+ * un error de la capacidad. El tope de bytes se aplica por flujo y protege el contexto del modelo,
+ * no la memoria del proceso: el runner materializa la salida antes de devolverla (límite conocido,
+ * como en `fs`).
+ *
+ * El proceso es de clase **irreversible** (el comando puede mutar el sistema); la metadata de
+ * reversibilidad por operación llega en la 6.5.
+ */
+import type { Component } from "@stroma/core"
+import type {
+  ApprovalService,
+  ShellLimits,
+  ShellResult,
+  ShellRunRequest,
+  ShellService,
+  ToolDefinition,
+} from "../contracts.ts"
+import { HarnessError, HarnessErrorCode } from "../errors.ts"
+import type { SessionConfig } from "../sessions.ts"
+import { createRootResolver, mapPortError, type PathPort } from "./paths.ts"
+
+/** Plazo por defecto de un proceso: treinta segundos. */
+const DEFAULT_TIMEOUT_MS = 30_000
+/** Tope por defecto de cada flujo de salida: 64 KiB. */
+const DEFAULT_MAX_OUTPUT_BYTES = 64 * 1024
+/**
+ * Plazo máximo admitido, por la misma razón que en `approval`: `setTimeout` guarda el retardo en un
+ * entero de 32 bits con signo y por encima de este valor la plataforma lo recorta a 1 ms.
+ */
+const MAX_TIMEOUT_MS = 2 ** 31 - 1
+/** Longitud máxima del resumen que lee quien decide; los argumentos completos van en `details`. */
+const SUMMARY_LIMIT = 200
+/** Marcador que sustituye a un resumen recortado. */
+const ELLIPSIS = "\u2026"
+/** Decodificador tolerante: la salida de un proceso es arbitraria y no puede fallar la llamada. */
+const UTF8 = new TextDecoder("utf-8")
+
+/**
+ * Orden de ejecución que la capacidad entrega al runner.
+ *
+ * `cwd` y `env` son **obligatorios y completos**: el runner no hereda el directorio ni el entorno
+ * del harness, así que un puerto falso y el puerto real de Deno ejecutan exactamente lo que la
+ * capacidad decidió.
+ */
+export interface CommandRunSpec {
+  readonly command: string
+  readonly args: readonly string[]
+  readonly cwd: string
+  /** Entorno completo del proceso; vacío significa un proceso sin variables. */
+  readonly env: Readonly<Record<string, string>>
+  /**
+   * Señal que el runner debe observar: al abortarse, el proceso se mata.
+   *
+   * La capacidad la aborta al vencer el plazo y al cancelarse el run. Un puerto que ignore la señal
+   * deja un proceso vivo, que es el fallo que la capacidad no puede arreglar por sí sola.
+   */
+  readonly signal: AbortSignal
+}
+
+/** Salida cruda de un proceso: bytes, sin política de texto ni de tamaño. */
+export interface CommandRunOutput {
+  readonly code: number
+  readonly stdout: Uint8Array
+  readonly stderr: Uint8Array
+}
+
+/**
+ * Puerto de procesos que consume la capacidad.
+ *
+ * Los errores que lance se traducen por nombre (`NotFound`, `PermissionDenied`, `NotCapable`), así
+ * que un puerto falso puede producirlos con `new Deno.errors.NotFound()`, como el puerto de `fs`.
+ */
+export interface CommandRunner {
+  run(spec: CommandRunSpec): Promise<CommandRunOutput>
+}
+
+export interface ShellProviderOptions {
+  /**
+   * Allowlist de comandos. Obligatoria y no vacía.
+   *
+   * La comparación es exacta contra `request.command`: declarar `git` no autoriza `/usr/bin/git` ni
+   * `git-upload-pack`. Un comando con espacios no es una cadena de shell, es un nombre que no
+   * existirá; la lista no interpreta nada.
+   */
+  readonly commands: readonly string[]
+  /**
+   * Roots dentro de los que puede caer el `cwd`. Por defecto, el directorio de trabajo del proceso
+   * que monta la capacidad, que se captura al construirla.
+   */
+  readonly cwdRoots?: readonly string[]
+  /** Plazo máximo por proceso, en milisegundos. Por defecto 30 000. */
+  readonly timeoutMs?: number
+  /** Tope de bytes por flujo (`stdout` y `stderr`). Por defecto 64 KiB. */
+  readonly maxOutputBytes?: number
+  /**
+   * Nombres de las variables de entorno que el proceso recibe. Por defecto **ninguna**: el proceso
+   * arranca con un entorno vacío, no con el del harness.
+   */
+  readonly envAllowlist?: readonly string[]
+  /** Entorno del que se copian las variables permitidas. Por defecto `Deno.env.toObject()`. */
+  readonly environment?: () => Readonly<Record<string, string>>
+  /** Puerto de filesystem para resolver el `cwd`. Por defecto, las APIs de Deno. */
+  readonly fileSystem?: PathPort
+  /** Puerto de procesos. Por defecto, `Deno.Command` con la señal de aborto. */
+  readonly runner?: CommandRunner
+}
+
+/** Puerto real de rutas: lo mínimo para canonicalizar el `cwd`. */
+const denoPathPort: PathPort = {
+  realPath: (path) => Deno.realPath(path),
+  async stat(path) {
+    const info = await Deno.stat(path)
+    return { isDirectory: info.isDirectory }
+  },
+}
+
+/**
+ * Puerto real de procesos.
+ *
+ * `clearEnv` y `stdin: "null"` son deliberados: el proceso recibe exactamente el entorno que la
+ * capacidad filtró y no puede leer la entrada estándar del harness —una CLI interactiva no debe
+ * ceder su terminal a un comando—. `signal` ata la vida del proceso al plazo y a la cancelación.
+ */
+const denoCommandRunner: CommandRunner = {
+  async run(spec) {
+    const command = new Deno.Command(spec.command, {
+      args: [...spec.args],
+      cwd: spec.cwd,
+      env: { ...spec.env },
+      clearEnv: true,
+      stdin: "null",
+      stdout: "piped",
+      stderr: "piped",
+      signal: spec.signal,
+    })
+    const output = await command.output()
+    return { code: output.code, stdout: output.stdout, stderr: output.stderr }
+  },
+}
+
+/**
+ * Publica un `ShellService` acotado por la configuración.
+ *
+ * Las opciones se validan al construir el componente, no al montarlo, para que una composición mal
+ * configurada falle donde se declara (D88). `approval` es una dependencia **opcional**: sin ella la
+ * capacidad se monta y toda ejecución se deniega con `permission_denied`, que es el fallo cerrado
+ * que la 6.2 eligió para una tool sin bus.
+ */
+export function shellProvider(options: ShellProviderOptions): Component {
+  const commands = stringList(options.commands, "commands")
+  if (commands.length === 0) throw new Error("shell requires at least one allowed command")
+  const allowed = new Set(commands)
+  const cwdRoots = options.cwdRoots === undefined
+    ? Object.freeze([Deno.cwd()])
+    : stringList(options.cwdRoots, "cwdRoots")
+  if (cwdRoots.length === 0) throw new Error("shell requires at least one cwd root")
+  const timeoutMs = positiveInteger(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, "timeoutMs")
+  if (timeoutMs > MAX_TIMEOUT_MS) {
+    throw new RangeError(`timeoutMs must be an integer between 1 and ${MAX_TIMEOUT_MS}`)
+  }
+  const maxOutputBytes = positiveInteger(
+    options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,
+    "maxOutputBytes",
+  )
+  const envAllowlist = stringList(options.envAllowlist ?? [], "envAllowlist")
+  if (options.environment !== undefined && typeof options.environment !== "function") {
+    throw new TypeError("environment must be a function")
+  }
+  const environment = options.environment ?? (() => Deno.env.toObject())
+  if (options.runner !== undefined && typeof options.runner?.run !== "function") {
+    throw new TypeError("runner must implement run(spec)")
+  }
+  const runner = options.runner ?? denoCommandRunner
+  const pathPort = options.fileSystem ?? denoPathPort
+  // La misma política de roots que `fs`: canonicalización perezosa, symlinks y contención por
+  // segmento (6.1/6.3).
+  const { roots, locate } = createRootResolver(cwdRoots, pathPort)
+  const limits: ShellLimits = Object.freeze({ timeoutMs, maxOutputBytes })
+
+  const resolveCwd = async (requested: string | undefined): Promise<string> => {
+    if (requested === undefined) return (await roots())[0]
+    const canonical = await locate(requested)
+    let info: { readonly isDirectory: boolean }
+    try {
+      info = await pathPort.stat(canonical)
+    } catch (error) {
+      throw mapPortError(error, requested)
+    }
+    if (!info.isDirectory) {
+      throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `cwd is not a directory: ${requested}`)
+    }
+    return canonical
+  }
+
+  /** Entorno del proceso: solo los nombres declarados, y solo si existen en el origen. */
+  const environmentFor = (): Readonly<Record<string, string>> => {
+    if (envAllowlist.length === 0) return {}
+    let source: Readonly<Record<string, string>>
+    try {
+      source = environment()
+    } catch (error) {
+      // Sin permiso para leer el entorno no se inventa uno vacío: el proceso no arranca y el motivo
+      // llega con el código estable de un permiso denegado.
+      throw mapPortError(error, "environment")
+    }
+    const env: Record<string, string> = {}
+    for (const name of envAllowlist) {
+      const value = source[name]
+      if (typeof value === "string") env[name] = value
+    }
+    return env
+  }
+
+  return {
+    inject: [],
+    optional: ["approval"],
+    provide: ["shell"],
+    apply: async function* (ctx, config) {
+      // La sesión se lee del config que el store entrega a cada componente de la composición (D88).
+      // Montada fuera de una sesión no hay a quién pedirle autorización, y sin autorización no se
+      // lanza nada: `run` lo deniega.
+      const sessionId = sessionIdOf(config)
+      const shell: ShellService = {
+        commands,
+        cwdRoots,
+        limits,
+        async run(request, signal) {
+          signal?.throwIfAborted()
+          const parsed = parseRunRequest(request, "shell.run")
+          // La allowlist se comprueba antes de pedir autorización: no se molesta a nadie con un
+          // comando que no puede ejecutarse.
+          if (!allowed.has(parsed.command)) {
+            throw new HarnessError(
+              HarnessErrorCode.PERMISSION_DENIED,
+              `Command is not allowed: ${parsed.command}`,
+            )
+          }
+          const cwd = await resolveCwd(parsed.cwd)
+          const args = parsed.args ?? []
+          // El entorno se resuelve antes de pedir autorización: si la composición declara variables
+          // que el proceso no puede leer (falta `--allow-env`), la llamada falla sin molestar a quien
+          // decide.
+          const env = environmentFor()
+          await authorize(ctx, sessionId, parsed, cwd, signal)
+          // Entre la autorización y el lanzamiento pudo abortarse el run: un permiso concedido a
+          // destiempo no puede arrancar un proceso.
+          signal?.throwIfAborted()
+          return await spawn(runner, {
+            command: parsed.command,
+            args,
+            cwd,
+            env,
+            timeoutMs: Math.min(parsed.timeoutMs ?? timeoutMs, timeoutMs),
+            maxOutputBytes: Math.min(parsed.maxOutputBytes ?? maxOutputBytes, maxOutputBytes),
+            ...(signal === undefined ? {} : { signal }),
+          })
+        },
+      }
+      yield ctx.provide("shell", shell)
+    },
+  }
+}
+
+/**
+ * Registra la tool `run_command` sobre el `shell` de la sesión.
+ *
+ * La tool no declara `approval`: la autorización la pide el servicio, que es la frontera que lanza
+ * el proceso, así que declararla aquí también abriría una segunda solicitud por la misma llamada.
+ * La retirada se cede como etapa del efecto y descargar el componente retira la tool (D87).
+ */
+export function shellTools(): Component {
+  return {
+    inject: ["tools", "shell"],
+    provide: [],
+    apply: async function* (ctx) {
+      yield ctx.tools.register(runCommandTool(ctx.shell))
+    },
+  }
+}
+
+function runCommandTool(shell: ShellService): ToolDefinition {
+  return {
+    name: "run_command",
+    description: `Run one of the allowed commands (${
+      shell.commands.join(", ")
+    }) with structured arguments; a shell string is never interpreted. The working directory must be inside the configured roots. Every call needs an allowed authorization decision before the process starts, output is capped at ${shell.limits.maxOutputBytes} bytes per stream and the process is killed after ${shell.limits.timeoutMs} ms.`,
+    inputSchema: {
+      type: "object",
+      properties: {
+        command: {
+          type: "string",
+          description: `Command to run; one of: ${shell.commands.join(", ")}.`,
+        },
+        args: {
+          type: "array",
+          items: { type: "string" },
+          description: "Arguments passed as argv, one array item per argument.",
+        },
+        cwd: {
+          type: "string",
+          description:
+            "Working directory, relative to a configured root or absolute inside one; defaults to the first root.",
+        },
+      },
+      required: ["command"],
+      additionalProperties: false,
+    },
+    execute(input) {
+      return shell.run(parseRunRequest(input, "run_command"))
+    },
+  }
+}
+
+/**
+ * Pide autorización para una llamada ya validada y permite solo con `allowed`.
+ *
+ * Falla cerrado en los tres bordes: sin capacidad `approval` montada, sin sesión en la que pedirla
+ * o con un desenlace que no autoriza.
+ */
+async function authorize(
+  ctx: Parameters<NonNullable<Component["apply"]>>[0],
+  sessionId: string | undefined,
+  request: ShellRunRequest,
+  cwd: string,
+  signal: AbortSignal | undefined,
+): Promise<void> {
+  const approval = ctx.get("approval") as ApprovalService | undefined
+  if (approval === undefined) {
+    throw new HarnessError(
+      HarnessErrorCode.PERMISSION_DENIED,
+      `Command was not authorized: the session does not mount the approval capability: ${request.command}`,
+    )
+  }
+  if (sessionId === undefined) {
+    throw new HarnessError(
+      HarnessErrorCode.PERMISSION_DENIED,
+      `Command was not authorized: shell is not mounted in a session: ${request.command}`,
+    )
+  }
+  // `authorize` y no `request`: la consulta al cliente es el último paso de la **política** de la
+  // sesión, así que una política `allow`/`deny` de la composición decide sin publicar nada y solo
+  // `ask` abre una solicitud. Es la misma puerta que usa el seam de tools (6.2).
+  const decision = await approval.authorize({
+    sessionId,
+    kind: "shell",
+    tool: "run_command",
+    input: request,
+    summary: summarize(request.command, request.args ?? [], cwd),
+    details: { command: request.command, args: [...request.args ?? []], cwd },
+  }, signal)
+  if (decision?.outcome !== "allowed") {
+    const outcome = decision?.outcome ?? "no decision"
+    const reason = typeof decision?.reason === "string" ? `: ${decision.reason}` : ""
+    throw new HarnessError(
+      HarnessErrorCode.PERMISSION_DENIED,
+      `Command was not authorized: ${outcome}${reason}`,
+    )
+  }
+}
+
+/** Lanza el proceso con su plazo y traduce el desenlace de la señal y del puerto. */
+async function spawn(
+  runner: CommandRunner,
+  options: {
+    readonly command: string
+    readonly args: readonly string[]
+    readonly cwd: string
+    readonly env: Readonly<Record<string, string>>
+    readonly timeoutMs: number
+    readonly maxOutputBytes: number
+    readonly signal?: AbortSignal
+  },
+): Promise<ShellResult> {
+  const { command, args, cwd, env, timeoutMs, maxOutputBytes, signal } = options
+  // La señal que ve el runner combina la cancelación del run con el plazo de la capacidad: una sola
+  // señal que mata el proceso, con el motivo distinguido por la bandera.
+  const controller = new AbortController()
+  let timedOut = false
+  const onAbort = () => controller.abort(signal?.reason)
+  signal?.addEventListener("abort", onAbort, { once: true })
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, timeoutMs)
+
+  let output: CommandRunOutput
+  try {
+    output = await runner.run({ command, args, cwd, env, signal: controller.signal })
+  } catch (error) {
+    // La cancelación del run manda sobre cualquier error del puerto: el proceso se mató porque el
+    // run se canceló, no porque el comando fallara.
+    signal?.throwIfAborted()
+    if (timedOut) throw timedOutError(command, timeoutMs)
+    throw mapPortError(error, command)
+  } finally {
+    clearTimeout(timer)
+    signal?.removeEventListener("abort", onAbort)
+  }
+  // Un runner que resuelve después de la señal no convierte una cancelación ni un vencimiento en un
+  // resultado normal: el proceso pudo terminar en la carrera, pero la llamada no está autorizada a
+  // presentarlo como éxito.
+  signal?.throwIfAborted()
+  if (timedOut) throw timedOutError(command, timeoutMs)
+
+  const stdout = truncate(output.stdout, maxOutputBytes)
+  const stderr = truncate(output.stderr, maxOutputBytes)
+  return {
+    code: output.code,
+    stdout: decode(stdout.bytes),
+    stderr: decode(stderr.bytes),
+    truncated: stdout.cut || stderr.cut,
+  }
+}
+
+/** Error estable de un proceso que no terminó dentro del plazo. */
+function timedOutError(command: string, timeoutMs: number): HarnessError {
+  return new HarnessError(
+    HarnessErrorCode.TIMEOUT,
+    `Command timed out after ${timeoutMs} ms: ${command}`,
+  )
+}
+
+/**
+ * Decodifica la salida con reemplazo.
+ *
+ * Al contrario que el texto de `fs` (F9), aquí no se falla cerrado: la salida de un proceso es
+ * arbitraria y un byte que no sea UTF-8 válido no puede convertir un comando que terminó bien en un
+ * error de la capacidad. Un recorte a mitad de secuencia se ve como el mismo carácter de reemplazo.
+ */
+function decode(bytes: Uint8Array): string {
+  return UTF8.decode(bytes)
+}
+
+/** Recorta un flujo al tope de bytes y dice si hubo recorte. */
+function truncate(
+  bytes: Uint8Array,
+  maxBytes: number,
+): { readonly bytes: Uint8Array; readonly cut: boolean } {
+  if (bytes.length <= maxBytes) return { bytes, cut: false }
+  return { bytes: bytes.subarray(0, maxBytes), cut: true }
+}
+
+/**
+ * Resumen legible para quien decide.
+ *
+ * Se acota porque lo construye la capacidad a partir de argumentos que llegan del modelo: el
+ * comando completo sigue en `details`, que el transporte acota al pintarlo.
+ */
+function summarize(command: string, args: readonly string[], cwd: string): string {
+  const text = `Run ${[command, ...args].join(" ")} in ${cwd}`
+  if (text.length <= SUMMARY_LIMIT) return text
+  return `${text.slice(0, SUMMARY_LIMIT - ELLIPSIS.length)}${ELLIPSIS}`
+}
+
+/**
+ * Valida el input de la tool y la petición del servicio con la misma puerta.
+ *
+ * El tipo describe la petición, pero en ejecución puede llegar cualquier cosa: un llamador directo
+ * del servicio no pasa por la tool, y la tool recibe el input del modelo. Un byte NUL se rechaza
+ * aquí aunque Deno lo rechace después: el error de la plataforma habla de una ruta o de datos
+ * internos y no del campo que lo trae.
+ */
+function parseRunRequest(value: unknown, label: string): ShellRunRequest {
+  const source = isRecord(value) ? value : {}
+  if (typeof source.command !== "string" || source.command.length === 0) {
+    throw new TypeError(`${label} requires a command string`)
+  }
+  assertNoNul(source.command, label, "command")
+  const rawArgs = source.args === undefined ? [] : source.args
+  if (!Array.isArray(rawArgs) || rawArgs.some((arg) => typeof arg !== "string")) {
+    throw new TypeError(`${label} requires args to be an array of strings`)
+  }
+  const args = rawArgs as readonly string[]
+  for (const arg of args) assertNoNul(arg, label, "args")
+  if (source.cwd !== undefined && typeof source.cwd !== "string") {
+    throw new TypeError(`${label} requires cwd to be a string`)
+  }
+  if (typeof source.cwd === "string") assertNoNul(source.cwd, label, "cwd")
+  return {
+    command: source.command,
+    args,
+    ...(source.cwd === undefined ? {} : { cwd: source.cwd }),
+    ...(source.timeoutMs === undefined
+      ? {}
+      : { timeoutMs: positiveInteger(source.timeoutMs, `${label} timeoutMs`) }),
+    ...(source.maxOutputBytes === undefined
+      ? {}
+      : { maxOutputBytes: positiveInteger(source.maxOutputBytes, `${label} maxOutputBytes`) }),
+  }
+}
+
+function assertNoNul(value: string, label: string, field: string): void {
+  if (value.includes("\0")) throw new TypeError(`${label} does not accept NUL bytes in ${field}`)
+}
+
+/** Valida una lista de cadenas no vacías copiada a un array inmutable. */
+function stringList(value: readonly string[], field: string): readonly string[] {
+  if (!Array.isArray(value)) throw new TypeError(`${field} must be an array of strings`)
+  return Object.freeze(value.map((entry) => {
+    if (typeof entry !== "string" || entry.length === 0) {
+      throw new Error(`${field} must be non-empty strings`)
+    }
+    return entry
+  }))
+}
+
+function positiveInteger(value: unknown, field: string): number {
+  if (!Number.isInteger(value) || (value as number) < 1) {
+    throw new RangeError(`${field} must be a positive integer`)
+  }
+  return value as number
+}
+
+/** Sesión del config de la composición; `undefined` si el componente se monta fuera de una sesión. */
+function sessionIdOf(config: unknown): string | undefined {
+  const id = (config as SessionConfig | undefined)?.id
+  return typeof id === "string" && id.length > 0 ? id : undefined
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null
+}

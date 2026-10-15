@@ -134,6 +134,7 @@ const STATUS_BY_CODE: Readonly<Record<HarnessErrorCode, number>> = {
   outside_roots: 403,
   too_large: 413,
   permission_denied: 403,
+  timeout: 504,
 }
 
 function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonly HttpRoute[] {

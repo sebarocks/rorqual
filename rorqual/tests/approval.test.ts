@@ -12,6 +12,7 @@ import {
   approvalComponent,
   type ApprovalPolicy,
   type ApprovalService,
+  eventsComponent,
   HarnessError,
   type HarnessEvent,
   type Llm,
@@ -28,6 +29,7 @@ import {
   installBase,
   installStorage,
   MemorySessionFileSystem,
+  nextEvent,
   withTimeout,
 } from "./support/harness.ts"
 
@@ -849,5 +851,85 @@ Deno.test("un id de solicitud duplicado no pisa la pendiente y trae código esta
   assertEquals(approval.pending().map((request) => request.id), ["same"])
   assertEquals(approval.resolve("same", { outcome: "denied" }), true)
   assertEquals((await first).outcome, "denied")
+  await ctx.fiber.dispose()
+})
+
+Deno.test("authorize aplica la política y solo consulta cuando la política pide ask", async () => {
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  await ctx.use(approvalComponent({
+    policy: (context) => context.kind === "shell" ? "ask" : "allow",
+    createId: () => "direct-1",
+  })).await()
+  const seen: HarnessEvent[] = []
+  ctx.events.subscribe((event) => seen.push(event))
+
+  // Es la puerta que usa una capacidad fuera del seam (6.3): `allow` decide sin publicar nada.
+  assertEquals(
+    await ctx.approval.authorize({ sessionId: "s1", kind: "fs.read", summary: "read" }),
+    { outcome: "allowed", reason: "policy allows fs.read" },
+  )
+  assertEquals(seen, [])
+
+  const resolving = (async () => {
+    const requested = await nextEvent(ctx, "approval.requested")
+    assert(requested.type === "approval.requested")
+    assertEquals(requested.request, {
+      id: "direct-1",
+      sessionId: "s1",
+      kind: "shell",
+      summary: "run",
+      details: { argument: "input" },
+    })
+    assertEquals(ctx.approval.pending().map((request) => request.id), ["direct-1"])
+    assertEquals(ctx.approval.resolve("direct-1", { outcome: "allowed", reason: "ok" }), true)
+  })()
+  assertEquals(
+    await ctx.approval.authorize({
+      sessionId: "s1",
+      kind: "shell",
+      summary: "run",
+      details: { argument: "input" },
+    }),
+    { outcome: "allowed", reason: "ok" },
+  )
+  await resolving
+  await ctx.fiber.dispose()
+})
+
+Deno.test("authorize recibe tool e input, y un veredicto inválido deniega en el acto", async () => {
+  const contexts: unknown[] = []
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  await ctx.use(approvalComponent({
+    policy: (context) => {
+      contexts.push(context)
+      // Un veredicto que el tipo no admite, como el de una política escrita en JS.
+      return "maybe" as unknown as "ask"
+    },
+  })).await()
+  const seen: string[] = []
+  ctx.events.subscribe((event) => seen.push(event.type))
+
+  assertEquals(
+    await ctx.approval.authorize({
+      sessionId: "s1",
+      kind: "shell",
+      tool: "run_command",
+      input: { command: "echo" },
+      summary: "run",
+    }),
+    { outcome: "denied", reason: 'policy returned an invalid verdict: "maybe"' },
+  )
+  // La política decide por la operación completa y un veredicto inválido no abre plazo ni consulta.
+  assertEquals(contexts, [{
+    kind: "shell",
+    sessionId: "s1",
+    tool: "run_command",
+    input: { command: "echo" },
+    summary: "run",
+  }])
+  assertEquals(seen, [])
+  assertEquals(ctx.approval.pending(), [])
   await ctx.fiber.dispose()
 })

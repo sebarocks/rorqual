@@ -5,6 +5,11 @@
  * `tools.pre_execute` que lo usa (D90/D91). La capacidad no conoce tools concretas: recibe la
  * clasificación que cada tool declara (`kind`, `summary`, `details`) y decide con su política.
  *
+ * La política vive en `service.authorize`, no en el observador: así una capacidad que autoriza
+ * fuera del seam —el `shell` de la 6.3, que autoriza en su propio servicio para cubrir también al
+ * llamador directo— aplica exactamente la misma decisión, y la consulta al cliente sigue siendo el
+ * último paso de la política (`ask`).
+ *
  * Política y desenlace:
  *
  * - `policy` decide por clase de operación: `allow` autoriza sin preguntar, `deny` niega y `ask`
@@ -156,6 +161,40 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
       }
 
       const service: ApprovalService = {
+        async authorize(operation, signal) {
+          // La política es una función de la aplicación: decide por clase de operación y por los
+          // argumentos, y solo el literal `ask` consulta. Un veredicto que el tipo no admite deniega
+          // en el acto: convertir su error en una consulta dejaría el run esperando el plazo entero
+          // con un motivo que culpa al cliente.
+          const verdict: unknown = policy({
+            kind: operation.kind,
+            sessionId: operation.sessionId,
+            // Una capacidad que autoriza en su servicio no habla en nombre de una tool del registro;
+            // la política recibe cadena vacía en vez de `undefined` para no ampliar su contrato.
+            tool: operation.tool ?? "",
+            input: operation.input,
+            summary: operation.summary,
+          })
+          if (verdict === "allow") {
+            return { outcome: "allowed", reason: `policy allows ${operation.kind}` }
+          }
+          if (verdict === "deny") {
+            return { outcome: "denied", reason: `policy denies ${operation.kind}` }
+          }
+          if (verdict !== "ask") {
+            return {
+              outcome: "denied",
+              reason: `policy returned an invalid verdict: ${describeVerdict(verdict)}`,
+            }
+          }
+          return await service.request({
+            sessionId: operation.sessionId,
+            kind: operation.kind,
+            summary: operation.summary,
+            ...(operation.tool === undefined ? {} : { tool: operation.tool }),
+            ...(operation.details === undefined ? {} : { details: operation.details }),
+          }, signal)
+        },
         async request(input, signal) {
           // Un run ya cancelado no publica una solicitud que nadie va a contestar.
           if (signal?.aborted) return { outcome: "cancelled", reason: "the run was cancelled" }
@@ -207,11 +246,13 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
       }
 
       /**
-       * Observador del seam de tools: convierte la autorización declarada en una solicitud.
+       * Observador del seam de tools: convierte la autorización declarada en un desenlace.
        *
        * Se abstiene —devuelve `undefined`— cuando la tool no declara autorización o cuando otro
        * observador ya decidió; el registro de tools exige un `allowed` explícito, así que
-       * abstenerse nunca autoriza.
+       * abstenerse nunca autoriza. La decisión la toma `service.authorize`, la misma puerta que usa
+       * una capacidad que autoriza fuera del seam (el `shell` de la 6.3), así que la política no
+       * puede divergir entre las dos.
        */
       const observe = async (
         decision: ToolExecutionDecision,
@@ -229,33 +270,11 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
             reason: "the tool declared an incomplete approval (kind and summary are required)",
           }
         }
-        const verdict: unknown = policy({
-          kind: approval.kind,
+        const resolved = await service.authorize({
           sessionId: request.sessionId,
+          kind: approval.kind,
           tool: request.name,
           input: request.input,
-          summary: approval.summary,
-        })
-        if (verdict === "allow") {
-          return { ...decision, outcome: "allowed", reason: `policy allows ${approval.kind}` }
-        }
-        if (verdict === "deny") {
-          return { ...decision, outcome: "denied", reason: `policy denies ${approval.kind}` }
-        }
-        // Solo `ask` consulta. Un veredicto que el tipo no admite deniega en el acto: la política es
-        // código de la aplicación y puede llegar desde JS, y convertir su error en una consulta
-        // dejaría el run esperando el plazo entero con un motivo que culpa al cliente.
-        if (verdict !== "ask") {
-          return {
-            ...decision,
-            outcome: "denied",
-            reason: `policy returned an invalid verdict: ${describeVerdict(verdict)}`,
-          }
-        }
-        const resolved = await service.request({
-          sessionId: request.sessionId,
-          kind: approval.kind,
-          tool: request.name,
           summary: approval.summary,
           ...(approval.details === undefined ? {} : { details: approval.details }),
         }, request.signal)
