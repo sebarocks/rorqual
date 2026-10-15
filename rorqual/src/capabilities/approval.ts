@@ -8,7 +8,8 @@
  * Política y desenlace:
  *
  * - `policy` decide por clase de operación: `allow` autoriza sin preguntar, `deny` niega y `ask`
- *   consulta al cliente. Por defecto `ask`.
+ *   consulta al cliente. Por defecto `ask`. Solo el literal `ask` consulta: un veredicto que el tipo
+ *   no admite deniega en el acto en vez de dejar el run esperando el plazo.
  * - Una solicitud se resuelve una sola vez, por decisión del cliente (`resolve`), por plazo
  *   (`timeoutMs`, con `defaultOutcome`) o por cancelación del run. Una decisión de un solo uso:
  *   `scope` admite hoy únicamente `once`.
@@ -16,6 +17,10 @@
  *   `defaultOutcome` por defecto es `denied`, y solo admite desenlaces que **no** autorizan: un
  *   plazo que autoriza es fail-open y se expresa con una política `allow`, no como valor por
  *   defecto.
+ * - Un `details` declarado por la tool que no se puede serializar a JSON se sustituye por una marca
+ *   antes de publicar: el transporte serializa cada evento, y un detalle ilegible no puede tumbar el
+ *   stream ni la lectura del detalle de la sesión. `kind` y `summary` —lo que la persona necesita
+ *   para decidir— se conservan.
  *
  * La capacidad se monta en la composición de la sesión: cada sesión tiene su servicio y su
  * registro de solicitudes, y el `events` que inyecta es el ámbito de hooks de esa sesión, así que
@@ -27,17 +32,30 @@
  * inventar una abstracción. `createId` sí es inyectable, para ids deterministas en las pruebas.
  */
 import type { Component } from "@stroma/core"
+import { isJsonSerializable, UNSERIALIZABLE } from "../contracts.ts"
 import type {
   ApprovalDecision,
   ApprovalOutcome,
   ApprovalRequest,
   ApprovalService,
   HarnessEvent,
+  ToolApproval,
   ToolExecutionDecision,
 } from "../contracts.ts"
+import { HarnessError } from "../errors.ts"
 
 /** Plazo por defecto de una solicitud: cinco minutos. */
 const DEFAULT_TIMEOUT_MS = 5 * 60_000
+
+/**
+ * Plazo máximo admitido.
+ *
+ * `setTimeout` guarda el retardo en un entero de 32 bits con signo y, por encima de este valor, la
+ * plataforma no programa la espera: la recorta a 1 ms y avisa por stderr. Aceptar un plazo mayor
+ * convertiría toda solicitud en una denegación instantánea con un motivo que afirma haber esperado
+ * el plazo completo.
+ */
+export const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
 /** Clase de operación y contexto que la política recibe para decidir. */
 export interface ApprovalPolicyContext {
@@ -49,6 +67,12 @@ export interface ApprovalPolicyContext {
   readonly input: unknown
   /** Resumen legible de la llamada. */
   readonly summary: string
+  /**
+   * Los `details` declarados por la tool **no** forman parte de este contexto: son lo que el
+   * transporte muestra a la persona que decide, no una señal para la política. Decidir por el
+   * detalle exigiría ampliar el contrato, no leerlo por la puerta de atrás.
+   */
+  // (documentado, sin campo: la política decide por `kind`, `tool` y `input`)
 }
 
 /**
@@ -61,7 +85,12 @@ export type ApprovalPolicy = (context: ApprovalPolicyContext) => "allow" | "ask"
 
 export interface ApprovalOptions {
   readonly policy?: ApprovalPolicy
-  /** Plazo máximo para resolver una solicitud, en milisegundos. Por defecto 5 minutos. */
+  /**
+   * Plazo máximo para resolver una solicitud, en milisegundos. Por defecto 5 minutos.
+   *
+   * El máximo admitido es `MAX_TIMEOUT_MS`: por encima, el temporizador de la plataforma desborda y
+   * el plazo vencería de inmediato.
+   */
   readonly timeoutMs?: number
   /** Desenlace cuando nadie resuelve dentro del plazo. Por defecto `denied`. */
   readonly defaultOutcome?: Extract<ApprovalOutcome, "denied" | "cancelled">
@@ -80,8 +109,8 @@ interface PendingApproval {
 
 export function approvalComponent(options: ApprovalOptions = {}): Component {
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 1) {
-    throw new RangeError("timeoutMs must be a positive integer")
+  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS) {
+    throw new RangeError(`timeoutMs must be an integer between 1 and ${MAX_TIMEOUT_MS}`)
   }
   const defaultOutcome = options.defaultOutcome ?? "denied"
   if (defaultOutcome !== "denied" && defaultOutcome !== "cancelled") {
@@ -132,9 +161,20 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
           if (signal?.aborted) return { outcome: "cancelled", reason: "the run was cancelled" }
           const id = createId()
           // Un id repetido pisaría una solicitud pendiente y dejaría a su run esperando para
-          // siempre: se rechaza en vez de sobrescribir.
-          if (pending.has(id)) throw new Error(`Duplicate approval id: ${id}`)
-          const request: ApprovalRequest = { ...input, id }
+          // siempre: se rechaza en vez de sobrescribir, con el código estable de un choque de
+          // estado (un llamador directo del servicio no pasa por el seam, que sí lo traduce).
+          if (pending.has(id)) {
+            throw new HarnessError("conflict", `Duplicate approval id: ${id}`)
+          }
+          const request: ApprovalRequest = {
+            ...input,
+            id,
+            // El detalle es lo único que puede no serializar. `kind` y `summary` —lo que la persona
+            // necesita para decidir— se conservan: falla el campo, no la autorización.
+            ...(input.details === undefined || isJsonSerializable(input.details)
+              ? {}
+              : { details: UNSERIALIZABLE }),
+          }
           let resolveDecision!: (decision: ApprovalDecision) => void
           const decision = new Promise<ApprovalDecision>((resolve) => resolveDecision = resolve)
           const onAbort = () => {
@@ -179,7 +219,17 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
         const { request } = decision
         const approval = request.approval
         if (decision.outcome !== undefined || approval === undefined) return undefined
-        const verdict = policy({
+        // La declaración es código de la tool: el tipo la describe, pero en ejecución puede llegar
+        // sin `kind` ni `summary` (una tool escrita en JS, o un `as`). Una declaración incompleta no
+        // autoriza ni se publica como una tarjeta vacía: se deniega con el motivo.
+        if (!isDeclaration(approval)) {
+          return {
+            ...decision,
+            outcome: "denied",
+            reason: "the tool declared an incomplete approval (kind and summary are required)",
+          }
+        }
+        const verdict: unknown = policy({
           kind: approval.kind,
           sessionId: request.sessionId,
           tool: request.name,
@@ -191,6 +241,16 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
         }
         if (verdict === "deny") {
           return { ...decision, outcome: "denied", reason: `policy denies ${approval.kind}` }
+        }
+        // Solo `ask` consulta. Un veredicto que el tipo no admite deniega en el acto: la política es
+        // código de la aplicación y puede llegar desde JS, y convertir su error en una consulta
+        // dejaría el run esperando el plazo entero con un motivo que culpa al cliente.
+        if (verdict !== "ask") {
+          return {
+            ...decision,
+            outcome: "denied",
+            reason: `policy returned an invalid verdict: ${describeVerdict(verdict)}`,
+          }
         }
         const resolved = await service.request({
           sessionId: request.sessionId,
@@ -236,4 +296,25 @@ function isDecision(value: unknown): value is ApprovalDecision {
   }
   if (decision.scope !== undefined && decision.scope !== "once") return false
   return decision.reason === undefined || typeof decision.reason === "string"
+}
+
+/**
+ * Comprueba la forma de la autorización que la tool declaró.
+ *
+ * El contrato la describe, pero lo que llega en ejecución es lo que la tool devolvió: una tool sin
+ * tipos puede omitir `kind` o `summary`, y con ellos la política decide a ciegas y el cliente pinta
+ * una tarjeta sin nada que leer.
+ */
+function isDeclaration(value: ToolApproval): boolean {
+  return typeof value.kind === "string" && value.kind.length > 0 &&
+    typeof value.summary === "string" && value.summary.length > 0
+}
+
+/** Describe un veredicto inesperado sin depender del `toString` del valor. */
+function describeVerdict(value: unknown): string {
+  if (typeof value === "string") return JSON.stringify(value)
+  if (value === null) return "null"
+  if (typeof value === "object") return Array.isArray(value) ? "an array" : "an object"
+  if (typeof value === "function") return "a function"
+  return String(value)
 }

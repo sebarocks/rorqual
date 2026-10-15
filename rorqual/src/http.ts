@@ -1,5 +1,12 @@
 import type { Component } from "@stroma/core"
-import type { ApprovalDecision, HttpAddress, HttpRoute, HttpServer } from "./contracts.ts"
+import { isJsonSerializable, UNSERIALIZABLE } from "./contracts.ts"
+import type {
+  ApprovalDecision,
+  ApprovalRequest,
+  HttpAddress,
+  HttpRoute,
+  HttpServer,
+} from "./contracts.ts"
 import { HarnessError, type HarnessErrorCode } from "./errors.ts"
 
 /** Dirección donde quedó escuchando el servidor. */
@@ -175,7 +182,8 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
           // montado no hay servicio vivo, y una lectura no debe materializar la sesión. Es la vía
           // por la que un cliente que llega tarde —o que recarga la página— ve lo que espera
           // decisión, porque el stream reanudado desde `lastSeq` ya no reproduce la solicitud.
-          approvals: ctx.sessionStore.mounted(info.id)?.service("approval")?.pending() ?? [],
+          approvals: (ctx.sessionStore.mounted(info.id)?.service("approval")?.pending() ?? [])
+            .map(wireApproval),
         })
       },
     },
@@ -272,6 +280,19 @@ function readApprovalDecision(body: unknown): ApprovalDecision {
     ...(body.reason === undefined ? {} : { reason: body.reason }),
     ...(body.scope === undefined ? {} : { scope: "once" as const }),
   }
+}
+
+/**
+ * Deja una solicitud lista para el JSON de la respuesta.
+ *
+ * El detalle de la sesión se serializa entero, así que un `details` que no se puede serializar
+ * convertiría el `200` en un `500` y dejaría al cliente sin la sesión y sin la solicitud que venía a
+ * contestar. La capacidad ya lo sustituye en el origen (6.2); esto cubre a cualquier otro
+ * `ApprovalService` de la composición.
+ */
+function wireApproval(request: ApprovalRequest): ApprovalRequest {
+  if (request.details === undefined || isJsonSerializable(request)) return request
+  return { ...request, details: UNSERIALIZABLE }
 }
 
 class HttpRuntime implements HttpServer {

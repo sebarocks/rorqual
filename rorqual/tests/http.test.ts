@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert"
-import { Context } from "@stroma/core"
+import { type Component, Context } from "@stroma/core"
 import {
   agentComponent,
   approvalComponent,
@@ -7,6 +7,7 @@ import {
   httpComponent,
   type HttpOptions,
   type Llm,
+  UNSERIALIZABLE,
 } from "../mod.ts"
 import "../src/contracts.ts"
 import {
@@ -455,6 +456,46 @@ Deno.test("una sesión sin approval montado no puede resolver nada", async () =>
   )
   assertEquals(response.status, 404)
   assertEquals((await readError(response)).code, "not_found")
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el detalle sanea un details que no se puede serializar", async () => {
+  const circular: Record<string, unknown> = { command: "ls" }
+  circular.self = circular
+  // Una composición que publica `approval` sin pasar por la capacidad: el detalle no puede confiar
+  // en que la solicitud venga saneada del origen, porque el servicio es un punto de extensión.
+  const foreignApproval: Component = {
+    inject: [],
+    provide: ["approval"],
+    apply: async function* (ctx, config) {
+      const sessionId = (config as { id: string }).id
+      yield ctx.provide("approval", {
+        request: () => new Promise<never>(() => {}),
+        resolve: () => false,
+        pending: () => [{
+          id: "foreign-1",
+          sessionId,
+          kind: "shell",
+          summary: "Run",
+          details: circular,
+        }],
+      })
+    },
+  }
+  const ctx = Context.create()
+  await installBase(ctx, echoLlm())
+  await installStorage(ctx, new MemorySessionFileSystem(), {
+    composition: [foreignApproval, agentComponent()],
+  })
+  await installHttp(ctx, { authToken: TEST_TOKEN, allowAnonymous: false })
+  const created = await createSession(ctx)
+
+  const response = await ctx.httpServer.fetch(api(`/sessions/${created.id}`, {}, TEST_TOKEN))
+  assertEquals(response.status, 200)
+  const detail = await readJson<{ approvals: Array<{ details?: unknown }> }>(response)
+  // Un `details` que no serializa no puede convertir el detalle de la sesión en un 500: se omite el
+  // campo, y la solicitud sigue siendo decidible por su clase y su resumen.
+  assertEquals(detail.approvals[0]?.details, UNSERIALIZABLE)
   await ctx.fiber.dispose()
 })
 

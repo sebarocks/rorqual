@@ -1,4 +1,5 @@
 import type { Component } from "@stroma/core"
+import { UNSERIALIZABLE } from "./contracts.ts"
 import type { Cli, HarnessEvent, Message } from "./contracts.ts"
 
 export interface CliOptions {
@@ -222,9 +223,22 @@ function printEvent(event: HarnessEvent, output: (line: string) => void): void {
     output(
       `Approval ${event.request.id} (${event.request.kind}) for session ${event.sessionId}: ${event.request.summary}`,
     )
+    if (event.request.details !== undefined) {
+      output(`  details: ${truncate(formatDetails(event.request.details))}`)
+    }
     output(`Reply /approve ${event.request.id} allow|deny [reason]`)
   } else if (event.type === "approval.resolved") {
     output(`Approval ${event.approvalId} resolved: ${event.outcome}`)
+  }
+}
+
+/** Detalle de una solicitud en una línea; la CLI no es un visor de datos. */
+function formatDetails(details: unknown): string {
+  if (typeof details === "string") return details
+  try {
+    return JSON.stringify(details) ?? String(details)
+  } catch {
+    return UNSERIALIZABLE
   }
 }
 

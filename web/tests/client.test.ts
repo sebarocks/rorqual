@@ -7,6 +7,7 @@
  */
 import { assert, assertEquals, assertRejects } from "@std/assert"
 import { ApiError, createApi } from "../lib/api.js"
+import { formatApprovalDetails, MAX_DETAILS_CHARS } from "../lib/approval.js"
 import { createConfirmation } from "../lib/confirm.js"
 import { readFrames, SseParser, streamEvents } from "../lib/sse.js"
 import { deriveTranscript, hasPendingCalls } from "../lib/transcript.js"
@@ -396,4 +397,34 @@ Deno.test("createApi aplica un plazo a las peticiones", async () => {
   const api = createApi({ baseUrl: "http://harness.test", fetchImpl, timeoutMs: 5 })
   const error = await assertRejects(() => api.listSessions(), DOMException)
   assertEquals(error.name, "TimeoutError")
+})
+
+Deno.test("formatApprovalDetails serializa el detalle de la solicitud", () => {
+  assertEquals(
+    formatApprovalDetails({ command: "ls", cwd: "/tmp" }),
+    '{"command":"ls","cwd":"/tmp"}',
+  )
+  // Una cadena se muestra tal cual: el detalle puede ser texto, no solo un objeto.
+  assertEquals(formatApprovalDetails("ls -la"), "ls -la")
+  // Sin detalle no hay bloque que pintar.
+  assertEquals(formatApprovalDetails(undefined), "")
+  assertEquals(formatApprovalDetails(null), "")
+})
+
+Deno.test("formatApprovalDetails acota el detalle y avisa del recorte", () => {
+  const long = "x".repeat(MAX_DETAILS_CHARS + 25)
+  const formatted = formatApprovalDetails(long)
+  assertEquals(formatted.length > MAX_DETAILS_CHARS, true)
+  assertEquals(formatted.endsWith("(25 caracteres más)"), true)
+  // El tope es del llamador: el panel decide cuánto quiere pintar.
+  assertEquals(
+    formatApprovalDetails(long, 10),
+    `${"x".repeat(10)}… (${long.length - 10} caracteres más)`,
+  )
+})
+
+Deno.test("formatApprovalDetails no finge un JSON que no puede representar", () => {
+  const circular: Record<string, unknown> = { a: 1 }
+  circular.self = circular
+  assertEquals(formatApprovalDetails(circular), "[detalle no representable en JSON]")
 })

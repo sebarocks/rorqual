@@ -557,7 +557,11 @@ Deno.test("la CLI muestra la solicitud de approval y la resuelve con /approve", 
   ctx.tools.register({
     name: "run_command",
     description: "Fake guarded tool",
-    approval: () => ({ kind: "shell", summary: "Run a fake command" }),
+    approval: () => ({
+      kind: "shell",
+      summary: "Run a fake command",
+      details: { command: "ls -la", cwd: "/tmp" },
+    }),
     execute: () => {
       executed += 1
       return "ran"
@@ -602,6 +606,11 @@ Deno.test("la CLI muestra la solicitud de approval y la resuelve con /approve", 
   )
   assertEquals(
     output.some((line) => line === "Reply /approve approval-1 allow|deny [reason]"),
+    true,
+  )
+  // El detalle que declaró la tool se muestra: es lo que la persona que decide necesita ver.
+  assertEquals(
+    output.some((line) => line === '  details: {"command":"ls -la","cwd":"/tmp"}'),
     true,
   )
   assertEquals(output.some((line) => line === "Approval approval-1: allowed"), true)

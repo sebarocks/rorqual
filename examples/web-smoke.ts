@@ -82,9 +82,14 @@ check(
 )
 check("app.js resuelve las solicitudes de approval por la API", appJs.includes("respondApproval"))
 check(
+  "app.js pinta el detalle de la solicitud con la lógica pura",
+  appJs.includes("formatApprovalDetails") && appJs.includes("approval-details"),
+)
+check(
   "app.js importa la lógica pura",
   [
     "./lib/api.js",
+    "./lib/approval.js",
     "./lib/confirm.js",
     "./lib/sse.js",
     "./lib/transcript.js",
@@ -307,6 +312,34 @@ try {
   }
   check("una solicitud desconocida responde 404", approvalCode === "not_found")
 
+  // Cliente que llega tarde: la solicitud se anunció cuando este cliente no tenía stream abierto, así
+  // que el panel solo puede sembrarse desde `GET /sessions/:id`. Es la mitad de cliente del arreglo
+  // que cerró el defecto del panel colgado, y sin este tramo nadie la comprueba.
+  const late = await api.createSession()
+  const lateId = late.id as string
+  await api.sendMessage(lateId, "guarded")
+  const pending = await waitForApproval(api, lateId)
+  check(
+    "el detalle expone la solicitud a un cliente que no vio el evento",
+    pending.approvals.length === 1 && pending.approvals[0]?.kind === "shell",
+  )
+  const lateApprovalId = pending.approvals[0]?.id as string
+  await api.respondApproval(lateId, lateApprovalId, { outcome: "allowed" })
+  const lateSettled = await waitForMessages(api, lateId, 4)
+  check(
+    "el run del cliente que llega tarde ejecutó la tool",
+    lateSettled.messages.some(
+      (message: { role: string; content?: string }) =>
+        message.role === "tool" && message.content === "ran",
+    ),
+  )
+  const lateDetail = await api.getSession(lateId)
+  check(
+    "el detalle deja de exponer la solicitud resuelta",
+    Array.isArray(lateDetail.approvals) && lateDetail.approvals.length === 0,
+  )
+  await api.deleteSession(lateId)
+
   await api.deleteSession(sessionId)
   const afterDelete = await api.listSessions()
   check(
@@ -332,6 +365,25 @@ async function waitForMessages(
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
   throw new Error("smoke:web timed out waiting for the run")
+}
+
+/**
+ * Espera a que el detalle exponga una solicitud pendiente.
+ *
+ * Es la vía del cliente que llega tarde: sin stream abierto, lo único que puede mostrar el panel es
+ * el campo `approvals` de `GET /sessions/:id`, que además no puede materializar la sesión.
+ */
+async function waitForApproval(
+  api: ReturnType<typeof createApi>,
+  sessionId: string,
+): Promise<{ approvals: ReadonlyArray<{ id: string; kind?: string }> }> {
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline) {
+    const detail = await api.getSession(sessionId)
+    if (Array.isArray(detail.approvals) && detail.approvals.length > 0) return detail
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error("smoke:web timed out waiting for the pending approval")
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {

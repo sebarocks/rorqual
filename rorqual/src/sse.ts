@@ -196,7 +196,17 @@ function eventStreamResponse(options: StreamResponseOptions): Response {
         try {
           for await (const item of options.stream.events) {
             if (settled) break
-            if (!write(frame(item.event.type, JSON.stringify(item.event), item.seq))) {
+            // Un evento que no serializa —una capacidad publicó un `unknown` con un ciclo o un
+            // `BigInt`— no puede tumbar el stream ni copiar la excepción al cliente: se descarta ese
+            // frame y la conexión sigue. Cerrar aquí, además, dejaría el evento en el backlog y
+            // cada reconexión volvería a fallar en el mismo punto.
+            let data: string
+            try {
+              data = JSON.stringify(item.event)
+            } catch {
+              continue
+            }
+            if (!write(frame(item.event.type, data, item.seq))) {
               writeUnchecked(
                 frame(
                   "error",

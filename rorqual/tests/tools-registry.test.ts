@@ -1,6 +1,12 @@
 import { assert, assertEquals, assertThrows } from "@std/assert"
 import { type Component, Context } from "@stroma/core"
-import { type ToolDefinition, type ToolSet, toolsProvider } from "../mod.ts"
+import {
+  eventsComponent,
+  HarnessError,
+  type ToolDefinition,
+  type ToolSet,
+  toolsProvider,
+} from "../mod.ts"
 import "../src/contracts.ts"
 
 function textTool(name: string, result: string): ToolDefinition {
@@ -163,4 +169,42 @@ Deno.test("el registro vacío del proveedor no impide registrar después", async
     tools.register(textTool("later", "ok"))
     assertEquals(await tools.execute("later", {}), "ok")
   })
+})
+
+Deno.test("una tool con approval en un registro sin bus no se ejecuta", async () => {
+  let executions = 0
+  const guarded: ToolDefinition = {
+    name: "guarded",
+    description: "guarded tool",
+    approval: () => ({ kind: "shell", summary: "Run it" }),
+    execute: () => {
+      executions += 1
+      return "ran"
+    },
+  }
+  // Es el registro del árbol raíz, que solo publica definiciones: sin `tools.pre_execute` nadie
+  // puede autorizar, así que la tool no se ejecuta y el motivo es el mismo código estable del seam.
+  await withTools([guarded], async (_ctx, tools) => {
+    const failure = await tools.execute("guarded", {}).then(
+      () => undefined,
+      (error: unknown) => error,
+    )
+    assert(failure instanceof HarnessError)
+    assertEquals(failure.code, "permission_denied")
+    assertEquals(failure.message.includes("no tools.pre_execute bus is configured"), true)
+    assertEquals(executions, 0)
+  })
+})
+
+Deno.test("el proveedor exige bus y sesión juntos", async () => {
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  try {
+    // Un payload sin sesión no se puede autorizar por sesión; una sesión sin bus no se puede
+    // despachar. La pareja se comprueba al construir, donde se declara la composición.
+    assertThrows(() => toolsProvider([], { sessionId: "s1" }), Error, "requires events")
+    assertThrows(() => toolsProvider([], { events: ctx.events }), Error, "requires sessionId")
+  } finally {
+    await ctx.fiber.dispose()
+  }
 })

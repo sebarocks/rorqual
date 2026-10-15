@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert"
 import { Context } from "@stroma/core"
-import type { SseOptions } from "../mod.ts"
+import type { HarnessEvent, SseOptions } from "../mod.ts"
 import "../src/contracts.ts"
 import {
   api,
@@ -368,4 +368,36 @@ Deno.test("el teardown del servidor cierra los streams en vuelo", async () => {
 
   // El abort del cierre termina el cuerpo; el lector no se queda esperando para siempre.
   assertEquals(await reader.closed(), true)
+})
+
+Deno.test("un evento que no serializa se descarta sin cerrar el stream", async () => {
+  const ctx = await setup()
+  const session = await createSession(ctx)
+  const response = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const reader = new SseReader(response.body!)
+  assertEquals((await reader.next()).event, "ready")
+
+  // Una capacidad puede publicar un `unknown` que no serializa: ese frame se descarta —el detalle
+  // que lo llevaba se pierde, no la conexión— y el evento siguiente llega. Cerrar aquí, además,
+  // dejaría el evento en el backlog y cada reconexión volvería a fallar en el mismo punto.
+  const circular: Record<string, unknown> = {
+    type: "run.completed",
+    sessionId: session.id,
+    runId: "r1",
+    answer: "ok",
+  }
+  circular.self = circular
+  ctx.events.publish(circular as unknown as HarnessEvent)
+  ctx.events.publish({
+    type: "run.failed",
+    sessionId: session.id,
+    runId: "r1",
+    error: "después del frame ilegible",
+  })
+
+  const frame = await reader.next()
+  assertEquals(frame.event, "run.failed")
+  assertEquals((frame.data as { error?: string }).error, "después del frame ilegible")
+  await reader.close()
+  await ctx.fiber.dispose()
 })

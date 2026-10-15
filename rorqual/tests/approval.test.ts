@@ -10,12 +10,16 @@ import { type Component, Context } from "@stroma/core"
 import {
   agentComponent,
   approvalComponent,
+  type ApprovalPolicy,
   type ApprovalService,
   HarnessError,
   type HarnessEvent,
   type Llm,
+  MAX_TIMEOUT_MS,
   type SessionConfig,
+  type ToolApproval,
   type ToolDefinition,
+  UNSERIALIZABLE,
   veto,
 } from "../mod.ts"
 import "../src/contracts.ts"
@@ -32,6 +36,8 @@ function guardedTool(options: {
   readonly name?: string
   readonly kind?: string
   readonly requires?: boolean
+  /** Detalle declarado; por defecto uno serializable. */
+  readonly details?: unknown
 } = {}): { readonly definition: ToolDefinition; readonly executions: () => number } {
   let executions = 0
   const name = options.name ?? "run_command"
@@ -44,7 +50,7 @@ function guardedTool(options: {
         approval: () => ({
           kind: options.kind ?? "shell",
           summary: `Run ${name}`,
-          details: { argument: "input" },
+          details: options.details ?? { argument: "input" },
         }),
       }),
       execute() {
@@ -662,6 +668,19 @@ Deno.test("el componente valida sus opciones al construirse", () => {
     })(),
     "throw",
   )
+  // El temporizador de la plataforma desborda por encima de 2^31-1 y el plazo vencería de inmediato.
+  assertEquals(
+    (() => {
+      try {
+        approvalComponent({ timeoutMs: MAX_TIMEOUT_MS + 1 })
+        return "no-throw"
+      } catch (error) {
+        return error instanceof RangeError ? "range" : "other"
+      }
+    })(),
+    "range",
+  )
+  assertEquals(approvalComponent({ timeoutMs: MAX_TIMEOUT_MS }).provide, ["approval"])
   const component = approvalComponent()
   assertEquals(component.inject, ["events"])
   assertEquals(component.provide, ["approval"])
@@ -707,5 +726,128 @@ Deno.test("el ámbito de hooks publica en el stream de transporte", async () => 
   assertEquals(first.done, false)
   assertEquals(first.value?.event.type, "run.started")
   stream.close()
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un details que no serializa se sustituye antes de publicar la solicitud", async () => {
+  const circular: Record<string, unknown> = { command: "ls" }
+  circular.self = circular
+  const cases: ReadonlyArray<readonly [string, unknown]> = [
+    ["circular", circular],
+    ["bigint", { bytes: 4096n }],
+  ]
+  for (const [label, details] of cases) {
+    const guard = guardedTool({ details })
+    const ctx = await setup({
+      composition: [
+        approvalComponent({ createId: () => `approval-${label}` }),
+        sessionTools(guard.definition),
+        agentComponent(),
+      ],
+      sessionId: label,
+    })
+    const seen: HarnessEvent[] = []
+    ctx.events.subscribe((event) => seen.push(event))
+    const session = await ctx.sessionStore.create()
+    const resolving = (async () => {
+      const requested = await waitFor(ctx, "approval.requested")
+      // El detalle no puede viajar: el evento se publica con la marca y el resto se conserva, así
+      // que el transporte puede serializarlo y la persona sigue teniendo `kind` y `summary`.
+      assertEquals(requested.request.details, UNSERIALIZABLE)
+      assertEquals(requested.request.kind, "shell")
+      JSON.stringify(requested)
+      const approval = await approvalOf(ctx, requested.sessionId)
+      assertEquals(approval.resolve(requested.request.id, { outcome: "allowed" }), true)
+    })()
+    const run = await ctx.runManager.start(session.id, "run it")
+    await resolving
+    assertEquals(await run.done, { status: "completed", answer: "done" })
+    assertEquals(guard.executions(), 1)
+    assertEquals(seen.some((event) => event.type === "approval.resolved"), true)
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("un veredicto de política inválido deniega en el acto", async () => {
+  const guard = guardedTool()
+  const ctx = await setup({
+    composition: [
+      // La política es código de la aplicación y puede llegar desde JS: el tipo no la hace segura.
+      approvalComponent({
+        policy: (() => "maybe") as unknown as ApprovalPolicy,
+        timeoutMs: 60_000,
+      }),
+      sessionTools(guard.definition),
+      agentComponent(),
+    ],
+    sessionId: "invalid-verdict",
+  })
+  const events: string[] = []
+  ctx.events.subscribe((event) => events.push(event.type))
+  const session = await ctx.sessionStore.create()
+  const run = await ctx.runManager.start(session.id, "run it")
+
+  // Con el defecto esto esperaría el plazo entero: el tope convierte la regresión en un fallo.
+  assertEquals(await withTimeout(run.done, 1500), { status: "completed", answer: "done" })
+  assertEquals(guard.executions(), 0)
+  // El motivo lleva el veredicto: el texto del transcript escapa las comillas al ser JSON.
+  assertEquals(toolResult(session).includes("policy returned an invalid verdict"), true)
+  assertEquals(toolResult(session).includes("maybe"), true)
+  // Un veredicto inválido no consulta: no se publica ninguna solicitud que nadie pidió.
+  assertEquals(events.includes("approval.requested"), false)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("una declaración de autorización incompleta se deniega sin publicar la solicitud", async () => {
+  let executions = 0
+  const incomplete: ToolDefinition = {
+    name: "incomplete",
+    description: "Fake tool whose approval declaration has no kind nor summary",
+    approval: () => ({}) as ToolApproval,
+    execute: () => {
+      executions += 1
+      return "ran"
+    },
+  }
+  const ctx = await setup({
+    llm: toolCallLlm("incomplete"),
+    // La política autorizaría: lo que falta es lo que la tool declaró.
+    composition: [
+      approvalComponent({ policy: () => "allow" }),
+      sessionTools(incomplete),
+      agentComponent(),
+    ],
+    sessionId: "incomplete-declaration",
+  })
+  const events: string[] = []
+  ctx.events.subscribe((event) => events.push(event.type))
+  const session = await ctx.sessionStore.create()
+  const run = await ctx.runManager.start(session.id, "run it")
+  assertEquals(await run.done, { status: "completed", answer: "done" })
+  assertEquals(executions, 0)
+  assertEquals(toolResult(session).includes("the tool declared an incomplete approval"), true)
+  assertEquals(events.includes("approval.requested"), false)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un id de solicitud duplicado no pisa la pendiente y trae código estable", async () => {
+  const ctx = await setup({
+    composition: [approvalComponent({ createId: () => "same" }), agentComponent()],
+    sessionId: "duplicate",
+  })
+  const session = await ctx.sessionStore.create()
+  const approval = await approvalOf(ctx, session.id)
+  const first = approval.request({ sessionId: session.id, kind: "shell", summary: "Run" })
+  const failure = await approval
+    .request({ sessionId: session.id, kind: "shell", summary: "Run" })
+    .then(() => undefined, (error: unknown) => error)
+
+  // Un llamador directo del servicio no pasa por el seam, que sí traduce cualquier fallo del
+  // observador a `permission_denied`: el servicio entrega el código estable que le corresponde.
+  assert(failure instanceof HarnessError)
+  assertEquals(failure.code, "conflict")
+  assertEquals(approval.pending().map((request) => request.id), ["same"])
+  assertEquals(approval.resolve("same", { outcome: "denied" }), true)
+  assertEquals((await first).outcome, "denied")
   await ctx.fiber.dispose()
 })

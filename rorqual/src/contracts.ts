@@ -581,8 +581,33 @@ export interface FsService {
   stat(path: string): Promise<FsStat>
 }
 
-/** Desenlace de una autorización. `cancelled` es la ejecución que se aborta, no una negativa. */
+/**
+ * Desenlace de una autorización.
+ *
+ * `cancelled` es «no hubo concesión y no por una decisión explícita»: cubre la cancelación de la
+ * ejecución que esperaba y el vencimiento del plazo cuando se configura con `defaultOutcome`
+ * `cancelled`. No es una negativa de nadie, y tampoco una autorización.
+ */
 export type ApprovalOutcome = "allowed" | "denied" | "cancelled"
+
+/**
+ * Marca que sustituye a un detalle que no se puede entregar por JSON.
+ *
+ * Un `details` circular o con un `BigInt` no se puede serializar, y el transporte SSE serializa
+ * cada evento para escribirlo: dejarlo pasar envenena el frame que lo lleva. El valor se sustituye
+ * en el origen para que la solicitud siga siendo decidible por `kind` y `summary`.
+ */
+export const UNSERIALIZABLE = "[details omitted: not JSON-serializable]"
+
+/** `true` si el valor se puede entregar por JSON sin lanzar. `Map`/`Set` pasan, pero se vacían. */
+export function isJsonSerializable(value: unknown): boolean {
+  try {
+    JSON.stringify(value)
+    return true
+  } catch {
+    return false
+  }
+}
 
 /** Solicitud de autorización tal como la ve quien decide y como viaja al cliente. */
 export interface ApprovalRequest {

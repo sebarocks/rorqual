@@ -250,6 +250,24 @@ textarea:focus {
   margin: 0;
 }
 
+/* El detalle ocupa su propia línea dentro de la tarjeta, que es un flex con salto. */
+.approval-details {
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  max-height: 8rem;
+  overflow: auto;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.72rem;
+  line-height: 1.35;
+  color: var(--muted);
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .approval-kind {
   font-size: 0.68rem;
   text-transform: uppercase;

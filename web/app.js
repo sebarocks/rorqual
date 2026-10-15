@@ -7,6 +7,7 @@
  * permite la cabecera `Authorization`.
  */
 import { ApiError, createApi } from "./lib/api.js"
+import { formatApprovalDetails } from "./lib/approval.js"
 import { createConfirmation } from "./lib/confirm.js"
 import {
   initialRunState,
@@ -380,12 +381,16 @@ function renderApprovals() {
   }
   els.approvals.hidden = false
   for (const request of state.approvals) {
+    // El detalle es opcional y puede ser largo: se pinta en su propio bloque, ya serializado y
+    // acotado por la lógica pura (y como texto, no como HTML).
+    const details = formatApprovalDetails(request.details)
     els.approvals.append(
       el("div", { class: "approval" }, [
         el("p", { class: "approval-summary" }, [
           el("span", { class: "approval-kind", text: request.kind }),
           el("span", { text: request.summary }),
         ]),
+        ...(details ? [el("pre", { class: "approval-details", text: details })] : []),
         el("div", { class: "approval-actions" }, [
           el("button", {
             type: "button",
