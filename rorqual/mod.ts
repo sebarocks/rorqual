@@ -5,6 +5,7 @@ export type {
   Cli,
   DispatchMode,
   EventStreamOptions,
+  FsLimits,
   FsService,
   FsStat,
   HarnessEvent,

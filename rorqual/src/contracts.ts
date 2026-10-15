@@ -422,6 +422,14 @@ export interface FsStat {
   readonly kind: "file" | "directory"
 }
 
+/** Límites vigentes de la capacidad `fs`. */
+export interface FsLimits {
+  /** Tamaño máximo de un archivo de texto, en bytes. */
+  readonly maxBytes: number
+  /** Máximo de entradas que `listDirectory` devuelve antes de fallar con `too_large`. */
+  readonly maxEntries: number
+}
+
 /**
  * Acceso a filesystem acotado por roots.
  *
@@ -432,8 +440,14 @@ export interface FsStat {
 export interface FsService {
   /** Roots declarados al montar la capacidad, tal como se configuraron. */
   readonly roots: readonly string[]
+  /** Límites aplicados por el provider a `readTextFile` y `listDirectory`. */
+  readonly limits: FsLimits
   readTextFile(path: string): Promise<string>
-  /** Rutas canónicas de las entradas de un directorio, ordenadas. */
+  /**
+   * Rutas absolutas de las entradas de un directorio, ordenadas: la parte del directorio es
+   * canónica y el nombre de la entrada se conserva sin resolver, así que una entrada que sea un
+   * symlink no aparece con la ruta de su destino (y puede no ser legible por sí misma).
+   */
   listDirectory(path: string): Promise<readonly string[]>
   stat(path: string): Promise<FsStat>
 }

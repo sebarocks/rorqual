@@ -1336,51 +1336,95 @@ lectura y `fsTools` registra las tools que lo consumen. No hay escritura, así q
 sensible que autorizar; la mutación queda para una entrega con approval (P9.2).
 
 - La capacidad vive en `rorqual/src/capabilities/fs.ts`, con los contratos compartidos (`FsService`,
-  `FsStat`) en `src/contracts.ts` y la key `fs` añadida al mapa `Services` por declaration merging
-  (**D88**). `mod.ts` exporta `fsProvider`, `fsTools`, `FileSystemPort`, `FileSystemStat` y
-  `FsProviderOptions`.
-- `fsProvider({ roots, maxBytes, fileSystem })`: `roots` obligatorio y no vacío, validado al
-  construir el componente y no al montarlo; `maxBytes` por defecto 1 MiB. El puerto `FileSystemPort`
-  (`realPath`, `stat`, `readTextFile`, `readDir`) permite probar la política con un filesystem en
-  memoria; sin puerto se usan las APIs de Deno.
+  `FsLimits`, `FsStat`) en `src/contracts.ts` y la key `fs` añadida al mapa `Services` por
+  declaration merging (**D88**). `mod.ts` exporta `fsProvider`, `fsTools`, `FileSystemPort`,
+  `FileSystemStat`, `FsProviderOptions` y `FsLimits`.
+- `fsProvider({ roots, maxBytes, maxEntries, fileSystem })`: `roots` obligatorio y no vacío,
+  validado al construir el componente y no al montarlo; `maxBytes` por defecto 1 MiB y `maxEntries`
+  1000. El puerto `FileSystemPort` (`realPath`, `stat`, `readFile`, `readDir`) entrega **bytes** y
+  permite probar la política con un filesystem en memoria; sin puerto se usan las APIs de Deno. Que
+  el puerto devuelva bytes y no texto deja la decodificación UTF-8 en la capacidad, así que vale
+  igual con el puerto real y con uno falso (es un cambio de contrato para un implementador externo
+  del puerto, introducido antes de que el puerto tenga más usuarios que esta capacidad).
 - Resolución canónica (**D89**): una ruta relativa se normaliza léxicamente —un `..` que sale por
   encima del punto de partida se rechaza con `outside_roots` aunque el destino no exista—, se une a
-  cada root en orden de declaración y gana el primero donde la ruta canónica existe. Una ruta
-  absoluta debe caer dentro de algún root. En ambos casos `realPath` resuelve symlinks y el
-  resultado se compara contra el root que lo produjo, así que un symlink que apunta fuera se
-  rechaza; ese chequeo canónico, y no la normalización léxica, es la frontera real. La resolución es
-  por ruta y no por descriptor: una carrera que cambie un symlink entre `realPath` y la lectura
-  queda fuera de este límite.
+  cada root en orden de declaración y gana el primero donde la ruta canónica existe; un root donde
+  un componente de la ruta es un archivo (`NotADirectory`) cuenta como «no existe» y cede al
+  siguiente, y un permiso denegado no se enmascara. Una ruta absoluta debe caer dentro de algún
+  root. En ambos casos `realPath` resuelve symlinks y el resultado se compara contra el root que lo
+  produjo, así que un symlink que apunta fuera se rechaza; ese chequeo canónico, y no la
+  normalización léxica, es la frontera real. Las reglas de ruta de Windows (unidad `C:`, barra
+  invertida inicial y separador de segmentos) solo se aplican en Windows: en POSIX `C:/x` y `\x` son
+  nombres relativos legales. Los roots se canonicalizan y se comprueban una sola vez **cuando la
+  resolución termina bien**: cada uno debe resolverse y ser un directorio, y un fallo no se
+  memoriza, así que un root creado después del primer intento se recoge sin remontar el provider. La
+  resolución es por ruta y no por descriptor: una carrera que cambie un symlink entre `realPath` y
+  la lectura queda fuera de este límite (**P9.7**).
 - `readTextFile` mira el `stat` antes de leer: un directorio es `invalid_input`, superar `maxBytes`
-  es `too_large` y el resto se lee. `listDirectory` devuelve rutas canónicas ordenadas, no nombres
-  sueltos, y `stat` informa `{ path, size, kind }`.
+  es `too_large` (se vuelve a comprobar sobre los bytes leídos, así que un archivo que crece entre
+  el `stat` y la lectura tampoco se cuela) y el resto se decodifica en **UTF-8 estricto**: un
+  binario falla con `invalid_input` en vez de entrar en la sesión con U+FFFD, que es lo que hacía
+  `Deno.readTextFile`. `listDirectory` devuelve rutas absolutas ordenadas construidas sobre el
+  directorio canónico —el nombre de la entrada se conserva, así que una entrada que sea un symlink
+  conserva el suyo y puede no ser legible por sí misma— y falla con `too_large` si el directorio
+  supera `maxEntries` (el puerto materializa la lista igual: el tope protege el contexto, no la
+  memoria). Un ciclo de symlinks se traduce a `invalid_input` y `NotADirectory` a `not_found`.
+  `stat` informa `{ path, size, kind }`, y `size` solo es significativo para `kind: "file"`.
 - Códigos nuevos en `HarnessErrorCode`: `outside_roots`, `too_large` y `permission_denied`; se
   reutilizan `not_found` e `invalid_input`. El mapa `STATUS_BY_CODE` de `http.ts` es exhaustivo, así
   que incluye los tres (403/413/403) aunque ninguna ruta HTTP los produzca hoy.
 - `fsTools()` registra `read_file` y `list_dir` con `inputSchema` y cede cada retirada como etapa
   del efecto (`yield ctx.tools.register(...)`), el patrón de la 6.0: descargar el componente retira
-  sus tools. Las tools validan su input y solo hablan con `ctx.fs`; no tocan el filesystem.
+  sus tools. Las tools validan su input y solo hablan con `ctx.fs`; no tocan el filesystem, y su
+  `description` publica los límites vigentes (`fs.limits`) y, en `read_file`, que gana el primer
+  root configurado que contiene la ruta, para que el modelo no los descubra fallando ni tenga que
+  deducir la procedencia.
 
 **Decisiones.**
 
-- **D88 · Confirmada.** La capacidad vive en `capabilities/` y se monta por sesión vía
-  `composition`; los roots son por sesión, que es lo que la composición permite sin `isolate` (la
-  desviación de P8.4 ya registrada en el plan).
-- **D89 · Confirmada, con tres precisiones.** (1) Con varios roots, una ruta relativa se busca en
-  orden de declaración y gana el primer acierto; una absoluta se acepta si cae dentro de alguno. (2)
-  `listDirectory` devuelve rutas canónicas: con varios roots un nombre suelto podría resolverse en
-  otro root y leer un archivo distinto del listado. (3) Los roots se canonicalizan una sola vez y se
-  memorizan; un root que no se puede resolver es un error de configuración y la primera operación
-  falla con `not_found` en vez de ignorarlo en silencio. La contrapartida es que un root creado
-  después no se recoge sin volver a montar el provider.
+- **D88 · Confirmada, con una precisión de la revisión.** La capacidad vive en `capabilities/` y se
+  monta por la `composition` del store; los roots, `maxBytes`, `maxEntries` y el caché son **por
+  composición**, compartidos por todas sus sesiones, que es lo que el modelo permite sin `isolate`
+  (la desviación de P8.4 ya registrada en el plan). La entrega los describía como «por sesión»: es
+  impreciso y queda corregido aquí.
+- **D89 · Confirmada, con las precisiones de la implementación y de la revisión (F1–F5, F8–F10).**
+  (1) Con varios roots, una ruta relativa se busca en orden de declaración y gana el primer acierto;
+  una absoluta se acepta si cae dentro de alguno. (2) `listDirectory` devuelve rutas construidas
+  sobre el directorio canónico —no el destino de un enlace— porque con varios roots un nombre suelto
+  podría resolverse en otro root y leer un archivo distinto del listado. (3) Los roots se
+  canonicalizan y se memorizan, pero solo si la resolución termina bien: un root que no se resuelve
+  es un error de configuración que falla con `not_found` sin memorizarse, un root que no es
+  directorio se rechaza con `invalid_input`, y un root creado después del primer intento se recoge
+  sin remontar el provider. (4) `maxEntries` acota `listDirectory` con `too_large` y `maxBytes`
+  acota `readTextFile`, comprobado también sobre los bytes leídos. (5) `NotADirectory` cede al root
+  siguiente y se traduce a `not_found`, de modo que el puerto real se comporta como el falso. (6) El
+  texto se decodifica en UTF-8 estricto en la capacidad, con el puerto entregando bytes. (7) Las
+  reglas de ruta de Windows solo se aplican en Windows. Las correcciones se registran como
+  precisiones de D89 y no como decisiones nuevas porque D90–D96 están reservadas a las entregas
+  6.2–6.5.
 
-**Validación.** 12 pruebas nuevas en `rorqual/tests/fs.test.ts` con el puerto en memoria: lectura,
-listado y `stat` dentro de un root, `..` que no escapa y `..` que escapa, symlink que sale y symlink
-que no, `maxBytes` justo y excedido, ruta inexistente, directorio como archivo, varios roots con
-orden de resolución y ruta absoluta, permiso denegado, root que no se resuelve, validación de
-opciones, registro y retirada de las tools, validación de input y una sesión compuesta con
-`fsProvider` + `fsTools()`. `deno test` pasa con **218 tests**; `deno lint`, `deno task check` y
-`deno fmt --check` pasan.
+**Validación.** 18 pruebas en `rorqual/tests/fs.test.ts` con el puerto en memoria (12 de la entrega
+y seis de la revisión): lectura, listado y `stat` dentro de un root, `..` que no escapa y `..` que
+escapa, symlink que sale y symlink que no, `maxBytes` justo y excedido, ruta inexistente, directorio
+como archivo, varios roots con orden de resolución y ruta absoluta, permiso denegado, root que falla
+y aparece después, root que no es directorio, `maxEntries` justo y excedido, binario que no es UTF-8
+válido (y ciclo de symlinks), multiroot con `NotADirectory`, rutas POSIX con letra de unidad, enlace
+listado cuya lectura se rechaza, validación de opciones, registro y retirada de las tools,
+validación de input y una sesión compuesta con `fsProvider` + `fsTools()`. `deno test` pasa con
+**224 tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan.
+
+**Corrección de la revisión.** F1 (un fallo al canonicalizar un root ya no se memoriza), F2
+(`maxEntries` con `too_large`, publicado en `FsService.limits` y en el `description` de las tools),
+F3 (contrato de `listDirectory` corregido), F4 (el puerto entrega bytes y la capacidad decodifica en
+UTF-8 estricto, `FilesystemLoop` traducido y lista blanca documentada; la auditoría adversarial
+refutó la premisa inicial de que `Deno.readTextFile` falla con un binario) y F5 (un root que no es
+un directorio se rechaza). La auditoría adversarial añadió F8 (`NotADirectory` cede al root
+siguiente), F9 (reglas de ruta por plataforma) y F10 (la tool declara la precedencia de roots),
+verificados contra el puerto real de Deno. La deuda que abre la revisión queda como **P9.7**
+—resolución por descriptor y cobertura del puerto real con un `smoke:fs`—; F6 se cierra con el
+commit de plan y F7 se documenta sin cambio de código (el symlink entre roots declarados se rechaza
+a propósito, `size` solo es relevante para archivos, y los roots duplicados o anidados siguen
+aceptándose). El detalle está en `docs/fase-6.1-revision.md`.
 
 ---
 

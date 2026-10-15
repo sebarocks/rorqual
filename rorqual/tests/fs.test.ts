@@ -21,13 +21,18 @@ import "../src/contracts.ts"
  * permite montar escapes sin tocar el disco ni pedir `--allow-read`.
  */
 class MemoryFileSystem implements FileSystemPort {
-  readonly #files = new Map<string, string>()
+  readonly #files = new Map<string, Uint8Array>()
   readonly #directories = new Set<string>(["/"])
   readonly #symlinks = new Map<string, string>()
-  readonly #denied = new Set<string>()
+  readonly #failures = new Map<string, () => Error>()
 
   addFile(path: string, content: string): this {
-    this.#files.set(normalize(path), content)
+    return this.addBytes(path, new TextEncoder().encode(content))
+  }
+
+  /** Contenido binario; la política de texto vive en la capacidad. */
+  addBytes(path: string, bytes: Uint8Array): this {
+    this.#files.set(normalize(path), bytes)
     for (const parent of parents(path)) this.#directories.add(parent)
     return this
   }
@@ -46,12 +51,17 @@ class MemoryFileSystem implements FileSystemPort {
 
   /** Hace que el puerto conteste `PermissionDenied` para esa ruta. */
   deny(path: string): this {
-    this.#denied.add(normalize(path))
+    return this.fail(path, () => new Deno.errors.PermissionDenied(`denied: ${path}`))
+  }
+
+  /** Hace que el puerto lance el error que produce esa fábrica para esa ruta. */
+  fail(path: string, error: () => Error): this {
+    this.#failures.set(normalize(path), error)
     return this
   }
 
   realPath(path: string): Promise<string> {
-    this.#checkDenied(path)
+    this.#checkFailure(path)
     let resolved = "/"
     for (const segment of segmentsOf(path)) {
       const candidate = resolved === "/" ? `/${segment}` : `${resolved}/${segment}`
@@ -69,15 +79,11 @@ class MemoryFileSystem implements FileSystemPort {
   }
 
   stat(path: string): Promise<FileSystemStat> {
-    this.#checkDenied(path)
+    this.#checkFailure(path)
     const canonical = normalize(path)
-    const content = this.#files.get(canonical)
-    if (content !== undefined) {
-      return Promise.resolve({
-        size: new TextEncoder().encode(content).length,
-        isFile: true,
-        isDirectory: false,
-      })
+    const bytes = this.#files.get(canonical)
+    if (bytes !== undefined) {
+      return Promise.resolve({ size: bytes.length, isFile: true, isDirectory: false })
     }
     if (this.#directories.has(canonical)) {
       return Promise.resolve({ size: 0, isFile: false, isDirectory: true })
@@ -85,15 +91,15 @@ class MemoryFileSystem implements FileSystemPort {
     throw new Deno.errors.NotFound(`not found: ${canonical}`)
   }
 
-  readTextFile(path: string): Promise<string> {
-    this.#checkDenied(path)
-    const content = this.#files.get(normalize(path))
-    if (content === undefined) throw new Deno.errors.NotFound(`not found: ${path}`)
-    return Promise.resolve(content)
+  readFile(path: string): Promise<Uint8Array> {
+    this.#checkFailure(path)
+    const bytes = this.#files.get(normalize(path))
+    if (bytes === undefined) throw new Deno.errors.NotFound(`not found: ${path}`)
+    return Promise.resolve(bytes)
   }
 
   readDir(path: string): Promise<readonly string[]> {
-    this.#checkDenied(path)
+    this.#checkFailure(path)
     const directory = normalize(path)
     if (!this.#directories.has(directory)) throw new Deno.errors.NotFound(`not found: ${directory}`)
     const prefix = directory === "/" ? "/" : `${directory}/`
@@ -107,10 +113,9 @@ class MemoryFileSystem implements FileSystemPort {
     return Promise.resolve([...names])
   }
 
-  #checkDenied(path: string): void {
-    if (this.#denied.has(normalize(path))) {
-      throw new Deno.errors.PermissionDenied(`denied: ${path}`)
-    }
+  #checkFailure(path: string): void {
+    const failure = this.#failures.get(normalize(path))
+    if (failure !== undefined) throw failure()
   }
 }
 
@@ -145,7 +150,11 @@ function directChild(prefix: string, path: string): string | undefined {
 
 /** Monta un `fs` sobre el puerto en memoria y lo desmonta al terminar. */
 async function withFs(
-  options: { readonly roots: readonly string[]; readonly maxBytes?: number },
+  options: {
+    readonly roots: readonly string[]
+    readonly maxBytes?: number
+    readonly maxEntries?: number
+  },
   run: (ctx: Context, fileSystem: MemoryFileSystem) => Promise<void> | void,
 ): Promise<void> {
   const fileSystem = new MemoryFileSystem()
@@ -155,6 +164,7 @@ async function withFs(
       roots: options.roots,
       fileSystem,
       ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
+      ...(options.maxEntries === undefined ? {} : { maxEntries: options.maxEntries }),
     }),
   ).await()
   try {
@@ -177,6 +187,7 @@ Deno.test("lee, lista e informa metadata dentro de un root", async () => {
     fileSystem.addFile("/ws/notes.txt", "hola").addFile("/ws/sub/todo.md", "# todo")
 
     assertEquals(ctx.fs.roots, ["/ws"])
+    assertEquals(ctx.fs.limits, { maxBytes: 1024 * 1024, maxEntries: 1000 })
     assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
     // `..` que no escapa es legítimo: la resolución lo colapsa.
     assertEquals(await ctx.fs.readTextFile("sub/../notes.txt"), "hola")
@@ -256,20 +267,119 @@ Deno.test("traduce un permiso denegado del puerto", async () => {
   })
 })
 
-Deno.test("un root que no se puede resolver falla cerrado en la primera operación", async () => {
+Deno.test("un root que falla y aparece después se recoge sin remontar el provider", async () => {
   await withFs({ roots: ["/missing", "/ws"] }, async (ctx, fileSystem) => {
     fileSystem.addFile("/ws/notes.txt", "hola")
 
-    // Un root ausente es un error de configuración: no se ignora en silencio.
+    // Un root ausente falla cerrado: no se ignora en silencio.
     await assertFsError(() => ctx.fs.readTextFile("notes.txt"), Codes.NOT_FOUND)
+
+    // El fallo no se memoriza: el siguiente intento vuelve a resolver los roots.
+    fileSystem.addDirectory("/missing")
+    assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
   })
 })
 
-Deno.test("fsProvider exige roots y un límite válido", () => {
+Deno.test("un root que no es un directorio se rechaza", async () => {
+  await withFs({ roots: ["/ws/notes.txt"] }, async (ctx, fileSystem) => {
+    fileSystem.addFile("/ws/notes.txt", "hola")
+
+    await assertRejects(
+      () => ctx.fs.readTextFile("/ws/notes.txt"),
+      HarnessError,
+      "Root is not a directory: /ws/notes.txt",
+    )
+    await assertFsError(() => ctx.fs.readTextFile("/ws/notes.txt"), Codes.INVALID_INPUT)
+  })
+})
+
+Deno.test("list_dir falla con too_large si el directorio supera maxEntries", async () => {
+  await withFs({ roots: ["/ws"], maxEntries: 2 }, async (ctx, fileSystem) => {
+    fileSystem.addFile("/ws/a.txt", "a").addFile("/ws/b.txt", "b")
+    assertEquals(ctx.fs.limits.maxEntries, 2)
+    assertEquals(await ctx.fs.listDirectory("."), ["/ws/a.txt", "/ws/b.txt"])
+
+    fileSystem.addFile("/ws/c.txt", "c")
+    await assertFsError(() => ctx.fs.listDirectory("."), Codes.TOO_LARGE)
+    await assertRejects(
+      () => ctx.fs.listDirectory("."),
+      HarnessError,
+      "Directory exceeds 2 entries",
+    )
+  })
+})
+
+Deno.test("un archivo que no es UTF-8 válido falla con invalid_input", async () => {
+  await withFs({ roots: ["/ws"] }, async (ctx, fileSystem) => {
+    // `Deno.readTextFile` devolvería estos bytes como U+FFFD; la capacidad decodifica en modo
+    // estricto y falla (F9).
+    fileSystem
+      .addBytes("/ws/binary.dat", new Uint8Array([0xff, 0xfe, 0x00, 0x62, 0x61, 0x64]))
+      .addFile("/ws/notes.txt", "hola")
+      .addDirectory("/ws/loop")
+      .fail("/ws/loop", () => new Deno.errors.FilesystemLoop("too many symlinks"))
+
+    await assertRejects(
+      () => ctx.fs.readTextFile("binary.dat"),
+      HarnessError,
+      "Text is not valid UTF-8: binary.dat",
+    )
+    await assertFsError(() => ctx.fs.readTextFile("binary.dat"), Codes.INVALID_INPUT)
+    assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
+    await assertFsError(() => ctx.fs.listDirectory("loop"), Codes.INVALID_INPUT)
+  })
+})
+
+Deno.test("con varios roots, un prefijo que es un archivo cede al root siguiente", async () => {
+  await withFs({ roots: ["/a", "/b"] }, async (ctx, fileSystem) => {
+    fileSystem
+      .addFile("/a/x", "archivo")
+      .addFile("/b/x/y.txt", "en-b")
+      // El puerto real lanza `NotADirectory` cuando un componente de la ruta es un archivo.
+      .fail("/a/x/y.txt", () => new Deno.errors.NotADirectory("not a directory"))
+
+    assertEquals(await ctx.fs.readTextFile("x/y.txt"), "en-b")
+    // Sin un root donde exista, el fallo es `not_found` con código y no el error crudo del puerto.
+    await assertFsError(() => ctx.fs.readTextFile("x/missing.txt"), Codes.NOT_FOUND)
+    await assertFsError(() => ctx.fs.readTextFile("/a/x/y.txt"), Codes.NOT_FOUND)
+  })
+})
+
+Deno.test("en POSIX una letra de unidad o una barra inicial son nombres relativos", async () => {
+  if (Deno.build.os === "windows") return
+  await withFs({ roots: ["/ws"] }, async (ctx, fileSystem) => {
+    // En POSIX `C:/notes.txt` y `\notas.txt` son nombres legales: se resuelven dentro del root y no
+    // contra el CWD del proceso (F9).
+    fileSystem.addFile("/ws/C:/notes.txt", "dentro").addFile("/ws/\\notas.txt", "barra")
+
+    assertEquals(await ctx.fs.readTextFile("C:/notes.txt"), "dentro")
+    assertEquals(await ctx.fs.readTextFile("\\notas.txt"), "barra")
+  })
+})
+
+Deno.test("list_dir conserva el nombre del enlace y su lectura se rechaza", async () => {
+  await withFs({ roots: ["/ws"] }, async (ctx, fileSystem) => {
+    fileSystem
+      .addFile("/outside/secret.txt", "secreto")
+      .addSymlink("/ws/link.txt", "/outside/secret.txt")
+
+    // El listado devuelve rutas construidas sobre el directorio canónico, no el destino del enlace:
+    // la entrada aparece y leer esa misma ruta se rechaza, que es el contrato corregido (F3).
+    assertEquals(await ctx.fs.listDirectory("."), ["/ws/link.txt"])
+    await assertFsError(() => ctx.fs.readTextFile("/ws/link.txt"), Codes.OUTSIDE_ROOTS)
+  })
+})
+
+Deno.test("fsProvider exige roots y límites válidos", () => {
   assertThrows(() => fsProvider({ roots: [] }), Error, "at least one root")
   assertThrows(() => fsProvider({ roots: [""] }), Error, "non-empty strings")
   assertThrows(
     () => fsProvider({ roots: ["/ws"], maxBytes: 0 }),
+    RangeError,
+    "positive integer",
+  )
+  assertThrows(
+    () => fsProvider({ roots: ["/ws"], maxEntries: 0 }),
     RangeError,
     "positive integer",
   )
