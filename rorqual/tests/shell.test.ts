@@ -732,6 +732,21 @@ Deno.test("valida sus opciones al construirse", () => {
     "positive integer",
   )
   assertThrows(
+    () => shellProvider({ commands: ["ec\0ho"] }),
+    TypeError,
+    "commands must not contain NUL bytes",
+  )
+  assertThrows(
+    () => shellProvider({ commands: ["ok"], cwdRoots: ["/ws\0"] }),
+    TypeError,
+    "cwdRoots must not contain NUL bytes",
+  )
+  assertThrows(
+    () => shellProvider({ commands: ["ok"], envAllowlist: ["PA\0TH"] }),
+    TypeError,
+    "envAllowlist must not contain NUL bytes",
+  )
+  assertThrows(
     () => shellProvider({ commands: ["ok"], environment: {} as never }),
     TypeError,
     "environment must be a function",
@@ -893,4 +908,95 @@ Deno.test("en una sesión sin approval la tool deja la denegación como resultad
     true,
   )
   await ctx.fiber.dispose()
+})
+
+Deno.test("el detalle de la solicitud acota el argv y marca lo omitido", async () => {
+  const runner = new FakeRunner()
+  const long = "a".repeat(2_000_000)
+  let request: { readonly details?: unknown; readonly summary?: string } = {}
+  await withShell({ runner, approval: { policy: () => "ask", timeoutMs: 30 } }, async (ctx) => {
+    ctx.events.subscribe((event) => {
+      if (event.type === "approval.requested") request = event.request
+    })
+    await assertShellError(
+      () => ctx.shell.run({ command: "echo", args: [long, "tail"], cwd: "/ws" }),
+      Codes.PERMISSION_DENIED,
+    )
+
+    // El frame de `approval.requested` compite por el presupuesto del stream de transporte (1 MiB
+    // por defecto): un argumento del tamaño que el modelo quiera no puede cerrarlo antes de que el
+    // cliente apruebe.
+    const frame = JSON.stringify(request).length
+    assertEquals(frame < 16 * 1024, true)
+    assertEquals(runner.specs.length, 0)
+    assertEquals(request.details, {
+      command: "echo",
+      args: [],
+      cwd: "/ws",
+      argsOmitted: { arguments: 2, characters: long.length + 4 },
+    })
+    const summary = request.summary ?? ""
+    assertEquals(Array.from(summary).length, 200)
+    assertEquals(summary.endsWith("\u2026"), true)
+  })
+})
+
+Deno.test("un detalle que cabe no lleva marca de omisión", async () => {
+  const runner = new FakeRunner()
+  let details: unknown
+  await withShell({ runner, approval: { policy: () => "ask", timeoutMs: 30 } }, async (ctx) => {
+    ctx.events.subscribe((event) => {
+      if (event.type === "approval.requested") details = event.request.details
+    })
+    await assertShellError(
+      () => ctx.shell.run({ command: "echo", args: ["a", "b"] }),
+      Codes.PERMISSION_DENIED,
+    )
+    assertEquals(details, { command: "echo", args: ["a", "b"], cwd: "/ws" })
+  })
+})
+
+Deno.test("el resumen se corta por puntos de código", async () => {
+  const runner = new FakeRunner()
+  let summary = ""
+  await withShell({ runner, approval: { policy: () => "ask", timeoutMs: 30 } }, async (ctx) => {
+    ctx.events.subscribe((event) => {
+      if (event.type === "approval.requested") summary = event.request.summary
+    })
+    await assertShellError(
+      () => ctx.shell.run({ command: "echo", args: ["\u{1f600}".repeat(300)] }),
+      Codes.PERMISSION_DENIED,
+    )
+    // 199 puntos de código más el marcador: ningún par suplente partido.
+    assertEquals(summary, `Run echo ${"\u{1f600}".repeat(190)}\u2026`)
+    assertEquals(Array.from(summary).length, 200)
+  })
+})
+
+Deno.test("el entorno se copia solo de propiedades propias del origen", async () => {
+  const runner = new FakeRunner()
+  await withShell({
+    runner,
+    envAllowlist: ["PATH", "HOME"],
+    // `PATH` solo existe en la cadena de prototipos: no es parte del entorno.
+    environment: () => Object.create({ PATH: "/evil" }) as Readonly<Record<string, string>>,
+  }, async (ctx) => {
+    await ctx.shell.run({ command: "echo" })
+    assertEquals(runner.specs[0].env, {})
+  })
+
+  // Un `__proto__` propio del origen (POSIX admite el nombre) viaja como variable y no toca el
+  // prototipo del entorno que recibe el runner.
+  const withProto = new FakeRunner()
+  await withShell({
+    runner: withProto,
+    envAllowlist: ["__proto__"],
+    environment: () => JSON.parse('{"__proto__": "/bin"}') as Record<string, string>,
+  }, async (ctx) => {
+    await ctx.shell.run({ command: "echo" })
+    const env = withProto.specs[0].env
+    assertEquals(Object.hasOwn(env, "__proto__"), true)
+    assertEquals(Object.getPrototypeOf(env), Object.prototype)
+    assertEquals(Object.keys(env), ["__proto__"])
+  })
 })

@@ -259,7 +259,10 @@ transporte no repite el historial: eso se lee de `GET /sessions/:id`.
 
 Cada stream tiene un presupuesto de bytes en vuelo (1 MiB por defecto): si un cliente no drena y un
 frame no cabe, el stream termina con `event: error` y `{code: "stream_overflow"}` en vez de acumular
-memoria. Además hay un tope de 8 streams simultáneos por credencial (`too_many_streams`).
+memoria. Un frame que **por sí solo** supera el presupuesto —no cabría ni con el cliente drenando—
+se descarta y el stream sigue: el `id` de secuencia deja ver el hueco y el historial completo se lee
+de `GET /sessions/:id`. Además hay un tope de 8 streams simultáneos por credencial
+(`too_many_streams`).
 
 Con `allowedOrigins` (o `RORQUAL_HTTP_ORIGINS`) un navegador servido desde otro origen puede
 consumir la API: esos orígenes reciben `Access-Control-Allow-Origin` y el preflight `OPTIONS`

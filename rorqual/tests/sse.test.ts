@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert"
+import { assert, assertEquals } from "@std/assert"
 import { Context } from "@stroma/core"
 import type { HarnessEvent, SseOptions } from "../mod.ts"
 import "../src/contracts.ts"
@@ -313,21 +313,25 @@ Deno.test("un cliente que no drena se cierra por desbordamiento y libera el leas
   const session = await createSession(ctx)
   const response = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
 
-  // Nadie lee todavía: el presupuesto de bytes no se repone, así que el primer evento que no cabe
-  // cierra el stream en vez de acumular memoria.
+  // Nadie lee todavía: cada frame cabe por sí solo, pero el presupuesto no se repone y el primero
+  // que no encuentra sitio cierra el stream en vez de acumular memoria.
   for (let index = 0; index < 5; index++) {
     ctx.events.publish({
       type: "run.message",
       sessionId: session.id,
       runId: "r",
-      message: { role: "assistant", content: "x".repeat(200) },
+      message: { role: "assistant", content: "x".repeat(20) },
     })
   }
 
   const reader = new SseReader(response.body!)
   assertEquals((await reader.next()).event, "ready")
-  const overflow = await reader.next()
-  assertEquals(overflow.event, "error")
+  // Los frames que cupieron antes de llenar la cola se entregan; el que no encuentra sitio cierra.
+  let overflow = await reader.next()
+  for (let index = 0; index < 6 && overflow.event !== "error"; index++) {
+    overflow = await reader.next()
+  }
+  assert(overflow.event === "error", "el stream no terminó por desbordamiento")
   assertEquals((overflow.data as { code: string }).code, "stream_overflow")
 
   // El cierre libera el lease: la sesión vuelve a poder borrarse.
@@ -335,6 +339,31 @@ Deno.test("un cliente que no drena se cierra por desbordamiento y libera el leas
     api(`/sessions/${session.id}`, { method: "DELETE" }, TEST_TOKEN),
   )
   assertEquals(deleted.status, 204)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un frame que por sí solo no cabe se descarta y el stream sigue", async () => {
+  const ctx = await setup({ heartbeatMs: false, maxBufferedBytes: 256 })
+  const session = await createSession(ctx)
+  const response = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const reader = new SseReader(response.body!)
+  assertEquals((await reader.next()).event, "ready")
+
+  // 2000 caracteres con un presupuesto de 256: este frame no se entregaría ni con el cliente
+  // drenando, así que se descarta en vez de cerrar el stream y dejar sin ver lo que viene detrás.
+  ctx.events.publish({
+    type: "run.message",
+    sessionId: session.id,
+    runId: "r",
+    message: { role: "assistant", content: "x".repeat(2000) },
+  })
+  ctx.events.publish({ type: "run.completed", sessionId: session.id, runId: "r", answer: "ok" })
+
+  const next = await reader.next()
+  assertEquals(next.event, "run.completed")
+  assertEquals((next.data as { answer: string }).answer, "ok")
+
+  await reader.close()
   await ctx.fiber.dispose()
 })
 

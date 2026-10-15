@@ -10,7 +10,10 @@ export interface SseOptions {
    *
    * Es la cota que el bus no puede dar: su cola acota eventos, no bytes. Si el cliente no drena y
    * un frame no cabe en el presupuesto, el stream termina con un frame `error`
-   * (`code: stream_overflow`) en vez de acumular memoria sin límite (D68).
+   * (`code: stream_overflow`) en vez de acumular memoria sin límite (D68). Un frame que **por sí
+   * solo** supera el presupuesto —no cabría ni con el cliente drenando— se descarta y el stream
+   * sigue: la secuencia del `id` deja ver el hueco y una capacidad acota en el origen lo que
+   * publica (el `details` de `shell`, por ejemplo).
    */
   readonly maxBufferedBytes?: number
   /** Streams simultáneos por credencial. Por defecto 8; `false` lo desactiva. */
@@ -103,6 +106,9 @@ export function sseComponent(options: SseOptions = {}): Component {
   }
 }
 
+/** Desenlace de un intento de escritura en el cuerpo del stream. */
+type FrameWrite = "written" | "full" | "oversized" | "closed"
+
 interface StreamResponseOptions {
   readonly stream: HarnessEventStream
   readonly lease: SessionLease
@@ -146,19 +152,26 @@ function eventStreamResponse(options: StreamResponseOptions): Response {
           // El cliente ya cerró la conexión; no hay nada que cerrar.
         }
       }
-      /** Escribe dentro del presupuesto de bytes; `false` si no cabe o el stream ya cerró. */
-      const write = (chunk: string): boolean => {
-        if (settled) return false
+      /**
+       * Escribe dentro del presupuesto de bytes.
+       *
+       * Distingue tres fallos: `oversized` es un frame que por sí solo no cabe en el presupuesto
+       * —nunca se entregaría, ni con el cliente drenando—, `full` es la cola de un cliente que no
+       * drena y `closed` un stream ya cerrado.
+       */
+      const write = (chunk: string): FrameWrite => {
+        if (settled) return "closed"
         const bytes = encoder.encode(chunk)
+        if (bytes.byteLength > options.maxBufferedBytes) return "oversized"
         const desired = controller.desiredSize
-        if (desired !== null && desired < bytes.byteLength) return false
+        if (desired !== null && desired < bytes.byteLength) return "full"
         try {
           controller.enqueue(bytes)
         } catch {
           settle()
-          return false
+          return "closed"
         }
-        return true
+        return "written"
       }
       /** Aviso de cierre que no compite por el presupuesto; es lo último que se escribe. */
       const writeUnchecked = (chunk: string) => {
@@ -173,7 +186,7 @@ function eventStreamResponse(options: StreamResponseOptions): Response {
         heartbeat = setInterval(() => {
           // Un cliente que no drena agota el presupuesto con los propios latidos: se cierra en vez
           // de acumular memoria sin límite.
-          if (!write(": ping\n\n")) settle()
+          if (write(": ping\n\n") !== "written") settle()
         }, options.heartbeatMs)
       }
       options.signal.addEventListener("abort", settle, { once: true })
@@ -206,7 +219,15 @@ function eventStreamResponse(options: StreamResponseOptions): Response {
             } catch {
               continue
             }
-            if (!write(frame(item.event.type, data, item.seq))) {
+            // Un frame que no cabe **por sí solo** se descarta y el stream sigue: no se entregaría
+            // ni con el cliente drenando, y cerrar por él dejaría al cliente sin los eventos que
+            // vienen detrás —la solicitud de autorización de una tool con un argumento enorme, por
+            // ejemplo—. El descarte no es silencioso del todo: cada frame lleva su `id` de
+            // secuencia, así que un cliente puede ver el hueco. El presupuesto sigue cerrando el
+            // stream cuando lo que se llena es la cola de un cliente que no drena (`full`).
+            const written = write(frame(item.event.type, data, item.seq))
+            if (written === "oversized") continue
+            if (written !== "written") {
               writeUnchecked(
                 frame(
                   "error",

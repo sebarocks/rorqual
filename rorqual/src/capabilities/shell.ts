@@ -57,8 +57,17 @@ const DEFAULT_MAX_OUTPUT_BYTES = 64 * 1024
  * entero de 32 bits con signo y por encima de este valor la plataforma lo recorta a 1 ms.
  */
 const MAX_TIMEOUT_MS = 2 ** 31 - 1
-/** Longitud máxima del resumen que lee quien decide; los argumentos completos van en `details`. */
+/** Longitud máxima del resumen que lee quien decide. */
 const SUMMARY_LIMIT = 200
+/**
+ * Caracteres de `argv` que el detalle de una solicitud muestra antes de marcar el resto.
+ *
+ * El frame de `approval.requested` compite por el presupuesto de bytes del stream de transporte (1
+ * MiB por defecto en `sse.ts`): un argumento gigante —el modelo puede pedirlo— cerraría el stream
+ * con `stream_overflow` justo antes de que nadie pudiera aprobar. Lo omitido se marca, así que
+ * quien decide sabe que hay más de lo que ve.
+ */
+const ARGS_PREVIEW_CHARS = 4096
 /** Marcador que sustituye a un resumen recortado. */
 const ELLIPSIS = "\u2026"
 /** Decodificador tolerante: la salida de un proceso es arbitraria y no puede fallar la llamada. */
@@ -232,12 +241,17 @@ export function shellProvider(options: ShellProviderOptions): Component {
       // llega con el código estable de un permiso denegado.
       throw mapPortError(error, "environment")
     }
-    const env: Record<string, string> = {}
+    // `hasOwn` y no una lectura a secas: el origen es un objeto que la aplicación entrega, y una
+    // variable «permitida» que solo exista en su cadena de prototipos no forma parte del entorno.
+    // `Object.fromEntries` construye el resultado con propiedades propias, así que un nombre
+    // `__proto__` real (POSIX lo admite) viaja como variable y no toca el prototipo.
+    const entries: [string, string][] = []
     for (const name of envAllowlist) {
+      if (!Object.hasOwn(source, name)) continue
       const value = source[name]
-      if (typeof value === "string") env[name] = value
+      if (typeof value === "string") entries.push([name, value])
     }
-    return env
+    return Object.fromEntries(entries)
   }
 
   return {
@@ -375,7 +389,7 @@ async function authorize(
     tool: "run_command",
     input: request,
     summary: summarize(request.command, request.args ?? [], cwd),
-    details: { command: request.command, args: [...request.args ?? []], cwd },
+    details: detailsFor(request.command, request.args ?? [], cwd),
   }, signal)
   if (decision?.outcome !== "allowed") {
     const outcome = decision?.outcome ?? "no decision"
@@ -477,8 +491,41 @@ function truncate(
  */
 function summarize(command: string, args: readonly string[], cwd: string): string {
   const text = `Run ${[command, ...args].join(" ")} in ${cwd}`
-  if (text.length <= SUMMARY_LIMIT) return text
-  return `${text.slice(0, SUMMARY_LIMIT - ELLIPSIS.length)}${ELLIPSIS}`
+  // El corte es por puntos de código y no por unidades UTF-16: partir un par suplente dejaría un
+  // medio carácter que el transporte escapa y el cliente pinta como reemplazo.
+  const points = Array.from(text)
+  if (points.length <= SUMMARY_LIMIT) return text
+  return `${points.slice(0, SUMMARY_LIMIT - 1).join("")}${ELLIPSIS}`
+}
+
+/**
+ * Detalle que acompaña a la solicitud de autorización.
+ *
+ * `command` y `cwd` viajan completos —son lo que la persona necesita para decidir y su tamaño lo
+ * fija la configuración, no el modelo—, y el `argv` se recorta al preajuste con una marca de lo que
+ * queda fuera (ver `ARGS_PREVIEW_CHARS`).
+ */
+function detailsFor(
+  command: string,
+  args: readonly string[],
+  cwd: string,
+): Record<string, unknown> {
+  let characters = 0
+  let shown = 0
+  for (const arg of args) {
+    if (characters + arg.length > ARGS_PREVIEW_CHARS) break
+    characters += arg.length
+    shown += 1
+  }
+  if (shown === args.length) return { command, args: [...args], cwd }
+  let omitted = 0
+  for (const arg of args.slice(shown)) omitted += arg.length
+  return {
+    command,
+    args: args.slice(0, shown),
+    cwd,
+    argsOmitted: { arguments: args.length - shown, characters: omitted },
+  }
 }
 
 /**
@@ -522,13 +569,20 @@ function assertNoNul(value: string, label: string, field: string): void {
   if (value.includes("\0")) throw new TypeError(`${label} does not accept NUL bytes in ${field}`)
 }
 
-/** Valida una lista de cadenas no vacías copiada a un array inmutable. */
+/**
+ * Valida una lista de cadenas no vacías copiada a un array inmutable.
+ *
+ * Un byte NUL se rechaza aquí: la entrada de una llamada ya lo hace, y una entrada de configuración
+ * con NUL —un comando que nunca coincidirá, un root que el sistema no puede resolver, una variable
+ * que no existe— sería una pieza declarada que nunca puede funcionar.
+ */
 function stringList(value: readonly string[], field: string): readonly string[] {
   if (!Array.isArray(value)) throw new TypeError(`${field} must be an array of strings`)
   return Object.freeze(value.map((entry) => {
     if (typeof entry !== "string" || entry.length === 0) {
       throw new Error(`${field} must be non-empty strings`)
     }
+    if (entry.includes("\0")) throw new TypeError(`${field} must not contain NUL bytes`)
     return entry
   }))
 }

@@ -1688,6 +1688,60 @@ sesión sin `approval` que deja la denegación como resultado de tool— y 2 en
 tres smokes que ya existían siguen verdes (`smoke:store`, `smoke:http` 17, `smoke:web` 31) y
 `smoke:shell` es nuevo (17 comprobaciones).
 
+**Auditoría adversarial (A1–A4).** Una pasada de catorce sondas contra el harness y el transporte
+reales —no contra la lectura del código— encontró cuatro defectos, corregidos aquí con su cobertura
+antes de la revisión de la entrega. Ninguno era un escape de la garantía de cierre: en ninguna sonda
+se lanzó un proceso sin allowlist y una decisión `allowed`.
+
+- **A1 · Un `argv` gigante tumbaba el stream y dejaba la solicitud sin ver.** La sonda monta una
+  sesión real con `shellProvider`, un LLM que pide `run_command` con un argumento de 2 MB y el
+  transporte HTTP/SSE: la traza da
+  `ready, run.started, run.message, error
+  {"code":"stream_overflow"}` —el frame del mensaje del
+  asistente con la llamada no cabe en el presupuesto de 1 MiB—, `approval.requested` no llega nunca
+  (el cliente no puede aprobar y la solicitud solo se cierra por plazo) y el detalle de la sesión
+  engorda hasta los 2 MB. Es el hermano de la 6.2 F1 por la puerta del tamaño y no de la
+  serialización. Se corrige en los dos extremos: (1) en el origen, el `details` de la solicitud
+  acota el `argv` a 4 KiB de preajuste y marca lo omitido
+  (`argsOmitted: { arguments, characters }`), con `command` y `cwd` completos, así que quien decide
+  ve qué comando es y cuánto no se le muestra; (2) en el transporte, un frame que **por sí solo**
+  supera `maxBufferedBytes` se descarta en vez de cerrar el stream —el `id` de secuencia deja ver el
+  hueco y el historial completo sigue en `GET /sessions/:id`—, y el cierre por desbordamiento queda
+  para el cliente que no drena, que es lo que D68 quiso acotar. La sonda repetida da
+  `ready, run.started,
+  run.message, approval.requested, approval.resolved, …, run.completed`, sin
+  `error`, con un solo proceso lanzado tras la aprobación. El descarte no engorda
+  `events.dropped()`, que cuenta la cola del suscriptor y no los frames del cuerpo; la marca la da
+  la secuencia.
+- **A2 · La copia del entorno leía la cadena de prototipos.** `source[name]` sobre el objeto que
+  entrega `environment` copiaba una variable «permitida» que solo existía en su prototipo, y el
+  resultado se construía por asignación, así que un nombre `__proto__` real (POSIX lo admite) no
+  viajaba como variable. Ahora la copia exige propiedad propia (`Object.hasOwn`) y el entorno se
+  construye con `Object.fromEntries`, que crea propiedades propias.
+- **A3 · Las listas de configuración aceptaban NUL.** `commands`, `cwdRoots` y `envAllowlist`
+  admitían entradas con byte NUL —un comando que nunca coincidirá, un root que el sistema no puede
+  resolver, una variable que no existe— porque la validación solo miraba que fueran cadenas no
+  vacías. Se rechazan al construir, con la misma regla que la entrada de una llamada.
+- **A4 · El resumen podía partir un par suplente.** El corte del resumen era por unidades UTF-16,
+  así que un resumen con caracteres astrales podía terminar en medio carácter. Ahora corta por
+  puntos de código.
+
+**Sondas que no encontraron defecto** (garantías verificadas, no inferidas): abortar durante la
+solicitud de autorización no lanza el proceso y el run termina `cancelled`; una aprobación `allowed`
+y un abort en el mismo tick tampoco lanzan nada; `approval` montado **después** de `shell` en la
+composición funciona (la lectura es perezosa) y retirarlo en caliente deniega; los roots del `cwd`
+se canonicalizan tarde, un root que aparece después se recoge y un symlink reapuntado fuera se
+rechaza en la llamada siguiente; una política asíncrona o con un veredicto inválido deniega en el
+acto; la entrada con NUL, el truncado a mitad de una secuencia UTF-8 y `shellTools` sin
+`shellProvider` —no cuelga: la fiber no se activa y no registra nada— se comportan como el contrato
+dice. `cwd: ""` se resuelve al primer root, como cualquier ruta relativa vacía de la política
+compartida; queda como precisión documentada y no como cambio.
+
+Las cuatro correcciones añaden 5 pruebas netas (4 en `rorqual/tests/shell.test.ts` y 1 en
+`rorqual/tests/sse.test.ts`, más el ajuste de la prueba de desbordamiento para que siga midiendo el
+cliente que no drena): `deno test` pasa con **301 tests**; `deno lint`, `deno task check` y
+`deno fmt --check` pasan; `smoke:shell` sigue verde.
+
 ---
 
 ## Operativa
