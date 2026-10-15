@@ -1170,13 +1170,15 @@ decisiones R1–R7) en `docs/fase-6.2-revision.md`—: la autorización vive en 
 `tools.pre_execute` del registro de tools de la sesión (con un ámbito de hooks por sesión),
 `approvalComponent` decide por clase de operación con fallo cerrado en `ApprovalService.authorize`
 —la puerta que también usa una capacidad que autoriza fuera del seam—, y la ruta HTTP reservada en la
-5.2 resuelve solicitudes de un solo uso. La 6.3 está implementada y pendiente de revisión: `shell`
-lanza procesos externos con allowlist de comandos, roots de `cwd` (la misma política de rutas que
-`fs`, compartida en `capabilities/paths.ts`), plazo, tope de salida y autorización obligatoria antes
-de arrancar. La deuda de la fase (P9.1–P9.6) más la que abrieron esas entregas (**P9.7**: resolución
-por descriptor y puerto real de `fs`, ampliada al `cwd` de `shell`; **P9.8**: propagación de bajas del
-registro raíz a los árboles de sesión; **P9.9**: límites del proceso real —memoria de la salida y
-árbol de descendientes—) viven en el registro (`docs/development-log.md`).
+5.2 resuelve solicitudes de un solo uso. La 6.3 está implementada y revisada —los hallazgos F1–F4 y
+las decisiones R1–R5 están en `docs/fase-6.3-revision.md`, con la corrección A1–A4 de la auditoría
+previa—: `shell` lanza procesos externos con allowlist de comandos, roots de `cwd` (la misma política
+de rutas que `fs`, compartida en `capabilities/paths.ts`), plazo, tope de salida y autorización
+obligatoria antes de arrancar, aplicada por la política de la sesión. La deuda de la fase (P9.1–P9.6)
+más la que abrieron esas entregas (**P9.7**: resolución por descriptor y puerto real de `fs`, ampliada
+al `cwd` de `shell`; **P9.8**: propagación de bajas del registro raíz a los árboles de sesión;
+**P9.9**: límites del proceso real —memoria de la salida y árbol de descendientes—; **P9.10**:
+presupuesto y descarte de frames en el transporte) viven en el registro (`docs/development-log.md`).
 
 ### Fase 7: Autoextensión
 

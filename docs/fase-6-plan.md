@@ -412,6 +412,11 @@ cambio de identidad/proveedor no se finge como actualización viva.
   no la memoria —el runner materializa la salida antes de que la capacidad la recorte—, y el abort
   mata al hijo directo, no a su árbol de descendientes: `Deno.Command` no ofrece grupo de procesos.
   El endurecimiento pide lectura incremental con tope y una vía de matar el grupo entero.
+- **P9.10 · Presupuesto de los frames del transporte.** Desde la corrección `A1` de la 6.3, un frame
+  que por sí solo supera `maxBufferedBytes` se descarta para no cerrar el stream, y el hueco solo se
+  ve por la secuencia del `id`; no hay contador ni aviso. Queda para la fase de transporte: contar
+  el descarte y decidir si el cliente merece un frame de aviso no terminal (el presupuesto del
+  cuerpo sigue siendo la única cota de lo que un cliente lento acumula).
 
 ## 9. Orden de commits propuesto
 

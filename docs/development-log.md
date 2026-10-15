@@ -1742,6 +1742,44 @@ Las cuatro correcciones añaden 5 pruebas netas (4 en `rorqual/tests/shell.test.
 cliente que no drena): `deno test` pasa con **301 tests**; `deno lint`, `deno task check` y
 `deno fmt --check` pasan; `smoke:shell` sigue verde.
 
+**Revisión de la entrega (F1–F4).** La revisión de la 6.3 está en `docs/fase-6.3-revision.md`,
+**cerrada**: cuatro hallazgos y las decisiones `R1`–`R5`, aplicadas en el commit de corrección.
+Ninguno era un escape de la garantía de cierre —ningún subprocess se lanza sin allowlist y decisión
+`allowed`—; los tres primeros son de declaración y de superficie, y el cuarto de documentación de
+uso:
+
+- **F1 · La salida del `shell` respecto al seam de tools no estaba dicha ni probada.** La
+  autorización vive en el servicio —lo que cubre al llamador directo—, así que `run_command` **no**
+  pasa por el waterfall `tools.pre_execute`: un observador de ese hook no la ve ni puede vetarla, y
+  la autoridad es la política de `approvalComponent`. La revisión de la 6.2 había pedido repetir esa
+  consecuencia de D86 para quien monte `shell`; no estaba en el registro ni en el README, y ninguna
+  prueba fijaba el comportamiento. Queda documentada en el encabezado del módulo, en el contrato de
+  `ShellService` y en la nota de approval del README, y probada con un observador del seam que veta
+  todo y un proceso que se lanza igual.
+- **F2 · `paths.ts` exportaba ayudantes internos que nadie fuera usa.** La extracción dejó públicos
+  `IS_WINDOWS`, `SEGMENT_SEPARATORS`, `isAbsolutePath`, `isInside`, `normalizeRelative` y
+  `errorName` —detalle de la política—, lo que invita a que otra capacidad escriba su variante de la
+  frontera. La superficie queda en `PathPort`, `RootResolution`, `createRootResolver`, `childPath` y
+  `mapPortError`.
+- **F3 · Tres límites operativos sin documentar.** Un intérprete en la allowlist (`sh`, `python`, el
+  propio `deno`) equivale a permitirlo todo —y el smoke permite `Deno.execPath()`, así que el
+  ejemplo invitaba a copiarlo sin la advertencia—; un `maxOutputBytes` por encima del presupuesto
+  del stream hace que el frame del resultado se descarte (A1) y el cliente pierda ese mensaje en
+  vivo; y el root por defecto del `cwd` es el directorio real del proceso, que un `fileSystem`
+  inyectado puede no conocer. Los tres quedan escritos en las opciones, en el módulo y en el smoke.
+- **F4 · El README no explicaba cómo se compone la capacidad ni qué permisos pide.** El índice de
+  ejemplos gana la composición por sesión (`approvalComponent` + `shellProvider` + `shellTools` +
+  `agentComponent`), los permisos (`--allow-run`, `--allow-read` para los roots del `cwd` y
+  `--allow-env` solo si `envAllowlist` copia variables) y la advertencia del intérprete.
+
+Las garantías positivas quedaron verificadas en la misma pasada: ningún proceso sin allowlist y
+`allowed` (política `deny`, sin `approval`, sin sesión, autorización retirada y run cancelado
+durante la espera), el `cwd` sin escapes por `..`, ruta absoluta, symlink o archivo, límites que se
+acortan y no se amplían, la cancelación que aborta la señal del runner y el aislamiento por sesión.
+`deno test` pasa con **302 tests** (33 en `shell.test.ts`, 13 en `sse.test.ts`, 29 en
+`approval.test.ts`); `deno lint` (83 archivos), `deno task check` y `deno fmt --check` (97) pasan;
+`smoke:shell` (17), `smoke:http` (17), `smoke:web` (31) y `smoke:store` pasan.
+
 ---
 
 ## Operativa
