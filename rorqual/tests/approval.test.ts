@@ -11,6 +11,7 @@ import {
   agentComponent,
   approvalComponent,
   type ApprovalService,
+  HarnessError,
   type HarnessEvent,
   type Llm,
   type SessionConfig,
@@ -532,6 +533,108 @@ Deno.test("descargar la capacidad cancela las solicitudes pendientes", async () 
   })
   assertEquals((await resolved).outcome, "cancelled")
   assertEquals(ctx.events.observerErrors(), 0)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("una resolución en el mismo tick no adelanta el frame del desenlace", async () => {
+  const guard = guardedTool()
+  const ctx = await setup({
+    composition: [
+      approvalComponent({ createId: () => "ordering" }),
+      sessionTools(guard.definition),
+      agentComponent(),
+    ],
+    sessionId: "ordering",
+  })
+  const session = await ctx.sessionStore.create()
+  const approval = await approvalOf(ctx, session.id)
+  // Auto-aprobador: resuelve de forma **sincrónica** dentro del despacho de `approval.requested`,
+  // así que `approval.resolved` se publica anidado. El frame del desenlace no puede adelantar al
+  // de la solicitud: un cliente que case primero el desenlace dejaría la tarjeta colgada.
+  ctx.events.subscribe((event) => {
+    if (event.type !== "approval.requested") return
+    approval.resolve(event.request.id, { outcome: "allowed", reason: "auto" })
+  })
+
+  const stream = ctx.events.stream({ sessionId: session.id, since: ctx.events.lastSeq() })
+  const iterator = stream.events[Symbol.asyncIterator]()
+  const run = await ctx.runManager.start(session.id, "run it")
+  assertEquals(await run.done, { status: "completed", answer: "done" })
+
+  const frames: string[] = []
+  const both = () => frames.includes("approval.requested") && frames.includes("approval.resolved")
+  while (!both() && frames.length < 8) {
+    const next = await withTimeout(iterator.next())
+    if (next.done) break
+    frames.push(next.value.event.type)
+  }
+  assertEquals(
+    frames.filter((type) => type.startsWith("approval.")),
+    ["approval.requested", "approval.resolved"],
+  )
+  stream.close()
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un clasificador de autorización que lanza deniega con código estable", async () => {
+  let executions = 0
+  const broken: ToolDefinition = {
+    name: "broken_classifier",
+    description: "Fake tool whose classifier throws",
+    approval: () => {
+      throw new Error("classifier exploded")
+    },
+    execute: () => {
+      executions += 1
+      return "ran"
+    },
+  }
+  const ctx = await setup({
+    composition: [
+      approvalComponent({ policy: () => "allow" }),
+      sessionTools(broken),
+      agentComponent(),
+    ],
+    sessionId: "broken-classifier",
+  })
+  const session = await ctx.sessionStore.create()
+  const managed = await ctx.sessionStore.open(session.id)
+  assert(managed !== undefined)
+  const failure = await managed.tools.execute("broken_classifier", {}).then(
+    () => undefined,
+    (error: unknown) => error,
+  )
+  // El clasificador que falla no autoriza, y el diagnóstico llega con el código del seam en vez de
+  // como un error crudo indistinguible de un fallo interno.
+  assert(failure instanceof HarnessError)
+  assertEquals(failure.code, "permission_denied")
+  assertEquals(failure.message.includes("classifier exploded"), true)
+  assertEquals(failure.message.includes("was not authorized"), true)
+  assertEquals(executions, 0)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el plazo puede cerrar la solicitud como cancelada", async () => {
+  const guard = guardedTool()
+  const ctx = await setup({
+    composition: [
+      approvalComponent({
+        timeoutMs: 20,
+        defaultOutcome: "cancelled",
+        createId: () => "approval-8",
+      }),
+      sessionTools(guard.definition),
+      agentComponent(),
+    ],
+    sessionId: "timeout-cancelled",
+  })
+  const resolved = waitFor(ctx, "approval.resolved")
+  const session = await ctx.sessionStore.create()
+  const run = await ctx.runManager.start(session.id, "run it")
+  assertEquals(await run.done, { status: "completed", answer: "done" })
+  assertEquals(guard.executions(), 0)
+  assertEquals((await resolved).outcome, "cancelled")
+  assertEquals(toolResult(session).includes("cancelled"), true)
   await ctx.fiber.dispose()
 })
 

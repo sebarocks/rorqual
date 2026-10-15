@@ -171,6 +171,11 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
           // Marca de unión con el stream: el cliente abre `events?since=lastSeq` y no pierde los
           // eventos publicados entre esta lectura y la suscripción (D69).
           lastSeq: ctx.events.lastSeqFor(info.id),
+          // Solicitudes de autorización pendientes. `mounted` no monta el árbol: si no está
+          // montado no hay servicio vivo, y una lectura no debe materializar la sesión. Es la vía
+          // por la que un cliente que llega tarde —o que recarga la página— ve lo que espera
+          // decisión, porque el stream reanudado desde `lastSeq` ya no reproduce la solicitud.
+          approvals: ctx.sessionStore.mounted(info.id)?.service("approval")?.pending() ?? [],
         })
       },
     },

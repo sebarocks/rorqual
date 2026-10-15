@@ -202,6 +202,11 @@ async function selectSession(id) {
     const detail = await state.api.getSession(id)
     if (state.selectedId !== id) return
     state.messages = detail.messages ?? []
+    // El detalle trae lo que espera decisión: el stream reanudado desde `lastSeq` no reproduce una
+    // solicitud publicada antes de la suscripción, así que un cliente que llega tarde (o recarga)
+    // la ve por aquí y puede contestarla.
+    state.approvals = detail.approvals ?? []
+    renderApprovals()
     // El detalle dice si la sesión corre; el estado del run debe nacer de ahí y no de `idle`, o
     // una sesión viva se ve parada y sin cancelación hasta el próximo evento (F3).
     state.run = withSequence(runStateFromStatus(detail.status), detail.lastSeq)

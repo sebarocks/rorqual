@@ -74,7 +74,7 @@ export function createApi(options) {
     listSessions: () => request("/sessions"),
     /** `POST /sessions` — `{ id, createdAt }`. */
     createSession: () => request("/sessions", { method: "POST" }),
-    /** `GET /sessions/:id` — `{ id, createdAt, status, messages, lastSeq }`. */
+    /** `GET /sessions/:id` — `{ id, createdAt, status, messages, lastSeq, approvals }`. */
     getSession: (id) => request(`/sessions/${encodeURIComponent(id)}`),
     /**
      * `DELETE /sessions/:id` — 204.

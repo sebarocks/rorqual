@@ -1,4 +1,4 @@
-import { assertEquals, assertThrows } from "@std/assert"
+import { assert, assertEquals, assertThrows } from "@std/assert"
 import { type Component, Context } from "@stroma/core"
 import { type ToolDefinition, type ToolSet, toolsProvider } from "../mod.ts"
 import "../src/contracts.ts"
@@ -144,6 +144,17 @@ Deno.test("un restart de la fiber retira y vuelve a registrar la tool sin duplic
   await fiber.dispose()
   assertEquals(ctx.tools.list(), [])
   await ctx.fiber.dispose()
+})
+
+Deno.test("definitions() entrega copias y no la entrada viva del registro", async () => {
+  await withTools([textTool("calculate", "1")], (_ctx, tools) => {
+    const copy = tools.definitions()[0]
+    assert(copy !== undefined) // Un consumidor de la vista completa —el store que hereda tools para un árbol derivado— no
+     // puede alterar el registro por la referencia que recibe.
+    ;(copy as { description?: string }).description = "mutated"
+    assertEquals(tools.definitions()[0]?.description, "calculate tool")
+    assertEquals(tools.list()[0]?.description, "calculate tool")
+  })
 })
 
 Deno.test("el registro vacío del proveedor no impide registrar después", async () => {

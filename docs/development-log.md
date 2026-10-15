@@ -1507,20 +1507,54 @@ publica un `ApprovalService` y la ejecución de tools pasa por un waterfall **an
   reloj inyectable no permitiría avanzar una espera, así que sería una abstracción sin uso.
   `createId` sí se inyecta, que es lo que hace deterministas las aserciones.
 
-**Validación.** 25 pruebas nuevas: 20 en `rorqual/tests/approval.test.ts` —falla cerrado sin
-decisión, política `allow`/`deny`, resolución `allowed`/`denied`, plazo con desenlace por defecto,
-cancelación del run, resolución única e ids desconocidos, solicitud ya cancelada, descarga de la
-capacidad con una solicitud pendiente, aislamiento de ámbitos y observadores entre dos sesiones, la
-declaración de una tool del árbol raíz, una tool sin `approval` que no pasa por la política, veto de
-un observador, política que lanza y observador que devuelve un valor que no es el sobre, validación
-de opciones, acceso por `service()`, composición por defecto y publicación del ámbito en el stream—,
-1 en `rorqual/tests/events-dispatch.test.ts` (el ámbito aísla hooks y delega transporte y
-diagnóstico), 3 en `rorqual/tests/http.test.ts` (ciclo completo por la ruta, cuerpos y solicitudes
-inválidas, sesión sin la capacidad), 1 en `rorqual/tests/interactive.test.ts` (la CLI muestra y
-resuelve) y 1 en `web/tests/client.test.ts` (el cliente manda la decisión y propaga el `404`).
-`deno test` pasa con **249 tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan. Los
-smokes recorren el ciclo contra un socket real: `smoke:http` con el cliente HTTP crudo (17
-comprobaciones) y `smoke:web` con las mismas `web/lib/*.js` del navegador (27).
+**Validación.** 23 pruebas nuevas netas sobre las 224 del cierre de la 6.1: 18 en
+`rorqual/tests/approval.test.ts` —falla cerrado sin decisión, política `allow`/`deny`, resolución
+`allowed`/`denied`, plazo con desenlace por defecto, cancelación del run, resolución única e ids
+desconocidos, solicitud ya cancelada, descarga de la capacidad con una solicitud pendiente,
+aislamiento de ámbitos y observadores entre dos sesiones, la declaración de una tool del árbol raíz,
+una tool sin `approval` que no pasa por la política, veto de un observador, política que lanza y
+observador que devuelve un valor que no es el sobre, validación de opciones, acceso por `service()`,
+composición por defecto y publicación del ámbito en el stream—, 1 en
+`rorqual/tests/events-dispatch.test.ts` (el ámbito aísla hooks y delega transporte y diagnóstico), 2
+netas en `rorqual/tests/http.test.ts` (tres nuevas por una retirada: ciclo completo por la ruta,
+cuerpos y solicitudes inválidas y sesión sin la capacidad), 1 en `rorqual/tests/interactive.test.ts`
+(la CLI muestra y resuelve) y 1 neta en `web/tests/client.test.ts` (dos nuevas por una retirada: el
+cliente manda la decisión y propaga el `404`). `deno test` pasa con **249 tests**; `deno lint`,
+`deno task check` y `deno fmt --check` pasan. Los smokes recorren el ciclo contra un socket real:
+`smoke:http` con el cliente HTTP crudo (17 comprobaciones) y `smoke:web` con las mismas
+`web/lib/*.js` del navegador (27).
+
+**Corrección de la auditoría adversarial.** Una auditoría adversarial independiente, previa a la
+revisión de la entrega, encontró un defecto de orden y tres desajustes menores; los cuatro se
+corrigen aquí, con la cobertura que faltaba. Los hallazgos van numerados `A1`–`A4` para no chocar
+con los `F1..Fn` de la revisión de la fase.
+
+- **A1 · Orden de la cola viva.** `HarnessEvents.publish` notificaba a los observadores in-process
+  antes de encolar en los suscriptores, así que una publicación **anidada** —un auto-aprobador que
+  resuelve dentro del despacho de `approval.requested`— adelantaba el frame del desenlace al de la
+  solicitud. El backlog quedaba ordenado y la cola viva no: un cliente que casara primero
+  `approval.resolved` dejaba la tarjeta colgada. Ahora los suscriptores se llenan antes de invocar a
+  los observadores, y la prueba de regresión reproduce el auto-aprobador síncrono y afirma el orden
+  de los dos frames (con el orden anterior, la prueba falla). Es un defecto preexistente del bus que
+  la 6.2 volvía alcanzable con un patrón natural.
+- **A2 · La promesa de `pending()` no se cumplía.** El contrato decía que la vista de pendientes era
+  «para que un cliente que llega tarde pueda mostrarlo», pero ninguna ruta la exponía y el cliente
+  web reanudaba el stream desde `lastSeq`, posterior al evento: tras recargar la página la solicitud
+  no aparecía y el run esperaba hasta el plazo. `GET /sessions/:id` incluye ahora `approvals` —leído
+  con `SessionStore.mounted`, que **no** monta el árbol, así que la lectura sigue sin materializar
+  la sesión— y el cliente web siembra el panel con ese campo.
+- **A3 · Diagnóstico del clasificador.** Un `approval(input)` que lanzaba fallaba cerrado, pero el
+  modelo recibía el error crudo en vez del `permission_denied` con «was not authorized» que produce
+  cualquier otra negativa del seam. La llamada se envuelve y el motivo del clasificador viaja en la
+  denegación; hay prueba del código y del mensaje.
+- **A4 · Aritmética del registro.** La enumeración de pruebas mezclaba cifras brutas y netas; queda
+  en neto sobre el cierre de la 6.1.
+
+La cobertura que la auditoría señaló como hueco se cierra con tres pruebas más
+(`defaultOutcome:
+"cancelled"`, resolución cruzada entre sesiones por HTTP y que la copia de
+`definitions()` no altere el registro vivo). `deno test` pasa con **255 tests**; `deno lint`,
+`deno task check` y `deno fmt --check` pasan.
 
 ---
 

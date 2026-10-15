@@ -4,6 +4,7 @@ import type {
   Llm,
   Message,
   Session,
+  ToolApproval,
   ToolCall,
   ToolDefinition,
   ToolExecutionDecision,
@@ -131,8 +132,9 @@ export function toolsProvider(
       if (!tool) throw new Error(`Unknown tool: ${name}`)
       signal?.throwIfAborted()
       // La clasificación la declara la tool y puede depender del input. Un clasificador que lanza
-      // no autoriza nada: el error sale por el mismo camino que una negativa y la tool no corre.
-      const approval = tool.approval?.(input)
+      // no autoriza nada: se traduce a la misma negativa con código estable que produce el seam, así
+      // que el modelo ve el mismo diagnóstico que ante cualquier otra denegación.
+      const approval = classify(tool, name, input)
       if (events) {
         await authorize(events, {
           sessionId: sessionId as string,
@@ -204,6 +206,28 @@ function notAuthorized(name: string, detail: string): HarnessError {
     HarnessErrorCode.PERMISSION_DENIED,
     `Tool "${name}" was not authorized: ${detail}`,
   )
+}
+
+/**
+ * Evalúa la declaración de autorización de una tool.
+ *
+ * La declaración es código del componente que registró la tool: puede lanzar por un input que no
+ * esperaba. Un clasificador que falla no puede autorizar —la llamada no llega a ejecutarse— y el
+ * motivo se conserva, pero con el código estable de una denegación para que el modelo no reciba un
+ * error crudo indistinguible de un fallo interno.
+ */
+function classify(
+  tool: ToolDefinition,
+  name: string,
+  input: unknown,
+): ToolApproval | undefined {
+  if (!tool.approval) return undefined
+  try {
+    return tool.approval(input)
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error)
+    throw notAuthorized(name, `the tool's approval classifier failed: ${detail}`)
+  }
 }
 
 /** Añade una tool al registro y devuelve su retirada, que es idempotente. */

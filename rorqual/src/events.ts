@@ -81,6 +81,17 @@ export function eventsComponent(options: EventsOptions = {}): Component {
       backlog.push(item)
       if (backlog.length > bufferSize) backlog.splice(0, backlog.length - bufferSize)
 
+      // Transportes primero y observadores después, y el orden no es casual: un observador
+      // in-process puede publicar de forma anidada —un auto-aprobador que resuelve dentro del
+      // despacho de `approval.requested`, o una cancelación dentro de un `run.*`—, y si los
+      // suscriptores se llenaran después, el frame del evento anidado adelantaría al que lo
+      // provocó. Encolar es O(1) y nunca espera al consumidor; un cliente lento pierde eventos
+      // antiguos antes que frenar al agent loop.
+      for (const subscriber of [...subscribers]) {
+        if (subscriber.sessionId !== undefined && subscriber.sessionId !== event.sessionId) continue
+        subscriber.push(item)
+      }
+
       // Observadores in-process: sincrónicos y de confianza, como declaró D60.
       for (const listener of [...listeners]) {
         try {
@@ -88,13 +99,6 @@ export function eventsComponent(options: EventsOptions = {}): Component {
         } catch (error) {
           report(error, { kind: "event", event })
         }
-      }
-
-      // Transportes: encolar es O(1) y nunca espera al consumidor. Un cliente lento pierde eventos
-      // antiguos antes que frenar al agent loop.
-      for (const subscriber of [...subscribers]) {
-        if (subscriber.sessionId !== undefined && subscriber.sessionId !== event.sessionId) continue
-        subscriber.push(item)
       }
     },
     subscribe(listener) {

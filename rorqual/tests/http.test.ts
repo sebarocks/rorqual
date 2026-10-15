@@ -318,6 +318,93 @@ Deno.test("la ruta de approval resuelve el ciclo completo de una ejecución", as
   await ctx.fiber.dispose()
 })
 
+Deno.test("el detalle expone lo que espera decisión y deja de exponerlo al resolverse", async () => {
+  const { ctx } = await approvalSetup()
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+  const created = await createSession(ctx)
+
+  const started = await fetch(
+    jsonApi(`/sessions/${created.id}/messages`, "POST", { message: "run it" }, TEST_TOKEN),
+  )
+  assertEquals(started.status, 202)
+  await started.body?.cancel()
+  await nextEvent(ctx, "approval.requested")
+
+  // Un cliente que llega tarde —o que recarga la página— ve la solicitud por el detalle: el stream
+  // reanudado desde `lastSeq` ya no reproduce el evento que la anunció.
+  const pending = await readJson<
+    { approvals: Array<{ id: string; kind: string; tool: string; sessionId: string }> }
+  >(await fetch(api(`/sessions/${created.id}`, {}, TEST_TOKEN)))
+  assertEquals(pending.approvals.map((request) => request.id), ["approval-1"])
+  assertEquals(pending.approvals[0]?.kind, "shell")
+  assertEquals(pending.approvals[0]?.tool, "run_command")
+  assertEquals(pending.approvals[0]?.sessionId, created.id)
+
+  const completed = nextEvent(ctx, "run.completed")
+  const decision = await fetch(
+    jsonApi(
+      `/sessions/${created.id}/approvals/approval-1`,
+      "POST",
+      { outcome: "allowed" },
+      TEST_TOKEN,
+    ),
+  )
+  assertEquals(decision.status, 200)
+  await completed
+
+  const settled = await readJson<{ approvals: unknown[] }>(
+    await fetch(api(`/sessions/${created.id}`, {}, TEST_TOKEN)),
+  )
+  assertEquals(settled.approvals, [])
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("una solicitud pendiente no se resuelve desde otra sesión", async () => {
+  const { ctx } = await approvalSetup()
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+  const first = await createSession(ctx)
+  const second = await createSession(ctx)
+
+  const started = await fetch(
+    jsonApi(`/sessions/${first.id}/messages`, "POST", { message: "run it" }, TEST_TOKEN),
+  )
+  assertEquals(started.status, 202)
+  await started.body?.cancel()
+  await nextEvent(ctx, "approval.requested")
+
+  const foreign = await fetch(
+    jsonApi(
+      `/sessions/${second.id}/approvals/approval-1`,
+      "POST",
+      { outcome: "allowed" },
+      TEST_TOKEN,
+    ),
+  )
+  assertEquals(foreign.status, 404)
+  assertEquals((await readError(foreign)).code, "not_found")
+
+  // La solicitud de la primera sigue pendiente: su servicio es el único que puede resolverla.
+  const stillPending = await readJson<{ approvals: unknown[] }>(
+    await fetch(api(`/sessions/${first.id}`, {}, TEST_TOKEN)),
+  )
+  assertEquals(stillPending.approvals.length, 1)
+
+  const completed = nextEvent(ctx, "run.completed")
+  const decision = await fetch(
+    jsonApi(
+      `/sessions/${first.id}/approvals/approval-1`,
+      "POST",
+      { outcome: "allowed" },
+      TEST_TOKEN,
+    ),
+  )
+  assertEquals(decision.status, 200)
+  await completed
+
+  await ctx.fiber.dispose()
+})
+
 Deno.test("la ruta de approval rechaza cuerpos y solicitudes que no existen", async () => {
   const { ctx } = await approvalSetup()
   const fetch = (request: Request) => ctx.httpServer.fetch(request)

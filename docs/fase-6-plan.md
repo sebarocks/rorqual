@@ -9,9 +9,12 @@ confirmarse.
 **Estado de ejecución (2026-10-16).** La 6.0 y la 6.1 están implementadas y revisadas (**D86–D89**
 confirmadas); la revisión de la 6.1, con los hallazgos F1–F10 y sus correcciones, está en
 `docs/fase-6.1-revision.md`. La **6.2** (`approval`) está implementada —**D90–D92** confirmadas, con
-las precisiones de D86/D87 que el seam necesitó— y pendiente de revisión; el detalle vive en
-`docs/development-log.md`, que es el registro. Las secciones 4–9 de este documento se conservan como
-propuesta: lo que cambió al implementar y al revisar vive en el log.
+las precisiones de D86/D87 que el seam necesitó— y pendiente de la revisión de la entrega; una
+auditoría adversarial previa encontró y corrigió cuatro hallazgos (`A1`–`A4`: el orden de la cola
+viva del bus, la promesa de `pending()` sin ruta que la cumpliera, el diagnóstico de un clasificador
+que lanza y la aritmética del registro). El detalle vive en `docs/development-log.md`, que es el
+registro. Las secciones 4–9 de este documento se conservan como propuesta: lo que cambió al
+implementar y al revisar vive en el log.
 
 ## Metadatos
 

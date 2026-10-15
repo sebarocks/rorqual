@@ -176,7 +176,9 @@ curl -s -X POST -H "$AUTH" -H 'content-type: application/json' \
   "$BASE/sessions/$SESSION/messages"                       # 202, {runId}
 
 curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events"        # SSE en vivo; Ctrl-C para salir
-curl -s -H "$AUTH" "$BASE/sessions/$SESSION"               # 200, metadata, transcript y lastSeq
+curl -s -H "$AUTH" "$BASE/sessions/$SESSION"               # 200, metadata, transcript, lastSeq y
+#   approvals: lo que espera decisión (un cliente que llega tarde ve la solicitud por aquí)
+
 # Para no perder nada entre leer el historial y suscribirse:
 #   LAST=$(curl -s -H "$AUTH" "$BASE/sessions/$SESSION" | jq .lastSeq)
 #   curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events?since=$LAST"
@@ -190,18 +192,18 @@ curl -s -X POST -H "$AUTH" -H 'content-type: application/json' \
 curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"     # 204
 ```
 
-| Método    | Ruta                                  | Éxito                                            |
-| --------- | ------------------------------------- | ------------------------------------------------ |
-| `GET`     | `/health`                             | `200 {status}`                                   |
-| `POST`    | `/sessions`                           | `201 {id, createdAt}`                            |
-| `GET`     | `/sessions`                           | `200 {sessions, quarantined}`                    |
-| `GET`     | `/sessions/:id`                       | `200 {id, createdAt, status, messages, lastSeq}` |
-| `DELETE`  | `/sessions/:id`                       | `204`                                            |
-| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                    |
-| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                |
-| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                          |
-| `OPTIONS` | cualquier ruta registrada             | `204` con preflight (solo con allowlist)         |
-| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`            |
+| Método    | Ruta                                  | Éxito                                                       |
+| --------- | ------------------------------------- | ----------------------------------------------------------- |
+| `GET`     | `/health`                             | `200 {status}`                                              |
+| `POST`    | `/sessions`                           | `201 {id, createdAt}`                                       |
+| `GET`     | `/sessions`                           | `200 {sessions, quarantined}`                               |
+| `GET`     | `/sessions/:id`                       | `200 {id, createdAt, status, messages, lastSeq, approvals}` |
+| `DELETE`  | `/sessions/:id`                       | `204`                                                       |
+| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                               |
+| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                           |
+| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                     |
+| `OPTIONS` | cualquier ruta registrada             | `204` con preflight (solo con allowlist)                    |
+| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                       |
 
 Los errores usan un mismo sobre:
 

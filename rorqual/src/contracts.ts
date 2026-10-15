@@ -135,6 +135,15 @@ export interface SessionStore {
   /** Metadata de todas las sesiones conocidas; no monta ningún árbol. */
   list(): readonly SessionInfo[]
   /**
+   * La sesión **ya materializada**, sin montarla.
+   *
+   * Es lo que necesita un transporte que quiere leer un servicio del árbol de la sesión —las
+   * solicitudes de autorización pendientes, por ejemplo— sin provocar el montaje: si el árbol no
+   * está montado no hay servicio vivo que consultar, y una operación de lectura no debe
+   * materializarlo por su cuenta.
+   */
+  mounted(id: string): ManagedSession | undefined
+  /**
    * Transcript de una sesión sin montar su árbol.
    *
    * Es la lectura que necesita un transporte para servir historial sin materializar la sesión; si

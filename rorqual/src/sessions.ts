@@ -284,6 +284,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
   }
 
+  mounted(id: string): ManagedSession | undefined {
+    return this.#sessions.get(id)?.managed
+  }
+
   /**
    * Transcript de una sesión sin montar su árbol.
    *
