@@ -1,14 +1,23 @@
 import { assertEquals } from "@std/assert"
 import { Context } from "@stroma/core"
-import { httpComponent, type HttpOptions, type Llm } from "../mod.ts"
+import {
+  agentComponent,
+  approvalComponent,
+  type ApprovalOptions,
+  httpComponent,
+  type HttpOptions,
+  type Llm,
+} from "../mod.ts"
 import "../src/contracts.ts"
 import {
   api,
   blockingLlm,
   createSession,
   echoLlm,
+  installBase,
   installHttp,
   installInteractive,
+  installStorage,
   jsonApi,
   MemorySessionFileSystem,
   nextEvent,
@@ -206,13 +215,159 @@ Deno.test("el rate limit básico responde 429 con Retry-After y no afecta a /hea
   await ctx.fiber.dispose()
 })
 
-Deno.test("la ruta de approval queda reservada y responde 501 hasta la Fase 6", async () => {
-  const ctx = await setup()
-  const response = await ctx.httpServer.fetch(
-    jsonApi("/sessions/unknown/approvals/a1", "POST", {}, TEST_TOKEN),
+/** LLM que pide una tool en el primer turno y responde en el segundo. */
+function toolCallLlm(name: string): Llm {
+  let calls = 0
+  return {
+    complete() {
+      calls += 1
+      return Promise.resolve(
+        calls === 1
+          ? { content: "", toolCalls: [{ id: "call-1", name, input: {} }] }
+          : { content: "done" },
+      )
+    },
+  }
+}
+
+/**
+ * Harness con una tool que exige autorización.
+ *
+ * La tool se registra en el árbol raíz y viaja al registro de la sesión, que es el camino que
+ * recorre una tool de una capacidad; `approval: false` monta una composición sin la capacidad.
+ */
+async function approvalSetup(
+  options: { readonly approval?: ApprovalOptions | false } = {},
+): Promise<{ ctx: Context; executions: () => number }> {
+  let executed = 0
+  const ctx = Context.create()
+  await installBase(ctx, toolCallLlm("run_command"))
+  ctx.tools.register({
+    name: "run_command",
+    description: "Fake guarded tool",
+    approval: () => ({ kind: "shell", summary: "Run a fake command" }),
+    execute: () => {
+      executed += 1
+      return "ran"
+    },
+  })
+  const composition = options.approval === false ? [agentComponent()] : [
+    approvalComponent({ createId: () => "approval-1", ...options.approval }),
+    agentComponent(),
+  ]
+  await installStorage(ctx, new MemorySessionFileSystem(), { composition })
+  await installHttp(ctx, { authToken: TEST_TOKEN, allowAnonymous: false })
+  return { ctx, executions: () => executed }
+}
+
+Deno.test("la ruta de approval resuelve el ciclo completo de una ejecución", async () => {
+  const { ctx, executions } = await approvalSetup()
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+  const created = await createSession(ctx)
+
+  const started = await fetch(
+    jsonApi(`/sessions/${created.id}/messages`, "POST", { message: "run it" }, TEST_TOKEN),
   )
-  assertEquals(response.status, 501)
-  assertEquals((await readError(response)).code, "not_implemented")
+  assertEquals(started.status, 202)
+  await started.body?.cancel()
+
+  // El cliente ve la solicitud y la contesta por la ruta, como haría el cliente web.
+  const requested = await nextEvent(ctx, "approval.requested")
+  assertEquals(
+    requested.type === "approval.requested" && requested.request.kind,
+    "shell",
+  )
+  const completed = nextEvent(ctx, "run.completed")
+  const decision = await fetch(
+    jsonApi(
+      `/sessions/${created.id}/approvals/approval-1`,
+      "POST",
+      { outcome: "allowed", reason: "ok" },
+      TEST_TOKEN,
+    ),
+  )
+  assertEquals(decision.status, 200)
+  assertEquals(await readJson(decision), {
+    resolved: true,
+    approvalId: "approval-1",
+    outcome: "allowed",
+  })
+  await completed
+
+  assertEquals(executions(), 1)
+  const detail = await readJson<{ messages: Array<{ role: string; content: string }> }>(
+    await fetch(api(`/sessions/${created.id}`, {}, TEST_TOKEN)),
+  )
+  assertEquals(
+    detail.messages.filter((message) => message.role === "tool").map((message) => message.content),
+    ["ran"],
+  )
+
+  // La solicitud es de un solo uso: repetir la respuesta ya no resuelve nada.
+  const again = await fetch(
+    jsonApi(
+      `/sessions/${created.id}/approvals/approval-1`,
+      "POST",
+      { outcome: "denied" },
+      TEST_TOKEN,
+    ),
+  )
+  assertEquals(again.status, 404)
+  assertEquals((await readError(again)).code, "not_found")
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("la ruta de approval rechaza cuerpos y solicitudes que no existen", async () => {
+  const { ctx } = await approvalSetup()
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+  const created = await createSession(ctx)
+
+  const missingOutcome = await fetch(
+    jsonApi(`/sessions/${created.id}/approvals/a1`, "POST", {}, TEST_TOKEN),
+  )
+  assertEquals(missingOutcome.status, 400)
+  assertEquals((await readError(missingOutcome)).code, "invalid_input")
+
+  const badOutcome = await fetch(
+    jsonApi(`/sessions/${created.id}/approvals/a1`, "POST", { outcome: "maybe" }, TEST_TOKEN),
+  )
+  assertEquals(badOutcome.status, 400)
+
+  const badReason = await fetch(
+    jsonApi(
+      `/sessions/${created.id}/approvals/a1`,
+      "POST",
+      { outcome: "denied", reason: 7 },
+      TEST_TOKEN,
+    ),
+  )
+  assertEquals(badReason.status, 400)
+
+  const unknownSession = await fetch(
+    jsonApi("/sessions/unknown/approvals/a1", "POST", { outcome: "allowed" }, TEST_TOKEN),
+  )
+  assertEquals(unknownSession.status, 404)
+  assertEquals((await readError(unknownSession)).code, "not_found")
+
+  // Sesión real, solicitud que no existe: la decisión no se guarda para más tarde.
+  const unknownApproval = await fetch(
+    jsonApi(`/sessions/${created.id}/approvals/a1`, "POST", { outcome: "allowed" }, TEST_TOKEN),
+  )
+  assertEquals(unknownApproval.status, 404)
+  assertEquals((await readError(unknownApproval)).code, "not_found")
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("una sesión sin approval montado no puede resolver nada", async () => {
+  const { ctx } = await approvalSetup({ approval: false })
+  const created = await createSession(ctx)
+  const response = await ctx.httpServer.fetch(
+    jsonApi(`/sessions/${created.id}/approvals/a1`, "POST", { outcome: "allowed" }, TEST_TOKEN),
+  )
+  assertEquals(response.status, 404)
+  assertEquals((await readError(response)).code, "not_found")
   await ctx.fiber.dispose()
 })
 

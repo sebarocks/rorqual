@@ -1,4 +1,4 @@
-import { type Component, Context } from "@stroma/core"
+import { type Component, Context, type Services } from "@stroma/core"
 import type {
   Agent,
   HarnessEvents,
@@ -439,6 +439,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     const ctx = Context.create()
     const messages = [...entry.messages ?? []]
     const messageListeners = new Set<(message: Message) => void>()
+    // Ámbito de hooks de la sesión: el waterfall `tools.pre_execute` de una sesión no despierta a
+    // los observadores de otra, mientras que publicar sigue publicando en el bus del harness, que
+    // es el que alimenta el stream de transporte (D86).
+    const events = this.#events.scope()
     const session: Session = {
       messages: () => messages.slice(),
       append: async (message) => {
@@ -456,14 +460,24 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         yield scope.provide("session", session)
       },
     }
+    // El ámbito también se publica: una capacidad de la composición (approval) observa y publica
+    // por `ctx.events` sin conocer al store.
+    const eventsProvider: Component = {
+      inject: [],
+      provide: ["events"],
+      apply: async function* (scope) {
+        yield scope.provide("events", events)
+      },
+    }
     try {
       // Fase 1: dependencias compartidas y transcript. Se esperan antes de montar la composición,
       // porque una fiber no se activa hasta que sus `inject` están disponibles y `await()` no
       // espera a una fiber que todavía no puede activarse.
       await Promise.all([
         ctx.use(llmProvider(this.#llm)).await(),
-        ctx.use(toolsProvider(this.#toolDefinitions())).await(),
+        ctx.use(toolsProvider(this.#toolDefinitions(), { events, sessionId: id })).await(),
         ctx.use(sessionProvider).await(),
+        ctx.use(eventsProvider).await(),
       ])
       // Fase 2: la composición, en orden de declaración. Cada componente puede depender de los
       // anteriores, que a esta altura ya están activos.
@@ -483,6 +497,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
           messageListeners.add(listener)
           return () => messageListeners.delete(listener)
         },
+        service: <K extends keyof Services & string>(key: K): Services[K] | undefined =>
+          ctx.get(key) as Services[K] | undefined,
         async dispose() {
           messageListeners.clear()
           await ctx.fiber.dispose()
@@ -494,11 +510,22 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     }
   }
 
-  #toolDefinitions(): ToolDefinition[] {
-    return this.#tools.list().map((definition) => ({
-      ...definition,
-      execute: (input, signal) => this.#tools.execute(definition.name, input, signal),
-    }))
+  /**
+   * Definiciones que hereda el árbol de cada sesión.
+   *
+   * Se copian con `definitions()` y no con `list()`: la superficie del modelo no lleva ni la
+   * ejecución ni la política, así que una tool con `approval` declarado en el árbol raíz pasaría a
+   * ejecutarse sin autorización si el registro de la sesión la perdiera (falla abierto).
+   *
+   * La copia **es dueña de su ejecución**: la tool corre con el cuerpo de la definición y no vuelve
+   * a pasar por el registro raíz. Si pasara, el registro raíz la autorizaría por segunda vez —y,
+   * como el árbol raíz no monta el bus de la sesión, la negaría siempre—: el seam de autorización
+   * vive en el registro del árbol donde la tool corre, no en la cadena. La contrapartida es que una
+   * baja en el registro raíz no retira la tool de un árbol de sesión ya montado; cada registro
+   * resuelve altas y bajas contra sí mismo (D87).
+   */
+  #toolDefinitions(): readonly ToolDefinition[] {
+    return this.#tools.definitions()
   }
 }
 

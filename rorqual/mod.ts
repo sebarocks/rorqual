@@ -2,6 +2,10 @@
 export { isVeto, VETO, veto } from "./src/contracts.ts"
 export type {
   Agent,
+  ApprovalDecision,
+  ApprovalOutcome,
+  ApprovalRequest,
+  ApprovalService,
   Cli,
   DispatchMode,
   EventStreamOptions,
@@ -33,13 +37,23 @@ export type {
   SessionRuns,
   SessionStatus,
   SessionStore,
+  ToolApproval,
   ToolCall,
   ToolDefinition,
+  ToolExecutionDecision,
+  ToolExecutionRequest,
   ToolSet,
+  ToolSummary,
   Veto,
   WaterfallOutcome,
 } from "./src/contracts.ts"
 export { agentComponent, type AgentOptions } from "./src/agent.ts"
+export {
+  approvalComponent,
+  type ApprovalOptions,
+  type ApprovalPolicy,
+  type ApprovalPolicyContext,
+} from "./src/capabilities/approval.ts"
 export {
   type FileSystemPort,
   type FileSystemStat,
@@ -64,6 +78,7 @@ export {
   type OpenAiCompatibleOptions,
   openAiCompatibleProvider,
   toolsProvider,
+  type ToolsProviderOptions,
 } from "./src/providers.ts"
 export { runManagerComponent, type RunManagerOptions } from "./src/runs.ts"
 export {

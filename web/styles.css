@@ -228,6 +228,56 @@ textarea:focus {
   flex: 1;
 }
 
+.approvals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  border-bottom: 1px solid var(--warn);
+  background: #2a2416;
+}
+
+.approval {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.approval-summary {
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.approval-kind {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--warn);
+  margin-right: 0.4rem;
+}
+
+.approval-actions {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.approval-actions button.allow {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+.approval-actions button.deny {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.badge-approval {
+  color: var(--warn);
+  border-color: var(--warn);
+}
+
 .transcript {
   flex: 1;
   overflow-y: auto;

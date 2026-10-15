@@ -228,24 +228,37 @@ Deno.test("deleteSession agota los reintentos y propaga el conflicto", async () 
   assertEquals(calls, 3)
 })
 
-Deno.test("respondApproval usa la ruta reservada y propaga el 501", async () => {
+Deno.test("respondApproval manda la decisión a la ruta de la solicitud", async () => {
   let url = ""
   let body: unknown
   const fetchImpl = (input: string | URL | Request, init?: RequestInit) => {
     url = String(input)
     body = init?.body
     return Promise.resolve(
-      new Response('{"error":{"code":"not_implemented","message":"Phase 6"}}', { status: 501 }),
+      new Response('{"resolved":true,"approvalId":"b1","outcome":"allowed"}'),
     )
   }
   const api = createApi({ baseUrl: "http://harness.test", token: "tok", fetchImpl })
+  const result = await api.respondApproval("a", "b1", { outcome: "allowed" })
+  assertEquals(result, { resolved: true, approvalId: "b1", outcome: "allowed" })
+  assertEquals(url, "http://harness.test/sessions/a/approvals/b1")
+  assertEquals(body, '{"outcome":"allowed"}')
+})
+
+Deno.test("respondApproval propaga el 404 de una solicitud desconocida", async () => {
+  const fetchImpl = () =>
+    Promise.resolve(
+      new Response('{"error":{"code":"not_found","message":"Unknown approval: b1"}}', {
+        status: 404,
+      }),
+    )
+  const api = createApi({ baseUrl: "http://harness.test", token: "tok", fetchImpl })
   const error = await assertRejects(
-    () => api.respondApproval("a", "b1", { decision: "approve" }),
+    () => api.respondApproval("a", "b1", { outcome: "denied" }),
     ApiError,
   )
-  assertEquals(error.code, "not_implemented")
-  assertEquals(url, "http://harness.test/sessions/a/approvals/b1")
-  assertEquals(body, '{"decision":"approve"}')
+  assertEquals(error.code, "not_found")
+  assertEquals(error.status, 404)
 })
 
 Deno.test("deriveTranscript empareja llamadas y resultados", () => {

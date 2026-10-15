@@ -151,9 +151,9 @@ deno task smoke:web
 
 Levanta el harness con la allowlist CORS y un LLM falso, y ejercita las **mismas** `web/lib/*.js`
 que usa el navegador contra un socket real: preflight, alta de sesión, run, stream reanudado con
-`lastSeq`, transcript derivado, la ruta reservada de approval y borrado. Comprueba además que el
-servidor de desarrollo sirve todos los assets declarados. No necesita credenciales, red externa ni
-navegador.
+`lastSeq`, transcript derivado, ciclo de approval (el stream anuncia la solicitud y el cliente la
+contesta con `respondApproval`) y borrado. Comprueba además que el servidor de desarrollo sirve
+todos los assets declarados. No necesita credenciales, red externa ni navegador.
 
 ## Recorrido HTTP con curl
 
@@ -181,6 +181,12 @@ curl -s -H "$AUTH" "$BASE/sessions/$SESSION"               # 200, metadata, tran
 #   LAST=$(curl -s -H "$AUTH" "$BASE/sessions/$SESSION" | jq .lastSeq)
 #   curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events?since=$LAST"
 curl -s -X POST -H "$AUTH" "$BASE/sessions/$SESSION/cancel" # 200, {cancelled}
+
+# Cuando una tool pide autorización, el stream publica `approval.requested` con su `request.id`:
+curl -s -X POST -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"outcome":"allowed","reason":"revisado"}' \
+  "$BASE/sessions/$SESSION/approvals/$APPROVAL"            # 200, {resolved, approvalId, outcome}
+
 curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"     # 204
 ```
 
@@ -195,7 +201,7 @@ curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"     # 204
 | `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                |
 | `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                          |
 | `OPTIONS` | cualquier ruta registrada             | `204` con preflight (solo con allowlist)         |
-| `POST`    | `/sessions/:id/approvals/:approvalId` | `501` hasta la Fase 6                            |
+| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`            |
 
 Los errores usan un mismo sobre:
 
@@ -204,8 +210,17 @@ Los errores usan un mismo sobre:
 ```
 
 Códigos de dominio: `not_found` (404), `conflict` (409), `invalid_input` (400), `payload_too_large`
-(413), `request_timeout` (408), `too_many_streams` (429) y `not_implemented` (501). De transporte:
+(413), `request_timeout` (408), `too_many_streams` (429), `not_implemented` (501) y los de las
+capacidades: `outside_roots` (403), `too_large` (413) y `permission_denied` (403). De transporte:
 `unauthorized` (401), `rate_limited` (429) e `internal` (500).
+
+La ruta de approval contesta una solicitud pendiente y es de **un solo uso**: un id desconocido, uno
+ya resuelto o una sesión cuya composición no monte `approvalComponent` responden `404`, y el cuerpo
+—`{outcome: "allowed" | "denied" | "cancelled", reason?, scope?}`— se valida en el transporte
+(`400 invalid_input` si falta o no es válido). Ni `examples/http.ts` ni `examples/cli.ts` montan la
+capacidad todavía: la composición de la sesión debe incluir `approvalComponent()`, y una tool que
+exija autorización la declara con `approval(input)` en su definición. Los smokes la montan y
+recorren el ciclo completo.
 
 El límite por credencial se aplica **antes** de autenticar, así que el forcejeo de token también
 tiene techo: los intentos inválidos se cobran a una cubeta compartida y, al agotarse, la respuesta
@@ -250,8 +265,10 @@ Abre `http://127.0.0.1:8788`, pega la API (`http://127.0.0.1:8787`) y el token, 
 cliente lista sesiones, crea y borra, muestra el historial y el ciclo de las tool calls, envía
 mensajes, cancela ejecuciones y sigue la sesión seleccionada con SSE. El token vive en
 `sessionStorage` y no aparece en ninguna URL: el stream se consume con `fetch` porque `EventSource`
-no permite la cabecera `Authorization`. La UI de approval llega con la Fase 6; la ruta ya está
-reservada y el cliente la trata como un error `not_implemented`.
+no permite la cabecera `Authorization`. Las solicitudes de approval de la sesión seleccionada
+aparecen sobre el transcript con sus botones **Permitir** y **Denegar**, y se retiran cuando se
+resuelven (por la UI, por otro cliente o por plazo); el badge del run muestra `approval` mientras
+espera.
 
 ## Permisos por ejemplo
 

@@ -1,5 +1,15 @@
 import type { Component } from "@stroma/core"
-import type { Llm, Message, Session, ToolCall, ToolDefinition, ToolSet } from "./contracts.ts"
+import type {
+  HarnessEvents,
+  Llm,
+  Message,
+  Session,
+  ToolCall,
+  ToolDefinition,
+  ToolExecutionDecision,
+  ToolSet,
+} from "./contracts.ts"
+import { HarnessError, HarnessErrorCode } from "./errors.ts"
 
 export interface OpenAiCompatibleOptions {
   readonly apiKey: string
@@ -72,9 +82,36 @@ export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Comp
   return llmProvider(llm)
 }
 
-export function toolsProvider(definitions: readonly ToolDefinition[] = []): Component {
+export interface ToolsProviderOptions {
+  /**
+   * Bus de hooks sobre el que el registro despacha `tools.pre_execute` (D91).
+   *
+   * Sin bus no hay despacho: una tool que declara `approval` no se ejecuta (falla cerrado) porque
+   * nadie puede autorizarla. El árbol raíz monta el registro sin bus —solo publica definiciones,
+   * no ejecuta las tools de una sesión—, y el store monta el de cada sesión con el bus de su
+   * ámbito y su identificador.
+   */
+  readonly events?: HarnessEvents
+  /** Sesión que viaja en el payload del waterfall; obligatoria junto a `events`. */
+  readonly sessionId?: string
+}
+
+export function toolsProvider(
+  definitions: readonly ToolDefinition[] = [],
+  options: ToolsProviderOptions = {},
+): Component {
   const registry = new Map<string, ToolDefinition>()
   for (const definition of definitions) register(registry, definition)
+  const events = options.events
+  const sessionId = options.sessionId
+  // Las dos van juntas: un payload sin sesión no se puede autorizar por sesión, y una sesión sin
+  // bus no se puede despachar. Se comprueba al construir, donde se declara la composición.
+  if (events && sessionId === undefined) {
+    throw new Error("toolsProvider requires sessionId when events is given")
+  }
+  if (!events && sessionId !== undefined) {
+    throw new Error("toolsProvider requires events when sessionId is given")
+  }
 
   const tools: ToolSet = {
     list: () =>
@@ -83,12 +120,35 @@ export function toolsProvider(definitions: readonly ToolDefinition[] = []): Comp
         description,
         inputSchema,
       })),
+    // Copias superficiales: el registro guarda la definición del componente, y quien pide la
+    // vista completa para un árbol derivado no debe poder mutar la entrada viva.
+    definitions: () => [...registry.values()].map((definition) => ({ ...definition })),
     register: (definition) => register(registry, definition),
     async execute(name, input, signal) {
       // La resolución es contra el registro vivo: una tool registrada después de montar el
       // proveedor se ejecuta igual, y una retirada deja de encontrarse.
       const tool = registry.get(name)
       if (!tool) throw new Error(`Unknown tool: ${name}`)
+      signal?.throwIfAborted()
+      // La clasificación la declara la tool y puede depender del input. Un clasificador que lanza
+      // no autoriza nada: el error sale por el mismo camino que una negativa y la tool no corre.
+      const approval = tool.approval?.(input)
+      if (events) {
+        await authorize(events, {
+          sessionId: sessionId as string,
+          name,
+          input,
+          approval,
+          ...(signal === undefined ? {} : { signal }),
+        })
+      } else if (approval) {
+        throw new HarnessError(
+          HarnessErrorCode.PERMISSION_DENIED,
+          `Tool "${name}" requires authorization and no tools.pre_execute bus is configured`,
+        )
+      }
+      // Entre la autorización y la ejecución pudo abortarse el run: un permiso concedido a
+      // destiempo no puede lanzar la operación.
       signal?.throwIfAborted()
       return await tool.execute(input, signal)
     },
@@ -100,6 +160,50 @@ export function toolsProvider(definitions: readonly ToolDefinition[] = []): Comp
       yield ctx.provide("tools", tools)
     },
   }
+}
+
+/**
+ * Autoriza una llamada con el waterfall `tools.pre_execute`.
+ *
+ * El despacho nunca autoriza por sí solo: un veto corta, y una tool que declara `approval` exige un
+ * `allowed` explícito. La ausencia de decisión —nadie observó el hook, o el observador se abstuvo—
+ * es una denegación, no un permiso tácito.
+ */
+async function authorize(
+  events: HarnessEvents,
+  request: ToolExecutionDecision["request"],
+): Promise<void> {
+  const dispatched = await events.waterfall("tools.pre_execute", { request })
+  if (dispatched.status === "vetoed") {
+    throw notAuthorized(
+      request.name,
+      dispatched.crashed === true
+        ? `an authorization observer failed: ${dispatched.reason}`
+        : dispatched.reason ?? "vetoed",
+    )
+  }
+  // El valor del waterfall lo produce un observador, así que no se da por hecho su forma: un
+  // observador que devuelve algo que no es el sobre no ha decidido, y la ausencia de decisión no
+  // autoriza. El requisito se lee de la petición original y no del sobre, así que un observador
+  // tampoco puede quitarse de encima la autorización que la tool declaró.
+  const decision: Readonly<Record<string, unknown>> = isRecord(dispatched.value)
+    ? dispatched.value
+    : {}
+  const outcome = decision.outcome
+  const reason = typeof decision.reason === "string" ? decision.reason : undefined
+  if (outcome === "denied" || outcome === "cancelled") {
+    throw notAuthorized(request.name, reason ? `${outcome}: ${reason}` : outcome)
+  }
+  if (request.approval && outcome !== "allowed") {
+    throw notAuthorized(request.name, "no authorization decision was taken")
+  }
+}
+
+function notAuthorized(name: string, detail: string): HarnessError {
+  return new HarnessError(
+    HarnessErrorCode.PERMISSION_DENIED,
+    `Tool "${name}" was not authorized: ${detail}`,
+  )
 }
 
 /** Añade una tool al registro y devuelve su retirada, que es idempotente. */

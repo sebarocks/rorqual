@@ -27,7 +27,17 @@ export function cliComponent(options: CliOptions = {}): Component {
           const iterator = input[Symbol.asyncIterator]()
           // RunIds cuyo desenlace ya se imprimió desde el evento, para no repetirlo desde `done`.
           const reportedRuns = new Set<string>()
+          // Solicitudes de autorización pendientes de cualquier sesión: un approval bloquea la
+          // ejecución que lo pidió, así que la CLI lo muestra aunque la sesión no sea la activa y
+          // `/approve` puede resolverlo por id.
+          const approvals = new Map<string, { readonly sessionId: string }>()
           const unsubscribe = ctx.events.subscribe((event) => {
+            if (event.type === "approval.requested") {
+              approvals.set(event.request.id, { sessionId: event.sessionId })
+              printEvent(event, output)
+              return
+            }
+            if (event.type === "approval.resolved") approvals.delete(event.approvalId)
             if (event.sessionId !== selectedId) return
             if (TERMINAL_RUN_EVENTS.has(event.type) && "runId" in event) {
               reportedRuns.add(event.runId)
@@ -60,7 +70,9 @@ export function cliComponent(options: CliOptions = {}): Component {
                   continue
                 }
                 if (command === "/help") {
-                  output("/new /sessions /use <id> /history /cancel /tools /delete <id> /quit")
+                  output(
+                    "/new /sessions /use <id> /history /cancel /tools /delete <id> /approve <id> allow|deny [reason] /quit",
+                  )
                 } else if (command === "/new") {
                   const session = await ctx.sessionStore.create()
                   selectedId = session.id
@@ -103,6 +115,29 @@ export function cliComponent(options: CliOptions = {}): Component {
                     for (const tool of session.tools.list()) {
                       output(`${tool.name}${tool.description ? `: ${tool.description}` : ""}`)
                     }
+                  }
+                } else if (command === "/approve") {
+                  const [id, verdict, ...rest] = args
+                  const reason = rest.join(" ").trim()
+                  if (!id || (verdict !== "allow" && verdict !== "deny")) {
+                    output("Usage: /approve <id> allow|deny [reason]")
+                  } else if (!approvals.has(id)) {
+                    output(`No pending approval: ${id}`)
+                  } else {
+                    // La solicitud la resuelve el servicio de la sesión que la pidió; la CLI solo
+                    // traduce el comando.
+                    const sessionId = approvals.get(id)?.sessionId
+                    const managed = sessionId ? await ctx.sessionStore.open(sessionId) : undefined
+                    const approval = managed?.service("approval")
+                    const resolved = approval?.resolve(id, {
+                      outcome: verdict === "allow" ? "allowed" : "denied",
+                      ...(reason ? { reason } : {}),
+                    }) ?? false
+                    output(
+                      resolved
+                        ? `Approval ${id}: ${verdict === "allow" ? "allowed" : "denied"}`
+                        : `Approval ${id} is no longer pending`,
+                    )
                   }
                 } else if (command === "/delete") {
                   const id = args[0] ?? selectedId
@@ -183,6 +218,13 @@ function printEvent(event: HarnessEvent, output: (line: string) => void): void {
     output(`Run ${event.runId} failed: ${event.error}`)
   } else if (event.type === "run.cancelled") {
     output(`Run ${event.runId} cancelled`)
+  } else if (event.type === "approval.requested") {
+    output(
+      `Approval ${event.request.id} (${event.request.kind}) for session ${event.sessionId}: ${event.request.summary}`,
+    )
+    output(`Reply /approve ${event.request.id} allow|deny [reason]`)
+  } else if (event.type === "approval.resolved") {
+    output(`Approval ${event.approvalId} resolved: ${event.outcome}`)
   }
 }
 

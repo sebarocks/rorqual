@@ -1,5 +1,5 @@
 import type { Component } from "@stroma/core"
-import type { HttpAddress, HttpRoute, HttpServer } from "./contracts.ts"
+import type { ApprovalDecision, HttpAddress, HttpRoute, HttpServer } from "./contracts.ts"
 import { HarnessError, type HarnessErrorCode } from "./errors.ts"
 
 /** Dirección donde quedó escuchando el servidor. */
@@ -90,7 +90,7 @@ export function httpComponent(options: HttpOptions = {}): Component {
     apply: async function* (ctx) {
       const runtime = new HttpRuntime(resolved)
       for (const route of sessionRoutes(ctx, resolved)) runtime.register(route)
-      runtime.register(approvalRoute())
+      runtime.register(approvalRoute(ctx, resolved))
 
       const server = resolved.serve === null ? undefined : (resolved.serve ?? defaultServe)({
         hostname: resolved.hostname,
@@ -213,22 +213,59 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
 }
 
 /**
- * Ruta reservada para responder a un approval remoto.
+ * Ruta de respuesta de un approval (D92).
  *
- * El canal servidor-cliente ya existe (SSE); la respuesta del cliente se cablea cuando la Fase 6
- * publique el componente `approval`. Mientras tanto el contrato HTTP responde `501` en vez de
- * desaparecer, para que el cliente de la 5.3 no cambie después.
+ * La capacidad vive en la composición de la sesión, así que la ruta abre la sesión —ya está
+ * abierta si hay algo pendiente: lo pidió una ejecución— y llama a su `resolve`. Cada solicitud es
+ * de un solo uso, así que un id desconocido, uno ya resuelto o una sesión sin `approval` montado
+ * responden `404`: no hay nada que resolver.
+ *
+ * El cuerpo es `{ outcome, reason?, scope? }`. La validación es del transporte y no del servicio:
+ * `outcome` es obligatorio y solo admite los tres desenlaces, `reason` es texto y `scope` —cuando
+ * llega— solo `once`.
  */
-function approvalRoute(): HttpRoute {
+function approvalRoute(ctx: ApplyContext, options: ResolvedHttpOptions): HttpRoute {
   return {
     method: "POST",
     path: "/sessions/:id/approvals/:approvalId",
-    handler: () => {
-      throw new HarnessError(
-        "not_implemented",
-        "Approval requests are delivered by the Phase 6 approval component",
+    handler: async (request, params) => {
+      const decision = readApprovalDecision(
+        await readJsonBody(request, options.maxBodyBytes, options.bodyTimeoutMs),
       )
+      const managed = await ctx.sessionStore.open(params.id)
+      if (!managed) throw new HarnessError("not_found", `Unknown session: ${params.id}`)
+      const approval = managed.service("approval")
+      if (!approval?.resolve(params.approvalId, decision)) {
+        throw new HarnessError("not_found", `Unknown approval: ${params.approvalId}`)
+      }
+      return jsonResponse(200, {
+        resolved: true,
+        approvalId: params.approvalId,
+        outcome: decision.outcome,
+      })
     },
+  }
+}
+
+/** Valida el cuerpo de una respuesta de approval; el servicio no confía en la forma. */
+function readApprovalDecision(body: unknown): ApprovalDecision {
+  if (!isRecord(body)) {
+    throw new HarnessError("invalid_input", "Body must be JSON of the form { outcome }")
+  }
+  const outcome = body.outcome
+  if (outcome !== "allowed" && outcome !== "denied" && outcome !== "cancelled") {
+    throw new HarnessError("invalid_input", "outcome must be 'allowed', 'denied' or 'cancelled'")
+  }
+  if (body.reason !== undefined && typeof body.reason !== "string") {
+    throw new HarnessError("invalid_input", "reason must be a string")
+  }
+  if (body.scope !== undefined && body.scope !== "once") {
+    throw new HarnessError("invalid_input", "scope must be 'once'")
+  }
+  return {
+    outcome,
+    ...(body.reason === undefined ? {} : { reason: body.reason }),
+    ...(body.scope === undefined ? {} : { scope: "once" as const }),
   }
 }
 

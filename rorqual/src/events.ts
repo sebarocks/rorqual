@@ -32,6 +32,12 @@ interface HookEntry {
   readonly observer: AnyHookObserver
 }
 
+/** Informe de un fallo de observador; lo comparten el bus y sus ámbitos. */
+type Reporter = (error: unknown, source: ObserverSource) => void
+
+/** Superficie de hooks: el registro de una sesión y el del árbol raíz usan el mismo código. */
+type HookDispatch = Pick<HarnessEvents, "on" | "serial" | "parallel" | "waterfall">
+
 /** Suscriptor de un stream: cola acotada que el emisor llena sin esperar a nadie. */
 interface StreamSubscriber {
   readonly sessionId?: string
@@ -43,7 +49,6 @@ export function eventsComponent(options: EventsOptions = {}): Component {
   const bufferSize = positiveInteger(options.bufferSize ?? DEFAULT_BUFFER_SIZE, "bufferSize")
   const queueSize = positiveInteger(options.queueSize ?? DEFAULT_QUEUE_SIZE, "queueSize")
   const listeners = new Set<(event: HarnessEvent) => void>()
-  const hooks = new Map<string, Set<HookEntry>>()
   const subscribers = new Set<StreamSubscriber>()
   /** Backlog de arranque y de reanudación: se crea antes que el store, así que ve su recuperación. */
   const backlog: SequencedEvent[] = []
@@ -66,12 +71,8 @@ export function eventsComponent(options: EventsOptions = {}): Component {
     }
   }
 
-  const observersOf = <K extends keyof HarnessHookMap & string>(
-    name: K,
-  ): readonly HookObserver<K>[] =>
-    [...hooks.get(name) ?? []].map((entry) => entry.observer as HookObserver<K>)
-
   const events: HarnessEvents = {
+    ...hookRegistry(report),
     publish(event) {
       seq += 1
       const item: SequencedEvent = { seq, event }
@@ -100,77 +101,8 @@ export function eventsComponent(options: EventsOptions = {}): Component {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
-    on(name, observer) {
-      // Una entrada por registro, no una por función: dos componentes que observan el mismo hook
-      // con la misma función son dos observadores, y retirar uno no debe cancelar al otro.
-      const entry: HookEntry = { observer: observer as AnyHookObserver }
-      const entries = hooks.get(name) ?? new Set<HookEntry>()
-      entries.add(entry)
-      hooks.set(name, entries)
-      return () => {
-        const current = hooks.get(name)
-        if (!current) return
-        current.delete(entry)
-        if (!current.size) hooks.delete(name)
-      }
-    },
-    async serial<K extends keyof HarnessHookMap & string>(
-      name: K,
-      value: HarnessHookMap[K],
-    ): Promise<void> {
-      const source: ObserverSource = { kind: "hook", name, mode: "serial" }
-      for (const observer of observersOf(name)) {
-        try {
-          await observer(value)
-        } catch (error) {
-          report(error, source)
-        }
-      }
-    },
-    async parallel<K extends keyof HarnessHookMap & string>(
-      name: K,
-      value: HarnessHookMap[K],
-    ): Promise<void> {
-      const source: ObserverSource = { kind: "hook", name, mode: "parallel" }
-      await Promise.all(
-        observersOf(name).map(async (observer) => {
-          try {
-            await observer(value)
-          } catch (error) {
-            report(error, source)
-          }
-        }),
-      )
-    },
-    async waterfall<K extends keyof HarnessHookMap & string>(
-      name: K,
-      value: HarnessHookMap[K],
-    ): Promise<WaterfallOutcome<HarnessHookMap[K]>> {
-      const source: ObserverSource = { kind: "hook", name, mode: "waterfall" }
-      let current: HarnessHookMap[K] = value
-      for (const observer of observersOf(name)) {
-        try {
-          const next = await observer(current)
-          if (isVeto(next)) {
-            return {
-              status: "vetoed",
-              ...(next.reason === undefined ? {} : { reason: next.reason }),
-            }
-          }
-          // `undefined` es "sin cambios": deja pasar el valor tal como estaba.
-          if (next !== undefined) current = next
-        } catch (error) {
-          // Un observador que no puede decidir no deja pasar el valor, y el motivo queda marcado
-          // como crash para no confundirlo con un veto decidido.
-          report(error, source)
-          return {
-            status: "vetoed",
-            reason: error instanceof Error ? error.message : String(error),
-            crashed: true,
-          }
-        }
-      }
-      return { status: "ok", value: current }
+    scope() {
+      return scopedEvents(events, report)
     },
     stream(streamOptions: EventStreamOptions = {}) {
       const backfill = backlog.filter((item) =>
@@ -250,6 +182,120 @@ export function eventsComponent(options: EventsOptions = {}): Component {
     apply: async function* (ctx) {
       yield ctx.provide("events", events)
     },
+  }
+}
+
+/**
+ * Registro de observadores de hooks de un bus, con sus tres modos de despacho.
+ *
+ * Vive en una fábrica porque el bus y cada ámbito de sesión necesitan el mismo registro sin
+ * compartirlo: dos sesiones con `approval` montado registran cada una el suyo, y el waterfall de
+ * una no despierta al observador de la otra. El informe de fallos sí se comparte, así que un
+ * observador que lanza se cuenta una sola vez en `observerErrors()`.
+ */
+function hookRegistry(report: Reporter): HookDispatch {
+  const hooks = new Map<string, Set<HookEntry>>()
+
+  const observersOf = <K extends keyof HarnessHookMap & string>(
+    name: K,
+  ): readonly HookObserver<K>[] =>
+    [...hooks.get(name) ?? []].map((entry) => entry.observer as HookObserver<K>)
+
+  return {
+    on(name, observer) {
+      // Una entrada por registro, no una por función: dos componentes que observan el mismo hook
+      // con la misma función son dos observadores, y retirar uno no debe cancelar al otro.
+      const entry: HookEntry = { observer: observer as AnyHookObserver }
+      const entries = hooks.get(name) ?? new Set<HookEntry>()
+      entries.add(entry)
+      hooks.set(name, entries)
+      return () => {
+        const current = hooks.get(name)
+        if (!current) return
+        current.delete(entry)
+        if (!current.size) hooks.delete(name)
+      }
+    },
+    async serial<K extends keyof HarnessHookMap & string>(
+      name: K,
+      value: HarnessHookMap[K],
+    ): Promise<void> {
+      const source: ObserverSource = { kind: "hook", name, mode: "serial" }
+      for (const observer of observersOf(name)) {
+        try {
+          await observer(value)
+        } catch (error) {
+          report(error, source)
+        }
+      }
+    },
+    async parallel<K extends keyof HarnessHookMap & string>(
+      name: K,
+      value: HarnessHookMap[K],
+    ): Promise<void> {
+      const source: ObserverSource = { kind: "hook", name, mode: "parallel" }
+      await Promise.all(
+        observersOf(name).map(async (observer) => {
+          try {
+            await observer(value)
+          } catch (error) {
+            report(error, source)
+          }
+        }),
+      )
+    },
+    async waterfall<K extends keyof HarnessHookMap & string>(
+      name: K,
+      value: HarnessHookMap[K],
+    ): Promise<WaterfallOutcome<HarnessHookMap[K]>> {
+      const source: ObserverSource = { kind: "hook", name, mode: "waterfall" }
+      let current: HarnessHookMap[K] = value
+      for (const observer of observersOf(name)) {
+        try {
+          const next = await observer(current)
+          if (isVeto(next)) {
+            return {
+              status: "vetoed",
+              ...(next.reason === undefined ? {} : { reason: next.reason }),
+            }
+          }
+          // `undefined` es "sin cambios": deja pasar el valor tal como estaba.
+          if (next !== undefined) current = next
+        } catch (error) {
+          // Un observador que no puede decidir no deja pasar el valor, y el motivo queda marcado
+          // como crash para no confundirlo con un veto decidido.
+          report(error, source)
+          return {
+            status: "vetoed",
+            reason: error instanceof Error ? error.message : String(error),
+            crashed: true,
+          }
+        }
+      }
+      return { status: "ok", value: current }
+    },
+  }
+}
+
+/**
+ * Ámbito de hooks: registro propio, transporte y diagnóstico del bus original.
+ *
+ * Es lo que permite que una capacidad montada por sesión observe sin ver las demás: `on`, `serial`,
+ * `parallel` y `waterfall` operan sobre el registro del ámbito, mientras que `publish`, `subscribe`,
+ * `stream` y los contadores siguen siendo los del bus (D86). El ámbito no copia el backlog ni la
+ * secuencia: publicar desde una sesión es publicar en el mismo stream.
+ */
+function scopedEvents(delegate: HarnessEvents, report: Reporter): HarnessEvents {
+  return {
+    ...hookRegistry(report),
+    publish: (event) => delegate.publish(event),
+    subscribe: (listener) => delegate.subscribe(listener),
+    scope: () => scopedEvents(delegate, report),
+    stream: (options) => delegate.stream(options),
+    observerErrors: () => delegate.observerErrors(),
+    dropped: () => delegate.dropped(),
+    lastSeq: () => delegate.lastSeq(),
+    lastSeqFor: (sessionId) => delegate.lastSeqFor(sessionId),
   }
 }
 

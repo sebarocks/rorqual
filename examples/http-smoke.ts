@@ -4,12 +4,16 @@
  *   deno task smoke:http
  *
  * Escucha en `127.0.0.1` con un puerto asignado por el sistema, usa un LLM de mentira —sin red
- * externa ni credenciales— y recorre el flujo completo: health, sesión, run, stream SSE y borrado.
- * Al terminar, el teardown de la fiber cierra el servidor. Es el equivalente para 5.2 de
- * `deno task smoke:store`: complementa a los tests, que ejercitan `httpServer.fetch` sin sockets.
+ * externa ni credenciales— y recorre el flujo completo: health, sesión, run, stream SSE, ciclo de
+ * approval (la tool exige autorización, el stream anuncia la solicitud y el cliente la contesta por
+ * la ruta) y borrado. Al terminar, el teardown de la fiber cierra el servidor. Es el equivalente
+ * para 5.2 de `deno task smoke:store`: complementa a los tests, que ejercitan `httpServer.fetch`
+ * sin sockets.
  */
 import { Context } from "@stroma/core"
 import {
+  agentComponent,
+  approvalComponent,
   calculateTool,
   eventsComponent,
   httpComponent,
@@ -18,6 +22,7 @@ import {
   type SessionFileSystem,
   sessionStoreComponent,
   sseComponent,
+  type ToolDefinition,
   toolsProvider,
 } from "@rorqual/harness"
 
@@ -58,11 +63,39 @@ const check = (label: string, ok: boolean): void => {
   checks.push(label)
 }
 
+/** Tool que exige autorización: es la única del smoke que pasa por `approval`. */
+const runCommand: ToolDefinition = {
+  name: "run_command",
+  description: "Smoke-only guarded tool",
+  approval: () => ({ kind: "shell", summary: "Run the smoke command" }),
+  execute: () => "ran",
+}
+
 const ctx = Context.create()
 await ctx.use(eventsComponent()).await()
-await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "smoke answer" }) })).await()
+await ctx.use(llmProvider({
+  complete({ messages }) {
+    const input = messages.filter((message) => message.role === "user").at(-1)?.content
+    const alreadyRan = messages.some((message) => message.role === "tool")
+    // Solo el mensaje «guarded» pide la tool, y solo en el primer turno: así el ciclo de approval
+    // es determinista y el resto del smoke sigue siendo el de siempre.
+    if (input === "guarded" && !alreadyRan) {
+      return Promise.resolve({
+        content: "",
+        toolCalls: [{ id: "call-1", name: "run_command", input: {} }],
+      })
+    }
+    return Promise.resolve({ content: "smoke answer" })
+  },
+})).await()
 await ctx.use(toolsProvider([calculateTool()])).await()
-await ctx.use(sessionStoreComponent({ directory: "smoke", fileSystem: memoryFileSystem() })).await()
+// La tool se registra en el árbol raíz y viaja al registro de cada sesión con su política.
+ctx.tools.register(runCommand)
+await ctx.use(sessionStoreComponent({
+  directory: "smoke",
+  fileSystem: memoryFileSystem(),
+  composition: [approvalComponent(), agentComponent()],
+})).await()
 await ctx.use(runManagerComponent()).await()
 await ctx.use(httpComponent({ port: 0, authToken: TOKEN })).await()
 await ctx.use(sseComponent({ heartbeatMs: false })).await()
@@ -123,6 +156,67 @@ try {
       body.lastSeq === 5,
   )
 
+  // Ciclo de approval contra el socket real: la tool exige autorización, el stream anuncia la
+  // solicitud y el cliente la contesta por la ruta.
+  const guarded = await fetch(`${base}/sessions`, { method: "POST", headers })
+  check("POST /sessions responde 201 para la sesión con approval", guarded.status === 201)
+  const guardedSession = await guarded.json() as { id: string }
+  const guardedStream = await fetch(`${base}/sessions/${guardedSession.id}/events`, { headers })
+  const guardedReader = guardedStream.body!.getReader()
+
+  const guardedRun = await fetch(`${base}/sessions/${guardedSession.id}/messages`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ message: "guarded" }),
+  })
+  check("el run que pide autorización arranca con 202", guardedRun.status === 202)
+  await guardedRun.body?.cancel()
+
+  const pending = await readUntil(guardedReader, "approval.requested")
+  const approval = approvalFrom(pending)
+  check(
+    "el stream publica la solicitud con su clase y su resumen",
+    approval?.kind === "shell" && approval.summary === "Run the smoke command",
+  )
+
+  const decision = await fetch(
+    `${base}/sessions/${guardedSession.id}/approvals/${approval!.id}`,
+    {
+      method: "POST",
+      headers: { ...headers, "content-type": "application/json" },
+      body: JSON.stringify({ outcome: "allowed", reason: "smoke" }),
+    },
+  )
+  check("POST /sessions/:id/approvals/:approvalId responde 200", decision.status === 200)
+  check(
+    "la respuesta confirma el desenlace",
+    (await decision.json() as { outcome: string }).outcome === "allowed",
+  )
+
+  const settled = await readUntil(guardedReader, "run.completed")
+  check(
+    "el stream publica el desenlace y el run completo",
+    settled.includes("event: approval.resolved") && settled.includes("event: run.completed"),
+  )
+  await guardedReader.cancel()
+
+  const guardedDetail = await fetch(`${base}/sessions/${guardedSession.id}`, { headers })
+  const guardedBody = await guardedDetail.json() as {
+    messages: Array<{ role: string; content: string }>
+  }
+  check(
+    "el run aprobado ejecutó la tool",
+    guardedBody.messages.some((message) => message.role === "tool" && message.content === "ran"),
+  )
+
+  const unknown = await fetch(`${base}/sessions/${guardedSession.id}/approvals/nope`, {
+    method: "POST",
+    headers: { ...headers, "content-type": "application/json" },
+    body: JSON.stringify({ outcome: "allowed" }),
+  })
+  check("una solicitud desconocida responde 404", unknown.status === 404)
+  await unknown.body?.cancel()
+
   const deleted = await fetch(`${base}/sessions/${session.id}`, { method: "DELETE", headers })
   check("DELETE /sessions/:id responde 204", deleted.status === 204)
   await deleted.body?.cancel()
@@ -132,6 +226,20 @@ try {
 
 console.log(`smoke:http ok (${checks.length} comprobaciones)`)
 for (const label of checks) console.log(`  - ${label}`)
+
+/** Solicitud de approval del buffer SSE, para contestarla por id. */
+function approvalFrom(buffer: string): { id: string; kind: string; summary: string } | undefined {
+  for (const block of buffer.split("\n\n")) {
+    if (!block.includes("event: approval.requested")) continue
+    const line = block.split("\n").find((candidate) => candidate.startsWith("data: "))
+    if (!line) continue
+    const event = JSON.parse(line.slice("data: ".length)) as {
+      request: { id: string; kind: string; summary: string }
+    }
+    return event.request
+  }
+  return undefined
+}
 
 async function readUntil(
   reader: ReadableStreamDefaultReader<Uint8Array>,

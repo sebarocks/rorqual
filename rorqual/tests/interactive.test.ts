@@ -1,6 +1,8 @@
 import { assertEquals, assertRejects } from "@std/assert"
 import { Context } from "@stroma/core"
 import {
+  agentComponent,
+  approvalComponent,
   cliComponent,
   eventsComponent,
   HarnessError,
@@ -533,6 +535,79 @@ Deno.test("la composición es configurable y el arranque no monta árboles", asy
   assertEquals(await ctx.sessionStore.open(created.id) === first, true)
   assertEquals(first?.session.messages().map(({ content }) => content), ["hola"])
   assertEquals(await first?.agent.run("x"), "fake:x")
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("la CLI muestra la solicitud de approval y la resuelve con /approve", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  let executed = 0
+  let calls = 0
+  await installBase(ctx, {
+    complete() {
+      calls += 1
+      return Promise.resolve(
+        calls === 1
+          ? { content: "", toolCalls: [{ id: "call-1", name: "run_command", input: {} }] }
+          : { content: "done" },
+      )
+    },
+  })
+  ctx.tools.register({
+    name: "run_command",
+    description: "Fake guarded tool",
+    approval: () => ({ kind: "shell", summary: "Run a fake command" }),
+    execute: () => {
+      executed += 1
+      return "ran"
+    },
+  })
+  await installStorage(ctx, fileSystem, {
+    composition: [approvalComponent({ createId: () => "approval-1" }), agentComponent()],
+  })
+
+  const output: string[] = []
+  let approvalId = ""
+  let markRequested!: () => void
+  const requested = new Promise<void>((resolve) => markRequested = resolve)
+  let markFinished!: () => void
+  const finished = new Promise<void>((resolve) => markFinished = resolve)
+  ctx.events.subscribe((event) => {
+    if (event.type === "approval.requested") {
+      approvalId = event.request.id
+      markRequested()
+    }
+    if (event.type === "run.completed") markFinished()
+  })
+  const commands = async function* () {
+    yield "run it"
+    await requested
+    yield `/approve ${approvalId} allow`
+    await finished
+    yield `/approve ${approvalId} allow`
+    yield "/quit"
+  }
+  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  await cli.await()
+  await ctx.cli.run()
+
+  assertEquals(executed, 1)
+  assertEquals(
+    output.some((line) =>
+      line === "Approval approval-1 (shell) for session " + ctx.sessionStore.list()[0].id +
+          ": Run a fake command"
+    ),
+    true,
+  )
+  assertEquals(
+    output.some((line) => line === "Reply /approve approval-1 allow|deny [reason]"),
+    true,
+  )
+  assertEquals(output.some((line) => line === "Approval approval-1: allowed"), true)
+  assertEquals(output.some((line) => line === "Tool result: ran"), true)
+  // La solicitud ya resuelta no se puede volver a contestar.
+  assertEquals(output.some((line) => line === "No pending approval: approval-1"), true)
 
   await ctx.fiber.dispose()
 })

@@ -1162,11 +1162,15 @@ correcciones, está en `docs/fase-5.3-revision.md`.
 - Distinguir efectos reversibles, compensables e irreversibles.
 
 El orden de las entregas y sus contratos están en `docs/fase-6-plan.md`: 6.0 (modos de evento y
-registro de tools, **D86–D87**), 6.1 (`fs` de solo lectura, **D88–D89**), 6.2 (`approval`, D90–D92),
-6.3 (`shell`, D93), 6.4 (`web`, D94) y 6.5 (intercepción, metadata y reversibilidad, D95–D96). La 6.0
-y la 6.1 están implementadas y revisadas; los hallazgos y correcciones de la 6.1 (F1–F10) están en
-`docs/fase-6.1-revision.md`, y la deuda de la fase (P9.1–P9.6) más la que abrió esa revisión
-(**P9.7**: resolución por descriptor y cobertura del puerto real de `fs`) viven en el registro
+registro de tools, **D86–D87**), 6.1 (`fs` de solo lectura, **D88–D89**), 6.2 (`approval`, **D90–D92**
+confirmadas), 6.3 (`shell`, D93), 6.4 (`web`, D94) y 6.5 (intercepción, metadata y reversibilidad,
+D95–D96). La 6.0 y la 6.1 están implementadas y revisadas —los hallazgos y correcciones de la 6.1
+(F1–F10) están en `docs/fase-6.1-revision.md`—, y la 6.2 está implementada y pendiente de revisión:
+la autorización vive en el waterfall `tools.pre_execute` del registro de tools de la sesión (con un
+ámbito de hooks por sesión), `approvalComponent` decide por clase de operación con fallo cerrado, y
+la ruta HTTP reservada en la 5.2 resuelve solicitudes de un solo uso. La deuda de la fase (P9.1–P9.6)
+más la que abrieron esas entregas (**P9.7**: resolución por descriptor y puerto real de `fs`;
+**P9.8**: propagación de bajas del registro raíz a los árboles de sesión) viven en el registro
 (`docs/development-log.md`).
 
 ### Fase 7: Autoextensión

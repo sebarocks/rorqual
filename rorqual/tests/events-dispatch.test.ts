@@ -349,3 +349,48 @@ Deno.test("un fallo de observador de evento llega con su evento como origen", as
     assertEquals(ctx.events.observerErrors(), 1)
   })
 })
+
+Deno.test("un ámbito aísla los hooks y delega el transporte", async () => {
+  const sources: ObserverSource[] = []
+  await withEvents({ onError: (_error, source) => sources.push(source) }, async (ctx) => {
+    const rootSeen: string[] = []
+    const scopedSeen: string[] = []
+    const innerSeen: string[] = []
+    ctx.events.on("test.ordered", (value) => {
+      rootSeen.push(...value.seen)
+    })
+    const scoped = ctx.events.scope()
+    scoped.on("test.ordered", (value) => {
+      scopedSeen.push(...value.seen)
+    })
+    scoped.scope().on("test.ordered", (value) => {
+      innerSeen.push(...value.seen)
+    })
+
+    // El despacho llega solo al registro del ámbito que lo emite: ni al del bus ni al anidado.
+    await scoped.serial("test.ordered", { seen: ["scope"] })
+    assertEquals(scopedSeen, ["scope"])
+    assertEquals(rootSeen, [])
+    assertEquals(innerSeen, [])
+
+    await ctx.events.serial("test.ordered", { seen: ["root"] })
+    assertEquals(rootSeen, ["root"])
+    assertEquals(scopedSeen, ["scope"])
+
+    // El transporte y el diagnóstico son los del bus: publicar desde el ámbito se ve arriba.
+    const events: HarnessEvent[] = []
+    ctx.events.subscribe((event) => events.push(event))
+    scoped.publish(created("scoped"))
+    assertEquals(events, [created("scoped")])
+    assertEquals(scoped.lastSeq(), ctx.events.lastSeq())
+    assertEquals(scoped.lastSeqFor("scoped"), ctx.events.lastSeqFor("scoped"))
+
+    // Un fallo de observador del ámbito se contabiliza en el mismo contador y llega con su origen.
+    scoped.on("test.count", () => {
+      throw new Error("scoped boom")
+    })
+    await scoped.parallel("test.count", { value: 1 })
+    assertEquals(scoped.observerErrors(), 1)
+    assertEquals(sources, [{ kind: "hook", name: "test.count", mode: "parallel" }])
+  })
+})

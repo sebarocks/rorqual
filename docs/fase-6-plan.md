@@ -6,17 +6,19 @@ cierre de la Fase 5.3 en `d11beb1`, con `deno test` en 183/183 y el árbol limpi
 ordena el trabajo, fija los contratos previstos y deja explícitas las decisiones que aún deben
 confirmarse.
 
-**Estado de ejecución (2026-10-15).** La 6.0 y la 6.1 están implementadas y revisadas (**D86–D89**
+**Estado de ejecución (2026-10-16).** La 6.0 y la 6.1 están implementadas y revisadas (**D86–D89**
 confirmadas); la revisión de la 6.1, con los hallazgos F1–F10 y sus correcciones, está en
-`docs/fase-6.1-revision.md`. Las secciones 4–9 de este documento se conservan como propuesta: lo que
-cambió al implementar y al revisar vive en `docs/development-log.md`, que es el registro.
+`docs/fase-6.1-revision.md`. La **6.2** (`approval`) está implementada —**D90–D92** confirmadas, con
+las precisiones de D86/D87 que el seam necesitó— y pendiente de revisión; el detalle vive en
+`docs/development-log.md`, que es el registro. Las secciones 4–9 de este documento se conservan como
+propuesta: lo que cambió al implementar y al revisar vive en el log.
 
 ## Metadatos
 
 | Campo            | Valor                                                                                                 |
 | ---------------- | ----------------------------------------------------------------------------------------------------- |
 | Fase             | 6 — Capacidades externas                                                                              |
-| Estado           | **En ejecución.** 6.0 y 6.1 implementadas y revisadas; 6.2–6.5 pendientes                             |
+| Estado           | **En ejecución.** 6.0 y 6.1 revisadas; 6.2 implementada, sin revisar; 6.3–6.5 pendientes              |
 | Punto de partida | `d11beb1`; `deno test` 183/183; `deno lint` / `check` / `fmt` verdes                                  |
 | Entregas         | 6.0 infraestructura · 6.1 `fs` solo lectura · 6.2 `approval` · 6.3 `shell` · 6.4 `web` · 6.5 política |
 | Decisiones       | D86–D96 (propuestas, se confirman al implementar)                                                     |
@@ -388,6 +390,12 @@ cambio de identidad/proveedor no se finge como actualización viva.
   de conexión ociosa, tope de conexiones y observabilidad de `dropped()`.
 - **P9.6 · Deuda de la 5.3 vigente.** P8.10 (lista de sesiones no viva), P8.11 (sin prueba de DOM) y
   P8.12 (`checkJs`).
+- **P9.8 · Propagación de bajas del registro raíz a los árboles de sesión.** El registro de una
+  sesión copia las definiciones del árbol raíz y es dueño de su ejecución (el seam de autorización
+  vive ahí), así que retirar una tool en el árbol raíz no la retira de una sesión ya montada. Las
+  altas posteriores tampoco llegan. Hoy el store construye una vez por sesión y el árbol raíz no
+  cambia en caliente; si la composición dinámica de la Fase 6.5 o el loader lo permiten, hace falta
+  una vía de reconciliación.
 - **P9.7 · Endurecimiento de `fs` (revisión de la 6.1).** Resolución por descriptor —la ventana
   entre `realPath`/`stat` y la lectura— y cobertura del puerto real de Deno con un `smoke:fs` sobre
   un directorio temporal; ahí quedan cubiertos los tres huecos que la suite no ve con un puerto en

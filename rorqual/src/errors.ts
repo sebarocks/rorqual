@@ -13,7 +13,7 @@ export const HarnessErrorCode = {
   OUTSIDE_ROOTS: "outside_roots",
   /** El recurso supera el límite de tamaño configurado. */
   TOO_LARGE: "too_large",
-  /** El sistema operativo negó el acceso al recurso. */
+  /** El sistema operativo —o la política de una capacidad— negó el acceso al recurso. */
   PERMISSION_DENIED: "permission_denied",
   /** La operación choca con el estado actual: sesión en ejecución, con lectores o en borrado. */
   CONFLICT: "conflict",

@@ -16,15 +16,52 @@ export interface ToolCall {
   readonly input: unknown
 }
 
-export interface ToolDefinition {
+/** Superficie de una tool que ve el modelo: sin ejecución ni política de autorización. */
+export interface ToolSummary {
   readonly name: string
   readonly description?: string
   readonly inputSchema?: unknown
+}
+
+/**
+ * Autorización que una tool declara necesaria para una llamada concreta (D90).
+ *
+ * La declara la tool —que es quien conoce su semántica— y la consume la política: `kind` agrupa la
+ * operación (`shell`, `fs.write`, `web.mutate`, …), `summary` es lo que lee la persona que decide y
+ * `details` el detalle opcional que el transporte muestra.
+ */
+export interface ToolApproval {
+  readonly kind: string
+  readonly summary: string
+  readonly details?: unknown
+}
+
+export interface ToolDefinition extends ToolSummary {
+  /**
+   * Clasifica la llamada: devuelve la autorización que requiere, o `undefined` si esa llamada
+   * concreta no la necesita.
+   *
+   * Es una función de `input` porque la necesidad depende de los argumentos —`http_fetch` solo pide
+   * autorización si el método muta, por ejemplo—. Declarar `undefined` es **no pedir
+   * autorización**, no una autorización implícita: lo que la tool no pide no pasa por el seam.
+   */
+  readonly approval?: (input: unknown) => ToolApproval | undefined
   execute(input: unknown, signal?: AbortSignal): unknown | Promise<unknown>
 }
 
 export interface ToolSet {
-  list(): readonly Omit<ToolDefinition, "execute">[]
+  /** Superficie para el modelo: nombre, descripción y esquema. Nunca la política ni la ejecución. */
+  list(): readonly ToolSummary[]
+  /**
+   * Definiciones completas del registro vivo, con ejecución y política.
+   *
+   * Es la vista que necesita un árbol derivado para heredar las tools sin perder nada: el store de
+   * sesiones copia estas definiciones al registro de cada sesión, y heredar solo `list()` perdería
+   * la declaración de autorización de una tool registrada en el árbol raíz, que pasaría a
+   * ejecutarse sin approval (falla abierto). Cada definición se entrega **copiada**, así que
+   * mutarla no altera la entrada viva del registro.
+   */
+  definitions(): readonly ToolDefinition[]
   /**
    * Añade una tool al registro vivo y devuelve su retirada, que es idempotente.
    *
@@ -39,7 +76,7 @@ export interface ToolSet {
 export interface Llm {
   complete(input: {
     readonly messages: readonly Message[]
-    readonly tools: readonly Omit<ToolDefinition, "execute">[]
+    readonly tools: readonly ToolSummary[]
     readonly signal?: AbortSignal
   }): Promise<LlmResponse>
 }
@@ -76,6 +113,15 @@ export interface ManagedSession extends SessionInfo {
   readonly agent: Agent
   readonly tools: ToolSet
   onMessage(listener: (message: Message) => void): () => void
+  /**
+   * Resuelve un servicio publicado por la composición de la sesión; `undefined` si no está.
+   *
+   * Los transportes viven en el árbol raíz y necesitan hablar con capacidades que se montan por
+   * sesión —el `approval` de la 6.2 es el primer caso—, pero el árbol de la sesión es privado del
+   * store. Esta lectura es esa puerta: no monta nada (si el servicio no está, la sesión ya estaba
+   * construida y su composición no lo publica) y no expone el `Context`, solo el valor pedido.
+   */
+  service<K extends keyof Services & string>(key: K): Services[K] | undefined
   dispose(): Promise<void>
 }
 
@@ -172,6 +218,25 @@ export type HarnessEvent =
     readonly error: string
   }
   | { readonly type: "run.cancelled"; readonly sessionId: string; readonly runId: string }
+  /**
+   * Una autorización quedó pendiente de decisión.
+   *
+   * Es el único evento que espera una respuesta del cliente, y por eso viaja por el stream: el
+   * cliente muestra la solicitud y contesta por `POST /sessions/:id/approvals/:approvalId`.
+   */
+  | {
+    readonly type: "approval.requested"
+    readonly sessionId: string
+    readonly request: ApprovalRequest
+  }
+  /** La autorización se resolvió —por decisión, por plazo o por cancelación— y ya no espera. */
+  | {
+    readonly type: "approval.resolved"
+    readonly sessionId: string
+    readonly approvalId: string
+    readonly outcome: ApprovalOutcome
+    readonly reason?: string
+  }
 
 /** Evento del harness con su número de secuencia, para reanudar un stream. */
 export interface SequencedEvent {
@@ -259,17 +324,60 @@ export type WaterfallOutcome<T> =
   | { readonly status: "vetoed"; readonly reason?: string; readonly crashed?: boolean }
 
 /**
+ * Llamada a tool que el registro está a punto de ejecutar, para el waterfall de autorización.
+ *
+ * `approval` es lo que la tool declara para esta llamada; `undefined` significa que no pide
+ * autorización.
+ */
+export interface ToolExecutionRequest {
+  readonly sessionId: string
+  readonly name: string
+  readonly input: unknown
+  readonly approval: ToolApproval | undefined
+  /**
+   * Señal de la ejecución en curso.
+   *
+   * Viaja con la petición para que una autorización pendiente se cancele con el run: sin ella, una
+   * aprobación que nadie contesta solo terminaría por plazo y el run quedaría vivo hasta entonces.
+   */
+  readonly signal?: AbortSignal
+}
+
+/**
+ * Valor que atraviesa el waterfall `tools.pre_execute`.
+ *
+ * Es un sobre y no la petición a secas porque la cadena **acumula un veredicto**: un observador que
+ * autoriza devuelve el sobre con `outcome`, y el registro exige un `allowed` explícito cuando la
+ * tool declara que necesita autorización. La ausencia de `outcome` no autoriza nada —tampoco
+ * cuando no hay ningún observador—, que es la diferencia entre «el waterfall no vetó» y «hay
+ * permiso» (6.0).
+ */
+export interface ToolExecutionDecision {
+  readonly request: ToolExecutionRequest
+  /** Veredicto acumulado; `undefined` mientras nadie haya decidido. */
+  readonly outcome?: ApprovalOutcome
+  readonly reason?: string
+}
+
+/**
  * Hooks in-process que el bus despacha.
  *
  * Un hook es una llamada dentro del proceso, no un evento de transporte: su payload y su resultado
  * no viajan por SSE. Las capacidades declaran los suyos por declaration merging, igual que
- * `Services`; mientras el mapa no declare un nombre, despacharlo no compila. Por eso la 6.2
- * declarará aquí `tools.pre_execute` y `tools.post_execute`.
+ * `Services`; mientras el mapa no declare un nombre, despacharlo no compila. `tools.pre_execute` lo
+ * declara aquí el propio seam de tools porque lo consumen el registro y la capacidad `approval` por
+ * igual; `tools.post_execute` queda para la intercepción de la 6.5.
  */
-// La interfaz nace vacía a propósito: su contenido llega por declaration merging desde las
-// capacidades, y un índice abierto convertiría cualquier typo en un nombre válido.
-// deno-lint-ignore no-empty-interface
-export interface HarnessHookMap {}
+export interface HarnessHookMap {
+  /**
+   * Autorización de una ejecución de tool (D91).
+   *
+   * Lo despacha el registro de tools del árbol de la sesión antes de ejecutar, con un bus de hooks
+   * propio de la sesión, así que un observador solo ve las llamadas de su sesión. `approval`
+   * registra aquí su observador.
+   */
+  "tools.pre_execute": ToolExecutionDecision
+}
 
 /**
  * Resultado de un observador de hook.
@@ -307,6 +415,18 @@ export interface HarnessEvents {
     name: K,
     observer: HookObserver<K>,
   ): () => void
+  /**
+   * Crea un ámbito de hooks sobre **este mismo transporte**.
+   *
+   * El ámbito tiene su propio registro de observadores —uno por sesión, para que el waterfall
+   * `tools.pre_execute` de una sesión no despierte a los observadores de otra— pero publica, se
+   * suscribe y abre streams contra el bus original, y comparte con él el contador y el `onError` de
+   * fallos de observador. Es la pieza que permite montar capacidades por sesión sin duplicar el
+   * bus ni perder el stream de transporte.
+   *
+   * `scope()` es recursivo: un ámbito puede tener el suyo.
+   */
+  scope(): HarnessEvents
   /** Despacha a los observadores en orden de registro, esperando a cada uno. */
   serial<K extends keyof HarnessHookMap & string>(
     name: K,
@@ -452,6 +572,50 @@ export interface FsService {
   stat(path: string): Promise<FsStat>
 }
 
+/** Desenlace de una autorización. `cancelled` es la ejecución que se aborta, no una negativa. */
+export type ApprovalOutcome = "allowed" | "denied" | "cancelled"
+
+/** Solicitud de autorización tal como la ve quien decide y como viaja al cliente. */
+export interface ApprovalRequest {
+  readonly id: string
+  readonly sessionId: string
+  /** Clase de la operación: `shell`, `fs.write`, `web.mutate`, … */
+  readonly kind: string
+  /** Tool que la pidió, cuando la petición nace del seam de tools. */
+  readonly tool?: string
+  /** Resumen legible para la persona que decide. */
+  readonly summary: string
+  /** Detalle opcional para el cliente; debe ser serializable a JSON si viaja por SSE. */
+  readonly details?: unknown
+}
+
+/** Decisión sobre una solicitud. Solo `allowed` ejecuta. */
+export interface ApprovalDecision {
+  readonly outcome: ApprovalOutcome
+  readonly reason?: string
+  /**
+   * Amplitud de la decisión. Hoy el único valor admitido es `once`: la decisión vale para esa
+   * solicitud y ninguna otra. Una autorización por sesión o por clase es un cambio de contrato.
+   */
+  readonly scope?: "once"
+}
+
+/**
+ * Autorización humana o automática (D90).
+ *
+ * `request` publica la solicitud y espera la decisión; `resolve` la contesta desde un transporte, y
+ * devuelve `false` si el id no existe o ya se resolvió, porque cada solicitud es de un solo uso.
+ * `pending` es la vista de lo que espera, para que un cliente que llega tarde pueda mostrarlo.
+ */
+export interface ApprovalService {
+  /** Pide autorización. Sin decisión antes del plazo se aplica el desenlace por defecto. */
+  request(request: Omit<ApprovalRequest, "id">, signal?: AbortSignal): Promise<ApprovalDecision>
+  /** Contesta una solicitud pendiente; `false` si el id es desconocido o ya estaba resuelta. */
+  resolve(id: string, decision: ApprovalDecision): boolean
+  /** Solicitudes sin resolver, en orden de llegada. */
+  pending(): readonly ApprovalRequest[]
+}
+
 // La ampliación es el mecanismo previsto por Stroma para que la app tipifique sus service keys.
 // deno-lint-ignore no-slow-types
 declare module "@stroma/core" {
@@ -467,6 +631,7 @@ declare module "@stroma/core" {
     cli: Cli
     httpServer: HttpServer
     fs: FsService
+    approval: ApprovalService
   }
 }
 

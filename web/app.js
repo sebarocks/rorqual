@@ -35,6 +35,7 @@ const els = {
   title: document.querySelector("#session-title"),
   runStatus: document.querySelector("#run-status"),
   cancel: document.querySelector("#cancel"),
+  approvals: document.querySelector("#approvals"),
   transcript: document.querySelector("#transcript"),
   composer: document.querySelector("#composer"),
   input: document.querySelector("#input"),
@@ -51,6 +52,14 @@ const state = {
   /** @type {ReadonlyArray<{ role: string, content?: string, toolCallId?: string, toolCalls?: ReadonlyArray<{ id: string, name: string, input: unknown }> }>} */
   messages: [],
   run: initialRunState(),
+  /**
+   * Solicitudes de autorización pendientes de la sesión seleccionada, en orden de llegada. Se
+   * siembran y se retiran con `approval.requested`/`approval.resolved` del stream, que es el único
+   * canal del ciclo: la decisión vuelve por `respondApproval`.
+   *
+   * @type {ReadonlyArray<{ id: string, sessionId: string, kind: string, summary: string, details?: unknown }>}
+   */
+  approvals: [],
   /** @type {AbortController | undefined} */
   stream: undefined,
   connection: "desconectado",
@@ -111,8 +120,10 @@ function connect() {
   deleteConfirmations.clearAll()
   state.selectedId = undefined
   state.messages = []
+  state.approvals = []
   state.run = initialRunState()
   renderTitle()
+  renderApprovals()
   renderTranscript()
   renderRun()
   void loadSessions()
@@ -155,8 +166,10 @@ async function deleteSession(id) {
     if (selected) {
       state.selectedId = undefined
       state.messages = []
+      state.approvals = []
       state.run = initialRunState()
       renderTitle()
+      renderApprovals()
       renderTranscript()
       renderRun()
     }
@@ -178,9 +191,11 @@ async function selectSession(id) {
   closeStream()
   state.selectedId = id
   state.messages = []
+  state.approvals = []
   state.run = initialRunState()
   renderTitle()
   renderSessions()
+  renderApprovals()
   renderTranscript()
   renderRun()
   try {
@@ -283,6 +298,18 @@ function handleFrame(frame) {
     state.messages = [...state.messages, event.message]
     renderTranscript()
   }
+  if (event.type === "approval.requested") {
+    // La reanudación del stream puede reenviar el backlog: la solicitud se siembra una sola vez.
+    if (!state.approvals.some((pending) => pending.id === event.request.id)) {
+      state.approvals = [...state.approvals, event.request]
+      renderApprovals()
+    }
+  } else if (event.type === "approval.resolved") {
+    // La solicitud se resuelve una sola vez: se retira la tarjeta aunque la haya contestado otro
+    // cliente o el plazo.
+    state.approvals = state.approvals.filter((request) => request.id !== event.approvalId)
+    renderApprovals()
+  }
   state.run = reduceRunState(state.run, event)
   renderRun()
 
@@ -316,6 +343,62 @@ async function cancelRun() {
   } catch (error) {
     showError(error)
   }
+}
+
+/**
+ * Contesta una solicitud y retira su tarjeta.
+ *
+ * La tarjeta también desaparece con el evento `approval.resolved`, pero se retira en el acto para
+ * que un segundo clic no mande una decisión que ya no existe.
+ *
+ * @param {{ id: string, sessionId: string }} request
+ * @param {"allowed" | "denied"} outcome
+ */
+async function resolveApproval(request, outcome) {
+  if (!state.api) return
+  try {
+    // La sesión viaja en la propia solicitud: no depende de cuál esté seleccionada al pulsar.
+    await state.api.respondApproval(request.sessionId, request.id, { outcome })
+    state.approvals = state.approvals.filter((pending) => pending.id !== request.id)
+    renderApprovals()
+  } catch (error) {
+    showError(error)
+  }
+}
+
+function renderApprovals() {
+  els.approvals.replaceChildren()
+  if (state.approvals.length === 0) {
+    els.approvals.hidden = true
+    renderRun()
+    return
+  }
+  els.approvals.hidden = false
+  for (const request of state.approvals) {
+    els.approvals.append(
+      el("div", { class: "approval" }, [
+        el("p", { class: "approval-summary" }, [
+          el("span", { class: "approval-kind", text: request.kind }),
+          el("span", { text: request.summary }),
+        ]),
+        el("div", { class: "approval-actions" }, [
+          el("button", {
+            type: "button",
+            class: "allow",
+            text: "Permitir",
+            onclick: () => void resolveApproval(request, "allowed"),
+          }),
+          el("button", {
+            type: "button",
+            class: "deny",
+            text: "Denegar",
+            onclick: () => void resolveApproval(request, "denied"),
+          }),
+        ]),
+      ]),
+    )
+  }
+  renderRun()
 }
 
 function renderSessions() {
@@ -419,8 +502,16 @@ function toolCallNode(call) {
 function renderRun() {
   const hasSession = state.selectedId !== undefined
   const items = deriveTranscript(state.messages)
-  els.runStatus.textContent = hasPendingCalls(items) ? "tools" : state.run.status
-  els.runStatus.className = `badge badge-${state.run.status === "running" ? "running" : "idle"}`
+  // Una solicitud pendiente es el estado más informativo: el run está vivo pero no avanza sin
+  // decisión.
+  els.runStatus.textContent = state.approvals.length
+    ? "approval"
+    : hasPendingCalls(items)
+    ? "tools"
+    : state.run.status
+  els.runStatus.className = state.approvals.length
+    ? "badge badge-approval"
+    : `badge badge-${state.run.status === "running" ? "running" : "idle"}`
   if (state.run.lastError) els.runStatus.title = state.run.lastError
   else els.runStatus.removeAttribute("title")
   els.cancel.disabled = !hasSession || state.run.status !== "running"

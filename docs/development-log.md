@@ -1426,6 +1426,102 @@ commit de plan y F7 se documenta sin cambio de código (el symlink entre roots d
 a propósito, `size` solo es relevante para archivos, y los roots duplicados o anidados siguen
 aceptándose). El detalle está en `docs/fase-6.1-revision.md`.
 
+### Fase 6.2 — `approval`
+
+**Alcance implementado.** La autorización llega como capacidad y como seam: `approvalComponent`
+publica un `ApprovalService` y la ejecución de tools pasa por un waterfall **antes** de correr.
+
+- **Contratos.** `ApprovalOutcome` (`allowed`/`denied`/`cancelled`), `ApprovalRequest` (id,
+  sessionId, kind, tool, summary, details), `ApprovalDecision` (outcome, reason, `scope` reservado a
+  `once`) y `ApprovalService` (`request`/`resolve`/`pending`) en `contracts.ts`, con la key
+  `approval` en el mapa `Services`. `HarnessEvent` gana `approval.requested` y `approval.resolved`:
+  son los dos únicos eventos que esperan una respuesta de un cliente, así que viajan por el stream.
+- **El seam.** `HarnessHookMap` declara `tools.pre_execute` con un sobre
+  `ToolExecutionDecision = { request, outcome?, reason? }`. La tool **declara** lo que su llamada
+  necesita autorizar con `approval(input): ToolApproval | undefined` (`kind`, `summary` y `details`
+  opcional) —una función del input porque la necesidad depende de los argumentos, como el
+  `web.mutate` que pedirá la 6.4—, y la declaración viaja en el payload del waterfall
+  (`{ sessionId, name, input, approval, signal }`). El registro de tools lo despacha antes de
+  ejecutar y **exige un `allowed` explícito** cuando hay declaración: la ausencia de decisión —sin
+  observadores o con uno que se abstiene— deniega, que es la precisión que la 6.0 dejó escrita para
+  este consumidor. Un veto del waterfall deniega siempre y un observador que lanza deniega con el
+  motivo del fallo. La negativa sale como `permission_denied` con el motivo, así que el loop la
+  registra como resultado de tool y el run no se rompe (D91).
+- **La capacidad.** `approvalComponent({ policy, timeoutMs, defaultOutcome, createId })` decide por
+  clase de operación: `allow` autoriza sin preguntar, `deny` niega con motivo y `ask` publica la
+  solicitud (el valor por defecto). `resolve` cierra una solicitud y devuelve `false` si el id es
+  desconocido o ya estaba resuelta —son de un solo uso—; al vencer el plazo se aplica
+  `defaultOutcome` (`denied` por defecto, y el tipo solo admite desenlaces que **no** autorizan,
+  porque un plazo que autoriza es fail-open y se expresa con una política `allow`). La cancelación
+  del run viaja por la señal del payload y cierra la solicitud como `cancelled`. `createId` es
+  inyectable.
+- **Ámbitos de hooks (`HarnessEvents.scope`).** El store monta en el árbol de cada sesión un ámbito
+  del bus: `on`/`serial`/`parallel`/`waterfall` son suyos, y `publish`/`subscribe`/`stream` más los
+  contadores siguen siendo los del bus raíz. Sin el ámbito, el waterfall de una sesión despertaría a
+  los observadores de las demás y `approval` habría tenido que filtrar por `sessionId` —y conocerlo
+  al montarse—. El árbol de la sesión publica el ámbito bajo la key `events`, así que una capacidad
+  de la composición observa y publica sin conocer al store, y el fallo de su observador se cuenta
+  una sola vez.
+- **Copia de definiciones.** `ToolSet.definitions()` expone las definiciones completas (con
+  ejecución y política) y el store copia esas al registro de la sesión, en vez de envolver
+  `list()`+`execute` como hacía. Envolver tenía dos defectos: perdía la declaración de `approval` de
+  una tool registrada en el árbol raíz —falla abierto— y, al ejecutar, volvía a pasar por el
+  registro raíz, que autorizaba por segunda vez y, sin el bus de la sesión, negaba siempre. Ahora el
+  seam vive en el registro del árbol donde la tool corre, y el árbol raíz solo aporta las
+  definiciones de partida. Contrapartida: una baja en el registro raíz no retira la tool de un árbol
+  de sesión ya montado; cada registro resuelve altas y bajas contra sí mismo (deuda **P9.8**).
+- **Transportes.** HTTP: `POST /sessions/:id/approvals/:approvalId` deja de responder `501`, valida
+  el cuerpo (`{outcome, reason?, scope?}`) y llama a `resolve` del servicio de la sesión, al que
+  llega por `ManagedSession.service("approval")`; un id desconocido, uno ya resuelto o una sesión
+  sin la capacidad responden `404`. CLI: imprime la solicitud de cualquier sesión y la contesta con
+  `/approve <id> allow|deny [reason]`. Web: `web/app.js` muestra las solicitudes de la sesión
+  seleccionada con sus botones y las retira al resolverse, y el badge del run muestra `approval`
+  mientras espera. Con la ruta cableada, `not_implemented` deja de tener productor HTTP; el código
+  se conserva porque nombra el estado «contrato sin implementación», que la fase puede volver a
+  necesitar cuando una capacidad se declare antes de implementarse.
+
+**Decisiones.**
+
+- **D90 · Confirmada, con tres precisiones.** (1) El servicio es **por sesión**, no por harness:
+  cada montaje de la composición crea el suyo, así que `pending()` y las decisiones son de una
+  sesión. La autorización por sesión es lo que el modelo de composición permite hoy (la desviación
+  de P8.4 ya registrada), y la política es por composición, como los roots de la 6.1. (2) `scope`
+  admite únicamente `once`: una decisión vale para esa solicitud y ninguna otra; una autorización
+  por sesión o por clase sería un cambio de contrato. (3) `defaultOutcome` solo admite `denied` y
+  `cancelled`.
+- **D91 · Confirmada, con dos precisiones.** (1) La autorización se inserta en el waterfall del
+  registro de tools y nunca dentro del agent loop: el loop sigue llamando `ctx.tools.execute` y una
+  negativa es un resultado de tool más. (2) El payload lleva la **declaración de la tool**, no una
+  clasificación que la política tenga que adivinar por nombre: la capa que conoce la semántica es la
+  que registra la tool. `tools.post_execute` no entra en esta entrega: es la intercepción de la 6.5.
+- **D92 · Confirmada.** La ruta HTTP se cablea a la sesión por `ManagedSession.service`, valida el
+  cuerpo antes de resolver y responde `404` cuando no hay nada que resolver —id desconocido, ya
+  resuelto o sesión sin la capacidad—, porque una decisión es de un solo uso y no se guarda para más
+  tarde. El cliente web la usa con el método que ya existía (`respondApproval`).
+- **D86/D87 · Precisadas.** El ámbito de hooks es una precisión de D86 (el bus sigue siendo uno y el
+  stream no cambia; lo que se aísla es el registro de observadores) y la copia de definiciones una
+  de D87 (el registro de la sesión es un registro con dueño, y la declaración de autorización viaja
+  con la definición). No se abren decisiones nuevas: D93–D96 están reservadas a 6.3–6.5.
+- **Desvío del plan: sin reloj inyectable.** El plan de fase pedía «reloj y `createId` inyectables».
+  El plazo se mide con `setTimeout` real y se prueba con plazos cortos: sin un planificador falso un
+  reloj inyectable no permitiría avanzar una espera, así que sería una abstracción sin uso.
+  `createId` sí se inyecta, que es lo que hace deterministas las aserciones.
+
+**Validación.** 25 pruebas nuevas: 20 en `rorqual/tests/approval.test.ts` —falla cerrado sin
+decisión, política `allow`/`deny`, resolución `allowed`/`denied`, plazo con desenlace por defecto,
+cancelación del run, resolución única e ids desconocidos, solicitud ya cancelada, descarga de la
+capacidad con una solicitud pendiente, aislamiento de ámbitos y observadores entre dos sesiones, la
+declaración de una tool del árbol raíz, una tool sin `approval` que no pasa por la política, veto de
+un observador, política que lanza y observador que devuelve un valor que no es el sobre, validación
+de opciones, acceso por `service()`, composición por defecto y publicación del ámbito en el stream—,
+1 en `rorqual/tests/events-dispatch.test.ts` (el ámbito aísla hooks y delega transporte y
+diagnóstico), 3 en `rorqual/tests/http.test.ts` (ciclo completo por la ruta, cuerpos y solicitudes
+inválidas, sesión sin la capacidad), 1 en `rorqual/tests/interactive.test.ts` (la CLI muestra y
+resuelve) y 1 en `web/tests/client.test.ts` (el cliente manda la decisión y propaga el `404`).
+`deno test` pasa con **249 tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan. Los
+smokes recorren el ciclo contra un socket real: `smoke:http` con el cliente HTTP crudo (17
+comprobaciones) y `smoke:web` con las mismas `web/lib/*.js` del navegador (27).
+
 ---
 
 ## Operativa
@@ -1447,18 +1543,21 @@ locales desde una configuración declarativa (`examples/components/`), observa l
 deshabilita y retira el loader. Es el humo manual de la Fase 4.
 
 **CLI local.** `examples/cli.ts` compone el harness interactivo. Requiere API key/modelo y permisos
-explícitos de red, entorno y lectura/escritura en `.rorqual/sessions`.
+explícitos de red, entorno y lectura/escritura en `.rorqual/sessions`. Con la 6.2, la CLI muestra
+las solicitudes de autorización de cualquier sesión y las resuelve con `/approve <id> allow|deny`
+(cuando la composición monta `approvalComponent`, cosa que el ejemplo todavía no hace).
 
 **Servidor HTTP/SSE.** `examples/http.ts` compone el harness con los plugins HTTP y SSE. Requiere
 API key/modelo, `RORQUAL_HTTP_TOKEN` y permisos explícitos de red, entorno y lectura/escritura en
 `.rorqual/sessions`. `deno task smoke:http` (`examples/http-smoke.ts`) verifica el transporte contra
-un socket real en `127.0.0.1`, sin credenciales ni red externa.
+un socket real en `127.0.0.1`, sin credenciales ni red externa: incluye el ciclo de approval
+completo (solicitud por SSE y decisión por la ruta).
 
 **Cliente web.** `web/` es el cliente estático (sin build): `web/lib/` concentra la lógica pura y
 `web/app.js` el DOM. `examples/web.ts` lo sirve en `127.0.0.1:8788` (`RORQUAL_WEB_PORT`) desde otro
 origen; el harness debe autorizarlo con `RORQUAL_HTTP_ORIGINS` para que el navegador pueda llamar a
 la API. `deno task smoke:web` (`examples/web-smoke.ts`) recorre el flujo cross-origin con las mismas
-`web/lib/*.js`, sin credenciales ni navegador.
+`web/lib/*.js` —incluido el ciclo de approval—, sin credenciales ni navegador.
 
 **Índice de ejemplos.** `examples/README.md` reúne los comandos, las variables de entorno, la receta
 del token (`deno task token`), un recorrido HTTP con `curl` y el recorrido del cliente web; los

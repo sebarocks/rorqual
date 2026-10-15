@@ -110,10 +110,10 @@ export function createApi(options) {
     /** `POST /sessions/:id/cancel` — `{ cancelled }`. */
     cancelRun: (id) => request(`/sessions/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
     /**
-     * `POST /sessions/:id/approvals/:approvalId` — reservado por la Fase 5.2.
+     * `POST /sessions/:id/approvals/:approvalId` — resuelve una solicitud pendiente.
      *
-     * La capacidad llega en la Fase 6; hoy la ruta responde `501 not_implemented`. Se deja el
-     * método para que el cliente no cambie de contrato cuando approval exista.
+     * El cuerpo es la decisión (`{ outcome: "allowed" | "denied" | "cancelled", reason? }`). Un id
+     * desconocido o ya resuelto responde `404`: cada solicitud es de un solo uso.
      */
     respondApproval: (id, approvalId, decision) =>
       request(

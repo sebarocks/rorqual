@@ -5,12 +5,15 @@
  *
  * Levanta el harness en `127.0.0.1` con un puerto libre, un LLM de mentira y un filesystem en
  * memoria, y ejercita las **mismas** `web/lib/*.js` que usa el navegador: preflight CORS con la
- * allowlist, alta de sesión, run, stream SSE reanudado desde `lastSeq`, transcript derivado y
+ * allowlist, alta de sesión, run, stream SSE reanudado desde `lastSeq`, transcript derivado, ciclo
+ * de approval —el stream anuncia la solicitud y el cliente la contesta con `respondApproval`— y
  * borrado. Comprueba además que el servidor de desarrollo sirve todos los assets declarados. No
  * necesita credenciales, red externa ni navegador.
  */
 import { Context } from "@stroma/core"
 import {
+  agentComponent,
+  approvalComponent,
   calculateTool,
   eventsComponent,
   httpComponent,
@@ -19,6 +22,7 @@ import {
   type SessionFileSystem,
   sessionStoreComponent,
   sseComponent,
+  type ToolDefinition,
   toolsProvider,
 } from "@rorqual/harness"
 import { ApiError, createApi } from "../web/lib/api.js"
@@ -76,6 +80,7 @@ check(
   "el shell carga app.js y styles.css",
   html.includes("./app.js") && html.includes("./styles.css"),
 )
+check("app.js resuelve las solicitudes de approval por la API", appJs.includes("respondApproval"))
 check(
   "app.js importa la lógica pura",
   [
@@ -104,11 +109,36 @@ check(
     (missing.headers.get("content-security-policy") ?? "").includes("connect-src"),
 )
 
+/** Tool que exige autorización, para el ciclo de approval del cliente web. */
+const runCommand: ToolDefinition = {
+  name: "run_command",
+  description: "Smoke-only guarded tool",
+  approval: () => ({ kind: "shell", summary: "Run the smoke command" }),
+  execute: () => "ran",
+}
+
 const ctx = Context.create()
 await ctx.use(eventsComponent()).await()
-await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "smoke answer" }) })).await()
+await ctx.use(llmProvider({
+  complete({ messages }) {
+    const input = messages.filter((message) => message.role === "user").at(-1)?.content
+    const alreadyRan = messages.some((message) => message.role === "tool")
+    if (input === "guarded" && !alreadyRan) {
+      return Promise.resolve({
+        content: "",
+        toolCalls: [{ id: "call-1", name: "run_command", input: {} }],
+      })
+    }
+    return Promise.resolve({ content: "smoke answer" })
+  },
+})).await()
 await ctx.use(toolsProvider([calculateTool()])).await()
-await ctx.use(sessionStoreComponent({ directory: "smoke", fileSystem: memoryFileSystem() })).await()
+ctx.tools.register(runCommand)
+await ctx.use(sessionStoreComponent({
+  directory: "smoke",
+  fileSystem: memoryFileSystem(),
+  composition: [approvalComponent(), agentComponent()],
+})).await()
 await ctx.use(runManagerComponent()).await()
 await ctx.use(httpComponent({ port: 0, authToken: TOKEN, allowedOrigins: [WEB_ORIGIN] })).await()
 await ctx.use(sseComponent({ heartbeatMs: false })).await()
@@ -222,13 +252,60 @@ try {
   )
   await corsStream.body?.cancel()
 
+  // Ciclo de approval con las mismas librerías del navegador: el stream anuncia la solicitud, el
+  // cliente la contesta con `respondApproval` y el run termina con el resultado de la tool.
+  const guarded = await api.createSession()
+  const guardedId = guarded.id as string
+  let approved: { approvalId: string; outcome: string } | undefined
+  let approvalError: unknown
+  const approvalStreamController = new AbortController()
+  let markApprovalStream!: () => void
+  const approvalStreamOpened = new Promise<void>((resolve) => markApprovalStream = resolve)
+  const approvalStreamDone = streamEvents({
+    url: api.eventsUrl(guardedId),
+    token: TOKEN,
+    signal: approvalStreamController.signal,
+    onOpen: () => markApprovalStream(),
+    onFrame: (frame) => {
+      const event = JSON.parse(frame.data)
+      if (frame.event === "approval.requested") {
+        void api
+          .respondApproval(guardedId, event.request.id, { outcome: "allowed", reason: "smoke" })
+          .then((response) =>
+            approved = { approvalId: event.request.id, outcome: response.outcome }
+          )
+          .catch((error) => approvalError = error)
+      }
+      if (frame.event === "run.completed") approvalStreamController.abort()
+    },
+    onError: (error) => {
+      approvalError = error
+    },
+    retryBaseMs: 5,
+  })
+  await withTimeout(approvalStreamOpened, 2000, "el stream de approval no abrió")
+  await api.sendMessage(guardedId, "guarded")
+  await withTimeout(approvalStreamDone, 5000, "el stream de approval no cerró")
+
+  check("el cliente web resolvió la solicitud con respondApproval", approved?.outcome === "allowed")
+  check("el stream no reportó errores en el ciclo de approval", approvalError === undefined)
+
+  const guardedDetail = await api.getSession(guardedId)
+  check(
+    "el run aprobado ejecutó la tool",
+    guardedDetail.messages.some(
+      (message: { role: string; content?: string }) =>
+        message.role === "tool" && message.content === "ran",
+    ),
+  )
+
   let approvalCode = "none"
   try {
-    await api.respondApproval(sessionId, "a1", { decision: "approve" })
+    await api.respondApproval(guardedId, "a1", { outcome: "allowed" })
   } catch (error) {
     approvalCode = error instanceof ApiError ? error.code : "other"
   }
-  check("la ruta de approval sigue reservada (501)", approvalCode === "not_implemented")
+  check("una solicitud desconocida responde 404", approvalCode === "not_found")
 
   await api.deleteSession(sessionId)
   const afterDelete = await api.listSessions()
