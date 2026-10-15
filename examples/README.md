@@ -94,8 +94,10 @@ OPENAI_API_KEY=... OPENAI_MODEL=... deno run \
 ```
 
 Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/delete <id>`,
-`/quit`. Las sesiones se persisten como JSONL en `.rorqual/sessions`. Las ejecuciones no bloquean el
-lector, así que `/cancel` sigue disponible mientras el modelo responde.
+`/approve <id> allow|deny [reason]`, `/quit`. Las sesiones se persisten como JSONL en
+`.rorqual/sessions`. Las ejecuciones no bloquean el lector, así que `/cancel` sigue disponible
+mientras el modelo responde. Este ejemplo todavía no monta `approvalComponent`, así que `/approve`
+solo tiene efecto con una composición que la incluya (ver la nota de la ruta de approval más abajo).
 
 ### `session-store.ts` — smoke del store
 

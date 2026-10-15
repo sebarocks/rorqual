@@ -9,19 +9,21 @@ confirmarse.
 **Estado de ejecución (2026-10-16).** La 6.0 y la 6.1 están implementadas y revisadas (**D86–D89**
 confirmadas); la revisión de la 6.1, con los hallazgos F1–F10 y sus correcciones, está en
 `docs/fase-6.1-revision.md`. La **6.2** (`approval`) está implementada —**D90–D92** confirmadas, con
-las precisiones de D86/D87 que el seam necesitó— y pendiente de la revisión de la entrega; una
-auditoría adversarial previa encontró y corrigió cuatro hallazgos (`A1`–`A4`: el orden de la cola
-viva del bus, la promesa de `pending()` sin ruta que la cumpliera, el diagnóstico de un clasificador
-que lanza y la aritmética del registro). El detalle vive en `docs/development-log.md`, que es el
-registro. Las secciones 4–9 de este documento se conservan como propuesta: lo que cambió al
-implementar y al revisar vive en el log.
+las precisiones de D86/D87 que el seam necesitó— y **revisada y corregida**: la revisión de la
+entrega está en `docs/fase-6.2-revision.md`, con seis hallazgos (`F1`–`F6`, ninguno un escape de la
+garantía de cierre) y las decisiones `R1`–`R7` aplicadas. Una auditoría adversarial previa a esa
+revisión encontró y corrigió cuatro hallazgos (`A1`–`A4`: el orden de la cola viva del bus, la
+promesa de `pending()` sin ruta que la cumpliera, el diagnóstico de un clasificador que lanza y la
+aritmética del registro). El detalle vive en `docs/development-log.md`, que es el registro. Las
+secciones 4–9 de este documento se conservan como propuesta: lo que cambió al implementar y al
+revisar vive en el log.
 
 ## Metadatos
 
 | Campo            | Valor                                                                                                 |
 | ---------------- | ----------------------------------------------------------------------------------------------------- |
 | Fase             | 6 — Capacidades externas                                                                              |
-| Estado           | **En ejecución.** 6.0 y 6.1 revisadas; 6.2 implementada, sin revisar; 6.3–6.5 pendientes              |
+| Estado           | **En ejecución.** 6.0, 6.1 y 6.2 revisadas; 6.3–6.5 pendientes                                        |
 | Punto de partida | `d11beb1`; `deno test` 183/183; `deno lint` / `check` / `fmt` verdes                                  |
 | Entregas         | 6.0 infraestructura · 6.1 `fs` solo lectura · 6.2 `approval` · 6.3 `shell` · 6.4 `web` · 6.5 política |
 | Decisiones       | D86–D96 (propuestas, se confirman al implementar)                                                     |

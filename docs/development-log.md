@@ -1556,6 +1556,47 @@ La cobertura que la auditoría señaló como hueco se cierra con tres pruebas m�
 `definitions()` no altere el registro vivo). `deno test` pasa con **255 tests**; `deno lint`,
 `deno task check` y `deno fmt --check` pasan.
 
+**Revisión de la entrega (F1–F6).** La revisión de la 6.2 está en `docs/fase-6.2-revision.md`,
+**cerrada**: seis hallazgos y las decisiones `R1`–`R7`, aplicadas en el commit de corrección.
+Ninguno era un escape de la garantía de cierre —una tool que declara autorización sigue sin
+ejecutarse sin un `allowed` explícito—; los tres primeros salieron de una auditoría adversarial con
+sondas contra el harness y los transportes reales, y los tres eran bordes del dato que viaja o del
+valor que se configura:
+
+- **F1 · `details` que no serializa.** El evento `approval.requested` no se podía serializar
+  (circular, `BigInt`), el frame de error cerraba el stream con el mensaje crudo de la excepción, el
+  evento quedaba en el backlog —así que toda reconexión volvía a fallar— y `GET /sessions/:id`
+  respondía `500` por el mismo `JSON.stringify`: el cliente no veía la tarjeta ni podía cargar la
+  sesión, que es justo la ruta que `A2` había cableado. `R1` sanea en el origen
+  —`isJsonSerializable` y la marca `UNSERIALIZABLE`, con `kind`/`summary` conservados— y `R2` añade
+  la defensa en profundidad: en `sse.ts` un frame ilegible se descarta sin cerrar el stream ni
+  copiar la excepción, y el detalle de la sesión mapea las solicitudes con `wireApproval` en vez de
+  responder `500`.
+- **F2 · `timeoutMs` sin cota.** Por encima de `2^31-1` el temporizador desbordaba y vencía de
+  inmediato: un plazo de 30 días se convertía en una denegación instantánea con un motivo falso.
+  `R3`: cota validada al construir (`MAX_TIMEOUT_MS`), con el límite en el mensaje.
+- **F3 · Veredicto de política inválido.** Un valor que no fuera `allow`/`deny`/`ask` se trataba
+  como `ask`, así que un error de la política colgaba el run hasta el plazo, mientras que una
+  política que lanza se deniega en el acto. `R4`: solo `ask` consulta y cualquier otro valor deniega
+  nombrando el veredicto (`describeVerdict`).
+
+`R5` cerró la mitad de cliente de `A2` en `smoke:web` —solicitud pendiente visible por el detalle y
+resuelta sin stream, tres comprobaciones—, `R6` hizo que `details` se muestre donde el contrato
+decía que se muestra (`web/lib/approval.js` con el formateador puro, el bloque de la tarjeta, la
+línea de la CLI) y `R7` agrupó los menores: `HarnessError("conflict")` para el id duplicado,
+precisión del comentario de `cancelled`, guarda de forma de la declaración (`isDeclaration`),
+`/approve` en la lista de comandos del README y las dos pruebas que faltaban (registro raíz sin bus
+y pareja `events`/`sessionId`). El contexto de la política sin `details` quedó documentado como
+decisión, sin cambio de contrato.
+
+Las garantías positivas quedaron verificadas en la misma pasada: el aislamiento de ámbitos de `D86`
+en los dos sentidos, la no materialización de `A2`, el orden de `A1` sobre un stream real y el uso
+único por solicitud. `deno test` pasa con **266 tests** (11 netos nuevos: 4 en `approval.test.ts`, 2
+en `tools-registry.test.ts`, 1 en `http.test.ts`, 1 en `sse.test.ts` y 3 en
+`web/tests/client.test.ts`); `deno lint` (79 archivos), `deno task check` y `deno fmt --check` (92)
+pasan; `smoke:http` (17) y `smoke:web` (31) recorren el ciclo de approval contra el socket real,
+incluidos el `details` y el cliente que llega tarde.
+
 ---
 
 ## Operativa
