@@ -16,21 +16,24 @@ revisión encontró y corrigió cuatro hallazgos (`A1`–`A4`: el orden de la co
 promesa de `pending()` sin ruta que la cumpliera, el diagnóstico de un clasificador que lanza y la
 aritmética del registro). El detalle vive en `docs/development-log.md`, que es el registro. La
 **6.3** (`shell`) está implementada —**D93** confirmada, con la precisión de que la autorización
-vive en el servicio y no en el clasificador de la tool— y pendiente de revisión. Las secciones 4–9
-de este documento se conservan como propuesta: lo que cambió al implementar y al revisar vive en el
-log.
+vive en el servicio y no en el clasificador de la tool— y **revisada y corregida**: la revisión está
+en `docs/fase-6.3-revision.md` (A1–A4 de la auditoría previa y F1–F4 de la revisión, con R1–R5). La
+**6.4** (`web`) empieza aquí: **D94** confirmada, con sus contratos y su política concretados en la
+sección 4. Las secciones 5–9 de este documento se conservan como propuesta: lo que cambió al
+implementar y al revisar vive en el log.
 
 ## Metadatos
 
 | Campo            | Valor                                                                                                 |
 | ---------------- | ----------------------------------------------------------------------------------------------------- |
 | Fase             | 6 — Capacidades externas                                                                              |
-| Estado           | **En ejecución.** 6.0–6.2 revisadas; 6.3 implementada, sin revisar; 6.4–6.5 pendientes                |
-| Punto de partida | `d11beb1`; `deno test` 183/183; `deno lint` / `check` / `fmt` verdes                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------- |
+| Estado           | **En ejecución.** 6.0–6.3 revisadas; 6.4 implementándose; 6.5 pendiente                               |
+| Punto de partida | `4690501` (cierre de la 6.3); `deno test` 302/302; `deno lint` / `check` / `fmt` verdes               |
 | Entregas         | 6.0 infraestructura · 6.1 `fs` solo lectura · 6.2 `approval` · 6.3 `shell` · 6.4 `web` · 6.5 política |
-| Decisiones       | D86–D96 (propuestas, se confirman al implementar)                                                     |
+| Decisiones       | D86–D93 confirmadas; D94 en confirmación con la 6.4; D95–D96 propuestas                               |
 | Deuda entrante   | P8.8 entra en 6.0; P8.5, P8.9 y P8.10–P8.12 siguen fuera                                              |
-| Deuda prevista   | P9.1–P9.6                                                                                             |
+| Deuda prevista   | P9.1–P9.6, ampliada con P9.7–P9.11                                                                    |
 | Validación       | `deno test` + `lint` + `check` + `fmt --check`; smokes con puertos falsos (sin red ni procesos)       |
 
 ## 1. Punto de partida
@@ -290,38 +293,86 @@ cancelación; `cwd` fuera de roots. Con runner falso no se necesita `--allow-run
 **Objetivo.** Red acotada por allowlist y política, sin acceso a la red interna.
 
 ```ts
+interface WebLimits {
+  readonly timeoutMs: number
+  readonly maxBytes: number
+  readonly maxRedirects: number
+}
+
+interface WebFetchRequest {
+  readonly url: string
+  readonly method?: string
+  readonly headers?: Readonly<Record<string, string>>
+  readonly body?: string
+  readonly timeoutMs?: number
+  readonly maxBytes?: number
+}
+
 interface WebResponse {
   readonly status: number
+  readonly statusText: string
+  /** URL final, tras los saltos seguidos. */
+  readonly url: string
   readonly headers: readonly (readonly [string, string])[]
-  readonly body: string
+  readonly text: string
+  /** Bytes del cuerpo entregado; es la autoridad del recorte, `text` es su proyección con pérdida. */
+  readonly bytes: number
   readonly truncated: boolean
+  readonly redirects: number
 }
 
 interface WebService {
-  fetch(
-    request: {
-      readonly url: string
-      readonly method?: string
-      readonly headers?: Readonly<Record<string, string>>
-      readonly body?: string
-      readonly timeoutMs?: number
-      readonly maxBytes?: number
-    },
-    signal?: AbortSignal,
-  ): Promise<WebResponse>
+  readonly hosts: readonly string[]
+  readonly methods: readonly string[]
+  readonly limits: WebLimits
+  fetch(request: WebFetchRequest, signal?: AbortSignal): Promise<WebResponse>
 }
 ```
 
-- `webProvider(options)`: `hosts` allowlist obligatoria; `methods` permitidos; `maxBytes`;
-  `maxRedirects`; `timeoutMs`; `allowPrivateNetworks: false` por defecto; `fetch` inyectable.
-- Redirects seguidos manualmente para revalidar host y red privada en **cada** salto.
-- Se resuelve el host y se bloquean loopback, RFC1918, link-local y similares.
-- Cuerpo truncado a `maxBytes`; plazo combinado con `AbortSignal.timeout`.
-- Métodos que mutan (`POST`, `PUT`, `PATCH`, `DELETE`) pasan por approval; `GET`/`HEAD` no.
+El contrato se aparta del borrador en dos puntos, ambos por la misma razón que la 6.1 apartó `fs`
+del suyo: `text`/`bytes` en lugar de `body` —un cuerpo binario no se puede prometer como texto
+válido, y el recorte se decide sobre bytes— y `statusText`, `url` y `redirects` añadidos, que es lo
+que hace falta para auditar por dónde pasó la petición.
+
+- `webProvider(options)`: `hosts` allowlist obligatoria; `methods` permitidos (`GET`, `HEAD`,
+  `POST`, `PUT`, `PATCH`, `DELETE`; por defecto `GET` y `HEAD`); `maxBytes` (1 MiB); `maxBodyBytes`
+  (256 KiB, el cuerpo que entra por approval); `maxRedirects` (5); `timeoutMs` (30 000);
+  `allowPrivateNetworks: false`; `fetch` y `resolver` inyectables.
+- **Orden de la política**, todo fallo cerrado: entrada validada → URL parseada y normalizada
+  (`new URL`, que ya resuelve las formas encubiertas de loopback: `2130706433`, `0x7f000001`,
+  `127.1`) → esquema `http`/`https` y sin credenciales embebidas → host en la allowlist → red
+  privada → **autorización** (solo si el método muta) → salto a salto con la misma puerta.
+- Redirects seguidos manualmente (`redirect: "manual"`, que en Deno expone `Location` en la
+  respuesta) para revalidar host y red privada en **cada** salto. Una autorización cubre la cadena
+  entera: un salto no puede ampliar la autoridad, solo quedarse corta. Al cambiar de origen se
+  eliminan las cabeceras sensibles (`authorization`, `cookie`, `proxy-authorization`).
+- Se resuelve el host con un puerto `WebResolver` inyectable (`Deno.resolveDns` `A`+`AAAA` en el
+  real) y se bloquean loopback, RFC1918, link-local, CGNAT, multicast, reservado, NAT64 y sus
+  equivalentes IPv6, incluidas las IPv4 mapeadas. Un host que no resuelve también se deniega.
+- Cuerpo truncado a `maxBytes` leyendo el stream, no con `res.text()`: el recorte se decide sobre
+  bytes y `truncated` mira el stream real, no el hecho de haber llegado al tope.
+- Plazo combinado con `AbortSignal.any` entre la señal del run y el plazo del provider, que se
+  distingue de la cancelación (patrón de `spawn` en `shell`). Límites del provider acortables, nunca
+  ampliables.
+- Métodos que mutan (`POST`, `PUT`, `PATCH`, `DELETE`) pasan por `approval.authorize` con
+  `kind: "web.mutate"`; `GET`/`HEAD` no. La autorización vive en el servicio y no en el clasificador
+  de la tool (lección F1 de la 6.3): cubre también al llamador directo, y sin `approval` montado o
+  sin sesión la mutación se deniega.
 - Tool `http_fetch`.
 
-**Pruebas.** Host fuera de allowlist; redirect a host no permitido; red privada; exceso de bytes;
-timeout; método no permitido; mutación sin approval. Con `fetch` falso no se necesita `--allow-net`.
+**Pruebas.** Host fuera de allowlist (incluidos esquema, puerto, mayúsculas y credenciales
+embebidas); redirect a host no permitido, a red privada y por encima de `maxRedirects`;
+clasificación de red privada por tabla (IPv4, IPv6, mapeadas y formas encubiertas); exceso de bytes
+y cuerpo que cabe justo; timeout; método no permitido; mutación sin approval —y la garantía de que
+el puerto no se toca cuando la autorización deniega—; `GET` que no publica solicitud. Con `fetch` y
+`resolver` falsos no se necesita `--allow-net`.
+
+**Deuda que abre.** **P9.11 · Ventana TOCTOU del DNS.** La comprobación de red privada resuelve el
+host y `fetch` vuelve a resolver por su cuenta, así que un DNS que cambie de respuesta entre ambas
+—DNS rebinding— alcanzaría una dirección privada. En Deno 2.9.7 `Deno.createHttpClient({ dial })` no
+invoca el callback (sonda reproducible), así que no hay fijación de conexión sin un proxy CONNECT
+propio, que se decide fuera de esta entrega. Misma clase de ventana que **P9.7** abrió para `fs` y
+el `cwd` de `shell`.
 
 **Cierre.** Solo se alcanzan hosts de la allowlist y las redes privadas quedan bloqueadas.
 
@@ -353,7 +404,7 @@ cambio de identidad/proveedor no se finge como actualización viva.
 | D91 | La autorización se inserta en el waterfall `tools.pre_execute`, nunca dentro del agent loop     | 6.2     |
 | D92 | La ruta HTTP de approval se cablea a la sesión y el cliente web la resuelve                     | 6.2     |
 | D93 | `shell` exige allowlist **y** approval; sin uno de los dos no se lanza el proceso               | 6.3     |
-| D94 | `web` deniega redes privadas y revalida host y política en cada redirect                        | 6.4     |
+| D94 | **Confirmada.** `web` deniega redes privadas y revalida host y política en cada redirect        | 6.4     |
 | D95 | La intercepción de política vive en Rorqual, sin `ctx.intercept` (desviación, deuda P9.1)       | 6.5     |
 | D96 | Cada operación mediada declara su clase de reversibilidad y queda registrada                    | 6.5     |
 
@@ -365,11 +416,15 @@ cambio de identidad/proveedor no se finge como actualización viva.
   con los puertos falsos, de modo que no requiera red ni procesos. _(6.2: `smoke:http` y `smoke:web`
   recorren el ciclo. 6.3: la mitad de `shell` se cubre con `smoke:shell` —puertos reales— y las
   pruebas de puerto falso, y la mitad de `web` queda para la 6.4. Ver “Excepciones registradas al
-  cierre” en el registro.)_
+  cierre” en el registro. **6.4:** el hueco que el plan quería cerrar era el puerto **real**, que la
+  suite con puerto falso no toca; el smoke de puertos falsos no aporta nada sobre `web.test.ts`, así
+  que `smoke:external` se materializa como `smoke:web-cap` —`fetch` real contra un servidor local en
+  `127.0.0.1`, con `--allow-net=127.0.0.1`— y la parte de puertos falsos vive en las pruebas.)_
 - Permisos: los ejemplos documentan `--allow-read=<roots>`, `--allow-run` y `--allow-net`; el smoke
   no necesita ninguno. _(6.3: `smoke:shell` sí pide `--allow-run` y `--allow-read` porque ejercita
   los puertos reales; el smoke de puertos falsos que no necesita ninguno es el que queda pendiente
-  en la mitad de `web`.)_
+  en la mitad de `web`. **6.4:** `smoke:web-cap` pide `--allow-net=127.0.0.1` por la misma razón, y
+  la suite de `web` no pide ninguno.)_
 - Documentación: `examples/README.md` con los comandos y variables nuevas; `rorqual/mod.ts` exporta
   los providers y tools; el plan de `stroma-rorqual.md` se amplía en un commit propio.
 - Nada de esto cambia el agent loop ni los contratos de transporte ya cerrados. _(6.3: la corrección
@@ -424,6 +479,11 @@ cambio de identidad/proveedor no se finge como actualización viva.
   ve por la secuencia del `id`; no hay contador ni aviso. Queda para la fase de transporte: contar
   el descarte y decidir si el cliente merece un frame de aviso no terminal (el presupuesto del
   cuerpo sigue siendo la única cota de lo que un cliente lento acumula).
+- **P9.11 · Ventana TOCTOU del DNS en `web` (6.4).** La comprobación de red privada resuelve el host
+  con `Deno.resolveDns` y `fetch` vuelve a resolver por su cuenta, así que una respuesta DNS que
+  cambie entre ambas alcanzaría una dirección privada. `Deno.createHttpClient({ dial })` no invoca
+  el callback en Deno 2.9.7, así que cerrar la ventana pide un proxy CONNECT propio —con `proxy`,
+  que sí funciona— o un runtime que soporte la fijación. Misma clase que P9.7.
 
 ## 9. Orden de commits propuesto
 

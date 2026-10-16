@@ -1163,8 +1163,9 @@ correcciones, está en `docs/fase-5.3-revision.md`.
 
 El orden de las entregas y sus contratos están en `docs/fase-6-plan.md`: 6.0 (modos de evento y
 registro de tools, **D86–D87**), 6.1 (`fs` de solo lectura, **D88–D89**), 6.2 (`approval`, **D90–D92**
-confirmadas), 6.3 (`shell`, **D93** confirmada), 6.4 (`web`, D94) y 6.5 (intercepción, metadata y
-reversibilidad, D95–D96). La 6.0, la 6.1 y la 6.2 están implementadas y revisadas —los hallazgos y
+confirmadas), 6.3 (`shell`, **D93** confirmada), 6.4 (`web`, **D94** confirmada) y 6.5 (intercepción,
+metadata y reversibilidad, D95–D96). La 6.0, la 6.1 y la 6.2 están implementadas y revisadas —los
+hallazgos y
 correcciones de la 6.1 (F1–F10) están en `docs/fase-6.1-revision.md` y los de la 6.2 (F1–F6, con las
 decisiones R1–R7) en `docs/fase-6.2-revision.md`—: la autorización vive en el waterfall
 `tools.pre_execute` del registro de tools de la sesión (con un ámbito de hooks por sesión),
@@ -1174,11 +1175,16 @@ decisiones R1–R7) en `docs/fase-6.2-revision.md`—: la autorización vive en 
 las decisiones R1–R5 están en `docs/fase-6.3-revision.md`, con la corrección A1–A4 de la auditoría
 previa—: `shell` lanza procesos externos con allowlist de comandos, roots de `cwd` (la misma política
 de rutas que `fs`, compartida en `capabilities/paths.ts`), plazo, tope de salida y autorización
-obligatoria antes de arrancar, aplicada por la política de la sesión. La deuda de la fase (P9.1–P9.6)
+obligatoria antes de arrancar, aplicada por la política de la sesión. La **6.4** (`web`) está en
+ejecución con **D94** confirmada: allowlist de hosts, bloqueo de redes privadas —loopback, RFC1918,
+link-local, CGNAT, multicast, reservado y sus equivalentes IPv6— y revalidación de host y política en
+cada salto de redirect, con `fetch` y el resolvedor como puertos inyectables y autorización
+(`web.mutate`) solo en los métodos que mutan. La deuda de la fase (P9.1–P9.6)
 más la que abrieron esas entregas (**P9.7**: resolución por descriptor y puerto real de `fs`, ampliada
 al `cwd` de `shell`; **P9.8**: propagación de bajas del registro raíz a los árboles de sesión;
 **P9.9**: límites del proceso real —memoria de la salida y árbol de descendientes—; **P9.10**:
-presupuesto y descarte de frames en el transporte) viven en el registro (`docs/development-log.md`).
+presupuesto y descarte de frames en el transporte; **P9.11**: ventana TOCTOU del DNS en `web`) viven
+en el registro (`docs/development-log.md`).
 
 ### Fase 7: Autoextensión
 
