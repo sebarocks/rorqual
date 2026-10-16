@@ -49,19 +49,23 @@ de la revisión de la entrega:
 
 Sondas propias (temporales, eliminadas al cerrar la revisión):
 
-| #   | Sonda                                                         | Resultado                                                             |
-| --- | ------------------------------------------------------------- | --------------------------------------------------------------------- |
-| P1  | `http://EXAMPLE.com/` con `example.com` en la allowlist       | Permitido; la clave de host normaliza a minúsculas                    |
-| P2  | `http://ex%61mple.com/` y `http://example.com\@evil.test/`    | Host `example.com`: el parser resuelve el escape y la barra           |
-| P3  | `http://example.com./` con `example.com` en la allowlist      | Denegado; `example.com.` es una entrada distinta (falla cerrado)      |
-| P4  | `[::ffff:127.0.0.1]`, `[::ffff:7f00:1]`, `[::ffff:10.0.0.1]`  | Denegados como red privada, en las dos formas                         |
-| P5  | `[64:ff9b::127.0.0.1]` (NAT64)                                | Denegado como red privada                                             |
-| P6  | `[2606:4700::1111]` (pública)                                 | Permitido                                                             |
-| P7  | `Location: http://0x7f000001:9/` por el puerto **real**       | Revalidado en el salto y denegado (allowlist; el host ya es loopback) |
-| P8  | `Location: //127.0.0.1:9/` (relativo al protocolo)            | Revalidado y denegado                                                 |
-| P9  | Cadena de redirects sin fin, por el puerto real               | `Too many redirects (>5)`                                             |
-| P10 | Redirect 301/302 con `POST` y cuerpo                          | Degrada a `GET` y descarta el cuerpo                                  |
-| P11 | `allowPrivateNetworks: false` con `127.0.0.1` en la allowlist | Denegado por red privada antes de tocar la red                        |
+| #   | Sonda                                                            | Resultado                                                                                                      |
+| --- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| P1  | `http://EXAMPLE.com/` con `example.com` en la allowlist          | Permitido; la clave de host normaliza a minúsculas                                                             |
+| P2  | `http://ex%61mple.com/` y `http://example.com\@evil.test/`       | Host `example.com`: el parser resuelve el escape y la barra                                                    |
+| P3  | `http://example.com./` con `example.com` en la allowlist         | Denegado; `example.com.` es una entrada distinta (falla cerrado)                                               |
+| P4  | `[::ffff:127.0.0.1]`, `[::ffff:7f00:1]`, `[::ffff:10.0.0.1]`     | Denegados como red privada, en las dos formas                                                                  |
+| P5  | `[64:ff9b::127.0.0.1]` (NAT64)                                   | Denegado como red privada                                                                                      |
+| P6  | `[2606:4700::1111]` (pública)                                    | Permitido                                                                                                      |
+| P7  | `Location: http://0x7f000001:9/` por el puerto **real**          | Revalidado en el salto y denegado (allowlist; el host ya es loopback)                                          |
+| P8  | `Location: //127.0.0.1:9/` (relativo al protocolo)               | Revalidado y denegado                                                                                          |
+| P9  | Cadena de redirects sin fin, por el puerto real                  | `Too many redirects (>5)`                                                                                      |
+| P10 | Redirect 301/302 con `POST` y cuerpo                             | Degrada a `GET` y descarta el cuerpo                                                                           |
+| P11 | `allowPrivateNetworks: false` con `127.0.0.1` en la allowlist    | Denegado por red privada antes de tocar la red                                                                 |
+| P12 | `exämple.com` y su punycode, en las dos direcciones              | El parser pasa a punycode y la allowlist compara exacto: sin ambigüedad                                        |
+| P13 | IPv4 en decimal, hex de 8 dígitos, hex por partes y octal        | Todas normalizan a `127.0.0.1`; el bloqueo de red privada las ve igual                                         |
+| P14 | Redirect cross-origin con `authorization`, `cookie` y una propia | Sin el segundo host en la allowlist se deniega; declarado, recibe `auth:null cookie:null` y conserva la propia |
+| P15 | Cabeceras repetidas en la respuesta (`set-cookie` doble)         | Pares separados en el array plano; las de lista se unen (`x-repeat: 1, 2`), como en `fetch`                    |
 
 ## Hallazgos y resolución
 
