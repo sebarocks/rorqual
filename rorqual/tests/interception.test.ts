@@ -874,3 +874,56 @@ Deno.test("un observador identidad de post_execute conserva el resultado", async
     await ctx.fiber.dispose()
   }
 })
+
+Deno.test("sin resultado no hay intercepción: una llamada denegada no llega al waterfall", async () => {
+  const ctx = await toolsContext()
+  try {
+    ctx.events.on("tools.pre_execute", (decision) => ({
+      ...decision,
+      outcome: "denied",
+      reason: "not this time",
+    }))
+    let post = 0
+    ctx.events.on("tools.post_execute", () => {
+      post += 1
+    })
+    const error = await assertRejects(() => ctx.tools.execute("leak", {}), HarnessError)
+    assertEquals(error.code, Codes.PERMISSION_DENIED)
+    assertEquals(post, 0)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("un update no reprograma una solicitud ya pendiente", async () => {
+  const ctx = await busContext(
+    approvalComponent({ policy: () => "ask", timeoutMs: 60_000, createId: () => "pending-1" }),
+  )
+  try {
+    const pending = ctx.approval.authorize({
+      sessionId: "test-session",
+      kind: "shell",
+      summary: "echo",
+    })
+    assertEquals(ctx.approval.pending().map((request) => request.id), ["pending-1"])
+    // El plazo de una solicitud en vuelo no se toca: la decisión la sigue resolviendo su id.
+    ctx.approval.update({ timeoutMs: 5, defaultOutcome: "cancelled" })
+    assertEquals(ctx.approval.resolve("pending-1", { outcome: "allowed" }), true)
+    assertEquals((await pending).outcome, "allowed")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la instantánea de límites no es una referencia viva", async () => {
+  const files = new MemoryFs().addFile("/ws/notes.txt", "hola")
+  const ctx = await busContext(fsProvider({ roots: ["/ws"], fileSystem: files, maxBytes: 4 }))
+  try {
+    const snapshot = ctx.fs.limits as { maxBytes: number }
+    snapshot.maxBytes = 1
+    assertEquals(ctx.fs.limits.maxBytes, 4)
+    assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})

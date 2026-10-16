@@ -375,6 +375,10 @@ export interface ToolExecutionDecision {
  * con otro valor, o veta la entrega con `veto(...)`. El `request` viaja para que el observador sepa
  * qué llamada produjo el resultado; devolverlo modificado no cambia nada, porque quien lo consume
  * —el agent loop— ya tiene la llamada original.
+ *
+ * **Solo hay intercepción cuando hay resultado**: si el cuerpo de la tool lanza, el error sigue su
+ * camino sin pasar por el waterfall, así que un interceptor no observa fallos (F1 de la revisión de
+ * la 6.5).
  */
 export interface ToolExecutionResult {
   readonly request: ToolExecutionRequest
@@ -827,7 +831,8 @@ export interface WebService {
  *
  * Solo límites operacionales: la allowlist de hosts, los métodos permitidos y
  * `allowPrivateNetworks` son ámbito de la composición y un parche con esas claves —o con cualquier
- * otra— se rechaza.
+ * otra— se rechaza. `maxBodyBytes` acota el cuerpo de la **petición** y por eso no forma parte de
+ * `WebLimits`, que describe el cuerpo de la respuesta (F3 de la revisión de la 6.5).
  */
 export interface WebPolicyUpdate {
   /** Plazo máximo de la cadena completa de saltos, en milisegundos. */
@@ -986,7 +991,8 @@ export interface ApprovalService {
    *
    * El cambio aplica a la operación siguiente —el veredicto de `authorize` y el plazo de una
    * solicitud se leen en cada llamada— y se rechaza con `TypeError` una clave que no sea de
-   * política (6.5).
+   * política (6.5). Una solicitud **ya pendiente** conserva el plazo con que se pidió: reprogramarla
+   * sería cambiar las reglas de una operación en vuelo (F2 de la revisión de la 6.5).
    */
   update(patch: ApprovalPolicyUpdate): void
 }

@@ -216,10 +216,14 @@ const audit: Component = {
 }
 ```
 
-El hook es de modo `serial`: observa y no puede vetar ni reetiquetar. Para interceptar el resultado
-de una tool existe el waterfall `tools.post_execute`, que recibe `{ request, result }` y puede
-conservarlo (devolver `undefined`), reemplazarlo (devolver el sobre con otro `result`) o vetarlo
-(`veto(motivo)`), en cuyo caso el agent loop registra un mensaje `tool` con el motivo.
+El hook es de modo `serial`: observa y no puede vetar ni reetiquetar. Es in-process y de confianza
+—el modelo de composición no es un sandbox—, así que un componente hostil podría despachar el hook
+por su cuenta; la garantía es que la capacidad declara la clase y el store la persiste, no que un
+componente no pueda mentir. Para interceptar el resultado de una tool existe el waterfall
+`tools.post_execute`, que recibe `{ request, result }` y puede conservarlo (devolver `undefined`),
+reemplazarlo (devolver el sobre con otro `result`) o vetarlo (`veto(motivo)`), en cuyo caso el agent
+loop registra un mensaje `tool` con el motivo. Si el cuerpo de la tool lanza, no hay resultado que
+interceptar: el error sigue su camino.
 
 ## Recorrido HTTP con curl
 
