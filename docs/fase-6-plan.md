@@ -20,7 +20,8 @@ vive en el servicio y no en el clasificador de la tool— y **revisada y corregi
 en `docs/fase-6.3-revision.md` (A1–A4 de la auditoría previa y F1–F4 de la revisión, con R1–R5). La
 **6.4** (`web`) está implementada y **revisada y corregida**: **D94** confirmada, con sus contratos
 y su política concretados en la sección 4; la revisión está en `docs/fase-6.4-revision.md` (A1–A5 de
-la auditoría previa y F1–F2 de la revisión, con R1–R6). Queda la 6.5. Las secciones 5–9 de este
+la auditoría previa y F1–F2 de la revisión, con R1–R6). Queda la **6.5**, que empieza aquí:
+**D95–D96** confirmadas y sus contratos concretados en la sección 4. Las secciones 5–9 de este
 documento se conservan como propuesta: lo que cambió al implementar y al revisar vive en el log.
 
 ## Metadatos
@@ -29,12 +30,12 @@ documento se conservan como propuesta: lo que cambió al implementar y al revisa
 | ---------------- | ----------------------------------------------------------------------------------------------------- |
 | Fase             | 6 — Capacidades externas                                                                              |
 | ---------------- | ----------------------------------------------------------------------------------------------------- |
-| Estado           | **En ejecución.** 6.0–6.4 revisadas; 6.5 pendiente                                                    |
-| Punto de partida | `4690501` (cierre de la 6.3); `deno test` 302/302; `deno lint` / `check` / `fmt` verdes               |
+| Estado           | **En ejecución.** 6.0–6.4 revisadas; 6.5 planificada                                                  |
+| Punto de partida | `e515e7b` (cierre de la 6.4); `deno test` 368/368; `deno lint` / `check` / `fmt` verdes               |
 | Entregas         | 6.0 infraestructura · 6.1 `fs` solo lectura · 6.2 `approval` · 6.3 `shell` · 6.4 `web` · 6.5 política |
-| Decisiones       | D86–D93 confirmadas; D94 en confirmación con la 6.4; D95–D96 propuestas                               |
+| Decisiones       | D86–D94 confirmadas; D95–D96 confirmadas con la 6.5                                                   |
 | Deuda entrante   | P8.8 entra en 6.0; P8.5, P8.9 y P8.10–P8.12 siguen fuera                                              |
-| Deuda prevista   | P9.1–P9.6, ampliada con P9.7–P9.11                                                                    |
+| Deuda prevista   | P9.1–P9.6, ampliada con P9.7–P9.12                                                                    |
 | Validación       | `deno test` + `lint` + `check` + `fmt --check`; smokes con puertos falsos (sin red ni procesos)       |
 
 ## 1. Punto de partida
@@ -379,23 +380,157 @@ el `cwd` de `shell`.
 
 ### 6.5 · Intercepción, metadata y reversibilidad
 
-**Objetivo.** Consolidar la política en vivo y hacer explícita la clase de cada efecto.
+**Objetivo.** Consolidar la política en vivo y hacer explícita la clase de cada efecto. Cierra la
+Fase 6 y concreta los contratos de **D95–D96**.
 
-- Cada capacidad acepta actualizaciones de política sin recargar la fiber (auditoría, trazas y
-  límites operacionales), y aplica **inmediatamente a las operaciones futuras** los cambios de
-  autoridad ([`stroma-rorqual.md:897-903`](../stroma-rorqual.md#L897-L903)).
-- Metadata por servicio: cada operación mediada emite `{ service, operation, reversibility }`, que
-  el log de sesión y los eventos registran para auditoría.
-- Clasificación de reversibilidad según el paper (reversible / compensable / irreversible).
-- **Desviación a registrar:** no se implementa `ctx.intercept` de Stroma; la intercepción vive en
-  Rorqual como política de capacidad. El camino de vuelta queda como deuda **P9.1**.
+**Política viva por sesión.** Cada capacidad acepta actualizaciones de política sin recargar la
+fiber y las aplica **a la operación siguiente**. El estado mutable nace dentro de `apply`, no al
+construir el provider: el store reutiliza el mismo `Component` para todas las sesiones de una
+composición, así que un `limits` o una `policy` capturados en la construcción se compartirían entre
+sesiones y la actualización de una filtraría a las demás. Las opciones se siguen validando al
+construir —una composición mal configurada falla donde se declara (D88)— y el estado vivo se
+inicializa con ellas.
 
-**Pruebas.** Un cambio de política aplica a la operación siguiente; el log registra la clase; un
-cambio de identidad/proveedor no se finge como actualización viva.
+```ts
+interface FsPolicyUpdate {
+  readonly maxBytes?: number
+  readonly maxEntries?: number
+}
 
-## 5. Decisiones propuestas (D86–D96)
+interface ShellPolicyUpdate {
+  readonly timeoutMs?: number
+  readonly maxOutputBytes?: number
+}
 
-| #   | Decisión (propuesta)                                                                            | Entrega |
+interface WebPolicyUpdate {
+  readonly timeoutMs?: number
+  readonly maxBytes?: number
+  readonly maxBodyBytes?: number
+  readonly maxRedirects?: number
+}
+
+interface ApprovalPolicyUpdate {
+  readonly policy?: ApprovalPolicy
+  readonly timeoutMs?: number
+  readonly defaultOutcome?: Extract<ApprovalOutcome, "denied" | "cancelled">
+}
+```
+
+- `FsService`, `ShellService`, `WebService` y `ApprovalService` ganan `update(patch)`, que valida el
+  parche y sustituye el estado vivo de esa sesión. `limits`, `roots`, `hosts`, `commands`, `methods`
+  y `cwdRoots` pasan a ser _getters_ de la instantánea vigente, así que un lector no ve el valor
+  capturado en el montaje.
+- Un parche con una clave desconocida o de **identidad o proveedor** (`fileSystem`, `runner`,
+  `fetch`, `resolver`, `environment`, `createId`) lanza `TypeError`: un cambio de identidad exige
+  recomponer y no se finge como actualización viva. Un validador compartido en
+  `capabilities/policy.ts` aplica la misma regla en las cuatro capacidades.
+- **Alcance de «política».** Vivos: auditoría, trazas, límites operacionales y la **autoridad** de
+  `approval` —la política `allow`/`ask`/`deny` que gobierna `shell` y las mutaciones de `web`, que
+  es la que la referencia del paper exige aplicar de inmediato
+  ([`stroma-rorqual.md:897-903`](../stroma-rorqual.md#L897-L903))—. No vivos: las **allowlists**
+  (`roots`, `cwdRoots`, `hosts`, `commands`, `methods`, `allowPrivateNetworks`), que son el ámbito
+  de la composición; `createRootResolver` memoriza los roots canónicos y cambiarlas exige
+  recomponer. Queda como deuda **P9.12**, hermana de **P9.1**.
+- Una descripción de tool que incruste un límite se computa al leerla y no al registrar la tool: el
+  modelo no debe ver el límite anterior a un `update`.
+
+**Metadata por operación (D96).**
+
+```ts
+type Reversibility = "reversible" | "compensable" | "irreversible"
+
+interface OperationMetadata {
+  readonly service: string // "fs" | "shell" | "web" | …
+  readonly operation: string // "readTextFile" | "run" | "fetch" | …
+  readonly reversibility: Reversibility
+}
+```
+
+- Cada capacidad despacha `capability.operation` con esa metadata **antes de tocar el puerto**, es
+  decir auditoría antes del efecto. El hook es in-process y de modo **`serial`**: observa y cuenta,
+  no veta. `events` pasa a ser dependencia obligatoria de las capacidades, así que el bus del ámbito
+  de la sesión siempre está; un fallo del observador se cuenta en `observerErrors()` y no tumba la
+  operación, como cualquier otro hook.
+- El store registra en el `.jsonl` de la sesión un registro nuevo por operación:
+
+  ```json
+  {
+    "type": "operation",
+    "service": "fs",
+    "operation": "readTextFile",
+    "reversibility": "reversible"
+  }
+  ```
+
+  `readSessionFile` acepta y salta ese tipo, así que el transcript (los mensajes) no cambia. Las
+  escrituras del transcript y de la auditoría se serializan en una cola para no intercalar
+  registros. Es un cambio de formato **no compatible hacia atrás**: un binario anterior a esta
+  entrega pondría en cuarentena un `.jsonl` con registros `operation` (no destructivo, pero
+  visible).
+- **El stream de transporte no cambia**: la metadata no entra en `HarnessEvent` ni en SSE (D86). Un
+  auditor se monta observando el hook, no suscribiéndose al stream.
+- La clase de un observador no es autoridad: `capability.operation` es la vía de auditoría y trazas.
+  Bloquear una operación mediada sigue siendo competencia de `approval` (como ya hacen `shell` y
+  `web`) y del nuevo `tools.post_execute`; así nadie puede reetiquetar un efecto irreversible.
+
+**Intercepción (D95).** Se completa el pipeline de tools que la 6.0 dejó a medias: `toolsProvider`
+despacha un waterfall `tools.post_execute` con el resultado del cuerpo de la tool.
+
+```ts
+interface ToolExecutionResult {
+  readonly request: ToolExecutionRequest
+  readonly result: unknown
+}
+```
+
+- Devolver `undefined` conserva el resultado; devolver un sobre lo reemplaza; devolver `veto(...)`
+  lo corta y el registro lo traduce a un error con `permission_denied`, que el agent loop registra
+  como un mensaje `tool` más: el run no se rompe. Un observador que lanza veta con `crashed: true`,
+  igual que el waterfall de autorización. Un observador que devuelve una forma que no es el sobre
+  conserva el resultado original, que es el desenlace seguro.
+- **Desviación registrada:** no se implementa `ctx.intercept` de Stroma; la intercepción vive en
+  Rorqual como política de capacidad (los seams de tools y la política de `approval`). El camino de
+  vuelta queda como deuda **P9.1**.
+
+**Reversibilidad.** La clase acompaña a la operación en el log y en el hook, según el paper
+([`stroma-rorqual.md:566-603`](../stroma-rorqual.md#L566-L603)):
+
+| Operación                                         | Clase        |
+| ------------------------------------------------- | ------------ |
+| `fs.readTextFile`, `fs.listDirectory`, `fs.stat`  | reversible   |
+| `web.fetch` con `GET` o `HEAD`                    | reversible   |
+| Registro y retirada de una tool                   | reversible   |
+| Escritura de archivos (**P9.2**)                  | compensable  |
+| `shell.run`                                       | irreversible |
+| `web.fetch` con `POST`, `PUT`, `PATCH` o `DELETE` | irreversible |
+
+`compensable` existe en el tipo y todavía no tiene operación: la escritura de `fs` con compensación
+declarada es P9.2.
+
+**Archivos.** `rorqual/src/contracts.ts`, `rorqual/src/capabilities/policy.ts` (nuevo),
+`rorqual/src/capabilities/fs.ts`, `rorqual/src/capabilities/shell.ts`,
+`rorqual/src/capabilities/web.ts`, `rorqual/src/capabilities/approval.ts`,
+`rorqual/src/providers.ts`, `rorqual/src/sessions.ts`, `rorqual/mod.ts`, tests nuevos
+`rorqual/tests/interception.test.ts`, y `examples/README.md`.
+
+**Pruebas.** Un `update` de límite aplica a la operación siguiente y no a la anterior; un `update`
+de la política de `approval` de `deny` a `allow` aplica a la ejecución siguiente; un `update` en una
+sesión no afecta a otra que monta el mismo provider; un cambio de identidad o proveedor lanza y no
+se finge vivo; el hook ve `{service, operation, reversibility}` correctos para `fs` lectura, `shell`
+y `web` según el método; el `.jsonl` guarda la clase y la sesión se relee sin perder mensajes;
+`tools.post_execute` acepta, reemplaza y veta; el stream de transporte no recibe registros de
+operación.
+
+**Cierre.** Ninguna operación mediada queda sin clase declarada y registrada, y una actualización de
+política no cruza de sesión ni se confunde con un cambio de identidad.
+
+**Deuda que abre.** **P9.12 · Allowlists no vivas.** `roots`, `cwdRoots`, `hosts`, `commands`,
+`methods` y `allowPrivateNetworks` son ámbito de composición y no se actualizan por `update`; la
+intercepción real sobre el ámbito de acceso llega con `ctx.intercept`/`isolate` (P9.1).
+
+## 5. Decisiones (D86–D96)
+
+| #   | Decisión                                                                                        | Entrega |
 | --- | ----------------------------------------------------------------------------------------------- | ------- |
 | D86 | Los modos de evento (**P8.8**) viven en el bus de Rorqual y no alteran el stream de transporte  | 6.0     |
 | D87 | `tools` es un registro por efecto: `register` devuelve la retirada y se revierte en el teardown | 6.0     |
@@ -406,8 +541,8 @@ cambio de identidad/proveedor no se finge como actualización viva.
 | D92 | La ruta HTTP de approval se cablea a la sesión y el cliente web la resuelve                     | 6.2     |
 | D93 | `shell` exige allowlist **y** approval; sin uno de los dos no se lanza el proceso               | 6.3     |
 | D94 | **Confirmada.** `web` deniega redes privadas y revalida host y política en cada redirect        | 6.4     |
-| D95 | La intercepción de política vive en Rorqual, sin `ctx.intercept` (desviación, deuda P9.1)       | 6.5     |
-| D96 | Cada operación mediada declara su clase de reversibilidad y queda registrada                    | 6.5     |
+| D95 | **Confirmada.** La intercepción de política vive en Rorqual, sin `ctx.intercept` (deuda P9.1)   | 6.5     |
+| D96 | **Confirmada.** Cada operación mediada declara su clase de reversibilidad y queda registrada    | 6.5     |
 
 ## 6. Validación de la fase
 
@@ -430,7 +565,11 @@ cambio de identidad/proveedor no se finge como actualización viva.
   los providers y tools; el plan de `stroma-rorqual.md` se amplía en un commit propio.
 - Nada de esto cambia el agent loop ni los contratos de transporte ya cerrados. _(6.3: la corrección
   `A1` sí cambió uno —un frame que no cabe por sí solo se descarta en vez de cerrar el stream—; está
-  registrado en `docs/development-log.md` y como deuda P9.10.)_
+  registrado en `docs/development-log.md` y como deuda P9.10. **6.5:** `tools.post_execute`
+  intercepta el resultado de una tool, pero el loop sigue llamando `ctx.tools.execute` y recibiendo
+  un valor o un error; la metadata de operación va por un hook in-process y el stream de transporte
+  no cambia. El `.jsonl` de sesión sí cambia de formato: gana el registro `operation`, que un
+  binario anterior pone en cuarentena.)_
 
 ## 7. Riesgos y decisiones abiertas
 
@@ -485,6 +624,13 @@ cambio de identidad/proveedor no se finge como actualización viva.
   cambie entre ambas alcanzaría una dirección privada. `Deno.createHttpClient({ dial })` no invoca
   el callback en Deno 2.9.7, así que cerrar la ventana pide un proxy CONNECT propio —con `proxy`,
   que sí funciona— o un runtime que soporte la fijación. Misma clase que P9.7.
+- **P9.12 · Allowlists no vivas (6.5).** El `update` de política cubre límites operacionales, trazas
+  y la autoridad de `approval`, pero no el ámbito de acceso: `roots`, `cwdRoots`, `hosts`,
+  `commands`, `methods` y `allowPrivateNetworks` son parte de la composición y cambiarlos exige
+  recomponer la fiber. `createRootResolver` memoriza los roots canónicos, así que una actualización
+  viva pide invalidar esa memoria o resolver por descriptor. Es la mitad de la intercepción del
+  paper —“limitar `fs` a una raíz”, “limitar los hosts accesibles”— que no se entrega sin
+  `ctx.intercept` real (P9.1).
 
 ## 9. Orden de commits propuesto
 
@@ -497,5 +643,8 @@ cambio de identidad/proveedor no se finge como actualización viva.
 6. `Fase 6.4. Implementada` (si el alcance se mantiene).
 7. `Fase 6.5. Implementada` + cierre de la fase en `docs/development-log.md` (D86–D96, P9.x).
 
-Cada entrega sigue el patrón de las fases anteriores: implementación, revisión con hallazgos, y
+Cada entrega que lo necesite abre con un commit de plan propio y sin código que concreta su sección
+de este documento —así se hizo con `Fase 6.4. Plan: web con allowlist, red privada y redirects`, y
+así abre la 6.5 con `Fase 6.5. Plan: intercepción, metadata y reversibilidad`—. Después sigue el
+patrón de las fases anteriores: implementación, auditoría adversarial, revisión con hallazgos y
 correcciones en commits separados.
