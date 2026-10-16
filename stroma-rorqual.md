@@ -1180,13 +1180,14 @@ decisiones R1–R6 están en `docs/fase-6.4-revision.md`, con la corrección A1�
 previa—: allowlist de hosts, bloqueo de redes privadas —loopback, RFC1918, link-local, CGNAT,
 multicast, reservado y sus equivalentes IPv6— y revalidación de host y política en cada salto de
 redirect, con `fetch` y el resolvedor como puertos inyectables y autorización (`web.mutate`) solo en
-los métodos que mutan. La **6.5** está planificada con **D95–D96** confirmadas: política viva por
-sesión —límites operacionales y la autoridad de `approval`, con el estado mutable nacido en cada
+los métodos que mutan. La **6.5** está implementada y revisada con **D95–D96** confirmadas —la
+revisión, con A1 de la auditoría previa y F1–F4, está en `docs/fase-6.5-revision.md`—: política viva
+por sesión —límites operacionales y la autoridad de `approval`, con el estado mutable nacido en cada
 `apply` para que no cruce de sesión y con un cambio de identidad o proveedor rechazado—, metadata
 `{ service, operation, reversibility }` emitida por un hook in-process y registrada como un registro
 `operation` en el `.jsonl` de la sesión, y `tools.post_execute` como waterfall de intercepción del
-resultado de una tool; las allowlists quedan fuera de la actualización viva (**P9.12**). La deuda de
-la fase (P9.1–P9.6)
+resultado de una tool; las allowlists quedan fuera de la actualización viva (**P9.12**). Con ella
+**cierra la Fase 6**. La deuda de la fase (P9.1–P9.6)
 más la que abrieron esas entregas (**P9.7**: resolución por descriptor y puerto real de `fs`, ampliada
 al `cwd` de `shell`; **P9.8**: propagación de bajas del registro raíz a los árboles de sesión;
 **P9.9**: límites del proceso real —memoria de la salida y árbol de descendientes—; **P9.10**:

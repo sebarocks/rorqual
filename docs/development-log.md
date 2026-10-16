@@ -1276,6 +1276,12 @@ En esta fase también se aplicarán intercepción y metadata por servicio, y se 
 reversibles, compensables e irreversibles. La primera entrega no añadirá escritura de archivos ni
 shell sin approval.
 
+**Fase cerrada (2026-10-16).** Las seis entregas —6.0 infraestructura, 6.1 `fs` de solo lectura, 6.2
+`approval`, 6.3 `shell`, 6.4 `web` y 6.5 intercepción, metadata y reversibilidad— están
+implementadas y revisadas; **D86–D96** quedaron confirmadas y la deuda de la fase es **P9.1–P9.12**.
+El detalle de cada entrega está en su sección y en su documento de revisión
+(`docs/fase-6.1-revision.md` … `docs/fase-6.5-revision.md`).
+
 ### Fase 6.0 — Infraestructura: modos de evento y registro de tools
 
 **Alcance implementado.** El bus de Rorqual gana la superficie de despacho que approval e
@@ -1918,6 +1924,81 @@ hex, octal, `127.1`), IDN y punycode, IPv6 mapeadas y NAT64, `Location` relativo
 protocolo e ilegible, cadenas de redirects, cabeceras repetidas y el reparto de cabeceras sensibles
 en un redirect cross-origin por el puerto **real**. El límite que queda es **P9.11** (la ventana
 entre la comprobación de red privada y la conexión real), declarado y acotado.
+
+### Fase 6.5 — intercepción, metadata y reversibilidad
+
+**Alcance implementado.** La política se vuelve viva por sesión, cada operación mediada declara y
+registra su clase de reversibilidad, y el pipeline de tools se completa con el waterfall de
+intercepción del resultado. Con esta entrega cierra la Fase 6.
+
+- **Política viva por sesión (D95/D96).** `FsService.update`, `ShellService.update`,
+  `WebService.update` y `ApprovalService.update` sustituyen la política de la sesión sin recargar la
+  fiber y el cambio aplica a la operación siguiente. El estado mutable nace en cada `apply` y no al
+  construir el provider: el store reutiliza el mismo `Component` para todas las sesiones de una
+  composición, así que un estado capturado en la construcción se compartiría y la actualización de
+  una sesión filtraría a las demás. `limits` pasa a ser un getter de la instantánea vigente y las
+  descripciones de tool que incrustan un límite se computan al leerlas, para que el modelo no vea el
+  valor anterior a un `update`. `events` pasa a ser dependencia **obligatoria** de `fs`, `shell` y
+  `web` (como ya lo era de `approval`).
+- **Qué es política y qué exige recomponer.** Vivos: los límites operacionales (`maxBytes`,
+  `maxEntries`, `timeoutMs`, `maxOutputBytes`, `maxRedirects`, `maxBodyBytes`), la auditoría y las
+  trazas por observadores del hook, y la **autoridad** de `approval` —la política
+  `allow`/`ask`/`deny`—. No vivos: las allowlists (`roots`, `cwdRoots`, `hosts`, `commands`,
+  `methods`, `allowPrivateNetworks`) y los puertos o la identidad del provider (`fileSystem`,
+  `runner`, `fetch`, `resolver`, `environment`, `createId`). `readPolicyPatch`, compartido en
+  `capabilities/policy.ts`, rechaza esas claves con `TypeError` y los valores se validan con las
+  mismas reglas que el montaje —los validadores de límites que `shell` y `web` duplicaban viven ahí
+  desde ahora—. Es la lectura de **D95**: la intercepción de Rorqual es política de capacidad y no
+  `ctx.intercept`; la vuelta es **P9.1** y el ámbito de acceso no vivo es **P9.12**.
+- **Metadata y reversibilidad (D96).** `Reversibility` (`reversible`/`compensable`/`irreversible`) y
+  `OperationMetadata` (`{ service, operation, reversibility }`) en `contracts.ts`. Cada operación de
+  puerto emite por el hook in-process `capability.operation` —modo `serial`: observa y no veta ni
+  reetiqueta— **antes del efecto** y después de las puertas de política, así que una operación
+  denegada no emite. Clases: `fs` lectura → reversible; `web` `GET`/`HEAD` → reversible; `shell.run`
+  y `web` que muta → irreversible; `compensable` no tiene operación todavía (**P9.2**). El registro
+  y la retirada de una tool son efecto de la composición, y `approval` ya publica sus transiciones
+  como `approval.requested`/`approval.resolved`, así que ninguno de los dos emite. El store persiste
+  `{"type":"operation",…}` en el `.jsonl` con una cola de escrituras serializada —el registro
+  precede al mensaje que lo provocó— y `readSessionFile` acepta y salta el tipo. El formato deja de
+  ser compatible hacia atrás: un binario anterior a esta entrega pone en cuarentena una sesión con
+  registros `operation`, que es no destructiva. El stream de transporte no cambia (D86): la metadata
+  no entra en `HarnessEvent` ni en SSE.
+- **Intercepción del resultado.** `toolsProvider` despacha el waterfall `tools.post_execute` con
+  `{ request, result }`: `undefined` conserva el resultado, un sobre lo reemplaza y `veto(...)` lo
+  corta con `permission_denied`, que el agent loop registra como un mensaje `tool` más y el run
+  termina. Un observador que lanza veta con `crashed: true`. Un fallo del cuerpo de la tool no pasa
+  por el hook: sin resultado no hay intercepción.
+
+**Decisiones.**
+
+- **D95 · Confirmada.** La intercepción vive en Rorqual como política de capacidad —los seams de
+  tools y la política de `approval`— y no se implementa `ctx.intercept` de Stroma. Deuda **P9.1**.
+- **D96 · Confirmada, con dos precisiones.** (1) El hook de auditoría es `serial`: observa y no
+  veta; bloquear una operación sigue siendo competencia de `approval` (como en `shell` y `web`) y de
+  `tools.post_execute`, así que nadie puede reetiquetar la clase de un efecto. (2) `update`
+  distingue política de identidad: un cambio de proveedor exige recomponer y no se finge como
+  actualización viva.
+- **R1–R5 de la revisión** (`docs/fase-6.5-revision.md`): la intercepción de resultados cubre solo
+  el camino feliz; la autoridad viva no toca operaciones en vuelo; `maxBodyBytes` se actualiza en
+  vivo pero no entra en `WebLimits`, que describe la respuesta; la auditoría es in-process y de
+  confianza, no a prueba de un componente hostil; y `compensable` sigue sin operación.
+
+**Auditoría y revisión.** La auditoría previa encontró **A1**: el store construía el registro de
+auditoría con `{ type: "operation", ...metadata }`, así que una emisión con un `type` propio lo
+sobrescribía, el lector veía un `message` sin mensaje y ponía la sesión en cuarentena. Se corrige
+construyendo el registro campo a campo y la prueba falla contra el código anterior (sonda
+reproducible). La revisión de la entrega contra el plan no añadió defectos: **F1–F4** son
+documentación y encuadre —el alcance de `post_execute`, las solicitudes de `approval` en vuelo, la
+asimetría de `maxBodyBytes` y el límite de confianza del hook— y están en
+`docs/fase-6.5-revision.md`, con las sondas P1–P8.
+
+**Validación.** `deno test` pasa con **401 tests** (33 en `interception.test.ts`); `deno lint` (88
+archivos), `deno task check` y `deno fmt --check` (104) pasan; los smokes `store`, `shell` (17),
+`web-cap` (22), `http` (17) y `web` (31) pasan. Las garantías positivas que fija la suite: ninguna
+operación que toca un puerto externo queda sin clase registrada; una operación denegada por la
+política no emite; el stream SSE no recibe registros de operación; un `update` no cruza de sesión ni
+acepta una clave de identidad; una emisión no puede cambiar el tipo del registro; y un resultado
+vetado llega al loop como mensaje `tool` sin romper el run.
 
 ---
 

@@ -20,9 +20,11 @@ vive en el servicio y no en el clasificador de la tool— y **revisada y corregi
 en `docs/fase-6.3-revision.md` (A1–A4 de la auditoría previa y F1–F4 de la revisión, con R1–R5). La
 **6.4** (`web`) está implementada y **revisada y corregida**: **D94** confirmada, con sus contratos
 y su política concretados en la sección 4; la revisión está en `docs/fase-6.4-revision.md` (A1–A5 de
-la auditoría previa y F1–F2 de la revisión, con R1–R6). Queda la **6.5**, que empieza aquí:
-**D95–D96** confirmadas y sus contratos concretados en la sección 4. Las secciones 5–9 de este
-documento se conservan como propuesta: lo que cambió al implementar y al revisar vive en el log.
+la auditoría previa y F1–F2 de la revisión, con R1–R6). La **6.5** está implementada y **revisada y
+corregida**: **D95–D96** confirmadas, con sus contratos concretados en la sección 4; la revisión
+está en `docs/fase-6.5-revision.md` (A1 de la auditoría previa y F1–F4 de la revisión, con R1–R5).
+Con ella **cierra la Fase 6**. Las secciones 5–9 de este documento se conservan como propuesta: lo
+que cambió al implementar y al revisar vive en el log.
 
 ## Metadatos
 
@@ -30,7 +32,7 @@ documento se conservan como propuesta: lo que cambió al implementar y al revisa
 | ---------------- | ----------------------------------------------------------------------------------------------------- |
 | Fase             | 6 — Capacidades externas                                                                              |
 | ---------------- | ----------------------------------------------------------------------------------------------------- |
-| Estado           | **En ejecución.** 6.0–6.4 revisadas; 6.5 planificada                                                  |
+| Estado           | **Cerrada.** 6.0–6.5 implementadas y revisadas                                                        |
 | Punto de partida | `e515e7b` (cierre de la 6.4); `deno test` 368/368; `deno lint` / `check` / `fmt` verdes               |
 | Entregas         | 6.0 infraestructura · 6.1 `fs` solo lectura · 6.2 `approval` · 6.3 `shell` · 6.4 `web` · 6.5 política |
 | Decisiones       | D86–D94 confirmadas; D95–D96 confirmadas con la 6.5                                                   |
