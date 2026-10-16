@@ -1796,6 +1796,109 @@ para que el registro no dependa de la memoria:
   33 pruebas de `shell.test.ts`. La mitad de `web` del smoke planificado queda para la 6.4, que
   decidirá entre escribirlo o dar a cada capacidad su propio smoke de puertos falsos.
 
+### Fase 6.4 — `web`
+
+**Alcance implementado.** La red llega como capacidad acotada: `webProvider` publica un `WebService`
+y `webTools` registra `http_fetch`. Cada salto —la URL pedida y cada redirect— pasa por cinco
+puertas antes de que el puerto de red vea nada: entrada validada, URL parseada y normalizada,
+allowlist de hosts, bloqueo de red privada y autorización (solo en los métodos que mutan).
+
+- **Contratos.** `WebLimits` (`timeoutMs`, `maxBytes`, `maxRedirects`), `WebFetchRequest` (url,
+  method, headers, body, timeoutMs, maxBytes), `WebResponse` (status, statusText, url, headers,
+  text, bodyData, bytes, truncated, redirects) y `WebService` (`hosts`, `methods`, `limits`,
+  `fetch`) en `contracts.ts`, con la key `web` en el mapa `Services`. **Sin códigos de error
+  nuevos**: el mapa exhaustivo `STATUS_BY_CODE` de `http.ts` ya cubre `permission_denied` (host,
+  esquema, método, red privada y denegación), `too_large`, `timeout` y `not_found` (DNS), y un
+  código nuevo habría obligado a tocar el transporte.
+- **URL como primera frontera.** `new URL` parsea y **normaliza** antes de comparar, así que las
+  formas encubiertas de loopback (`http://2130706433/`, `http://0x7f000001/`, `http://127.1/`)
+  llegan ya como `127.0.0.1`. Solo `http:`/`https:` —`file:`, `data:` y `blob:` no son red, y un
+  `fetch` a `file:` leería el disco saltándose `fs` y su política de roots— y se rechazan las
+  credenciales embebidas, que viajarían como `Authorization` sin que nadie las declarara.
+- **Allowlist exacta.** Cada entrada es `host[:puerto]`, comparada por host normalizado a minúsculas
+  y puerto explícito; el puerto por defecto del esquema se colapsa, así que `example.com` coincide
+  con `http://` y `https://` y `example.com:8443` solo con el 8443. La clave de host canonicaliza
+  además las IPv6 a su forma hexadecimal completa, la misma que produce el parser: sin eso,
+  `[::ffff:127.0.0.1]` declarado nunca coincidiría con la petición, que llega como
+  `[::ffff:7f00:1]`.
+- **Red privada.** Un puerto `WebResolver` inyectable (por defecto `Deno.resolveDns` con `A` y
+  `AAAA`) resuelve el host y se deniega si el nombre es `localhost`/`*.localhost`, si es un literal
+  privado o si **alguna** dirección resuelta cae en rango privado: loopback, RFC1918, link-local,
+  CGNAT (`100.64/10`), multicast, reservado (`0/8`, `192.0.0/24`, `198.18/15`, `>=224`) y sus
+  equivalentes IPv6 (`::1`, `fe80::/10`, `fec0::/10`, `fc00::/7`, `ff00::/8`, NAT64, documentación),
+  incluidas las IPv4 mapeadas y las de NAT64, que se traducen a su IPv4 y se reclasifican. Un host
+  que no publica direcciones se deniega en vez de dejar que `fetch` lo intente.
+- **Autorización (D94).** `GET` y `HEAD` solo leen y no consultan; `POST`, `PUT`, `PATCH` y `DELETE`
+  pasan por `approval.authorize({kind: "web.mutate"})` **antes** de salir, con fallo cerrado en los
+  tres bordes (sin `approval` montado, sin sesión, o con un desenlace que no sea `allowed`). La
+  autorización vive en el servicio y no en el clasificador de la tool —lección F1 de la 6.3—, así
+  que cubre al llamador directo y la llamada **no** viaja por el waterfall `tools.pre_execute`.
+- **Redirects.** Se siguen manualmente (`redirect: "manual"`, que en Deno expone el `Location` de la
+  respuesta) y **cada salto** vuelve a pasar por esquema, allowlist y red privada, con el `Location`
+  resuelto contra la URL actual. Una decisión de autorización cubre la cadena entera: una
+  redirección no puede ampliar la autoridad, solo quedarse corta. Al cambiar de origen se descartan
+  las cabeceras sensibles (`authorization`, `cookie`, `proxy-authorization`) y al degradar el método
+  a `GET` (303, y 301/302 desde `POST`) se descarta el cuerpo y sus cabeceras.
+- **Límites del provider, acortables y no ampliables.** Plazo 30 s (cubre la cadena completa y
+  también la primera resolución, que es red), tope de cuerpo 1 MiB, tope de cuerpo de petición 256
+  KiB y 5 redirects. El cuerpo se lee del stream por tramos —no con `text()`— porque el recorte se
+  decide sobre bytes; `truncated` mira el stream real, así que un cuerpo que cabe **justo** en el
+  tope no se marca recortado. `text` es una decodificación tolerante y `bodyData` los bytes: un
+  cuerpo binario no puede convertir una respuesta correcta en un error de la capacidad.
+- **Tool.** `http_fetch` con esquema `{url, method?, headers?, body?}`, sin declarar `approval` (la
+  puerta es el servicio) y sin exponer `timeoutMs`/`maxBytes`: el modelo no decide sus propios
+  límites.
+- **Defectos que encontró la propia suite, corregidos antes de la revisión.** (1) El plazo no era
+  exigible sobre la resolución: `Deno.resolveDns` **no acepta** un `AbortSignal`, así que un DNS que
+  no contesta dejaba la promesa pendiente para siempre y el `timeout` no llegaba —se corrige con una
+  carrera (`resolveOrAbort`) entre el resolvedor y la señal, que además hace que la cancelación
+  corte la comprobación de red—. (2) Un cuerpo que llenaba **exactamente** el tope se marcaba
+  recortado. (3) El clasificador IPv4 trataba cualquier valor que no fuera una IPv4 con puntos como
+  privado, lo que denegaba **cualquier nombre de host** antes de resolverlo; y la comprobación de
+  IPv6 se hacía por prefijo de cadena, que no reconoce las formas que produce el parser
+  (`::ffff:7f00:1`) ni `::1`. (4) `maxBodyBytes` estaba declarado pero no se aplicaba. (5) El método
+  por defecto se resolvía tarde, así que un `GET` con cuerpo se colaba.
+- **Smoke real.** `deno task smoke:web-cap` cubre el puerto que la suite no puede tocar con los
+  puertos por defecto de Deno: 22 comprobaciones contra un servidor local de verdad —cuerpo,
+  cabeceras, tope de bytes, plazo que corta una respuesta lenta, allowlist, red privada con y sin
+  `allowPrivateNetworks`, revalidación de redirects y el ciclo de autorización de una mutación, cuya
+  denegación no manda nada—. Con esto se cierra la mitad de `web` que la 6.3 dejó pendiente de
+  `smoke:external`: el hueco que valía la pena era el puerto **real**, no un segundo smoke de
+  puertos falsos que no añadiría nada sobre `web.test.ts`.
+
+**Decisiones.**
+
+- **D94 · Confirmada, con cuatro precisiones.** (1) El bloqueo de red privada se comprueba por
+  **nombre y por dirección resuelta**, y denegar cuando no hay direcciones es parte de la garantía:
+  es una lista de bloqueo, así que lo dudoso se deniega. (2) La autorización cubre la **cadena** de
+  redirects y no cada salto: la allowlist y la red privada se revalidan en cada uno, la autoridad no
+  se amplía. (3) `allowPrivateNetworks` es una concesión explícita del montaje —solo para un
+  servicio local declarado en la allowlist—, no un ajuste de la llamada: el modelo no puede
+  habilitarla. (4) El contrato `WebResponse` se aparta del borrador del plan en `text`/`bodyData` en
+  lugar de `body` (el recorte se decide sobre bytes y un cuerpo binario no se promete como texto
+  válido) y añade `statusText`, `url` y `redirects`, que es lo que hace falta para auditar por dónde
+  pasó la petición.
+- **La autorización vive en el servicio.** Es la misma precisión que la 6.3 hizo sobre D93 y por la
+  misma razón: el `web` de una sesión es alcanzable como `session.service("web")`, así que una
+  capacidad que autorizara solo en la tool dejaría esa puerta abierta. Se repite aquí porque es el
+  error natural de quien monte `web`, y la prueba que lo fija —un observador del seam que veta
+  **todo** y una mutación que sale igual— está en `web.test.ts`.
+- **P9.11 · Ventana TOCTOU del DNS (deuda nueva).** La comprobación de red privada resuelve el host
+  y `fetch` vuelve a resolver por su cuenta, así que un DNS que cambie de respuesta entre ambas —DNS
+  rebinding— alcanzaría una dirección privada. En Deno 2.9.7 `Deno.createHttpClient({ dial })` **no
+  invoca el callback** (sonda reproducible: la petición va por resolución normal), así que no hay
+  fijación de conexión sin un proxy CONNECT propio, que se decide fuera de esta entrega. Es la misma
+  clase de ventana que **P9.7** abrió para `fs` y el `cwd` de `shell`.
+
+**Validación.** `deno test` pasa con **364 tests** (62 en `web.test.ts`, 33 en `shell.test.ts`, 29
+en `approval.test.ts`); `deno lint` (85 archivos), `deno task check` y `deno fmt --check` (99)
+pasan; `smoke:web-cap` (22, con el `fetch` real), `smoke:shell` (17), `smoke:http` (17), `smoke:web`
+(31) y `smoke:store` pasan. Las garantías positivas que fija la suite: ningún host fuera de la
+allowlist ni en red privada llega al puerto; un redirect no puede salir de la política ni ampliar la
+autoridad; ninguna mutación sale sin decisión `allowed` (sin `approval`, sin sesión, con `deny` y
+con `ask` sin resolver); los límites se acortan y no se amplían; y el aislamiento por sesión se
+mantiene.
+
 ---
 
 ## Operativa
@@ -1832,6 +1935,11 @@ completo (solicitud por SSE y decisión por la ruta).
 origen; el harness debe autorizarlo con `RORQUAL_HTTP_ORIGINS` para que el navegador pueda llamar a
 la API. `deno task smoke:web` (`examples/web-smoke.ts`) recorre el flujo cross-origin con las mismas
 `web/lib/*.js` —incluido el ciclo de approval—, sin credenciales ni navegador.
+
+**Capacidades externas.** `deno task smoke:shell` ejercita el `Deno.Command` real (17
+comprobaciones, con `--allow-run`) y `deno task smoke:web-cap` el `fetch` real contra un servidor
+local en `127.0.0.1` (22 comprobaciones, con `--allow-net=127.0.0.1`): son los dos puertos que la
+suite no puede tocar sin permisos, porque `shell.test.ts` y `web.test.ts` usan puertos falsos.
 
 **Índice de ejemplos.** `examples/README.md` reúne los comandos, las variables de entorno, la receta
 del token (`deno task token`), un recorrido HTTP con `curl` y el recorrido del cliente web; los

@@ -170,6 +170,19 @@ proceso, el `cwd` resuelto contra el root real y el ciclo de autorización compl
 publica, el smoke la resuelve y solo entonces arranca el proceso; una denegada no arranca nada—.
 Requiere `--allow-run` (la tarea lo declara) y `--allow-read=.` para canonicalizar los roots.
 
+### `web-capability-smoke.ts` — smoke del puerto real de red de `web`
+
+```bash
+deno task smoke:web-cap
+```
+
+Los tests de `web` usan un `fetch` y un resolvedor falsos, así que no tocan la red. Este smoke cubre
+ese hueco con los puertos por defecto de Deno contra un servidor local de verdad: cuerpo y
+cabeceras, el tope de bytes, el plazo que corta una respuesta lenta, la allowlist de hosts, el
+bloqueo de la red privada —con y sin `allowPrivateNetworks`—, la revalidación de cada salto de
+redirect y el ciclo de autorización de una mutación, que no sale hasta que el smoke la resuelve.
+Requiere `--allow-net=127.0.0.1` (la tarea lo declara) y no usa red externa ni credenciales.
+
 ## Recorrido HTTP con curl
 
 Con el servidor de `examples/http.ts` en marcha:
@@ -267,6 +280,32 @@ declara). La allowlist acota **el binario**, no lo que el binario hace: permitir
 (`sh`, `python`, `deno`) equivale a permitirlo todo, y el proceso corre con los permisos del
 harness.
 
+`webProvider` (6.4) sigue el mismo patrón para la red, con `webTools()` registrando `http_fetch`:
+
+```ts
+sessionStoreComponent({
+  composition: [
+    approvalComponent({ policy }), // decide allow/deny/ask por `kind` ("web.mutate")
+    webProvider({ hosts: ["api.example.com"], methods: ["GET", "HEAD", "POST"] }),
+    webTools(), // registra `http_fetch`
+    agentComponent(),
+  ],
+})
+```
+
+`--allow-net` para los hosts de la allowlist y `--allow-net` **también** para el DNS de la
+comprobación de red privada. Cada salto —la URL pedida y cada redirect— revalida el esquema, la
+allowlist y el bloqueo de red privada, así que una redirección no puede sacar la petición de la
+política. `GET` y `HEAD` no consultan a `approval`; los métodos que mutan (`POST`, `PUT`, `PATCH`,
+`DELETE`) exigen una decisión `allowed` con `kind: "web.mutate"`, aplicada en el servicio y no en el
+clasificador de la tool.
+
+`allowPrivateNetworks` es `false` por defecto y activarlo es una decisión explícita: alcanza
+loopback, RFC1918, link-local, CGNAT, multicast y reservado, y solo tiene sentido para un servicio
+local declarado en la allowlist (`smoke:web-cap` es el ejemplo). El bloqueo se comprueba por nombre
+y por las direcciones que publica el DNS; la ventana entre esa comprobación y la conexión real es la
+deuda **P9.11**.
+
 El límite por credencial se aplica **antes** de autenticar, así que el forcejeo de token también
 tiene techo: los intentos inválidos se cobran a una cubeta compartida y, al agotarse, la respuesta
 es `429` en vez de `401`. El cuerpo de una petición tiene un plazo (30 s por defecto) para evitar
@@ -320,16 +359,17 @@ espera.
 
 ## Permisos por ejemplo
 
-| Ejemplo            | Red         | Entorno            | Disco                          |
-| ------------------ | ----------- | ------------------ | ------------------------------ |
-| `hello.ts`         | —           | —                  | —                              |
-| `loader.ts`        | —           | —                  | —                              |
-| `agent.ts`         | —           | —                  | —                              |
-| `openai-agent.ts`  | sí          | sí                 | —                              |
-| `cli.ts`           | sí          | sí                 | `.rorqual/sessions`            |
-| `session-store.ts` | —           | —                  | `.rorqual` (vía `smoke:store`) |
-| `http.ts`          | sí          | sí                 | `.rorqual/sessions`            |
-| `http-smoke.ts`    | `127.0.0.1` | —                  | —                              |
-| `web.ts`           | `127.0.0.1` | `RORQUAL_WEB_PORT` | —                              |
-| `web-smoke.ts`     | `127.0.0.1` | —                  | —                              |
-| `shell-smoke.ts`   | —           | —                  | lectura (vía `smoke:shell`)    |
+| Ejemplo                   | Red         | Entorno            | Disco                          |
+| ------------------------- | ----------- | ------------------ | ------------------------------ |
+| `hello.ts`                | —           | —                  | —                              |
+| `loader.ts`               | —           | —                  | —                              |
+| `agent.ts`                | —           | —                  | —                              |
+| `openai-agent.ts`         | sí          | sí                 | —                              |
+| `cli.ts`                  | sí          | sí                 | `.rorqual/sessions`            |
+| `session-store.ts`        | —           | —                  | `.rorqual` (vía `smoke:store`) |
+| `http.ts`                 | sí          | sí                 | `.rorqual/sessions`            |
+| `http-smoke.ts`           | `127.0.0.1` | —                  | —                              |
+| `web.ts`                  | `127.0.0.1` | `RORQUAL_WEB_PORT` | —                              |
+| `web-smoke.ts`            | `127.0.0.1` | —                  | —                              |
+| `shell-smoke.ts`          | —           | —                  | lectura (vía `smoke:shell`)    |
+| `web-capability-smoke.ts` | `127.0.0.1` | —                  | —                              |

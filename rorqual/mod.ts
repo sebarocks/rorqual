@@ -51,6 +51,10 @@ export type {
   ToolSummary,
   Veto,
   WaterfallOutcome,
+  WebFetchRequest,
+  WebLimits,
+  WebResponse,
+  WebService,
 } from "./src/contracts.ts"
 export { agentComponent, type AgentOptions } from "./src/agent.ts"
 export {
@@ -77,6 +81,14 @@ export {
   type ShellProviderOptions,
   shellTools,
 } from "./src/capabilities/shell.ts"
+export {
+  type WebFetchOutput,
+  type WebFetchPort,
+  webProvider,
+  type WebProviderOptions,
+  type WebResolver,
+  webTools,
+} from "./src/capabilities/web.ts"
 export { cliComponent, type CliOptions } from "./src/cli.ts"
 export { HarnessError, HarnessErrorCode } from "./src/errors.ts"
 export { eventsComponent, type EventsOptions } from "./src/events.ts"

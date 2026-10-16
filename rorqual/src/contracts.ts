@@ -640,6 +640,85 @@ export interface ShellService {
 }
 
 /**
+ * Límites vigentes de la capacidad `web`.
+ *
+ * Como en `shell`, el provider los declara y cada llamada puede acortarlos, nunca ampliarlos: la
+ * política es del componente y no del modelo ni de la tool.
+ */
+export interface WebLimits {
+  /** Plazo máximo de una petición, en milisegundos; cubre la cadena de redirects completa. */
+  readonly timeoutMs: number
+  /** Tope de bytes del cuerpo de la respuesta, aplicado al leer el stream. */
+  readonly maxBytes: number
+  /** Número máximo de redirects seguidos antes de fallar. */
+  readonly maxRedirects: number
+}
+
+/** Petición HTTP acotada por la política de la capacidad. */
+export interface WebFetchRequest {
+  /** URL absoluta; el esquema se limita a `http`/`https` y el host a la allowlist. */
+  readonly url: string
+  /** Método HTTP en mayúsculas. Por defecto `GET`. Los que mutan exigen autorización. */
+  readonly method?: string
+  /** Cabeceras adicionales. Al cambiar de origen en un redirect se descartan las sensibles. */
+  readonly headers?: Readonly<Record<string, string>>
+  /** Cuerpo de la petición, solo para métodos que mutan. */
+  readonly body?: string
+  /** Plazo para esta llamada; se recorta al configurado en el provider. */
+  readonly timeoutMs?: number
+  /** Tope de bytes para esta llamada; se recorta al configurado en el provider. */
+  readonly maxBytes?: number
+}
+
+/**
+ * Respuesta de una petición HTTP.
+ *
+ * `bodyData` son los bytes entregados y `text` su decodificación tolerante en UTF-8: el recorte se
+ * decide sobre bytes, así que `bodyData` —no el texto— es la autoridad de lo que llegó, y un cuerpo
+ * binario produce un texto con caracteres de reemplazo sin que eso sea un error de la capacidad.
+ */
+export interface WebResponse {
+  readonly status: number
+  readonly statusText: string
+  /** URL final, después de los redirects seguidos. */
+  readonly url: string
+  readonly headers: readonly (readonly [string, string])[]
+  /** Cuerpo decodificado en UTF-8 con reemplazo; es una proyección con pérdida de `bodyData`. */
+  readonly text: string
+  /** Bytes del cuerpo entregado. */
+  readonly bodyData: Uint8Array
+  /** Número de bytes entregados; igual a `bodyData.byteLength`. */
+  readonly bytes: number
+  /** `true` si el cuerpo tenía más bytes que el tope aplicado. */
+  readonly truncated: boolean
+  /** Redirects seguidos hasta la respuesta final. */
+  readonly redirects: number
+}
+
+/**
+ * Acceso a la red acotado por una allowlist de hosts (D94).
+ *
+ * Cada salto —la URL pedida y cada redirect— revalida el esquema, la allowlist y el bloqueo de redes
+ * privadas, así que una redirección no puede llevar la petición a un host que la allowlist no
+ * declaró ni a la red interna. Los métodos que mutan (`POST`, `PUT`, `PATCH`, `DELETE`) pasan
+ * además por el `approval` de la sesión con `kind: "web.mutate"`; `GET` y `HEAD` solo leen y no
+ * consultan. La autorización vive en el servicio y no en el clasificador de la tool, así que cubre
+ * también al llamador directo: la llamada **no** viaja por el waterfall `tools.pre_execute`.
+ *
+ * La clase de efecto de una lectura es reversible y la de una mutación, irreversible; la metadata
+ * por operación llega en la 6.5.
+ */
+export interface WebService {
+  /** Allowlist de hosts declarada al montar la capacidad, tal como se configuró. */
+  readonly hosts: readonly string[]
+  /** Métodos permitidos, en mayúsculas. */
+  readonly methods: readonly string[]
+  /** Límites aplicados por el provider. */
+  readonly limits: WebLimits
+  fetch(request: WebFetchRequest, signal?: AbortSignal): Promise<WebResponse>
+}
+
+/**
  * Desenlace de una autorización.
  *
  * `cancelled` es «no hubo concesión y no por una decisión explícita»: cubre la cancelación de la
@@ -754,6 +833,7 @@ declare module "@stroma/core" {
     fs: FsService
     approval: ApprovalService
     shell: ShellService
+    web: WebService
   }
 }
 
