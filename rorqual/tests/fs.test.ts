@@ -2,6 +2,7 @@ import { assertEquals, assertRejects, assertThrows } from "@std/assert"
 import { Context } from "@stroma/core"
 import {
   agentComponent,
+  eventsComponent,
   type FileSystemPort,
   type FileSystemStat,
   fsProvider,
@@ -159,6 +160,8 @@ async function withFs(
 ): Promise<void> {
   const fileSystem = new MemoryFileSystem()
   const ctx = Context.create()
+  // El bus es obligatorio desde la 6.5: la capacidad emite por él la clase de cada operación.
+  await ctx.use(eventsComponent()).await()
   await ctx.use(
     fsProvider({
       roots: options.roots,
@@ -388,6 +391,7 @@ Deno.test("fsProvider exige roots y límites válidos", () => {
 Deno.test("fsTools registra read_file y list_dir, y las retira al descargar", async () => {
   const fileSystem = new MemoryFileSystem().addFile("/ws/notes.txt", "hola")
   const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
   await ctx.use(toolsProvider([])).await()
   await ctx.use(fsProvider({ roots: ["/ws"], fileSystem })).await()
   const tools = ctx.use(fsTools())
@@ -406,6 +410,7 @@ Deno.test("fsTools registra read_file y list_dir, y las retira al descargar", as
 Deno.test("las tools validan su input", async () => {
   const fileSystem = new MemoryFileSystem().addFile("/ws/notes.txt", "hola")
   const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
   await ctx.use(toolsProvider([])).await()
   await ctx.use(fsProvider({ roots: ["/ws"], fileSystem })).await()
   await ctx.use(fsTools()).await()

@@ -8,6 +8,7 @@ import type {
   ToolCall,
   ToolDefinition,
   ToolExecutionDecision,
+  ToolExecutionRequest,
   ToolSet,
 } from "./contracts.ts"
 import { HarnessError, HarnessErrorCode } from "./errors.ts"
@@ -85,12 +86,13 @@ export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Comp
 
 export interface ToolsProviderOptions {
   /**
-   * Bus de hooks sobre el que el registro despacha `tools.pre_execute` (D91).
+   * Bus de hooks sobre el que el registro despacha `tools.pre_execute` (D91) y `tools.post_execute`
+   * (D95).
    *
    * Sin bus no hay despacho: una tool que declara `approval` no se ejecuta (falla cerrado) porque
-   * nadie puede autorizarla. El árbol raíz monta el registro sin bus —solo publica definiciones,
-   * no ejecuta las tools de una sesión—, y el store monta el de cada sesión con el bus de su
-   * ámbito y su identificador.
+   * nadie puede autorizarla, y tampoco hay intercepción del resultado. El árbol raíz monta el
+   * registro sin bus —solo publica definiciones, no ejecuta las tools de una sesión—, y el store
+   * monta el de cada sesión con el bus de su ámbito y su identificador.
    */
   readonly events?: HarnessEvents
   /** Sesión que viaja en el payload del waterfall; obligatoria junto a `events`. */
@@ -135,14 +137,18 @@ export function toolsProvider(
       // no autoriza nada: se traduce a la misma negativa con código estable que produce el seam, así
       // que el modelo ve el mismo diagnóstico que ante cualquier otra denegación.
       const approval = classify(tool, name, input)
+      // La petición se construye una sola vez y la comparten los dos waterfalls de la 6.5: el de
+      // autorización y el de intercepción del resultado.
+      let request: ToolExecutionRequest | undefined
       if (events) {
-        await authorize(events, {
+        request = {
           sessionId: sessionId as string,
           name,
           input,
           approval,
           ...(signal === undefined ? {} : { signal }),
-        })
+        }
+        await authorize(events, request)
       } else if (approval) {
         throw new HarnessError(
           HarnessErrorCode.PERMISSION_DENIED,
@@ -152,7 +158,10 @@ export function toolsProvider(
       // Entre la autorización y la ejecución pudo abortarse el run: un permiso concedido a
       // destiempo no puede lanzar la operación.
       signal?.throwIfAborted()
-      return await tool.execute(input, signal)
+      const result = await tool.execute(input, signal)
+      // Sin bus no hay intercepción: el resultado que devolvió el cuerpo es el que ve el loop.
+      if (!events || request === undefined) return result
+      return await interceptResult(events, request, result)
     },
   }
   return {
@@ -205,6 +214,40 @@ function notAuthorized(name: string, detail: string): HarnessError {
   return new HarnessError(
     HarnessErrorCode.PERMISSION_DENIED,
     `Tool "${name}" was not authorized: ${detail}`,
+  )
+}
+
+/**
+ * Intercepta el resultado de una tool con el waterfall `tools.post_execute` (D95).
+ *
+ * Devolver `undefined` conserva el resultado; devolver un sobre —el mismo valor que el observador
+ * recibió, con otro `result`— lo reemplaza; devolver `veto(...)` lo corta. Un veto se traduce a un
+ * error con el código estable de una operación no autorizada, que el agent loop registra como un
+ * mensaje `tool` más: el run no se rompe. Un observador que devuelve una forma sin `result` conserva
+ * el resultado original, que es el desenlace seguro.
+ */
+async function interceptResult(
+  events: HarnessEvents,
+  request: ToolExecutionRequest,
+  result: unknown,
+): Promise<unknown> {
+  const dispatched = await events.waterfall("tools.post_execute", { request, result })
+  if (dispatched.status === "vetoed") {
+    throw intercepted(
+      request.name,
+      dispatched.crashed === true
+        ? `a result observer failed: ${dispatched.reason}`
+        : dispatched.reason ?? "vetoed",
+    )
+  }
+  const value: unknown = dispatched.value
+  return isRecord(value) && Object.hasOwn(value, "result") ? value.result : result
+}
+
+function intercepted(name: string, detail: string): HarnessError {
+  return new HarnessError(
+    HarnessErrorCode.PERMISSION_DENIED,
+    `Tool "${name}" result was intercepted: ${detail}`,
   )
 }
 

@@ -507,6 +507,12 @@ interface ToolExecutionResult {
 `compensable` existe en el tipo y todavía no tiene operación: la escritura de `fs` con compensación
 declarada es P9.2.
 
+El registro cubre las operaciones que **tocan un puerto externo** (`fs`, `shell` y `web`). El
+registro y la retirada de una tool son un efecto reversible de la **composición**, no de una
+operación de puerto, y `approval` ya publica sus transiciones como
+`approval.requested`/`approval.resolved`: por eso ninguno de los dos emite `capability.operation`.
+La tabla fija la clase del paper; lo que se registra es lo que cruza el límite de la capacidad.
+
 **Archivos.** `rorqual/src/contracts.ts`, `rorqual/src/capabilities/policy.ts` (nuevo),
 `rorqual/src/capabilities/fs.ts`, `rorqual/src/capabilities/shell.ts`,
 `rorqual/src/capabilities/web.ts`, `rorqual/src/capabilities/approval.ts`,
@@ -517,12 +523,13 @@ declarada es P9.2.
 de la política de `approval` de `deny` a `allow` aplica a la ejecución siguiente; un `update` en una
 sesión no afecta a otra que monta el mismo provider; un cambio de identidad o proveedor lanza y no
 se finge vivo; el hook ve `{service, operation, reversibility}` correctos para `fs` lectura, `shell`
-y `web` según el método; el `.jsonl` guarda la clase y la sesión se relee sin perder mensajes;
-`tools.post_execute` acepta, reemplaza y veta; el stream de transporte no recibe registros de
-operación.
+y `web` según el método; una operación denegada por la política no emite; el `.jsonl` guarda la
+clase y la sesión se relee sin perder mensajes; una emisión malformada no envenena el log;
+`tools.post_execute` acepta, reemplaza y veta, y un veto llega al loop como mensaje `tool` sin
+romper el run; el stream de transporte no recibe registros de operación.
 
-**Cierre.** Ninguna operación mediada queda sin clase declarada y registrada, y una actualización de
-política no cruza de sesión ni se confunde con un cambio de identidad.
+**Cierre.** Ninguna operación que toca un puerto externo queda sin clase declarada y registrada, y
+una actualización de política no cruza de sesión ni se confunde con un cambio de identidad.
 
 **Deuda que abre.** **P9.12 · Allowlists no vivas.** `roots`, `cwdRoots`, `hosts`, `commands`,
 `methods` y `allowPrivateNetworks` son ámbito de composición y no se actualizan por `update`; la

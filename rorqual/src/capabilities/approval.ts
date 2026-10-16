@@ -1,5 +1,5 @@
 /**
- * Capacidad `approval` (entrega 6.2).
+ * Capacidad `approval` (entrega 6.2; política viva desde la 6.5).
  *
  * `approvalComponent` publica un `ApprovalService` y registra el observador del waterfall
  * `tools.pre_execute` que lo usa (D90/D91). La capacidad no conoce tools concretas: recibe la
@@ -32,6 +32,13 @@
  * una solicitud de una sesión no aparece en las demás (6.0/6.2). El transporte llega a ella por
  * `ManagedSession.service("approval")`.
  *
+ * **Política viva (6.5).** `update` sustituye la política, el plazo o el desenlace por defecto de la
+ * sesión: el estado mutable nace en `apply` —no al construir el provider, que el store reutiliza
+ * para todas las sesiones— y `authorize`/`request` lo leen en cada llamada, así que el cambio aplica
+ * a la operación siguiente sin recargar la fiber. `createId` no es política: cambiarlo exige
+ * recomponer. `approval` no emite `capability.operation`: sus transiciones ya viajan como
+ * `approval.requested`/`approval.resolved`.
+ *
  * El plazo se mide con `setTimeout` real, no con un reloj inyectable: sin un planificador falso un
  * reloj no permitiría avanzar una espera, y un plazo corto (`timeoutMs`) prueba lo mismo sin
  * inventar una abstracción. `createId` sí es inyectable, para ids deterministas en las pruebas.
@@ -41,6 +48,8 @@ import { isJsonSerializable, UNSERIALIZABLE } from "../contracts.ts"
 import type {
   ApprovalDecision,
   ApprovalOutcome,
+  ApprovalPolicy,
+  ApprovalPolicyUpdate,
   ApprovalRequest,
   ApprovalService,
   HarnessEvent,
@@ -48,6 +57,14 @@ import type {
   ToolExecutionDecision,
 } from "../contracts.ts"
 import { HarnessError } from "../errors.ts"
+import { readPolicyPatch } from "./policy.ts"
+
+/**
+ * La política y su contexto son contrato del servicio desde la 6.5 —una actualización viva los
+ * sustituye—, así que viven en `contracts.ts` y se reexportan aquí para no romper a quien los
+ * importaba de esta capacidad.
+ */
+export type { ApprovalPolicy, ApprovalPolicyContext } from "../contracts.ts"
 
 /** Plazo por defecto de una solicitud: cinco minutos. */
 const DEFAULT_TIMEOUT_MS = 5 * 60_000
@@ -62,31 +79,7 @@ const DEFAULT_TIMEOUT_MS = 5 * 60_000
  */
 export const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
-/** Clase de operación y contexto que la política recibe para decidir. */
-export interface ApprovalPolicyContext {
-  /** Clase declarada por la tool: `shell`, `fs.write`, `web.mutate`, … */
-  readonly kind: string
-  readonly sessionId: string
-  /** Tool que pidió la autorización. */
-  readonly tool: string
-  readonly input: unknown
-  /** Resumen legible de la llamada. */
-  readonly summary: string
-  /**
-   * Los `details` declarados por la tool **no** forman parte de este contexto: son lo que el
-   * transporte muestra a la persona que decide, no una señal para la política. Decidir por el
-   * detalle exigiría ampliar el contrato, no leerlo por la puerta de atrás.
-   */
-  // (documentado, sin campo: la política decide por `kind`, `tool` y `input`)
-}
-
-/**
- * Decisión automática por clase de operación.
- *
- * `allow` autoriza sin consultar, `deny` niega con motivo y `ask` publica la solicitud para que la
- * conteste un cliente. Sin política, toda autorización declarada se pregunta.
- */
-export type ApprovalPolicy = (context: ApprovalPolicyContext) => "allow" | "ask" | "deny"
+/** Clase de operación y contexto que la política recibe para decidir: ver `contracts.ts`. */
 
 export interface ApprovalOptions {
   readonly policy?: ApprovalPolicy
@@ -113,18 +106,12 @@ interface PendingApproval {
 }
 
 export function approvalComponent(options: ApprovalOptions = {}): Component {
-  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_TIMEOUT_MS) {
-    throw new RangeError(`timeoutMs must be an integer between 1 and ${MAX_TIMEOUT_MS}`)
-  }
-  const defaultOutcome = options.defaultOutcome ?? "denied"
-  if (defaultOutcome !== "denied" && defaultOutcome !== "cancelled") {
-    throw new Error("defaultOutcome must be 'denied' or 'cancelled'")
-  }
+  const initialTimeoutMs = readTimeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS)
+  const initialDefaultOutcome = readDefaultOutcome(options.defaultOutcome ?? "denied")
   if (options.policy !== undefined && typeof options.policy !== "function") {
     throw new TypeError("policy must be a function")
   }
-  const policy = options.policy ?? (() => "ask" as const)
+  const initialPolicy = options.policy ?? (() => "ask" as const)
   const createId = options.createId ?? (() => crypto.randomUUID())
 
   return {
@@ -134,6 +121,11 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
     provide: ["approval"],
     apply: async function* (ctx) {
       const pending = new Map<string, PendingApproval>()
+      // Estado vivo de la sesión (6.5): la autoridad y el plazo se leen en cada operación, así que
+      // `update` los cambia sin recargar la fiber y el cambio no cruza a otra sesión.
+      let policy: ApprovalPolicy = initialPolicy
+      let timeoutMs = initialTimeoutMs
+      let defaultOutcome = initialDefaultOutcome
 
       const publish = (event: HarnessEvent): void => ctx.events.publish(event)
 
@@ -243,6 +235,25 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
           return settle(id, decision)
         },
         pending: () => [...pending.values()].map((entry) => entry.request),
+        update(patch) {
+          // El parche se lee contra la lista de claves de política: `createId` —identidad del
+          // provider— no está y un intento de cambiarla falla en vez de fingir una actualización.
+          const checked = readPolicyPatch<ApprovalPolicyUpdate>("approval", patch, [
+            "policy",
+            "timeoutMs",
+            "defaultOutcome",
+          ])
+          if (checked.policy !== undefined) {
+            if (typeof checked.policy !== "function") {
+              throw new TypeError("policy must be a function")
+            }
+            policy = checked.policy
+          }
+          if (checked.timeoutMs !== undefined) timeoutMs = readTimeout(checked.timeoutMs)
+          if (checked.defaultOutcome !== undefined) {
+            defaultOutcome = readDefaultOutcome(checked.defaultOutcome)
+          }
+        },
       }
 
       /**
@@ -336,4 +347,27 @@ function describeVerdict(value: unknown): string {
   if (typeof value === "object") return Array.isArray(value) ? "an array" : "an object"
   if (typeof value === "function") return "a function"
   return String(value)
+}
+
+/**
+ * Valida un plazo con la misma regla que las opciones del provider.
+ *
+ * El máximo no es cosmético: `setTimeout` guarda el retardo en un entero de 32 bits con signo y, por
+ * encima, la plataforma lo recorta a 1 ms, así que un plazo que se aceptara como válido vencería de
+ * inmediato. Lo usan el montaje y `update`, para que una actualización no acepte lo que el montaje
+ * habría rechazado.
+ */
+function readTimeout(value: unknown): number {
+  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > MAX_TIMEOUT_MS) {
+    throw new RangeError(`timeoutMs must be an integer between 1 and ${MAX_TIMEOUT_MS}`)
+  }
+  return value as number
+}
+
+/** Valida el desenlace por defecto: solo valores que no autorizan. */
+function readDefaultOutcome(value: unknown): Extract<ApprovalOutcome, "denied" | "cancelled"> {
+  if (value !== "denied" && value !== "cancelled") {
+    throw new Error("defaultOutcome must be 'denied' or 'cancelled'")
+  }
+  return value
 }

@@ -36,13 +36,15 @@
  * no la memoria del proceso: el runner materializa la salida antes de devolverla (límite conocido,
  * como en `fs`).
  *
- * El proceso es de clase **irreversible** (el comando puede mutar el sistema); la metadata de
- * reversibilidad por operación llega en la 6.5.
+ * El proceso es de clase **irreversible** (el comando puede mutar el sistema). Desde la 6.5 cada
+ * ejecución emite esa clase por el hook `capability.operation` antes de lanzar, y `update` sustituye
+ * el plazo y el tope de salida de la sesión sin recargar la fiber.
  */
 import type { Component } from "@stroma/core"
 import type {
   ApprovalService,
-  ShellLimits,
+  Reversibility,
+  ShellPolicyUpdate,
   ShellResult,
   ShellRunRequest,
   ShellService,
@@ -51,6 +53,7 @@ import type {
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import type { SessionConfig } from "../sessions.ts"
 import { createRootResolver, mapPortError, type PathPort } from "./paths.ts"
+import { positiveInteger, readPolicyPatch, stringList } from "./policy.ts"
 
 /** Plazo por defecto de un proceso: treinta segundos. */
 const DEFAULT_TIMEOUT_MS = 30_000
@@ -202,6 +205,10 @@ const denoCommandRunner: CommandRunner = {
  * configurada falle donde se declara (D88). `approval` es una dependencia **opcional**: sin ella la
  * capacidad se monta y toda ejecución se deniega con `permission_denied`, que es el fallo cerrado
  * que la 6.2 eligió para una tool sin bus.
+ *
+ * El plazo y el tope de salida son **política viva** (6.5): el estado mutable nace en cada `apply`
+ * —el store reutiliza el mismo `Component` para todas las sesiones— y `update` lo sustituye. La
+ * allowlist y los roots del `cwd` son ámbito del montaje.
  */
 export function shellProvider(options: ShellProviderOptions): Component {
   const commands = stringList(options.commands, "commands")
@@ -211,11 +218,8 @@ export function shellProvider(options: ShellProviderOptions): Component {
     ? Object.freeze([Deno.cwd()])
     : stringList(options.cwdRoots, "cwdRoots")
   if (cwdRoots.length === 0) throw new Error("shell requires at least one cwd root")
-  const timeoutMs = positiveInteger(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, "timeoutMs")
-  if (timeoutMs > MAX_TIMEOUT_MS) {
-    throw new RangeError(`timeoutMs must be an integer between 1 and ${MAX_TIMEOUT_MS}`)
-  }
-  const maxOutputBytes = positiveInteger(
+  const initialTimeoutMs = readTimeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, "timeoutMs")
+  const initialMaxOutputBytes = positiveInteger(
     options.maxOutputBytes ?? DEFAULT_MAX_OUTPUT_BYTES,
     "maxOutputBytes",
   )
@@ -230,9 +234,8 @@ export function shellProvider(options: ShellProviderOptions): Component {
   const runner = options.runner ?? denoCommandRunner
   const pathPort = options.fileSystem ?? denoPathPort
   // La misma política de roots que `fs`: canonicalización perezosa, symlinks y contención por
-  // segmento (6.1/6.3).
+  // segmento (6.1/6.3). Los roots son ámbito del montaje y no se actualizan.
   const { roots, locate } = createRootResolver(cwdRoots, pathPort)
-  const limits: ShellLimits = Object.freeze({ timeoutMs, maxOutputBytes })
 
   const resolveCwd = async (requested: string | undefined): Promise<string> => {
     if (requested === undefined) return (await roots())[0]
@@ -274,7 +277,8 @@ export function shellProvider(options: ShellProviderOptions): Component {
   }
 
   return {
-    inject: [],
+    // El bus del ámbito de la sesión: por ahí se emite la metadata de cada ejecución (6.5).
+    inject: ["events"],
     optional: ["approval"],
     provide: ["shell"],
     apply: async function* (ctx, config) {
@@ -282,10 +286,18 @@ export function shellProvider(options: ShellProviderOptions): Component {
       // Montada fuera de una sesión no hay a quién pedirle autorización, y sin autorización no se
       // lanza nada: `run` lo deniega.
       const sessionId = sessionIdOf(config)
+      // Límites vivos de esta sesión (6.5): se leen en cada ejecución.
+      let timeoutMs = initialTimeoutMs
+      let maxOutputBytes = initialMaxOutputBytes
+      const report = (operation: string, reversibility: Reversibility): Promise<void> =>
+        ctx.events.serial("capability.operation", { service: "shell", operation, reversibility })
+
       const shell: ShellService = {
         commands,
         cwdRoots,
-        limits,
+        get limits() {
+          return { timeoutMs, maxOutputBytes }
+        },
         async run(request, signal) {
           signal?.throwIfAborted()
           const parsed = parseRunRequest(request, "shell.run")
@@ -307,6 +319,9 @@ export function shellProvider(options: ShellProviderOptions): Component {
           // Entre la autorización y el lanzamiento pudo abortarse el run: un permiso concedido a
           // destiempo no puede arrancar un proceso.
           signal?.throwIfAborted()
+          // Auditoría antes del efecto: el proceso se registra como irreversible antes de existir, y
+          // una llamada denegada por la allowlist o por la autorización no llega hasta aquí.
+          await report("run", "irreversible")
           return await spawn(runner, {
             command: parsed.command,
             args,
@@ -316,6 +331,19 @@ export function shellProvider(options: ShellProviderOptions): Component {
             maxOutputBytes: Math.min(parsed.maxOutputBytes ?? maxOutputBytes, maxOutputBytes),
             ...(signal === undefined ? {} : { signal }),
           })
+        },
+        update(patch) {
+          // `commands` y `cwdRoots` no están en la lista: son ámbito del montaje.
+          const checked = readPolicyPatch<ShellPolicyUpdate>("shell", patch, [
+            "timeoutMs",
+            "maxOutputBytes",
+          ])
+          if (checked.timeoutMs !== undefined) {
+            timeoutMs = readTimeout(checked.timeoutMs, "timeoutMs")
+          }
+          if (checked.maxOutputBytes !== undefined) {
+            maxOutputBytes = positiveInteger(checked.maxOutputBytes, "maxOutputBytes")
+          }
         },
       }
       yield ctx.provide("shell", shell)
@@ -343,9 +371,12 @@ export function shellTools(): Component {
 function runCommandTool(shell: ShellService): ToolDefinition {
   return {
     name: "run_command",
-    description: `Run one of the allowed commands (${
-      shell.commands.join(", ")
-    }) with structured arguments; a shell string is never interpreted. The working directory must be inside the configured roots. Every call needs an allowed authorization decision before the process starts, output is capped at ${shell.limits.maxOutputBytes} bytes per stream and the process is killed after ${shell.limits.timeoutMs} ms.`,
+    // Se computa al leerla: un `update` de los límites no puede dejar al modelo con los anteriores.
+    get description() {
+      return `Run one of the allowed commands (${
+        shell.commands.join(", ")
+      }) with structured arguments; a shell string is never interpreted. The working directory must be inside the configured roots. Every call needs an allowed authorization decision before the process starts, output is capped at ${shell.limits.maxOutputBytes} bytes per stream and the process is killed after ${shell.limits.timeoutMs} ms.`
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -588,29 +619,13 @@ function assertNoNul(value: string, label: string, field: string): void {
   if (value.includes("\0")) throw new TypeError(`${label} does not accept NUL bytes in ${field}`)
 }
 
-/**
- * Valida una lista de cadenas no vacías copiada a un array inmutable.
- *
- * Un byte NUL se rechaza aquí: la entrada de una llamada ya lo hace, y una entrada de configuración
- * con NUL —un comando que nunca coincidirá, un root que el sistema no puede resolver, una variable
- * que no existe— sería una pieza declarada que nunca puede funcionar.
- */
-function stringList(value: readonly string[], field: string): readonly string[] {
-  if (!Array.isArray(value)) throw new TypeError(`${field} must be an array of strings`)
-  return Object.freeze(value.map((entry) => {
-    if (typeof entry !== "string" || entry.length === 0) {
-      throw new Error(`${field} must be non-empty strings`)
-    }
-    if (entry.includes("\0")) throw new TypeError(`${field} must not contain NUL bytes`)
-    return entry
-  }))
-}
-
-function positiveInteger(value: unknown, field: string): number {
-  if (!Number.isInteger(value) || (value as number) < 1) {
-    throw new RangeError(`${field} must be a positive integer`)
+/** Plazo del provider o de una llamada, con el tope que `setTimeout` admite. */
+function readTimeout(value: unknown, field: string): number {
+  const timeoutMs = positiveInteger(value, field)
+  if (timeoutMs > MAX_TIMEOUT_MS) {
+    throw new RangeError(`${field} must be an integer between 1 and ${MAX_TIMEOUT_MS}`)
   }
-  return value as number
+  return timeoutMs
 }
 
 /** Sesión del config de la composición; `undefined` si el componente se monta fuera de una sesión. */

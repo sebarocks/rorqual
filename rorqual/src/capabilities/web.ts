@@ -49,18 +49,27 @@
  * dirección privada. En Deno 2.9.7 `Deno.createHttpClient({ dial })` no invoca el callback, así que
  * la fijación de conexión pide un proxy propio y queda fuera de esta entrega. Misma clase de ventana
  * que **P9.7** abrió para `fs` y el `cwd` de `shell`.
+ *
+ * Desde la 6.5 el plazo, los topes de cuerpo y el máximo de redirects son **política viva**:
+ * `update` los sustituye sin recargar la fiber, `limits` es la instantánea vigente y cada llamada
+ * emite su clase de reversibilidad —reversible para `GET`/`HEAD`, irreversible para una mutación—
+ * por el hook `capability.operation`. La allowlist, los métodos y `allowPrivateNetworks` siguen
+ * siendo ámbito del montaje.
  */
 import type { Component } from "@stroma/core"
 import type {
   ApprovalService,
+  HarnessEvents,
+  Reversibility,
   ToolDefinition,
   WebFetchRequest,
-  WebLimits,
+  WebPolicyUpdate,
   WebResponse,
   WebService,
 } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import type { SessionConfig } from "../sessions.ts"
+import { nonNegativeInteger, positiveInteger, readPolicyPatch, stringList } from "./policy.ts"
 
 /** Plazo por defecto de una petición: treinta segundos. */
 const DEFAULT_TIMEOUT_MS = 30_000
@@ -269,6 +278,10 @@ const denoDnsResolver: WebResolver = {
  * configurada falle donde se declara (D88). `approval` es una dependencia **opcional**: sin ella la
  * capacidad se monta y toda mutación se deniega con `permission_denied`, que es el fallo cerrado
  * que la 6.2 eligió para una tool sin bus. Una lectura (`GET`/`HEAD`) no necesita autorización.
+ *
+ * El plazo, los topes de cuerpo y el máximo de redirects son **política viva** (6.5): el estado
+ * mutable nace en cada `apply` —el store reutiliza el mismo `Component` para todas las sesiones— y
+ * `update` lo sustituye. La allowlist, los métodos y `allowPrivateNetworks` son del montaje.
  */
 export function webProvider(options: WebProviderOptions): Component {
   const hosts = stringList(options.hosts, "hosts")
@@ -283,16 +296,13 @@ export function webProvider(options: WebProviderOptions): Component {
   })
   if (methods.length === 0) throw new Error("web requires at least one allowed method")
   const allowedMethods = new Set(methods)
-  const timeoutMs = positiveInteger(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, "timeoutMs")
-  if (timeoutMs > MAX_TIMEOUT_MS) {
-    throw new RangeError(`timeoutMs must be an integer between 1 and ${MAX_TIMEOUT_MS}`)
-  }
-  const maxBytes = positiveInteger(options.maxBytes ?? DEFAULT_MAX_BYTES, "maxBytes")
-  const maxBodyBytes = positiveInteger(
+  const initialTimeoutMs = readTimeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, "timeoutMs")
+  const initialMaxBytes = positiveInteger(options.maxBytes ?? DEFAULT_MAX_BYTES, "maxBytes")
+  const initialMaxBodyBytes = positiveInteger(
     options.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES,
     "maxBodyBytes",
   )
-  const maxRedirects = nonNegativeInteger(
+  const initialMaxRedirects = nonNegativeInteger(
     options.maxRedirects ?? DEFAULT_MAX_REDIRECTS,
     "maxRedirects",
   )
@@ -308,7 +318,6 @@ export function webProvider(options: WebProviderOptions): Component {
   }
   const port = options.fetch ?? denoFetchPort
   const resolver = options.resolver ?? denoDnsResolver
-  const limits: WebLimits = Object.freeze({ timeoutMs, maxBytes, maxRedirects })
   const policy: WebPolicy = {
     allowed,
     allowedMethods,
@@ -318,7 +327,8 @@ export function webProvider(options: WebProviderOptions): Component {
   }
 
   return {
-    inject: [],
+    // El bus del ámbito de la sesión: por ahí se emite la metadata de cada llamada (6.5).
+    inject: ["events"],
     optional: ["approval"],
     provide: ["web"],
     apply: async function* (ctx, config) {
@@ -329,10 +339,17 @@ export function webProvider(options: WebProviderOptions): Component {
       const web = createWebService({
         hosts,
         methods,
-        limits,
-        maxBodyBytes,
         policy,
         sessionId,
+        // Límites vivos de esta sesión (6.5): nacen aquí, no al construir el provider, que el store
+        // reutiliza para todas las sesiones.
+        state: {
+          timeoutMs: initialTimeoutMs,
+          maxBytes: initialMaxBytes,
+          maxBodyBytes: initialMaxBodyBytes,
+          maxRedirects: initialMaxRedirects,
+        },
+        events: ctx.events,
         approval: () => ctx.get("approval") as ApprovalService | undefined,
       })
       yield ctx.provide("web", web)
@@ -350,6 +367,19 @@ interface WebPolicy {
 }
 
 /**
+ * Límites vivos de una sesión.
+ *
+ * Es mutable a propósito: `update` los sustituye y cada llamada los lee. La allowlist, los métodos y
+ * `allowPrivateNetworks` no están aquí porque son ámbito del montaje.
+ */
+interface WebPolicyState {
+  timeoutMs: number
+  maxBytes: number
+  maxBodyBytes: number
+  maxRedirects: number
+}
+
+/**
  * Construye el servicio de una sesión.
  *
  * `approval` se lee de forma **perezosa** en cada mutación: el orden de la composición no importa y
@@ -358,13 +388,17 @@ interface WebPolicy {
 function createWebService(options: {
   readonly hosts: readonly string[]
   readonly methods: readonly string[]
-  readonly limits: WebLimits
-  readonly maxBodyBytes: number
   readonly policy: WebPolicy
   readonly sessionId: string | undefined
+  /** Límites vivos de la sesión; el servicio los lee en cada llamada. */
+  readonly state: WebPolicyState
+  readonly events: HarnessEvents
   readonly approval: () => ApprovalService | undefined
 }): WebService {
-  const { hosts, methods, limits, maxBodyBytes, policy, sessionId, approval } = options
+  const { hosts, methods, policy, sessionId, state, events, approval } = options
+
+  const report = (operation: string, reversibility: Reversibility): Promise<void> =>
+    events.serial("capability.operation", { service: "web", operation, reversibility })
 
   /** Abre un salto ya validado: esquema, allowlist y red privada comprobados. */
   const resolveTarget = async (raw: string, signal?: AbortSignal): Promise<URL> => {
@@ -390,14 +424,20 @@ function createWebService(options: {
   return {
     hosts,
     methods,
-    limits,
+    get limits() {
+      return {
+        timeoutMs: state.timeoutMs,
+        maxBytes: state.maxBytes,
+        maxRedirects: state.maxRedirects,
+      }
+    },
     async fetch(request, signal) {
       signal?.throwIfAborted()
-      const parsed = parseFetchRequest(request, "web.fetch", maxBodyBytes)
+      const parsed = parseFetchRequest(request, "web.fetch", state.maxBodyBytes)
       // Los límites de la llamada se resuelven una vez: acortan los del provider, nunca los
       // amplían.
-      const budget = Math.min(parsed.timeoutMs ?? limits.timeoutMs, limits.timeoutMs)
-      const cap = Math.min(parsed.maxBytes ?? limits.maxBytes, limits.maxBytes)
+      const budget = Math.min(parsed.timeoutMs ?? state.timeoutMs, state.timeoutMs)
+      const cap = Math.min(parsed.maxBytes ?? state.maxBytes, state.maxBytes)
       let method = parsed.method ?? "GET"
       // El método se comprueba antes de resolver: no se resuelve un nombre para una petición que no
       // va a salir.
@@ -419,16 +459,22 @@ function createWebService(options: {
       try {
         let current = await resolveTarget(parsed.url, controller.signal)
         for (let redirects = 0;; redirects++) {
-          // La autorización se pide una vez por llamada, no por salto: la decisión cubre la cadena
-          // y una redirección solo puede quedarse corta —la allowlist y la red privada se revalidan
-          // en `resolveTarget` para cada salto—.
-          if (redirects === 0 && MUTATING_METHODS.has(method)) {
-            await authorize(approval(), sessionId, {
-              method,
-              url: current.href,
-              headers: parsed.headers,
-              body: parsed.body,
-            }, signal)
+          if (redirects === 0) {
+            // La autorización se pide una vez por llamada, no por salto: la decisión cubre la cadena
+            // y una redirección solo puede quedarse corta —la allowlist y la red privada se
+            // revalidan en `resolveTarget` para cada salto—.
+            if (MUTATING_METHODS.has(method)) {
+              await authorize(approval(), sessionId, {
+                method,
+                url: current.href,
+                headers: parsed.headers,
+                body: parsed.body,
+              }, signal)
+            }
+            // Auditoría antes del efecto: la clase se decide por el método pedido —una lectura es
+            // reversible y una mutación, irreversible— y se emite una sola vez por llamada, ya
+            // pasada la autorización y antes de la primera petición.
+            await report("fetch", MUTATING_METHODS.has(method) ? "irreversible" : "reversible")
           }
           const response = await send(
             policy.port,
@@ -453,10 +499,10 @@ function createWebService(options: {
               `Redirect without a Location header: ${redact(current.href)}`,
             )
           }
-          if (redirects >= limits.maxRedirects) {
+          if (redirects >= state.maxRedirects) {
             throw new HarnessError(
               HarnessErrorCode.PERMISSION_DENIED,
-              `Too many redirects (>${limits.maxRedirects}) from ${redact(current.href)}`,
+              `Too many redirects (>${state.maxRedirects}) from ${redact(current.href)}`,
             )
           }
           // El cuerpo de un redirect no se usa y no se lee: se descarta en el acto para no dejar el
@@ -492,6 +538,28 @@ function createWebService(options: {
         signal?.removeEventListener("abort", forward)
       }
     },
+    update(patch) {
+      // La allowlist, los métodos y `allowPrivateNetworks` no están en la lista: son ámbito del
+      // montaje, y un intento de cambiarlos lanza en vez de fingir una actualización viva.
+      const checked = readPolicyPatch<WebPolicyUpdate>("web", patch, [
+        "timeoutMs",
+        "maxBytes",
+        "maxBodyBytes",
+        "maxRedirects",
+      ])
+      if (checked.timeoutMs !== undefined) {
+        state.timeoutMs = readTimeout(checked.timeoutMs, "timeoutMs")
+      }
+      if (checked.maxBytes !== undefined) {
+        state.maxBytes = positiveInteger(checked.maxBytes, "maxBytes")
+      }
+      if (checked.maxBodyBytes !== undefined) {
+        state.maxBodyBytes = positiveInteger(checked.maxBodyBytes, "maxBodyBytes")
+      }
+      if (checked.maxRedirects !== undefined) {
+        state.maxRedirects = nonNegativeInteger(checked.maxRedirects, "maxRedirects")
+      }
+    },
   }
 }
 
@@ -522,11 +590,14 @@ export function webTools(): Component {
 function httpFetchTool(web: WebService): ToolDefinition {
   return {
     name: "http_fetch",
-    description: `Fetch one URL from an allowed host (${
-      web.hosts.join(", ")
-    }). Only the allowed methods (${
-      web.methods.join(", ")
-    }) are accepted; methods that mutate need an authorized decision before the request leaves. Private networks are blocked unless the capability enables them, redirects are revalidated against the same policy and the response body is capped at ${web.limits.maxBytes} bytes.`,
+    // Se computa al leerla: un `update` de los límites no puede dejar al modelo con los anteriores.
+    get description() {
+      return `Fetch one URL from an allowed host (${
+        web.hosts.join(", ")
+      }). Only the allowed methods (${
+        web.methods.join(", ")
+      }) are accepted; methods that mutate need an authorized decision before the request leaves. Private networks are blocked unless the capability enables them, redirects are revalidated against the same policy and the response body is capped at ${web.limits.maxBytes} bytes.`
+    },
     inputSchema: {
       type: "object",
       properties: {
@@ -1199,35 +1270,13 @@ function detailsFor(
   }
 }
 
-/**
- * Valida una lista de cadenas no vacías copiada a un array inmutable.
- *
- * Un byte NUL se rechaza aquí, como en la entrada de una llamada: una entrada de configuración con
- * NUL sería una pieza declarada que nunca puede coincidir.
- */
-function stringList(value: readonly string[], field: string): readonly string[] {
-  if (!Array.isArray(value)) throw new TypeError(`${field} must be an array of strings`)
-  return Object.freeze(value.map((entry) => {
-    if (typeof entry !== "string" || entry.length === 0) {
-      throw new Error(`${field} must be non-empty strings`)
-    }
-    if (entry.includes("\0")) throw new TypeError(`${field} must not contain NUL bytes`)
-    return entry
-  }))
-}
-
-function positiveInteger(value: unknown, field: string): number {
-  if (!Number.isInteger(value) || (value as number) < 1) {
-    throw new RangeError(`${field} must be a positive integer`)
+/** Plazo del provider o de una llamada, con el tope que `setTimeout` admite. */
+function readTimeout(value: unknown, field: string): number {
+  const timeoutMs = positiveInteger(value, field)
+  if (timeoutMs > MAX_TIMEOUT_MS) {
+    throw new RangeError(`${field} must be an integer between 1 and ${MAX_TIMEOUT_MS}`)
   }
-  return value as number
-}
-
-function nonNegativeInteger(value: unknown, field: string): number {
-  if (!Number.isInteger(value) || (value as number) < 0) {
-    throw new RangeError(`${field} must be a non-negative integer`)
-  }
-  return value as number
+  return timeoutMs
 }
 
 function isErrorName(error: unknown, name: string): boolean {

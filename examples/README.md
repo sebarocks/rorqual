@@ -183,6 +183,44 @@ bloqueo de la red privada —con y sin `allowPrivateNetworks`—, la revalidaci�
 redirect y el ciclo de autorización de una mutación, que no sale hasta que el smoke la resuelve.
 Requiere `--allow-net=127.0.0.1` (la tarea lo declara) y no usa red externa ni credenciales.
 
+### Política viva y auditoría (Fase 6.5)
+
+Cada capacidad publica un servicio cuyo `update(patch)` cambia su **política viva** sin recargar la
+fiber, y el cambio aplica a la operación siguiente de esa sesión:
+
+```ts
+ctx.fs.update({ maxBytes: 4096 }) // límites operacionales
+ctx.shell.update({ timeoutMs: 5_000, maxOutputBytes: 8192 })
+ctx.web.update({ maxBytes: 2048, maxRedirects: 2 })
+ctx.approval.update({ policy: (op) => op.kind === "shell" ? "deny" : "allow" }) // autoridad
+```
+
+Solo se aceptan claves de política: un cambio de **identidad o proveedor** (`roots`, `cwdRoots`,
+`hosts`, `commands`, `methods`, `allowPrivateNetworks`, `fileSystem`, `runner`, `fetch`, `resolver`,
+`createId`) se rechaza con `TypeError` porque exige recomponer el componente. El estado es de la
+sesión: actualizar una no toca a las demás que montan el mismo provider.
+
+Cada operación mediada —`fs`, `shell` y `web`— emite por el hook in-process `capability.operation`
+su metadata `{ service, operation, reversibility }` (`reversible` para una lectura, `irreversible`
+para un proceso o una mutación) antes de tocar su puerto. El store de sesiones la persiste como un
+registro `{"type":"operation",…}` en el `.jsonl`, y un componente de auditoría se monta observando
+el mismo hook:
+
+```ts
+const audit: Component = {
+  inject: ["events"],
+  provide: [],
+  apply: async function* (ctx) {
+    yield ctx.events.on("capability.operation", (metadata) => console.error(metadata))
+  },
+}
+```
+
+El hook es de modo `serial`: observa y no puede vetar ni reetiquetar. Para interceptar el resultado
+de una tool existe el waterfall `tools.post_execute`, que recibe `{ request, result }` y puede
+conservarlo (devolver `undefined`), reemplazarlo (devolver el sobre con otro `result`) o vetarlo
+(`veto(motivo)`), en cuyo caso el agent loop registra un mensaje `tool` con el motivo.
+
 ## Recorrido HTTP con curl
 
 Con el servidor de `examples/http.ts` en marcha:

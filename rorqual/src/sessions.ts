@@ -4,7 +4,9 @@ import type {
   HarnessEvents,
   ManagedSession,
   Message,
+  OperationMetadata,
   QuarantinedSession,
+  Reversibility,
   Session,
   SessionInfo,
   SessionLease,
@@ -62,6 +64,23 @@ interface MessageRecord {
   readonly type: "message"
   readonly message: Message
 }
+
+/**
+ * Registro de auditoría de una operación mediada (6.5).
+ *
+ * No es transcript: `readSessionFile` lo acepta y lo salta, así que la sesión se relee con los
+ * mismos mensajes. Es un cambio de formato **no compatible hacia atrás**: un binario anterior a la
+ * 6.5 encuentra un tipo que no conoce y pone el `.jsonl` en cuarentena, que es no destructiva.
+ */
+interface OperationRecord {
+  readonly type: "operation"
+  readonly service: string
+  readonly operation: string
+  readonly reversibility: Reversibility
+}
+
+/** Todo lo que puede aparecer en el `.jsonl` de una sesión. */
+type SessionLogRecord = SessionRecord | MessageRecord | OperationRecord
 
 export function sessionStoreComponent(options: SessionStoreOptions = {}): Component {
   const directory = options.directory ?? DEFAULT_DIRECTORY
@@ -447,10 +466,19 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     // los observadores de otra, mientras que publicar sigue publicando en el bus del harness, que
     // es el que alimenta el stream de transporte (D86).
     const events = this.#events.scope()
+    // Las escrituras del transcript y de la auditoría se serializan en una cola: dos `append`
+    // concurrentes al mismo archivo podrían intercalar registros. Un fallo no rompe la cadena —la
+    // escritura siguiente espera al cierre de esta, no a su éxito—, pero sí se propaga a su llamador.
+    let writes: Promise<void> = Promise.resolve()
+    const write = (record: SessionLogRecord): Promise<void> => {
+      const next = writes.then(() => appendRecord(this.#fileSystem, this.#path(id), record))
+      writes = next.catch(() => {})
+      return next
+    }
     const session: Session = {
       messages: () => messages.slice(),
       append: async (message) => {
-        await appendRecord(this.#fileSystem, this.#path(id), { type: "message", message })
+        await write({ type: "message", message })
         messages.push(message)
         for (const listener of [...messageListeners]) listener(message)
       },
@@ -473,6 +501,24 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         yield scope.provide("events", events)
       },
     }
+    // Auditoría de operaciones (6.5): cada capacidad emite `{ service, operation, reversibility }`
+    // por el hook y el store, que es dueño del `.jsonl`, lo persiste. La retirada se cede como
+    // etapa del efecto, así que descargar la sesión deja de escribir; un fallo del observador se
+    // cuenta en `observerErrors()` y no tumba la operación, como cualquier otro hook.
+    const auditProvider: Component = {
+      inject: [],
+      provide: [],
+      apply: async function* () {
+        yield events.on("capability.operation", (metadata) => {
+          if (!isOperationMetadata(metadata)) {
+            // Una emisión malformada es un defecto de una capacidad, no del log: se reporta como
+            // fallo de observador y no se escribe un registro que el lector tendría que rechazar.
+            throw new TypeError("capability.operation received malformed metadata")
+          }
+          return write({ type: "operation", ...metadata })
+        })
+      },
+    }
     try {
       // Fase 1: dependencias compartidas y transcript. Se esperan antes de montar la composición,
       // porque una fiber no se activa hasta que sus `inject` están disponibles y `await()` no
@@ -482,6 +528,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         ctx.use(toolsProvider(this.#toolDefinitions(), { events, sessionId: id })).await(),
         ctx.use(sessionProvider).await(),
         ctx.use(eventsProvider).await(),
+        ctx.use(auditProvider).await(),
       ])
       // Fase 2: la composición, en orden de declaración. Cada componente puede depender de los
       // anteriores, que a esta altura ya están activos.
@@ -536,7 +583,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
 async function appendRecord(
   fileSystem: SessionFileSystem,
   path: string,
-  record: SessionRecord | MessageRecord,
+  record: SessionLogRecord,
 ): Promise<void> {
   await fileSystem.appendTextFile(path, `${JSON.stringify(record)}\n`)
 }
@@ -562,6 +609,9 @@ async function readSessionFile(
       createdAt ??= record.createdAt
     } else if (record.type === "message" && isMessage(record.message)) {
       messages.push(record.message)
+    } else if (record.type === "operation" && isOperationMetadata(record)) {
+      // La auditoría no es transcript: se acepta y se salta. Un registro `operation` malformado sí
+      // invalida el archivo, como cualquier otro registro que la sesión no sabe leer.
     } else {
       throw new Error(`Invalid session record in ${path}`)
     }
@@ -592,6 +642,21 @@ function isMessage(value: unknown): value is Message {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null
+}
+
+/**
+ * Valida la metadata de una operación antes de escribirla.
+ *
+ * El hook la tipa, pero lo que llega en ejecución es lo que despachó un componente: una emisión sin
+ * `service`, sin `operation` o con una clase que no existe no puede entrar en el log, porque
+ * `readSessionFile` la rechazaría y apartaría la sesión entera por un registro de auditoría.
+ */
+function isOperationMetadata(value: unknown): value is OperationMetadata {
+  if (!isRecord(value)) return false
+  if (typeof value.service !== "string" || value.service.length === 0) return false
+  if (typeof value.operation !== "string" || value.operation.length === 0) return false
+  return value.reversibility === "reversible" || value.reversibility === "compensable" ||
+    value.reversibility === "irreversible"
 }
 
 const denoFileSystem: SessionFileSystem = {

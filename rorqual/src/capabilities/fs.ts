@@ -24,11 +24,16 @@
  * Límite conocido (P9.7): la resolución es por ruta y no por descriptor, así que una carrera que
  * cambie un symlink entre `realPath` y la lectura no queda cubierta. El endurecimiento por
  * descriptor y la cobertura del puerto real son trabajo posterior, no de esta entrega.
+ *
+ * Desde la 6.5 la capacidad es **política viva**: `update` sustituye `maxBytes` y `maxEntries` de la
+ * sesión sin recargar la fiber, `limits` es la instantánea vigente y cada operación emite su clase
+ * de reversibilidad por el hook `capability.operation`. Los roots siguen siendo ámbito del montaje.
  */
 import type { Component } from "@stroma/core"
-import type { FsService, ToolDefinition } from "../contracts.ts"
+import type { FsPolicyUpdate, FsService, Reversibility, ToolDefinition } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { childPath, createRootResolver, mapPortError } from "./paths.ts"
+import { positiveInteger, readPolicyPatch } from "./policy.ts"
 
 const DEFAULT_MAX_BYTES = 1024 * 1024
 const DEFAULT_MAX_ENTRIES = 1000
@@ -92,7 +97,9 @@ const denoFileSystem: FileSystemPort = {
  * Publica un `FsService` de solo lectura.
  *
  * Las opciones se validan al construir el componente, no al montarlo, para que una composición mal
- * configurada falle en el sitio donde se declara (D88).
+ * configurada falle en el sitio donde se declara (D88). Los límites, en cambio, son **política
+ * viva** (6.5): el estado mutable nace en cada `apply` —el store reutiliza el mismo `Component` para
+ * todas las sesiones— y `update` lo sustituye sin recargar la fiber.
  */
 export function fsProvider(options: FsProviderOptions): Component {
   const roots = options.roots
@@ -105,18 +112,12 @@ export function fsProvider(options: FsProviderOptions): Component {
     }
     return root
   }))
-  const maxBytes = options.maxBytes ?? DEFAULT_MAX_BYTES
-  if (!Number.isInteger(maxBytes) || maxBytes < 1) {
-    throw new RangeError("maxBytes must be a positive integer")
-  }
-  const maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES
-  if (!Number.isInteger(maxEntries) || maxEntries < 1) {
-    throw new RangeError("maxEntries must be a positive integer")
-  }
+  const initialMaxBytes = positiveInteger(options.maxBytes ?? DEFAULT_MAX_BYTES, "maxBytes")
+  const initialMaxEntries = positiveInteger(options.maxEntries ?? DEFAULT_MAX_ENTRIES, "maxEntries")
   const port = options.fileSystem ?? denoFileSystem
 
   // La canonicalización de roots, su orden y la contención por segmento viven en `paths.ts`: `shell`
-  // valida el `cwd` con la misma política (6.3).
+  // valida el `cwd` con la misma política (6.3). Los roots son ámbito del montaje y no se actualizan.
   const { locate } = createRootResolver(configuredRoots, port)
 
   const statOf = async (canonical: string, requested: string): Promise<FileSystemStat> => {
@@ -127,83 +128,108 @@ export function fsProvider(options: FsProviderOptions): Component {
     }
   }
 
-  const fs: FsService = {
-    roots: configuredRoots,
-    limits: { maxBytes, maxEntries },
-    async readTextFile(path) {
-      const canonical = await locate(path)
-      const info = await statOf(canonical, path)
-      if (!info.isFile) {
-        throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a file: ${path}`)
-      }
-      // Doble comprobación del límite: el `stat` evita leer un archivo enorme y el tamaño real de lo
-      // leído evita que un archivo que creció entre ambos se cuele (la ventana sin descriptor sigue
-      // siendo P9.7).
-      if (info.size > maxBytes) {
-        throw new HarnessError(
-          HarnessErrorCode.TOO_LARGE,
-          `File exceeds ${maxBytes} bytes: ${path}`,
-        )
-      }
-      const bytes = await readFile(port, canonical, path)
-      if (bytes.length > maxBytes) {
-        throw new HarnessError(
-          HarnessErrorCode.TOO_LARGE,
-          `File exceeds ${maxBytes} bytes: ${path}`,
-        )
-      }
-      // Decodificación estricta: `Deno.readTextFile` decodifica con reemplazo (U+FFFD), así que un
-      // binario se leería como texto y entraría en la sesión. El contrato de la tool es texto UTF-8
-      // y un archivo que no lo es falla con un código estable (F9).
-      try {
-        return UTF8.decode(bytes)
-      } catch (cause) {
-        throw new HarnessError(
-          HarnessErrorCode.INVALID_INPUT,
-          `Text is not valid UTF-8: ${path}`,
-          { cause },
-        )
-      }
-    },
-    async listDirectory(path) {
-      const canonical = await locate(path)
-      const info = await statOf(canonical, path)
-      if (!info.isDirectory) {
-        throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a directory: ${path}`)
-      }
-      let names: readonly string[]
-      try {
-        names = await port.readDir(canonical)
-      } catch (error) {
-        throw mapPortError(error, path)
-      }
-      // El tope se comprueba sobre lo que el puerto devolvió y antes de mapear: la lista no llega al
-      // modelo. El puerto materializa el directorio igual, así que el límite protege el contexto y no
-      // la memoria (F2 de la revisión de la 6.1).
-      if (names.length > maxEntries) {
-        throw new HarnessError(
-          HarnessErrorCode.TOO_LARGE,
-          `Directory exceeds ${maxEntries} entries: ${path}`,
-        )
-      }
-      // Rutas absolutas construidas sobre el directorio canónico, con el nombre sin resolver: con
-      // varios roots un nombre suelto podría resolverse en otro root y leer un archivo distinto del
-      // que se listó. Una entrada que sea un symlink conserva su propio nombre (F3).
-      return [...names].sort().map((name) => childPath(canonical, name))
-    },
-    async stat(path) {
-      const canonical = await locate(path)
-      const info = await statOf(canonical, path)
-      if (info.isFile) return { path: canonical, size: info.size, kind: "file" }
-      if (info.isDirectory) return { path: canonical, size: info.size, kind: "directory" }
-      throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a file or directory: ${path}`)
-    },
-  }
-
   return {
-    inject: [],
+    // El bus del ámbito de la sesión: por ahí se emite la metadata de cada operación (6.5).
+    inject: ["events"],
     provide: ["fs"],
     apply: async function* (ctx) {
+      // Límites vivos de esta sesión: se leen en cada operación, así que un `update` aplica a la
+      // siguiente sin recargar la fiber.
+      let maxBytes = initialMaxBytes
+      let maxEntries = initialMaxEntries
+      const report = (operation: string, reversibility: Reversibility): Promise<void> =>
+        ctx.events.serial("capability.operation", { service: "fs", operation, reversibility })
+
+      const fs: FsService = {
+        roots: configuredRoots,
+        get limits() {
+          return { maxBytes, maxEntries }
+        },
+        async readTextFile(path) {
+          const canonical = await locate(path)
+          // La metadata se emite pasadas las puertas de política y antes de tocar el puerto para el
+          // efecto: una ruta fuera de los roots no registra una operación que no ocurrió.
+          await report("readTextFile", "reversible")
+          const info = await statOf(canonical, path)
+          if (!info.isFile) {
+            throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a file: ${path}`)
+          }
+          // Doble comprobación del límite: el `stat` evita leer un archivo enorme y el tamaño real
+          // de lo leído evita que un archivo que creció entre ambos se cuele (la ventana sin
+          // descriptor sigue siendo P9.7).
+          if (info.size > maxBytes) {
+            throw new HarnessError(
+              HarnessErrorCode.TOO_LARGE,
+              `File exceeds ${maxBytes} bytes: ${path}`,
+            )
+          }
+          const bytes = await readFile(port, canonical, path)
+          if (bytes.length > maxBytes) {
+            throw new HarnessError(
+              HarnessErrorCode.TOO_LARGE,
+              `File exceeds ${maxBytes} bytes: ${path}`,
+            )
+          }
+          // Decodificación estricta: `Deno.readTextFile` decodifica con reemplazo (U+FFFD), así que
+          // un binario se leería como texto y entraría en la sesión. El contrato de la tool es texto
+          // UTF-8 y un archivo que no lo es falla con un código estable (F9).
+          try {
+            return UTF8.decode(bytes)
+          } catch (cause) {
+            throw new HarnessError(
+              HarnessErrorCode.INVALID_INPUT,
+              `Text is not valid UTF-8: ${path}`,
+              { cause },
+            )
+          }
+        },
+        async listDirectory(path) {
+          const canonical = await locate(path)
+          await report("listDirectory", "reversible")
+          const info = await statOf(canonical, path)
+          if (!info.isDirectory) {
+            throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a directory: ${path}`)
+          }
+          let names: readonly string[]
+          try {
+            names = await port.readDir(canonical)
+          } catch (error) {
+            throw mapPortError(error, path)
+          }
+          // El tope se comprueba sobre lo que el puerto devolvió y antes de mapear: la lista no
+          // llega al modelo. El puerto materializa el directorio igual, así que el límite protege el
+          // contexto y no la memoria (F2 de la revisión de la 6.1).
+          if (names.length > maxEntries) {
+            throw new HarnessError(
+              HarnessErrorCode.TOO_LARGE,
+              `Directory exceeds ${maxEntries} entries: ${path}`,
+            )
+          }
+          // Rutas absolutas construidas sobre el directorio canónico, con el nombre sin resolver:
+          // con varios roots un nombre suelto podría resolverse en otro root y leer un archivo
+          // distinto del que se listó. Una entrada que sea un symlink conserva su propio nombre (F3).
+          return [...names].sort().map((name) => childPath(canonical, name))
+        },
+        async stat(path) {
+          const canonical = await locate(path)
+          await report("stat", "reversible")
+          const info = await statOf(canonical, path)
+          if (info.isFile) return { path: canonical, size: info.size, kind: "file" }
+          if (info.isDirectory) return { path: canonical, size: info.size, kind: "directory" }
+          throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a file or directory: ${path}`)
+        },
+        update(patch) {
+          // `roots` no está en la lista: es ámbito del montaje y un intento de cambiarlo lanza en
+          // vez de fingir una actualización viva.
+          const checked = readPolicyPatch<FsPolicyUpdate>("fs", patch, ["maxBytes", "maxEntries"])
+          if (checked.maxBytes !== undefined) {
+            maxBytes = positiveInteger(checked.maxBytes, "maxBytes")
+          }
+          if (checked.maxEntries !== undefined) {
+            maxEntries = positiveInteger(checked.maxEntries, "maxEntries")
+          }
+        },
+      }
       yield ctx.provide("fs", fs)
     },
   }
@@ -229,8 +255,11 @@ export function fsTools(): Component {
 function readFileTool(fs: FsService): ToolDefinition {
   return {
     name: "read_file",
-    description:
-      `Read a UTF-8 text file inside the configured filesystem roots (at most ${fs.limits.maxBytes} bytes; the first configured root that contains the path wins). A file that is not valid UTF-8 fails instead of being returned.`,
+    // La descripción se computa al leerla, no al registrar la tool: un `update` de `maxBytes` no
+    // puede dejar al modelo con el límite anterior (6.5).
+    get description() {
+      return `Read a UTF-8 text file inside the configured filesystem roots (at most ${fs.limits.maxBytes} bytes; the first configured root that contains the path wins). A file that is not valid UTF-8 fails instead of being returned.`
+    },
     inputSchema: pathSchema("Path relative to a configured root, or absolute inside one."),
     execute(input) {
       return fs.readTextFile(readPath(input, "read_file"))
@@ -241,8 +270,9 @@ function readFileTool(fs: FsService): ToolDefinition {
 function listDirectoryTool(fs: FsService): ToolDefinition {
   return {
     name: "list_dir",
-    description:
-      `List a directory inside the configured filesystem roots; returns full paths. Fails when the directory exceeds ${fs.limits.maxEntries} entries.`,
+    get description() {
+      return `List a directory inside the configured filesystem roots; returns full paths. Fails when the directory exceeds ${fs.limits.maxEntries} entries.`
+    },
     inputSchema: pathSchema(
       "Directory path relative to a configured root, or absolute inside one.",
     ),

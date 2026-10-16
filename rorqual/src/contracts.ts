@@ -369,13 +369,50 @@ export interface ToolExecutionDecision {
 }
 
 /**
+ * Resultado de una tool que atraviesa el waterfall `tools.post_execute` (6.5).
+ *
+ * `result` es lo que devolvió el cuerpo de la tool; un observador lo reemplaza devolviendo el sobre
+ * con otro valor, o veta la entrega con `veto(...)`. El `request` viaja para que el observador sepa
+ * qué llamada produjo el resultado; devolverlo modificado no cambia nada, porque quien lo consume
+ * —el agent loop— ya tiene la llamada original.
+ */
+export interface ToolExecutionResult {
+  readonly request: ToolExecutionRequest
+  readonly result: unknown
+}
+
+/**
+ * Clase de efecto de una operación mediada (paper, “Reversibilidad y límites del sistema”).
+ *
+ * - `reversible`: el runtime controla el efecto y puede restaurarlo (una lectura, un registro).
+ * - `compensable`: el estado se aproxima con una operación posterior, nunca con una inversa exacta.
+ * - `irreversible`: el efecto puede ser observado o modificado por fuera (un proceso, una mutación
+ *   remota).
+ */
+export type Reversibility = "reversible" | "compensable" | "irreversible"
+
+/**
+ * Metadata de una operación mediada (D96).
+ *
+ * La emite la capacidad por el hook `capability.operation` justo antes de tocar su puerto, y es lo
+ * que el log de sesión registra para auditoría. `service` y `operation` nombran la operación
+ * (`fs`/`readTextFile`) y `reversibility` su clase: la declara la capacidad y ningún observador
+ * puede cambiarla, porque el hook es de modo `serial` y no de waterfall.
+ */
+export interface OperationMetadata {
+  readonly service: string
+  readonly operation: string
+  readonly reversibility: Reversibility
+}
+
+/**
  * Hooks in-process que el bus despacha.
  *
  * Un hook es una llamada dentro del proceso, no un evento de transporte: su payload y su resultado
  * no viajan por SSE. Las capacidades declaran los suyos por declaration merging, igual que
  * `Services`; mientras el mapa no declare un nombre, despacharlo no compila. `tools.pre_execute` lo
  * declara aquí el propio seam de tools porque lo consumen el registro y la capacidad `approval` por
- * igual; `tools.post_execute` queda para la intercepción de la 6.5.
+ * igual.
  */
 export interface HarnessHookMap {
   /**
@@ -386,6 +423,23 @@ export interface HarnessHookMap {
    * registra aquí su observador.
    */
   "tools.pre_execute": ToolExecutionDecision
+  /**
+   * Intercepción del resultado de una tool (D95).
+   *
+   * Lo despacha el registro de tools de la sesión después del cuerpo de la tool y antes de devolver.
+   * Devolver `undefined` conserva el resultado, devolver un sobre lo reemplaza y `veto(...)` lo
+   * corta: el registro traduce el veto a un error de autorización que el agent loop registra como un
+   * mensaje `tool` más, así que el run no se rompe.
+   */
+  "tools.post_execute": ToolExecutionResult
+  /**
+   * Auditoría y trazas de una operación mediada (D96).
+   *
+   * Lo despacha la capacidad antes de tocar su puerto, en modo `serial`: los observadores ven la
+   * metadata y no pueden vetarla ni cambiarla. El store de sesiones registra aquí su escritor del
+   * `.jsonl`, y un componente de auditoría se monta observando el mismo hook.
+   */
+  "capability.operation": OperationMetadata
 }
 
 /**
@@ -560,11 +614,27 @@ export interface FsLimits {
 }
 
 /**
+ * Actualización viva de la política de `fs` (6.5).
+ *
+ * Solo lleva claves de **límites operacionales**: `roots` es el ámbito de la composición y no se
+ * cambia sin recomponer, así que un parche con esa clave —o con cualquier otra— se rechaza.
+ */
+export interface FsPolicyUpdate {
+  /** Tamaño máximo de un archivo de texto, en bytes. */
+  readonly maxBytes?: number
+  /** Máximo de entradas que `listDirectory` devuelve antes de fallar con `too_large`. */
+  readonly maxEntries?: number
+}
+
+/**
  * Acceso a filesystem acotado por roots.
  *
  * La primera entrega de la capacidad es **solo lectura** (D89): no hay escritura, así que no hay
  * operación sensible que autorizar. La implementación resuelve cada ruta de forma canónica y
  * rechaza lo que caiga fuera de los roots, con fallo cerrado.
+ *
+ * `limits` es la instantánea **vigente**, no la del montaje: `update` la sustituye sin recargar la
+ * fiber y la operación siguiente ya la ve (6.5). `roots` sí es del montaje.
  */
 export interface FsService {
   /** Roots declarados al montar la capacidad, tal como se configuraron. */
@@ -579,6 +649,14 @@ export interface FsService {
    */
   listDirectory(path: string): Promise<readonly string[]>
   stat(path: string): Promise<FsStat>
+  /**
+   * Sustituye los límites vivos de esta sesión.
+   *
+   * El parche se valida con las mismas reglas que las opciones del provider y se rechaza con
+   * `TypeError` si trae una clave que no es de política, porque un cambio de identidad o de
+   * proveedor exige recomponer.
+   */
+  update(patch: FsPolicyUpdate): void
 }
 
 /**
@@ -617,6 +695,19 @@ export interface ShellResult {
 }
 
 /**
+ * Actualización viva de la política de `shell` (6.5).
+ *
+ * Solo límites operacionales: la allowlist de comandos y los roots del `cwd` son ámbito de la
+ * composición y un parche con esas claves —o con cualquier otra— se rechaza.
+ */
+export interface ShellPolicyUpdate {
+  /** Plazo máximo de un proceso, en milisegundos. */
+  readonly timeoutMs?: number
+  /** Tope de bytes por flujo, aplicado a `stdout` y a `stderr`. */
+  readonly maxOutputBytes?: number
+}
+
+/**
  * Ejecución de procesos externos acotada por una allowlist de comandos y roots de `cwd` (D93).
  *
  * Cada llamada pasa por el `approval` de la sesión **antes** de lanzar nada: sin capacidad de
@@ -628,6 +719,9 @@ export interface ShellResult {
  * La autorización vive en el servicio y aplica la política de `approval`, así que la llamada no pasa
  * por el waterfall `tools.pre_execute`: un observador de ese seam no ve `run_command` ni puede
  * vetarlo. La autoridad es la política de la sesión, que decide por `kind` (`shell`).
+ *
+ * `limits` es la instantánea vigente, no la del montaje (6.5); `commands` y `cwdRoots` sí son del
+ * montaje.
  */
 export interface ShellService {
   /** Allowlist declarada al montar la capacidad, tal como se configuró. Comparación exacta. */
@@ -637,6 +731,11 @@ export interface ShellService {
   /** Límites aplicados por el provider. */
   readonly limits: ShellLimits
   run(request: ShellRunRequest, signal?: AbortSignal): Promise<ShellResult>
+  /**
+   * Sustituye los límites vivos de esta sesión; rechaza con `TypeError` una clave que no sea de
+   * política.
+   */
+  update(patch: ShellPolicyUpdate): void
 }
 
 /**
@@ -705,8 +804,8 @@ export interface WebResponse {
  * consultan. La autorización vive en el servicio y no en el clasificador de la tool, así que cubre
  * también al llamador directo: la llamada **no** viaja por el waterfall `tools.pre_execute`.
  *
- * La clase de efecto de una lectura es reversible y la de una mutación, irreversible; la metadata
- * por operación llega en la 6.5.
+ * `limits` es la instantánea vigente, no la del montaje (6.5); la allowlist, los métodos y
+ * `allowPrivateNetworks` sí son del montaje.
  */
 export interface WebService {
   /** Allowlist de hosts declarada al montar la capacidad, tal como se configuró. */
@@ -716,6 +815,29 @@ export interface WebService {
   /** Límites aplicados por el provider. */
   readonly limits: WebLimits
   fetch(request: WebFetchRequest, signal?: AbortSignal): Promise<WebResponse>
+  /**
+   * Sustituye los límites vivos de esta sesión; rechaza con `TypeError` una clave que no sea de
+   * política.
+   */
+  update(patch: WebPolicyUpdate): void
+}
+
+/**
+ * Actualización viva de la política de `web` (6.5).
+ *
+ * Solo límites operacionales: la allowlist de hosts, los métodos permitidos y
+ * `allowPrivateNetworks` son ámbito de la composición y un parche con esas claves —o con cualquier
+ * otra— se rechaza.
+ */
+export interface WebPolicyUpdate {
+  /** Plazo máximo de la cadena completa de saltos, en milisegundos. */
+  readonly timeoutMs?: number
+  /** Tope de bytes del cuerpo de la respuesta. */
+  readonly maxBytes?: number
+  /** Tope de bytes del cuerpo de una petición. */
+  readonly maxBodyBytes?: number
+  /** Redirects seguidos como máximo. */
+  readonly maxRedirects?: number
 }
 
 /**
@@ -744,6 +866,51 @@ export function isJsonSerializable(value: unknown): boolean {
   } catch {
     return false
   }
+}
+
+/**
+ * Contexto que la política de autorización recibe para decidir.
+ *
+ * Vive aquí y no en la capacidad porque es parte del contrato del servicio: la política es la
+ * **autoridad** de la sesión y una actualización viva la sustituye (6.5).
+ */
+export interface ApprovalPolicyContext {
+  /** Clase declarada por la tool o por la capacidad: `shell`, `fs.write`, `web.mutate`, … */
+  readonly kind: string
+  readonly sessionId: string
+  /** Tool que pidió la autorización; cadena vacía si la pidió una capacidad en su servicio. */
+  readonly tool: string
+  readonly input: unknown
+  /** Resumen legible de la llamada. */
+  readonly summary: string
+  /**
+   * Los `details` declarados por la tool **no** forman parte de este contexto: son lo que el
+   * transporte muestra a la persona que decide, no una señal para la política. Decidir por el
+   * detalle exigiría ampliar el contrato, no leerlo por la puerta de atrás.
+   */
+  // (documentado, sin campo: la política decide por `kind`, `tool` y `input`)
+}
+
+/**
+ * Decisión automática por clase de operación.
+ *
+ * `allow` autoriza sin consultar, `deny` niega con motivo y `ask` publica la solicitud para que la
+ * conteste un cliente. Sin política, toda autorización declarada se pregunta.
+ */
+export type ApprovalPolicy = (context: ApprovalPolicyContext) => "allow" | "ask" | "deny"
+
+/**
+ * Actualización viva de la política de `approval` (6.5).
+ *
+ * Es la **autoridad** de la sesión: sustituir `policy` cambia el veredicto de la operación
+ * siguiente sin recargar la fiber. `createId` no está: es identidad del provider y exige recomponer.
+ */
+export interface ApprovalPolicyUpdate {
+  readonly policy?: ApprovalPolicy
+  /** Plazo máximo para resolver una solicitud, en milisegundos. */
+  readonly timeoutMs?: number
+  /** Desenlace cuando nadie resuelve dentro del plazo; solo valores que no autorizan. */
+  readonly defaultOutcome?: Extract<ApprovalOutcome, "denied" | "cancelled">
 }
 
 /** Solicitud de autorización tal como la ve quien decide y como viaja al cliente. */
@@ -814,6 +981,14 @@ export interface ApprovalService {
   resolve(id: string, decision: ApprovalDecision): boolean
   /** Solicitudes sin resolver, en orden de llegada. */
   pending(): readonly ApprovalRequest[]
+  /**
+   * Sustituye la política o los plazos vivos de esta sesión.
+   *
+   * El cambio aplica a la operación siguiente —el veredicto de `authorize` y el plazo de una
+   * solicitud se leen en cada llamada— y se rechaza con `TypeError` una clave que no sea de
+   * política (6.5).
+   */
+  update(patch: ApprovalPolicyUpdate): void
 }
 
 // La ampliación es el mecanismo previsto por Stroma para que la app tipifique sus service keys.
