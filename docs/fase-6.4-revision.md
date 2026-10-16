@@ -137,6 +137,14 @@ inventar uno.
 | R5 | Las IPv6 se clasifican por rango numérico, con las IPv4 embebidas traducidas (mapped y NAT64)    | Aplicada | `web.ts` + pruebas (A3)      |
 | R6 | Un puerto que resuelve después del plazo no presenta el resultado como éxito                     | Aplicada | `web.ts` + prueba (A5)       |
 
+## Nota sobre el alcance de la auditoría
+
+La auditoría previa se hizo con sondas propias contra el harness y el puerto de red **reales**
+(P1–P15). Una segunda pasada independiente sobre vectores que esta revisión no duplicó —IDN por
+`punycode` en el transporte real, retirada de `approval` en caliente durante una mutación, `details`
+desmesurados y frames del transporte— seguía en ejecución al cerrar el documento; lo que reporte, si
+aporta algo, se registra como corrección posterior con su propia entrada en el registro.
+
 ## Dónde vive cada cosa
 
 | Pieza                             | Dónde                                        |
