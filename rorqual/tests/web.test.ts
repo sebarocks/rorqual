@@ -623,6 +623,26 @@ Deno.test("un redirect sin Location es una entrada inválida", async () => {
   }, port)
 })
 
+Deno.test("un Location que no se puede parsear se rechaza como entrada inválida", async () => {
+  for (const location of ["http://", "//", "file:///etc/passwd", "https://a b/"]) {
+    const port = new FakeFetchPort(() => redirect(302, location))
+    await withWeb({}, async (ctx) => {
+      const web = ctx.get("web") as WebService
+      // Un esquema no admitido se deniega como política; una forma ilegible, como entrada inválida.
+      const error = await assertRejects(
+        () => web.fetch({ url: "https://api.example.com/" }),
+        HarnessError,
+      )
+      assert(
+        error.code === Codes.INVALID_INPUT || error.code === Codes.PERMISSION_DENIED,
+        `${location}: ${error.code}`,
+      )
+      // El puerto no ve más que la petición original: el salto no se sigue.
+      assertEquals(port.fetches.length, 1)
+    }, port)
+  }
+})
+
 Deno.test("un Location relativo se resuelve contra la URL actual", async () => {
   const port = new FakeFetchPort((url) =>
     url.endsWith("/a/b") ? redirect(302, "../c") : response({ url })
