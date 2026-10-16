@@ -1175,8 +1175,10 @@ decisiones R1–R7) en `docs/fase-6.2-revision.md`—: la autorización vive en 
 las decisiones R1–R5 están en `docs/fase-6.3-revision.md`, con la corrección A1–A4 de la auditoría
 previa—: `shell` lanza procesos externos con allowlist de comandos, roots de `cwd` (la misma política
 de rutas que `fs`, compartida en `capabilities/paths.ts`), plazo, tope de salida y autorización
-obligatoria antes de arrancar, aplicada por la política de la sesión. La **6.4** (`web`) está en
-ejecución con **D94** confirmada: allowlist de hosts, bloqueo de redes privadas —loopback, RFC1918,
+obligatoria antes de arrancar, aplicada por la política de la sesión. La **6.4** (`web`) está
+implementada y revisada con **D94** confirmada —los hallazgos F1–F2 y las decisiones R1–R6 están en
+`docs/fase-6.4-revision.md`, con la corrección A1–A5 de la auditoría previa—: allowlist de hosts,
+bloqueo de redes privadas —loopback, RFC1918,
 link-local, CGNAT, multicast, reservado y sus equivalentes IPv6— y revalidación de host y política en
 cada salto de redirect, con `fetch` y el resolvedor como puertos inyectables y autorización
 (`web.mutate`) solo en los métodos que mutan. La deuda de la fase (P9.1–P9.6)

@@ -18,9 +18,10 @@ aritmética del registro). El detalle vive en `docs/development-log.md`, que es 
 **6.3** (`shell`) está implementada —**D93** confirmada, con la precisión de que la autorización
 vive en el servicio y no en el clasificador de la tool— y **revisada y corregida**: la revisión está
 en `docs/fase-6.3-revision.md` (A1–A4 de la auditoría previa y F1–F4 de la revisión, con R1–R5). La
-**6.4** (`web`) empieza aquí: **D94** confirmada, con sus contratos y su política concretados en la
-sección 4. Las secciones 5–9 de este documento se conservan como propuesta: lo que cambió al
-implementar y al revisar vive en el log.
+**6.4** (`web`) está implementada y **revisada y corregida**: **D94** confirmada, con sus contratos
+y su política concretados en la sección 4; la revisión está en `docs/fase-6.4-revision.md` (A1–A5 de
+la auditoría previa y F1–F2 de la revisión, con R1–R6). Queda la 6.5. Las secciones 5–9 de este
+documento se conservan como propuesta: lo que cambió al implementar y al revisar vive en el log.
 
 ## Metadatos
 
@@ -28,7 +29,7 @@ implementar y al revisar vive en el log.
 | ---------------- | ----------------------------------------------------------------------------------------------------- |
 | Fase             | 6 — Capacidades externas                                                                              |
 | ---------------- | ----------------------------------------------------------------------------------------------------- |
-| Estado           | **En ejecución.** 6.0–6.3 revisadas; 6.4 implementándose; 6.5 pendiente                               |
+| Estado           | **En ejecución.** 6.0–6.4 revisadas; 6.5 pendiente                                                    |
 | Punto de partida | `4690501` (cierre de la 6.3); `deno test` 302/302; `deno lint` / `check` / `fmt` verdes               |
 | Entregas         | 6.0 infraestructura · 6.1 `fs` solo lectura · 6.2 `approval` · 6.3 `shell` · 6.4 `web` · 6.5 política |
 | Decisiones       | D86–D93 confirmadas; D94 en confirmación con la 6.4; D95–D96 propuestas                               |

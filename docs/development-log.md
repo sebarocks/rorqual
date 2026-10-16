@@ -1890,14 +1890,34 @@ allowlist de hosts, bloqueo de red privada y autorización (solo en los métodos
   fijación de conexión sin un proxy CONNECT propio, que se decide fuera de esta entrega. Es la misma
   clase de ventana que **P9.7** abrió para `fs` y el `cwd` de `shell`.
 
-**Validación.** `deno test` pasa con **364 tests** (62 en `web.test.ts`, 33 en `shell.test.ts`, 29
-en `approval.test.ts`); `deno lint` (85 archivos), `deno task check` y `deno fmt --check` (99)
+**Validación.** `deno test` pasa con **368 tests** (66 en `web.test.ts`, 33 en `shell.test.ts`, 29
+en `approval.test.ts`); `deno lint` (86 archivos), `deno task check` y `deno fmt --check` (101)
 pasan; `smoke:web-cap` (22, con el `fetch` real), `smoke:shell` (17), `smoke:http` (17), `smoke:web`
 (31) y `smoke:store` pasan. Las garantías positivas que fija la suite: ningún host fuera de la
 allowlist ni en red privada llega al puerto; un redirect no puede salir de la política ni ampliar la
 autoridad; ninguna mutación sale sin decisión `allowed` (sin `approval`, sin sesión, con `deny` y
 con `ask` sin resolver); los límites se acortan y no se amplían; y el aislamiento por sesión se
 mantiene.
+
+**Cierre de la revisión (2026-10-16).** La entrega quedó revisada y cerrada en
+`docs/fase-6.4-revision.md`: la auditoría previa encontró y corrigió los cinco defectos `A1`–`A5`
+(arriba), y la revisión de la entrega contra el plan solo añadió dos huecos de **cobertura** y de
+higiene del workspace, ninguno un escape de la garantía de cierre:
+
+- **F1 · La degradación de 301/302 con `POST` no estaba probada.** `redirectMethod` degrada a `GET`
+  en 303 siempre y en 301/302 solo desde `POST`, descartando el cuerpo y sus cabeceras; la suite
+  cubría 303 y 307, así que la regla que usa la mayoría de los servidores para redirigir un
+  formulario era una decisión revertible sin que nadie lo notara. Queda fijada con una prueba.
+- **F2 · `.scratch/` no estaba excluido del workspace de Deno.** La auditoría congeló el commit
+  revisado en `.scratch/frozen-8787634` para detectar desviaciones y `deno test` tipó ese snapshot
+  como código del proyecto (8 errores espurios). Entra en `exclude` (workspace), `fmt.exclude`,
+  `lint.exclude` y `test.exclude`, como `research/`, además de `.gitignore`.
+
+Las sondas P1–P15 de esa revisión están en el documento: formas encubiertas de loopback (decimal,
+hex, octal, `127.1`), IDN y punycode, IPv6 mapeadas y NAT64, `Location` relativo, relativo al
+protocolo e ilegible, cadenas de redirects, cabeceras repetidas y el reparto de cabeceras sensibles
+en un redirect cross-origin por el puerto **real**. El límite que queda es **P9.11** (la ventana
+entre la comprobación de red privada y la conexión real), declarado y acotado.
 
 ---
 
@@ -1906,7 +1926,8 @@ mantiene.
 **Exclusiones de Deno.** `deno fmt` sin exclusiones reformateó los clones de `research/` y reflowó
 el documento de diseño a 100 columnas. Los clones se restauraron con `git checkout -- .` y el
 `deno.json` raíz ahora excluye `research/` de `fmt`, `lint` y `test`, y el documento
-`stroma-rorqual.md` de `fmt` para que no se vuelva a reflowar.
+`stroma-rorqual.md` de `fmt` para que no se vuelva a reflowar. `.scratch/` —el directorio de sondas
+temporales de una revisión— sigue el mismo criterio desde la 6.4: nunca es código del proyecto.
 
 **Comandos.** `deno test`, `deno lint`, `deno task check` (type-check de los entrypoints) y
 `deno fmt`. El mapa `Services` de los tests se aumenta en `tests/support/services.ts`.
