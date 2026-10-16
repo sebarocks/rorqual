@@ -515,7 +515,15 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
             // fallo de observador y no se escribe un registro que el lector tendría que rechazar.
             throw new TypeError("capability.operation received malformed metadata")
           }
-          return write({ type: "operation", ...metadata })
+          // El registro se construye campo a campo y no con spread: una emisión con un `type`
+          // propio sobrescribiría el tipo y el lector vería un `message` sin mensaje —o cualquier
+          // otro registro— y pondría la sesión en cuarentena (A1 de la auditoría de la 6.5).
+          return write({
+            type: "operation",
+            service: metadata.service,
+            operation: metadata.operation,
+            reversibility: metadata.reversibility,
+          })
         })
       },
     }

@@ -186,7 +186,9 @@ function toolCallLlm(name: string, input: unknown): Llm {
 }
 
 Deno.test("fs.update cambia el límite y la operación siguiente lo ve", async () => {
-  const files = new MemoryFs().addFile("/ws/notes.txt", "hola")
+  const files = new MemoryFs()
+    .addFile("/ws/notes.txt", "hola")
+    .addFile("/ws/other.txt", "chau")
   const ctx = await busContext(fsProvider({ roots: ["/ws"], fileSystem: files, maxBytes: 4 }))
   try {
     assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
@@ -196,6 +198,12 @@ Deno.test("fs.update cambia el límite y la operación siguiente lo ve", async (
     assertEquals(error.code, Codes.TOO_LARGE)
     ctx.fs.update({ maxBytes: 100 })
     assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
+    // `maxEntries` es la otra mitad de la política viva y se lee por su propio camino.
+    ctx.fs.update({ maxEntries: 1 })
+    const listing = await assertRejects(() => ctx.fs.listDirectory("."), HarnessError)
+    assertEquals(listing.code, Codes.TOO_LARGE)
+    ctx.fs.update({ maxEntries: 10 })
+    assertEquals((await ctx.fs.listDirectory(".")).length, 2)
   } finally {
     await ctx.fiber.dispose()
   }
@@ -635,6 +643,233 @@ Deno.test("un resultado vetado llega al loop como mensaje tool y el run termina"
       toolMessage.content,
     )
     assertEquals(session.session.messages().at(-1)?.content, "done")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+/** Puerto de red guionizado: un redirect en la primera llamada y un 200 en la segunda. */
+class RedirectPort implements WebFetchPort {
+  readonly requests: { readonly url: string; readonly method: string }[] = []
+
+  fetch(
+    url: string,
+    init: {
+      readonly method: string
+      readonly headers: Readonly<Record<string, string>>
+      readonly body?: string
+      readonly signal: AbortSignal
+    },
+  ): Promise<WebFetchOutput> {
+    this.requests.push({ url, method: init.method })
+    if (this.requests.length === 1) {
+      return Promise.resolve({
+        status: 302,
+        statusText: "Found",
+        url,
+        headers: [["location", "/next"]],
+        body: null,
+      })
+    }
+    const bytes = encoder.encode("ok")
+    return Promise.resolve({
+      status: 200,
+      statusText: "OK",
+      url,
+      headers: [],
+      body: new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes)
+          controller.close()
+        },
+      }),
+    })
+  }
+}
+
+/** Contexto con store de sesión sobre un log en memoria. */
+async function sessionContext(
+  log: MemorySessionFileSystem,
+  composition: readonly Component[],
+  llm: Llm = echoLlm(),
+): Promise<Context> {
+  const ctx = Context.create()
+  await installBase(ctx, llm)
+  await installStorage(ctx, log, { composition: [...composition] })
+  return ctx
+}
+
+Deno.test("un observador de auditoría que lanza no tumba la operación", async () => {
+  const files = new MemoryFs().addFile("/ws/notes.txt", "hola")
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  ctx.events.on("capability.operation", () => {
+    throw new Error("audit is down")
+  })
+  await ctx.use(fsProvider({ roots: ["/ws"], fileSystem: files })).await()
+  try {
+    assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
+    assertEquals(ctx.events.observerErrors(), 1)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una actualización de autoridad no cruza de sesión", async () => {
+  const provider = approvalComponent({ policy: () => "deny" })
+  const a = await busContext(provider)
+  const b = await busContext(provider)
+  const operation = { sessionId: "test-session", kind: "shell", summary: "echo" }
+  try {
+    a.approval.update({ policy: () => "allow" })
+    assertEquals((await a.approval.authorize(operation)).outcome, "allowed")
+    assertEquals((await b.approval.authorize(operation)).outcome, "denied")
+  } finally {
+    await a.fiber.dispose()
+    await b.fiber.dispose()
+  }
+})
+
+Deno.test("una emisión no puede cambiar el tipo del registro de auditoría", async () => {
+  const files = new MemoryFs().addFile("/workspace/notes.txt", "hola")
+  const log = new MemorySessionFileSystem()
+  const ctx = await sessionContext(log, [
+    fsProvider({ roots: ["/workspace"], fileSystem: files }),
+    agentComponent(),
+  ])
+  let id = ""
+  try {
+    const session = await ctx.sessionStore.create()
+    id = session.id
+    const events = session.service("events")
+    assert(events !== undefined)
+    // Un `type` propio en la metadata no puede sobrescribir el del registro: con el spread, este
+    // caso escribía `{"type":"message"}` y la sesión quedaba en cuarentena (A1).
+    await events.serial("capability.operation", {
+      service: "fs",
+      operation: "readTextFile",
+      reversibility: "reversible",
+      type: "message",
+    } as never)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+  const content = await log.readTextFile(`sessions/${id}.jsonl`)
+  const records = (content ?? "").trim().split("\n").map((line) => JSON.parse(line))
+  assertEquals(records.filter((record) => record.type === "operation"), [
+    { type: "operation", service: "fs", operation: "readTextFile", reversibility: "reversible" },
+  ])
+
+  const restored = Context.create()
+  await installBase(restored, echoLlm())
+  await installStorage(restored, log)
+  try {
+    assertEquals(restored.sessionStore.quarantined(), [])
+  } finally {
+    await restored.fiber.dispose()
+  }
+})
+
+Deno.test("el registro de auditoría precede al mensaje que lo provoca", async () => {
+  const files = new MemoryFs().addFile("/workspace/notes.txt", "hola")
+  const log = new MemorySessionFileSystem()
+  const ctx = await sessionContext(log, [
+    fsProvider({ roots: ["/workspace"], fileSystem: files }),
+    agentComponent(),
+  ])
+  let id = ""
+  try {
+    const session = await ctx.sessionStore.create()
+    id = session.id
+    const fs = session.service("fs")
+    assert(fs !== undefined)
+    await fs.readTextFile("notes.txt")
+    await session.session.append({ role: "user", content: "hola" })
+  } finally {
+    await ctx.fiber.dispose()
+  }
+  const content = await log.readTextFile(`sessions/${id}.jsonl`)
+  const types = (content ?? "").trim().split("\n").map((line) => JSON.parse(line).type)
+  assertEquals(types, ["session", "operation", "message"])
+})
+
+Deno.test("el lector pone en cuarentena un registro de operación malformado", async () => {
+  const log = new MemorySessionFileSystem()
+  await log.appendTextFile(
+    "sessions/bad.jsonl",
+    [
+      JSON.stringify({ type: "session", id: "bad", createdAt: "2026-01-01T00:00:00.000Z" }),
+      JSON.stringify({ type: "operation", service: "fs" }),
+    ].join("\n") + "\n",
+  )
+  const ctx = Context.create()
+  await installBase(ctx, echoLlm())
+  await installStorage(ctx, log)
+  try {
+    assertEquals(ctx.sessionStore.quarantined().map((entry) => entry.id), ["bad"])
+    assertEquals(ctx.sessionStore.list(), [])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una cadena de redirects registra una sola operación", async () => {
+  const port = new RedirectPort()
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  const seen = observeOperations(ctx)
+  await ctx.use(
+    webProvider({
+      hosts: ["api.example.com"],
+      fetch: port,
+      resolver: publicResolver,
+    }),
+    SESSION_CONFIG,
+  ).await()
+  try {
+    const response = await ctx.web.fetch({ url: "https://api.example.com/" })
+    assertEquals(response.redirects, 1)
+    assertEquals(port.requests.length, 2)
+    assertEquals(seen, [{ service: "web", operation: "fetch", reversibility: "reversible" }])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("web.update cambia el tope del cuerpo de la petición", async () => {
+  const port = new FakePort()
+  const ctx = await busContext(
+    approvalComponent({ policy: () => "allow" }),
+    webProvider({
+      hosts: ["api.example.com"],
+      methods: ["POST"],
+      fetch: port,
+      resolver: publicResolver,
+    }),
+  )
+  try {
+    ctx.web.update({ maxBodyBytes: 2 })
+    const error = await assertRejects(
+      () => ctx.web.fetch({ url: "https://api.example.com/", method: "POST", body: "abc" }),
+      HarnessError,
+    )
+    assertEquals(error.code, Codes.TOO_LARGE)
+    assertEquals(port.requests.length, 0)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("un observador identidad de post_execute conserva el resultado", async () => {
+  const ctx = await toolsContext()
+  try {
+    let seen = 0
+    ctx.events.on("tools.post_execute", (value) => {
+      seen += 1
+      return value
+    })
+    assertEquals(await ctx.tools.execute("leak", {}), "secret")
+    assertEquals(seen, 1)
   } finally {
     await ctx.fiber.dispose()
   }
