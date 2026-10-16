@@ -1,0 +1,9 @@
+{
+  // research/ NO está en file_scan_exclusions: los agentes y la búsqueda
+  // pueden leerla. El LSP de Deno la ignora vía "exclude" en deno.json.
+
+  "languages": {
+    "TypeScript": { "language_servers": ["!vtsls"] },
+    "JavaScript": { "language_servers": ["!vtsls"] },
+  }
+}

@@ -1,0 +1,254 @@
+/**
+ * Política de rutas compartida por las capacidades acotadas a roots.
+ *
+ * La 6.1 la escribió para `fs` y la 6.3 la reutiliza para validar el `cwd` de un proceso: en las
+ * dos, una ruta pedida por quien consume la capacidad debe terminar dentro de un root declarado, y
+ * las dos formas de salirse —un `..` léxico y un symlink— se rechazan igual. Vive aquí para que no
+ * haya dos copias de la misma frontera que puedan divergir.
+ *
+ * Resolución canónica (D89), en este orden:
+ *
+ * 1. Una ruta relativa se normaliza léxicamente; un `..` que sale por encima del punto de partida
+ *    se rechaza con `outside_roots` aunque el destino no exista. Después se une a cada root **en
+ *    orden de declaración** y gana el primer root donde la ruta canónica existe —un root donde un
+ *    componente de la ruta es un archivo cuenta como «no existe» y cede al siguiente (F8)—, de modo
+ *    que un root adicional sea alcanzable por nombre relativo y no solo por ruta absoluta.
+ * 2. Una ruta absoluta debe caer dentro de algún root.
+ * 3. `realPath` resuelve symlinks y el resultado se compara contra el root que lo produjo; un
+ *    symlink que apunta fuera se rechaza con `outside_roots`. Ese chequeo canónico es la frontera
+ *    real, porque un `..` y un symlink son dos formas del mismo escape.
+ *
+ * Los roots se canonicalizan una sola vez y se comprueban **solo cuando la resolución termina
+ * bien**: cada root debe resolverse y ser un directorio, y un fallo no se memoriza, así que un root
+ * creado después del primer intento se recoge sin remontar el provider (revisión de la 6.1, F1 y
+ * F5).
+ *
+ * Las reglas de ruta de Windows solo se aplican en Windows: en POSIX `C:/x` y `\x` son nombres
+ * relativos legales (F9).
+ *
+ * La superficie del módulo es la que las capacidades usan —`PathPort`, `RootResolution`,
+ * `createRootResolver`, `childPath` y `mapPortError`—; los ayudantes de normalización y contención
+ * son detalle interno de la política, no una API para que cada capacidad invente su variante.
+ */
+import { HarnessError, HarnessErrorCode } from "../errors.ts"
+
+const IS_WINDOWS = Deno.build.os === "windows"
+const SEP = IS_WINDOWS ? "\\" : "/"
+/** Separadores de segmentos válidos en la plataforma: en POSIX la barra invertida es un nombre. */
+const SEGMENT_SEPARATORS = IS_WINDOWS ? /[\\/]+/ : /\/+/
+
+/**
+ * Puerto mínimo que la resolución de roots necesita: resolver symlinks y saber si algo es un
+ * directorio. `FileSystemPort` de `fs` lo satisface estructuralmente y el puerto falso del `cwd` de
+ * `shell` solo tiene que implementar esto.
+ *
+ * `realPath` es obligatorio y no opcional: sin resolución canónica no se puede garantizar que la
+ * ruta quede dentro de un root. Los errores que lance se traducen por nombre (`NotFound`,
+ * `NotADirectory`, `PermissionDenied`, `NotCapable`, `FilesystemLoop`), así que un puerto falso
+ * puede producirlos con `new Deno.errors.NotFound()`.
+ */
+export interface PathPort {
+  /** Resuelve symlinks y normaliza; lanza si la ruta no existe. */
+  realPath(path: string): Promise<string>
+  stat(path: string): Promise<{ readonly isDirectory: boolean }>
+}
+
+/** Resolución de rutas de una capacidad acotada a roots. */
+export interface RootResolution {
+  /** Roots canónicos; se resuelven una sola vez y un fallo vuelve a intentarlo en la llamada siguiente. */
+  roots(): Promise<readonly string[]>
+  /** Resuelve la ruta pedida a su forma canónica, o lanza el error de política. */
+  locate(requested: string): Promise<string>
+}
+
+/**
+ * Construye la resolución de una lista de roots declarados.
+ *
+ * La lista se valida al construir el provider (no aquí): esta función recibe roots ya comprobados
+ * como cadenas no vacías.
+ */
+export function createRootResolver(
+  configuredRoots: readonly string[],
+  port: PathPort,
+): RootResolution {
+  // Los roots se canonicalizan una sola vez y se memorizan: `realPath` es I/O y la lista no cambia
+  // mientras viva el provider. Cada root debe resolverse y ser un directorio; un fallo no se
+  // memoriza, así que el siguiente intento vuelve a consultar el puerto y un root creado después se
+  // recoge sin remontar (F1/F5 de la revisión de la 6.1).
+  let canonicalRoots: Promise<readonly string[]> | undefined
+  const resolveRoots = (): Promise<readonly string[]> => {
+    if (canonicalRoots === undefined) {
+      canonicalRoots = Promise.all(
+        configuredRoots.map(async (root) => {
+          let canonical: string
+          try {
+            canonical = await port.realPath(root)
+          } catch (error) {
+            throw mapPortError(error, root)
+          }
+          let info: { readonly isDirectory: boolean }
+          try {
+            info = await port.stat(canonical)
+          } catch (error) {
+            throw mapPortError(error, root)
+          }
+          if (!info.isDirectory) {
+            throw new HarnessError(
+              HarnessErrorCode.INVALID_INPUT,
+              `Root is not a directory: ${root}`,
+            )
+          }
+          return canonical
+        }),
+      ).then(
+        (roots) => roots,
+        (error) => {
+          canonicalRoots = undefined
+          throw error
+        },
+      )
+    }
+    return canonicalRoots
+  }
+
+  /** Resuelve la ruta pedida a su forma canónica, o lanza el error de política. */
+  const locate = async (requested: string): Promise<string> => {
+    const canonicalRootList = await resolveRoots()
+    if (isAbsolutePath(requested)) {
+      const canonical = await realPath(port, requested, requested)
+      if (!canonicalRootList.some((root) => isInside(root, canonical))) {
+        throw outsideRoots(requested)
+      }
+      return canonical
+    }
+
+    // El escape léxico se rechaza sin consultar el puerto: no depende de que el destino exista.
+    const relative = normalizeRelative(requested)
+    if (relative === undefined) throw outsideRoots(requested)
+
+    for (const root of canonicalRootList) {
+      const candidate = relative === "" ? root : `${root}${SEP}${relative}`
+      let canonical: string
+      try {
+        canonical = await port.realPath(candidate)
+      } catch (error) {
+        // Solo «este root no contiene la ruta» habilita el siguiente root. `NotADirectory` cuenta
+        // como tal —su prefijo es un archivo, así que la ruta no existe ahí (F8)—, pero un permiso
+        // denegado no se enmascara.
+        if (!isMissing(error)) throw mapPortError(error, requested)
+        continue
+      }
+      if (!isInside(root, canonical)) throw outsideRoots(requested)
+      return canonical
+    }
+    throw new HarnessError(HarnessErrorCode.NOT_FOUND, `Not found: ${requested}`)
+  }
+
+  return { roots: resolveRoots, locate }
+}
+
+/** Ruta absoluta de una entrada dentro de un directorio, sin resolver el nombre de la entrada. */
+export function childPath(directory: string, name: string): string {
+  return `${directory.endsWith(SEP) ? directory : `${directory}${SEP}`}${name}`
+}
+
+async function realPath(
+  port: PathPort,
+  path: string,
+  requested: string,
+): Promise<string> {
+  try {
+    return await port.realPath(path)
+  } catch (error) {
+    throw mapPortError(error, requested)
+  }
+}
+
+/** Error estable para una ruta que sale de los roots declarados. */
+function outsideRoots(path: string): HarnessError {
+  return new HarnessError(
+    HarnessErrorCode.OUTSIDE_ROOTS,
+    `Path is outside the configured roots: ${path}`,
+  )
+}
+
+/** Nombre de un error del puerto, que es la parte estable entre Deno y un puerto falso. */
+function errorName(error: unknown): string {
+  if (typeof error !== "object" || error === null || !("name" in error)) return ""
+  const name = (error as { readonly name?: unknown }).name
+  return typeof name === "string" ? name : ""
+}
+
+/** ¿El error significa «esta ruta no existe aquí», que es lo que habilita probar el root siguiente? */
+function isMissing(error: unknown): boolean {
+  const name = errorName(error)
+  return name === "NotFound" || name === "NotADirectory"
+}
+
+/** Traduce los errores conocidos del puerto a errores del harness; el resto pasa tal cual. */
+export function mapPortError(error: unknown, path: string): unknown {
+  const name = errorName(error)
+  // `NotADirectory` se traduce como «no existe»: un prefijo que es un archivo hace que la ruta no
+  // exista, que es lo que informa un puerto en memoria y lo que el contrato promete (F8).
+  if (name === "NotFound" || name === "NotADirectory") {
+    return new HarnessError(HarnessErrorCode.NOT_FOUND, `Not found: ${path}`, { cause: error })
+  }
+  if (name === "PermissionDenied" || name === "NotCapable") {
+    return new HarnessError(
+      HarnessErrorCode.PERMISSION_DENIED,
+      `Permission denied: ${path}`,
+      { cause: error },
+    )
+  }
+  // Lista blanca cerrada y decidida (F4/F9 de la revisión de la 6.1): un ciclo de symlinks es el
+  // otro fallo real de resolución que no puede quedar sin `code`. Cualquier otro error del puerto se
+  // propaga tal cual: no se finge un código estable para un fallo que la capacidad no entiende.
+  if (name === "FilesystemLoop") {
+    return new HarnessError(
+      HarnessErrorCode.INVALID_INPUT,
+      `Path has a filesystem loop: ${path}`,
+      { cause: error },
+    )
+  }
+  return error
+}
+
+/**
+ * ¿La ruta es absoluta en la plataforma del proceso?
+ *
+ * Las reglas de Windows (unidad `C:` y barra invertida inicial) solo se aplican en Windows: en POSIX
+ * `C:/notes.txt` y `\notes.txt` son nombres relativos legales y resolverlos contra el CWD de la
+ * capacidad sería un error de resolución (F9).
+ */
+function isAbsolutePath(path: string): boolean {
+  if (path.startsWith("/")) return true
+  if (!IS_WINDOWS) return false
+  return path.startsWith("\\") || /^[a-zA-Z]:[\\/]/.test(path)
+}
+
+/** Contención por segmento: `/ws2` no está dentro de `/ws`. */
+function isInside(root: string, target: string): boolean {
+  const [base, candidate] = IS_WINDOWS ? [root.toLowerCase(), target.toLowerCase()] : [root, target]
+  if (candidate === base) return true
+  return candidate.startsWith(base.endsWith(SEP) ? base : `${base}${SEP}`)
+}
+
+/**
+ * Normaliza los segmentos `.` y `..` de una ruta relativa.
+ *
+ * Devuelve `undefined` si un `..` sale por encima del punto de partida, que es el único caso que
+ * interesa rechazar: `sub/../file.txt` es legítimo y se resuelve a `file.txt`.
+ */
+function normalizeRelative(path: string): string | undefined {
+  const segments: string[] = []
+  for (const segment of path.split(SEGMENT_SEPARATORS)) {
+    if (segment === "" || segment === ".") continue
+    if (segment === "..") {
+      if (segments.length === 0) return undefined
+      segments.pop()
+      continue
+    }
+    segments.push(segment)
+  }
+  return segments.join(SEP)
+}

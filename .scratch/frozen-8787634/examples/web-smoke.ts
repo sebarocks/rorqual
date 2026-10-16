@@ -1,0 +1,460 @@
+/**
+ * Smoke opt-in del cliente web contra un socket real y cross-origin.
+ *
+ *   deno task smoke:web
+ *
+ * Levanta el harness en `127.0.0.1` con un puerto libre, un LLM de mentira y un filesystem en
+ * memoria, y ejercita las **mismas** `web/lib/*.js` que usa el navegador: preflight CORS con la
+ * allowlist, alta de sesión, run, stream SSE reanudado desde `lastSeq`, transcript derivado, ciclo
+ * de approval —el stream anuncia la solicitud y el cliente la contesta con `respondApproval`— y
+ * borrado. Comprueba además que el servidor de desarrollo sirve todos los assets declarados. No
+ * necesita credenciales, red externa ni navegador.
+ */
+import { Context } from "@stroma/core"
+import {
+  agentComponent,
+  approvalComponent,
+  calculateTool,
+  eventsComponent,
+  httpComponent,
+  llmProvider,
+  runManagerComponent,
+  type SessionFileSystem,
+  sessionStoreComponent,
+  sseComponent,
+  type ToolDefinition,
+  toolsProvider,
+} from "@rorqual/harness"
+import { ApiError, createApi } from "../web/lib/api.js"
+import { streamEvents } from "../web/lib/sse.js"
+import { deriveTranscript } from "../web/lib/transcript.js"
+import { ASSET_PATHS, assetBody, createAssetHandler } from "./web-assets.ts"
+
+const TOKEN = "smoke-token"
+const WEB_ORIGIN = "http://127.0.0.1:8788"
+
+const checks: string[] = []
+const check = (label: string, ok: boolean): void => {
+  if (!ok) throw new Error(`smoke:web failed: ${label}`)
+  checks.push(label)
+}
+
+function memoryFileSystem(): SessionFileSystem {
+  const files = new Map<string, string>()
+  return {
+    ensureDirectory: () => Promise.resolve(),
+    listFiles: (path) =>
+      Promise.resolve(
+        [...files.keys()]
+          .filter((file) => file.startsWith(`${path}/`))
+          .map((file) => file.slice(path.length + 1)),
+      ),
+    readTextFile: (path) => Promise.resolve(files.get(path)),
+    appendTextFile: (path, content) => {
+      files.set(path, (files.get(path) ?? "") + content)
+      return Promise.resolve()
+    },
+    rename: (from, to) => {
+      const content = files.get(from)
+      if (content === undefined) return Promise.resolve(false)
+      files.delete(from)
+      files.set(to, content)
+      return Promise.resolve(true)
+    },
+    remove: (path) => {
+      files.delete(path)
+      return Promise.resolve()
+    },
+  }
+}
+
+// El handler de assets es puro: se comprueba antes de tocar la red.
+const assets = createAssetHandler()
+const html = assetBody("/") ?? ""
+const appJs = assetBody("/app.js") ?? ""
+check(
+  "GET / sirve el shell en HTML",
+  assets(new Request(`${WEB_ORIGIN}/`)).headers.get("content-type") === "text/html; charset=utf-8",
+)
+check(
+  "el shell carga app.js y styles.css",
+  html.includes("./app.js") && html.includes("./styles.css"),
+)
+check("app.js resuelve las solicitudes de approval por la API", appJs.includes("respondApproval"))
+check(
+  "app.js pinta el detalle de la solicitud con la lógica pura",
+  appJs.includes("formatApprovalDetails") && appJs.includes("approval-details"),
+)
+check(
+  "app.js importa la lógica pura",
+  [
+    "./lib/api.js",
+    "./lib/approval.js",
+    "./lib/confirm.js",
+    "./lib/sse.js",
+    "./lib/transcript.js",
+    "./lib/run-state.js",
+  ].every((module) => appJs.includes(module)),
+)
+// Un renombrado de id en el shell rompería la página en silencio: el smoke lo convierte en fallo.
+const selectors = [...appJs.matchAll(/querySelector\("#([^"]+)"\)/g)].map((match) => match[1])
+check(
+  "cada selector de app.js existe en el shell",
+  selectors.length > 0 && selectors.every((id) => html.includes(`id="${id}"`)),
+)
+check(
+  "todas las rutas declaradas responden 200",
+  ASSET_PATHS.every((path) => assets(new Request(`${WEB_ORIGIN}${path}`)).status === 200),
+)
+const missing = assets(new Request(`${WEB_ORIGIN}/no-existe.js`))
+check(
+  "un asset inexistente responde 404 con CSP y nosniff",
+  missing.status === 404 &&
+    missing.headers.get("x-content-type-options") === "nosniff" &&
+    (missing.headers.get("content-security-policy") ?? "").includes("connect-src"),
+)
+
+/** Tool que exige autorización, para el ciclo de approval del cliente web. */
+const runCommand: ToolDefinition = {
+  name: "run_command",
+  description: "Smoke-only guarded tool",
+  approval: () => ({ kind: "shell", summary: "Run the smoke command" }),
+  execute: () => "ran",
+}
+
+const ctx = Context.create()
+await ctx.use(eventsComponent()).await()
+await ctx.use(llmProvider({
+  complete({ messages }) {
+    const input = messages.filter((message) => message.role === "user").at(-1)?.content
+    const alreadyRan = messages.some((message) => message.role === "tool")
+    if (input === "guarded" && !alreadyRan) {
+      return Promise.resolve({
+        content: "",
+        toolCalls: [{ id: "call-1", name: "run_command", input: {} }],
+      })
+    }
+    return Promise.resolve({ content: "smoke answer" })
+  },
+})).await()
+await ctx.use(toolsProvider([calculateTool()])).await()
+ctx.tools.register(runCommand)
+await ctx.use(sessionStoreComponent({
+  directory: "smoke",
+  fileSystem: memoryFileSystem(),
+  composition: [approvalComponent(), agentComponent()],
+})).await()
+await ctx.use(runManagerComponent()).await()
+await ctx.use(httpComponent({ port: 0, authToken: TOKEN, allowedOrigins: [WEB_ORIGIN] })).await()
+await ctx.use(sseComponent({ heartbeatMs: false })).await()
+
+let address = ctx.httpServer.address()
+for (let attempt = 0; address === undefined && attempt < 100; attempt++) {
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  address = ctx.httpServer.address()
+}
+check("el harness escucha en 127.0.0.1", address?.hostname === "127.0.0.1" && address.port > 0)
+const base = `http://127.0.0.1:${address!.port}`
+
+try {
+  const preflight = await fetch(`${base}/sessions`, {
+    method: "OPTIONS",
+    headers: {
+      origin: WEB_ORIGIN,
+      "access-control-request-method": "POST",
+      "access-control-request-headers": "authorization, content-type, last-event-id",
+    },
+  })
+  check(
+    "el preflight del origen autorizado responde 204",
+    preflight.status === 204 && preflight.headers.get("access-control-allow-origin") === WEB_ORIGIN,
+  )
+  const allowHeaders = (preflight.headers.get("access-control-allow-headers") ?? "").toLowerCase()
+  check("el preflight anuncia la cabecera authorization", allowHeaders.includes("authorization"))
+  // La reconexión del stream manda `last-event-id`; el preflight tiene que permitirla o el
+  // navegador rechaza la reanudación (D80).
+  check("el preflight permite last-event-id", allowHeaders.includes("last-event-id"))
+  await preflight.body?.cancel()
+
+  const unauthorized = await fetch(`${base}/sessions`, { headers: { origin: "http://evil.test" } })
+  check("sin credencial responde 401", unauthorized.status === 401)
+  check(
+    "un origen no autorizado no recibe cabeceras CORS",
+    unauthorized.headers.get("access-control-allow-origin") === null,
+  )
+  await unauthorized.body?.cancel()
+
+  const api = createApi({ baseUrl: base, token: TOKEN })
+  const created = await api.createSession()
+  const sessionId = created.id as string
+  check("createApi crea una sesión", typeof sessionId === "string" && sessionId.length > 0)
+
+  await api.sendMessage(sessionId, "hola")
+  const mark = await waitForMessages(api, sessionId, 2)
+  check("el primer run deja historial y marca de secuencia", mark.lastSeq >= 2)
+  check("el detalle informa el estado de la sesión", mark.status === "idle")
+
+  // La unión historial → stream: se abre `since=lastSeq` y se lanza un run en vivo. Ninguna
+  // ventana entre la lectura y la suscripción puede perderse (D69).
+  let streamError: unknown
+  let markOpen: (() => void) | undefined
+  const opened = new Promise<void>((resolve) => {
+    markOpen = resolve
+  })
+  const controller = new AbortController()
+  const seen: string[] = []
+  const streamDone = streamEvents({
+    url: api.eventsUrl(sessionId),
+    token: TOKEN,
+    since: mark.lastSeq,
+    signal: controller.signal,
+    onOpen: () => markOpen?.(),
+    onFrame: (frame) => {
+      seen.push(frame.event)
+      if (frame.event === "run.completed") controller.abort()
+    },
+    onError: (error) => {
+      streamError = error
+    },
+    retryBaseMs: 5,
+  })
+  await withTimeout(opened, 2000, "el stream no abrió")
+  await api.sendMessage(sessionId, "adios")
+  await withTimeout(streamDone, 5000, "el stream no cerró")
+
+  check(
+    "el stream con since recibe el run completo",
+    seen.includes("ready") && seen.includes("run.started") && seen.includes("run.message") &&
+      seen.includes("run.completed"),
+  )
+  check("el stream no reportó errores", streamError === undefined)
+
+  const detail = await api.getSession(sessionId)
+  const transcript = deriveTranscript(detail.messages)
+  check(
+    "deriveTranscript ve los dos turnos",
+    transcript.length === 4 && transcript[0].kind === "user" &&
+      transcript[1].kind === "assistant",
+  )
+
+  // Reconexión real: se corta el stream al ver `run.started` y se reabre con `Last-Event-ID`; los
+  // mensajes y el terminal publicados después del corte no pueden perderse (D69/D76).
+  const resumed = await resumeAfterCut(api, sessionId)
+  check("la reconexión con Last-Event-ID recibe el terminal", resumed.sawTerminal)
+  check("la reconexión recibe los mensajes posteriores al corte", resumed.sawMessage)
+
+  const corsStream = await fetch(`${base}/sessions/${sessionId}/events`, {
+    headers: {
+      authorization: `Bearer ${TOKEN}`,
+      origin: WEB_ORIGIN,
+      "last-event-id": String(mark.lastSeq),
+    },
+  })
+  check(
+    "el stream con Last-Event-ID responde con CORS para el origen autorizado",
+    corsStream.status === 200 &&
+      corsStream.headers.get("access-control-allow-origin") === WEB_ORIGIN,
+  )
+  await corsStream.body?.cancel()
+
+  // Ciclo de approval con las mismas librerías del navegador: el stream anuncia la solicitud, el
+  // cliente la contesta con `respondApproval` y el run termina con el resultado de la tool.
+  const guarded = await api.createSession()
+  const guardedId = guarded.id as string
+  let approved: { approvalId: string; outcome: string } | undefined
+  let approvalError: unknown
+  const approvalStreamController = new AbortController()
+  let markApprovalStream!: () => void
+  const approvalStreamOpened = new Promise<void>((resolve) => markApprovalStream = resolve)
+  const approvalStreamDone = streamEvents({
+    url: api.eventsUrl(guardedId),
+    token: TOKEN,
+    signal: approvalStreamController.signal,
+    onOpen: () => markApprovalStream(),
+    onFrame: (frame) => {
+      const event = JSON.parse(frame.data)
+      if (frame.event === "approval.requested") {
+        void api
+          .respondApproval(guardedId, event.request.id, { outcome: "allowed", reason: "smoke" })
+          .then((response) =>
+            approved = { approvalId: event.request.id, outcome: response.outcome }
+          )
+          .catch((error) => approvalError = error)
+      }
+      if (frame.event === "run.completed") approvalStreamController.abort()
+    },
+    onError: (error) => {
+      approvalError = error
+    },
+    retryBaseMs: 5,
+  })
+  await withTimeout(approvalStreamOpened, 2000, "el stream de approval no abrió")
+  await api.sendMessage(guardedId, "guarded")
+  await withTimeout(approvalStreamDone, 5000, "el stream de approval no cerró")
+
+  check("el cliente web resolvió la solicitud con respondApproval", approved?.outcome === "allowed")
+  check("el stream no reportó errores en el ciclo de approval", approvalError === undefined)
+
+  const guardedDetail = await api.getSession(guardedId)
+  check(
+    "el run aprobado ejecutó la tool",
+    guardedDetail.messages.some(
+      (message: { role: string; content?: string }) =>
+        message.role === "tool" && message.content === "ran",
+    ),
+  )
+
+  let approvalCode = "none"
+  try {
+    await api.respondApproval(guardedId, "a1", { outcome: "allowed" })
+  } catch (error) {
+    approvalCode = error instanceof ApiError ? error.code : "other"
+  }
+  check("una solicitud desconocida responde 404", approvalCode === "not_found")
+
+  // Cliente que llega tarde: la solicitud se anunció cuando este cliente no tenía stream abierto, así
+  // que el panel solo puede sembrarse desde `GET /sessions/:id`. Es la mitad de cliente del arreglo
+  // que cerró el defecto del panel colgado, y sin este tramo nadie la comprueba.
+  const late = await api.createSession()
+  const lateId = late.id as string
+  await api.sendMessage(lateId, "guarded")
+  const pending = await waitForApproval(api, lateId)
+  check(
+    "el detalle expone la solicitud a un cliente que no vio el evento",
+    pending.approvals.length === 1 && pending.approvals[0]?.kind === "shell",
+  )
+  const lateApprovalId = pending.approvals[0]?.id as string
+  await api.respondApproval(lateId, lateApprovalId, { outcome: "allowed" })
+  const lateSettled = await waitForMessages(api, lateId, 4)
+  check(
+    "el run del cliente que llega tarde ejecutó la tool",
+    lateSettled.messages.some(
+      (message: { role: string; content?: string }) =>
+        message.role === "tool" && message.content === "ran",
+    ),
+  )
+  const lateDetail = await api.getSession(lateId)
+  check(
+    "el detalle deja de exponer la solicitud resuelta",
+    Array.isArray(lateDetail.approvals) && lateDetail.approvals.length === 0,
+  )
+  await api.deleteSession(lateId)
+
+  await api.deleteSession(sessionId)
+  const afterDelete = await api.listSessions()
+  check(
+    "la sesión borrada desaparece de la lista",
+    !afterDelete.sessions.some((session: { id: string }) => session.id === sessionId),
+  )
+} finally {
+  await ctx.fiber.dispose()
+}
+
+console.log(`smoke:web ok (${checks.length} comprobaciones)`)
+for (const label of checks) console.log(`  - ${label}`)
+
+async function waitForMessages(
+  api: ReturnType<typeof createApi>,
+  sessionId: string,
+  count: number,
+): Promise<{ messages: ReadonlyArray<unknown>; lastSeq: number; status: string }> {
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline) {
+    const detail = await api.getSession(sessionId)
+    if (detail.messages.length >= count && detail.status !== "running") return detail
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error("smoke:web timed out waiting for the run")
+}
+
+/**
+ * Espera a que el detalle exponga una solicitud pendiente.
+ *
+ * Es la vía del cliente que llega tarde: sin stream abierto, lo único que puede mostrar el panel es
+ * el campo `approvals` de `GET /sessions/:id`, que además no puede materializar la sesión.
+ */
+async function waitForApproval(
+  api: ReturnType<typeof createApi>,
+  sessionId: string,
+): Promise<{ approvals: ReadonlyArray<{ id: string; kind?: string }> }> {
+  const deadline = Date.now() + 5000
+  while (Date.now() < deadline) {
+    const detail = await api.getSession(sessionId)
+    if (Array.isArray(detail.approvals) && detail.approvals.length > 0) return detail
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error("smoke:web timed out waiting for the pending approval")
+}
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`smoke:web timed out: ${label}`)), ms)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+/**
+ * Corta un stream en `run.started` y reabre desde el último `id` recibido.
+ *
+ * Es la reconexión que `streamEvents` hace sola cuando la conexión se cae, pero forzada y contra el
+ * socket real: lo que se comprueba es que el punto de reanudación (`Last-Event-ID`) no pierde nada
+ * de lo publicado durante el corte.
+ */
+async function resumeAfterCut(
+  api: ReturnType<typeof createApi>,
+  sessionId: string,
+): Promise<{ sawTerminal: boolean; sawMessage: boolean }> {
+  const before = await api.getSession(sessionId)
+  let lastId: string | undefined
+  let opened: (() => void) | undefined
+  const openPromise = new Promise<void>((resolve) => {
+    opened = resolve
+  })
+  const first = new AbortController()
+  const firstDone = streamEvents({
+    url: api.eventsUrl(sessionId),
+    token: TOKEN,
+    since: before.lastSeq,
+    signal: first.signal,
+    onOpen: () => opened?.(),
+    onFrame: (frame) => {
+      if (frame.event === "run.started") {
+        lastId = frame.id
+        first.abort()
+      }
+    },
+    onError: () => {},
+    retryBaseMs: 5,
+  })
+  await withTimeout(openPromise, 2000, "la reconexión no abrió el primer tramo")
+  await api.sendMessage(sessionId, "reanudar")
+  await withTimeout(firstDone, 5000, "la reconexión no cerró el primer tramo")
+
+  let sawTerminal = false
+  let sawMessage = false
+  const second = new AbortController()
+  const secondDone = streamEvents({
+    url: api.eventsUrl(sessionId),
+    token: TOKEN,
+    lastEventId: lastId,
+    signal: second.signal,
+    onFrame: (frame) => {
+      if (frame.event === "run.message") sawMessage = true
+      if (frame.event === "run.completed") {
+        sawTerminal = true
+        second.abort()
+      }
+    },
+    onError: () => {},
+    retryBaseMs: 5,
+  })
+  await withTimeout(secondDone, 5000, "la reconexión no cerró el segundo tramo")
+  return { sawTerminal, sawMessage }
+}

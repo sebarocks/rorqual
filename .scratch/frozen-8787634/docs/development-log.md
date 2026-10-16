@@ -1,0 +1,1946 @@
+# Log de desarrollo de Stroma y Rorqual
+
+Registro de lo construido y, sobre todo, de las decisiones de diseño: qué se decidió, qué
+alternativas había y qué consecuencias tiene cada una. El plan y el modelo están en
+[`stroma-rorqual.md`](../stroma-rorqual.md); este archivo es su memoria de ejecución.
+
+## Estado
+
+| Fase | Alcance                       | Estado  | Tests             |
+| ---- | ----------------------------- | ------- | ----------------- |
+| 1    | Context y efectos revertibles | cerrada | 19                |
+| 2    | Dependencias y componentes    | cerrada | 31 (50 en total)  |
+| 3    | Lifecycle reactivo            | cerrada | 24 (74 en total)  |
+| 4    | Loader declarativo            | cerrada | 26 (100 en total) |
+| 5    | Agent harness mínimo          | cerrada | 10 (110 en total) |
+| 5.1  | Harness interactivo local     | cerrada | 19 (129 en total) |
+| 5.2  | API interactiva HTTP/SSE      | cerrada | 31 (160 en total) |
+| 5.3  | Cliente Web mínimo            | cerrada | 23 (183 en total) |
+
+`deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
+
+## Convenciones
+
+- Cada decisión tiene un identificador estable (`D1`, `D2`, …) para poder referenciarla desde fases
+  posteriores.
+- Una decisión **cerrada** significa que ya está implementada y probada. Una decisión **abierta**
+  significa que hay comportamiento implementado pero conviene confirmarlo o revisarlo; se documenta
+  explícitamente el estado actual para no perderlo.
+- Las desviaciones respecto al paper **y al plan de fases** (`stroma-rorqual.md`) se marcan como
+  tales, con lo que habría que hacer para volver a ellos.
+- Los cambios del plan no viajan en el mismo commit que la implementación que los motivó: si la
+  implementación se desvía, primero se registra aquí la desviación y el plan se corrige después, por
+  separado.
+- Lo que se decide no resolver todavía se registra en **Deuda diferida (P8)** con un identificador
+  (`P8.1`, `P8.2`, …) para poder referenciarlo más adelante.
+
+---
+
+## Fase 1 — Context y efectos revertibles
+
+### Resumen
+
+Paquete `@stroma/core` en `stroma/packages/core`:
+
+| Archivo                  | Responsabilidad                                                                   |
+| ------------------------ | --------------------------------------------------------------------------------- |
+| `src/runtime/context.ts` | Context raíz y derivados por cadena de prototipos; delega los efectos en su fiber |
+| `src/runtime/fiber.ts`   | Fiber: identidad, acumulador de inversos, `effect()`, `await()`, `dispose()`      |
+| `src/runtime/effect.ts`  | Tipos de efecto, `EffectStack`, `EffectScope`, `PendingSet`, `ErrorLog`           |
+| `src/runtime/errors.ts`  | `StromaError` con `code` estable                                                  |
+| `src/runtime/utils.ts`   | Guardas de tipo y utilidades                                                      |
+
+Semántica conseguida:
+
+- **Atribución automática**: cualquier efecto instalado por cualquier `Context` derivado aterriza en
+  el acumulador de su propia fiber.
+- **LIFO con sub-scope**: el acumulador de la fiber guarda _una entrada por scope_ de `ctx.effect`;
+  los inversos de un scope se revierten en LIFO cuando se ejecuta su entrada. El scope se registra
+  al crearse, así que un efecto anidado revierte antes que el efecto que lo contiene (tercer bullet
+  de la regla de orden del paper) y las entradas hermanas revierten en orden inverso de registro
+  (cuarto bullet).
+- **Idempotencia** por memoización del teardown y lista consumida destructivamente.
+- **Drenaje por etapas** del `EffectIterator` con comprobación de epoch antes de pedir cada etapa.
+  La etapa que ya estaba en vuelo se conserva: su efecto ocurrió y debe poder revertirse.
+- **Errores recolectados**: ningún inverso se omite porque otro falle; `dispose()` devuelve
+  `{ errors, settled }`.
+- **Reentrancia**: el drenaje continúa hasta que acumulador y pendientes están vacíos, así que un
+  disposer puede instalar efectos nuevos sin fugas ni desorden.
+
+### Decisiones
+
+**D1 · Estructura de paquetes.** `stroma/` agrupa los paquetes del runtime (`stroma/packages/*`) y
+`rorqual/` es el paquete del harness. Deno 2.9 **no admite workspaces anidados** (el campo
+`workspace` solo vale en el `deno.json` raíz), así que la raíz lista los miembros con un glob y
+`stroma/` queda como carpeta de agrupación sin `deno.json` propio.
+
+**D2 · Acumulador único por fiber con sub-scope.** El acumulador de la fiber contiene una entrada
+por `ctx.effect`, y cada scope posee sus propios inversos. Es la forma de cumplir a la vez la regla
+"revertir estrictamente en orden inverso de registro" entre entradas hermanas y "el efecto anidado
+revierte antes que el que lo contiene".
+
+**D3 · `ctx.effect` y el runner aceptan más formas que el paper.** Además de
+`void | Effect | Promise<...>`, aceptan iterables y generadores. Es un superconjunto del
+`EffectSetup` del paper, y es lo que permite compartir un único runner entre `ctx.effect` y el
+drenaje del iterator de `apply` (Fase 2).
+
+**D4 · Factory en lugar de constructor.** `Context.create()` en lugar de `new Context()`, para poder
+construir el contexto raíz y su fiber mutuamente referenciados y envolver el raíz en su proxy (D6).
+
+**D5 · Desviación: `fiber.dispose()` devolvía `Promise<TeardownResult>`.** El paper declara
+`dispose(): Promise<void>`. Se devolvía el resultado de teardown para poder observar los errores
+recolectados sin depender de eventos de lifecycle, que no existían hasta la Fase 3. **Cerrada por
+D33**: con los eventos de lifecycle, `dispose()` vuelve a `Promise<void>` y el `TeardownResult` se
+publica por `internal/dispose`.
+
+**D6 · El epoch es un token reemplazable, expuesto como `_epoch()` / `_setEpoch()`.** El paper dice
+que el epoch no es API pública. Se expone con prefijo `_` porque en la Fase 1 no hay proveedores que
+lo muevan y los tests necesitan provocar el cambio de epoch para verificar la cancelación del
+drenaje. La Fase 3 lo deriva de los proveedores resueltos.
+
+**D7 · El drenaje no cierra el iterador.** No se llama a `iterator.return()` al cancelar. Cerrar el
+generador dispararía sus bloques `finally`, que son código de etapas que no llegaron a completarse,
+y el paper pide justamente que esas etapas no se ejecuten ni reviertan.
+
+### Validación
+
+19 tests: 5 de Context (cadena de prototipos, atribución, estado tras el teardown) y 14 de Efectos,
+que cubren las diez invariantes del grupo **Efectos** del paper.
+
+---
+
+## Fase 2 — Dependencias y componentes
+
+### Resumen
+
+| Archivo                    | Responsabilidad                                                                                     |
+| -------------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/runtime/services.ts`  | `Services` (mapa base vacío) y `DependencyKey`                                                      |
+| `src/runtime/component.ts` | `Component` y `ComponentInstaller`                                                                  |
+| `src/runtime/registry.ts`  | Tabla de dependencias: un proveedor por key, inserción atómica, `resolve`, tracking de consumidores |
+| `src/runtime/symbols.ts`   | `REGISTRY`, clave interna del registro que se hereda por la cadena de prototipos                    |
+| `src/runtime/context.ts`   | Handler del proxy y acceso reflexivo: `get`, `set`, `provide`, `use`                                |
+| `src/runtime/fiber.ts`     | Resolución de dependencias, activación, acceso mediado y confinamiento                              |
+
+Semántica conseguida:
+
+- **Mapa tipado único**: `interface Context extends Services`, así que `inject`, `provide` y el
+  acceso mediado (`ctx.counter`) comparten el mismo nombre y el mismo tipo. Stroma no conoce ninguna
+  key de dominio; las aplicaciones aumentan `Services` por declaration merging.
+- **Acceso reflexivo** (`get`, `set`, `provide`, `effect`, `use`) y **acceso mediado**
+  (`ctx.counter`) sobre un único objeto Context.
+- **Activación**: `PENDING → LOADING → ACTIVE` cuando todas las dependencias requeridas están
+  resueltas. Publicar una key notifica a sus consumidores, así que un componente inactivo se activa
+  cuando aparece su dependencia, y la activación se propaga en cadena.
+- **Conflictos atómicos**: `Registry.insert` lanza antes de mutar la tabla. Si el conflicto ocurre
+  durante la activación, se revierten las etapas completadas y la fiber queda `PENDING`, sin efectos
+  parciales y sin quedar declarada `ACTIVE`.
+- **`provide` es un efecto**: se atribuye automáticamente a la fiber que lo invoca y se revierte en
+  su teardown, de modo que descargar un componente retira su publicación.
+- **`check` por consumidor**: una dependencia cuyo `check` falla al resolverse se trata como ausente
+  para ese consumidor (y un `check` que lanza también).
+
+### Decisiones
+
+**D8 · Acceso mediado con la semántica de Cordis (walk por la cadena de fibers).** La primera
+implementación era más estricta: cada fiber leía solo su propia resolución. Se cambió a la semántica
+de Cordis, donde el acceso mediado recorre la cadena de fibers padre y devuelve el valor de la
+primera que lo aporte en su `store`; una key declarada por alguna fiber de la cadena pero sin
+resolver produce error de acceso inactivo, y solo si ninguna la aporta el acceso es no declarado.
+
+Consecuencia que hay que tener presente: **`inject` decide la activación y el fallo rápido, no la
+visibilidad.** El recorrido llega hasta el fiber raíz, y el `store` del raíz incluye lo que el raíz
+publica, así que un componente ve también los servicios que publica un ancestro aunque no los
+declare. Lo que sí sigue siendo inaccesible es una key que no aporte ninguna fiber de la cadena, por
+ejemplo la que publica un componente hermano. Ambos casos están cubiertos por tests.
+
+**D9 · Las fibras de infraestructura no están confinadas.** Una fiber sin componente (el contexto
+raíz y los contextos de `ctx.derive()`) no puede declarar `inject`, así que puede publicar cualquier
+key y su acceso mediado lee del registro sin comprobación estricta. Es el equivalente al "fiber-less
+def site keeps unchecked root access" de Cordis y es lo que hace utilizable el contexto raíz. El
+confinamiento es una regla de los componentes. D18 precisa después qué es lo que no se comprueba: el
+lifecycle del proveedor, no la existencia de la key.
+
+**D10 · `ctx.set` y `ctx.provide` sí están confinados a `provide`.** El paper lo pide de forma
+explícita ("Restringir `ctx.set` a las keys declaradas en `provide`", y "Un componente solo puede
+publicar keys incluidas en `provide`"). `set` no recorre la cadena: exige que la key la publique
+esta misma fiber. Las fibras de infraestructura están exentas, pero tampoco pueden escribir keys de
+otra fiber.
+
+**D11 · `await()` no propaga el fallo de activación.** El fallo queda observable en `state` y
+`errors`. Cordis sí lo lanza desde `await()`, pero un `await()` que rechaza en un flujo
+fire-and-forget se convierte fácilmente en un unhandled rejection, y aquí el fallo de activación es
+un estado legítimo (`PENDING`), no una excepción del que espera.
+
+**D12 · `fiber.unresolved` como diagnóstico.** Lista las keys requeridas que todavía no están
+resueltas. Es hoy la forma de observar por qué una fiber permanece inactiva, incluido el caso del
+ciclo de dependencias requeridas, que el paper exige que permanezca `PENDING` y sea diagnosticable.
+La Fase 3 lo enriquecerá con un diagnóstico con contexto.
+
+**D13 · Criterio único de disponibilidad: el proveedor debe estar `ACTIVE`.** Antes había dos
+criterios que no coincidían: `_refresh` aceptaba cualquier publicación y `Registry.resolve(strict)`
+exigía `ACTIVE`. Consecuencia observable: durante una activación en cadena, `ctx.counter` funcionaba
+y `ctx.get("counter")` devolvía `undefined` dentro del mismo `apply`. Ahora los dos usan
+`isAvailable`. Como el proveedor publica durante su `apply`, cuando todavía está `LOADING`, la
+corrección exige además que notifique las keys que publicó al alcanzar `ACTIVE`. Es el criterio del
+paper: "dependencia declarada y activa" (líneas 544-555) y "el proveedor debe dejar de estar
+disponible para nuevas activaciones antes de ejecutar sus propios inversos" (línea 511). Alternativa
+descartada: relajar `Registry.resolve`, que habría contradicho el paper y el contrato de `ctx.get`.
+
+**D14 · `#inertia` se publica antes de arrancar la transición.** La asignación
+`this.#inertia = this.#activate()...` ocurría después del prefijo sincrónico de `#activate`, así que
+una notificación disparada desde dentro de `apply` reentraba con `#inertia` todavía en `undefined`:
+arrancaba una segunda transición y la asignación externa sobrescribía a la primera, de modo que el
+`finally` de la segunda limpiaba `#inertia` mientras la primera seguía viva. El síntoma era un
+segundo `apply`, un `PROVIDER_CONFLICT` espurio y un `await()` que podía volver antes de tiempo.
+Ahora `#transition` publica una puerta como `#inertia` antes de invocar `#activate` y solo la limpia
+si sigue siendo la suya. El cambio de epoch que llega durante la transición se sigue descartando:
+eso es `inertia`, y es Fase 3.
+
+**D15 · `dispose()` espera la transición en vuelo.** El teardown drenaba el acumulador sin esperar a
+`#inertia`: el drenaje revertía un scope vacío y terminaba, y después la activación retomaba,
+instalaba sus efectos y volvía a declarar `ACTIVE` una fiber ya `DISPOSED`. Ahora el teardown espera
+a que la transición se asiente antes de drenar.
+
+**D16 · `await()` re-comprueba tras el settle.** Comprobaba `#inertia` una sola vez, antes de
+`pending.settle()`; una transición arrancada durante el settle no se esperaba. El bucle ahora vuelve
+a comprobar. Es una corrección defensiva: no se encontró un caso determinista que la dispare, pero
+el contrato de `await()` es "esperar el asentamiento de la fiber".
+
+**D17 · El sink es el canal único de errores de teardown.** `EffectStack.drain` devolvía una lista
+de errores que `#teardown` ignoraba y que además era incompleta: los errores de un
+`scope.teardown()` anidado se reportan al sink pero no se devuelven desde `drain`. Ahora `drain`
+devuelve `void` y la única lectura es `ErrorLog`.
+
+**Correcciones menores.** `Fiber.unresolved` ahora documenta la tercera causa de `PENDING` (una
+activación fallida, observable en `errors`), e `isSpecialName` usa `/^\d+$/` en lugar de
+`String(parseInt(name)) === name`, que dejaba pasar `"01"` o `"1e3"` como keys de servicio.
+
+### Huecos conocidos (los cerró la Fase 3)
+
+Los tres huecos que se registraron aquí al cerrar la Fase 2 los cubre la Fase 3:
+
+- **Sin desactivación ni reload** → lo cierran D20 y D21: perder una dependencia o cambiar de
+  proveedor descarga la fiber y la vuelve a cargar. Queda fuera el orden "el proveedor se retira
+  después de sus consumidores", que pasa a **Huecos conocidos** de la Fase 3.
+- **Sin encadenamiento (`inertia`)** → lo cierra D20: la transición en vuelo re-evalúa el epoch al
+  terminar y encadena la contraria, así que un cambio durante una transición ya no se pierde. El
+  caso concreto que fallaba (inyectar una key que la propia fiber publica) lo cierra además D25.
+- **Estados** → `FAILED` se implementa (D22/D23). La descarga en cascada de un contexto padre a sus
+  hijos sigue sin implementarse: el paper la atribuye a que la retirada de una fiber es un efecto de
+  su padre, y en Stroma la vida de una fiber no está atada al `dispose` de su padre. Es material de
+  la Fase 4 (loader de componentes hijos).
+
+### Validación
+
+31 tests nuevos (18 de dependencias y componentes, 13 de confinamiento), 50 en total. El desglose
+original de este log decía "14 y 12"; el recuento real de la Fase 2 era 15 y 11, esta revisión
+añadió tres tests de regresión (el consumidor que espera al proveedor activo, D13; la notificación
+reentrante que no duplica la transición, D14; y la descarga durante una activación en vuelo, D15) y
+el cierre de P8 añade dos más de acceso mediado en una fiber de infraestructura (D18).
+
+### Deuda diferida (P8)
+
+Sin entradas abiertas. P8.1 y P8.2 se cierran en el runtime (D18 y D19) y P8.3 se cierra al abrir la
+Fase 3 (D20-D26). El resto de P8 — `FAILED` sin usar, la descarga en cascada de un padre a sus
+hijos, el orden "consumidores antes que proveedores" y el `inertia` real — se cubrió en la Fase 3 o
+quedó en sus **Huecos conocidos**.
+
+**D18 · El acceso mediado de una fiber de infraestructura distingue la key ausente.** `_read` de una
+fiber sin componente consultaba el registro con `resolve(name, false)`, así que devolvía `undefined`
+tanto para una key retirada como para una que nunca existió, y el contexto raíz nunca producía
+`UNDECLARED_ACCESS`: un error de tecleo se propagaba como un `undefined` silencioso. Ahora la
+lectura comprueba la existencia y lanza `UNDECLARED_ACCESS` si el registro no conoce la key; si la
+conoce, devuelve el valor sin comprobar el lifecycle del proveedor. Se conserva, por tanto, la parte
+de D9 que hace utilizable el contexto raíz (no exigir `ACTIVE`) y se cierra la que era un agujero
+(la key invisible).
+
+La alternativa era un código distinto para "key retirada" frente a "key inexistente". Se descarta:
+el paper enumera tres resultados para el acceso mediado —declarada y activa, declarada pero no
+activa, y no declarada (líneas 544-555)— y una key retirada ya no la declara nadie, así que un
+cuarto código inventaría una distinción que el registro solo podría sostener guardando lápidas, sin
+ningún consumidor que las necesite. La lectura reflexiva (`ctx.get`) sigue sin lanzar, y es la forma
+de comprobar ausencia de manera explícita.
+
+**D19 · `Fiber.state` y `Fiber.uid` son de solo lectura.** Eran campos públicos mutables porque
+`#teardown` necesita escribir `DISPOSED` y `null`, y el tipo no distinguía el punto de vista interno
+del externo. Ahora son campos privados con getters, así que el paper (líneas 458 y 466) se cumple
+sin cambiar el comportamiento. Cierra P8.2 antes del momento que este log le había asignado (el
+congelamiento de la API al cerrar la Fase 3): el cambio es mecánico y no depende de la
+desactivación, así que no había razón para esperar. Nota: Cordis expone `state` como campo público
+mutable, así que acá se sigue al paper y no al código de referencia.
+
+**P8.3 · `Fiber.restart()` y `Fiber.update()` — cerrada al abrir la Fase 3.** El paper los declara
+en la interfaz (líneas 469-470) y el hueco era de tipos, no de ejecución: dependían del ejecutor de
+transiciones, que no existía. Se implementaron junto con él (D20-D26).
+
+La referencia de cómo se resuelve está en Cordis, y el hallazgo importante es que **no los
+implementa como primitivas de lifecycle**: son dos envoltorios sobre el epoch que ya existe.
+`restart()` fuerza `_setEpoch(INACTIVE)`, recalcula la resolución con `_refresh()` y espera el
+asentamiento con `await()`; `update(config)` valida la config, la pasa por un evento
+`internal/update` que puede vetar el reinicio, limpia `_error` y llama a `restart()`
+(`research/cordis/packages/core/src/fiber.ts`, líneas 470-496).
+
+Lo que lo sostiene son tres piezas, que son las tres que la Fase 3 implementó como D20-D22:
+
+- **`_unload` no terminal, separado del sello terminal.** En Cordis el drenaje (`_unload`,
+  línea 439) no retira la fiber: lo terminal (`uid = null`, retirada del registro) vive en el
+  inverso de `dispose`, que es un efecto registrado en la fiber padre. En Stroma `#teardown` mezcla
+  el drenaje con el sello (`#sealed`, `uid = null`, `DISPOSED`), y por eso `restart()` no podía
+  reutilizarlo: lo separa D21.
+- **El ping-pong `_reload`/`_unload`.** Cada transición re-lee el epoch al terminar: si no se movió,
+  limpia `inertia` (convergió); si se movió, encadena la transición contraria en vez de perderse
+  (líneas 417-460). Funciona porque `_setEpoch` (línea 399) graba el epoch **antes** de mirar
+  `inertia`, así que el último escritor gana y la transición en vuelo solo tiene que mirar al
+  terminar. Era exactamente el hueco que declaraba **Huecos conocidos**: es D20.
+- **Estado derivado.** `_getState()` (línea 348) calcula `DISPOSED`/`FAILED`/`ACTIVE`/`PENDING`
+  desde `uid`, `_error` y el epoch; `LOADING` y `UNLOADING` son los únicos transitorios y los
+  publica el callback de `_updateState`, que además aprovecha el cruce del límite `ACTIVE` para
+  notificar a los consumidores (el equivalente de D13, pero dirigido por el estado en vez de por el
+  código de activación).
+
+Las dos consecuencias de diseño que este log dejó anotadas para decidir en la Fase 3 se decidieron
+al implementarla, y en los dos casos Stroma se separa de Cordis:
+
+- **Fallo de activación**: Cordis lo marca `FAILED`; Stroma lo deja `PENDING` y reacciona (D23).
+- **La deferencia del callback**: Cordis no necesita el arreglo de D14 porque hace
+  `await Promise.resolve()` antes de invocar el callback del componente. Stroma la adopta (D24), así
+  que D14 queda reemplazada.
+
+---
+
+## Fase 3 — Lifecycle reactivo
+
+### Resumen
+
+| Archivo                | Responsabilidad                                                                                     |
+| ---------------------- | --------------------------------------------------------------------------------------------------- |
+| `src/runtime/fiber.ts` | Ejecutor de transiciones: `#reload`/`#unload` en ping-pong, estado derivado, `restart()`/`update()` |
+| `tests/lifecycle/`     | Descarga por pérdida de dependencia, cambio de proveedor, `restart`, `update` y `FAILED`            |
+
+Semántica conseguida:
+
+- **Un único escritor por fiber**: como mucho hay una transición en vuelo (`#inertia`). El epoch se
+  graba antes de mirar `#inertia`, así que el último cambio gana y la transición en curso lo detecta
+  al terminar.
+- **Ping-pong**: `#reload` y `#unload` re-leen el epoch al terminar. Si no cambió, limpian
+  `#inertia` y convergen; si cambió, encadenan la transición contraria. Un cambio que llega durante
+  una transición ya no se pierde.
+- **Descarga sin retirada**: `#unload` revierte los efectos, deja de publicar y conserva el `uid`,
+  así que el epoch puede volver a activar la fiber. El sello terminal sigue en `dispose()`.
+- **Descarga reactiva**: perder una dependencia o cambiar de proveedor descarga la fiber, y una
+  resolución que vuelve a satisfacerse la recarga (`apply` corre una vez por resolución).
+- **Reversibilidad acotada a las aristas requeridas**: una key de `optional` se resuelve al
+  activarse, pero no compone el epoch, así que un ciclo con una arista opcional converge en vez de
+  oscilar.
+- **El proveedor se retira después de sus consumidores**: el inverso de `provide` espera el
+  asentamiento de los consumidores antes de borrar su propia entrada del `store`.
+- **Un cambio en vuelo sobrevive a una activación fallida**: el fallo no pisa la resolución nueva,
+  así que la fiber reintenta en vez de quedarse pendiente.
+- **`LOADING` y `UNLOADING`** son los únicos estados transitorios; el resto se deriva de `uid`, el
+  fallo y el epoch.
+- **`FAILED`** lo produce una descarga cuyos inversos fallan. Bloquea las transiciones siguientes:
+  la salida es `restart()` o `update()`.
+- **`restart()` y `update()`** son envoltorios del epoch, no primitivas nuevas.
+- **Eventos de lifecycle**: el runtime publica `internal/*` por un bus único del árbol. `on` es un
+  efecto mediado (se retira con la fiber), `emit` es sincrónico y `bail` es asíncrono y vetable.
+- **Descarga en cascada**: la vida de un hijo está atada a la de su padre, así que retirar el padre
+  retira a sus hijos y un reload del padre los recrea.
+
+### Decisiones
+
+**D20 · El ejecutor son dos transiciones en ping-pong sobre el epoch.** `#reload` y `#unload`
+capturan el epoch con el que arrancan y, al terminar, lo comparan: si sigue igual limpian `#inertia`
+(la transición convergió); si cambió encadenan la contraria. Como `_setEpoch` graba el epoch antes
+de comprobar `#inertia`, el cambio nunca se pierde y no hace falta abortar la transición en vuelo.
+La transición es `#reload` cuando pasa de inactivo a activo, y `#unload` en cualquier otro cambio
+(descarga, o cambio de un epoch activo a otro, que es lo que produce un cambio de proveedor). Cordis
+usa la misma estructura (`research/cordis/packages/core/src/fiber.ts:399-460`).
+
+**D21 · `#unload` no es terminal.** Drena el acumulador, vacía `#store` y `#published`, y conserva
+el `uid`, `#resolved` y `#sealed`. El sello (`#sealed`, `uid = null`, `DISPOSED`) se queda en
+`#teardown`, que además espera a la transición en vuelo. Sin esta separación, `restart()` tendría
+que duplicar el drenaje o reutilizar un teardown que mata la fiber.
+
+**D22 · El estado se publica en un único punto y se deriva en reposo.** `#restState()` calcula
+`DISPOSED`/`FAILED`/`ACTIVE`/`PENDING` desde el `uid`, el fallo y el epoch; `#setState` publica ese
+valor o el transitorio que le pide una transición, y notifica a los consumidores cuando la fiber
+cruza el límite `ACTIVE` (en ambos sentidos). Eso generaliza la notificación que D13 hacía a mano al
+final de la activación, y es lo que hace que retirar una publicación se note igual que publicarla.
+
+**D23 · Una activación fallida queda `PENDING`; `FAILED` se reserva a la descarga que no pudo
+revertir.** El paper dice que la fiber queda `PENDING` "si el teardown se asentó con errores
+recuperables" y `FAILED` "si el runtime no puede establecer un estado consistente" (líneas 536-538).
+Una activación que falla revierte sus etapas y deja el estado consistente, así que es recuperable:
+`PENDING`, y vuelve a intentarlo cuando la resolución cambie (es lo que ya sostenía D11). `FAILED`
+queda para una `#unload` cuyos inversos fallaron, donde el runtime ya no puede afirmar que los
+efectos se revirtieron. Una fiber `FAILED` congela su epoch y no reacciona a cambios de dependencia.
+
+**Desviación de Cordis**: Cordis marca `FAILED` el fallo de activación y `_setEpoch` sale temprano
+si hay `_error`, de modo que la única salida es `update()`. Se sigue al paper y no al código de
+referencia: para un harness es peor que un componente que depende de algo que todavía no está quede
+muerto hasta que alguien recuerde llamar a `update()`. Volver a Cordis es quitar el
+`#epoch = INACTIVE` del fallo de `#reload` y marcar el fallo.
+
+**D24 · El callback del componente corre fuera del prefijo sincrónico.** `#reload` hace
+`await Promise.resolve()` antes de invocar `apply`, como Cordis. Cuando el componente instala
+efectos y notifica a sus consumidores, `#inertia` ya está publicado, así que la reentrada no puede
+arrancar una segunda transición: **D24 reemplaza el truco de D14** (publicar una puerta como
+`#inertia` antes del prefijo), que parcheaba el síntoma. La invariante de D14 se conserva y su test
+sigue en pie.
+
+**D25 · Las publicaciones propias no entran en el epoch.** `_refresh` ignora las dependencias cuyo
+proveedor es esta misma fiber: las ve por su propio `store`, que es lo que pide el paper ("la
+resolución debe usar el store interno de la fiber", línea 557). Sin esto, publicar una key que la
+fiber inyecta la hacía oscilar, porque al activarse la key quedaba disponible (el epoch cambiaba) y
+al descargarse volvía a desaparecer. Una self-dependencia **requerida** sigue siendo un ciclo: queda
+`PENDING` y diagnosticable, porque un proveedor necesita estar activo para estar disponible.
+
+**D26 · `restart()` y `update()` no añaden primitivas.** `restart()` es "limpia el fallo, fuerza
+`_setEpoch(INACTIVE)`, recalcula con `_refresh()` y espera con `await()`"; `update(config)` asigna
+la config y delega en `restart()`. Es además la salida explícita de `FAILED`. **Desviación de
+Cordis**: no valida la config (Standard Schema) ni pasa por un evento `internal/update` vetable,
+porque esas dos capas no existen todavía en Stroma.
+
+**D27 · Las dependencias opcionales no componen el epoch.** El epoch solo concatena la identidad de
+los proveedores de las keys de `inject`; una key de `optional` se resuelve en el `store` cuando está
+presente al activarse, pero su aparición o desaparición no dispara una transición. Es lo que cierra
+la oscilación: en un ciclo con una arista opcional, activarse vuelve disponible la key que la propia
+fiber consume, así que incluirla en el epoch no tiene punto fijo. La fiber se activa, el epoch
+cambia, se descarga, retira su publicación, cambia el epoch del otro extremo, y el ciclo se repite
+en microtasks sin que `await()` vuelva. Es además la semántica de Cordis, que solo notifica a un
+consumidor por una key que declara en `inject` (`research/cordis/packages/core/src/reflect.ts`,
+`notify`). Stroma se alinea del todo: solo `inject` hace consumidora a la fiber, así que una key de
+`optional` ni siquiera la notifica. Notificarla no podría provocar una transición (su epoch no la
+incluye) y, con D28, sí podría cerrar un ciclo de espera mutua.
+
+**D28 · El proveedor se retira después de sus consumidores.** El inverso de `provide` (`_retract`)
+retira la entrada del registro, notifica a los consumidores y espera su asentamiento antes de borrar
+su propia entrada del `store`. Cierra la mitad que faltaba del orden del paper (línea 511): el
+proveedor ya salía de `ACTIVE` antes de drenar (y `ACTIVE` es el criterio de disponibilidad), pero
+no esperaba a nadie. Un consumidor fallido también se asienta, así que no bloquea indefinidamente al
+proveedor. `Consumer` gana `await()` para que el proveedor pueda esperar.
+
+La espera es solo sobre consumidores **requeridos** (D27). Un sondeo lo confirmó: con A que requiere
+`pad` y depende opcionalmente de `greeting`, y B que requiere `counter` (de A) y publica `greeting`,
+retirar el proveedor de `pad` descargaba A (no terminal), A retiraba `counter`, B se descargaba y
+retiraba `greeting`, y entonces B esperaba a A mientras A esperaba a B: bloqueo mutuo, con
+`await stopPad()` sin resolverse nunca. Un consumidor opcional no se descarga por esa key —no está
+en su epoch—, así que esperarlo no aporta nada y sí cierra el ciclo. Los ciclos con todas las
+aristas requeridas ni siquiera se activan (quedan `PENDING`), así que la relación de espera entre
+fibers activas es acíclica y la espera no puede bloquearse.
+
+**D29 · Un cambio en vuelo sobrevive a una activación fallida.** `#reload` ya no fuerza `INACTIVE` a
+ciegas cuando la activación falla: solo lo hace si el epoch sigue siendo el que falló. Si un cambio
+llegó durante la activación, se conserva y el encadenamiento `#unload`/`#reload` reintenta con la
+resolución nueva, en vez de dejar la fiber `PENDING` hasta la siguiente notificación. El guardo
+`this.#epoch === startEpoch` es lo que evita el bucle: una resolución que falla dos veces no se
+reintenta sola.
+
+**D30 · `Fiber.config` es de solo lectura.** Era un campo público mutable, así que se podía
+reescribir la config sin pasar por `update()` y dejar el `store` y los efectos describiendo una
+composición distinta de la declarada. Ahora es un campo privado con getter, y `update()` es la única
+vía de cambio. Es la parte mecánica del hueco de configuración, cerrada antes del momento previsto
+(el congelamiento de la API al cerrar la fase), igual que D19 hizo con `state` y `uid`; lo que queda
+abierto es la validación por esquema y el evento vetable.
+
+**D31 · Bus de eventos único por árbol, fusionado en el `Context`.** `Events` se fusiona en
+`Context` (como `Services`), con `on`, `emit` y `bail`. El bus vive en el árbol (símbolo `EVENTS`,
+heredado por la cadena de prototipos), no por contexto: `on` registra un observador en el bus y lo
+devuelve como efecto de la fiber, así que la suscripción se retira en su teardown y la propia
+observabilidad cumple las reglas de composición. `emit` es sincrónico (observación) y `bail`
+asíncrono (veto). Un observador que lanza se reporta al log de quien emite y no interrumpe a los
+demás ni al lifecycle. Alternativa descartada: bubbling por contexto como Cordis, que añade
+recorrido de ancestros sin un consumidor que lo necesite en el MVP. Desviación: los nombres de
+evento son `string`; el tipado por mapa de eventos (declaration merging de `Events` con nombres,
+como Cordis) queda para cuando Rorqual necesite eventos de dominio.
+
+**D32 · Catálogo `internal/*`.** Seis eventos, con nombres y cargas al estilo de Cordis:
+
+| Evento             | Carga                             | Cubre                                      |
+| ------------------ | --------------------------------- | ------------------------------------------ |
+| `internal/fiber`   | `(fiber)`                         | inserción de una fiber de componente       |
+| `internal/status`  | `(fiber, previous, current)`      | activación, transición, cancelación, fallo |
+| `internal/service` | `(name, value \| undefined)`      | publicación y retirada (reemplazo)         |
+| `internal/dispose` | `(fiber, result: TeardownResult)` | teardown terminal                          |
+| `internal/error`   | `(error)`                         | error recolectado                          |
+| `internal/update`  | `(fiber, config)` — **vetable**   | reemplazo de configuración                 |
+
+`internal/status` se publica en `#setState` (el único punto que publica estado), `internal/service`
+en `_publish`/`_retract`, `internal/fiber` en `use()`, `internal/dispose` al final de `#teardown` y
+`internal/error` en el sink de la fiber, así que todo error de instalación o reversión es observable
+por evento además de por `errors`.
+
+**D33 · `dispose()` vuelve a `Promise<void>` (cierra D5).** El `TeardownResult` se publica por
+`internal/dispose`, que es la vía de observación que el paper pide (líneas 526-538). Consecuencia:
+el evento se emite después de drenar el acumulador, así que un observador registrado en la propia
+fiber ya se retiró; el observador debe vivir en un contexto estable (el raíz o un hermano). Los dos
+tests de `effect.test.ts` que leían el resultado de `dispose()` pasan a observar el evento.
+
+Los eventos terminales (`internal/status` con `DISPOSED` e `internal/dispose`) se publican con el
+`uid` todavía puesto, para que un observador pueda identificar la fiber: sin eso, el log de sesión
+de Rorqual no podría nombrar el componente que se retiró. El `uid` se vacía después, así que en
+reposo sigue valiendo `DISPOSED` ⟺ `uid === null`.
+
+**D34 · `update()` es vetable por `internal/update`; sin esquema formal.** Opción C: el veto es el
+punto de validación de la config del MVP. Un observador que devuelve `false` cancela el reemplazo
+(la config y la resolución quedan intactas). La validación por esquema (Standard Schema, como
+Cordis) queda para la Fase 8. Cierra la parte de D26 que seguía abierta.
+
+**D35 · La descarga en cascada es un efecto de `use()`.** `use()` registra `() => fiber.dispose()`
+como efecto de la fiber padre, así que la vida del hijo queda atada a la del padre: retirar el padre
+retira a sus hijos y un reload del padre los recrea al volver a ejecutar `apply`. Como el efecto se
+registra después de la entrada del scope de `#reload`, revierte antes que los efectos propios del
+padre (LIFO). Cierra el hueco que venía de la Fase 2. En Cordis la retirada del hijo es un efecto
+del padre y el loader decide qué efectos registra; Stroma adopta ya el efecto mínimo, y el loader de
+la Fase 4 lo reutiliza tal cual.
+
+### Huecos conocidos
+
+Los tres huecos que bloqueaban el cierre de la fase están cerrados: la oscilación de los ciclos con
+aristas opcionales (D27), el orden "consumidores antes que proveedores" (D28) y el cambio en vuelo
+descartado por una activación fallida (D29). Los tres que quedaban también:
+
+- **Los eventos de lifecycle del paper** existen (D31, D32) y publican el `TeardownResult` (D33).
+- **`update()` es vetable** (D34); la validación por esquema queda para la Fase 8.
+- **La descarga en cascada** está implementada (D35).
+
+Lo que queda abierto no bloquea la fase:
+
+- **Validación por esquema de la config** (Fase 8). El veto de `internal/update` es el punto de
+  validación del MVP.
+- **El loader decide qué efectos registra al crear componentes hijos** (Fase 4). La cascada de D35
+  es el efecto mínimo; el loader lo reutiliza.
+- **`isolate` e `intercept`** siguen sin existir (Fase 8), y con ellos la intercepción de metadata
+  sin reload.
+
+### Validación
+
+11 tests en `tests/lifecycle/transitions.test.ts`, 12 en `tests/lifecycle/events.test.ts` y 1 más en
+`tests/dependencies/components.test.ts` (74 en total). Los de lifecycle: descarga por pérdida de
+dependencia, recarga con un proveedor nuevo de la misma key, `restart`, `update`, `FAILED` por error
+de descarga, desbloqueo de `FAILED` con `restart`, congelación del epoch de una fiber `FAILED`,
+exigencia de fiber viva en `restart`/`update`, y los tres que cierran los huecos: un ciclo con una
+arista opcional converge en vez de oscilar (D27), el proveedor se retira después de sus consumidores
+(D28) y un cambio de proveedor durante una activación fallida no se descarta (D29). Además se
+ajustaron dos tests: el del acceso mediado del raíz (D18) y el de la notificación reentrante, que se
+parte en dos: uno comprueba que publicar una key que la fiber declara opcional no la recarga, y el
+otro que una notificación reentrante durante la activación (retirar un proveedor del que depende) no
+arranca una segunda transición. El disparador del original —la auto-notificación por una key
+opcional— dejó de existir con D27, así que se reapuntó a la notificación reentrante real.
+
+El test del ciclo lleva un guardo en el propio componente para que una oscilación sea un fallo
+acotado y no un cuelgue: el bucle vive en microtasks, así que `await()` nunca volvería y ningún
+timer llegaría a correr. El helper `until` de `tests/support/helpers.ts` cede microtasks hasta que
+se cumple una condición, que es como se observa un punto intermedio de una transición sin timers.
+
+Los tests de eventos cubren: la suscripción como efecto que se retira con la fiber,
+`internal/status` en la activación y en el ciclo completo de `restart`, `internal/service` en
+publicación y retirada, `internal/fiber` en la inserción (y su ausencia en un contexto de
+infraestructura), `internal/error`, el veto de `internal/update` y su ausencia, un observador que
+lanza sin interrumpir a los demás ni al lifecycle, la cascada padre→hijos y su recreación en un
+reload, que el bus es único por árbol, y que los eventos terminales identifican la fiber con su uid.
+
+---
+
+## Fase 4 — Loader declarativo
+
+### Resumen
+
+Paquete `@stroma/core`, carpeta `src/loader/`:
+
+| Archivo                  | Responsabilidad                                                                 |
+| ------------------------ | ------------------------------------------------------------------------------- |
+| `configuration.ts`       | `ComponentEntry`, `Configuration` versionada, validación y parseo/serialización |
+| `normalize-component.ts` | Normaliza las formas de módulo (componente, `component`, `default`, fábrica)    |
+| `import-component.ts`    | `ModuleImporter` inyectable y `importComponent`                                 |
+| `reconcile.ts`           | `diffEntries`: el cambio mínimo entre dos configuraciones                       |
+| `loader.ts`              | `Loader`: importación previa, aplicación por fases, asentamiento y reversión    |
+
+Semántica conseguida:
+
+- **Configuración como fuente de verdad**: el loader mantiene las entradas comprometidas y
+  reconcilia las fibers activas con ellas. `reconcile(entries)` devuelve un reporte
+  (`added`/`removed`/`updated`/`failed`) y deja `entries` describiendo lo que realmente corre.
+- **Cambio mínimo**: la identidad es `id`; `disabled` gana sobre `url` y `config`, y `url` gana
+  sobre `config`. Una entrada sin cambios no se toca, así que su fiber no se reinicia.
+- **Transaccional por entrada**: primero importa todo lo nuevo (una entrada que no puede importarse
+  no destruye la fiber anterior), después retira lo que desaparece o se reemplaza —liberando las
+  keys antes de crear proveedores nuevos—, crea lo nuevo, actualiza configuraciones y asienta. Una
+  entrada que no alcanza un estado consistente se revierte a su estado anterior.
+- **Confluencia**: el asentamiento del lote es un bucle hasta que ninguna fiber cambie de estado,
+  así que un lote converge una sola vez por fiber afectada sin importar el orden de creación.
+- **Subárbol propio**: el loader posee un contexto derivado, así que los componentes cargados
+  cuelgan de él, pueden crear hijos con `ctx.use` y se retiran en cascada; retirar el contexto que
+  creó el loader retira la composición entera.
+- **Formato versionado**: `Configuration` con `version` y `entries`, con `parseConfiguration` y
+  `serializeConfiguration`; la persistencia durable queda diferida.
+
+### Decisiones
+
+**D36 · El loader es un paquete de Stroma con un contexto derivado propio.** `src/loader/` no conoce
+ninguna key de dominio, como el resto del runtime. El loader posee `ctx.derive()`, y su vida queda
+atada a la del contexto que lo crea mediante un efecto del padre, así que retirar el padre retira la
+composición cargada. **Desviación del paper**: `ComponentEntry` no incluye `isolate` ni `intercept`,
+porque el runtime todavía no los implementa (Fase 8); los campos desconocidos se conservan al
+normalizar para que una configuración escrita para una fase posterior sobreviva a un ciclo de
+reconciliación.
+
+**D37 · La identidad de reconciliación es `id` y el cambio mínimo gana.** `diffEntries` compara por
+`id` y produce un único cambio por entrada: `disabled` gana sobre `url` y `config` (una entrada
+deshabilitada no se activa aunque cambie su módulo), y `url` gana sobre `config` (reemplazar el
+módulo ya entrega la configuración nueva). Una entrada sin cambios no produce cambio, que es lo que
+hace que reconciliar no reinicie componentes no afectados.
+
+**D38 · Reconciliación transaccional por entrada, con importación previa.** El orden es: importar
+todo lo nuevo, retirar lo que desaparece o se reemplaza, crear lo nuevo, actualizar configuraciones
+y asentar. Importar antes de tocar el runtime es lo que cumple "una entrada que no puede importarse
+no debe destruir la fiber anterior". Retirar antes de crear libera las keys, de modo que un
+proveedor nuevo de la misma key no choca con el viejo. Una entrada que no alcanza un estado
+consistente se revierte a su estado anterior, y la configuración comprometida refleja lo que
+realmente corre. Alternativa descartada: revertir el lote entero ante un fallo, que destruiría el
+progreso de entradas que sí eran válidas.
+
+**D39 · El asentamiento del lote es un bucle, no un `await` único.** `fiber.await()` solo espera las
+transiciones ya arrancadas. Una activación que publica una key notifica a sus consumidores y les
+arranca una transición _después_ de que su propio `await()` haya vuelto, así que una sola pasada
+deja fibers en `LOADING`. `#settle` repite pasadas hasta que una pasada completa no cambie ningún
+estado y no quede ninguna fiber transitoria. Es lo que hace que un lote converja una sola vez por
+fiber afectada sin importar el orden en que se crearon las fibers. Un límite de pasadas convierte
+una divergencia en un error acotado en vez de un cuelgue.
+
+**D40 · La consistencia se mide por estado y errores nuevos.** Una entrada es inconsistente si su
+fiber quedó `FAILED` (un teardown que no pudo revertir) o `PENDING` con errores nuevos (una
+activación que falló, por ejemplo un conflicto de provider). Una `PENDING` sin errores nuevos solo
+está esperando una dependencia y no se revierte. Un veto de `internal/update` se detecta comparando
+`fiber.config` con la configuración pedida: si no cambió, el reemplazo fue vetado y la entrada
+conserva la anterior.
+
+**D41 · El importador recibe la `url` tal como está escrita.** La resolución contra la base la hace
+el importador por defecto (`import(resolveUrl(url, base))`), no el loader. Así un importador propio
+(un registro en memoria, una política de red) ve la misma `url` que la configuración, y el loader es
+testeable sin tocar el sistema de ficheros. El `import()` dinámico de Deno no resuelve una `url`
+relativa contra el módulo que llama, así que la base es explícita (por defecto, el directorio de
+trabajo).
+
+**D42 · Formato de configuración versionado; persistencia durable diferida.** `Configuration`
+(`version` + `entries`) con `parseConfiguration`/`serializeConfiguration` cumple el "formato
+versionado" del paper. La escritura atómica a disco (temporal + rename, o log append-only de
+intención) que el paper pide para que el agente modifique la configuración en vivo sin corromperla
+queda diferida: el MVP mantiene la configuración en memoria y la reconcilia. `config` debe ser
+serializable a JSON para persistirse.
+
+**D43 · `deepEqual` estructural para comparar configuraciones.** Primitivos por `Object.is`, arrays
+elemento a elemento y objetos planos por clave; cualquier otro objeto se compara por referencia. Es
+lo que permite detectar un cambio de `config` sin reemplazar el módulo, y lo que detecta el veto de
+`internal/update`.
+
+**D44 · Contrato de retirada: administrativa por defecto, auto-retirada permitida fuera de la propia
+activación.** `dispose()` sigue siendo la única API. La retirada es administrativa por defecto: la
+ejecuta el loader o el padre por la cascada de D35. Un componente **puede** retirarse a sí mismo con
+`ctx.fiber.dispose()`, pero **no debe esperarlo desde dentro de su propia activación** (`apply`):
+`#teardown` espera la transición en vuelo, y esperarla desde el código que la está ejecutando es un
+ciclo. Es una propiedad del modelo "dispose espera la transición en vuelo", no una desviación:
+Cordis lo comparte (`fiber.dispose` es el disposer del efecto del padre y su cleanup hace
+`while (this.inertia) await this.inertia`, `research/cordis/packages/core/src/fiber.ts:170-199`),
+así que no lo introdujo Stroma. El runtime ya tiene la semántica —`dispose()` es idempotente, retira
+publicaciones y el efecto de cascada del padre que vuelve a llamarlo es un no-op—, así que lo que
+falta no es runtime sino libro mayor del loader.
+
+Consecuencias decididas, para cuando se implemente la reacción:
+
+- **Auto-retirarse = quitarse de la composición.** El loader marcará la entrada `disabled` en la
+  configuración comprometida (paridad con Cordis) y el llamador adopta `loader.entries`. No es un
+  evento efímero: si la entrada siguiera viva, un `reconcile` posterior la recrearía, el componente
+  volvería a retirarse y habría churn.
+- **Detectar la auto-retirada** exige distinguirla de una disposición propia del loader (un flag por
+  `id` más un "disposing todo" para `dispose()`), observando `internal/dispose` desde el contexto
+  padre del loader.
+- **Observabilidad:** `internal/dispose` no distingue la auto-retirada de un dispose administrativo,
+  así que hará falta una señal de nivel loader (un evento `loader/*` o un callback en
+  `LoaderOptions`).
+- **Sin guardo del deadlock:** la restricción es documental, como en Cordis.
+
+El contrato queda fijado aquí; la reacción del loader se difiere.
+
+### Huecos conocidos
+
+Lo que queda abierto no bloquea la fase:
+
+- **Persistencia durable de la configuración** (escritura atómica o log append-only). El formato
+  versionado existe; falta el almacenamiento.
+- **`isolate` e `intercept`** en `ComponentEntry` (Fase 8).
+- **Una entrada `PENDING` cuya dependencia requerida nunca se satisface** no se detecta como
+  inconsistente: solo `FAILED` y `PENDING` con errores nuevos lo son. El diagnóstico queda en
+  `fiber.unresolved`.
+- **El loader no emite eventos propios**; el reporte de `reconcile` es la vía de observación. Los
+  eventos de lifecycle de las fibers cargadas sí se publican por el bus del árbol.
+- **La reacción del loader a la auto-retirada** queda diferida (D44): el contrato está fijado, pero
+  la detección, el marcado `disabled` y la señal de observabilidad no están implementados. Hoy un
+  componente que se retire a sí mismo funciona (el runtime ya lo soporta), pero deja el libro mayor
+  del loader stale.
+
+### Validación
+
+26 tests: 5 en `tests/loader/configuration.test.ts` (validación de entradas, `id` duplicado, versión
+y round-trip del formato), 6 en `tests/loader/normalize.test.ts` (las formas de módulo y la fábrica)
+y 15 en `tests/loader/reconcile.test.ts` (100 en total). Los de reconciliación cubren las seis
+invariantes del grupo **Loader** del paper: la configuración final determina la composición
+quiescente, reconciliar no reinicia componentes no afectados, un lote converge con una sola
+transición por fiber afectada, una entrada deshabilitada no mantiene efectos activos, un fallo de
+reload conserva la composición anterior, y reemplazar una entrada no descarga el módulo de Deno.
+Además: enable/disable/remove, cambio de config sin reemplazar el módulo, veto de `internal/update`,
+conflicto de provider, fallo de importación y de activación con reversión, hijos en cascada, `id`
+duplicado y `dispose`.
+
+---
+
+## Fase 5 — Agent harness mínimo
+
+### Alcance inicial
+
+- `llm`, `tools` y `session` son servicios tipados por declaration merging en `@stroma/core`.
+- `llmProvider`, `toolsProvider` y `memorySessionProvider` publican implementaciones mediante
+  Stroma.
+- `agentComponent` consume los tres servicios y publica `agent.run(input, { signal })`.
+- Cada llamada añade el mensaje de usuario, mensajes del asistente y resultados de tools a la
+  sesión. Errores de ejecución de tools se registran como resultados para que el LLM pueda
+  recuperarse.
+- La interfaz `Llm` es neutral respecto al proveedor: no requiere red ni credenciales. El harness
+  pasa las tools disponibles, el historial y el `AbortSignal` a cada completion.
+
+### Decisiones
+
+**D45 · Contrato del LLM inyectable y neutral al proveedor.** La Fase 5 define el contrato de
+completion y tool calls, pero no adopta todavía un SDK o protocolo propietario. Esto permite probar
+el loop de forma determinista y deja la elección del backend como provider intercambiable.
+
+**D46 · La sesión en memoria es el provider inicial.** Conserva el transcript durante la vida de la
+instancia del provider; la persistencia y políticas de truncado quedan fuera del alcance mínimo.
+
+**D47 · El agente es un servicio publicado por un consumidor.** `agentComponent` espera a `llm`,
+`tools` y `session` y publica `agent` al activarse. Cada `run` es explícito, recibe cancelación
+cooperativa y tiene un límite configurable de turnos para evitar loops ilimitados.
+
+**D48 · El provider LLM real usa el protocolo OpenAI-compatible sin SDK.**
+`openAiCompatibleProvider` usa `fetch` nativo, recibe `apiKey`, `model` y un `baseUrl` opcional, y
+traduce el contrato neutral de Rorqual al endpoint `/chat/completions`. El `fetch` puede inyectarse
+para tests deterministas. Así el harness no queda acoplado a OpenAI y también puede usar gateways
+compatibles o servidores locales.
+
+**D49 · Las respuestas del LLM pueden no tener contenido textual.** `LlmResponse.content` es
+opcional y nullable, porque una respuesta que solo solicita tools puede devolver `null`. El agent
+loop conserva el transcript como `content: ""` para mantener el contrato interno de `Message`.
+
+**D50 · La sesión en memoria acepta un límite de historial.** `memorySessionProvider` puede recibir
+`initialMessages` y `maxMessages`; el límite descarta los mensajes más antiguos. La persistencia
+durable y el truncado por tokens requieren políticas específicas y quedan fuera de esta fase.
+
+**D51 · `calculate` es la tool de referencia de la Fase 5.** Es una tool pura que evalúa solo
+números, operadores aritméticos básicos y paréntesis mediante un parser restringido. No usa `eval`,
+no accede a recursos externos y permite probar tool calling real sin introducir todavía las
+políticas de la Fase 6.
+
+### Validación
+
+10 tests cubren el loop, el transcript, errores de tools, cancelación, errores del LLM, la
+traducción OpenAI-compatible, respuestas con tool calls sin contenido, mensajes assistant/tool,
+errores HTTP, la sesión acotada y `calculate`. El ejemplo `examples/agent.ts` recorre una
+interacción simulada y `examples/openai-agent.ts` es un smoke test opt-in contra un endpoint real;
+ninguno requiere credenciales en CI. `deno test` pasa con 110 tests y `deno task check` pasa.
+
+La prueba contra un proveedor real sigue el patrón opt-in de `research/deepseek-harness`: se ejecuta
+manualmente con variables de entorno y no forma parte del conjunto automático. La Fase 5 queda
+cerrada; la interactividad se desglosa en las fases 5.1, 5.2 y 5.3; filesystem, web, shell y
+approval pertenecen a la Fase 6.
+
+### Plan de interacción
+
+**D52 · La interactividad sigue el modelo plugin-first.** CLI, HTTP/SSE y Web no implementarán
+variantes del agent loop ni dependerán de un runtime monolítico paralelo a Stroma. Los componentes
+`session-store`, `run-manager` y `events` publicarán las operaciones de sesiones, ejecuciones,
+cancelación, locks y eventos; cada transporte las consumirá mediante `inject`.
+
+**D53 · La interactividad se entrega en tres subfases.** La Fase 5.1 implementará primero los
+componentes interactivos locales, sesiones aisladas, eventos, cancelación, persistencia JSONL básica
+y el plugin CLI. La Fase 5.2 añadirá los plugins HTTP y SSE, con autenticación y límites iniciales.
+La Fase 5.3 añadirá un cliente Web externo que consuma esos endpoints. WebSocket completo, replay,
+fork y migraciones permanecen en la Fase 8.
+
+**D54 · SSE precede a WebSocket.** SSE cubre la observación servidor-cliente y mantiene simple el
+primer transporte de eventos. WebSocket solo se incorporará cuando approval bidireccional, streaming
+o control interactivo demuestren que SSE no es suficiente.
+
+**D55 · El bootstrap es la única capa no componible.** El proceso de arranque crea el Context raíz,
+carga la configuración e instala la composición inicial con `ctx.use()`. Todo lo que tenga
+lifecycle, dependencias, listeners, recursos externos o configuración dinámica debe ser un provider
+o componente de Rorqual y quedar sujeto al teardown de Stroma.
+
+---
+
+## Fase 5.1 — Plugins interactivos locales
+
+### Alcance implementado
+
+- `eventsComponent` publica un bus de eventos de harness; los errores de observadores no interrumpen
+  la ejecución del agente.
+- `sessionStoreComponent` mantiene sesiones independientes, recupera metadata y transcript desde
+  JSONL y elimina sus árboles de contexto al retirarse.
+- Cada sesión compone su propio `Context.create()` con los providers LLM y tools actuales, su
+  Session persistente y `agentComponent`.
+- `runManagerComponent` asigna `runId`, mantiene un lock por sesión, rechaza solapamientos y ofrece
+  cancelación mediante `AbortController`. Publica inicio, mensajes, tool calls/resultados y estado
+  terminal.
+- `cliComponent` consume los servicios por `inject`, admite IO inyectable para pruebas y ofrece
+  `/new`, `/sessions`, `/use`, `/history`, `/cancel`, `/tools`, `/quit` y `/help`. Las ejecuciones
+  no bloquean el lector de comandos, por lo que `/cancel` sigue disponible durante una llamada al
+  LLM.
+- `examples/cli.ts` compone providers y plugins para ejecutar la CLI contra un endpoint
+  OpenAI-compatible.
+
+**D56 · Cada sesión interactiva usa un árbol Stroma raíz propio — desviación abierta.** El plan de
+la Fase 5.1 pedía “contextos derivados por sesión”, pero `Context.derive()` hereda el registro del
+árbol y Stroma admite un provider por key en ese registro: varias sesiones no pueden publicar cada
+una sus propios `session` y `agent` en un mismo árbol derivado. La implementación usa
+`Context.create()` por sesión y registra en ese árbol las implementaciones compartidas de LLM/tools
+junto con su Session y agent propios. `sessionStore` es dueño explícito de esos árboles y los
+descarga en su teardown; el árbol principal sigue componiendo el store, el run manager, los eventos
+y la CLI.
+
+La decisión se registra como **desviación, no como diseño deseado**: la solución de fondo es el
+aislamiento lógico por namespaces (`isolate`), que el plan ya prevé para la Fase 8 y que aquí queda
+diferido como **P8.4**. Camino de vuelta: cuando `isolate` exista, cada sesión podrá ser un contexto
+derivado del árbol principal con su propio namespace, y `sessionStore` dejará de crear árboles raíz.
+El hallazgo, su verificación y el plan de corrección están en `docs/fase-5.1-revision.md`.
+
+La persistencia recibe una interfaz `SessionFileSystem` con un adapter Deno por defecto. Esto
+permite probar serialización y recuperación sin ampliar los permisos del proceso de tests, y deja la
+frontera de filesystem inyectable.
+
+**D57 · La composición de una sesión es configuración, no código del store — aprobada, pendiente de
+implementar.** `sessionStoreComponent` recibirá `composition?: Component | readonly Component[]` y
+montará cada sesión con `ctx.use(component, { id, createdAt })`: el store publica `session` (el
+transcript durable) y las dependencias compartidas, y deja de decidir qué es una sesión. Un
+`Component` es un descriptor sin estado —el estado vive en el closure de `apply`—, así que la misma
+instancia se monta en N árboles y el dato per-sesión viaja por el `config` de `ctx.use`. Sin
+factory, sin key de servicio nueva y sin cerrar la puerta al loader (`normalizeComponent`). Corrige
+F1 y se implementa en la etapa 5 del plan de corrección.
+
+**D58 · La autoridad del borrado vive en el dueño de las sesiones — cerrada.** El store mantiene una
+máquina `idle | running | removing` con leases (`SessionRuns.acquire`/`release`, publicados como key
+propia para no ensanchar `SessionStore`); `acquire` y la transición a `removing` son sincrónicos,
+así que no hay ventana TOCTOU. `RunManager.removeSession` y el `Set deleting` desaparecieron: el
+manager pide el lease y el `active` queda como simple índice de handles para `cancel`/`active`, con
+el lease como autoridad. El borrado es transaccional: `rename` del transcript a
+`<id>.jsonl.deleting` → `dispose` → `unlink` de la tumba, con vuelta al nombre original si el
+`dispose` falla y limpieza de tumbas huérfanas al arrancar. La CLI gana `/delete <id>` y ya no
+depende de que el evento terminal llegue: `run.done` reporta el fallo cuando el evento se perdió
+(por ejemplo, tras cambiar de sesión con `/use`). Corrige F5 y la etapa 3.
+
+**D59 · Un `.jsonl` ilegible se aparta en cuarentena y nunca impide arrancar — cerrada.**
+`restore()` aísla el fallo por archivo: la sesión se omite, el archivo se mueve a
+`<id>.jsonl.corrupt` —de forma best-effort y no destructiva, para poder inspeccionarlo o borrarlo a
+mano— y se publica `session.corrupt`. El store expone `quarantined()` y la CLI avisa al arrancar,
+porque un evento publicado durante la recuperación no lo ve ningún suscriptor todavía. La validación
+de `isMessage` cubre ahora los tipos de todos los campos, incluidas las tool calls, pero no exige
+coherencia de protocolo (por ejemplo, que un mensaje `tool` traiga `toolCallId`): apartar una sesión
+entera por eso sería desproporcionado y el proveedor lo rechazaría de forma visible. La última línea
+sin salto se sigue descartando como escritura truncada, que es el caso real de un `kill` a mitad de
+`append`. La ventana TOCTOU entre `listFiles` y `readTextFile` se cierra en el puerto:
+`readTextFile` devuelve `undefined` cuando el archivo no existe y se añade `rename`, que devuelve
+`false` si el origen desapareció. Corrige F4 y la etapa 2 del plan de corrección.
+
+**D60 · Un único canal de eventos para el transcript — cerrada.** `run.message` es el único canal
+canónico: cada mensaje se publica una sola vez con su rol y su contenido, incluidos los resultados
+de tools. Los eventos `tool.call` y `tool.result` se **eliminaron** en vez de adelgazarse: con el
+contenido viviendo en el transcript, ningún consumidor real los usaba —la CLI lee las llamadas del
+mensaje `assistant` y el resultado del mensaje `tool`— y mantenerlos habría conservado el hecho
+duplicado que F3 señalaba. El ciclo de una tool se deriva de los roles: un mensaje `assistant` con
+`toolCalls` abre llamadas y un mensaje `tool` con `toolCallId` las cierra. `publish` queda declarado
+como **sincrónico** en el contrato, con el modo no bloqueante diferido a P8.6; los fallos de
+observadores se cuentan (`HarnessEvents.observerErrors()`) y se ofrecen a un hook opcional
+(`eventsComponent({ onError })`), en vez de descartarse en silencio. Corrige F3 y la etapa 4.
+
+**D61 · La composición de una sesión es configuración y las sesiones se abren bajo demanda —
+cerrada.** `sessionStoreComponent` acepta `composition?: Component | readonly Component[]` y monta
+cada sesión con `ctx.use(component, { id, createdAt })`; el store publica el transcript y deja de
+decidir qué es una sesión, de modo que añadir una capacidad de Fase 6 no toca `sessions.ts`. El
+`get` sincrónico se reemplazó por `open(id)` asíncrono con caché: `list()` devuelve metadata y el
+arranque solo lee y valida transcripts, así que abrir el harness con N sesiones ya no construye N
+árboles. `RunManager.start` pasó a ser asíncrono y es quien abre la sesión, para que los transportes
+no conozcan la frontera lazy. `ManagedSession.tools` es el mismo ToolSet que resuelve el agente.
+
+Detalle del runtime que provocó el único fallo de la etapa y conviene recordar: una fiber no se
+activa hasta que sus `inject` están disponibles, y `Fiber.await()` no espera a una fiber que todavía
+no puede activarse —devuelve de inmediato—, así que montar la composición en el mismo lote que sus
+dependencias dejaba al agente inactivo. Las dependencias compartidas y el transcript se montan y se
+esperan primero, y la composición se monta después **en orden de declaración**: cada componente
+puede depender de los anteriores. Corrige F1, R2, R3 y R10, y la etapa 5.
+
+Queda un acoplamiento aceptado: el store sigue inyectando `llm` y `tools`, así que un cambio de esos
+providers lo recarga. Con la apertura bajo demanda el coste se limita a las sesiones abiertas, y el
+rebuild pasa a ser deseable, porque la sesión debe ver el LLM vigente; el aborto de los runs en esa
+recarga lo cubre D44.
+
+### Validación
+
+5 tests nuevos cubren aislamiento entre sesiones, publicación de eventos, correlación de tool calls,
+concurrencia/cancelación, recuperación del JSONL y comandos locales. `deno test` pasa con 115 tests;
+`deno lint`, `deno task check` y `deno fmt --check` pasan.
+
+La Etapa 1 de la revisión posterior de la fase (`docs/fase-5.1-revision.md`) añadió cinco pruebas
+más: el camino real de la CLI con cancelación en vuelo, `run.failed`, la coherencia entre el toolset
+que expone la sesión y el que recibe el LLM, y dos pruebas que hoy fallan y quedan ignoradas hasta
+las etapas 2 y 3 (un `.jsonl` corrupto y el borrado directo bajo una ejecución activa). Con eso,
+`deno test` pasa con 118 tests, 0 fallos y 2 ignorados.
+
+La Etapa 2 activó la prueba de corrupción y añadió dos más (un archivo que desaparece entre listar y
+leer, y la validación de transcripts con tool calls válidas y malformadas). La Etapa 3 activó la
+última prueba pendiente —el borrado bajo ejecución activa— y añadió tres: `/delete` en la CLI, la
+limpieza de una tumba `.deleting` huérfana al arrancar, y el reporte de un fallo cuyo evento se
+perdió al cambiar de sesión. La Etapa 4 reescribió la prueba de correlación para que verifique que
+cada mensaje se publica una sola vez, y añadió dos: un observador que falla sin interrumpir la
+ejecución, y la impresión de la llamada y el resultado de una tool desde el transcript. Con eso,
+`deno test` pasa con 127 tests, 0 fallos y ninguna prueba ignorada. La cuarentena y el borrado
+también se verificaron contra el adapter Deno real: un archivo con una cola truncada por un `kill`
+se recupera sin cuarentena, un archivo ilegible se mueve a `.corrupt` sin abortar el arranque, y un
+borrado no deja rastro ni tumba.
+
+La Etapa 6 no añadió tests al conjunto automático, pero consolidó esas verificaciones manuales en
+`examples/session-store.ts`, ejecutable con `deno task smoke:store`: persistencia, cuarentena, tumba
+huérfana, apertura bajo demanda y borrado con y sin ejecución activa contra el sistema de archivos
+real. Es opt-in, como la prueba contra un proveedor real, y no amplía los permisos de `deno test`.
+
+Nota de observabilidad: `restore()` publica `session.restored` por simetría con `session.created`,
+pero hoy ningún suscriptor puede verlo, porque la recuperación ocurre durante la composición del
+store y los transportes se montan después. La observabilidad del arranque depende del buffer de
+eventos de P8.6; mientras tanto, lo que sí es visible es `quarantined()` y el aviso de la CLI.
+
+**Menores de la revisión (F7).** El contenido de un `tool.result` se trunca en la CLI a 500
+caracteres; la normalización de `directory` colapsa las barras repetidas; y el `ctx.effect` que
+atiende la cancelación se libera al terminar cada invocación de `run()`, en vez de acumularse sobre
+el contexto. El cuarto punto de F7 —los permisos de `examples/cli.ts`— se descartó al verificarlo
+con Deno 2.9.6: `Deno.mkdir` recursivo funciona con `--allow-write` sobre el propio directorio de
+sesiones, así que el comando documentado es correcto y no requiere permisos nuevos.
+
+La revisión extensa de la fase, con la evidencia línea a línea y el registro de cada etapa, quedó
+condensada en `docs/fase-5.1-revision.md`; el detalle intermedio sigue disponible en el historial de
+git de ese archivo.
+
+### Deuda diferida (P8)
+
+- **P8.4 · Aislamiento lógico por sesión (`isolate`).** Mientras no existan los namespaces lógicos,
+  cada sesión usa un árbol raíz propio (D56) y el store reinstala los providers compartidos por
+  sesión. Patrón de referencia: `research/deepseek-harness/packages/core/scope` (`createScope`,
+  `ScopedLayers`, `scopeTarget`). El plan lo prevé para la Fase 8.
+- **P8.5 · Single-writer de la persistencia JSONL.** No hay lease, generaciones inmutables ni
+  `fsync`: dos procesos sobre el mismo directorio pueden intercalar escrituras y fabricar la línea
+  inválida que hoy impide arrancar. Patrón de referencia:
+  `research/deepseek-harness/packages/session/session-persistence-jsonl/src/lease.ts`. Debe
+  resolverse antes de que la Fase 5.2 admita más de un proceso; la 5.2 se entregó como un **proceso
+  servidor único**, así que sigue diferido.
+- **P8.6 · Backpressure, buffer de arranque y modos de evento.** `publish` recorre a los
+  observadores de forma sincrónica, así que un observador lento (SSE) bloquearía el agent loop; y
+  como los transportes se montan después del store, los eventos de la recuperación
+  (`session.restored`, `session.corrupt`) no los ve ningún suscriptor. El harness de referencia
+  separa `emit`/`parallel`/`serial`/`waterfall`
+  (`research/deepseek-harness/docs/event-producer-consumer.md`). **Resuelto en la Fase 5.2** en su
+  mitad de backpressure y buffer (`events.stream`, con cola acotada, backlog y secuencia); el
+  presupuesto de bytes de la respuesta SSE lo completa **D72**, y los modos de evento quedan como
+  **P8.8**.
+- **P8.7 · Lease de lectura para observadores largos.** El lease de D58 cubre ejecuciones, no
+  lecturas: un stream SSE abierto no impide borrar la sesión que está transmitiendo. Extender el
+  mismo mecanismo con un modo de lectura cuando exista el transporte. **Resuelto en la Fase 5.2**
+  con `SessionRuns.acquireRead`, que el plugin SSE toma mientras dura el stream.
+
+Con esto el plan de corrección de la fase (`docs/fase-5.1-revision.md`, etapas 0–6) queda completo:
+D56 es una desviación con camino de vuelta y lo de arriba es lo único que se difiere.
+
+---
+
+## Fase 5.2 — API interactiva HTTP/SSE
+
+### Re-encuadre de deuda (etapa 0)
+
+El plan exige resolver **P8.6** antes de exponer SSE. Al desglosarlo se ve que la deuda mezcla dos
+cosas de coste y urgencia distintos: la **backpressure y el buffer de arranque**, que SSE necesita
+de verdad, y los **modos de evento** (`emit`/`parallel`/`serial`/`waterfall`), que solo usan
+approval e intercepción, capacidades de la Fase 6. Implementarlos ahora sería construir mecanismos
+sin consumidor. Esta entrada registra la desviación **antes** de la implementación:
+
+- **P8.6 queda acotado** a publicación no bloqueante para transportes y buffer con secuencia. El
+  `publish` sincrónico declarado en D60 se conserva para los observadores in-process (CLI y tests);
+  los transportes consumen un `stream()` con cola acotada, de modo que un SSE lento no bloquea al
+  agent loop. La mitad de "modos de evento" se traslada a la Fase 6 como **P8.8** (ver abajo).
+- **P8.7 se resuelve aquí**: el lease de lectura del store se extiende a los observadores largos y
+  el transporte SSE lo toma mientras dura el stream.
+- **P8.5 sigue diferido**: la 5.2 se entrega como un único proceso servidor; el single-writer solo
+  hace falta cuando la misma configuración la abran varios procesos.
+- **Approval remoto**: el transporte reserva el canal (eventos) y la ruta de respuesta, pero la
+  capacidad `approval` sigue siendo de la Fase 6. La ruta responde `501` mientras no exista servicio
+  que la resuelva, para que el contrato HTTP no cambie después.
+
+La corrección del plan (`stroma-rorqual.md`), que hoy presenta P8.6 como un bloque único y adelanta
+approval a la 5.2, viaja en un cambio aparte, como manda la convención.
+
+### Alcance implementado
+
+- `eventsComponent` publica `stream(options)`: un iterable acotado que reproduce el backlog con
+  número de secuencia (`since`) y sigue en vivo. La cola de cada suscriptor es finita; al desbordar
+  descarta el evento más antiguo y lo cuenta en `dropped()`. `subscribe` y la semántica sincrónica
+  de `publish` no cambian, así que CLI y tests siguen igual.
+- `SessionStore.history(id)` sirve el transcript sin montar el árbol, y
+  `SessionRuns.acquireRead(id)` añade el derecho de lectura que impide borrar una sesión mientras un
+  stream la observa.
+- `HarnessError` con códigos estables (`not_found`, `conflict`, `invalid_input`,
+  `payload_too_large`, `not_implemented`): el transporte mapea dominio a HTTP sin leer mensajes.
+- `httpComponent` publica el servicio `httpServer` (registro de rutas con inverso, `fetch` puro y
+  `address`) y sirve `GET /health`, `POST/GET /sessions`, `GET/DELETE /sessions/:id`,
+  `POST /sessions/:id/messages`, `POST /sessions/:id/cancel` y la ruta reservada de approval.
+- `sseComponent` registra `GET /sessions/:id/events` sobre ese registro, con `id` de secuencia,
+  `event: <tipo>`, heartbeat y reanudación por `Last-Event-ID` o `?since=`.
+- `examples/http.ts` documenta la composición real y `deno task smoke:http`
+  (`examples/http-smoke.ts`) la verifica contra un socket.
+
+### Decisiones
+
+**D62 · El bus gana un stream acotado para transportes y `publish` sigue sincrónico — cerrada.**
+`events.stream({ sessionId, since })` mantiene un backlog con secuencia monótona desde que se monta
+el bus —antes que el store, así que ve `session.restored` y `session.corrupt`— y encola en cada
+suscriptor sin esperar a nadie. Un cliente lento pierde eventos antiguos (`dropped()`) en vez de
+frenar el agent loop. Se conservó `publish` sincrónico para los observadores in-process porque
+cambiar su semántica habría roto la CLI y los tests sin ganar nada: el observador que podía ser
+lento es el transporte, y ese ya no se suscribe con `subscribe`. Resuelve la mitad de P8.6.
+
+**D63 · El estado de sesión se lee sin montarla y se observa con lease — cerrada.** `history(id)`
+devuelve el transcript validado del disco o el vivo si la sesión ya está abierta, y nunca monta el
+árbol: preserva la garantía de D61 de que observar no materializa. `acquireRead(id)` incrementa un
+contador de lectores que `remove` comprueba: leer una sesión que corre es legítimo, pero borrarla
+mientras alguien la transmite es conflicto. Los leases de lectura y de ejecución son independientes.
+Resuelve P8.7.
+
+**D64 · El transporte HTTP es un registro de rutas y no conoce el LLM — cerrada.** `httpComponent`
+publica `httpServer` e inyecta `sessionStore`, `sessionRuns`, `runManager` y —desde D69— `events`,
+solo para publicar la marca de secuencia por sesión. La ausencia de `llm` en su `inject` no es un
+detalle: es la garantía estructural de que la API key del proveedor no puede salir por una respuesta
+(el flujo de datos lo cierra D70). `sseComponent` se engancha al mismo registro, así que añadir otro
+transporte (los assets de la 5.3) no toca este módulo.
+
+**D65 · Autenticación obligatoria, límites y errores con código — cerrada.** El servidor no arranca
+sin `authToken` salvo `allowAnonymous` explícito; exige `Bearer` en todas las rutas salvo `/health`,
+y la dirección por defecto es `127.0.0.1`. El cuerpo se lee con corte (413), el rate limit es una
+ventana fija por credencial (429 + `Retry-After`) que desde D68 corre antes de autenticar y cubre
+también la credencial inválida, y los errores salen como `{ error: { code, message } }` con el
+código de `HarnessError`. `fetch` es inyectable y `serve: null` permite a los tests ejercitar el
+despachador sin permisos de red.
+
+**D66 · SSE consume el stream y toma el lease de lectura — cerrada.** El endpoint abre un `stream`
+filtrado por sesión, escribe `id`, `event` y `data` por frame, manda un frame `ready` con la marca
+de la sesión (D73) y mantiene un heartbeat. Sin `since` empieza en vivo (el cliente que ya leyó el
+historial trae su `lastSeq`); con `Last-Event-ID` o `?since=` reproduce el backlog. El lease de
+lectura dura lo que dura la respuesta y se libera al cancelar el consumidor, al vencer el
+presupuesto de bytes (D72) o al abortar el servidor, así que un stream abierto no puede quedarse
+transmitiendo una sesión borrada.
+
+**D67 · Approval se reserva en el transporte y se implementa en la Fase 6 — cerrada.** El canal
+servidor-cliente ya es el bus de eventos y el contrato HTTP reserva
+`POST /sessions/:id/approvals/:approvalId`, que hoy responde `501`. La capacidad `approval` —su
+servicio y su política— sigue siendo de la Fase 6, como el plan indica; adelantar la ruta evita que
+el cliente de la 5.3 cambie cuando llegue. Es la desviación registrada en la etapa 0.
+
+### Validación
+
+19 tests nuevos: 5 del bus (`tests/events.test.ts`) cubren backlog, filtro por sesión, saturación y
+cierre; 8 de HTTP (`tests/http.test.ts`) cubren credencial, rutas de sesiones, solapamiento, borrado
+con lock, límites, rate limit, la ruta de approval y el confinamiento del `inject`; 6 de SSE
+(`tests/sse.test.ts`) cubren el ciclo del run con secuencia, filtro y backlog, reanudación, el lease
+de lectura, el consumidor lento y la sesión desconocida. `deno test` pasa con 148 tests;
+`deno lint`, `deno task check` y `deno fmt --check` pasan. `deno task smoke:http` añade 9
+comprobaciones contra un socket real en `127.0.0.1` —autenticación, stream en vivo, transcript y
+borrado— y confirma que el teardown cierra el servidor.
+
+Los helpers de test compartidos se movieron a `rorqual/tests/support/harness.ts`, para que los
+transportes reutilicen el filesystem en memoria y el LLM controlable de la CLI sin duplicarlos.
+
+Queda una nota de operativa: `Deno.serve` avisa de que `request.signal` aborta al completar una
+respuesta (comportamiento heredado). Para SSE es lo que se quiere —aborta al desconectar el cliente
+o al cerrar el servidor—, y el código queda preparado para el modo nuevo; hoy solo añade un aviso en
+el arranque.
+
+### Corrección de la revisión (D68–D74)
+
+La revisión de la fase encontró once puntos y decidió R1–R10. Aquí se aplican R2–R10; R1 —que la
+corrección del plan viaje en un commit aparte de la implementación— es regla de proceso y no cambia
+código. La revisión completa queda en `docs/fase-5.2-revision.md`.
+
+**D68 · El límite cubre la credencial inválida y el cuerpo tiene plazo — cerrada.** `#limit` corre
+**antes** de autenticar, así que el forcejeo de token deja de ser un canal sin throttle; los
+intentos fallidos se cobran además a una cubeta compartida (clave `invalid`), que acota a quien rota
+tokens. `readTextBody` recibe un plazo (`bodyTimeoutMs`, 30 s por defecto) y responde
+`408 request_timeout` cuando el cuerpo no termina, en vez de retener la petición. Resuelve R2 y la
+mitad de R3.
+
+**D69 · La sesión publica su marca de secuencia — cerrada.** `events.lastSeqFor(sessionId)` mantiene
+la última secuencia por sesión y la olvida en `session.deleted`. `GET /sessions/:id` la devuelve
+como `lastSeq`, y el stream SSE la lee **antes** de abrir el stream, de modo que todo evento con
+secuencia mayor está en el backlog que se reproduce o en la cola viva, nunca en el hueco. El flujo
+correcto del cliente —detalle, `lastSeq`, `events?since=lastSeq`— queda probado de extremo a
+extremo. `httpComponent` pasa a inyectar `events` solo para esto; la ausencia de `llm` sigue siendo
+la garantía de D64. Resuelve R4.
+
+**D70 · El error del proveedor se sanea en la frontera — cerrada.** `openAiCompatibleProvider` ya no
+adjunta el cuerpo crudo del upstream al error que termina en `run.failed` y viaja por SSE: propaga
+el status y entrega el cuerpo por `onResponseError`, que se queda en el proceso del harness. D64
+valía para el grafo de componentes; esto cierra el flujo de datos. Resuelve R5.
+
+**D71 · Los errores de dominio siempre llevan código — cerrada.** `create()` y `#open` lanzan
+`HarnessError` (`invalid_input` / `conflict`) en vez de un `Error` pelado, y `matchPath` captura el
+`URIError` de un parámetro mal codificado y lo mapea a `invalid_input`. El 500 queda para lo que de
+verdad es interno. Resuelve R6 y R7.
+
+**D72 · El stream SSE tiene presupuesto de bytes y tope de streams — cerrada.** La respuesta se
+construye con una estrategia de cola medida en bytes (`maxBufferedBytes`, 1 MiB por defecto): el
+frame que no cabe cierra el stream con `event: error` y `code: stream_overflow`, en vez de acumular
+memoria que el bus no puede acotar (su cola cuenta eventos, no bytes). El cierre libera el lease por
+el mismo camino, así que un cliente que no drena tampoco bloquea el borrado.
+`maxStreamsPerCredential` (8) corta la multiplicación de conexiones con `too_many_streams`. Resuelve
+R3.
+
+**D73 · El `ready` informa la marca de la sesión — cerrada.** El frame `ready` lleva `seq` —la marca
+de la sesión, no «lo que el cliente ya vio»— y `since`, el punto de reanudación pedido. El valor
+autoritativo para reanudar sigue siendo el `id` del último frame recibido, o el `lastSeq` del
+detalle. Resuelve R8.
+
+**D74 · Mismo origen por defecto y allowlist explícita — cerrada.** Sin `allowedOrigins` el servidor
+no emite cabeceras CORS; con allowlist, el origen que coincide recibe `Access-Control-Allow-Origin`
+y el preflight `OPTIONS` responde por las rutas registradas con sus métodos. `examples/http.ts` la
+lee de `RORQUAL_HTTP_ORIGINS`. Resuelve R10.
+
+La corrección añade 12 pruebas —marca por sesión, forcejeo de credencial, parámetro mal codificado,
+vencimiento de cuerpo, bind inyectable con dirección y shutdown, CORS y preflight, heartbeat,
+desbordamiento con liberación del lease, tope de streams, cierre por teardown y conflicto al abrir
+durante el borrado—, así que `deno test` pasa con 160 tests.
+
+### Deuda diferida (P8)
+
+- **P8.8 · Modos de evento (`parallel`/`serial`/`waterfall`).** La 5.2 resolvió la backpressure y el
+  buffer, pero el bus solo tiene `emit` (sincrónico) y `stream`. Los modos que esperan a los
+  observadores —y el `waterfall` vetable— los necesitan approval e intercepción, que son de la Fase
+  6. Patrón de referencia: `research/deepseek-harness/docs/event-producer-consumer.md`.
+- **P8.9 · Endurecimiento de transporte pendiente.** La 5.2 acota eventos, bytes y streams, pero
+  siguen sin límite el tiempo de cabeceras y de conexión ociosa, el número de conexiones simultáneas
+  y la observabilidad de `dropped()` (no hay ruta ni contador que un operador pueda leer). Se
+  resuelve cuando la API se exponga fuera de `127.0.0.1`.
+- **P8.5 · Single-writer JSONL.** Sigue diferido: la 5.2 se entrega como un proceso servidor único.
+
+---
+
+## Fase 5.3 — Cliente Web mínimo
+
+### Alcance implementado
+
+- Cliente estático en `web/` —HTML, CSS y JS nativo, sin build ni dependencias— que consume la API
+  HTTP y los eventos SSE. La lógica pura vive en `web/lib/` (`api`, `sse`, `transcript`,
+  `run-state`) y el cableado DOM en `web/app.js`. El cliente observa y opera; no compone componentes
+  ni ejecuta el agente.
+- Consumo del stream con `fetch` y parser SSE propio. `EventSource` no permite la cabecera
+  `Authorization`, y poner el token en la URL lo habría dejado en logs, historial y `Referer`. El
+  token se pega en la página y vive en `sessionStorage`.
+- Unión historial↔stream con `lastSeq`: el cliente lee `GET /sessions/:id`, abre
+  `events?since=lastSeq` y reanuda con `Last-Event-ID` y backoff. La lista de sesiones se refresca a
+  demanda y en los cambios de estado, sin polling, para no gastar el límite por credencial.
+- `examples/web.ts` sirve `web/` desde otro origen con text imports (`with { type: "text" }`): sin
+  bundler y sin `--allow-read`. El harness no sirve los assets: la 5.3 no cambió ni una línea de
+  `rorqual/`, como anticipaba D64.
+- `examples/web-smoke.ts` (`deno task smoke:web`) ejercita las **mismas** `web/lib/*.js` contra un
+  socket real, con la allowlist CORS de D74 y un LLM falso.
+
+### Decisiones
+
+**D75 · Cliente externo cross-origin; el harness no sirve assets — cerrada.** El cliente vive en su
+propio origen y consume la API con la allowlist de D74, que la revisión de la 5.2 añadió
+precisamente para esto. Servir el shell desde el harness habría exigido una noción de ruta pública
+en `HttpRoute` (hoy solo `/health` se salta la autenticación) y habría abierto una superficie nueva
+del transporte; la opción externa mantiene el paquete intacto y el navegador de la 5.3 no depende de
+para qué origen se haya configurado el servidor.
+
+**D76 · SSE por `fetch` y credencial en `sessionStorage` — cerrada.** `EventSource` no acepta
+cabeceras, así que el cliente implementa un parser SSE puro y el bucle de reconexión. El token no
+viaja en la URL —donde quedaría en logs, historial del navegador y `Referer`— ni en cookies, que
+habrían añadido un modo de autenticación y riesgo CSRF. La decisión conserva el modelo de D65/D68
+sin cambios. Cubre también la reanudación: el último `id` recibido se manda como `Last-Event-ID` y
+el `since` inicial sale del `lastSeq` del detalle (D69/D73).
+
+**D77 · Assets nativos sin build, servidos por el servidor de desarrollo — cerrada.** `EventSource`
+no permitía cabeceras y el proyecto no tiene bundler; el cliente se entrega como archivos planos que
+el servidor de desarrollo importa como texto (`with { type: "text" }`). Así no hay paso de
+generación, no se añade dependencia y el proceso que sirve los assets no necesita `--allow-read`. El
+mapa de rutas es fijo, de modo que no existe resolución de disco que pueda escapar del conjunto
+servido.
+
+**D78 · `lastSeq` como punto de unión y sin polling — cerrada.** El cliente abre el stream con el
+`lastSeq` del detalle, que es la garantía de D69: ningún evento publicado entre la lectura y la
+suscripción se pierde. La lista se refresca al arrancar, al crear o borrar, y cuando llega un evento
+de estado (`run.started`, terminales, `session.*`); `run.message` no la refresca porque es
+contenido, no estado. Evita el polling y el gasto del límite de 120 peticiones por minuto.
+
+**D79 · Approval reservado, no implementado — cerrada.** La ruta
+`POST /sessions/:id/approvals/:approvalId` responde `501` y la capacidad llega en la Fase 6 (D67).
+El cliente ya tiene el método que la usará y trata la respuesta como un error `not_implemented`; no
+se inventa el contrato de eventos de approval antes de que exista. Los eventos desconocidos se
+ignoran sin romper la vista.
+
+**D80 · El preflight CORS permite `last-event-id` — cerrada.** La revisión de la fase encontró que
+la reanudación que D76 declara no sobrevivía a un navegador real: `last-event-id` no es una cabecera
+safelisted, así que el preflight de la reconexión exige permitirla, y la allowlist solo anunciaba
+`authorization, content-type`. El transporte conserva las dos vías de reanudación (`since` y
+`Last-Event-ID`); el preflight se centraliza en `CORS_ALLOWED_HEADERS` y un `EventSource`
+cross-origin también puede reanudar. Lo cubren `rorqual/tests/http.test.ts` y `smoke:web`.
+
+**D81 · El cliente corta el stream antes de borrar y reintenta el conflicto — cerrada.** El stream
+SSE retiene un lease de lectura (P8.7), así que borrar la sesión seleccionada respondía `409` porque
+el cliente cerraba el stream **después** del `DELETE`. Ahora `web/app.js` cierra primero y
+`web/lib/api.js` reintenta solo el `conflict` —la liberación del lease es asíncrona— con espera
+inyectable; si el borrado falla por otra causa y la sesión sigue viva, el cliente reabre el stream.
+
+**D82 · El estado del run se siembra desde el detalle de la sesión — cerrada.** `selectSession`
+descartaba el `status` que `GET /sessions/:id` ya devuelve, así que una sesión en ejecución se veía
+`idle` y con la cancelación deshabilitada hasta el próximo evento `run.*`. `runStateFromStatus`
+siembra `running` desde el detalle y el terminal del run la cierra igual aunque el cliente no
+conozca el `runId`.
+
+**D83 · La confirmación de borrado vive en el modelo, no en el botón — cerrada.** `renderSessions`
+reemplaza los nodos en cada refresco, así que el temporizador guardado en un mapa por id sobrevivía
+al nodo viejo y el primer clic del botón nuevo borraba sin confirmar. `web/lib/confirm.js`
+(`createConfirmation`) guarda el estado con vencimiento, la vista lo repinta con `isArmed` y el
+vencimiento avisa por `onExpire`; con reloj y temporizador inyectables queda probado sin DOM.
+
+**D84 · La insignia de conexión sigue el ciclo de vida del stream — cerrada.** El estado de la
+insignia se pisaba entre caminos: el `.finally` borraba el terminal de `onError`, `closeStream`
+dejaba "en vivo" obsoleto y no había aviso de cierre. Cada stream lleva una generación que
+`closeStream` invalida, `connectionKind` conserva el estado terminal y `onClose` marca
+"reconectando" cuando el servidor cierra la conexión.
+
+**D85 · Plazos del cliente, token normalizado y reconexión probada — cerrada.** El token se recorta
+antes de usarse —y se limpia al recibir un 401—, `createApi` aplica un plazo por defecto de 30 s a
+las peticiones JSON (el stream SSE conserva su propia reconexión) y `smoke:web` corta un stream en
+`run.started` y lo reabre con `Last-Event-ID` para comprobar que no pierde mensajes ni el terminal.
+El `checkJs` del cliente queda como **P8.12**.
+
+La revisión completa —hallazgos F1–F7, evidencia y decisiones R1–R7— vive en
+`docs/fase-5.3-revision.md`.
+
+### Validación
+
+23 tests nuevos en `web/tests/client.test.ts` cubren el parser SSE (frames, `data` multilínea,
+comentarios de heartbeat, CRLF y cortes a mitad de frame, `id` y `retry`), el bucle de reconexión
+con `Last-Event-ID`, el cliente HTTP con su sobre de error, su plazo y la ruta reservada de
+approval, la derivación del transcript con emparejamiento de tool calls, el estado del run sembrado
+desde el detalle, el reintento del borrado por conflicto y su agotamiento, y la confirmación de
+borrado en dos pasos. `deno test` pasa con **183 tests**; `deno lint`, `deno task check` y
+`deno fmt --check` pasan. `deno task smoke:web` añade **23 comprobaciones** contra un socket real:
+assets servidos y selectores del shell, preflight CORS del origen autorizado —incluida
+`last-event-id`—, rechazo de un origen ajeno, autenticación, ciclo completo con el stream reanudado
+desde `lastSeq`, una reconexión real cortada en `run.started` y reabierta con `Last-Event-ID`,
+transcript derivado, `501` de approval y borrado.
+
+### Deuda diferida (P8)
+
+- **P8.10 · Lista de sesiones no viva.** El SSE es por sesión, así que el estado de las sesiones no
+  seleccionadas solo se actualiza al refrescar la lista. El bus ya soporta `stream({})` sin filtro:
+  un `GET /events` global lo resolvería si hiciera falta, a costa de un stream más por credencial.
+- **P8.11 · Cliente sin prueba de navegador.** La lógica pura y el flujo contra socket están
+  cubiertos, pero no hay una prueba de DOM ni de render real. Se resuelve si el cliente crece más
+  allá de una interfaz mínima.
+- **P8.12 · `checkJs` no cubre el cliente web.** `deno task check` solo mira los entrypoints, y
+  activar `checkJs` sobre `web/lib/*.js` y `web/app.js` produce 64 errores de anotación JSDoc. Se
+  resuelve si el cliente crece o si se quiere tipar su contrato interno.
+
+---
+
+## Fase 6 — Capacidades externas
+
+La implementación seguirá este orden para introducir primero una capacidad útil y acotada, y dejar
+las operaciones de mayor riesgo detrás de políticas explícitas:
+
+1. **Filesystem de solo lectura:** `fs.readTextFile` limitado a roots configurados, con resolución
+   canónica, bloqueo de escapes mediante `..` y límite de tamaño.
+2. **Approval:** provider normal del harness para solicitar autorización antes de escritura, shell u
+   otras operaciones sensibles.
+3. **Shell:** `Deno.Command` con argumentos estructurados, allowlist de comandos, cwd controlado,
+   límites de salida, timeout, cancelación y approval.
+4. **Web:** allowlist de dominios, límites de bytes y redirects, timeout, métodos permitidos y
+   políticas para redes privadas.
+
+En esta fase también se aplicarán intercepción y metadata por servicio, y se distinguirán efectos
+reversibles, compensables e irreversibles. La primera entrega no añadirá escritura de archivos ni
+shell sin approval.
+
+### Fase 6.0 — Infraestructura: modos de evento y registro de tools
+
+**Alcance implementado.** El bus de Rorqual gana la superficie de despacho que approval e
+intercepción necesitan (**P8.8**) y `tools` pasa de lista fija a registro por efecto:
+
+- `HarnessEvents.on` registra un observador de un hook in-process; `serial`, `parallel` y
+  `waterfall` lo despachan. Los hooks son una vía distinta de `subscribe`: no entran en el backlog
+  ni en ningún stream, así que `publish`/`stream` y el contrato SSE quedan intactos.
+- `HarnessHookMap` declara los hooks por declaration merging, igual que `Services`. El mapa nace
+  **vacío y cerrado**: mientras una capacidad no declare un nombre, despacharlo no compila, así que
+  los typos no pasan. La 6.2 declarará ahí `tools.pre_execute` y `tools.post_execute`.
+- Un waterfall encadena el valor de observador en observador. Devolver `undefined` conserva el valor
+  y devolver `veto(motivo)` corta la cadena. Un observador que lanza se reporta y **veta**, con
+  `crashed: true` para no confundir el crash con un veto decidido.
+- **`ok` no es una autorización**, es la ausencia de veto: un waterfall sin observadores, o con
+  observadores que no devuelven valor, termina en `ok`. La política de la 6.2 no puede leerlo como
+  permiso; deberá exigir la decisión explícita en el valor y denegar en su ausencia. Lo único
+  fail-closed del primitivo es que un observador que lanza impide pasar el valor.
+- Cada llamada a `on` es una entrada propia, no una entrada por identidad de función: dos
+  componentes que observan con la misma función son dos observadores, y retirar uno no cancela al
+  otro. La retirada se atribuye a la fiber cediéndola como etapa del efecto
+  (`yield ctx.events.on(...)`), igual que las tools.
+- `onError` conserva su forma de un argumento, pero el segundo pasa a ser un `ObserverSource` —el
+  evento o el nombre y modo del hook—; `observerErrors()` cuenta los fallos de ambas vías. Es un
+  cambio de contrato para un consumidor que leyera el `HarnessEvent` del segundo argumento; ningún
+  consumidor del repo lo hacía.
+- `ToolSet.register(definition)` añade al registro vivo y devuelve una retirada idempotente.
+  `toolsProvider` resuelve `list`/`execute` contra el registro, así que un alta o una baja posterior
+  al montaje se ven de inmediato. La retirada se atribuye a la fiber cediéndola como etapa del
+  efecto (`yield ctx.tools.register(...)`), el patrón que pide el paper. Añadir el método rompe a un
+  implementador externo de `ToolSet`, y `toolsProvider` ahora rechaza definiciones iniciales
+  duplicadas.
+
+**Decisiones.**
+
+- **D86 · Confirmada.** Los modos de evento viven en el bus de Rorqual. Como los hooks van por una
+  vía distinta de `subscribe`, no hace falta marcar eventos internos ni ampliar `HarnessEvent`: el
+  stream de transporte no cambia. La ampliación de `HarnessEvent` queda para los eventos que el
+  cliente sí debe ver (`approval.requested`/`approval.resolved`, en la 6.2).
+- **D87 · Confirmada.** `tools` es un registro por efecto: `register` devuelve la retirada y se
+  revierte en el teardown. Registrar un nombre duplicado es un error de composición y cada retirada
+  es idempotente.
+
+**Validación.** 23 pruebas nuevas: 15 en `rorqual/tests/events-dispatch.test.ts` —orden de `serial`,
+arranque y espera de `parallel`, transformación y veto de `waterfall`, observador que lanza en los
+tres modos, `ok` sin observadores, independencia de dos registros de la misma función, `isVeto` sin
+herencia de prototipos, retirada de un observador, recarga de hooks, aislamiento del stream de
+transporte, atribución de un hook a la fiber y origen del fallo de un evento— y 8 en
+`rorqual/tests/tools-registry.test.ts` —registro vivo, retirada idempotente que libera el nombre,
+duplicado, definición sin nombre, atribución a la fiber con la retirada diferida, retirada ejecutada
+antes del teardown, alta tras un restart de la fiber sin duplicar y registro vacío—. `deno test`
+pasa con **206 tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan.
+
+### Fase 6.1 — `fs` de solo lectura
+
+**Alcance implementado.** Primera capacidad externa: `fsProvider` publica un `FsService` de solo
+lectura y `fsTools` registra las tools que lo consumen. No hay escritura, así que no hay operación
+sensible que autorizar; la mutación queda para una entrega con approval (P9.2).
+
+- La capacidad vive en `rorqual/src/capabilities/fs.ts`, con los contratos compartidos (`FsService`,
+  `FsLimits`, `FsStat`) en `src/contracts.ts` y la key `fs` añadida al mapa `Services` por
+  declaration merging (**D88**). `mod.ts` exporta `fsProvider`, `fsTools`, `FileSystemPort`,
+  `FileSystemStat`, `FsProviderOptions` y `FsLimits`.
+- `fsProvider({ roots, maxBytes, maxEntries, fileSystem })`: `roots` obligatorio y no vacío,
+  validado al construir el componente y no al montarlo; `maxBytes` por defecto 1 MiB y `maxEntries`
+  1000. El puerto `FileSystemPort` (`realPath`, `stat`, `readFile`, `readDir`) entrega **bytes** y
+  permite probar la política con un filesystem en memoria; sin puerto se usan las APIs de Deno. Que
+  el puerto devuelva bytes y no texto deja la decodificación UTF-8 en la capacidad, así que vale
+  igual con el puerto real y con uno falso (es un cambio de contrato para un implementador externo
+  del puerto, introducido antes de que el puerto tenga más usuarios que esta capacidad).
+- Resolución canónica (**D89**): una ruta relativa se normaliza léxicamente —un `..` que sale por
+  encima del punto de partida se rechaza con `outside_roots` aunque el destino no exista—, se une a
+  cada root en orden de declaración y gana el primero donde la ruta canónica existe; un root donde
+  un componente de la ruta es un archivo (`NotADirectory`) cuenta como «no existe» y cede al
+  siguiente, y un permiso denegado no se enmascara. Una ruta absoluta debe caer dentro de algún
+  root. En ambos casos `realPath` resuelve symlinks y el resultado se compara contra el root que lo
+  produjo, así que un symlink que apunta fuera se rechaza; ese chequeo canónico, y no la
+  normalización léxica, es la frontera real. Las reglas de ruta de Windows (unidad `C:`, barra
+  invertida inicial y separador de segmentos) solo se aplican en Windows: en POSIX `C:/x` y `\x` son
+  nombres relativos legales. Los roots se canonicalizan y se comprueban una sola vez **cuando la
+  resolución termina bien**: cada uno debe resolverse y ser un directorio, y un fallo no se
+  memoriza, así que un root creado después del primer intento se recoge sin remontar el provider. La
+  resolución es por ruta y no por descriptor: una carrera que cambie un symlink entre `realPath` y
+  la lectura queda fuera de este límite (**P9.7**).
+- `readTextFile` mira el `stat` antes de leer: un directorio es `invalid_input`, superar `maxBytes`
+  es `too_large` (se vuelve a comprobar sobre los bytes leídos, así que un archivo que crece entre
+  el `stat` y la lectura tampoco se cuela) y el resto se decodifica en **UTF-8 estricto**: un
+  binario falla con `invalid_input` en vez de entrar en la sesión con U+FFFD, que es lo que hacía
+  `Deno.readTextFile`. `listDirectory` devuelve rutas absolutas ordenadas construidas sobre el
+  directorio canónico —el nombre de la entrada se conserva, así que una entrada que sea un symlink
+  conserva el suyo y puede no ser legible por sí misma— y falla con `too_large` si el directorio
+  supera `maxEntries` (el puerto materializa la lista igual: el tope protege el contexto, no la
+  memoria). Un ciclo de symlinks se traduce a `invalid_input` y `NotADirectory` a `not_found`.
+  `stat` informa `{ path, size, kind }`, y `size` solo es significativo para `kind: "file"`.
+- Códigos nuevos en `HarnessErrorCode`: `outside_roots`, `too_large` y `permission_denied`; se
+  reutilizan `not_found` e `invalid_input`. El mapa `STATUS_BY_CODE` de `http.ts` es exhaustivo, así
+  que incluye los tres (403/413/403) aunque ninguna ruta HTTP los produzca hoy.
+- `fsTools()` registra `read_file` y `list_dir` con `inputSchema` y cede cada retirada como etapa
+  del efecto (`yield ctx.tools.register(...)`), el patrón de la 6.0: descargar el componente retira
+  sus tools. Las tools validan su input y solo hablan con `ctx.fs`; no tocan el filesystem, y su
+  `description` publica los límites vigentes (`fs.limits`) y, en `read_file`, que gana el primer
+  root configurado que contiene la ruta, para que el modelo no los descubra fallando ni tenga que
+  deducir la procedencia.
+
+**Decisiones.**
+
+- **D88 · Confirmada, con una precisión de la revisión.** La capacidad vive en `capabilities/` y se
+  monta por la `composition` del store; los roots, `maxBytes`, `maxEntries` y el caché son **por
+  composición**, compartidos por todas sus sesiones, que es lo que el modelo permite sin `isolate`
+  (la desviación de P8.4 ya registrada en el plan). La entrega los describía como «por sesión»: es
+  impreciso y queda corregido aquí.
+- **D89 · Confirmada, con las precisiones de la implementación y de la revisión (F1–F5, F8–F10).**
+  (1) Con varios roots, una ruta relativa se busca en orden de declaración y gana el primer acierto;
+  una absoluta se acepta si cae dentro de alguno. (2) `listDirectory` devuelve rutas construidas
+  sobre el directorio canónico —no el destino de un enlace— porque con varios roots un nombre suelto
+  podría resolverse en otro root y leer un archivo distinto del listado. (3) Los roots se
+  canonicalizan y se memorizan, pero solo si la resolución termina bien: un root que no se resuelve
+  es un error de configuración que falla con `not_found` sin memorizarse, un root que no es
+  directorio se rechaza con `invalid_input`, y un root creado después del primer intento se recoge
+  sin remontar el provider. (4) `maxEntries` acota `listDirectory` con `too_large` y `maxBytes`
+  acota `readTextFile`, comprobado también sobre los bytes leídos. (5) `NotADirectory` cede al root
+  siguiente y se traduce a `not_found`, de modo que el puerto real se comporta como el falso. (6) El
+  texto se decodifica en UTF-8 estricto en la capacidad, con el puerto entregando bytes. (7) Las
+  reglas de ruta de Windows solo se aplican en Windows. Las correcciones se registran como
+  precisiones de D89 y no como decisiones nuevas porque D90–D96 están reservadas a las entregas
+  6.2–6.5.
+
+**Validación.** 18 pruebas en `rorqual/tests/fs.test.ts` con el puerto en memoria (12 de la entrega
+y seis de la revisión): lectura, listado y `stat` dentro de un root, `..` que no escapa y `..` que
+escapa, symlink que sale y symlink que no, `maxBytes` justo y excedido, ruta inexistente, directorio
+como archivo, varios roots con orden de resolución y ruta absoluta, permiso denegado, root que falla
+y aparece después, root que no es directorio, `maxEntries` justo y excedido, binario que no es UTF-8
+válido (y ciclo de symlinks), multiroot con `NotADirectory`, rutas POSIX con letra de unidad, enlace
+listado cuya lectura se rechaza, validación de opciones, registro y retirada de las tools,
+validación de input y una sesión compuesta con `fsProvider` + `fsTools()`. `deno test` pasa con
+**224 tests**; `deno lint`, `deno task check` y `deno fmt --check` pasan.
+
+**Corrección de la revisión.** F1 (un fallo al canonicalizar un root ya no se memoriza), F2
+(`maxEntries` con `too_large`, publicado en `FsService.limits` y en el `description` de las tools),
+F3 (contrato de `listDirectory` corregido), F4 (el puerto entrega bytes y la capacidad decodifica en
+UTF-8 estricto, `FilesystemLoop` traducido y lista blanca documentada; la auditoría adversarial
+refutó la premisa inicial de que `Deno.readTextFile` falla con un binario) y F5 (un root que no es
+un directorio se rechaza). La auditoría adversarial añadió F8 (`NotADirectory` cede al root
+siguiente), F9 (reglas de ruta por plataforma) y F10 (la tool declara la precedencia de roots),
+verificados contra el puerto real de Deno. La deuda que abre la revisión queda como **P9.7**
+—resolución por descriptor y cobertura del puerto real con un `smoke:fs`—; F6 se cierra con el
+commit de plan y F7 se documenta sin cambio de código (el symlink entre roots declarados se rechaza
+a propósito, `size` solo es relevante para archivos, y los roots duplicados o anidados siguen
+aceptándose). El detalle está en `docs/fase-6.1-revision.md`.
+
+### Fase 6.2 — `approval`
+
+**Alcance implementado.** La autorización llega como capacidad y como seam: `approvalComponent`
+publica un `ApprovalService` y la ejecución de tools pasa por un waterfall **antes** de correr.
+
+- **Contratos.** `ApprovalOutcome` (`allowed`/`denied`/`cancelled`), `ApprovalRequest` (id,
+  sessionId, kind, tool, summary, details), `ApprovalDecision` (outcome, reason, `scope` reservado a
+  `once`) y `ApprovalService` (`request`/`resolve`/`pending`) en `contracts.ts`, con la key
+  `approval` en el mapa `Services`. `HarnessEvent` gana `approval.requested` y `approval.resolved`:
+  son los dos únicos eventos que esperan una respuesta de un cliente, así que viajan por el stream.
+- **El seam.** `HarnessHookMap` declara `tools.pre_execute` con un sobre
+  `ToolExecutionDecision = { request, outcome?, reason? }`. La tool **declara** lo que su llamada
+  necesita autorizar con `approval(input): ToolApproval | undefined` (`kind`, `summary` y `details`
+  opcional) —una función del input porque la necesidad depende de los argumentos, como el
+  `web.mutate` que pedirá la 6.4—, y la declaración viaja en el payload del waterfall
+  (`{ sessionId, name, input, approval, signal }`). El registro de tools lo despacha antes de
+  ejecutar y **exige un `allowed` explícito** cuando hay declaración: la ausencia de decisión —sin
+  observadores o con uno que se abstiene— deniega, que es la precisión que la 6.0 dejó escrita para
+  este consumidor. Un veto del waterfall deniega siempre y un observador que lanza deniega con el
+  motivo del fallo. La negativa sale como `permission_denied` con el motivo, así que el loop la
+  registra como resultado de tool y el run no se rompe (D91).
+- **La capacidad.** `approvalComponent({ policy, timeoutMs, defaultOutcome, createId })` decide por
+  clase de operación: `allow` autoriza sin preguntar, `deny` niega con motivo y `ask` publica la
+  solicitud (el valor por defecto). `resolve` cierra una solicitud y devuelve `false` si el id es
+  desconocido o ya estaba resuelta —son de un solo uso—; al vencer el plazo se aplica
+  `defaultOutcome` (`denied` por defecto, y el tipo solo admite desenlaces que **no** autorizan,
+  porque un plazo que autoriza es fail-open y se expresa con una política `allow`). La cancelación
+  del run viaja por la señal del payload y cierra la solicitud como `cancelled`. `createId` es
+  inyectable.
+- **Ámbitos de hooks (`HarnessEvents.scope`).** El store monta en el árbol de cada sesión un ámbito
+  del bus: `on`/`serial`/`parallel`/`waterfall` son suyos, y `publish`/`subscribe`/`stream` más los
+  contadores siguen siendo los del bus raíz. Sin el ámbito, el waterfall de una sesión despertaría a
+  los observadores de las demás y `approval` habría tenido que filtrar por `sessionId` —y conocerlo
+  al montarse—. El árbol de la sesión publica el ámbito bajo la key `events`, así que una capacidad
+  de la composición observa y publica sin conocer al store, y el fallo de su observador se cuenta
+  una sola vez.
+- **Copia de definiciones.** `ToolSet.definitions()` expone las definiciones completas (con
+  ejecución y política) y el store copia esas al registro de la sesión, en vez de envolver
+  `list()`+`execute` como hacía. Envolver tenía dos defectos: perdía la declaración de `approval` de
+  una tool registrada en el árbol raíz —falla abierto— y, al ejecutar, volvía a pasar por el
+  registro raíz, que autorizaba por segunda vez y, sin el bus de la sesión, negaba siempre. Ahora el
+  seam vive en el registro del árbol donde la tool corre, y el árbol raíz solo aporta las
+  definiciones de partida. Contrapartida: una baja en el registro raíz no retira la tool de un árbol
+  de sesión ya montado; cada registro resuelve altas y bajas contra sí mismo (deuda **P9.8**).
+- **Transportes.** HTTP: `POST /sessions/:id/approvals/:approvalId` deja de responder `501`, valida
+  el cuerpo (`{outcome, reason?, scope?}`) y llama a `resolve` del servicio de la sesión, al que
+  llega por `ManagedSession.service("approval")`; un id desconocido, uno ya resuelto o una sesión
+  sin la capacidad responden `404`. CLI: imprime la solicitud de cualquier sesión y la contesta con
+  `/approve <id> allow|deny [reason]`. Web: `web/app.js` muestra las solicitudes de la sesión
+  seleccionada con sus botones y las retira al resolverse, y el badge del run muestra `approval`
+  mientras espera. Con la ruta cableada, `not_implemented` deja de tener productor HTTP; el código
+  se conserva porque nombra el estado «contrato sin implementación», que la fase puede volver a
+  necesitar cuando una capacidad se declare antes de implementarse.
+
+**Decisiones.**
+
+- **D90 · Confirmada, con tres precisiones.** (1) El servicio es **por sesión**, no por harness:
+  cada montaje de la composición crea el suyo, así que `pending()` y las decisiones son de una
+  sesión. La autorización por sesión es lo que el modelo de composición permite hoy (la desviación
+  de P8.4 ya registrada), y la política es por composición, como los roots de la 6.1. (2) `scope`
+  admite únicamente `once`: una decisión vale para esa solicitud y ninguna otra; una autorización
+  por sesión o por clase sería un cambio de contrato. (3) `defaultOutcome` solo admite `denied` y
+  `cancelled`.
+- **D91 · Confirmada, con dos precisiones.** (1) La autorización se inserta en el waterfall del
+  registro de tools y nunca dentro del agent loop: el loop sigue llamando `ctx.tools.execute` y una
+  negativa es un resultado de tool más. (2) El payload lleva la **declaración de la tool**, no una
+  clasificación que la política tenga que adivinar por nombre: la capa que conoce la semántica es la
+  que registra la tool. `tools.post_execute` no entra en esta entrega: es la intercepción de la 6.5.
+- **D92 · Confirmada.** La ruta HTTP se cablea a la sesión por `ManagedSession.service`, valida el
+  cuerpo antes de resolver y responde `404` cuando no hay nada que resolver —id desconocido, ya
+  resuelto o sesión sin la capacidad—, porque una decisión es de un solo uso y no se guarda para más
+  tarde. El cliente web la usa con el método que ya existía (`respondApproval`).
+- **D86/D87 · Precisadas.** El ámbito de hooks es una precisión de D86 (el bus sigue siendo uno y el
+  stream no cambia; lo que se aísla es el registro de observadores) y la copia de definiciones una
+  de D87 (el registro de la sesión es un registro con dueño, y la declaración de autorización viaja
+  con la definición). No se abren decisiones nuevas: D93–D96 están reservadas a 6.3–6.5.
+- **Desvío del plan: sin reloj inyectable.** El plan de fase pedía «reloj y `createId` inyectables».
+  El plazo se mide con `setTimeout` real y se prueba con plazos cortos: sin un planificador falso un
+  reloj inyectable no permitiría avanzar una espera, así que sería una abstracción sin uso.
+  `createId` sí se inyecta, que es lo que hace deterministas las aserciones.
+
+**Validación.** 23 pruebas nuevas netas sobre las 224 del cierre de la 6.1: 18 en
+`rorqual/tests/approval.test.ts` —falla cerrado sin decisión, política `allow`/`deny`, resolución
+`allowed`/`denied`, plazo con desenlace por defecto, cancelación del run, resolución única e ids
+desconocidos, solicitud ya cancelada, descarga de la capacidad con una solicitud pendiente,
+aislamiento de ámbitos y observadores entre dos sesiones, la declaración de una tool del árbol raíz,
+una tool sin `approval` que no pasa por la política, veto de un observador, política que lanza y
+observador que devuelve un valor que no es el sobre, validación de opciones, acceso por `service()`,
+composición por defecto y publicación del ámbito en el stream—, 1 en
+`rorqual/tests/events-dispatch.test.ts` (el ámbito aísla hooks y delega transporte y diagnóstico), 2
+netas en `rorqual/tests/http.test.ts` (tres nuevas por una retirada: ciclo completo por la ruta,
+cuerpos y solicitudes inválidas y sesión sin la capacidad), 1 en `rorqual/tests/interactive.test.ts`
+(la CLI muestra y resuelve) y 1 neta en `web/tests/client.test.ts` (dos nuevas por una retirada: el
+cliente manda la decisión y propaga el `404`). `deno test` pasa con **249 tests**; `deno lint`,
+`deno task check` y `deno fmt --check` pasan. Los smokes recorren el ciclo contra un socket real:
+`smoke:http` con el cliente HTTP crudo (17 comprobaciones) y `smoke:web` con las mismas
+`web/lib/*.js` del navegador (27).
+
+**Corrección de la auditoría adversarial.** Una auditoría adversarial independiente, previa a la
+revisión de la entrega, encontró un defecto de orden y tres desajustes menores; los cuatro se
+corrigen aquí, con la cobertura que faltaba. Los hallazgos van numerados `A1`–`A4` para no chocar
+con los `F1..Fn` de la revisión de la fase.
+
+- **A1 · Orden de la cola viva.** `HarnessEvents.publish` notificaba a los observadores in-process
+  antes de encolar en los suscriptores, así que una publicación **anidada** —un auto-aprobador que
+  resuelve dentro del despacho de `approval.requested`— adelantaba el frame del desenlace al de la
+  solicitud. El backlog quedaba ordenado y la cola viva no: un cliente que casara primero
+  `approval.resolved` dejaba la tarjeta colgada. Ahora los suscriptores se llenan antes de invocar a
+  los observadores, y la prueba de regresión reproduce el auto-aprobador síncrono y afirma el orden
+  de los dos frames (con el orden anterior, la prueba falla). Es un defecto preexistente del bus que
+  la 6.2 volvía alcanzable con un patrón natural.
+- **A2 · La promesa de `pending()` no se cumplía.** El contrato decía que la vista de pendientes era
+  «para que un cliente que llega tarde pueda mostrarlo», pero ninguna ruta la exponía y el cliente
+  web reanudaba el stream desde `lastSeq`, posterior al evento: tras recargar la página la solicitud
+  no aparecía y el run esperaba hasta el plazo. `GET /sessions/:id` incluye ahora `approvals` —leído
+  con `SessionStore.mounted`, que **no** monta el árbol, así que la lectura sigue sin materializar
+  la sesión— y el cliente web siembra el panel con ese campo.
+- **A3 · Diagnóstico del clasificador.** Un `approval(input)` que lanzaba fallaba cerrado, pero el
+  modelo recibía el error crudo en vez del `permission_denied` con «was not authorized» que produce
+  cualquier otra negativa del seam. La llamada se envuelve y el motivo del clasificador viaja en la
+  denegación; hay prueba del código y del mensaje.
+- **A4 · Aritmética del registro.** La enumeración de pruebas mezclaba cifras brutas y netas; queda
+  en neto sobre el cierre de la 6.1.
+
+La cobertura que la auditoría señaló como hueco se cierra con tres pruebas más
+(`defaultOutcome:
+"cancelled"`, resolución cruzada entre sesiones por HTTP y que la copia de
+`definitions()` no altere el registro vivo). `deno test` pasa con **255 tests**; `deno lint`,
+`deno task check` y `deno fmt --check` pasan.
+
+**Revisión de la entrega (F1–F6).** La revisión de la 6.2 está en `docs/fase-6.2-revision.md`,
+**cerrada**: seis hallazgos y las decisiones `R1`–`R7`, aplicadas en el commit de corrección.
+Ninguno era un escape de la garantía de cierre —una tool que declara autorización sigue sin
+ejecutarse sin un `allowed` explícito—; los tres primeros salieron de una auditoría adversarial con
+sondas contra el harness y los transportes reales, y los tres eran bordes del dato que viaja o del
+valor que se configura:
+
+- **F1 · `details` que no serializa.** El evento `approval.requested` no se podía serializar
+  (circular, `BigInt`), el frame de error cerraba el stream con el mensaje crudo de la excepción, el
+  evento quedaba en el backlog —así que toda reconexión volvía a fallar— y `GET /sessions/:id`
+  respondía `500` por el mismo `JSON.stringify`: el cliente no veía la tarjeta ni podía cargar la
+  sesión, que es justo la ruta que `A2` había cableado. `R1` sanea en el origen
+  —`isJsonSerializable` y la marca `UNSERIALIZABLE`, con `kind`/`summary` conservados— y `R2` añade
+  la defensa en profundidad: en `sse.ts` un frame ilegible se descarta sin cerrar el stream ni
+  copiar la excepción, y el detalle de la sesión mapea las solicitudes con `wireApproval` en vez de
+  responder `500`.
+- **F2 · `timeoutMs` sin cota.** Por encima de `2^31-1` el temporizador desbordaba y vencía de
+  inmediato: un plazo de 30 días se convertía en una denegación instantánea con un motivo falso.
+  `R3`: cota validada al construir (`MAX_TIMEOUT_MS`), con el límite en el mensaje.
+- **F3 · Veredicto de política inválido.** Un valor que no fuera `allow`/`deny`/`ask` se trataba
+  como `ask`, así que un error de la política colgaba el run hasta el plazo, mientras que una
+  política que lanza se deniega en el acto. `R4`: solo `ask` consulta y cualquier otro valor deniega
+  nombrando el veredicto (`describeVerdict`).
+
+`R5` cerró la mitad de cliente de `A2` en `smoke:web` —solicitud pendiente visible por el detalle y
+resuelta sin stream, tres comprobaciones—, `R6` hizo que `details` se muestre donde el contrato
+decía que se muestra (`web/lib/approval.js` con el formateador puro, el bloque de la tarjeta, la
+línea de la CLI) y `R7` agrupó los menores: `HarnessError("conflict")` para el id duplicado,
+precisión del comentario de `cancelled`, guarda de forma de la declaración (`isDeclaration`),
+`/approve` en la lista de comandos del README y las dos pruebas que faltaban (registro raíz sin bus
+y pareja `events`/`sessionId`). El contexto de la política sin `details` quedó documentado como
+decisión, sin cambio de contrato.
+
+Las garantías positivas quedaron verificadas en la misma pasada: el aislamiento de ámbitos de `D86`
+en los dos sentidos, la no materialización de `A2`, el orden de `A1` sobre un stream real y el uso
+único por solicitud. `deno test` pasa con **266 tests** (11 netos nuevos: 4 en `approval.test.ts`, 2
+en `tools-registry.test.ts`, 1 en `http.test.ts`, 1 en `sse.test.ts` y 3 en
+`web/tests/client.test.ts`); `deno lint` (79 archivos), `deno task check` y `deno fmt --check` (92)
+pasan; `smoke:http` (17) y `smoke:web` (31) recorren el ciclo de approval contra el socket real,
+incluidos el `details` y el cliente que llega tarde.
+
+### Fase 6.3 — `shell`
+
+**Alcance implementado.** Los procesos externos llegan como capacidad acotada: `shellProvider`
+publica un `ShellService` y `shellTools` registra `run_command`. Cada llamada pasa por cinco puertas
+—entrada validada, allowlist, `cwd` dentro de roots, autorización y límites— antes de que el runner
+vea nada.
+
+- **Contratos.** `ShellResult` (`code`, `stdout`, `stderr`, `truncated`), `ShellLimits`
+  (`timeoutMs`, `maxOutputBytes`), `ShellRunRequest` (command, args, cwd, timeoutMs, maxOutputBytes)
+  y `ShellService` (`commands`, `cwdRoots`, `limits`, `run`) en `contracts.ts`, con la key `shell`
+  en el mapa `Services`. `HarnessErrorCode` gana `timeout`, distinto del `request_timeout` del
+  transporte —el 408 habla del cuerpo de una petición HTTP—: `http.ts` lo mapea a 504 en su mapa
+  exhaustivo.
+- **Política de rutas compartida.** La resolución canónica que la 6.1 escribió para `fs`
+  —normalización léxica, orden de declaración de los roots, `realPath` y contención por segmento— se
+  extrae a `capabilities/paths.ts` (`createRootResolver`, `PathPort`, `mapPortError`) y `fs` pasa a
+  usarla. `shell` valida con ella el `cwd`: sin `cwd` se usa el primer root declarado —ningún
+  proceso hereda el directorio del harness—, y con `cwd` se exige que caiga dentro de un root, con
+  symlinks incluidos, y que sea un directorio. La refactorización no cambia el comportamiento de
+  `fs`, que sigue verde en sus 18 pruebas.
+- **Puerto de procesos.** `CommandRunner.run(spec)` recibe `{command, args, cwd, env, signal}` con
+  `cwd` y `env` **completos y obligatorios**: el runner no hereda directorio ni entorno, así que un
+  puerto falso y el real ejecutan exactamente lo decidido. El puerto por defecto usa `Deno.Command`
+  con `clearEnv`, `stdin: "null"` —un comando no puede robar la terminal a la CLI— y `signal` (Deno
+  mata el proceso al abortar). Los errores del puerto se traducen por nombre, como en `fs`.
+- **Límites.** Plazo por defecto 30 s y tope de 64 KiB **por flujo**; el provider los declara y una
+  llamada puede acortarlos, nunca ampliarlos. Al vencer el plazo o al abortarse el run se aborta la
+  señal del runner y la llamada falla con `timeout` o con el motivo del aborto, también cuando el
+  runner resuelve en la carrera: un proceso que terminó a destiempo no se presenta como éxito.
+- **Texto y entorno.** La salida se decodifica en UTF-8 **con reemplazo**, al contrario que el texto
+  de `fs` (F9): la salida de un proceso es arbitraria y un byte inválido no puede convertir un
+  comando que terminó bien en un error. `envAllowlist` (por defecto vacía) declara qué variables
+  recibe el proceso y `environment` de dónde se copian (por defecto `Deno.env.toObject()`); sin
+  permiso para leerlo, la llamada falla con `permission_denied` **antes** de pedir autorización.
+- **Tool.** `run_command` con esquema `{command, args?, cwd?}`, argumentos estructurados y nunca una
+  cadena de shell, y sin declarar `approval`: la autorización vive en el servicio (D93).
+- **Smoke real.** `deno task smoke:shell` es el primer ejercicio de los puertos por defecto
+  (`Deno.Command` y `realPath`/`stat` de Deno), que la suite no puede tocar sin permisos: 17
+  comprobaciones sobre el propio intérprete de Deno como comando permitido —salida, código de
+  salida, stderr, truncado por llamada, el plazo que mata un proceso dormido, el `cwd` real y el
+  ciclo de autorización completo, incluida la denegación que no arranca nada—.
+
+**Decisiones.**
+
+- **D93 · Confirmada, con cuatro precisiones.** (1) La autorización vive en el **servicio**, no en
+  el clasificador de la tool: `run` autoriza antes de lanzar, así que un llamador directo del
+  servicio queda cubierto por la misma puerta que el seam; la tool no declara `approval` para no
+  abrir una segunda solicitud por la misma llamada. (2) La allowlist se comprueba **antes** de pedir
+  autorización y por comparación exacta: declarar `git` no autoriza `/usr/bin/git`, y un comando no
+  declarado no molesta a quien decide. (3) `approval` es una dependencia **opcional** del provider:
+  sin ella la capacidad se monta y toda ejecución se deniega con `permission_denied`, el mismo fallo
+  cerrado que la 6.2 eligió para una tool sin bus; montada fuera de una sesión (config sin `id`) no
+  hay a quién pedir autorización y también deniega. (4) El `cwd` por defecto es el primer root
+  declarado, no el directorio del harness.
+- **D90/D91 · Precisadas con `ApprovalService.authorize`.** Al implementar apareció que `request`
+  **no** aplica la política: la política vivía en el observador del seam, así que una capacidad que
+  llamara a `request` directamente —el `shell`— habría ignorado una política `allow` (preguntando
+  igual) y una `deny` (colgando el run hasta el plazo en vez de negar). La decisión se extrae a
+  `service.authorize(operation)`, que aplica `allow`/`deny`/`ask` y solo publica una solicitud en
+  `ask`; el observador del seam pasa a usarla, así que la política no puede divergir entre los dos
+  caminos. `request` sigue siendo la consulta sin política y `ApprovalOperation` (`sessionId`,
+  `kind`, `tool?`, `input?`, `summary`, `details?`) es lo que la política ve. D91 no cambia: el seam
+  sigue siendo la vía de una tool que declara `approval`.
+- **Ampliaciones del contrato previsto.** (1) `args` es opcional en `ShellRunRequest` y vale `[]`:
+  el esquema de la tool solo exige `command` y un comando sin argumentos es el caso común. (2)
+  `ShellService` expone `commands`, `cwdRoots` y `limits`, como `FsService` expone roots y límites,
+  para que la tool describa lo que hará y las pruebas no adivinen. (3) `timeout` entra en
+  `HarnessErrorCode` en vez de reutilizar `request_timeout`, que el transporte reserva al cuerpo de
+  una petición.
+- **Límites conocidos que no se cierran aquí.** El tope de bytes protege el contexto y no la
+  memoria: el runner materializa la salida antes de devolverla, como el `fs` de la 6.1 con
+  `maxBytes`. El abort mata al hijo directo, no a sus descendientes, y el `cwd` se resuelve por ruta
+  y no por descriptor (la misma ventana que **P9.7**). Quedan como deuda **P9.9**, con P9.7 ampliada
+  a las dos capacidades.
+
+**Validación.** 30 pruebas nuevas netas sobre las 266 del cierre de la 6.2: 28 en
+`rorqual/tests/shell.test.ts` —allowlist exacta y previa a la autorización, fallo cerrado sin
+`approval` y sin sesión, políticas `deny` y `ask`, la solicitud con `cwd` y detalle resueltos,
+resumen acotado, plazo que mata, cancelación que aborta la señal del runner, un runner que resuelve
+tras el aborto, truncado por flujo y tope que cabe justo, acortar límites sin ampliarlos, salida no
+UTF-8, traducción de errores del runner, validación de `cwd` (relativo, absoluto, `..`, symlink,
+archivo, inexistente), varios roots, filtrado de entorno, denegación sin permiso de entorno,
+validación del input del servicio y de las opciones del provider, alta y retirada de la tool, input
+de la tool, una sesión compuesta que ejecuta el comando por la tool y por el agent loop, y una
+sesión sin `approval` que deja la denegación como resultado de tool— y 2 en
+`rorqual/tests/approval.test.ts` (`authorize` aplica la política y solo consulta en `ask`;
+`authorize` recibe `tool`/`input` y un veredicto inválido deniega en el acto). `deno test` pasa con
+**296 tests**; `deno lint` (83 archivos), `deno task check` y `deno fmt --check` (96) pasan. Los
+tres smokes que ya existían siguen verdes (`smoke:store`, `smoke:http` 17, `smoke:web` 31) y
+`smoke:shell` es nuevo (17 comprobaciones).
+
+**Auditoría adversarial (A1–A4).** Una pasada de catorce sondas contra el harness y el transporte
+reales —no contra la lectura del código— encontró cuatro defectos, corregidos aquí con su cobertura
+antes de la revisión de la entrega. Ninguno era un escape de la garantía de cierre: en ninguna sonda
+se lanzó un proceso sin allowlist y una decisión `allowed`.
+
+- **A1 · Un `argv` gigante tumbaba el stream y dejaba la solicitud sin ver.** La sonda monta una
+  sesión real con `shellProvider`, un LLM que pide `run_command` con un argumento de 2 MB y el
+  transporte HTTP/SSE: la traza da
+  `ready, run.started, run.message, error
+  {"code":"stream_overflow"}` —el frame del mensaje del
+  asistente con la llamada no cabe en el presupuesto de 1 MiB—, `approval.requested` no llega nunca
+  (el cliente no puede aprobar y la solicitud solo se cierra por plazo) y el detalle de la sesión
+  engorda hasta los 2 MB. Es el hermano de la 6.2 F1 por la puerta del tamaño y no de la
+  serialización. Se corrige en los dos extremos: (1) en el origen, el `details` de la solicitud
+  acota el `argv` a 4 KiB de preajuste y marca lo omitido
+  (`argsOmitted: { arguments, characters }`), con `command` y `cwd` completos, así que quien decide
+  ve qué comando es y cuánto no se le muestra; (2) en el transporte, un frame que **por sí solo**
+  supera `maxBufferedBytes` se descarta en vez de cerrar el stream —el `id` de secuencia deja ver el
+  hueco y el historial completo sigue en `GET /sessions/:id`—, y el cierre por desbordamiento queda
+  para el cliente que no drena, que es lo que D68 quiso acotar. La sonda repetida da
+  `ready, run.started,
+  run.message, approval.requested, approval.resolved, …, run.completed`, sin
+  `error`, con un solo proceso lanzado tras la aprobación. El descarte no engorda
+  `events.dropped()`, que cuenta la cola del suscriptor y no los frames del cuerpo; la marca la da
+  la secuencia.
+- **A2 · La copia del entorno leía la cadena de prototipos.** `source[name]` sobre el objeto que
+  entrega `environment` copiaba una variable «permitida» que solo existía en su prototipo, y el
+  resultado se construía por asignación, así que un nombre `__proto__` real (POSIX lo admite) no
+  viajaba como variable. Ahora la copia exige propiedad propia (`Object.hasOwn`) y el entorno se
+  construye con `Object.fromEntries`, que crea propiedades propias.
+- **A3 · Las listas de configuración aceptaban NUL.** `commands`, `cwdRoots` y `envAllowlist`
+  admitían entradas con byte NUL —un comando que nunca coincidirá, un root que el sistema no puede
+  resolver, una variable que no existe— porque la validación solo miraba que fueran cadenas no
+  vacías. Se rechazan al construir, con la misma regla que la entrada de una llamada.
+- **A4 · El resumen podía partir un par suplente.** El corte del resumen era por unidades UTF-16,
+  así que un resumen con caracteres astrales podía terminar en medio carácter. Ahora corta por
+  puntos de código.
+
+**Sondas que no encontraron defecto** (garantías verificadas, no inferidas): abortar durante la
+solicitud de autorización no lanza el proceso y el run termina `cancelled`; una aprobación `allowed`
+y un abort en el mismo tick tampoco lanzan nada; `approval` montado **después** de `shell` en la
+composición funciona (la lectura es perezosa) y retirarlo en caliente deniega; los roots del `cwd`
+se canonicalizan tarde, un root que aparece después se recoge y un symlink reapuntado fuera se
+rechaza en la llamada siguiente; una política asíncrona o con un veredicto inválido deniega en el
+acto; la entrada con NUL, el truncado a mitad de una secuencia UTF-8 y `shellTools` sin
+`shellProvider` —no cuelga: la fiber no se activa y no registra nada— se comportan como el contrato
+dice. `cwd: ""` se resuelve al primer root, como cualquier ruta relativa vacía de la política
+compartida; queda como precisión documentada y no como cambio.
+
+Las cuatro correcciones añaden 5 pruebas netas (4 en `rorqual/tests/shell.test.ts` y 1 en
+`rorqual/tests/sse.test.ts`, más el ajuste de la prueba de desbordamiento para que siga midiendo el
+cliente que no drena): `deno test` pasa con **301 tests**; `deno lint`, `deno task check` y
+`deno fmt --check` pasan; `smoke:shell` sigue verde.
+
+**Revisión de la entrega (F1–F4).** La revisión de la 6.3 está en `docs/fase-6.3-revision.md`,
+**cerrada**: cuatro hallazgos y las decisiones `R1`–`R5`, aplicadas en el commit de corrección.
+Ninguno era un escape de la garantía de cierre —ningún subprocess se lanza sin allowlist y decisión
+`allowed`—; los tres primeros son de declaración y de superficie, y el cuarto de documentación de
+uso:
+
+- **F1 · La salida del `shell` respecto al seam de tools no estaba dicha ni probada.** La
+  autorización vive en el servicio —lo que cubre al llamador directo—, así que `run_command` **no**
+  pasa por el waterfall `tools.pre_execute`: un observador de ese hook no la ve ni puede vetarla, y
+  la autoridad es la política de `approvalComponent`. La revisión de la 6.2 había pedido repetir esa
+  consecuencia de D86 para quien monte `shell`; no estaba en el registro ni en el README, y ninguna
+  prueba fijaba el comportamiento. Queda documentada en el encabezado del módulo, en el contrato de
+  `ShellService` y en la nota de approval del README, y probada con un observador del seam que veta
+  todo y un proceso que se lanza igual.
+- **F2 · `paths.ts` exportaba ayudantes internos que nadie fuera usa.** La extracción dejó públicos
+  `IS_WINDOWS`, `SEGMENT_SEPARATORS`, `isAbsolutePath`, `isInside`, `normalizeRelative` y
+  `errorName` —detalle de la política—, lo que invita a que otra capacidad escriba su variante de la
+  frontera. La superficie queda en `PathPort`, `RootResolution`, `createRootResolver`, `childPath` y
+  `mapPortError`.
+- **F3 · Tres límites operativos sin documentar.** Un intérprete en la allowlist (`sh`, `python`, el
+  propio `deno`) equivale a permitirlo todo —y el smoke permite `Deno.execPath()`, así que el
+  ejemplo invitaba a copiarlo sin la advertencia—; un `maxOutputBytes` por encima del presupuesto
+  del stream hace que el frame del resultado se descarte (A1) y el cliente pierda ese mensaje en
+  vivo; y el root por defecto del `cwd` es el directorio real del proceso, que un `fileSystem`
+  inyectado puede no conocer. Los tres quedan escritos en las opciones, en el módulo y en el smoke.
+- **F4 · El README no explicaba cómo se compone la capacidad ni qué permisos pide.** El índice de
+  ejemplos gana la composición por sesión (`approvalComponent` + `shellProvider` + `shellTools` +
+  `agentComponent`), los permisos (`--allow-run`, `--allow-read` para los roots del `cwd` y
+  `--allow-env` solo si `envAllowlist` copia variables) y la advertencia del intérprete.
+
+Las garantías positivas quedaron verificadas en la misma pasada: ningún proceso sin allowlist y
+`allowed` (política `deny`, sin `approval`, sin sesión, autorización retirada y run cancelado
+durante la espera), el `cwd` sin escapes por `..`, ruta absoluta, symlink o archivo, límites que se
+acortan y no se amplían, la cancelación que aborta la señal del runner y el aislamiento por sesión.
+`deno test` pasa con **302 tests** (33 en `shell.test.ts`, 13 en `sse.test.ts`, 29 en
+`approval.test.ts`); `deno lint` (83 archivos), `deno task check` y `deno fmt --check` (97) pasan;
+`smoke:shell` (17), `smoke:http` (17), `smoke:web` (31) y `smoke:store` pasan.
+
+**Excepciones registradas al cierre.** Dos cosas de la validación de la fase quedan anotadas aquí
+para que el registro no dependa de la memoria:
+
+- **Un contrato de transporte sí cambió.** La validación de la fase dice que nada de la 6.x cambia
+  los contratos de transporte ya cerrados; la corrección `A1` cambió uno a propósito:
+  `stream_overflow` deja de dispararse por un frame que por sí solo no cabe en el presupuesto —se
+  descarta y el stream sigue, con el hueco visible en la secuencia del `id`— y queda para el cliente
+  que no drena, que es lo que D68 quiso acotar. El cambio está en el contrato de `SseOptions`, en el
+  README, en la revisión de la 6.3 y como deuda **P9.10** (el descarte no se cuenta ni se avisa al
+  cliente).
+- **`smoke:external` no existe, y su mitad de `shell` se cubrió por otra vía.** El plan pedía un
+  smoke con puertos falsos para `shell`; la 6.3 puso `smoke:shell` con los puertos **reales** —el
+  `Deno.Command` que la suite no puede tocar sin permisos— y la mitad de puertos falsos vive en las
+  33 pruebas de `shell.test.ts`. La mitad de `web` del smoke planificado queda para la 6.4, que
+  decidirá entre escribirlo o dar a cada capacidad su propio smoke de puertos falsos.
+
+### Fase 6.4 — `web`
+
+**Alcance implementado.** La red llega como capacidad acotada: `webProvider` publica un `WebService`
+y `webTools` registra `http_fetch`. Cada salto —la URL pedida y cada redirect— pasa por cinco
+puertas antes de que el puerto de red vea nada: entrada validada, URL parseada y normalizada,
+allowlist de hosts, bloqueo de red privada y autorización (solo en los métodos que mutan).
+
+- **Contratos.** `WebLimits` (`timeoutMs`, `maxBytes`, `maxRedirects`), `WebFetchRequest` (url,
+  method, headers, body, timeoutMs, maxBytes), `WebResponse` (status, statusText, url, headers,
+  text, bodyData, bytes, truncated, redirects) y `WebService` (`hosts`, `methods`, `limits`,
+  `fetch`) en `contracts.ts`, con la key `web` en el mapa `Services`. **Sin códigos de error
+  nuevos**: el mapa exhaustivo `STATUS_BY_CODE` de `http.ts` ya cubre `permission_denied` (host,
+  esquema, método, red privada y denegación), `too_large`, `timeout` y `not_found` (DNS), y un
+  código nuevo habría obligado a tocar el transporte.
+- **URL como primera frontera.** `new URL` parsea y **normaliza** antes de comparar, así que las
+  formas encubiertas de loopback (`http://2130706433/`, `http://0x7f000001/`, `http://127.1/`)
+  llegan ya como `127.0.0.1`. Solo `http:`/`https:` —`file:`, `data:` y `blob:` no son red, y un
+  `fetch` a `file:` leería el disco saltándose `fs` y su política de roots— y se rechazan las
+  credenciales embebidas, que viajarían como `Authorization` sin que nadie las declarara.
+- **Allowlist exacta.** Cada entrada es `host[:puerto]`, comparada por host normalizado a minúsculas
+  y puerto explícito; el puerto por defecto del esquema se colapsa, así que `example.com` coincide
+  con `http://` y `https://` y `example.com:8443` solo con el 8443. La clave de host canonicaliza
+  además las IPv6 a su forma hexadecimal completa, la misma que produce el parser: sin eso,
+  `[::ffff:127.0.0.1]` declarado nunca coincidiría con la petición, que llega como
+  `[::ffff:7f00:1]`.
+- **Red privada.** Un puerto `WebResolver` inyectable (por defecto `Deno.resolveDns` con `A` y
+  `AAAA`) resuelve el host y se deniega si el nombre es `localhost`/`*.localhost`, si es un literal
+  privado o si **alguna** dirección resuelta cae en rango privado: loopback, RFC1918, link-local,
+  CGNAT (`100.64/10`), multicast, reservado (`0/8`, `192.0.0/24`, `198.18/15`, `>=224`) y sus
+  equivalentes IPv6 (`::1`, `fe80::/10`, `fec0::/10`, `fc00::/7`, `ff00::/8`, NAT64, documentación),
+  incluidas las IPv4 mapeadas y las de NAT64, que se traducen a su IPv4 y se reclasifican. Un host
+  que no publica direcciones se deniega en vez de dejar que `fetch` lo intente.
+- **Autorización (D94).** `GET` y `HEAD` solo leen y no consultan; `POST`, `PUT`, `PATCH` y `DELETE`
+  pasan por `approval.authorize({kind: "web.mutate"})` **antes** de salir, con fallo cerrado en los
+  tres bordes (sin `approval` montado, sin sesión, o con un desenlace que no sea `allowed`). La
+  autorización vive en el servicio y no en el clasificador de la tool —lección F1 de la 6.3—, así
+  que cubre al llamador directo y la llamada **no** viaja por el waterfall `tools.pre_execute`.
+- **Redirects.** Se siguen manualmente (`redirect: "manual"`, que en Deno expone el `Location` de la
+  respuesta) y **cada salto** vuelve a pasar por esquema, allowlist y red privada, con el `Location`
+  resuelto contra la URL actual. Una decisión de autorización cubre la cadena entera: una
+  redirección no puede ampliar la autoridad, solo quedarse corta. Al cambiar de origen se descartan
+  las cabeceras sensibles (`authorization`, `cookie`, `proxy-authorization`) y al degradar el método
+  a `GET` (303, y 301/302 desde `POST`) se descarta el cuerpo y sus cabeceras.
+- **Límites del provider, acortables y no ampliables.** Plazo 30 s (cubre la cadena completa y
+  también la primera resolución, que es red), tope de cuerpo 1 MiB, tope de cuerpo de petición 256
+  KiB y 5 redirects. El cuerpo se lee del stream por tramos —no con `text()`— porque el recorte se
+  decide sobre bytes; `truncated` mira el stream real, así que un cuerpo que cabe **justo** en el
+  tope no se marca recortado. `text` es una decodificación tolerante y `bodyData` los bytes: un
+  cuerpo binario no puede convertir una respuesta correcta en un error de la capacidad.
+- **Tool.** `http_fetch` con esquema `{url, method?, headers?, body?}`, sin declarar `approval` (la
+  puerta es el servicio) y sin exponer `timeoutMs`/`maxBytes`: el modelo no decide sus propios
+  límites.
+- **Defectos que encontró la propia suite, corregidos antes de la revisión.** (1) El plazo no era
+  exigible sobre la resolución: `Deno.resolveDns` **no acepta** un `AbortSignal`, así que un DNS que
+  no contesta dejaba la promesa pendiente para siempre y el `timeout` no llegaba —se corrige con una
+  carrera (`resolveOrAbort`) entre el resolvedor y la señal, que además hace que la cancelación
+  corte la comprobación de red—. (2) Un cuerpo que llenaba **exactamente** el tope se marcaba
+  recortado. (3) El clasificador IPv4 trataba cualquier valor que no fuera una IPv4 con puntos como
+  privado, lo que denegaba **cualquier nombre de host** antes de resolverlo; y la comprobación de
+  IPv6 se hacía por prefijo de cadena, que no reconoce las formas que produce el parser
+  (`::ffff:7f00:1`) ni `::1`. (4) `maxBodyBytes` estaba declarado pero no se aplicaba. (5) El método
+  por defecto se resolvía tarde, así que un `GET` con cuerpo se colaba.
+- **Smoke real.** `deno task smoke:web-cap` cubre el puerto que la suite no puede tocar con los
+  puertos por defecto de Deno: 22 comprobaciones contra un servidor local de verdad —cuerpo,
+  cabeceras, tope de bytes, plazo que corta una respuesta lenta, allowlist, red privada con y sin
+  `allowPrivateNetworks`, revalidación de redirects y el ciclo de autorización de una mutación, cuya
+  denegación no manda nada—. Con esto se cierra la mitad de `web` que la 6.3 dejó pendiente de
+  `smoke:external`: el hueco que valía la pena era el puerto **real**, no un segundo smoke de
+  puertos falsos que no añadiría nada sobre `web.test.ts`.
+
+**Decisiones.**
+
+- **D94 · Confirmada, con cuatro precisiones.** (1) El bloqueo de red privada se comprueba por
+  **nombre y por dirección resuelta**, y denegar cuando no hay direcciones es parte de la garantía:
+  es una lista de bloqueo, así que lo dudoso se deniega. (2) La autorización cubre la **cadena** de
+  redirects y no cada salto: la allowlist y la red privada se revalidan en cada uno, la autoridad no
+  se amplía. (3) `allowPrivateNetworks` es una concesión explícita del montaje —solo para un
+  servicio local declarado en la allowlist—, no un ajuste de la llamada: el modelo no puede
+  habilitarla. (4) El contrato `WebResponse` se aparta del borrador del plan en `text`/`bodyData` en
+  lugar de `body` (el recorte se decide sobre bytes y un cuerpo binario no se promete como texto
+  válido) y añade `statusText`, `url` y `redirects`, que es lo que hace falta para auditar por dónde
+  pasó la petición.
+- **La autorización vive en el servicio.** Es la misma precisión que la 6.3 hizo sobre D93 y por la
+  misma razón: el `web` de una sesión es alcanzable como `session.service("web")`, así que una
+  capacidad que autorizara solo en la tool dejaría esa puerta abierta. Se repite aquí porque es el
+  error natural de quien monte `web`, y la prueba que lo fija —un observador del seam que veta
+  **todo** y una mutación que sale igual— está en `web.test.ts`.
+- **P9.11 · Ventana TOCTOU del DNS (deuda nueva).** La comprobación de red privada resuelve el host
+  y `fetch` vuelve a resolver por su cuenta, así que un DNS que cambie de respuesta entre ambas —DNS
+  rebinding— alcanzaría una dirección privada. En Deno 2.9.7 `Deno.createHttpClient({ dial })` **no
+  invoca el callback** (sonda reproducible: la petición va por resolución normal), así que no hay
+  fijación de conexión sin un proxy CONNECT propio, que se decide fuera de esta entrega. Es la misma
+  clase de ventana que **P9.7** abrió para `fs` y el `cwd` de `shell`.
+
+**Validación.** `deno test` pasa con **364 tests** (62 en `web.test.ts`, 33 en `shell.test.ts`, 29
+en `approval.test.ts`); `deno lint` (85 archivos), `deno task check` y `deno fmt --check` (99)
+pasan; `smoke:web-cap` (22, con el `fetch` real), `smoke:shell` (17), `smoke:http` (17), `smoke:web`
+(31) y `smoke:store` pasan. Las garantías positivas que fija la suite: ningún host fuera de la
+allowlist ni en red privada llega al puerto; un redirect no puede salir de la política ni ampliar la
+autoridad; ninguna mutación sale sin decisión `allowed` (sin `approval`, sin sesión, con `deny` y
+con `ask` sin resolver); los límites se acortan y no se amplían; y el aislamiento por sesión se
+mantiene.
+
+---
+
+## Operativa
+
+**Exclusiones de Deno.** `deno fmt` sin exclusiones reformateó los clones de `research/` y reflowó
+el documento de diseño a 100 columnas. Los clones se restauraron con `git checkout -- .` y el
+`deno.json` raíz ahora excluye `research/` de `fmt`, `lint` y `test`, y el documento
+`stroma-rorqual.md` de `fmt` para que no se vuelva a reflowar.
+
+**Comandos.** `deno test`, `deno lint`, `deno task check` (type-check de los entrypoints) y
+`deno fmt`. El mapa `Services` de los tests se aumenta en `tests/support/services.ts`.
+
+**Ejemplo ejecutable.** `examples/hello.ts` (`deno run examples/hello.ts`) usa la API pública sin el
+loader ni el harness: composición, dependencias declarativas, acceso mediado, eventos de lifecycle y
+descarga reactiva. Sirve de humo manual y de documentación viva de la superficie actual.
+
+**Ejemplo del loader.** `examples/loader.ts` (`deno run examples/loader.ts`) carga componentes
+locales desde una configuración declarativa (`examples/components/`), observa la composición, la
+deshabilita y retira el loader. Es el humo manual de la Fase 4.
+
+**CLI local.** `examples/cli.ts` compone el harness interactivo. Requiere API key/modelo y permisos
+explícitos de red, entorno y lectura/escritura en `.rorqual/sessions`. Con la 6.2, la CLI muestra
+las solicitudes de autorización de cualquier sesión y las resuelve con `/approve <id> allow|deny`
+(cuando la composición monta `approvalComponent`, cosa que el ejemplo todavía no hace).
+
+**Servidor HTTP/SSE.** `examples/http.ts` compone el harness con los plugins HTTP y SSE. Requiere
+API key/modelo, `RORQUAL_HTTP_TOKEN` y permisos explícitos de red, entorno y lectura/escritura en
+`.rorqual/sessions`. `deno task smoke:http` (`examples/http-smoke.ts`) verifica el transporte contra
+un socket real en `127.0.0.1`, sin credenciales ni red externa: incluye el ciclo de approval
+completo (solicitud por SSE y decisión por la ruta).
+
+**Cliente web.** `web/` es el cliente estático (sin build): `web/lib/` concentra la lógica pura y
+`web/app.js` el DOM. `examples/web.ts` lo sirve en `127.0.0.1:8788` (`RORQUAL_WEB_PORT`) desde otro
+origen; el harness debe autorizarlo con `RORQUAL_HTTP_ORIGINS` para que el navegador pueda llamar a
+la API. `deno task smoke:web` (`examples/web-smoke.ts`) recorre el flujo cross-origin con las mismas
+`web/lib/*.js` —incluido el ciclo de approval—, sin credenciales ni navegador.
+
+**Capacidades externas.** `deno task smoke:shell` ejercita el `Deno.Command` real (17
+comprobaciones, con `--allow-run`) y `deno task smoke:web-cap` el `fetch` real contra un servidor
+local en `127.0.0.1` (22 comprobaciones, con `--allow-net=127.0.0.1`): son los dos puertos que la
+suite no puede tocar sin permisos, porque `shell.test.ts` y `web.test.ts` usan puertos falsos.
+
+**Índice de ejemplos.** `examples/README.md` reúne los comandos, las variables de entorno, la receta
+del token (`deno task token`), un recorrido HTTP con `curl` y el recorrido del cliente web; los
+ejemplos quedan documentados ahí además de en su cabecera.

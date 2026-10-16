@@ -1,0 +1,222 @@
+/**
+ * Utilidades compartidas por los tests del harness.
+ *
+ * Viven fuera de los archivos `.test.ts` para que las pruebas de HTTP/SSE reutilicen el mismo
+ * filesystem en memoria, el mismo LLM controlable y las mismas composiciones que las de la CLI.
+ */
+import type { Component, Context } from "@stroma/core"
+import {
+  eventsComponent,
+  type HarnessEvent,
+  httpComponent,
+  type HttpOptions,
+  type Llm,
+  llmProvider,
+  runManagerComponent,
+  type SessionConfig,
+  type SessionFileSystem,
+  sessionStoreComponent,
+  type SessionStoreOptions,
+  sseComponent,
+  type SseOptions,
+  type ToolDefinition,
+  toolsProvider,
+} from "../../mod.ts"
+import "../../src/contracts.ts"
+
+export const TEST_TOOLS: readonly ToolDefinition[] = [{
+  name: "calculate",
+  description: "Safe arithmetic",
+  execute: () => 1,
+}]
+
+/** Providers compartidos: eventos, LLM y tools. */
+export async function installBase(
+  ctx: Context,
+  llm: Llm,
+  events: Component = eventsComponent(),
+): Promise<void> {
+  const providers = [
+    ctx.use(events),
+    ctx.use(llmProvider(llm)),
+    ctx.use(toolsProvider(TEST_TOOLS)),
+  ]
+  await Promise.all(providers.map((fiber) => fiber.await()))
+}
+
+/**
+ * Sesiones y ejecuciones.
+ *
+ * Se separa de `installBase` para que un test pueda suscribirse a los eventos antes de que el
+ * store recupere del disco y observe los avisos del arranque.
+ */
+export async function installStorage(
+  ctx: Context,
+  fileSystem: SessionFileSystem,
+  options: SessionStoreOptions = {},
+): Promise<void> {
+  const sessions = ctx.use(
+    sessionStoreComponent({ directory: "sessions", fileSystem, ...options }),
+  )
+  await sessions.await()
+  const runs = ctx.use(runManagerComponent())
+  await runs.await()
+}
+
+/** Base + sesiones: la composición que usan la mayoría de los tests interactivos. */
+export async function installInteractive(
+  ctx: Context,
+  fileSystem: SessionFileSystem,
+  llm: Llm,
+): Promise<void> {
+  await installBase(ctx, llm)
+  await installStorage(ctx, fileSystem)
+}
+
+/** Transportes HTTP y SSE sin bind real: se ejercita `httpServer.fetch`. */
+export async function installHttp(
+  ctx: Context,
+  options: HttpOptions = {},
+  sseOptions: SseOptions = { heartbeatMs: false },
+): Promise<void> {
+  const http = ctx.use(httpComponent({ serve: null, allowAnonymous: true, ...options }))
+  await http.await()
+  const sse = ctx.use(sseComponent(sseOptions))
+  await sse.await()
+}
+
+/** Petición contra el despachador del servidor, sin socket. */
+export function api(path: string, init: RequestInit = {}, token?: string): Request {
+  const headers = new Headers(init.headers)
+  if (token !== undefined) headers.set("authorization", `Bearer ${token}`)
+  return new Request(`http://harness.test${path}`, { ...init, headers })
+}
+
+/** Petición JSON contra el despachador. */
+export function jsonApi(path: string, method: string, body: unknown, token?: string): Request {
+  return api(path, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  }, token)
+}
+
+/** Token compartido por las pruebas de los transportes. */
+export const TEST_TOKEN = "test-token"
+
+/** Crea una sesión por HTTP y devuelve su metadata. */
+export async function createSession(ctx: Context): Promise<{ id: string; createdAt: string }> {
+  const response = await ctx.httpServer.fetch(api("/sessions", { method: "POST" }, TEST_TOKEN))
+  if (response.status !== 201) throw new Error(`Expected 201, got ${response.status}`)
+  return await response.json() as { id: string; createdAt: string }
+}
+
+/** LLM determinista que responde `answer:<último mensaje de usuario>`. */
+export function echoLlm(): Llm {
+  return {
+    complete({ messages }) {
+      const input = messages.filter((message) => message.role === "user").at(-1)?.content
+      return Promise.resolve({ content: `answer:${input}` })
+    },
+  }
+}
+
+/** Espera al próximo evento de un tipo, con timeout para que un fallo no cuelgue el test. */
+export function nextEvent(ctx: Context, type: HarnessEvent["type"]): Promise<HarnessEvent> {
+  return withTimeout(
+    new Promise<HarnessEvent>((resolve) => {
+      const unsubscribe = ctx.events.subscribe((event) => {
+        if (event.type !== type) return
+        unsubscribe()
+        resolve(event)
+      })
+    }),
+  )
+}
+
+/** Carrera contra un reloj: convierte un cuelgue en un fallo visible. */
+export async function withTimeout<T>(promise: Promise<T>, ms = 5000): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error(`timed out after ${ms}ms`)), ms)
+      }),
+    ])
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
+  }
+}
+
+/** Composición de prueba: publica un agente falso y avisa cuándo se monta el árbol. */
+export function fakeAgentComponent(onBuild: (config: SessionConfig) => void): Component {
+  return {
+    inject: ["session"],
+    provide: ["agent"],
+    apply: async function* (ctx, config) {
+      onBuild(config as SessionConfig)
+      yield ctx.provide("agent", {
+        run: (input: string) => Promise.resolve(`fake:${input}`),
+      })
+    },
+  }
+}
+
+/** LLM que no responde hasta que la ejecución en vuelo se cancela. */
+export function blockingLlm(onStarted: () => void): Llm {
+  return {
+    complete({ signal }) {
+      onStarted()
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+      })
+    },
+  }
+}
+
+export class MemorySessionFileSystem implements SessionFileSystem {
+  readonly #files = new Map<string, string>()
+
+  ensureDirectory(_path: string): Promise<void> {
+    return Promise.resolve()
+  }
+
+  listFiles(path: string): Promise<readonly string[]> {
+    const prefix = `${path}/`
+    return Promise.resolve(
+      [...this.#files.keys()].filter((file) => file.startsWith(prefix)).map((file) =>
+        file.slice(prefix.length)
+      ),
+    )
+  }
+
+  readTextFile(path: string): Promise<string | undefined> {
+    return Promise.resolve(this.#files.get(path))
+  }
+
+  appendTextFile(path: string, content: string): Promise<void> {
+    this.#files.set(path, (this.#files.get(path) ?? "") + content)
+    return Promise.resolve()
+  }
+
+  rename(from: string, to: string): Promise<boolean> {
+    const content = this.#files.get(from)
+    if (content === undefined) return Promise.resolve(false)
+    this.#files.delete(from)
+    this.#files.set(to, content)
+    return Promise.resolve(true)
+  }
+
+  remove(path: string): Promise<void> {
+    this.#files.delete(path)
+    return Promise.resolve()
+  }
+}
+
+/** Simula un archivo que aparece al listar pero ya no existe al leer (ventana TOCTOU). */
+export class GhostFileSystem extends MemorySessionFileSystem {
+  override listFiles(_path: string): Promise<readonly string[]> {
+    return Promise.resolve(["ghost.jsonl"])
+  }
+}

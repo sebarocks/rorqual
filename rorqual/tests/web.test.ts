@@ -671,6 +671,23 @@ Deno.test("un 307 conserva el método y el cuerpo", async () => {
   }, port)
 })
 
+Deno.test("un 301 o un 302 desde POST también degradan a GET", async () => {
+  for (const status of [301, 302]) {
+    const port = new FakeFetchPort((url) =>
+      url.endsWith("/submit") ? redirect(status, "/done") : response({ url })
+    )
+    await withWeb({ methods: ["GET", "POST"], approval: { policy: () => "allow" } }, async (
+      ctx,
+      fetches,
+    ) => {
+      const web = ctx.get("web") as WebService
+      await web.fetch({ url: "https://api.example.com/submit", method: "POST", body: "payload" })
+      assertEquals(fetches.fetches.map((entry) => entry.method), ["POST", "GET"], `${status}`)
+      assertEquals(fetches.fetches[1].body, undefined, `${status}`)
+    }, port)
+  }
+})
+
 Deno.test("un redirect que cambia de origen descarta las cabeceras sensibles", async () => {
   const port = new FakeFetchPort((url) =>
     url.startsWith("https://api.example.com")
