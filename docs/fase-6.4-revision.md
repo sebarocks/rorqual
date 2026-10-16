@@ -140,10 +140,12 @@ inventar uno.
 ## Nota sobre el alcance de la auditoría
 
 La auditoría previa se hizo con sondas propias contra el harness y el puerto de red **reales**
-(P1–P15). Una segunda pasada independiente sobre vectores que esta revisión no duplicó —IDN por
-`punycode` en el transporte real, retirada de `approval` en caliente durante una mutación, `details`
-desmesurados y frames del transporte— seguía en ejecución al cerrar el documento; lo que reporte, si
-aporta algo, se registra como corrección posterior con su propia entrada en el registro.
+(P1–P15), y sus cinco defectos (`A1`–`A5`) están corregidos y probados. Una segunda pasada
+independiente —delegada, sobre vectores que esta revisión no duplicó: IDN por `punycode` en el
+transporte real, retirada de `approval` en caliente durante una mutación, `details` desmesurados y
+frames del transporte— se detuvo sin entregar informe: la cobertura efectiva de esta revisión es la
+de las sondas P1–P15. Si una pasada posterior encuentra algo, se registra como corrección con su
+propia entrada en el registro, como se hizo con `A1`–`A5`.
 
 ## Dónde vive cada cosa
 
