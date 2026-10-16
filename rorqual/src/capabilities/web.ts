@@ -87,6 +87,8 @@ const BODY_PREVIEW_CHARS = 4096
 const ELLIPSIS = "\u2026"
 /** Decodificador tolerante: un cuerpo binario no puede hacer fallar una respuesta correcta. */
 const UTF8 = new TextDecoder("utf-8")
+/** Codificador para medir en bytes lo que se mide en bytes (topes y tamaños del detalle). */
+const ENCODER = new TextEncoder()
 /** Métodos que mutan el estado del servidor y por eso exigen autorización. */
 const MUTATING_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH", "DELETE"])
 /** Métodos que el contrato admite. */
@@ -436,6 +438,11 @@ function createWebService(options: {
             body,
             controller.signal,
           )
+          // Un puerto que resuelve después de la señal no convierte un vencimiento en un resultado
+          // normal: la respuesta llegó tarde y la llamada no está autorizada a presentarla como si
+          // hubiera terminado a tiempo. Es la misma garantía que el `spawn` de `shell`.
+          signal?.throwIfAborted()
+          if (timedOut) throw timedOutError(redact(current.href), budget)
           if (!REDIRECT_STATUS.has(response.status)) {
             return await readResponse(response, redirects, cap)
           }
@@ -452,6 +459,9 @@ function createWebService(options: {
               `Too many redirects (>${limits.maxRedirects}) from ${redact(current.href)}`,
             )
           }
+          // El cuerpo de un redirect no se usa y no se lee: se descarta en el acto para no dejar el
+          // stream abierto mientras se decide el salto siguiente.
+          await response.body?.cancel().catch(() => {})
           // El `Location` se resuelve contra la URL actual, así que un destino relativo no se salta
           // la política por no ser absoluto.
           let next: string
@@ -1034,7 +1044,7 @@ function parseFetchRequest(
     if (method === "GET" || method === "HEAD") {
       throw new TypeError(`${label} does not accept a body with ${method}`)
     }
-    if (maxBodyBytes !== undefined && source.body.length > maxBodyBytes) {
+    if (maxBodyBytes !== undefined && utf8Length(source.body) > maxBodyBytes) {
       throw new HarnessError(
         HarnessErrorCode.TOO_LARGE,
         `${label} body exceeds maxBodyBytes (${maxBodyBytes})`,
@@ -1147,6 +1157,11 @@ function assertNoControl(value: string, label: string, field: string): void {
   if (/[\0\r\n]/.test(value)) {
     throw new TypeError(`${label} does not accept control characters in ${field}`)
   }
+}
+
+/** Bytes UTF-8 de un texto; el tope del cuerpo se mide en bytes, como el de la respuesta. */
+function utf8Length(text: string): number {
+  return ENCODER.encode(text).byteLength
 }
 
 /** Recorta una URL para el resumen y el detalle, sin partir un par suplente. */

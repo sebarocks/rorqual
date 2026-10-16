@@ -791,6 +791,26 @@ Deno.test("una petición que no termina dentro del plazo falla con timeout", asy
   }, port)
 })
 
+Deno.test("un puerto que resuelve después del plazo no presenta el resultado como éxito", async () => {
+  // El puerto ignora la señal y contesta con un 200 correcto **después** de vencer el plazo: la
+  // llamada no puede presentarlo como éxito. Es la misma garantía que el `spawn` de `shell` fija
+  // para un runner que resuelve en la carrera.
+  const port = new FakeFetchPort(() =>
+    new Promise<WebFetchOutput>((resolve) => {
+      setTimeout(() => resolve(response()), 40)
+    })
+  )
+  await withWeb({ timeoutMs: 20 }, async (ctx) => {
+    const web = ctx.get("web") as WebService
+    const message = await assertWebError(
+      () => web.fetch({ url: "https://api.example.com/" }),
+      Codes.TIMEOUT,
+    )
+    assert(message.includes("timed out"), message)
+    assertEquals(port.fetches.length, 1)
+  }, port)
+})
+
 Deno.test("un resolvedor que no termina también cae dentro del plazo", async () => {
   const port = new FakeFetchPort()
   // El resolvedor no contesta por su cuenta: solo se cierra cuando la señal de la capacidad se
@@ -1080,6 +1100,28 @@ Deno.test("un cuerpo por encima de maxBodyBytes se rechaza antes de nada", async
     assert(message.includes("maxBodyBytes"), message)
     assertEquals(port.fetches.length, 0)
   }, port)
+})
+
+Deno.test("el tope del cuerpo cuenta bytes y no caracteres", async () => {
+  const port = new FakeFetchPort()
+  // Cuatro caracteres fuera del BMP son cuatro unidades UTF-16 pero dieciséis bytes: contar
+  // caracteres dejaría pasar hasta el cuádruple del tope con texto no ASCII.
+  const emoji = "\u{1F600}\u{1F600}\u{1F600}\u{1F600}"
+  await withWeb(
+    { methods: ["POST"], maxBodyBytes: 8, approval: { policy: () => "allow" } },
+    async (ctx) => {
+      const web = ctx.get("web") as WebService
+      await assertWebError(
+        () => web.fetch({ url: "https://api.example.com/", method: "POST", body: emoji }),
+        Codes.TOO_LARGE,
+      )
+      assertEquals(port.fetches.length, 0)
+      // Un cuerpo que sí cabe en bytes se manda.
+      await web.fetch({ url: "https://api.example.com/", method: "POST", body: "áé" })
+      assertEquals(port.fetches.length, 1)
+    },
+    port,
+  )
 })
 
 Deno.test("un cuerpo en un método de lectura se rechaza", async () => {
