@@ -1780,6 +1780,22 @@ acortan y no se amplían, la cancelación que aborta la señal del runner y el a
 `approval.test.ts`); `deno lint` (83 archivos), `deno task check` y `deno fmt --check` (97) pasan;
 `smoke:shell` (17), `smoke:http` (17), `smoke:web` (31) y `smoke:store` pasan.
 
+**Excepciones registradas al cierre.** Dos cosas de la validación de la fase quedan anotadas aquí
+para que el registro no dependa de la memoria:
+
+- **Un contrato de transporte sí cambió.** La validación de la fase dice que nada de la 6.x cambia
+  los contratos de transporte ya cerrados; la corrección `A1` cambió uno a propósito:
+  `stream_overflow` deja de dispararse por un frame que por sí solo no cabe en el presupuesto —se
+  descarta y el stream sigue, con el hueco visible en la secuencia del `id`— y queda para el cliente
+  que no drena, que es lo que D68 quiso acotar. El cambio está en el contrato de `SseOptions`, en el
+  README, en la revisión de la 6.3 y como deuda **P9.10** (el descarte no se cuenta ni se avisa al
+  cliente).
+- **`smoke:external` no existe, y su mitad de `shell` se cubrió por otra vía.** El plan pedía un
+  smoke con puertos falsos para `shell`; la 6.3 puso `smoke:shell` con los puertos **reales** —el
+  `Deno.Command` que la suite no puede tocar sin permisos— y la mitad de puertos falsos vive en las
+  33 pruebas de `shell.test.ts`. La mitad de `web` del smoke planificado queda para la 6.4, que
+  decidirá entre escribirlo o dar a cada capacidad su propio smoke de puertos falsos.
+
 ---
 
 ## Operativa

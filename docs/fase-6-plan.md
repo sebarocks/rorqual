@@ -362,12 +362,19 @@ cambio de identidad/proveedor no se finge como actualización viva.
 - `deno test` con los grupos nuevos (`fs`, `approval`, `shell`, `web`, `interception`), `deno lint`,
   `deno task check` y `deno fmt --check`.
 - Smokes: extender `smoke:http` y `smoke:web` con el ciclo de approval, y añadir `smoke:external`
-  con los puertos falsos, de modo que no requiera red ni procesos.
+  con los puertos falsos, de modo que no requiera red ni procesos. _(6.2: `smoke:http` y `smoke:web`
+  recorren el ciclo. 6.3: la mitad de `shell` se cubre con `smoke:shell` —puertos reales— y las
+  pruebas de puerto falso, y la mitad de `web` queda para la 6.4. Ver “Excepciones registradas al
+  cierre” en el registro.)_
 - Permisos: los ejemplos documentan `--allow-read=<roots>`, `--allow-run` y `--allow-net`; el smoke
-  no necesita ninguno.
+  no necesita ninguno. _(6.3: `smoke:shell` sí pide `--allow-run` y `--allow-read` porque ejercita
+  los puertos reales; el smoke de puertos falsos que no necesita ninguno es el que queda pendiente
+  en la mitad de `web`.)_
 - Documentación: `examples/README.md` con los comandos y variables nuevas; `rorqual/mod.ts` exporta
   los providers y tools; el plan de `stroma-rorqual.md` se amplía en un commit propio.
-- Nada de esto cambia el agent loop ni los contratos de transporte ya cerrados.
+- Nada de esto cambia el agent loop ni los contratos de transporte ya cerrados. _(6.3: la corrección
+  `A1` sí cambió uno —un frame que no cabe por sí solo se descarta en vez de cerrar el stream—; está
+  registrado en `docs/development-log.md` y como deuda P9.10.)_
 
 ## 7. Riesgos y decisiones abiertas
 
