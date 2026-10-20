@@ -21,6 +21,7 @@
   "tasks": {
     "test": "deno test",
     "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts",
+    "check:no-deno": "sh -c '! grep -RInE \"Deno\\.|process\\.|node:|Bun\\.\" stroma/packages/core/src --include=*.ts'",
     "token": "deno eval \"const b = crypto.getRandomValues(new Uint8Array(32)); console.log(Array.from(b, (n) => n.toString(16).padStart(2, '0')).join(''))\"",
     "smoke:store": "deno run --allow-read=.rorqual --allow-write=.rorqual examples/session-store.ts",
     "smoke:http": "deno run --allow-net=127.0.0.1 examples/http-smoke.ts",

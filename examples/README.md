@@ -61,11 +61,13 @@ descarga reactiva. No usa el loader ni el harness: es la superficie pública de 
 ### `loader.ts` — loader declarativo
 
 ```bash
-deno run examples/loader.ts
+deno run --allow-read examples/loader.ts
 ```
 
 Carga los componentes locales de [`components/`](components/) desde una configuración declarativa,
-la reconcilia (alta, `disabled`), observa la composición y retira el loader.
+la reconcilia (alta, `disabled`), observa la composición y retira el loader. El permiso de lectura
+es para el `import()` dinámico de los componentes: la base se pasa explícita
+(`new Loader(ctx, { base })`) y el núcleo no consulta el directorio de trabajo.
 
 ### `agent.ts` — agent loop con LLM simulado
 

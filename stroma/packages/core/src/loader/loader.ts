@@ -9,9 +9,16 @@ import { diffEntries, type EntryChange } from "./reconcile.ts"
 
 /** Opciones del loader. */
 export interface LoaderOptions {
-  /** Base para resolver `url` relativas. Por defecto, el directorio de trabajo. */
+  /**
+   * Base para resolver `url` relativas.
+   *
+   * Conviene pasarla siempre: es lo que hace explícita la resolución y lo que permite cargar
+   * componentes desde el directorio de la aplicación sin depender de globals del host. Sin base, la
+   * resolución cae en el directorio de este módulo (`import.meta.url`), que solo sirve como
+   * *fallback* determinista: nunca resolve contra el directorio de trabajo.
+   */
   readonly base?: string | URL
-  /** Importador de módulos. Por defecto, el `import()` dinámico de Deno. */
+  /** Importador de módulos. Por defecto, el `import()` dinámico del host. */
   readonly importer?: ModuleImporter
 }
 
@@ -301,7 +308,13 @@ function drop(list: string[], value: string): void {
   if (index !== -1) list.splice(index, 1)
 }
 
-/** Normaliza la base de resolución de URLs. */
+/**
+ * Normaliza la base de resolución de URLs.
+ *
+ * No consulta ningún global del host: sin `base` el valor por defecto es el directorio de este
+ * módulo, que es determinista y no depende del proceso. Un host que quiera resolver contra su
+ * directorio de trabajo lo dice explícitamente al componer (`new Loader(ctx, { base })`).
+ */
 function toBase(base: string | URL | undefined): URL {
   if (base instanceof URL) return base
   if (typeof base === "string") {
@@ -311,7 +324,7 @@ function toBase(base: string | URL | undefined): URL {
       return new URL(`file://${base.replace(/\/?$/, "/")}`)
     }
   }
-  return new URL(`file://${Deno.cwd()}/`)
+  return new URL("./", import.meta.url)
 }
 
 /** Resuelve una `url` relativa contra la base; deja intacta una absoluta. */

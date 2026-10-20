@@ -2002,6 +2002,51 @@ vetado llega al loop como mensaje `tool` sin romper el run.
 
 ---
 
+## Portabilidad — Fase 0 y 1: Stroma sin Deno
+
+**Alcance.** Rama `portabilidad/fase-0-1-stroma-sin-deno`, sobre `5203814` (cierre de la 6.5).
+Implementa las fases 0 y 1 de [`docs/stroma-portabilidad.md`](stroma-portabilidad.md): decidir la
+costura del loader y dejar el núcleo de Stroma sin dependencia de ningún host. No toca Rorqual.
+
+**Lo implementado.** `toBase` en [`loader.ts`](../stroma/packages/core/src/loader/loader.ts) ya no
+consulta el directorio de trabajo: sin `base` explícita resuelve contra el directorio del módulo del
+loader (`import.meta.url`). Con `base` el comportamiento no cambia. Se actualizaron los comentarios
+de `LoaderOptions`, [`import-component.ts`](../stroma/packages/core/src/loader/import-component.ts)
+y [`normalize-component.ts`](../stroma/packages/core/src/loader/normalize-component.ts) para que el
+núcleo no nombre ningún host, y [`examples/loader.ts`](../examples/loader.ts) pasa `base` explícita
+y usa URLs relativas. El comando del ejemplo se corrigió a `deno run --allow-read`
+([`examples/README.md`](../examples/README.md)): el permiso ya era necesario para el `import()`
+dinámico y la documentación no lo decía.
+
+**Decisiones.**
+
+- **D97 · Base explícita con fallback `import.meta.url` — abierta.** El default del loader deja de
+  ser el `cwd` del proceso y pasa a ser el directorio del módulo del loader. `base` sigue siendo
+  opcional para no romper `new Loader(ctx)`; pasar la base es el patrón recomendado y documentado.
+  Queda abierta la forma A del documento (base obligatoria): es la recomendación para cuando el
+  coste de romper la firma sea aceptable.
+- **Chequeo de CI más estricto que el plan.** `deno task check:no-deno` busca `Deno.`, `process.`,
+  `node:` y `Bun.` en `stroma/packages/core/src`. El `grep` del plan solo cubría `Deno\.` y el
+  principio 1 del documento prohíbe también las otras formas; al no quedar menciones en comentarios,
+  no hace falta excluirlos.
+
+**Sonda y revisión.** La prueba negativa de la costura —sin `base` no se resuelve contra el `cwd`—
+se ejecutó contra el código con el default anterior y falló como se esperaba: el reporte era
+`IMPORT_FAILED` (la ruta no existía bajo el `cwd`) en lugar de `INVALID_COMPONENT` (el módulo se
+resuelve junto al loader y falla la normalización). El chequeo de CI se probó introduciendo un
+archivo con `Deno.cwd()` y `process.version`: sale con código 1 y nombra las dos líneas.
+
+**Validación.** `deno test` pasa con **403 tests** (401 previos + 2 de
+[`loader-base.test.ts`](../stroma/packages/core/tests/loader/loader-base.test.ts)); `deno lint` (89
+archivos), `deno fmt --check` (108) y `deno task check` pasan; `deno task check:no-deno` sale con 0;
+`deno run --allow-read examples/loader.ts` recorre el ciclo completo.
+
+**Siguiente paso.** Fase 2 (mover los defaults de Rorqual a la capa de plataforma) antes que la Fase
+7 (autoextensión): la 7 añade escritura de componentes —un puerto nuevo de `fs`— y conviene que lo
+haga sobre la costura definitiva, no sobre una que la 2 todavía mueve.
+
+---
+
 ## Operativa
 
 **Exclusiones de Deno.** `deno fmt` sin exclusiones reformateó los clones de `research/` y reflowó
@@ -2010,16 +2055,19 @@ el documento de diseño a 100 columnas. Los clones se restauraron con `git check
 `stroma-rorqual.md` de `fmt` para que no se vuelva a reflowar. `.scratch/` —el directorio de sondas
 temporales de una revisión— sigue el mismo criterio desde la 6.4: nunca es código del proyecto.
 
-**Comandos.** `deno test`, `deno lint`, `deno task check` (type-check de los entrypoints) y
-`deno fmt`. El mapa `Services` de los tests se aumenta en `tests/support/services.ts`.
+**Comandos.** `deno test`, `deno lint`, `deno task check` (type-check de los entrypoints),
+`deno task check:no-deno` (el núcleo de Stroma no nombra ningún host) y `deno fmt`. El mapa
+`Services` de los tests se aumenta en `tests/support/services.ts`.
 
 **Ejemplo ejecutable.** `examples/hello.ts` (`deno run examples/hello.ts`) usa la API pública sin el
 loader ni el harness: composición, dependencias declarativas, acceso mediado, eventos de lifecycle y
 descarga reactiva. Sirve de humo manual y de documentación viva de la superficie actual.
 
-**Ejemplo del loader.** `examples/loader.ts` (`deno run examples/loader.ts`) carga componentes
-locales desde una configuración declarativa (`examples/components/`), observa la composición, la
-deshabilita y retira el loader. Es el humo manual de la Fase 4.
+**Ejemplo del loader.** `examples/loader.ts` (`deno run --allow-read examples/loader.ts`) carga
+componentes locales desde una configuración declarativa (`examples/components/`), observa la
+composición, la deshabilita y retira el loader. Es el humo manual de la Fase 4. La base de
+resolución se pasa explícita (`new Loader(ctx, { base })`): el núcleo no consulta el directorio de
+trabajo.
 
 **CLI local.** `examples/cli.ts` compone el harness interactivo. Requiere API key/modelo y permisos
 explícitos de red, entorno y lectura/escritura en `.rorqual/sessions`. Con la 6.2, la CLI muestra

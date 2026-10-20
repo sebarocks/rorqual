@@ -1,0 +1,524 @@
+# Portabilidad de Stroma y Rorqual entre runtimes
+
+## El runtime como capa externa, no como plugin del núcleo
+
+**Fecha:** 19 de octubre de 2026. **Base:** `5203814`, 401 tests en verde. **Pregunta:** ¿se puede
+tener compatibilidad con Deno, Node, Bun, Workers y otros runtimes sin convertir a Stroma en un
+monstruo de abstracciones?
+
+**Respuesta corta:** sí, y el código ya está mucho más cerca de lo que parece. Stroma no necesita un
+plugin de Deno dentro del núcleo; necesita **no depender de Deno** y dejar que cada host aporte sus
+puertos. La compatibilidad debe vivir en **paquetes de plataforma**, no en un
+`if (typeof Deno !==
+"undefined")` repartido por el runtime.
+
+---
+
+## 1. Qué quedó archivado de esa discusión
+
+No encontré un acta, un ADR ni una entrada del registro de desarrollo que documente la discusión
+como decisión cerrada. Lo que sí está archivado son los dos principios que la enmarcan, en
+[`stroma-rorqual.md`](../stroma-rorqual.md):
+
+1. **El Context como frontera.** “Un componente no debe depender directamente de globals del host ni
+   de la implementación interna del agent loop”
+   ([`stroma-rorqual.md:135-145`](../stroma-rorqual.md#L136-L143)). Esa frase es la semilla de la
+   idea: si el componente no toca globals, el host puede cambiar.
+2. **La compatibilidad con Node detrás de providers opcionales.** “La compatibilidad con Node podrá
+   existir detrás de providers opcionales, pero no definirá los contratos centrales del runtime”
+   ([`stroma-rorqual.md:121-133`](../stroma-rorqual.md#L121-L133)). Es exactamente la arquitectura
+   que hace posible la compatibilidad multi-runtime.
+
+Además, el registro de desarrollo ya fijó que la interactividad es **plugin-first** (D52) y que el
+bootstrap es la única capa no componible (D55)
+([`development-log.md:759-776`](development-log.md#L759-L776)). La capa de plataforma es la
+extensión natural de esa idea: el host también es una pieza que se elige y se compone.
+
+Y también está archivado el límite que se decidió entonces: **“Soportar múltiples runtimes además de
+Deno” era un no-objetivo inicial** ([`stroma-rorqual.md:105-110`](../stroma-rorqual.md#L105-L110)).
+La discusión, por tanto, no quedó cerrada como “hay que hacerlo”, sino como “el diseño lo permite,
+pero no es el objetivo de la fase”. La muerte de Deno cambia el cálculo: lo que era un no-objetivo
+razonable pasa a ser una inversión de bajo coste.
+
+Hay dos frases más que conviene recordar:
+
+- “Workers solamente cuando exista una necesidad concreta”
+  ([`stroma-rorqual.md:121-133`](../stroma-rorqual.md#L121-L133)). Workers no era un destino, era
+  una herramienta.
+- “El aislamiento real (workers, subprocesses, WebAssembly, sandbox externo) queda fuera de Stroma;
+  si se necesita, será un componente o proceso aparte”
+  ([`stroma-rorqual.md:920-930`](../stroma-rorqual.md#L920-L930)). Esto ya anticipa que el host y
+  sus capacidades son una capa aparte.
+
+---
+
+## 2. La distinción que hay que fijar: runtime de composición vs host
+
+La palabra “runtime” se usa para dos cosas distintas y de ahí viene la confusión:
+
+- **Runtime de composición (Stroma):** `Context`, fibers, efectos, coeffectos, lifecycle, loader. Es
+  el invariante del proyecto. No debería depender de Deno, Node, Bun ni Workers.
+- **Host runtime (Deno, Node, Bun, Workers, navegador):** el proceso o isolate que ejecuta el código
+  y aporta filesystem, procesos, red, timers, stdin, servidor HTTP, almacenamiento.
+
+La idea correcta no es “Stroma como plugin de Deno”. Es:
+
+> **Stroma es el núcleo; el host es una capa externa que aporta puertos.**
+
+Un plugin dentro de Stroma que abstraiga Deno sería otro acoplamiento: el núcleo tendría que conocer
+las formas de Deno para poder envolverlas. Lo que se quiere es lo contrario: el núcleo no conoce
+ningún host; cada host implementa las interfaces que el núcleo o Rorqual definen.
+
+---
+
+## 3. Estado actual: Stroma ya es casi host-agnóstico
+
+### 3.1 Inventario real
+
+En `stroma/packages/core/src` la única referencia a Deno es `Deno.cwd()` en el loader:
+
+- `toBase()` construye una URL `file://` con `Deno.cwd()` cuando no se pasa `base`
+  ([`loader.ts:304-315`](../stroma/packages/core/src/loader/loader.ts#L304-L315)).
+- El resto son comentarios que mencionan Deno (`import-component.ts`, `loader.ts`).
+
+No hay `process`, `Buffer`, `require`, `__dirname`, `setTimeout`, `fetch` ni `node:*` en el núcleo.
+Lo único que usa son estándares: `URL`, `Proxy`, `Object.create`, `Symbol`, generadores asíncronos,
+promesas y `Map`/`Set`. Eso funciona en Deno, Node, Bun, Workers, navegadores y cualquier runtime
+moderno con ES2022.
+
+**El loader ya tiene la costura correcta:** `LoaderOptions` acepta `base` e `importer`
+([`loader.ts:10-16`](../stroma/packages/core/src/loader/loader.ts#L10-L16)), y el importador por
+defecto es un `import()` dinámico resuelto contra la base
+([`loader.ts:58-62`](../stroma/packages/core/src/loader/loader.ts#L58-L62)). En Workers el host
+puede inyectar un importador de registro o de Dynamic Workers; el loader no cambia.
+
+### 3.2 Lo que ya está detrás de puertos en Rorqual
+
+Rorqual también hizo buena parte del trabajo sin llamarlo “portabilidad”:
+
+| Capacidad     | Puerto                                                                                       | Implementación por defecto                                                            | Se puede inyectar |
+| ------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------- |
+| Filesystem    | `FileSystemPort` ([`fs.ts:61-68`](../rorqual/src/capabilities/fs.ts#L61-L68))                | `Deno.*` ([`fs.ts:82-94`](../rorqual/src/capabilities/fs.ts#L82-L94))                 | Sí                |
+| Procesos      | `CommandRunner` ([`shell.ts:118-120`](../rorqual/src/capabilities/shell.ts#L118-L120))       | `Deno.Command` ([`shell.ts:184-199`](../rorqual/src/capabilities/shell.ts#L184-L199)) | Sí                |
+| DNS           | `WebResolver` ([`web.ts:161-169`](../rorqual/src/capabilities/web.ts#L161-L169))             | `Deno.resolveDns` ([`web.ts:260-272`](../rorqual/src/capabilities/web.ts#L260-L272))  | Sí                |
+| Sesiones      | `SessionFileSystem` ([`sessions.ts:43-52`](../rorqual/src/sessions.ts#L43-L52))              | `Deno.*` ([`sessions.ts:670-701`](../rorqual/src/sessions.ts#L670-L701))              | Sí                |
+| Servidor HTTP | `ServeFn` ([`http.ts:26-30`](../rorqual/src/http.ts#L26-L30))                                | `Deno.serve` ([`http.ts:568`](../rorqual/src/http.ts#L568))                           | Sí                |
+| CLI           | `CliOptions.input` ([`cli.ts:5-8`](../rorqual/src/cli.ts#L5-L8))                             | `Deno.stdin` ([`cli.ts:253`](../rorqual/src/cli.ts#L253))                             | Sí                |
+| Plataforma    | constante de módulo `IS_WINDOWS` ([`paths.ts:35`](../rorqual/src/capabilities/paths.ts#L35)) | `Deno.build.os`                                                                       | No hoy            |
+
+La conclusión es importante: **la arquitectura ya es portable; lo que falta es mover los valores por
+defecto de Deno a paquetes de plataforma y hacer explícita la elección.** No hay que reescribir
+capacidades ni contratos.
+
+### 3.3 Lo que sí es específico de Deno y no es un puerto
+
+- **Tests:** `Deno.test` (374 llamadas) y `@std/assert` (24 imports). Es tooling de desarrollo, no
+  runtime de producción; se puede mantener Deno para tests y añadir Vitest/`node:test` en paralelo.
+- **Permisos de Deno:** no son parte de Stroma ni de Rorqual; son una propiedad del proceso. Al
+  cambiar de host se pierden o se sustituyen por permisos de Node, seccomp, systemd o un contenedor.
+- **`import()` de archivos:** el loader lo usa, pero es inyectable. En Workers no existe; se
+  sustituye por registro estático o Dynamic Workers.
+- **`Deno.serve`/`Deno.Command`/`Deno.stdin`:** son defaults, no contratos.
+
+---
+
+## 4. Diseño propuesto: núcleo + paquetes de plataforma
+
+### 4.1 Principios
+
+1. **El núcleo no menciona ningún host.** Ni `Deno`, ni `process`, ni `node:*`, ni `Bun`, ni
+   `cloudflare:*`. Solo estándares ECMAScript/Web.
+2. **Los puertos viven en el núcleo o en el paquete de dominio, no en el host.** `FileSystemPort`,
+   `CommandRunner`, `WebResolver`, `SessionFileSystem`, `ServeFn` ya existen; el host solo los
+   implementa.
+3. **La elección de host es explícita.** El entrypoint de la aplicación importa
+   `@rorqual/platform-deno`, `@rorqual/platform-node` o `@rorqual/platform-workers`. Nada de
+   detección por globals en el núcleo.
+4. **Los defaults de Deno salen del núcleo.** Un `fsProvider` no debe importar `Deno.*`; debe
+   recibir un `FileSystemPort`. El paquete `platform-deno` ofrece `denoFsProvider()` o exporta
+   `denoFileSystem` para que la composición lo pase.
+5. **La compatibilidad es por perfiles, no por promesa universal.** Un runtime que no tenga procesos
+   no puede ofrecer `shell`; eso no es un fallo de portabilidad, es una capacidad no disponible. Se
+   declara y se compone.
+6. **Nada de `if (typeof Deno !== "undefined")` en código compartido.** Contamina bundles, impide
+   tree-shaking y hace que el código de un host se cuele en otro.
+
+### 4.2 Stroma: el cambio mínimo
+
+El único cambio necesario en el núcleo es sacar `Deno.cwd()` del loader. Hay tres formas, en orden
+de preferencia:
+
+**A. Base explícita (recomendada).**
+
+```ts
+export interface LoaderOptions {
+  /** Base para resolver `url` relativas. Obligatoria si el importador no resuelve por su cuenta. */
+  readonly base: string | URL
+  readonly importer?: ModuleImporter
+}
+```
+
+El llamador pasa la base. En Deno/Node/Bun:
+
+```ts
+import { pathToFileURL } from "node:url"
+const base = pathToFileURL(process.cwd() + "/")
+```
+
+En Workers, el importador ignora la base o usa una base lógica (`https://components/`). Es la opción
+más honesta: si el loader resuelve URLs relativas, necesita saber contra qué.
+
+**B. Base por defecto desde `import.meta.url`.**
+
+```ts
+function toBase(base: string | URL | undefined): URL {
+  if (base instanceof URL) return base
+  if (typeof base === "string") return new URL(base, new URL("./", import.meta.url))
+  return new URL("./", import.meta.url)
+}
+```
+
+Mantiene `new Loader(ctx)` funcionando, pero cambia el default de “cwd” a “directorio del módulo del
+loader”. Es menos sorprendente para un paquete publicado y no depende de ningún host. Hay que
+actualizar el comentario de `LoaderOptions.base` y documentar el cambio.
+
+**C. `cwd` inyectado.**
+
+```ts
+export interface LoaderOptions {
+  readonly base?: string | URL
+  readonly cwd?: () => string
+  readonly importer?: ModuleImporter
+}
+```
+
+Es explícito, pero añade un parámetro que solo existe para el default. No lo recomiendo: la base ya
+es la abstracción correcta.
+
+En cualquiera de las tres, el resto de Stroma no cambia. El `importer` ya es inyectable y
+`importComponent` ya envuelve el fallo en `StromaError`
+([`import-component.ts:20-27`](../stroma/packages/core/src/loader/import-component.ts#L20-L27)).
+
+### 4.3 Rorqual: paquetes de plataforma
+
+La propuesta es separar el **harness puro** de los **defaults del host**:
+
+```text
+@rorqual/harness                 # contratos, agent loop, eventos, providers, capacidades
+  src/contracts.ts
+  src/agent.ts
+  src/events.ts
+  src/providers.ts
+  src/tools.ts
+  src/capabilities/fs.ts         # fsProvider exige FileSystemPort
+  src/capabilities/shell.ts      # shellProvider exige CommandRunner
+  src/capabilities/web.ts        # webProvider exige WebResolver
+  src/sessions.ts                # sessionStoreComponent exige SessionFileSystem
+  src/http.ts                    # httpComponent exige ServeFn (o serve: null)
+  src/cli.ts                     # cliComponent exige input
+
+@rorqual/platform-deno           # implementaciones Deno
+  fileSystem, commandRunner, resolver, serve, stdin, pathStyle
+
+@rorqual/platform-node           # implementaciones Node
+  fileSystem (node:fs/promises), commandRunner (child_process),
+  resolver (node:dns/promises), serve (node:http), stdin (node:readline),
+  pathStyle (process.platform)
+
+@rorqual/platform-bun            # implementaciones Bun (Bun.file/Bun.spawn/Bun.serve)
+
+@rorqual/platform-workers        # implementaciones Workers
+  fileSystem (R2 o contenedor), commandRunner (Sandbox/runner),
+  resolver (DoH), serve (export default { fetch }), stdin (no disponible),
+  sessions (DO), loader (registro estático o Dynamic Workers)
+```
+
+La regla de oro: **`@rorqual/harness` no importa `@rorqual/platform-*`**. Las plataformas dependen
+del harness, nunca al revés. Eso es lo que permite que el mismo harness se bundlee para Workers sin
+arrastrar `Deno.*` ni `node:*`.
+
+### 4.4 Cómo se compone sin defaults mágicos
+
+Hoy:
+
+```ts
+// examples/http.ts
+ctx.use(fsProvider({ roots: ["."] })) // usa Deno.* por defecto
+```
+
+Propuesto:
+
+```ts
+// examples/http.ts (Deno)
+import { denoPlatform } from "@rorqual/platform-deno"
+ctx.use(fsProvider({ roots: ["."], fileSystem: denoPlatform.fileSystem }))
+```
+
+O, si se quiere azúcar:
+
+```ts
+// @rorqual/platform-deno
+export const fs = (options: Omit<FsProviderOptions, "fileSystem">) =>
+  fsProvider({ ...options, fileSystem: denoFileSystem })
+```
+
+La composición sigue siendo explícita y el provider sigue siendo puro. Para no romper a los usuarios
+actuales, se puede mantener el default actual durante una ventana de deprecación, pero el default
+debe salir del paquete de plataforma, no del provider. La forma más limpia es un `platform` bundle:
+
+```ts
+export interface Platform {
+  readonly name: string
+  readonly pathStyle: "posix" | "win32"
+  readonly fileSystem: FileSystemPort
+  readonly commandRunner: CommandRunner
+  readonly resolver: WebResolver
+  readonly serve: ServeFn | null
+  readonly stdin: (signal: AbortSignal) => AsyncIterable<string>
+}
+```
+
+`sessionStoreComponent({ directory, fileSystem: platform.fileSystem })`,
+`httpComponent({ serve: platform.serve })`, `cliComponent({ input: platform.stdin(signal) })`. No
+hay magia; hay un objeto que el entrypoint elige.
+
+### 4.5 Stroma también puede tener un `Platform`
+
+Stroma no necesita un `Platform` para su núcleo, porque no toca el host. Pero el loader sí:
+
+```ts
+export interface LoaderPlatform {
+  readonly base: URL
+  readonly importer: ModuleImporter
+}
+
+export function loaderFor(ctx: Context, platform: LoaderPlatform): Loader {
+  return new Loader(ctx, platform)
+}
+```
+
+O simplemente `new Loader(ctx, { base, importer })`, que ya existe. No hace falta una abstracción
+nueva.
+
+**Estado: implementado B, con A como forma recomendada.** `LoaderOptions.base` sigue siendo opcional
+para no romper `new Loader(ctx)`, pero su default ya no consulta el host: es el directorio del
+módulo del loader (`import.meta.url`). Pasar `base` explícita es el patrón documentado y el que usa
+el ejemplo. Queda abierto si `base` pasa a ser obligatoria (A) en una revisión posterior.
+
+---
+
+## 5. Matriz de compatibilidad
+
+La matriz distingue **núcleo** (Stroma + contratos + agent loop + eventos) de **capacidades**
+(fs/shell/web/sessions/transport/CLI).
+
+| Runtime               | Núcleo Stroma | Loader                        | HTTP/SSE               | `fs`                    | `shell`            | Sesiones                  | CLI | Perfil     |
+| --------------------- | ------------- | ----------------------------- | ---------------------- | ----------------------- | ------------------ | ------------------------- | --- | ---------- |
+| Deno                  | ✅            | ✅ `import()` + `file://`     | ✅ `Deno.serve`        | ✅                      | ✅ `Deno.Command`  | ✅ JSONL                  | ✅  | full       |
+| Node                  | ✅            | ✅ `import()` + `file://`     | ✅ `node:http`         | ✅ `node:fs`            | ✅ `child_process` | ✅ JSONL                  | ✅  | full       |
+| Bun                   | ✅            | ✅ `import()` + `file://`     | ✅ `Bun.serve`         | ✅ `Bun.file`/`node:fs` | ✅ `Bun.spawn`     | ✅ JSONL                  | ✅  | full       |
+| Workers               | ✅            | ⚠️ registro / Dynamic Workers | ✅ `fetch` + DO        | ⚠️ R2 o contenedor      | ❌ o contenedor    | ⚠️ DO SQLite              | ❌  | serverless |
+| Navegador             | ✅            | ⚠️ registro en memoria        | ✅ cliente `fetch`/SSE | ❌                      | ❌                 | ⚠️ IndexedDB              | ❌  | cliente    |
+| Edge (Vercel/Netlify) | ✅            | ⚠️ registro estático          | ✅ `fetch`             | ❌                      | ❌                 | ⚠️ almacenamiento externo | ❌  | serverless |
+| WASM/QuickJS          | ⚠️            | ⚠️ registro                   | ⚠️ según host          | ❌                      | ❌                 | ⚠️ según host             | ❌  | embebido   |
+
+Notas:
+
+- **Deno/Node/Bun** comparten el perfil `full`. Las diferencias son los adapters: errores POSIX,
+  grupo de procesos, `AbortSignal` del servidor, `stdin`.
+- **Workers** no puede con `shell`/`fs` reales; puede con `fetch`/web, LLM, sesiones en DO y
+  approvals. La matriz de la migración a Workers/celld desarrolla esto
+  ([`migracion-workers-celld.md`](migracion-workers-celld.md)).
+- **Navegador** puede ejecutar el núcleo y el agent loop, pero no un servidor ni procesos. Es útil
+  para un cliente que compone herramientas o para pruebas; no para el harness completo.
+- **WASM/QuickJS** es teóricamente posible, pero `Proxy`, generadores asíncronos y `URL` dependen
+  del host; no es un objetivo prioritario.
+
+“Todos los runtimes” no significa “todas las capacidades en todos”. Significa que **el núcleo no
+elige por ti** y que cada host declara qué puede ofrecer.
+
+---
+
+## 6. Qué se gana y qué no
+
+### 6.1 Lo que resuelve la capa de plataforma
+
+- **Salir de Deno sin reescribir Stroma.** El núcleo queda intacto; cambian los adapters.
+- **Probar el mismo harness en Deno, Node y Bun.** Un solo conjunto de contratos, tres runners.
+- **Preparar Workers sin comprometerse.** El día que se quiera el target Workers, el núcleo ya no
+  arrastra Deno; solo falta el backend de sesiones y el plano de ejecución.
+- **Conservar la tesis local-first.** Node/Bun sobre un VPS es un host `full`, no un replataformado.
+- **Aislar la deuda de Deno.** Los permisos, `Deno.Command` y `Deno.serve` viven en un paquete que
+  se puede dejar de mantener cuando Deno caduque.
+
+### 6.2 Lo que no resuelve
+
+- **No resuelve la durabilidad de runs y approvals.** Eso es un problema del modelo de ejecución de
+  Workers, no de portabilidad. Sigue haciendo falta una máquina de estados persistente, Workflows o
+  un runner externo.
+- **No resuelve `shell`/`fs` en Workers.** Siguen necesitando contenedor/Sandbox o runner.
+- **No resuelve el loader dinámico en Workers.** `import()` de archivos no existe; hace falta
+  registro estático o Dynamic Workers.
+- **No convierte a Stroma en un sandbox.** Los componentes siguen siendo código confiable; la
+  frontera de seguridad es el host/contenedor, no el Context.
+- **No elimina el coste de mantener N adapters.** Cada plataforma tiene sus rarezas; la matriz de
+  tests crece.
+
+---
+
+## 7. Plan de implementación
+
+### Fase 0 — Decidir la forma de la costura (1–2 días)
+
+- Elegir base explícita (A), `import.meta.url` (B) o `cwd` inyectado (C) para el loader.
+- Decidir si los providers de Rorqual exigen el puerto o mantienen un default deprecado.
+- Documentar la regla: `@rorqual/harness` no importa `@rorqual/platform-*`.
+
+### Fase 1 — Stroma sin Deno (2–4 días)
+
+- Sacar `Deno.cwd()` de `loader.ts`; actualizar `LoaderOptions.base` y el ejemplo.
+- Añadir un test que construya el loader con `base` explícita y con un importador falso.
+- Añadir un chequeo de CI: `grep -R "Deno\\." stroma/packages/core/src` debe devolver 0 (fuera de
+  comentarios).
+- Criterio: `deno test` sigue en 401; `deno task check` verde; el núcleo no menciona Deno.
+
+### Fase 2 — Rorqual con plataformas (1–2 semanas)
+
+- Mover los defaults de `fs`, `shell`, `web`, `sessions`, `http` y `cli` a `src/platform/deno.ts` o
+  a un paquete `@rorqual/platform-deno`.
+- Hacer que los providers acepten el puerto como obligatorio (o deprecar el default).
+- Actualizar `examples/*` para pasar la plataforma explícita.
+- Criterio: `deno test` 401; los cinco smokes verdes; `grep -R "Deno\\." rorqual/src` solo aparece
+  en `src/platform/deno.ts` (o en el paquete de plataforma).
+
+### Fase 3 — Node y Bun (1–2 semanas)
+
+- Implementar `@rorqual/platform-node` y `@rorqual/platform-bun`.
+- Portar los adapters con los gotchas de la migración: `ENOENT`/`EACCES`/`ENOTDIR`/`ELOOP`, grupo de
+  procesos, `AbortSignal` del servidor, `stdin`.
+- Añadir un runner de tests cruzado (Vitest o `node:test`; Bun opcional).
+- Criterio: los 401 tests pasan en Deno y Node; los smokes de `fs`, `shell`, `http` y `web-cap`
+  pasan en Node.
+
+### Fase 4 — Workers (solo núcleo, opcional)
+
+- Implementar `@rorqual/platform-workers` con DO SQLite, D1, R2/DoH, `export default { fetch }`.
+- Dejar `shell`/`fs` fuera o detrás de Sandbox/runner.
+- Criterio: un run con LLM, SSE y approval sobrevive a una expulsión; no entra ningún `Deno.*` ni
+  `node:*` en el bundle.
+
+**Esfuerzo total de portabilidad (fases 0–3): 3–5 semanas.** Es un orden de magnitud menor que la
+paridad completa en Workers/celld, porque no toca el modelo de ejecución ni crea un plano de
+ejecución.
+
+### Estado de ejecución (rama `portabilidad/fase-0-1-stroma-sin-deno`)
+
+**Fase 0 y Fase 1, implementadas.** El núcleo de Stroma ya no menciona ningún host: en
+`stroma/packages/core/src` no aparece `Deno`, `process`, `node:` ni `Bun` (ni en código ni en
+comentarios), y `deno task check:no-deno` lo verifica en CI. El único cambio de comportamiento es el
+default de `LoaderOptions.base`.
+
+- **Costura elegida: B (`import.meta.url`) como fallback, A (base explícita) como forma
+  recomendada.** `new Loader(ctx)` sigue funcionando, pero sin `base` la resolución cae en el
+  directorio del módulo del loader y **nunca** en el directorio de trabajo. El ejemplo pasa `base`
+  explícita y usa URLs relativas, que es el patrón que conviene documentar para las composiciones
+  reales. Queda abierto si en una revisión futura `base` pasa a ser obligatoria (A): el test de la
+  costura ya distingue ambos mundos.
+- **Tests de la costura.** Dos pruebas nuevas en
+  [`loader-base.test.ts`](../stroma/packages/core/tests/loader/loader-base.test.ts): una carga un
+  componente con `base` explícita y el importador real, y otra fija que sin `base` no se consulta el
+  directorio de trabajo. La segunda falla contra el código anterior (sonda comprobada: con la base
+  anterior el reporte era `IMPORT_FAILED` en vez de `INVALID_COMPONENT`).
+- **Chequeo de CI.** `deno task check:no-deno` busca `Deno.`, `process.`, `node:` y `Bun.` en
+  `stroma/packages/core/src`; es más estricto que el `grep` del plan (cubre también el caso Node) y
+  no necesita excluir comentarios porque ya no queda ninguno que los nombren.
+- **Validación.** `deno test` en **403** (401 + 2); `deno lint` (89 archivos), `deno fmt --check`
+  (108) y `deno task check` verdes. El ejemplo del loader funciona con `--allow-read` (el permiso
+  que ya exigía el `import()` dinámico; el comando documentado no lo incluía y se corrigió).
+- **Siguiente decisión pendiente:** Fase 2 (mover los defaults de Rorqual) frente a Fase 7
+  (autoextensión). La recomendación es hacer la Fase 2 antes que la 7, porque la 7 añade escritura
+  de componentes —un puerto nuevo de `fs`— y lo haría contra una costura que la Fase 2 todavía
+  mueve.
+
+---
+
+## 8. Riesgos y decisiones abiertas
+
+| Riesgo                                                       | Impacto    | Mitigación                                                                                    |
+| ------------------------------------------------------------ | ---------- | --------------------------------------------------------------------------------------------- |
+| Cambiar el default de `base` rompe a quien dependía de `cwd` | Bajo/medio | Documentar; ofrecer `base` explícita; ventana de deprecación                                  |
+| Duplicar adapters y que se desincronicen                     | Medio      | Un contrato, tests de conformidad por plataforma; matriz de CI                                |
+| `grep` de CI demasiado ingenuo                               | Bajo       | Excluir comentarios o usar ESLint con `no-restricted-globals`                                 |
+| `Deno.test` sigue siendo el runner principal                 | Medio      | Añadir Vitest/`node:test` en paralelo; no bloquear el port                                    |
+| `import()` en Workers no existe                              | Medio      | Registro estático o Dynamic Workers; el loader ya lo permite                                  |
+| Los providers con default deprecado siguen arrastrando Deno  | Medio      | Fase 2: el default sale del provider; el platform lo aporta                                   |
+| La compatibilidad se confunde con paridad de capacidades     | Medio      | Documentar perfiles (`full`, `serverless`, `cliente`) y fallar cerrado cuando falta un puerto |
+
+Decisiones que hay que tomar:
+
+1. **¿La base del loader es obligatoria o tiene default `import.meta.url`?** **Resuelta
+   provisionalmente con la Fase 1:** `base` sigue siendo opcional y el default es `import.meta.url`;
+   las composiciones reales deben pasarla. Lo que queda abierto es si pasa a ser obligatoria (A),
+   que sigue siendo la recomendación para cuando el coste de romper sea aceptable.
+2. **¿Los providers exigen el puerto o mantienen el default Deno?** Recomiendo exigirlo; el default
+   es lo que hace que el núcleo dependa de Deno.
+3. **¿Paquetes separados o un directorio `platform/` con subpath exports?** Para el tamaño actual,
+   `src/platform/*` con exports `./deno`, `./node`, `./bun`, `./workers` es suficiente; paquetes
+   separados si se publican de forma independiente.
+4. **¿Se publica `@stroma/core` en npm además de JSR?** Sí, si se quiere consumir desde
+   Node/Workers; el núcleo no tiene dependencias.
+5. **¿Se mantiene Deno como target de primera clase hasta octubre de 2027?** Sí; el coste es bajo y
+   permite una transición sin ruptura.
+
+---
+
+## 9. Relación con la migración a Workers/celld
+
+La portabilidad multi-runtime y la migración a Workers/celld son **dos problemas distintos**:
+
+- **Portabilidad:** hacer que el núcleo y los contratos no dependan de Deno. Es barato, de bajo
+  riesgo y preserva todas las opciones. Se puede hacer ya.
+- **Replataformado:** cambiar el modelo de ejecución a isolates, DO, estado durable y un plano de
+  ejecución para `shell`/`fs`. Es caro y solo tiene sentido si el producto lo pide.
+
+La capa de plataforma es un **prerrequisito** del replataformado, no un sustituto. Si mañana se
+decide ir a Workers, el trabajo de portabilidad ya estará hecho; si no, se queda como una mejora
+para Node/Bun y como seguro contra la caducidad de Deno.
+
+Para el análisis de Workers/celld, ver [`migracion-workers-celld.md`](migracion-workers-celld.md).
+
+---
+
+## 10. Recomendación
+
+**Sí, se puede tener compatibilidad con todos los runtimes, pero conviene hacerlo como capas de
+plataforma, no como un plugin dentro de Stroma.**
+
+- **Stroma** debe quedar sin Deno: el único cambio real es el default del loader.
+- **Rorqual** debe mover sus defaults de Deno a `platform-deno` y aceptar los puertos desde fuera.
+- **Node/Bun** son el primer target porque conservan la tesis local-first y permiten validar la
+  costura con los 401 tests.
+- **Workers** es un target posterior y parcial: núcleo + sesiones + web, sin `shell`/`fs` reales o
+  con contenedor/runner.
+- **El coste** es de 3–5 semanas para Deno/Node/Bun; no requiere reescribir Stroma ni Rorqual.
+
+La frase que resume la decisión: **no hay que portar Stroma a todos los runtimes; hay que dejar de
+atar Stroma a uno.** El resto son adapters.
+
+---
+
+## 11. Referencias
+
+- [`stroma-rorqual.md`](../stroma-rorqual.md) — tesis, principios y no-objetivos.
+- [`docs/development-log.md`](development-log.md) — decisiones D1–D96 y deuda P8/P9.
+- [`stroma/packages/core/src/loader/loader.ts`](../stroma/packages/core/src/loader/loader.ts) —
+  `base`, `importer` y `Deno.cwd`.
+- [`stroma/packages/core/src/loader/import-component.ts`](../stroma/packages/core/src/loader/import-component.ts)
+  — `ModuleImporter`.
+- [`rorqual/src/capabilities/fs.ts`](../rorqual/src/capabilities/fs.ts) — `FileSystemPort`.
+- [`rorqual/src/capabilities/shell.ts`](../rorqual/src/capabilities/shell.ts) — `CommandRunner`.
+- [`rorqual/src/capabilities/web.ts`](../rorqual/src/capabilities/web.ts) — `WebResolver`.
+- [`rorqual/src/sessions.ts`](../rorqual/src/sessions.ts) — `SessionFileSystem`.
+- [`rorqual/src/http.ts`](../rorqual/src/http.ts) — `ServeFn`.
+- [`rorqual/src/cli.ts`](../rorqual/src/cli.ts) — `CliOptions.input`.
+- [`docs/migracion-workers-celld.md`](migracion-workers-celld.md) — análisis del replataformado.

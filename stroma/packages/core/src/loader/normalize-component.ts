@@ -10,8 +10,8 @@ export type ComponentFactory = (config: unknown) => Component | Promise<Componen
  *
  * Se aceptan, en este orden: un objeto que ya es un componente (tiene `apply`), la exportación
  * nombrada `component`, la exportación `default`, y —si lo anterior es una función— una fábrica
- * que recibe la config y devuelve el componente. El módulo namespace de Deno es un objeto, así que
- * un módulo que exporte `apply`/`inject`/`provide` en la raíz se usa tal cual.
+ * que recibe la config y devuelve el componente. El módulo namespace de cualquier host es un
+ * objeto, así que un módulo que exporte `apply`/`inject`/`provide` en la raíz se usa tal cual.
  *
  * Los campos `inject` y `provide` ausentes se rellenan con listas vacías, de modo que el
  * componente normalizado satisface el contrato aunque el módulo los omita.

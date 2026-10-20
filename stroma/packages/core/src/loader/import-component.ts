@@ -7,7 +7,7 @@ import { normalizeComponent } from "./normalize-component.ts"
  *
  * Es inyectable para poder probar el loader sin tocar el sistema de ficheros y para admitir
  * políticas de importación distintas (por ejemplo, un registro en memoria). El importador por
- * defecto es el `import()` dinámico de Deno.
+ * defecto es el `import()` dinámico del host, que el núcleo no nombra.
  */
 export type ModuleImporter = (url: string) => Promise<unknown>
 
