@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "paths": {
+      "@stroma/core": [
+        "../../stroma/packages/core/mod.ts"
+      ],
+      "@rorqual/harness": [
+        "../../rorqual/mod.ts"
+      ],
+      "@rorqual/harness/platform/deno": [
+        "../../rorqual/src/platform/deno.ts"
+      ],
+      "@rorqual/harness/platform/node": [
+        "../../rorqual/src/platform/node.ts"
+      ],
+      "@rorqual/harness/platform/bun": [
+        "../../rorqual/src/platform/bun.ts"
+      ]
+    }
+  }
+}

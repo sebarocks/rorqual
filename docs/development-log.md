@@ -2101,12 +2101,15 @@ capacidad—. **P10.2**: `sessions.ts` une rutas con `/` y su puerto no declara 
 (110) y `deno task check` pasan; `deno task check:no-deno` sale con 0; los cinco smokes `store`,
 `shell`, `web-cap`, `http` y `web` salen con 0.
 
-### Fase 3 — Node (y Bun aplazado)
+### Fase 3 — Node y Bun
 
 **Alcance.** Misma rama `portabilidad`, sobre la Fase 2. Implementa
-[`src/platform/node.ts`](../rorqual/src/platform/node.ts) —los mismos ocho puertos que la plataforma
-de Deno, sobre `node:*`— y una suite que ejecuta **la misma batería** en los dos runtimes: 408 tests
-en Deno y Node, más 8 de conformidad de la plataforma.
+[`src/platform/node.ts`](../rorqual/src/platform/node.ts) y
+[`src/platform/bun.ts`](../rorqual/src/platform/bun.ts) —los mismos ocho puertos que la plataforma
+de Deno— y una suite que ejecuta **la misma batería** en los tres runtimes: 408 tests en Deno, 416
+en Node (408 + 8 de conformidad) y 8 de conformidad en Bun. La composición y los comandos de cada
+runtime, con lo que todavía no funciona marcado, están en
+[`docs/guia-node-bun.md`](guia-node-bun.md).
 
 **Lo implementado.**
 
@@ -2141,6 +2144,22 @@ en Deno y Node, más 8 de conformidad de la plataforma.
   define `Deno.serve`.
 - **Un ajuste de test, no de harness.** Un `Request` con cuerpo `ReadableStream` exige
   `duplex: "half"` en Node; el estándar lo admite y Deno lo ignora, así que la prueba lo declara.
+- **Bun, con APIs nativas donde Bun aporta algo.** `Bun.spawn`, `Bun.serve`, `Bun.stdin` y
+  `Bun.env`; `fs`, sesiones y resolución se **reutilizan** de `node.ts`, que es lo que Bun
+  implementa de `node:*`. Dos copias de `node:fs` solo darían dos sitios donde divergir, y
+  `Bun.dns.lookup` devuelve una sola dirección, que no basta para el bloqueo de red privada. `Bun`
+  no está tipado en Deno, así que el módulo declara el subconjunto del runtime que consume: si Bun
+  cambia una firma, el type-check lo dice.
+- **El contrato se ejecuta también bajo Bun.** `bunfig.toml` preludia `Deno.test` sobre `bun:test`,
+  así que la misma batería corre sin duplicarse. El contrato usa aserciones locales
+  ([`tests/platform/assert.ts`](../rorqual/tests/platform/assert.ts)) en vez de `@std/assert`: un
+  paquete JSR obligaría a cada runtime a resolverlo, y Bun no lo hace sin publicar.
+- **Un `tsconfig` opt-in para Bun.** `tools/bun/tsconfig.json` mapea los paquetes del workspace; se
+  usa con `bun run --tsconfig-override`. No puede vivir en la raíz: Deno descubre un `tsconfig.json`
+  y sus `compilerOptions` sustituyen a las de Deno (la suite dejaba de tipar bien), así que el
+  archivo es una herramienta de Bun y nada más. Para Node, el mismo problema se resuelve con el
+  loader: `register.mjs` declara los paquetes del workspace para que un script del repo pueda
+  importarlos por su nombre.
 
 **Decisiones.**
 
@@ -2152,21 +2171,28 @@ en Deno y Node, más 8 de conformidad de la plataforma.
   alternativas eran instalar JSR vía npm (red y un `node_modules` en un repo Deno-first) o
   reimplementar `@std/assert` (semántica de igualdad distinta, falsos positivos). El grafo real usa
   exactamente el mismo código que Deno ejecuta, que es lo que hace válida la comparación.
-- **Bun queda aplazado, no descartado.** No hay Bun en el entorno de desarrollo, así que un
-  adaptador no podría verificarse; el contrato de conformidad es el que habría que satisfacer, y el
-  documento lo marca como opcional. Implementarlo sin poder correrlo sería deuda disfrazada.
+- **D102 · La plataforma de Bun reutiliza `node:*` donde Bun lo implementa — abierta.** Solo
+  sustituye lo que cambia de forma: proceso, servidor, entrada y entorno. Copiar `node:fs` habría
+  duplicado la frontera de fs y sesiones para no ganar nada, y era la forma más barata de que las
+  dos plataformas divergieran.
+- **Bun entra ahora, con la misma vara.** La fase anterior lo aplazó porque no había Bun que
+  verificara; con Bun 1.4.3 instalado, el adaptador se entrega con el contrato en verde. La suite
+  completa bajo Bun sigue fuera: resolver `@std/assert` (JSR) es el bloqueo, y queda marcado como
+  pendiente en la guía y no disfrazado de "funciona".
 
 **Validación.** `deno test` = **408**; `deno task test:platform` = **8** (Deno, con permisos);
-`deno task test:node` = **416** (408 + 8, sin permisos porque Node no los pide); `deno lint` (100
-archivos), `deno fmt --check` (119), `deno task check` (incluye las dos plataformas) y
-`deno task check:no-deno` en 0. La suite de Node corre con `--experimental-transform-types`: Node
-ejecuta TypeScript, pero no transforma sintaxis como las propiedades del constructor que usan
-algunos tests.
+`deno task test:node` = **416** (408 + 8, sin permisos porque Node no los pide);
+`deno task test:platform:bun` = **8** (Bun 1.4.3); `deno lint` (104 archivos), `deno fmt --check`
+(125), `deno task check` (incluye las tres plataformas) y `deno task check:no-deno` en 0. La suite
+de Node corre con `--experimental-transform-types`: Node ejecuta TypeScript, pero no transforma
+sintaxis como las propiedades del constructor que usan algunos tests.
 
 **Deuda nueva.** **P10.3**: el runner de Node necesita `deno` en `PATH` para leer el grafo (es el
 precio de no duplicar el mapa, y el repo ya es Deno-first). **P10.4**: un fallo de bind en el
 servidor de Node se propaga desde el handler de `error` porque `ServeFn` no tiene canal de error;
 `Deno.serve` lo lanza de forma síncrona y Node no, así que la asimetría queda documentada.
+**P10.5**: `Bun.spawn` no expone grupos de procesos, así que abortar mata al hijo directo y no al
+árbol que cuelgue de un `sh -c`; el adaptador de Node sí lo consigue con `detached` y `kill(-pid)`.
 
 **Siguiente paso.** La Fase 7 (autoextensión) sobre la costura ya fija; la Fase 4 (Workers) solo si
 el producto la pide, porque es replataformado y no port.

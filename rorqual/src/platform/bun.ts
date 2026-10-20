@@ -1,0 +1,213 @@
+/**
+ * Plataforma Bun: los mismos puertos, con las APIs nativas donde Bun aporta algo.
+ *
+ * Bun implementa `node:*`, así que la frontera de filesystem, sesiones y resolución se **reutiliza**
+ * de [`node.ts`](./node.ts) en lugar de copiarse: duplicar dos adaptadores de `node:fs` solo daría
+ * dos sitios donde divergir. Lo propio de Bun es lo que cambia de verdad:
+ *
+ * - `Bun.spawn` en vez de `node:child_process`: un proceso por llamada, `exited` como promesa y
+ *   `kill()` para la señal. El entorno sigue siendo exactamente el que la capacidad pasó.
+ * - `Bun.serve` en vez de `node:http`: bind inmediato (así que `onListen` informa la dirección real
+ *   sin esperar) y `stop(true)` para cerrar las conexiones en vuelo.
+ * - `Bun.stdin` en vez de `node:readline`, con la misma política: dejar de leer sin destruir la
+ *   entrada del proceso.
+ * - `Bun.env` en vez de `process.env`, con el mismo filtro de entradas que no son cadenas.
+ *
+ * `Bun` no está tipado en Deno, así que el módulo declara el subconjunto que consume. Esa
+ * declaración es el contrato con el runtime: si Bun cambia una firma, el type-check lo dice. El
+ * día que `bun-types` entre en el proyecto, esta declaración se sustituye por el paquete.
+ *
+ * Límite conocido (**P10.5**): `Bun.spawn` no expone grupos de procesos, así que abortar mata al
+ * hijo directo y no al árbol que cuelgue de un `sh -c`; el adaptador de Node sí lo hace con
+ * `detached` y `kill(-pid)`.
+ */
+import { translateSystemError } from "./errors.ts"
+import {
+  nodeFileSystem,
+  nodePathPort,
+  nodePathStyle,
+  nodeResolver,
+  nodeSessionFileSystem,
+} from "./node.ts"
+
+import type { StdinPort } from "../cli.ts"
+import type { FileSystemPort } from "../capabilities/fs.ts"
+import type { PathPort } from "../capabilities/paths.ts"
+import type { CommandRunner } from "../capabilities/shell.ts"
+import type { WebResolver } from "../capabilities/web.ts"
+import type { ServeFn } from "../http.ts"
+import type { SessionFileSystem } from "../sessions.ts"
+
+/** Proceso devuelto por `Bun.spawn` con los flujos canalizados. */
+interface SpawnedProcess {
+  readonly exited: Promise<number>
+  readonly stdout: ReadableStream<Uint8Array>
+  readonly stderr: ReadableStream<Uint8Array>
+  kill(signal?: number | string): void
+}
+
+/** Servidor devuelto por `Bun.serve`. */
+interface BunServer {
+  readonly port: number
+  readonly hostname: string
+  stop(closeActiveConnections?: boolean): void | Promise<void>
+}
+
+/** El subconjunto de Bun que esta plataforma usa. */
+interface BunRuntime {
+  readonly env: Readonly<Record<string, string | undefined>>
+  readonly stdin: { stream(): ReadableStream<Uint8Array> }
+  spawn(options: {
+    readonly cmd: readonly string[]
+    readonly cwd: string
+    readonly env: Readonly<Record<string, string>>
+    readonly stdin: "ignore"
+    readonly stdout: "pipe"
+    readonly stderr: "pipe"
+  }): SpawnedProcess
+  serve(options: {
+    readonly hostname: string
+    readonly port: number
+    readonly fetch: (request: Request) => Promise<Response>
+    readonly error?: (error: unknown) => Response
+  }): BunServer
+}
+
+/**
+ * El runtime, validado al importar.
+ *
+ * Importar esta plataforma fuera de Bun falla en vez de degradar: es la misma regla que el resto
+ * de la capa de plataforma, donde un puerto ausente no se sustituye por uno inventado.
+ */
+function runtime(): BunRuntime {
+  const candidate = (globalThis as { readonly Bun?: BunRuntime }).Bun
+  if (candidate === undefined) throw new TypeError("platform/bun requires the Bun runtime")
+  return candidate
+}
+
+/** Semántica de rutas del proceso: la misma que Node, porque Bun también expone `process`. */
+export const bunPathStyle = nodePathStyle
+
+/**
+ * Filesystem y sesiones: `Bun.file` solo lee; `realpath`, `readdir` y `append` no tienen
+ * equivalente en la API de Bun, así que se usa `node:fs`, que Bun implementa.
+ */
+export const bunFileSystem: FileSystemPort = nodeFileSystem
+export const bunPathPort: PathPort = nodePathPort
+export const bunSessionFileSystem: SessionFileSystem = nodeSessionFileSystem
+
+/** Resolución de nombres: la misma que Node, porque `Bun.dns.lookup` devuelve una sola dirección. */
+export const bunResolver: WebResolver = nodeResolver
+
+/**
+ * Entorno del proceso, del que `shell` copia las variables de su allowlist.
+ *
+ * `Bun.env` puede tener entradas ausentes; se entregan solo las que son cadenas.
+ */
+export const bunEnvironment = (): Readonly<Record<string, string>> => {
+  const environment: Record<string, string> = {}
+  for (const [name, value] of Object.entries(runtime().env)) {
+    if (typeof value === "string") environment[name] = value
+  }
+  return environment
+}
+
+/**
+ * Puerto de procesos real.
+ *
+ * `stdin: "ignore"` y `env` explícito son deliberados: el proceso no hereda la entrada estándar ni
+ * el entorno del harness. Abortar la señal mata al hijo directo (**P10.5**).
+ */
+export const bunCommandRunner: CommandRunner = {
+  async run(spec) {
+    const bun = runtime()
+    let spawned: SpawnedProcess
+    try {
+      spawned = bun.spawn({
+        cmd: [spec.command, ...spec.args],
+        cwd: spec.cwd,
+        env: { ...spec.env },
+        stdin: "ignore",
+        stdout: "pipe",
+        stderr: "pipe",
+      })
+    } catch (error) {
+      // Un binario ausente se informa al arrancar: Bun lanza con `code: "ENOENT"` en vez de
+      // entregar un proceso que luego falla, así que la traducción ocurre aquí.
+      throw translateSystemError(error)
+    }
+    const onAbort = (): void => spawned.kill()
+    spec.signal.addEventListener("abort", onAbort, { once: true })
+    try {
+      const [stdout, stderr, code] = await Promise.all([
+        readAll(spawned.stdout),
+        readAll(spawned.stderr),
+        spawned.exited,
+      ])
+      return { code, stdout, stderr }
+    } finally {
+      spec.signal.removeEventListener("abort", onAbort)
+    }
+  },
+}
+
+/** Lee un flujo de bytes completo. */
+async function readAll(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
+  return new Uint8Array(await new Response(stream).arrayBuffer())
+}
+
+/**
+ * Bind del servidor HTTP sobre `Bun.serve`.
+ *
+ * El bind es inmediato, así que `onListen` recibe la dirección real antes de devolver el handle.
+ * `stop(true)` cierra las conexiones en vuelo —un SSE abierto no puede dejar el cierre esperando—
+ * y un fallo del handler se responde `500` en vez de tumbar el servidor.
+ */
+export const bunServe: ServeFn = (options, handler) => {
+  const bun = runtime()
+  const server = bun.serve({
+    hostname: options.hostname,
+    port: options.port,
+    fetch: (request) => handler(request),
+    error: (error) => new Response(String(error), { status: 500 }),
+  })
+  options.onListen?.({ hostname: server.hostname, port: server.port })
+  const abort = (): void => void server.stop(true)
+  options.signal?.addEventListener("abort", abort, { once: true })
+  return {
+    async shutdown() {
+      options.signal?.removeEventListener("abort", abort)
+      await server.stop(true)
+    },
+  }
+}
+
+/** Entrada de líneas de la CLI sobre la entrada estándar del proceso. */
+export const bunStdin: StdinPort = (signal) => lines(signal)
+
+/**
+ * Líneas de una entrada de texto.
+ *
+ * Cancelar el lector deja de consumir sin destruir la entrada: un `run()` que se detiene no debe
+ * cerrar la terminal de quien lo invocó.
+ */
+async function* lines(signal: AbortSignal): AsyncGenerator<string> {
+  const reader = runtime().stdin.stream().pipeThrough(new TextDecoderStream()).getReader()
+  const stop = (): void => void reader.cancel()
+  signal.addEventListener("abort", stop, { once: true })
+  let buffer = ""
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += value
+      const lines = buffer.split("\n")
+      buffer = lines.pop() ?? ""
+      for (const line of lines) yield line.replace(/\r$/, "")
+    }
+    if (buffer) yield buffer.replace(/\r$/, "")
+  } finally {
+    signal.removeEventListener("abort", stop)
+    reader.releaseLock()
+  }
+}

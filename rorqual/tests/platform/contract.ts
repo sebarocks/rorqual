@@ -15,7 +15,7 @@
  * `stdin` no se ejercita: leer la entrada de un proceso exige un subproceso, así que queda cubierto
  * por los ejemplos que la usan de verdad y no por este contrato.
  */
-import { assert, assertEquals, assertRejects } from "@std/assert"
+import { assert, assertEquals, assertRejects } from "./assert.ts"
 import type { FileSystemPort } from "../../src/capabilities/fs.ts"
 import type { PathStyle } from "../../src/capabilities/paths.ts"
 import type { CommandRunner } from "../../src/capabilities/shell.ts"

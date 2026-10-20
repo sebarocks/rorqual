@@ -40,6 +40,8 @@ import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
 import { Resolver } from "node:dns/promises"
 
+import { hasSystemCode, translateSystemError } from "./errors.ts"
+
 import type { StdinPort } from "../cli.ts"
 import type { FileSystemPort } from "../capabilities/fs.ts"
 import type { PathPort } from "../capabilities/paths.ts"
@@ -51,52 +53,12 @@ import type { SessionFileSystem } from "../sessions.ts"
 /** Semántica de rutas del proceso: la que la política de roots aplica. */
 export const nodePathStyle = process.platform === "win32" ? "win32" : "posix"
 
-/**
- * Código del sistema → nombre estable que las capacidades traducen.
- *
- * `ENOTDIR` va con `NotFound` y `NotADirectory` porque un prefijo que es un archivo hace que la ruta
- * no exista; `EPERM` va con `PermissionDenied` porque Windows informa así lo que POSIX informa como
- * `EACCES`.
- */
-const ERROR_NAMES: Readonly<Record<string, string>> = {
-  ENOENT: "NotFound",
-  ENOTDIR: "NotADirectory",
-  EACCES: "PermissionDenied",
-  EPERM: "PermissionDenied",
-  ELOOP: "FilesystemLoop",
-}
-
-/** ¿El error del sistema tiene este código? */
-function isCode(error: unknown, code: string): boolean {
-  return typeof error === "object" && error !== null && "code" in error &&
-    (error as { readonly code?: unknown }).code === code
-}
-
-/**
- * Traduce un error del sistema a uno con el `name` que el harness lee, conservándolo como `cause`.
- *
- * Un código desconocido se propaga tal cual: inventar un nombre fingiría un diagnóstico que el
- * host no dio, y es la misma regla que la política de `paths.ts` aplica a los puertos.
- */
-function translate(error: unknown): unknown {
-  const code = typeof error === "object" && error !== null && "code" in error
-    ? (error as { readonly code?: unknown }).code
-    : undefined
-  const name = typeof code === "string" ? ERROR_NAMES[code] : undefined
-  if (name === undefined) return error
-  const translated = new Error(error instanceof Error ? error.message : String(error), {
-    cause: error,
-  })
-  translated.name = name
-  return translated
-}
-
 /** Ejecuta una operación del puerto y traduce su error en la frontera. */
 async function guarded<T>(action: () => Promise<T>): Promise<T> {
   try {
     return await action()
   } catch (error) {
-    throw translate(error)
+    throw translateSystemError(error)
   }
 }
 
@@ -131,8 +93,8 @@ export const nodeSessionFileSystem: SessionFileSystem = {
     } catch (error) {
       // «No existe» es un valor del contrato, no un fallo: el store lo interpreta como sesión
       // ausente. Cualquier otro error se traduce y se propaga.
-      if (isCode(error, "ENOENT")) return undefined
-      throw translate(error)
+      if (hasSystemCode(error, "ENOENT")) return undefined
+      throw translateSystemError(error)
     }
   },
   async appendTextFile(path, content) {
@@ -143,8 +105,8 @@ export const nodeSessionFileSystem: SessionFileSystem = {
       await rename(from, to)
       return true
     } catch (error) {
-      if (isCode(error, "ENOENT")) return false
-      throw translate(error)
+      if (hasSystemCode(error, "ENOENT")) return false
+      throw translateSystemError(error)
     }
   },
   async remove(path) {
@@ -184,7 +146,7 @@ export const nodeCommandRunner: CommandRunner = {
       spec.signal.addEventListener("abort", onAbort, { once: true })
       child.stdout?.on("data", (chunk: Uint8Array) => stdout.push(chunk))
       child.stderr?.on("data", (chunk: Uint8Array) => stderr.push(chunk))
-      child.once("error", (error) => finish(() => reject(translate(error))))
+      child.once("error", (error) => finish(() => reject(translateSystemError(error))))
       child.once("close", (code) =>
         finish(() =>
           resolve({
@@ -263,7 +225,9 @@ export const nodeResolver: WebResolver = {
       try {
         addresses.push(...(await resolver[type](hostname)))
       } catch (error) {
-        if (!isCode(error, "ENOTFOUND") && !isCode(error, "ENODATA")) throw translate(error)
+        if (!hasSystemCode(error, "ENOTFOUND") && !hasSystemCode(error, "ENODATA")) {
+          throw translateSystemError(error)
+        }
       }
     }
     return addresses

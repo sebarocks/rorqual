@@ -1,0 +1,3 @@
+# Bun solo interviene en los tests: el preludio sostiene `Deno.test` sobre `bun:test`.
+[test]
+preload = ["./tools/bun/preload.ts"]

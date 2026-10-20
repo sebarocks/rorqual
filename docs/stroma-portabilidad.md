@@ -407,10 +407,12 @@ ejecución.
 
 ### Estado de ejecución (rama `portabilidad`)
 
-**Fases 0, 1, 2 y 3 (Node), implementadas.** `deno task check:no-deno` verifica que el núcleo de
-Stroma y el harness de Rorqual no nombran ningún host: la única excepción son los módulos de
+**Fases 0, 1, 2 y 3 (Node y Bun), implementadas.** `deno task check:no-deno` verifica que el núcleo
+de Stroma y el harness de Rorqual no nombran ningún host: la única excepción son los módulos de
 `src/platform/` ([`deno.ts`](../rorqual/src/platform/deno.ts),
-[`node.ts`](../rorqual/src/platform/node.ts)), que son justamente la capa de plataforma.
+[`node.ts`](../rorqual/src/platform/node.ts), [`bun.ts`](../rorqual/src/platform/bun.ts)), que son
+justamente la capa de plataforma. Para el uso diario, [`guia-node-bun.md`](guia-node-bun.md) reúne
+la composición y los comandos de cada runtime, con lo que todavía no funciona marcado.
 
 **Fase 0 y Fase 1.** El núcleo de Stroma quedó sin `Deno`, `process`, `node:` ni `Bun`, y el único
 cambio de comportamiento es el default de `LoaderOptions.base`.
@@ -451,27 +453,32 @@ que el harness se puede bundlear sin arrastrarlo).
   la capacidad. `P10.2`: `sessions.ts` une rutas con `/` y su puerto no declara `pathStyle`; el
   `.jsonl` de un host `win32` necesita que esa semántica llegue también al store.
 
-**Fase 3 (Node).** `@rorqual/harness/platform/node` implementa los mismos ocho puertos sobre
+**Fase 3 (Node y Bun).** `@rorqual/harness/platform/node` implementa los mismos ocho puertos sobre
 `node:*`, con la traducción de errores del sistema a los nombres que las capacidades leen (`ENOENT`
 → `NotFound`, `ENOTDIR` → `NotADirectory`, `EACCES`/`EPERM` → `PermissionDenied`, `ELOOP` →
 `FilesystemLoop`), grupo de procesos propio para que abortar mate a los descendientes, `node:http`
 con `closeAllConnections()` en `shutdown` y `node:dns/promises` con `ENOTFOUND`/`ENODATA` como lista
-vacía.
+vacía. `@rorqual/harness/platform/bun` usa `Bun.spawn`, `Bun.serve`, `Bun.stdin` y `Bun.env`, y
+comparte con Node los puertos que Bun implementa sobre `node:*` (`fs`, sesiones, resolución): dos
+copias de `node:fs` solo darían dos sitios donde divergir.
 
 - **La suite corre en los dos runtimes.** [`tools/node/`](../tools/node) resuelve los
   especificadores con el grafo real de Deno (`deno info --json`), sirve los módulos de la caché JSR
   como `module-typescript` y aporta un shim mínimo de `Deno.test`/`errors`/`build`. Resultado: **408
-  tests en Deno y 416 en Node** (los 408 + 8 de conformidad de plataforma).
+  tests en Deno, 416 en Node** (los 408 + 8 de conformidad de plataforma) **y 8 en Bun**.
 - **Contrato de conformidad por plataforma.**
   [`tests/platform/contract.ts`](../rorqual/tests/platform/contract.ts) se ejecuta contra Deno
   (`deno task test:platform`, con permisos) y contra Node (dentro de `deno task test:node`): estados
   de error, ciclo del `.jsonl`, código y flujos del runner, entorno no heredado, binario ausente,
   aborto y servidor.
-- **Bun queda aplazado.** No hay Bun en el entorno de desarrollo, así que un adaptador no podría
-  verificarse; el contrato es el que tendría que satisfacer.
+- **Bun se verifica con el mismo contrato.** `deno task test:platform:bun` (Bun 1.4.3) ejecuta las
+  mismas ocho comprobaciones que Deno y Node; `bunfig.toml` sostiene `Deno.test` sobre `bun:test`
+  con un preludio, así que el contrato no se duplica. La suite completa bajo Bun sigue pendiente:
+  sus tests importan `@std/assert` (JSR) y Bun no lo resuelve sin publicar el paquete.
 - **Deuda nueva.** `P10.3`: el runner de Node necesita `deno` en `PATH` para leer el grafo. `P10.4`:
   un fallo de bind del servidor de Node se propaga desde el handler de `error`, porque `ServeFn` no
-  tiene canal de error y `Deno.serve` lo lanza de forma síncrona.
+  tiene canal de error y `Deno.serve` lo lanza de forma síncrona. `P10.5`: `Bun.spawn` no expone
+  grupos de procesos, así que abortar mata al hijo directo y no al árbol.
 - **Siguiente paso:** Fase 7 (autoextensión) sobre la costura ya fija; la Fase 4 (Workers) solo si
   el producto la pide, porque es replataformado y no port.
 

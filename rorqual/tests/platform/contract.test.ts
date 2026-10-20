@@ -10,6 +10,7 @@ import { type ProbePlatform, runPlatformContract } from "./contract.ts"
 
 interface Runtime {
   readonly Deno?: { readonly serve?: unknown }
+  readonly Bun?: unknown
 }
 
 async function denoPlatform(): Promise<ProbePlatform> {
@@ -25,6 +26,27 @@ async function denoPlatform(): Promise<ProbePlatform> {
     posixShell: Deno.build.os === "windows" ? undefined : "/bin/sh",
     createTempDirectory: (prefix) => Deno.makeTempDir({ prefix }),
     removeDirectory: (path) => Deno.remove(path, { recursive: true }),
+  }
+}
+
+async function bunPlatform(): Promise<ProbePlatform> {
+  const platform = await import("../../src/platform/bun.ts")
+  const { mkdtemp, rm } = await import("node:fs/promises")
+  const { tmpdir } = await import("node:os")
+  const { join } = await import("node:path")
+  return {
+    name: "bun",
+    pathStyle: platform.bunPathStyle,
+    fileSystem: platform.bunFileSystem,
+    sessionFileSystem: platform.bunSessionFileSystem,
+    commandRunner: platform.bunCommandRunner,
+    resolver: platform.bunResolver,
+    serve: platform.bunServe,
+    posixShell: process.platform === "win32" ? undefined : "/bin/sh",
+    createTempDirectory: (prefix) => mkdtemp(join(tmpdir(), prefix)),
+    removeDirectory: async (path) => {
+      await rm(path, { recursive: true, force: true })
+    },
   }
 }
 
@@ -49,10 +71,15 @@ async function nodePlatform(): Promise<ProbePlatform> {
   }
 }
 
-const platform = (globalThis as Runtime).Deno?.serve === undefined
-  ? await nodePlatform()
-  : await denoPlatform()
+const runtime = globalThis as Runtime
 
-runPlatformContract(platform, (name, fn) => {
+/** La plataforma del runtime en el que corre el contrato. */
+async function selectedPlatform(): Promise<ProbePlatform> {
+  if (runtime.Deno?.serve !== undefined) return await denoPlatform()
+  if (runtime.Bun !== undefined) return await bunPlatform()
+  return await nodePlatform()
+}
+
+runPlatformContract(await selectedPlatform(), (name, fn) => {
   Deno.test(name, fn)
 })

@@ -4,6 +4,7 @@
  *   node --experimental-transform-types --import ./tools/node/register.mjs ./tools/node/run.mjs
  */
 import { mkdirSync } from "node:fs"
+import { pathToFileURL } from "node:url"
 import { register } from "node:module"
 import { buildMap } from "./graph.mjs"
 import { testFiles } from "./tests.mjs"
@@ -19,5 +20,14 @@ const map = buildMap({
   entry: `${scratch}/graph-entry.ts`,
   imports: testFiles(root).map((file) => `${root}${file}`),
 })
+
+// Los paquetes del workspace no aparecen en el grafo de los tests (los tests los importan por ruta
+// relativa), así que se declaran aquí: es lo que permite usar el mismo runner para un script del
+// repo que haga `import ... from "@rorqual/harness"`.
+map.bare["@rorqual/harness"] = pathToFileURL(`${root}rorqual/mod.ts`).href
+for (const name of ["deno", "node", "bun"]) {
+  map.bare[`@rorqual/harness/platform/${name}`] =
+    pathToFileURL(`${root}rorqual/src/platform/${name}.ts`).href
+}
 
 register("./hooks.mjs", import.meta.url, { data: map })
