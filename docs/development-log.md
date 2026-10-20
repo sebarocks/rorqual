@@ -2220,6 +2220,15 @@ harness sin una sola línea de host.
   runner de Node y los `paths` de Bun apuntan a los paquetes nuevos.
 - El paquete de Bun necesitó `--tsconfig-override` también en `bun test`: el contrato importa
   `@rorqual/platform-bun` por nombre, y sin los `paths` Bun no lo resuelve.
+- **Un ejemplo ejecutable por plataforma.** `platforms/<runtime>/examples/serve.ts` monta servidor,
+  sesión y un run con un LLM de mentira, y lo recorre por HTTP: `/health`, alta de sesión, mensaje y
+  transcript. Las tres tareas (`example:deno`, `example:node`, `example:bun`) son el humo manual de
+  cada plataforma, y los tres archivos son casi idénticos a propósito.
+- **El ejemplo de Node destapó una asimetría real:** `onListen` no es síncrono. Deno y Bun lo llaman
+  al montar el componente; `node:http` llama al terminar `listen`, así que esperar la dirección con
+  una comprobación inmediata funciona en dos runtimes y falla en el tercero. El ejemplo la espera
+  como promesa y lo documenta; es la clase de suposición que un ejemplo de plataforma existe para
+  romper.
 
 **Decisiones.**
 

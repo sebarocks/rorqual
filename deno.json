@@ -40,7 +40,7 @@
   },
   "tasks": {
     "test": "deno test stroma/packages/core/tests rorqual/tests web/tests --ignore=./rorqual/tests/platform",
-    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts",
+    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts platforms/deno/examples/serve.ts platforms/node/examples/serve.ts platforms/bun/examples/serve.ts",
     "check:no-deno": "sh -c '! grep -RInE \"Deno\\.|process\\.|node:|Bun\\.\" stroma/packages/core/src rorqual/src --include=*.ts'",
     "test:node": "node --experimental-transform-types --import ./tools/node/register.mjs ./tools/node/run.mjs",
     "token": "deno eval \"const b = crypto.getRandomValues(new Uint8Array(32)); console.log(Array.from(b, (n) => n.toString(16).padStart(2, '0')).join(''))\"",
@@ -50,6 +50,9 @@
     "smoke:shell": "deno run --allow-run --allow-read=. examples/shell-smoke.ts",
     "smoke:web-cap": "deno run --allow-net=127.0.0.1 examples/web-capability-smoke.ts",
     "test:platform": "deno test --allow-read --allow-write --allow-run --allow-net=127.0.0.1 ./rorqual/tests/platform",
-    "test:platform:bun": "PATH=\"$HOME/.bun/bin:$PATH\" bun test --tsconfig-override ./tools/bun/tsconfig.json rorqual/tests/platform/contract.test.ts"
+    "test:platform:bun": "PATH=\"$HOME/.bun/bin:$PATH\" bun test --tsconfig-override ./tools/bun/tsconfig.json rorqual/tests/platform/contract.test.ts",
+    "example:deno": "deno run --allow-net=127.0.0.1 --allow-read=.rorqual --allow-write=.rorqual platforms/deno/examples/serve.ts",
+    "example:node": "node --experimental-transform-types --import ./tools/node/register.mjs platforms/node/examples/serve.ts",
+    "example:bun": "PATH=\"$HOME/.bun/bin:$PATH\" bun run --tsconfig-override ./tools/bun/tsconfig.json platforms/bun/examples/serve.ts"
   }
 }

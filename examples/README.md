@@ -4,6 +4,10 @@
 la red o con el disco son **opt-in** y se ejecutan a mano, igual que la prueba contra un proveedor
 real del harness de referencia.
 
+> Estos ejemplos son de **Deno** (usan `Deno.env`, `Deno.serve` y `Deno.Command`). Cada plataforma
+> trae el suyo, ejecutable en su runtime: `deno task example:deno`, `deno task example:node` y
+> `deno task example:bun`. Ver [`docs/guia-node-bun.md`](../docs/guia-node-bun.md).
+
 ## Requisitos
 
 - Deno 2.9 o superior (la versión con la que se desarrolla el proyecto).

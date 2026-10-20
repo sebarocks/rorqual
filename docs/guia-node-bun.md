@@ -105,6 +105,45 @@ implementación de Node (`node:fs` y `node:dns`), porque Bun los implementa; lo 
 | `deno task check:no-deno`        | Deno    | El harness no nombra ningún host fuera de `src/platform/` |
 | `deno lint` / `deno fmt --check` | Deno    | Lint y formato de todo el workspace                       |
 
+### Correr Stroma solo
+
+Stroma no toca el host, así que no necesita plataforma: solo un runtime que ejecute TypeScript y
+resuelva `@stroma/core`. Los dos ejemplos de Stroma corren tal cual en Node y en Bun:
+
+| Ejemplo              | Node                                                                                        | Bun                                                                        |
+| -------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `examples/hello.ts`  | `node --experimental-transform-types --import ./tools/node/register.mjs examples/hello.ts`  | `bun run --tsconfig-override ./tools/bun/tsconfig.json examples/hello.ts`  |
+| `examples/loader.ts` | `node --experimental-transform-types --import ./tools/node/register.mjs examples/loader.ts` | `bun run --tsconfig-override ./tools/bun/tsconfig.json examples/loader.ts` |
+
+El `--import` de Node es el resolvedor del repo
+([`tools/node/register.mjs`](../tools/node/register.mjs)): sin él, `@stroma/core` no existe para
+Node. En Bun hacen falta los `paths` de [`tools/bun/tsconfig.json`](../tools/bun/tsconfig.json). El
+loader de Stroma funciona en los dos porque `base` es explícita y el `import()` dinámico de `.ts`
+existe en ambos runtimes.
+
+### Ejemplos por plataforma
+
+Cada plataforma trae un ejemplo ejecutable que monta un servidor HTTP con sesiones, crea una sesión
+por HTTP, lanza un run con un LLM de mentira y lee el transcript. No pide red externa ni
+credenciales:
+
+| Comando                  | Runtime | Qué prueba                                                   |
+| ------------------------ | ------- | ------------------------------------------------------------ |
+| `deno task example:deno` | Deno    | `denoServe` + `denoSessionFileSystem` contra el harness real |
+| `deno task example:node` | Node    | `nodeServe` + `nodeSessionFileSystem`                        |
+| `deno task example:bun`  | Bun     | `bunServe` + `bunSessionFileSystem`                          |
+
+Los tres archivos —[`platforms/deno/examples/serve.ts`](../platforms/deno/examples/serve.ts),
+[`platforms/node/examples/serve.ts`](../platforms/node/examples/serve.ts) y
+[`platforms/bun/examples/serve.ts`](../platforms/bun/examples/serve.ts)— son casi idénticos **a
+propósito**: la diferencia entre ellos es exactamente lo que hay que cambiar para mover el harness
+de runtime.
+
+Un detalle que el ejemplo fija y que conviene copiar: `onListen` **puede llegar después** de montar
+el componente. En Deno y en Bun el bind es inmediato; en Node `listen` termina en su callback, así
+que la dirección se espera como promesa. Asumir que ya está es un ejemplo que solo funciona en dos
+de los tres runtimes.
+
 Un script del repo, con la plataforma real:
 
 ```bash

@@ -23,6 +23,20 @@ Un subpath (`@rorqual/harness/platform/deno`) obliga a que el paquete del harnes
 código de host: sus dependencias de desarrollo, su `check` y su publicación arrastran los tres
 runtimes. Con paquetes, cada uno declara lo suyo y se puede publicar por separado.
 
+## Ejemplos
+
+Cada plataforma trae un ejemplo ejecutable de servidor + sesión + run, con sus comandos en
+[`docs/guia-node-bun.md`](../docs/guia-node-bun.md):
+
+| Comando                  | Ejemplo                                            |
+| ------------------------ | -------------------------------------------------- |
+| `deno task example:deno` | [`deno/examples/serve.ts`](deno/examples/serve.ts) |
+| `deno task example:node` | [`node/examples/serve.ts`](node/examples/serve.ts) |
+| `deno task example:bun`  | [`bun/examples/serve.ts`](bun/examples/serve.ts)   |
+
+Los tres son casi idénticos a propósito: la diferencia es exactamente lo que cambia de un runtime a
+otro.
+
 ## Añadir una plataforma
 
 1. Crear `platforms/<runtime>/` con `deno.json` (nombre `@rorqual/platform-<runtime>`) y `mod.ts`.
