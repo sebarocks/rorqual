@@ -546,7 +546,9 @@ Deno.test("un cuerpo que no termina vence con 408", async () => {
       method: "POST",
       headers: { authorization: `Bearer ${TEST_TOKEN}`, "content-type": "application/json" },
       body,
-    }),
+      // Un cuerpo que es un stream exige `duplex` en Node; el estándar lo admite y Deno lo ignora.
+      duplex: "half",
+    } as RequestInit),
   )
   assertEquals(response.status, 408)
   assertEquals((await readError(response)).code, "request_timeout")

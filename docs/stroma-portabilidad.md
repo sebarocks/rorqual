@@ -407,9 +407,10 @@ ejecución.
 
 ### Estado de ejecución (rama `portabilidad`)
 
-**Fases 0, 1 y 2, implementadas.** `deno task check:no-deno` verifica que el núcleo de Stroma y el
-harness de Rorqual no nombran ningún host: la única excepción es
-[`src/platform/deno.ts`](../rorqual/src/platform/deno.ts), que es justamente la capa de plataforma.
+**Fases 0, 1, 2 y 3 (Node), implementadas.** `deno task check:no-deno` verifica que el núcleo de
+Stroma y el harness de Rorqual no nombran ningún host: la única excepción son los módulos de
+`src/platform/` ([`deno.ts`](../rorqual/src/platform/deno.ts),
+[`node.ts`](../rorqual/src/platform/node.ts)), que son justamente la capa de plataforma.
 
 **Fase 0 y Fase 1.** El núcleo de Stroma quedó sin `Deno`, `process`, `node:` ni `Bun`, y el único
 cambio de comportamiento es el default de `LoaderOptions.base`.
@@ -449,9 +450,30 @@ que el harness se puede bundlear sin arrastrarlo).
   el resolvedor es un puerto explícito, así que un host con `dial` propio puede cerrarla sin tocar
   la capacidad. `P10.2`: `sessions.ts` une rutas con `/` y su puerto no declara `pathStyle`; el
   `.jsonl` de un host `win32` necesita que esa semántica llegue también al store.
-- **Siguiente paso:** Fase 3 (adapters Node/Bun) cuando exista un destino de despliegue; antes que
-  la Fase 7 (autoextensión), porque la 7 añade escritura de componentes —un puerto nuevo de `fs`— y
-  conviene que lo haga sobre la costura definitiva.
+
+**Fase 3 (Node).** `@rorqual/harness/platform/node` implementa los mismos ocho puertos sobre
+`node:*`, con la traducción de errores del sistema a los nombres que las capacidades leen (`ENOENT`
+→ `NotFound`, `ENOTDIR` → `NotADirectory`, `EACCES`/`EPERM` → `PermissionDenied`, `ELOOP` →
+`FilesystemLoop`), grupo de procesos propio para que abortar mate a los descendientes, `node:http`
+con `closeAllConnections()` en `shutdown` y `node:dns/promises` con `ENOTFOUND`/`ENODATA` como lista
+vacía.
+
+- **La suite corre en los dos runtimes.** [`tools/node/`](../tools/node) resuelve los
+  especificadores con el grafo real de Deno (`deno info --json`), sirve los módulos de la caché JSR
+  como `module-typescript` y aporta un shim mínimo de `Deno.test`/`errors`/`build`. Resultado: **408
+  tests en Deno y 416 en Node** (los 408 + 8 de conformidad de plataforma).
+- **Contrato de conformidad por plataforma.**
+  [`tests/platform/contract.ts`](../rorqual/tests/platform/contract.ts) se ejecuta contra Deno
+  (`deno task test:platform`, con permisos) y contra Node (dentro de `deno task test:node`): estados
+  de error, ciclo del `.jsonl`, código y flujos del runner, entorno no heredado, binario ausente,
+  aborto y servidor.
+- **Bun queda aplazado.** No hay Bun en el entorno de desarrollo, así que un adaptador no podría
+  verificarse; el contrato es el que tendría que satisfacer.
+- **Deuda nueva.** `P10.3`: el runner de Node necesita `deno` en `PATH` para leer el grafo. `P10.4`:
+  un fallo de bind del servidor de Node se propaga desde el handler de `error`, porque `ServeFn` no
+  tiene canal de error y `Deno.serve` lo lanza de forma síncrona.
+- **Siguiente paso:** Fase 7 (autoextensión) sobre la costura ya fija; la Fase 4 (Workers) solo si
+  el producto la pide, porque es replataformado y no port.
 
 ---
 
@@ -476,9 +498,9 @@ Decisiones que hay que tomar:
 2. **¿Los providers exigen el puerto o mantienen el default Deno?** **Resuelta con la Fase 2:** se
    exige. Un default deprecado dentro del provider obligaría al harness a importar la plataforma y
    rompería la regla de oro.
-3. **¿Paquetes separados o un directorio `platform/` con subpath exports?** Para el tamaño actual,
-   `src/platform/*` con exports `./deno`, `./node`, `./bun`, `./workers` es suficiente; paquetes
-   separados si se publican de forma independiente.
+3. **¿Paquetes separados o un directorio `platform/` con subpath exports?** **Resuelta con las fases
+   2 y 3:** `src/platform/*` con subpath exports (`./platform/deno`, `./platform/node`). Paquetes
+   separados solo si algún día se publican de forma independiente.
 4. **¿Se publica `@stroma/core` en npm además de JSR?** Sí, si se quiere consumir desde
    Node/Workers; el núcleo no tiene dependencias.
 5. **¿Se mantiene Deno como target de primera clase hasta octubre de 2027?** Sí; el coste es bajo y

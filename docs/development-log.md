@@ -2101,9 +2101,75 @@ capacidad—. **P10.2**: `sessions.ts` une rutas con `/` y su puerto no declara 
 (110) y `deno task check` pasan; `deno task check:no-deno` sale con 0; los cinco smokes `store`,
 `shell`, `web-cap`, `http` y `web` salen con 0.
 
-**Siguiente paso.** Fase 3 (adapters Node/Bun) cuando exista un destino de despliegue, y la Fase 7
-(autoextensión) después: la 7 añade escritura de componentes —un puerto nuevo de `fs`— y conviene
-que lo haga sobre la costura definitiva.
+### Fase 3 — Node (y Bun aplazado)
+
+**Alcance.** Misma rama `portabilidad`, sobre la Fase 2. Implementa
+[`src/platform/node.ts`](../rorqual/src/platform/node.ts) —los mismos ocho puertos que la plataforma
+de Deno, sobre `node:*`— y una suite que ejecuta **la misma batería** en los dos runtimes: 408 tests
+en Deno y Node, más 8 de conformidad de la plataforma.
+
+**Lo implementado.**
+
+- **Traducción de errores en la frontera.** Las capacidades leen el `name` del error (`NotFound`,
+  `NotADirectory`, `PermissionDenied`, `FilesystemLoop`), y Node informa un `code` (`ENOENT`,
+  `ENOTDIR`, `EACCES`/`EPERM`, `ELOOP`). El adaptador traduce en el puerto y conserva el original
+  como `cause`; la política de `paths.ts` no cambia y sigue sin inventar códigos que el host no dio.
+- **Grupo de procesos.** El runner usa `spawn` con `detached` en POSIX y mata con
+  `process.kill(-pid)`, así que abortar alcanza a los descendientes de un `sh -c` y no solo al hijo
+  directo; en Windows usa `taskkill /T`. El entorno es exactamente el que la capacidad pasó: con
+  `env` explícito Node no hereda nada.
+- **Sin entorno heredado ni entrada compartida.** `stdio: ["ignore", "pipe", "pipe"]` y `env`
+  completo, la misma garantía que documenta `CommandRunSpec`.
+- **Servidor.** `node:http` con conversión `IncomingMessage` → `Request` y `Response` → respuesta,
+  `duplex: "half"` para el cuerpo que es un stream, y `closeAllConnections()` en `shutdown` para que
+  un SSE abierto no deje el cierre esperando.
+- **Resolver.** `node:dns/promises`; `ENOTFOUND` y `ENODATA` se traducen a lista vacía porque un
+  host puede publicar solo `A` o solo `AAAA`, y el resto de errores se propaga: la capacidad los
+  trata como denegación.
+- **Suite cruzada.** [`tools/node/`](../tools/node) resuelve los especificadores con el **grafo real
+  de Deno** (`deno info --json` sobre un entrypoint sintético en `.scratch`), sirve los módulos de
+  la caché JSR —que no tienen extensión— como `module-typescript`, y expone un shim mínimo de
+  `Deno.test`, `Deno.errors` y `Deno.build`. El runner no duplica el import map: si mañana entra
+  otra dependencia, el grafo la trae.
+- **Contrato de conformidad.** [`tests/platform/contract.ts`](../rorqual/tests/platform/contract.ts)
+  fija lo que el harness puede asumir de una plataforma: `stat`/bytes/entradas, `NotFound` y
+  `NotADirectory` con su nombre, el ciclo del `.jsonl` (incluido `rename` de un origen ausente →
+  `false`), código y flujos del runner, entorno no heredado, binario ausente → `NotFound`, abortar
+  mata el proceso, el resolvedor no inventa direcciones y el servidor informa la dirección real y
+  cierra sus conexiones. Se ejecuta contra Deno (`deno task test:platform`, con permisos) y contra
+  Node (dentro de `deno task test:node`), eligiendo la plataforma por el runtime: en Node el shim no
+  define `Deno.serve`.
+- **Un ajuste de test, no de harness.** Un `Request` con cuerpo `ReadableStream` exige
+  `duplex: "half"` en Node; el estándar lo admite y Deno lo ignora, así que la prueba lo declara.
+
+**Decisiones.**
+
+- **D100 · El adaptador de Node vive en `src/platform/node.ts` y traduce en el puerto — abierta.**
+  Se descarta un paquete separado: con un subpath export (`@rorqual/harness/platform/node`) el
+  harness no lo importa y el bundle no lo arrastra. La traducción de `code` a `name` es del
+  adaptador; una capacidad que leyera códigos del sistema dejaría de ser portable.
+- **D101 · La suite se corre con el grafo de Deno, no con un import map paralelo — abierta.** Las
+  alternativas eran instalar JSR vía npm (red y un `node_modules` en un repo Deno-first) o
+  reimplementar `@std/assert` (semántica de igualdad distinta, falsos positivos). El grafo real usa
+  exactamente el mismo código que Deno ejecuta, que es lo que hace válida la comparación.
+- **Bun queda aplazado, no descartado.** No hay Bun en el entorno de desarrollo, así que un
+  adaptador no podría verificarse; el contrato de conformidad es el que habría que satisfacer, y el
+  documento lo marca como opcional. Implementarlo sin poder correrlo sería deuda disfrazada.
+
+**Validación.** `deno test` = **408**; `deno task test:platform` = **8** (Deno, con permisos);
+`deno task test:node` = **416** (408 + 8, sin permisos porque Node no los pide); `deno lint` (100
+archivos), `deno fmt --check` (119), `deno task check` (incluye las dos plataformas) y
+`deno task check:no-deno` en 0. La suite de Node corre con `--experimental-transform-types`: Node
+ejecuta TypeScript, pero no transforma sintaxis como las propiedades del constructor que usan
+algunos tests.
+
+**Deuda nueva.** **P10.3**: el runner de Node necesita `deno` en `PATH` para leer el grafo (es el
+precio de no duplicar el mapa, y el repo ya es Deno-first). **P10.4**: un fallo de bind en el
+servidor de Node se propaga desde el handler de `error` porque `ServeFn` no tiene canal de error;
+`Deno.serve` lo lanza de forma síncrona y Node no, así que la asimetría queda documentada.
+
+**Siguiente paso.** La Fase 7 (autoextensión) sobre la costura ya fija; la Fase 4 (Workers) solo si
+el producto la pide, porque es replataformado y no port.
 
 ---
 
@@ -2115,10 +2181,13 @@ el documento de diseño a 100 columnas. Los clones se restauraron con `git check
 `stroma-rorqual.md` de `fmt` para que no se vuelva a reflowar. `.scratch/` —el directorio de sondas
 temporales de una revisión— sigue el mismo criterio desde la 6.4: nunca es código del proyecto.
 
-**Comandos.** `deno test`, `deno lint`, `deno task check` (type-check de los entrypoints),
-`deno task check:no-deno` (ni el núcleo de Stroma ni el harness nombran un host; solo
-`rorqual/src/platform/`) y `deno fmt`. El mapa `Services` de los tests se aumenta en
-`tests/support/services.ts`.
+**Comandos.** `deno test`, `deno lint`, `deno task check` (type-check de los entrypoints y de las
+dos plataformas), `deno task check:no-deno` (ni el núcleo de Stroma ni el harness nombran un host;
+solo `rorqual/src/platform/`) y `deno fmt`. La suite se corre además con `deno task test:node` —los
+mismos tests bajo Node, más la conformidad del adaptador de Node— y con `deno task test:platform`
+—la conformidad de la plataforma de Deno, que sí necesita permisos—. `deno test` ignora
+`rorqual/tests/platform` porque esa suite pide `--allow-*`; el resto de la suite sigue corriendo sin
+permisos. El mapa `Services` de los tests se aumenta en `tests/support/services.ts`.
 
 **Ejemplo ejecutable.** `examples/hello.ts` (`deno run examples/hello.ts`) usa la API pública sin el
 loader ni el harness: composición, dependencias declarativas, acceso mediado, eventos de lifecycle y

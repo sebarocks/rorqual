@@ -1,32 +1,53 @@
 {
-  "workspace": ["./stroma/packages/*", "./rorqual"],
-  "exclude": ["research/", ".scratch/"],
+  "workspace": [
+    "./stroma/packages/*",
+    "./rorqual"
+  ],
+  "exclude": [
+    "research/",
+    ".scratch/"
+  ],
   "imports": {
     "@std/assert": "jsr:@std/assert@^1.0.0"
   },
   "fmt": {
     "lineWidth": 100,
     "semiColons": false,
-    "exclude": ["research/", ".scratch/", "stroma-rorqual.md", ".zed"]
+    "exclude": [
+      "research/",
+      ".scratch/",
+      "stroma-rorqual.md",
+      ".zed"
+    ]
   },
   "lint": {
-    "exclude": ["research/", ".scratch/"],
+    "exclude": [
+      "research/",
+      ".scratch/"
+    ],
     "rules": {
-      "exclude": ["no-slow-types"]
+      "exclude": [
+        "no-slow-types"
+      ]
     }
   },
   "test": {
-    "exclude": ["research/", ".scratch/"]
+    "exclude": [
+      "research/",
+      ".scratch/"
+    ]
   },
   "tasks": {
-    "test": "deno test",
-    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts",
+    "test": "deno test stroma/packages/core/tests rorqual/tests web/tests --ignore=./rorqual/tests/platform",
+    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts rorqual/src/platform/deno.ts rorqual/src/platform/node.ts",
     "check:no-deno": "sh -c '! grep -RInE \"Deno\\.|process\\.|node:|Bun\\.\" stroma/packages/core/src rorqual/src --include=*.ts --exclude-dir=platform'",
+    "test:node": "node --experimental-transform-types --import ./tools/node/register.mjs ./tools/node/run.mjs",
     "token": "deno eval \"const b = crypto.getRandomValues(new Uint8Array(32)); console.log(Array.from(b, (n) => n.toString(16).padStart(2, '0')).join(''))\"",
     "smoke:store": "deno run --allow-read=.rorqual --allow-write=.rorqual examples/session-store.ts",
     "smoke:http": "deno run --allow-net=127.0.0.1 examples/http-smoke.ts",
     "smoke:web": "deno run --allow-net=127.0.0.1 examples/web-smoke.ts",
     "smoke:shell": "deno run --allow-run --allow-read=. examples/shell-smoke.ts",
-    "smoke:web-cap": "deno run --allow-net=127.0.0.1 examples/web-capability-smoke.ts"
+    "smoke:web-cap": "deno run --allow-net=127.0.0.1 examples/web-capability-smoke.ts",
+    "test:platform": "deno test --allow-read --allow-write --allow-run --allow-net=127.0.0.1 ./rorqual/tests/platform"
   }
 }
