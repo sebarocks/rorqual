@@ -15,6 +15,7 @@ import {
   sessionStoreComponent,
   toolsProvider,
 } from "@rorqual/harness"
+import { denoSessionFileSystem, denoStdin } from "@rorqual/harness/platform/deno"
 
 const apiKey = Deno.env.get("OPENAI_API_KEY")
 const model = Deno.env.get("OPENAI_MODEL")
@@ -35,11 +36,14 @@ const providers = [
 ]
 await Promise.all(providers.map((fiber) => fiber.await()))
 
-const sessionStore = ctx.use(sessionStoreComponent({ directory: ".rorqual/sessions" }))
+const sessionStore = ctx.use(sessionStoreComponent({
+  directory: ".rorqual/sessions",
+  fileSystem: denoSessionFileSystem,
+}))
 await sessionStore.await()
 const runManager = ctx.use(runManagerComponent())
 await runManager.await()
-const cli = ctx.use(cliComponent())
+const cli = ctx.use(cliComponent({ stdin: denoStdin }))
 await cli.await()
 
 try {

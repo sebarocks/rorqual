@@ -239,48 +239,42 @@ arrastrar `Deno.*` ni `node:*`.
 
 ### 4.4 Cómo se compone sin defaults mágicos
 
-Hoy:
+Antes:
 
 ```ts
 // examples/http.ts
-ctx.use(fsProvider({ roots: ["."] })) // usa Deno.* por defecto
+ctx.use(fsProvider({ roots: ["."] })) // usaba Deno.* por defecto
 ```
 
-Propuesto:
+Ahora (implementado en la Fase 2):
 
 ```ts
 // examples/http.ts (Deno)
-import { denoPlatform } from "@rorqual/platform-deno"
-ctx.use(fsProvider({ roots: ["."], fileSystem: denoPlatform.fileSystem }))
+import { denoFileSystem, denoServe } from "@rorqual/harness/platform/deno"
+
+ctx.use(fsProvider({ roots: ["."], fileSystem: denoFileSystem }))
+ctx.use(httpComponent({ serve: denoServe, authToken }))
 ```
 
-O, si se quiere azúcar:
+Cada provider exige **solo los puertos que usa**, no un bundle: `fs` no puede pedir un runner ni
+`web` un servidor. La composición sigue siendo explícita y el provider sigue siendo puro.
 
-```ts
-// @rorqual/platform-deno
-export const fs = (options: Omit<FsProviderOptions, "fileSystem">) =>
-  fsProvider({ ...options, fileSystem: denoFileSystem })
-```
+**El bundle `Platform` quedó aplazado, a propósito.** La propuesta original era un objeto único con
+`name`, `pathStyle`, `fileSystem`, `commandRunner`, `resolver`, `serve` y `stdin`. Al implementarlo
+se vio que su único consumidor serían los ejemplos y que obligaría a construir puertos que el
+entrypoint no necesita (un `fs` sin `shell` arrastraría el runner). Si la Fase 3 muestra que repetir
+cuatro líneas en cada entrypoint es el coste real, se añade entonces como azúcar en
+`platform/<host>.ts`, no como concepto del núcleo.
 
-La composición sigue siendo explícita y el provider sigue siendo puro. Para no romper a los usuarios
-actuales, se puede mantener el default actual durante una ventana de deprecación, pero el default
-debe salir del paquete de plataforma, no del provider. La forma más limpia es un `platform` bundle:
+**Lo que sí cambió de forma, y por qué:**
 
-```ts
-export interface Platform {
-  readonly name: string
-  readonly pathStyle: "posix" | "win32"
-  readonly fileSystem: FileSystemPort
-  readonly commandRunner: CommandRunner
-  readonly resolver: WebResolver
-  readonly serve: ServeFn | null
-  readonly stdin: (signal: AbortSignal) => AsyncIterable<string>
-}
-```
-
-`sessionStoreComponent({ directory, fileSystem: platform.fileSystem })`,
-`httpComponent({ serve: platform.serve })`, `cliComponent({ input: platform.stdin(signal) })`. No
-hay magia; hay un objeto que el entrypoint elige.
+- `pathStyle` viaja en el puerto de rutas (`PathPort`, del que `FileSystemPort` hereda), no en la
+  opción del provider: quien resuelve rutas es quien sabe cómo se escriben en su host, y así no hay
+  dos fuentes de verdad. Un `pathStyle` desconocido falla cerrado en vez de caer en POSIX.
+- `cliComponent.input` pasó a `stdin`: una **fábrica** `(signal) => AsyncIterable<string>`, porque
+  la entrada tiene que poder cerrarse con la invocación y cada `run()` necesita la suya.
+- `httpComponent.serve` y `sessionStoreComponent.fileSystem` son obligatorios; `serve: null` sigue
+  significando «sin bind, solo `httpServer.fetch`».
 
 ### 4.5 Stroma también puede tener un `Platform`
 
@@ -411,34 +405,53 @@ elige por ti** y que cada host declara qué puede ofrecer.
 paridad completa en Workers/celld, porque no toca el modelo de ejecución ni crea un plano de
 ejecución.
 
-### Estado de ejecución (rama `portabilidad/fase-0-1-stroma-sin-deno`)
+### Estado de ejecución (rama `portabilidad`)
 
-**Fase 0 y Fase 1, implementadas.** El núcleo de Stroma ya no menciona ningún host: en
-`stroma/packages/core/src` no aparece `Deno`, `process`, `node:` ni `Bun` (ni en código ni en
-comentarios), y `deno task check:no-deno` lo verifica en CI. El único cambio de comportamiento es el
-default de `LoaderOptions.base`.
+**Fases 0, 1 y 2, implementadas.** `deno task check:no-deno` verifica que el núcleo de Stroma y el
+harness de Rorqual no nombran ningún host: la única excepción es
+[`src/platform/deno.ts`](../rorqual/src/platform/deno.ts), que es justamente la capa de plataforma.
+
+**Fase 0 y Fase 1.** El núcleo de Stroma quedó sin `Deno`, `process`, `node:` ni `Bun`, y el único
+cambio de comportamiento es el default de `LoaderOptions.base`.
 
 - **Costura elegida: B (`import.meta.url`) como fallback, A (base explícita) como forma
   recomendada.** `new Loader(ctx)` sigue funcionando, pero sin `base` la resolución cae en el
-  directorio del módulo del loader y **nunca** en el directorio de trabajo. El ejemplo pasa `base`
-  explícita y usa URLs relativas, que es el patrón que conviene documentar para las composiciones
-  reales. Queda abierto si en una revisión futura `base` pasa a ser obligatoria (A): el test de la
-  costura ya distingue ambos mundos.
-- **Tests de la costura.** Dos pruebas nuevas en
+  directorio del módulo del loader y **nunca** en el directorio de trabajo. Queda abierto si en una
+  revisión futura `base` pasa a ser obligatoria (A).
+- **Tests de la costura.** Dos pruebas en
   [`loader-base.test.ts`](../stroma/packages/core/tests/loader/loader-base.test.ts): una carga un
   componente con `base` explícita y el importador real, y otra fija que sin `base` no se consulta el
   directorio de trabajo. La segunda falla contra el código anterior (sonda comprobada: con la base
   anterior el reporte era `IMPORT_FAILED` en vez de `INVALID_COMPONENT`).
-- **Chequeo de CI.** `deno task check:no-deno` busca `Deno.`, `process.`, `node:` y `Bun.` en
-  `stroma/packages/core/src`; es más estricto que el `grep` del plan (cubre también el caso Node) y
-  no necesita excluir comentarios porque ya no queda ninguno que los nombren.
-- **Validación.** `deno test` en **403** (401 + 2); `deno lint` (89 archivos), `deno fmt --check`
-  (108) y `deno task check` verdes. El ejemplo del loader funciona con `--allow-read` (el permiso
-  que ya exigía el `import()` dinámico; el comando documentado no lo incluía y se corrigió).
-- **Siguiente decisión pendiente:** Fase 2 (mover los defaults de Rorqual) frente a Fase 7
-  (autoextensión). La recomendación es hacer la Fase 2 antes que la 7, porque la 7 añade escritura
-  de componentes —un puerto nuevo de `fs`— y lo haría contra una costura que la Fase 2 todavía
-  mueve.
+
+**Fase 2.** Los defaults de Deno salieron de `fs`, `shell`, `web`, `sessions`, `http`, `cli` y
+`paths`, y viven en `@rorqual/harness/platform/deno` (subpath export; `mod.ts` no lo exporta, así
+que el harness se puede bundlear sin arrastrarlo).
+
+- **Los puertos son obligatorios, sin ventana de deprecación.** Un default deprecado dentro del
+  provider obligaría al harness a importar la plataforma, que es exactamente la dirección que la
+  regla de oro prohíbe. Romper la firma una vez es más barato que arrastrar el default.
+- **`pathStyle` en el puerto, no en la opción.** `PathPort` (y `FileSystemPort`) declaran
+  `"posix" | "win32"`; la política de roots ya no lee `Deno.build.os`. Un `pathStyle` desconocido
+  falla cerrado con `TypeError` en vez de caer en POSIX. Cinco pruebas nuevas en
+  [`paths.test.ts`](../rorqual/tests/paths.test.ts) fijan las dos semánticas: separador, rutas
+  absolutas, contención sin distinguir mayúsculas y el `..` que escapa.
+- **`cliComponent.input` pasó a `stdin`**, una fábrica `(signal) => AsyncIterable<string>`: la
+  entrada se cierra con la invocación y cada `run()` tiene la suya.
+- **Shell falla al construir sin entorno cuando `envAllowlist` no está vacío**, en vez de arrancar
+  el proceso con un entorno que la composición creía poblado.
+- **`web` conserva el `fetch` estándar como default** (es API Web, no un host) y exige `resolver`,
+  que es lo que no existe en el estándar.
+- **Validación.** `deno test` en **408** (401 + 2 de la Fase 1 + 5 de la Fase 2); `deno lint` (91),
+  `deno fmt --check` (110) y `deno task check` verdes; los cinco smokes (`store`, `shell`,
+  `web-cap`, `http`, `web`) salen con 0.
+- **Deuda nueva.** `P10.1`: el `web` de Deno conserva la ventana TOCTOU de DNS (**P9.11**) y ahora
+  el resolvedor es un puerto explícito, así que un host con `dial` propio puede cerrarla sin tocar
+  la capacidad. `P10.2`: `sessions.ts` une rutas con `/` y su puerto no declara `pathStyle`; el
+  `.jsonl` de un host `win32` necesita que esa semántica llegue también al store.
+- **Siguiente paso:** Fase 3 (adapters Node/Bun) cuando exista un destino de despliegue; antes que
+  la Fase 7 (autoextensión), porque la 7 añade escritura de componentes —un puerto nuevo de `fs`— y
+  conviene que lo haga sobre la costura definitiva.
 
 ---
 
@@ -460,8 +473,9 @@ Decisiones que hay que tomar:
    provisionalmente con la Fase 1:** `base` sigue siendo opcional y el default es `import.meta.url`;
    las composiciones reales deben pasarla. Lo que queda abierto es si pasa a ser obligatoria (A),
    que sigue siendo la recomendación para cuando el coste de romper sea aceptable.
-2. **¿Los providers exigen el puerto o mantienen el default Deno?** Recomiendo exigirlo; el default
-   es lo que hace que el núcleo dependa de Deno.
+2. **¿Los providers exigen el puerto o mantienen el default Deno?** **Resuelta con la Fase 2:** se
+   exige. Un default deprecado dentro del provider obligaría al harness a importar la plataforma y
+   rompería la regla de oro.
 3. **¿Paquetes separados o un directorio `platform/` con subpath exports?** Para el tamaño actual,
    `src/platform/*` con exports `./deno`, `./node`, `./bun`, `./workers` es suficiente; paquetes
    separados si se publican de forma independiente.

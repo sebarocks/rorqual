@@ -9,8 +9,8 @@
  *
  * 1. **Entrada validada.** Argumentos estructurados, nunca una cadena de shell: `command` y `args`
  *    viajan como argv, así que un espacio o un `;` dentro de un argumento es un carácter, no una
- *    frontera. Se rechazan bytes NUL en cualquier campo —Deno los corta o los confunde con el final
- *    de la cadena— y un `cwd`, un `timeoutMs` o un `maxOutputBytes` mal tipados.
+ *    frontera. Se rechazan bytes NUL en cualquier campo —un runtime los corta o los confunde con
+ *    el final de la cadena— y un `cwd`, un `timeoutMs` o un `maxOutputBytes` mal tipados.
  * 2. **Allowlist (D93).** `command` debe estar en la lista declarada, comparado de forma **exacta**
  *    (una ruta `/usr/bin/git` no es `git`). Un comando no declarado no llega a pedir autorización.
  * 3. **`cwd` dentro de los roots.** Se resuelve con la misma política canónica que `fs` (symlinks y
@@ -84,8 +84,8 @@ const UTF8 = new TextDecoder("utf-8")
  * Orden de ejecución que la capacidad entrega al runner.
  *
  * `cwd` y `env` son **obligatorios y completos**: el runner no hereda el directorio ni el entorno
- * del harness, así que un puerto falso y el puerto real de Deno ejecutan exactamente lo que la
- * capacidad decidió.
+ * del harness, así que un puerto falso y el puerto real de la plataforma ejecutan exactamente lo
+ * que la capacidad decidió.
  */
 export interface CommandRunSpec {
   readonly command: string
@@ -113,7 +113,8 @@ export interface CommandRunOutput {
  * Puerto de procesos que consume la capacidad.
  *
  * Los errores que lance se traducen por nombre (`NotFound`, `PermissionDenied`, `NotCapable`), así
- * que un puerto falso puede producirlos con `new Deno.errors.NotFound()`, como el puerto de `fs`.
+ * que un puerto falso puede producirlos con cualquier error cuyo `name` sea el esperado, como el
+ * puerto de `fs`.
  */
 export interface CommandRunner {
   run(spec: CommandRunSpec): Promise<CommandRunOutput>
@@ -134,13 +135,12 @@ export interface ShellProviderOptions {
    */
   readonly commands: readonly string[]
   /**
-   * Roots dentro de los que puede caer el `cwd`. Por defecto, el directorio de trabajo del proceso
-   * que monta la capacidad, que se captura al construirla.
+   * Roots dentro de los que puede caer el `cwd`. **Obligatorio y no vacío.**
    *
-   * Con un puerto de rutas inyectado (`fileSystem`) ese root por defecto sigue siendo el directorio
-   * **real** del proceso, que el puerto puede no conocer: declara `cwdRoots` explícitamente.
+   * No hay default: el harness no lee el directorio de trabajo del proceso. Quien compone declara
+   * el root —el host pasa el suyo y un test el directorio de su puerto falso—.
    */
-  readonly cwdRoots?: readonly string[]
+  readonly cwdRoots: readonly string[]
   /** Plazo máximo por proceso, en milisegundos. Por defecto 30 000. */
   readonly timeoutMs?: number
   /**
@@ -157,45 +157,21 @@ export interface ShellProviderOptions {
    * arranca con un entorno vacío, no con el del harness.
    */
   readonly envAllowlist?: readonly string[]
-  /** Entorno del que se copian las variables permitidas. Por defecto `Deno.env.toObject()`. */
+  /**
+   * Entorno del que se copian las variables permitidas. Obligatorio cuando `envAllowlist` no está
+   * vacío: el harness no lee el entorno del proceso por su cuenta, lo aporta la plataforma.
+   */
   readonly environment?: () => Readonly<Record<string, string>>
-  /** Puerto de filesystem para resolver el `cwd`. Por defecto, las APIs de Deno. */
-  readonly fileSystem?: PathPort
-  /** Puerto de procesos. Por defecto, `Deno.Command` con la señal de aborto. */
-  readonly runner?: CommandRunner
-}
-
-/** Puerto real de rutas: lo mínimo para canonicalizar el `cwd`. */
-const denoPathPort: PathPort = {
-  realPath: (path) => Deno.realPath(path),
-  async stat(path) {
-    const info = await Deno.stat(path)
-    return { isDirectory: info.isDirectory }
-  },
-}
-
-/**
- * Puerto real de procesos.
- *
- * `clearEnv` y `stdin: "null"` son deliberados: el proceso recibe exactamente el entorno que la
- * capacidad filtró y no puede leer la entrada estándar del harness —una CLI interactiva no debe
- * ceder su terminal a un comando—. `signal` ata la vida del proceso al plazo y a la cancelación.
- */
-const denoCommandRunner: CommandRunner = {
-  async run(spec) {
-    const command = new Deno.Command(spec.command, {
-      args: [...spec.args],
-      cwd: spec.cwd,
-      env: { ...spec.env },
-      clearEnv: true,
-      stdin: "null",
-      stdout: "piped",
-      stderr: "piped",
-      signal: spec.signal,
-    })
-    const output = await command.output()
-    return { code: output.code, stdout: output.stdout, stderr: output.stderr }
-  },
+  /**
+   * Puerto de rutas para resolver el `cwd` y aplicar la política de roots. **Obligatorio**: sin él
+   * no hay forma de garantizar que el proceso arranca dentro de un root declarado.
+   */
+  readonly fileSystem: PathPort
+  /**
+   * Puerto de procesos. **Obligatorio**: el provider no aporta un default, porque un default ataría
+   * el harness al host. La plataforma lo entrega desde fuera.
+   */
+  readonly runner: CommandRunner
 }
 
 /**
@@ -214,9 +190,7 @@ export function shellProvider(options: ShellProviderOptions): Component {
   const commands = stringList(options.commands, "commands")
   if (commands.length === 0) throw new Error("shell requires at least one allowed command")
   const allowed = new Set(commands)
-  const cwdRoots = options.cwdRoots === undefined
-    ? Object.freeze([Deno.cwd()])
-    : stringList(options.cwdRoots, "cwdRoots")
+  const cwdRoots = stringList(options.cwdRoots, "cwdRoots")
   if (cwdRoots.length === 0) throw new Error("shell requires at least one cwd root")
   const initialTimeoutMs = readTimeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, "timeoutMs")
   const initialMaxOutputBytes = positiveInteger(
@@ -227,12 +201,20 @@ export function shellProvider(options: ShellProviderOptions): Component {
   if (options.environment !== undefined && typeof options.environment !== "function") {
     throw new TypeError("environment must be a function")
   }
-  const environment = options.environment ?? (() => Deno.env.toObject())
-  if (options.runner !== undefined && typeof options.runner?.run !== "function") {
+  // Sin puerto de entorno no hay de dónde copiar: falla al construir en vez de arrancar el proceso
+  // con un entorno vacío que la composición creía poblado.
+  if (envAllowlist.length > 0 && options.environment === undefined) {
+    throw new TypeError("shell requires an environment port when envAllowlist is not empty")
+  }
+  const environment = options.environment ?? (() => ({}))
+  if (options.runner === undefined || typeof options.runner.run !== "function") {
     throw new TypeError("runner must implement run(spec)")
   }
-  const runner = options.runner ?? denoCommandRunner
-  const pathPort = options.fileSystem ?? denoPathPort
+  const runner = options.runner
+  if (options.fileSystem === undefined) {
+    throw new TypeError("shell requires a fileSystem port")
+  }
+  const pathPort = options.fileSystem
   // La misma política de roots que `fs`: canonicalización perezosa, symlinks y contención por
   // segmento (6.1/6.3). Los roots son ámbito del montaje y no se actualizan.
   const { roots, locate } = createRootResolver(cwdRoots, pathPort)
@@ -583,7 +565,7 @@ function detailsFor(
  *
  * El tipo describe la petición, pero en ejecución puede llegar cualquier cosa: un llamador directo
  * del servicio no pasa por la tool, y la tool recibe el input del modelo. Un byte NUL se rechaza
- * aquí aunque Deno lo rechace después: el error de la plataforma habla de una ruta o de datos
+ * aquí aunque el host lo rechace después: el error de la plataforma habla de una ruta o de datos
  * internos y no del campo que lo trae.
  */
 function parseRunRequest(value: unknown, label: string): ShellRunRequest {

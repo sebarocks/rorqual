@@ -24,7 +24,11 @@ export interface SessionStoreOptions {
   readonly directory?: string
   readonly createId?: () => string
   readonly now?: () => Date
-  readonly fileSystem?: SessionFileSystem
+  /**
+   * Puerto de almacenamiento de sesiones. **Obligatorio**: el harness no escribe en el filesystem
+   * del proceso por su cuenta. La plataforma lo entrega desde fuera.
+   */
+  readonly fileSystem: SessionFileSystem
   /**
    * Lo que una sesión **es**: los componentes que se montan en su árbol.
    *
@@ -82,11 +86,14 @@ interface OperationRecord {
 /** Todo lo que puede aparecer en el `.jsonl` de una sesión. */
 type SessionLogRecord = SessionRecord | MessageRecord | OperationRecord
 
-export function sessionStoreComponent(options: SessionStoreOptions = {}): Component {
+export function sessionStoreComponent(options: SessionStoreOptions): Component {
   const directory = options.directory ?? DEFAULT_DIRECTORY
   const createId = options.createId ?? (() => crypto.randomUUID())
   const now = options.now ?? (() => new Date())
-  const fileSystem = options.fileSystem ?? denoFileSystem
+  if (options.fileSystem === undefined) {
+    throw new TypeError("sessionStoreComponent requires a fileSystem port")
+  }
+  const fileSystem = options.fileSystem
   const composition = toComposition(options.composition)
 
   return {
@@ -665,38 +672,4 @@ function isOperationMetadata(value: unknown): value is OperationMetadata {
   if (typeof value.operation !== "string" || value.operation.length === 0) return false
   return value.reversibility === "reversible" || value.reversibility === "compensable" ||
     value.reversibility === "irreversible"
-}
-
-const denoFileSystem: SessionFileSystem = {
-  async ensureDirectory(path) {
-    await Deno.mkdir(path, { recursive: true })
-  },
-  async listFiles(path) {
-    const files: string[] = []
-    for await (const entry of Deno.readDir(path)) {
-      if (entry.isFile) files.push(entry.name)
-    }
-    return files
-  },
-  readTextFile: async (path) => {
-    try {
-      return await Deno.readTextFile(path)
-    } catch (error) {
-      if (error instanceof Deno.errors.NotFound) return undefined
-      throw error
-    }
-  },
-  async appendTextFile(path, content) {
-    await Deno.writeFile(path, new TextEncoder().encode(content), { append: true, create: true })
-  },
-  async rename(from, to) {
-    try {
-      await Deno.rename(from, to)
-      return true
-    } catch (error) {
-      if (error instanceof Deno.errors.NotFound) return false
-      throw error
-    }
-  },
-  remove: (path) => Deno.remove(path),
 }

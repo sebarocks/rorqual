@@ -53,7 +53,7 @@ export async function installBase(
 export async function installStorage(
   ctx: Context,
   fileSystem: SessionFileSystem,
-  options: SessionStoreOptions = {},
+  options: Omit<SessionStoreOptions, "fileSystem"> = {},
 ): Promise<void> {
   const sessions = ctx.use(
     sessionStoreComponent({ directory: "sessions", fileSystem, ...options }),
@@ -76,10 +76,14 @@ export async function installInteractive(
 /** Transportes HTTP y SSE sin bind real: se ejercita `httpServer.fetch`. */
 export async function installHttp(
   ctx: Context,
-  options: HttpOptions = {},
+  options: Partial<HttpOptions> = {},
   sseOptions: SseOptions = { heartbeatMs: false },
 ): Promise<void> {
-  const http = ctx.use(httpComponent({ serve: null, allowAnonymous: true, ...options }))
+  const http = ctx.use(httpComponent({
+    allowAnonymous: true,
+    ...options,
+    serve: options.serve === undefined ? null : options.serve,
+  }))
   await http.await()
   const sse = ctx.use(sseComponent(sseOptions))
   await sse.await()

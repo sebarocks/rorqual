@@ -23,7 +23,10 @@ export interface ServeHandle {
   shutdown(): Promise<void>
 }
 
-/** Bind inyectable para pruebas; el valor por defecto es `Deno.serve`. */
+/**
+ * Bind del servidor. **Obligatorio**: el harness no abre un socket por su cuenta, lo aporta la
+ * plataforma; `null` desactiva el bind y deja solo `httpServer.fetch` (tests y mounts embebidos).
+ */
 export type ServeFn = (
   options: ServeOptions,
   handler: (request: Request) => Promise<Response>,
@@ -65,8 +68,8 @@ export interface HttpOptions {
    */
   readonly allowedOrigins?: readonly string[]
   readonly onListen?: (address: ServeAddress) => void
-  /** Inyectable para pruebas; `null` desactiva el bind y deja solo `httpServer.fetch`. */
-  readonly serve?: ServeFn | null
+  /** Bind del servidor; `null` desactiva el bind y deja solo `httpServer.fetch`. */
+  readonly serve: ServeFn | null
   /** Destino de los errores internos. Por defecto, se descartan. */
   readonly logger?: (line: string) => void
 }
@@ -86,7 +89,7 @@ const CORS_ALLOWED_HEADERS = "authorization, content-type, last-event-id"
  * No inyecta `llm` ni conoce credenciales del proveedor: el transporte solo puede hablar de
  * sesiones y ejecuciones, así que las API keys no salen del proceso del harness.
  */
-export function httpComponent(options: HttpOptions = {}): Component {
+export function httpComponent(options: HttpOptions): Component {
   const resolved = resolveOptions(options)
   return {
     // `events` entra solo para publicar la marca de secuencia por sesión (`lastSeq`), que es lo
@@ -99,7 +102,7 @@ export function httpComponent(options: HttpOptions = {}): Component {
       for (const route of sessionRoutes(ctx, resolved)) runtime.register(route)
       runtime.register(approvalRoute(ctx, resolved))
 
-      const server = resolved.serve === null ? undefined : (resolved.serve ?? defaultServe)({
+      const server = resolved.serve === null ? undefined : resolved.serve({
         hostname: resolved.hostname,
         port: resolved.port,
         signal: runtime.signal,
@@ -525,7 +528,7 @@ interface ResolvedHttpOptions {
   readonly allowedOrigins: readonly string[]
   readonly rateLimit: false | { readonly windowMs: number; readonly max: number }
   readonly onListen?: (address: ServeAddress) => void
-  readonly serve?: ServeFn | null
+  readonly serve: ServeFn | null
   readonly logger?: (line: string) => void
 }
 
@@ -541,6 +544,9 @@ function resolveOptions(options: HttpOptions): ResolvedHttpOptions {
   const bodyTimeoutMs = options.bodyTimeoutMs ?? 30_000
   if (!Number.isInteger(bodyTimeoutMs) || bodyTimeoutMs < 1) {
     throw new RangeError("bodyTimeoutMs must be a positive integer")
+  }
+  if (options.serve === undefined) {
+    throw new TypeError("httpComponent requires a serve port, or serve: null to disable the bind")
   }
   const allowAnonymous = options.allowAnonymous ?? false
   if (!allowAnonymous && !options.authToken) {
@@ -564,8 +570,6 @@ function resolveOptions(options: HttpOptions): ResolvedHttpOptions {
     logger: options.logger,
   }
 }
-
-const defaultServe: ServeFn = (options, handler) => Deno.serve(options, handler)
 
 function jsonResponse(status: number, body: unknown, headers?: HeadersInit): Response {
   return new Response(JSON.stringify(body), {

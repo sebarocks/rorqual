@@ -6,7 +6,7 @@
  * (P9.2), así que aquí no hay operación sensible que autorizar.
  *
  * La política de la capacidad vive en este módulo y en la resolución compartida de `paths.ts`; el
- * puerto `FileSystemPort` la hace probable sin permisos de Deno: los tests usan un filesystem en
+ * puerto `FileSystemPort` la hace probable sin permisos del host: los tests usan un filesystem en
  * memoria y comprueban escapes, symlinks y límites.
  *
  * Resolución canónica (D89): cada operación resuelve la ruta antes de tocar el contenido. La
@@ -32,7 +32,7 @@
 import type { Component } from "@stroma/core"
 import type { FsPolicyUpdate, FsService, Reversibility, ToolDefinition } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
-import { childPath, createRootResolver, mapPortError } from "./paths.ts"
+import { childPath, createRootResolver, mapPortError, type PathPort } from "./paths.ts"
 import { positiveInteger, readPolicyPatch } from "./policy.ts"
 
 const DEFAULT_MAX_BYTES = 1024 * 1024
@@ -52,15 +52,16 @@ export interface FileSystemStat {
  *
  * `realPath` es obligatorio y no opcional: sin resolución canónica no se puede garantizar que la
  * ruta quede dentro de un root. Los errores que lance se traducen por nombre (`NotFound`,
- * `NotADirectory`, `PermissionDenied`, `NotCapable`, `FilesystemLoop`), así que un puerto falso puede
- * producirlos con `new Deno.errors.NotFound()`.
+ * `NotADirectory`, `PermissionDenied`, `NotCapable`, `FilesystemLoop`), así que un puerto falso
+ * puede producirlos con cualquier error cuyo `name` sea el esperado.
  *
  * `readFile` devuelve **bytes**: la política de texto —decodificar en UTF-8 estricto— vive en la
  * capacidad y no en el puerto, para que valga igual con el puerto real y con uno falso.
+ *
+ * Hereda de `PathPort` la semántica de rutas del host (`pathStyle`): la política de roots no lee
+ * ninguna global, así que un puerto en memoria declara POSIX y el de Windows declara `win32`.
  */
-export interface FileSystemPort {
-  /** Resuelve symlinks y normaliza; lanza si la ruta no existe. */
-  realPath(path: string): Promise<string>
+export interface FileSystemPort extends PathPort {
   stat(path: string): Promise<FileSystemStat>
   readFile(path: string): Promise<Uint8Array>
   /** Nombres de las entradas de un directorio, sin `.` ni `..`. */
@@ -74,23 +75,12 @@ export interface FsProviderOptions {
   readonly maxBytes?: number
   /** Máximo de entradas que `listDirectory` devuelve. Por defecto 1000. */
   readonly maxEntries?: number
-  /** Puerto de filesystem. Por defecto, las APIs de Deno. */
-  readonly fileSystem?: FileSystemPort
-}
-
-/** Puerto real: `Deno.*`, con los errores que la capacidad sabe traducir. */
-const denoFileSystem: FileSystemPort = {
-  realPath: (path) => Deno.realPath(path),
-  async stat(path) {
-    const info = await Deno.stat(path)
-    return { size: info.size, isFile: info.isFile, isDirectory: info.isDirectory }
-  },
-  readFile: (path) => Deno.readFile(path),
-  async readDir(path) {
-    const names: string[] = []
-    for await (const entry of Deno.readDir(path)) names.push(entry.name)
-    return names
-  },
+  /**
+   * Puerto de filesystem. **Obligatorio**: el provider no aporta un default, porque un default
+   * ataría el harness al host. La plataforma lo entrega desde fuera (`@rorqual/harness/platform/deno`
+   * exporta el de Deno).
+   */
+  readonly fileSystem: FileSystemPort
 }
 
 /**
@@ -114,7 +104,10 @@ export function fsProvider(options: FsProviderOptions): Component {
   }))
   const initialMaxBytes = positiveInteger(options.maxBytes ?? DEFAULT_MAX_BYTES, "maxBytes")
   const initialMaxEntries = positiveInteger(options.maxEntries ?? DEFAULT_MAX_ENTRIES, "maxEntries")
-  const port = options.fileSystem ?? denoFileSystem
+  if (options.fileSystem === undefined) {
+    throw new TypeError("fs requires a fileSystem port")
+  }
+  const port = options.fileSystem
 
   // La canonicalización de roots, su orden y la contención por segmento viven en `paths.ts`: `shell`
   // valida el `cwd` con la misma política (6.3). Los roots son ámbito del montaje y no se actualizan.
@@ -170,9 +163,9 @@ export function fsProvider(options: FsProviderOptions): Component {
               `File exceeds ${maxBytes} bytes: ${path}`,
             )
           }
-          // Decodificación estricta: `Deno.readTextFile` decodifica con reemplazo (U+FFFD), así que
-          // un binario se leería como texto y entraría en la sesión. El contrato de la tool es texto
-          // UTF-8 y un archivo que no lo es falla con un código estable (F9).
+          // Decodificación estricta: una lectura de texto del host suele decodificar con reemplazo
+          // (U+FFFD), así que un binario se leería como texto y entraría en la sesión. El contrato
+          // de la tool es texto UTF-8 y un archivo que no lo es falla con un código estable (F9).
           try {
             return UTF8.decode(bytes)
           } catch (cause) {
@@ -208,7 +201,7 @@ export function fsProvider(options: FsProviderOptions): Component {
           // Rutas absolutas construidas sobre el directorio canónico, con el nombre sin resolver:
           // con varios roots un nombre suelto podría resolverse en otro root y leer un archivo
           // distinto del que se listó. Una entrada que sea un symlink conserva su propio nombre (F3).
-          return [...names].sort().map((name) => childPath(canonical, name))
+          return [...names].sort().map((name) => childPath(canonical, name, port.pathStyle))
         },
         async stat(path) {
           const canonical = await locate(path)

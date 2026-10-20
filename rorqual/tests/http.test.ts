@@ -26,7 +26,7 @@ import {
 } from "./support/harness.ts"
 
 async function setup(
-  options: HttpOptions = {},
+  options: Partial<HttpOptions> = {},
   llm: Llm = echoLlm(),
 ): Promise<Context> {
   const ctx = Context.create()

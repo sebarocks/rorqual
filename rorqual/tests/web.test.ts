@@ -222,48 +222,68 @@ async function assertWebError(
 
 // ——— Construcción: una composición mal configurada falla donde se declara ———
 
+/** Opciones mínimas válidas: allowlist y resolvedor, que son los dos puertos obligatorios. */
+function options(overrides: Partial<WebProviderOptions> = {}): WebProviderOptions {
+  return { hosts: ["a.test"], resolver: new FakeResolver(), ...overrides }
+}
+
 Deno.test("webProvider exige una allowlist de hosts no vacía", () => {
-  assertThrows(() => webProvider({ hosts: [] }), Error, "at least one allowed host")
-  assertThrows(() => webProvider({ hosts: undefined as never }), TypeError)
+  assertThrows(() => webProvider(options({ hosts: [] })), Error, "at least one allowed host")
+  assertThrows(() => webProvider(options({ hosts: undefined as never })), TypeError)
 })
 
 Deno.test("webProvider rechaza entradas de allowlist que no son host[:puerto]", () => {
-  assertThrows(() => webProvider({ hosts: ["https://api.example.com"] }), Error, "not URLs")
-  assertThrows(() => webProvider({ hosts: ["api.example.com/path"] }), Error, "not URLs")
-  assertThrows(() => webProvider({ hosts: ["user@api.example.com"] }), Error, "not URLs")
-  assertThrows(() => webProvider({ hosts: [""] }), Error, "non-empty strings")
-  assertThrows(() => webProvider({ hosts: ["api.example.com:0"] }), RangeError, "invalid port")
-  assertThrows(() => webProvider({ hosts: ["api.example.com:70000"] }), RangeError, "invalid port")
-  assertThrows(() => webProvider({ hosts: ["api.example.com\0"] }), TypeError, "NUL")
+  assertThrows(
+    () => webProvider(options({ hosts: ["https://api.example.com"] })),
+    Error,
+    "not URLs",
+  )
+  assertThrows(() => webProvider(options({ hosts: ["api.example.com/path"] })), Error, "not URLs")
+  assertThrows(
+    () => webProvider(options({ hosts: ["user@api.example.com"] })),
+    Error,
+    "not URLs",
+  )
+  assertThrows(() => webProvider(options({ hosts: [""] })), Error, "non-empty strings")
+  assertThrows(
+    () => webProvider(options({ hosts: ["api.example.com:0"] })),
+    RangeError,
+    "invalid port",
+  )
+  assertThrows(
+    () => webProvider(options({ hosts: ["api.example.com:70000"] })),
+    RangeError,
+    "invalid port",
+  )
+  assertThrows(() => webProvider(options({ hosts: ["api.example.com\0"] })), TypeError, "NUL")
 })
 
 Deno.test("webProvider rechaza métodos desconocidos y listas vacías", () => {
-  assertThrows(() => webProvider({ hosts: ["a.test"], methods: ["FETCH"] }), Error, "does not know")
-  assertThrows(() => webProvider({ hosts: ["a.test"], methods: [] }), Error, "allowed method")
+  assertThrows(
+    () => webProvider(options({ methods: ["FETCH"] })),
+    Error,
+    "does not know",
+  )
+  assertThrows(() => webProvider(options({ methods: [] })), Error, "allowed method")
 })
 
 Deno.test("webProvider valida los límites y los puertos inyectados", () => {
-  assertThrows(() => webProvider({ hosts: ["a.test"], timeoutMs: 0 }), RangeError)
-  assertThrows(
-    () => webProvider({ hosts: ["a.test"], timeoutMs: 2 ** 31 }),
-    RangeError,
-    "timeoutMs",
-  )
-  assertThrows(() => webProvider({ hosts: ["a.test"], maxBytes: 0 }), RangeError)
-  assertThrows(() => webProvider({ hosts: ["a.test"], maxBodyBytes: -1 }), RangeError)
-  assertThrows(() => webProvider({ hosts: ["a.test"], maxRedirects: -1 }), RangeError)
+  assertThrows(() => webProvider(options({ timeoutMs: 0 })), RangeError)
+  assertThrows(() => webProvider(options({ timeoutMs: 2 ** 31 })), RangeError, "timeoutMs")
+  assertThrows(() => webProvider(options({ maxBytes: 0 })), RangeError)
+  assertThrows(() => webProvider(options({ maxBodyBytes: -1 })), RangeError)
+  assertThrows(() => webProvider(options({ maxRedirects: -1 })), RangeError)
   // `maxRedirects: 0` es válido: no seguir ninguna redirección.
-  assert(webProvider({ hosts: ["a.test"], maxRedirects: 0 }) !== undefined)
-  assertThrows(() => webProvider({ hosts: ["a.test"], fetch: {} as never }), TypeError, "fetch")
+  assert(webProvider(options({ maxRedirects: 0 })) !== undefined)
+  assertThrows(() => webProvider(options({ fetch: {} as never })), TypeError, "fetch")
+  assertThrows(() => webProvider(options({ resolver: {} as never })), TypeError, "resolver")
+  // El resolvedor no tiene default: sin puerto, la capacidad no se monta.
   assertThrows(
-    () => webProvider({ hosts: ["a.test"], resolver: {} as never }),
+    () => webProvider({ hosts: ["a.test"], resolver: undefined as never }),
     TypeError,
-    "resolver",
+    "requires a resolver port",
   )
-  assertThrows(
-    () => webProvider({ hosts: ["a.test"], allowPrivateNetworks: "yes" as never }),
-    TypeError,
-  )
+  assertThrows(() => webProvider(options({ allowPrivateNetworks: "yes" as never })), TypeError)
 })
 
 Deno.test("el servicio publica la allowlist, los métodos y los límites efectivos", async () => {

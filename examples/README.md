@@ -308,10 +308,23 @@ hook no la ve ni puede vetarla, y la autoridad es la política de `approvalCompo
 de Deno:
 
 ```ts
+import {
+  denoCommandRunner,
+  denoPathPort,
+  denoSessionFileSystem,
+} from "@rorqual/harness/platform/deno"
+
 sessionStoreComponent({
+  // El harness no aporta defaults del host: cada puerto se pasa explícito.
+  fileSystem: denoSessionFileSystem,
   composition: [
     approvalComponent({ policy }), // decide allow/deny/ask por `kind` ("shell")
-    shellProvider({ commands: ["git"], cwdRoots: [workspace] }),
+    shellProvider({
+      commands: ["git"],
+      cwdRoots: [workspace],
+      runner: denoCommandRunner,
+      fileSystem: denoPathPort,
+    }),
     shellTools(), // registra `run_command`
     agentComponent(),
   ],
@@ -327,10 +340,18 @@ harness.
 `webProvider` (6.4) sigue el mismo patrón para la red, con `webTools()` registrando `http_fetch`:
 
 ```ts
+// `denoServe` si el harness abre el servidor; `denoStdin` si la CLI lee la entrada estándar.
+import { denoResolver, denoSessionFileSystem } from "@rorqual/harness/platform/deno"
+
 sessionStoreComponent({
+  fileSystem: denoSessionFileSystem,
   composition: [
     approvalComponent({ policy }), // decide allow/deny/ask por `kind` ("web.mutate")
-    webProvider({ hosts: ["api.example.com"], methods: ["GET", "HEAD", "POST"] }),
+    webProvider({
+      hosts: ["api.example.com"],
+      methods: ["GET", "HEAD", "POST"],
+      resolver: denoResolver, // la resolución de nombres también es del host
+    }),
     webTools(), // registra `http_fetch`
     agentComponent(),
   ],

@@ -2,8 +2,9 @@
  * Smoke test opt-in del `session-store` contra el sistema de archivos real.
  *
  * Los tests automáticos usan un filesystem en memoria para no ampliar los permisos del proceso de
- * tests. Este ejemplo ejercita el adapter Deno —lecturas ausentes, `rename`, cuarentena, borrado
- * transaccional y apertura bajo demanda— con el mismo código que corre en producción:
+ * tests. Este ejemplo ejercita el puerto de la plataforma Deno —lecturas ausentes, `rename`,
+ * cuarentena, borrado transaccional y apertura bajo demanda— con el mismo código que corre en
+ * producción:
  *
  *   deno task smoke:store
  */
@@ -16,6 +17,7 @@ import {
   sessionStoreComponent,
   toolsProvider,
 } from "@rorqual/harness"
+import { denoSessionFileSystem } from "@rorqual/harness/platform/deno"
 
 const directory = ".rorqual/smoke"
 let failures = 0
@@ -36,7 +38,7 @@ async function setup(llm?: Llm): Promise<Context> {
     ctx.use(llmProvider(llm ?? { complete: () => Promise.resolve({ content: "smoke" }) })).await(),
     ctx.use(toolsProvider([])).await(),
   ])
-  await ctx.use(sessionStoreComponent({ directory })).await()
+  await ctx.use(sessionStoreComponent({ directory, fileSystem: denoSessionFileSystem })).await()
   await ctx.use(runManagerComponent()).await()
   return ctx
 }

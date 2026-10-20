@@ -30,6 +30,7 @@ import {
   webProvider,
   webTools,
 } from "@rorqual/harness"
+import { denoResolver } from "@rorqual/harness/platform/deno"
 
 const checks: string[] = []
 const check = (label: string, ok: boolean): void => {
@@ -125,6 +126,7 @@ await ctx.use(sessionStoreComponent({
       maxBodyBytes: 1024,
       // Única concesión del smoke: el servidor es local y la red privada está bloqueada por defecto.
       allowPrivateNetworks: true,
+      resolver: denoResolver,
     }),
     webTools(),
     agentComponent(),
@@ -266,6 +268,7 @@ check(
   await strict.use(eventsComponent()).await()
   await strict.use(webProvider({
     hosts: [`127.0.0.1:${(server.addr as Deno.NetAddr).port}`],
+    resolver: denoResolver,
     // Sin `allowPrivateNetworks`: la dirección de loopback tiene que denegarse aunque esté declarada.
   })).await()
   const strictWeb = strict.get("web") as { fetch: (request: unknown) => Promise<unknown> }

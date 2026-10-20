@@ -22,6 +22,7 @@ import "../src/contracts.ts"
  * permite montar escapes sin tocar el disco ni pedir `--allow-read`.
  */
 class MemoryFileSystem implements FileSystemPort {
+  readonly pathStyle = "posix" as const
   readonly #files = new Map<string, Uint8Array>()
   readonly #directories = new Set<string>(["/"])
   readonly #symlinks = new Map<string, string>()
@@ -374,17 +375,24 @@ Deno.test("list_dir conserva el nombre del enlace y su lectura se rechaza", asyn
 })
 
 Deno.test("fsProvider exige roots y límites válidos", () => {
-  assertThrows(() => fsProvider({ roots: [] }), Error, "at least one root")
-  assertThrows(() => fsProvider({ roots: [""] }), Error, "non-empty strings")
+  const fileSystem = new MemoryFileSystem()
+  assertThrows(() => fsProvider({ roots: [], fileSystem }), Error, "at least one root")
+  assertThrows(() => fsProvider({ roots: [""], fileSystem }), Error, "non-empty strings")
   assertThrows(
-    () => fsProvider({ roots: ["/ws"], maxBytes: 0 }),
+    () => fsProvider({ roots: ["/ws"], fileSystem, maxBytes: 0 }),
     RangeError,
     "positive integer",
   )
   assertThrows(
-    () => fsProvider({ roots: ["/ws"], maxEntries: 0 }),
+    () => fsProvider({ roots: ["/ws"], fileSystem, maxEntries: 0 }),
     RangeError,
     "positive integer",
+  )
+  // El puerto no tiene default: el provider no adivina el host.
+  assertThrows(
+    () => fsProvider({ roots: ["/ws"], fileSystem: undefined as never }),
+    TypeError,
+    "requires a fileSystem port",
   )
 })
 

@@ -79,7 +79,7 @@ export {
   fsTools,
 } from "./src/capabilities/fs.ts"
 // Puerto de rutas compartido por las capacidades acotadas a roots (`fs` y el `cwd` de `shell`).
-export type { PathPort } from "./src/capabilities/paths.ts"
+export type { PathPort, PathStyle } from "./src/capabilities/paths.ts"
 export {
   type CommandRunner,
   type CommandRunOutput,
@@ -96,7 +96,7 @@ export {
   type WebResolver,
   webTools,
 } from "./src/capabilities/web.ts"
-export { cliComponent, type CliOptions } from "./src/cli.ts"
+export { cliComponent, type CliOptions, type StdinPort } from "./src/cli.ts"
 export { HarnessError, HarnessErrorCode } from "./src/errors.ts"
 export { eventsComponent, type EventsOptions } from "./src/events.ts"
 export {

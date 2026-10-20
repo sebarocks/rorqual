@@ -95,6 +95,7 @@ function hangingRunner(): {
  * Reproduce los errores que produce Deno por nombre, que es lo único que la resolución consulta.
  */
 class MemoryPathPort implements PathPort {
+  readonly pathStyle = "posix" as const
   readonly #directories = new Set<string>(["/"])
   readonly #files = new Set<string>()
   readonly #symlinks = new Map<string, string>()
@@ -702,60 +703,79 @@ Deno.test("valida el input del servicio", async () => {
 })
 
 Deno.test("valida sus opciones al construirse", () => {
+  const paths = new MemoryPathPort().addDirectory("/ws")
+  const base = {
+    commands: ["ok"],
+    cwdRoots: ["/ws"],
+    runner: new FakeRunner(),
+    fileSystem: paths,
+  }
   assertThrows(
-    () => shellProvider({ commands: [] }),
+    () => shellProvider({ ...base, commands: [] }),
     Error,
     "at least one allowed command",
   )
   assertThrows(
-    () => shellProvider({ commands: ["ok"], cwdRoots: [] }),
+    () => shellProvider({ ...base, cwdRoots: [] }),
     Error,
     "at least one cwd root",
   )
   assertThrows(
-    () => shellProvider({ commands: [""] }),
+    () => shellProvider({ ...base, commands: [""] }),
     Error,
     "commands must be non-empty strings",
   )
   assertThrows(
-    () => shellProvider({ commands: ["ok"], timeoutMs: 0 }),
+    () => shellProvider({ ...base, timeoutMs: 0 }),
     RangeError,
     "positive integer",
   )
   assertThrows(
-    () => shellProvider({ commands: ["ok"], timeoutMs: 2 ** 31 }),
+    () => shellProvider({ ...base, timeoutMs: 2 ** 31 }),
     RangeError,
     "between 1 and 2147483647",
   )
   assertThrows(
-    () => shellProvider({ commands: ["ok"], maxOutputBytes: 0 }),
+    () => shellProvider({ ...base, maxOutputBytes: 0 }),
     RangeError,
     "positive integer",
   )
   assertThrows(
-    () => shellProvider({ commands: ["ec\0ho"] }),
+    () => shellProvider({ ...base, commands: ["ec\0ho"] }),
     TypeError,
     "commands must not contain NUL bytes",
   )
   assertThrows(
-    () => shellProvider({ commands: ["ok"], cwdRoots: ["/ws\0"] }),
+    () => shellProvider({ ...base, cwdRoots: ["/ws\0"] }),
     TypeError,
     "cwdRoots must not contain NUL bytes",
   )
   assertThrows(
-    () => shellProvider({ commands: ["ok"], envAllowlist: ["PA\0TH"] }),
+    () => shellProvider({ ...base, envAllowlist: ["PA\0TH"] }),
     TypeError,
     "envAllowlist must not contain NUL bytes",
   )
   assertThrows(
-    () => shellProvider({ commands: ["ok"], environment: {} as never }),
+    () => shellProvider({ ...base, environment: {} as never }),
     TypeError,
     "environment must be a function",
   )
+  // Sin puerto de entorno no hay de dónde copiar: falla al construir, no en la primera ejecución.
   assertThrows(
-    () => shellProvider({ commands: ["ok"], runner: {} as never }),
+    () => shellProvider({ ...base, envAllowlist: ["PATH"] }),
+    TypeError,
+    "requires an environment port",
+  )
+  assertThrows(
+    () => shellProvider({ ...base, runner: {} as never }),
     TypeError,
     "runner must implement run(spec)",
+  )
+  // Los puertos no tienen default: el provider no adivina el host.
+  assertThrows(
+    () => shellProvider({ ...base, fileSystem: undefined as never }),
+    TypeError,
+    "requires a fileSystem port",
   )
 })
 

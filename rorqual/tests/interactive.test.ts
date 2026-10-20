@@ -156,7 +156,9 @@ Deno.test("CLI handles local session commands without owning agent-loop logic", 
     yield "/history"
     yield "/quit"
   }
-  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  const cli = ctx.use(
+    cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
+  )
   await cli.await()
   await ctx.cli.run()
 
@@ -186,7 +188,9 @@ Deno.test("la CLI envía un mensaje, observa eventos en vuelo y cancela la ejecu
     await settled
     yield "/quit"
   }
-  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  const cli = ctx.use(
+    cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
+  )
   await cli.await()
   await ctx.cli.run()
 
@@ -247,7 +251,9 @@ Deno.test("un .jsonl corrupto queda en cuarentena y no impide arrancar la CLI", 
   const commands = async function* () {
     yield "/quit"
   }
-  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  const cli = ctx.use(
+    cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
+  )
   await cli.await()
   await ctx.cli.run()
   assertEquals(output.some((line) => line.includes("quarantined")), true)
@@ -373,7 +379,9 @@ Deno.test("la CLI borra una sesión con /delete", async () => {
     yield "/sessions"
     yield "/quit"
   }
-  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  const cli = ctx.use(
+    cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
+  )
   await cli.await()
   await ctx.cli.run()
 
@@ -432,7 +440,9 @@ Deno.test("un fallo se reporta aunque el evento se pierda al cambiar de sesión"
     await new Promise((resolve) => setTimeout(resolve, 0))
     yield "/quit"
   }
-  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  const cli = ctx.use(
+    cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
+  )
   await cli.await()
   await ctx.cli.run()
 
@@ -494,7 +504,9 @@ Deno.test("la CLI imprime la llamada y el resultado de la tool desde el transcri
     await new Promise((resolve) => setTimeout(resolve, 0))
     yield "/quit"
   }
-  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  const cli = ctx.use(
+    cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
+  )
   await cli.await()
   await ctx.cli.run()
 
@@ -592,7 +604,9 @@ Deno.test("la CLI muestra la solicitud de approval y la resuelve con /approve", 
     yield `/approve ${approvalId} allow`
     yield "/quit"
   }
-  const cli = ctx.use(cliComponent({ input: commands(), output: (line) => output.push(line) }))
+  const cli = ctx.use(
+    cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
+  )
   await cli.await()
   await ctx.cli.run()
 

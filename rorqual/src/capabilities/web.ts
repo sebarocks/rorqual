@@ -46,9 +46,9 @@
  *
  * Límite conocido (**P9.11**): la comprobación de red privada resuelve el host y `fetch` vuelve a
  * resolver por su cuenta, así que un DNS que cambie de respuesta entre ambas alcanzaría una
- * dirección privada. En Deno 2.9.7 `Deno.createHttpClient({ dial })` no invoca el callback, así que
- * la fijación de conexión pide un proxy propio y queda fuera de esta entrega. Misma clase de ventana
- * que **P9.7** abrió para `fs` y el `cwd` de `shell`.
+ * dirección privada. La fijación de conexión pide un puerto con `dial` propio —un proxy o un
+ * cliente HTTP del host, que el `fetch` estándar no ofrece— y queda fuera de esta entrega. Misma
+ * clase de ventana que **P9.7** abrió para `fs` y el `cwd` de `shell`.
  *
  * Desde la 6.5 el plazo, los topes de cuerpo y el máximo de redirects son **política viva**:
  * `update` los sustituye sin recargar la fiber, `limits` es la instantánea vigente y cada llamada
@@ -144,7 +144,7 @@ export interface WebFetchOutput {
  * `redirect` es fijo en `"manual"`: la capacidad decide cada salto, así que un puerto que siga
  * redirects por su cuenta se saltaría la política. Los errores que lance se traducen por nombre
  * (`NotFound`, `PermissionDenied`, `NotCapable`, `ConnectionRefused`, `TimedOut`), así que un puerto
- * falso puede producirlos con `new Deno.errors.NotFound()`.
+ * falso puede producirlos con cualquier error cuyo `name` sea el esperado.
  */
 export interface WebFetchPort {
   fetch(
@@ -215,23 +215,30 @@ export interface WebProviderOptions {
    *
    * Activarlo es una decisión explícita y acota la garantía de cierre de la capacidad: solo tiene
    * sentido para servicios locales declarados en la allowlist (un smoke, un harness embebido), nunca
-   * como valor por defecto. El permiso de Deno `--allow-net` sigue siendo necesario para alcanzar
-   * el host.
+   * como valor por defecto. El permiso de red del host sigue siendo necesario para alcanzar el
+   * host.
    */
   readonly allowPrivateNetworks?: boolean
-  /** Puerto de red. Por defecto, `fetch` con `redirect: "manual"`. */
+  /**
+   * Puerto de red. Por defecto, el `fetch` estándar con `redirect: "manual"`, que es API Web y no
+   * ata el harness a ningún host; se sustituye cuando el host necesita un cliente propio (proxy,
+   * fijación de conexión, registro).
+   */
   readonly fetch?: WebFetchPort
-  /** Puerto de resolución. Por defecto, `Deno.resolveDns` con registros `A` y `AAAA`. */
-  readonly resolver?: WebResolver
+  /**
+   * Puerto de resolución. **Obligatorio**: el bloqueo de red privada depende de él y el harness no
+   * resuelve nombres por su cuenta. La plataforma lo entrega desde fuera.
+   */
+  readonly resolver: WebResolver
 }
 
 /**
- * Puerto real de red.
+ * Puerto de red por defecto: el `fetch` estándar.
  *
- * `redirect: "manual"` es deliberado: la capacidad sigue cada salto para revalidarlo, y Deno expone
- * el `Location` de una respuesta manual, así que no hace falta `redirect: "follow"`.
+ * `redirect: "manual"` es deliberado: la capacidad sigue cada salto para revalidarlo, y una
+ * respuesta manual expone el `Location`, así que no hace falta `redirect: "follow"`.
  */
-const denoFetchPort: WebFetchPort = {
+const defaultFetchPort: WebFetchPort = {
   async fetch(url, init) {
     const response = await fetch(url, {
       method: init.method,
@@ -247,27 +254,6 @@ const denoFetchPort: WebFetchPort = {
       headers: [...response.headers],
       body: response.body,
     }
-  },
-}
-
-/**
- * Puerto real de resolución.
- *
- * Un tipo de registro sin resultados no es un fallo —el host puede publicar solo `A` o solo
- * `AAAA`—, así que `NotFound` se traduce a lista vacía. Cualquier otro error del resolvedor se
- * propaga y la capacidad lo trata como denegación: la política falla cerrada.
- */
-const denoDnsResolver: WebResolver = {
-  async resolve(hostname) {
-    const addresses: string[] = []
-    for (const type of ["A", "AAAA"] as const) {
-      try {
-        addresses.push(...(await Deno.resolveDns(hostname, type)).map(String))
-      } catch (error) {
-        if (!isErrorName(error, "NotFound")) throw error
-      }
-    }
-    return addresses
   },
 }
 
@@ -313,11 +299,11 @@ export function webProvider(options: WebProviderOptions): Component {
   if (options.fetch !== undefined && typeof options.fetch?.fetch !== "function") {
     throw new TypeError("fetch must implement fetch(url, init)")
   }
-  if (options.resolver !== undefined && typeof options.resolver?.resolve !== "function") {
-    throw new TypeError("resolver must implement resolve(hostname)")
+  if (options.resolver === undefined || typeof options.resolver.resolve !== "function") {
+    throw new TypeError("web requires a resolver port implementing resolve(hostname)")
   }
-  const port = options.fetch ?? denoFetchPort
-  const resolver = options.resolver ?? denoDnsResolver
+  const port = options.fetch ?? defaultFetchPort
+  const resolver = options.resolver
   const policy: WebPolicy = {
     allowed,
     allowedMethods,
@@ -842,7 +828,7 @@ async function assertPublicTarget(
 /**
  * Espera al resolvedor, pero no más que la señal.
  *
- * `Deno.resolveDns` no acepta un `AbortSignal`, así que sin esta carrera un DNS que no contesta
+ * El puerto de resolución no acepta la señal, así que sin esta carrera un DNS que no contesta
  * dejaría el plazo del provider sin efecto sobre la primera comprobación de red.
  */
 function resolveOrAbort(

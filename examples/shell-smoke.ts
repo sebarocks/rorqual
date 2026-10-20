@@ -30,6 +30,7 @@ import {
   shellTools,
   toolsProvider,
 } from "@rorqual/harness"
+import { denoCommandRunner, denoPathPort } from "@rorqual/harness/platform/deno"
 
 const checks: string[] = []
 const check = (label: string, ok: boolean): void => {
@@ -83,6 +84,8 @@ await ctx.use(sessionStoreComponent({
     shellProvider({
       commands: [deno],
       cwdRoots: [root],
+      runner: denoCommandRunner,
+      fileSystem: denoPathPort,
       timeoutMs: 10_000,
       maxOutputBytes: 1024,
     }),

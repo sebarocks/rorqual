@@ -25,6 +25,7 @@ import {
   type ToolDefinition,
   toolsProvider,
 } from "@rorqual/harness"
+import { denoServe } from "@rorqual/harness/platform/deno"
 import { ApiError, createApi } from "../web/lib/api.js"
 import { streamEvents } from "../web/lib/sse.js"
 import { deriveTranscript } from "../web/lib/transcript.js"
@@ -145,7 +146,12 @@ await ctx.use(sessionStoreComponent({
   composition: [approvalComponent(), agentComponent()],
 })).await()
 await ctx.use(runManagerComponent()).await()
-await ctx.use(httpComponent({ port: 0, authToken: TOKEN, allowedOrigins: [WEB_ORIGIN] })).await()
+await ctx.use(httpComponent({
+  serve: denoServe,
+  port: 0,
+  authToken: TOKEN,
+  allowedOrigins: [WEB_ORIGIN],
+})).await()
 await ctx.use(sseComponent({ heartbeatMs: false })).await()
 
 let address = ctx.httpServer.address()

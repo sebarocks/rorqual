@@ -25,6 +25,7 @@ import {
   type ToolDefinition,
   toolsProvider,
 } from "@rorqual/harness"
+import { denoServe } from "@rorqual/harness/platform/deno"
 
 const TOKEN = "smoke-token"
 
@@ -97,7 +98,7 @@ await ctx.use(sessionStoreComponent({
   composition: [approvalComponent(), agentComponent()],
 })).await()
 await ctx.use(runManagerComponent()).await()
-await ctx.use(httpComponent({ port: 0, authToken: TOKEN })).await()
+await ctx.use(httpComponent({ serve: denoServe, port: 0, authToken: TOKEN })).await()
 await ctx.use(sseComponent({ heartbeatMs: false })).await()
 
 // El puerto lo asigna el sistema; `onListen` puede llegar un tick después de activarse la fiber.

@@ -2,12 +2,25 @@ import type { Component } from "@stroma/core"
 import { UNSERIALIZABLE } from "./contracts.ts"
 import type { Cli, HarnessEvent, Message } from "./contracts.ts"
 
+/**
+ * Fábrica de entrada de líneas.
+ *
+ * Recibe la señal de la invocación para poder cerrar la lectura cuando la CLI se detiene, y es una
+ * fábrica y no un iterable para que cada `run()` tenga su propia entrada. **Obligatoria**: el
+ * harness no lee la entrada estándar del proceso por su cuenta.
+ */
+export type StdinPort = (signal: AbortSignal) => AsyncIterable<string>
+
 export interface CliOptions {
-  readonly input?: AsyncIterable<string>
+  /** Entrada de líneas de la CLI. */
+  readonly stdin: StdinPort
   readonly output?: (line: string) => void
 }
 
-export function cliComponent(options: CliOptions = {}): Component {
+export function cliComponent(options: CliOptions): Component {
+  if (options.stdin === undefined) {
+    throw new TypeError("cliComponent requires a stdin port")
+  }
   return {
     inject: ["sessionStore", "runManager", "events"],
     provide: ["cli"],
@@ -24,7 +37,7 @@ export function cliComponent(options: CliOptions = {}): Component {
           const controller = new AbortController()
           const stop = ctx.effect(() => () => controller.abort())
           stopCurrent = stop
-          const input = options.input ?? readStdinLines(controller.signal)
+          const input = options.stdin(controller.signal)
           const iterator = input[Symbol.asyncIterator]()
           // RunIds cuyo desenlace ya se imprimió desde el evento, para no repetirlo desde `done`.
           const reportedRuns = new Set<string>()
@@ -247,25 +260,4 @@ function formatMessage(message: Message): string {
   const calls = message.toolCalls?.map((call) => `${call.name}(${JSON.stringify(call.input)})`)
     .join(", ")
   return `[${role}] ${message.content}${calls ? ` | ${calls}` : ""}`
-}
-
-async function* readStdinLines(signal: AbortSignal): AsyncGenerator<string> {
-  const reader = Deno.stdin.readable.pipeThrough(new TextDecoderStream()).getReader()
-  let buffer = ""
-  const cancel = () => void reader.cancel()
-  signal.addEventListener("abort", cancel, { once: true })
-  try {
-    while (true) {
-      const { value, done } = await reader.read()
-      if (done) break
-      buffer += value
-      const lines = buffer.split("\n")
-      buffer = lines.pop() ?? ""
-      for (const line of lines) yield line.replace(/\r$/, "")
-    }
-    if (buffer) yield buffer.replace(/\r$/, "")
-  } finally {
-    signal.removeEventListener("abort", cancel)
-    reader.releaseLock()
-  }
 }

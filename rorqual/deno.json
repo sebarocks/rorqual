@@ -2,7 +2,8 @@
   "name": "@rorqual/harness",
   "version": "0.1.0",
   "exports": {
-    ".": "./mod.ts"
+    ".": "./mod.ts",
+    "./platform/deno": "./src/platform/deno.ts"
   },
 
   "tasks": {

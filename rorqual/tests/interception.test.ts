@@ -38,6 +38,7 @@ const encoder = new TextEncoder()
 
 /** Filesystem en memoria: solo rutas absolutas, que es lo que usan estas pruebas. */
 class MemoryFs implements FileSystemPort {
+  readonly pathStyle = "posix" as const
   readonly #files = new Map<string, Uint8Array>()
   readonly #directories = new Set<string>(["/"])
 

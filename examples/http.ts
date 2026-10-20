@@ -21,6 +21,7 @@ import {
   sseComponent,
   toolsProvider,
 } from "@rorqual/harness"
+import { denoServe, denoSessionFileSystem } from "@rorqual/harness/platform/deno"
 
 const apiKey = Deno.env.get("OPENAI_API_KEY")
 const model = Deno.env.get("OPENAI_MODEL")
@@ -46,7 +47,10 @@ const providers = [
 ]
 await Promise.all(providers.map((fiber) => fiber.await()))
 
-const sessionStore = ctx.use(sessionStoreComponent({ directory: ".rorqual/sessions" }))
+const sessionStore = ctx.use(sessionStoreComponent({
+  directory: ".rorqual/sessions",
+  fileSystem: denoSessionFileSystem,
+}))
 await sessionStore.await()
 const runManager = ctx.use(runManagerComponent())
 await runManager.await()
@@ -58,6 +62,7 @@ const allowedOrigins = (Deno.env.get("RORQUAL_HTTP_ORIGINS") ?? "")
   .map((origin) => origin.trim())
   .filter((origin) => origin.length > 0)
 const http = ctx.use(httpComponent({
+  serve: denoServe,
   port,
   authToken,
   allowedOrigins,

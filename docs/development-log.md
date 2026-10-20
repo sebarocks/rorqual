@@ -2002,11 +2002,13 @@ vetado llega al loop como mensaje `tool` sin romper el run.
 
 ---
 
-## Portabilidad — Fase 0 y 1: Stroma sin Deno
+## Portabilidad — Fases 0, 1 y 2: Stroma y Rorqual sin Deno
 
-**Alcance.** Rama `portabilidad/fase-0-1-stroma-sin-deno`, sobre `5203814` (cierre de la 6.5).
-Implementa las fases 0 y 1 de [`docs/stroma-portabilidad.md`](stroma-portabilidad.md): decidir la
-costura del loader y dejar el núcleo de Stroma sin dependencia de ningún host. No toca Rorqual.
+### Fase 1 — Stroma sin Deno
+
+**Alcance.** Rama `portabilidad` (un solo branch para las fases 0–2), sobre `5203814` (cierre de la
+6.5). Implementa las fases 0 y 1 de [`docs/stroma-portabilidad.md`](stroma-portabilidad.md): decidir
+la costura del loader y dejar el núcleo de Stroma sin dependencia de ningún host. No toca Rorqual.
 
 **Lo implementado.** `toBase` en [`loader.ts`](../stroma/packages/core/src/loader/loader.ts) ya no
 consulta el directorio de trabajo: sin `base` explícita resuelve contra el directorio del módulo del
@@ -2041,9 +2043,67 @@ archivo con `Deno.cwd()` y `process.version`: sale con código 1 y nombra las do
 archivos), `deno fmt --check` (108) y `deno task check` pasan; `deno task check:no-deno` sale con 0;
 `deno run --allow-read examples/loader.ts` recorre el ciclo completo.
 
-**Siguiente paso.** Fase 2 (mover los defaults de Rorqual a la capa de plataforma) antes que la Fase
-7 (autoextensión): la 7 añade escritura de componentes —un puerto nuevo de `fs`— y conviene que lo
-haga sobre la costura definitiva, no sobre una que la 2 todavía mueve.
+### Fase 2 — Rorqual con plataforma
+
+**Alcance.** Misma rama `portabilidad`, sobre el commit de la Fase 1. Saca los defaults de Deno de
+las capacidades y los concentra en [`src/platform/deno.ts`](../rorqual/src/platform/deno.ts), que es
+el único módulo de `rorqual/src` que nombra el host. El harness no lo importa: se expone como
+subpath (`@rorqual/harness/platform/deno`) y `mod.ts` no lo reexporta, así que bundlear el harness
+para otro runtime no arrastra `Deno.*`.
+
+**Lo implementado.**
+
+- **Puertos obligatorios, sin default deprecado.** `fsProvider` exige `fileSystem`, `shellProvider`
+  exige `runner`, `fileSystem` y `cwdRoots`, `webProvider` exige `resolver`, `sessionStoreComponent`
+  exige `fileSystem` y `httpComponent` exige `serve` (`null` sigue desactivando el bind). El default
+  deprecado habría obligado al harness a importar la plataforma, que es la dirección que la regla de
+  oro prohíbe.
+- **`pathStyle` en el puerto.** `PathPort` —y `FileSystemPort`, que hereda de él— declara
+  `"posix" | "win32"`. [`paths.ts`](../rorqual/src/capabilities/paths.ts) pierde el `Deno.build.os`
+  de módulo: las reglas (separador, ruta absoluta, contención, normalización) se eligen por
+  `pathStyle` y un valor desconocido lanza `TypeError` en vez de caer en POSIX.
+- **`cliComponent.input` pasa a `stdin`**, una fábrica `(signal) => AsyncIterable<string>`: la
+  entrada se cierra con la invocación y cada `run()` tiene la suya. `readStdinLines` se mudó a la
+  plataforma.
+- **`web` conserva el `fetch` estándar** como default —es API Web, no un host— y exige `resolver`,
+  que es lo que el estándar no ofrece.
+- **`shell` falla al construir** si `envAllowlist` no está vacío y no hay puerto de entorno: sin él
+  arrancaría un proceso con un entorno que la composición creía poblado.
+- `examples/*` y los snippets de [`examples/README.md`](../examples/README.md) y
+  [`docs/guia-uso.md`](guia-uso.md) pasan la plataforma explícita.
+
+**Decisiones.**
+
+- **D98 · El harness no importa ninguna plataforma; los puertos son obligatorios — abierta.** Se
+  descarta la ventana de deprecación del documento: romper la firma una vez cuesta menos que
+  arrastrar un default que viola la regla de oro. `Platform` como bundle queda **aplazado**: cada
+  provider pide solo los puertos que usa, y el bundle se añadirá como azúcar si la Fase 3 demuestra
+  que repetir cuatro líneas en cada entrypoint es el coste real.
+- **D99 · `pathStyle` vive en el puerto de rutas — abierta.** No es una opción del provider: quien
+  resuelve rutas es quien sabe cómo se escriben en su host, y una sola fuente de verdad evita que un
+  `fs` POSIX y un `cwd` win32 convivan en la misma composición.
+
+**Sonda y revisión.** El chequeo `deno task check:no-deno` se amplió a `rorqual/src` con
+`--exclude-dir=platform`: `grep -RInE "Deno\.|process\.|node:|Bun\." rorqual/src` devuelve
+exactamente un archivo, `src/platform/deno.ts` (21 coincidencias). Los cinco smokes se ejecutaron
+con los puertos reales de la plataforma y salen con 0, así que la costura no dejó ninguna capacidad
+sin su adapter. La validación de opciones de `webProvider` se reescribió con un helper `options()`:
+la allowlist y el resolvedor son los dos datos que una composición válida necesita, y las aserciones
+hablan solo del que prueban.
+
+**Deuda nueva.** **P10.1**: el `web` de Deno conserva la ventana TOCTOU de DNS (**P9.11**) —ahora el
+resolvedor es un puerto explícito, así que un host con `dial` propio puede cerrarla sin tocar la
+capacidad—. **P10.2**: `sessions.ts` une rutas con `/` y su puerto no declara `pathStyle`; el
+`.jsonl` de un host `win32` necesita que esa semántica llegue también al store.
+
+**Validación.** `deno test` pasa con **408 tests** (403 de la Fase 1 + 5 de
+[`paths.test.ts`](../rorqual/tests/paths.test.ts)); `deno lint` (91 archivos), `deno fmt --check`
+(110) y `deno task check` pasan; `deno task check:no-deno` sale con 0; los cinco smokes `store`,
+`shell`, `web-cap`, `http` y `web` salen con 0.
+
+**Siguiente paso.** Fase 3 (adapters Node/Bun) cuando exista un destino de despliegue, y la Fase 7
+(autoextensión) después: la 7 añade escritura de componentes —un puerto nuevo de `fs`— y conviene
+que lo haga sobre la costura definitiva.
 
 ---
 
@@ -2056,8 +2116,9 @@ el documento de diseño a 100 columnas. Los clones se restauraron con `git check
 temporales de una revisión— sigue el mismo criterio desde la 6.4: nunca es código del proyecto.
 
 **Comandos.** `deno test`, `deno lint`, `deno task check` (type-check de los entrypoints),
-`deno task check:no-deno` (el núcleo de Stroma no nombra ningún host) y `deno fmt`. El mapa
-`Services` de los tests se aumenta en `tests/support/services.ts`.
+`deno task check:no-deno` (ni el núcleo de Stroma ni el harness nombran un host; solo
+`rorqual/src/platform/`) y `deno fmt`. El mapa `Services` de los tests se aumenta en
+`tests/support/services.ts`.
 
 **Ejemplo ejecutable.** `examples/hello.ts` (`deno run examples/hello.ts`) usa la API pública sin el
 loader ni el harness: composición, dependencias declarativas, acceso mediado, eventos de lifecycle y
