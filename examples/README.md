@@ -4,9 +4,11 @@
 la red o con el disco son **opt-in** y se ejecutan a mano, igual que la prueba contra un proveedor
 real del harness de referencia.
 
-> Estos ejemplos son de **Deno** (usan `Deno.env`, `Deno.serve` y `Deno.Command`). Cada plataforma
-> trae el suyo, ejecutable en su runtime: `deno task example:deno`, `deno task example:node` y
-> `deno task example:bun`. Ver [`docs/guia-node-bun.md`](../docs/guia-node-bun.md).
+> Los ejemplos de Stroma, el loader y los smokes viven aquí y son de **Deno**. Las cuatro formas de
+> uso —CLI, HTTP/SSE, cliente web y librería— tienen una copia por runtime en
+> [`platforms/`](../platforms/README.md): `deno task example:<runtime>:<forma>`. La forma de
+> librería (`agent.ts`, `hello.ts`) no depende del host y se comparte. Ver
+> [`docs/guia-node-bun.md`](../docs/guia-node-bun.md).
 
 ## Requisitos
 
@@ -53,6 +55,21 @@ export RORQUAL_HTTP_TOKEN="$(deno task token)"
 
 ## Ejemplos
 
+## Las cuatro formas, por runtime
+
+Las tres formas que tocan el host tienen un entrypoint por plataforma; la librería es host-free y se
+comparte.
+
+| Forma           | Deno                          | Node                          | Bun                          |
+| --------------- | ----------------------------- | ----------------------------- | ---------------------------- |
+| CLI interactiva | `deno task example:deno:cli`  | `deno task example:node:cli`  | `deno task example:bun:cli`  |
+| HTTP + SSE      | `deno task example:deno:http` | `deno task example:node:http` | `deno task example:bun:http` |
+| Cliente web     | `deno task example:deno:web`  | `deno task example:node:web`  | `deno task example:bun:web`  |
+| Como librería   | `deno run examples/agent.ts`  | ver `guia-node-bun.md`        | ver `guia-node-bun.md`       |
+
+Los archivos de cada forma son casi idénticos **a propósito**: la diferencia es exactamente lo que
+cambia de un runtime a otro. Las tareas de Node y Bun ya incluyen su loader y su `tsconfig`.
+
 ### `hello.ts` — el runtime de Stroma
 
 ```bash
@@ -91,12 +108,12 @@ OPENAI_API_KEY=... OPENAI_MODEL=... deno run --allow-env --allow-net examples/op
 Mismo agent loop contra un endpoint OpenAI-compatible, con la tool `calculate`. Imprime el
 transcript completo.
 
-### `cli.ts` — CLI interactiva
+### CLI interactiva — `platforms/deno/examples/cli.ts`
 
 ```bash
 OPENAI_API_KEY=... OPENAI_MODEL=... deno run \
   --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL \
-  --allow-net --allow-read=.rorqual/sessions --allow-write=.rorqual/sessions examples/cli.ts
+  --allow-net --allow-read=.rorqual/sessions --allow-write=.rorqual/sessions platforms/deno/examples/cli.ts
 ```
 
 Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/delete <id>`,
@@ -104,6 +121,9 @@ Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/d
 `.rorqual/sessions`. Las ejecuciones no bloquean el lector, así que `/cancel` sigue disponible
 mientras el modelo responde. Este ejemplo todavía no monta `approvalComponent`, así que `/approve`
 solo tiene efecto con una composición que la incluya (ver la nota de la ruta de approval más abajo).
+
+Las variantes de Node y Bun son las mismas: `deno task example:node:cli` y
+`deno task example:bun:cli`.
 
 ### `session-store.ts` — smoke del store
 
@@ -114,18 +134,21 @@ deno task smoke:store
 Ejercita el adapter de Deno contra el sistema de archivos real: persistencia, recuperación perezosa,
 cuarentena de un `.jsonl` ilegible, limpieza de tumbas y borrado con y sin ejecución activa.
 
-### `http.ts` — servidor HTTP/SSE
+### HTTP/SSE — `platforms/deno/examples/http.ts`
 
 ```bash
 OPENAI_API_KEY=... OPENAI_MODEL=... RORQUAL_HTTP_TOKEN=... deno run \
   --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,RORQUAL_HTTP_TOKEN,RORQUAL_HTTP_PORT,RORQUAL_HTTP_ORIGINS \
-  --allow-net --allow-read=.rorqual/sessions --allow-write=.rorqual/sessions examples/http.ts
+  --allow-net --allow-read=.rorqual/sessions --allow-write=.rorqual/sessions platforms/deno/examples/http.ts
 ```
 
 Expone el harness en `http://127.0.0.1:8787`. La API key del proveedor **no sale del proceso**: el
 plugin HTTP solo inyecta sesiones y ejecuciones (y el bus de eventos, para publicar la marca de
 secuencia). Un error del proveedor se registra localmente con su cuerpo crudo, pero lo que viaja en
 `run.failed` es solo el status. Al recibir `Ctrl-C` descarga la fiber y cierra el servidor.
+
+Las variantes de Node y Bun son las mismas: `deno task example:node:http` y
+`deno task example:bun:http`.
 
 ### `http-smoke.ts` — smoke del transporte
 
@@ -137,19 +160,21 @@ Levanta el servidor en `127.0.0.1` con un puerto libre, un LLM falso y un filesy
 comprueba el flujo completo contra un socket real: `/health`, autenticación, alta de sesión, run,
 stream SSE y borrado. No necesita credenciales ni red externa.
 
-### `web.ts` — cliente web mínimo
+### Cliente web — `platforms/deno/examples/web.ts`
 
 ```bash
 RORQUAL_WEB_PORT=8788 deno run \
-  --allow-net=127.0.0.1 --allow-env=RORQUAL_WEB_PORT examples/web.ts
+  --allow-net=127.0.0.1 --allow-env=RORQUAL_WEB_PORT platforms/deno/examples/web.ts
 ```
 
-Sirve `web/` en `http://127.0.0.1:8788` sin build: los assets se importan como texto
-(`with { type: "text" }`), así que no hacen falta bundler ni permisos de disco. El cliente es
-estático y de **otro origen** que el harness; para que el navegador pueda llamar a la API hay que
-autorizar ese origen con `RORQUAL_HTTP_ORIGINS` (ver
+Sirve `web/` en `http://127.0.0.1:8788` sin build. En Deno y Bun los assets se importan como texto
+(`with { type: "text" }`), así que no hacen falta bundler ni permisos de disco; en Node el servidor
+los lee con `node:fs` al arrancar. El cliente es estático y de **otro origen** que el harness; para
+que el navegador pueda llamar a la API hay que autorizar ese origen con `RORQUAL_HTTP_ORIGINS` (ver
 [Recorrido del cliente web](#recorrido-del-cliente-web)). La autenticación sigue siendo `Bearer`: el
 token se pega en la página y se guarda en `sessionStorage`.
+
+Las variantes de Node y Bun son `deno task example:node:web` y `deno task example:bun:web`.
 
 ### `web-smoke.ts` — smoke del cliente web
 
@@ -233,7 +258,7 @@ interceptar: el error sigue su camino.
 
 ## Recorrido HTTP con curl
 
-Con el servidor de `examples/http.ts` en marcha:
+Con el servidor de `platforms/deno/examples/http.ts` en marcha:
 
 ```bash
 TOKEN="$RORQUAL_HTTP_TOKEN"
@@ -296,10 +321,10 @@ transporte: `unauthorized` (401), `rate_limited` (429) e `internal` (500).
 La ruta de approval contesta una solicitud pendiente y es de **un solo uso**: un id desconocido, uno
 ya resuelto o una sesión cuya composición no monte `approvalComponent` responden `404`, y el cuerpo
 —`{outcome: "allowed" | "denied" | "cancelled", reason?, scope?}`— se valida en el transporte
-(`400 invalid_input` si falta o no es válido). Ni `examples/http.ts` ni `examples/cli.ts` montan la
-capacidad todavía: la composición de la sesión debe incluir `approvalComponent()`, y una tool que
-exija autorización la declara con `approval(input)` en su definición. Los smokes la montan y
-recorren el ciclo completo.
+(`400 invalid_input` si falta o no es válido). Ni `platforms/deno/examples/http.ts` ni
+`platforms/deno/examples/cli.ts` montan la capacidad todavía: la composición de la sesión debe
+incluir `approvalComponent()`, y una tool que exija autorización la declara con `approval(input)` en
+su definición. Los smokes la montan y recorren el ciclo completo.
 
 Una capacidad que no pasa por el seam de tools autoriza con `approval.authorize(operation)`, que
 aplica **la misma** política (`allow`/`deny`/`ask`) antes de decidir si publica una solicitud. Es lo
@@ -312,11 +337,7 @@ hook no la ve ni puede vetarla, y la autoridad es la política de `approvalCompo
 de Deno:
 
 ```ts
-import {
-  denoCommandRunner,
-  denoPathPort,
-  denoSessionFileSystem,
-} from "@rorqual/harness/platform/deno"
+import { denoCommandRunner, denoPathPort, denoSessionFileSystem } from "@rorqual/platform-deno"
 
 sessionStoreComponent({
   // El harness no aporta defaults del host: cada puerto se pasa explícito.
@@ -345,7 +366,7 @@ harness.
 
 ```ts
 // `denoServe` si el harness abre el servidor; `denoStdin` si la CLI lee la entrada estándar.
-import { denoResolver, denoSessionFileSystem } from "@rorqual/harness/platform/deno"
+import { denoResolver, denoSessionFileSystem } from "@rorqual/platform-deno"
 
 sessionStoreComponent({
   fileSystem: denoSessionFileSystem,
@@ -410,11 +431,11 @@ procesos:
 OPENAI_API_KEY=... OPENAI_MODEL=... RORQUAL_HTTP_TOKEN=... \
   RORQUAL_HTTP_ORIGINS=http://127.0.0.1:8788 \
   deno run --allow-net --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,RORQUAL_HTTP_TOKEN,RORQUAL_HTTP_PORT,RORQUAL_HTTP_ORIGINS \
-  --allow-read=.rorqual/sessions --allow-write=.rorqual/sessions examples/http.ts
+  --allow-read=.rorqual/sessions --allow-write=.rorqual/sessions platforms/deno/examples/http.ts
 
 # 2) cliente
 RORQUAL_WEB_PORT=8788 deno run \
-  --allow-net=127.0.0.1 --allow-env=RORQUAL_WEB_PORT examples/web.ts
+  --allow-net=127.0.0.1 --allow-env=RORQUAL_WEB_PORT platforms/deno/examples/web.ts
 ```
 
 Abre `http://127.0.0.1:8788`, pega la API (`http://127.0.0.1:8787`) y el token, y conecta. El
@@ -428,17 +449,20 @@ espera.
 
 ## Permisos por ejemplo
 
-| Ejemplo                   | Red         | Entorno            | Disco                          |
-| ------------------------- | ----------- | ------------------ | ------------------------------ |
-| `hello.ts`                | —           | —                  | —                              |
-| `loader.ts`               | —           | —                  | —                              |
-| `agent.ts`                | —           | —                  | —                              |
-| `openai-agent.ts`         | sí          | sí                 | —                              |
-| `cli.ts`                  | sí          | sí                 | `.rorqual/sessions`            |
-| `session-store.ts`        | —           | —                  | `.rorqual` (vía `smoke:store`) |
-| `http.ts`                 | sí          | sí                 | `.rorqual/sessions`            |
-| `http-smoke.ts`           | `127.0.0.1` | —                  | —                              |
-| `web.ts`                  | `127.0.0.1` | `RORQUAL_WEB_PORT` | —                              |
-| `web-smoke.ts`            | `127.0.0.1` | —                  | —                              |
-| `shell-smoke.ts`          | —           | —                  | lectura (vía `smoke:shell`)    |
-| `web-capability-smoke.ts` | `127.0.0.1` | —                  | —                              |
+La tabla es de Deno: Node y Bun no tienen un modelo de permisos y solo necesitan sus variables de
+entorno.
+
+| Ejemplo                        | Red         | Entorno            | Disco                          |
+| ------------------------------ | ----------- | ------------------ | ------------------------------ |
+| `hello.ts`                     | —           | —                  | —                              |
+| `loader.ts`                    | —           | —                  | —                              |
+| `agent.ts`                     | —           | —                  | —                              |
+| `openai-agent.ts`              | sí          | sí                 | —                              |
+| `platforms/*/examples/cli.ts`  | sí          | sí                 | `.rorqual/sessions`            |
+| `session-store.ts`             | —           | —                  | `.rorqual` (vía `smoke:store`) |
+| `platforms/*/examples/http.ts` | sí          | sí                 | `.rorqual/sessions`            |
+| `http-smoke.ts`                | `127.0.0.1` | —                  | —                              |
+| `platforms/*/examples/web.ts`  | `127.0.0.1` | `RORQUAL_WEB_PORT` | —                              |
+| `web-smoke.ts`                 | `127.0.0.1` | —                  | —                              |
+| `shell-smoke.ts`               | —           | —                  | lectura (vía `smoke:shell`)    |
+| `web-capability-smoke.ts`      | `127.0.0.1` | —                  | —                              |

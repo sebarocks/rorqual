@@ -1,8 +1,9 @@
 # Guía rápida: Rorqual en Node y Bun
 
-**Estado:** los adaptadores de Node y Bun están implementados y verificados contra el mismo contrato
-de conformidad. La **publicación** del paquete y los **ejemplos** siguen siendo de Deno: los
-comandos que todavía no funcionan están marcados con ❌ y su motivo.
+**Estado:** los adaptadores de Node y Bun están implementados y verificados con el contrato de
+conformidad compartido. Cada plataforma tiene ya sus **ejemplos** (CLI, HTTP/SSE, web y el smoke de
+servidor) y sus **tests** con el runner nativo. La **publicación** de los paquetes sigue pendiente;
+lo que todavía no funciona está en la tabla de abajo.
 
 Verificado con Deno 2.9.7, Node 24.15 y Bun 1.4.3.
 
@@ -11,7 +12,7 @@ Verificado con Deno 2.9.7, Node 24.15 y Bun 1.4.3.
 ## 1. Composición mínima
 
 El harness no aporta puertos: cada entrypoint elige la plataforma y los pasa. La forma es idéntica
-en los dos runtimes; cambia el módulo de plataforma.
+en los tres runtimes; cambia el módulo de plataforma.
 
 ### Node
 
@@ -95,15 +96,16 @@ implementación de Node (`node:fs` y `node:dns`), porque Bun los implementa; lo 
 
 ### Funcionan
 
-| Comando                          | Runtime | Qué hace                                                  |
-| -------------------------------- | ------- | --------------------------------------------------------- |
-| `deno task test`                 | Deno    | 408 tests de la suite, sin permisos                       |
-| `deno task test:platform`        | Deno    | 8 de conformidad de la plataforma de Deno (con permisos)  |
-| `deno task test:node`            | Node    | **416**: 408 de la suite + 8 de conformidad de Node       |
-| `deno task test:platform:bun`    | Bun     | 8 de conformidad de la plataforma de Bun                  |
-| `deno task check`                | Deno    | Type-check de los entrypoints y de las tres plataformas   |
-| `deno task check:no-deno`        | Deno    | El harness no nombra ningún host fuera de `src/platform/` |
-| `deno lint` / `deno fmt --check` | Deno    | Lint y formato de todo el workspace                       |
+| Comando                          | Runtime | Qué hace                                                                |
+| -------------------------------- | ------- | ----------------------------------------------------------------------- |
+| `deno task test`                 | Deno    | 408 de la suite del harness, sin permisos                               |
+| `deno task test:node`            | Node    | 408 de la suite, con el loader del repo                                 |
+| `deno task test:platform:deno`   | Deno    | 11: 8 del contrato + 3 propias (con permisos)                           |
+| `deno task test:platform:node`   | Node    | 12: 8 del contrato + 4 propias; sin loader ni `deno`                    |
+| `deno task test:platform:bun`    | Bun     | 11: 8 del contrato + 3 propias                                          |
+| `deno task check`                | Deno    | Type-check de los entrypoints y de las tres plataformas                 |
+| `deno task check:no-deno`        | Deno    | El harness no nombra ningún host; las plataformas están en `platforms/` |
+| `deno lint` / `deno fmt --check` | Deno    | Lint y formato de todo el workspace                                     |
 
 ### Correr Stroma solo
 
@@ -121,17 +123,19 @@ Node. En Bun hacen falta los `paths` de [`tools/bun/tsconfig.json`](../tools/bun
 loader de Stroma funciona en los dos porque `base` es explícita y el `import()` dinámico de `.ts`
 existe en ambos runtimes.
 
-### Ejemplos por plataforma
+### Smoke de servidor por plataforma
 
 Cada plataforma trae un ejemplo ejecutable que monta un servidor HTTP con sesiones, crea una sesión
 por HTTP, lanza un run con un LLM de mentira y lee el transcript. No pide red externa ni
 credenciales:
 
-| Comando                  | Runtime | Qué prueba                                                   |
-| ------------------------ | ------- | ------------------------------------------------------------ |
-| `deno task example:deno` | Deno    | `denoServe` + `denoSessionFileSystem` contra el harness real |
-| `deno task example:node` | Node    | `nodeServe` + `nodeSessionFileSystem`                        |
-| `deno task example:bun`  | Bun     | `bunServe` + `bunSessionFileSystem`                          |
+| Comando                        | Runtime | Qué prueba                                                   |
+| ------------------------------ | ------- | ------------------------------------------------------------ |
+| `deno task example:deno:serve` | Deno    | `denoServe` + `denoSessionFileSystem` contra el harness real |
+| `deno task example:node:serve` | Node    | `nodeServe` + `nodeSessionFileSystem`                        |
+| `deno task example:bun:serve`  | Bun     | `bunServe` + `bunSessionFileSystem`                          |
+
+`example:deno`, `example:node` y `example:bun` son alias de los tres anteriores.
 
 Los tres archivos —[`platforms/deno/examples/serve.ts`](../platforms/deno/examples/serve.ts),
 [`platforms/node/examples/serve.ts`](../platforms/node/examples/serve.ts) y
@@ -159,24 +163,51 @@ Node ejecuta TypeScript pero no transforma sintaxis como las propiedades del con
 de [`tools/bun/tsconfig.json`](../tools/bun/tsconfig.json); Node necesita el loader
 ([`tools/node/register.mjs`](../tools/node/register.mjs)) porque no tiene import map.
 
+### Las cuatro formas, por runtime
+
+Las tres formas que tocan el host tienen un entrypoint por plataforma; la librería es host-free y se
+comparte.
+
+| Forma           | Deno                          | Node                          | Bun                          |
+| --------------- | ----------------------------- | ----------------------------- | ---------------------------- |
+| CLI interactiva | `deno task example:deno:cli`  | `deno task example:node:cli`  | `deno task example:bun:cli`  |
+| HTTP + SSE      | `deno task example:deno:http` | `deno task example:node:http` | `deno task example:bun:http` |
+| Cliente web     | `deno task example:deno:web`  | `deno task example:node:web`  | `deno task example:bun:web`  |
+| Como librería   | `deno run examples/agent.ts`  | ver el comando de abajo       | ver el comando de abajo      |
+
+Las tareas de Node incluyen `--experimental-transform-types`, el loader del repo y
+`--env-file=.env`; las de Bun incluyen su `tsconfig` (y Bun carga `.env` solo). Los tres archivos de
+cada forma son casi idénticos a propósito: la diferencia es exactamente lo que cambia de un runtime
+a otro.
+
+La forma de librería no depende del host, así que `examples/agent.ts` corre en los tres:
+
+```bash
+deno run examples/agent.ts
+node --experimental-transform-types --import ./tools/node/register.mjs examples/agent.ts
+bun run --tsconfig-override ./tools/bun/tsconfig.json examples/agent.ts
+```
+
 ### Todavía no funcionan
 
-| Comando                                  | Runtime  | Por qué                                                                             |
-| ---------------------------------------- | -------- | ----------------------------------------------------------------------------------- |
-| `bun test` sobre la suite completa       | Bun      | Los tests importan `@std/assert` (JSR), que Bun no resuelve sin publicar el paquete |
-| `node examples/*.ts`                     | Node     | Los ejemplos usan `Deno.env`, `Deno.serve`, `Deno.cwd` y `Deno.Command`             |
-| `bun run examples/*.ts`                  | Bun      | Lo mismo, y además `@stroma/core` sin el override de `tsconfig`                     |
-| `node tools/node/run.mjs` sin `--import` | Node     | Sin el loader no hay resolución de `@std/assert` ni de los paquetes del workspace   |
-| `deno task smoke:*` fuera de Deno        | Node/Bun | Son scripts de Deno que abren sockets, procesos y sesiones reales                   |
-| `npm install @rorqual/harness`           | Node     | El paquete no está publicado en npm                                                 |
-| `bun add @rorqual/harness`               | Bun      | El paquete no está publicado; JSR tampoco está publicado para consumo externo       |
+| Comando                                  | Runtime  | Por qué                                                                                                                                  |
+| ---------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun test` sobre la suite completa       | Bun      | Los tests importan `@std/assert` (JSR), que Bun no resuelve sin publicar el paquete                                                      |
+| `node examples/openai-agent.ts` etc.     | Node     | Los ejemplos que quedan en `examples/` son de Deno (`Deno.env`, `Deno.serve`, …); `hello.ts`, `loader.ts` y `agent.ts` sí corren en Node |
+| `bun run examples/openai-agent.ts` etc.  | Bun      | Lo mismo para los que usan `Deno`; los host-free necesitan el override de `tsconfig`                                                     |
+| `node tools/node/run.mjs` sin `--import` | Node     | Sin el loader no hay resolución de `@std/assert` ni de los paquetes del workspace                                                        |
+| `deno task smoke:*` fuera de Deno        | Node/Bun | Son scripts de Deno que abren sockets, procesos y sesiones reales                                                                        |
+| `npm install @rorqual/harness`           | Node     | El paquete no está publicado en npm                                                                                                      |
+| `bun add @rorqual/harness`               | Bun      | El paquete no está publicado; JSR tampoco está publicado para consumo externo                                                            |
 
-Los cuatro comandos de suite (`test`, `test:platform`, `test:node`, `test:platform:bun`) están
-cubiertos por `deno.json`; `deno task test:platform:bun` añade `~/.bun/bin` al `PATH` porque es
-donde el instalador de Bun lo deja.
+Los comandos de suite están cubiertos por `deno.json`; `deno task test:platform` es un alias de
+`test:platform:deno`, y `deno task test:platform:bun` añade `~/.bun/bin` al `PATH` porque es donde
+el instalador de Bun lo deja. `test:platform:node` no necesita el loader de Deno: el contrato solo
+importa tipos del harness y la plataforma se carga por ruta relativa.
 
 `bun test` tiene que correr desde la raíz del repo: el preludio que aporta `Deno.test` sale de
-[`bunfig.toml`](../bunfig.toml).
+[`bunfig.toml`](../bunfig.toml). Los tests de plataforma no lo necesitan: usan `bun:test`
+directamente.
 
 ---
 
@@ -217,12 +248,12 @@ de red privada (necesita **todas** las que publica el host).
 
 ## 5. Qué falta
 
-1. **Publicar** `@stroma/core` y `@rorqual/harness` (npm y/o JSR) para que un proyecto Node o Bun
-   pueda instalarlos en vez de mapear el repo.
-2. **Portar los ejemplos** a las tres plataformas o escribir un ejemplo por runtime. Hoy los
-   `examples/*.ts` son de Deno y siguen siendo el humo manual de la suite.
-3. **Suite completa bajo Bun**: necesita resolver `@std/assert` (publicación, o un vendor del
-   paquete). El contrato de la plataforma ya corre.
-4. **Smokes cruzados**: los smokes de `fs`, `shell`, `http` y `web-cap` solo corren en Deno; el
+1. **Publicar** `@stroma/core`, `@rorqual/harness` y los paquetes de plataforma (npm y/o JSR) para
+   que un proyecto Node o Bun pueda instalarlos en vez de mapear el repo.
+2. **Suite completa bajo Bun**: necesita resolver `@std/assert` (publicación, o un vendor del
+   paquete). Los tests de plataforma ya corren con `bun:test` nativo.
+3. **Smokes cruzados**: los smokes de `fs`, `shell`, `http` y `web-cap` solo corren en Deno; el
    contrato de conformidad cubre esos mismos puertos contra Node y Bun, pero no el recorrido
    completo del harness con LLM y SSE.
+4. **Loader en Node para la suite del harness**: `test:node` sigue necesitando `deno` en `PATH` para
+   leer el grafo (P10.3). Los tests de plataforma ya no lo necesitan; la suite completa sí.

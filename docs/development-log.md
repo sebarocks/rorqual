@@ -2247,6 +2247,66 @@ con 0.
 `rorqual/src/platform/`, que es donde estaban entonces; a partir de esta entrega viven en
 `platforms/`.
 
+### Ejemplos y tests por plataforma
+
+**Alcance.** Misma rama, sobre las plataformas como paquetes. Mueve los ejemplos Deno de las cuatro
+formas de uso a `platforms/deno/examples/`, añade las versiones de Node y Bun, y separa los tests de
+conformidad por plataforma con el runner nativo de cada runtime.
+
+**Lo implementado.**
+
+- **Las cuatro formas, por runtime.** `platforms/<runtime>/examples/` contiene `cli.ts`, `http.ts`,
+  `web.ts`, `web-assets.ts` y el `serve.ts` que ya existía. Las tres formas que tocan el host se
+  repiten a propósito; `examples/agent.ts` y `examples/hello.ts` son host-free y se comparten. Los
+  ejemplos de Stroma, el loader, el `openai-agent` y los smokes siguen en `examples/`.
+- **Los assets del cliente web son del host.** Deno y Bun importan `web/` como texto
+  (`with { type: "text" }`); Node no soporta ese atributo, así que su `web-assets.ts` lee los
+  archivos con `node:fs` al arrancar. El mapa de rutas sigue siendo fijo: no hay wildcard ni lectura
+  por petición.
+- **Un contrato, tres runners.** `tools/platform-contract/` contiene `contract.ts` y `assert.ts`,
+  una sola copia. Cada plataforma registra el contrato con `Deno.test`, `node:test` o `bun:test` en
+  `platforms/<runtime>/tests/contract.test.ts`. Desaparece el `contract.test.ts` que elegía la
+  plataforma por el runtime y el uso del shim de `Deno.test` en el camino del contrato.
+- **Tests propios de cada host.** `platforms/<runtime>/tests/platform.test.ts` cubre lo que el
+  contrato no puede expresar: en Deno, el bind síncrono de `Deno.serve` y el entorno; en Node, la
+  traducción `ENOENT`/`ENOTDIR`/`EACCES`/`EPERM`/`ELOOP`, el `EACCES` real y el entorno; en Bun, el
+  bind inmediato de `Bun.serve` y su entorno.
+- **Los tests de plataforma de Node no necesitan `deno`.** El contrato solo importa tipos del
+  harness y la plataforma se carga por ruta relativa, así que el runner de Node (`node --test` con
+  transformación de tipos) no usa el loader del repo. Bun sí necesita `--tsconfig-override` porque
+  `@rorqual/platform-bun` importa `@rorqual/platform-node` por nombre.
+- **Tareas.** `test:platform:deno` (11), `test:platform:node` (12) y `test:platform:bun` (11);
+  `test:platform` queda como alias de Deno. `test:node` baja de 416 a **408**: los 8 del contrato ya
+  no se suman a la suite del harness. Los ejemplos se agrupan en `example:<runtime>:<forma>` y
+  `example:<runtime>:serve`; los alias `example:deno`, `example:node` y `example:bun` apuntan al
+  smoke de servidor.
+- **Documentación.** La guía de uso, la guía de Node/Bun, el índice de ejemplos y `platforms/README`
+  documentan las cuatro formas y la separación de tests.
+
+**Decisiones.**
+
+- **D104 · Los ejemplos se repiten por runtime, no se abstraen — abierta.** La repetición es la
+  documentación de lo que cambia entre runtimes y deja cada paquete autocontenido. Un selector de
+  runtime o una abstracción compartida escondería exactamente la diferencia que el ejemplo existe
+  para enseñar. El coste es el mantenimiento de los archivos; se mitiga ejecutándolos.
+- **D105 · Un contrato, tres runners nativos — abierta.** Copiar el contrato tres veces habría
+  dejado tres sitios donde una corrección no llega a los otros, que es la divergencia que el
+  contrato previene. Lo específico de cada host va en su `platform.test.ts`. El contrato ya estaba
+  preparado para esto: recibe el registrador y no depende de `Deno.test`.
+
+**Validación.** `deno test` = **408**; `deno task test:node` = **408**; `test:platform:deno` =
+**11**; `test:platform:node` = **12**; `test:platform:bun` = **11**; `deno task check` (entrypoints
+y tres plataformas) y `deno task check:no-deno` en 0; los cinco smokes con 0. Los tres ejemplos de
+CLI y los tres de HTTP se recorrieron con un servidor OpenAI-compatible local (sin red externa ni
+credenciales): sesión, mensaje, respuesta y transcript; los tres de web sirvieron `/`, `/app.js`,
+`/lib/api.js` y `/styles.css` con 200. `deno lint` y `deno fmt --check` limpios.
+
+**Deuda.** `P10.3` queda acotada a la suite completa del harness en Node: los tests de plataforma ya
+no necesitan `deno` en `PATH`. La suite completa bajo Bun sigue bloqueada por `@std/assert`; los
+tests de plataforma usan `bun:test` nativo. `P10.4` y `P10.5` no cambian.
+
+**Siguiente paso.** Fase 7 (autoextensión) sobre la costura ya fija.
+
 ---
 
 ## Operativa
@@ -2257,13 +2317,15 @@ el documento de diseño a 100 columnas. Los clones se restauraron con `git check
 `stroma-rorqual.md` de `fmt` para que no se vuelva a reflowar. `.scratch/` —el directorio de sondas
 temporales de una revisión— sigue el mismo criterio desde la 6.4: nunca es código del proyecto.
 
-**Comandos.** `deno test`, `deno lint`, `deno task check` (type-check de los entrypoints y de las
-dos plataformas), `deno task check:no-deno` (ni el núcleo de Stroma ni el harness nombran un host;
-solo `rorqual/src/platform/`) y `deno fmt`. La suite se corre además con `deno task test:node` —los
-mismos tests bajo Node, más la conformidad del adaptador de Node— y con `deno task test:platform`
-—la conformidad de la plataforma de Deno, que sí necesita permisos—. `deno test` ignora
-`rorqual/tests/platform` porque esa suite pide `--allow-*`; el resto de la suite sigue corriendo sin
-permisos. El mapa `Services` de los tests se aumenta en `tests/support/services.ts`.
+**Comandos.** `deno task test`, `deno lint`, `deno task check` (type-check de los entrypoints, de
+las tres plataformas y de sus ejemplos), `deno task check:no-deno` (ni el núcleo de Stroma ni el
+harness nombran un host; las plataformas viven en `platforms/`) y `deno fmt`. La suite se corre
+además con `deno task test:node` —408 tests bajo Node— y con `test:platform:deno`,
+`test:platform:node` y `test:platform:bun` —11, 12 y 11, cada una con el runner de su runtime—.
+`deno task test` no incluye `platforms/`; las pruebas de plataforma se ejecutan aparte porque Deno
+pide `--allow-*` y el runner de Bun no entiende `bun:test`. `deno test` a secas descubre también
+`platforms/*/tests` y falla: la forma soportada es `deno task test`. El mapa `Services` de los tests
+se aumenta en `tests/support/services.ts`.
 
 **Ejemplo ejecutable.** `examples/hello.ts` (`deno run examples/hello.ts`) usa la API pública sin el
 loader ni el harness: composición, dependencias declarativas, acceso mediado, eventos de lifecycle y
@@ -2275,16 +2337,18 @@ composición, la deshabilita y retira el loader. Es el humo manual de la Fase 4.
 resolución se pasa explícita (`new Loader(ctx, { base })`): el núcleo no consulta el directorio de
 trabajo.
 
-**CLI local.** `examples/cli.ts` compone el harness interactivo. Requiere API key/modelo y permisos
-explícitos de red, entorno y lectura/escritura en `.rorqual/sessions`. Con la 6.2, la CLI muestra
-las solicitudes de autorización de cualquier sesión y las resuelve con `/approve <id> allow|deny`
-(cuando la composición monta `approvalComponent`, cosa que el ejemplo todavía no hace).
+**CLI local.** `platforms/deno/examples/cli.ts` compone el harness interactivo (Node y Bun tienen su
+copia en `platforms/<runtime>/examples/cli.ts`). Requiere API key/modelo y permisos explícitos de
+red, entorno y lectura/escritura en `.rorqual/sessions`. Con la 6.2, la CLI muestra las solicitudes
+de autorización de cualquier sesión y las resuelve con `/approve <id> allow|deny` (cuando la
+composición monta `approvalComponent`, cosa que el ejemplo todavía no hace).
 
-**Servidor HTTP/SSE.** `examples/http.ts` compone el harness con los plugins HTTP y SSE. Requiere
-API key/modelo, `RORQUAL_HTTP_TOKEN` y permisos explícitos de red, entorno y lectura/escritura en
-`.rorqual/sessions`. `deno task smoke:http` (`examples/http-smoke.ts`) verifica el transporte contra
-un socket real en `127.0.0.1`, sin credenciales ni red externa: incluye el ciclo de approval
-completo (solicitud por SSE y decisión por la ruta).
+**Servidor HTTP/SSE.** `platforms/deno/examples/http.ts` compone el harness con los plugins HTTP y
+SSE (Node y Bun tienen su copia). Requiere API key/modelo, `RORQUAL_HTTP_TOKEN` y permisos
+explícitos de red, entorno y lectura/escritura en `.rorqual/sessions`. `deno task smoke:http`
+(`examples/http-smoke.ts`) verifica el transporte contra un socket real en `127.0.0.1`, sin
+credenciales ni red externa: incluye el ciclo de approval completo (solicitud por SSE y decisión por
+la ruta).
 
 **Cliente web.** `web/` es el cliente estático (sin build): `web/lib/` concentra la lógica pura y
 `web/app.js` el DOM. `examples/web.ts` lo sirve en `127.0.0.1:8788` (`RORQUAL_WEB_PORT`) desde otro
@@ -2297,6 +2361,10 @@ comprobaciones, con `--allow-run`) y `deno task smoke:web-cap` el `fetch` real c
 local en `127.0.0.1` (22 comprobaciones, con `--allow-net=127.0.0.1`): son los dos puertos que la
 suite no puede tocar sin permisos, porque `shell.test.ts` y `web.test.ts` usan puertos falsos.
 
+**Ejemplos por plataforma.** `platforms/<runtime>/examples/` repite las formas de CLI, HTTP y web,
+más el smoke de servidor; las tareas son `example:<runtime>:<forma>`. La forma de librería sigue en
+`examples/agent.ts` y `examples/hello.ts` porque no depende del host.
+
 **Índice de ejemplos.** `examples/README.md` reúne los comandos, las variables de entorno, la receta
-del token (`deno task token`), un recorrido HTTP con `curl` y el recorrido del cliente web; los
-ejemplos quedan documentados ahí además de en su cabecera.
+del token (`deno task token`), un recorrido HTTP con `curl`, el recorrido del cliente web y la tabla
+de las cuatro formas por runtime; los ejemplos quedan documentados ahí además de en su cabecera.

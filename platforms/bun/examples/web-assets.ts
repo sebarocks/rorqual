@@ -1,19 +1,19 @@
 /**
- * Assets del cliente web, servidos por un servidor de desarrollo de otro origen.
+ * Assets del cliente web para el servidor de desarrollo de Bun.
  *
  * El harness no sirve estos archivos: el cliente vive en un origen distinto y consume la API con
- * la allowlist CORS de D74. Los assets se importan como texto (`with { type: "text" }`), así que
- * no hay bundler ni paso de generación y el servidor no necesita `--allow-read`.
+ * la allowlist CORS de D74. Bun importa los assets como texto (`with { type: "text" }`), así que
+ * no hay bundler ni paso de generación y el servidor no necesita permisos de lectura.
  */
-import appJs from "../web/app.js" with { type: "text" }
-import indexHtml from "../web/index.html" with { type: "text" }
-import apiJs from "../web/lib/api.js" with { type: "text" }
-import approvalJs from "../web/lib/approval.js" with { type: "text" }
-import confirmJs from "../web/lib/confirm.js" with { type: "text" }
-import runStateJs from "../web/lib/run-state.js" with { type: "text" }
-import sseJs from "../web/lib/sse.js" with { type: "text" }
-import transcriptJs from "../web/lib/transcript.js" with { type: "text" }
-import stylesCss from "../web/styles.css" with { type: "text" }
+import appJs from "../../../web/app.js" with { type: "text" }
+import indexHtml from "../../../web/index.html" with { type: "text" }
+import apiJs from "../../../web/lib/api.js" with { type: "text" }
+import approvalJs from "../../../web/lib/approval.js" with { type: "text" }
+import confirmJs from "../../../web/lib/confirm.js" with { type: "text" }
+import runStateJs from "../../../web/lib/run-state.js" with { type: "text" }
+import sseJs from "../../../web/lib/sse.js" with { type: "text" }
+import transcriptJs from "../../../web/lib/transcript.js" with { type: "text" }
+import stylesCss from "../../../web/styles.css" with { type: "text" }
 
 const HTML = "text/html; charset=utf-8"
 const CSS = "text/css; charset=utf-8"

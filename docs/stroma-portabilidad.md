@@ -242,14 +242,14 @@ arrastrar `Deno.*` ni `node:*`.
 Antes:
 
 ```ts
-// examples/http.ts
+// platforms/deno/examples/http.ts (antes)
 ctx.use(fsProvider({ roots: ["."] })) // usaba Deno.* por defecto
 ```
 
 Ahora (implementado en la Fase 2):
 
 ```ts
-// examples/http.ts (Deno)
+// platforms/deno/examples/http.ts (Deno)
 import { denoFileSystem, denoServe } from "@rorqual/platform-deno"
 
 ctx.use(fsProvider({ roots: ["."], fileSystem: denoFileSystem }))
@@ -462,23 +462,33 @@ vacía. `@rorqual/platform-bun` usa `Bun.spawn`, `Bun.serve`, `Bun.stdin` y `Bun
 Node los puertos que Bun implementa sobre `node:*` (`fs`, sesiones, resolución): dos copias de
 `node:fs` solo darían dos sitios donde divergir.
 
-- **La suite corre en los dos runtimes.** [`tools/node/`](../tools/node) resuelve los
+- **La suite del harness corre en los dos runtimes.** [`tools/node/`](../tools/node) resuelve los
   especificadores con el grafo real de Deno (`deno info --json`), sirve los módulos de la caché JSR
   como `module-typescript` y aporta un shim mínimo de `Deno.test`/`errors`/`build`. Resultado: **408
-  tests en Deno, 416 en Node** (los 408 + 8 de conformidad de plataforma) **y 8 en Bun**.
-- **Contrato de conformidad por plataforma.**
-  [`tests/platform/contract.ts`](../rorqual/tests/platform/contract.ts) se ejecuta contra Deno
-  (`deno task test:platform`, con permisos) y contra Node (dentro de `deno task test:node`): estados
+  tests en Deno y 408 en Node**; el contrato de plataforma ya no se suma a `test:node`.
+- **Contrato de conformidad compartido, runners nativos.** El contrato vive en
+  [`tools/platform-contract/contract.ts`](../tools/platform-contract/contract.ts) y cada plataforma
+  lo registra con el runner de su runtime: `test:platform:deno` (11: 8 + 3 propias),
+  `test:platform:node` (12: 8 + 4 propias) y `test:platform:bun` (11: 8 + 3 propias). Cubre estados
   de error, ciclo del `.jsonl`, código y flujos del runner, entorno no heredado, binario ausente,
-  aborto y servidor.
+  aborto y servidor. Las pruebas propias de cada host (traducción `ENOENT`/`EACCES`/`ELOOP`, bind
+  síncrono de Deno, bind inmediato de Bun, entorno) viven en
+  `platforms/<runtime>/tests/platform.test.ts`.
 - **Bun se verifica con el mismo contrato.** `deno task test:platform:bun` (Bun 1.4.3) ejecuta las
-  mismas ocho comprobaciones que Deno y Node; `bunfig.toml` sostiene `Deno.test` sobre `bun:test`
-  con un preludio, así que el contrato no se duplica. La suite completa bajo Bun sigue pendiente:
-  sus tests importan `@std/assert` (JSR) y Bun no lo resuelve sin publicar el paquete.
-- **Deuda nueva.** `P10.3`: el runner de Node necesita `deno` en `PATH` para leer el grafo. `P10.4`:
-  un fallo de bind del servidor de Node se propaga desde el handler de `error`, porque `ServeFn` no
-  tiene canal de error y `Deno.serve` lo lanza de forma síncrona. `P10.5`: `Bun.spawn` no expone
-  grupos de procesos, así que abortar mata al hijo directo y no al árbol.
+  mismas ocho comprobaciones que Deno y Node con `bun:test` nativo; el preludio de `bunfig.toml`
+  sigue siendo para la suite completa, no para los tests de plataforma. La suite completa bajo Bun
+  sigue pendiente: sus tests importan `@std/assert` (JSR) y Bun no lo resuelve sin publicar el
+  paquete.
+- **Ejemplos por runtime.** Cada plataforma tiene las cuatro formas de uso en
+  `platforms/<runtime>/examples/` —CLI, HTTP/SSE, web y el smoke de servidor— y cada una se ejecuta
+  con `deno task example:<runtime>:<forma>`. La forma de librería (`examples/agent.ts`,
+  `examples/hello.ts`) es host-free y se comparte. Los archivos de una misma forma son casi
+  idénticos a propósito: la repetición es la documentación de lo que cambia entre runtimes.
+- **Deuda nueva.** `P10.3`: el runner de Node necesita `deno` en `PATH` para leer el grafo de la
+  suite completa; los tests de plataforma ya no lo necesitan. `P10.4`: un fallo de bind del servidor
+  de Node se propaga desde el handler de `error`, porque `ServeFn` no tiene canal de error y
+  `Deno.serve` lo lanza de forma síncrona. `P10.5`: `Bun.spawn` no expone grupos de procesos, así
+  que abortar mata al hijo directo y no al árbol.
 - **Siguiente paso:** Fase 7 (autoextensión) sobre la costura ya fija; la Fase 4 (Workers) solo si
   el producto la pide, porque es replataformado y no port.
 
@@ -541,7 +551,7 @@ plataforma, no como un plugin dentro de Stroma.**
 - **Stroma** debe quedar sin Deno: el único cambio real es el default del loader.
 - **Rorqual** debe mover sus defaults de Deno a `platform-deno` y aceptar los puertos desde fuera.
 - **Node/Bun** son el primer target porque conservan la tesis local-first y permiten validar la
-  costura con los 401 tests.
+  costura con los 408 tests.
 - **Workers** es un target posterior y parcial: núcleo + sesiones + web, sin `shell`/`fs` reales o
   con contenedor/runner.
 - **El coste** es de 3–5 semanas para Deno/Node/Bun; no requiere reescribir Stroma ni Rorqual.

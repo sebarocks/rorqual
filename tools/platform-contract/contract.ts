@@ -1,11 +1,11 @@
 /**
  * Contrato de conformidad de una plataforma.
  *
- * Los mismos puertos se implementan dos veces (Deno y Node), y la forma de desincronizarse es que
- * uno acepte lo que el otro rechaza. Este módulo fija **lo que el harness puede asumir** y se
- * ejecuta contra la plataforma del runtime en el que corre: `deno task test:platform` lo corre
- * sobre los puertos de Deno con permisos, y `deno task test:node` sobre los de Node, que no los
- * pide.
+ * Los mismos puertos se implementan tres veces (Deno, Node y Bun), y la forma de desincronizarse
+ * es que uno acepte lo que el otro rechaza. Este módulo fija **lo que el harness puede asumir** y se
+ * ejecuta contra la plataforma del runtime en el que corre: cada paquete de plataforma lo registra
+ * con el runner de su runtime (`deno task test:platform:deno`, `test:platform:node` y
+ * `test:platform:bun`).
  *
  * No prueba la política de las capacidades —eso lo hacen los tests con puertos falsos— sino la
  * frontera: que un archivo ausente llegue como `NotFound` y no como un error sin nombre, que el
@@ -38,7 +38,7 @@ export interface ProbePlatform {
   removeDirectory(path: string): Promise<void>
 }
 
-/** Registra una prueba en el runtime: `Deno.test` nativo o el shim de `node:test`. */
+/** Registra una prueba en el runtime: `Deno.test`, `node:test` o `bun:test`. */
 export type Register = (name: string, fn: () => Promise<void>) => void
 
 /** Nombre de un error, que es lo que el harness lee del puerto. */

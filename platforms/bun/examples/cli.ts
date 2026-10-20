@@ -1,10 +1,11 @@
 /**
- * Local interactive CLI for the OpenAI-compatible harness.
+ * Local interactive CLI for the OpenAI-compatible harness, on the Bun platform.
  *
- *   OPENAI_API_KEY=... OPENAI_MODEL=... deno run \
- *     --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL --allow-net \
- *     --allow-read=.rorqual/sessions --allow-write=.rorqual/sessions examples/cli.ts
+ *   bun run --tsconfig-override ./tools/bun/tsconfig.json platforms/bun/examples/cli.ts
+ *
+ * Bun carga `.env` por su cuenta.
  */
+
 import { Context } from "@stroma/core"
 import {
   calculateTool,
@@ -15,10 +16,10 @@ import {
   sessionStoreComponent,
   toolsProvider,
 } from "@rorqual/harness"
-import { denoSessionFileSystem, denoStdin } from "@rorqual/platform-deno"
+import { bunSessionFileSystem, bunStdin } from "@rorqual/platform-bun"
 
-const apiKey = Deno.env.get("OPENAI_API_KEY")
-const model = Deno.env.get("OPENAI_MODEL")
+const apiKey = process.env.OPENAI_API_KEY
+const model = process.env.OPENAI_MODEL
 if (!apiKey || !model) {
   throw new Error("Set OPENAI_API_KEY and OPENAI_MODEL before starting the CLI")
 }
@@ -30,7 +31,7 @@ const providers = [
   ctx.use(openAiCompatibleProvider({
     apiKey,
     model,
-    baseUrl: Deno.env.get("OPENAI_BASE_URL"),
+    baseUrl: process.env.OPENAI_BASE_URL,
   })),
   ctx.use(toolsProvider([calculateTool()])),
 ]
@@ -38,12 +39,12 @@ await Promise.all(providers.map((fiber) => fiber.await()))
 
 const sessionStore = ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
-  fileSystem: denoSessionFileSystem,
+  fileSystem: bunSessionFileSystem,
 }))
 await sessionStore.await()
 const runManager = ctx.use(runManagerComponent())
 await runManager.await()
-const cli = ctx.use(cliComponent({ stdin: denoStdin }))
+const cli = ctx.use(cliComponent({ stdin: bunStdin }))
 await cli.await()
 
 try {

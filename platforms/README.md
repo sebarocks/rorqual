@@ -25,24 +25,50 @@ runtimes. Con paquetes, cada uno declara lo suyo y se puede publicar por separad
 
 ## Ejemplos
 
-Cada plataforma trae un ejemplo ejecutable de servidor + sesión + run, con sus comandos en
-[`docs/guia-node-bun.md`](../docs/guia-node-bun.md):
+Cada plataforma trae las cuatro formas de uso, más un smoke de servidor. Los archivos de una misma
+forma son casi idénticos **a propósito**: la diferencia es exactamente lo que cambia de runtime.
 
-| Comando                  | Ejemplo                                            |
-| ------------------------ | -------------------------------------------------- |
-| `deno task example:deno` | [`deno/examples/serve.ts`](deno/examples/serve.ts) |
-| `deno task example:node` | [`node/examples/serve.ts`](node/examples/serve.ts) |
-| `deno task example:bun`  | [`bun/examples/serve.ts`](bun/examples/serve.ts)   |
+| Forma            | Deno                 | Node                 | Bun                 |
+| ---------------- | -------------------- | -------------------- | ------------------- |
+| CLI interactiva  | `example:deno:cli`   | `example:node:cli`   | `example:bun:cli`   |
+| HTTP + SSE       | `example:deno:http`  | `example:node:http`  | `example:bun:http`  |
+| Cliente web      | `example:deno:web`   | `example:node:web`   | `example:bun:web`   |
+| Servidor (smoke) | `example:deno:serve` | `example:node:serve` | `example:bun:serve` |
 
-Los tres son casi idénticos a propósito: la diferencia es exactamente lo que cambia de un runtime a
-otro.
+Los comandos se invocan con `deno task`. Los de Node incluyen su loader y `--env-file=.env`; los de
+Bun, su `tsconfig` (Bun carga `.env` solo). La forma de librería no depende del host y se comparte:
+`examples/agent.ts` y `examples/hello.ts`.
+
+## Tests
+
+Cada plataforma tiene su propia suite, con el runner de su runtime:
+
+| Paquete                  | Archivos                                           | Runner      | Tarea                |
+| ------------------------ | -------------------------------------------------- | ----------- | -------------------- |
+| `@rorqual/platform-deno` | `platforms/deno/tests/{contract,platform}.test.ts` | `Deno.test` | `test:platform:deno` |
+| `@rorqual/platform-node` | `platforms/node/tests/{contract,platform}.test.ts` | `node:test` | `test:platform:node` |
+| `@rorqual/platform-bun`  | `platforms/bun/tests/{contract,platform}.test.ts`  | `bun:test`  | `test:platform:bun`  |
+
+**El contrato es uno solo.**
+[`tools/platform-contract/contract.ts`](../tools/platform-contract/contract.ts) fija la frontera
+común —errores, ciclo del `.jsonl`, proceso, servidor— y cada plataforma lo registra con su runner
+nativo. No se copia tres veces: una copia por plataforma dejaría de detectar exactamente la
+divergencia que el contrato existe para detectar. Lo específico de cada host vive en
+`platform.test.ts` (traducción de errores POSIX, bind síncrono de Deno, bind inmediato de Bun,
+etc.).
+
+`deno task test:platform` es un alias de `test:platform:deno`. Las suites se ejecutan con estas
+tareas: `deno test` a secas descubre también `platforms/*/tests` y falla, porque Deno no entiende
+`bun:test` y las pruebas de Deno piden `--allow-*`.
 
 ## Añadir una plataforma
 
 1. Crear `platforms/<runtime>/` con `deno.json` (nombre `@rorqual/platform-<runtime>`) y `mod.ts`.
 2. Implementar los puertos que el runtime pueda ofrecer; los que no, no se exportan y la composición
    falla cerrado al no poder pasarlos.
-3. Añadir el paquete al `workspace` del `deno.json` raíz y a las tareas `check` y `test:platform:*`.
-4. Satisfacer el contrato de conformidad de
-   [`rorqual/tests/platform/contract.ts`](../rorqual/tests/platform/contract.ts) en los tres
-   runtimes que hoy lo corren. Una plataforma nueva que no lo pase no está terminada.
+3. Añadir el paquete al `workspace` del `deno.json` raíz y a las tareas `check` y `example:*`.
+4. Añadir `tests/contract.test.ts` (el contrato compartido con el runner del runtime) y
+   `tests/platform.test.ts` (lo específico del host), más su tarea `test:platform:<runtime>`.
+5. Copiar los cuatro ejemplos de una plataforma existente y cambiar solo lo que cambia de runtime.
+6. Satisfacer el contrato en los tres runtimes que hoy lo corren. Una plataforma nueva que no lo
+   pase no está terminada.

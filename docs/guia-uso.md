@@ -1,0 +1,408 @@
+# Guía de uso de Rorqual
+
+Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
+verificaron contra el árbol actual (Deno 2.9.7, 408 tests en verde y los cinco smokes en verde; las
+pruebas de plataforma corren además en Node 24.15 y Bun 1.4.3).
+
+- **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
+  reactivos). Vive en `stroma/packages/core`.
+- **Rorqual** es el harness de agentes construido encima. Vive en `rorqual/`.
+- **Plataformas**: cada runtime tiene su paquete en `platforms/` (`deno`, `node`, `bun`) con sus
+  propios ejemplos y tests. Ver [`platforms/README.md`](../platforms/README.md) y
+  [`guia-node-bun.md`](guia-node-bun.md).
+
+El workspace es un monorepo Deno: `stroma/` no importa a `rorqual/`, la dependencia es en un solo
+sentido. Para el diseño y las tesis, ver [`stroma-rorqual.md`](../stroma-rorqual.md); para el
+detalle de los ejemplos, [`examples/README.md`](../examples/README.md).
+
+---
+
+## 1. Requisitos
+
+```bash
+deno --version    # se desarrolla con Deno 2.9 o superior
+node --version    # opcional, para la plataforma Node (24.15)
+bun --version     # opcional, para la plataforma Bun (1.4.3)
+```
+
+Para los recorridos con LLM real hacen falta `OPENAI_API_KEY` y `OPENAI_MODEL` (y opcionalmente
+`OPENAI_BASE_URL` para un gateway compatible). El resto —runtime, tests y smokes— no necesita ni
+credenciales ni red externa.
+
+Este árbol ya trae un [`.env`](../.env) con el proveedor configurado (OpenRouter) y su token de
+servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y declarar
+`--allow-env`.
+
+---
+
+## 2. Verificación en un minuto (sin credenciales)
+
+De lo más barato a lo más completo:
+
+```bash
+deno task test                                  # 408 tests, ~3 s
+deno task test:platform:deno                    # 11 tests de la plataforma Deno
+deno run examples/hello.ts                      # runtime de Stroma puro
+deno run examples/agent.ts                      # agent loop con LLM simulado
+deno run --allow-read=. examples/loader.ts      # loader declarativo
+```
+
+Salida esperada de `agent.ts` (no toca la red ni necesita API key):
+
+```text
+El resultado es 42.
+Transcripción:
+  user: ¿Cuánto es 20 + 22?
+  assistant: Voy a sumar los dos números.
+  tool: 42
+  assistant: El resultado es 42.
+```
+
+> **Ojo:** el loader importa módulos de `examples/components/`, así que Deno lo aborta con
+> `Requires read access ... run again with the --allow-read flag` si no se le da permiso. Hay que
+> añadir `--allow-read=.` (el `README` de ejemplos ya lo incluye).
+
+### Smokes (cubren los puertos reales)
+
+Los tests usan puertos falsos (procesos, `fetch`, resolvedor). Estos smokes cubren ese hueco contra
+sistemas reales y son la mejor prueba de que todo el stack funciona:
+
+| Comando                   | Qué ejercita                                                    | Permisos que declara la tarea   |
+| ------------------------- | --------------------------------------------------------------- | ------------------------------- |
+| `deno task smoke:store`   | persistencia JSONL, cuarentena, tumbas, borrado                 | `.rorqual`                      |
+| `deno task smoke:http`    | servidor HTTP/SSE contra un socket real (17 comprobaciones)     | `127.0.0.1`                     |
+| `deno task smoke:web`     | las mismas `web/lib/*.js` del navegador, con approval y `since` | `127.0.0.1`                     |
+| `deno task smoke:shell`   | `Deno.Command` real: salida, código, stderr, plazo, `cwd`, veto | `--allow-run`, `--allow-read=.` |
+| `deno task smoke:web-cap` | `fetch` real: cabeceras, tope, plazo, allowlist, red privada    | `127.0.0.1`                     |
+
+### Plataformas Node y Bun
+
+Los paquetes de plataforma tienen su propia suite; no necesitan que la suite del harness pase por su
+runtime:
+
+```bash
+deno task test:platform:node                    # 12 tests con Node 24
+deno task test:platform:bun                     # 11 tests con Bun 1.4
+```
+
+---
+
+## 3. Hablar con un LLM de verdad
+
+Sin montar servidor, el camino más corto:
+
+```bash
+deno run --env-file=.env --allow-env --allow-net examples/openai-agent.ts
+```
+
+Variables que entienden los ejemplos:
+
+| Variable               | Para qué sirve                                                     |
+| ---------------------- | ------------------------------------------------------------------ |
+| `OPENAI_API_KEY`       | Credencial del proveedor OpenAI-compatible.                        |
+| `OPENAI_MODEL`         | Modelo a invocar (aquí, `openai/gpt-6-luna` vía OpenRouter).       |
+| `OPENAI_BASE_URL`      | Endpoint alternativo; por defecto `https://api.openai.com/v1`.     |
+| `RORQUAL_HTTP_TOKEN`   | Token `Bearer` que autentica a los clientes del servidor HTTP.     |
+| `RORQUAL_HTTP_PORT`    | Puerto del servidor; por defecto `8787` (`0` pide uno libre).      |
+| `RORQUAL_HTTP_ORIGINS` | Orígenes CORS separados por comas; vacío = solo mismo origen.      |
+| `RORQUAL_WEB_PORT`     | Puerto del servidor de desarrollo del cliente; por defecto `8788`. |
+
+Si necesitas un token nuevo (es una cadena opaca, no se firma ni se deriva de nada):
+
+```bash
+deno task token          # 32 bytes en hexadecimal
+```
+
+---
+
+## 4. Las cuatro formas de usar Rorqual
+
+### 4.1 CLI interactiva
+
+```bash
+deno task example:deno:cli
+```
+
+Node y Bun usan el mismo ejemplo con su plataforma (la tarea ya incluye el loader de Node o el
+`tsconfig` de Bun, y `.env`):
+
+| Runtime | Comando                      |
+| ------- | ---------------------------- |
+| Node    | `deno task example:node:cli` |
+| Bun     | `deno task example:bun:cli`  |
+
+Comandos disponibles:
+
+```text
+/new /sessions /use <id> /history /cancel /tools
+/delete <id> /approve <id> allow|deny [reason] /quit
+```
+
+Las sesiones se persisten como JSONL en `.rorqual/sessions`. Las ejecuciones no bloquean el lector,
+así que `/cancel` sigue disponible mientras el modelo responde.
+
+> [`platforms/deno/examples/cli.ts`](../platforms/deno/examples/cli.ts) **no** monta
+> `approvalComponent`, así que `/approve` no tiene efecto en esta composición: solo sirve con una
+> composición que incluya la capacidad. La tool `calculate` de este ejemplo tampoco pide
+> autorización.
+
+### 4.2 Servidor HTTP + SSE, con `curl`
+
+```bash
+deno task example:deno:http
+# -> Rorqual HTTP on http://127.0.0.1:8787
+```
+
+Node y Bun:
+
+| Runtime | Comando                       |
+| ------- | ----------------------------- |
+| Node    | `deno task example:node:http` |
+| Bun     | `deno task example:bun:http`  |
+
+Recorrido mínimo (usa el token que ya está en `.env`):
+
+```bash
+TOKEN="$(grep '^RORQUAL_HTTP_TOKEN=' .env | cut -d= -f2-)"
+BASE="http://127.0.0.1:8787"
+AUTH="Authorization: Bearer $TOKEN"
+
+curl -s "$BASE/health"                       # 200 {"status":"ok"}  <- única ruta sin credencial
+curl -s -H "$AUTH" "$BASE/sessions"          # 200 lista
+curl -s -X POST -H "$AUTH" "$BASE/sessions"  # 201 {id, createdAt}
+SESSION="<id devuelto>"
+
+curl -s -X POST -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"message":"¿Cuánto es 20 * (2 + 1)?"}' \
+  "$BASE/sessions/$SESSION/messages"         # 202 {runId}
+
+curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events"   # SSE en vivo; Ctrl-C para salir
+curl -s -H "$AUTH" "$BASE/sessions/$SESSION"          # metadata + transcript + lastSeq + approvals
+curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"  # 204
+```
+
+Rutas:
+
+| Método    | Ruta                                  | Éxito                                                       |
+| --------- | ------------------------------------- | ----------------------------------------------------------- |
+| `GET`     | `/health`                             | `200 {status}`                                              |
+| `POST`    | `/sessions`                           | `201 {id, createdAt}`                                       |
+| `GET`     | `/sessions`                           | `200 {sessions, quarantined}`                               |
+| `GET`     | `/sessions/:id`                       | `200 {id, createdAt, status, messages, lastSeq, approvals}` |
+| `DELETE`  | `/sessions/:id`                       | `204`                                                       |
+| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                               |
+| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                           |
+| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                     |
+| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                       |
+| `OPTIONS` | cualquier ruta registrada             | `204` preflight (solo con allowlist)                        |
+
+Los errores usan un sobre común: `{"error":{"code":"conflict","message":"…"}}`. Códigos: `not_found`
+(404), `conflict` (409), `invalid_input` (400), `payload_too_large` (413), `request_timeout` (408),
+`too_many_streams` (429), `not_implemented` (501), `outside_roots` (403), `too_large` (413),
+`permission_denied` (403), `timeout` (504), `unauthorized` (401), `rate_limited` (429), `internal`
+(500).
+
+El servidor **falla cerrado**: sin `authToken` (y sin `allowAnonymous`) no arranca. `allowAnonymous`
+es solo para desarrollo; la única ruta sin autenticación es `GET /health`.
+
+**Unir historial y stream sin perder eventos:** lee `GET /sessions/:id`, quédate con `lastSeq` y
+abre `events?since=<lastSeq>`. Para reanudar tras una desconexión, el valor autoritativo es el `id`
+del último frame (o `Last-Event-ID`). El transporte no repite el historial.
+
+### 4.3 Cliente web
+
+El cliente (`web/`) es estático y **sin build**: dos procesos, y el harness debe autorizar el origen
+del cliente (ya está en `.env` como `RORQUAL_HTTP_ORIGINS=http://127.0.0.1:8788`).
+
+```bash
+# 1) harness
+deno task example:deno:http
+
+# 2) cliente (otra terminal)
+deno task example:deno:web
+# -> Rorqual web on http://127.0.0.1:8788
+```
+
+En Node y Bun cambian solo los dos comandos; el cliente y el token son los mismos:
+
+| Runtime | Harness                       | Cliente web                  |
+| ------- | ----------------------------- | ---------------------------- |
+| Node    | `deno task example:node:http` | `deno task example:node:web` |
+| Bun     | `deno task example:bun:http`  | `deno task example:bun:web`  |
+
+El servidor de assets de Deno y Bun importa `web/` como texto; el de Node lo lee con `node:fs` al
+arrancar, porque Node no soporta `with { type: "text" }`.
+
+Abre `http://127.0.0.1:8788`, pega la API (`http://127.0.0.1:8787`) y el token de `.env`, y pulsa
+**Conectar**. Desde ahí: listar/crear/borrar sesiones, ver historial y tool calls, enviar mensajes,
+cancelar y seguir la sesión por SSE. El token vive en `sessionStorage` (nunca en una URL); el stream
+se consume con `fetch` porque `EventSource` no permite la cabecera `Authorization`.
+
+Si el navegador no conecta, casi siempre es CORS: el origen del cliente no está en
+`RORQUAL_HTTP_ORIGINS`, o cambiaste `RORQUAL_WEB_PORT` y la allowlist apunta al puerto viejo.
+
+### 4.4 Como librería
+
+Todo el harness se compone en un `Context` de Stroma; el paquete público es
+[`rorqual/mod.ts`](../rorqual/mod.ts) y se importa como `@rorqual/harness`:
+
+```ts
+import { Context } from "@stroma/core"
+import {
+  agentComponent,
+  calculateTool,
+  llmProvider,
+  memorySessionProvider,
+  toolsProvider,
+} from "@rorqual/harness"
+
+const ctx = Context.create()
+const llm = { complete: () => Promise.resolve({ content: "hola" }) }
+
+for (
+  const fiber of [
+    ctx.use(llmProvider(llm)),
+    ctx.use(toolsProvider([calculateTool()])),
+    ctx.use(memorySessionProvider()),
+  ]
+) {
+  await fiber.await()
+}
+
+await ctx.use(agentComponent()).await()
+console.log(await ctx.agent.run("¿Cuánto es 20 + 22?"))
+await ctx.fiber.dispose()
+```
+
+`examples/agent.ts` es exactamente esta forma con un LLM simulado que pide una tool y luego
+responde. Es host-free, así que el mismo archivo corre en los tres runtimes:
+
+```bash
+deno run examples/agent.ts
+node --experimental-transform-types --import ./tools/node/register.mjs examples/agent.ts
+bun run --tsconfig-override ./tools/bun/tsconfig.json examples/agent.ts
+```
+
+---
+
+## 5. Capacidades y composición por sesión
+
+Las capacidades se montan **por sesión**, en la `composition` del store. El harness no aporta
+defaults del host: cada puerto se pasa explícito, y en Deno los entrega `@rorqual/platform-deno`.
+Patrón para `shell` y `web`:
+
+```ts
+import {
+  denoCommandRunner,
+  denoPathPort,
+  denoResolver,
+  denoSessionFileSystem,
+} from "@rorqual/platform-deno"
+
+sessionStoreComponent({
+  fileSystem: denoSessionFileSystem,
+  composition: [
+    approvalComponent({ policy }), // allow / deny / ask
+    shellProvider({
+      commands: ["git"],
+      cwdRoots: [workspace],
+      runner: denoCommandRunner,
+      fileSystem: denoPathPort,
+    }),
+    shellTools(), // registra run_command
+    webProvider({ hosts: ["api.example.com"], methods: ["GET"], resolver: denoResolver }),
+    webTools(), // registra http_fetch
+    agentComponent(),
+  ],
+})
+```
+
+### Política viva (Fase 6.5)
+
+Cada capacidad publica un servicio cuyo `update(patch)` cambia su política **sin recargar la
+fiber**, y aplica a la operación siguiente de esa sesión:
+
+```ts
+ctx.fs.update({ maxBytes: 4096 })
+ctx.shell.update({ timeoutMs: 5_000, maxOutputBytes: 8192 })
+ctx.web.update({ maxBytes: 2048, maxRedirects: 2 })
+ctx.approval.update({ policy: (op) => op.kind === "shell" ? "deny" : "allow" })
+```
+
+Solo se aceptan claves de política. Un cambio de **identidad o proveedor** (`roots`, `cwdRoots`,
+`hosts`, `commands`, `methods`, `allowPrivateNetworks`, `fileSystem`, `runner`, `fetch`, `resolver`,
+`createId`) se rechaza con `TypeError`, porque exige recomponer el componente. El estado es de la
+sesión: actualizar una no toca a las demás que montan el mismo provider.
+
+### Auditoría e intercepción
+
+Cada operación mediada (`fs`, `shell`, `web`) emite por el hook in-process `capability.operation` su
+metadata `{ service, operation, reversibility }` antes de tocar su puerto. El store la persiste como
+`{"type":"operation",…}` en el `.jsonl`, y cualquier componente puede observar el mismo hook:
+
+```ts
+import type { Component } from "@stroma/core"
+
+const audit: Component = {
+  inject: ["events"],
+  provide: [],
+  apply: async function* (ctx) {
+    yield ctx.events.on("capability.operation", (metadata) => console.error(metadata))
+  },
+}
+```
+
+Para interceptar el **resultado** de una tool existe el waterfall `tools.post_execute`, que recibe
+`{ request, result }` y puede conservarlo (devolver `undefined`), reemplazarlo (devolver el sobre
+con otro `result`) o vetarlo (`veto(motivo)`).
+
+### Autorización
+
+- Una tool declara que exige autorización con `approval(input)` en su definición.
+- Una capacidad que **no** pasa por el seam de tools autoriza con `approval.authorize(operation)`,
+  que aplica la misma política antes de publicar la solicitud. Es lo que hace `shellProvider`: cada
+  `run_command` pide autorización en el servicio, y sin decisión `allowed` no arranca ningún
+  proceso. Por eso una llamada del `shell` **no** viaja por `tools.pre_execute` y un observador de
+  ese hook no la ve ni puede vetarla.
+
+---
+
+## 6. Problemas comunes
+
+| Síntoma                                                       | Causa y solución                                                                                                                                                             |
+| ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Requires read access to "examples/components/…"`             | `loader.ts` necesita `--allow-read=.`.                                                                                                                                       |
+| Las variables de `.env` no llegan al proceso                  | Deno no carga `.env` solo: usa `--env-file=.env` **y** `--allow-env`. Node tampoco: `--env-file=.env` o expórtalas. Bun lo carga solo.                                       |
+| El servidor no arranca y dice que falta el token              | `httpComponent` falla cerrado: define `RORQUAL_HTTP_TOKEN` (o `allowAnonymous` solo en desarrollo).                                                                          |
+| El navegador no conecta con la API                            | CORS: el origen del cliente debe estar en `RORQUAL_HTTP_ORIGINS` y coincidir con `RORQUAL_WEB_PORT`.                                                                         |
+| `429` en vez de `401` al probar tokens                        | El límite por credencial se aplica **antes** de autenticar: los intentos inválidos se cobran a una cubeta compartida.                                                        |
+| Un `run_command` que debería funcionar da `permission_denied` | El binario no está en `commands`; además Deno exige `--allow-run`, y `--allow-read` para canonicalizar los `cwdRoots`.                                                       |
+| `http_fetch` falla contra loopback                            | `allowPrivateNetworks` es `false` por defecto; activarlo es una decisión explícita (y solo tiene sentido para un host declarado).                                            |
+| El stream termina con `stream_overflow`                       | Presupuesto de bytes en vuelo (1 MiB por defecto): el cliente no drena. Un frame que por sí solo excede el presupuesto se descarta y el hueco se ve en el `id` de secuencia. |
+
+**Advertencias de seguridad que conviene tener presentes:**
+
+- La allowlist de `shell` acota **el binario, no lo que el binario hace**. Permitir un intérprete
+  (`sh`, `python`, `deno`) equivale a permitirlo todo, y el proceso corre con los permisos del
+  harness.
+- El modelo de composición **no es un sandbox**. Los hooks son in-process y de confianza; la
+  garantía es que la capacidad declara la clase de operación y el store la persiste, no que un
+  componente no pueda mentir.
+- El bloqueo de red privada se comprueba por nombre y por las direcciones que publica el DNS; la
+  ventana entre esa comprobación y la conexión real es deuda conocida (**P9.11**).
+
+---
+
+## 7. Dónde seguir
+
+| Documento                                                       | Contenido                                                       |
+| --------------------------------------------------------------- | --------------------------------------------------------------- |
+| [`stroma-rorqual.md`](../stroma-rorqual.md)                     | Diseño y tesis de las dos capas.                                |
+| [`examples/README.md`](../examples/README.md)                   | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo. |
+| [`docs/development-log.md`](development-log.md)                 | Registro de desarrollo, fase por fase.                          |
+| [`docs/guia-node-bun.md`](guia-node-bun.md)                     | Composición y comandos por runtime (Node y Bun).                |
+| [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)         | Plan y estado de la portabilidad entre runtimes.                |
+| [`platforms/README.md`](../platforms/README.md)                 | Paquetes de plataforma, sus ejemplos y sus tests.               |
+| [`docs/fase-6-plan.md`](fase-6-plan.md)                         | Plan de la Fase 6 (capacidades, aprobación, auditoría).         |
+| [`rorqual/mod.ts`](../rorqual/mod.ts)                           | Superficie pública del harness.                                 |
+| [`stroma/packages/core/mod.ts`](../stroma/packages/core/mod.ts) | Superficie pública del runtime.                                 |

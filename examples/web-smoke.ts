@@ -29,7 +29,11 @@ import { denoServe } from "@rorqual/platform-deno"
 import { ApiError, createApi } from "../web/lib/api.js"
 import { streamEvents } from "../web/lib/sse.js"
 import { deriveTranscript } from "../web/lib/transcript.js"
-import { ASSET_PATHS, assetBody, createAssetHandler } from "./web-assets.ts"
+import {
+  ASSET_PATHS,
+  assetBody,
+  createAssetHandler,
+} from "../platforms/deno/examples/web-assets.ts"
 
 const TOKEN = "smoke-token"
 const WEB_ORIGIN = "http://127.0.0.1:8788"
