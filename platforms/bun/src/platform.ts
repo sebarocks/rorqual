@@ -2,8 +2,8 @@
  * Plataforma Bun: los mismos puertos, con las APIs nativas donde Bun aporta algo.
  *
  * Bun implementa `node:*`, así que la frontera de filesystem, sesiones y resolución se **reutiliza**
- * de [`node.ts`](./node.ts) en lugar de copiarse: duplicar dos adaptadores de `node:fs` solo daría
- * dos sitios donde divergir. Lo propio de Bun es lo que cambia de verdad:
+ * de `@rorqual/platform-node` en lugar de copiarse: dos adaptadores de `node:fs` solo darían dos
+ * sitios donde divergir. Lo propio de Bun es lo que cambia de verdad:
  *
  * - `Bun.spawn` en vez de `node:child_process`: un proceso por llamada, `exited` como promesa y
  *   `kill()` para la señal. El entorno sigue siendo exactamente el que la capacidad pasó.
@@ -21,22 +21,22 @@
  * hijo directo y no al árbol que cuelgue de un `sh -c`; el adaptador de Node sí lo hace con
  * `detached` y `kill(-pid)`.
  */
-import { translateSystemError } from "./errors.ts"
+import { translateSystemError } from "@rorqual/platform-node"
 import {
   nodeFileSystem,
   nodePathPort,
   nodePathStyle,
   nodeResolver,
   nodeSessionFileSystem,
-} from "./node.ts"
+} from "@rorqual/platform-node"
 
-import type { StdinPort } from "../cli.ts"
-import type { FileSystemPort } from "../capabilities/fs.ts"
-import type { PathPort } from "../capabilities/paths.ts"
-import type { CommandRunner } from "../capabilities/shell.ts"
-import type { WebResolver } from "../capabilities/web.ts"
-import type { ServeFn } from "../http.ts"
-import type { SessionFileSystem } from "../sessions.ts"
+import type { StdinPort } from "@rorqual/harness"
+import type { FileSystemPort } from "@rorqual/harness"
+import type { PathPort } from "@rorqual/harness"
+import type { CommandRunner } from "@rorqual/harness"
+import type { WebResolver } from "@rorqual/harness"
+import type { ServeFn } from "@rorqual/harness"
+import type { SessionFileSystem } from "@rorqual/harness"
 
 /** Proceso devuelto por `Bun.spawn` con los flujos canalizados. */
 interface SpawnedProcess {

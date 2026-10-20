@@ -26,8 +26,7 @@ const map = buildMap({
 // repo que haga `import ... from "@rorqual/harness"`.
 map.bare["@rorqual/harness"] = pathToFileURL(`${root}rorqual/mod.ts`).href
 for (const name of ["deno", "node", "bun"]) {
-  map.bare[`@rorqual/harness/platform/${name}`] =
-    pathToFileURL(`${root}rorqual/src/platform/${name}.ts`).href
+  map.bare[`@rorqual/platform-${name}`] = pathToFileURL(`${root}platforms/${name}/mod.ts`).href
 }
 
 register("./hooks.mjs", import.meta.url, { data: map })

@@ -250,7 +250,7 @@ Ahora (implementado en la Fase 2):
 
 ```ts
 // examples/http.ts (Deno)
-import { denoFileSystem, denoServe } from "@rorqual/harness/platform/deno"
+import { denoFileSystem, denoServe } from "@rorqual/platform-deno"
 
 ctx.use(fsProvider({ roots: ["."], fileSystem: denoFileSystem }))
 ctx.use(httpComponent({ serve: denoServe, authToken }))
@@ -407,12 +407,12 @@ ejecución.
 
 ### Estado de ejecución (rama `portabilidad`)
 
-**Fases 0, 1, 2 y 3 (Node y Bun), implementadas.** `deno task check:no-deno` verifica que el núcleo
-de Stroma y el harness de Rorqual no nombran ningún host: la única excepción son los módulos de
-`src/platform/` ([`deno.ts`](../rorqual/src/platform/deno.ts),
-[`node.ts`](../rorqual/src/platform/node.ts), [`bun.ts`](../rorqual/src/platform/bun.ts)), que son
-justamente la capa de plataforma. Para el uso diario, [`guia-node-bun.md`](guia-node-bun.md) reúne
-la composición y los comandos de cada runtime, con lo que todavía no funciona marcado.
+**Fases 0, 1, 2 y 3 (Node y Bun), implementadas.** Cada plataforma es un **paquete propio** en
+[`platforms/`](../platforms/README.md) —`@rorqual/platform-deno`, `@rorqual/platform-node` y
+`@rorqual/platform-bun`—, y `deno task check:no-deno` verifica que el núcleo de Stroma y el harness
+de Rorqual no nombran ningún host: los paquetes de plataforma son el único sitio donde eso ocurre.
+Para el uso diario, [`guia-node-bun.md`](guia-node-bun.md) reúne la composición y los comandos de
+cada runtime, con lo que todavía no funciona marcado.
 
 **Fase 0 y Fase 1.** El núcleo de Stroma quedó sin `Deno`, `process`, `node:` ni `Bun`, y el único
 cambio de comportamiento es el default de `LoaderOptions.base`.
@@ -428,8 +428,8 @@ cambio de comportamiento es el default de `LoaderOptions.base`.
   anterior el reporte era `IMPORT_FAILED` en vez de `INVALID_COMPONENT`).
 
 **Fase 2.** Los defaults de Deno salieron de `fs`, `shell`, `web`, `sessions`, `http`, `cli` y
-`paths`, y viven en `@rorqual/harness/platform/deno` (subpath export; `mod.ts` no lo exporta, así
-que el harness se puede bundlear sin arrastrarlo).
+`paths`, y viven en `@rorqual/platform-deno`, un paquete aparte (el harness no lo importa, así que
+se puede bundlear sin arrastrarlo).
 
 - **Los puertos son obligatorios, sin ventana de deprecación.** Un default deprecado dentro del
   provider obligaría al harness a importar la plataforma, que es exactamente la dirección que la
@@ -453,14 +453,14 @@ que el harness se puede bundlear sin arrastrarlo).
   la capacidad. `P10.2`: `sessions.ts` une rutas con `/` y su puerto no declara `pathStyle`; el
   `.jsonl` de un host `win32` necesita que esa semántica llegue también al store.
 
-**Fase 3 (Node y Bun).** `@rorqual/harness/platform/node` implementa los mismos ocho puertos sobre
-`node:*`, con la traducción de errores del sistema a los nombres que las capacidades leen (`ENOENT`
-→ `NotFound`, `ENOTDIR` → `NotADirectory`, `EACCES`/`EPERM` → `PermissionDenied`, `ELOOP` →
+**Fase 3 (Node y Bun).** `@rorqual/platform-node` implementa los mismos ocho puertos sobre `node:*`,
+con la traducción de errores del sistema a los nombres que las capacidades leen (`ENOENT` →
+`NotFound`, `ENOTDIR` → `NotADirectory`, `EACCES`/`EPERM` → `PermissionDenied`, `ELOOP` →
 `FilesystemLoop`), grupo de procesos propio para que abortar mate a los descendientes, `node:http`
 con `closeAllConnections()` en `shutdown` y `node:dns/promises` con `ENOTFOUND`/`ENODATA` como lista
-vacía. `@rorqual/harness/platform/bun` usa `Bun.spawn`, `Bun.serve`, `Bun.stdin` y `Bun.env`, y
-comparte con Node los puertos que Bun implementa sobre `node:*` (`fs`, sesiones, resolución): dos
-copias de `node:fs` solo darían dos sitios donde divergir.
+vacía. `@rorqual/platform-bun` usa `Bun.spawn`, `Bun.serve`, `Bun.stdin` y `Bun.env`, y comparte con
+Node los puertos que Bun implementa sobre `node:*` (`fs`, sesiones, resolución): dos copias de
+`node:fs` solo darían dos sitios donde divergir.
 
 - **La suite corre en los dos runtimes.** [`tools/node/`](../tools/node) resuelve los
   especificadores con el grafo real de Deno (`deno info --json`), sirve los módulos de la caché JSR
@@ -505,9 +505,10 @@ Decisiones que hay que tomar:
 2. **¿Los providers exigen el puerto o mantienen el default Deno?** **Resuelta con la Fase 2:** se
    exige. Un default deprecado dentro del provider obligaría al harness a importar la plataforma y
    rompería la regla de oro.
-3. **¿Paquetes separados o un directorio `platform/` con subpath exports?** **Resuelta con las fases
-   2 y 3:** `src/platform/*` con subpath exports (`./platform/deno`, `./platform/node`). Paquetes
-   separados solo si algún día se publican de forma independiente.
+3. **¿Paquetes separados o un directorio `platform/` con subpath exports?** **Resuelta a favor de
+   paquetes separados:** `platforms/deno`, `platforms/node` y `platforms/bun`, con nombre propio. Un
+   subpath obligaba a que el paquete del harness contuviera código de host; con paquetes cada uno
+   declara sus dependencias y se puede publicar por separado.
 4. **¿Se publica `@stroma/core` en npm además de JSR?** Sí, si se quiere consumir desde
    Node/Workers; el núcleo no tiene dependencias.
 5. **¿Se mantiene Deno como target de primera clase hasta octubre de 2027?** Sí; el coste es bajo y

@@ -77,8 +77,7 @@ export interface FsProviderOptions {
   readonly maxEntries?: number
   /**
    * Puerto de filesystem. **Obligatorio**: el provider no aporta un default, porque un default
-   * ataría el harness al host. La plataforma lo entrega desde fuera (`@rorqual/harness/platform/deno`
-   * exporta el de Deno).
+   * ataría el harness al host. La plataforma lo entrega desde fuera (`@rorqual/platform-deno` exporta el de Deno).
    */
   readonly fileSystem: FileSystemPort
 }

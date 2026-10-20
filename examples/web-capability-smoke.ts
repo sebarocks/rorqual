@@ -30,7 +30,7 @@ import {
   webProvider,
   webTools,
 } from "@rorqual/harness"
-import { denoResolver } from "@rorqual/harness/platform/deno"
+import { denoResolver } from "@rorqual/platform-deno"
 
 const checks: string[] = []
 const check = (label: string, ok: boolean): void => {

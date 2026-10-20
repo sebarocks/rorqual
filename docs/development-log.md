@@ -2197,6 +2197,47 @@ servidor de Node se propaga desde el handler de `error` porque `ServeFn` no tien
 **Siguiente paso.** La Fase 7 (autoextensión) sobre la costura ya fija; la Fase 4 (Workers) solo si
 el producto la pide, porque es replataformado y no port.
 
+### Plataformas como paquetes propios
+
+**Alcance.** Misma rama, sobre la Fase 3. Extrae `rorqual/src/platform/*` a tres paquetes del
+workspace —`@rorqual/platform-deno`, `@rorqual/platform-node` y `@rorqual/platform-bun`— y deja el
+harness sin una sola línea de host.
+
+**Lo implementado.**
+
+- `platforms/<runtime>/` con su `deno.json`, su `mod.ts` y su `src/platform.ts`; el `workspace` del
+  `deno.json` raíz los incluye y `@rorqual/harness` pierde los subpaths `./platform/*`. La regla y
+  cómo añadir una plataforma están en [`platforms/README.md`](../platforms/README.md).
+- **La dirección de la dependencia ahora se puede comprobar:** `deno info rorqual/mod.ts` y
+  `deno info stroma/packages/core/mod.ts` no contienen ningún módulo de `platforms/`. El paquete de
+  Bun declara su dependencia de `@rorqual/platform-node` para reutilizar `node:fs` y la traducción
+  de errores POSIX; el de Node exporta `translateSystemError` justamente para eso, y en ejecución el
+  adaptador de Bun solo carga `node:*`, no el harness.
+- `deno task check:no-deno` se simplifica: ya no necesita excluir `platform/`, porque el harness no
+  tiene módulos de plataforma que excluir. Busca nombres de host en `stroma/packages/core/src` y
+  `rorqual/src`.
+- `deno check` cubre los cinco entrypoints; los ejemplos importan `@rorqual/platform-deno`; el
+  runner de Node y los `paths` de Bun apuntan a los paquetes nuevos.
+- El paquete de Bun necesitó `--tsconfig-override` también en `bun test`: el contrato importa
+  `@rorqual/platform-bun` por nombre, y sin los `paths` Bun no lo resuelve.
+
+**Decisiones.**
+
+- **D103 · Cada plataforma es un paquete del workspace, no un subpath del harness — abierta.**
+  Revierte la parte de D100 que descartaba el paquete separado. El motivo es el que el documento
+  daba en su sección 4.3: un subpath obliga a que el paquete del harness **contenga** código de
+  host, y con eso su `check`, sus dependencias de desarrollo y su publicación arrastran los tres
+  runtimes. El coste es un `deno.json` por plataforma y una tarea más en el `check`.
+
+**Validación.** `deno test` = **408**; `deno task test:platform` = **8**; `deno task test:node` =
+**416**; `deno task test:platform:bun` = **8**; `deno lint` (107 archivos), `deno fmt --check`
+(131), `deno task check` (cinco entrypoints) y `deno task check:no-deno` en 0; los cinco smokes
+con 0.
+
+**Nota de lectura.** Las entradas de las fases 2 y 3 describen los módulos en
+`rorqual/src/platform/`, que es donde estaban entonces; a partir de esta entrega viven en
+`platforms/`.
+
 ---
 
 ## Operativa

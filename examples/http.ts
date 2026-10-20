@@ -21,7 +21,7 @@ import {
   sseComponent,
   toolsProvider,
 } from "@rorqual/harness"
-import { denoServe, denoSessionFileSystem } from "@rorqual/harness/platform/deno"
+import { denoServe, denoSessionFileSystem } from "@rorqual/platform-deno"
 
 const apiKey = Deno.env.get("OPENAI_API_KEY")
 const model = Deno.env.get("OPENAI_MODEL")

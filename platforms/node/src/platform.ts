@@ -1,8 +1,8 @@
 /**
- * Plataforma Node: los mismos puertos que `platform/deno.ts`, implementados sobre `node:*`.
+ * Plataforma Node: los mismos puertos que `@rorqual/platform-deno`, sobre `node:*`.
  *
- * Es el único módulo de `rorqual/src` que puede nombrar el host de Node. El harness no lo importa:
- * se importa desde el entrypoint que elige plataforma (`@rorqual/harness/platform/node`), así que
+ * Es un paquete propio (`@rorqual/platform-node`), fuera del harness. El harness no lo importa: se
+ * importa desde el entrypoint que elige plataforma (`@rorqual/platform-node`), así que
  * bundlear el harness para otro runtime no arrastra `node:*`.
  *
  * Lo que cambia respecto de Deno no es el contrato sino la traducción. Las capacidades no leen
@@ -41,14 +41,13 @@ import { pipeline } from "node:stream/promises"
 import { Resolver } from "node:dns/promises"
 
 import { hasSystemCode, translateSystemError } from "./errors.ts"
-
-import type { StdinPort } from "../cli.ts"
-import type { FileSystemPort } from "../capabilities/fs.ts"
-import type { PathPort } from "../capabilities/paths.ts"
-import type { CommandRunner } from "../capabilities/shell.ts"
-import type { WebResolver } from "../capabilities/web.ts"
-import type { ServeFn } from "../http.ts"
-import type { SessionFileSystem } from "../sessions.ts"
+import type { StdinPort } from "@rorqual/harness"
+import type { FileSystemPort } from "@rorqual/harness"
+import type { PathPort } from "@rorqual/harness"
+import type { CommandRunner } from "@rorqual/harness"
+import type { WebResolver } from "@rorqual/harness"
+import type { ServeFn } from "@rorqual/harness"
+import type { SessionFileSystem } from "@rorqual/harness"
 
 /** Semántica de rutas del proceso: la que la política de roots aplica. */
 export const nodePathStyle = process.platform === "win32" ? "win32" : "posix"

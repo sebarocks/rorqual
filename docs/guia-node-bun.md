@@ -39,7 +39,7 @@ import {
   nodeServe,
   nodeSessionFileSystem,
   nodeStdin,
-} from "@rorqual/harness/platform/node"
+} from "@rorqual/platform-node"
 
 const ctx = Context.create()
 await ctx.use(eventsComponent()).await()
@@ -82,7 +82,7 @@ import {
   bunServe,
   bunSessionFileSystem,
   bunStdin,
-} from "@rorqual/harness/platform/bun"
+} from "@rorqual/platform-bun"
 ```
 
 El resto de la composición es idéntico. En Bun, `sessionStore`, `fs` y el resolvedor comparten la

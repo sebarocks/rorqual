@@ -25,7 +25,7 @@ import {
   type ToolDefinition,
   toolsProvider,
 } from "@rorqual/harness"
-import { denoServe } from "@rorqual/harness/platform/deno"
+import { denoServe } from "@rorqual/platform-deno"
 
 const TOKEN = "smoke-token"
 

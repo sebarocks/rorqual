@@ -25,7 +25,7 @@ import {
   type ToolDefinition,
   toolsProvider,
 } from "@rorqual/harness"
-import { denoServe } from "@rorqual/harness/platform/deno"
+import { denoServe } from "@rorqual/platform-deno"
 import { ApiError, createApi } from "../web/lib/api.js"
 import { streamEvents } from "../web/lib/sse.js"
 import { deriveTranscript } from "../web/lib/transcript.js"

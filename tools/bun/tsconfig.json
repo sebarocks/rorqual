@@ -7,14 +7,14 @@
       "@rorqual/harness": [
         "../../rorqual/mod.ts"
       ],
-      "@rorqual/harness/platform/deno": [
-        "../../rorqual/src/platform/deno.ts"
+      "@rorqual/platform-deno": [
+        "../../platforms/deno/mod.ts"
       ],
-      "@rorqual/harness/platform/node": [
-        "../../rorqual/src/platform/node.ts"
+      "@rorqual/platform-node": [
+        "../../platforms/node/mod.ts"
       ],
-      "@rorqual/harness/platform/bun": [
-        "../../rorqual/src/platform/bun.ts"
+      "@rorqual/platform-bun": [
+        "../../platforms/bun/mod.ts"
       ]
     }
   }

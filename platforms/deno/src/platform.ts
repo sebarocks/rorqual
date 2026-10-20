@@ -1,9 +1,9 @@
 /**
  * Plataforma Deno: los puertos reales que antes eran el default dentro de cada capacidad.
  *
- * Es el único módulo de `rorqual/src` que nombra Deno. El harness **no lo importa**: lo importa el
- * entrypoint que elige host —`import ... from "@rorqual/harness/platform/deno"`—, de modo que el
- * harness se puede bundlear para otro runtime sin arrastrar `Deno.*`. La regla es de una sola
+ * Es un paquete propio (`@rorqual/platform-deno`), fuera del harness: el harness **no lo importa**,
+ * lo importa el entrypoint que elige host (`import ... from "@rorqual/platform-deno"`), de modo que
+ * el harness se puede bundlear para otro runtime sin arrastrar `Deno.*`. La regla es de una sola
  * dirección: la plataforma depende del harness, nunca al revés.
  *
  * Cada export es un puerto ya construido. La composición los pasa explícitamente, así que no hay
@@ -19,19 +19,19 @@
  *   denoServe,
  *   denoSessionFileSystem,
  *   denoStdin,
- * } from "@rorqual/harness/platform/deno"
+ * } from "@rorqual/platform-deno"
  * ```
  *
  * Un host sin alguna de estas capacidades no las exporta y la composición falla cerrado al no
  * poder pasar el puerto: eso es un perfil, no un fallo de portabilidad.
  */
-import type { StdinPort } from "../cli.ts"
-import type { FileSystemPort } from "../capabilities/fs.ts"
-import type { PathPort } from "../capabilities/paths.ts"
-import type { CommandRunner } from "../capabilities/shell.ts"
-import type { WebResolver } from "../capabilities/web.ts"
-import type { ServeFn } from "../http.ts"
-import type { SessionFileSystem } from "../sessions.ts"
+import type { StdinPort } from "@rorqual/harness"
+import type { FileSystemPort } from "@rorqual/harness"
+import type { PathPort } from "@rorqual/harness"
+import type { CommandRunner } from "@rorqual/harness"
+import type { WebResolver } from "@rorqual/harness"
+import type { ServeFn } from "@rorqual/harness"
+import type { SessionFileSystem } from "@rorqual/harness"
 
 /** Semántica de rutas del proceso: la que la política de roots aplica. */
 export const denoPathStyle = Deno.build.os === "windows" ? "win32" : "posix"

@@ -17,7 +17,7 @@ import {
   sessionStoreComponent,
   toolsProvider,
 } from "@rorqual/harness"
-import { denoSessionFileSystem } from "@rorqual/harness/platform/deno"
+import { denoSessionFileSystem } from "@rorqual/platform-deno"
 
 const directory = ".rorqual/smoke"
 let failures = 0

@@ -16,12 +16,12 @@
  * por los ejemplos que la usan de verdad y no por este contrato.
  */
 import { assert, assertEquals, assertRejects } from "./assert.ts"
-import type { FileSystemPort } from "../../src/capabilities/fs.ts"
-import type { PathStyle } from "../../src/capabilities/paths.ts"
-import type { CommandRunner } from "../../src/capabilities/shell.ts"
-import type { WebResolver } from "../../src/capabilities/web.ts"
-import type { ServeAddress, ServeFn } from "../../src/http.ts"
-import type { SessionFileSystem } from "../../src/sessions.ts"
+import type { FileSystemPort } from "@rorqual/harness"
+import type { PathStyle } from "@rorqual/harness"
+import type { CommandRunner } from "@rorqual/harness"
+import type { WebResolver } from "@rorqual/harness"
+import type { ServeAddress, ServeFn } from "@rorqual/harness"
+import type { SessionFileSystem } from "@rorqual/harness"
 
 /** Una plataforma lista para ser probada: sus puertos y los ayudantes del runtime. */
 export interface ProbePlatform {

@@ -14,7 +14,7 @@ interface Runtime {
 }
 
 async function denoPlatform(): Promise<ProbePlatform> {
-  const platform = await import("../../src/platform/deno.ts")
+  const platform = await import("@rorqual/platform-deno")
   return {
     name: "deno",
     pathStyle: platform.denoPathStyle,
@@ -30,7 +30,7 @@ async function denoPlatform(): Promise<ProbePlatform> {
 }
 
 async function bunPlatform(): Promise<ProbePlatform> {
-  const platform = await import("../../src/platform/bun.ts")
+  const platform = await import("@rorqual/platform-bun")
   const { mkdtemp, rm } = await import("node:fs/promises")
   const { tmpdir } = await import("node:os")
   const { join } = await import("node:path")
@@ -51,7 +51,7 @@ async function bunPlatform(): Promise<ProbePlatform> {
 }
 
 async function nodePlatform(): Promise<ProbePlatform> {
-  const platform = await import("../../src/platform/node.ts")
+  const platform = await import("@rorqual/platform-node")
   const { mkdtemp, rm } = await import("node:fs/promises")
   const { tmpdir } = await import("node:os")
   const { join } = await import("node:path")
