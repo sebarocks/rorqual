@@ -8,8 +8,8 @@ real del harness de referencia.
 > **Deno**, pero `hello.ts`, `loader.ts` y `agent.ts` también corren en Node y Bun con el loader de
 > Node o el `tsconfig` de Bun. Las cuatro formas de uso —CLI, HTTP/SSE, cliente web y librería—
 > tienen una copia por runtime en [`platforms/`](../platforms/README.md); sus tareas son
-> `example:<runtime>:<forma>` de `deno task`. Ver
-> [`docs/guia-node-bun.md`](../docs/guia-node-bun.md).
+> `example:<runtime>:<forma>` de `deno task`. Para ejecutar sin Deno, ver
+> [`docs/guia-node.md`](../docs/guia-node.md) y [`docs/guia-bun.md`](../docs/guia-bun.md).
 
 ## Requisitos
 
@@ -57,22 +57,23 @@ export RORQUAL_HTTP_TOKEN="$(deno task token)"
 
 ## Ejemplos
 
-## Las cuatro formas, por runtime
+### Las cuatro formas, por runtime
 
 Las tres formas que tocan el host tienen un entrypoint por plataforma; la librería es host-free y se
 comparte.
 
-| Forma           | Deno                          | Node                          | Bun                          |
-| --------------- | ----------------------------- | ----------------------------- | ---------------------------- |
-| CLI interactiva | `deno task example:deno:cli`  | `deno task example:node:cli`  | `deno task example:bun:cli`  |
-| HTTP + SSE      | `deno task example:deno:http` | `deno task example:node:http` | `deno task example:bun:http` |
-| Cliente web     | `deno task example:deno:web`  | `deno task example:node:web`  | `deno task example:bun:web`  |
-| Como librería   | `deno run examples/agent.ts`  | ver `guia-node-bun.md`        | ver `guia-node-bun.md`       |
+| Forma           | Deno                          | Node                              | Bun                             |
+| --------------- | ----------------------------- | --------------------------------- | ------------------------------- |
+| CLI interactiva | `deno task example:deno:cli`  | `deno task example:node:cli`      | `deno task example:bun:cli`     |
+| HTTP + SSE      | `deno task example:deno:http` | `deno task example:node:http`     | `deno task example:bun:http`    |
+| Cliente web     | `deno task example:deno:web`  | `deno task example:node:web`      | `deno task example:bun:web`     |
+| Como librería   | `deno run examples/agent.ts`  | [guía Node](../docs/guia-node.md) | [guía Bun](../docs/guia-bun.md) |
 
 Los archivos de cada forma son casi idénticos **a propósito**: la diferencia es exactamente lo que
 cambia de un runtime a otro. Las tareas de Node usan `tools/node/examples.mjs`, un mapa estático de
 los paquetes del workspace que no consulta el grafo de Deno; las de Bun usan su `tsconfig`.
-`test:node` (la suite completa) sí necesita `deno` en `PATH`.
+`test:node` (la suite completa) sí necesita `deno` en `PATH`. Los comandos directos de cada runtime
+están en las guías de [`Node`](../docs/guia-node.md) y [`Bun`](../docs/guia-bun.md).
 
 ### `hello.ts` — el runtime de Stroma
 

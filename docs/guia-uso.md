@@ -8,8 +8,8 @@ pruebas de plataforma corren además en Node 24.15 y Bun 1.4.3).
   reactivos). Vive en `stroma/packages/core`.
 - **Rorqual** es el harness de agentes construido encima. Vive en `rorqual/`.
 - **Plataformas**: cada runtime tiene su paquete en `platforms/` (`deno`, `node`, `bun`) con sus
-  propios ejemplos y tests. Ver [`platforms/README.md`](../platforms/README.md) y
-  [`guia-node-bun.md`](guia-node-bun.md).
+  propios ejemplos y tests. Ver [`platforms/README.md`](../platforms/README.md),
+  [`guia-node.md`](guia-node.md) y [`guia-bun.md`](guia-bun.md).
 
 El workspace es un monorepo Deno: `stroma/` no importa a `rorqual/`, la dependencia es en un solo
 sentido. Para el diseño y las tesis, ver [`stroma-rorqual.md`](../stroma-rorqual.md); para el
@@ -119,7 +119,7 @@ deno task token          # 32 bytes en hexadecimal
 
 Las tareas `example:node:*` usan el loader mínimo `tools/node/examples.mjs`, que no consulta el
 grafo de Deno: **Node no necesita Deno para los ejemplos**. Las de Bun usan su `tsconfig`. Los
-comandos directos, con y sin `deno task`, están en [`guia-node-bun.md`](guia-node-bun.md).
+comandos directos, sin Deno, están en [`guia-node.md`](guia-node.md) y [`guia-bun.md`](guia-bun.md).
 
 ### 4.1 CLI interactiva
 
@@ -404,7 +404,8 @@ con otro `result`) o vetarlo (`veto(motivo)`).
 | [`stroma-rorqual.md`](../stroma-rorqual.md)                     | Diseño y tesis de las dos capas.                                |
 | [`examples/README.md`](../examples/README.md)                   | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo. |
 | [`docs/development-log.md`](development-log.md)                 | Registro de desarrollo, fase por fase.                          |
-| [`docs/guia-node-bun.md`](guia-node-bun.md)                     | Composición y comandos por runtime (Node y Bun).                |
+| [`docs/guia-node.md`](guia-node.md)                             | Guía de Node: composición, ejemplos y tests.                    |
+| [`docs/guia-bun.md`](guia-bun.md)                               | Guía de Bun: composición, ejemplos y tests.                     |
 | [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)         | Plan y estado de la portabilidad entre runtimes.                |
 | [`platforms/README.md`](../platforms/README.md)                 | Paquetes de plataforma, sus ejemplos y sus tests.               |
 | [`docs/fase-6-plan.md`](fase-6-plan.md)                         | Plan de la Fase 6 (capacidades, aprobación, auditoría).         |

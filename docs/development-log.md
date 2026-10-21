@@ -2108,8 +2108,8 @@ capacidad—. **P10.2**: `sessions.ts` une rutas con `/` y su puerto no declara 
 [`src/platform/bun.ts`](../rorqual/src/platform/bun.ts) —los mismos ocho puertos que la plataforma
 de Deno— y una suite que ejecuta **la misma batería** en los tres runtimes: 408 tests en Deno, 416
 en Node (408 + 8 de conformidad) y 8 de conformidad en Bun. La composición y los comandos de cada
-runtime, con lo que todavía no funciona marcado, están en
-[`docs/guia-node-bun.md`](guia-node-bun.md).
+runtime, con lo que todavía no funciona marcado, están en las guías de [`Node`](guia-node.md) y
+[`Bun`](guia-bun.md).
 
 **Lo implementado.**
 
@@ -2284,8 +2284,8 @@ conformidad por plataforma con el runner nativo de cada runtime.
   no se suman a la suite del harness. Los ejemplos se agrupan en `example:<runtime>:<forma>` y
   `example:<runtime>:serve`; los alias `example:deno`, `example:node` y `example:bun` apuntan al
   smoke de servidor.
-- **Documentación.** La guía de uso, la guía de Node/Bun, el índice de ejemplos y `platforms/README`
-  documentan las cuatro formas y la separación de tests.
+- **Documentación.** La guía de uso, las guías de Node y Bun —separadas y sin Deno—, el índice de
+  ejemplos y `platforms/README` documentan las cuatro formas y la separación de tests.
 
 **Decisiones.**
 

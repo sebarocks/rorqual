@@ -411,8 +411,9 @@ ejecución.
 [`platforms/`](../platforms/README.md) —`@rorqual/platform-deno`, `@rorqual/platform-node` y
 `@rorqual/platform-bun`—, y `deno task check:no-deno` verifica que el núcleo de Stroma y el harness
 de Rorqual no nombran ningún host: los paquetes de plataforma son el único sitio donde eso ocurre.
-Para el uso diario, [`guia-node-bun.md`](guia-node-bun.md) reúne la composición y los comandos de
-cada runtime, con lo que todavía no funciona marcado.
+Para el uso diario, [`guia-node.md`](guia-node.md) y [`guia-bun.md`](guia-bun.md) reúnen la
+composición y los comandos de cada runtime sin necesidad de Deno, con lo que todavía no funciona
+marcado.
 
 **Fase 0 y Fase 1.** El núcleo de Stroma quedó sin `Deno`, `process`, `node:` ni `Bun`, y el único
 cambio de comportamiento es el default de `LoaderOptions.base`.

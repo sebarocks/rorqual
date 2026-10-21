@@ -37,8 +37,9 @@ forma son casi idénticos **a propósito**: la diferencia es exactamente lo que 
 
 Los comandos se invocan con `deno task`. Los de Node incluyen el loader mínimo de ejemplos
 (`tools/node/examples.mjs`), que no consulta el grafo de Deno, y `--env-file=.env`; los de Bun, su
-`tsconfig` (Bun carga `.env` solo). La forma de librería no depende del host y se comparte:
-`examples/agent.ts` y `examples/hello.ts`.
+`tsconfig` (Bun carga `.env` solo). Para ejecutar sin Deno, ver las guías de
+[`Node`](../docs/guia-node.md) y [`Bun`](../docs/guia-bun.md). La forma de librería no depende del
+host y se comparte: `examples/agent.ts` y `examples/hello.ts`.
 
 ## Tests
 
