@@ -2,6 +2,9 @@
  * Entrypoint del runner: instala el shim de Deno y registra los hooks con el mapa del grafo.
  *
  *   node --experimental-transform-types --import ./tools/node/register.mjs ./tools/node/run.mjs
+ *
+ * Para un ejemplo que solo importa los paquetes del workspace, usa `examples.mjs`: no necesita
+ * `deno` en `PATH`.
  */
 import { mkdirSync } from "node:fs"
 import { pathToFileURL } from "node:url"

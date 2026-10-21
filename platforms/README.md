@@ -35,8 +35,9 @@ forma son casi idénticos **a propósito**: la diferencia es exactamente lo que 
 | Cliente web      | `example:deno:web`   | `example:node:web`   | `example:bun:web`   |
 | Servidor (smoke) | `example:deno:serve` | `example:node:serve` | `example:bun:serve` |
 
-Los comandos se invocan con `deno task`. Los de Node incluyen su loader y `--env-file=.env`; los de
-Bun, su `tsconfig` (Bun carga `.env` solo). La forma de librería no depende del host y se comparte:
+Los comandos se invocan con `deno task`. Los de Node incluyen el loader mínimo de ejemplos
+(`tools/node/examples.mjs`), que no consulta el grafo de Deno, y `--env-file=.env`; los de Bun, su
+`tsconfig` (Bun carga `.env` solo). La forma de librería no depende del host y se comparte:
 `examples/agent.ts` y `examples/hello.ts`.
 
 ## Tests

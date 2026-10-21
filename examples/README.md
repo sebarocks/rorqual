@@ -4,15 +4,17 @@
 la red o con el disco son **opt-in** y se ejecutan a mano, igual que la prueba contra un proveedor
 real del harness de referencia.
 
-> Los ejemplos de Stroma, el loader y los smokes viven aquí y son de **Deno**. Las cuatro formas de
-> uso —CLI, HTTP/SSE, cliente web y librería— tienen una copia por runtime en
-> [`platforms/`](../platforms/README.md): `deno task example:<runtime>:<forma>`. La forma de
-> librería (`agent.ts`, `hello.ts`) no depende del host y se comparte. Ver
+> Los ejemplos de Stroma, el loader, `openai-agent` y los smokes viven aquí; la forma canónica es
+> **Deno**, pero `hello.ts`, `loader.ts` y `agent.ts` también corren en Node y Bun con el loader de
+> Node o el `tsconfig` de Bun. Las cuatro formas de uso —CLI, HTTP/SSE, cliente web y librería—
+> tienen una copia por runtime en [`platforms/`](../platforms/README.md); sus tareas son
+> `example:<runtime>:<forma>` de `deno task`. Ver
 > [`docs/guia-node-bun.md`](../docs/guia-node-bun.md).
 
 ## Requisitos
 
 - Deno 2.9 o superior (la versión con la que se desarrolla el proyecto).
+- Node 24 o superior y Bun 1.4 o superior solo para las plataformas y sus ejemplos (opcional).
 - Para los ejemplos que hablan con un LLM: `OPENAI_API_KEY` y `OPENAI_MODEL`; opcionalmente
   `OPENAI_BASE_URL` para apuntar a un gateway compatible o a un servidor local.
 
@@ -68,7 +70,9 @@ comparte.
 | Como librería   | `deno run examples/agent.ts`  | ver `guia-node-bun.md`        | ver `guia-node-bun.md`       |
 
 Los archivos de cada forma son casi idénticos **a propósito**: la diferencia es exactamente lo que
-cambia de un runtime a otro. Las tareas de Node y Bun ya incluyen su loader y su `tsconfig`.
+cambia de un runtime a otro. Las tareas de Node usan `tools/node/examples.mjs`, un mapa estático de
+los paquetes del workspace que no consulta el grafo de Deno; las de Bun usan su `tsconfig`.
+`test:node` (la suite completa) sí necesita `deno` en `PATH`.
 
 ### `hello.ts` — el runtime de Stroma
 

@@ -114,14 +114,15 @@ resuelva `@stroma/core`. Los dos ejemplos de Stroma corren tal cual en Node y en
 
 | Ejemplo              | Node                                                                                        | Bun                                                                        |
 | -------------------- | ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `examples/hello.ts`  | `node --experimental-transform-types --import ./tools/node/register.mjs examples/hello.ts`  | `bun run --tsconfig-override ./tools/bun/tsconfig.json examples/hello.ts`  |
-| `examples/loader.ts` | `node --experimental-transform-types --import ./tools/node/register.mjs examples/loader.ts` | `bun run --tsconfig-override ./tools/bun/tsconfig.json examples/loader.ts` |
+| `examples/hello.ts`  | `node --experimental-transform-types --import ./tools/node/examples.mjs examples/hello.ts`  | `bun run --tsconfig-override ./tools/bun/tsconfig.json examples/hello.ts`  |
+| `examples/loader.ts` | `node --experimental-transform-types --import ./tools/node/examples.mjs examples/loader.ts` | `bun run --tsconfig-override ./tools/bun/tsconfig.json examples/loader.ts` |
 
 El `--import` de Node es el resolvedor del repo
-([`tools/node/register.mjs`](../tools/node/register.mjs)): sin él, `@stroma/core` no existe para
-Node. En Bun hacen falta los `paths` de [`tools/bun/tsconfig.json`](../tools/bun/tsconfig.json). El
-loader de Stroma funciona en los dos porque `base` es explícita y el `import()` dinámico de `.ts`
-existe en ambos runtimes.
+([`tools/node/examples.mjs`](../tools/node/examples.mjs)): sin él, `@stroma/core` no existe para
+Node. Es un mapa estático de los paquetes del workspace, así que **no necesita Deno**. En Bun hacen
+falta los `paths` de [`tools/bun/tsconfig.json`](../tools/bun/tsconfig.json). El loader de Stroma
+funciona en los dos porque `base` es explícita y el `import()` dinámico de `.ts` existe en ambos
+runtimes.
 
 ### Smoke de servidor por plataforma
 
@@ -151,8 +152,8 @@ de los tres runtimes.
 Un script del repo, con la plataforma real:
 
 ```bash
-# Node, con el resolvedor de especificadores del repo
-node --experimental-transform-types --import ./tools/node/register.mjs mi-script.ts
+# Node, con el mapa de paquetes del workspace (no necesita Deno)
+node --experimental-transform-types --import ./tools/node/examples.mjs mi-script.ts
 
 # Bun, con los paths del workspace
 bun run --tsconfig-override ./tools/bun/tsconfig.json mi-script.ts
@@ -160,8 +161,9 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json mi-script.ts
 
 Node ejecuta TypeScript pero no transforma sintaxis como las propiedades del constructor, de ahí
 `--experimental-transform-types`. Bun resuelve `@stroma/core` y `@rorqual/harness` con los `paths`
-de [`tools/bun/tsconfig.json`](../tools/bun/tsconfig.json); Node necesita el loader
-([`tools/node/register.mjs`](../tools/node/register.mjs)) porque no tiene import map.
+de [`tools/bun/tsconfig.json`](../tools/bun/tsconfig.json); Node necesita un loader porque no tiene
+import map. Para un script que solo importa los paquetes del workspace, `examples.mjs` basta; la
+suite completa (`tools/node/run.mjs`) usa `register.mjs`, que lee el grafo de Deno (P10.3).
 
 ### Las cuatro formas, por runtime
 
@@ -175,7 +177,8 @@ comparte.
 | Cliente web     | `deno task example:deno:web`  | `deno task example:node:web`  | `deno task example:bun:web`  |
 | Como librería   | `deno run examples/agent.ts`  | ver el comando de abajo       | ver el comando de abajo      |
 
-Las tareas de Node incluyen `--experimental-transform-types`, el loader del repo y
+Las tareas de Node incluyen `--experimental-transform-types`, el loader mínimo de ejemplos
+([`tools/node/examples.mjs`](../tools/node/examples.mjs), que no consulta el grafo de Deno) y
 `--env-file=.env`; las de Bun incluyen su `tsconfig` (y Bun carga `.env` solo). Los tres archivos de
 cada forma son casi idénticos a propósito: la diferencia es exactamente lo que cambia de un runtime
 a otro.
@@ -184,9 +187,38 @@ La forma de librería no depende del host, así que `examples/agent.ts` corre en
 
 ```bash
 deno run examples/agent.ts
-node --experimental-transform-types --import ./tools/node/register.mjs examples/agent.ts
+node --experimental-transform-types --import ./tools/node/examples.mjs examples/agent.ts
 bun run --tsconfig-override ./tools/bun/tsconfig.json examples/agent.ts
 ```
+
+### Node: receta rápida
+
+Desde la raíz del repo, con Node 24.15 (no hace falta Deno):
+
+```bash
+# 1) librería (sin credenciales)
+node --experimental-transform-types --import ./tools/node/examples.mjs examples/agent.ts
+
+# 2) CLI interactiva (necesita .env con OPENAI_API_KEY y OPENAI_MODEL)
+node --experimental-transform-types --env-file=.env \
+  --import ./tools/node/examples.mjs platforms/node/examples/cli.ts
+
+# 3) servidor HTTP/SSE (necesita .env con RORQUAL_HTTP_TOKEN)
+node --experimental-transform-types --env-file=.env \
+  --import ./tools/node/examples.mjs platforms/node/examples/http.ts
+
+# 4) cliente web, en otra terminal (primero el harness del paso 3)
+node --experimental-transform-types \
+  --import ./tools/node/examples.mjs platforms/node/examples/web.ts
+```
+
+El cliente queda en `http://127.0.0.1:8788` y el harness en `http://127.0.0.1:8787`. Si cambias
+`RORQUAL_WEB_PORT`, actualiza `RORQUAL_HTTP_ORIGINS` en `.env` (por defecto ya apunta a 8788). El
+`.env` del repo ya trae el proveedor OpenRouter y el token; si no existe, exporta `OPENAI_API_KEY`,
+`OPENAI_MODEL`, `OPENAI_BASE_URL` y `RORQUAL_HTTP_TOKEN`.
+
+Los atajos `deno task example:node:cli|http|web` hacen lo mismo, pero requieren Deno como runner de
+tareas. `test:node` usa `tools/node/register.mjs` y sí necesita `deno` en `PATH` (P10.3).
 
 ### Todavía no funcionan
 
@@ -256,4 +288,5 @@ de red privada (necesita **todas** las que publica el host).
    contrato de conformidad cubre esos mismos puertos contra Node y Bun, pero no el recorrido
    completo del harness con LLM y SSE.
 4. **Loader en Node para la suite del harness**: `test:node` sigue necesitando `deno` en `PATH` para
-   leer el grafo (P10.3). Los tests de plataforma ya no lo necesitan; la suite completa sí.
+   leer el grafo (P10.3). Los ejemplos (`examples.mjs`) y los tests de plataforma ya no lo
+   necesitan; la suite completa sí.

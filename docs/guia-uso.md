@@ -117,6 +117,10 @@ deno task token          # 32 bytes en hexadecimal
 
 ## 4. Las cuatro formas de usar Rorqual
 
+Las tareas `example:node:*` usan el loader mínimo `tools/node/examples.mjs`, que no consulta el
+grafo de Deno: **Node no necesita Deno para los ejemplos**. Las de Bun usan su `tsconfig`. Los
+comandos directos, con y sin `deno task`, están en [`guia-node-bun.md`](guia-node-bun.md).
+
 ### 4.1 CLI interactiva
 
 ```bash

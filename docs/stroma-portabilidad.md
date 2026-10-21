@@ -485,10 +485,10 @@ Node los puertos que Bun implementa sobre `node:*` (`fs`, sesiones, resolución)
   `examples/hello.ts`) es host-free y se comparte. Los archivos de una misma forma son casi
   idénticos a propósito: la repetición es la documentación de lo que cambia entre runtimes.
 - **Deuda nueva.** `P10.3`: el runner de Node necesita `deno` en `PATH` para leer el grafo de la
-  suite completa; los tests de plataforma ya no lo necesitan. `P10.4`: un fallo de bind del servidor
-  de Node se propaga desde el handler de `error`, porque `ServeFn` no tiene canal de error y
-  `Deno.serve` lo lanza de forma síncrona. `P10.5`: `Bun.spawn` no expone grupos de procesos, así
-  que abortar mata al hijo directo y no al árbol.
+  suite completa; los tests de plataforma y los ejemplos ya no lo necesitan. `P10.4`: un fallo de
+  bind del servidor de Node se propaga desde el handler de `error`, porque `ServeFn` no tiene canal
+  de error y `Deno.serve` lo lanza de forma síncrona. `P10.5`: `Bun.spawn` no expone grupos de
+  procesos, así que abortar mata al hijo directo y no al árbol.
 - **Siguiente paso:** Fase 7 (autoextensión) sobre la costura ya fija; la Fase 4 (Workers) solo si
   el producto la pide, porque es replataformado y no port.
 

@@ -2275,6 +2275,10 @@ conformidad por plataforma con el runner nativo de cada runtime.
   harness y la plataforma se carga por ruta relativa, así que el runner de Node (`node --test` con
   transformación de tipos) no usa el loader del repo. Bun sí necesita `--tsconfig-override` porque
   `@rorqual/platform-bun` importa `@rorqual/platform-node` por nombre.
+- **Los ejemplos de Node tampoco necesitan `deno`.** `tools/node/examples.mjs` mapea estáticamente
+  los paquetes del workspace (`@stroma/core`, `@rorqual/harness`, `@rorqual/platform-*`) y no
+  consulta el grafo. `register.mjs` sigue siendo el loader de la suite completa, que sí necesita el
+  grafo para `@std/assert` (**P10.3**).
 - **Tareas.** `test:platform:deno` (11), `test:platform:node` (12) y `test:platform:bun` (11);
   `test:platform` queda como alias de Deno. `test:node` baja de 416 a **408**: los 8 del contrato ya
   no se suman a la suite del harness. Los ejemplos se agrupan en `example:<runtime>:<forma>` y
@@ -2301,9 +2305,9 @@ CLI y los tres de HTTP se recorrieron con un servidor OpenAI-compatible local (s
 credenciales): sesión, mensaje, respuesta y transcript; los tres de web sirvieron `/`, `/app.js`,
 `/lib/api.js` y `/styles.css` con 200. `deno lint` y `deno fmt --check` limpios.
 
-**Deuda.** `P10.3` queda acotada a la suite completa del harness en Node: los tests de plataforma ya
-no necesitan `deno` en `PATH`. La suite completa bajo Bun sigue bloqueada por `@std/assert`; los
-tests de plataforma usan `bun:test` nativo. `P10.4` y `P10.5` no cambian.
+**Deuda.** `P10.3` queda acotada a la suite completa del harness en Node: los tests de plataforma y
+los ejemplos ya no necesitan `deno` en `PATH`. La suite completa bajo Bun sigue bloqueada por
+`@std/assert`; los tests de plataforma usan `bun:test` nativo. `P10.4` y `P10.5` no cambian.
 
 **Siguiente paso.** Fase 7 (autoextensión) sobre la costura ya fija.
 
