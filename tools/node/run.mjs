@@ -2,9 +2,8 @@
  * Corre la suite completa bajo Node.
  *
  * Descubre los `*.test.ts` de Stroma y Rorqual y los importa: cada uno registra sus pruebas con el
- * shim de `Deno.test`, que delega en `node:test`. Node no ejecuta TypeScript con sintaxis que
- * requiere transformación (propiedades del constructor, `enum`), así que el runner se arranca con
- * `--experimental-transform-types`.
+ * shim de `Deno.test`, que delega en `node:test`. Node ejecuta TypeScript en modo strip-only (sin
+ * transformación), así que el núcleo y los tests usan solo sintaxis erasable.
  */
 import { testFiles } from "./tests.mjs"
 

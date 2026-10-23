@@ -2168,9 +2168,10 @@ runtime, con lo que todavía no funciona marcado, están en las guías de [`Node
   harness no lo importa y el bundle no lo arrastra. La traducción de `code` a `name` es del
   adaptador; una capacidad que leyera códigos del sistema dejaría de ser portable.
 - **D101 · La suite se corre con el grafo de Deno, no con un import map paralelo — abierta.** Las
-  alternativas eran instalar JSR vía npm (red y un `node_modules` en un repo Deno-first) o
-  reimplementar `@std/assert` (semántica de igualdad distinta, falsos positivos). El grafo real usa
-  exactamente el mismo código que Deno ejecuta, que es lo que hace válida la comparación.
+  alternativas eran instalar JSR vía npm (red y un `node_modules` en un repo que entonces era
+  Deno-first) o reimplementar `@std/assert` (semántica de igualdad distinta, falsos positivos). El
+  grafo real usa exactamente el mismo código que Deno ejecuta, que es lo que hace válida la
+  comparación.
 - **D102 · La plataforma de Bun reutiliza `node:*` donde Bun lo implementa — abierta.** Solo
   sustituye lo que cambia de forma: proceso, servidor, entrada y entorno. Copiar `node:fs` habría
   duplicado la frontera de fs y sesiones para no ganar nada, y era la forma más barata de que las
@@ -2188,9 +2189,9 @@ de Node corre con `--experimental-transform-types`: Node ejecuta TypeScript, per
 sintaxis como las propiedades del constructor que usan algunos tests.
 
 **Deuda nueva.** **P10.3**: el runner de Node necesita `deno` en `PATH` para leer el grafo (es el
-precio de no duplicar el mapa, y el repo ya es Deno-first). **P10.4**: un fallo de bind en el
-servidor de Node se propaga desde el handler de `error` porque `ServeFn` no tiene canal de error;
-`Deno.serve` lo lanza de forma síncrona y Node no, así que la asimetría queda documentada.
+precio de no duplicar el mapa, y el repo era Deno-first entonces; ver D106). **P10.4**: un fallo de
+bind en el servidor de Node se propaga desde el handler de `error` porque `ServeFn` no tiene canal
+de error; `Deno.serve` lo lanza de forma síncrona y Node no, así que la asimetría queda documentada.
 **P10.5**: `Bun.spawn` no expone grupos de procesos, así que abortar mata al hijo directo y no al
 árbol que cuelgue de un `sh -c`; el adaptador de Node sí lo consigue con `detached` y `kill(-pid)`.
 
@@ -2313,6 +2314,123 @@ los ejemplos ya no necesitan `deno` en `PATH`. La suite completa bajo Bun sigue 
 
 ---
 
+## Portabilidad — postura agnóstica (fin del Deno-first)
+
+**Alcance.** Rama `portabilidad`, sobre `b1615ac`. Cierra la decisión que quedó abierta en
+[`docs/stroma-portabilidad.md`](stroma-portabilidad.md): la portabilidad deja de ser una cobertura
+opcional y pasa a ser la postura del proyecto. No toca contratos ni comportamiento: el código ya
+cumplía la regla; cambia lo que el proyecto declara ser y el chequeo que lo sostiene.
+
+**Lo implementado.**
+
+- **La tesis deja de decir Deno-native.** [`stroma-rorqual.md`](../stroma-rorqual.md) pasa a
+  describir Stroma como runtime agnóstico de host, añade la revisión del 21 de octubre de 2026,
+  reemplaza el principio «Deno-native» por «Agnóstico del host», corrige los objetivos y el
+  resultado esperado, y marca el no-objetivo «Soportar múltiples runtimes además de Deno» como
+  revertido, conservando el registro de lo que se decidió entonces.
+- **El núcleo tampoco se presenta como Deno-native.**
+  [`stroma/packages/core/mod.ts`](../stroma/packages/core/mod.ts) encabeza ahora «runtime agnóstico
+  de host».
+- **El chequeo pasa a llamarse `check:no-host`.** El nombre anterior describía la mitad del
+  problema: ahora busca `Deno`, `Bun`, `process`, `node:`, `bun:`, `cloudflare:`, `require(`,
+  `globalThis.<host>` y `typeof <host>` en los **entrypoints y en `src/`** de `@stroma/core` y
+  `@rorqual/harness`. `check:no-deno` queda como alias. La ampliación cubre formas que el `grep`
+  anterior dejaba pasar (`Deno[...]`, `typeof Deno`, `globalThis.process`, `require`).
+- **`deno task verify`.** Agrupa `check`, `check:no-host`, la suite de Deno, la suite del harness en
+  Node y las tres suites de plataforma. Es la matriz multi-runtime ejecutable en un comando; no
+  sustituye a un pipeline de CI, que el repo todavía no tiene.
+- **El estado queda escrito donde se busca.** La guía de portabilidad registra la decisión,
+  distingue los dos papeles de Deno y enumera lo que falta para el agnosticismo completo, con la
+  distribución npm como brecha principal.
+- **README raíz.** [`README.md`](../README.md) reúne qué es cada capa, requisitos, verificación,
+  uso, comandos, matriz de plataformas y enlaces a las guías. Era el punto de entrada que faltaba y
+  ahora explica la postura agnóstica en la primera pantalla.
+
+**Decisiones.**
+
+- **D106 · Deno es runtime de desarrollo y de referencia, no runtime del núcleo — cerrada.** La
+  suite y las herramientas se escriben en Deno, pero ningún contrato, provider ni entrypoint del
+  núcleo depende de él. Deno conserva además su paquete de plataforma, así que sigue siendo un
+  target de primera clase; lo que se abandona es la idea de que el proyecto **sea** Deno.
+- **D107 · El chequeo se llama no-host y cubre los entrypoints — cerrada.** Un chequeo que solo mira
+  `src/` deja fuera `mod.ts`, que es justo la superficie publicada, y un patrón que solo busca
+  `Deno.` deja pasar `Deno[...]`, `typeof Deno` y `globalThis.process`. El alias `check:no-deno`
+  evita romper los comandos y la documentación histórica.
+
+**Validación.** `deno task verify` sale con 0: `deno task check` (17 entrypoints), `check:no-host`,
+**408** tests en Deno, **408** en Node, **11** de plataforma en Deno, **12** en Node y **11** en
+Bun. `deno lint` (124 archivos) y `deno fmt --check` (151) limpios. El patrón ampliado se probó
+contra un archivo sonda con las siete formas de host: las siete se detectan y un comentario que dice
+«Deno» o «platform-deno» no produce falso positivo.
+
+**Deuda y límites.** **P10.6**: no hay `package.json`; un consumidor Node/Bun externo todavía no
+puede instalar los paquetes con npm y depende de un loader local. La suite completa bajo Bun sigue
+bloqueada por `@std/assert` y la de Node sigue necesitando `deno` en `PATH` (**P10.3**), pero ambas
+son de desarrollo, no del runtime. **P10.7**: Node 26 eliminó `--experimental-transform-types` y la
+suite completa del harness no corría en modo strip-only porque el núcleo tenía un `enum`
+(`FiberState`); **cerrada** con el refactor erasable (ver _Sintaxis erasable_). **P10.2** (rutas de
+sesiones en Windows) y la Fase 4 (Workers) no cambian.
+
+**Siguiente paso.** Fase 7 (autoextensión) sobre la costura ya fija; el análisis y el plan están en
+[`fase-7-plan.md`](fase-7-plan.md). La distribución npm es un trabajo aparte: exige decidir formato
+de publicación, versionado y `exports`, y no bloquea el agnosticismo del código.
+
+---
+
+## Portabilidad — sintaxis erasable (Node 24 y 26)
+
+**Alcance.** Rama `portabilidad`, sobre la postura agnóstica. Cierra **P10.7**: elimina la última
+sintaxis TypeScript que Node no puede ejecutar en modo strip-only y retira
+`--experimental-transform-types` de las tareas y la documentación. No cambia contratos ni
+comportamiento; el único cambio de API es la forma de `FiberState`.
+
+**Lo implementado.**
+
+- **`FiberState` deja de ser un `enum`.** Pasa a un objeto constante con `as const` más un tipo
+  unión homónimo ([`fiber.ts:17`](../stroma/packages/core/src/runtime/fiber.ts#L17)). El uso
+  `FiberState.ACTIVE` y las anotaciones `FiberState` siguen igual; no había mapeo inverso ni nadie
+  lo usaba.
+- **Tres clases de test con parameter properties** pasan a campo `readonly` más asignación en el
+  constructor: `FakeResolver` ([`web.test.ts`](../rorqual/tests/web.test.ts)), `FakeRunner` y
+  `FakePort` ([`interception.test.ts`](../rorqual/tests/interception.test.ts)) e `IdentityPathPort`
+  ([`paths.test.ts`](../rorqual/tests/paths.test.ts)). No queda ninguna parameter property en el
+  repo.
+- **La flag sale de todas partes.** `deno.json` (`test:node`, `test:platform:node` y las cuatro
+  tareas `example:node:*`), `tools/node/register.mjs`, `tools/node/run.mjs`, las cabeceras de los
+  ejemplos de Node y las guías de Node y uso. Los ejemplos pasan a usar `examples.mjs`, que no
+  necesita el grafo de Deno.
+- **Guarda en el type-check.** `compilerOptions.erasableSyntaxOnly: true` en `deno.json`:
+  `deno
+  check` falla si vuelve a entrar un `enum`, un `namespace` con código o una parameter
+  property en la superficie comprobada.
+- **Las otras plataformas no cambian.** Deno y Bun siguen aceptando el objeto constante y sus suites
+  quedan igual; `platforms/node` ya era erasable. El cambio es del núcleo y de los tests del
+  harness.
+
+**Decisión.**
+
+- **D108 · Sintaxis erasable en el núcleo y los tests — cerrada.** Node 26 eliminó la flag de
+  transformación; en vez de subir el mínimo se elimina la sintaxis que la necesitaba. Node 24 LTS
+  sigue siendo la referencia y Node 26.12 es un target verificado. La alternativa —publicar
+  transpilado o exigir Node 24 con la flag— se descarta: encarece el consumo y ata el repo a una
+  flag que ya no existe.
+
+**Validación.** `deno task test` = **408**; `deno task test:node` = **408** en Node 24.15 **sin
+flag**; la misma tarea con Node 26.12.1 = **408**; `test:platform:deno` = **11**,
+`test:platform:node` = **12** (también bajo 26), `test:platform:bun` = **11**; `deno task check`,
+`check:no-host`, `deno lint` y `deno fmt --check` verdes; `deno task verify` con Node 24 y con Node
+26 en 0. Los ejemplos `examples/agent.ts` y `examples/hello.ts` también corren en Node 26; emiten el
+aviso `DEP0205` por `module.register()` (**P10.8**).
+
+**Deuda.** **P10.7** cerrada. **P10.8**: el runner de la suite usa `module.register()`, que Node 26
+deja como _runtime-deprecated_; sigue funcionando, pero hay que migrarlo antes de que desaparezca.
+P10.3 (grafo de Deno) y P10.6 (npm) no cambian.
+
+**Siguiente paso.** Fase 7 (autoextensión); el análisis y el plan están en
+[`fase-7-plan.md`](fase-7-plan.md).
+
+---
+
 ## Operativa
 
 **Exclusiones de Deno.** `deno fmt` sin exclusiones reformateó los clones de `research/` y reflowó
@@ -2322,14 +2440,17 @@ el documento de diseño a 100 columnas. Los clones se restauraron con `git check
 temporales de una revisión— sigue el mismo criterio desde la 6.4: nunca es código del proyecto.
 
 **Comandos.** `deno task test`, `deno lint`, `deno task check` (type-check de los entrypoints, de
-las tres plataformas y de sus ejemplos), `deno task check:no-deno` (ni el núcleo de Stroma ni el
-harness nombran un host; las plataformas viven en `platforms/`) y `deno fmt`. La suite se corre
-además con `deno task test:node` —408 tests bajo Node— y con `test:platform:deno`,
+las tres plataformas y de sus ejemplos), `deno task check:no-host` (ni el núcleo de Stroma ni el
+harness nombran un host; las plataformas viven en `platforms/`; `check:no-deno` es el alias
+histórico) y `deno fmt`. La suite se corre además con `deno task test:node` —408 tests bajo Node
+24.15 y Node 26.12, sin `--experimental-transform-types`— y con `test:platform:deno`,
 `test:platform:node` y `test:platform:bun` —11, 12 y 11, cada una con el runner de su runtime—.
-`deno task test` no incluye `platforms/`; las pruebas de plataforma se ejecutan aparte porque Deno
-pide `--allow-*` y el runner de Bun no entiende `bun:test`. `deno test` a secas descubre también
-`platforms/*/tests` y falla: la forma soportada es `deno task test`. El mapa `Services` de los tests
-se aumenta en `tests/support/services.ts`.
+`deno task verify` encadena el type-check, el chequeo de hosts y las cinco suites. El type-check usa
+`compilerOptions.erasableSyntaxOnly`, así que un `enum` o una parameter property nueva falla antes
+de llegar a Node. `deno task test` no incluye `platforms/`; las pruebas de plataforma se ejecutan
+aparte porque Deno pide `--allow-*` y el runner de Bun no entiende `bun:test`. `deno test` a secas
+descubre también `platforms/*/tests` y falla: la forma soportada es `deno task test`. El mapa
+`Services` de los tests se aumenta en `tests/support/services.ts`.
 
 **Ejemplo ejecutable.** `examples/hello.ts` (`deno run examples/hello.ts`) usa la API pública sin el
 loader ni el harness: composición, dependencias declarativas, acceso mediado, eventos de lifecycle y

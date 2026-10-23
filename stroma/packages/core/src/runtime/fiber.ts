@@ -14,15 +14,23 @@ import { type EventBus, LifecycleEvent } from "./events.ts"
 import { type Consumer, type Dependency, isAvailable, type Registry } from "./registry.ts"
 import { EVENTS, REGISTRY } from "./symbols.ts"
 
-/** Estados de lifecycle de una fiber. */
-export enum FiberState {
-  PENDING = "PENDING",
-  LOADING = "LOADING",
-  ACTIVE = "ACTIVE",
-  UNLOADING = "UNLOADING",
-  FAILED = "FAILED",
-  DISPOSED = "DISPOSED",
-}
+/**
+ * Estados de lifecycle de una fiber.
+ *
+ * Es un objeto constante y no un `enum` para que el módulo sea sintaxis erasable: Node lo ejecuta
+ * en modo strip-only sin `--experimental-transform-types` (Node 26 ya no ofrece esa flag), y Deno y
+ * Bun lo consumen igual. El tipo homónimo conserva el uso en posiciones de tipo.
+ */
+export const FiberState = {
+  PENDING: "PENDING",
+  LOADING: "LOADING",
+  ACTIVE: "ACTIVE",
+  UNLOADING: "UNLOADING",
+  FAILED: "FAILED",
+  DISPOSED: "DISPOSED",
+} as const
+
+export type FiberState = (typeof FiberState)[keyof typeof FiberState]
 
 /**
  * Epoch de una resolución de dependencias no satisfecha. La identidad de una resolución

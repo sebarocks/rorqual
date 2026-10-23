@@ -143,7 +143,11 @@ function redirect(status: number, location: string): WebFetchOutput {
 /** Resolvedor falso: devuelve las direcciones que se le guionicen para cada host. */
 class FakeResolver implements WebResolver {
   readonly hosts: string[] = []
-  constructor(readonly answers: Readonly<Record<string, readonly string[]>> = {}) {}
+  readonly answers: Readonly<Record<string, readonly string[]>>
+
+  constructor(answers: Readonly<Record<string, readonly string[]>> = {}) {
+    this.answers = answers
+  }
 
   resolve(hostname: string): Promise<readonly string[]> {
     this.hosts.push(hostname)

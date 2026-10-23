@@ -1,8 +1,7 @@
 /**
  * Harness HTTP/SSE server over the OpenAI-compatible provider, on the Node platform.
  *
- *   node --experimental-transform-types --env-file=.env --import ./tools/node/register.mjs \
- *     platforms/node/examples/http.ts
+ *   node --env-file=.env --import ./tools/node/examples.mjs platforms/node/examples/http.ts
  *
  * La API key del proveedor no sale del proceso: el plugin HTTP solo inyecta sesiones y
  * ejecuciones. `RORQUAL_HTTP_TOKEN` es la credencial `Bearer` que autentica a los clientes, y el

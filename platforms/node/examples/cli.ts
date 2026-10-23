@@ -1,8 +1,7 @@
 /**
  * Local interactive CLI for the OpenAI-compatible harness, on the Node platform.
  *
- *   node --experimental-transform-types --env-file=.env --import ./tools/node/register.mjs \
- *     platforms/node/examples/cli.ts
+ *   node --env-file=.env --import ./tools/node/examples.mjs platforms/node/examples/cli.ts
  */
 
 import { Context } from "@stroma/core"

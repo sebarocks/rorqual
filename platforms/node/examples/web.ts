@@ -1,8 +1,7 @@
 /**
  * Servidor de desarrollo del cliente web, en un origen distinto al del harness.
  *
- *   node --experimental-transform-types --import ./tools/node/register.mjs \
- *     platforms/node/examples/web.ts
+ *   node --import ./tools/node/examples.mjs platforms/node/examples/web.ts
  *
  * El cliente es estático y no tiene build: este servidor solo entrega los archivos de `web/`. El
  * harness debe autorizar este origen con `RORQUAL_HTTP_ORIGINS` (por ejemplo

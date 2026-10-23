@@ -4,7 +4,7 @@
 compartido. Esta guía usa **solo Node**: no hace falta Deno para la librería, los ejemplos ni los
 tests de la plataforma.
 
-Verificado con Node 24.15.
+Verificado con Node 24.15 y Node 26.12, sin flags de transformación.
 
 Para Bun, ver [`guia-bun.md`](guia-bun.md). Para el harness en general y las rutas HTTP, ver
 [`guia-uso.md`](guia-uso.md).
@@ -13,7 +13,7 @@ Para Bun, ver [`guia-bun.md`](guia-bun.md). Para el harness en general y las rut
 
 ## 1. Requisitos
 
-- Node 24.15 o superior (`node --version`).
+- Node 24.15+ (`node --version`). Probado en Node 24.15 LTS y 26.12, sin flags de transformación.
 - Estar en la raíz del repo.
 - Para la CLI y el servidor HTTP: `.env` con `OPENAI_API_KEY`, `OPENAI_MODEL` y `RORQUAL_HTTP_TOKEN`
   (y `OPENAI_BASE_URL` si usas un gateway compatible). El `.env` del repo ya los trae. Node **no**
@@ -78,7 +78,7 @@ Todas las órdenes se ejecutan desde la raíz del repo.
 ### 3.1 Como librería (sin credenciales)
 
 ```bash
-node --experimental-transform-types \
+node \
   --import ./tools/node/examples.mjs \
   examples/agent.ts
 ```
@@ -88,7 +88,7 @@ node --experimental-transform-types \
 ### 3.2 CLI interactiva
 
 ```bash
-node --experimental-transform-types --env-file=.env \
+node --env-file=.env \
   --import ./tools/node/examples.mjs \
   platforms/node/examples/cli.ts
 ```
@@ -102,7 +102,7 @@ Las sesiones se persisten en `.rorqual/sessions`. Este ejemplo no monta `approva
 ### 3.3 Servidor HTTP + SSE
 
 ```bash
-node --experimental-transform-types --env-file=.env \
+node --env-file=.env \
   --import ./tools/node/examples.mjs \
   platforms/node/examples/http.ts
 # -> Rorqual HTTP on http://127.0.0.1:8787
@@ -127,7 +127,7 @@ El cliente (`web/`) es estático y sin build. Hacen falta dos procesos.
 Terminal 1, el harness (paso 3.3). Terminal 2:
 
 ```bash
-node --experimental-transform-types \
+node \
   --import ./tools/node/examples.mjs \
   platforms/node/examples/web.ts
 # -> Rorqual web on http://127.0.0.1:8788
@@ -143,7 +143,7 @@ cliente debe estar en `RORQUAL_HTTP_ORIGINS`; el `.env` del repo ya apunta a
 ## 4. Tests de la plataforma
 
 ```bash
-node --experimental-transform-types --test \
+node --test \
   ./platforms/node/tests/contract.test.ts \
   ./platforms/node/tests/platform.test.ts
 ```
@@ -190,16 +190,15 @@ El contrato compartido está en
 
 ## 7. Problemas comunes
 
-| Síntoma                                              | Causa y solución                                                                       |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `ERR_MODULE_NOT_FOUND: @rorqual/harness`             | Falta `--import ./tools/node/examples.mjs`.                                            |
-| `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`                  | Falta `--experimental-transform-types`.                                                |
-| `EADDRINUSE`                                         | Cambia `RORQUAL_HTTP_PORT` o `RORQUAL_WEB_PORT`.                                       |
-| `401` en la API                                      | Token incorrecto o falta `Authorization: Bearer`.                                      |
-| El navegador no conecta                              | CORS: el origen debe estar en `RORQUAL_HTTP_ORIGINS`.                                  |
-| Las variables de `.env` no llegan                    | Node no carga `.env` solo: añade `--env-file=.env`.                                    |
-| Un error menciona `deno`                             | Estás usando el loader de la suite (`register.mjs`); para ejemplos usa `examples.mjs`. |
-| El aviso `ExperimentalWarning: Transform Types` sale | Es esperado con Node 24 y `--experimental-transform-types`.                            |
+| Síntoma                                  | Causa y solución                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `ERR_MODULE_NOT_FOUND: @rorqual/harness` | Falta `--import ./tools/node/examples.mjs`.                                               |
+| `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`      | Sintaxis TS que Node no puede borrar (enum, parameter properties): usa sintaxis erasable. |
+| `EADDRINUSE`                             | Cambia `RORQUAL_HTTP_PORT` o `RORQUAL_WEB_PORT`.                                          |
+| `401` en la API                          | Token incorrecto o falta `Authorization: Bearer`.                                         |
+| El navegador no conecta                  | CORS: el origen debe estar en `RORQUAL_HTTP_ORIGINS`.                                     |
+| Las variables de `.env` no llegan        | Node no carga `.env` solo: añade `--env-file=.env`.                                       |
+| Un error menciona `deno`                 | Estás usando el loader de la suite (`register.mjs`); para ejemplos usa `examples.mjs`.    |
 
 ---
 
@@ -208,6 +207,8 @@ El contrato compartido está en
 - **La suite completa del harness en Node** (`tools/node/run.mjs`) sigue leyendo el grafo de Deno
   para resolver `@std/assert` (**P10.3**). No es necesaria para la plataforma, los ejemplos ni los
   tests de esta guía.
+- **Node 26.** La suite completa corre también en Node 26.12 (408) sin flags: el núcleo y los tests
+  usan sintaxis erasable. Node 24 LTS sigue siendo la referencia; Node 26 entra en LTS este mes.
 - **La publicación** de `@rorqual/harness` y `@rorqual/platform-node` en npm sigue pendiente. Por
   eso se ejecuta desde el repo con el loader, en vez de con `npm install`.
 - **Los smokes** (`smoke:http`, `smoke:web`, …) son scripts de Deno y no forman parte de esta guía.

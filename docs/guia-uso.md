@@ -2,7 +2,7 @@
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
 verificaron contra el árbol actual (Deno 2.9.7, 408 tests en verde y los cinco smokes en verde; las
-pruebas de plataforma corren además en Node 24.15 y Bun 1.4.3).
+pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
   reactivos). Vive en `stroma/packages/core`.
@@ -11,9 +11,11 @@ pruebas de plataforma corren además en Node 24.15 y Bun 1.4.3).
   propios ejemplos y tests. Ver [`platforms/README.md`](../platforms/README.md),
   [`guia-node.md`](guia-node.md) y [`guia-bun.md`](guia-bun.md).
 
-El workspace es un monorepo Deno: `stroma/` no importa a `rorqual/`, la dependencia es en un solo
-sentido. Para el diseño y las tesis, ver [`stroma-rorqual.md`](../stroma-rorqual.md); para el
-detalle de los ejemplos, [`examples/README.md`](../examples/README.md).
+El workspace se gestiona con Deno —runtime de desarrollo y de referencia—, pero el núcleo es
+agnóstico de host: `stroma/` no importa a `rorqual/`, la dependencia es en un solo sentido, y los
+paquetes de `platforms/` son los únicos que nombran un runtime. Para el diseño y las tesis, ver
+[`stroma-rorqual.md`](../stroma-rorqual.md); para el detalle de los ejemplos,
+[`examples/README.md`](../examples/README.md).
 
 ---
 
@@ -21,7 +23,7 @@ detalle de los ejemplos, [`examples/README.md`](../examples/README.md).
 
 ```bash
 deno --version    # se desarrolla con Deno 2.9 o superior
-node --version    # opcional, para la plataforma Node (24.15)
+node --version    # opcional, para la plataforma Node (24.15 LTS o 26.12)
 bun --version     # opcional, para la plataforma Bun (1.4.3)
 ```
 
@@ -81,7 +83,7 @@ Los paquetes de plataforma tienen su propia suite; no necesitan que la suite del
 runtime:
 
 ```bash
-deno task test:platform:node                    # 12 tests con Node 24
+deno task test:platform:node                    # 12 tests con Node 24 o 26
 deno task test:platform:bun                     # 11 tests con Bun 1.4
 ```
 
@@ -283,7 +285,7 @@ responde. Es host-free, así que el mismo archivo corre en los tres runtimes:
 
 ```bash
 deno run examples/agent.ts
-node --experimental-transform-types --import ./tools/node/register.mjs examples/agent.ts
+node --import ./tools/node/examples.mjs examples/agent.ts
 bun run --tsconfig-override ./tools/bun/tsconfig.json examples/agent.ts
 ```
 

@@ -92,7 +92,11 @@ class MemoryFs implements FileSystemPort {
 /** Runner falso: registra cada orden y devuelve una salida guionizable. */
 class FakeRunner implements CommandRunner {
   readonly specs: CommandRunSpec[] = []
-  constructor(readonly stdout = "ok\n") {}
+  readonly stdout: string
+
+  constructor(stdout = "ok\n") {
+    this.stdout = stdout
+  }
 
   run(spec: CommandRunSpec): Promise<CommandRunOutput> {
     this.specs.push(spec)
@@ -107,7 +111,11 @@ class FakeRunner implements CommandRunner {
 /** Puerto de red falso: registra cada petición y devuelve un cuerpo fijo. */
 class FakePort implements WebFetchPort {
   readonly requests: { readonly url: string; readonly method: string }[] = []
-  constructor(readonly body = "hola") {}
+  readonly body: string
+
+  constructor(body = "hola") {
+    this.body = body
+  }
 
   fetch(
     url: string,

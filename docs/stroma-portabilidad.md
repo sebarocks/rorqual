@@ -12,6 +12,13 @@ puertos. La compatibilidad debe vivir en **paquetes de plataforma**, no en un
 `if (typeof Deno !==
 "undefined")` repartido por el runtime.
 
+> **Decisión (21 de octubre de 2026): se abandona el Deno-first.** La portabilidad dejó de ser una
+> cobertura opcional para ser la postura del proyecto. **Deno es el runtime de desarrollo y de
+> referencia** —la suite y las herramientas se escriben ahí—, pero no el runtime del núcleo: ni
+> Stroma ni Rorqual nombran un host, y cada runtime implementa sus puertos en un paquete de
+> plataforma. La compatibilidad se mantiene con el contrato compartido y las suites nativas de cada
+> plataforma (sección 11), no con detección de globals ni con un default de Deno.
+
 ---
 
 ## 1. Qué quedó archivado de esa discusión
@@ -409,11 +416,12 @@ ejecución.
 
 **Fases 0, 1, 2 y 3 (Node y Bun), implementadas.** Cada plataforma es un **paquete propio** en
 [`platforms/`](../platforms/README.md) —`@rorqual/platform-deno`, `@rorqual/platform-node` y
-`@rorqual/platform-bun`—, y `deno task check:no-deno` verifica que el núcleo de Stroma y el harness
-de Rorqual no nombran ningún host: los paquetes de plataforma son el único sitio donde eso ocurre.
-Para el uso diario, [`guia-node.md`](guia-node.md) y [`guia-bun.md`](guia-bun.md) reúnen la
-composición y los comandos de cada runtime sin necesidad de Deno, con lo que todavía no funciona
-marcado.
+`@rorqual/platform-bun`—, y `deno task check:no-host` (antes `check:no-deno`) verifica que el núcleo
+de Stroma y el harness de Rorqual no nombran ningún host: los paquetes de plataforma son el único
+sitio donde eso ocurre. Deno conserva dos papeles —runtime de desarrollo y de referencia, y
+plataforma de primera clase—, pero ninguno de los dos define el núcleo. Para el uso diario,
+[`guia-node.md`](guia-node.md) y [`guia-bun.md`](guia-bun.md) reúnen la composición y los comandos
+de cada runtime sin necesidad de Deno, con lo que todavía no funciona marcado.
 
 **Fase 0 y Fase 1.** El núcleo de Stroma quedó sin `Deno`, `process`, `node:` ni `Bun`, y el único
 cambio de comportamiento es el default de `LoaderOptions.base`.
@@ -485,13 +493,18 @@ Node los puertos que Bun implementa sobre `node:*` (`fs`, sesiones, resolución)
   con `deno task example:<runtime>:<forma>`. La forma de librería (`examples/agent.ts`,
   `examples/hello.ts`) es host-free y se comparte. Los archivos de una misma forma son casi
   idénticos a propósito: la repetición es la documentación de lo que cambia entre runtimes.
+- **Sintaxis erasable (23 de octubre de 2026).** `FiberState` pasó de `enum` a objeto constante con
+  tipo unión y se quitaron las parameter properties de los tests; `deno task test:node` ya no usa
+  `--experimental-transform-types`. La suite completa corre en Node 24.15 y 26.12 (408/408), y
+  `deno.json` declara `erasableSyntaxOnly` para que la sintaxis no vuelva. Deno y Bun no cambian.
 - **Deuda nueva.** `P10.3`: el runner de Node necesita `deno` en `PATH` para leer el grafo de la
   suite completa; los tests de plataforma y los ejemplos ya no lo necesitan. `P10.4`: un fallo de
   bind del servidor de Node se propaga desde el handler de `error`, porque `ServeFn` no tiene canal
   de error y `Deno.serve` lo lanza de forma síncrona. `P10.5`: `Bun.spawn` no expone grupos de
   procesos, así que abortar mata al hijo directo y no al árbol.
-- **Siguiente paso:** Fase 7 (autoextensión) sobre la costura ya fija; la Fase 4 (Workers) solo si
-  el producto la pide, porque es replataformado y no port.
+- **Siguiente paso:** Fase 7 (autoextensión) sobre la costura ya fija, con el análisis en
+  [`fase-7-plan.md`](fase-7-plan.md); la Fase 4 (Workers) solo si el producto la pide, porque es
+  replataformado y no port.
 
 ---
 
@@ -521,9 +534,12 @@ Decisiones que hay que tomar:
    subpath obligaba a que el paquete del harness contuviera código de host; con paquetes cada uno
    declara sus dependencias y se puede publicar por separado.
 4. **¿Se publica `@stroma/core` en npm además de JSR?** Sí, si se quiere consumir desde
-   Node/Workers; el núcleo no tiene dependencias.
-5. **¿Se mantiene Deno como target de primera clase hasta octubre de 2027?** Sí; el coste es bajo y
-   permite una transición sin ruptura.
+   Node/Workers; el núcleo no tiene dependencias. Es la brecha principal que queda (sección 11).
+5. **¿Se mantiene Deno como target de primera clase hasta octubre de 2027?** **Precisada con la
+   decisión del 21 de octubre de 2026:** Deno es primera clase como **plataforma** y como **runtime
+   de desarrollo y de referencia**, pero ya no como runtime del núcleo. El coste de mantenerlo es
+   bajo y permite una transición sin ruptura; lo que se abandona es la idea de que el núcleo sea
+   Deno-native.
 
 ---
 
@@ -546,28 +562,61 @@ Para el análisis de Workers/celld, ver [`migracion-workers-celld.md`](migracion
 
 ## 10. Recomendación
 
-**Sí, se puede tener compatibilidad con todos los runtimes, pero conviene hacerlo como capas de
-plataforma, no como un plugin dentro de Stroma.**
+**Sí: la postura del proyecto pasa a ser agnóstica, no Deno-first.** La compatibilidad se hace como
+capas de plataforma, no como un plugin dentro de Stroma.
 
-- **Stroma** debe quedar sin Deno: el único cambio real es el default del loader.
-- **Rorqual** debe mover sus defaults de Deno a `platform-deno` y aceptar los puertos desde fuera.
-- **Node/Bun** son el primer target porque conservan la tesis local-first y permiten validar la
-  costura con los 408 tests.
+- **Deno** deja de ser el runtime del núcleo y se queda con dos papeles: runtime de desarrollo y de
+  referencia, y plataforma de primera clase.
+- **Stroma** ya no nombra Deno: el único cambio de comportamiento fue el default del loader.
+- **Rorqual** ya no tiene defaults de Deno: los puertos son obligatorios y viven en `platforms/`.
+- **Node/Bun** son el primer target porque conservan la tesis local-first y validan la costura con
+  los 408 tests del harness y el contrato de plataforma.
 - **Workers** es un target posterior y parcial: núcleo + sesiones + web, sin `shell`/`fs` reales o
   con contenedor/runner.
-- **El coste** es de 3–5 semanas para Deno/Node/Bun; no requiere reescribir Stroma ni Rorqual.
+- **El coste** fue de 3–5 semanas para Deno/Node/Bun; no requirió reescribir Stroma ni Rorqual.
 
 La frase que resume la decisión: **no hay que portar Stroma a todos los runtimes; hay que dejar de
 atar Stroma a uno.** El resto son adapters.
 
 ---
 
-## 11. Referencias
+## 11. Lo que falta para el agnosticismo completo
+
+El código ya cumple la regla; lo que queda es **distribución y verificación**, no reescritura.
+
+- **Distribución npm.** **P10.6**: `@stroma/core`, `@rorqual/harness` y las plataformas solo
+  declaran `deno.json` (JSR). No hay `package.json`, así que un consumidor Node/Bun externo todavía
+  no puede hacer `npm install`; los ejemplos y los tests del repo usan un loader estático local. Es
+  la brecha principal y la única que afecta al consumidor final. Cerrarla exige decidir el formato
+  de publicación (TypeScript directo, build a JavaScript o doble publicación JSR + npm), el
+  versionado y los `exports`.
+- **Suite completa bajo Node.** Corre los 408 tests, pero `tools/node/` necesita `deno` en `PATH`
+  para leer el grafo y resolver `@std/assert` (**P10.3**). No afecta a las plataformas ni a los
+  ejemplos, que ya no lo necesitan.
+- **Suite completa bajo Bun.** Bloqueada por `@std/assert` (JSR): Bun no lo resuelve sin publicar.
+  Los tests de plataforma sí corren con `bun:test` nativo. La postura no exige migrar los tests —el
+  desarrollo sigue en Deno—, pero mientras el bloqueo exista la cobertura de Bun es la del contrato,
+  no la de la suite completa.
+- **Windows.** **P10.2**: `sessions.ts` une rutas con `/` y su puerto no declara `pathStyle`; el
+  `.jsonl` de un host `win32` necesita que esa semántica llegue al store. Portabilidad de runtime no
+  es lo mismo que portabilidad de sistema operativo.
+- **Workers, navegador y edge.** No implementados a propósito (Fase 4). La matriz los declara
+  `serverless`/`cliente`; el núcleo ya los soporta, faltan adapters y el replataformado del modelo
+  de ejecución.
+- **`LoaderOptions.base`.** Sigue opcional con fallback `import.meta.url` (**D97**); la forma A
+  (base obligatoria) sigue abierta.
+- **Verificación.** Las suites son tareas manuales (`deno task verify` las agrupa), no una matriz de
+  CI: el remoto no tiene pipeline configurado en el repo. Mientras no haya CI, la garantía
+  multi-runtime depende de ejecutar la matriz antes de cerrar un cambio.
+
+---
+
+## 12. Referencias
 
 - [`stroma-rorqual.md`](../stroma-rorqual.md) — tesis, principios y no-objetivos.
-- [`docs/development-log.md`](development-log.md) — decisiones D1–D96 y deuda P8/P9.
+- [`docs/development-log.md`](development-log.md) — decisiones D1–D108 y deuda P8/P9/P10.
 - [`stroma/packages/core/src/loader/loader.ts`](../stroma/packages/core/src/loader/loader.ts) —
-  `base`, `importer` y `Deno.cwd`.
+  `base` e `importer`.
 - [`stroma/packages/core/src/loader/import-component.ts`](../stroma/packages/core/src/loader/import-component.ts)
   — `ModuleImporter`.
 - [`rorqual/src/capabilities/fs.ts`](../rorqual/src/capabilities/fs.ts) — `FileSystemPort`.

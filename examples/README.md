@@ -14,7 +14,7 @@ real del harness de referencia.
 ## Requisitos
 
 - Deno 2.9 o superior (la versión con la que se desarrolla el proyecto).
-- Node 24 o superior y Bun 1.4 o superior solo para las plataformas y sus ejemplos (opcional).
+- Node 24.15 o superior y Bun 1.4 o superior solo para las plataformas y sus ejemplos (opcional).
 - Para los ejemplos que hablan con un LLM: `OPENAI_API_KEY` y `OPENAI_MODEL`; opcionalmente
   `OPENAI_BASE_URL` para apuntar a un gateway compatible o a un servidor local.
 

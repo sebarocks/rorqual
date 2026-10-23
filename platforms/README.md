@@ -14,8 +14,9 @@ Cada runtime tiene su propio paquete, con su propio `deno.json` y su propio `mod
 importan ningún paquete de este directorio: el entrypoint elige la plataforma y le pasa los puertos.
 
 Esa dirección es lo que permite bundlear el harness para un runtime que todavía no tiene plataforma
-sin arrastrar `Deno.*`, `node:*` ni `Bun.*`, y es lo que comprueba `deno task check:no-deno`: busca
-nombres de host en `stroma/packages/core/src` y `rorqual/src`, y aquí no mira.
+sin arrastrar `Deno.*`, `node:*` ni `Bun.*`, y es lo que comprueba `deno task check:no-host` (nombre
+histórico `check:no-deno`): busca nombres de host en los entrypoints y en `src/` de `@stroma/core` y
+`@rorqual/harness`, y aquí no mira.
 
 ## Por qué paquetes y no subpaths
 

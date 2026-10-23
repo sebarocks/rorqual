@@ -2,8 +2,14 @@
 
 ## Resumen
 
-Stroma es un runtime Deno-native de composición espaciotemporal basado en el paradigma presentado en
-el paper de Cordis. Rorqual es un harness de agentes construido sobre Stroma.
+Stroma es un runtime agnóstico de host para composición espaciotemporal basado en el paradigma
+presentado en el paper de Cordis. Rorqual es un harness de agentes construido sobre Stroma.
+
+> **Revisión de portabilidad (21 de octubre de 2026).** «Deno-native» dejó de ser la postura del
+> proyecto. El núcleo no nombra ningún host y cada runtime implementa sus puertos en un paquete de
+> plataforma. Deno sigue siendo el **runtime de desarrollo y de referencia** —los tests se escriben
+> con `Deno.test`—, pero ya no define los contratos, la composición ni la distribución. El análisis
+> y las fases están en [`docs/stroma-portabilidad.md`](docs/stroma-portabilidad.md).
 
 El proyecto tendrá dos capas separadas:
 
@@ -31,9 +37,10 @@ Rorqual agent harness
 La capa inferior definirá cómo se componen, activan, desactivan y reemplazan componentes dinámicos.
 La capa superior utilizará esas primitivas para construir un harness de agentes.
 
-Cada capa será un paquete Deno separado dentro de un mismo workspace: `stroma/` contiene el runtime
+Cada capa será un paquete separado dentro de un mismo workspace: `stroma/` contiene el runtime
 y puede usarse de forma independiente; `rorqual/` contiene el harness y el agente, e importa Stroma
-como librería. La dependencia es unidireccional: Stroma nunca importa Rorqual.
+como librería. La dependencia es unidireccional: Stroma nunca importa Rorqual. Los paquetes de
+plataforma (`platforms/`) dependen del harness y del núcleo, nunca al revés.
 
 El agente podrá generar nuevos componentes TypeScript durante una sesión, pero esos componentes no
 tendrán privilegios especiales. Deberán cumplir los mismos contratos de dependencias, provisiones,
@@ -86,7 +93,7 @@ siendo explícita.
 
 ## Objetivos
 
-- Construir un runtime de composición dinámica nativo de Deno y TypeScript.
+- Construir un runtime de composición dinámica agnóstico de host y TypeScript.
 - Implementar el modelo de efectos revertibles y coefectos reactivos del paper.
 - Mantener separadas las definiciones de componentes y sus instancias en ejecución.
 - Permitir activar, desactivar y reemplazar componentes sin reiniciar el proceso.
@@ -95,7 +102,7 @@ siendo explícita.
 - Construir un harness de agentes como una aplicación de ese runtime.
 - Permitir que el agente genere nuevos componentes durante una sesión.
 - Registrar sesiones, cambios de composición y acciones importantes.
-- Usar APIs nativas de Deno y estándares web siempre que sea posible.
+- Usar estándares web siempre que sea posible; las APIs del host solo en los paquetes de plataforma.
 - Mantener el núcleo pequeño, estudiable y extensible.
 
 ## No objetivos iniciales
@@ -107,7 +114,10 @@ siendo explícita.
 - Aislar completamente cada componente dentro del mismo isolate.
 - Crear un registry global de componentes.
 - Implementar un sistema completo de bundles y lockfiles.
-- Soportar múltiples runtimes además de Deno.
+- ~~Soportar múltiples runtimes además de Deno.~~ **Revertido el 21 de octubre de 2026:** la
+  portabilidad multi-runtime pasó a ser un objetivo. Deno sigue siendo el runtime de desarrollo y de
+  referencia, pero el núcleo no depende de él; ver
+  [`docs/stroma-portabilidad.md`](docs/stroma-portabilidad.md).
 - Implementar una Web UI completa desde el inicio.
 - Garantizar rollback de emisiones externas irreversibles.
 - Implementar migración automática del estado interno de una versión de componente.
@@ -118,7 +128,7 @@ subprocesses, WebAssembly o un sandbox externo.
 
 ## Principios de diseño
 
-### Deno-native
+### Agnóstico del host
 
 El proyecto debe preferir:
 
@@ -126,12 +136,15 @@ El proyecto debe preferir:
 - `fetch` y Web Streams.
 - `URL` y Web Crypto.
 - `WebSocket` cuando sea necesario.
-- `Deno.readTextFile` y APIs nativas de filesystem.
-- `Deno.Command` para procesos externos.
-- Workers solamente cuando exista una necesidad concreta.
+- APIs estándar de ECMAScript y Web en el núcleo y en el harness.
 
-La compatibilidad con Node podrá existir detrás de providers opcionales, pero no definirá los
-contratos centrales del runtime.
+Las APIs del host (`Deno.*`, `node:*`, `Bun.*`, `cloudflare:*`) viven **solo** en los paquetes de
+plataforma, nunca en `@stroma/core` ni en `@rorqual/harness`. Deno es el runtime de desarrollo y de
+referencia: los tests se escriben con `Deno.test`, pero el código publicado no depende de él. La
+composición elige la plataforma de forma explícita; no hay detección por globals.
+
+`deno task check:no-host` —nombre histórico `check:no-deno`— comprueba la dirección de la
+dependencia: el núcleo y el harness no nombran ningún host.
 
 ### El Context como frontera
 
@@ -1317,8 +1330,8 @@ El MVP estará validado cuando pueda realizarse este flujo:
 ## Resultado esperado
 
 El resultado inicial no será una plataforma general de plugins ni un port completo de Cordis. Será
-Stroma, una implementación Deno-native, pequeña y comprobable del modelo central del paper, junto
-con Rorqual como primera aplicación de ese runtime.
+Stroma, una implementación agnóstica de host, pequeña y comprobable del modelo central del paper,
+desarrollada y probada primero en Deno, junto con Rorqual como primera aplicación de ese runtime.
 
 El código de extensión debería poder ser tan simple como:
 

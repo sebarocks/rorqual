@@ -1,5 +1,5 @@
 /**
- * Stroma — un runtime Deno-native de composición espaciotemporal.
+ * Stroma — un runtime agnóstico de host para composición espaciotemporal.
  *
  * La Fase 1 expone el Context, la Fiber que posee los efectos y los primitivos de efecto con
  * inversos revertibles en LIFO. La Fase 2 añade las dependencias declarativas: `inject`,

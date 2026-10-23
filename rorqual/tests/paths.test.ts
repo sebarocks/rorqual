@@ -18,7 +18,11 @@ import { HarnessError, HarnessErrorCode } from "../mod.ts"
 
 /** Puerto canónico: todo es un directorio y la ruta se devuelve en la forma del host. */
 class IdentityPathPort implements PathPort {
-  constructor(readonly pathStyle: PathStyle) {}
+  readonly pathStyle: PathStyle
+
+  constructor(pathStyle: PathStyle) {
+    this.pathStyle = pathStyle
+  }
 
   realPath(path: string): Promise<string> {
     // Un filesystem POSIX deja la barra invertida como parte del nombre; uno de Windows normaliza
