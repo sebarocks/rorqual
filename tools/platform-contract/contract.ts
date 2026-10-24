@@ -16,6 +16,7 @@
  * por los ejemplos que la usan de verdad y no por este contrato.
  */
 import { assert, assertEquals, assertRejects } from "./assert.ts"
+import type { ExtensionStoreFactory } from "@rorqual/harness"
 import type { FileSystemPort } from "@rorqual/harness"
 import type { PathStyle } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
@@ -34,6 +35,8 @@ export interface ProbePlatform {
   readonly serve: ServeFn
   /** Un intérprete POSIX para ejercitar el runner; `undefined` en una plataforma sin él. */
   readonly posixShell: string | undefined
+  /** Store de extensiones sobre un directorio temporal. */
+  createExtensionStore(directory: string): ExtensionStoreFactory
   createTempDirectory(prefix: string): Promise<string>
   removeDirectory(path: string): Promise<void>
 }
@@ -243,4 +246,150 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
     // Tras el cierre, el puerto ya no atiende.
     await assertRejects(() => fetch(`http://127.0.0.1:${addresses[0].port}/health`))
   })
+
+  test("el store de extensiones escribe un módulo que el runtime puede importar", async () => {
+    const directory = await platform.createTempDirectory("rorqual-extensions-")
+    try {
+      const store = platform.createExtensionStore(directory).forSession("session-a")
+      const source = moduleSource("first")
+      const artifact = await store.writeModule("probe", VERSION_A, source)
+
+      assertEquals(artifact.version, VERSION_A)
+      assert(artifact.path.length > 0, "the artifact needs a readable path")
+      // La invalidación es por path (D113): Bun reutiliza el módulo si solo cambia el query string.
+      assert(!artifact.url.includes("?"), "the URL must not carry a cache-busting query string")
+      assertEquals(await store.readModule("probe", VERSION_A), source)
+      assertEquals(await store.readModule("probe", VERSION_B), undefined)
+
+      // La URL que devuelve el store es la que el loader importa: un módulo ESM real.
+      const module = await import(artifact.url) as { readonly value?: unknown }
+      assertEquals(module.value, "first")
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("dos versiones del mismo componente producen URLs distintas e importables", async () => {
+    const directory = await platform.createTempDirectory("rorqual-versions-")
+    try {
+      const store = platform.createExtensionStore(directory).forSession("session-a")
+      const first = await store.writeModule("probe", VERSION_A, moduleSource("first"))
+      const second = await store.writeModule("probe", VERSION_B, moduleSource("second"))
+
+      assert(first.url !== second.url, "a new version must change the URL")
+      assertEquals((await import(first.url) as { readonly value?: unknown }).value, "first")
+      assertEquals((await import(second.url) as { readonly value?: unknown }).value, "second")
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("la misma versión no se duplica ni se pisa", async () => {
+    const directory = await platform.createTempDirectory("rorqual-idempotent-")
+    try {
+      const store = platform.createExtensionStore(directory).forSession("session-a")
+      const source = moduleSource("first")
+      const first = await store.writeModule("probe", VERSION_A, source)
+      const again = await store.writeModule("probe", VERSION_A, source)
+
+      assertEquals(again.url, first.url)
+      assertEquals(again.path, first.path)
+      // El hash identifica el contenido: reescribir la versión con otro cuerpo es un error.
+      await assertRejects(() => store.writeModule("probe", VERSION_A, moduleSource("other")))
+      assertEquals(await store.readModule("probe", VERSION_A), source)
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("el store rechaza ids y versiones que podrían escapar del directorio", async () => {
+    const directory = await platform.createTempDirectory("rorqual-traversal-")
+    try {
+      const store = platform.createExtensionStore(directory).forSession("session-a")
+      for (const id of ["", "../x", "A", "with/slash", "probe\n"]) {
+        await assertRejects(() => store.writeModule(id, VERSION_A, moduleSource("x")))
+      }
+      for (const version of ["", "xyz", "0123", "../0123456789ab"]) {
+        await assertRejects(() => store.writeModule("probe", version, moduleSource("x")))
+      }
+      await assertRejects(() => {
+        platform.createExtensionStore(directory).forSession("../session")
+        return Promise.resolve()
+      })
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("removeModule y removeAll retiran los artefactos", async () => {
+    const directory = await platform.createTempDirectory("rorqual-remove-")
+    try {
+      const factory = platform.createExtensionStore(directory)
+      const store = factory.forSession("session-a")
+      await store.writeModule("probe", VERSION_A, moduleSource("first"))
+      await store.appendIndex('{"type":"install","id":"probe"}')
+
+      await store.removeModule("probe")
+      assertEquals(await store.readModule("probe", VERSION_A), undefined)
+      // Borrar un componente ausente es idempotente, no un error.
+      await store.removeModule("probe")
+
+      await store.removeAll()
+      assertEquals(await store.readIndex(), undefined)
+      assertEquals(await factory.listSessions(), [])
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("el índice append-only se lee en orden y por sesión", async () => {
+    const directory = await platform.createTempDirectory("rorqual-index-")
+    try {
+      const factory = platform.createExtensionStore(directory)
+      const first = factory.forSession("session-a")
+      const second = factory.forSession("session-b")
+      assertEquals(await first.readIndex(), undefined)
+      await first.appendIndex('{"type":"install","id":"one"}')
+      await first.appendIndex('{"type":"remove","id":"one"}')
+      await second.appendIndex('{"type":"install","id":"two"}')
+
+      assertEquals(
+        await first.readIndex(),
+        '{"type":"install","id":"one"}\n{"type":"remove","id":"one"}\n',
+      )
+      assertEquals(await second.readIndex(), '{"type":"install","id":"two"}\n')
+      assertEquals(await factory.listSessions(), ["session-a", "session-b"])
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("la escritura es atómica: no deja temporales y el contenido llega completo", async () => {
+    const directory = await platform.createTempDirectory("rorqual-atomic-")
+    try {
+      const store = platform.createExtensionStore(directory).forSession("session-a")
+      const source = moduleSource("first")
+      const artifact = await store.writeModule("probe", VERSION_A, source)
+
+      assertEquals(await store.readModule("probe", VERSION_A), source)
+      // El temporal se renombra; en el directorio de la versión solo queda `mod.js`.
+      assertEquals(await platform.fileSystem.readDir(parentDirectory(artifact.path)), ["mod.js"])
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+}
+
+/** Versiones con forma de hash: el store no calcula el hash, solo valida su forma. */
+const VERSION_A = "0123456789abcdef"
+const VERSION_B = "fedcba9876543210"
+
+/** Módulo ESM mínimo que el runtime puede importar. */
+function moduleSource(value: string): string {
+  return `export const value = ${JSON.stringify(value)}\n`
+}
+
+/** Directorio de un archivo, con el separador que use la plataforma. */
+function parentDirectory(path: string): string {
+  return path.slice(0, Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")))
 }

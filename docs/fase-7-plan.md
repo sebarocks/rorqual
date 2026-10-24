@@ -1,19 +1,19 @@
 # Plan de la Fase 7 — Autoextensión
 
 Análisis para implementar la Fase 7 del plan ([`stroma-rorqual.md`](../stroma-rorqual.md), sección
-“Fase 7: Autoextensión”) sobre la costura multi-runtime ya cerrada. **No hay nada implementado
-todavía**: este documento ordena el trabajo, fija los contratos previstos y deja explícitas las
-decisiones que faltan.
+“Fase 7: Autoextensión”) sobre la costura multi-runtime ya cerrada. **Implementada**: este documento
+conserva el análisis y las decisiones que se cerraron; el resultado, las pruebas y la deuda están en
+[`fase-7-revision.md`](fase-7-revision.md).
 
 ## Metadatos
 
 | Campo            | Valor                                                                                        |
 | ---------------- | -------------------------------------------------------------------------------------------- |
 | Fase             | 7 — Autoextensión                                                                            |
-| Estado           | **Análisis.** Nada implementado                                                              |
+| Estado           | **Implementada.** Análisis histórico; ver [`fase-7-revision.md`](fase-7-revision.md)         |
 | Punto de partida | `b1615ac` + postura agnóstica (D106–D108); 408 tests en Deno y Node 24/26; 11/12/11          |
 | Entregas         | 7.0 decisiones · 7.1 store · 7.2 host · 7.3 tools · 7.4 persistencia · 7.5 pruebas · 7.6 doc |
-| Decisiones       | D109–D114, por confirmar                                                                     |
+| Decisiones       | D109–D114, cerradas                                                                          |
 | Validación       | `deno task verify` + contrato de extensión en Deno/Node/Bun + smoke de instalación           |
 
 ---

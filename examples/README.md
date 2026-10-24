@@ -219,6 +219,19 @@ bloqueo de la red privada —con y sin `allowPrivateNetworks`—, la revalidaci�
 redirect y el ciclo de autorización de una mutación, que no sale hasta que el smoke la resuelve.
 Requiere `--allow-net=127.0.0.1` (la tarea lo declara) y no usa red externa ni credenciales.
 
+### `extension-smoke.ts` — smoke de autoextensión (Fase 7)
+
+```bash
+deno task smoke:extension
+```
+
+Recorrido completo con el store real de Deno y el importador nativo, sin red ni credenciales: un LLM
+guionizado pide una capacidad, `create_component` instala `line_count` con aprobación real, la tool
+se usa en el turno siguiente, `remove_component` la retira, se reinstala, se reabre la sesión y se
+comprueba la restauración. Al borrar la sesión, el directorio de extensiones desaparece. El
+artefacto vive en `.rorqual/smoke-extension/<sesión>/<componente>/<hash>/mod.js`; la tarea declara
+`--allow-read=.rorqual` y `--allow-write=.rorqual`.
+
 ### Política viva y auditoría (Fase 6.5)
 
 Cada capacidad publica un servicio cuyo `update(patch)` cambia su **política viva** sin recargar la
@@ -457,17 +470,18 @@ espera.
 La tabla es de Deno: Node y Bun no tienen un modelo de permisos y solo necesitan sus variables de
 entorno.
 
-| Ejemplo                        | Red         | Entorno            | Disco                          |
-| ------------------------------ | ----------- | ------------------ | ------------------------------ |
-| `hello.ts`                     | —           | —                  | —                              |
-| `loader.ts`                    | —           | —                  | —                              |
-| `agent.ts`                     | —           | —                  | —                              |
-| `openai-agent.ts`              | sí          | sí                 | —                              |
-| `platforms/*/examples/cli.ts`  | sí          | sí                 | `.rorqual/sessions`            |
-| `session-store.ts`             | —           | —                  | `.rorqual` (vía `smoke:store`) |
-| `platforms/*/examples/http.ts` | sí          | sí                 | `.rorqual/sessions`            |
-| `http-smoke.ts`                | `127.0.0.1` | —                  | —                              |
-| `platforms/*/examples/web.ts`  | `127.0.0.1` | `RORQUAL_WEB_PORT` | —                              |
-| `web-smoke.ts`                 | `127.0.0.1` | —                  | —                              |
-| `shell-smoke.ts`               | —           | —                  | lectura (vía `smoke:shell`)    |
-| `web-capability-smoke.ts`      | `127.0.0.1` | —                  | —                              |
+| Ejemplo                        | Red         | Entorno            | Disco                              |
+| ------------------------------ | ----------- | ------------------ | ---------------------------------- |
+| `hello.ts`                     | —           | —                  | —                                  |
+| `loader.ts`                    | —           | —                  | —                                  |
+| `agent.ts`                     | —           | —                  | —                                  |
+| `openai-agent.ts`              | sí          | sí                 | —                                  |
+| `platforms/*/examples/cli.ts`  | sí          | sí                 | `.rorqual/sessions`                |
+| `session-store.ts`             | —           | —                  | `.rorqual` (vía `smoke:store`)     |
+| `platforms/*/examples/http.ts` | sí          | sí                 | `.rorqual/sessions`                |
+| `http-smoke.ts`                | `127.0.0.1` | —                  | —                                  |
+| `platforms/*/examples/web.ts`  | `127.0.0.1` | `RORQUAL_WEB_PORT` | —                                  |
+| `web-smoke.ts`                 | `127.0.0.1` | —                  | —                                  |
+| `shell-smoke.ts`               | —           | —                  | lectura (vía `smoke:shell`)        |
+| `web-capability-smoke.ts`      | `127.0.0.1` | —                  | —                                  |
+| `extension-smoke.ts`           | —           | —                  | `.rorqual` (vía `smoke:extension`) |

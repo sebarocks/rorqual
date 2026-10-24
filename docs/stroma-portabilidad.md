@@ -587,9 +587,10 @@ El código ya cumple la regla; lo que queda es **distribución y verificación**
 - **Distribución npm.** **P10.6**: `@stroma/core`, `@rorqual/harness` y las plataformas solo
   declaran `deno.json` (JSR). No hay `package.json`, así que un consumidor Node/Bun externo todavía
   no puede hacer `npm install`; los ejemplos y los tests del repo usan un loader estático local. Es
-  la brecha principal y la única que afecta al consumidor final. Cerrarla exige decidir el formato
-  de publicación (TypeScript directo, build a JavaScript o doble publicación JSR + npm), el
-  versionado y los `exports`.
+  la brecha principal y la única que afecta al consumidor final. **Decisión tomada** en
+  [`distribucion.md`](distribucion.md): doble publicación JSR + npm, siempre juntos y en la misma
+  versión, con las plataformas en su registro natural. Queda la implementación: `package.json`,
+  build, licencia, `imports` por paquete y script de release.
 - **Suite completa bajo Node.** Corre los 408 tests, pero `tools/node/` necesita `deno` en `PATH`
   para leer el grafo y resolver `@std/assert` (**P10.3**). No afecta a las plataformas ni a los
   ejemplos, que ya no lo necesitan.

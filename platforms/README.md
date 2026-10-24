@@ -2,11 +2,22 @@
 
 Cada runtime tiene su propio paquete, con su propio `deno.json` y su propio `mod.ts`:
 
-| Paquete                  | Runtime | Implementa                                                         |
-| ------------------------ | ------- | ------------------------------------------------------------------ |
-| `@rorqual/platform-deno` | Deno    | Todo con `Deno.*`                                                  |
-| `@rorqual/platform-node` | Node    | Todo con `node:*`                                                  |
-| `@rorqual/platform-bun`  | Bun     | `Bun.spawn`/`serve`/`stdin`/`env`; `fs`, sesiones y DNS desde Node |
+| Paquete                  | Runtime | Implementa                                                                      |
+| ------------------------ | ------- | ------------------------------------------------------------------------------- |
+| `@rorqual/platform-deno` | Deno    | Todo con `Deno.*`, incluido el store de extensiones                             |
+| `@rorqual/platform-node` | Node    | Todo con `node:*`, incluido el store de extensiones                             |
+| `@rorqual/platform-bun`  | Bun     | `Bun.spawn`/`serve`/`stdin`/`env`; `fs`, sesiones, DNS y extensiones desde Node |
+
+## Nombres
+
+`platform-*` nombra el **paquete que implementa los puertos** de Rorqual sobre un host concreto, no
+un harness para ese host. El harness es host-free y es el mismo en los tres runtimes; lo que cambia
+es a qué APIs del host se conectan los puertos. Lo que el paquete exporta lo confirma:
+`denoFileSystem`, `denoServe`, `denoStdin`, no componentes de agente ni tools.
+
+`@rorqual/harness-*` queda reservado para un harness pre-compuesto para un runtime —un
+`createDenoHarness()` que ya traiga agente, tools, sesiones y puertos—. Ese artefacto no existe
+todavía. La decisión de publicación está en [`docs/distribucion.md`](../docs/distribucion.md).
 
 ## La regla
 
@@ -54,8 +65,9 @@ Cada plataforma tiene su propia suite, con el runner de su runtime:
 
 **El contrato es uno solo.**
 [`tools/platform-contract/contract.ts`](../tools/platform-contract/contract.ts) fija la frontera
-común —errores, ciclo del `.jsonl`, proceso, servidor— y cada plataforma lo registra con su runner
-nativo. No se copia tres veces: una copia por plataforma dejaría de detectar exactamente la
+común —errores, ciclo del `.jsonl`, proceso, servidor y store de extensiones (escritura atómica,
+versiones por contenido, índice e importación real del módulo)— y cada plataforma lo registra con su
+runner nativo. No se copia tres veces: una copia por plataforma dejaría de detectar exactamente la
 divergencia que el contrato existe para detectar. Lo específico de cada host vive en
 `platform.test.ts` (traducción de errores POSIX, bind síncrono de Deno, bind inmediato de Bun,
 etc.).
@@ -64,6 +76,22 @@ etc.).
 tareas: `deno test` a secas descubre también `platforms/*/tests` y falla, porque Deno no entiende
 `bun:test` y las pruebas de Deno piden `--allow-*`.
 
+## Store de extensiones
+
+La Fase 7 añade el puerto `ExtensionStoreFactory`, que cada plataforma implementa:
+
+| Plataforma | Export               | Base de escritura                    |
+| ---------- | -------------------- | ------------------------------------ |
+| Deno       | `denoExtensionStore` | `Deno.*` y URL `file://` propia      |
+| Node       | `nodeExtensionStore` | `node:fs/promises` y `pathToFileURL` |
+| Bun        | `bunExtensionStore`  | reexporta el de Node                 |
+
+El store escribe `<base>/<sesión>/<componente>/<hash>/mod.js` de forma atómica y mantiene
+`<base>/<sesión>/index.jsonl`. En Deno, la tarea o el ejemplo necesita `--allow-read` y
+`--allow-write` sobre el directorio de extensiones; la aprobación no concede permisos del host. Una
+plataforma que no pueda importar un archivo en runtime (Workers, navegador) no exporta este puerto:
+la composición falla cerrado en vez de fingir una capacidad.
+
 ## Añadir una plataforma
 
 1. Crear `platforms/<runtime>/` con `deno.json` (nombre `@rorqual/platform-<runtime>`) y `mod.ts`.
@@ -71,7 +99,8 @@ tareas: `deno test` a secas descubre también `platforms/*/tests` y falla, porqu
    falla cerrado al no poder pasarlos.
 3. Añadir el paquete al `workspace` del `deno.json` raíz y a las tareas `check` y `example:*`.
 4. Añadir `tests/contract.test.ts` (el contrato compartido con el runner del runtime) y
-   `tests/platform.test.ts` (lo específico del host), más su tarea `test:platform:<runtime>`.
+   `tests/platform.test.ts` (lo específico del host), más su tarea `test:platform:<runtime>`. El
+   contrato incluye `createExtensionStore(directory)` y el store de extensiones.
 5. Copiar los cuatro ejemplos de una plataforma existente y cambiar solo lo que cambia de runtime.
 6. Satisfacer el contrato en los tres runtimes que hoy lo corren. Una plataforma nueva que no lo
    pase no está terminada.

@@ -21,6 +21,7 @@ runPlatformContract({
   resolver: platform.nodeResolver,
   serve: platform.nodeServe,
   posixShell: process.platform === "win32" ? undefined : "/bin/sh",
+  createExtensionStore: (directory) => platform.nodeExtensionStore({ directory }),
   createTempDirectory: (prefix) => mkdtemp(join(tmpdir(), prefix)),
   removeDirectory: async (path) => {
     await rm(path, { recursive: true, force: true })

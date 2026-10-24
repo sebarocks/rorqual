@@ -2431,6 +2431,104 @@ P10.3 (grafo de Deno) y P10.6 (npm) no cambian.
 
 ---
 
+## Fase 7 — Autoextensión
+
+**Alcance.** Sobre la costura multi-runtime cerrada, la fase conecta “el agente escribe código” con
+“el loader lo activa”: un puerto de almacenamiento por plataforma, un host por sesión, tres tools y
+la persistencia del ciclo. **No toca el núcleo de Stroma**, que sigue sin conocer ningún host.
+
+**Lo implementado.**
+
+- **Puerto `ExtensionStore`.** `ExtensionArtifact`, `ExtensionStore`, `ExtensionStoreFactory`,
+  `ExtensionRecord`, `ExtensionInfo`, `Extensions` y la key `extensions` viven en
+  [`contracts.ts`](../rorqual/src/contracts.ts). El store escribe `mod.js` versionado por contenido,
+  con escritura atómica, y mueve el índice JSONL sin interpretarlo.
+- **Stores por plataforma.**
+  [`platforms/deno/src/extensions.ts`](../platforms/deno/src/extensions.ts) sobre `Deno.*`;
+  [`platforms/node/src/extensions.ts`](../platforms/node/src/extensions.ts) sobre `node:fs/promises`
+  y `pathToFileURL`; [`platforms/bun/src/platform.ts`](../platforms/bun/src/platform.ts) reexporta
+  el de Node. El contrato compartido suma siete pruebas por plataforma.
+- **Host.** [`extensions.ts`](../rorqual/src/capabilities/extensions.ts) lee el índice, verifica el
+  hash de cada artefacto antes de importarlo, monta un `Loader` derivado de la sesión y publica
+  `extensions`. Una extensión restaurada que inyecta un servicio montado después queda `PENDING` y
+  se activa sola.
+- **Tools.** `create_component`, `remove_component` y `list_components`, registradas desde la
+  composición de la sesión. `create_component` declara siempre `extension.install` con un preview
+  del source; la política por defecto es `ask` y sin `approval` el seam falla cerrado.
+- **Ciclo.** Índice append-only en `<sesión>/index.jsonl`, replay tolerante, restauración con
+  verificación de hash, `extensionCleanupComponent` (listener de `session.deleted` + barrido de
+  huérfanos), tope de 16 extensiones y eventos `extension.installed`/`removed`/`failed`.
+- **Validación.** [`extension-source.ts`](../rorqual/src/capabilities/extension-source.ts) valida
+  id, purpose, listas, tamaño, UTF-8 y un lint que rechaza imports de runtime y globals de host. Es
+  un lint de portabilidad, no un sandbox.
+
+**Decisiones.**
+
+- **D109 · `mod.js` — cerrada.** JavaScript ESM corre sin flags ni transpilador en Deno, Node 24/26
+  y Bun; no hay sintaxis erasable que validar porque no se genera TypeScript. La alternativa
+  `mod.ts` exigía un validador y no compensa en el MVP.
+- **D110 · Por sesión con índice append-only — cerrada.** Cada sesión tiene su store, su índice y su
+  loader; la restauración al reabrir sale del índice. Global y efímera se descartan.
+- **D111 · Aprobación obligatoria — cerrada.** `extension.install` siempre, `ask` por defecto y
+  fail-closed sin `approval`. Se actualizó la frase de alcance de
+  [`stroma-rorqual.md`](../stroma-rorqual.md) que daba el gating por fuera del MVP: sigue fuera del
+  runtime de Stroma, no de Rorqual. La aprobación no es un sandbox.
+- **D112 · Validación de portabilidad — cerrada.** Rechaza imports de runtime y globals de host. Se
+  documenta como lint; la barrera real es la aprobación.
+- **D113 · Versión por contenido — cerrada.** SHA-256 corto (16 hex) y path versionado, nunca `?v=`,
+  porque Bun reutiliza el módulo si solo cambia el query string.
+- **D114 · Workers fuera — cerrada.** El puerto queda preparado; no se implementa host de Workers.
+
+**Validación.** `deno task test` = **429**; `deno task test:node` = **429** en Node 24.15 sin flag;
+`test:platform:deno` = **18**, `test:platform:node` = **19**, `test:platform:bun` = **18** (7
+pruebas nuevas del store en cada una); `deno task smoke:extension` = **15** comprobaciones con el
+store real y el importador nativo; `deno task verify`, `deno lint` y `deno fmt --check` verdes. El
+smoke recorre instalar → usar la tool en el turno siguiente → retirar → reinstalar → reabrir →
+restaurar → borrar la sesión y comprobar que el directorio desaparece.
+
+**Deuda.** **P11.1**: una instalación fallida deja la versión nueva huérfana si había una anterior
+(falta `removeVersion` en el puerto). **P11.2**: `ExtensionInfo.tools` se atribuye por diff del
+registro y puede quedar vacío en una activación diferida. **P11.3**: aislamiento de ejecución y
+límite de tiempo, fuera del MVP. **P11.4**: **P10.2** sigue abierta para el `.jsonl` de sesiones.
+**P11.5**: el caché crece con versiones exitosas; el tope de 16 y el borrado lo acotan. **P11.6**:
+la suite completa bajo Bun sigue pendiente. **P11.7**: el host no comprueba que `inject`/`provide`
+del input coincidan con los del módulo. El detalle está en
+[`fase-7-revision.md`](fase-7-revision.md).
+
+**Siguiente paso.** Fase 8 solo con una necesidad demostrada; el aislamiento del código generado es
+la primera candidata natural.
+
+---
+
+## Distribución — JSR y npm
+
+**Decisión.** **D115 · Publicación dual, siempre en pareja — decidida, implementación pendiente.**
+Los cinco paquetes se publican en JSR y en npm, en la misma versión y desde el mismo tag, en una
+sola operación de release. Son siete publicaciones: `@stroma/core` y `@rorqual/harness` en ambos
+registros; `@rorqual/platform-deno` en JSR; `@rorqual/platform-node` y `@rorqual/platform-bun` en
+npm. No se marca cerrada hasta que el primer release publique los siete artefactos y la instalación
+limpia en Deno, Node y Bun pase.
+
+**Nombres.** Se mantiene `platform-*`: nombra el paquete que implementa los puertos sobre un host,
+no un harness para ese host. `harness-*` queda reservado para un bundle pre-compuesto, que todavía
+no existe.
+
+**Por qué.** JSR es la casa nativa de Deno y Bun y no exige build; npm es la de Node y la que nombra
+P10.6. La compatibilidad npm de JSR aproxima pero no cierra la brecha: instala como `@jsr/...`, no
+está en npmjs y pierde el "go to definition" al TS.
+
+**Alternativas descartadas.** Solo JSR (deja a Node fuera del camino normal); solo npm (obliga a
+build desde el día uno y pierde la propiedad "lo que se lee es lo que corre"); un registro por
+plataforma (introduce dos registros sin resolver el grafo compartido); diez publicaciones con
+`platform-deno` en npm y `platform-node` en JSR (dos artefactos sin consumidor y un segundo
+toolchain para compilar `Deno.*`).
+
+**Consecuencias.** P10.6 pasa de decisión a implementación. Deuda nueva al implementar: disciplina
+de release, build de cuatro paquetes, `LICENSE` y revisión de slow types de JSR. El detalle, los
+invariantes y el procedimiento están en [`distribucion.md`](distribucion.md).
+
+---
+
 ## Operativa
 
 **Exclusiones de Deno.** `deno fmt` sin exclusiones reformateó los clones de `research/` y reflowó
@@ -2442,9 +2540,9 @@ temporales de una revisión— sigue el mismo criterio desde la 6.4: nunca es c�
 **Comandos.** `deno task test`, `deno lint`, `deno task check` (type-check de los entrypoints, de
 las tres plataformas y de sus ejemplos), `deno task check:no-host` (ni el núcleo de Stroma ni el
 harness nombran un host; las plataformas viven en `platforms/`; `check:no-deno` es el alias
-histórico) y `deno fmt`. La suite se corre además con `deno task test:node` —408 tests bajo Node
+histórico) y `deno fmt`. La suite se corre además con `deno task test:node` —429 tests bajo Node
 24.15 y Node 26.12, sin `--experimental-transform-types`— y con `test:platform:deno`,
-`test:platform:node` y `test:platform:bun` —11, 12 y 11, cada una con el runner de su runtime—.
+`test:platform:node` y `test:platform:bun` —18, 19 y 18, cada una con el runner de su runtime—.
 `deno task verify` encadena el type-check, el chequeo de hosts y las cinco suites. El type-check usa
 `compilerOptions.erasableSyntaxOnly`, así que un `enum` o una parameter property nueva falla antes
 de llegar a Node. `deno task test` no incluye `platforms/`; las pruebas de plataforma se ejecutan
@@ -2485,6 +2583,13 @@ la API. `deno task smoke:web` (`examples/web-smoke.ts`) recorre el flujo cross-o
 comprobaciones, con `--allow-run`) y `deno task smoke:web-cap` el `fetch` real contra un servidor
 local en `127.0.0.1` (22 comprobaciones, con `--allow-net=127.0.0.1`): son los dos puertos que la
 suite no puede tocar sin permisos, porque `shell.test.ts` y `web.test.ts` usan puertos falsos.
+
+**Autoextensión.** `deno task smoke:extension` (`examples/extension-smoke.ts`, con
+`--allow-read=.rorqual` y `--allow-write=.rorqual`) es el recorrido completo de la Fase 7: un LLM
+guionizado pide una capacidad, `create_component` instala `line_count` con aprobación real, la tool
+se usa en el turno siguiente, `remove_component` la retira, se reinstala, se reabre la sesión y se
+comprueba la restauración; al borrar la sesión, el directorio de extensiones desaparece. Es el único
+smoke de la fase: los contratos de plataforma ya ejercitan los stores reales de Deno, Node y Bun.
 
 **Ejemplos por plataforma.** `platforms/<runtime>/examples/` repite las formas de CLI, HTTP y web,
 más el smoke de servidor; las tareas son `example:<runtime>:<forma>`. La forma de librería sigue en

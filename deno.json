@@ -43,7 +43,7 @@
   },
   "tasks": {
     "test": "deno test stroma/packages/core/tests rorqual/tests web/tests",
-    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts platforms/deno/examples/serve.ts platforms/node/examples/serve.ts platforms/bun/examples/serve.ts platforms/deno/examples/cli.ts platforms/deno/examples/http.ts platforms/deno/examples/web.ts platforms/node/examples/cli.ts platforms/node/examples/http.ts platforms/node/examples/web.ts platforms/bun/examples/cli.ts platforms/bun/examples/http.ts platforms/bun/examples/web.ts",
+    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts platforms/deno/examples/serve.ts platforms/node/examples/serve.ts platforms/bun/examples/serve.ts platforms/deno/examples/cli.ts platforms/deno/examples/http.ts platforms/deno/examples/web.ts platforms/node/examples/cli.ts platforms/node/examples/http.ts platforms/node/examples/web.ts platforms/bun/examples/cli.ts platforms/bun/examples/http.ts platforms/bun/examples/web.ts examples/extension-smoke.ts",
     "check:no-host": "sh -c '! grep -RInE \"(Deno|Bun|process)[[:space:]]*[.[]|(^|[^[:alnum:]_$])(node|bun|cloudflare):|require[[:space:]]*\\(|globalThis[[:space:]]*\\.[[:space:]]*(Deno|Bun|process)|typeof[[:space:]]+(Deno|Bun|process)\" stroma/packages/core/mod.ts stroma/packages/core/src rorqual/mod.ts rorqual/src --include=*.ts'",
     "check:no-deno": "deno task check:no-host",
     "test:node": "node --import ./tools/node/register.mjs ./tools/node/run.mjs",
@@ -53,6 +53,7 @@
     "smoke:web": "deno run --allow-net=127.0.0.1 examples/web-smoke.ts",
     "smoke:shell": "deno run --allow-run --allow-read=. examples/shell-smoke.ts",
     "smoke:web-cap": "deno run --allow-net=127.0.0.1 examples/web-capability-smoke.ts",
+    "smoke:extension": "deno run --allow-read=.rorqual --allow-write=.rorqual examples/extension-smoke.ts",
     "test:platform": "deno task test:platform:deno",
     "test:platform:bun": "PATH=\"$HOME/.bun/bin:$PATH\" bun test --tsconfig-override ./tools/bun/tsconfig.json ./platforms/bun/tests",
     "test:platform:deno": "deno test --allow-read --allow-write --allow-run --allow-env --allow-net=127.0.0.1 ./platforms/deno/tests",

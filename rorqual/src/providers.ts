@@ -10,6 +10,7 @@ import type {
   ToolExecutionDecision,
   ToolExecutionRequest,
   ToolSet,
+  ToolSummary,
 } from "./contracts.ts"
 import { HarnessError, HarnessErrorCode } from "./errors.ts"
 
@@ -50,9 +51,7 @@ export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Comp
       const body = {
         model: options.model,
         messages: messages.map(toOpenAiMessage),
-        ...(tools.length
-          ? { tools: tools.map((tool) => ({ type: "function", function: tool })) }
-          : {}),
+        ...(tools.length ? { tools: tools.map(toOpenAiTool) } : {}),
         ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
       }
       const response = await fetcher(`${baseUrl}/chat/completions`, {
@@ -318,6 +317,26 @@ export function memorySessionProvider(options: MemorySessionOptions = {}): Compo
     provide: ["session"],
     apply: async function* (ctx) {
       yield ctx.provide("session", session)
+    },
+  }
+}
+
+/**
+ * Traduce la superficie de una tool al formato de función de la API de chat.
+ *
+ * El contrato neutral llama `inputSchema` al JSON Schema del input, pero OpenAI —y todo gateway
+ * compatible— lo lee en `parameters`. Copiar el resumen tal cual deja la función sin firma: el
+ * modelo no ve `expression` ni ningún otro campo y llama con argumentos vacíos, y la tool falla al
+ * validar su propio input. La traducción es explícita y no un paso del objeto entero, para que
+ * `execute` y `approval` —que el modelo nunca debe ver— no puedan colarse en el cuerpo.
+ */
+function toOpenAiTool(tool: ToolSummary): Record<string, unknown> {
+  return {
+    type: "function",
+    function: {
+      name: tool.name,
+      ...(tool.description === undefined ? {} : { description: tool.description }),
+      ...(tool.inputSchema === undefined ? {} : { parameters: tool.inputSchema }),
     },
   }
 }

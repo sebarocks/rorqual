@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 408 tests en verde y los cinco smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 429 tests en verde y los seis smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,8 +42,8 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 408 tests, ~3 s
-deno task test:platform:deno                    # 11 tests de la plataforma Deno
+deno task test                                  # 429 tests, ~3 s
+deno task test:platform:deno                    # 18 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts      # loader declarativo
@@ -69,13 +69,14 @@ Transcripción:
 Los tests usan puertos falsos (procesos, `fetch`, resolvedor). Estos smokes cubren ese hueco contra
 sistemas reales y son la mejor prueba de que todo el stack funciona:
 
-| Comando                   | Qué ejercita                                                    | Permisos que declara la tarea   |
-| ------------------------- | --------------------------------------------------------------- | ------------------------------- |
-| `deno task smoke:store`   | persistencia JSONL, cuarentena, tumbas, borrado                 | `.rorqual`                      |
-| `deno task smoke:http`    | servidor HTTP/SSE contra un socket real (17 comprobaciones)     | `127.0.0.1`                     |
-| `deno task smoke:web`     | las mismas `web/lib/*.js` del navegador, con approval y `since` | `127.0.0.1`                     |
-| `deno task smoke:shell`   | `Deno.Command` real: salida, código, stderr, plazo, `cwd`, veto | `--allow-run`, `--allow-read=.` |
-| `deno task smoke:web-cap` | `fetch` real: cabeceras, tope, plazo, allowlist, red privada    | `127.0.0.1`                     |
+| Comando                     | Qué ejercita                                                    | Permisos que declara la tarea   |
+| --------------------------- | --------------------------------------------------------------- | ------------------------------- |
+| `deno task smoke:store`     | persistencia JSONL, cuarentena, tumbas, borrado                 | `.rorqual`                      |
+| `deno task smoke:http`      | servidor HTTP/SSE contra un socket real (17 comprobaciones)     | `127.0.0.1`                     |
+| `deno task smoke:web`       | las mismas `web/lib/*.js` del navegador, con approval y `since` | `127.0.0.1`                     |
+| `deno task smoke:shell`     | `Deno.Command` real: salida, código, stderr, plazo, `cwd`, veto | `--allow-run`, `--allow-read=.` |
+| `deno task smoke:web-cap`   | `fetch` real: cabeceras, tope, plazo, allowlist, red privada    | `127.0.0.1`                     |
+| `deno task smoke:extension` | autoextensión: instalar, usar, retirar, restaurar y borrar      | `.rorqual`                      |
 
 ### Plataformas Node y Bun
 
@@ -83,8 +84,8 @@ Los paquetes de plataforma tienen su propia suite; no necesitan que la suite del
 runtime:
 
 ```bash
-deno task test:platform:node                    # 12 tests con Node 24 o 26
-deno task test:platform:bun                     # 11 tests con Bun 1.4
+deno task test:platform:node                    # 19 tests con Node 24 o 26
+deno task test:platform:bun                     # 18 tests con Bun 1.4
 ```
 
 ---
@@ -371,6 +372,94 @@ con otro `result`) o vetarlo (`veto(motivo)`).
   proceso. Por eso una llamada del `shell` **no** viaja por `tools.pre_execute` y un observador de
   ese hook no la ve ni puede vetarla.
 
+### Autoextensión (Fase 7)
+
+El agente puede crear una capacidad que no existe: escribe un módulo ESM, lo instala con aprobación
+y el loader lo activa. La extensión es **por sesión** y sobrevive a reabrirla.
+
+```ts
+import {
+  agentComponent,
+  approvalComponent,
+  createComponentTool,
+  extensionCleanupComponent,
+  extensionHostComponent,
+  listComponentsTool,
+  removeComponentTool,
+  sessionStoreComponent,
+} from "@rorqual/harness"
+import { denoExtensionStore, denoSessionFileSystem } from "@rorqual/platform-deno"
+
+const extensions = denoExtensionStore({ directory: ".rorqual/extensions" })
+
+sessionStoreComponent({
+  fileSystem: denoSessionFileSystem,
+  composition: [
+    approvalComponent(), // extension.install pide aprobación (ask por defecto)
+    extensionHostComponent({ store: extensions }), // valida, versiona y reconcilia
+    createComponentTool(),
+    removeComponentTool(),
+    listComponentsTool(),
+    agentComponent(), // último: ya ve todas las tools
+  ],
+})
+```
+
+En el árbol raíz, **después** del store de sesiones, se monta el cleanup para que borrar una sesión
+retire también sus extensiones y un arranque barra los directorios huérfanos:
+
+```ts
+await ctx.use(extensionCleanupComponent({ store: extensions })).await()
+```
+
+El artefacto es un `mod.js` versionado por contenido (SHA-256 corto), nunca por query string:
+
+```text
+.rorqual/extensions/<sessionId>/<componentId>/<hash>/mod.js
+```
+
+El validador exige un archivo UTF-8 de como máximo 64 KiB, sin imports ni globals de host (`Deno`,
+`process`, `Bun`, `require`, especificadores de runtime, `eval`, `new Function`, `fetch`,
+`globalThis`, `import()` dinámico), y listas `inject`/`provide` disjuntas de hasta 16 keys. Un
+componente que registra una tool debe inyectar `tools` y ceder la retirada como etapa del efecto:
+
+```js
+export const component = {
+  inject: ["tools"],
+  provide: [],
+  apply: async function* (ctx) {
+    yield ctx.tools.register({
+      name: "line_count",
+      description: "Count the lines of a text.",
+      inputSchema: {
+        type: "object",
+        properties: { text: { type: "string" } },
+        required: ["text"],
+        additionalProperties: false,
+      },
+      execute(input) {
+        return String(input.text.split("\n").length)
+      },
+    })
+  },
+}
+```
+
+La tool nueva aparece en el **turno siguiente**, no en el mismo: el agent loop reconstruye la lista
+en cada turno. `create_component` declara siempre `extension.install` y sin `approvalComponent` el
+seam falla cerrado. El servicio `extensions` expone `install`, `remove` y `list` para transportes y
+pruebas; `list_components` es su lectura para el modelo.
+
+El smoke `deno task smoke:extension` recorre instalar → usar → retirar → reinstalar → reabrir →
+restaurar → borrar. Las pruebas unitarias están en
+[`rorqual/tests/extensions.test.ts`](../rorqual/tests/extensions.test.ts) y el contrato de
+plataforma cubre los stores de Deno, Node y Bun.
+
+**Límites.** El código corre in-process: la aprobación es la barrera, no un sandbox. No hay Workers,
+aislamiento de ejecución, límite de tiempo ni componentes remotos. Un fallo de importación conserva
+la versión anterior y el tope es de 16 extensiones por sesión. Ver
+[`fase-7-revision.md`](fase-7-revision.md).
+
 ---
 
 ## 6. Problemas comunes
@@ -411,5 +500,6 @@ con otro `result`) o vetarlo (`veto(motivo)`).
 | [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)         | Plan y estado de la portabilidad entre runtimes.                |
 | [`platforms/README.md`](../platforms/README.md)                 | Paquetes de plataforma, sus ejemplos y sus tests.               |
 | [`docs/fase-6-plan.md`](fase-6-plan.md)                         | Plan de la Fase 6 (capacidades, aprobación, auditoría).         |
+| [`docs/fase-7-revision.md`](fase-7-revision.md)                 | Cierre de la Fase 7 (autoextensión): contratos, pruebas, deuda. |
 | [`rorqual/mod.ts`](../rorqual/mod.ts)                           | Superficie pública del harness.                                 |
 | [`stroma/packages/core/mod.ts`](../stroma/packages/core/mod.ts) | Superficie pública del runtime.                                 |

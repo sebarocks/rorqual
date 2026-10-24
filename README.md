@@ -4,22 +4,23 @@ Stroma es un runtime de composición espaciotemporal **agnóstico de host**. Ror
 agentes construido encima. El desarrollo y la suite se hacen en Deno, pero el núcleo no depende de
 Deno: cada runtime implementa sus puertos en un paquete de plataforma.
 
-> **Estado.** Portabilidad fases 0–3 implementadas: Deno, Node y Bun comparten el contrato de
-> plataforma, y Deno y Node ejecutan además la suite completa del harness. El núcleo de Stroma y el
-> harness de Rorqual no nombran ningún host (`deno task check:no-host`). La brecha principal que
-> queda es la distribución npm (**P10.6**).
+> **Estado.** Portabilidad fases 0–3 y Fase 7 (autoextensión) implementadas: Deno, Node y Bun
+> comparten el contrato de plataforma, y Deno y Node ejecutan además la suite completa del harness.
+> El núcleo de Stroma y el harness de Rorqual no nombran ningún host (`deno task check:no-host`). La
+> brecha principal que queda es implementar la distribución npm (**P10.6**), ya decidida como
+> publicación dual JSR + npm en [`docs/distribucion.md`](docs/distribucion.md).
 
 ## Qué hay aquí
 
-| Ruta                   | Qué es                                                                                   |
-| ---------------------- | ---------------------------------------------------------------------------------------- |
-| `stroma/packages/core` | Runtime de composición: Context, fibers, efectos revertibles, coeffectos y loader.       |
-| `rorqual/`             | Harness de agentes: LLM, tools, sesiones, `fs`, `web`, `shell`, approval, HTTP/SSE, CLI. |
-| `platforms/`           | Un paquete por runtime: `@rorqual/platform-deno`, `-node` y `-bun`.                      |
-| `web/`                 | Cliente web estático, sin build.                                                         |
-| `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                   |
-| `tools/`               | Runners de test, contrato de conformidad y shims de desarrollo.                          |
-| `docs/`                | Guías de uso, portabilidad y registro de desarrollo.                                     |
+| Ruta                   | Qué es                                                                                                |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- |
+| `stroma/packages/core` | Runtime de composición: Context, fibers, efectos revertibles, coeffectos y loader.                    |
+| `rorqual/`             | Harness de agentes: LLM, tools, sesiones, `fs`, `web`, `shell`, approval, extensiones, HTTP/SSE, CLI. |
+| `platforms/`           | Un paquete por runtime: `@rorqual/platform-deno`, `-node` y `-bun`.                                   |
+| `web/`                 | Cliente web estático, sin build.                                                                      |
+| `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                                |
+| `tools/`               | Runners de test, contrato de conformidad y shims de desarrollo.                                       |
+| `docs/`                | Guías de uso, portabilidad y registro de desarrollo.                                                  |
 
 La regla de dirección: **las plataformas dependen del harness, nunca al revés.** `@stroma/core` y
 `@rorqual/harness` no importan ningún paquete de `platforms/`, así que se pueden bundlear para un
@@ -45,15 +46,16 @@ la referencia; Node 26.12 también está verificado.
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 408 tests (~3 s)
+deno task test                    # 429 tests (~3 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
+deno task smoke:extension         # autoextensión de extremo a extremo
 deno task verify                  # type-check + hosts + cinco suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 408 tests en Deno, 408 en Node y el contrato de
-plataforma en Deno (11), Node (12) y Bun (11). La suite completa bajo Bun sigue pendiente por
+`deno task verify` ejecuta la matriz completa: 429 tests en Deno, 429 en Node y el contrato de
+plataforma en Deno (18), Node (19) y Bun (18). La suite completa bajo Bun sigue pendiente por
 `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
@@ -111,6 +113,12 @@ await ctx.use(sessionStoreComponent({
 await ctx.use(httpComponent({ serve: denoServe, authToken })).await()
 ```
 
+La **autoextensión** se monta por sesión con `extensionHostComponent({ store })`, las tools
+`create_component`/`remove_component`/`list_components` y `approvalComponent`; el store lo aporta la
+plataforma (`denoExtensionStore`, `nodeExtensionStore`). El agente genera un `mod.js`, lo instala
+con aprobación y la tool aparece en el turno siguiente. Ver [`docs/guia-uso.md`](docs/guia-uso.md) y
+[`docs/fase-7-revision.md`](docs/fase-7-revision.md).
+
 Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 [`examples/README.md`](examples/README.md) y en `platforms/<runtime>/examples/`. Para Node y Bun sin
 Deno, ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md).
@@ -119,11 +127,11 @@ Deno, ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/g
 
 | Comando                          | Qué hace                                                    |
 | -------------------------------- | ----------------------------------------------------------- |
-| `deno task test`                 | Suite del harness, Stroma y cliente web (408).              |
-| `deno task test:node`            | La misma suite bajo Node (408).                             |
-| `deno task test:platform:deno`   | Contrato de plataforma Deno (11).                           |
-| `deno task test:platform:node`   | Contrato de plataforma Node (12).                           |
-| `deno task test:platform:bun`    | Contrato de plataforma Bun (11).                            |
+| `deno task test`                 | Suite del harness, Stroma y cliente web (429).              |
+| `deno task test:node`            | La misma suite bajo Node (429).                             |
+| `deno task test:platform:deno`   | Contrato de plataforma Deno (18).                           |
+| `deno task test:platform:node`   | Contrato de plataforma Node (19).                           |
+| `deno task test:platform:bun`    | Contrato de plataforma Bun (18).                            |
 | `deno task verify`               | Todo lo anterior más `check` y `check:no-host`.             |
 | `deno task check`                | Type-check de entrypoints, plataformas y ejemplos.          |
 | `deno task check:no-host`        | Falla si el núcleo o el harness nombran un host.            |
@@ -134,9 +142,9 @@ Deno, ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/g
 
 | Runtime             | Núcleo | Plataforma | Verificación                                 |
 | ------------------- | ------ | ---------- | -------------------------------------------- |
-| Deno                | ✅     | ✅         | 408 del harness + 11 de contrato             |
-| Node                | ✅     | ✅         | 408 del harness + 12 de contrato             |
-| Bun                 | ✅     | ✅         | 11 de contrato; suite completa pendiente     |
+| Deno                | ✅     | ✅         | 429 del harness + 18 de contrato             |
+| Node                | ✅     | ✅         | 429 del harness + 19 de contrato             |
+| Bun                 | ✅     | ✅         | 18 de contrato; suite completa pendiente     |
 | Workers / navegador | ✅     | —          | Fase 4, replataformado deliberadamente fuera |
 
 «Todos los runtimes» no significa «todas las capacidades en todos»: significa que el núcleo no elige
@@ -150,9 +158,12 @@ eso es una capacidad no disponible, no un fallo de portabilidad.
 - [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.
 - [`examples/README.md`](examples/README.md) — las cuatro formas de uso y los smokes.
 - [`docs/stroma-portabilidad.md`](docs/stroma-portabilidad.md) — análisis, fases y lo que falta.
-- [`docs/fase-7-plan.md`](docs/fase-7-plan.md) — análisis de la autoextensión (Fase 7).
+- [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
+  procedimiento de release.
+- [`docs/fase-7-revision.md`](docs/fase-7-revision.md) — cierre de la Fase 7 (autoextensión).
+- [`docs/fase-7-plan.md`](docs/fase-7-plan.md) — análisis previo de la autoextensión (Fase 7).
 - [`stroma-rorqual.md`](stroma-rorqual.md) — tesis, principios y no-objetivos.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D108) y deuda (P8–P10).
+- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D115) y deuda (P8–P11).
 
 ## Principios
 

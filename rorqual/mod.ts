@@ -11,8 +11,17 @@ export type {
   ApprovalRequest,
   ApprovalService,
   Cli,
+  CreateComponentInput,
+  CreateComponentResult,
   DispatchMode,
   EventStreamOptions,
+  ExtensionArtifact,
+  ExtensionInfo,
+  ExtensionRecord,
+  Extensions,
+  ExtensionState,
+  ExtensionStore,
+  ExtensionStoreFactory,
   FsLimits,
   FsPolicyUpdate,
   FsService,
@@ -71,6 +80,24 @@ export {
   type ApprovalOptions,
   MAX_TIMEOUT_MS,
 } from "./src/capabilities/approval.ts"
+export {
+  checkSource,
+  contentVersion,
+  EXTENSION_MAX_KEYS,
+  EXTENSION_MAX_PER_SESSION,
+  EXTENSION_SOURCE_MAX_BYTES,
+  previewSource,
+  readCreateInput,
+} from "./src/capabilities/extension-source.ts"
+export {
+  createComponentTool,
+  extensionCleanupComponent,
+  type ExtensionCleanupOptions,
+  extensionHostComponent,
+  type ExtensionHostOptions,
+  listComponentsTool,
+  removeComponentTool,
+} from "./src/capabilities/extensions.ts"
 export {
   type FileSystemPort,
   type FileSystemStat,

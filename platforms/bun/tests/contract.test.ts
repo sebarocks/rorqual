@@ -21,6 +21,7 @@ runPlatformContract({
   resolver: platform.bunResolver,
   serve: platform.bunServe,
   posixShell: process.platform === "win32" ? undefined : "/bin/sh",
+  createExtensionStore: (directory) => platform.bunExtensionStore({ directory }),
   createTempDirectory: (prefix) => mkdtemp(join(tmpdir(), prefix)),
   removeDirectory: async (path) => {
     await rm(path, { recursive: true, force: true })

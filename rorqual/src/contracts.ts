@@ -155,6 +155,114 @@ export interface SessionStore {
   remove(id: string): Promise<boolean>
 }
 
+/**
+ * Versión escrita de un componente generado.
+ *
+ * La identifica un hash de contenido y se materializa en una ruta propia, así que cambiar la fuente
+ * cambia la URL que el loader importa (D113). `path` es la ruta legible para el approval, el log y
+ * la inspección humana; `url` la que el loader importa.
+ */
+export interface ExtensionArtifact {
+  readonly version: string
+  /** URL absoluta que el loader importa. */
+  readonly url: string
+  /** Ruta legible para el approval, el log y la inspección humana. */
+  readonly path: string
+}
+
+/**
+ * Almacenamiento de las extensiones de **una sesión** (D110).
+ *
+ * Es un puerto: la plataforma lo implementa sobre su filesystem y el harness no conoce rutas ni
+ * APIs del host. Cada método opera sobre la sesión con la que se creó la instancia; no hay estado
+ * global que una sesión pueda leer o pisar de otra.
+ *
+ * `writeModule` valida `id` y `version`, no pisa una versión existente y escribe de forma atómica
+ * (temporal + `rename`). `readIndex`/`appendIndex` mueven texto JSONL sin interpretarlo: el host es
+ * quien serializa, valida y reproduce los registros.
+ */
+export interface ExtensionStore {
+  /** Escribe `source` como una versión nueva y devuelve su URL y su ruta. */
+  writeModule(id: string, version: string, source: string): Promise<ExtensionArtifact>
+  /** Retira todas las versiones de un componente. Best-effort si alguna está importada. */
+  removeModule(id: string): Promise<void>
+  /** Lee una versión concreta para verificar su hash antes de restaurarla. */
+  readModule(id: string, version: string): Promise<string | undefined>
+  /** Texto del índice append-only, o `undefined` si la sesión no tiene extensiones. */
+  readIndex(): Promise<string | undefined>
+  /** Añade una línea al índice. */
+  appendIndex(line: string): Promise<void>
+  /** Borra todo el estado de la sesión. */
+  removeAll(): Promise<void>
+}
+
+/** Lo que la plataforma entrega al host; el host pide una instancia por sesión. */
+export interface ExtensionStoreFactory {
+  forSession(sessionId: string): ExtensionStore
+  /** Directorios de sesión que existen, para el barrido de huérfanos. */
+  listSessions(): Promise<readonly string[]>
+}
+
+/** Registro del índice append-only de una sesión. */
+export type ExtensionRecord =
+  | {
+    readonly type: "install"
+    readonly id: string
+    readonly purpose: string
+    readonly inject: readonly string[]
+    readonly provide: readonly string[]
+    readonly version: string
+    readonly createdAt: string
+  }
+  | { readonly type: "remove"; readonly id: string; readonly createdAt: string }
+
+/** Estado de una extensión, derivado del lifecycle de su fiber. */
+export type ExtensionState = "inactive" | "pending" | "loading" | "active" | "failed"
+
+/** Vista de una extensión para el modelo y para los transportes. */
+export interface ExtensionInfo {
+  readonly id: string
+  readonly purpose: string
+  readonly inject: readonly string[]
+  readonly provide: readonly string[]
+  readonly version?: string
+  readonly state: ExtensionState
+  /** Keys de `inject` que la sesión no publica; es lo que explica un `pending`. */
+  readonly unresolved: readonly string[]
+  /** Tools que el componente publicó en el registro de la sesión. */
+  readonly tools: readonly string[]
+  readonly errors: readonly string[]
+}
+
+/** Entrada de `create_component`: un único módulo ESM en el MVP (D109). */
+export interface CreateComponentInput {
+  readonly id: string
+  readonly purpose: string
+  readonly inject: readonly string[]
+  readonly provide: readonly string[]
+  /** Un único módulo en el MVP: `mod.js`. */
+  readonly source: string
+}
+
+/** Resultado de una instalación, con el estado que alcanzó la fiber. */
+export interface CreateComponentResult extends ExtensionInfo {
+  readonly url?: string
+  readonly path?: string
+}
+
+/**
+ * Servicio de extensiones de una sesión (D110).
+ *
+ * Es el punto de lectura para transportes y pruebas; las tools son envoltorios finos sobre él. La
+ * instalación es privilegiada —escribe y ejecuta código— y las tools de la composición declaran la
+ * aprobación antes de invocarla (D111).
+ */
+export interface Extensions {
+  install(input: CreateComponentInput): Promise<CreateComponentResult>
+  remove(id: string): Promise<boolean>
+  list(): readonly ExtensionInfo[]
+}
+
 export type SessionStatus = "missing" | "idle" | "running" | "removing"
 
 /** Derecho exclusivo de ejecución sobre una sesión. `release` es idempotente. */
@@ -202,6 +310,29 @@ export type HarnessEvent =
     readonly error: string
   }
   | { readonly type: "session.deleted"; readonly sessionId: string }
+  /**
+   * Una extensión quedó activa o pendiente en la sesión.
+   *
+   * No es contenido del transcript: la instalación y su resultado viajan como llamada y mensaje
+   * `tool`. Este evento describe el ciclo de vida de la composición, igual que `session.*`.
+   */
+  | {
+    readonly type: "extension.installed"
+    readonly sessionId: string
+    readonly extension: ExtensionInfo
+  }
+  | {
+    readonly type: "extension.removed"
+    readonly sessionId: string
+    readonly id: string
+  }
+  /** Una instalación o una restauración no alcanzó un estado consistente. */
+  | {
+    readonly type: "extension.failed"
+    readonly sessionId: string
+    readonly id: string
+    readonly errors: readonly string[]
+  }
   | {
     readonly type: "run.started"
     readonly sessionId: string
@@ -1015,6 +1146,7 @@ declare module "@stroma/core" {
     approval: ApprovalService
     shell: ShellService
     web: WebService
+    extensions: Extensions
   }
 }
 

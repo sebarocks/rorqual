@@ -944,8 +944,10 @@ mediado. Eso es control de capacidades, no aislamiento de ejecución.
 
 ### Fuera del alcance del MVP
 
-Por decisión de alcance, no se implementan allowlists de imports ni gating de aprobación como parte
-del runtime. Los componentes generados por el agente se cargan por el mismo loader y con los mismos
+Por decisión de alcance, el runtime de Stroma no incorpora allowlists de imports ni gating de
+aprobación. Rorqual, sobre su API pública, sí declara aprobación para las operaciones sensibles: la
+autoextensión de la Fase 7 pide `extension.install` antes de escribir e importar código (D111). La
+aprobación no es un sandbox: el componente generado se carga por el mismo loader y con los mismos
 contratos que cualquier otro componente.
 
 ## Arquitectura propuesta
@@ -1216,6 +1218,11 @@ presupuesto y descarte de frames en el transporte; **P9.11**: ventana TOCTOU del
 - Importar y reconciliar componentes generados.
 - Registrar errores de importación, carga y ejecución.
 - Permitir utilizar la capacidad cuando la fiber esté `ACTIVE`.
+
+_Implementación del MVP:_ un único `mod.js` por componente (D109), store por plataforma, aprobación
+`extension.install`, índice append-only y las tools `create_component`, `remove_component` y
+`list_components`. Workers queda fuera (D114). Ver
+[`docs/fase-7-revision.md`](docs/fase-7-revision.md).
 
 ### Fase 8: Evolución posterior
 

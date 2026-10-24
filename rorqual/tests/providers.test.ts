@@ -35,7 +35,15 @@ Deno.test("OpenAI-compatible provider maps text and tool-call responses", async 
 
   const response = await ctx.llm.complete({
     messages: [{ role: "user", content: "calculate 2 + 3" }],
-    tools: [{ name: "calculate", description: "Calculate", inputSchema: {} }],
+    tools: [{
+      name: "calculate",
+      description: "Calculate",
+      inputSchema: {
+        type: "object",
+        properties: { expression: { type: "string" } },
+        required: ["expression"],
+      },
+    }],
   })
   assertEquals(response, {
     content: null,
@@ -43,12 +51,22 @@ Deno.test("OpenAI-compatible provider maps text and tool-call responses", async 
   })
   assertEquals(requests[0]?.url, "https://example.test/v1/chat/completions")
   assertEquals(requests[0]?.headers.get("authorization"), "Bearer test-key")
+  // El esquema viaja en `parameters`: la API de chat no conoce `inputSchema`, y una función sin
+  // firma hace que el modelo llame con `{}`.
   assertEquals(await requests[0]?.json(), {
     model: "test-model",
     messages: [{ role: "user", content: "calculate 2 + 3" }],
     tools: [{
       type: "function",
-      function: { name: "calculate", description: "Calculate", inputSchema: {} },
+      function: {
+        name: "calculate",
+        description: "Calculate",
+        parameters: {
+          type: "object",
+          properties: { expression: { type: "string" } },
+          required: ["expression"],
+        },
+      },
     }],
   })
   await ctx.fiber.dispose()
