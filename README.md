@@ -1,14 +1,7 @@
 # Rorqual
 
-Stroma es un runtime de composición espaciotemporal **agnóstico de host**. Rorqual es un harness de
-agentes construido encima. El desarrollo y la suite se hacen en Deno, pero el núcleo no depende de
-Deno: cada runtime implementa sus puertos en un paquete de plataforma.
-
-> **Estado.** Portabilidad fases 0–3 y Fase 7 (autoextensión) implementadas: Deno, Node y Bun
-> comparten el contrato de plataforma, y Deno y Node ejecutan además la suite completa del harness.
-> El núcleo de Stroma y el harness de Rorqual no nombran ningún host (`deno task check:no-host`). La
-> brecha principal que queda es implementar la distribución npm (**P10.6**), ya decidida como
-> publicación dual JSR + npm en [`docs/distribucion.md`](docs/distribucion.md).
+Stroma es un runtime de composición espaciotemporal, agnóstico del runtime. Rorqual es el harness de
+agentes construido encima.
 
 ## Qué hay aquí
 
@@ -20,26 +13,25 @@ Deno: cada runtime implementa sus puertos en un paquete de plataforma.
 | `web/`                 | Cliente web estático, sin build.                                                                      |
 | `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                                |
 | `tools/`               | Runners de test, contrato de conformidad y shims de desarrollo.                                       |
-| `docs/`                | Guías de uso, portabilidad y registro de desarrollo.                                                  |
+| `docs/`                | Guías de uso, portabilidad, decisiones y backlog de mejoras.                                          |
 
 La regla de dirección: **las plataformas dependen del harness, nunca al revés.** `@stroma/core` y
 `@rorqual/harness` no importan ningún paquete de `platforms/`, así que se pueden bundlear para un
 runtime que todavía no tenga plataforma.
 
-## Requisitos
+## Herramientas
 
-| Runtime | Versión | Para qué                                     |
-| ------- | ------- | -------------------------------------------- |
-| Deno    | 2.9+    | Desarrollo, suite del harness y tareas.      |
-| Node    | 24.15+  | Plataforma Node y suite del harness en Node. |
-| Bun     | 1.4.3+  | Plataforma Bun y su contrato de conformidad. |
+| Runtime | Versión | Para qué                                            |
+| ------- | ------- | --------------------------------------------------- |
+| Deno    | 2.9+    | Tareas del repositorio, suite principal y ejemplos. |
+| Node    | 24.15+  | Plataforma Node y suite del harness en Node.        |
+| Bun     | 1.4.3+  | Plataforma Bun y su contrato de conformidad.        |
 
-Node y Bun son opcionales para trabajar en el núcleo. No hay dependencias externas de runtime: el
-núcleo y el harness solo usan estándares ECMAScript/Web. Los tests usan `@std/assert` (JSR).
+Deno es hoy la herramienta con la que se ejecutan las tareas y la suite del repositorio. No es una
+dependencia del modelo: el núcleo y el harness solo usan estándares ECMAScript/Web, y la elección de
+plataforma es explícita. Node y Bun son opcionales para trabajar en el núcleo.
 
-**Node 24 y 26.** La suite completa corre en ambos sin `--experimental-transform-types`: el núcleo y
-los tests usan sintaxis erasable (`FiberState` es un objeto constante, no un `enum`). Node 24 LTS es
-la referencia; Node 26.12 también está verificado.
+No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 
 ## Verificación rápida
 
@@ -61,7 +53,7 @@ plataforma en Deno (17), Node (18) y Bun (17). La suite completa bajo Bun sigue 
 ## Uso
 
 Stroma se compone con `Context.create()`. Un provider publica una key y un consumidor se activa
-cuando está disponible; retirar el provider descarga al consumidor.
+cuando está disponible; retirar el provider descarga al consumidor y revierte sus efectos.
 
 ```ts
 import { Context } from "@stroma/core"
@@ -105,6 +97,7 @@ puertos; no hay detección por globals:
 import { httpComponent, sessionStoreComponent } from "@rorqual/harness"
 import { denoServe, denoSessionFileSystem } from "@rorqual/platform-deno"
 
+// Fragmento: la composición ya publicó `events`, `llm` y `tools`.
 // `authToken`: credencial Bearer que aporta el entrypoint; no vive en el harness.
 await ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
@@ -113,6 +106,9 @@ await ctx.use(sessionStoreComponent({
 await ctx.use(httpComponent({ serve: denoServe, authToken })).await()
 ```
 
+El mismo harness se monta con `@rorqual/platform-node` o `@rorqual/platform-bun` cambiando solo los
+puertos. Ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md).
+
 La **autoextensión** se monta por sesión con `extensionHostComponent({ store })`, las tools
 `create_component`/`remove_component`/`list_components` y `approvalComponent`; el store lo aporta la
 plataforma (`denoExtensionStore`, `nodeExtensionStore`). El agente genera un `mod.js`, lo instala
@@ -120,8 +116,7 @@ con aprobación y la tool aparece en el turno siguiente. Ver [`docs/guia-uso.md`
 [`docs/fase-7-revision.md`](docs/fase-7-revision.md).
 
 Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
-[`examples/README.md`](examples/README.md) y en `platforms/<runtime>/examples/`. Para Node y Bun sin
-Deno, ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md).
+[`examples/README.md`](examples/README.md) y en `platforms/<runtime>/examples/`.
 
 ## Comandos
 
@@ -140,12 +135,12 @@ Deno, ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/g
 
 ## Plataformas
 
-| Runtime             | Núcleo | Plataforma | Verificación                                 |
-| ------------------- | ------ | ---------- | -------------------------------------------- |
-| Deno                | ✅     | ✅         | 419 del harness + 17 de contrato             |
-| Node                | ✅     | ✅         | 419 del harness + 18 de contrato             |
-| Bun                 | ✅     | ✅         | 17 de contrato; suite completa pendiente     |
-| Workers / navegador | ✅     | —          | Fase 4, replataformado deliberadamente fuera |
+| Runtime             | Núcleo | Plataforma | Verificación                                      |
+| ------------------- | ------ | ---------- | ------------------------------------------------- |
+| Deno                | ✅     | ✅         | 419 del harness + 17 de contrato                  |
+| Node                | ✅     | ✅         | 419 del harness + 18 de contrato                  |
+| Bun                 | ✅     | ✅         | 17 de contrato; suite completa pendiente          |
+| Workers / navegador | ✅     | —          | Fuera de alcance por ahora; el núcleo los soporta |
 
 «Todos los runtimes» no significa «todas las capacidades en todos»: significa que el núcleo no elige
 por ti y que cada host declara qué puede ofrecer. Un runtime sin procesos no puede ofrecer `shell`;
@@ -153,6 +148,8 @@ eso es una capacidad no disponible, no un fallo de portabilidad.
 
 ## Documentación
 
+- [`docs/tesis-stroma-rorqual.md`](docs/tesis-stroma-rorqual.md) — tesis de composición
+  espaciotemporal, modelo, estado y no-objetivos.
 - [`docs/guia-uso.md`](docs/guia-uso.md) — guía práctica, comandos, LLM real, HTTP/SSE y CLI.
 - [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md) — uso sin Deno.
 - [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.
@@ -160,18 +157,21 @@ eso es una capacidad no disponible, no un fallo de portabilidad.
 - [`docs/stroma-portabilidad.md`](docs/stroma-portabilidad.md) — análisis, fases y lo que falta.
 - [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
   procedimiento de release.
+- [`docs/mejoras-pendientes.md`](docs/mejoras-pendientes.md) — backlog de mejoras derivado de
+  comparar con DSH, pi, OpenCode y Codex (trece mejoras, catorce preguntas abiertas).
 - [`docs/fase-7-revision.md`](docs/fase-7-revision.md) — cierre de la Fase 7 (autoextensión).
 - [`docs/fase-7-plan.md`](docs/fase-7-plan.md) — análisis previo de la autoextensión (Fase 7).
-- [`stroma-rorqual.md`](stroma-rorqual.md) — tesis, principios y no-objetivos.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D115) y deuda (P8–P11).
+- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D116) y deuda (P8–P11).
 
 ## Principios
 
-1. **El Context como frontera.** Un componente no toca globals del host; recibe un contexto que
-   media dependencias, efectos, listeners y recursos.
-2. **El núcleo no conoce ningún host.** `Deno.*`, `node:*` y `Bun.*` viven solo en `platforms/`.
+1. **El Context como frontera.** Un componente no toca globals de la plataforma; recibe un contexto
+   que media dependencias, efectos, listeners y recursos.
+2. **El núcleo no conoce ninguna plataforma.** `Deno.*`, `node:*` y `Bun.*` viven solo en
+   `platforms/`.
 3. **La composición elige.** Los puertos son obligatorios y explícitos; no hay defaults mágicos.
-4. **Deno es el runtime de desarrollo y de referencia.** Los tests se escriben con `Deno.test`, pero
-   el código publicado no depende de él.
+4. **Deno es una plataforma más y, hoy, la herramienta del repo.** No define la arquitectura ni
+   tiene un estatus de referencia en el modelo.
+5. **Cada efecto tiene dueño e inverso.** Retirar una fiber revierte lo que instaló, en LIFO.
 
 Antes de cerrar un cambio, `deno task verify` debe salir con 0.

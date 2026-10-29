@@ -1,21 +1,33 @@
 # Log de desarrollo de Stroma y Rorqual
 
 Registro de lo construido y, sobre todo, de las decisiones de diseño: qué se decidió, qué
-alternativas había y qué consecuencias tiene cada una. El plan y el modelo están en
-[`stroma-rorqual.md`](../stroma-rorqual.md); este archivo es su memoria de ejecución.
+alternativas había y qué consecuencias tiene cada una. La tesis, el modelo y el estado actual están
+en [`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md); este archivo es su memoria de
+ejecución.
 
 ## Estado
 
-| Fase | Alcance                       | Estado  | Tests             |
-| ---- | ----------------------------- | ------- | ----------------- |
-| 1    | Context y efectos revertibles | cerrada | 19                |
-| 2    | Dependencias y componentes    | cerrada | 31 (50 en total)  |
-| 3    | Lifecycle reactivo            | cerrada | 24 (74 en total)  |
-| 4    | Loader declarativo            | cerrada | 26 (100 en total) |
-| 5    | Agent harness mínimo          | cerrada | 10 (110 en total) |
-| 5.1  | Harness interactivo local     | cerrada | 19 (129 en total) |
-| 5.2  | API interactiva HTTP/SSE      | cerrada | 31 (160 en total) |
-| 5.3  | Cliente Web mínimo            | cerrada | 23 (183 en total) |
+| Fase             | Alcance                       | Estado  | Tests                       |
+| ---------------- | ----------------------------- | ------- | --------------------------- |
+| 1                | Context y efectos revertibles | cerrada | 19                          |
+| 2                | Dependencias y componentes    | cerrada | 31 (50 en total)            |
+| 3                | Lifecycle reactivo            | cerrada | 24 (74 en total)            |
+| 4                | Loader declarativo            | cerrada | 26 (100 en total)           |
+| 5                | Agent harness mínimo          | cerrada | 10 (110 en total)           |
+| 5.1              | Harness interactivo local     | cerrada | 19 (129 en total)           |
+| 5.2              | API interactiva HTTP/SSE      | cerrada | 31 (160 en total)           |
+| 5.3              | Cliente Web mínimo            | cerrada | 23 (183 en total)           |
+| 6.0              | Modos de evento y tools       | cerrada | 23 (206 en total)           |
+| 6.1              | `fs` de solo lectura          | cerrada | 43 (249 en total)           |
+| 6.2              | `approval`                    | cerrada | 17 (266 en total)           |
+| 6.3              | `shell`                       | cerrada | 35 (301 en total)           |
+| 6.4              | `web`                         | cerrada | 67 (368 en total)           |
+| 6.5              | Intercepción y reversibilidad | cerrada | 33 (401 en total)           |
+| Portabilidad 0–3 | Plataformas Deno, Node y Bun  | cerrada | 7 (408 en total) + contrato |
+| 7                | Autoextensión                 | cerrada | 21 (429 en total)           |
+
+> Los totales de la columna «Tests» son el histórico de cada fase. **D116** retiró 10 pruebas de
+> `web`, así que la suite vigente es **419** (la 6.4 baja de 67 a 57).
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -26,7 +38,7 @@ alternativas había y qué consecuencias tiene cada una. El plan y el modelo est
 - Una decisión **cerrada** significa que ya está implementada y probada. Una decisión **abierta**
   significa que hay comportamiento implementado pero conviene confirmarlo o revisarlo; se documenta
   explícitamente el estado actual para no perderlo.
-- Las desviaciones respecto al paper **y al plan de fases** (`stroma-rorqual.md`) se marcan como
+- Las desviaciones respecto al paper **y a la tesis** (`tesis-stroma-rorqual.md`) se marcan como
   tales, con lo que habría que hacer para volver a ellos.
 - Los cambios del plan no viajan en el mismo commit que la implementación que los motivó: si la
   implementación se desvía, primero se registra aquí la desviación y el plan se corrige después, por
@@ -2323,7 +2335,7 @@ cumplía la regla; cambia lo que el proyecto declara ser y el chequeo que lo sos
 
 **Lo implementado.**
 
-- **La tesis deja de decir Deno-native.** [`stroma-rorqual.md`](../stroma-rorqual.md) pasa a
+- **La tesis deja de decir Deno-native.** [`stroma-rorqual.md`](tesis-stroma-rorqual.md) pasa a
   describir Stroma como runtime agnóstico de host, añade la revisión del 21 de octubre de 2026,
   reemplaza el principio «Deno-native» por «Agnóstico del host», corrige los objetivos y el
   resultado esperado, y marca el no-objetivo «Soportar múltiples runtimes además de Deno» como
@@ -2471,8 +2483,8 @@ la persistencia del ciclo. **No toca el núcleo de Stroma**, que sigue sin conoc
   loader; la restauración al reabrir sale del índice. Global y efímera se descartan.
 - **D111 · Aprobación obligatoria — cerrada.** `extension.install` siempre, `ask` por defecto y
   fail-closed sin `approval`. Se actualizó la frase de alcance de
-  [`stroma-rorqual.md`](../stroma-rorqual.md) que daba el gating por fuera del MVP: sigue fuera del
-  runtime de Stroma, no de Rorqual. La aprobación no es un sandbox.
+  [`stroma-rorqual.md`](tesis-stroma-rorqual.md) que daba el gating por fuera del MVP: sigue fuera
+  del runtime de Stroma, no de Rorqual. La aprobación no es un sandbox.
 - **D112 · Validación de portabilidad — cerrada.** Rechaza imports de runtime y globals de host. Se
   documenta como lint; la barrera real es la aprobación.
 - **D113 · Versión por contenido — cerrada.** SHA-256 corto (16 hex) y path versionado, nunca `?v=`,
@@ -2540,9 +2552,9 @@ temporales de una revisión— sigue el mismo criterio desde la 6.4: nunca es c�
 **Comandos.** `deno task test`, `deno lint`, `deno task check` (type-check de los entrypoints, de
 las tres plataformas y de sus ejemplos), `deno task check:no-host` (ni el núcleo de Stroma ni el
 harness nombran un host; las plataformas viven en `platforms/`; `check:no-deno` es el alias
-histórico) y `deno fmt`. La suite se corre además con `deno task test:node` —429 tests bajo Node
+histórico) y `deno fmt`. La suite se corre además con `deno task test:node` —419 tests bajo Node
 24.15 y Node 26.12, sin `--experimental-transform-types`— y con `test:platform:deno`,
-`test:platform:node` y `test:platform:bun` —18, 19 y 18, cada una con el runner de su runtime—.
+`test:platform:node` y `test:platform:bun` —17, 18 y 17, cada una con el runner de su runtime—.
 `deno task verify` encadena el type-check, el chequeo de hosts y las cinco suites. El type-check usa
 `compilerOptions.erasableSyntaxOnly`, así que un `enum` o una parameter property nueva falla antes
 de llegar a Node. `deno task test` no incluye `platforms/`; las pruebas de plataforma se ejecutan

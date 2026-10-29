@@ -14,7 +14,7 @@ pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 El workspace se gestiona con Deno —runtime de desarrollo y de referencia—, pero el núcleo es
 agnóstico de host: `stroma/` no importa a `rorqual/`, la dependencia es en un solo sentido, y los
 paquetes de `platforms/` son los únicos que nombran un runtime. Para el diseño y las tesis, ver
-[`stroma-rorqual.md`](../stroma-rorqual.md); para el detalle de los ejemplos,
+[`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md); para el detalle de los ejemplos,
 [`examples/README.md`](../examples/README.md).
 
 ---
@@ -484,7 +484,7 @@ la versión anterior y el tope es de 16 extensiones por sesión. Ver
 
 | Documento                                                       | Contenido                                                       |
 | --------------------------------------------------------------- | --------------------------------------------------------------- |
-| [`stroma-rorqual.md`](../stroma-rorqual.md)                     | Diseño y tesis de las dos capas.                                |
+| [`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md)       | Diseño y tesis de las dos capas.                                |
 | [`examples/README.md`](../examples/README.md)                   | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo. |
 | [`docs/development-log.md`](development-log.md)                 | Registro de desarrollo, fase por fase.                          |
 | [`docs/guia-node.md`](guia-node.md)                             | Guía de Node: composición, ejemplos y tests.                    |

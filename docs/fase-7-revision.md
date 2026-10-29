@@ -1,6 +1,6 @@
 # Revisión de la Fase 7 — Autoextensión
 
-Cierre de la Fase 7 del plan ([`stroma-rorqual.md`](../stroma-rorqual.md)), sobre la costura
+Cierre de la Fase 7 del plan ([`stroma-rorqual.md`](tesis-stroma-rorqual.md)), sobre la costura
 multi-runtime cerrada en la rama `portabilidad`. La fase añade la capa que conecta “el agente
 escribe código” con “el loader lo activa”: un puerto de almacenamiento por plataforma, un host por
 sesión, tres tools y la persistencia del ciclo de vida. **No toca el núcleo de Stroma.**
@@ -101,8 +101,9 @@ cliente web los ignora sin romperse; el transcript sigue siendo la fuente del co
 - **D110 · Por sesión con índice append-only.** Cada sesión tiene su store, su índice y su loader;
   una extensión no cambia las tools de otra. La restauración al reabrir es la del índice.
 - **D111 · Aprobación obligatoria.** La tool declara `extension.install` siempre y la política por
-  defecto es `ask`. Se actualizó la frase de alcance de [`stroma-rorqual.md`](../stroma-rorqual.md)
-  que daba el gating por fuera del MVP: sigue fuera del **runtime de Stroma**, no de Rorqual.
+  defecto es `ask`. Se actualizó la frase de alcance de
+  [`stroma-rorqual.md`](tesis-stroma-rorqual.md) que daba el gating por fuera del MVP: sigue fuera
+  del **runtime de Stroma**, no de Rorqual.
 - **D112 · Validación de portabilidad.** Se rechazan imports de runtime y globals de host. Es un
   lint, no un sandbox: el código corre in-process y la barrera real es la aprobación.
 - **D113 · Versión por contenido.** SHA-256 corto (16 hex) y path versionado, nunca `?v=`: Bun

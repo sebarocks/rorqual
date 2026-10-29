@@ -25,16 +25,16 @@ puertos. La compatibilidad debe vivir en **paquetes de plataforma**, no en un
 
 No encontré un acta, un ADR ni una entrada del registro de desarrollo que documente la discusión
 como decisión cerrada. Lo que sí está archivado son los dos principios que la enmarcan, en
-[`stroma-rorqual.md`](../stroma-rorqual.md):
+[`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md):
 
 1. **El Context como frontera.** “Un componente no debe depender directamente de globals del host ni
    de la implementación interna del agent loop”
-   ([`stroma-rorqual.md:135-145`](../stroma-rorqual.md#L136-L143)). Esa frase es la semilla de la
-   idea: si el componente no toca globals, el host puede cambiar.
+   ([`tesis-stroma-rorqual.md:135-145`](tesis-stroma-rorqual.md#L136-L143)). Esa frase es la semilla
+   de la idea: si el componente no toca globals, el host puede cambiar.
 2. **La compatibilidad con Node detrás de providers opcionales.** “La compatibilidad con Node podrá
    existir detrás de providers opcionales, pero no definirá los contratos centrales del runtime”
-   ([`stroma-rorqual.md:121-133`](../stroma-rorqual.md#L121-L133)). Es exactamente la arquitectura
-   que hace posible la compatibilidad multi-runtime.
+   ([`tesis-stroma-rorqual.md:121-133`](tesis-stroma-rorqual.md#L121-L133)). Es exactamente la
+   arquitectura que hace posible la compatibilidad multi-runtime.
 
 Además, el registro de desarrollo ya fijó que la interactividad es **plugin-first** (D52) y que el
 bootstrap es la única capa no componible (D55)
@@ -42,20 +42,20 @@ bootstrap es la única capa no componible (D55)
 extensión natural de esa idea: el host también es una pieza que se elige y se compone.
 
 Y también está archivado el límite que se decidió entonces: **“Soportar múltiples runtimes además de
-Deno” era un no-objetivo inicial** ([`stroma-rorqual.md:105-110`](../stroma-rorqual.md#L105-L110)).
+Deno” era un no-objetivo inicial** ([`tesis-stroma-rorqual.md:117`](tesis-stroma-rorqual.md#L117)).
 La discusión, por tanto, no quedó cerrada como “hay que hacerlo”, sino como “el diseño lo permite,
-pero no es el objetivo de la fase”. La muerte de Deno cambia el cálculo: lo que era un no-objetivo
-razonable pasa a ser una inversión de bajo coste.
+pero no es el objetivo de la fase”. Lo que cambió el cálculo fue la evidencia de que la costura era
+barata: lo que era un no-objetivo razonable pasó a ser una inversión de bajo coste.
 
 Hay dos frases más que conviene recordar:
 
 - “Workers solamente cuando exista una necesidad concreta”
-  ([`stroma-rorqual.md:121-133`](../stroma-rorqual.md#L121-L133)). Workers no era un destino, era
-  una herramienta.
+  ([`tesis-stroma-rorqual.md:121-133`](tesis-stroma-rorqual.md#L121-L133)). Workers no era un
+  destino, era una herramienta.
 - “El aislamiento real (workers, subprocesses, WebAssembly, sandbox externo) queda fuera de Stroma;
   si se necesita, será un componente o proceso aparte”
-  ([`stroma-rorqual.md:920-930`](../stroma-rorqual.md#L920-L930)). Esto ya anticipa que el host y
-  sus capacidades son una capa aparte.
+  ([`tesis-stroma-rorqual.md:920-930`](tesis-stroma-rorqual.md#L920-L930)). Esto ya anticipa que el
+  host y sus capacidades son una capa aparte.
 
 ---
 
@@ -326,8 +326,8 @@ Notas:
 - **Deno/Node/Bun** comparten el perfil `full`. Las diferencias son los adapters: errores POSIX,
   grupo de procesos, `AbortSignal` del servidor, `stdin`.
 - **Workers** no puede con `shell`/`fs` reales; puede con `fetch`/web, LLM, sesiones en DO y
-  approvals. La matriz de la migración a Workers/celld desarrolla esto
-  ([`migracion-workers-celld.md`](migracion-workers-celld.md)).
+  approvals. La matriz del target workerd/celld desarrolla esto (análisis de workerd/celld, en
+  `research/`, fuera del repo).
 - **Navegador** puede ejecutar el núcleo y el agent loop, pero no un servidor ni procesos. Es útil
   para un cliente que compone herramientas o para pruebas; no para el harness completo.
 - **WASM/QuickJS** es teóricamente posible, pero `Proxy`, generadores asíncronos y `URL` dependen
@@ -348,7 +348,7 @@ elige por ti** y que cada host declara qué puede ofrecer.
   arrastra Deno; solo falta el backend de sesiones y el plano de ejecución.
 - **Conservar la tesis local-first.** Node/Bun sobre un VPS es un host `full`, no un replataformado.
 - **Aislar la deuda de Deno.** Los permisos, `Deno.Command` y `Deno.serve` viven en un paquete que
-  se puede dejar de mantener cuando Deno caduque.
+  se puede mantener, sustituir o dejar de usar sin tocar el núcleo.
 
 ### 6.2 Lo que no resuelve
 
@@ -529,17 +529,16 @@ Decisiones que hay que tomar:
    declara sus dependencias y se puede publicar por separado.
 4. **¿Se publica `@stroma/core` en npm además de JSR?** Sí, si se quiere consumir desde
    Node/Workers; el núcleo no tiene dependencias. Es la brecha principal que queda (sección 11).
-5. **¿Se mantiene Deno como target de primera clase hasta octubre de 2027?** **Precisada con la
-   decisión del 21 de octubre de 2026:** Deno es primera clase como **plataforma** y como **runtime
-   de desarrollo y de referencia**, pero ya no como runtime del núcleo. El coste de mantenerlo es
-   bajo y permite una transición sin ruptura; lo que se abandona es la idea de que el núcleo sea
-   Deno-native.
+5. **¿Se mantiene Deno como target de primera clase?** **Resuelta con la decisión del 21 de octubre
+   de 2026:** sí. Deno es primera clase como **plataforma** y como **runtime de desarrollo y de
+   referencia**, pero ya no como runtime del núcleo. El coste de mantenerlo es bajo y evita una
+   ruptura; lo que se abandona es la idea de que el núcleo sea Deno-native.
 
 ---
 
-## 9. Relación con la migración a Workers/celld
+## 9. Relación con el target workerd/celld
 
-La portabilidad multi-runtime y la migración a Workers/celld son **dos problemas distintos**:
+La portabilidad multi-runtime y el target workerd/celld son **dos problemas distintos**:
 
 - **Portabilidad:** hacer que el núcleo y los contratos no dependan de Deno. Es barato, de bajo
   riesgo y preserva todas las opciones. Se puede hacer ya.
@@ -548,9 +547,9 @@ La portabilidad multi-runtime y la migración a Workers/celld son **dos problema
 
 La capa de plataforma es un **prerrequisito** del replataformado, no un sustituto. Si mañana se
 decide ir a Workers, el trabajo de portabilidad ya estará hecho; si no, se queda como una mejora
-para Node/Bun y como seguro contra la caducidad de Deno.
+para Node/Bun y como una prueba de que la composición no depende de un host.
 
-Para el análisis de Workers/celld, ver [`migracion-workers-celld.md`](migracion-workers-celld.md).
+El análisis de workerd/celld vive en `research/`, fuera del repo.
 
 ---
 
@@ -608,7 +607,7 @@ El código ya cumple la regla; lo que queda es **distribución y verificación**
 
 ## 12. Referencias
 
-- [`stroma-rorqual.md`](../stroma-rorqual.md) — tesis, principios y no-objetivos.
+- [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md) — tesis, principios y no-objetivos.
 - [`docs/development-log.md`](development-log.md) — decisiones D1–D108 y deuda P8/P9/P10.
 - [`stroma/packages/core/src/loader/loader.ts`](../stroma/packages/core/src/loader/loader.ts) —
   `base` e `importer`.
@@ -619,4 +618,4 @@ El código ya cumple la regla; lo que queda es **distribución y verificación**
 - [`rorqual/src/sessions.ts`](../rorqual/src/sessions.ts) — `SessionFileSystem`.
 - [`rorqual/src/http.ts`](../rorqual/src/http.ts) — `ServeFn`.
 - [`rorqual/src/cli.ts`](../rorqual/src/cli.ts) — `CliOptions.input`.
-- [`docs/migracion-workers-celld.md`](migracion-workers-celld.md) — análisis del replataformado.
+- Análisis de workerd/celld — en `research/`, fuera del repo.

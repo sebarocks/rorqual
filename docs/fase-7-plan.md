@@ -1,9 +1,9 @@
 # Plan de la Fase 7 — Autoextensión
 
-Análisis para implementar la Fase 7 del plan ([`stroma-rorqual.md`](../stroma-rorqual.md), sección
-“Fase 7: Autoextensión”) sobre la costura multi-runtime ya cerrada. **Implementada**: este documento
-conserva el análisis y las decisiones que se cerraron; el resultado, las pruebas y la deuda están en
-[`fase-7-revision.md`](fase-7-revision.md).
+Análisis para implementar la Fase 7 del plan ([`stroma-rorqual.md`](tesis-stroma-rorqual.md),
+sección “Fase 7: Autoextensión”) sobre la costura multi-runtime ya cerrada. **Implementada**: este
+documento conserva el análisis y las decisiones que se cerraron; el resultado, las pruebas y la
+deuda están en [`fase-7-revision.md`](fase-7-revision.md).
 
 ## Metadatos
 
@@ -93,7 +93,8 @@ de extensiones es un **puerto** que Deno, Node y Bun implementan por separado.
 **Fuera de alcance de la Fase 7:**
 
 - Aislamiento real del código generado (worker, subproceso, WASM). El componente corre in-process y
-  es código confiable, como dice la tesis ([`stroma-rorqual.md:808`](../stroma-rorqual.md#L808)).
+  es código confiable, como dice la tesis
+  ([`tesis-stroma-rorqual.md:808`](tesis-stroma-rorqual.md#L808)).
 - Workers, navegador y edge: no tienen `import()` de archivos arbitrarios. La costura queda
   preparada, pero la capacidad no se ofrece.
 - Componentes remotos, registry, paquetes npm, múltiples archivos y versionado semántico.
@@ -154,9 +155,9 @@ en Deno/Node/Bun), así que el harness sigue sin saber cómo se escribe una ruta
 
 En Workers no existe `import()` de un archivo en runtime. Las opciones son un registro estático o
 Dynamic Workers, que cambia el modelo: el componente no comparte el `Context` del host y habría que
-exponer capacidades por RPC ([`migracion-workers-celld.md:263`](migracion-workers-celld.md#L263)).
-La Fase 7 define el puerto `ExtensionStore` y el `ModuleImporter` ya inyectable, de modo que un host
-Workers pueda implementar un registro más adelante. Pero no se implementa ahora.
+exponer capacidades por RPC (análisis de workerd/celld, en `research/`, fuera del repo). La Fase 7
+define el puerto `ExtensionStore` y el `ModuleImporter` ya inyectable, de modo que un host Workers
+pueda implementar un registro más adelante. Pero no se implementa ahora.
 
 ### 3.5 Compatibilidad de Node
 
@@ -313,7 +314,7 @@ La política de la sesión decide `allow`/`deny`/`ask`, igual que `shell`. El va
 montado, el registro de tools falla cerrado con `PERMISSION_DENIED`, que es el comportamiento
 correcto para una tool que ejecuta código.
 
-**Esto revisa una decisión de la tesis.** `stroma-rorqual.md:947-949` decía que el gating de
+**Esto revisa una decisión de la tesis.** `tesis-stroma-rorqual.md:947-949` decía que el gating de
 aprobación quedaba fuera del MVP; eso se escribió antes de la Fase 6.2. La Fase 7 debe actualizar
 esa frase: la aprobación no es un sandbox, pero sí es una política explícita y coherente con
 `shell`. Si se prefiere honrar la frase antigua, la alternativa es no pedir aprobación y aceptar que
@@ -573,7 +574,7 @@ semanas y no lo recomiendo en esta fase.
    código.
 3. **D111 · Aprobación obligatoria.** Recomiendo que `create_component` declare siempre
    `extension.install` y que la política por defecto sea `ask`. Actualizar
-   `stroma-rorqual.md:947-949`.
+   `tesis-stroma-rorqual.md:947-949`.
 4. **D112 · Validación de portabilidad.** Recomiendo rechazar imports de runtime y globals de host,
    no solo avisar. Es un lint, no un sandbox; se documenta como tal.
 5. **D113 · Versión por contenido.** Recomiendo hash SHA-256 corto y path versionado, no query
