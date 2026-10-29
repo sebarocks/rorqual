@@ -17,8 +17,6 @@
  * - `CommandRunner` usa `spawn` con un **grupo de procesos propio** en POSIX (`detached`) para que
  *   abortar mate a los descendientes y no solo al hijo directo; en Windows se usa `taskkill /T`.
  *   El entorno es exactamente el que la capacidad pasó: `spawn` no hereda si se da `env`.
- * - `resolver` usa `node:dns/promises`: `ENOTFOUND` y `ENODATA` significan «sin direcciones» y se
- *   traducen a lista vacía, que es lo que la política de red privada espera.
  * - `serve` es `node:http`: convierte `IncomingMessage` en `Request` y el `Response` de vuelta, y
  *   `shutdown` cierra las conexiones en vuelo para que un stream SSE no quede colgado.
  * - `stdin` es `node:readline`: cerrar la interfaz deja de leer sin destruir la entrada del proceso.
@@ -38,14 +36,12 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { createInterface } from "node:readline"
 import { Readable } from "node:stream"
 import { pipeline } from "node:stream/promises"
-import { Resolver } from "node:dns/promises"
 
 import { hasSystemCode, translateSystemError } from "./errors.ts"
 import type { StdinPort } from "@rorqual/harness"
 import type { FileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
-import type { WebResolver } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
 
@@ -207,30 +203,6 @@ export const nodeEnvironment = (): Readonly<Record<string, string>> => {
     if (typeof value === "string") environment[name] = value
   }
   return environment
-}
-
-/**
- * Puerto de resolución de nombres.
- *
- * `ENOTFOUND` (el nombre no existe) y `ENODATA` (existe sin registros de ese tipo) significan «sin
- * direcciones», no «fallo»: un host puede publicar solo `A` o solo `AAAA`. Cualquier otro error se
- * propaga y la capacidad lo trata como denegación, que es su fallo cerrado.
- */
-export const nodeResolver: WebResolver = {
-  async resolve(hostname) {
-    const resolver = new Resolver({ timeout: 5_000, tries: 1 })
-    const addresses: string[] = []
-    for (const type of ["resolve4", "resolve6"] as const) {
-      try {
-        addresses.push(...(await resolver[type](hostname)))
-      } catch (error) {
-        if (!hasSystemCode(error, "ENOTFOUND") && !hasSystemCode(error, "ENODATA")) {
-          throw translateSystemError(error)
-        }
-      }
-    }
-    return addresses
-  },
 }
 
 /**

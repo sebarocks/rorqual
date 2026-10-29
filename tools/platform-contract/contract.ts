@@ -20,7 +20,6 @@ import type { ExtensionStoreFactory } from "@rorqual/harness"
 import type { FileSystemPort } from "@rorqual/harness"
 import type { PathStyle } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
-import type { WebResolver } from "@rorqual/harness"
 import type { ServeAddress, ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
 
@@ -31,7 +30,6 @@ export interface ProbePlatform {
   readonly fileSystem: FileSystemPort
   readonly sessionFileSystem: SessionFileSystem
   readonly commandRunner: CommandRunner
-  readonly resolver: WebResolver
   readonly serve: ServeFn
   /** Un intérprete POSIX para ejercitar el runner; `undefined` en una plataforma sin él. */
   readonly posixShell: string | undefined
@@ -210,16 +208,6 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       assertEquals(await within(10, running), "settled")
     } finally {
       await platform.removeDirectory(directory)
-    }
-  })
-
-  test("el resolvedor no inventa direcciones para un nombre que no existe", async () => {
-    // El bloqueo de red privada trata «sin direcciones» como denegación. Un entorno sin DNS puede
-    // lanzar un error, que la capacidad también deniega; lo que no se admite es una dirección.
-    try {
-      assertEquals(await platform.resolver.resolve("no-existe.invalid"), [])
-    } catch (error) {
-      assert(typeof error === "object" && error !== null, "the resolver must fail with an error")
     }
   })
 

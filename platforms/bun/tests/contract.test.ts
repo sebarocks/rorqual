@@ -18,7 +18,6 @@ runPlatformContract({
   fileSystem: platform.bunFileSystem,
   sessionFileSystem: platform.bunSessionFileSystem,
   commandRunner: platform.bunCommandRunner,
-  resolver: platform.bunResolver,
   serve: platform.bunServe,
   posixShell: process.platform === "win32" ? undefined : "/bin/sh",
   createExtensionStore: (directory) => platform.bunExtensionStore({ directory }),

@@ -1,10 +1,8 @@
 /**
  * Pruebas de la entrega 6.4: la capacidad `web` y su tool `http_fetch`.
  *
- * El puerto de red y el resolvedor son falsos, así que «no salió la petición» es una aserción
- * directa (`fetches.length`) y ninguna prueba necesita `--allow-net` ni toca la red. La resolución
- * es inyectable por la misma razón: el bloqueo de red privada se prueba con la respuesta que se le
- * guionice, no con el DNS de la máquina.
+ * El puerto de red es falso, así que «no salió la petición» es una aserción directa
+ * (`fetches.length`) y ninguna prueba necesita `--allow-net` ni toca la red.
  */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
 import { Context } from "@stroma/core"
@@ -26,7 +24,6 @@ import {
   type WebFetchRequest,
   webProvider,
   type WebProviderOptions,
-  type WebResolver,
   type WebService,
   webTools,
 } from "../mod.ts"
@@ -39,9 +36,6 @@ import {
 import "../src/contracts.ts"
 
 const encoder = new TextEncoder()
-
-/** Dirección pública de relleno; el clasificador la deja pasar. */
-const PUBLIC_IP = "93.184.216.34"
 
 /**
  * Puerto de red falso.
@@ -140,21 +134,6 @@ function redirect(status: number, location: string): WebFetchOutput {
   }
 }
 
-/** Resolvedor falso: devuelve las direcciones que se le guionicen para cada host. */
-class FakeResolver implements WebResolver {
-  readonly hosts: string[] = []
-  readonly answers: Readonly<Record<string, readonly string[]>>
-
-  constructor(answers: Readonly<Record<string, readonly string[]>> = {}) {
-    this.answers = answers
-  }
-
-  resolve(hostname: string): Promise<readonly string[]> {
-    this.hosts.push(hostname)
-    return Promise.resolve(this.answers[hostname] ?? [PUBLIC_IP])
-  }
-}
-
 interface WebSetup {
   readonly hosts?: readonly string[]
   readonly methods?: readonly string[]
@@ -162,8 +141,6 @@ interface WebSetup {
   readonly maxBytes?: number
   readonly maxBodyBytes?: number
   readonly maxRedirects?: number
-  readonly allowPrivateNetworks?: boolean
-  readonly resolver?: WebResolver
   /** `false` monta la capacidad sin `approval`; `null` la monta sin config de sesión. */
   readonly approval?: { readonly policy?: () => "allow" | "deny" | "ask" } | false
   readonly sessionId?: string | null
@@ -172,9 +149,8 @@ interface WebSetup {
 /** Monta `web` (y `approval` si se pide) en un contexto propio y lo desmonta al terminar. */
 async function withWeb(
   options: WebSetup,
-  run: (ctx: Context, port: FakeFetchPort, resolver: WebResolver) => Promise<void>,
+  run: (ctx: Context, port: FakeFetchPort) => Promise<void>,
   port: FakeFetchPort = new FakeFetchPort(),
-  resolver: WebResolver = new FakeResolver(),
 ): Promise<void> {
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
@@ -184,15 +160,11 @@ async function withWeb(
   const provider: WebProviderOptions = {
     hosts: options.hosts ?? ["api.example.com"],
     fetch: port,
-    resolver,
     ...(options.methods === undefined ? {} : { methods: options.methods }),
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
     ...(options.maxBodyBytes === undefined ? {} : { maxBodyBytes: options.maxBodyBytes }),
     ...(options.maxRedirects === undefined ? {} : { maxRedirects: options.maxRedirects }),
-    ...(options.allowPrivateNetworks === undefined
-      ? {}
-      : { allowPrivateNetworks: options.allowPrivateNetworks }),
   }
   const config = options.sessionId === null ? undefined : {
     id: options.sessionId ?? "test-session",
@@ -200,7 +172,7 @@ async function withWeb(
   }
   await ctx.use(webProvider(provider), config).await()
   try {
-    await run(ctx, port, resolver)
+    await run(ctx, port)
   } finally {
     await ctx.fiber.dispose()
   }
@@ -226,9 +198,9 @@ async function assertWebError(
 
 // ——— Construcción: una composición mal configurada falla donde se declara ———
 
-/** Opciones mínimas válidas: allowlist y resolvedor, que son los dos puertos obligatorios. */
+/** Opciones mínimas válidas: una allowlist con al menos un host. */
 function options(overrides: Partial<WebProviderOptions> = {}): WebProviderOptions {
-  return { hosts: ["a.test"], resolver: new FakeResolver(), ...overrides }
+  return { hosts: ["a.test"], ...overrides }
 }
 
 Deno.test("webProvider exige una allowlist de hosts no vacía", () => {
@@ -271,7 +243,7 @@ Deno.test("webProvider rechaza métodos desconocidos y listas vacías", () => {
   assertThrows(() => webProvider(options({ methods: [] })), Error, "allowed method")
 })
 
-Deno.test("webProvider valida los límites y los puertos inyectados", () => {
+Deno.test("webProvider valida los límites y el puerto inyectado", () => {
   assertThrows(() => webProvider(options({ timeoutMs: 0 })), RangeError)
   assertThrows(() => webProvider(options({ timeoutMs: 2 ** 31 })), RangeError, "timeoutMs")
   assertThrows(() => webProvider(options({ maxBytes: 0 })), RangeError)
@@ -280,14 +252,6 @@ Deno.test("webProvider valida los límites y los puertos inyectados", () => {
   // `maxRedirects: 0` es válido: no seguir ninguna redirección.
   assert(webProvider(options({ maxRedirects: 0 })) !== undefined)
   assertThrows(() => webProvider(options({ fetch: {} as never })), TypeError, "fetch")
-  assertThrows(() => webProvider(options({ resolver: {} as never })), TypeError, "resolver")
-  // El resolvedor no tiene default: sin puerto, la capacidad no se monta.
-  assertThrows(
-    () => webProvider({ hosts: ["a.test"], resolver: undefined as never }),
-    TypeError,
-    "requires a resolver port",
-  )
-  assertThrows(() => webProvider(options({ allowPrivateNetworks: "yes" as never })), TypeError)
 })
 
 Deno.test("el servicio publica la allowlist, los métodos y los límites efectivos", async () => {
@@ -418,156 +382,6 @@ Deno.test("la allowlist normaliza el host a minúsculas", async () => {
   }, port)
 })
 
-// ——— Red privada: lo que la garantía de cierre promete ———
-
-Deno.test("los literales de loopback y de red privada se bloquean aunque estén en la allowlist", async () => {
-  const port = new FakeFetchPort()
-  const hosts = [
-    "127.0.0.1",
-    "127.1.2.3",
-    "10.0.0.5",
-    "172.16.4.4",
-    "172.31.255.254",
-    "192.168.1.1",
-    "169.254.169.254",
-    "100.64.0.1",
-    "0.0.0.0",
-    "224.0.0.1",
-    "255.255.255.255",
-    "198.18.0.1",
-    "192.0.2.10",
-    "localhost",
-    "algo.localhost",
-  ]
-  await withWeb({ hosts }, async (ctx) => {
-    const web = ctx.get("web") as WebService
-    for (const host of hosts) {
-      const message = await assertWebError(
-        () => web.fetch({ url: `http://${host}/` }),
-        Codes.PERMISSION_DENIED,
-      )
-      assert(message.includes("private or local network"), `${host}: ${message}`)
-    }
-    assertEquals(port.fetches.length, 0)
-  }, port)
-})
-
-Deno.test("las formas encubiertas de loopback se normalizan y se bloquean", async () => {
-  const port = new FakeFetchPort()
-  const hosts = ["2130706433", "0x7f000001", "127.1", "0177.0.0.1"]
-  await withWeb({ hosts }, async (ctx) => {
-    const web = ctx.get("web") as WebService
-    for (const host of hosts) {
-      await assertWebError(
-        () => web.fetch({ url: `http://${host}/` }),
-        Codes.PERMISSION_DENIED,
-      )
-    }
-    assertEquals(port.fetches.length, 0)
-  }, port)
-})
-
-Deno.test("un literal IPv6 privado se bloquea", async () => {
-  const port = new FakeFetchPort()
-  const hosts = ["[::1]", "[fe80::1]", "[fd00::1]", "[::ffff:127.0.0.1]", "[64:ff9b::7f00:1]"]
-  await withWeb({ hosts }, async (ctx) => {
-    const web = ctx.get("web") as WebService
-    for (const host of hosts) {
-      await assertWebError(
-        () => web.fetch({ url: `http://${host}/` }),
-        Codes.PERMISSION_DENIED,
-      )
-    }
-    assertEquals(port.fetches.length, 0)
-  }, port)
-})
-
-Deno.test("una dirección resuelta privada bloquea el host público", async () => {
-  const port = new FakeFetchPort()
-  const resolver = new FakeResolver({ "api.example.com": ["10.1.2.3"] })
-  await withWeb(
-    {},
-    async (ctx) => {
-      const web = ctx.get("web") as WebService
-      const message = await assertWebError(
-        () => web.fetch({ url: "https://api.example.com/" }),
-        Codes.PERMISSION_DENIED,
-      )
-      assert(message.includes("private or local network"), message)
-      assertEquals(port.fetches.length, 0)
-    },
-    port,
-    resolver,
-  )
-})
-
-Deno.test("una sola dirección privada entre varias públicas bloquea el host", async () => {
-  const port = new FakeFetchPort()
-  const resolver = new FakeResolver({
-    "api.example.com": [PUBLIC_IP, "::ffff:192.168.0.1", PUBLIC_IP],
-  })
-  await withWeb(
-    {},
-    async (ctx) => {
-      const web = ctx.get("web") as WebService
-      await assertWebError(
-        () => web.fetch({ url: "https://api.example.com/" }),
-        Codes.PERMISSION_DENIED,
-      )
-      assertEquals(port.fetches.length, 0)
-    },
-    port,
-    resolver,
-  )
-})
-
-Deno.test("un host que no resuelve a ninguna dirección se deniega en vez de intentarse", async () => {
-  const port = new FakeFetchPort()
-  const resolver = new FakeResolver({ "api.example.com": [] })
-  await withWeb(
-    {},
-    async (ctx) => {
-      const web = ctx.get("web") as WebService
-      const message = await assertWebError(
-        () => web.fetch({ url: "https://api.example.com/" }),
-        Codes.PERMISSION_DENIED,
-      )
-      assert(message.includes("does not resolve"), message)
-      assertEquals(port.fetches.length, 0)
-    },
-    port,
-    resolver,
-  )
-})
-
-Deno.test("allowPrivateNetworks habilita la red local de forma explícita", async () => {
-  const port = new FakeFetchPort()
-  const hosts = ["127.0.0.1:8080"]
-  await withWeb({ hosts, allowPrivateNetworks: true }, async (ctx, fetches) => {
-    const web = ctx.get("web") as WebService
-    const result = await web.fetch({ url: "http://127.0.0.1:8080/health" })
-    assertEquals(result.status, 200)
-    assertEquals(fetches.fetches.length, 1)
-  }, port)
-})
-
-Deno.test("el bloqueo de red privada se aplica después de la allowlist y antes de la red", async () => {
-  const port = new FakeFetchPort()
-  // Un host no declarado no llega a resolverse: la allowlist decide primero.
-  const resolver = new FakeResolver()
-  await withWeb(
-    { hosts: ["api.example.com"] },
-    async (ctx) => {
-      const web = ctx.get("web") as WebService
-      await assertWebError(() => web.fetch({ url: "http://10.0.0.1/" }), Codes.PERMISSION_DENIED)
-      assertEquals(resolver.hosts.length, 0)
-      assertEquals(port.fetches.length, 0)
-    },
-    port,
-    resolver,
-  )
-})
-
 // ——— Redirects: cada salto vuelve a pasar por la misma puerta ———
 
 Deno.test("un redirect al mismo host se sigue y se cuenta", async () => {
@@ -588,18 +402,6 @@ Deno.test("un redirect al mismo host se sigue y se cuenta", async () => {
 Deno.test("un redirect a un host fuera de la allowlist se deniega", async () => {
   const port = new FakeFetchPort(() => redirect(302, "https://evil.test/steal"))
   await withWeb({ hosts: ["api.example.com"] }, async (ctx) => {
-    const web = ctx.get("web") as WebService
-    await assertWebError(
-      () => web.fetch({ url: "https://api.example.com/" }),
-      Codes.PERMISSION_DENIED,
-    )
-    assertEquals(port.fetches.length, 1)
-  }, port)
-})
-
-Deno.test("un redirect a una red privada se deniega aunque el salto anterior fuera público", async () => {
-  const port = new FakeFetchPort(() => redirect(307, "http://10.0.0.7/"))
-  await withWeb({ hosts: ["api.example.com", "10.0.0.7"] }, async (ctx) => {
     const web = ctx.get("web") as WebService
     await assertWebError(
       () => web.fetch({ url: "https://api.example.com/" }),
@@ -872,31 +674,6 @@ Deno.test("un puerto que resuelve después del plazo no presenta el resultado co
   }, port)
 })
 
-Deno.test("un resolvedor que no termina también cae dentro del plazo", async () => {
-  const port = new FakeFetchPort()
-  // El resolvedor no contesta por su cuenta: solo se cierra cuando la señal de la capacidad se
-  // aborta. Si la carrera del plazo no existiera, la promesa quedaría pendiente para siempre.
-  let signal: AbortSignal | undefined
-  const resolver: WebResolver = {
-    resolve: () =>
-      new Promise<readonly string[]>((_, reject) => {
-        const abort = () => reject(signal?.reason)
-        if (signal?.aborted) abort()
-        else signal?.addEventListener("abort", abort, { once: true })
-      }),
-  }
-  await withWeb(
-    { timeoutMs: 20 },
-    async (ctx) => {
-      const web = ctx.get("web") as WebService
-      await assertWebError(() => web.fetch({ url: "https://api.example.com/" }), Codes.TIMEOUT)
-      assertEquals(port.fetches.length, 0)
-    },
-    port,
-    resolver,
-  )
-})
-
 Deno.test("cancelar el run durante una petición la aborta con el motivo del run", async () => {
   const port = new FakeFetchPort(() => new Promise<WebFetchOutput>(() => {}))
   await withWeb({}, async (ctx) => {
@@ -908,8 +685,8 @@ Deno.test("cancelar el run durante una petición la aborta con el motivo del run
     )
     controller.abort(new Error("run cancelled"))
     await assertRejects(() => pending, Error, "run cancelled")
-    // El aborto llegó mientras se comprobaba la red privada, antes de la petición: el puerto no se
-    // tocó, que es lo que la cancelación tiene que garantizar.
+    // El aborto llegó antes de la petición: el puerto no se tocó, que es lo que la cancelación
+    // tiene que garantizar.
     assertEquals(port.fetches.length, 0)
   }, port)
 })
@@ -961,7 +738,7 @@ Deno.test("una lectura no publica ninguna solicitud de autorización", async () 
     },
   })).await()
   await ctx.use(
-    webProvider({ hosts: ["api.example.com"], fetch: port, resolver: new FakeResolver() }),
+    webProvider({ hosts: ["api.example.com"], fetch: port }),
     { id: "s1", createdAt: "2026-01-01T00:00:00.000Z" },
   ).await()
   const web = ctx.get("web") as WebService
@@ -1017,7 +794,6 @@ Deno.test("un método fuera de la allowlist se rechaza sin consultar a la polít
       hosts: ["api.example.com"],
       methods: ["GET"],
       fetch: port,
-      resolver: new FakeResolver(),
     }),
     { id: "s1", createdAt: "2026-01-01T00:00:00.000Z" },
   ).await()
@@ -1062,7 +838,6 @@ Deno.test("una mutación fuera de la allowlist se deniega sin consultar a nadie"
       hosts: ["api.example.com"],
       methods: ["POST"],
       fetch: port,
-      resolver: new FakeResolver(),
     }),
     { id: "s1", createdAt: "2026-01-01T00:00:00.000Z" },
   ).await()
@@ -1100,7 +875,6 @@ Deno.test("la solicitud de autorización lleva kind, tool, resumen y detalle aco
       methods: ["POST"],
       maxBodyBytes: 8,
       fetch: port,
-      resolver: new FakeResolver(),
     }),
     { id: "session-9", createdAt: "2026-01-01T00:00:00.000Z" },
   ).await()
@@ -1110,9 +884,8 @@ Deno.test("la solicitud de autorización lleva kind, tool, resumen y detalle aco
     method: "POST",
     body: "12345678",
   })
-  // El camino hasta la política tiene awaits (la comprobación de red privada incluida), así que la
-  // solicitud no está publicada en el mismo tick; se espera a que aparezca y luego se resuelve como
-  // lo haría el transporte.
+  // El camino hasta la política tiene awaits, así que la solicitud no está publicada en el mismo
+  // tick; se espera a que aparezca y luego se resuelve como lo haría el transporte.
   const service = ctx.get("approval") as ApprovalService
   await until(() => service.pending().length > 0, "approval.requested")
   const listed = service.pending()
@@ -1271,7 +1044,7 @@ Deno.test("webTools registra http_fetch con la allowlist del servicio y la retir
   await ctx.use(toolsProvider([])).await()
   await ctx.use(approvalComponent({ policy: () => "allow" })).await()
   await ctx.use(
-    webProvider({ hosts: ["api.example.com"], fetch: port, resolver: new FakeResolver() }),
+    webProvider({ hosts: ["api.example.com"], fetch: port }),
   ).await()
   await ctx.use(webTools()).await()
   const tools = ctx.get("tools") as ToolSet
@@ -1288,7 +1061,7 @@ Deno.test("una sesión compuesta con approval, webProvider y webTools ejecuta ht
   await installStorage(ctx, new MemorySessionFileSystem(), {
     composition: [
       approvalComponent({ policy: () => "allow" }),
-      webProvider({ hosts: ["api.example.com"], fetch: port, resolver: new FakeResolver() }),
+      webProvider({ hosts: ["api.example.com"], fetch: port }),
       webTools(),
       agentComponent(),
     ],
@@ -1326,7 +1099,6 @@ Deno.test("sin approval, una mutación deja la denegación como resultado de too
         hosts: ["api.example.com"],
         methods: ["GET", "POST"],
         fetch: port,
-        resolver: new FakeResolver(),
       }),
       webTools(),
       agentComponent(),
@@ -1369,7 +1141,6 @@ Deno.test("la autorización de web no pasa por el seam de tools: un observador n
         hosts: ["api.example.com"],
         methods: ["GET", "POST"],
         fetch: port,
-        resolver: new FakeResolver(),
       }),
       webTools(),
       agentComponent(),
@@ -1392,7 +1163,7 @@ Deno.test("cada sesión resuelve http_fetch contra su propia allowlist", async (
   await installStorage(ctx, new MemorySessionFileSystem(), {
     composition: [
       approvalComponent({ policy: () => "allow" }),
-      webProvider({ hosts: ["a.test"], fetch: portA, resolver: new FakeResolver() }),
+      webProvider({ hosts: ["a.test"], fetch: portA }),
       webTools(),
       agentComponent(),
     ],

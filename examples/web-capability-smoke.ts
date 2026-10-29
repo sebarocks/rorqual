@@ -3,17 +3,12 @@
  *
  *   deno task smoke:web-cap
  *
- * Los tests de la capacidad usan un puerto de `fetch` y un resolvedor falsos, así que no necesitan
- * permisos ni tocan la red. Este smoke cubre ese hueco: usa los puertos por defecto de Deno y
- * comprueba contra un servidor local de verdad el cuerpo y las cabeceras, el tope de bytes, el plazo
- * que corta una respuesta lenta, el bloqueo de la red privada, la allowlist de hosts, la
- * revalidación de cada salto de redirect y el ciclo completo de autorización de una mutación —la
- * solicitud se publica, el smoke la resuelve y solo entonces sale la petición—.
- *
- * El servidor escucha en `127.0.0.1`, que es red privada: la composición principal declara
- * `allowPrivateNetworks: true` a propósito y **solo** para alcanzarlo, con
- * `--allow-net=127.0.0.1`. Las dos políticas —allowlist y red privada— se comprueban por separado,
- * así que el smoke también verifica que sin ese permiso explícito la misma dirección se deniega.
+ * Los tests de la capacidad usan un puerto de `fetch` falso, así que no necesitan permisos ni tocan
+ * la red. Este smoke cubre ese hueco: usa el puerto por defecto de Deno y comprueba contra un
+ * servidor local de verdad el cuerpo y las cabeceras, el tope de bytes, el plazo que corta una
+ * respuesta lenta, la allowlist de hosts, la revalidación de cada salto de redirect y el ciclo
+ * completo de autorización de una mutación —la solicitud se publica, el smoke la resuelve y solo
+ * entonces sale la petición—.
  */
 import { Context } from "@stroma/core"
 import {
@@ -30,7 +25,6 @@ import {
   webProvider,
   webTools,
 } from "@rorqual/harness"
-import { denoResolver } from "@rorqual/platform-deno"
 
 const checks: string[] = []
 const check = (label: string, ok: boolean): void => {
@@ -124,9 +118,6 @@ await ctx.use(sessionStoreComponent({
       timeoutMs: 500,
       maxBytes: 256,
       maxBodyBytes: 1024,
-      // Única concesión del smoke: el servidor es local y la red privada está bloqueada por defecto.
-      allowPrivateNetworks: true,
-      resolver: denoResolver,
     }),
     webTools(),
     agentComponent(),
@@ -261,30 +252,6 @@ check(
   `un redirect a un host no permitido se deniega (${escape.code})`,
   escape.code === "permission_denied" && escape.message.includes("not allowed"),
 )
-
-// ——— Red privada sin la concesión explícita ———
-{
-  const strict = Context.create()
-  await strict.use(eventsComponent()).await()
-  await strict.use(webProvider({
-    hosts: [`127.0.0.1:${(server.addr as Deno.NetAddr).port}`],
-    resolver: denoResolver,
-    // Sin `allowPrivateNetworks`: la dirección de loopback tiene que denegarse aunque esté declarada.
-  })).await()
-  const strictWeb = strict.get("web") as { fetch: (request: unknown) => Promise<unknown> }
-  let error: HarnessError | undefined
-  try {
-    await strictWeb.fetch({ url: `${origin}/json` })
-  } catch (caught) {
-    if (caught instanceof HarnessError) error = caught
-  }
-  check(
-    `la red privada se deniega sin allowPrivateNetworks (${error?.code})`,
-    error?.code === "permission_denied" &&
-      error.message.includes("private or local network") === true,
-  )
-  await strict.fiber.dispose()
-}
 
 // ——— Mutación con autorización: el cuerpo, el método y la cabecera llegan al servidor ———
 const allowed = await run({

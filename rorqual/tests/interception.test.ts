@@ -29,7 +29,6 @@ import {
   type WebFetchOutput,
   type WebFetchPort,
   webProvider,
-  type WebResolver,
 } from "../mod.ts"
 import { echoLlm, installBase, installStorage, MemorySessionFileSystem } from "./support/harness.ts"
 import "../src/contracts.ts"
@@ -141,11 +140,6 @@ class FakePort implements WebFetchPort {
       }),
     })
   }
-}
-
-/** Resolvedor falso: una dirección pública, así que la comprobación de red privada pasa. */
-const publicResolver: WebResolver = {
-  resolve: () => Promise.resolve(["93.184.216.34"]),
 }
 
 const SESSION_CONFIG = { id: "test-session", createdAt: "2026-01-01T00:00:00.000Z" }
@@ -335,7 +329,6 @@ Deno.test("web.update cambia el tope de cuerpo vivo", async () => {
       hosts: ["api.example.com"],
       methods: ["GET", "POST"],
       fetch: port,
-      resolver: publicResolver,
       maxBytes: 100,
     }),
   )
@@ -425,7 +418,6 @@ Deno.test("web distingue la clase de una lectura y de una mutación", async () =
       hosts: ["api.example.com"],
       methods: ["GET", "POST"],
       fetch: port,
-      resolver: publicResolver,
     }),
     SESSION_CONFIG,
   ).await()
@@ -831,7 +823,6 @@ Deno.test("una cadena de redirects registra una sola operación", async () => {
     webProvider({
       hosts: ["api.example.com"],
       fetch: port,
-      resolver: publicResolver,
     }),
     SESSION_CONFIG,
   ).await()
@@ -853,7 +844,6 @@ Deno.test("web.update cambia el tope del cuerpo de la petición", async () => {
       hosts: ["api.example.com"],
       methods: ["POST"],
       fetch: port,
-      resolver: publicResolver,
     }),
   )
   try {

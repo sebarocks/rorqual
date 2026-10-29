@@ -932,15 +932,15 @@ export interface WebResponse {
 /**
  * Acceso a la red acotado por una allowlist de hosts (D94).
  *
- * Cada salto —la URL pedida y cada redirect— revalida el esquema, la allowlist y el bloqueo de redes
- * privadas, así que una redirección no puede llevar la petición a un host que la allowlist no
- * declaró ni a la red interna. Los métodos que mutan (`POST`, `PUT`, `PATCH`, `DELETE`) pasan
- * además por el `approval` de la sesión con `kind: "web.mutate"`; `GET` y `HEAD` solo leen y no
- * consultan. La autorización vive en el servicio y no en el clasificador de la tool, así que cubre
- * también al llamador directo: la llamada **no** viaja por el waterfall `tools.pre_execute`.
+ * Cada salto —la URL pedida y cada redirect— revalida el esquema y la allowlist, así que una
+ * redirección no puede llevar la petición a un host que la allowlist no declaró. Los métodos que
+ * mutan (`POST`, `PUT`, `PATCH`, `DELETE`) pasan además por el `approval` de la sesión con
+ * `kind: "web.mutate"`; `GET` y `HEAD` solo leen y no consultan. La autorización vive en el servicio
+ * y no en el clasificador de la tool, así que cubre también al llamador directo: la llamada **no**
+ * viaja por el waterfall `tools.pre_execute`.
  *
- * `limits` es la instantánea vigente, no la del montaje (6.5); la allowlist, los métodos y
- * `allowPrivateNetworks` sí son del montaje.
+ * `limits` es la instantánea vigente, no la del montaje (6.5); la allowlist y los métodos sí son del
+ * montaje.
  */
 export interface WebService {
   /** Allowlist de hosts declarada al montar la capacidad, tal como se configuró. */
@@ -960,8 +960,8 @@ export interface WebService {
 /**
  * Actualización viva de la política de `web` (6.5).
  *
- * Solo límites operacionales: la allowlist de hosts, los métodos permitidos y
- * `allowPrivateNetworks` son ámbito de la composición y un parche con esas claves —o con cualquier
+ * Solo límites operacionales: la allowlist de hosts y los métodos permitidos son ámbito de la
+ * composición y un parche con esas claves —o con cualquier
  * otra— se rechaza. `maxBodyBytes` acota el cuerpo de la **petición** y por eso no forma parte de
  * `WebLimits`, que describe el cuerpo de la respuesta (F3 de la revisión de la 6.5).
  */

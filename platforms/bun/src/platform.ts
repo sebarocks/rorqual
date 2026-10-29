@@ -27,7 +27,6 @@ import {
   nodeFileSystem,
   nodePathPort,
   nodePathStyle,
-  nodeResolver,
   nodeSessionFileSystem,
 } from "@rorqual/platform-node"
 export type { NodeExtensionStoreOptions as BunExtensionStoreOptions } from "@rorqual/platform-node"
@@ -36,7 +35,6 @@ import type { StdinPort } from "@rorqual/harness"
 import type { FileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
-import type { WebResolver } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
 
@@ -99,9 +97,6 @@ export const bunPathPort: PathPort = nodePathPort
 export const bunSessionFileSystem: SessionFileSystem = nodeSessionFileSystem
 /** Store de extensiones: el de Node, porque Bun implementa `node:fs` y `node:url`. */
 export const bunExtensionStore = nodeExtensionStore
-
-/** Resolución de nombres: la misma que Node, porque `Bun.dns.lookup` devuelve una sola dirección. */
-export const bunResolver: WebResolver = nodeResolver
 
 /**
  * Entorno del proceso, del que `shell` copia las variables de su allowlist.

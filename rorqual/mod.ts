@@ -120,7 +120,6 @@ export {
   type WebFetchPort,
   webProvider,
   type WebProviderOptions,
-  type WebResolver,
   webTools,
 } from "./src/capabilities/web.ts"
 export { cliComponent, type CliOptions, type StdinPort } from "./src/cli.ts"

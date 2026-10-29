@@ -15,7 +15,6 @@
  *   denoEnvironment,
  *   denoFileSystem,
  *   denoPathPort,
- *   denoResolver,
  *   denoServe,
  *   denoSessionFileSystem,
  *   denoStdin,
@@ -29,7 +28,6 @@ import type { StdinPort } from "@rorqual/harness"
 import type { FileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
-import type { WebResolver } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
 
@@ -128,38 +126,11 @@ export const denoCommandRunner: CommandRunner = {
  */
 export const denoEnvironment = (): Readonly<Record<string, string>> => Deno.env.toObject()
 
-/**
- * Puerto de resolución de nombres.
- *
- * Un tipo de registro sin resultados no es un fallo —el host puede publicar solo `A` o solo
- * `AAAA`—, así que `NotFound` se traduce a lista vacía. Cualquier otro error del resolvedor se
- * propaga y la capacidad lo trata como denegación: la política falla cerrada.
- */
-export const denoResolver: WebResolver = {
-  async resolve(hostname) {
-    const addresses: string[] = []
-    for (const type of ["A", "AAAA"] as const) {
-      try {
-        addresses.push(...(await Deno.resolveDns(hostname, type)).map(String))
-      } catch (error) {
-        if (!isErrorName(error, "NotFound")) throw error
-      }
-    }
-    return addresses
-  },
-}
-
 /** Bind del servidor HTTP sobre `Deno.serve`. */
 export const denoServe: ServeFn = (options, handler) => Deno.serve(options, handler)
 
 /** Entrada de líneas de la CLI sobre la entrada estándar del proceso. */
 export const denoStdin: StdinPort = (signal) => readStdinLines(signal)
-
-/** Nombre de un error del host: la parte estable que las capacidades consultan. */
-function isErrorName(error: unknown, name: string): boolean {
-  return typeof error === "object" && error !== null && "name" in error &&
-    (error as { readonly name?: unknown }).name === name
-}
 
 async function* readStdinLines(signal: AbortSignal): AsyncGenerator<string> {
   const reader = Deno.stdin.readable.pipeThrough(new TextDecoderStream()).getReader()
