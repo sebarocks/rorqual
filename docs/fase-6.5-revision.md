@@ -62,9 +62,9 @@ pruebas):
    en dos sesiones no comparte política (probado para `fs` y para la autoridad de `approval`), y
    `limits` es la instantánea vigente.
 2. **La actualización distingue política de identidad.** Las claves de identidad o proveedor
-   (`roots`, `cwdRoots`, `hosts`, `commands`, `methods`, `allowPrivateNetworks`, `fileSystem`,
-   `runner`, `fetch`, `resolver`, `environment`, `createId`) y cualquier clave desconocida lanzan
-   `TypeError`; los valores inválidos lanzan el mismo error que el montaje.
+   (`roots`, `cwdRoots`, `hosts`, `commands`, `methods`, `fileSystem`, `runner`, `fetch`,
+   `environment`, `createId`) y cualquier clave desconocida lanzan `TypeError`; los valores
+   inválidos lanzan el mismo error que el montaje.
 3. **Metadata registrada.** Cada operación que toca un puerto emite
    `{ service, operation,
    reversibility }` por `capability.operation` antes del efecto; el store
@@ -128,8 +128,8 @@ La auditoría y la revisión se hicieron con los **puertos falsos** —filesyste
 memoria— y con el store real sobre un `.jsonl` en memoria. No se tocaron procesos, red externa ni
 disco: los puertos reales de Deno los cubren `smoke:shell`, `smoke:web-cap`, `smoke:http`,
 `smoke:web` y `smoke:store`, que se ejecutaron tras la corrección y siguen verdes. La ventana de
-`fs`/`shell` por descriptor (**P9.7**) y la del DNS en `web` (**P9.11**) siguen abiertas y son
-ajenas a esta entrega; la auditoría no las reabre.
+`fs`/`shell` por descriptor (**P9.7**) sigue abierta y es ajena a esta entrega; la auditoría no la
+reabre.
 
 ## Dónde vive cada cosa
 

@@ -60,13 +60,13 @@ await ctx.use(sseComponent()).await()
 ```
 
 Para `shell` añade `shellProvider` con `bunCommandRunner`, `bunPathPort` y `bunEnvironment`; para
-`web`, `webProvider` con `bunResolver`. La CLI se monta con `cliComponent` y `bunStdin`. El patrón
-completo está en [`platforms/bun/examples/http.ts`](../platforms/bun/examples/http.ts) y
+`web`, `webProvider`. La CLI se monta con `cliComponent` y `bunStdin`. El patrón completo está en
+[`platforms/bun/examples/http.ts`](../platforms/bun/examples/http.ts) y
 [`examples/README.md`](../examples/README.md).
 
-Bun implementa `node:fs` y `node:dns`, así que `bunFileSystem`, `bunSessionFileSystem` y
-`bunResolver` reutilizan la implementación de `@rorqual/platform-node`; lo propio de Bun es
-`Bun.spawn`, `Bun.serve`, `Bun.stdin` y `Bun.env`.
+Bun implementa `node:fs`, así que `bunFileSystem` y `bunSessionFileSystem` reutilizan la
+implementación de `@rorqual/platform-node`; lo propio de Bun es `Bun.spawn`, `Bun.serve`,
+`Bun.stdin` y `Bun.env`.
 
 Los paquetes del workspace se resuelven con los `paths` de
 [`tools/bun/tsconfig.json`](../tools/bun/tsconfig.json), que se pasa con `--tsconfig-override`. No
@@ -160,19 +160,15 @@ harness. Los tests de plataforma no lo necesitan: importan `bun:test` directamen
 
 ## 5. Qué puerto aporta Bun
 
-| Puerto              | Implementación                            |
-| ------------------- | ----------------------------------------- |
-| `FileSystemPort`    | `node:fs/promises` (reutilizado de Node)  |
-| `PathPort`          | `node:fs/promises` (reutilizado de Node)  |
-| `SessionFileSystem` | `node:fs/promises` (reutilizado de Node)  |
-| `CommandRunner`     | `Bun.spawn`                               |
-| `WebResolver`       | `node:dns/promises` (reutilizado de Node) |
-| `ServeFn`           | `Bun.serve`                               |
-| `StdinPort`         | `Bun.stdin`                               |
-| `environment`       | `Bun.env`                                 |
-
-La resolución se reutiliza de Node porque `Bun.dns.lookup` devuelve una sola dirección y el bloqueo
-de red privada necesita **todas** las que publica el host.
+| Puerto              | Implementación                           |
+| ------------------- | ---------------------------------------- |
+| `FileSystemPort`    | `node:fs/promises` (reutilizado de Node) |
+| `PathPort`          | `node:fs/promises` (reutilizado de Node) |
+| `SessionFileSystem` | `node:fs/promises` (reutilizado de Node) |
+| `CommandRunner`     | `Bun.spawn`                              |
+| `ServeFn`           | `Bun.serve`                              |
+| `StdinPort`         | `Bun.stdin`                              |
+| `environment`       | `Bun.env`                                |
 
 ---
 

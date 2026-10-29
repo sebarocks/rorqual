@@ -212,10 +212,9 @@ Requiere `--allow-run` (la tarea lo declara) y `--allow-read=.` para canonicaliz
 deno task smoke:web-cap
 ```
 
-Los tests de `web` usan un `fetch` y un resolvedor falsos, así que no tocan la red. Este smoke cubre
-ese hueco con los puertos por defecto de Deno contra un servidor local de verdad: cuerpo y
-cabeceras, el tope de bytes, el plazo que corta una respuesta lenta, la allowlist de hosts, el
-bloqueo de la red privada —con y sin `allowPrivateNetworks`—, la revalidación de cada salto de
+Los tests de `web` usan un `fetch` falso, así que no tocan la red. Este smoke cubre ese hueco con el
+puerto por defecto de Deno contra un servidor local de verdad: cuerpo y cabeceras, el tope de bytes,
+el plazo que corta una respuesta lenta, la allowlist de hosts, la revalidación de cada salto de
 redirect y el ciclo de autorización de una mutación, que no sale hasta que el smoke la resuelve.
 Requiere `--allow-net=127.0.0.1` (la tarea lo declara) y no usa red externa ni credenciales.
 
@@ -245,9 +244,9 @@ ctx.approval.update({ policy: (op) => op.kind === "shell" ? "deny" : "allow" }) 
 ```
 
 Solo se aceptan claves de política: un cambio de **identidad o proveedor** (`roots`, `cwdRoots`,
-`hosts`, `commands`, `methods`, `allowPrivateNetworks`, `fileSystem`, `runner`, `fetch`, `resolver`,
-`createId`) se rechaza con `TypeError` porque exige recomponer el componente. El estado es de la
-sesión: actualizar una no toca a las demás que montan el mismo provider.
+`hosts`, `commands`, `methods`, `fileSystem`, `runner`, `fetch`, `createId`) se rechaza con
+`TypeError` porque exige recomponer el componente. El estado es de la sesión: actualizar una no toca
+a las demás que montan el mismo provider.
 
 Cada operación mediada —`fs`, `shell` y `web`— emite por el hook in-process `capability.operation`
 su metadata `{ service, operation, reversibility }` (`reversible` para una lectura, `irreversible`
@@ -384,7 +383,7 @@ harness.
 
 ```ts
 // `denoServe` si el harness abre el servidor; `denoStdin` si la CLI lee la entrada estándar.
-import { denoResolver, denoSessionFileSystem } from "@rorqual/platform-deno"
+import { denoSessionFileSystem } from "@rorqual/platform-deno"
 
 sessionStoreComponent({
   fileSystem: denoSessionFileSystem,
@@ -393,7 +392,6 @@ sessionStoreComponent({
     webProvider({
       hosts: ["api.example.com"],
       methods: ["GET", "HEAD", "POST"],
-      resolver: denoResolver, // la resolución de nombres también es del host
     }),
     webTools(), // registra `http_fetch`
     agentComponent(),
@@ -401,18 +399,11 @@ sessionStoreComponent({
 })
 ```
 
-`--allow-net` para los hosts de la allowlist y `--allow-net` **también** para el DNS de la
-comprobación de red privada. Cada salto —la URL pedida y cada redirect— revalida el esquema, la
-allowlist y el bloqueo de red privada, así que una redirección no puede sacar la petición de la
-política. `GET` y `HEAD` no consultan a `approval`; los métodos que mutan (`POST`, `PUT`, `PATCH`,
-`DELETE`) exigen una decisión `allowed` con `kind: "web.mutate"`, aplicada en el servicio y no en el
-clasificador de la tool.
-
-`allowPrivateNetworks` es `false` por defecto y activarlo es una decisión explícita: alcanza
-loopback, RFC1918, link-local, CGNAT, multicast y reservado, y solo tiene sentido para un servicio
-local declarado en la allowlist (`smoke:web-cap` es el ejemplo). El bloqueo se comprueba por nombre
-y por las direcciones que publica el DNS; la ventana entre esa comprobación y la conexión real es la
-deuda **P9.11**.
+`--allow-net` para los hosts de la allowlist. Cada salto —la URL pedida y cada redirect— revalida el
+esquema y la allowlist, así que una redirección no puede sacar la petición de la política. `GET` y
+`HEAD` no consultan a `approval`; los métodos que mutan (`POST`, `PUT`, `PATCH`, `DELETE`) exigen
+una decisión `allowed` con `kind: "web.mutate"`, aplicada en el servicio y no en el clasificador de
+la tool.
 
 El límite por credencial se aplica **antes** de autenticar, así que el forcejeo de token también
 tiene techo: los intentos inválidos se cobran a una cubeta compartida y, al agotarse, la respuesta

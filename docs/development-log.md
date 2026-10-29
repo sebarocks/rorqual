@@ -2581,7 +2581,7 @@ la API. `deno task smoke:web` (`examples/web-smoke.ts`) recorre el flujo cross-o
 
 **Capacidades externas.** `deno task smoke:shell` ejercita el `Deno.Command` real (17
 comprobaciones, con `--allow-run`) y `deno task smoke:web-cap` el `fetch` real contra un servidor
-local en `127.0.0.1` (22 comprobaciones, con `--allow-net=127.0.0.1`): son los dos puertos que la
+local en `127.0.0.1` (21 comprobaciones, con `--allow-net=127.0.0.1`): son los dos puertos que la
 suite no puede tocar sin permisos, porque `shell.test.ts` y `web.test.ts` usan puertos falsos.
 
 **Autoextensión.** `deno task smoke:extension` (`examples/extension-smoke.ts`, con
@@ -2598,3 +2598,33 @@ más el smoke de servidor; las tareas son `example:<runtime>:<forma>`. La forma 
 **Índice de ejemplos.** `examples/README.md` reúne los comandos, las variables de entorno, la receta
 del token (`deno task token`), un recorrido HTTP con `curl`, el recorrido del cliente web y la tabla
 de las cuatro formas por runtime; los ejemplos quedan documentados ahí además de en su cabecera.
+
+---
+
+## Retiro — bloqueo de red privada de `web`
+
+**D116 · Se retira el bloqueo de red privada de `web` (6.4) y su puerto `WebResolver`.** La
+capacidad `web` nació con una comprobación de red privada —resolver el host por un puerto inyectable
+y denegar loopback, RFC1918, link-local, CGNAT, multicast, reservado y NAT64— como defensa contra
+SSRF, con la ventana TOCTOU del DNS declarada como deuda (**P9.11**). Se retira entera: la
+comprobación, el puerto `WebResolver` (y sus implementaciones `denoResolver`, `nodeResolver` y
+`bunResolver`), la opción `allowPrivateNetworks`, la deuda **P9.11** y la **P10.1** que la heredaba,
+más sus pruebas, el tramo del smoke y las menciones en la documentación.
+
+**Por qué.** El control que de verdad carga el peso es la **allowlist**: sin un host declarado no se
+alcanza nada, y los redirects se revalidan contra ella. Con eso, el bloqueo de rangos privados solo
+añadía valor en un escenario estrecho —un host permitido que resuelve a una dirección privada— y la
+ventana TOCTOU dejaba incluso ese caso medio abierto: la comprobación resolvía el nombre y `fetch`
+volvía a resolver por su cuenta. La medida era, en la práctica, defensa en profundidad con un hueco
+conocido, no una barrera que detuviera un ataque realista. El harness más maduro de la comparación
+(DSH) tampoco la tiene: su `web_fetch` valida URL y redirects y no filtra rangos privados. Se retira
+como peso muerto, no como deuda.
+
+**Qué queda.** La política de `web` son cuatro puertas: entrada validada, esquema y forma, allowlist
+de hosts y autorización de las mutaciones. El puerto de red (`WebFetchPort`) sigue siendo inyectable
+y el `fetch` estándar sigue siendo el default. Si algún día la allowlist deja de ser confiable —un
+servidor MCP que declare sus propios hosts, una URL que pegue el usuario—, la comprobación de red
+privada vuelve a ser load-bearing y habría que reconsiderarla; hoy no lo es.
+
+**Validación.** `deno task test`, `deno task check`, `deno task check:no-host`,
+`test:platform:deno`/`node`/`bun` y `smoke:web-cap` (21, una menos) en verde.

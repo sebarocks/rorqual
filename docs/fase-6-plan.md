@@ -1,10 +1,10 @@
 # Plan de la Fase 6 — Capacidades externas
 
-Propuesta de ejecución para la Fase 6 del plan ([`stroma-rorqual.md`](../stroma-rorqual.md), sección
-“Fase 6: Capacidades externas”). **No hay nada implementado todavía**: el punto de partida es el
-cierre de la Fase 5.3 en `d11beb1`, con `deno test` en 183/183 y el árbol limpio. Este documento
-ordena el trabajo, fija los contratos previstos y deja explícitas las decisiones que aún deben
-confirmarse.
+Propuesta de ejecución para la Fase 6 del plan ([`stroma-rorqual.md`](tesis-stroma-rorqual.md),
+sección “Fase 6: Capacidades externas”). **No hay nada implementado todavía**: el punto de partida
+es el cierre de la Fase 5.3 en `d11beb1`, con `deno test` en 183/183 y el árbol limpio. Este
+documento ordena el trabajo, fija los contratos previstos y deja explícitas las decisiones que aún
+deben confirmarse.
 
 **Estado de ejecución (2026-10-16).** La 6.0 y la 6.1 están implementadas y revisadas (**D86–D89**
 confirmadas); la revisión de la 6.1, con los hallazgos F1–F10 y sus correcciones, está en
@@ -67,7 +67,7 @@ Huecos que la fase debe cubrir:
 - `ToolSet` no tiene `register`: las tools son una lista fija
   ([`providers.ts:75-97`](../rorqual/src/providers.ts#L75-L97)), mientras el paper exige que el
   registro sea un efecto del componente
-  ([`stroma-rorqual.md:693-720`](../stroma-rorqual.md#L693-L720)).
+  ([`stroma-rorqual.md:693-720`](tesis-stroma-rorqual.md#L693-L720)).
 - Faltan los modos de evento `parallel` / `serial` / `waterfall` (**P8.8**).
 - No existen los contratos ni providers `fs`, `web`, `shell` y `approval`.
 - No hay intercepción ni metadata de configuración por servicio: `ctx.intercept` no existe
@@ -82,12 +82,12 @@ observable, sin cambiar el agent loop: el loop sigue consumiendo solo `llm`, `to
 la ejecución de tools, no dentro del loop.
 
 **No objetivos** (se mantienen los del paper,
-[`stroma-rorqual.md:101-117`](../stroma-rorqual.md#L101-L117)):
+[`stroma-rorqual.md:101-117`](tesis-stroma-rorqual.md#L101-L117)):
 
 - Rollback universal de efectos irreversibles ni aislamiento real (workers, sandbox, subprocesses).
 - Escritura de archivos ni ejecución de shell sin approval.
 - `isolate` de Stroma ni namespaces lógicos por sesión (**P8.4**).
-- Red fuera de la allowlist; las redes privadas quedan denegadas por defecto.
+- Red fuera de la allowlist.
 - Un registry global de componentes.
 
 ## 3. Arquitectura de la fase
@@ -132,9 +132,9 @@ El agent loop no cambia: sigue llamando `ctx.tools.execute`, y un error de autor
 en mensaje `tool` como cualquier otro fallo ([`agent.ts:53-75`](../rorqual/src/agent.ts#L53-L75)).
 
 **Reversibilidad.** Cada operación mediada declara su clase, siguiendo
-[`stroma-rorqual.md:566-603`](../stroma-rorqual.md#L566-L603): las lecturas y el registro de tools
-son _reversibles_; las escrituras de archivos son _compensables_; el shell y las peticiones de red
-que mutan son _irreversibles_. La clase acompaña a la operación en el log y en los eventos.
+[`stroma-rorqual.md:566-603`](tesis-stroma-rorqual.md#L566-L603): las lecturas y el registro de
+tools son _reversibles_; las escrituras de archivos son _compensables_; el shell y las peticiones de
+red que mutan son _irreversibles_. La clase acompaña a la operación en el log y en los eventos.
 
 ## 4. Entregas
 
@@ -340,19 +340,15 @@ que hace falta para auditar por dónde pasó la petición.
 
 - `webProvider(options)`: `hosts` allowlist obligatoria; `methods` permitidos (`GET`, `HEAD`,
   `POST`, `PUT`, `PATCH`, `DELETE`; por defecto `GET` y `HEAD`); `maxBytes` (1 MiB); `maxBodyBytes`
-  (256 KiB, el cuerpo que entra por approval); `maxRedirects` (5); `timeoutMs` (30 000);
-  `allowPrivateNetworks: false`; `fetch` y `resolver` inyectables.
+  (256 KiB, el cuerpo que entra por approval); `maxRedirects` (5); `timeoutMs` (30 000); `fetch`
+  inyectable.
 - **Orden de la política**, todo fallo cerrado: entrada validada → URL parseada y normalizada
-  (`new URL`, que ya resuelve las formas encubiertas de loopback: `2130706433`, `0x7f000001`,
-  `127.1`) → esquema `http`/`https` y sin credenciales embebidas → host en la allowlist → red
-  privada → **autorización** (solo si el método muta) → salto a salto con la misma puerta.
+  (`new URL`) → esquema `http`/`https` y sin credenciales embebidas → host en la allowlist →
+  **autorización** (solo si el método muta) → salto a salto con la misma puerta.
 - Redirects seguidos manualmente (`redirect: "manual"`, que en Deno expone `Location` en la
-  respuesta) para revalidar host y red privada en **cada** salto. Una autorización cubre la cadena
-  entera: un salto no puede ampliar la autoridad, solo quedarse corta. Al cambiar de origen se
-  eliminan las cabeceras sensibles (`authorization`, `cookie`, `proxy-authorization`).
-- Se resuelve el host con un puerto `WebResolver` inyectable (`Deno.resolveDns` `A`+`AAAA` en el
-  real) y se bloquean loopback, RFC1918, link-local, CGNAT, multicast, reservado, NAT64 y sus
-  equivalentes IPv6, incluidas las IPv4 mapeadas. Un host que no resuelve también se deniega.
+  respuesta) para revalidar el host en **cada** salto. Una autorización cubre la cadena entera: un
+  salto no puede ampliar la autoridad, solo quedarse corta. Al cambiar de origen se eliminan las
+  cabeceras sensibles (`authorization`, `cookie`, `proxy-authorization`).
 - Cuerpo truncado a `maxBytes` leyendo el stream, no con `res.text()`: el recorte se decide sobre
   bytes y `truncated` mira el stream real, no el hecho de haber llegado al tope.
 - Plazo combinado con `AbortSignal.any` entre la señal del run y el plazo del provider, que se
@@ -365,20 +361,12 @@ que hace falta para auditar por dónde pasó la petición.
 - Tool `http_fetch`.
 
 **Pruebas.** Host fuera de allowlist (incluidos esquema, puerto, mayúsculas y credenciales
-embebidas); redirect a host no permitido, a red privada y por encima de `maxRedirects`;
-clasificación de red privada por tabla (IPv4, IPv6, mapeadas y formas encubiertas); exceso de bytes
-y cuerpo que cabe justo; timeout; método no permitido; mutación sin approval —y la garantía de que
-el puerto no se toca cuando la autorización deniega—; `GET` que no publica solicitud. Con `fetch` y
-`resolver` falsos no se necesita `--allow-net`.
+embebidas); redirect a host no permitido y por encima de `maxRedirects`; exceso de bytes y cuerpo
+que cabe justo; timeout; método no permitido; mutación sin approval —y la garantía de que el puerto
+no se toca cuando la autorización deniega—; `GET` que no publica solicitud. Con `fetch` falso no se
+necesita `--allow-net`.
 
-**Deuda que abre.** **P9.11 · Ventana TOCTOU del DNS.** La comprobación de red privada resuelve el
-host y `fetch` vuelve a resolver por su cuenta, así que un DNS que cambie de respuesta entre ambas
-—DNS rebinding— alcanzaría una dirección privada. En Deno 2.9.7 `Deno.createHttpClient({ dial })` no
-invoca el callback (sonda reproducible), así que no hay fijación de conexión sin un proxy CONNECT
-propio, que se decide fuera de esta entrega. Misma clase de ventana que **P9.7** abrió para `fs` y
-el `cwd` de `shell`.
-
-**Cierre.** Solo se alcanzan hosts de la allowlist y las redes privadas quedan bloqueadas.
+**Cierre.** Solo se alcanzan hosts de la allowlist.
 
 ### 6.5 · Intercepción, metadata y reversibilidad
 
@@ -423,16 +411,16 @@ interface ApprovalPolicyUpdate {
   y `cwdRoots` pasan a ser _getters_ de la instantánea vigente, así que un lector no ve el valor
   capturado en el montaje.
 - Un parche con una clave desconocida o de **identidad o proveedor** (`fileSystem`, `runner`,
-  `fetch`, `resolver`, `environment`, `createId`) lanza `TypeError`: un cambio de identidad exige
-  recomponer y no se finge como actualización viva. Un validador compartido en
-  `capabilities/policy.ts` aplica la misma regla en las cuatro capacidades.
+  `fetch`, `environment`, `createId`) lanza `TypeError`: un cambio de identidad exige recomponer y
+  no se finge como actualización viva. Un validador compartido en `capabilities/policy.ts` aplica la
+  misma regla en las cuatro capacidades.
 - **Alcance de «política».** Vivos: auditoría, trazas, límites operacionales y la **autoridad** de
   `approval` —la política `allow`/`ask`/`deny` que gobierna `shell` y las mutaciones de `web`, que
   es la que la referencia del paper exige aplicar de inmediato
-  ([`stroma-rorqual.md:897-903`](../stroma-rorqual.md#L897-L903))—. No vivos: las **allowlists**
-  (`roots`, `cwdRoots`, `hosts`, `commands`, `methods`, `allowPrivateNetworks`), que son el ámbito
-  de la composición; `createRootResolver` memoriza los roots canónicos y cambiarlas exige
-  recomponer. Queda como deuda **P9.12**, hermana de **P9.1**.
+  ([`stroma-rorqual.md:897-903`](tesis-stroma-rorqual.md#L897-L903))—. No vivos: las **allowlists**
+  (`roots`, `cwdRoots`, `hosts`, `commands`, `methods`), que son el ámbito de la composición;
+  `createRootResolver` memoriza los roots canónicos y cambiarlas exige recomponer. Queda como deuda
+  **P9.12**, hermana de **P9.1**.
 - Una descripción de tool que incruste un límite se computa al leerla y no al registrar la tool: el
   modelo no debe ver el límite anterior a un `update`.
 
@@ -495,7 +483,7 @@ interface ToolExecutionResult {
   vuelta queda como deuda **P9.1**.
 
 **Reversibilidad.** La clase acompaña a la operación en el log y en el hook, según el paper
-([`stroma-rorqual.md:566-603`](../stroma-rorqual.md#L566-L603)):
+([`stroma-rorqual.md:566-603`](tesis-stroma-rorqual.md#L566-L603)):
 
 | Operación                                         | Clase        |
 | ------------------------------------------------- | ------------ |
@@ -533,9 +521,9 @@ romper el run; el stream de transporte no recibe registros de operación.
 **Cierre.** Ninguna operación que toca un puerto externo queda sin clase declarada y registrada, y
 una actualización de política no cruza de sesión ni se confunde con un cambio de identidad.
 
-**Deuda que abre.** **P9.12 · Allowlists no vivas.** `roots`, `cwdRoots`, `hosts`, `commands`,
-`methods` y `allowPrivateNetworks` son ámbito de composición y no se actualizan por `update`; la
-intercepción real sobre el ámbito de acceso llega con `ctx.intercept`/`isolate` (P9.1).
+**Deuda que abre.** **P9.12 · Allowlists no vivas.** `roots`, `cwdRoots`, `hosts`, `commands` y
+`methods` son ámbito de composición y no se actualizan por `update`; la intercepción real sobre el
+ámbito de acceso llega con `ctx.intercept`/`isolate` (P9.1).
 
 ## 5. Decisiones (D86–D96)
 
@@ -549,7 +537,7 @@ intercepción real sobre el ámbito de acceso llega con `ctx.intercept`/`isolate
 | D91 | La autorización se inserta en el waterfall `tools.pre_execute`, nunca dentro del agent loop     | 6.2     |
 | D92 | La ruta HTTP de approval se cablea a la sesión y el cliente web la resuelve                     | 6.2     |
 | D93 | `shell` exige allowlist **y** approval; sin uno de los dos no se lanza el proceso               | 6.3     |
-| D94 | **Confirmada.** `web` deniega redes privadas y revalida host y política en cada redirect        | 6.4     |
+| D94 | **Confirmada.** `web` revalida host y política en cada redirect                                 | 6.4     |
 | D95 | **Confirmada.** La intercepción de política vive en Rorqual, sin `ctx.intercept` (deuda P9.1)   | 6.5     |
 | D96 | **Confirmada.** Cada operación mediada declara su clase de reversibilidad y queda registrada    | 6.5     |
 
@@ -628,18 +616,12 @@ intercepción real sobre el ámbito de acceso llega con `ctx.intercept`/`isolate
   ve por la secuencia del `id`; no hay contador ni aviso. Queda para la fase de transporte: contar
   el descarte y decidir si el cliente merece un frame de aviso no terminal (el presupuesto del
   cuerpo sigue siendo la única cota de lo que un cliente lento acumula).
-- **P9.11 · Ventana TOCTOU del DNS en `web` (6.4).** La comprobación de red privada resuelve el host
-  con `Deno.resolveDns` y `fetch` vuelve a resolver por su cuenta, así que una respuesta DNS que
-  cambie entre ambas alcanzaría una dirección privada. `Deno.createHttpClient({ dial })` no invoca
-  el callback en Deno 2.9.7, así que cerrar la ventana pide un proxy CONNECT propio —con `proxy`,
-  que sí funciona— o un runtime que soporte la fijación. Misma clase que P9.7.
 - **P9.12 · Allowlists no vivas (6.5).** El `update` de política cubre límites operacionales, trazas
   y la autoridad de `approval`, pero no el ámbito de acceso: `roots`, `cwdRoots`, `hosts`,
-  `commands`, `methods` y `allowPrivateNetworks` son parte de la composición y cambiarlos exige
-  recomponer la fiber. `createRootResolver` memoriza los roots canónicos, así que una actualización
-  viva pide invalidar esa memoria o resolver por descriptor. Es la mitad de la intercepción del
-  paper —“limitar `fs` a una raíz”, “limitar los hosts accesibles”— que no se entrega sin
-  `ctx.intercept` real (P9.1).
+  `commands` y `methods` son parte de la composición y cambiarlos exige recomponer la fiber.
+  `createRootResolver` memoriza los roots canónicos, así que una actualización viva pide invalidar
+  esa memoria o resolver por descriptor. Es la mitad de la intercepción del paper —“limitar `fs` a
+  una raíz”, “limitar los hosts accesibles”— que no se entrega sin `ctx.intercept` real (P9.1).
 
 ## 9. Orden de commits propuesto
 
@@ -653,7 +635,7 @@ intercepción real sobre el ámbito de acceso llega con `ctx.intercept`/`isolate
 7. `Fase 6.5. Implementada` + cierre de la fase en `docs/development-log.md` (D86–D96, P9.x).
 
 Cada entrega que lo necesite abre con un commit de plan propio y sin código que concreta su sección
-de este documento —así se hizo con `Fase 6.4. Plan: web con allowlist, red privada y redirects`, y
-así abre la 6.5 con `Fase 6.5. Plan: intercepción, metadata y reversibilidad`—. Después sigue el
-patrón de las fases anteriores: implementación, auditoría adversarial, revisión con hallazgos y
-correcciones en commits separados.
+de este documento —así se hizo con `Fase 6.4. Plan: web con allowlist y redirects`, y así abre la
+6.5 con `Fase 6.5. Plan: intercepción, metadata y reversibilidad`—. Después sigue el patrón de las
+fases anteriores: implementación, auditoría adversarial, revisión con hallazgos y correcciones en
+commits separados.

@@ -61,8 +61,8 @@ await ctx.use(sseComponent()).await()
 ```
 
 Para `shell` añade `shellProvider` con `nodeCommandRunner`, `nodePathPort` y `nodeEnvironment`; para
-`web`, `webProvider` con `nodeResolver`. La CLI se monta con `cliComponent` y `nodeStdin`. El patrón
-completo está en [`platforms/node/examples/http.ts`](../platforms/node/examples/http.ts) y
+`web`, `webProvider`. La CLI se monta con `cliComponent` y `nodeStdin`. El patrón completo está en
+[`platforms/node/examples/http.ts`](../platforms/node/examples/http.ts) y
 [`examples/README.md`](../examples/README.md).
 
 Los paquetes del workspace se resuelven con el loader del repo
@@ -166,7 +166,6 @@ El contrato compartido está en
 | `PathPort`          | `node:fs/promises`   |
 | `SessionFileSystem` | `node:fs/promises`   |
 | `CommandRunner`     | `node:child_process` |
-| `WebResolver`       | `node:dns/promises`  |
 | `ServeFn`           | `node:http`          |
 | `StdinPort`         | `node:readline`      |
 | `environment`       | `process.env`        |

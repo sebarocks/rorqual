@@ -46,7 +46,7 @@ la referencia; Node 26.12 también está verificado.
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 429 tests (~3 s)
+deno task test                    # 419 tests (~3 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -54,8 +54,8 @@ deno task smoke:extension         # autoextensión de extremo a extremo
 deno task verify                  # type-check + hosts + cinco suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 429 tests en Deno, 429 en Node y el contrato de
-plataforma en Deno (18), Node (19) y Bun (18). La suite completa bajo Bun sigue pendiente por
+`deno task verify` ejecuta la matriz completa: 419 tests en Deno, 419 en Node y el contrato de
+plataforma en Deno (17), Node (18) y Bun (17). La suite completa bajo Bun sigue pendiente por
 `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
@@ -127,11 +127,11 @@ Deno, ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/g
 
 | Comando                          | Qué hace                                                    |
 | -------------------------------- | ----------------------------------------------------------- |
-| `deno task test`                 | Suite del harness, Stroma y cliente web (429).              |
-| `deno task test:node`            | La misma suite bajo Node (429).                             |
-| `deno task test:platform:deno`   | Contrato de plataforma Deno (18).                           |
-| `deno task test:platform:node`   | Contrato de plataforma Node (19).                           |
-| `deno task test:platform:bun`    | Contrato de plataforma Bun (18).                            |
+| `deno task test`                 | Suite del harness, Stroma y cliente web (419).              |
+| `deno task test:node`            | La misma suite bajo Node (419).                             |
+| `deno task test:platform:deno`   | Contrato de plataforma Deno (17).                           |
+| `deno task test:platform:node`   | Contrato de plataforma Node (18).                           |
+| `deno task test:platform:bun`    | Contrato de plataforma Bun (17).                            |
 | `deno task verify`               | Todo lo anterior más `check` y `check:no-host`.             |
 | `deno task check`                | Type-check de entrypoints, plataformas y ejemplos.          |
 | `deno task check:no-host`        | Falla si el núcleo o el harness nombran un host.            |
@@ -142,9 +142,9 @@ Deno, ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/g
 
 | Runtime             | Núcleo | Plataforma | Verificación                                 |
 | ------------------- | ------ | ---------- | -------------------------------------------- |
-| Deno                | ✅     | ✅         | 429 del harness + 18 de contrato             |
-| Node                | ✅     | ✅         | 429 del harness + 19 de contrato             |
-| Bun                 | ✅     | ✅         | 18 de contrato; suite completa pendiente     |
+| Deno                | ✅     | ✅         | 419 del harness + 17 de contrato             |
+| Node                | ✅     | ✅         | 419 del harness + 18 de contrato             |
+| Bun                 | ✅     | ✅         | 17 de contrato; suite completa pendiente     |
 | Workers / navegador | ✅     | —          | Fase 4, replataformado deliberadamente fuera |
 
 «Todos los runtimes» no significa «todas las capacidades en todos»: significa que el núcleo no elige

@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 429 tests en verde y los seis smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 419 tests en verde y los seis smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,7 +42,7 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 429 tests, ~3 s
+deno task test                                  # 419 tests, ~3 s
 deno task test:platform:deno                    # 18 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
@@ -75,7 +75,7 @@ sistemas reales y son la mejor prueba de que todo el stack funciona:
 | `deno task smoke:http`      | servidor HTTP/SSE contra un socket real (17 comprobaciones)     | `127.0.0.1`                     |
 | `deno task smoke:web`       | las mismas `web/lib/*.js` del navegador, con approval y `since` | `127.0.0.1`                     |
 | `deno task smoke:shell`     | `Deno.Command` real: salida, código, stderr, plazo, `cwd`, veto | `--allow-run`, `--allow-read=.` |
-| `deno task smoke:web-cap`   | `fetch` real: cabeceras, tope, plazo, allowlist, red privada    | `127.0.0.1`                     |
+| `deno task smoke:web-cap`   | `fetch` real: cabeceras, tope, plazo, allowlist                 | `127.0.0.1`                     |
 | `deno task smoke:extension` | autoextensión: instalar, usar, retirar, restaurar y borrar      | `.rorqual`                      |
 
 ### Plataformas Node y Bun
@@ -299,12 +299,7 @@ defaults del host: cada puerto se pasa explícito, y en Deno los entrega `@rorqu
 Patrón para `shell` y `web`:
 
 ```ts
-import {
-  denoCommandRunner,
-  denoPathPort,
-  denoResolver,
-  denoSessionFileSystem,
-} from "@rorqual/platform-deno"
+import { denoCommandRunner, denoPathPort, denoSessionFileSystem } from "@rorqual/platform-deno"
 
 sessionStoreComponent({
   fileSystem: denoSessionFileSystem,
@@ -317,7 +312,7 @@ sessionStoreComponent({
       fileSystem: denoPathPort,
     }),
     shellTools(), // registra run_command
-    webProvider({ hosts: ["api.example.com"], methods: ["GET"], resolver: denoResolver }),
+    webProvider({ hosts: ["api.example.com"], methods: ["GET"] }),
     webTools(), // registra http_fetch
     agentComponent(),
   ],
@@ -337,9 +332,9 @@ ctx.approval.update({ policy: (op) => op.kind === "shell" ? "deny" : "allow" })
 ```
 
 Solo se aceptan claves de política. Un cambio de **identidad o proveedor** (`roots`, `cwdRoots`,
-`hosts`, `commands`, `methods`, `allowPrivateNetworks`, `fileSystem`, `runner`, `fetch`, `resolver`,
-`createId`) se rechaza con `TypeError`, porque exige recomponer el componente. El estado es de la
-sesión: actualizar una no toca a las demás que montan el mismo provider.
+`hosts`, `commands`, `methods`, `fileSystem`, `runner`, `fetch`, `createId`) se rechaza con
+`TypeError`, porque exige recomponer el componente. El estado es de la sesión: actualizar una no
+toca a las demás que montan el mismo provider.
 
 ### Auditoría e intercepción
 
@@ -472,7 +467,6 @@ la versión anterior y el tope es de 16 extensiones por sesión. Ver
 | El navegador no conecta con la API                            | CORS: el origen del cliente debe estar en `RORQUAL_HTTP_ORIGINS` y coincidir con `RORQUAL_WEB_PORT`.                                                                         |
 | `429` en vez de `401` al probar tokens                        | El límite por credencial se aplica **antes** de autenticar: los intentos inválidos se cobran a una cubeta compartida.                                                        |
 | Un `run_command` que debería funcionar da `permission_denied` | El binario no está en `commands`; además Deno exige `--allow-run`, y `--allow-read` para canonicalizar los `cwdRoots`.                                                       |
-| `http_fetch` falla contra loopback                            | `allowPrivateNetworks` es `false` por defecto; activarlo es una decisión explícita (y solo tiene sentido para un host declarado).                                            |
 | El stream termina con `stream_overflow`                       | Presupuesto de bytes en vuelo (1 MiB por defecto): el cliente no drena. Un frame que por sí solo excede el presupuesto se descarta y el hueco se ve en el `id` de secuencia. |
 
 **Advertencias de seguridad que conviene tener presentes:**
@@ -483,8 +477,6 @@ la versión anterior y el tope es de 16 extensiones por sesión. Ver
 - El modelo de composición **no es un sandbox**. Los hooks son in-process y de confianza; la
   garantía es que la capacidad declara la clase de operación y el store la persiste, no que un
   componente no pueda mentir.
-- El bloqueo de red privada se comprueba por nombre y por las direcciones que publica el DNS; la
-  ventana entre esa comprobación y la conexión real es deuda conocida (**P9.11**).
 
 ---
 

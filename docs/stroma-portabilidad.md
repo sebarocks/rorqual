@@ -107,7 +107,6 @@ Rorqual también hizo buena parte del trabajo sin llamarlo “portabilidad”:
 | ------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------- |
 | Filesystem    | `FileSystemPort` ([`fs.ts:61-68`](../rorqual/src/capabilities/fs.ts#L61-L68))                | `Deno.*` ([`fs.ts:82-94`](../rorqual/src/capabilities/fs.ts#L82-L94))                 | Sí                |
 | Procesos      | `CommandRunner` ([`shell.ts:118-120`](../rorqual/src/capabilities/shell.ts#L118-L120))       | `Deno.Command` ([`shell.ts:184-199`](../rorqual/src/capabilities/shell.ts#L184-L199)) | Sí                |
-| DNS           | `WebResolver` ([`web.ts:161-169`](../rorqual/src/capabilities/web.ts#L161-L169))             | `Deno.resolveDns` ([`web.ts:260-272`](../rorqual/src/capabilities/web.ts#L260-L272))  | Sí                |
 | Sesiones      | `SessionFileSystem` ([`sessions.ts:43-52`](../rorqual/src/sessions.ts#L43-L52))              | `Deno.*` ([`sessions.ts:670-701`](../rorqual/src/sessions.ts#L670-L701))              | Sí                |
 | Servidor HTTP | `ServeFn` ([`http.ts:26-30`](../rorqual/src/http.ts#L26-L30))                                | `Deno.serve` ([`http.ts:568`](../rorqual/src/http.ts#L568))                           | Sí                |
 | CLI           | `CliOptions.input` ([`cli.ts:5-8`](../rorqual/src/cli.ts#L5-L8))                             | `Deno.stdin` ([`cli.ts:253`](../rorqual/src/cli.ts#L253))                             | Sí                |
@@ -136,8 +135,7 @@ capacidades ni contratos.
 1. **El núcleo no menciona ningún host.** Ni `Deno`, ni `process`, ni `node:*`, ni `Bun`, ni
    `cloudflare:*`. Solo estándares ECMAScript/Web.
 2. **Los puertos viven en el núcleo o en el paquete de dominio, no en el host.** `FileSystemPort`,
-   `CommandRunner`, `WebResolver`, `SessionFileSystem`, `ServeFn` ya existen; el host solo los
-   implementa.
+   `CommandRunner`, `SessionFileSystem`, `ServeFn` ya existen; el host solo los implementa.
 3. **La elección de host es explícita.** El entrypoint de la aplicación importa
    `@rorqual/platform-deno`, `@rorqual/platform-node` o `@rorqual/platform-workers`. Nada de
    detección por globals en el núcleo.
@@ -219,24 +217,24 @@ La propuesta es separar el **harness puro** de los **defaults del host**:
   src/tools.ts
   src/capabilities/fs.ts         # fsProvider exige FileSystemPort
   src/capabilities/shell.ts      # shellProvider exige CommandRunner
-  src/capabilities/web.ts        # webProvider exige WebResolver
+  src/capabilities/web.ts        # webProvider
   src/sessions.ts                # sessionStoreComponent exige SessionFileSystem
   src/http.ts                    # httpComponent exige ServeFn (o serve: null)
   src/cli.ts                     # cliComponent exige input
 
 @rorqual/platform-deno           # implementaciones Deno
-  fileSystem, commandRunner, resolver, serve, stdin, pathStyle
+  fileSystem, commandRunner, serve, stdin, pathStyle
 
 @rorqual/platform-node           # implementaciones Node
   fileSystem (node:fs/promises), commandRunner (child_process),
-  resolver (node:dns/promises), serve (node:http), stdin (node:readline),
+  serve (node:http), stdin (node:readline),
   pathStyle (process.platform)
 
 @rorqual/platform-bun            # implementaciones Bun (Bun.file/Bun.spawn/Bun.serve)
 
 @rorqual/platform-workers        # implementaciones Workers
   fileSystem (R2 o contenedor), commandRunner (Sandbox/runner),
-  resolver (DoH), serve (export default { fetch }), stdin (no disponible),
+  serve (export default { fetch }), stdin (no disponible),
   sessions (DO), loader (registro estático o Dynamic Workers)
 ```
 
@@ -267,11 +265,11 @@ Cada provider exige **solo los puertos que usa**, no un bundle: `fs` no puede pe
 `web` un servidor. La composición sigue siendo explícita y el provider sigue siendo puro.
 
 **El bundle `Platform` quedó aplazado, a propósito.** La propuesta original era un objeto único con
-`name`, `pathStyle`, `fileSystem`, `commandRunner`, `resolver`, `serve` y `stdin`. Al implementarlo
-se vio que su único consumidor serían los ejemplos y que obligaría a construir puertos que el
-entrypoint no necesita (un `fs` sin `shell` arrastraría el runner). Si la Fase 3 muestra que repetir
-cuatro líneas en cada entrypoint es el coste real, se añade entonces como azúcar en
-`platform/<host>.ts`, no como concepto del núcleo.
+`name`, `pathStyle`, `fileSystem`, `commandRunner`, `serve` y `stdin`. Al implementarlo se vio que
+su único consumidor serían los ejemplos y que obligaría a construir puertos que el entrypoint no
+necesita (un `fs` sin `shell` arrastraría el runner). Si la Fase 3 muestra que repetir cuatro líneas
+en cada entrypoint es el coste real, se añade entonces como azúcar en `platform/<host>.ts`, no como
+concepto del núcleo.
 
 **Lo que sí cambió de forma, y por qué:**
 
@@ -452,24 +450,20 @@ se puede bundlear sin arrastrarlo).
   entrada se cierra con la invocación y cada `run()` tiene la suya.
 - **Shell falla al construir sin entorno cuando `envAllowlist` no está vacío**, en vez de arrancar
   el proceso con un entorno que la composición creía poblado.
-- **`web` conserva el `fetch` estándar como default** (es API Web, no un host) y exige `resolver`,
-  que es lo que no existe en el estándar.
+- **`web` conserva el `fetch` estándar como default** (es API Web, no un host).
 - **Validación.** `deno test` en **408** (401 + 2 de la Fase 1 + 5 de la Fase 2); `deno lint` (91),
   `deno fmt --check` (110) y `deno task check` verdes; los cinco smokes (`store`, `shell`,
   `web-cap`, `http`, `web`) salen con 0.
-- **Deuda nueva.** `P10.1`: el `web` de Deno conserva la ventana TOCTOU de DNS (**P9.11**) y ahora
-  el resolvedor es un puerto explícito, así que un host con `dial` propio puede cerrarla sin tocar
-  la capacidad. `P10.2`: `sessions.ts` une rutas con `/` y su puerto no declara `pathStyle`; el
+- **Deuda nueva.** `P10.2`: `sessions.ts` une rutas con `/` y su puerto no declara `pathStyle`; el
   `.jsonl` de un host `win32` necesita que esa semántica llegue también al store.
 
-**Fase 3 (Node y Bun).** `@rorqual/platform-node` implementa los mismos ocho puertos sobre `node:*`,
-con la traducción de errores del sistema a los nombres que las capacidades leen (`ENOENT` →
-`NotFound`, `ENOTDIR` → `NotADirectory`, `EACCES`/`EPERM` → `PermissionDenied`, `ELOOP` →
-`FilesystemLoop`), grupo de procesos propio para que abortar mate a los descendientes, `node:http`
-con `closeAllConnections()` en `shutdown` y `node:dns/promises` con `ENOTFOUND`/`ENODATA` como lista
-vacía. `@rorqual/platform-bun` usa `Bun.spawn`, `Bun.serve`, `Bun.stdin` y `Bun.env`, y comparte con
-Node los puertos que Bun implementa sobre `node:*` (`fs`, sesiones, resolución): dos copias de
-`node:fs` solo darían dos sitios donde divergir.
+**Fase 3 (Node y Bun).** `@rorqual/platform-node` implementa los mismos siete puertos sobre
+`node:*`, con la traducción de errores del sistema a los nombres que las capacidades leen (`ENOENT`
+→ `NotFound`, `ENOTDIR` → `NotADirectory`, `EACCES`/`EPERM` → `PermissionDenied`, `ELOOP` →
+`FilesystemLoop`), grupo de procesos propio para que abortar mate a los descendientes y `node:http`
+con `closeAllConnections()` en `shutdown`. `@rorqual/platform-bun` usa `Bun.spawn`, `Bun.serve`,
+`Bun.stdin` y `Bun.env`, y comparte con Node los puertos que Bun implementa sobre `node:*` (`fs`,
+sesiones): dos copias de `node:fs` solo darían dos sitios donde divergir.
 
 - **La suite del harness corre en los dos runtimes.** [`tools/node/`](../tools/node) resuelve los
   especificadores con el grafo real de Deno (`deno info --json`), sirve los módulos de la caché JSR
@@ -622,7 +616,6 @@ El código ya cumple la regla; lo que queda es **distribución y verificación**
   — `ModuleImporter`.
 - [`rorqual/src/capabilities/fs.ts`](../rorqual/src/capabilities/fs.ts) — `FileSystemPort`.
 - [`rorqual/src/capabilities/shell.ts`](../rorqual/src/capabilities/shell.ts) — `CommandRunner`.
-- [`rorqual/src/capabilities/web.ts`](../rorqual/src/capabilities/web.ts) — `WebResolver`.
 - [`rorqual/src/sessions.ts`](../rorqual/src/sessions.ts) — `SessionFileSystem`.
 - [`rorqual/src/http.ts`](../rorqual/src/http.ts) — `ServeFn`.
 - [`rorqual/src/cli.ts`](../rorqual/src/cli.ts) — `CliOptions.input`.
