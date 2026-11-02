@@ -8,7 +8,7 @@
  * Se guarda como texto en un módulo por la misma razón que `simple-tool.ts`: sin disco ni permisos.
  */
 export const APPROVAL_DENIED = String
-  .raw`{"type":"session","id":"3f8c1d2e-9a4b-4c6d-8e0f-1a2b3c4d5e6f","createdAt":"2026-10-24T14:32:07.481Z"}
+  .raw`{"type":"session","v":1,"id":"3f8c1d2e-9a4b-4c6d-8e0f-1a2b3c4d5e6f","createdAt":"2026-10-24T14:32:07.481Z"}
 {"type":"message","message":{"role":"user","content":"clean the temp directory"}}
 {"type":"message","message":{"role":"assistant","content":"","toolCalls":[{"id":"call-1","name":"run_command","input":{"command":"rm -rf /tmp/scratch"}}]}}
 {"type":"message","message":{"role":"tool","name":"run_command","toolCallId":"call-1","content":"{\"error\":\"Tool \\\"run_command\\\" was not authorized: denied: user denied the command\"}"}}

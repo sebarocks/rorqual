@@ -58,8 +58,23 @@ export interface SessionFileSystem {
 const DEFAULT_DIRECTORY = ".rorqual/sessions"
 const SESSION_ID = /^[a-zA-Z0-9_-]+$/
 
+/**
+ * Versión del formato de sesión que escribe este harness.
+ *
+ * - **v0** es el formato anterior a M2: la cabecera no declara versión.
+ * - **v1** añade `v` a la cabecera. La forma de los mensajes y de la auditoría no cambia; la versión
+ *   declara quién escribió el archivo y habilita los migradores.
+ *
+ * Un archivo **conserva la versión con la que nació**: abrirlo no lo reescribe, y los registros que
+ * se le añaden son válidos para esa versión. Un bump que cambie la forma de los registros —el árbol
+ * de v2, por ejemplo— tendrá que decidir entonces cómo actualiza un archivo viejo; hoy no hace falta
+ * porque v0 y v1 comparten los mismos registros.
+ */
+export const SESSION_FORMAT_VERSION = 1
+
 interface SessionRecord {
   readonly type: "session"
+  readonly v: number
   readonly id: string
   readonly createdAt: string
 }
@@ -257,7 +272,12 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     }
     const managed = await this.#build(entry)
     try {
-      await appendRecord(this.#fileSystem, this.#path(id), { type: "session", id, createdAt })
+      await appendRecord(this.#fileSystem, this.#path(id), {
+        type: "session",
+        v: SESSION_FORMAT_VERSION,
+        id,
+        createdAt,
+      })
     } catch (error) {
       await managed.dispose()
       throw error
@@ -603,6 +623,75 @@ async function appendRecord(
   await fileSystem.appendTextFile(path, `${JSON.stringify(record)}\n`)
 }
 
+/**
+ * Estado de una sesión recién leída, antes de aplicar los migradores.
+ *
+ * Es lo que un migrador transforma: la versión de origen, la cabecera y el transcript. La auditoría
+ * no viaja aquí porque no es transcript; por eso abrir una sesión nunca reescribe el archivo y no
+ * puede perder registros `operation`.
+ */
+interface SessionFormatState {
+  readonly version: number
+  readonly createdAt: string
+  readonly messages: readonly Message[]
+}
+
+type SessionMigrator = (state: SessionFormatState) => SessionFormatState
+
+/**
+ * Migradores puros `vN → vN+1`.
+ *
+ * Cada uno sube exactamente una versión, y la cadena se aplica hasta la actual. Son puros a
+ * propósito: operan sobre el estado en memoria, no sobre el archivo, así que una migración fallida
+ * no puede dejar una sesión a medio escribir. v0→v1 solo declara la versión; los registros no
+ * cambian.
+ */
+const SESSION_MIGRATORS: Readonly<Record<number, SessionMigrator>> = {
+  0: (state) => ({ ...state, version: 1 }),
+}
+
+/**
+ * Aplica la cadena de migradores hasta la versión actual.
+ *
+ * Un migrador que no avanza se trata como defecto y no como bucle infinito: el archivo se aparta en
+ * cuarentena en vez de colgar el arranque.
+ */
+function migrateSession(state: SessionFormatState, path: string): SessionFormatState {
+  let current = state
+  while (current.version < SESSION_FORMAT_VERSION) {
+    const migrate = SESSION_MIGRATORS[current.version]
+    if (migrate === undefined) {
+      throw new Error(`No session migrator from version ${current.version} in ${path}`)
+    }
+    const next = migrate(current)
+    if (next.version <= current.version) {
+      throw new Error(`Session migrator from version ${current.version} did not advance in ${path}`)
+    }
+    current = next
+  }
+  return current
+}
+
+/**
+ * Lee la versión de la cabecera.
+ *
+ * Una cabecera sin `v` es una sesión v0: el formato anterior a M2. Una versión futura no es ilegible
+ * en abstracto, pero sí para este binario, así que se aparta en cuarentena —no destructiva— en vez
+ * de interpretarla como la actual.
+ */
+function readSessionVersion(record: Record<string, unknown>, path: string): number {
+  if (record.v === undefined) return 0
+  if (typeof record.v !== "number" || !Number.isInteger(record.v) || record.v < 0) {
+    throw new Error(`Invalid session version in ${path}`)
+  }
+  if (record.v > SESSION_FORMAT_VERSION) {
+    throw new Error(
+      `Unsupported session version ${record.v} in ${path}: this harness reads up to ${SESSION_FORMAT_VERSION}`,
+    )
+  }
+  return record.v
+}
+
 async function readSessionFile(
   fileSystem: SessionFileSystem,
   path: string,
@@ -613,6 +702,7 @@ async function readSessionFile(
   const lines = content.split("\n")
   if (!content.endsWith("\n")) lines.pop()
   let createdAt: string | undefined
+  let version: number | undefined
   const messages: Message[] = []
   for (const line of lines) {
     if (!line) continue
@@ -622,6 +712,7 @@ async function readSessionFile(
       record.type === "session" && record.id === expectedId && typeof record.createdAt === "string"
     ) {
       createdAt ??= record.createdAt
+      version ??= readSessionVersion(record, path)
     } else if (record.type === "message" && isMessage(record.message)) {
       messages.push(record.message)
     } else if (record.type === "operation" && isOperationMetadata(record)) {
@@ -631,8 +722,9 @@ async function readSessionFile(
       throw new Error(`Invalid session record in ${path}`)
     }
   }
-  if (!createdAt) throw new Error(`Session metadata is missing in ${path}`)
-  return { createdAt, messages }
+  if (!createdAt || version === undefined) throw new Error(`Session metadata is missing in ${path}`)
+  const migrated = migrateSession({ version, createdAt, messages }, path)
+  return { createdAt: migrated.createdAt, messages: [...migrated.messages] }
 }
 
 /**

@@ -143,6 +143,7 @@ export {
 } from "./src/providers.ts"
 export { runManagerComponent, type RunManagerOptions } from "./src/runs.ts"
 export {
+  SESSION_FORMAT_VERSION,
   type SessionConfig,
   type SessionFileSystem,
   sessionStoreComponent,
