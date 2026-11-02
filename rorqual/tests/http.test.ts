@@ -94,6 +94,63 @@ Deno.test("POST /sessions crea y GET /sessions/:id sirve metadata, estado e hist
   await ctx.fiber.dispose()
 })
 
+Deno.test("GET /sessions/:id/entries y POST fork/clone exponen el árbol", async () => {
+  const ctx = await setup()
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+  const created = await createSession(ctx)
+  const run = await ctx.runManager.start(created.id, "hola")
+  await run.done
+
+  const entriesResponse = await fetch(api(`/sessions/${created.id}/entries`, {}, TEST_TOKEN))
+  assertEquals(entriesResponse.status, 200)
+  const tree = await readJson<
+    { entries: Array<{ id: string; parentId: string | null }>; leafId: string }
+  >(entriesResponse)
+  assertEquals(tree.entries.length, 2)
+  assertEquals(tree.entries[0].parentId, null)
+  assertEquals(tree.entries[1].parentId, tree.entries[0].id)
+  assertEquals(tree.leafId, tree.entries[1].id)
+
+  const clonedResponse = await fetch(
+    api(`/sessions/${created.id}/clone`, { method: "POST" }, TEST_TOKEN),
+  )
+  assertEquals(clonedResponse.status, 201)
+  const cloned = await readJson<{ id: string }>(clonedResponse)
+  assertEquals(cloned.id === created.id, false)
+  const clonedDetail = await readJson<{ messages: Array<{ content: string }> }>(
+    await fetch(api(`/sessions/${cloned.id}`, {}, TEST_TOKEN)),
+  )
+  assertEquals(clonedDetail.messages.map((message) => message.content), [
+    "hola",
+    "answer:hola",
+  ])
+
+  const forkedResponse = await fetch(jsonApi(
+    `/sessions/${created.id}/fork`,
+    "POST",
+    { entryId: tree.entries[0].id },
+    TEST_TOKEN,
+  ))
+  assertEquals(forkedResponse.status, 201)
+  const forked = await readJson<{ id: string }>(forkedResponse)
+  const forkedDetail = await readJson<{ messages: Array<{ content: string }> }>(
+    await fetch(api(`/sessions/${forked.id}`, {}, TEST_TOKEN)),
+  )
+  assertEquals(forkedDetail.messages.map((message) => message.content), ["hola"])
+
+  assertEquals((await fetch(api("/sessions/unknown/entries", {}, TEST_TOKEN))).status, 404)
+  const badEntry = await fetch(jsonApi(
+    `/sessions/${created.id}/fork`,
+    "POST",
+    { entryId: "nope" },
+    TEST_TOKEN,
+  ))
+  assertEquals(badEntry.status, 400)
+  assertEquals((await readError(badEntry)).code, "invalid_input")
+
+  await ctx.fiber.dispose()
+})
+
 Deno.test("los mensajes rechazan sesiones desconocidas y solapamientos, y cancel responde", async () => {
   let markStarted!: () => void
   const started = new Promise<void>((resolve) => markStarted = resolve)

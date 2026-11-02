@@ -113,6 +113,7 @@ export async function replay(scenario: ReplayScenario): Promise<ReplayOutcome> {
 
     const composition: Component[] = []
     let approvalId = 0
+    let entryId = 0
     // La capacidad se monta siempre: una sesión grabada que pidió aprobación no se puede reproducir
     // sin ella, y con tools que no la declaran no interviene. Los ids son deterministas porque el
     // replay no persiste aprobaciones (eso es M4), pero los eventos los llevan.
@@ -122,8 +123,9 @@ export async function replay(scenario: ReplayScenario): Promise<ReplayOutcome> {
       directory: REPLAY_DIRECTORY,
       fileSystem,
       // La cabecera del fixture manda: el replay no inventa un id ni una fecha que luego haya que
-      // normalizar para que la comparación pase.
+      // normalizar para que la comparación pase. Los ids de entrada también: el golden los congela.
       createId: () => header.id,
+      createEntryId: () => `e${++entryId}`,
       now: () => new Date(header.createdAt),
       composition,
     })).await()

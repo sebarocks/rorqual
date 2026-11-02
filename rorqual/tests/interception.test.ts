@@ -493,14 +493,13 @@ Deno.test("el log de sesión registra la clase de cada operación y la sesión s
   const content = await log.readTextFile(`sessions/${id}.jsonl`)
   assert(content !== undefined)
   const records = content.trim().split("\n").map((line) => JSON.parse(line))
-  assertEquals(records.filter((record) => record.type === "operation"), [
-    {
-      type: "operation",
-      service: "fs",
-      operation: "readTextFile",
-      reversibility: "reversible",
-    },
-  ])
+  // La identidad de la entrada es del árbol (v2) y es volátil; aquí importa la auditoría.
+  assertEquals(
+    records
+      .filter((record) => record.type === "operation")
+      .map(({ service, operation, reversibility }) => ({ service, operation, reversibility })),
+    [{ service: "fs", operation: "readTextFile", reversibility: "reversible" }],
+  )
   assertEquals(records.filter((record) => record.type === "message").length, 1)
 
   // El lector salta el registro de auditoría: la sesión se restaura con sus mensajes y sin cuarentena.
@@ -757,9 +756,12 @@ Deno.test("una emisión no puede cambiar el tipo del registro de auditoría", as
   }
   const content = await log.readTextFile(`sessions/${id}.jsonl`)
   const records = (content ?? "").trim().split("\n").map((line) => JSON.parse(line))
-  assertEquals(records.filter((record) => record.type === "operation"), [
-    { type: "operation", service: "fs", operation: "readTextFile", reversibility: "reversible" },
-  ])
+  assertEquals(
+    records
+      .filter((record) => record.type === "operation")
+      .map(({ service, operation, reversibility }) => ({ service, operation, reversibility })),
+    [{ service: "fs", operation: "readTextFile", reversibility: "reversible" }],
+  )
 
   const restored = Context.create()
   await installBase(restored, echoLlm())

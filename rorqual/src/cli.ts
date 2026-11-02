@@ -85,7 +85,7 @@ export function cliComponent(options: CliOptions): Component {
                 }
                 if (command === "/help") {
                   output(
-                    "/new /sessions /use <id> /history /cancel /tools /delete <id> /approve <id> allow|deny [reason] /quit",
+                    "/new /sessions /use <id> /history /entries /fork [entryId] /clone /cancel /tools /delete <id> /approve <id> allow|deny [reason] /quit",
                   )
                 } else if (command === "/new") {
                   const session = await ctx.sessionStore.create()
@@ -114,6 +114,31 @@ export function cliComponent(options: CliOptions): Component {
                   else {
                     for (const message of session.session.messages()) {
                       output(formatMessage(message))
+                    }
+                  }
+                } else if (command === "/entries") {
+                  // Sin `open()`: la vista del árbol no materializa la sesión.
+                  const entries = selectedId ? ctx.sessionStore.entries(selectedId) : undefined
+                  if (!selectedId) output("No active session. Use /new or send a message.")
+                  else if (!entries) output(`Session not found: ${selectedId}`)
+                  else {
+                    for (const entry of entries) {
+                      const label = entry.message?.role ?? `operation:${entry.operation?.service}`
+                      const detail = entry.message?.content ?? entry.operation?.operation ?? ""
+                      output(`${entry.id} <- ${entry.parentId ?? "-"} ${label} ${preview(detail)}`)
+                    }
+                  }
+                } else if (command === "/fork" || command === "/clone") {
+                  if (!selectedId) output("No active session. Use /new or send a message.")
+                  else {
+                    try {
+                      const forked = command === "/clone"
+                        ? await ctx.sessionStore.clone(selectedId)
+                        : await ctx.sessionStore.fork(selectedId, args[0])
+                      selectedId = forked.id
+                      output(`Forked session ${forked.id}`)
+                    } catch (error) {
+                      output(error instanceof Error ? error.message : String(error))
                     }
                   }
                 } else if (command === "/cancel") {
@@ -213,6 +238,12 @@ const MAX_TOOL_RESULT = 500
 function truncate(text: string): string {
   if (text.length <= MAX_TOOL_RESULT) return text
   return `${text.slice(0, MAX_TOOL_RESULT)}… (${text.length - MAX_TOOL_RESULT} chars more)`
+}
+
+/** Resumen de una entrada del árbol en una línea, para `/entries`. */
+function preview(text: string, limit = 60): string {
+  const single = text.replace(/\s+/g, " ").trim()
+  return single.length > limit ? `${single.slice(0, limit)}…` : single
 }
 
 function printEvent(event: HarnessEvent, output: (line: string) => void): void {

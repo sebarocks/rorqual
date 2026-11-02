@@ -12,12 +12,14 @@ import {
 import "../src/contracts.ts"
 import {
   blockingLlm,
+  echoLlm,
   fakeAgentComponent,
   GhostFileSystem,
   installBase,
   installInteractive,
   installStorage,
   MemorySessionFileSystem,
+  nextEvent,
 } from "./support/harness.ts"
 
 Deno.test("interactive sessions have isolated transcripts and publish run events", async () => {
@@ -165,6 +167,36 @@ Deno.test("CLI handles local session commands without owning agent-loop logic", 
   assertEquals(ctx.sessionStore.list().length, 1)
   assertEquals(output.some((line) => line.startsWith("Created session ")), true)
   assertEquals(output.some((line) => line.includes("calculate: Safe arithmetic")), true)
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("la CLI muestra el árbol de la sesión y la bifurca", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  await installBase(ctx, echoLlm())
+  let entry = 0
+  await installStorage(ctx, fileSystem, { createEntryId: () => `e${++entry}` })
+  const output: string[] = []
+  const commands = async function* () {
+    const completed = nextEvent(ctx, "run.completed")
+    yield "hola"
+    await completed
+    yield "/entries"
+    yield "/clone"
+    yield "/entries"
+    yield "/quit"
+  }
+  const cli = ctx.use(
+    cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
+  )
+  await cli.await()
+  await ctx.cli.run()
+
+  assertEquals(output.includes("e1 <- - user hola"), true)
+  assertEquals(output.includes("e2 <- e1 assistant answer:hola"), true)
+  assertEquals(output.some((line) => line.startsWith("Forked session ")), true)
+  assertEquals(ctx.sessionStore.list().length, 2)
 
   await ctx.fiber.dispose()
 })

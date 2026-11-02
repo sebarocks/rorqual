@@ -108,11 +108,36 @@ export interface QuarantinedSession {
   readonly error: string
 }
 
+/**
+ * Una entrada del `.jsonl` vista como nodo del árbol de la sesión.
+ *
+ * `id`/`parentId` son el enlace que hace ramificable el archivo: la primera entrada de la rama tiene
+ * `parentId: null` y cada una apunta a una anterior. Un mensaje y una operación auditada son entradas
+ * del mismo árbol, así que una operación también puede ser el punto de corte de un fork.
+ *
+ * Se expone la entrada —no solo el id— porque el transporte necesita mostrar qué rama elige la
+ * persona antes de bifurcar; en una sesión v0/v1 los ids son sintéticos y estables, asignados al
+ * migrar.
+ */
+export interface SessionEntryInfo {
+  readonly id: string
+  readonly parentId: string | null
+  readonly message?: Message
+  readonly operation?: OperationMetadata
+}
+
 export interface ManagedSession extends SessionInfo {
   readonly session: Session
   readonly agent: Agent
   readonly tools: ToolSet
   onMessage(listener: (message: Message) => void): () => void
+  /**
+   * Árbol de entradas de la sesión montada, en orden de append.
+   *
+   * Es la vista viva de lo que el store escribe: incluye la auditoría y los mensajes, y la última
+   * entrada es la hoja sobre la que se seguiría escribiendo.
+   */
+  entries(): readonly SessionEntryInfo[]
   /**
    * Resuelve un servicio publicado por la composición de la sesión; `undefined` si no está.
    *
@@ -150,6 +175,24 @@ export interface SessionStore {
    * ya está abierta, devuelve los mensajes vivos. `undefined` si la sesión no existe.
    */
   history(id: string): readonly Message[] | undefined
+  /**
+   * Árbol de entradas de una sesión, sin montarla.
+   *
+   * Si está montada devuelve la vista viva; si no, lo que el archivo declara. `undefined` si la
+   * sesión no existe. Es la lectura que necesita un cliente para elegir un punto de bifurcación.
+   */
+  entries(id: string): readonly SessionEntryInfo[] | undefined
+  /**
+   * Crea una sesión nueva con el prefijo del árbol hasta `entryId`.
+   *
+   * Sin `entryId`, el prefijo es la rama actual (la hoja), que es lo que hace `clone`. La sesión
+   * origen no se modifica y la nueva nace en la versión actual del formato, con los mismos registros
+   * —auditoría incluida— y los mismos ids de entrada. Falla con conflicto si la sesión origen está
+   * ejecutando, porque el árbol que se copia quedaría a medias.
+   */
+  fork(id: string, entryId?: string): Promise<ManagedSession>
+  /** Copia de la rama actual de una sesión; equivale a `fork` sin punto de corte. */
+  clone(id: string): Promise<ManagedSession>
   /** Archivos apartados por no poder leerse; nunca abortan el arranque. */
   quarantined(): readonly QuarantinedSession[]
   remove(id: string): Promise<boolean>

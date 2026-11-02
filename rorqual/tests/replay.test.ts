@@ -123,7 +123,7 @@ Deno.test("la normalización ignora ids, fechas y orden de claves, pero no el co
 
 Deno.test("el replay falla si el loop no consume el guion entero", async () => {
   const extra =
-    `${SIMPLE_TOOL}{"type":"message","message":{"role":"assistant","content":"sobra"}}\n`
+    `${SIMPLE_TOOL}{"type":"message","id":"e5","parentId":"e4","message":{"role":"assistant","content":"sobra"}}\n`
 
   await assertRejects(
     () => replay({ name: "guion-de-mas", log: extra, tools: [addTool] }),
@@ -161,17 +161,12 @@ Deno.test("el replay rechaza un fixture que el lector del store no puede abrir",
   )
 })
 
-/** Reescribe un `.jsonl` invirtiendo el orden de claves de cada registro y de cada mensaje. */
+/** Reescribe un `.jsonl` invirtiendo el orden de claves de cada registro y de cada objeto anidado. */
 function reorderKeys(log: string): string {
   const lines = log.split("\n").filter((line) => line !== "")
-  const reordered = lines.map((line) => {
-    const record = JSON.parse(line) as Record<string, unknown>
-    if (record.type === "message") {
-      const message = record.message as Record<string, unknown>
-      return JSON.stringify({ type: record.type, message: reverseKeys(message) })
-    }
-    return JSON.stringify(reverseKeys(record))
-  })
+  const reordered = lines.map((line) =>
+    JSON.stringify(reverseKeys(JSON.parse(line) as Record<string, unknown>))
+  )
   return `${reordered.join("\n")}\n`
 }
 

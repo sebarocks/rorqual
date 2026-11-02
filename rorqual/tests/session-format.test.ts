@@ -85,10 +85,11 @@ Deno.test("una sesión v0 se lee, se migra en memoria y no se reescribe", async 
 
 Deno.test("una sesión v1 se lee sin cuarentena", async () => {
   const fileSystem = new MemorySessionFileSystem()
+  // v1 literal: la versión bajo prueba no puede seguir a la constante del formato.
   await fileSystem.appendTextFile(
     "sessions/actual.jsonl",
     log(
-      header("actual", { v: SESSION_FORMAT_VERSION }),
+      header("actual", { v: 1 }),
       { type: "message", message: { role: "user", content: "hola" } },
     ),
   )

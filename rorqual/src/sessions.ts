@@ -8,6 +8,7 @@ import type {
   QuarantinedSession,
   Reversibility,
   Session,
+  SessionEntryInfo,
   SessionInfo,
   SessionLease,
   SessionRuns,
@@ -23,6 +24,14 @@ import { llmProvider, toolsProvider } from "./providers.ts"
 export interface SessionStoreOptions {
   readonly directory?: string
   readonly createId?: () => string
+  /**
+   * Generador de identificadores de entrada del árbol (v2). Por defecto `crypto.randomUUID()`.
+   *
+   * Se inyecta para que el store sea determinista en las pruebas y en el replay, igual que
+   * `createId`. Un id repetido dentro de una sesión es un defecto del generador y falla cerrado: no
+   * se sobrescribe una entrada.
+   */
+  readonly createEntryId?: () => string
   readonly now?: () => Date
   /**
    * Puerto de almacenamiento de sesiones. **Obligatorio**: el harness no escribe en el filesystem
@@ -61,16 +70,21 @@ const SESSION_ID = /^[a-zA-Z0-9_-]+$/
 /**
  * Versión del formato de sesión que escribe este harness.
  *
- * - **v0** es el formato anterior a M2: la cabecera no declara versión.
- * - **v1** añade `v` a la cabecera. La forma de los mensajes y de la auditoría no cambia; la versión
- *   declara quién escribió el archivo y habilita los migradores.
+ * - **v0** es el formato anterior a M2: la cabecera no declara versión y cada registro no tiene
+ *   identidad propia.
+ * - **v1** añade `v` a la cabecera; los registros siguen sin identidad.
+ * - **v2** añade `id`/`parentId` a cada registro y convierte el `.jsonl` en un árbol. La última
+ *   entrada es la hoja: el transcript es el camino de la hoja a la raíz, y dos entradas con el mismo
+ *   `parentId` son dos ramas.
  *
  * Un archivo **conserva la versión con la que nació**: abrirlo no lo reescribe, y los registros que
- * se le añaden son válidos para esa versión. Un bump que cambie la forma de los registros —el árbol
- * de v2, por ejemplo— tendrá que decidir entonces cómo actualiza un archivo viejo; hoy no hace falta
- * porque v0 y v1 comparten los mismos registros.
+ * se le añaden son válidos para esa versión. Una sesión v0/v1 sigue escribiendo registros sin ids;
+ * al bifurcarla nace una v2 con el árbol reconstruido. Abrir un archivo v2 no reescribe nada.
  */
-export const SESSION_FORMAT_VERSION = 1
+export const SESSION_FORMAT_VERSION = 2
+
+/** Primera versión con árbol: a partir de aquí cada registro lleva `id`/`parentId`. */
+const TREE_VERSION = 2
 
 interface SessionRecord {
   readonly type: "session"
@@ -81,6 +95,9 @@ interface SessionRecord {
 
 interface MessageRecord {
   readonly type: "message"
+  /** Presentes desde v2; en versiones anteriores el registro no tiene identidad propia. */
+  readonly id?: string
+  readonly parentId?: string | null
   readonly message: Message
 }
 
@@ -93,6 +110,9 @@ interface MessageRecord {
  */
 interface OperationRecord {
   readonly type: "operation"
+  /** Presentes desde v2; en versiones anteriores el registro no tiene identidad propia. */
+  readonly id?: string
+  readonly parentId?: string | null
   readonly service: string
   readonly operation: string
   readonly reversibility: Reversibility
@@ -101,9 +121,36 @@ interface OperationRecord {
 /** Todo lo que puede aparecer en el `.jsonl` de una sesión. */
 type SessionLogRecord = SessionRecord | MessageRecord | OperationRecord
 
+/**
+ * Registro leído y su lugar en el árbol.
+ *
+ * Antes de migrar, `id`/`parentId` pueden faltar: así se leen v0 y v1. Después de la cadena de
+ * migradores toda entrada tiene ambos, y `ChainedEntry` es esa garantía.
+ */
+interface SessionLogEntry {
+  readonly id?: string
+  readonly parentId?: string | null
+  readonly record: MessageRecord | OperationRecord
+}
+
+/** Entrada ya migrada: pertenece al árbol y su `parentId` apunta a una entrada anterior. */
+interface ChainedEntry {
+  readonly id: string
+  readonly parentId: string | null
+  readonly record: MessageRecord | OperationRecord
+}
+
+/** Lo que `readSessionFile` devuelve: versión de archivo, cabecera y árbol migrado. */
+interface ParsedSession {
+  readonly version: number
+  readonly createdAt: string
+  readonly entries: readonly ChainedEntry[]
+}
+
 export function sessionStoreComponent(options: SessionStoreOptions): Component {
   const directory = options.directory ?? DEFAULT_DIRECTORY
   const createId = options.createId ?? (() => crypto.randomUUID())
+  const createEntryId = options.createEntryId ?? (() => crypto.randomUUID())
   const now = options.now ?? (() => new Date())
   if (options.fileSystem === undefined) {
     throw new TypeError("sessionStoreComponent requires a fileSystem port")
@@ -122,6 +169,7 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
         ctx.events,
         composition,
         createId,
+        createEntryId,
         now,
         fileSystem,
       )
@@ -145,8 +193,10 @@ function toComposition(
 interface SessionEntry {
   readonly id: string
   readonly createdAt: string
-  /** Transcript validado pendiente de montar; se libera al abrir la sesión. */
-  messages?: readonly Message[]
+  /** Versión del archivo en disco: gobierna qué forma tienen los registros que se le añaden. */
+  readonly version: number
+  /** Árbol validado pendiente de montar; se libera al abrir la sesión. */
+  log?: readonly ChainedEntry[]
   managed?: ManagedSession
   /** Montaje en vuelo, para que dos aperturas simultáneas no construyan dos árboles. */
   opening?: Promise<ManagedSession>
@@ -163,6 +213,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   readonly #events: HarnessEvents
   readonly #composition: readonly Component[]
   readonly #createId: () => string
+  readonly #createEntryId: () => string
   readonly #now: () => Date
   readonly #fileSystem: SessionFileSystem
   readonly #sessions = new Map<string, SessionEntry>()
@@ -176,6 +227,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     events: HarnessEvents,
     composition: readonly Component[],
     createId: () => string,
+    createEntryId: () => string,
     now: () => Date,
     fileSystem: SessionFileSystem,
   ) {
@@ -186,13 +238,16 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#events = events
     this.#composition = composition
     this.#createId = createId
+    this.#createEntryId = createEntryId
     this.#now = now
     this.#fileSystem = fileSystem
   }
 
   async restore(): Promise<void> {
     await this.#fileSystem.ensureDirectory(this.#directory)
-    const records: Array<{ id: string; createdAt: string; messages: Message[] }> = []
+    const records: Array<
+      { id: string; createdAt: string; version: number; entries: readonly ChainedEntry[] }
+    > = []
     for (const name of await this.#fileSystem.listFiles(this.#directory)) {
       if (name.endsWith(".deleting")) {
         // Tumba de un borrado interrumpido: se completa la intención original. Best-effort, porque
@@ -221,7 +276,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       this.#sessions.set(record.id, {
         id: record.id,
         createdAt: record.createdAt,
-        messages: record.messages,
+        version: record.version,
+        log: record.entries,
         status: "idle",
         leases: 0,
         readers: 0,
@@ -257,18 +313,16 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
 
   async create(): Promise<ManagedSession> {
     this.#assertLive()
-    const id = this.#createId()
-    if (!SESSION_ID.test(id) || this.#sessions.has(id)) {
-      throw new HarnessError("invalid_input", `Invalid or duplicate session id: ${id}`)
-    }
+    const id = this.#newSessionId()
     const createdAt = this.#now().toISOString()
     const entry: SessionEntry = {
       id,
       createdAt,
+      version: SESSION_FORMAT_VERSION,
+      log: [],
       status: "idle",
       leases: 0,
       readers: 0,
-      messages: [],
     }
     const managed = await this.#build(entry)
     try {
@@ -283,7 +337,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       throw error
     }
     entry.managed = managed
-    entry.messages = undefined
+    entry.log = undefined
     this.#sessions.set(id, entry)
     this.#events.publish({ type: "session.created", sessionId: id })
     return managed
@@ -320,7 +374,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       throw new HarnessError("conflict", `Session is ${entry.status}: ${entry.id}`)
     }
     entry.managed = managed
-    entry.messages = undefined
+    entry.log = undefined
     return managed
   }
 
@@ -345,7 +399,75 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     const entry = this.#sessions.get(id)
     if (!entry) return undefined
     if (entry.managed) return entry.managed.session.messages()
-    return [...entry.messages ?? []]
+    return messagesOf(entry.log ?? [])
+  }
+
+  /**
+   * Árbol de entradas de una sesión sin montarla.
+   *
+   * Montada, la vista viva es la fuente de verdad; si no, sale del archivo validado al recuperar.
+   */
+  entries(id: string): readonly SessionEntryInfo[] | undefined {
+    const entry = this.#sessions.get(id)
+    if (!entry) return undefined
+    if (entry.managed) return entry.managed.entries()
+    return (entry.log ?? []).map(toEntryInfo)
+  }
+
+  /**
+   * Bifurca una sesión en el punto `entryId` (o en la hoja actual).
+   *
+   * Se lee el archivo en vez de la copia montada: con la sesión inactiva —lo garantiza la reserva—
+   * disco y memoria coinciden, y así el fork funciona igual para una sesión que nunca se abrió. El
+   * prefijo conserva los ids de entrada, de modo que una rama bifurcada se puede reconocer.
+   */
+  async fork(id: string, entryId?: string): Promise<ManagedSession> {
+    this.#assertLive()
+    if (!this.#sessions.has(id)) throw new HarnessError("not_found", `Unknown session: ${id}`)
+    // Una sesión en ejecución tiene el árbol a medias; el conflicto es la respuesta correcta.
+    const lease = this.acquire(id)
+    try {
+      const parsed = await readSessionFile(this.#fileSystem, this.#path(id), id)
+      if (parsed === undefined) throw new HarnessError("not_found", `Unknown session: ${id}`)
+      const leafId = parsed.entries.at(-1)?.id
+      const cut = entryId ?? leafId
+      const prefix = cut === undefined ? [] : pathTo(parsed.entries, cut)
+      if (entryId !== undefined && prefix.length === 0) {
+        throw new HarnessError("invalid_input", `Unknown entry: ${entryId}`)
+      }
+      const newId = this.#newSessionId()
+
+      const createdAt = this.#now().toISOString()
+      await this.#writeSession(newId, createdAt, prefix)
+      const entry: SessionEntry = {
+        id: newId,
+        createdAt,
+        version: SESSION_FORMAT_VERSION,
+        log: prefix,
+        status: "idle",
+        leases: 0,
+        readers: 0,
+      }
+      let managed: ManagedSession
+      try {
+        managed = await this.#build(entry)
+      } catch (error) {
+        await this.#fileSystem.remove(this.#path(newId)).catch(() => undefined)
+        throw error
+      }
+      entry.managed = managed
+      entry.log = undefined
+      this.#sessions.set(newId, entry)
+      this.#events.publish({ type: "session.created", sessionId: newId })
+      return managed
+    } finally {
+      lease.release()
+    }
+  }
+
+  /** Copia de la rama actual: un fork en la hoja. */
+  clone(id: string): Promise<ManagedSession> {
+    return this.fork(id)
   }
 
   quarantined(): readonly QuarantinedSession[] {
@@ -484,10 +606,48 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     return this.#file(`${id}.jsonl`)
   }
 
+  /** Id de sesión nuevo y válido: el generador no puede devolver uno repetido ni escaparse del directorio. */
+  #newSessionId(): string {
+    const id = this.#createId()
+    if (!SESSION_ID.test(id) || this.#sessions.has(id)) {
+      throw new HarnessError("invalid_input", `Invalid or duplicate session id: ${id}`)
+    }
+    return id
+  }
+
+  /**
+   * Escribe una sesión completa de una vez: cabecera en la versión actual y el prefijo del árbol.
+   *
+   * Se usa solo al bifurcar, donde el archivo nace entero. Si ya existiera un archivo con ese id se
+   * falla en vez de anexar: un id repetido no puede fusionar dos historias.
+   */
+  async #writeSession(
+    id: string,
+    createdAt: string,
+    entries: readonly ChainedEntry[],
+  ): Promise<void> {
+    if (await this.#fileSystem.readTextFile(this.#path(id)) !== undefined) {
+      throw new HarnessError("invalid_input", `Session file already exists: ${id}`)
+    }
+    const header: SessionRecord = { type: "session", v: SESSION_FORMAT_VERSION, id, createdAt }
+    const lines = [JSON.stringify(header)]
+    for (const entry of entries) {
+      lines.push(JSON.stringify(
+        wireRecord(entry.record, entry.id, entry.parentId, SESSION_FORMAT_VERSION),
+      ))
+    }
+    await this.#fileSystem.appendTextFile(this.#path(id), `${lines.join("\n")}\n`)
+  }
+
   async #build(entry: SessionEntry): Promise<ManagedSession> {
-    const { id, createdAt } = entry
+    const { id, createdAt, version } = entry
     const ctx = Context.create()
-    const messages = [...entry.messages ?? []]
+    // Árbol vivo: la copia validada más las entradas que se añadan. La última entrada es la hoja
+    // sobre la que se escribe, y `entryIds` impide que un generador defectuoso pise una entrada.
+    const log: ChainedEntry[] = [...entry.log ?? []]
+    let leafId = log.at(-1)?.id ?? null
+    const entryIds = new Set(log.map((record) => record.id))
+    const messages = messagesOf(log)
     const messageListeners = new Set<(message: Message) => void>()
     // Ámbito de hooks de la sesión: el waterfall `tools.pre_execute` de una sesión no despierta a
     // los observadores de otra, mientras que publicar sigue publicando en el bus del harness, que
@@ -497,8 +657,42 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     // concurrentes al mismo archivo podrían intercalar registros. Un fallo no rompe la cadena —la
     // escritura siguiente espera al cierre de esta, no a su éxito—, pero sí se propaga a su llamador.
     let writes: Promise<void> = Promise.resolve()
-    const write = (record: SessionLogRecord): Promise<void> => {
-      const next = writes.then(() => appendRecord(this.#fileSystem, this.#path(id), record))
+    /**
+     * Identificador de la entrada siguiente.
+     *
+     * En un archivo v0/v1 los registros no llevan id, pero el árbol en memoria sí lo necesita para
+     * que `entries()` y un fork sean posibles. El id sintético es por posición (`legacy-N`), así que
+     * una relectura del archivo produce exactamente los mismos: es estable sin escribirlo.
+     */
+    const nextEntryId = (): string => {
+      const candidate = version >= TREE_VERSION ? this.#createEntryId() : `legacy-${log.length + 1}`
+      if (typeof candidate !== "string" || candidate.length === 0) {
+        throw new TypeError("createEntryId must return a non-empty string")
+      }
+      if (entryIds.has(candidate)) {
+        throw new HarnessError("invalid_input", `Duplicate session entry id: ${candidate}`)
+      }
+      return candidate
+    }
+    /**
+     * Escribe una entrada y la cuelga de la hoja.
+     *
+     * El id y el padre se calculan **dentro** de la cola: dos apéndices concurrentes encadenan uno
+     * detrás del otro en vez de compartir el mismo `parentId`.
+     */
+    const write = (record: MessageRecord | OperationRecord): Promise<void> => {
+      const next = writes.then(async () => {
+        const entryId = nextEntryId()
+        const parentId = leafId
+        await appendRecord(
+          this.#fileSystem,
+          this.#path(id),
+          wireRecord(record, entryId, parentId, version),
+        )
+        log.push({ id: entryId, parentId, record })
+        entryIds.add(entryId)
+        leafId = entryId
+      })
       writes = next.catch(() => {})
       return next
     }
@@ -583,6 +777,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
           messageListeners.add(listener)
           return () => messageListeners.delete(listener)
         },
+        entries: () => log.map(toEntryInfo),
         service: <K extends keyof Services & string>(key: K): Services[K] | undefined =>
           ctx.get(key) as Services[K] | undefined,
         async dispose() {
@@ -626,14 +821,14 @@ async function appendRecord(
 /**
  * Estado de una sesión recién leída, antes de aplicar los migradores.
  *
- * Es lo que un migrador transforma: la versión de origen, la cabecera y el transcript. La auditoría
- * no viaja aquí porque no es transcript; por eso abrir una sesión nunca reescribe el archivo y no
- * puede perder registros `operation`.
+ * Es lo que un migrador transforma: la versión de origen, la cabecera y las entradas del archivo.
+ * Incluye la auditoría —es parte del árbol, aunque no del transcript—, así que migrar en memoria no
+ * pierde registros y abrir una sesión nunca reescribe el archivo.
  */
 interface SessionFormatState {
   readonly version: number
   readonly createdAt: string
-  readonly messages: readonly Message[]
+  readonly entries: readonly SessionLogEntry[]
 }
 
 type SessionMigrator = (state: SessionFormatState) => SessionFormatState
@@ -643,11 +838,32 @@ type SessionMigrator = (state: SessionFormatState) => SessionFormatState
  *
  * Cada uno sube exactamente una versión, y la cadena se aplica hasta la actual. Son puros a
  * propósito: operan sobre el estado en memoria, no sobre el archivo, así que una migración fallida
- * no puede dejar una sesión a medio escribir. v0→v1 solo declara la versión; los registros no
- * cambian.
+ * no puede dejar una sesión a medio escribir. v0→v1 solo declara la versión; v1→v2 encadena las
+ * entradas con ids sintéticos y estables por posición (`legacy-N`).
  */
 const SESSION_MIGRATORS: Readonly<Record<number, SessionMigrator>> = {
   0: (state) => ({ ...state, version: 1 }),
+  1: (state) => ({ ...state, version: 2, entries: chainEntries(state.entries) }),
+}
+
+/**
+ * Asigna ids y padres a las entradas de una sesión v0/v1.
+ *
+ * El id es `legacy-N` por posición y no un UUID a propósito: el archivo no guarda ids, así que cada
+ * relectura tiene que reconstruir exactamente los mismos. Un id aleatorio rompería cualquier fork
+ * pedido con un id que el cliente obtuvo antes de recargar.
+ */
+function chainEntries(
+  entries: readonly SessionLogEntry[],
+): readonly SessionLogEntry[] {
+  const chained: SessionLogEntry[] = []
+  let parentId: string | null = null
+  for (const [index, entry] of entries.entries()) {
+    const id = `legacy-${index + 1}`
+    chained.push({ record: entry.record, id, parentId })
+    parentId = id
+  }
+  return chained
 }
 
 /**
@@ -696,35 +912,187 @@ async function readSessionFile(
   fileSystem: SessionFileSystem,
   path: string,
   expectedId: string,
-): Promise<{ createdAt: string; messages: Message[] } | undefined> {
+): Promise<ParsedSession | undefined> {
   const content = await fileSystem.readTextFile(path)
   if (content === undefined) return undefined
   const lines = content.split("\n")
   if (!content.endsWith("\n")) lines.pop()
   let createdAt: string | undefined
   let version: number | undefined
-  const messages: Message[] = []
-  for (const line of lines) {
+  const entries: SessionLogEntry[] = []
+  for (const [index, line] of lines.entries()) {
     if (!line) continue
     const record: unknown = JSON.parse(line)
     if (!isRecord(record)) throw new Error(`Invalid session record in ${path}`)
-    if (
-      record.type === "session" && record.id === expectedId && typeof record.createdAt === "string"
-    ) {
+    if (record.type === "session") {
+      if (record.id !== expectedId || typeof record.createdAt !== "string") {
+        throw new Error(`Invalid session record in ${path}`)
+      }
       createdAt ??= record.createdAt
       version ??= readSessionVersion(record, path)
-    } else if (record.type === "message" && isMessage(record.message)) {
-      messages.push(record.message)
-    } else if (record.type === "operation" && isOperationMetadata(record)) {
-      // La auditoría no es transcript: se acepta y se salta. Un registro `operation` malformado sí
-      // invalida el archivo, como cualquier otro registro que la sesión no sabe leer.
-    } else {
-      throw new Error(`Invalid session record in ${path}`)
+      continue
     }
+    // La cabecera abre el archivo; un registro antes de ella no tiene versión con la que leerse.
+    if (version === undefined) throw new Error(`Session metadata is missing in ${path}`)
+    entries.push(readEntry(record, version, path, index))
   }
   if (!createdAt || version === undefined) throw new Error(`Session metadata is missing in ${path}`)
-  const migrated = migrateSession({ version, createdAt, messages }, path)
-  return { createdAt: migrated.createdAt, messages: [...migrated.messages] }
+  const migrated = migrateSession({ version, createdAt, entries }, path)
+  return { version, createdAt, entries: validateTree(migrated.entries, path) }
+}
+
+/** Convierte un registro en entrada, comprobando la forma que le exige la versión del archivo. */
+function readEntry(
+  record: Record<string, unknown>,
+  version: number,
+  path: string,
+  index: number,
+): SessionLogEntry {
+  if (record.type === "message") {
+    if (!isMessage(record.message)) throw new Error(`Invalid session record in ${path}`)
+    return entryFields(record, version, path, index, { type: "message", message: record.message })
+  }
+  if (record.type === "operation") {
+    if (!isOperationMetadata(record)) throw new Error(`Invalid session record in ${path}`)
+    return entryFields(record, version, path, index, {
+      type: "operation",
+      service: record.service,
+      operation: record.operation,
+      reversibility: record.reversibility,
+    })
+  }
+  throw new Error(`Invalid session record in ${path}`)
+}
+
+/** Extrae `id`/`parentId` cuando el archivo es v2; en versiones anteriores la entrada no los lleva. */
+function entryFields(
+  record: Record<string, unknown>,
+  version: number,
+  path: string,
+  index: number,
+  value: MessageRecord | OperationRecord,
+): SessionLogEntry {
+  if (version < TREE_VERSION) return { record: value }
+  if (typeof record.id !== "string" || record.id.length === 0) {
+    throw new Error(`Session entry ${index + 1} has no id in ${path}`)
+  }
+  if (record.parentId !== null && typeof record.parentId !== "string") {
+    throw new Error(`Session entry ${record.id} has an invalid parent in ${path}`)
+  }
+  return { id: record.id, parentId: record.parentId, record: value }
+}
+
+/**
+ * Comprueba que las entradas forman un árbol y devuelve la garantía tipada.
+ *
+ * Reglas: ids únicos y no vacíos; la primera entrada es la raíz; toda otra apunta a una entrada
+ * **anterior**. Que el padre sea anterior impide ciclos y padres ausentes de una vez, y deja pasar
+ * ramas (dos entradas con el mismo padre).
+ */
+function validateTree(
+  entries: readonly SessionLogEntry[],
+  path: string,
+): readonly ChainedEntry[] {
+  const byId = new Map<string, ChainedEntry>()
+  const chained: ChainedEntry[] = []
+  for (const [index, entry] of entries.entries()) {
+    const id = entry.id
+    if (typeof id !== "string" || id.length === 0) {
+      throw new Error(`Session entry ${index + 1} has no id in ${path}`)
+    }
+    if (byId.has(id)) throw new Error(`Duplicate session entry ${id} in ${path}`)
+    const parentId = entry.parentId ?? null
+    if (index === 0) {
+      if (parentId !== null) throw new Error(`Session entry ${id} is not a root in ${path}`)
+    } else if (parentId === null || !byId.has(parentId)) {
+      throw new Error(`Session entry ${id} points to an unknown parent in ${path}`)
+    }
+    const value: ChainedEntry = { id, parentId, record: entry.record }
+    byId.set(id, value)
+    chained.push(value)
+  }
+  return chained
+}
+
+/**
+ * Transcript de la rama que termina en la última entrada.
+ *
+ * El archivo puede contener varias ramas; la hoja es lo último que se añadió, así que el camino de
+ * la hoja a la raíz es lo que el modelo ve y lo que sirven `history` y la sesión montada.
+ */
+function messagesOf(entries: readonly ChainedEntry[]): Message[] {
+  if (entries.length === 0) return []
+  const byId = new Map(entries.map((entry) => [entry.id, entry]))
+  const path: ChainedEntry[] = []
+  let current: ChainedEntry | undefined = entries.at(-1)
+  while (current !== undefined) {
+    path.push(current)
+    current = current.parentId === null ? undefined : byId.get(current.parentId)
+  }
+  const messages: Message[] = []
+  for (const entry of path.reverse()) {
+    if (entry.record.type === "message") messages.push(entry.record.message)
+  }
+  return messages
+}
+
+/** Camino de la raíz a `entryId`; vacío si la entrada no existe. */
+function pathTo(
+  entries: readonly ChainedEntry[],
+  entryId: string,
+): readonly ChainedEntry[] {
+  const byId = new Map(entries.map((entry) => [entry.id, entry]))
+  const target = byId.get(entryId)
+  if (target === undefined) return []
+  const path: ChainedEntry[] = []
+  let current: ChainedEntry | undefined = target
+  while (current !== undefined) {
+    path.push(current)
+    current = current.parentId === null ? undefined : byId.get(current.parentId)
+  }
+  return path.reverse()
+}
+
+/** Vista pública de una entrada: mensaje o auditoría, con su lugar en el árbol. */
+function toEntryInfo(entry: ChainedEntry): SessionEntryInfo {
+  if (entry.record.type === "message") {
+    return { id: entry.id, parentId: entry.parentId, message: entry.record.message }
+  }
+  return {
+    id: entry.id,
+    parentId: entry.parentId,
+    operation: {
+      service: entry.record.service,
+      operation: entry.record.operation,
+      reversibility: entry.record.reversibility,
+    },
+  }
+}
+
+/**
+ * Registro que va al archivo.
+ *
+ * En v2 el id y el padre son parte del registro; en v0/v1 no se escriben, porque la versión del
+ * archivo manda. Se construye campo a campo para que un `type` ajeno no pueda colarse.
+ */
+function wireRecord(
+  record: MessageRecord | OperationRecord,
+  id: string,
+  parentId: string | null,
+  version: number,
+): SessionLogRecord {
+  if (version < TREE_VERSION) return record
+  if (record.type === "message") {
+    return { type: "message", id, parentId, message: record.message }
+  }
+  return {
+    type: "operation",
+    id,
+    parentId,
+    service: record.service,
+    operation: record.operation,
+    reversibility: record.reversibility,
+  }
 }
 
 /**

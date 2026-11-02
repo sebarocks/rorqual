@@ -192,6 +192,51 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
       },
     },
     {
+      method: "GET",
+      path: "/sessions/:id/entries",
+      handler: (_request, params) => {
+        const entries = ctx.sessionStore.entries(params.id)
+        if (entries === undefined) {
+          throw new HarnessError("not_found", `Unknown session: ${params.id}`)
+        }
+        return jsonResponse(200, {
+          entries,
+          // La hoja es el punto de corte por defecto de un fork: el cliente no tiene que adivinarla.
+          leafId: entries.at(-1)?.id ?? null,
+        })
+      },
+    },
+    {
+      method: "POST",
+      path: "/sessions/:id/fork",
+      handler: async (request, params) => {
+        const body = await readJsonBody(request, options.maxBodyBytes, options.bodyTimeoutMs)
+        let entryId: string | undefined
+        if (body !== undefined) {
+          if (!isRecord(body)) {
+            throw new HarnessError(
+              "invalid_input",
+              "Body must be JSON of the form { entryId?: string }",
+            )
+          }
+          if (body.entryId !== undefined && typeof body.entryId !== "string") {
+            throw new HarnessError("invalid_input", "entryId must be a string")
+          }
+          entryId = body.entryId
+        }
+        const forked = await ctx.sessionStore.fork(params.id, entryId)
+        return jsonResponse(201, { id: forked.id, createdAt: forked.createdAt })
+      },
+    },
+    {
+      method: "POST",
+      path: "/sessions/:id/clone",
+      handler: async (_request, params) => {
+        const cloned = await ctx.sessionStore.clone(params.id)
+        return jsonResponse(201, { id: cloned.id, createdAt: cloned.createdAt })
+      },
+    },
+    {
       method: "DELETE",
       path: "/sessions/:id",
       handler: async (_request, params) => {
