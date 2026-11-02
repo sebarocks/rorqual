@@ -199,6 +199,11 @@ export class MemorySessionFileSystem implements SessionFileSystem {
     return Promise.resolve(this.#files.get(path))
   }
 
+  /** Contenido escrito hasta ahora, para comparar el `.jsonl` sin pasar por el store. */
+  text(path: string): string | undefined {
+    return this.#files.get(path)
+  }
+
   appendTextFile(path: string, content: string): Promise<void> {
     this.#files.set(path, (this.#files.get(path) ?? "") + content)
     return Promise.resolve()
