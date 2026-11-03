@@ -51,6 +51,7 @@ await ctx.use(llmProvider(llm)).await()
 await ctx.use(toolsProvider([])).await()
 await ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
+  workspace: process.cwd(), // queda en la cabecera v3 y agrupa la sesión
   fileSystem: bunSessionFileSystem,
   composition: [agentComponent()],
 })).await()
