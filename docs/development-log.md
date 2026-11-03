@@ -2815,3 +2815,64 @@ falla cerrado.
 
 **Validación.** `deno task test` en **450**; contrato de plataforma en 18 (Deno), 19 (Node) y 18
 (Bun); `deno task check`, `check:no-host` y `fmt` limpios.
+
+### M4a — Auditoría durable de aprobaciones
+
+**D121 · Cada aprobación resuelta deja un registro `approval` en el `.jsonl`, con la huella del
+input y el desenlace, escrito antes de que la operación continúe.** Hasta aquí las transiciones de
+una solicitud vivían solo en el bus: tras un reinicio no se podía responder «quién aprobó este
+`run_command`, con qué comando y con qué desenlace». El registro `operation` solo guarda
+`{service, operation, reversibility}` y no cubre una autorización.
+
+**Qué entra.**
+
+- `ApprovalAudit` en `contracts.ts`: `approvalId`, `kind`, `tool?`, `summary`, `outcome`, `reason?`,
+  `inputDigest?`, `scope?`, `decidedBy` y `artifact?`. `decidedBy` distingue una decisión del
+  cliente (`client`) de las que cierra el harness (`timeout`, `cancel`, `unload`): la auditoría no
+  atribuye a la persona una decisión que no tomó.
+- Hook `approval.settled` (serial, solo observa). Lo despacha `approvalComponent` al cerrar la
+  solicitud y el store lo escribe con la misma cola que `operation`. La capacidad **espera** el hook
+  antes de resolver la promesa de la operación que aguardaba, así que el replay ve el registro antes
+  del resultado de la tool y la lectura posterior conserva el orden.
+- Lector y árbol: el nuevo tipo se acepta y se salta en el transcript; `SessionEntryInfo.approval`
+  lo expone para la auditoría y el fork. `isApprovalAudit` valida la forma en los dos caminos —hook
+  y archivo— y una línea malformada pone la sesión en cuarentena, no la deja a medias.
+- El input **no se guarda completo**: se guarda el `summary` que declaró la tool y `inputDigest`, el
+  SHA-256 del JSON canónico (`approval-audit.ts`). La canonicalización ordena claves y replica a
+  `JSON.stringify` con `undefined`/funciones/símbolos; un input que no es JSON no produce huella.
+  Ese digest es lo que M4b usará para reconocer una operación exacta sin guardar argumentos
+  sensibles o enormes.
+- Artefactos: la declaración `approval` de una tool puede ser **asíncrona**, y `installApproval`
+  calcula con `contentVersion` el mismo hash que escribirá la instalación, adjuntando
+  `{ id, hash, scope: "session" }`. Así la aprobación queda atada a `id@hash` y a su ámbito (P2 e
+  I9) también en la instalación de sesión; M14 reutiliza los campos para el perfil.
+
+**Por qué.** El store es el dueño del `.jsonl` y ya es el punto donde se persiste la auditoría de
+operaciones; un segundo almacén de aprobaciones habría duplicado el ciclo de vida y el replay. El
+hook, y no una suscripción al bus, mantiene el registro tipado y permite que un componente de
+auditoría lo observe sin tocar la capacidad. Escribir antes de continuar cuesta una escritura en el
+camino de la tool, pero es lo que hace reproducible el orden en el replay.
+
+**Q5 respondida.** Registro `approval` propio, no una extensión de `operation`; se guarda el resumen
+y la huella del input, nunca el input completo; `artifact` con `id@hash` y su ámbito cuando la
+operación instala uno.
+
+**Formato.** Tipo de registro nuevo en **v2, sin subir a v3**: v3 sigue reservada al workspace
+(D119) y encadenar dos versiones por dos cambios independientes costaría más que declarar el tipo.
+Es aditivo para este lector, que lo salta, y no destructivo para un binario anterior, que pondrá el
+archivo en cuarentena; es el mismo precedente que `operation` en la 6.5. No hay migración: el
+registro no cambia el transcript.
+
+**Consecuencias.** `ToolApproval`/`ToolDefinition` aceptan una declaración asíncrona;
+`ApprovalRequest` gana `inputDigest` y `artifact` (aditivos, el cliente los ignora);
+`SessionEntryInfo` gana `approval`; el fixture `approval-denied` incluye el registro y el
+normalizador del replay lo acepta. Un fallo del observador del store se cuenta como el de cualquier
+hook y no deja la solicitud colgada, pero el registro puede perderse: es la misma política que la
+auditoría de operaciones.
+
+**Pendiente (M4b).** Las reglas persistentes usarán `inputDigest` y el ámbito de la decisión;
+`ApprovalDecision.scope` se ampliará a `session`/`workspace` y el transporte aprenderá a crear,
+listar y revocar reglas.
+
+**Validación.** `deno task test` en **459** (459 también bajo Node); contratos de plataforma en 18
+(Deno), 19 (Node) y 18 (Bun); `deno task check`, `check:no-host` y `fmt` limpios.

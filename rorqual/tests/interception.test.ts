@@ -30,7 +30,13 @@ import {
   type WebFetchPort,
   webProvider,
 } from "../mod.ts"
-import { echoLlm, installBase, installStorage, MemorySessionFileSystem } from "./support/harness.ts"
+import {
+  echoLlm,
+  installBase,
+  installStorage,
+  MemorySessionFileSystem,
+  nextEvent,
+} from "./support/harness.ts"
 import "../src/contracts.ts"
 
 const encoder = new TextEncoder()
@@ -901,11 +907,13 @@ Deno.test("un update no reprograma una solicitud ya pendiente", async () => {
     approvalComponent({ policy: () => "ask", timeoutMs: 60_000, createId: () => "pending-1" }),
   )
   try {
+    const requested = nextEvent(ctx, "approval.requested")
     const pending = ctx.approval.authorize({
       sessionId: "test-session",
       kind: "shell",
       summary: "echo",
     })
+    await requested
     assertEquals(ctx.approval.pending().map((request) => request.id), ["pending-1"])
     // El plazo de una solicitud en vuelo no se toca: la decisión la sigue resolviendo su id.
     ctx.approval.update({ timeoutMs: 5, defaultOutcome: "cancelled" })

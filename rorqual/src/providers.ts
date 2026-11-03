@@ -135,7 +135,7 @@ export function toolsProvider(
       // La clasificación la declara la tool y puede depender del input. Un clasificador que lanza
       // no autoriza nada: se traduce a la misma negativa con código estable que produce el seam, así
       // que el modelo ve el mismo diagnóstico que ante cualquier otra denegación.
-      const approval = classify(tool, name, input)
+      const approval = await classify(tool, name, input)
       // La petición se construye una sola vez y la comparten los dos waterfalls de la 6.5: el de
       // autorización y el de intercepción del resultado.
       let request: ToolExecutionRequest | undefined
@@ -258,14 +258,14 @@ function intercepted(name: string, detail: string): HarnessError {
  * motivo se conserva, pero con el código estable de una denegación para que el modelo no reciba un
  * error crudo indistinguible de un fallo interno.
  */
-function classify(
+async function classify(
   tool: ToolDefinition,
   name: string,
   input: unknown,
-): ToolApproval | undefined {
+): Promise<ToolApproval | undefined> {
   if (!tool.approval) return undefined
   try {
-    return tool.approval(input)
+    return await tool.approval(input)
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     throw notAuthorized(name, `the tool's approval classifier failed: ${detail}`)

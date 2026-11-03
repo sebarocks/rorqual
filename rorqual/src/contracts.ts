@@ -28,12 +28,14 @@ export interface ToolSummary {
  *
  * La declara la tool —que es quien conoce su semántica— y la consume la política: `kind` agrupa la
  * operación (`shell`, `fs.write`, `web.mutate`, …), `summary` es lo que lee la persona que decide y
- * `details` el detalle opcional que el transporte muestra.
+ * `details` el detalle opcional que el transporte muestra. `artifact`, cuando la operación instala
+ * un artefacto, ata la aprobación a su `id@hash` y a su ámbito (P2 e I9 del modelo).
  */
 export interface ToolApproval {
   readonly kind: string
   readonly summary: string
   readonly details?: unknown
+  readonly artifact?: ApprovalArtifact
 }
 
 export interface ToolDefinition extends ToolSummary {
@@ -43,9 +45,12 @@ export interface ToolDefinition extends ToolSummary {
    *
    * Es una función de `input` porque la necesidad depende de los argumentos —`http_fetch` solo pide
    * autorización si el método muta, por ejemplo—. Declarar `undefined` es **no pedir
-   * autorización**, no una autorización implícita: lo que la tool no pide no pasa por el seam.
+   * autorización**, no una autorización implícita: lo que la tool no pide no pasa por el seam. Puede
+   * ser asíncrona para calcular el hash del artefacto antes de pedir la decisión.
    */
-  readonly approval?: (input: unknown) => ToolApproval | undefined
+  readonly approval?: (
+    input: unknown,
+  ) => ToolApproval | undefined | Promise<ToolApproval | undefined>
   execute(input: unknown, signal?: AbortSignal): unknown | Promise<unknown>
 }
 
@@ -124,6 +129,8 @@ export interface SessionEntryInfo {
   readonly parentId: string | null
   readonly message?: Message
   readonly operation?: OperationMetadata
+  /** Aprobación resuelta que quedó registrada en el árbol (M4a). */
+  readonly approval?: ApprovalAudit
 }
 
 export interface ManagedSession extends SessionInfo {
@@ -618,6 +625,15 @@ export interface HarnessHookMap {
    * `.jsonl`, y un componente de auditoría se monta observando el mismo hook.
    */
   "capability.operation": OperationMetadata
+  /**
+   * Auditoría durable de una aprobación resuelta (M4a).
+   *
+   * Lo despacha la capacidad `approval` al cerrar una solicitud —por decisión del cliente, plazo,
+   * cancelación del run o desmontaje—, en modo `serial`: los observadores ven el registro y no
+   * pueden vetarlo ni cambiarlo. El store de sesiones lo escribe en el `.jsonl` antes de que la
+   * operación que esperaba la decisión continúe, así que el replay ve el mismo orden.
+   */
+  "approval.settled": ApprovalAudit
 }
 
 /**
@@ -1104,6 +1120,10 @@ export interface ApprovalRequest {
   readonly summary: string
   /** Detalle opcional para el cliente; debe ser serializable a JSON si viaja por SSE. */
   readonly details?: unknown
+  /** Huella del input para la auditoría; el input completo no viaja al cliente. */
+  readonly inputDigest?: string
+  /** Artefacto al que se ata la aprobación, cuando la operación instala uno (P2 e I9). */
+  readonly artifact?: ApprovalArtifact
 }
 
 /** Decisión sobre una solicitud. Solo `allowed` ejecuta. */
@@ -1115,6 +1135,53 @@ export interface ApprovalDecision {
    * solicitud y ninguna otra. Una autorización por sesión o por clase es un cambio de contrato.
    */
   readonly scope?: "once"
+}
+
+/**
+ * Quién cerró una solicitud (M4a).
+ *
+ * `client` es una decisión de un transporte; `timeout`, `cancel` y `unload` son desenlaces del
+ * harness. Se registran para que la auditoría no atribuya al cliente una decisión que no tomó.
+ */
+export type ApprovalDecisionSource = "client" | "timeout" | "cancel" | "unload"
+
+/**
+ * Artefacto al que se ata una aprobación (P2 e I9 del modelo).
+ *
+ * `id@hash` identifica la versión concreta y `scope` su ámbito de declaración —sesión o perfil—,
+ * distinto del `scope` de la decisión, que dice cuánto dura el permiso.
+ */
+export interface ApprovalArtifact {
+  readonly id: string
+  readonly hash: string
+  readonly scope: "session" | "profile"
+}
+
+/**
+ * Registro durable de una aprobación resuelta (M4a).
+ *
+ * Es lo que el store escribe en el `.jsonl` y lo que el lector salta del transcript. No guarda el
+ * input completo: guarda el resumen que declaró la tool y una huella SHA-256 del JSON canónico, para
+ * reconocer la misma operación sin filtrar argumentos sensibles o enormes. `artifact` ata la
+ * decisión a `id@hash` cuando la operación instala un artefacto.
+ */
+export interface ApprovalAudit {
+  readonly approvalId: string
+  /** Clase de la operación: `shell`, `fs.write`, `web.mutate`, … */
+  readonly kind: string
+  /** Tool que la pidió, cuando la petición nace del seam de tools. */
+  readonly tool?: string
+  /** Resumen legible de lo que se autorizó. */
+  readonly summary: string
+  readonly outcome: ApprovalOutcome
+  readonly reason?: string
+  /** SHA-256 en hexadecimal del JSON canónico del input; ausente si no era serializable. */
+  readonly inputDigest?: string
+  /** Amplitud de la decisión; `once` mientras M4b no añada las reglas persistentes. */
+  readonly scope?: "once" | "session" | "workspace"
+  /** Quién cerró la solicitud: el cliente, el plazo, la cancelación del run o el desmontaje. */
+  readonly decidedBy: ApprovalDecisionSource
+  readonly artifact?: ApprovalArtifact
 }
 
 /**
@@ -1134,6 +1201,8 @@ export interface ApprovalOperation {
   readonly input?: unknown
   readonly summary: string
   readonly details?: unknown
+  /** Artefacto al que se ata la aprobación, cuando la operación instala uno. */
+  readonly artifact?: ApprovalArtifact
 }
 
 /**

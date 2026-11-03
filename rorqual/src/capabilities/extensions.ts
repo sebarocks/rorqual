@@ -623,8 +623,15 @@ function extensionTool(factory: (extensions: Extensions) => ToolDefinition): Com
   }
 }
 
-/** Aprobación de una instalación: siempre se declara, con el source como lo que decide. */
-function installApproval(input: unknown): ToolApproval {
+/**
+ * Aprobación de una instalación: siempre se declara, con el source como lo que decide.
+ *
+ * Es asíncrona para calcular el hash del artefacto con el mismo `contentVersion` que usa la
+ * instalación: la aprobación queda atada al `id@hash` exacto que se va a escribir (P2 e I9). El
+ * validador del source no se adelanta aquí: una entrada inválida se aprueba o se rechaza por su
+ * tarjeta y la instalación la rechaza después con el motivo.
+ */
+async function installApproval(input: unknown): Promise<ToolApproval> {
   const record = isRecord(input) ? input : {}
   const id = typeof record.id === "string" ? record.id : "(invalid)"
   const purpose = typeof record.purpose === "string" ? record.purpose : "(no purpose)"
@@ -640,6 +647,9 @@ function installApproval(input: unknown): ToolApproval {
       bytes: new TextEncoder().encode(source).length,
       source: previewSource(source, APPROVAL_PREVIEW_BYTES),
     },
+    ...(id === "(invalid)"
+      ? {}
+      : { artifact: { id, hash: await contentVersion(source), scope: "session" as const } }),
   }
 }
 

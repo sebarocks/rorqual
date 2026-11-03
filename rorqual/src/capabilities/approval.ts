@@ -39,6 +39,13 @@
  * recomponer. `approval` no emite `capability.operation`: sus transiciones ya viajan como
  * `approval.requested`/`approval.resolved`.
  *
+ * **Auditoría durable (M4a).** Al cerrar una solicitud —por decisión, plazo, cancelación o
+ * desmontaje— la capacidad despacha el hook `approval.settled` con un `ApprovalAudit`: el store lo
+ * escribe en el `.jsonl` y el registro no entra al transcript. El hook se espera antes de resolver
+ * la operación que aguardaba, así que el replay ve el registro antes de su resultado. El input no se
+ * guarda completo: `inputDigest` es su SHA-256 canónico y `summary` el resumen que declaró la tool;
+ * `artifact` ata la decisión a `id@hash` cuando la operación instala uno (P2 e I9).
+ *
  * El plazo se mide con `setTimeout` real, no con un reloj inyectable: sin un planificador falso un
  * reloj no permitiría avanzar una espera, y un plazo corto (`timeoutMs`) prueba lo mismo sin
  * inventar una abstracción. `createId` sí es inyectable, para ids deterministas en las pruebas.
@@ -46,7 +53,9 @@
 import type { Component } from "@stroma/core"
 import { isJsonSerializable, UNSERIALIZABLE } from "../contracts.ts"
 import type {
+  ApprovalAudit,
   ApprovalDecision,
+  ApprovalDecisionSource,
   ApprovalOutcome,
   ApprovalPolicy,
   ApprovalPolicyUpdate,
@@ -57,6 +66,7 @@ import type {
   ToolExecutionDecision,
 } from "../contracts.ts"
 import { HarnessError } from "../errors.ts"
+import { approvalInputDigest } from "./approval-audit.ts"
 import { readPolicyPatch } from "./policy.ts"
 
 /**
@@ -130,25 +140,70 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
       const publish = (event: HarnessEvent): void => ctx.events.publish(event)
 
       /**
-       * Cierra una solicitud: resuelve a quien espera, apaga el plazo y publica el desenlace.
+       * Cierra una solicitud: la saca de `pending`, programa la auditoría y resuelve a quien espera.
        *
-       * Devuelve `false` si el id no está pendiente, que es lo que hace `resolve` idempotente: una
-       * solicitud ya resuelta —o desconocida— no se vuelve a resolver.
+       * La escritura del registro se espera **antes** de resolver la promesa de la operación: el
+       * store la persiste por el hook `approval.settled`, así que el replay ve el registro antes del
+       * resultado de la tool. Un fallo del observador se cuenta como el de cualquier hook y no deja
+       * la solicitud colgada: el `finally` publica y resuelve igual.
+       *
+       * Devuelve la promesa de cierre, o `undefined` si el id no está pendiente. `resolve` usa el
+       * booleano y el desmontaje la promesa.
        */
-      const settle = (id: string, decision: ApprovalDecision): boolean => {
+      const begin = (
+        id: string,
+        decision: ApprovalDecision,
+        decidedBy: ApprovalDecisionSource,
+      ): Promise<void> | undefined => {
         const entry = pending.get(id)
-        if (!entry) return false
+        if (!entry) return undefined
         pending.delete(id)
         clearTimeout(entry.timer)
         entry.signal?.removeEventListener("abort", entry.onAbort)
-        entry.resolve(decision)
-        publish({
-          type: "approval.resolved",
-          sessionId: entry.request.sessionId,
-          approvalId: id,
+        const audit: ApprovalAudit = {
+          approvalId: entry.request.id,
+          kind: entry.request.kind,
+          ...(entry.request.tool === undefined ? {} : { tool: entry.request.tool }),
+          summary: entry.request.summary,
           outcome: decision.outcome,
           ...(decision.reason === undefined ? {} : { reason: decision.reason }),
-        })
+          ...(entry.request.inputDigest === undefined
+            ? {}
+            : { inputDigest: entry.request.inputDigest }),
+          ...(decision.scope === undefined ? {} : { scope: decision.scope }),
+          decidedBy,
+          ...(entry.request.artifact === undefined ? {} : { artifact: entry.request.artifact }),
+        }
+        return (async () => {
+          try {
+            await ctx.events.serial("approval.settled", audit)
+          } finally {
+            publish({
+              type: "approval.resolved",
+              sessionId: entry.request.sessionId,
+              approvalId: id,
+              outcome: decision.outcome,
+              ...(decision.reason === undefined ? {} : { reason: decision.reason }),
+            })
+            entry.resolve(decision)
+          }
+        })()
+      }
+
+      /**
+       * Cierra una solicitud y devuelve si seguía pendiente.
+       *
+       * El plazo, la cancelación y el desmontaje no tienen a quién devolver la promesa; la operación
+       * que esperaba la decisión sí la espera, porque su promesa se resuelve al final del cierre.
+       */
+      const settle = (
+        id: string,
+        decision: ApprovalDecision,
+        decidedBy: ApprovalDecisionSource,
+      ): boolean => {
+        const closing = begin(id, decision, decidedBy)
+        if (closing === undefined) return false
+        void closing
         return true
       }
 
@@ -179,12 +234,15 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
               reason: `policy returned an invalid verdict: ${describeVerdict(verdict)}`,
             }
           }
+          const inputDigest = await approvalInputDigest(operation.input)
           return await service.request({
             sessionId: operation.sessionId,
             kind: operation.kind,
             summary: operation.summary,
             ...(operation.tool === undefined ? {} : { tool: operation.tool }),
             ...(operation.details === undefined ? {} : { details: operation.details }),
+            ...(inputDigest === undefined ? {} : { inputDigest }),
+            ...(operation.artifact === undefined ? {} : { artifact: operation.artifact }),
           }, signal)
         },
         async request(input, signal) {
@@ -209,13 +267,13 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
           let resolveDecision!: (decision: ApprovalDecision) => void
           const decision = new Promise<ApprovalDecision>((resolve) => resolveDecision = resolve)
           const onAbort = () => {
-            settle(request.id, { outcome: "cancelled", reason: "the run was cancelled" })
+            settle(request.id, { outcome: "cancelled", reason: "the run was cancelled" }, "cancel")
           }
           const timer = setTimeout(() => {
             settle(request.id, {
               outcome: defaultOutcome,
               reason: `no decision within ${timeoutMs} ms`,
-            })
+            }, "timeout")
           }, timeoutMs)
           pending.set(request.id, {
             request,
@@ -232,7 +290,7 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
           // Una decisión mal formada no resuelve nada: la solicitud sigue pendiente y el cliente
           // puede corregirla. Los transportes la validan antes de llegar aquí.
           if (!isDecision(decision)) return false
-          return settle(id, decision)
+          return settle(id, decision, "client")
         },
         pending: () => [...pending.values()].map((entry) => entry.request),
         update(patch) {
@@ -288,6 +346,7 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
           input: request.input,
           summary: approval.summary,
           ...(approval.details === undefined ? {} : { details: approval.details }),
+          ...(approval.artifact === undefined ? {} : { artifact: approval.artifact }),
         }, request.signal)
         return {
           ...decision,
@@ -300,11 +359,19 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
       yield ctx.provide("approval", service)
       // Al desmontar la capacidad ninguna solicitud puede quedarse esperando: se cierran como
       // canceladas, lo que además apaga sus plazos. Sin esto, un run cuyo árbol se descarga dejaría
-      // un temporizador vivo hasta el vencimiento y un `approval.resolved` publicado después.
-      yield () => {
+      // un temporizador vivo hasta el vencimiento y un `approval.resolved` publicado después. Se
+      // espera el cierre para que la auditoría de las cancelaciones llegue al log antes de que el
+      // store se descargue.
+      yield async () => {
+        const closing: Promise<void>[] = []
         for (const id of [...pending.keys()]) {
-          settle(id, { outcome: "cancelled", reason: "the approval capability was unloaded" })
+          const settled = begin(id, {
+            outcome: "cancelled",
+            reason: "the approval capability was unloaded",
+          }, "unload")
+          if (settled !== undefined) closing.push(settled)
         }
+        await Promise.all(closing)
       }
     },
   }

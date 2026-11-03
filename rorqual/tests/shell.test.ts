@@ -378,14 +378,16 @@ Deno.test("una decisión allowed lanza el proceso con el cwd y el detalle resuel
 
     assertEquals(result.code, 0)
     assertEquals(runner.specs[0].cwd, "/ws/sub")
-    assertEquals(seen, [{
+    const { inputDigest, ...request } = seen[0]
+    assertEquals(request, {
       id: "approval-1",
       sessionId: "test-session",
       kind: "shell",
       tool: "run_command",
       summary: "Run echo hi in /ws/sub",
       details: { command: "echo", args: ["hi"], cwd: "/ws/sub" },
-    }])
+    })
+    assertEquals(typeof inputDigest === "string" && /^[0-9a-f]{64}$/.test(inputDigest), true)
   })
 })
 

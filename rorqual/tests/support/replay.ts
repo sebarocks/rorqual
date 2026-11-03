@@ -220,6 +220,7 @@ export function normalizeSessionLog(source: string): string {
       })
     }
     if (record.type === "operation") return canonical(record)
+    if (record.type === "approval") return canonical(record)
     throw new Error(`unknown session record type at line ${index + 1}: ${String(record.type)}`)
   })
   return `${normalized.join("\n")}\n`

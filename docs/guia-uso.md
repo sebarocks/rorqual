@@ -358,6 +358,14 @@ Para interceptar el **resultado** de una tool existe el waterfall `tools.post_ex
 `{ request, result }` y puede conservarlo (devolver `undefined`), reemplazarlo (devolver el sobre
 con otro `result`) o vetarlo (`veto(motivo)`).
 
+Las aprobaciones tienen su propio registro durable: la capacidad `approval` despacha el hook
+`approval.settled` al cerrar una solicitud y el store lo escribe como `{"type":"approval",…}` antes
+de que la operación que esperaba la decisión continúe. El registro lleva `approvalId`, `kind`,
+`summary`, `outcome`, `reason`, `decidedBy` (cliente, plazo, cancelación o desmontaje) y, cuando la
+operación instala un artefacto, `artifact` con `id@hash` y su ámbito. El input no se guarda
+completo: `inputDigest` es su SHA-256 canónico. Se lee en `SessionEntryInfo.approval` y no entra al
+transcript. Un componente de auditoría puede observar el mismo hook.
+
 ### Autorización
 
 - Una tool declara que exige autorización con `approval(input)` en su definición.

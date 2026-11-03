@@ -10,7 +10,10 @@ export {
 } from "./src/contracts.ts"
 export type {
   Agent,
+  ApprovalArtifact,
+  ApprovalAudit,
   ApprovalDecision,
+  ApprovalDecisionSource,
   ApprovalOperation,
   ApprovalOutcome,
   ApprovalPolicy,

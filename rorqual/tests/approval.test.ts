@@ -40,6 +40,12 @@ function guardedTool(options: {
   readonly requires?: boolean
   /** Detalle declarado; por defecto uno serializable. */
   readonly details?: unknown
+  /** Artefacto al que se ata la aprobación, para probar P2/I9. */
+  readonly artifact?: {
+    readonly id: string
+    readonly hash: string
+    readonly scope: "session" | "profile"
+  }
 } = {}): { readonly definition: ToolDefinition; readonly executions: () => number } {
   let executions = 0
   const name = options.name ?? "run_command"
@@ -53,6 +59,7 @@ function guardedTool(options: {
           kind: options.kind ?? "shell",
           summary: `Run ${name}`,
           details: options.details ?? { argument: "input" },
+          ...(options.artifact === undefined ? {} : { artifact: options.artifact }),
         }),
       }),
       execute() {
@@ -111,13 +118,15 @@ interface SetupOptions {
   readonly sessionId: string
   /** Generador de ids del store; por defecto devuelve siempre `sessionId`. */
   readonly createId?: () => string
+  /** Filesystem que el test conserva para inspeccionar el `.jsonl` escrito. */
+  readonly fileSystem?: MemorySessionFileSystem
 }
 
 async function setup(options: SetupOptions): Promise<Context> {
   const ctx = Context.create()
   await installBase(ctx, options.llm ?? toolCallLlm("run_command"))
   for (const tool of options.tools ?? []) ctx.tools.register(tool)
-  await installStorage(ctx, new MemorySessionFileSystem(), {
+  await installStorage(ctx, options.fileSystem ?? new MemorySessionFileSystem(), {
     composition: options.composition,
     createId: options.createId ?? (() => options.sessionId),
   })
@@ -155,6 +164,27 @@ function toolResult(session: {
   const message = session.session.messages().find((entry) => entry.role === "tool")
   assert(message !== undefined, "el run no dejó resultado de tool")
   return message.content
+}
+
+/** Registros del `.jsonl` de una sesión; falla si el store no escribió nada. */
+function sessionRecords(
+  fileSystem: MemorySessionFileSystem,
+  sessionId: string,
+): readonly Record<string, unknown>[] {
+  const content = fileSystem.text(`sessions/${sessionId}.jsonl`)
+  assert(content !== undefined, "el store no escribió el .jsonl")
+  return content.trimEnd().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>)
+}
+
+/** El objeto `approval` del primer registro de auditoría de aprobación, o falla la prueba. */
+function approvalAudit(
+  fileSystem: MemorySessionFileSystem,
+  sessionId: string,
+): Record<string, unknown> {
+  const record = sessionRecords(fileSystem, sessionId).find((entry) => entry.type === "approval")
+  assert(record !== undefined, "el .jsonl no contiene un registro de aprobación")
+  assert(typeof record.approval === "object" && record.approval !== null)
+  return record.approval as Record<string, unknown>
 }
 
 Deno.test("una tool que declara approval no se ejecuta si nadie la autoriza", async () => {
@@ -246,7 +276,8 @@ Deno.test("una decisión allowed resuelve la solicitud y ejecuta la tool", async
   assertEquals(guard.executions(), 1)
   const requested = seen.find((event) => event.type === "approval.requested")
   assert(requested?.type === "approval.requested")
-  assertEquals(requested.request, {
+  const { inputDigest, ...request } = requested.request
+  assertEquals(request, {
     id: "approval-1",
     sessionId: "asked",
     kind: "shell",
@@ -254,6 +285,8 @@ Deno.test("una decisión allowed resuelve la solicitud y ejecuta la tool", async
     summary: "Run run_command",
     details: { argument: "input" },
   })
+  // La huella es la del input de la llamada (`{}` por defecto), no la del detalle de la tool.
+  assertEquals(typeof inputDigest === "string" && /^[0-9a-f]{64}$/.test(inputDigest), true)
   const resolved = seen.find((event) => event.type === "approval.resolved")
   assert(resolved?.type === "approval.resolved")
   assertEquals(resolved.outcome, "allowed")
@@ -283,6 +316,107 @@ Deno.test("una decisión denied deja la tool sin ejecutar y el run sigue", async
   assertEquals(await run.done, { status: "completed", answer: "done" })
   assertEquals(guard.executions(), 0)
   assertEquals(toolResult(session).includes("denied: not now"), true)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("una aprobación resuelta deja un registro durable antes del resultado de la tool", async () => {
+  const guard = guardedTool()
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = await setup({
+    composition: [
+      approvalComponent({ createId: () => "approval-audit" }),
+      sessionTools(guard.definition),
+      agentComponent(),
+    ],
+    sessionId: "audit",
+    fileSystem,
+  })
+  const session = await ctx.sessionStore.create()
+  const resolving = (async () => {
+    const requested = await waitFor(ctx, "approval.requested")
+    const approval = await approvalOf(ctx, requested.sessionId)
+    assertEquals(
+      approval.resolve("approval-audit", { outcome: "allowed", reason: "ok", scope: "once" }),
+      true,
+    )
+  })()
+  const run = await ctx.runManager.start(session.id, "run it")
+  await resolving
+  assertEquals(await run.done, { status: "completed", answer: "done" })
+
+  const records = sessionRecords(fileSystem, session.id)
+  const index = records.findIndex((record) => record.type === "approval")
+  assert(index >= 0, "el .jsonl no contiene el registro de aprobación")
+  assertEquals(records[index].approval, {
+    approvalId: "approval-audit",
+    kind: "shell",
+    tool: "run_command",
+    summary: "Run run_command",
+    outcome: "allowed",
+    reason: "ok",
+    // SHA-256 de `{}`: el input de la llamada, no el detalle declarado por la tool.
+    inputDigest: "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+    scope: "once",
+    decidedBy: "client",
+  })
+  // La solicitud se audita antes de que la tool reciba el `allowed`: el registro precede al
+  // mensaje `tool` en el mismo archivo.
+  const toolIndex = records.findIndex((record) =>
+    record.type === "message" && (record.message as { role?: string }).role === "tool"
+  )
+  assert(toolIndex > index, "el registro de aprobación debe preceder al resultado de la tool")
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el plazo deja el registro con decidedBy timeout", async () => {
+  const guard = guardedTool()
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = await setup({
+    composition: [
+      approvalComponent({ timeoutMs: 20, createId: () => "approval-timeout" }),
+      sessionTools(guard.definition),
+      agentComponent(),
+    ],
+    sessionId: "audit-timeout",
+    fileSystem,
+  })
+  const session = await ctx.sessionStore.create()
+  const run = await ctx.runManager.start(session.id, "run it")
+  assertEquals(await run.done, { status: "completed", answer: "done" })
+
+  const audit = approvalAudit(fileSystem, session.id)
+  assertEquals(audit.approvalId, "approval-timeout")
+  assertEquals(audit.outcome, "denied")
+  assertEquals(audit.decidedBy, "timeout")
+  await ctx.fiber.dispose()
+})
+
+Deno.test("la aprobación de un artefacto lleva id@hash a la solicitud y al registro", async () => {
+  const artifact = { id: "line_count", hash: "0123456789abcdef", scope: "session" as const }
+  const guard = guardedTool({ artifact })
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = await setup({
+    composition: [
+      approvalComponent({ createId: () => "approval-artifact" }),
+      sessionTools(guard.definition),
+      agentComponent(),
+    ],
+    sessionId: "audit-artifact",
+    fileSystem,
+  })
+  const session = await ctx.sessionStore.create()
+  const requested = waitFor(ctx, "approval.requested")
+  const run = await ctx.runManager.start(session.id, "run it")
+  const event = await requested
+  assert(event.type === "approval.requested")
+  assertEquals(event.request.artifact, artifact)
+  assertEquals(
+    (await approvalOf(ctx, session.id)).resolve(event.request.id, { outcome: "allowed" }),
+    true,
+  )
+  assertEquals(await run.done, { status: "completed", answer: "done" })
+
+  assertEquals(approvalAudit(fileSystem, session.id).artifact, artifact)
   await ctx.fiber.dispose()
 })
 

@@ -12,6 +12,8 @@ import {
   agentComponent,
   approvalComponent,
   type ApprovalPolicy,
+  type ApprovalRequest,
+  contentVersion,
   type CreateComponentInput,
   createComponentTool,
   eventsComponent,
@@ -562,6 +564,40 @@ Deno.test("una aprobación permitida instala y list_components lo refleja", asyn
     assertEquals(listed[0].id, "line_count")
     assertEquals(listed[0].state, "active")
     assertEquals(listed[0].tools, ["line_count"])
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la aprobación de una instalación lleva el id@hash del artefacto", async () => {
+  const modules = new Map<string, Component | Error>([["line_count", toolModule("line_count")]])
+  const mounted = await setup({
+    store: new MemoryExtensionStoreFactory(),
+    modules,
+    policy: () => "ask",
+  })
+  try {
+    const requested = new Promise<ApprovalRequest>((resolve) => {
+      const unsubscribe = mounted.ctx.events.subscribe((event) => {
+        if (event.type !== "approval.requested") return
+        unsubscribe()
+        resolve(event.request)
+      })
+    })
+    const installing = mounted.session.tools.execute("create_component", input("line_count"))
+    const request = await requested
+    // El hash es el mismo que usará la instalación (D113): la aprobación queda atada a la versión
+    // exacta que se va a escribir, no a «la instalación de line_count».
+    assertEquals(request.artifact, {
+      id: "line_count",
+      hash: await contentVersion(input("line_count").source),
+      scope: "session",
+    })
+    const approval = mounted.session.service("approval")
+    assert(approval !== undefined)
+    assertEquals(approval.resolve(request.id, { outcome: "allowed" }), true)
+    const created = await installing as ExtensionInfo
+    assertEquals(created.state, "active")
   } finally {
     await mounted.ctx.fiber.dispose()
   }

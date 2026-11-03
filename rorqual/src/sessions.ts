@@ -1,6 +1,7 @@
 import { type Component, Context, type Services } from "@stroma/core"
 import type {
   Agent,
+  ApprovalAudit,
   HarnessEvents,
   ManagedSession,
   Message,
@@ -118,8 +119,24 @@ interface OperationRecord {
   readonly reversibility: Reversibility
 }
 
+/**
+ * Registro durable de una aprobación resuelta (M4a).
+ *
+ * No es transcript: `readSessionFile` lo acepta y lo salta, así que la sesión se relee con los
+ * mismos mensajes. Comparte con `operation` el precedente de un tipo nuevo que un binario anterior
+ * pone en cuarentena, no destructiva. No sube la versión del formato: v3 está reservada al
+ * workspace (D119).
+ */
+interface ApprovalRecord {
+  readonly type: "approval"
+  /** Presentes desde v2; en versiones anteriores el registro no tiene identidad propia. */
+  readonly id?: string
+  readonly parentId?: string | null
+  readonly approval: ApprovalAudit
+}
+
 /** Todo lo que puede aparecer en el `.jsonl` de una sesión. */
-type SessionLogRecord = SessionRecord | MessageRecord | OperationRecord
+type SessionLogRecord = SessionRecord | MessageRecord | OperationRecord | ApprovalRecord
 
 /**
  * Registro leído y su lugar en el árbol.
@@ -130,14 +147,14 @@ type SessionLogRecord = SessionRecord | MessageRecord | OperationRecord
 interface SessionLogEntry {
   readonly id?: string
   readonly parentId?: string | null
-  readonly record: MessageRecord | OperationRecord
+  readonly record: MessageRecord | OperationRecord | ApprovalRecord
 }
 
 /** Entrada ya migrada: pertenece al árbol y su `parentId` apunta a una entrada anterior. */
 interface ChainedEntry {
   readonly id: string
   readonly parentId: string | null
-  readonly record: MessageRecord | OperationRecord
+  readonly record: MessageRecord | OperationRecord | ApprovalRecord
 }
 
 /** Lo que `readSessionFile` devuelve: versión de archivo, cabecera y árbol migrado. */
@@ -680,7 +697,9 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
      * El id y el padre se calculan **dentro** de la cola: dos apéndices concurrentes encadenan uno
      * detrás del otro en vez de compartir el mismo `parentId`.
      */
-    const write = (record: MessageRecord | OperationRecord): Promise<void> => {
+    const write = (
+      record: MessageRecord | OperationRecord | ApprovalRecord,
+    ): Promise<void> => {
       const next = writes.then(async () => {
         const entryId = nextEntryId()
         const parentId = leafId
@@ -722,10 +741,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         yield scope.provide("events", events)
       },
     }
-    // Auditoría de operaciones (6.5): cada capacidad emite `{ service, operation, reversibility }`
-    // por el hook y el store, que es dueño del `.jsonl`, lo persiste. La retirada se cede como
-    // etapa del efecto, así que descargar la sesión deja de escribir; un fallo del observador se
-    // cuenta en `observerErrors()` y no tumba la operación, como cualquier otro hook.
+    // Auditoría de operaciones (6.5) y de aprobaciones (M4a): cada capacidad emite su registro por
+    // el hook correspondiente y el store, que es dueño del `.jsonl`, lo persiste. La retirada se
+    // cede como etapa del efecto, así que descargar la sesión deja de escribir; un fallo del
+    // observador se cuenta en `observerErrors()` y no tumba la operación, como cualquier otro hook.
     const auditProvider: Component = {
       inject: [],
       provide: [],
@@ -745,6 +764,12 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
             operation: metadata.operation,
             reversibility: metadata.reversibility,
           })
+        })
+        yield events.on("approval.settled", (audit) => {
+          if (!isApprovalAudit(audit)) {
+            throw new TypeError("approval.settled received malformed metadata")
+          }
+          return write({ type: "approval", approval: audit })
         })
       },
     }
@@ -961,6 +986,13 @@ function readEntry(
       reversibility: record.reversibility,
     })
   }
+  if (record.type === "approval") {
+    if (!isApprovalAudit(record.approval)) throw new Error(`Invalid session record in ${path}`)
+    return entryFields(record, version, path, index, {
+      type: "approval",
+      approval: record.approval,
+    })
+  }
   throw new Error(`Invalid session record in ${path}`)
 }
 
@@ -970,7 +1002,7 @@ function entryFields(
   version: number,
   path: string,
   index: number,
-  value: MessageRecord | OperationRecord,
+  value: MessageRecord | OperationRecord | ApprovalRecord,
 ): SessionLogEntry {
   if (version < TREE_VERSION) return { record: value }
   if (typeof record.id !== "string" || record.id.length === 0) {
@@ -1053,10 +1085,13 @@ function pathTo(
   return path.reverse()
 }
 
-/** Vista pública de una entrada: mensaje o auditoría, con su lugar en el árbol. */
+/** Vista pública de una entrada: mensaje, operación o aprobación, con su lugar en el árbol. */
 function toEntryInfo(entry: ChainedEntry): SessionEntryInfo {
   if (entry.record.type === "message") {
     return { id: entry.id, parentId: entry.parentId, message: entry.record.message }
+  }
+  if (entry.record.type === "approval") {
+    return { id: entry.id, parentId: entry.parentId, approval: entry.record.approval }
   }
   return {
     id: entry.id,
@@ -1076,7 +1111,7 @@ function toEntryInfo(entry: ChainedEntry): SessionEntryInfo {
  * archivo manda. Se construye campo a campo para que un `type` ajeno no pueda colarse.
  */
 function wireRecord(
-  record: MessageRecord | OperationRecord,
+  record: MessageRecord | OperationRecord | ApprovalRecord,
   id: string,
   parentId: string | null,
   version: number,
@@ -1084,6 +1119,9 @@ function wireRecord(
   if (version < TREE_VERSION) return record
   if (record.type === "message") {
     return { type: "message", id, parentId, message: record.message }
+  }
+  if (record.type === "approval") {
+    return { type: "approval", id, parentId, approval: record.approval }
   }
   return {
     type: "operation",
@@ -1132,4 +1170,45 @@ function isOperationMetadata(value: unknown): value is OperationMetadata {
   if (typeof value.operation !== "string" || value.operation.length === 0) return false
   return value.reversibility === "reversible" || value.reversibility === "compensable" ||
     value.reversibility === "irreversible"
+}
+
+/**
+ * Valida el registro durable de una aprobación.
+ *
+ * Lo usan el lector y el observador del hook: una emisión o una línea con un desenlace que no
+ * existe, una fuente desconocida o un artefacto sin `id@hash` no entra al log, porque el lector la
+ * rechazaría y apartaría la sesión entera por un registro de auditoría.
+ */
+function isApprovalAudit(value: unknown): value is ApprovalAudit {
+  if (!isRecord(value)) return false
+  if (typeof value.approvalId !== "string" || value.approvalId.length === 0) return false
+  if (typeof value.kind !== "string" || value.kind.length === 0) return false
+  if (value.tool !== undefined && typeof value.tool !== "string") return false
+  if (typeof value.summary !== "string") return false
+  if (value.outcome !== "allowed" && value.outcome !== "denied" && value.outcome !== "cancelled") {
+    return false
+  }
+  if (value.reason !== undefined && typeof value.reason !== "string") return false
+  if (value.inputDigest !== undefined && typeof value.inputDigest !== "string") return false
+  if (
+    value.scope !== undefined && value.scope !== "once" && value.scope !== "session" &&
+    value.scope !== "workspace"
+  ) {
+    return false
+  }
+  if (
+    value.decidedBy !== "client" && value.decidedBy !== "timeout" && value.decidedBy !== "cancel" &&
+    value.decidedBy !== "unload"
+  ) {
+    return false
+  }
+  return value.artifact === undefined || isApprovalArtifact(value.artifact)
+}
+
+/** Valida el artefacto de una aprobación: `id@hash` no vacíos y un ámbito conocido. */
+function isApprovalArtifact(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (typeof value.id !== "string" || value.id.length === 0) return false
+  if (typeof value.hash !== "string" || value.hash.length === 0) return false
+  return value.scope === "session" || value.scope === "profile"
 }

@@ -175,3 +175,77 @@ Deno.test("añadir a una sesión v0 no reescribe su cabecera y el archivo sigue 
     await second.fiber.dispose()
   }
 })
+
+Deno.test("un registro de aprobación se lee, no entra al transcript y se expone en el árbol", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const original = log(
+    header("con-aprobacion", { v: 2 }),
+    { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
+    {
+      type: "approval",
+      id: "e2",
+      parentId: "e1",
+      approval: {
+        approvalId: "approval-1",
+        kind: "shell",
+        tool: "run_command",
+        summary: "Run ls",
+        outcome: "denied",
+        reason: "no",
+        inputDigest: "a".repeat(64),
+        decidedBy: "client",
+      },
+    },
+    { type: "message", id: "e3", parentId: "e2", message: { role: "assistant", content: "ok" } },
+  )
+  await fileSystem.appendTextFile("sessions/con-aprobacion.jsonl", original)
+
+  const ctx = await openStore(fileSystem)
+  try {
+    // El transcript son solo los mensajes: la aprobación no se convierte en contenido.
+    assertEquals(ctx.sessionStore.history("con-aprobacion"), [
+      { role: "user", content: "hola" },
+      { role: "assistant", content: "ok" },
+    ])
+    const entries = ctx.sessionStore.entries("con-aprobacion") ?? []
+    assertEquals(entries.map((entry) => entry.id), ["e1", "e2", "e3"])
+    assertEquals(entries[1].approval?.approvalId, "approval-1")
+    assertEquals(entries[1].approval?.outcome, "denied")
+    assertEquals(ctx.sessionStore.quarantined(), [])
+    // Abrir no reescribe: el registro es parte del formato v2, no una migración.
+    assertEquals(fileSystem.text("sessions/con-aprobacion.jsonl"), original)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una aprobación con un desenlace desconocido se aparta", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  await fileSystem.appendTextFile(
+    "sessions/aprobacion-mala.jsonl",
+    log(
+      header("aprobacion-mala", { v: 2 }),
+      { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
+      {
+        type: "approval",
+        id: "e2",
+        parentId: "e1",
+        approval: {
+          approvalId: "approval-1",
+          kind: "shell",
+          summary: "Run ls",
+          outcome: "maybe",
+          decidedBy: "client",
+        },
+      },
+    ),
+  )
+
+  const ctx = await openStore(fileSystem)
+  try {
+    assertEquals(ctx.sessionStore.list(), [])
+    assertEquals(ctx.sessionStore.quarantined().map(({ id }) => id), ["aprobacion-mala"])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
