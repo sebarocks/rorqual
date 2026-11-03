@@ -114,6 +114,7 @@ async function build(llm: Llm): Promise<Context> {
   ])
   await ctx.use(sessionStoreComponent({
     directory: sessionsDirectory,
+    workspace: Deno.cwd(),
     fileSystem: denoSessionFileSystem,
     composition: [
       approvalComponent(),

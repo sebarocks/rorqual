@@ -94,6 +94,7 @@ await ctx.use(toolsProvider([calculateTool()])).await()
 ctx.tools.register(runCommand)
 await ctx.use(sessionStoreComponent({
   directory: "smoke",
+  workspace: Deno.cwd(),
   fileSystem: memoryFileSystem(),
   composition: [approvalComponent(), agentComponent()],
 })).await()

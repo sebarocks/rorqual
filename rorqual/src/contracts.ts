@@ -103,6 +103,15 @@ export interface Agent {
 export interface SessionInfo {
   readonly id: string
   readonly createdAt: string
+  /**
+   * Workspace con el que nació la sesión (v3, D119).
+   *
+   * Es una ruta registrada tal cual la pasó el entrypoint, no una clave de almacenamiento: agrupar
+   * es una proyección y una sesión sin este campo —v0 a v2, o un entrypoint que no lo declara— se
+   * muestra **sin agrupar** y se lee igual. Renombrar el directorio no cambia el historial;
+   * reutilizar la ruta no adopta nada en silencio.
+   */
+  readonly workspace?: string
 }
 
 /** Sesión cuyo `.jsonl` no se pudo leer y quedó apartado del conjunto activo. */
@@ -157,13 +166,20 @@ export interface ManagedSession extends SessionInfo {
   dispose(): Promise<void>
 }
 
-/** Opciones del alta de una sesión (M3). */
+/** Opciones del alta de una sesión (M3, M2 v3). */
 export interface SessionCreateOptions {
   /**
    * Modo de ejecución de esta sesión. Sin valor, se usa el del `SessionStoreOptions` (por defecto
    * `full`). El `containment` de la composición lo valida y falla cerrado si no puede aplicarlo.
    */
   readonly mode?: ExecutionMode
+  /**
+   * Workspace con el que nace esta sesión. Sin valor, se usa el del `SessionStoreOptions`.
+   *
+   * Se registra en la cabecera del `.jsonl` y no cambia el almacenamiento: todas las sesiones
+   * siguen planas bajo el directorio del store (D119).
+   */
+  readonly workspace?: string
 }
 
 export interface SessionStore {

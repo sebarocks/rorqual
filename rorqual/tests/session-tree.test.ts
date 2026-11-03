@@ -70,6 +70,7 @@ Deno.test("una sesión nueva escribe el árbol con id y parentId", async () => {
         v: SESSION_FORMAT_VERSION,
         id: "s1",
         createdAt: "2026-10-02T01:00:00.000Z",
+        mode: "full",
       },
       { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
       { type: "message", id: "e2", parentId: "e1", message: { role: "assistant", content: "hey" } },
@@ -124,6 +125,7 @@ Deno.test("fork corta en una entrada y conserva la forma del árbol", async () =
         v: SESSION_FORMAT_VERSION,
         id: "fork-1",
         createdAt: "2026-10-02T02:00:00.000Z",
+        mode: "full",
       },
       { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
       {
@@ -339,6 +341,41 @@ Deno.test("un generador de ids de entrada repetido falla cerrado", async () => {
     // No se pisa la entrada buena ni se avanza la hoja.
     assertEquals(session.session.messages(), [{ role: "user", content: "uno" }])
     assertEquals(session.entries().length, 1)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el fork hereda el workspace y el modo de la cabecera de origen", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  await fileSystem.appendTextFile(
+    "sessions/with-workspace.jsonl",
+    log(
+      header("with-workspace", {
+        v: SESSION_FORMAT_VERSION,
+        workspace: "/project/uno",
+        mode: "full",
+      }),
+      message("e1", null, "hola"),
+    ),
+  )
+  const ctx = await openStore(fileSystem, {
+    createId: () => "fork-workspace",
+    workspace: "/project/otro",
+  })
+  try {
+    const forked = await ctx.sessionStore.fork("with-workspace")
+    // La bifurcación no adopta el workspace del entrypoint actual: es una copia de la conversación.
+    assertEquals(forked.workspace, "/project/uno")
+    const records = parse(fileSystem.text("sessions/fork-workspace.jsonl") ?? "")
+    assertEquals(records[0], {
+      type: "session",
+      v: SESSION_FORMAT_VERSION,
+      id: "fork-workspace",
+      createdAt: records[0].createdAt,
+      workspace: "/project/uno",
+      mode: "full",
+    })
   } finally {
     await ctx.fiber.dispose()
   }

@@ -50,6 +50,7 @@ await Promise.all(providers.map((fiber) => fiber.await()))
 
 const sessionStore = ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
+  workspace: process.cwd(),
   fileSystem: bunSessionFileSystem,
 }))
 await sessionStore.await()

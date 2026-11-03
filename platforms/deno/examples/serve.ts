@@ -36,7 +36,9 @@ await Promise.all([
   })).await(),
   ctx.use(toolsProvider([])).await(),
 ])
-await ctx.use(sessionStoreComponent({ directory, fileSystem: denoSessionFileSystem })).await()
+await ctx.use(
+  sessionStoreComponent({ directory, workspace: Deno.cwd(), fileSystem: denoSessionFileSystem }),
+).await()
 await ctx.use(runManagerComponent()).await()
 
 // La dirección se espera como promesa: `onListen` puede llegar después de montar el componente. En

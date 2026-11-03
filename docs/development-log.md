@@ -3008,3 +3008,63 @@ es la contención real disponible hoy.
 
 **Validación.** `deno task test` en **489** (489 también bajo Node); contratos de plataforma en 18
 (Deno), 19 (Node) y 18 (Bun); `deno task check`, `check:no-host` y `fmt` limpios.
+
+---
+
+## Etapa 3 — Conversación
+
+La etapa 3 de [`mejoras-pendientes.md`](mejoras-pendientes.md) se ordena **M2 v3 → M1 → M6**. Este
+apartado registra sus decisiones y sus entregas. La primera no es una ficha nueva: cierra la deuda
+que M2 dejó para la v3 y la que D123 aplazó sobre el registro durable del modo.
+
+### M2 v3 — Workspace y modo en la cabecera
+
+**D124 · La cabecera v3 registra el workspace y el modo ya validado; reabrir revalida el modo y
+falla cerrado.** Hasta aquí el formato declaraba versión (v1) y árbol (v2), pero no sabía con qué
+workspace nació una conversación ni con qué modo se creó: agrupar era imposible y reabrir una sesión
+la montaba con el default del store. La v3 cierra las dos cosas en un solo salto, sin reescribir
+ningún archivo y sin mover sesiones.
+
+**Qué entra.**
+
+- `SESSION_FORMAT_VERSION = 3`. La cabecera gana `workspace?` y `mode`; el escritor escribe siempre
+  el modo efectivo y el workspace solo cuando el store lo conoce. Los registros de mensajes y de
+  auditoría no cambian.
+- El lector acepta la metadata **solo desde v3**: un `workspace` vacío o un `mode` desconocido
+  apartan el archivo en cuarentena —no destructiva— en vez de interpretarse como el default. Un
+  archivo v2 con esos campos no los mira.
+- `SESSION_MIGRATORS[2]` es un migrador **2→3 de solo versión**: no hay datos que inventar. La
+  cadena exige una entrada por salto y `migrateSession` sigue lanzando si falta. Abrir una sesión v2
+  no reescribe el archivo y sus registros nuevos siguen siendo v2.
+- `SessionStoreOptions.workspace` fija el workspace del entrypoint y `create({ workspace })` lo
+  sobrescribe; `SessionInfo.workspace` lo expone y `SessionConfig.workspace` lo entrega a la
+  composición de la sesión. `create` lo valida como cadena no vacía; el store no lo normaliza,
+  porque D119 pide registrarlo «tal cual».
+- El modo se guarda como **modo efectivo** (el que `resolveContainment` validó, no el pedido) y se
+  vuelve a validar al abrir: una sesión `read-only` reabierta bajo una composición sin backend falla
+  con `not_implemented` y sigue listada, en vez de montarse como `full`. Una sesión v0–v2 no tiene
+  modo en la cabecera y usa el default del store, que es el comportamiento anterior.
+- `fork`/`clone` heredan el workspace y el modo de la cabecera de origen, no los del store actual:
+  es una copia de esa conversación. Un origen v0–v2 produce una v3 con el modo por defecto y **sin
+  agrupar**, que es el estado correcto para historial previo.
+- Los entrypoints de plataforma (`cli`, `http` y `serve` en Deno, Node y Bun) y los smokes pasan
+  `Deno.cwd()` o `process.cwd()`: el harness sigue sin adivinar el workspace.
+
+**Por qué en la misma versión.** D119 ya reservó la v3 al workspace y D123 dejó el modo para ella.
+Hacer dos saltos de formato —uno por cada campo de cabecera— obligaría a dos migradores, dos
+actualizaciones de fixtures y dos ventanas de cuarentena para el mismo cambio de forma. La cabecera
+es además el sitio correcto para la metadata: es una propiedad de la conversación, no del store.
+
+**Alternativas descartadas.** Solo workspace con el modo vivo, porque reabrir una sesión `read-only`
+la degradaría a `full` en silencio (falla abierto). Exigir `workspace` en toda cabecera v3, porque
+el replay y los stores sin entrypoint no lo tienen y una sesión sin él es legítimamente «sin
+agrupar». Guardar el modo pedido en vez del validado, porque un `create({ mode })` que falla no
+llega a escribir y uno que se degrada sería una promesa falsa.
+
+**Consecuencias.** Los fixtures de replay suben a v3 con `mode: "full"`; el golden de `fork` y las
+cabeceras de las pruebas incluyen el modo. `SessionInfo` gana `workspace`, y `GET /sessions` ya lo
+expone al proyectar el listado. No hay migración de datos ni cambio de directorio: la agrupación de
+M6 leerá la cabecera. La deuda de D123 sobre el modo durable queda cerrada; **P9.3** (backends
+nativos) sigue abierta.
+
+**Validación.** `deno task test` en **494**; `deno task check`, `check:no-host` y `fmt` limpios.

@@ -38,6 +38,7 @@ await Promise.all(providers.map((fiber) => fiber.await()))
 
 const sessionStore = ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
+  workspace: Deno.cwd(),
   fileSystem: denoSessionFileSystem,
 }))
 await sessionStore.await()

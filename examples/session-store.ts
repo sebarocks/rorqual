@@ -38,7 +38,9 @@ async function setup(llm?: Llm): Promise<Context> {
     ctx.use(llmProvider(llm ?? { complete: () => Promise.resolve({ content: "smoke" }) })).await(),
     ctx.use(toolsProvider([])).await(),
   ])
-  await ctx.use(sessionStoreComponent({ directory, fileSystem: denoSessionFileSystem })).await()
+  await ctx.use(
+    sessionStoreComponent({ directory, workspace: Deno.cwd(), fileSystem: denoSessionFileSystem }),
+  ).await()
   await ctx.use(runManagerComponent()).await()
   return ctx
 }

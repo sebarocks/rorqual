@@ -8,9 +8,15 @@
  * La capa elegida es el store, no el replay: aquí es donde se decide la versión y donde vive el
  * migrador. El replay cubre el loop y el formato vigente con sus fixtures.
  */
-import { assert, assertEquals } from "@std/assert"
+import { assert, assertEquals, assertRejects } from "@std/assert"
 import { Context } from "@stroma/core"
-import { SESSION_FORMAT_VERSION } from "../mod.ts"
+import {
+  type ContainmentEnforcement,
+  type ExecutionMode,
+  HarnessError,
+  type SandboxBackend,
+  SESSION_FORMAT_VERSION,
+} from "../mod.ts"
 import "../src/contracts.ts"
 import { echoLlm, installBase, installStorage, MemorySessionFileSystem } from "./support/harness.ts"
 
@@ -31,11 +37,19 @@ function parseLog(content: string): readonly Record<string, unknown>[] {
 /** Instala el store sobre un filesystem en memoria con el contenido inicial dado. */
 async function openStore(
   fileSystem: MemorySessionFileSystem,
+  options: { workspace?: string; containment?: SandboxBackend; mode?: ExecutionMode } = {},
 ): Promise<Context> {
   const ctx = Context.create()
   await installBase(ctx, echoLlm())
-  await installStorage(ctx, fileSystem)
+  await installStorage(ctx, fileSystem, options)
   return ctx
+}
+
+/** Backend falso que aplica `read-only` con contención parcial. */
+const READ_ONLY_BACKEND: SandboxBackend = {
+  name: "fake",
+  enforcement: (mode: ExecutionMode): ContainmentEnforcement | undefined =>
+    mode === "read-only" ? "partial" : mode === "full" ? "full" : undefined,
 }
 
 Deno.test("una sesión nueva declara la versión del formato en la cabecera", async () => {
@@ -50,6 +64,7 @@ Deno.test("una sesión nueva declara la versión del formato en la cabecera", as
       v: SESSION_FORMAT_VERSION,
       id: session.id,
       createdAt: session.createdAt,
+      mode: "full",
     })
   } finally {
     await ctx.fiber.dispose()
@@ -247,5 +262,139 @@ Deno.test("una aprobación con un desenlace desconocido se aparta", async () => 
     assertEquals(ctx.sessionStore.quarantined().map(({ id }) => id), ["aprobacion-mala"])
   } finally {
     await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una sesión v3 registra el workspace y el modo efectivo en la cabecera", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = await openStore(fileSystem, { workspace: "/project/uno" })
+  try {
+    const session = await ctx.sessionStore.create()
+    const content = fileSystem.text(`sessions/${session.id}.jsonl`)
+    assert(content !== undefined)
+    assertEquals(parseLog(content)[0], {
+      type: "session",
+      v: SESSION_FORMAT_VERSION,
+      id: session.id,
+      createdAt: session.createdAt,
+      workspace: "/project/uno",
+      mode: "full",
+    })
+    // La metadata se proyecta en el listado sin montar la sesión.
+    assertEquals(ctx.sessionStore.list(), [{
+      id: session.id,
+      createdAt: session.createdAt,
+      workspace: "/project/uno",
+    }])
+    // `create({ workspace })` sobrescribe el default del store.
+    const other = await ctx.sessionStore.create({ workspace: "/project/dos" })
+    assertEquals(
+      ctx.sessionStore.list().find((entry) => entry.id === other.id)?.workspace,
+      "/project/dos",
+    )
+    assertEquals(other.service("containment")?.mode, "full")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una sesión v2 se migra en memoria a v3 y queda sin agrupar", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  // v2 literal: la migración 2→3 solo declara la versión y no inventa metadata.
+  const original = log(
+    header("v2", { v: 2 }),
+    { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
+  )
+  await fileSystem.appendTextFile("sessions/v2.jsonl", original)
+
+  const ctx = await openStore(fileSystem, { workspace: "/project/actual" })
+  try {
+    assertEquals(ctx.sessionStore.list(), [
+      { id: "v2", createdAt: "2026-10-01T00:00:00.000Z" },
+    ])
+    assertEquals(ctx.sessionStore.history("v2"), [{ role: "user", content: "hola" }])
+    // Abrir no reescribe: la versión sigue siendo la del archivo.
+    assertEquals(fileSystem.text("sessions/v2.jsonl"), original)
+    // Una sesión nueva del mismo store sí registra el workspace actual.
+    const created = await ctx.sessionStore.create()
+    assertEquals(
+      ctx.sessionStore.list().find((entry) => entry.id === created.id)?.workspace,
+      "/project/actual",
+    )
+    assertEquals(created.workspace, "/project/actual")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el modo registrado se revalida al abrir y falla cerrado sin backend", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const first = await openStore(fileSystem, {
+    workspace: "/project/uno",
+    containment: READ_ONLY_BACKEND,
+  })
+  let id: string
+  let createdAt: string
+  try {
+    const session = await first.sessionStore.create({ mode: "read-only" })
+    id = session.id
+    createdAt = session.createdAt
+    assertEquals(session.service("containment"), {
+      mode: "read-only",
+      enforcement: "partial",
+      backend: "fake",
+    })
+    const content = fileSystem.text(`sessions/${id}.jsonl`)
+    assert(content !== undefined)
+    assertEquals(parseLog(content)[0].mode, "read-only")
+  } finally {
+    await first.fiber.dispose()
+  }
+
+  // Sin backend, abrir la sesión no la degrada a `full`: falla con `not_implemented` y sigue
+  // listada para que el operador vea el motivo, en vez de desaparecer o montarse más abierta.
+  const second = await openStore(fileSystem)
+  try {
+    const error = await assertRejects(
+      () => second.sessionStore.open(id),
+      HarnessError,
+    )
+    assertEquals(error.code, "not_implemented")
+    assertEquals(error.message.includes("read-only"), true)
+    assertEquals(second.sessionStore.list(), [{
+      id,
+      createdAt,
+      workspace: "/project/uno",
+    }])
+  } finally {
+    await second.fiber.dispose()
+  }
+
+  // Con el backend de nuevo, la sesión se monta con su modo, no con el default del store.
+  const third = await openStore(fileSystem, { containment: READ_ONLY_BACKEND })
+  try {
+    const reopened = await third.sessionStore.open(id)
+    assertEquals(reopened?.service("containment")?.mode, "read-only")
+  } finally {
+    await third.fiber.dispose()
+  }
+})
+
+Deno.test("una cabecera v3 con workspace vacío o modo desconocido se aparta", async () => {
+  for (
+    const [name, extra] of [
+      ["workspace-vacio", { v: 3, workspace: "" }],
+      ["modo-desconocido", { v: 3, mode: "root" }],
+    ] as const
+  ) {
+    const fileSystem = new MemorySessionFileSystem()
+    await fileSystem.appendTextFile(`sessions/${name}.jsonl`, log(header(name, extra)))
+    const ctx = await openStore(fileSystem)
+    try {
+      assertEquals(ctx.sessionStore.list(), [], name)
+      assertEquals(ctx.sessionStore.quarantined().map(({ id }) => id), [name])
+    } finally {
+      await ctx.fiber.dispose()
+    }
   }
 })

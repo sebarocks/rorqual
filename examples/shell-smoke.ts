@@ -76,6 +76,7 @@ await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "smoke an
 await ctx.use(toolsProvider([])).await()
 await ctx.use(sessionStoreComponent({
   directory: "shell-smoke",
+  workspace: Deno.cwd(),
   fileSystem: memoryFileSystem(),
   composition: [
     // La política consulta: el smoke contesta cada solicitud, así que el camino que se recorre es el
