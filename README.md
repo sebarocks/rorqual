@@ -5,15 +5,15 @@ agentes construido encima.
 
 ## Qué hay aquí
 
-| Ruta                   | Qué es                                                                                                |
-| ---------------------- | ----------------------------------------------------------------------------------------------------- |
-| `stroma/packages/core` | Runtime de composición: Context, fibers, efectos revertibles, coeffectos y loader.                    |
+| Ruta                   | Qué es                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `stroma/packages/core` | Runtime de composición: Context, fibers, efectos revertibles, coeffectos y loader.                                  |
 | `rorqual/`             | Harness de agentes: LLM con streaming, tools, sesiones, `fs`, `web`, `shell`, approval, extensiones, HTTP/SSE, CLI. |
-| `platforms/`           | Un paquete por runtime: `@rorqual/platform-deno`, `-node` y `-bun`.                                   |
-| `web/`                 | Cliente web estático, sin build.                                                                      |
-| `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                                |
-| `tools/`               | Runners de test, contrato de conformidad y shims de desarrollo.                                       |
-| `docs/`                | Guías de uso, portabilidad, decisiones y backlog de mejoras.                                          |
+| `platforms/`           | Un paquete por runtime: `@rorqual/platform-deno`, `-node` y `-bun`.                                                 |
+| `web/`                 | Cliente web estático, sin build.                                                                                    |
+| `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                                              |
+| `tools/`               | Runners de test, contrato de conformidad y shims de desarrollo.                                                     |
+| `docs/`                | Guías de uso, portabilidad, decisiones y backlog de mejoras.                                                        |
 
 La regla de dirección: **las plataformas dependen del harness, nunca al revés.** `@stroma/core` y
 `@rorqual/harness` no importan ningún paquete de `platforms/`, así que se pueden bundlear para un

@@ -146,11 +146,11 @@ Comandos disponibles:
 ```
 
 Las sesiones se persisten como JSONL en `.rorqual/sessions`. El formato vigente es **v3**: la
-cabecera declara `v`, `workspace` y `mode`, y cada entrada del árbol lleva `id`/`parentId`. Una
-sesión v0–v2 se lee sin reescribirse y se muestra **sin agrupar**. `/sessions` imprime una cabecera
-por workspace (o «sin agrupar» al final); `/history` y `/containment` leen la vista de sesión sin
-montar el árbol. Las ejecuciones no bloquean el lector, así que `/cancel` sigue disponible mientras
-el modelo responde.
+cabecera declara `v` y `mode` —y `workspace` cuando el entrypoint lo conoce—, y cada entrada del
+árbol lleva `id`/`parentId`. Una sesión v0–v2 se lee sin reescribirse y se muestra **sin agrupar**.
+`/sessions` imprime una cabecera por workspace (o «sin agrupar» al final); `/history` y
+`/containment` leen la vista de sesión sin montar el árbol. Las ejecuciones no bloquean el lector,
+así que `/cancel` sigue disponible mientras el modelo responde.
 
 > [`platforms/deno/examples/cli.ts`](../platforms/deno/examples/cli.ts) **no** monta
 > `approvalComponent`, así que `/approve` no tiene efecto en esta composición: solo sirve con una
@@ -195,20 +195,20 @@ curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"  # 204
 
 Rutas:
 
-| Método    | Ruta                                  | Éxito                                                                                    |
-| --------- | ------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `GET`     | `/health`                             | `200 {status}`                                                                           |
-| `POST`    | `/sessions`                           | `201 {id, createdAt, workspace?, containment}`; cuerpo opcional `{ mode }`               |
-| `GET`     | `/sessions`                           | `200 {groups, quarantined}`; `workspace: null` es «sin agrupar»                          |
-| `GET`     | `/sessions/:id`                       | `200` vista de sesión (ver abajo)                                                        |
-| `DELETE`  | `/sessions/:id`                       | `204`                                                                                    |
-| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                                            |
-| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                                                        |
-| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                                                  |
-| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                                                    |
-| `GET`     | `/approval-rules`                     | `200 {rules}` (solo con almacén de reglas)                                               |
-| `DELETE`  | `/approval-rules/:ruleId`             | `200 {revoked, ruleId}` (solo con almacén de reglas)                                     |
-| `OPTIONS` | cualquier ruta registrada             | `204` preflight (solo con allowlist)                                                     |
+| Método    | Ruta                                  | Éxito                                                                      |
+| --------- | ------------------------------------- | -------------------------------------------------------------------------- |
+| `GET`     | `/health`                             | `200 {status}`                                                             |
+| `POST`    | `/sessions`                           | `201 {id, createdAt, workspace?, containment}`; cuerpo opcional `{ mode }` |
+| `GET`     | `/sessions`                           | `200 {groups, quarantined}`; `workspace: null` es «sin agrupar»            |
+| `GET`     | `/sessions/:id`                       | `200` vista de sesión (ver abajo)                                          |
+| `DELETE`  | `/sessions/:id`                       | `204`                                                                      |
+| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                              |
+| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                                          |
+| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                                    |
+| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                                      |
+| `GET`     | `/approval-rules`                     | `200 {rules}` (solo con almacén de reglas)                                 |
+| `DELETE`  | `/approval-rules/:ruleId`             | `200 {revoked, ruleId}` (solo con almacén de reglas)                       |
+| `OPTIONS` | cualquier ruta registrada             | `204` preflight (solo con allowlist)                                       |
 
 Los errores usan un sobre común: `{"error":{"code":"conflict","message":"…"}}`. Códigos: `not_found`
 (404), `conflict` (409), `invalid_input` (400), `payload_too_large` (413), `request_timeout` (408),
@@ -219,22 +219,23 @@ Los errores usan un sobre común: `{"error":{"code":"conflict","message":"…"}}
 El servidor **falla cerrado**: sin `authToken` (y sin `allowAnonymous`) no arranca. `allowAnonymous`
 es solo para desarrollo; la única ruta sin autenticación es `GET /health`.
 
-**Vista de sesión (M6).** `GET /sessions/:id` devuelve una proyección —`{id, createdAt, workspace?,
-mode, status, messages, lastSeq, approvals, approvalScopes, containment?}`— que reúne lo que un
-cliente necesita sin conocer la composición del árbol. No monta la sesión: si no está abierta, las
-aprobaciones vienen vacías porque no hay servicio vivo que consultar. `GET /sessions` sirve la misma
-proyección agrupada por `workspace`; agrupar no crea directorios ni mueve archivos (D119/D126).
+**Vista de sesión (M6).** `GET /sessions/:id` devuelve una proyección con `id`, `createdAt`,
+`workspace?`, `mode`, `status`, `messages`, `lastSeq`, `approvals`, `approvalScopes` y
+`containment?`, que reúne lo que un cliente necesita sin conocer la composición del árbol. No monta
+la sesión: si no está abierta, las aprobaciones vienen vacías porque no hay servicio vivo que
+consultar. `GET /sessions` sirve el listado agrupado por `workspace`, con el estado de cada sesión;
+agrupar no crea directorios ni mueve archivos (D119/D126).
 
 **Unir historial y stream sin perder eventos:** lee `GET /sessions/:id`, quédate con `lastSeq` y
 abre `events?since=<lastSeq>`. Para reanudar tras una desconexión, el valor autoritativo es el `id`
 del último frame (o `Last-Event-ID`). El transporte no repite el historial.
 
-**Streaming (M1).** El stream publica `run.delta` con el texto del modelo mientras llega (`{type,
-sessionId, runId, text}`). Es un evento de proceso: **no se persiste** y no sustituye a
+**Streaming (M1).** El stream publica `run.delta` con el texto del modelo mientras llega. Su carga
+es `{type, sessionId, runId, text}`. Es un evento de proceso: **no se persiste** y no sustituye a
 `run.message`, que sigue llegando completo al cerrar el turno. Un cliente puede pintarlo para bajar
 la latencia, pero el historial se reconstruye solo con `run.message`; una reconexión puede perder
-deltas y nunca el mensaje final. La CLI y el cliente web lo consumen; el cliente web vacía el buffer
-cuando llega el assistant cerrado.
+deltas y nunca el mensaje final. El cliente web lo pinta y vacía el buffer cuando llega el assistant
+cerrado; la CLI sigue imprimiendo el mensaje cerrado, porque su salida es por líneas.
 
 ### 4.3 Cliente web
 
@@ -263,9 +264,9 @@ arrancar, porque Node no soporta `with { type: "text" }`.
 Abre `http://127.0.0.1:8788`, pega la API (`http://127.0.0.1:8787`) y el token de `.env`, y pulsa
 **Conectar**. Desde ahí: listar/crear/borrar sesiones, ver historial y tool calls, enviar mensajes,
 cancelar y seguir la sesión por SSE. El token vive en `sessionStorage` (nunca en una URL); el stream
-se consume con `fetch` porque `EventSource` no permite la cabecera `Authorization`. La lista
-lateral agrupa por workspace y el transcript pinta el texto en vuelo de `run.delta` hasta que llega
-el mensaje cerrado.
+se consume con `fetch` porque `EventSource` no permite la cabecera `Authorization`. La lista lateral
+agrupa por workspace y el transcript pinta el texto en vuelo de `run.delta` hasta que llega el
+mensaje cerrado.
 
 Si el navegador no conecta, casi siempre es CORS: el origen del cliente no está en
 `RORQUAL_HTTP_ORIGINS`, o cambiaste `RORQUAL_WEB_PORT` y la allowlist apunta al puerto viejo.

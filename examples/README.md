@@ -310,18 +310,18 @@ curl -s -X POST -H "$AUTH" -H 'content-type: application/json' \
 curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"     # 204
 ```
 
-| Método    | Ruta                                  | Éxito                                                       |
-| --------- | ------------------------------------- | ----------------------------------------------------------- |
-| `GET`     | `/health`                             | `200 {status}`                                              |
-| `POST`    | `/sessions`                           | `201 {id, createdAt, workspace?, containment}`              |
+| Método    | Ruta                                  | Éxito                                                         |
+| --------- | ------------------------------------- | ------------------------------------------------------------- |
+| `GET`     | `/health`                             | `200 {status}`                                                |
+| `POST`    | `/sessions`                           | `201 {id, createdAt, workspace?, containment}`                |
 | `GET`     | `/sessions`                           | `200 {groups, quarantined}` (`workspace: null` = sin agrupar) |
-| `GET`     | `/sessions/:id`                       | `200` vista de sesión (`mode`, historial, `lastSeq`, …)     |
-| `DELETE`  | `/sessions/:id`                       | `204`                                                       |
-| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                               |
-| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                           |
-| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                     |
-| `OPTIONS` | cualquier ruta registrada             | `204` con preflight (solo con allowlist)                    |
-| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                       |
+| `GET`     | `/sessions/:id`                       | `200` vista de sesión (`mode`, historial, `lastSeq`, …)       |
+| `DELETE`  | `/sessions/:id`                       | `204`                                                         |
+| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                 |
+| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                             |
+| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                       |
+| `OPTIONS` | cualquier ruta registrada             | `204` con preflight (solo con allowlist)                      |
+| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                         |
 
 Los errores usan un mismo sobre:
 

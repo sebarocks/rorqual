@@ -333,14 +333,22 @@ function handleFrame(frame) {
   // repinta el transcript porque el nodo del assistant en curso todavía no existe.
   if (event.type === "run.delta") {
     state.streaming = reduceStreaming(state.streaming, event)
-    renderTranscript()
+    // Se actualiza solo el nodo en vuelo: reconstruir todo el transcript por cada token haría que
+    // la latencia percibida dependiera del tamaño de la conversación.
+    updateStreaming()
     return
   }
 
+  // El resto de eventos también ajusta el buffer: el assistant cerrado lo vacía y un desenlace
+  // —fallo o cancelación— no puede dejar texto en vuelo colgado. Solo se repinta si cambió.
+  const streamingBefore = state.streaming
+  state.streaming = reduceStreaming(state.streaming, event)
+
   if (event.type === "run.message") {
-    state.streaming = reduceStreaming(state.streaming, event)
     state.messages = [...state.messages, event.message]
     renderTranscript()
+  } else if (state.streaming !== streamingBefore) {
+    updateStreaming()
   }
   if (event.type === "approval.requested") {
     // La reanudación del stream puede reenviar el backlog: la solicitud se siembra una sola vez.
@@ -571,16 +579,38 @@ function renderTranscript() {
   }
   // Texto en vuelo (M1): se pinta como un assistant más, pero no forma parte de la lista de
   // mensajes. Al llegar el mensaje cerrado, el buffer se vacía y el nodo desaparece.
-  if (state.streaming !== "") {
-    els.transcript.append(
-      el("article", { class: "message message-assistant streaming" }, [
-        el("span", { class: "message-role", text: "assistant" }),
-        el("p", { class: "message-content", text: state.streaming }),
-      ]),
-    )
-  }
+  if (state.streaming !== "") els.transcript.append(streamingNode())
   els.transcript.scrollTop = els.transcript.scrollHeight
   renderRun()
+}
+
+/** Nodo del assistant en vuelo; solo lo usa `renderTranscript` y `updateStreaming`. */
+function streamingNode() {
+  return el("article", { class: "message message-assistant message-streaming" }, [
+    el("span", { class: "message-role", text: "assistant" }),
+    el("p", { class: "message-content", text: state.streaming }),
+  ])
+}
+
+/**
+ * Actualiza el texto en vuelo sin reconstruir el transcript.
+ *
+ * Si el buffer queda vacío, retira el nodo; si el nodo existe, cambia su texto; si no existe, lo
+ * añade al final. Mantener el scroll al fondo es parte de la misma operación.
+ */
+function updateStreaming() {
+  const current = els.transcript.querySelector(".message-streaming")
+  if (state.streaming === "") {
+    current?.remove()
+    return
+  }
+  if (current) {
+    const content = current.querySelector(".message-content")
+    if (content) content.textContent = state.streaming
+  } else {
+    els.transcript.append(streamingNode())
+  }
+  els.transcript.scrollTop = els.transcript.scrollHeight
 }
 
 function toolCallNode(call) {

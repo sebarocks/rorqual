@@ -31,8 +31,9 @@ const DEFAULT_MAX_STREAMS = 8
  * Encima, el presupuesto de bytes de la respuesta cierra al cliente que no drena, y el tope de
  * streams por credencial evita que uno solo abra conexiones sin fin. Mientras el stream vive toma
  * un lease de lectura, así que la sesión que se está transmitiendo no se puede borrar (P8.7). El
- * contrato de eventos es el de la Fase 5.1: un único canal `run.message`; el cliente deriva el
- * ciclo de las tools de los roles.
+ * contrato de eventos sigue siendo el de la Fase 5.1 —`run.message` es el único canal canónico del
+ * transcript y el cliente deriva el ciclo de las tools de los roles—, con `run.delta` (M1) como
+ * evento de proceso: se transmite, no se persiste y no sustituye al mensaje cerrado.
  */
 export function sseComponent(options: SseOptions = {}): Component {
   const heartbeatMs = options.heartbeatMs === false

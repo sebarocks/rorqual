@@ -138,9 +138,9 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 ### Formato de sesión versionado y con ramas (M2)
 
-- **Estado.** Implementada: `fab94fd` (v1, cabecera con `v`), `ae4b487` (v2, árbol) y **v3**
-  (D124): `workspace` y `mode` en la cabecera, migrador 2→3 en memoria y revalidación del modo al
-  abrir. Entró antes que M1, como pedía el orden.
+- **Estado.** Implementada: `fab94fd` (v1, cabecera con `v`), `ae4b487` (v2, árbol) y **v3** (D124):
+  `workspace` y `mode` en la cabecera, migrador 2→3 en memoria y revalidación del modo al abrir.
+  Entró antes que M1, como pedía el orden.
 - **Problema.** El `.jsonl` no declara versión. Un tipo desconocido manda el archivo a cuarentena,
   que es no destructiva pero es un callejón: cambiar el formato cuesta las sesiones existentes.
   Además la sesión es lineal: no hay fork ni ramas.
@@ -270,7 +270,7 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 ### Replay de sesiones grabadas (M7)
 
-- **Estado.** Implementada (`02c7f38`); la suite está en 444 tests.
+- **Estado.** Implementada (`02c7f38`); la suite está en 512 tests.
 - **Problema.** No hay forma de reproducir una sesión real contra un modelo falso. Tocar prompt,
   loop o formato no tiene red de seguridad más allá de tests unitarios, y el comportamiento no
   determinista no se verifica nunca.
@@ -493,8 +493,8 @@ Al adoptar ideas de otros, hay tres cosas que no deberían degradarse.
 ## 8. Orden propuesto
 
 El orden cambió respecto al plan anterior por lo que muestra la comparación: el replay va primero
-porque protege todo lo demás, y el formato de sesión se agrupa en dos cambios con motivo propio: la
-versión y el árbol (v1→v2, hecho) y la cabecera de workspace (v3), que entra junto a M1 para no
+porque protege todo lo demás, y el formato de sesión se agrupó en dos cambios con motivo propio: la
+versión y el árbol (v1→v2) y la cabecera de workspace y modo (v3), que entró antes que M1 para no
 encadenar versiones seguidas.
 
 | Etapa | Mejoras                                    | Por qué en este punto                                                            |
@@ -502,7 +502,7 @@ encadenar versiones seguidas.
 | 0     | Replay (M7)                                | No depende de nada y permite verificar las etapas siguientes.                    |
 | 1     | Sesión (M2)                                | Un solo cambio de formato: versión, migración y árbol.                           |
 | 2     | Confianza (M3, M4, M5)                     | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda.   |
-| 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**         |
+| 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**        |
 | 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas.           |
 | 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, subagentes, lanzador, perfiles y extensiones, sobre lo anterior. |
 
