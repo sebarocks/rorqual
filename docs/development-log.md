@@ -2640,3 +2640,129 @@ privada vuelve a ser load-bearing y habría que reconsiderarla; hoy no lo es.
 
 **Validación.** `deno task test`, `deno task check`, `deno task check:no-host`,
 `test:platform:deno`/`node`/`bun` y `smoke:web-cap` (21, una menos) en verde.
+
+---
+
+## Modelo de extensiones — decisiones de arranque
+
+Antes de tocar el registro de artefactos había dos cuestiones de la sección 15 de
+[`modelo-extensiones.md`](modelo-extensiones.md) que fijaban la forma de los datos: dónde vive el
+perfil y cómo convive el invariante I7 con la activación diferida que implementó la Fase 7. Al
+resolverlas apareció una tercera: qué es un workspace cuando deja de ser el almacenamiento. Se
+resuelven las tres, sin implementación: el corte de código —registro con `scope` e `intent`, primer
+paso del apéndice B— empieza después.
+
+**D117 · El almacenamiento vive en el home del harness; el workspace es autoridad, no
+almacenamiento.** Perfiles, sesiones y artefactos viven bajo `~/.rorqual` o el directorio que
+declare `RORQUAL_HOME`: `profiles/<name>/` guarda la declaración, sus artefactos y una copia de cada
+generación, y `sessions/<id>.jsonl` con `extensions/<id>/` guardan el log y los artefactos de cada
+sesión. El workspace deja de ser almacenamiento: aporta los `roots`, el `cwd` y los `hosts` que el
+agente puede tocar. `.rorqual/` en el repositorio pasa a ser una excepción declarada (D119), no el
+default.
+
+**Por qué.** Por dos razones que apuntan al mismo sitio. El perfil es una decisión de la persona, no
+del repositorio: un mismo conjunto de extensiones debe valer para todos los proyectos sin copiarse
+en cada `.rorqual/`, y una aprobación de perfil no debería repetirse por repositorio. Y el harness
+no debe imponer archivos propios en un repositorio ajeno: es la misma razón por la que DSH escribe
+todo en `$DSH_HOME` y nada en el proyecto. De paso, el eje simple de la sección 6 se conserva:
+`scope` sigue teniendo dos valores, `session` y `profile`, y el nombre del perfil sale de su
+directorio, no de un campo del registro.
+
+**Alternativas descartadas.** Solo workspace —el default actual de la Fase 7— porque impone archivos
+en cada repositorio, duplica el perfil por proyecto y re-aprueba los mismos artefactos en cada uno.
+Ambos con precedencia workspace sobre usuario, porque exige dos roots, dos índices, una resolución
+que la generación debe fijar y una dimensión más en el registro: es la opción con más superficie
+nueva y la que más se aleja del eje de la sección 6.
+
+**Consecuencias.** El vocabulario gana «home del harness» y la estructura del §4.3 se reescribe. La
+factory deja de ser `forSession`: se parametriza por ámbito y por raíz (el directorio del perfil o
+el de sesiones). La plataforma gana la resolución de la raíz, y los ejemplos el permiso de lectura y
+escritura fuera del workspace. `extensionCleanupComponent` no puede tocar artefactos de perfil al
+borrar una sesión, y borrar un workspace no puede tocar lo declarado ni las conversaciones (D119).
+La aprobación de perfil queda fuera del workspace: es una decisión del usuario y no viaja con el
+repositorio. La auditoría gana un soporte: el perfil conserva `declarations/<hash>.json` por
+generación y la sesión registra la suya (I6), así que no depende de un `profile.json` editable. Y
+las opciones por capacidad que son del proyecto (`roots` de `fs`, el `cwd` de `shell`, los `hosts`
+de `web`) salen del entrypoint, que es quien conoce el workspace; el perfil no las declara. Eso
+cierra las cuestiones 10 y 11 de la sección 15.
+
+**D118 · I7 se aplica en la instalación y en la restauración; se retira la activación diferida.** Un
+`inject` que el ámbito de montaje no publica rechaza el registro, también al reabrir: la extensión
+se abre en `failed` con el servicio faltante y el resto del árbol queda intacto. `PENDING` deja de
+ser un estado aceptable para una instalación.
+
+**Por qué.** I7 mezclaba dos casos y el código los resolvía igual: «esta composición nunca publica
+la key», que es un defecto del artefacto, y «todavía no la publica», que es una condición del orden
+de montaje. Tratarlos igual hacía que el conjunto de tools de una sesión dependiera del orden de la
+composición, que es justo lo que la propiedad de determinismo (§3.2) niega. Con D118 toda extensión
+está, en el instante en que su árbol se monta, activa o fallida: no hay espera silenciosa ni estado
+intermedio que oculte una dependencia rota.
+
+**Alternativas descartadas.** I7 solo en la instalación y `PENDING` en la restauración, porque deja
+dos semánticas en el mismo `install` y una sesión reabierta con otra composición se queda en espera
+sin decirlo. I7 contra un catálogo de keys que la composición declara, porque ese catálogo no existe
+y es la misma infraestructura que el catálogo de costuras del §13.4: se paga dos veces y la primera
+entrega depende de algo que el modelo todavía no tiene.
+
+**Consecuencias.** `install` trata `pending` como rechazo: reconcilia, revierte la entrada y reporta
+las keys faltantes por el camino de `failedInstall`, donde sigue vigente **P11.1** para la versión
+huérfana. Las dos pruebas de activación diferida de
+[`extensions.test.ts`](../rorqual/tests/extensions.test.ts) se reescriben como rechazo. La
+composición gana una regla operativa —el host se declara después de los proveedores que un artefacto
+pueda inyectar (§6.3)— y el ejemplo y el smoke tienen que respetarla. `ExtensionInfo.unresolved`
+conserva sentido solo como reporte del fallo; si se pliega en `errors` se decide al implementar.
+
+**D119 · Las sesiones son planas bajo el home, el workspace va en la cabecera y «sin agrupar» es un
+estado.** No hay clave de workspace ni directorio por workspace: todas las sesiones viven en
+`sessions/<id>.jsonl` y la cabecera de cada una registra el workspace con el que nació. Agrupar es
+una proyección; una sesión sin ese campo, o cuya ruta ya no existe, se muestra sin agrupar y sigue
+siendo legible. El modo local —sesiones y extensiones dentro de `<workspace>/.rorqual/`— existe como
+opción explícita del entrypoint y **nunca** mueve el perfil; para contención completa en CI la
+palanca es `RORQUAL_HOME`.
+
+**Por qué.** Porque elimina el problema de identidad en vez de mitigarlo. Con la clave derivada de
+la ruta hacía falta un hash para las colisiones, un `origin` para el renombrado y un `adopt` para
+readoptar; y aun así el `origin` no servía: una ruta nueva produce una clave nueva y el archivo
+nunca se lee, y una ruta reutilizada produce la misma clave y el archivo no detecta nada. La
+cabecera en la sesión resuelve los tres casos sin maquinaria: renombrar conserva el historial,
+reutilizar una ruta no adopta nada en silencio y borrar un workspace no borra conversaciones. Además
+el almacén de sesiones sigue recibiendo un `directory` —`<home>/sessions` o la ruta local—, así que
+el contrato del store no cambia.
+
+**Alternativas descartadas.** Directorios por workspace (`workspaces/<basename>-<hash8>/`), porque
+convierten la ruta en identidad y arrastran hash, `origin` y `adopt` para resolver renombrados y
+colisiones, con el agujero de la ruta reutilizada. Sesiones anidadas bajo el perfil, porque una
+conversación no pertenece a una composición: registra la generación con la que cargó (I6) y, con
+D118, reabrirla bajo otra composición deja sus extensiones en `failed`, no la borra; anidarla
+convertiría un cambio de perfil en una pérdida de historial aparente.
+
+**Consecuencias.** El formato de sesión sube a **v3**: la cabecera gana `workspace` y `SessionInfo`
+lo expone. Una sesión v2 se lee sin el campo y se muestra sin agrupar, que es el estado correcto
+para el historial previo. No hay migración de datos, pero sí un migrador **2→3** trivial: la cadena
+de `SESSION_MIGRATORS` exige una entrada por salto y `migrateSession` lanza si falta. El migrador
+solo declara la versión en memoria; abrir no reescribe el archivo, y los registros nuevos de una
+sesión v2 siguen siendo v2. El entrypoint pasa el workspace al crear la sesión y el store lo escribe
+en la cabecera. Los artefactos de sesión pasan a `extensions/<id>/` en la misma raíz que las
+sesiones, así que `listSessions()` y el barrido de `extensionCleanupComponent` siguen funcionando
+tal cual. Borrar un workspace deja de borrar nada: la baja de una conversación es
+`sessionStore.remove`, explícita. Los smokes se quedan en modo local, así que el default del home no
+amplía la superficie de permisos de la suite.
+
+**Diferido (cuenta explícita).** Hasta que exista una vista de sesiones, agrupar es derivar de la
+cabecera, y la limitación queda declarada: una ruta reutilizada por otro proyecto vuelve a agrupar
+las sesiones viejas bajo el nuevo, de forma visible. La solución de DSH es una **cuenta explícita**:
+el workspace es un registro durable con identidad, título y una lista ordenada de ids de sesión, y
+esa lista —no la ruta— es la verdad de la pertenencia. El alta valida la `cwd` de la cabecera contra
+el directorio, la baja oculta sin borrar y la poda no se lleva la pertenencia cuando el directorio
+falta. Se puede añadir después sin tocar el formato, porque se siembra leyendo solo cabeceras; por
+eso ahora solo entra el campo `workspace`. Queda como capacidad opcional de host —un
+`WorkspaceStore` con su puerto, atómico y fuera de este modelo— para cuando haya una vista que lo
+necesite.
+
+**Pendiente.** `intent.hooks` no entra en el primer corte: los hooks se observan dentro de `apply` y
+no hay catálogo de costuras que los declare, así que un `intent.hooks` escrito hoy sería metadata
+decorativa, el defecto de P11.7 otra vez. Queda como deuda del contrato de autoría hasta que exista
+el catálogo.
+
+**Validación.** Documentación únicamente: `deno task test` sigue en **444** y no hay cambios de
+código. La verificación de las tres decisiones llega con el corte del registro.

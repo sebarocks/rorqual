@@ -161,6 +161,8 @@ eso es una capacidad no disponible, no un fallo de portabilidad.
   comparar con DSH, pi, OpenCode y Codex (trece mejoras, catorce preguntas abiertas).
 - [`docs/fase-7-revision.md`](docs/fase-7-revision.md) — cierre de la Fase 7 (autoextensión).
 - [`docs/fase-7-plan.md`](docs/fase-7-plan.md) — análisis previo de la autoextensión (Fase 7).
+- [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — modelo de extensión: carga por
+  árbol, declaración por perfil, artefactos y contrato de autoría.
 - [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D116) y deuda (P8–P11).
 
 ## Principios

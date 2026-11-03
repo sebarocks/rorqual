@@ -10,8 +10,9 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                              |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                        |
-| Estado     | **Abierto.** Fichas para discutir; ninguna decisión cerrada                                                                        |
-| Alcance    | Trece mejoras (M1–M13) y catorce preguntas abiertas (Q1–Q14)                                                                       |
+| Estado     | **Abierto.** M7 y M2 (v0→v2) implementadas; el resto son fichas para discutir                                                      |
+| Alcance    | Catorce mejoras (M1–M14) y catorce preguntas abiertas (Q1–Q14)                                                                     |
+| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14)                                |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md) |
 
 ---
@@ -34,7 +35,7 @@ Depende de  Otras mejoras que la bloquean.
 
 ### Los códigos que usa el documento
 
-- **M** = mejora. `M1` … `M13` son identificadores estables para citarlas sin repetir el título. No
+- **M** = mejora. `M1` … `M14` son identificadores estables para citarlas sin repetir el título. No
   significan prioridad: el orden está en la sección 8.
 - **Q** = pregunta abierta. `Q1` … `Q14` son decisiones que hay que tomar antes de implementar, no
   durante. Se responden y se registran con su decisión en el log de desarrollo.
@@ -60,6 +61,9 @@ No hay siglas de tamaño. Cada ficha dice una de estas tres palabras:
   silencio.
 - **La verificación va primero.** Si una mejora toca el loop, el prompt o el formato de sesión, el
   replay de sesiones grabadas (M7) debe existir antes. Es la única dependencia transversal.
+- **Aquí se cita, no se copia.** Una decisión cerrada vive en
+  [`development-log.md`](development-log.md) con su `D`; un diseño vive en su documento. Esta página
+  solo refleja lo que cambia el orden, el alcance o el estado de una ficha.
 
 ---
 
@@ -130,6 +134,8 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 ### Formato de sesión versionado y con ramas (M2)
 
+- **Estado.** Implementada: `fab94fd` (v1, cabecera con `v`) y `ae4b487` (v2, árbol). Pendiente
+  **v3**: el workspace en la cabecera (D119), que debe entrar antes que M1.
 - **Problema.** El `.jsonl` no declara versión. Un tipo desconocido manda el archivo a cuarentena,
   que es no destructiva pero es un callejón: cambiar el formato cuesta las sesiones existentes.
   Además la sesión es lineal: no hay fork ni ramas.
@@ -167,7 +173,9 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
   backends de sistema operativo se implementan por plataforma cuando exista el contrato, no antes.
 - **Coste.** Mediana con el contrato y la postura; grande si se implementan backends nativos.
 - **Riesgos.** Choca con la portabilidad: un sandbox depende del SO. El diseño debe permitir
-  "capacidad no disponible" sin convertirlo en fallo de portabilidad.
+  "capacidad no disponible" sin convertirlo en fallo de portabilidad. Un contrato de modos que no
+  diga qué queda fuera promete más de lo que da: los artefactos de extensión corren in-process y no
+  están sujetos al modo, por decisión del modelo (§14).
 - **Preguntas.** Q3 y Q4.
 - **Depende de.** M5 (regla de capacidades opcionales).
 
@@ -189,9 +197,11 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
   transiciones se publican en [`approval.ts:228`](../rorqual/src/capabilities/approval.ts#L228) y
   [`approval.ts:146`](../rorqual/src/capabilities/approval.ts#L146), pero no se escriben.
 - **Propuesta.** Dos entregas: **(a)** un registro `approval` en el `.jsonl` (o extender
-  `operation`) con `approvalId`, `kind`, `outcome`, `reason` y el resumen del input, escrito al
-  resolver y saltado por el lector; **(b)** reglas persistentes por proyecto y operación
-  (`allow`/`deny`/`ask`) que la política consulte antes de preguntar.
+  `operation`) con `approvalId`, `kind`, `outcome`, `reason` y el resumen del input, más `id@hash` y
+  `scope` cuando la operación instala un artefacto (P2 e I9 del modelo), escrito al resolver y
+  saltado por el lector; **(b)** reglas persistentes por proyecto y operación (`allow`/`deny`/`ask`)
+  que la política consulte antes de preguntar. Los dos últimos campos de (a) son lo que permite atar
+  la aprobación a una versión concreta sin otro cambio de formato.
 - **Coste.** Pequeña con M2 hecho; mediana con las reglas.
 - **Riesgos.** Volumen y datos sensibles en el input (hay que decidir si se guarda completo, el
   resumen o un hash). Una regla persistente mal guardada se convierte en un permiso permanente.
@@ -228,21 +238,25 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
   En Rorqual la puerta está en [`contracts.ts:124`](../rorqual/src/contracts.ts#L124) y la usa
   [`http.ts:247`](../rorqual/src/http.ts#L247).
 - **Propuesta.** Una vista de sesión explícita que el transporte consume: historial, estado del run,
-  aprobaciones pendientes y cola de eventos. `service(key)` queda como escape interno.
+  aprobaciones pendientes, cola de eventos y agrupación por workspace con el estado «sin agrupar».
+  `service(key)` queda como escape interno.
 - **Coste.** Mediana: toca `contracts`, `sessions`, `http`, `sse` y cliente.
 - **Riesgos.** Duplicar estado; la vista debe ser proyección de lo que ya existe, no un segundo
-  almacén.
+  almacén. La cuenta explícita de pertenencia (D119, diferida) pertenece a esta vista: sin ella la
+  agrupación se deriva de la cabecera y una ruta reutilizada agrupa historial ajeno.
 - **Preguntas.** Q7.
 - **Depende de.** M1 y M4, cuando ya se sabe qué necesita el transporte.
 
 ### Replay de sesiones grabadas (M7)
 
+- **Estado.** Implementada (`02c7f38`); la suite está en 444 tests.
 - **Problema.** No hay forma de reproducir una sesión real contra un modelo falso. Tocar prompt,
   loop o formato no tiene red de seguridad más allá de tests unitarios, y el comportamiento no
   determinista no se verifica nunca.
 - **Evidencia.** DSH reproduce sesiones grabadas como suite de snapshot; OpenCode guarda eventos
   durables y puede reproducir el log; pi exporta la sesión completa en JSONL y HTML; Codex conserva
-  rollouts y los indexa para reanudar y auditar. Rorqual tiene 429 tests y ninguno de replay.
+  rollouts y los indexa para reanudar y auditar. Rorqual tenía 429 tests y ninguno de replay cuando
+  se escribió esta ficha.
 - **Propuesta.** Fixture = `.jsonl` real + modelo determinista que devuelve respuestas por turno;
   correr el loop y comparar el `.jsonl` resultante normalizado. Empezar con tres escenarios: tool
   simple, aprobación denegada y extensión instalada.
@@ -339,6 +353,8 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### Perfiles de despliegue (M13)
 
+- **Estado.** Diseño en [`modelo-extensiones.md`](modelo-extensiones.md) (§4.2 y §4.3); sin
+  implementar. La parte de artefactos es M14.
 - **Problema.** La composición es código: cambiar qué corre exige recompilar o reescribir el
   entrypoint.
 - **Evidencia.** DSH tiene perfiles, bundles y parches en capas; Codex tiene `config.toml` por capas
@@ -350,7 +366,32 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Riesgos.** Que el YAML sustituya al código y se pierda la auditabilidad de la composición
   explícita.
 - **Preguntas.** Q14.
+- **Relación.** [`modelo-extensiones.md`](modelo-extensiones.md) desarrolla esta mejora y responde
+  Q14: el perfil selecciona una composición registrada en código y fija opciones por capacidad; no
+  añade ni retira capacidades. El perfil vive en el home del harness (D117), no en el workspace.
 - **Depende de.** M6 y M3.
+
+### Extensiones declarativas por perfil (M14)
+
+- **Estado.** Diseño cerrado en [`modelo-extensiones.md`](modelo-extensiones.md); sin implementar.
+  El primer paso —registro con `scope` e `intent`— no depende de nada.
+- **Problema.** Las extensiones solo existen por sesión: el agente las instala con
+  `create_component` y viven en el store de esa sesión. No hay forma de declarar un conjunto de
+  extensiones para todos los proyectos, ni de identificarlo por contenido, ni de aprobarlo una vez y
+  reconstruirlo.
+- **Evidencia.** La comparación de los cuatro harness está en el modelo (§12 y apéndice A): DSH
+  propaga en vivo porque comparte árbol; Claude Code carga al inicio y recarga por comando; pi
+  reemplaza el runtime del proceso; OpenCode cambia de generación en la siguiente activación.
+- **Propuesta.** Cuatro piezas sobre M13: índice con `scope` e `intent`, factory por ámbito,
+  generación de contenido y descriptor. Los invariantes, el contrato de autoría y el orden de los
+  pasos están en el modelo (secciones 5 a 13 y apéndice B).
+- **Coste.** Grande: toca contratos, los tres stores de plataforma, el host de sesión, el formato de
+  sesión y la suite.
+- **Riesgos.** El código corre in-process: sin M3 no hay contención (§14 del modelo). Sin M4 la
+  aprobación no queda atada a `id@hash` (P2 e I9). Y una extensión no hereda privilegios: usa las
+  capacidades por sus servicios.
+- **Preguntas.** Las de la §15 del modelo, que no se duplican aquí.
+- **Depende de.** M13 (declaración), M4 (aprobación durable) y M5 (capacidad opcional).
 
 ### Sin ficha todavía
 
@@ -405,16 +446,23 @@ Al adoptar ideas de otros, hay tres cosas que no deberían degradarse.
 ## 8. Orden propuesto
 
 El orden cambió respecto al plan anterior por lo que muestra la comparación: el replay va primero
-porque protege todo lo demás, y el formato de sesión se toca una sola vez, incluyendo el árbol.
+porque protege todo lo demás, y el formato de sesión se agrupa en dos cambios con motivo propio: la
+versión y el árbol (v1→v2, hecho) y la cabecera de workspace (v3), que entra junto a M1 para no
+encadenar versiones seguidas.
 
-| Etapa | Mejoras                          | Por qué en este punto                                                          |
-| ----- | -------------------------------- | ------------------------------------------------------------------------------ |
-| 0     | Replay (M7)                      | No depende de nada y permite verificar las etapas siguientes.                  |
-| 1     | Sesión (M2)                      | Un solo cambio de formato: versión, migración y árbol.                         |
-| 2     | Confianza (M3, M4, M5)           | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda. |
-| 3     | Conversación (M1, M6)            | Streaming y vista de sesión, con el transporte ya desacoplado.                 |
-| 4     | Contexto (M8, M9)                | Prompt, instrucciones y compactación; sin esto no hay sesiones largas.         |
-| 5     | Capacidades (M10, M12, M11, M13) | Escritura, MCP, subagentes y perfiles, sobre lo anterior.                      |
+| Etapa | Mejoras                               | Por qué en este punto                                                          |
+| ----- | ------------------------------------- | ------------------------------------------------------------------------------ |
+| 0     | Replay (M7)                           | No depende de nada y permite verificar las etapas siguientes.                  |
+| 1     | Sesión (M2)                           | Un solo cambio de formato: versión, migración y árbol.                         |
+| 2     | Confianza (M3, M4, M5)                | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda. |
+| 3     | Conversación (M1, M6)                 | Streaming y vista de sesión, con el transporte ya desacoplado.                 |
+| 4     | Contexto (M8, M9)                     | Prompt, instrucciones y compactación; sin esto no hay sesiones largas.         |
+| 5     | Capacidades (M10, M12, M11, M13, M14) | Escritura, MCP, subagentes, perfiles y extensiones, sobre lo anterior.         |
+
+**Estado.** Las etapas 0 y 1 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1) y `ae4b487` (v2).
+La pendiente de M2 es v3 (workspace), y entra al abrir la etapa 3, antes que M1. La etapa 2 es la
+siguiente. De M14, el registro con `scope` e `intent` no depende de nada y puede ir en paralelo; la
+instalación de artefactos espera a M4.
 
 Por qué así y no de otra forma:
 
@@ -458,20 +506,27 @@ es pregunta, no prioridad.
 | Q13    | ¿Las tools MCP pasan por aprobación o se permiten por servidor?                           | M12    |
 | Q14    | ¿El perfil puede desactivar capacidades o solo elegir entre composiciones completas?      | M13    |
 
+Q14 queda respondida por [`modelo-extensiones.md`](modelo-extensiones.md): el perfil selecciona y
+fija opciones, no añade ni retira capacidades. Sin decisión registrada todavía: la implementación de
+M13 es posterior a la etapa 4 del orden propuesto.
+
+Las cuestiones de la §15 del modelo no son `Q` y no se duplican aquí: se quedan en su documento
+salvo que cambien una ficha. Hoy tocan M4 (§15.3 y §15.9) y la recarga de M14 (§15.4 y §15.7).
+
 ---
 
 ## 10. Próximos pasos
 
-Tres pasos concretos, en este orden, con la primera acción de cada uno.
+Lo que sigue, en el orden de la sección 8.
 
-1. **Cerrar Q8 y Q2** (una conversación, no una fase). Sin esas dos respuestas no se puede empezar
-   M7 ni M2, y son las que fijan el coste real de las dos etapas iniciales.
-2. **M7 con dos fixtures** (tool simple y aprobación denegada) sobre el formato actual, sin tocar
-   nada más. Es una entrega pequeña y deja el replay funcionando antes de que exista algo que
-   romper.
-3. **M2 en dos entregas**: primero la versión y el migrador, con el replay probando que una sesión
-   vieja sigue abriendo; después el árbol y el fork. Al terminar esta etapa, Q1 se responde sola.
+1. **Etapa 2 — Confianza (M5, M4, M3).** Es la siguiente y desbloquea el resto de M14: sin M4 la
+   aprobación no queda atada a `id@hash`, y sin M3 la postura de contención no cubre el código que
+   el agente instala. Empezar por **M5**, que no depende de nada y condiciona a las otras dos;
+   después **M4**, pequeña con M2 hecho; y por último **M3**, que pide plan de fase.
+2. **M2 v3 (workspace en la cabecera)** al abrir la etapa 3, antes que M1: el streaming no debe
+   decidir sobre un formato que va a cambiar otra vez.
+3. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo a la etapa 2: no
+   depende de nada y no instala nada. La instalación de artefactos espera a M4.
 
-Después de eso, la etapa 2 (M3, M4, M5) es la que cambia el modelo de confianza y merece su propio
-plan de fase. Las etapas 3 y 4 pueden solaparse en el tiempo si el replay ya está en pie; la 5 no
-debería empezar hasta que exista escritura de archivos y compactación.
+Las etapas 3 y 4 pueden solaparse si el replay ya está en pie; la 5 no debería empezar hasta que
+existan escritura de archivos y compactación.
