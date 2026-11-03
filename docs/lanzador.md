@@ -1,0 +1,269 @@
+# El lanzador: modos de arranque y selección
+
+| Campo            | Valor                                                                                                               |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Estado           | **Propuesta de diseño.** Sin implementar.                                                                           |
+| Ficha            | M15 de [`mejoras-pendientes.md`](mejoras-pendientes.md). Precede a M13 y no la bloquea.                             |
+| Ámbito           | Modos, gramática de la línea de comandos, selección, driver por host y empaquetado por plataforma.                  |
+| Contratos nuevos | `Selection`, `SelectionSource`, `Composition<P>`, `Handle`, `Driver`.                                               |
+| No toca          | `@stroma/core`, `@rorqual/harness` ni `platforms/*`.                                                                |
+| Diseño hermano   | [`modelo-extensiones.md`](modelo-extensiones.md): el perfil de M13 es una **fuente de selección** de este lanzador. |
+
+## 1. Propósito
+
+Dar un nombre y un lugar a «arrancar Rorqual como X»: `repl`, `serve`, y mañana `tui` o `acp`. Hoy
+cada forma de uso es un archivo por plataforma que repite el mismo árbol raíz; añadir una forma
+significa escribir tres archivos y mantenerlos alineados. El lanzador concentra esa repetición, deja
+los modos como datos de un registro **en código** y deja la plataforma como lo único que cambia por
+host.
+
+No es un rediseño del harness: no añade capacidades ni puertos. Es el punto donde se enchufan M13
+(el perfil como fuente de selección) y M14 (artefactos de perfil).
+
+## 2. Lo que hay hoy
+
+Cada forma de uso está en `platforms/<runtime>/examples/` y repite, en todos los casos, el mismo
+árbol raíz: `eventsComponent`, el proveedor de LLM, `toolsProvider`, `sessionStoreComponent`,
+`runManagerComponent`. Lo que cambia entre archivos es el transporte y la espera:
+
+| Forma    | Transporte                                            | Espera          | Puertos                                |
+| -------- | ----------------------------------------------------- | --------------- | -------------------------------------- |
+| CLI      | `cliComponent`                                        | `ctx.cli.run()` | `stdin`, `sessionFileSystem`           |
+| HTTP/SSE | `httpComponent` + `sseComponent`                      | una señal       | `serve`, `sessionFileSystem`           |
+| Web      | `httpComponent` + `sseComponent` + servidor de assets | una señal       | `serve`, `sessionFileSystem`, `assets` |
+
+Tres consecuencias:
+
+1. Cada forma repite el árbol raíz una vez por plataforma: tres copias hoy, cuatro si se añade un
+   runtime.
+2. El modo no tiene nombre: es el archivo que se ejecuta.
+3. Añadir una TUI o ACP hoy exige tres archivos nuevos, no un registro.
+
+## 3. Nombre
+
+`entrypoint` ya nombra el archivo del host que arranca —los ejemplos de hoy, los bins de mañana—. El
+**lanzador** es la pieza compartida que resuelve la selección y compone. En código:
+`@rorqual/launcher`; en prosa: «el lanzador».
+
+No se llama «CLI» a propósito: un host sin proceso no tiene binario, y el transporte es un modo, no
+la pieza. Un host puede traer bin (Deno, Node, Bun) o no traerlo (navegador, workerd); el lanzador
+es el mismo.
+
+| Término         | Qué es                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------- |
+| **Lanzador**    | Pieza host-free que resuelve la selección y compone; el cierre lo decide el driver.    |
+| **Entrypoint**  | Archivo del host que arranca: aporta puertos, registro y driver; hoy son los ejemplos. |
+| **Modo**        | Nombre registrado en código (`repl`, `serve`) más sus opciones.                        |
+| **Composición** | Función en código que devuelve componentes; es la fuente de verdad (R1 de M13).        |
+| **Driver**      | Lo que hace el host después de componer: esperar una señal, exportar `fetch`, …        |
+| **Arnés**       | `@rorqual/harness-<host>`: puertos + registro de modos + driver, y bin si lo hay.      |
+
+## 4. Capas
+
+```text
+@rorqual/launcher              host-free
+  selection ──► compose(registry, selection, ports) ──► handle
+  driver(handle)               ← lo aporta el host
+
+@rorqual/harness-<host>        dependen del lanzador y de su plataforma
+  ports, registro de modos, driver y, si el host tiene proceso, bin
+
+@rorqual/platform-<host>       puertos puros; no conoce modos ni composiciones
+```
+
+La dirección de [`platforms/README.md`](../platforms/README.md#la-regla) no cambia: las plataformas
+siguen exportando solo puertos y el arnés es quien compone. `@rorqual/harness-*` es el nombre que
+[`platforms/README.md`](../platforms/README.md#nombres) ya tenía reservado para esto.
+
+## 5. Las piezas
+
+```ts
+// Una selección es dato: sin rutas, sin módulos y sin plataforma.
+export interface Selection {
+  readonly v: 1
+  readonly mode: string
+  readonly options: Readonly<Record<string, unknown>>
+}
+
+// De dónde sale la selección. Hoy argv; con M13, un archivo; en un host sin proceso, bindings.
+export type SelectionSource = (
+  argv: readonly string[],
+  environ: Readonly<Record<string, string | undefined>>,
+) => Selection
+
+export interface Composition<P extends object> {
+  readonly name: string
+  readonly description: string
+  readonly flags: readonly FlagSpec[]
+  /** Componentes del modo, montados después del árbol raíz. */
+  mount(ctx: Context, ports: P, options: Selection["options"]): readonly Component[]
+  /** Bucle propio del modo, si lo tiene (`repl`). */
+  start?(ctx: Context, options: Selection["options"]): Promise<void>
+}
+
+export interface Handle {
+  readonly ctx: Context
+  /** Bucle propio del modo, si lo tiene (`repl`); `compose` lo copia de la composición. */
+  readonly start?: () => Promise<void>
+  stop(): Promise<void>
+}
+
+export type Driver = (handle: Handle, signal: AbortSignal) => Promise<void>
+```
+
+Reglas:
+
+- `compose(registry, selection, ports)` monta el árbol raíz (`events`, `llm`, `tools`,
+  `sessionStore`, `runManager`), monta la composición del modo y devuelve el `Handle`. **No
+  bloquea**: la vida del proceso la decide el driver.
+- El driver ejecuta `handle.start` si existe y mantiene el host vivo según su naturaleza: una señal,
+  un `fetch` exportado, el ciclo de la página.
+- El registro es `ReadonlyMap<string, Composition<P>>` y **se inyecta**; el lanzador nunca enumera
+  modos.
+- Un modo o un puerto ausente falla cerrado con un error que nombra el modo y el host.
+- Las opciones de la selección son **JSON serializables** y se validan al montar con el mismo
+  validador que el flag (R4 de M13).
+- La selección **no** lleva `platform`: el host es el binario o el entrypoint, nunca un dato.
+
+## 6. Modos
+
+| Modo         | Componentes                                  | Bucle del modo  | Driver           | Puertos                                |
+| ------------ | -------------------------------------------- | --------------- | ---------------- | -------------------------------------- |
+| `repl`       | `cliComponent({ stdin })`                    | `ctx.cli.run()` | esperar la señal | `stdin`, `sessionFileSystem`           |
+| `serve`      | `httpComponent` + `sseComponent`             | —               | esperar la señal | `serve`, `sessionFileSystem`           |
+| `serve --ui` | lo anterior + servidor de assets (entrega 3) | —               | esperar la señal | `serve`, `assets`, `sessionFileSystem` |
+
+`web` **no** es un modo. Servir el cliente es una opción de `serve`, por dos razones: en un host sin
+socket «web» no existe, y el cliente ya no vive en el mismo origen que la API. Reservar el nombre
+`web` para el cliente evita que un modo y un artefacto se llamen igual.
+
+## 7. Línea de comandos
+
+```text
+rorqual repl [--sessions <dir>] [--execution-mode <read-only|workspace-write|full>]
+rorqual serve [--port 8787] [--token <t>] [--anonymous] [--origins a,b] [--no-sse]
+              [--ui] [--ui-port 8788]
+rorqual --list-modes
+rorqual --show serve
+rorqual --help | --version
+```
+
+El lanzador interpreta **solo hasta el primer token que no reconoce**; a partir de ahí, todo es del
+modo, que imprime su propio `--help`. Es la regla de DSH
+([`apps/cli/src/args.ts`](../research/deepseek-harness/apps/cli/src/args.ts)) y evita dos males: un
+namespace de subcomandos que crece sin control y un `--help` que no sabe de qué modo habla.
+
+`--show <modo>` imprime la selección validada y la lista de componentes que montaría, sin montar
+nada. Con la composición en código, es honesto: no promete el árbol de sesión, que es
+`SessionStoreOptions.composition` y se decide por sesión.
+
+## 8. Arranque de `serve` y `--ui`
+
+- `httpComponent` **falla cerrado** sin `authToken`. Propuesta: `--token` si se pasa; si no, el
+  lanzador genera 32 bytes en hexadecimal y los imprime. `--anonymous` queda para desarrollo.
+- `--ui` levanta el servidor de assets en otro puerto, como hoy, e imprime la línea de CORS que el
+  cliente necesita en `RORQUAL_HTTP_ORIGINS`. **No** abre el navegador en la primera entrega.
+- Servir cliente y API en el **mismo origen** sería una capacidad nueva (una ruta de assets en el
+  servidor del harness) y cambia la postura de CORS; queda fuera.
+- El cliente web pide el token a mano y lo guarda en `sessionStorage`; leerlo desde la URL es un
+  cambio del cliente, no del harness. Queda fuera de esta entrega.
+
+## 9. Costuras abiertas
+
+Las filas con coste entran en las entregas 1 y 2; las de coste cero son decisiones que se respetan
+desde el principio. Son las formas que se eligen hoy para que un host sin socket, sin proceso o sin
+`argv` no obligue a reescribir el arranque.
+
+| Costura                                         | Qué implica hoy                         | Coste       | Si se omite                                              |
+| ----------------------------------------------- | --------------------------------------- | ----------- | -------------------------------------------------------- |
+| `compose()` devuelve `Handle`; driver aparte    | `launch` = `compose` + driver           | ~10 líneas  | el arranque asume «montar y bloquear» y hay que partirlo |
+| El registro de modos se inyecta                 | `createXHarness()` → `{ ports, modes }` | 1 parámetro | el lanzador enumera modos y cada host lo toca            |
+| `Composition<P>` genérico sobre los puertos     | `P` es el tipo de puertos del host      | tipos       | un `Ports` universal obliga a stubs de `serve`/`fs`      |
+| La selección es dato versionado                 | `Selection { v, mode, options }`        | bajo        | M13 inventa otro modelo y hay dos                        |
+| La selección tiene fuente                       | `resolveFromArgv`                       | 1 firma     | `argv` cableado; workerd y QuickJS no tienen `argv`      |
+| `serve: null` como camino soportado             | ya existe y está probado                | cero        | no se puede montar el transporte sin bind                |
+| `check:no-host` cubre el lanzador               | una línea en la tarea                   | cero        | el núcleo deja de ser bundleable para hosts sin Node     |
+| El `bin` vive en `harness-*`, no en el lanzador | decisión de empaquetado                 | cero        | un host sin proceso hereda un bin inútil                 |
+| `--ui` como opción de `serve`                   | un flag                                 | cero        | colisión entre el modo y el cliente                      |
+| La selección no lleva `platform`                | no hacerlo                              | cero        | import dinámico de `platform-*`                          |
+
+El detalle que importa: `httpComponent({ serve: null })` desactiva el bind y deja solo
+`httpServer.fetch` ([`http.ts:74`](../rorqual/src/http.ts#L74)); un host por petición monta el mismo
+transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para eso.
+
+## 10. Invariantes
+
+1. El lanzador y las composiciones no nombran un host; `check:no-host` los cubre.
+2. El lanzador no accede a globals del host (`argv`, `env`, `stdout`, señales): se los pasan.
+3. Un modo no disponible falla cerrado y nombra el host.
+4. Las opciones de una selección son JSON serializables y se validan al montar (R4 de M13).
+5. La selección no contiene rutas ni módulos (R2/I4 de
+   [`modelo-extensiones.md`](modelo-extensiones.md)).
+6. El registro vive en código; un modo nuevo es una entrada con `mount` y, si tiene bucle propio,
+   `start`.
+7. `platforms/*` sigue exportando solo puertos; el arnés es quien compone.
+
+## 11. Pruebas
+
+- Núcleo del lanzador, host-free: gramática (corte en el primer token desconocido), `--show`,
+  validación de opciones, modo ausente falla cerrado, `stop()` idempotente.
+- Contrato por plataforma: cada arnés declara sus modos y el contrato comprueba que **todos montan**
+  con puertos falsos. Es la prueba de portabilidad que hoy dan los ejemplos.
+- Un e2e por modo contra el arnés real: `repl` con `stdin` de un guion; `serve` con `/health` y un
+  run; `serve --ui` con un asset servido.
+- Al retirar los ejemplos, la prueba de portabilidad **se muda**, no se pierde: el contrato del
+  arnés por plataforma pasa a ser el que demuestra que el harness completo se compone.
+
+## 12. Relación con M13 y M14
+
+- **M13** aporta una `SelectionSource` más: un archivo que elige un modo registrado y fija opciones
+  por capacidad. El lanzador no cambia; se añade un resolutor.
+- **M14** no depende del lanzador: sus artefactos se montan en el árbol de sesión. El lanzador es
+  donde el modo decide qué composición pasa al store, un solo lugar para las tres plataformas.
+- La pregunta abierta de M13 que este diseño hace explícita: **¿el perfil es un documento (entrada
+  de build) o un archivo (fuente de selección en el home)?**. Si es documento, sirve también en
+  hosts sin home; si es archivo, es una comodidad de los hosts con proceso.
+
+## 13. Entregas
+
+1. **Núcleo**: `Selection`, `SelectionSource`, `Composition<P>`, `Handle`, `Driver`, `compose`,
+   `resolveFromArgv`, modos `repl` y `serve`; pruebas host-free. En el paquete nuevo
+   `@rorqual/launcher`; no toca el harness ni las plataformas.
+2. **Arneses**: `@rorqual/harness-{deno,node,bun}` con `createXHarness()`, su registro y su bin;
+   tareas `example:*` apuntando al bin; contrato por plataforma. Los comandos de Node conservan el
+   loader del workspace (`tools/node/examples.mjs`).
+3. **`serve --ui`**: mapa de assets por host, token impreso, línea de CORS.
+4. **Fuente de archivo**: cuando M13 cierre, sin tocar el núcleo.
+
+Cada entrega es útil sola; la 2 espera al build npm de [`distribucion.md`](distribucion.md) §4 solo
+para el bin de Node.
+
+## 14. Riesgos
+
+- **Duplicación durante la migración.** Los ejemplos y los bins conviven; hay que retirar los
+  ejemplos en la misma entrega en que el contrato del arnés los sustituya.
+- **El nombre.** `entrypoint` y «lanzador» son dos palabras para cosas distintas; usarlas mal
+  convierte el documento en el problema que evita.
+- **`--show` como promesa.** Si imprime solo los componentes del modo, hay que decirlo; no es un
+  dump del árbol de sesión.
+- **Tres bins.** Tres manifiestos, tres tareas y tres formas de arrancar; es el precio de tener tres
+  runtimes, no del lanzador.
+
+## 15. No objetivos
+
+- TUI, ACP, navegador, workerd, WinterJS o QuickJS.
+- Modos declarados por host y verificados por contrato: se deja la puerta abierta, no se construye.
+- Perfiles en archivo (M13).
+- Servir cliente y API en el mismo origen.
+- Detección de plataforma por globals.
+- Un bin en el lanzador.
+
+## 16. Preguntas abiertas
+
+1. ¿El bin de Node espera al build npm de [`distribucion.md`](distribucion.md) §4, o Deno y Bun
+   salen antes?
+2. ¿El token se genera cuando falta `--token`, o se mantiene el fallo cerrado como hoy?
+3. ¿Los ejemplos por plataforma se retiran o quedan como smokes de capacidad?
+4. ¿`--sessions <dir>` alcanza hasta D117, o el lanzador espera al home?
+5. ¿El driver de un host sin proceso se diseña en este documento o aparte, cuando haya un host que
+   lo necesite?

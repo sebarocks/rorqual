@@ -17,7 +17,8 @@ es a qué APIs del host se conectan los puertos. Lo que el paquete exporta lo co
 
 `@rorqual/harness-*` queda reservado para un harness pre-compuesto para un runtime —un
 `createDenoHarness()` que ya traiga agente, tools, sesiones y puertos—. Ese artefacto no existe
-todavía. La decisión de publicación está en [`docs/distribucion.md`](../docs/distribucion.md).
+todavía. La decisión de publicación está en [`docs/distribucion.md`](../docs/distribucion.md) y el
+diseño del lanzador, en [`docs/lanzador.md`](../docs/lanzador.md).
 
 ## La regla
 

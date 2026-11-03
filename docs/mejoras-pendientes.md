@@ -7,13 +7,13 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 
 ## Metadatos
 
-| Campo      | Valor                                                                                                                              |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                        |
-| Estado     | **Abierto.** Etapa 2 cerrada: M7, M2 (v0→v2), M5, M4a, M4b y M3 implementadas; el resto son fichas                                 |
-| Alcance    | Catorce mejoras (M1–M14) y catorce preguntas abiertas (Q1–Q14)                                                                     |
-| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14)                                |
-| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md) |
+| Campo      | Valor                                                                                                                                                                   |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                             |
+| Estado     | **Abierto.** Etapa 2 cerrada: M7, M2 (v0→v2), M5, M4a, M4b y M3 implementadas; el resto son fichas                                                                      |
+| Alcance    | Quince mejoras (M1–M15) y quince preguntas abiertas (Q1–Q15)                                                                                                            |
+| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14); [`lanzador.md`](lanzador.md) — modos de arranque y selección (M15) |
+| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                      |
 
 ---
 
@@ -362,6 +362,31 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Preguntas.** Q13.
 - **Depende de.** M5 (capacidad opcional) y M4 (aprobar tools externas).
 
+### Lanzador y modos de arranque (M15)
+
+- **Estado.** Diseño en [`lanzador.md`](lanzador.md); sin implementar. No viene de la comparación:
+  viene del estado de los entrypoints —tres formas por runtime, con el árbol raíz repetido en cada
+  una.
+- **Problema.** El modo de arranque no tiene nombre ni lugar: es el archivo que se ejecuta. `repl`,
+  `serve` y el servidor de assets se escriben una vez por plataforma, y añadir una TUI o ACP exige
+  tres archivos nuevos.
+- **Evidencia.** DSH redujo su lanzador a un binario con perfiles: `dsh <nombre>` elige la
+  composición, el lanzador interpreta solo sus flags y entrega el resto al modo
+  ([`apps/cli/src/args.ts`](../research/deepseek-harness/apps/cli/src/args.ts)). Un despliegue
+  cambia de composición por bundle, no por binario
+  ([`packages/bundle/acp-app/README.md`](../research/deepseek-harness/packages/bundle/acp-app/README.md)).
+  En Rorqual, `platforms/*/examples/` repite el árbol raíz en cada forma.
+- **Propuesta.** Un lanzador host-free con la selección como dato, la composición registrada en
+  código y el driver por host; `repl` y `serve` (con `--ui`) como modos; tres arneses
+  `@rorqual/harness-*` con su registro y su bin. Ver [`lanzador.md`](lanzador.md) §5 y §9.
+- **Coste.** Pequeña el núcleo; mediana con los tres arneses y la migración de los ejemplos.
+- **Riesgos.** Que `--show` o el perfil prometan más de lo que el lanzador sabe; duplicación
+  mientras conviven ejemplos y bins.
+- **Preguntas.** Las de la §16 de [`lanzador.md`](lanzador.md); ninguna `Q` de este documento.
+- **Relación.** Es el huésped de M13: el perfil aporta una fuente de selección, no un arranque
+  propio. No depende de M13 y conviene antes; no la bloquea.
+- **Depende de.** Nada.
+
 ### Perfiles de despliegue (M13)
 
 - **Estado.** Diseño en [`modelo-extensiones.md`](modelo-extensiones.md) (§4.2 y §4.3); sin
@@ -379,7 +404,8 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Preguntas.** Q14.
 - **Relación.** [`modelo-extensiones.md`](modelo-extensiones.md) desarrolla esta mejora y responde
   Q14: el perfil selecciona una composición registrada en código y fija opciones por capacidad; no
-  añade ni retira capacidades. El perfil vive en el home del harness (D117), no en el workspace.
+  añade ni retira capacidades. El perfil vive en el home del harness (D117), no en el workspace. El
+  lanzador (M15) es su huésped: M13 aporta una fuente de selección, no un arranque propio.
 - **Depende de.** M6 y M3.
 
 ### Extensiones declarativas por perfil (M14)
@@ -461,19 +487,20 @@ porque protege todo lo demás, y el formato de sesión se agrupa en dos cambios 
 versión y el árbol (v1→v2, hecho) y la cabecera de workspace (v3), que entra junto a M1 para no
 encadenar versiones seguidas.
 
-| Etapa | Mejoras                               | Por qué en este punto                                                          |
-| ----- | ------------------------------------- | ------------------------------------------------------------------------------ |
-| 0     | Replay (M7)                           | No depende de nada y permite verificar las etapas siguientes.                  |
-| 1     | Sesión (M2)                           | Un solo cambio de formato: versión, migración y árbol.                         |
-| 2     | Confianza (M3, M4, M5)                | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda. |
-| 3     | Conversación (M1, M6)                 | Streaming y vista de sesión, con el transporte ya desacoplado.                 |
-| 4     | Contexto (M8, M9)                     | Prompt, instrucciones y compactación; sin esto no hay sesiones largas.         |
-| 5     | Capacidades (M10, M12, M11, M13, M14) | Escritura, MCP, subagentes, perfiles y extensiones, sobre lo anterior.         |
+| Etapa | Mejoras                                    | Por qué en este punto                                                            |
+| ----- | ------------------------------------------ | -------------------------------------------------------------------------------- |
+| 0     | Replay (M7)                                | No depende de nada y permite verificar las etapas siguientes.                    |
+| 1     | Sesión (M2)                                | Un solo cambio de formato: versión, migración y árbol.                           |
+| 2     | Confianza (M3, M4, M5)                     | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda.   |
+| 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado.                   |
+| 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas.           |
+| 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, subagentes, lanzador, perfiles y extensiones, sobre lo anterior. |
 
 **Estado.** Las etapas 0, 1 y 2 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1) y `ae4b487`
 (v2), y la etapa 2 en D120–D123. La pendiente de M2 es v3 (workspace), y entra al abrir la etapa 3,
 antes que M1. De M14, el registro con `scope` e `intent` no depende de nada y puede ir en paralelo;
-la instalación de artefactos espera a M4.
+la instalación de artefactos espera a M4. M15 (el lanzador) tampoco depende de nada y conviene antes
+que M13: es donde M13 enchufa el perfil.
 
 Por qué así y no de otra forma:
 
@@ -500,22 +527,23 @@ Por qué así y no de otra forma:
 Se responden antes de abrir cada etapa y se registran con su decisión en el log de desarrollo. `Q`
 es pregunta, no prioridad.
 
-| Código | Pregunta                                                                                  | Mejora |
-| ------ | ----------------------------------------------------------------------------------------- | ------ |
-| Q1     | ¿Los deltas de streaming son solo de transporte o también durables?                       | M1     |
-| Q2     | ¿Migración al abrir o al siguiente append? ¿El árbol entra en la misma versión o en otra? | M2     |
-| Q3     | ¿La frontera de confianza se declara por sesión o por composición?                        | M3     |
-| Q4     | ¿El modo "contenedor" es una postura documentada o un backend más del contrato?           | M3     |
-| Q5     | ¿La aprobación se guarda como registro propio o dentro de `operation`? ¿Qué detalle?      | M4     |
-| Q6     | ¿Qué capacidad estrena la regla de puertos opcionales?                                    | M5     |
-| Q7     | ¿Vista de sesión como contrato nuevo o como proyección de eventos?                        | M6     |
-| Q8     | ¿Golden del `.jsonl` completo o de los mensajes derivados?                                | M7     |
-| Q9     | ¿El prompt se persiste como parches de secciones o como bloque?                           | M8     |
-| Q10    | ¿Compactación con una entrada de corte o con las tres capas de DSH?                       | M9     |
-| Q11    | ¿Guarda de versión por hash del contenido o por fecha de modificación?                    | M10    |
-| Q12    | ¿Profundidad de subagente uno o configurable desde el principio?                          | M11    |
-| Q13    | ¿Las tools MCP pasan por aprobación o se permiten por servidor?                           | M12    |
-| Q14    | ¿El perfil puede desactivar capacidades o solo elegir entre composiciones completas?      | M13    |
+| Código | Pregunta                                                                                     | Mejora |
+| ------ | -------------------------------------------------------------------------------------------- | ------ |
+| Q1     | ¿Los deltas de streaming son solo de transporte o también durables?                          | M1     |
+| Q2     | ¿Migración al abrir o al siguiente append? ¿El árbol entra en la misma versión o en otra?    | M2     |
+| Q3     | ¿La frontera de confianza se declara por sesión o por composición?                           | M3     |
+| Q4     | ¿El modo "contenedor" es una postura documentada o un backend más del contrato?              | M3     |
+| Q5     | ¿La aprobación se guarda como registro propio o dentro de `operation`? ¿Qué detalle?         | M4     |
+| Q6     | ¿Qué capacidad estrena la regla de puertos opcionales?                                       | M5     |
+| Q7     | ¿Vista de sesión como contrato nuevo o como proyección de eventos?                           | M6     |
+| Q8     | ¿Golden del `.jsonl` completo o de los mensajes derivados?                                   | M7     |
+| Q9     | ¿El prompt se persiste como parches de secciones o como bloque?                              | M8     |
+| Q10    | ¿Compactación con una entrada de corte o con las tres capas de DSH?                          | M9     |
+| Q11    | ¿Guarda de versión por hash del contenido o por fecha de modificación?                       | M10    |
+| Q12    | ¿Profundidad de subagente uno o configurable desde el principio?                             | M11    |
+| Q13    | ¿Las tools MCP pasan por aprobación o se permiten por servidor?                              | M12    |
+| Q14    | ¿El perfil puede desactivar capacidades o solo elegir entre composiciones completas?         | M13    |
+| Q15    | ¿El perfil es un documento (entrada de build) o un archivo (fuente de selección en el home)? | M13    |
 
 Q3 y Q4 quedan respondidas por **D123**: la **disponibilidad de backends** es de la composición y el
 **modo efectivo** de la sesión; el contenedor es una **postura documentada**, no un backend del
@@ -549,6 +577,8 @@ Lo que sigue, en el orden de la sección 8.
    decidir sobre un formato que va a cambiar otra vez.
 3. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo a la etapa 2: no
    depende de nada y no instala nada. La instalación de artefactos espera a M4.
+4. **M15 (lanzador).** No depende de nada y es el huésped de M13; su diseño está en
+   [`lanzador.md`](lanzador.md).
 
 Las etapas 3 y 4 pueden solaparse si el replay ya está en pie; la 5 no debería empezar hasta que
 existan escritura de archivos y compactación.
