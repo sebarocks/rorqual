@@ -36,7 +36,15 @@ export function runManagerComponent(options: RunManagerOptions = {}): Component 
             })
 
             const done = Promise.resolve().then(() =>
-              session.agent.run(input, { signal: controller.signal })
+              session.agent.run(input, {
+                signal: controller.signal,
+                // El delta es transporte (M1): se publica con la identidad del run y no se persiste.
+                // Se descarta después del abort para no alargar un run ya cancelado.
+                onTextDelta: (text) => {
+                  if (controller.signal.aborted) return
+                  events.publish({ type: "run.delta", sessionId, runId: id, text })
+                },
+              })
             )
               .then<RunResult>((answer) => {
                 if (controller.signal.aborted) {

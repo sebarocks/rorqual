@@ -818,3 +818,44 @@ Deno.test("abrir una sesión mientras se borra es conflicto, no fallo interno", 
 
   await ctx.fiber.dispose()
 })
+
+Deno.test("el run manager publica run.delta en orden y no lo persiste", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  await installInteractive(ctx, fileSystem, {
+    complete: () => Promise.reject(new Error("complete must not be called")),
+    stream: async function* () {
+      yield { type: "content", text: "a" } as const
+      yield { type: "content", text: "b" } as const
+      yield { type: "done", response: { content: "ab" } } as const
+    },
+  })
+  const events: HarnessEvent[] = []
+  ctx.events.subscribe((event) => events.push(event))
+  const session = await ctx.sessionStore.create()
+  const run = await ctx.runManager.start(session.id, "hola")
+  assertEquals(await run.done, { status: "completed", answer: "ab" })
+
+  const ofRun = events.filter((event) => "runId" in event && event.runId === run.id)
+  assertEquals(ofRun.map((event) => event.type), [
+    "run.started",
+    "run.message",
+    "run.delta",
+    "run.delta",
+    "run.message",
+    "run.completed",
+  ])
+  assertEquals(
+    ofRun.flatMap((event) => event.type === "run.delta" ? [event.text] : []),
+    ["a", "b"],
+  )
+  // Los deltas no son transcript: el archivo solo tiene los dos mensajes y el mensaje final.
+  assertEquals(session.session.messages().map(({ role, content }) => ({ role, content })), [
+    { role: "user", content: "hola" },
+    { role: "assistant", content: "ab" },
+  ])
+  const log = fileSystem.text(`sessions/${session.id}.jsonl`) ?? ""
+  assertEquals(log.includes("run.delta"), false)
+
+  await ctx.fiber.dispose()
+})

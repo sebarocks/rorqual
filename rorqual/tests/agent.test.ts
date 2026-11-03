@@ -3,6 +3,7 @@ import { Context } from "@stroma/core"
 import {
   agentComponent,
   llmProvider,
+  type LlmStreamEvent,
   memorySessionProvider,
   type Message,
   toolsProvider,
@@ -153,5 +154,162 @@ Deno.test("agent propagates LLM errors without fabricating an assistant message"
     assertEquals(error, failure)
   }
   assertEquals(ctx.session.messages(), [{ role: "user", content: "hello" }])
+  await ctx.fiber.dispose()
+})
+
+/** Proveedor de streaming mínimo: emite los eventos dados y nunca llama a `complete`. */
+function streamingLlm(events: readonly LlmStreamEvent[], onStream?: () => void): {
+  readonly llm: { complete: () => Promise<never>; stream: () => AsyncIterable<LlmStreamEvent> }
+} {
+  return {
+    llm: {
+      complete: () => Promise.reject(new Error("complete must not be called when stream exists")),
+      stream: async function* () {
+        onStream?.()
+        for (const event of events) yield event
+      },
+    },
+  }
+}
+
+Deno.test("agent consume el stream, reenvía los deltas y apunta el mensaje final", async () => {
+  const ctx = Context.create()
+  const { llm } = streamingLlm([
+    { type: "content", text: "Hola" },
+    { type: "content", text: "" },
+    { type: "content", text: " mundo" },
+    { type: "done", response: { content: "Hola mundo" } },
+  ])
+  const providers = [
+    ctx.use(llmProvider(llm)),
+    ctx.use(toolsProvider([])),
+    ctx.use(memorySessionProvider()),
+  ]
+  await Promise.all(providers.map((fiber) => fiber.await()))
+  const fiber = ctx.use(agentComponent())
+  await fiber.await()
+
+  const deltas: string[] = []
+  assertEquals(
+    await ctx.agent.run("saluda", { onTextDelta: (text) => deltas.push(text) }),
+    "Hola mundo",
+  )
+  // Los deltas son transporte: no se apuntan y el vacío no se reenvía.
+  assertEquals(deltas, ["Hola", " mundo"])
+  assertEquals(ctx.session.messages(), [
+    { role: "user", content: "saluda" },
+    { role: "assistant", content: "Hola mundo" },
+  ])
+  await ctx.fiber.dispose()
+})
+
+Deno.test("agent ejecuta los tool calls que trae el cierre del stream", async () => {
+  const ctx = Context.create()
+  let turn = 0
+  const llm = {
+    complete: () => Promise.reject(new Error("complete must not be called")),
+    stream: async function* () {
+      turn += 1
+      if (turn === 1) {
+        yield { type: "content", text: "voy a sumar" } as const
+        yield {
+          type: "done",
+          response: {
+            content: "voy a sumar",
+            toolCalls: [{ id: "call-1", name: "add", input: { a: 2, b: 3 } }],
+          },
+        } as const
+      } else {
+        yield { type: "content", text: "5" } as const
+        yield { type: "done", response: { content: "5" } } as const
+      }
+    },
+  }
+  const providers = [
+    ctx.use(llmProvider(llm)),
+    ctx.use(toolsProvider([{
+      name: "add",
+      execute: (input) => {
+        const { a, b } = input as { a: number; b: number }
+        return a + b
+      },
+    }])),
+    ctx.use(memorySessionProvider()),
+  ]
+  await Promise.all(providers.map((fiber) => fiber.await()))
+  const fiber = ctx.use(agentComponent())
+  await fiber.await()
+
+  const deltas: string[] = []
+  assertEquals(
+    await ctx.agent.run("sum 2 and 3", { onTextDelta: (text) => deltas.push(text) }),
+    "5",
+  )
+  assertEquals(deltas, ["voy a sumar", "5"])
+  assertEquals(ctx.session.messages(), [
+    { role: "user", content: "sum 2 and 3" },
+    {
+      role: "assistant",
+      content: "voy a sumar",
+      toolCalls: [{ id: "call-1", name: "add", input: { a: 2, b: 3 } }],
+    },
+    { role: "tool", name: "add", toolCallId: "call-1", content: "5" },
+    { role: "assistant", content: "5" },
+  ])
+  await ctx.fiber.dispose()
+})
+
+Deno.test("agent falla cerrado ante un stream sin cierre o con dos cierres", async () => {
+  for (
+    const events of [
+      [{ type: "content", text: "a" }],
+      [{ type: "done", response: { content: "a" } }, { type: "done", response: { content: "a" } }],
+    ] as const
+  ) {
+    const ctx = Context.create()
+    const { llm } = streamingLlm(events)
+    const providers = [
+      ctx.use(llmProvider(llm)),
+      ctx.use(toolsProvider([])),
+      ctx.use(memorySessionProvider()),
+    ]
+    await Promise.all(providers.map((fiber) => fiber.await()))
+    const fiber = ctx.use(agentComponent())
+    await fiber.await()
+    await assertRejects(() => ctx.agent.run("x"))
+    // Sin respuesta completa no se inventa un assistant: el transcript conserva solo la entrada.
+    assertEquals(ctx.session.messages(), [{ role: "user", content: "x" }])
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("agent propaga la cancelación a mitad de stream", async () => {
+  const ctx = Context.create()
+  const controller = new AbortController()
+  const llm = {
+    complete: () => Promise.reject(new Error("complete must not be called")),
+    stream: async function* ({ signal }: { signal?: AbortSignal }) {
+      yield { type: "content", text: "par" } as const
+      // La cancelación se dispara desde el observador del delta: si el loop no la comprobara entre
+      // deltas, este cierre llegaría y el mensaje se apuntaría igualmente.
+      if (signal?.aborted) throw signal.reason
+      yield { type: "done", response: { content: "par" } } as const
+    },
+  }
+  const providers = [
+    ctx.use(llmProvider(llm)),
+    ctx.use(toolsProvider([])),
+    ctx.use(memorySessionProvider()),
+  ]
+  await Promise.all(providers.map((fiber) => fiber.await()))
+  const fiber = ctx.use(agentComponent())
+  await fiber.await()
+
+  const run = ctx.agent.run("espera", {
+    signal: controller.signal,
+    onTextDelta: () => controller.abort(),
+  })
+  await assertRejects(() => run)
+  assertEquals(ctx.session.messages(), [{ role: "user", content: "espera" }])
   await ctx.fiber.dispose()
 })

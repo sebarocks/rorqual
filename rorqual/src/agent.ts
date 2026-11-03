@@ -1,5 +1,5 @@
 import type { Component } from "@stroma/core"
-import type { Agent, Message, ToolCall } from "./contracts.ts"
+import type { Agent, Llm, LlmRequest, LlmResponse, Message, ToolCall } from "./contracts.ts"
 
 export interface AgentOptions {
   readonly maxTurns?: number
@@ -16,17 +16,18 @@ export function agentComponent(options: AgentOptions = {}): Component {
     provide: ["agent"],
     apply: async function* (ctx) {
       const agent: Agent = {
-        async run(input, { signal } = {}) {
+        async run(input, { signal, onTextDelta } = {}) {
           signal?.throwIfAborted()
           await ctx.session.append({ role: "user", content: input })
 
           for (let turn = 0; turn < maxTurns; turn++) {
             signal?.throwIfAborted()
-            const response = await ctx.llm.complete({
-              messages: ctx.session.messages(),
-              tools: ctx.tools.list(),
+            const response = await completeTurn(
+              ctx.llm,
+              { messages: ctx.session.messages(), tools: ctx.tools.list(), signal },
+              onTextDelta,
               signal,
-            })
+            )
             signal?.throwIfAborted()
             const assistantMessage: Message = {
               role: "assistant",
@@ -48,6 +49,49 @@ export function agentComponent(options: AgentOptions = {}): Component {
       yield ctx.provide("agent", agent)
     },
   }
+}
+
+/**
+ * Pide una respuesta al modelo, por streaming si el proveedor lo ofrece (M1).
+ *
+ * El stream es transporte: el loop consume los deltas para avisar al transporte y se queda con la
+ * respuesta que trae el cierre, que es exactamente lo que `complete` habría devuelto. Un stream que
+ * no cierra, que cierra dos veces o que emite algo que no es un delta es un defecto del proveedor:
+ * el turno falla en vez de apuntar un mensaje inventado.
+ */
+async function completeTurn(
+  llm: Llm,
+  request: LlmRequest,
+  onTextDelta: ((text: string) => void) | undefined,
+  signal: AbortSignal | undefined,
+): Promise<LlmResponse> {
+  if (llm.stream === undefined) return await llm.complete(request)
+
+  let response: LlmResponse | undefined
+  for await (const event of llm.stream(request)) {
+    // La cancelación se comprueba también entre deltas: un stream que sigue enviando no puede
+    // mantener vivo un run que ya se abortó.
+    signal?.throwIfAborted()
+    if (event.type === "content") {
+      if (typeof event.text !== "string") {
+        throw new TypeError("LLM stream yielded a non-string delta")
+      }
+      if (event.text.length > 0) onTextDelta?.(event.text)
+      continue
+    }
+    if (event.type === "done") {
+      if (response !== undefined) {
+        throw new Error("LLM stream yielded more than one done event")
+      }
+      response = event.response
+      continue
+    }
+    throw new Error(
+      `LLM stream yielded an unknown event: ${String((event as { type?: unknown }).type)}`,
+    )
+  }
+  if (response === undefined) throw new Error("LLM stream ended without a done event")
+  return response
 }
 
 async function executeTool(

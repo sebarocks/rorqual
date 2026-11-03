@@ -10,6 +10,7 @@ export {
 } from "./src/contracts.ts"
 export type {
   Agent,
+  AgentRunOptions,
   ApprovalArtifact,
   ApprovalAudit,
   ApprovalDecision,
@@ -53,7 +54,9 @@ export type {
   HttpRoute,
   HttpServer,
   Llm,
+  LlmRequest,
   LlmResponse,
+  LlmStreamEvent,
   ManagedSession,
   Message,
   ObserverSource,

@@ -10,6 +10,7 @@ import { ApiError, createApi } from "../lib/api.js"
 import { formatApprovalDetails, MAX_DETAILS_CHARS } from "../lib/approval.js"
 import { createConfirmation } from "../lib/confirm.js"
 import { readFrames, SseParser, streamEvents } from "../lib/sse.js"
+import { reduceStreaming } from "../lib/streaming.js"
 import { deriveTranscript, hasPendingCalls } from "../lib/transcript.js"
 import {
   initialRunState,
@@ -427,4 +428,29 @@ Deno.test("formatApprovalDetails no finge un JSON que no puede representar", () 
   const circular: Record<string, unknown> = { a: 1 }
   circular.self = circular
   assertEquals(formatApprovalDetails(circular), "[detalle no representable en JSON]")
+})
+
+Deno.test("reduceStreaming acumula deltas y los vacía con el mensaje cerrado", () => {
+  let text = ""
+  text = reduceStreaming(text, { type: "run.started" })
+  assertEquals(text, "")
+  text = reduceStreaming(text, { type: "run.delta", text: "Ho" })
+  text = reduceStreaming(text, { type: "run.delta", text: "la" })
+  assertEquals(text, "Hola")
+  // El assistant cerrado es el canal canónico: el buffer se vacía y el historial no se duplica.
+  text = reduceStreaming(text, { type: "run.message", message: { role: "assistant" } })
+  assertEquals(text, "")
+})
+
+Deno.test("reduceStreaming ignora mensajes que no cierran el texto y un delta vacío", () => {
+  let text = "Hola"
+  text = reduceStreaming(text, { type: "run.message", message: { role: "user" } })
+  text = reduceStreaming(text, { type: "run.message", message: { role: "tool" } })
+  text = reduceStreaming(text, { type: "run.delta", text: "" })
+  assertEquals(text, "Hola")
+  // Cualquier desenlace limpia el resto: un run cancelado no deja texto colgado.
+  for (const type of ["run.completed", "run.failed", "run.cancelled"] as const) {
+    assertEquals(reduceStreaming("resto", { type }), "")
+  }
+  assertEquals(reduceStreaming("resto", {}), "resto")
 })

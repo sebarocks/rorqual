@@ -430,3 +430,58 @@ Deno.test("un evento que no serializa se descarta sin cerrar el stream", async (
   await reader.close()
   await ctx.fiber.dispose()
 })
+
+Deno.test("SSE entrega run.delta entre el mensaje de usuario y el assistant cerrado", async () => {
+  const ctx = Context.create()
+  await installInteractive(ctx, new MemorySessionFileSystem(), {
+    complete: () => Promise.reject(new Error("complete must not be called")),
+    stream: async function* () {
+      yield { type: "content", text: "Ho" } as const
+      yield { type: "content", text: "la" } as const
+      yield { type: "done", response: { content: "Hola" } } as const
+    },
+  })
+  await installHttp(ctx, { authToken: TEST_TOKEN, allowAnonymous: false }, { heartbeatMs: false })
+  const session = await createSession(ctx)
+  const response = await ctx.httpServer.fetch(
+    api(`/sessions/${session.id}/events`, {}, TEST_TOKEN),
+  )
+  const reader = new SseReader(response.body!)
+  assertEquals((await reader.next()).event, "ready")
+
+  const completed = nextEvent(ctx, "run.completed")
+  await ctx.httpServer.fetch(
+    jsonApi(`/sessions/${session.id}/messages`, "POST", { message: "saluda" }, TEST_TOKEN),
+  )
+  const frames: Frame[] = []
+  while (frames.at(-1)?.event !== "run.completed") frames.push(await reader.next())
+  await completed
+
+  assertEquals(frames.map((frame) => frame.event), [
+    "run.started",
+    "run.message",
+    "run.delta",
+    "run.delta",
+    "run.message",
+    "run.completed",
+  ])
+  assertEquals(
+    frames.filter((frame) => frame.event === "run.delta").map((frame) => frame.data),
+    [
+      {
+        type: "run.delta",
+        sessionId: session.id,
+        runId: (frames[0].data as { runId: string }).runId,
+        text: "Ho",
+      },
+      {
+        type: "run.delta",
+        sessionId: session.id,
+        runId: (frames[0].data as { runId: string }).runId,
+        text: "la",
+      },
+    ],
+  )
+  await reader.close()
+  await ctx.fiber.dispose()
+})

@@ -18,6 +18,7 @@ import {
   eventsComponent,
   httpComponent,
   llmProvider,
+  type LlmResponse,
   runManagerComponent,
   type SessionFileSystem,
   sessionStoreComponent,
@@ -97,6 +98,7 @@ check(
     "./lib/approval.js",
     "./lib/confirm.js",
     "./lib/sse.js",
+    "./lib/streaming.js",
     "./lib/transcript.js",
     "./lib/run-state.js",
   ].every((module) => appJs.includes(module)),
@@ -129,17 +131,28 @@ const runCommand: ToolDefinition = {
 
 const ctx = Context.create()
 await ctx.use(eventsComponent()).await()
+/** Respuesta determinista del stub; la comparten `complete` y `stream`. */
+function respond(messages: ReadonlyArray<{ role: string; content: string }>): LlmResponse {
+  const input = messages.filter((message) => message.role === "user").at(-1)?.content
+  const alreadyRan = messages.some((message) => message.role === "tool")
+  if (input === "guarded" && !alreadyRan) {
+    return { content: "", toolCalls: [{ id: "call-1", name: "run_command", input: {} }] }
+  }
+  return { content: "smoke answer" }
+}
+
 await ctx.use(llmProvider({
   complete({ messages }) {
-    const input = messages.filter((message) => message.role === "user").at(-1)?.content
-    const alreadyRan = messages.some((message) => message.role === "tool")
-    if (input === "guarded" && !alreadyRan) {
-      return Promise.resolve({
-        content: "",
-        toolCalls: [{ id: "call-1", name: "run_command", input: {} }],
-      })
+    return Promise.resolve(respond(messages))
+  },
+  // El stub también transmite: el smoke ejercita los deltas de punta a punta (M1).
+  async *stream({ messages }) {
+    const response = respond(messages)
+    if (response.content) {
+      yield { type: "content", text: "smoke " } as const
+      yield { type: "content", text: "answer" } as const
     }
-    return Promise.resolve({ content: "smoke answer" })
+    yield { type: "done", response } as const
   },
 })).await()
 await ctx.use(toolsProvider([calculateTool()])).await()
@@ -237,6 +250,11 @@ try {
     "el stream con since recibe el run completo",
     seen.includes("ready") && seen.includes("run.started") && seen.includes("run.message") &&
       seen.includes("run.completed"),
+  )
+  check(
+    "el stream entrega run.delta antes del mensaje cerrado",
+    seen.includes("run.delta") &&
+      seen.lastIndexOf("run.delta") < seen.lastIndexOf("run.message"),
   )
   check("el stream no reportó errores", streamError === undefined)
 
@@ -368,7 +386,11 @@ async function waitForMessages(
   api: ReturnType<typeof createApi>,
   sessionId: string,
   count: number,
-): Promise<{ messages: ReadonlyArray<unknown>; lastSeq: number; status: string }> {
+): Promise<{
+  messages: ReadonlyArray<{ role: string; content?: string }>
+  lastSeq: number
+  status: string
+}> {
   const deadline = Date.now() + 5000
   while (Date.now() < deadline) {
     const detail = await api.getSession(sessionId)

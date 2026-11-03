@@ -16,6 +16,7 @@ import {
   withSequence,
 } from "./lib/run-state.js"
 import { streamEvents } from "./lib/sse.js"
+import { reduceStreaming } from "./lib/streaming.js"
 import { deriveTranscript, hasPendingCalls } from "./lib/transcript.js"
 
 const BASE_KEY = "rorqual.baseUrl"
@@ -53,6 +54,8 @@ const state = {
   /** @type {ReadonlyArray<{ role: string, content?: string, toolCallId?: string, toolCalls?: ReadonlyArray<{ id: string, name: string, input: unknown }> }>} */
   messages: [],
   run: initialRunState(),
+  /** Texto del assistant en vuelo (`run.delta`); se vacía al llegar el mensaje cerrado (M1). */
+  streaming: "",
   /**
    * Solicitudes de autorización pendientes de la sesión seleccionada, en orden de llegada. Se
    * siembran y se retiran con `approval.requested`/`approval.resolved` del stream, que es el único
@@ -131,6 +134,7 @@ function connect() {
   state.approvals = []
   state.approvalScopes = []
   state.run = initialRunState()
+  state.streaming = ""
   renderTitle()
   renderApprovals()
   renderTranscript()
@@ -178,6 +182,7 @@ async function deleteSession(id) {
       state.approvals = []
       state.approvalScopes = []
       state.run = initialRunState()
+      state.streaming = ""
       renderTitle()
       renderApprovals()
       renderTranscript()
@@ -204,6 +209,7 @@ async function selectSession(id) {
   state.approvals = []
   state.approvalScopes = []
   state.run = initialRunState()
+  state.streaming = ""
   renderTitle()
   renderSessions()
   renderApprovals()
@@ -311,7 +317,16 @@ function handleFrame(frame) {
   const event = parseData(frame.data)
   if (!event || typeof event.type !== "string") return
 
+  // El delta solo cambia el texto en vuelo: no toca `state.messages` ni el estado del run, y se
+  // repinta el transcript porque el nodo del assistant en curso todavía no existe.
+  if (event.type === "run.delta") {
+    state.streaming = reduceStreaming(state.streaming, event)
+    renderTranscript()
+    return
+  }
+
   if (event.type === "run.message") {
+    state.streaming = reduceStreaming(state.streaming, event)
     state.messages = [...state.messages, event.message]
     renderTranscript()
   }
@@ -493,7 +508,7 @@ function renderQuarantine(quarantined) {
 function renderTranscript() {
   els.transcript.replaceChildren()
   const items = deriveTranscript(state.messages)
-  if (items.length === 0) {
+  if (items.length === 0 && state.streaming === "") {
     els.transcript.append(
       el("p", {
         class: "empty",
@@ -526,6 +541,16 @@ function renderTranscript() {
         ]),
       )
     }
+  }
+  // Texto en vuelo (M1): se pinta como un assistant más, pero no forma parte de la lista de
+  // mensajes. Al llegar el mensaje cerrado, el buffer se vacía y el nodo desaparece.
+  if (state.streaming !== "") {
+    els.transcript.append(
+      el("article", { class: "message message-assistant streaming" }, [
+        el("span", { class: "message-role", text: "assistant" }),
+        el("p", { class: "message-content", text: state.streaming }),
+      ]),
+    )
   }
   els.transcript.scrollTop = els.transcript.scrollHeight
   renderRun()

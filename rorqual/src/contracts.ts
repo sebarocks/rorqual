@@ -78,12 +78,29 @@ export interface ToolSet {
   execute(name: string, input: unknown, signal?: AbortSignal): Promise<unknown>
 }
 
+/** Petición al modelo: transcript, superficie de tools y cancelación. */
+export interface LlmRequest {
+  readonly messages: readonly Message[]
+  readonly tools: readonly ToolSummary[]
+  readonly signal?: AbortSignal
+}
+
 export interface Llm {
-  complete(input: {
-    readonly messages: readonly Message[]
-    readonly tools: readonly ToolSummary[]
-    readonly signal?: AbortSignal
-  }): Promise<LlmResponse>
+  complete(input: LlmRequest): Promise<LlmResponse>
+  /**
+   * Versión incremental de `complete` (M1).
+   *
+   * Entrega texto a medida que el proveedor lo produce y termina con un único evento `done` que
+   * lleva la respuesta agregada, tool calls incluidos. **Los deltas son transporte**: el loop no los
+   * persiste y sigue apuntando el mensaje final como siempre, así que el transcript y el replay no
+   * cambian.
+   *
+   * Es opcional a propósito: un `Llm` que solo sabe responder entero sigue siendo válido y el loop
+   * cae a `complete`. El contrato no convierte el streaming en un requisito de portabilidad, solo en
+   * la forma preferida cuando el proveedor la ofrece. Un stream sin `done`, con más de uno o con un
+   * evento desconocido es un defecto del proveedor y el loop falla cerrado.
+   */
+  stream?(input: LlmRequest): AsyncIterable<LlmStreamEvent>
 }
 
 export interface LlmResponse {
@@ -91,13 +108,31 @@ export interface LlmResponse {
   readonly toolCalls?: readonly ToolCall[]
 }
 
+/** Evento de `Llm.stream`: un delta de texto o el cierre con la respuesta agregada. */
+export type LlmStreamEvent =
+  | { readonly type: "content"; readonly text: string }
+  | { readonly type: "done"; readonly response: LlmResponse }
+
 export interface Session {
   messages(): readonly Message[]
   append(message: Message): void | Promise<void>
 }
 
+/** Opciones de una ejecución del agente. */
+export interface AgentRunOptions {
+  readonly signal?: AbortSignal
+  /**
+   * Observa el texto del modelo mientras llega (M1).
+   *
+   * Es un gancho de transporte, no del transcript: el mensaje final se apunta igual y los deltas no
+   * se persisten. El loop lo llama en orden y de forma sincrónica; un fallo del observador se
+   * propaga al run, porque quien lo pasa es dueño de su efecto.
+   */
+  readonly onTextDelta?: (text: string) => void
+}
+
 export interface Agent {
-  run(input: string, options?: { readonly signal?: AbortSignal }): Promise<string>
+  run(input: string, options?: AgentRunOptions): Promise<string>
 }
 
 export interface SessionInfo {
@@ -374,6 +409,8 @@ export interface SessionRuns {
  *   vez, con su rol y su contenido, incluidos los resultados de tools. El ciclo de una tool se
  *   deriva de ahí: un mensaje `assistant` con `toolCalls` abre llamadas y un mensaje `tool` con
  *   `toolCallId` las cierra. No hay eventos `tool.*` que dupliquen ese hecho.
+ * - `run.delta` es texto en vuelo (M1): no se persiste y no sustituye a `run.message`. Un cliente
+ *   puede pintarlo para bajar la latencia, pero el historial se reconstruye solo con `run.message`.
  * - Los eventos `session.*` y el resto de `run.*` describen ciclo de vida, no contenido.
  */
 export type HarnessEvent =
@@ -413,6 +450,20 @@ export type HarnessEvent =
     readonly sessionId: string
     readonly runId: string
     readonly input: string
+  }
+  /**
+   * Texto del modelo en vuelo (M1).
+   *
+   * No es transcript y no se persiste: `run.message` sigue siendo el único canal canónico del
+   * historial, y el mensaje `assistant` llega completo al cerrar el turno. Es un evento de proceso
+   * —como `run.started`— para bajar la latencia percibida; un cliente que se reconecta puede perder
+   * deltas, pero nunca el mensaje final. No lleva la secuencia de un mensaje porque no es uno.
+   */
+  | {
+    readonly type: "run.delta"
+    readonly sessionId: string
+    readonly runId: string
+    readonly text: string
   }
   | {
     readonly type: "run.message"

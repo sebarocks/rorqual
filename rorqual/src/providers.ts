@@ -2,6 +2,8 @@ import type { Component } from "@stroma/core"
 import type {
   HarnessEvents,
   Llm,
+  LlmRequest,
+  LlmStreamEvent,
   Message,
   Session,
   ToolApproval,
@@ -46,23 +48,28 @@ export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Comp
   if (!options.apiKey) throw new Error("OpenAI-compatible provider requires apiKey")
   if (!options.model) throw new Error("OpenAI-compatible provider requires model")
 
+  /** Cuerpo de la petición; `stream` solo cambia el transporte, no el contenido. */
+  const requestBody = (request: LlmRequest, stream: boolean): Record<string, unknown> => ({
+    model: options.model,
+    messages: request.messages.map(toOpenAiMessage),
+    ...(request.tools.length ? { tools: request.tools.map(toOpenAiTool) } : {}),
+    ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
+    ...(stream ? { stream: true } : {}),
+  })
+  const send = (request: LlmRequest, stream: boolean): Promise<Response> =>
+    fetcher(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        "authorization": `Bearer ${options.apiKey}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(requestBody(request, stream)),
+      signal: request.signal,
+    })
+
   const llm: Llm = {
-    async complete({ messages, tools, signal }) {
-      const body = {
-        model: options.model,
-        messages: messages.map(toOpenAiMessage),
-        ...(tools.length ? { tools: tools.map(toOpenAiTool) } : {}),
-        ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
-      }
-      const response = await fetcher(`${baseUrl}/chat/completions`, {
-        method: "POST",
-        headers: {
-          "authorization": `Bearer ${options.apiKey}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify(body),
-        signal,
-      })
+    async complete(request) {
+      const response = await send(request, false)
       const raw = await response.text()
       if (!response.ok) {
         // El cuerpo del proveedor no viaja al cliente: `run.failed` llega por SSE a cualquier
@@ -79,8 +86,204 @@ export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Comp
       }
       return fromOpenAiResponse(payload)
     },
+    /**
+     * Streaming de la API de chat (M1).
+     *
+     * El proveedor es quien ensambla: los tool calls llegan partidos en `tool_calls[].index`, y el
+     * contrato solo promete deltas de texto y un cierre con la respuesta completa. Así el loop no
+     * conoce el dialecto del proveedor y un `Llm` sin `stream` sigue siendo válido.
+     */
+    stream(request) {
+      return streamOpenAiCompletion({ request, send, onResponseError: options.onResponseError })
+    },
   }
   return llmProvider(llm)
+}
+
+/**
+ * Traduce el stream de la API de chat al contrato `Llm.stream` (M1).
+ *
+ * Los deltas de texto se emiten en cuanto llegan. Los tool calls se acumulan por `index` —el
+ * proveedor manda el id y el nombre una sola vez y los argumentos en fragmentos— y solo se
+ * entregan, ya completos, en el evento `done`. Un stream truncado o con un fragmento inválido falla
+ * en vez de producir una llamada a medias.
+ */
+function streamOpenAiCompletion(input: {
+  readonly request: LlmRequest
+  readonly send: (request: LlmRequest, stream: boolean) => Promise<Response>
+  readonly onResponseError?: (info: { readonly status: number; readonly body: string }) => void
+}): AsyncIterable<LlmStreamEvent> {
+  return (async function* () {
+    const response = await input.send(input.request, true)
+    if (!response.ok) {
+      const raw = await response.text()
+      input.onResponseError?.({ status: response.status, body: raw })
+      throw new Error(`LLM request failed: HTTP ${response.status}`)
+    }
+    if (response.body === null) throw new Error("LLM stream response had no body")
+
+    let content: string | undefined
+    const partials = new Map<number, PartialToolCall>()
+    for await (const data of readSseData(response.body)) {
+      if (data === "" || data === "[DONE]") continue
+      let payload: unknown
+      try {
+        payload = JSON.parse(data)
+      } catch {
+        // El cuerpo crudo puede citar datos internos; el diagnóstico no lo reproduce.
+        throw new Error("LLM stream chunk was not valid JSON")
+      }
+      const delta = readOpenAiDelta(payload)
+      if (delta.content !== undefined) {
+        content = (content ?? "") + delta.content
+        if (delta.content.length > 0) yield { type: "content", text: delta.content }
+      }
+      for (const part of delta.toolCalls) mergeToolCall(partials, part)
+    }
+
+    const toolCalls: ToolCall[] = []
+    for (const [index, partial] of [...partials.entries()].sort(([a], [b]) => a - b)) {
+      if (partial.id === undefined || partial.name === undefined) {
+        throw new Error(`LLM stream tool call ${index} is incomplete`)
+      }
+      toolCalls.push({
+        id: partial.id,
+        name: partial.name,
+        input: parseToolArguments(partial.arguments, partial.id),
+      })
+    }
+    yield {
+      type: "done",
+      response: {
+        content: content ?? null,
+        ...(toolCalls.length ? { toolCalls } : {}),
+      },
+    }
+  })()
+}
+
+/** Fragmento de tool call tal como lo manda el proveedor, con `index` y campos opcionales. */
+interface ToolCallFragment {
+  readonly index: number
+  readonly id?: string
+  readonly name?: string
+  readonly arguments?: string
+}
+
+interface PartialToolCall {
+  id?: string
+  name?: string
+  arguments: string
+}
+
+/** Acumula un fragmento en su hueco; un id o nombre que cambia en el mismo hueco es un defecto. */
+function mergeToolCall(partials: Map<number, PartialToolCall>, part: ToolCallFragment): void {
+  const current = partials.get(part.index) ?? { arguments: "" }
+  if (part.id !== undefined) {
+    if (current.id !== undefined && current.id !== part.id) {
+      throw new Error(`LLM stream mixed tool call ids in slot ${part.index}`)
+    }
+    current.id = part.id
+  }
+  if (part.name !== undefined) {
+    if (current.name !== undefined && current.name !== part.name) {
+      throw new Error(`LLM stream mixed tool call names in slot ${part.index}`)
+    }
+    current.name = part.name
+  }
+  if (part.arguments !== undefined) current.arguments += part.arguments
+  partials.set(part.index, current)
+}
+
+/** Lee el `delta` de un chunk de la API de chat; un chunk sin elecciones (usage) no aporta nada. */
+function readOpenAiDelta(payload: unknown): {
+  readonly content?: string
+  readonly toolCalls: readonly ToolCallFragment[]
+} {
+  if (!isRecord(payload) || !Array.isArray(payload.choices) || !isRecord(payload.choices[0])) {
+    return { toolCalls: [] }
+  }
+  const delta = payload.choices[0].delta
+  if (!isRecord(delta)) return { toolCalls: [] }
+  const content = typeof delta.content === "string" ? delta.content : undefined
+  if (delta.tool_calls === undefined) return { content, toolCalls: [] }
+  if (!Array.isArray(delta.tool_calls)) {
+    throw new Error("LLM stream tool_calls was not an array")
+  }
+  const toolCalls = delta.tool_calls.map((call) => {
+    if (!isRecord(call) || !Number.isInteger(call.index) || typeof call.index !== "number") {
+      throw new Error("LLM stream contained an invalid tool call delta")
+    }
+    if (call.id !== undefined && typeof call.id !== "string") {
+      throw new Error("LLM stream contained an invalid tool call id")
+    }
+    const fn = call.function
+    if (fn !== undefined && !isRecord(fn)) {
+      throw new Error("LLM stream contained an invalid tool call function")
+    }
+    if (fn?.name !== undefined && typeof fn.name !== "string") {
+      throw new Error("LLM stream contained an invalid tool call name")
+    }
+    if (fn?.arguments !== undefined && typeof fn.arguments !== "string") {
+      throw new Error("LLM stream contained invalid tool call arguments")
+    }
+    return {
+      index: call.index as number,
+      ...(call.id === undefined ? {} : { id: call.id as string }),
+      ...(fn?.name === undefined ? {} : { name: fn.name as string }),
+      ...(fn?.arguments === undefined ? {} : { arguments: fn.arguments as string }),
+    }
+  })
+  return { content, toolCalls }
+}
+
+function parseToolArguments(raw: string, id: string): unknown {
+  if (raw.length === 0) return {}
+  try {
+    return JSON.parse(raw)
+  } catch {
+    throw new Error(`LLM tool call ${id} had invalid JSON arguments`)
+  }
+}
+
+/**
+ * Lee las líneas `data:` de un cuerpo SSE.
+ *
+ * No interpreta el evento ni el `id`: el contrato de `Llm.stream` solo necesita los datos. Un
+ * cuerpo que termina sin salto final entrega igualmente su última línea.
+ */
+async function* readSseData(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ""
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      let newline = buffer.indexOf("\n")
+      while (newline !== -1) {
+        const line = buffer.slice(0, newline)
+        buffer = buffer.slice(newline + 1)
+        const data = readSseDataLine(line)
+        if (data !== undefined) yield data
+        newline = buffer.indexOf("\n")
+      }
+    }
+    buffer += decoder.decode()
+    const data = readSseDataLine(buffer)
+    if (data !== undefined) yield data
+  } finally {
+    // El consumidor pudo abortar o fallar: libera la conexión en cualquiera de los dos casos.
+    await reader.cancel().catch(() => undefined)
+    reader.releaseLock()
+  }
+}
+
+function readSseDataLine(line: string): string | undefined {
+  const trimmed = line.endsWith("\r") ? line.slice(0, -1) : line
+  if (!trimmed.startsWith("data:")) return undefined
+  return trimmed.slice("data:".length).trim()
 }
 
 export interface ToolsProviderOptions {

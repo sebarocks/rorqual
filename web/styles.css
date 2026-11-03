@@ -436,3 +436,8 @@ textarea:focus {
     border-bottom: 1px solid var(--border);
   }
 }
+
+/* Texto en vuelo del modelo (M1): mismo nodo que un assistant cerrado, sin ser historial. */
+.message-streaming .message-content {
+  opacity: 0.85;
+}

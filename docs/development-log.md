@@ -3068,3 +3068,52 @@ M6 leerá la cabecera. La deuda de D123 sobre el modo durable queda cerrada; **P
 nativos) sigue abierta.
 
 **Validación.** `deno task test` en **494**; `deno task check`, `check:no-host` y `fmt` limpios.
+
+### M1 — Streaming de la respuesta
+
+**D125 · Los deltas son transporte: `Llm.stream()` es opcional, se publica `run.delta` como evento
+de proceso y el transcript no cambia.** El loop esperaba la respuesta entera y el transporte solo
+veía mensajes cerrados; con un proveedor real, la primera palabra tardaba lo mismo que la última. El
+streaming baja esa latencia sin tocar ni el formato de sesión ni el canal canónico del historial.
+
+**Q1 respondida.** Los deltas son **solo de transporte**. No se persisten, no entran en el `.jsonl`
+y no sustituyen a `run.message`: el mensaje `assistant` sigue apuntándose completo al cerrar el
+turno, y el replay compara exactamente el mismo golden. Persistirlos habría duplicado la fuente de
+verdad del transcript y obligado a una compactación que todavía no existe (M9).
+
+**Qué entra.**
+
+- `LlmRequest` agrupa la petición y `Llm.stream?` devuelve `AsyncIterable<LlmStreamEvent>`:
+  `content` con un delta de texto y un único `done` con la `LlmResponse` agregada, tool calls
+  incluidos. El método es **opcional**: un `Llm` que solo sabe responder entero sigue siendo válido
+  y el loop cae a `complete`, así que el streaming no se convierte en requisito de portabilidad.
+- El agente consume el stream en `completeTurn`: reenvía los deltas no vacíos a
+  `AgentRunOptions.onTextDelta`, comprueba la cancelación **entre deltas** y solo apunta el mensaje
+  final. Un stream sin `done`, con dos `done` o con un evento desconocido falla el turno: no se
+  inventa un assistant con lo que se alcanzó a leer.
+- El run manager pasa el gancho y publica `run.delta` con `sessionId` y `runId`; se descarta después
+  del abort para no alargar un run cancelado. No hay estado nuevo en el bus: es un evento de proceso
+  más, con su secuencia, y la cola acotada del stream ya lo cubre.
+- `openAiCompatibleProvider` implementa el stream de la API de chat: lee líneas `data:` de un cuerpo
+  SSE, ensambla los tool calls por `index` (el id y el nombre vienen una vez; los argumentos, en
+  fragmentos) y cierra con `done`. `[DONE]` es opcional —un proveedor puede cerrar el cuerpo— y un
+  chunk solo de `usage` no aporta nada. El error HTTP se sanea igual que en `complete`.
+- El cliente web estrena `web/lib/streaming.js`: acumula deltas y pinta un assistant en vuelo; el
+  mensaje cerrado vacía el buffer y el historial canónico siempre gana. La CLI sigue imprimiendo el
+  mensaje cerrado: su salida es por líneas y un delta partido no es una línea.
+
+**Por qué un cierre explícito.** El loop no puede agregar tool calls sin conocer el dialecto del
+proveedor: los argumentos llegan partidos en trozos que solo el proveedor sabe unir. Poner el cierre
+en el stream deja al agente con una única forma —consumir deltas y quedarse con la respuesta final—
+y hace que un `Llm` de pruebas no necesite implementar streaming.
+
+**Riesgos aceptados.** Un run largo mete muchos eventos en el backlog acotado (1024 por defecto);
+los mensajes finales siguen llegando y la secuencia deja ver el hueco. Un cliente que se reconecta
+puede perder deltas, pero nunca el mensaje cerrado. La contabilidad de tokens sigue fuera: llega con
+M8, y sin ella no se decide cuándo compactar (M9).
+
+**Consecuencias.** `HarnessEvent` gana `run.delta`; `Llm` gana un método opcional; `Agent.run`
+acepta `onTextDelta`; el cliente web y el smoke de web lo ejercitan. El replay no cambia porque los
+deltas no son golden: los escenarios siguen comparando el `.jsonl` con el mismo normalizador.
+
+**Validación.** `deno task test` en **507**; `deno task check`, `check:no-host` y `fmt` limpios.
