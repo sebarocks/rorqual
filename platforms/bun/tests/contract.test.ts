@@ -15,6 +15,7 @@ import * as platform from "../mod.ts"
 runPlatformContract({
   name: "bun",
   pathStyle: platform.bunPathStyle,
+  capabilities: platform.bunCapabilities,
   fileSystem: platform.bunFileSystem,
   sessionFileSystem: platform.bunSessionFileSystem,
   commandRunner: platform.bunCommandRunner,

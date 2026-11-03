@@ -15,6 +15,7 @@ import * as platform from "../mod.ts"
 runPlatformContract({
   name: "node",
   pathStyle: platform.nodePathStyle,
+  capabilities: platform.nodeCapabilities,
   fileSystem: platform.nodeFileSystem,
   sessionFileSystem: platform.nodeSessionFileSystem,
   commandRunner: platform.nodeCommandRunner,

@@ -1,5 +1,13 @@
 // Rorqual: el harness y el agente, construido sobre la API pública de Stroma.
-export { isJsonSerializable, isVeto, UNSERIALIZABLE, VETO, veto } from "./src/contracts.ts"
+export {
+  isJsonSerializable,
+  isVeto,
+  PLATFORM_CAPABILITIES,
+  readPlatformCapabilities,
+  UNSERIALIZABLE,
+  VETO,
+  veto,
+} from "./src/contracts.ts"
 export type {
   Agent,
   ApprovalDecision,
@@ -41,6 +49,8 @@ export type {
   Message,
   ObserverSource,
   OperationMetadata,
+  PlatformCapabilities,
+  PlatformCapability,
   QuarantinedSession,
   Reversibility,
   RunHandle,

@@ -1171,6 +1171,65 @@ export interface ApprovalService {
   update(patch: ApprovalPolicyUpdate): void
 }
 
+/**
+ * Capacidades que una plataforma declara (M5).
+ *
+ * El contrato de plataforma fija **qué puertos** existen, pero no podía decir qué runtime ofrece
+ * cada capacidad: un host sin procesos no debe fingir `shell`. Cada paquete de plataforma exporta
+ * `xxxCapabilities`; el contrato valida su forma con este lector y comprueba que lo declarado
+ * coincide con lo que entrega. Una capacidad que un runtime no puede ofrecer se declara `false`; la
+ * composición que la necesite falla cerrado al no recibir su puerto, y la capacidad no inventa un
+ * default.
+ *
+ * `sandbox` es la primera capacidad opcional: se declara `false` en los tres runtimes hasta que M3
+ * defina el contrato de modos y una plataforma implemente un backend. Las capacidades que no son
+ * puertos del contrato —`web` (fetch estándar) y `cli` (stdin)— no están aquí y se documentan en la
+ * matriz de portabilidad.
+ */
+export type PlatformCapability = "fs" | "sessions" | "shell" | "http" | "extensions" | "sandbox"
+
+/** Lista canónica de capacidades del contrato de plataforma, en el orden de la matriz. */
+export const PLATFORM_CAPABILITIES: readonly PlatformCapability[] = Object.freeze([
+  "fs",
+  "sessions",
+  "shell",
+  "http",
+  "extensions",
+  "sandbox",
+])
+
+/** Disponibilidad declarada de cada capacidad en una plataforma. */
+export type PlatformCapabilities = Readonly<Record<PlatformCapability, boolean>>
+
+/**
+ * Valida la declaración de una plataforma.
+ *
+ * Falla al construir el paquete, no al montar la composición: una declaración incompleta —una clave
+ * ausente, una desconocida o un valor que no es booleano— es un defecto del paquete, y un
+ * `undefined` no puede leerse como «no disponible» ni como «disponible». La lista de claves es
+ * cerrada: añadir una capacidad al contrato rompe todas las plataformas hasta que la declaren.
+ */
+export function readPlatformCapabilities(value: unknown): PlatformCapabilities {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError("platform capabilities must be an object")
+  }
+  const record = value as Record<string, unknown>
+  for (const key of Object.keys(record)) {
+    if (!(PLATFORM_CAPABILITIES as readonly string[]).includes(key)) {
+      throw new TypeError(`unknown platform capability: ${key}`)
+    }
+  }
+  const capabilities = {} as Record<PlatformCapability, boolean>
+  for (const key of PLATFORM_CAPABILITIES) {
+    const entry = record[key]
+    if (typeof entry !== "boolean") {
+      throw new TypeError(`platform capability "${key}" must be a boolean`)
+    }
+    capabilities[key] = entry
+  }
+  return Object.freeze(capabilities)
+}
+
 // La ampliación es el mecanismo previsto por Stroma para que la app tipifique sus service keys.
 // deno-lint-ignore no-slow-types
 declare module "@stroma/core" {

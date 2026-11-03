@@ -10,7 +10,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                              |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                        |
-| Estado     | **Abierto.** M7 y M2 (v0→v2) implementadas; el resto son fichas para discutir                                                      |
+| Estado     | **Abierto.** M7, M2 (v0→v2) y M5 implementadas; el resto son fichas para discutir                                                  |
 | Alcance    | Catorce mejoras (M1–M14) y catorce preguntas abiertas (Q1–Q14)                                                                     |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14)                                |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md) |
@@ -210,6 +210,9 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 ### Portabilidad con capacidades opcionales (M5)
 
+- **Estado.** Implementada (D120). La regla vive en [`platforms/README.md`](../platforms/README.md);
+  cada plataforma declara `xxxCapabilities` y el contrato comprueba que lo declarado es lo
+  implementado.
 - **Problema.** Las capacidades que faltan (PTY, ripgrep, LSP, MCP, sandbox) se resuelven en la
   industria con binarios dependientes de la plataforma. Rorqual aún no paga ese precio porque no las
   tiene; sin una regla explícita, la primera capacidad urgente romperá `check:no-host` "solo por
@@ -460,9 +463,9 @@ encadenar versiones seguidas.
 | 5     | Capacidades (M10, M12, M11, M13, M14) | Escritura, MCP, subagentes, perfiles y extensiones, sobre lo anterior.         |
 
 **Estado.** Las etapas 0 y 1 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1) y `ae4b487` (v2).
-La pendiente de M2 es v3 (workspace), y entra al abrir la etapa 3, antes que M1. La etapa 2 es la
-siguiente. De M14, el registro con `scope` e `intent` no depende de nada y puede ir en paralelo; la
-instalación de artefactos espera a M4.
+La pendiente de M2 es v3 (workspace), y entra al abrir la etapa 3, antes que M1. La etapa 2 está en
+curso: **M5 hecha** (D120); M4 y M3 son las siguientes. De M14, el registro con `scope` e `intent`
+no depende de nada y puede ir en paralelo; la instalación de artefactos espera a M4.
 
 Por qué así y no de otra forma:
 
@@ -506,6 +509,10 @@ es pregunta, no prioridad.
 | Q13    | ¿Las tools MCP pasan por aprobación o se permiten por servidor?                           | M12    |
 | Q14    | ¿El perfil puede desactivar capacidades o solo elegir entre composiciones completas?      | M13    |
 
+Q6 queda respondida por **D120**: la primera capacidad nueva que estrena la regla es el **sandbox de
+M3**; `extensions` —un runtime que no puede importar archivos no exporta el store— es el precedente
+ya existente.
+
 Q14 queda respondida por [`modelo-extensiones.md`](modelo-extensiones.md): el perfil selecciona y
 fija opciones, no añade ni retira capacidades. Sin decisión registrada todavía: la implementación de
 M13 es posterior a la etapa 4 del orden propuesto.
@@ -519,10 +526,10 @@ salvo que cambien una ficha. Hoy tocan M4 (§15.3 y §15.9) y la recarga de M14 
 
 Lo que sigue, en el orden de la sección 8.
 
-1. **Etapa 2 — Confianza (M5, M4, M3).** Es la siguiente y desbloquea el resto de M14: sin M4 la
-   aprobación no queda atada a `id@hash`, y sin M3 la postura de contención no cubre el código que
-   el agente instala. Empezar por **M5**, que no depende de nada y condiciona a las otras dos;
-   después **M4**, pequeña con M2 hecho; y por último **M3**, que pide plan de fase.
+1. **Etapa 2 — Confianza (M5, M4, M3).** **M5 hecha** (D120). Sigue **M4**, pequeña con M2 hecho:
+   primero la auditoría durable (M4a) y después las reglas persistentes (M4b); y por último **M3**,
+   que pide plan de fase. La etapa desbloquea el resto de M14: sin M4 la aprobación no queda atada a
+   `id@hash`, y sin M3 la postura de contención no cubre el código que el agente instala.
 2. **M2 v3 (workspace en la cabecera)** al abrir la etapa 3, antes que M1: el streaming no debe
    decidir sobre un formato que va a cambiar otra vez.
 3. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo a la etapa 2: no

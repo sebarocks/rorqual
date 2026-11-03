@@ -2766,3 +2766,52 @@ el catálogo.
 
 **Validación.** Documentación únicamente: `deno task test` sigue en **444** y no hay cambios de
 código. La verificación de las tres decisiones llega con el corte del registro.
+
+---
+
+## Etapa 2 — Confianza
+
+La etapa 2 de [`mejoras-pendientes.md`](mejoras-pendientes.md) se ordena **M5 → M4a → M4b → M3**.
+Este apartado registra sus decisiones, sus entregas y su deuda; el detalle de cada ficha sigue en el
+backlog.
+
+### M5 — Portabilidad con capacidades opcionales
+
+**D120 · Una plataforma declara qué capacidades ofrece y el contrato comprueba que lo declarado es
+lo implementado.** El contrato de plataforma probaba los puertos, pero no podía responder «¿este
+runtime puede `shell`?»: la respuesta vivía en la prosa de la matriz y en el hecho de que el paquete
+exportara o no un puerto. Se añade una declaración cerrada por plataforma y una comprobación en el
+contrato.
+
+**Qué entra.**
+
+- `PlatformCapability`, `PLATFORM_CAPABILITIES` y `PlatformCapabilities` en `contracts.ts`, con
+  `readPlatformCapabilities` como lector que rechaza claves ausentes, desconocidas o no booleanas.
+- Cada paquete exporta `denoCapabilities`, `nodeCapabilities` y `bunCapabilities` en
+  `src/capabilities.ts`. Importan solo el **tipo**: el contrato corre bajo `node --test` y
+  `bun:test` sin el loader del workspace, así que un paquete de plataforma no puede depender de
+  código del harness en runtime.
+- `ProbePlatform.capabilities` y una prueba del contrato que exige las seis claves, valores
+  booleanos y coincidencia entre lo declarado y los puertos entregados. `sandbox` se declara `false`
+  en los tres runtimes porque no hay puerto: declararla disponible sería fingir una contención que
+  no existe.
+- La lista del contrato se repite en `tools/platform-contract/contract.ts` por la misma razón;
+  `platform-capabilities.test.ts` comprueba que no diverge de la canónica y prueba el lector.
+
+**Por qué.** Porque la regla «si un runtime no puede, lo declara» no se sostiene en un párrafo. Con
+la lista cerrada, añadir una capacidad rompe las tres plataformas hasta que la declaren; con la
+comprobación de puertos, una plataforma no puede declarar `true` sin entregar el puerto ni `false`
+con el puerto presente. La matriz de `platforms/README.md` pasa a ser una proyección de las
+declaraciones, no la fuente.
+
+**Q6 respondida.** La primera capacidad nueva que estrena la regla es el **sandbox de M3**; la parte
+de `extensions` que ya era opcional —un runtime que no puede importar archivos no exporta el store—
+queda documentada como el precedente. Las futuras (PTY, LSP, MCP) entran por la misma puerta.
+
+**Consecuencias.** `platforms/README.md` gana la regla y la matriz; `stroma-portabilidad.md` enlaza
+a ella y aclara que su tabla conserva el mapa completo. M3 tiene que añadir el puerto o la sonda de
+`sandbox` y cambiar las declaraciones; mientras tanto, una composición que pida un modo que lo exija
+falla cerrado.
+
+**Validación.** `deno task test` en **450**; contrato de plataforma en 18 (Deno), 19 (Node) y 18
+(Bun); `deno task check`, `check:no-host` y `fmt` limpios.

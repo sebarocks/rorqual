@@ -29,6 +29,32 @@ sin arrastrar `Deno.*`, `node:*` ni `Bun.*`, y es lo que comprueba `deno task ch
 histórico `check:no-deno`): busca nombres de host en los entrypoints y en `src/` de `@stroma/core` y
 `@rorqual/harness`, y aquí no mira.
 
+## Capacidades por runtime
+
+Cada plataforma **declara** qué capacidades ofrece en `src/capabilities.ts` (`denoCapabilities`,
+`nodeCapabilities`, `bunCapabilities`), y el contrato de plataforma comprueba que lo declarado
+coincide con los puertos que entrega. La declaración importa solo el **tipo**: el contrato corre
+también bajo `node --test` y `bun:test` sin el loader del workspace, así que un paquete de
+plataforma no depende de código del harness en runtime.
+
+**Regla.** Toda capacidad nueva entra por puerto y contrato de plataforma. Si un runtime no puede,
+la **declara no disponible** y el contrato lo verifica; la composición que la necesite falla cerrado
+al no recibir su puerto y la capacidad no inventa un default.
+
+| Capacidad    | Deno | Node | Bun | Puerto                  |
+| ------------ | ---- | ---- | --- | ----------------------- |
+| `fs`         | ✅   | ✅   | ✅  | `FileSystemPort`        |
+| `sessions`   | ✅   | ✅   | ✅  | `SessionFileSystem`     |
+| `shell`      | ✅   | ✅   | ✅  | `CommandRunner`         |
+| `http`       | ✅   | ✅   | ✅  | `ServeFn`               |
+| `extensions` | ✅   | ✅   | ✅  | `ExtensionStoreFactory` |
+| `sandbox`    | ❌   | ❌   | ❌  | (M3)                    |
+
+`sandbox` es la primera capacidad opcional: se declara no disponible en los tres runtimes hasta que
+M3 defina el contrato de modos y una plataforma implemente un backend. Las capacidades que no son
+puertos del contrato —`web` (fetch estándar) y `cli` (stdin)— se documentan en la matriz de
+[portabilidad](../docs/stroma-portabilidad.md#5-matriz-de-compatibilidad).
+
 ## Por qué paquetes y no subpaths
 
 Un subpath (`@rorqual/harness/platform/deno`) obliga a que el paquete del harness **contenga**

@@ -336,6 +336,13 @@ Notas:
 “Todos los runtimes” no significa “todas las capacidades en todos”. Significa que **el núcleo no
 elige por ti** y que cada host declara qué puede ofrecer.
 
+Desde M5 la declaración es código: cada paquete exporta `xxxCapabilities` y el contrato de
+plataforma comprueba que lo declarado coincide con los puertos que entrega. La matriz de
+[`platforms/README.md`](../platforms/README.md#capacidades-por-runtime) es la operativa para los
+runtimes que corren el contrato; esta tabla conserva el mapa completo, incluidos los que no lo
+corren. Una capacidad declarada no disponible no se finge con un default: la composición falla
+cerrado.
+
 ---
 
 ## 6. Qué se gana y qué no

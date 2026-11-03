@@ -20,13 +20,40 @@ import type { ExtensionStoreFactory } from "@rorqual/harness"
 import type { FileSystemPort } from "@rorqual/harness"
 import type { PathStyle } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
+import type { PlatformCapabilities } from "@rorqual/harness"
 import type { ServeAddress, ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
+
+/**
+ * Capacidades que este contrato conoce, en el orden de la matriz (M5).
+ *
+ * Se repiten aquí —en vez de importar `PLATFORM_CAPABILITIES` del harness— porque este módulo corre
+ * también bajo `node --test` y `bun:test` sin el loader que resuelve los paquetes del workspace. Un
+ * paquete de plataforma no puede depender de código del harness en runtime, y el contrato tampoco.
+ * El test `platform-capabilities.test.ts` del harness comprueba que esta lista y la canónica no
+ * diverjan.
+ */
+export const PLATFORM_CONTRACT_CAPABILITIES = [
+  "fs",
+  "sessions",
+  "shell",
+  "http",
+  "extensions",
+  "sandbox",
+] as const
 
 /** Una plataforma lista para ser probada: sus puertos y los ayudantes del runtime. */
 export interface ProbePlatform {
   readonly name: string
   readonly pathStyle: PathStyle
+  /**
+   * Qué capacidades declara la plataforma.
+   *
+   * El contrato comprueba que coincide con los puertos que entrega: una capacidad declarada
+   * disponible exige su puerto, y una no disponible no puede tenerlo. `sandbox` es la primera
+   * capacidad opcional y ninguna plataforma la declara todavía.
+   */
+  readonly capabilities: PlatformCapabilities
   readonly fileSystem: FileSystemPort
   readonly sessionFileSystem: SessionFileSystem
   readonly commandRunner: CommandRunner
@@ -78,7 +105,32 @@ async function within(seconds: number, promise: Promise<unknown>): Promise<"sett
 
 /** Ejecuta el contrato contra una plataforma y registra cada comprobación como una prueba. */
 export function runPlatformContract(platform: ProbePlatform, register: Register): void {
-  const test = (name: string, fn: () => Promise<void>) => register(name, fn)
+  const test = (name: string, fn: () => void | Promise<void>) =>
+    register(name, async () => {
+      await fn()
+    })
+
+  test("la plataforma declara sus capacidades y las implementa", () => {
+    const declared = platform.capabilities
+    assertEquals(
+      [...Object.keys(declared)].sort(),
+      [...PLATFORM_CONTRACT_CAPABILITIES].sort(),
+    )
+    for (const key of PLATFORM_CONTRACT_CAPABILITIES) {
+      assertEquals(typeof declared[key], "boolean")
+    }
+    // El contrato exige estos puertos, así que la plataforma que lo registra los entrega. `sandbox`
+    // no tiene puerto todavía: declararla disponible sería fingir una contención que no existe.
+    const implemented: PlatformCapabilities = {
+      fs: platform.fileSystem !== undefined,
+      sessions: platform.sessionFileSystem !== undefined,
+      shell: platform.commandRunner !== undefined,
+      http: platform.serve !== undefined,
+      extensions: platform.createExtensionStore !== undefined,
+      sandbox: false,
+    }
+    assertEquals(declared, implemented)
+  })
 
   test("el filesystem informa stat, bytes y entradas", async () => {
     const directory = await platform.createTempDirectory("rorqual-fs-")

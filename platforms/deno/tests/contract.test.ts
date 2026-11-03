@@ -11,6 +11,7 @@ import * as platform from "../mod.ts"
 runPlatformContract({
   name: "deno",
   pathStyle: platform.denoPathStyle,
+  capabilities: platform.denoCapabilities,
   fileSystem: platform.denoFileSystem,
   sessionFileSystem: platform.denoSessionFileSystem,
   commandRunner: platform.denoCommandRunner,
