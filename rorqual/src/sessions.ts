@@ -3,13 +3,17 @@ import type {
   Agent,
   ApprovalAudit,
   ApprovalRuleStore,
+  ContainmentService,
+  ExecutionMode,
   HarnessEvents,
   ManagedSession,
   Message,
   OperationMetadata,
   QuarantinedSession,
   Reversibility,
+  SandboxBackend,
   Session,
+  SessionCreateOptions,
   SessionEntryInfo,
   SessionInfo,
   SessionLease,
@@ -20,6 +24,7 @@ import type {
   ToolSet,
 } from "./contracts.ts"
 import { agentComponent } from "./agent.ts"
+import { readExecutionMode, resolveContainment } from "./capabilities/containment.ts"
 import { HarnessError } from "./errors.ts"
 import { llmProvider, toolsProvider } from "./providers.ts"
 
@@ -51,6 +56,23 @@ export interface SessionStoreOptions {
    */
   readonly approvalRules?: ApprovalRuleStore
   /**
+   * Modo de ejecución por defecto de las sesiones que crea este store (M3). Por defecto `full`.
+   *
+   * `create({ mode })` lo sobrescribe para una sesión concreta. El modo se valida contra
+   * `containment` al construir el store y en cada alta: sin un backend que aplique un modo que
+   * promete contención, la creación falla cerrada. Su registro durable en la cabecera llega con la
+   * v3 (D119), así que reabrir una sesión la monta con este default.
+   */
+  readonly mode?: ExecutionMode
+  /**
+   * Backend que declara qué modos de contención aplica (M3). Opcional: sin él, solo `full`/`none`.
+   *
+   * El backend declara; el entrypoint pasa además los puertos que aplican la contención (un
+   * `CommandRunner` que envuelve el comando, un filesystem acotado). Un backend que declara
+   * `full`/`partial` sin esos puertos sería una promesa vacía.
+   */
+  readonly containment?: SandboxBackend
+  /**
    * Lo que una sesión **es**: los componentes que se montan en su árbol.
    *
    * Debe publicar `agent`. Por defecto, `[agentComponent()]`. Es el punto de extensión de las
@@ -63,6 +85,8 @@ export interface SessionStoreOptions {
 export interface SessionConfig {
   readonly id: string
   readonly createdAt: string
+  /** Modo y grado de contención de esta sesión (M3); el store ya lo validó. */
+  readonly containment: ContainmentService
 }
 
 export interface SessionFileSystem {
@@ -186,6 +210,15 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
   const fileSystem = options.fileSystem
   const composition = toComposition(options.composition)
   const approvalRules = options.approvalRules
+  const sandbox = options.containment
+  const defaultContainment = resolveContainment(options.mode ?? "full", sandbox)
+  // D88: la composición falla donde se declara, no en la primera ejecución.
+  if (defaultContainment === undefined) {
+    throw new HarnessError(
+      "not_implemented",
+      `Execution mode "${options.mode ?? "full"}" is not available: no sandbox backend applies it`,
+    )
+  }
 
   return {
     inject: ["llm", "tools", "events"],
@@ -202,6 +235,8 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
         now,
         fileSystem,
         approvalRules,
+        defaultContainment,
+        sandbox,
       )
       await store.restore()
       yield () => store.dispose()
@@ -247,6 +282,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   readonly #now: () => Date
   readonly #fileSystem: SessionFileSystem
   readonly #approvalRules: ApprovalRuleStore | undefined
+  readonly #defaultContainment: ContainmentService
+  readonly #sandbox: SandboxBackend | undefined
   readonly #sessions = new Map<string, SessionEntry>()
   readonly #quarantined = new Map<string, QuarantinedSession>()
   #disposed = false
@@ -262,6 +299,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     now: () => Date,
     fileSystem: SessionFileSystem,
     approvalRules: ApprovalRuleStore | undefined,
+    defaultContainment: ContainmentService,
+    sandbox: SandboxBackend | undefined,
   ) {
     const normalized = directory.replace(/\/{2,}/g, "/").replace(/\/+$/, "")
     this.#directory = normalized || (directory.startsWith("/") ? "/" : ".")
@@ -274,6 +313,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#now = now
     this.#fileSystem = fileSystem
     this.#approvalRules = approvalRules
+    this.#defaultContainment = defaultContainment
+    this.#sandbox = sandbox
   }
 
   async restore(): Promise<void> {
@@ -344,7 +385,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#events.publish({ type: "session.corrupt", sessionId: id, error: detail })
   }
 
-  async create(): Promise<ManagedSession> {
+  async create(options: SessionCreateOptions = {}): Promise<ManagedSession> {
     this.#assertLive()
     const id = this.#newSessionId()
     const createdAt = this.#now().toISOString()
@@ -357,7 +398,17 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       leases: 0,
       readers: 0,
     }
-    const managed = await this.#build(entry)
+    const containment = options.mode === undefined
+      ? this.#defaultContainment
+      : resolveContainment(readExecutionMode(options.mode), this.#sandbox)
+    // Un modo pedido para una sesión que ningún backend aplica no se degrada: falla el alta.
+    if (containment === undefined) {
+      throw new HarnessError(
+        "not_implemented",
+        `Execution mode "${String(options.mode)}" is not available: no sandbox backend applies it`,
+      )
+    }
+    const managed = await this.#build(entry, containment)
     try {
       await appendRecord(this.#fileSystem, this.#path(id), {
         type: "session",
@@ -672,7 +723,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     await this.#fileSystem.appendTextFile(this.#path(id), `${lines.join("\n")}\n`)
   }
 
-  async #build(entry: SessionEntry): Promise<ManagedSession> {
+  async #build(
+    entry: SessionEntry,
+    containment: ContainmentService = this.#defaultContainment,
+  ): Promise<ManagedSession> {
     const { id, createdAt, version } = entry
     const ctx = Context.create()
     // Árbol vivo: la copia validada más las entradas que se añadan. La última entrada es la hoja
@@ -740,7 +794,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       },
     }
     // El store es dueño del transcript: lo publica en el árbol y la composición lo consume.
-    const config: SessionConfig = { id, createdAt }
+    const config: SessionConfig = { id, createdAt, containment }
     const sessionProvider: Component = {
       inject: [],
       provide: ["session"],
@@ -766,6 +820,16 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       provide: ["approvalRules"],
       apply: async function* (scope) {
         yield scope.provide("approvalRules", approvalRules)
+      },
+    }
+    // El reporte de contención lo publica el store, no la composición (M3): el árbol siempre tiene
+    // `containment`, y el modo ya se validó antes de llegar aquí. La composición no puede olvidarse
+    // de montarlo y dejar al `shell` creyendo que corre en `full`.
+    const containmentProvider: Component = {
+      inject: [],
+      provide: ["containment"],
+      apply: async function* (scope) {
+        yield scope.provide("containment", containment)
       },
     }
     // Auditoría de operaciones (6.5) y de aprobaciones (M4a): cada capacidad emite su registro por
@@ -811,6 +875,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         ctx.use(eventsProvider).await(),
         ctx.use(auditProvider).await(),
         ...(rulesProvider === undefined ? [] : [ctx.use(rulesProvider).await()]),
+        ctx.use(containmentProvider).await(),
       ])
       // Fase 2: la composición, en orden de declaración. Cada componente puede depender de los
       // anteriores, que a esta altura ya están activos.

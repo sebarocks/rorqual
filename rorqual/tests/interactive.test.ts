@@ -576,7 +576,11 @@ Deno.test("la composición es configurable y el arranque no monta árboles", asy
     ctx.sessionStore.open(created.id),
     ctx.sessionStore.open(created.id),
   ])
-  assertEquals(built, [{ id: created.id, createdAt: created.createdAt }])
+  assertEquals(built, [{
+    id: created.id,
+    createdAt: created.createdAt,
+    containment: { mode: "full", enforcement: "none", backend: "none" },
+  }])
   assertEquals(first === second, true)
   assertEquals(await ctx.sessionStore.open(created.id) === first, true)
   assertEquals(first?.session.messages().map(({ content }) => content), ["hola"])
@@ -743,6 +747,30 @@ Deno.test("la CLI crea, lista y revoca una regla de workspace", async () => {
   )
   assertEquals(output.some((line) => line === "Revoked approval rule rule-1"), true)
   assertEquals(output.some((line) => line === "No approval rules."), true)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("la CLI reporta el modo y el grado de contención", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  await installBase(ctx, echoLlm())
+  await installStorage(ctx, fileSystem, { composition: [agentComponent()] })
+
+  const output: string[] = []
+  const commands = async function* () {
+    yield "/new"
+    yield "/containment"
+    yield "/quit"
+  }
+  const cli = ctx.use(
+    cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
+  )
+  await cli.await()
+  await ctx.cli.run()
+
+  const line = "Containment: full (none, backend none)"
+  // `/new` lo imprime al crear y `/containment` lo vuelve a consultar al abrir la sesión.
+  assertEquals(output.filter((entry) => entry === line).length, 2)
   await ctx.fiber.dispose()
 })
 

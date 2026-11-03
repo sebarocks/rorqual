@@ -1,6 +1,13 @@
 import type { Component } from "@stroma/core"
 import { UNSERIALIZABLE } from "./contracts.ts"
-import type { ApprovalRuleStore, ApprovalScope, Cli, HarnessEvent, Message } from "./contracts.ts"
+import type {
+  ApprovalRuleStore,
+  ApprovalScope,
+  Cli,
+  HarnessEvent,
+  ManagedSession,
+  Message,
+} from "./contracts.ts"
 
 /**
  * Fábrica de entrada de líneas.
@@ -89,12 +96,14 @@ export function cliComponent(options: CliOptions): Component {
                 }
                 if (command === "/help") {
                   output(
-                    "/new /sessions /use <id> /history /entries /fork [entryId] /clone /cancel /tools /delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /quit",
+                    "/new /sessions /use <id> /history /entries /fork [entryId] /clone /cancel /tools /containment /delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /quit",
                   )
                 } else if (command === "/new") {
                   const session = await ctx.sessionStore.create()
                   selectedId = session.id
                   output(`Created session ${session.id}`)
+                  const containment = describeContainment(session)
+                  if (containment) output(containment)
                 } else if (command === "/sessions") {
                   for (const session of ctx.sessionStore.list()) {
                     output(
@@ -111,6 +120,15 @@ export function cliComponent(options: CliOptions): Component {
                   } else {
                     selectedId = id
                     output(`Using session ${id}`)
+                  }
+                } else if (command === "/containment") {
+                  const session = selectedId ? await ctx.sessionStore.open(selectedId) : undefined
+                  if (!session) output("No active session. Use /new or send a message.")
+                  else {
+                    output(
+                      describeContainment(session) ??
+                        "No containment capability is mounted (full/none by default).",
+                    )
                   }
                 } else if (command === "/history") {
                   const session = selectedId ? await ctx.sessionStore.open(selectedId) : undefined
@@ -283,6 +301,13 @@ export function cliComponent(options: CliOptions): Component {
 
 const TERMINAL_RUN_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"])
 const MAX_TOOL_RESULT = 500
+
+/** Línea de reporte de contención (M3); `undefined` si la composición no monta `containment`. */
+function describeContainment(session: ManagedSession): string | undefined {
+  const containment = session.service("containment")
+  if (containment === undefined) return undefined
+  return `Containment: ${containment.mode} (${containment.enforcement}, backend ${containment.backend})`
+}
 
 /** Recorta el contenido de un resultado de tool para no inundar la terminal. */
 function truncate(text: string): string {

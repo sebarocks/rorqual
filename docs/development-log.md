@@ -2943,3 +2943,68 @@ los ejemplos sin aprobación.
 
 **Validación.** `deno task test` en **480** (480 también bajo Node); contratos de plataforma en 18
 (Deno), 19 (Node) y 18 (Bun); `deno task check`, `check:no-host` y `fmt` limpios.
+
+### M3 — Frontera de confianza y modos de ejecución
+
+**D123 · El modo de ejecución es una opción de la sesión, el store lo valida y publica el reporte, y
+sin backend que lo aplique el modo no existe.** Hasta aquí el confinamiento era política —allowlist,
+roots, aprobación— y no había forma de declarar «esta sesión puede leer pero no escribir» ni de
+saber si lo declarado se aplicaba. La contención nativa no entra en esta fase: Seatbelt,
+bubblewrap/landlock y el sandbox de Windows son trabajo de plataforma (**P9.3**). Lo que entra es el
+contrato, el reporte y la postura; la contención real de hoy es el contenedor.
+
+**Q3 respondida.** La **disponibilidad de backends** es de la composición: el entrypoint elige qué
+`SandboxBackend` pasa al store (o ninguno). El **modo efectivo** es de la sesión:
+`SessionStoreOptions.mode` fija el default y `create({ mode })` lo sobrescribe. El modo es vivo; su
+registro durable en la cabecera llega con la v3 (D119), y hasta entonces reabrir una sesión la monta
+con el default del store.
+
+**Q4 respondida.** El contenedor es una **postura documentada**, no un backend del contrato. No lo
+aplica el harness: lo aplica el runtime de contenedores. Dentro, la sesión sigue reportando
+`full`/`none`; la garantía es externa. Un backend Docker dentro del harness sería una promesa que el
+propio harness no puede cumplir.
+
+**Qué entra.**
+
+- `ExecutionMode` (`read-only`, `workspace-write`, `full`), `ContainmentEnforcement` (`full`,
+  `partial`, `none`), `SandboxBackend` (declara qué modo aplica y con qué grado) y
+  `ContainmentService` (`mode`, `enforcement`, `backend`).
+- `readExecutionMode` y `resolveContainment` son las piezas puras. El **store** las usa: valida el
+  modo al construirse y en cada alta, y publica `containment` en cada árbol de sesión con
+  `containmentProvider`. El reporte no depende de que la composición se acuerde de montar un
+  componente: el árbol siempre lo tiene, y una sesión que no pudo validar su modo no llega a
+  montarse.
+- Sin backend, `full` reporta `none` y `read-only`/`workspace-write` fallan al construir el store o
+  al crear la sesión (`not_implemented`). Con backend, `enforcement(mode)` decide; `undefined` o
+  `none` en un modo que promete contención también fallan cerrado. El backend **declara**; el
+  entrypoint pasa además los puertos que aplican la contención (por ejemplo, un `CommandRunner` que
+  envuelve el comando). El harness no finge esa parte.
+- `shell` no lanza procesos en `read-only`: sin un sandbox no se puede saber si un comando solo lee,
+  así que la interpretación conservadora es no ejecutarlo. En `workspace-write`/`full` rige su
+  política actual. `fs` es de solo lectura; la escritura de M10 consultará el modo. La red y los
+  artefactos in-process quedan fuera y la postura lo dice.
+- Transporte: `POST /sessions` acepta `{ mode }`; el alta y `GET /sessions/:id` reportan
+  `containment`; la CLI imprime el modo al crear la sesión y con `/containment`.
+- Postura nueva en [`confianza.md`](confianza.md): política frente a contención, las cuatro
+  respuestas legítimas, la receta de contenedor y lo que M3 no hace. El plan de la fase está en
+  [`fase-8-plan.md`](fase-8-plan.md).
+
+**Por qué el store y no un componente.** El primer diseño montaba un `containmentComponent` que
+lanzaba al aplicar un modo sin backend. Stroma contiene el fallo de una activación —es una propiedad
+del árbol— y la sesión seguía naciendo sin `containment`; el `shell` la habría tratado como `full`,
+que es exactamente el fallo abierto que M3 debía cerrar. Validar y publicar en el store convierte el
+fallo en una creación fallida y el reporte en una garantía del árbol, no en una convención de la
+composición.
+
+**Consecuencias.** `SessionConfig` lleva el reporte (`containment`) y `SessionStore.create` acepta
+`{ mode }`; `SessionStoreOptions` gana `mode` y `containment`. Un default no aplicable falla en la
+construcción del store (D88); un override no aplicable falla el alta. El reporte es visible en el
+detalle y en la CLI; el cliente web puede mostrarlo más adelante sin cambiar el contrato. La v3
+tendrá que decidir si la cabecera guarda el modo además del workspace.
+
+**Deuda.** Los backends nativos siguen en **P9.3**. El modo no se persiste en la cabecera hasta la
+v3; el ámbito de la contención no cubre la red ni los artefactos in-process. La receta de contenedor
+es la contención real disponible hoy.
+
+**Validación.** `deno task test` en **489** (489 también bajo Node); contratos de plataforma en 18
+(Deno), 19 (Node) y 18 (Bun); `deno task check`, `check:no-host` y `fmt` limpios.

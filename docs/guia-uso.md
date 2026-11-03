@@ -142,7 +142,7 @@ Comandos disponibles:
 
 ```text
 /new /sessions /use <id> /history /cancel /tools
-/delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /quit
+/delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /containment /quit
 ```
 
 Las sesiones se persisten como JSONL en `.rorqual/sessions`. Las ejecuciones no bloquean el lector,
@@ -190,20 +190,20 @@ curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"  # 204
 
 Rutas:
 
-| Método    | Ruta                                  | Éxito                                                                       |
-| --------- | ------------------------------------- | --------------------------------------------------------------------------- |
-| `GET`     | `/health`                             | `200 {status}`                                                              |
-| `POST`    | `/sessions`                           | `201 {id, createdAt}`                                                       |
-| `GET`     | `/sessions`                           | `200 {sessions, quarantined}`                                               |
-| `GET`     | `/sessions/:id`                       | `200 {id, createdAt, status, messages, lastSeq, approvals, approvalScopes}` |
-| `DELETE`  | `/sessions/:id`                       | `204`                                                                       |
-| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                               |
-| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                                           |
-| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                                     |
-| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                                       |
-| `GET`     | `/approval-rules`                     | `200 {rules}` (solo con almacén de reglas)                                  |
-| `DELETE`  | `/approval-rules/:ruleId`             | `200 {revoked, ruleId}` (solo con almacén de reglas)                        |
-| `OPTIONS` | cualquier ruta registrada             | `204` preflight (solo con allowlist)                                        |
+| Método    | Ruta                                  | Éxito                                                                                    |
+| --------- | ------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `GET`     | `/health`                             | `200 {status}`                                                                           |
+| `POST`    | `/sessions`                           | `201 {id, createdAt, containment}`; cuerpo opcional `{ mode }`                           |
+| `GET`     | `/sessions`                           | `200 {sessions, quarantined}`                                                            |
+| `GET`     | `/sessions/:id`                       | `200 {id, createdAt, status, messages, lastSeq, approvals, approvalScopes, containment}` |
+| `DELETE`  | `/sessions/:id`                       | `204`                                                                                    |
+| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                                            |
+| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                                                        |
+| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                                                  |
+| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                                                    |
+| `GET`     | `/approval-rules`                     | `200 {rules}` (solo con almacén de reglas)                                               |
+| `DELETE`  | `/approval-rules/:ruleId`             | `200 {revoked, ruleId}` (solo con almacén de reglas)                                     |
+| `OPTIONS` | cualquier ruta registrada             | `204` preflight (solo con allowlist)                                                     |
 
 Los errores usan un sobre común: `{"error":{"code":"conflict","message":"…"}}`. Códigos: `not_found`
 (404), `conflict` (409), `invalid_input` (400), `payload_too_large` (413), `request_timeout` (408),
@@ -423,6 +423,40 @@ registro `approval` del `.jsonl` dice el ámbito efectivo y, si falló, `ruleErr
   por otro proyecto ve las reglas del anterior, la misma limitación que la agrupación de sesiones
   (D119). La cuenta explícita de workspace la resolverá.
 
+### Contención y modos (M3)
+
+El modo de una sesión se declara al crear el store y se puede sobrescribir por sesión. El store lo
+valida y publica el reporte `containment`; sin backend, solo `full`/`none` es aplicable y los modos
+que prometen contención **no se crean**:
+
+```ts
+import { agentComponent, sessionStoreComponent } from "@rorqual/harness"
+import { denoSessionFileSystem } from "@rorqual/platform-deno"
+
+await ctx.use(sessionStoreComponent({
+  directory: ".rorqual/sessions",
+  fileSystem: denoSessionFileSystem,
+  mode: "workspace-write", // default del store
+  containment: backend, // SandboxBackend; sin él, solo `full`
+  composition: [agentComponent()],
+})).await()
+
+const session = await ctx.sessionStore.create({ mode: "read-only" })
+session.service("containment") // { mode, enforcement, backend }
+```
+
+- **Modos:** `read-only` no lanza procesos (`shell` falla con `permission_denied`);
+  `workspace-write` y `full` mantienen la allowlist, los roots y la aprobación. La contención
+  adicional es del backend y de los puertos que lo aplican; el harness no la finge.
+- **Reporte:** `full`/`partial`/`none` en `GET /sessions/:id`, en el alta (`POST /sessions` acepta
+  `{ mode }`) y en la CLI (`/containment`). Sin backend, `full` reporta `none`.
+- **Fallo cerrado:** `mode: "read-only"` sin backend falla al construir el store; `create({ mode })`
+  con un modo no aplicable falla el alta con `not_implemented`. No hay degradación silenciosa.
+- **Límite:** el modo es vivo; su registro durable en la cabecera llega con la v3 (D119). Hasta
+  entonces, reabrir una sesión la monta con el default del store.
+- **Contención real:** hoy es el contenedor. La postura, la receta y lo que queda fuera están en
+  [`confianza.md`](confianza.md); los backends nativos son **P9.3**.
+
 ### Autoextensión (Fase 7)
 
 El agente puede crear una capacidad que no existe: escribe un módulo ESM, lo instala con aprobación
@@ -546,6 +580,8 @@ la versión anterior y el tope es de 16 extensiones por sesión. Ver
 | [`docs/guia-node.md`](guia-node.md)                             | Guía de Node: composición, ejemplos y tests.                    |
 | [`docs/guia-bun.md`](guia-bun.md)                               | Guía de Bun: composición, ejemplos y tests.                     |
 | [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)         | Plan y estado de la portabilidad entre runtimes.                |
+| [`docs/confianza.md`](confianza.md)                             | Postura de confianza y receta de contenedor.                    |
+| [`docs/fase-8-plan.md`](fase-8-plan.md)                         | Plan de la Fase 8 (M5, M4 y M3).                                |
 | [`platforms/README.md`](../platforms/README.md)                 | Paquetes de plataforma, sus ejemplos y sus tests.               |
 | [`docs/fase-6-plan.md`](fase-6-plan.md)                         | Plan de la Fase 6 (capacidades, aprobación, auditoría).         |
 | [`docs/fase-7-revision.md`](fase-7-revision.md)                 | Cierre de la Fase 7 (autoextensión): contratos, pruebas, deuda. |

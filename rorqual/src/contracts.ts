@@ -157,8 +157,17 @@ export interface ManagedSession extends SessionInfo {
   dispose(): Promise<void>
 }
 
+/** Opciones del alta de una sesión (M3). */
+export interface SessionCreateOptions {
+  /**
+   * Modo de ejecución de esta sesión. Sin valor, se usa el del `SessionStoreOptions` (por defecto
+   * `full`). El `containment` de la composición lo valida y falla cerrado si no puede aplicarlo.
+   */
+  readonly mode?: ExecutionMode
+}
+
 export interface SessionStore {
-  create(): Promise<ManagedSession>
+  create(options?: SessionCreateOptions): Promise<ManagedSession>
   /**
    * Materializa una sesión: monta su árbol la primera vez y devuelve la misma instancia después.
    * Devuelve `undefined` si la sesión no existe (o está en borrado).
@@ -1345,6 +1354,48 @@ export function readPlatformCapabilities(value: unknown): PlatformCapabilities {
   return Object.freeze(capabilities)
 }
 
+/**
+ * Modo de ejecución de una sesión (M3).
+ *
+ * - `read-only`: no se permite mutar el workspace ni lanzar procesos que puedan hacerlo.
+ * - `workspace-write`: se permite escribir dentro del workspace; el resto queda fuera.
+ * - `full`: sin confinamiento adicional; es el comportamiento histórico.
+ *
+ * El modo declara **qué se permite**; cuánto se puede aplicar lo dice `ContainmentEnforcement`.
+ */
+export type ExecutionMode = "read-only" | "workspace-write" | "full"
+
+/**
+ * Grado de contención que un backend aplica a un modo.
+ *
+ * - `full`: el backend cubre todo lo que el modo promete.
+ * - `partial`: cubre una parte y el resto es política; el reporte lo hace visible.
+ * - `none`: no hay contención; solo es aceptable para `full`, que no promete ninguna.
+ */
+export type ContainmentEnforcement = "full" | "partial" | "none"
+
+/**
+ * Backend de contención (M3).
+ *
+ * Declara qué modos puede aplicar y con qué grado. El backend **no** es el que envuelve el proceso:
+ * eso lo hace el entrypoint al pasar los puertos que aplican la contención (por ejemplo, un
+ * `CommandRunner` que envuelve el comando). Un backend que declara `full`/`partial` debe venir
+ * acompañado de esos puertos; si no, el modo no se monta. Sin backend, solo `full`/`none` existe.
+ */
+export interface SandboxBackend {
+  readonly name: string
+  /** Grado que aplica a `mode`; `undefined` si no puede aplicarlo. */
+  enforcement(mode: ExecutionMode): ContainmentEnforcement | undefined
+}
+
+/** Reporte de contención de una sesión, publicado por `containmentComponent` (M3). */
+export interface ContainmentService {
+  readonly mode: ExecutionMode
+  readonly enforcement: ContainmentEnforcement
+  /** Nombre del backend, o `"none"` cuando la sesión corre con el comportamiento histórico. */
+  readonly backend: string
+}
+
 // La ampliación es el mecanismo previsto por Stroma para que la app tipifique sus service keys.
 // deno-lint-ignore no-slow-types
 declare module "@stroma/core" {
@@ -1362,6 +1413,7 @@ declare module "@stroma/core" {
     fs: FsService
     approval: ApprovalService
     approvalRules: ApprovalRuleStore
+    containment: ContainmentService
     shell: ShellService
     web: WebService
     extensions: Extensions

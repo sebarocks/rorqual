@@ -7,6 +7,10 @@
  *
  * La política, en orden, antes de lanzar nada:
  *
+ * 0. **Modo de ejecución (M3).** Una sesión `read-only` no lanza procesos: sin un sandbox no se
+ *    puede saber si un comando solo lee, así que la interpretación conservadora es no ejecutarlo.
+ *    En `workspace-write` y `full` rige la política de abajo; la contención adicional, si existe, la
+ *    aplica el backend que el entrypoint pasa al `shell`.
  * 1. **Entrada validada.** Argumentos estructurados, nunca una cadena de shell: `command` y `args`
  *    viajan como argv, así que un espacio o un `;` dentro de un argumento es un carácter, no una
  *    frontera. Se rechazan bytes NUL en cualquier campo —un runtime los corta o los confunde con
@@ -43,6 +47,7 @@
 import type { Component } from "@stroma/core"
 import type {
   ApprovalService,
+  ContainmentService,
   Reversibility,
   ShellPolicyUpdate,
   ShellResult,
@@ -261,13 +266,15 @@ export function shellProvider(options: ShellProviderOptions): Component {
   return {
     // El bus del ámbito de la sesión: por ahí se emite la metadata de cada ejecución (6.5).
     inject: ["events"],
-    optional: ["approval"],
+    optional: ["approval", "containment"],
     provide: ["shell"],
     apply: async function* (ctx, config) {
       // La sesión se lee del config que el store entrega a cada componente de la composición (D88).
       // Montada fuera de una sesión no hay a quién pedirle autorización, y sin autorización no se
       // lanza nada: `run` lo deniega.
       const sessionId = sessionIdOf(config)
+      // Reporte de contención de la sesión (M3): sin él, el comportamiento es el histórico.
+      const containment = ctx.get("containment") as ContainmentService | undefined
       // Límites vivos de esta sesión (6.5): se leen en cada ejecución.
       let timeoutMs = initialTimeoutMs
       let maxOutputBytes = initialMaxOutputBytes
@@ -282,6 +289,14 @@ export function shellProvider(options: ShellProviderOptions): Component {
         },
         async run(request, signal) {
           signal?.throwIfAborted()
+          // Una sesión `read-only` no lanza procesos: sin un sandbox no se puede saber si un comando
+          // solo lee, así que la interpretación conservadora es no ejecutarlo (M3).
+          if (containment?.mode === "read-only") {
+            throw new HarnessError(
+              HarnessErrorCode.PERMISSION_DENIED,
+              "The session is read-only: run_command is not available",
+            )
+          }
           const parsed = parseRunRequest(request, "shell.run")
           // La allowlist se comprueba antes de pedir autorización: no se molesta a nadie con un
           // comando que no puede ejecutarse.

@@ -685,17 +685,17 @@ mecanismos especiales del núcleo.
 
 ### Capacidades
 
-| Key        | Estado hoy                                                                 | Trabajo pendiente                                   |
-| ---------- | -------------------------------------------------------------------------- | --------------------------------------------------- |
-| `llm`      | `complete()` contra un proveedor OpenAI-compatible; sin streaming.         | Streaming (M1).                                     |
-| `tools`    | Registro vivo, ejecución, hooks y autorización por llamada.                | Descubrimiento y MCP (M12).                         |
-| `session`  | `.jsonl` append-only, historial y auditoría de operaciones.                | Versión, árbol, replay y compactación (M2, M7, M9). |
-| `fs`       | Lectura acotada por roots; `stat` y listado.                               | Escritura y edición (M10).                          |
-| `web`      | Allowlist de hosts, redirects revalidados.                                 | Aprobación por host.                                |
-| `shell`    | Allowlist de comandos, roots de `cwd`, plazo, tope de salida y aprobación. | Sandbox de sistema operativo (M3).                  |
-| `approval` | Política por clase de operación, fallback cerrado y ruta HTTP.             | Auditoría durable y reglas persistentes (M4).       |
-| `subagent` | No implementado.                                                           | Subagentes (M11).                                   |
-| `mcp`      | No implementado.                                                           | Cliente MCP (M12).                                  |
+| Key        | Estado hoy                                                              | Trabajo pendiente                    |
+| ---------- | ----------------------------------------------------------------------- | ------------------------------------ |
+| `llm`      | `complete()` contra un proveedor OpenAI-compatible; sin streaming.      | Streaming (M1).                      |
+| `tools`    | Registro vivo, ejecución, hooks y autorización por llamada.             | Descubrimiento y MCP (M12).          |
+| `session`  | `.jsonl` versionado con árbol, replay y auditoría de aprobaciones.      | v3 (workspace) y compactación (M9).  |
+| `fs`       | Lectura acotada por roots; `stat` y listado.                            | Escritura y edición (M10).           |
+| `web`      | Allowlist de hosts, redirects revalidados.                              | Aprobación por host.                 |
+| `shell`    | Allowlist, roots de `cwd`, plazo, tope, aprobación y modo de ejecución. | Backend nativo de contención (P9.3). |
+| `approval` | Política, auditoría durable y reglas persistentes por operación exacta. | Ámbito `session` y UI de reglas.     |
+| `subagent` | No implementado.                                                        | Subagentes (M11).                    |
+| `mcp`      | No implementado.                                                        | Cliente MCP (M12).                   |
 
 ### Composición plugin-first
 
@@ -858,15 +858,15 @@ limitación del tooling actual, no del modelo.
 Estas son las ventajas que el proyecto quiere poder enseñar, con la evidencia que ya existe y lo que
 falta para que sean demostraciones de producto.
 
-| Ventaja                                              | Evidencia actual                                                         | Falta                                                      |
-| ---------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| Un efecto se revierte con su dueño                   | `examples/hello.ts`; tests de efectos y lifecycle.                       | Un demo de cara al usuario que lo explique.                |
-| Una tool desaparece al retirar su fiber              | `deno task smoke:extension`; tests del registro de tools.                | Un caso con varias tools y un fallo de teardown.           |
-| Sustituir un proveedor recarga a sus consumidores    | Tests de dependencias y lifecycle del núcleo.                            | Un demo de harness que cambie `llm` o `session` en vivo.   |
-| Un componente generado cumple el mismo contrato      | `deno task smoke:extension`; tests de extensiones.                       | Un flujo de agente completo, con replay.                   |
-| La composición converge sin reiniciar lo no afectado | Tests del loader y `examples/loader.ts`.                                 | Un cambio por lotes con varios proveedores.                |
-| El mismo núcleo corre en varias plataformas          | `deno task test:node`; ejemplos de Deno, Node y Bun.                     | Distribución npm y suite completa en Bun.                  |
-| La auditoría clasifica las operaciones               | Registros `operation` en el `.jsonl`; tests de intercepción y auditoría. | Reglas persistentes, identidad de fiber y replay (M4, M7). |
+| Ventaja                                              | Evidencia actual                                                 | Falta                                                    |
+| ---------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
+| Un efecto se revierte con su dueño                   | `examples/hello.ts`; tests de efectos y lifecycle.               | Un demo de cara al usuario que lo explique.              |
+| Una tool desaparece al retirar su fiber              | `deno task smoke:extension`; tests del registro de tools.        | Un caso con varias tools y un fallo de teardown.         |
+| Sustituir un proveedor recarga a sus consumidores    | Tests de dependencias y lifecycle del núcleo.                    | Un demo de harness que cambie `llm` o `session` en vivo. |
+| Un componente generado cumple el mismo contrato      | `deno task smoke:extension`; tests de extensiones.               | Un flujo de agente completo, con replay.                 |
+| La composición converge sin reiniciar lo no afectado | Tests del loader y `examples/loader.ts`.                         | Un cambio por lotes con varios proveedores.              |
+| El mismo núcleo corre en varias plataformas          | `deno task test:node`; ejemplos de Deno, Node y Bun.             | Distribución npm y suite completa en Bun.                |
+| La auditoría clasifica las operaciones               | Registros `operation` y `approval`; replay; reglas persistentes. | Identidad de fiber y vista de sesión (M6).               |
 
 La conclusión honesta es que **el modelo ya se puede demostrar en el núcleo y en el harness
 mínimo**, pero todavía no en un producto de uso diario. El siguiente ciclo de mejoras existe para
@@ -885,6 +885,11 @@ El orden detallado y las preguntas abiertas están en
 | 3     | Conversación (M1, M6)            | Streaming y una vista de sesión para los transportes.        |
 | 4     | Contexto (M8, M9)                | System prompt, instrucciones, tokens y compactación.         |
 | 5     | Capacidades (M10, M12, M11, M13) | Escritura, MCP, subagentes y perfiles de despliegue.         |
+
+La etapa 2 está cerrada (D120–D123): replay, sesión versionada, auditoría durable, reglas
+persistentes y contrato de modos. La etapa 3 (streaming y vista de sesión) es la siguiente; la v3 de
+la cabecera entra antes que M1. La contención nativa sigue en **P9.3** y la postura de hoy está en
+[`confianza.md`](confianza.md).
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir
 fuera del workspace. No cambia el modelo, pero sí decide si Rorqual es una librería o solo un

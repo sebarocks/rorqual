@@ -1,0 +1,129 @@
+# Confianza: qué contiene Rorqual y qué no
+
+Este documento es la **postura de confianza** de Rorqual. No describe una capacidad futura: describe
+lo que el harness hace hoy, lo que promete el contrato de modos (M3) y cuál es la única contención
+real disponible mientras no existan backends de sistema operativo (**P9.3**).
+
+## 1. Dos cosas distintas
+
+| Pregunta                                 | Quién la responde                                        | Qué no es                 |
+| ---------------------------------------- | -------------------------------------------------------- | ------------------------- |
+| ¿Qué permite esta sesión?                | `ExecutionMode` (`read-only`, `workspace-write`, `full`) | Una frontera de seguridad |
+| ¿Cuánto puede aplicar el runtime?        | `ContainmentEnforcement` (`full`, `partial`, `none`)     | Una aprobación            |
+| ¿Quién autoriza esta operación concreta? | `approval`, sus reglas persistentes y el cliente         | Contención                |
+
+**La aprobación no es contención.** Autorizar un `run_command` no lo aísla: el proceso corre con los
+permisos del harness. Del mismo modo, un modo `workspace-write` sin un backend que lo aplique no es
+una jaula; por eso el contrato falla cerrado cuando no hay backend.
+
+## 2. Lo que hay hoy
+
+- `shell` confina por **política**: allowlist exacta de comandos, `cwd` dentro de los roots, plazo,
+  tope de salida y autorización por llamada. Si la allowlist incluye un intérprete (`sh`, `python`,
+  `deno`) o una herramienta que escribe (`git`), el proceso puede hacer lo que esa herramienta haga
+  con los permisos del harness.
+- `fs` es de **solo lectura** y acota por roots. La escritura llega con M10 y consultará el modo.
+- `web` acota por **allowlist de hosts** y revalida redirects. La red no está contenida por los
+  modos: un host permitido es alcanzable.
+- `approval` decide por clase de operación, falla cerrado y desde M4a audita cada solicitud; desde
+  M4b recuerda decisiones como reglas por operación exacta. Ninguna de las dos aísla.
+- Los **artefactos de extensión corren in-process** y no están sujetos al modo (§14 del modelo). Una
+  extensión maliciosa tiene los permisos del proceso; la aprobación es la barrera y es una barrera
+  de decisión, no de ejecución.
+
+En Deno, Node y Bun no hay backend de sistema operativo: la declaración de plataforma
+(`sandbox: false`, M5) es honesta. Una sesión `full` reporta `enforcement: "none"`; una sesión
+`read-only` o `workspace-write` **no se crea** si ningún backend la aplica.
+
+## 3. Las cuatro respuestas legítimas
+
+La comparación con DSH, pi, OpenCode y Codex deja cuatro formas de responder a la confianza:
+
+1. **Sandbox del sistema operativo** (Codex): el proceso se ejecuta en una jaula del SO.
+2. **Sandbox más aprobación** (DSH): la jaula acota y la aprobación decide lo que la jaula permite.
+3. **Reglas de permiso persistentes** (OpenCode): se confía en el proceso y se decide por política.
+4. **Confiar en el contenedor** (pi): la frontera es el contenedor, no el harness.
+
+Rorqual tiene hoy la política más explícita (allowlist, roots, aprobación por llamada, auditoría
+durable, reglas exactas) y la contención más débil. M3 no disimula esa asimetría: la declara y deja
+el contrato listo para que un backend de plataforma la cierre.
+
+## 4. El contenedor como opción de primera clase
+
+Mientras no exista un backend nativo, la contención real es **ejecutar el harness dentro de un
+contenedor**. No es un backend del contrato (Q4): el contenedor no lo aplica el harness, lo aplica
+el runtime de contenedores. Dentro, la sesión sigue reportando `full`/`none`; la garantía es
+externa.
+
+Receta mínima:
+
+```dockerfile
+FROM deno:2.9.7
+WORKDIR /app
+COPY . /app
+USER deno
+ENV DENO_DIR=/tmp/deno
+# El cwd es el workspace montado; el ejemplo escribe su estado en .rorqual/.
+WORKDIR /workspace
+ENTRYPOINT ["deno", "run", "--config=/app/deno.json", \
+  "--allow-net", "--allow-env", "--allow-read=/app,/workspace", "--allow-write=/workspace", \
+  "/app/platforms/deno/examples/http.ts"]
+```
+
+```bash
+docker build -t rorqual:local .
+docker run --rm -it \
+  --read-only \
+  --tmpfs /tmp \
+  --cap-drop=ALL \
+  --security-opt no-new-privileges \
+  -u "$(id -u):$(id -g)" \
+  -v "$PWD:/workspace:rw" \
+  -e OPENAI_API_KEY -e OPENAI_MODEL -e RORQUAL_HTTP_TOKEN \
+  rorqual:local
+```
+
+Qué cubre y qué no:
+
+- **Cubre** el sistema de archivos raíz (solo lectura salvo `/tmp` y el workspace), los privilegios
+  (`--cap-drop`, `no-new-privileges`), y el aislamiento de procesos y red respecto del host. El
+  workspace montado es la única escritura sobre el proyecto; el estado (`.rorqual/`) vive ahí hasta
+  que D117 separe el home.
+- **No cubre** la red hacia el proveedor del modelo: el harness necesita salir para hablar con el
+  LLM. Si el trabajo es no confiable, pon un proxy de salida o una política de red del runtime; la
+  allowlist de `web` no sustituye a esa política.
+- **No** convierte al harness en un sandbox: el código de una extensión sigue corriendo en el
+  proceso. El contenedor acota ese proceso entero.
+- `RORQUAL_HOME` (D117) todavía no está implementado: el entrypoint pasa el directorio de sesiones.
+  Monta ese directorio en el volumen de estado y deja el resto del workspace como escritura
+  deliberada.
+
+## 5. Qué hace y qué no hace M3
+
+**Hace:**
+
+- Un contrato de modos por sesión, validado al crear la sesión, con `full`/`partial`/`none` y
+  `full`/`none` como único modo aplicable sin backend.
+- Un reporte visible en `GET /sessions/:id`, en el alta y en la CLI.
+- `read-only` sin procesos en `shell`: la interpretación conservadora de un modo que no se puede
+  aplicar.
+- La postura escrita y la receta de contenedor.
+
+**No hace:**
+
+- Seatbelt, bubblewrap/landlock, sandbox de Windows ni un backend Docker (P9.3).
+- Contención de red por host o destino.
+- Contención de artefactos in-process.
+- Persistir el modo en la cabecera antes de la v3 (D119); hasta entonces, reabrir una sesión la
+  monta con el modo por defecto del store.
+
+## 6. Recomendaciones
+
+- **Trabajo local de confianza:** `full` con `approval` y reglas exactas; el reporte dice `none`, y
+  es verdad.
+- **Código o artefactos que no controlas:** contenedor con el workspace montado y el home en un
+  volumen; no confíes en la aprobación como aislamiento.
+- **CI:** contenedor, `RORQUAL_HOME` cuando exista, red de salida restringida y el workspace como
+  única escritura.
+- **Nunca** trates `workspace-write` como una jaula si el reporte dice `none` o si no hay backend:
+  el contrato no lo permite montar, y si un día lo permite será porque el backend lo aplica.

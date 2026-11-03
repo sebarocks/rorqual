@@ -7,8 +7,10 @@ import type {
   HttpAddress,
   HttpRoute,
   HttpServer,
+  SessionCreateOptions,
 } from "./contracts.ts"
 import { HarnessError, type HarnessErrorCode } from "./errors.ts"
+import { readExecutionMode } from "./capabilities/containment.ts"
 
 /** Dirección donde quedó escuchando el servidor. */
 export type ServeAddress = HttpAddress
@@ -157,9 +159,20 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
     {
       method: "POST",
       path: "/sessions",
-      handler: async () => {
-        const session = await ctx.sessionStore.create()
-        return jsonResponse(201, { id: session.id, createdAt: session.createdAt })
+      handler: async (request) => {
+        // El modo es opcional: un cliente sin cuerpo crea la sesión con el default del store. Se lee
+        // el cuerpo solo para aceptar `{ mode }`; `readJsonBody` devuelve `undefined` si no hay.
+        const session = await ctx.sessionStore.create(
+          readSessionCreate(
+            await readJsonBody(request, options.maxBodyBytes, options.bodyTimeoutMs),
+          ),
+        )
+        const containment = session.service("containment")
+        return jsonResponse(201, {
+          id: session.id,
+          createdAt: session.createdAt,
+          ...(containment === undefined ? {} : { containment }),
+        })
       },
     },
     {
@@ -181,6 +194,7 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
         const info = ctx.sessionStore.list().find((session) => session.id === params.id)
         if (!info) throw new HarnessError("not_found", `Unknown session: ${params.id}`)
         const approval = ctx.sessionStore.mounted(info.id)?.service("approval")
+        const containment = ctx.sessionStore.mounted(info.id)?.service("containment")
         return jsonResponse(200, {
           id: info.id,
           createdAt: info.createdAt,
@@ -198,6 +212,8 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
           // Ámbitos de decisión que la sesión puede aplicar. `workspace` solo aparece si la
           // composición montó un almacén de reglas (M4b); el cliente esconde «recordar» si no está.
           approvalScopes: approval?.scopes() ?? [],
+          // Modo y grado de contención de la sesión (M3): el cliente ve si corre sin backend.
+          ...(containment === undefined ? {} : { containment }),
         })
       },
     },
@@ -387,6 +403,29 @@ function readApprovalDecision(body: unknown): ApprovalDecision {
     outcome,
     ...(body.reason === undefined ? {} : { reason: body.reason }),
     ...(body.scope === undefined ? {} : { scope: body.scope as "once" | "workspace" }),
+  }
+}
+
+/**
+ * Valida el cuerpo del alta de sesión (M3).
+ *
+ * Sin cuerpo se usa el modo por defecto del store. Un cuerpo con `mode` lo valida
+ * `readExecutionMode`; un valor desconocido es `invalid_input`, no un 500. Un cuerpo que no es un
+ * objeto también se rechaza: un cliente que manda basura no puede crear una sesión a medias.
+ */
+function readSessionCreate(body: unknown): SessionCreateOptions {
+  if (body === undefined || body === null) return {}
+  if (!isRecord(body)) {
+    throw new HarnessError("invalid_input", "Body must be JSON of the form { mode }")
+  }
+  if (body.mode === undefined) return {}
+  try {
+    return { mode: readExecutionMode(body.mode) }
+  } catch {
+    throw new HarnessError(
+      "invalid_input",
+      "mode must be 'read-only', 'workspace-write' or 'full'",
+    )
   }
 }
 

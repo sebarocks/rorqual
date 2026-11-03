@@ -6,9 +6,12 @@ import {
   type ApprovalOptions,
   approvalRulesComponent,
   type ApprovalRuleStore,
+  type ContainmentEnforcement,
+  type ExecutionMode,
   httpComponent,
   type HttpOptions,
   type Llm,
+  type SandboxBackend,
   UNSERIALIZABLE,
 } from "../mod.ts"
 import "../src/contracts.ts"
@@ -302,6 +305,9 @@ async function approvalSetup(
     readonly approval?: ApprovalOptions | false
     /** Almacén de reglas montado en el árbol raíz y en las sesiones (M4b). */
     readonly rules?: ApprovalRuleStore
+    /** Modo por defecto del store y backend de contención (M3). */
+    readonly mode?: ExecutionMode
+    readonly containment?: SandboxBackend
   } = {},
 ): Promise<{ ctx: Context; executions: () => number }> {
   let executed = 0
@@ -323,6 +329,8 @@ async function approvalSetup(
   await installStorage(ctx, new MemorySessionFileSystem(), {
     composition,
     ...(options.rules === undefined ? {} : { approvalRules: options.rules }),
+    ...(options.mode === undefined ? {} : { mode: options.mode }),
+    ...(options.containment === undefined ? {} : { containment: options.containment }),
   })
   if (options.rules !== undefined) {
     await ctx.use(approvalRulesComponent({ store: options.rules })).await()
@@ -546,6 +554,56 @@ Deno.test("una decisión workspace sin almacén responde invalid_input y no resu
 
   // Sin almacén, las rutas de reglas no se registran.
   assertEquals((await fetch(api("/approval-rules", {}, TEST_TOKEN))).status, 404)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el alta de sesión acepta un modo y el detalle reporta contención", async () => {
+  const grants: Partial<Record<ExecutionMode, ContainmentEnforcement>> = {
+    full: "full",
+    "workspace-write": "partial",
+  }
+  const { ctx } = await approvalSetup({
+    mode: "full",
+    containment: { name: "fake", enforcement: (mode) => grants[mode] },
+  })
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+  const created = await fetch(
+    jsonApi("/sessions", "POST", { mode: "workspace-write" }, TEST_TOKEN),
+  )
+  assertEquals(created.status, 201)
+  const session = await readJson<{ id: string; containment: unknown }>(created)
+  assertEquals(session.containment, {
+    mode: "workspace-write",
+    enforcement: "partial",
+    backend: "fake",
+  })
+
+  const detail = await readJson<{ containment: unknown }>(
+    await fetch(api(`/sessions/${session.id}`, {}, TEST_TOKEN)),
+  )
+  assertEquals(detail.containment, session.containment)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un modo no disponible responde not_implemented y uno inválido invalid_input", async () => {
+  const { ctx } = await approvalSetup()
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+
+  const unavailable = await fetch(
+    jsonApi("/sessions", "POST", { mode: "read-only" }, TEST_TOKEN),
+  )
+  assertEquals(unavailable.status, 501)
+  assertEquals((await readError(unavailable)).code, "not_implemented")
+
+  const invalid = await fetch(jsonApi("/sessions", "POST", { mode: "sandbox" }, TEST_TOKEN))
+  assertEquals(invalid.status, 400)
+  assertEquals((await readError(invalid)).code, "invalid_input")
+
+  // Sin cuerpo, el default del store: full/none.
+  const plain = await fetch(api("/sessions", { method: "POST" }, TEST_TOKEN))
+  assertEquals(plain.status, 201)
+  const body = await readJson<{ containment: unknown }>(plain)
+  assertEquals(body.containment, { mode: "full", enforcement: "none", backend: "none" })
   await ctx.fiber.dispose()
 })
 

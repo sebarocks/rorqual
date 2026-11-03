@@ -10,7 +10,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                              |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                        |
-| Estado     | **Abierto.** M7, M2 (v0→v2), M5, M4a y M4b implementadas; el resto son fichas para discutir                                        |
+| Estado     | **Abierto.** Etapa 2 cerrada: M7, M2 (v0→v2), M5, M4a, M4b y M3 implementadas; el resto son fichas                                 |
 | Alcance    | Catorce mejoras (M1–M14) y catorce preguntas abiertas (Q1–Q14)                                                                     |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14)                                |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md) |
@@ -156,6 +156,11 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 - **Depende de.** M7 para probar que una sesión `v0` sigue abriendo después de migrar.
 
 ### Frontera de confianza y modos de ejecución (M3)
+
+- **Estado.** Implementada (D123): contrato de modos por sesión, validación y reporte en el store,
+  `shell` sin procesos en `read-only`, postura en [`confianza.md`](confianza.md) y plan en
+  [`fase-8-plan.md`](fase-8-plan.md). Los backends nativos quedan en **P9.3**; la contención real de
+  hoy es el contenedor.
 
 - **Problema.** El confinamiento de hoy es política (allowlist, roots), no contención. Si la
   allowlist incluye `git` o `node`, el agente escribe dentro del mismo mundo que el harness; no hay
@@ -465,11 +470,10 @@ encadenar versiones seguidas.
 | 4     | Contexto (M8, M9)                     | Prompt, instrucciones y compactación; sin esto no hay sesiones largas.         |
 | 5     | Capacidades (M10, M12, M11, M13, M14) | Escritura, MCP, subagentes, perfiles y extensiones, sobre lo anterior.         |
 
-**Estado.** Las etapas 0 y 1 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1) y `ae4b487` (v2).
-La pendiente de M2 es v3 (workspace), y entra al abrir la etapa 3, antes que M1. La etapa 2 está en
-curso: **M5, M4a y M4b hechas** (D120, D121, D122); **M3** es la siguiente. De M14, el registro con
-`scope` e `intent` no depende de nada y puede ir en paralelo; la instalación de artefactos espera a
-M4.
+**Estado.** Las etapas 0, 1 y 2 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1) y `ae4b487`
+(v2), y la etapa 2 en D120–D123. La pendiente de M2 es v3 (workspace), y entra al abrir la etapa 3,
+antes que M1. De M14, el registro con `scope` e `intent` no depende de nada y puede ir en paralelo;
+la instalación de artefactos espera a M4.
 
 Por qué así y no de otra forma:
 
@@ -513,6 +517,10 @@ es pregunta, no prioridad.
 | Q13    | ¿Las tools MCP pasan por aprobación o se permiten por servidor?                           | M12    |
 | Q14    | ¿El perfil puede desactivar capacidades o solo elegir entre composiciones completas?      | M13    |
 
+Q3 y Q4 quedan respondidas por **D123**: la **disponibilidad de backends** es de la composición y el
+**modo efectivo** de la sesión; el contenedor es una **postura documentada**, no un backend del
+contrato. Sin backend, `read-only`/`workspace-write` no se crean.
+
 Q5 queda respondida por **D121**: registro `approval` propio, con el resumen y la huella SHA-256 del
 input (nunca el input completo) y `artifact` con `id@hash` cuando la operación instala uno.
 
@@ -533,9 +541,10 @@ salvo que cambien una ficha. Hoy tocan M4 (§15.3 y §15.9) y la recarga de M14 
 
 Lo que sigue, en el orden de la sección 8.
 
-1. **Etapa 2 — Confianza (M5, M4, M3).** **M5, M4a y M4b hechas** (D120, D121, D122). Sigue **M3**,
-   que pide plan de fase. La etapa desbloquea el resto de M14: sin M4 la aprobación no queda atada a
-   `id@hash`, y sin M3 la postura de contención no cubre el código que el agente instala.
+1. **Etapa 2 — Confianza (M5, M4, M3).** **Cerrada**: M5 (D120), M4a (D121), M4b (D122) y M3 (D123).
+   La etapa desbloquea el resto de M14: sin M4 la aprobación no queda atada a `id@hash`, y sin M3 la
+   postura de contención no cubre el código que el agente instala. Los backends nativos siguen en
+   **P9.3**.
 2. **M2 v3 (workspace en la cabecera)** al abrir la etapa 3, antes que M1: el streaming no debe
    decidir sobre un formato que va a cambiar otra vez.
 3. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo a la etapa 2: no

@@ -25,10 +25,13 @@ export type {
   ApprovalScope,
   ApprovalService,
   Cli,
+  ContainmentEnforcement,
+  ContainmentService,
   CreateComponentInput,
   CreateComponentResult,
   DispatchMode,
   EventStreamOptions,
+  ExecutionMode,
   ExtensionArtifact,
   ExtensionInfo,
   ExtensionRecord,
@@ -62,8 +65,10 @@ export type {
   RunHandle,
   RunManager,
   RunResult,
+  SandboxBackend,
   SequencedEvent,
   Session,
+  SessionCreateOptions,
   SessionInfo,
   SessionLease,
   SessionRuns,
@@ -111,6 +116,7 @@ export {
   previewSource,
   readCreateInput,
 } from "./src/capabilities/extension-source.ts"
+export { readExecutionMode, resolveContainment } from "./src/capabilities/containment.ts"
 export {
   createComponentTool,
   extensionCleanupComponent,

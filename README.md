@@ -38,7 +38,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 419 tests (~3 s)
+deno task test                    # 489 tests (~3 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -46,8 +46,8 @@ deno task smoke:extension         # autoextensión de extremo a extremo
 deno task verify                  # type-check + hosts + cinco suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 419 tests en Deno, 419 en Node y el contrato de
-plataforma en Deno (17), Node (18) y Bun (17). La suite completa bajo Bun sigue pendiente por
+`deno task verify` ejecuta la matriz completa: 489 tests en Deno y en Node, y el contrato de
+plataforma en Deno (18), Node (19) y Bun (18). La suite completa bajo Bun sigue pendiente por
 `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
@@ -122,11 +122,11 @@ Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 
 | Comando                          | Qué hace                                                    |
 | -------------------------------- | ----------------------------------------------------------- |
-| `deno task test`                 | Suite del harness, Stroma y cliente web (419).              |
-| `deno task test:node`            | La misma suite bajo Node (419).                             |
-| `deno task test:platform:deno`   | Contrato de plataforma Deno (17).                           |
-| `deno task test:platform:node`   | Contrato de plataforma Node (18).                           |
-| `deno task test:platform:bun`    | Contrato de plataforma Bun (17).                            |
+| `deno task test`                 | Suite del harness, Stroma y cliente web (489).              |
+| `deno task test:node`            | La misma suite bajo Node (489).                             |
+| `deno task test:platform:deno`   | Contrato de plataforma Deno (18).                           |
+| `deno task test:platform:node`   | Contrato de plataforma Node (19).                           |
+| `deno task test:platform:bun`    | Contrato de plataforma Bun (18).                            |
 | `deno task verify`               | Todo lo anterior más `check` y `check:no-host`.             |
 | `deno task check`                | Type-check de entrypoints, plataformas y ejemplos.          |
 | `deno task check:no-host`        | Falla si el núcleo o el harness nombran un host.            |
@@ -137,9 +137,9 @@ Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 
 | Runtime             | Núcleo | Plataforma | Verificación                                      |
 | ------------------- | ------ | ---------- | ------------------------------------------------- |
-| Deno                | ✅     | ✅         | 419 del harness + 17 de contrato                  |
-| Node                | ✅     | ✅         | 419 del harness + 18 de contrato                  |
-| Bun                 | ✅     | ✅         | 17 de contrato; suite completa pendiente          |
+| Deno                | ✅     | ✅         | 489 del harness + 18 de contrato                  |
+| Node                | ✅     | ✅         | 489 del harness + 19 de contrato                  |
+| Bun                 | ✅     | ✅         | 18 de contrato; suite completa pendiente          |
 | Workers / navegador | ✅     | —          | Fuera de alcance por ahora; el núcleo los soporta |
 
 «Todos los runtimes» no significa «todas las capacidades en todos»: significa que el núcleo no elige
@@ -158,12 +158,15 @@ eso es una capacidad no disponible, no un fallo de portabilidad.
 - [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
   procedimiento de release.
 - [`docs/mejoras-pendientes.md`](docs/mejoras-pendientes.md) — backlog de mejoras derivado de
-  comparar con DSH, pi, OpenCode y Codex (trece mejoras, catorce preguntas abiertas).
+  comparar con DSH, pi, OpenCode y Codex (catorce mejoras, catorce preguntas abiertas).
 - [`docs/fase-7-revision.md`](docs/fase-7-revision.md) — cierre de la Fase 7 (autoextensión).
 - [`docs/fase-7-plan.md`](docs/fase-7-plan.md) — análisis previo de la autoextensión (Fase 7).
-- [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — modelo de extensión: carga por
-  árbol, declaración por perfil, artefactos y contrato de autoría.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D116) y deuda (P8–P11).
+- [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — modelo de extensión: carga por árbol,
+  declaración por perfil, artefactos y contrato de autoría.
+- [`docs/confianza.md`](docs/confianza.md) — postura de confianza: qué contiene el harness, qué no y
+  la receta de contenedor.
+- [`docs/fase-8-plan.md`](docs/fase-8-plan.md) — plan de la Fase 8 (confianza: M5, M4 y M3).
+- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D123) y deuda (P8–P11).
 
 ## Principios
 
