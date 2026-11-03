@@ -27,7 +27,7 @@ ejecución.
 | 7                | Autoextensión                 | cerrada | 21 (429 en total)           |
 
 > Los totales de la columna «Tests» son el histórico de cada fase. **D116** retiró 10 pruebas de
-> `web`, así que la suite vigente es **419** (la 6.4 baja de 67 a 57).
+> `web` y las etapas posteriores añadieron las suyas: la suite vigente es **512**.
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 

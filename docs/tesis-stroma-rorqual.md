@@ -687,9 +687,9 @@ mecanismos especiales del núcleo.
 
 | Key        | Estado hoy                                                              | Trabajo pendiente                    |
 | ---------- | ----------------------------------------------------------------------- | ------------------------------------ |
-| `llm`      | `complete()` contra un proveedor OpenAI-compatible; sin streaming.      | Streaming (M1).                      |
+| `llm`      | `stream()` y `complete()` contra un proveedor OpenAI-compatible.        | Contabilidad de tokens (M8).         |
 | `tools`    | Registro vivo, ejecución, hooks y autorización por llamada.             | Descubrimiento y MCP (M12).          |
-| `session`  | `.jsonl` versionado con árbol, replay y auditoría de aprobaciones.      | v3 (workspace) y compactación (M9).  |
+| `session`  | `.jsonl` v3 con árbol, workspace, modo, replay y auditoría.             | Prompt y compactación (M8, M9).      |
 | `fs`       | Lectura acotada por roots; `stat` y listado.                            | Escritura y edición (M10).           |
 | `web`      | Allowlist de hosts, redirects revalidados.                              | Aprobación por host.                 |
 | `shell`    | Allowlist, roots de `cwd`, plazo, tope, aprobación y modo de ejecución. | Backend nativo de contención (P9.3). |
@@ -716,8 +716,8 @@ Context raíz
 ```
 
 `sessionStoreComponent` publica las operaciones de sesiones y construye su composición.
-`runManagerComponent` coordina ejecuciones, locks y cancelación. Los transportes consumen esos
-servicios mediante `inject` y no implementan variantes del agent loop.
+`runManagerComponent` coordina ejecuciones, locks y cancelación. Los transportes consumen la vista
+de sesión (M6) y no implementan variantes del agent loop.
 
 **Desviación actual:** cada sesión usa hoy un árbol `Context` propio (`Context.create()`) en lugar
 de un contexto derivado con aislamiento lógico. El comportamiento es el correcto para el MVP
@@ -731,7 +731,7 @@ recibir mensaje
   ↓
 leer session y construir el contexto del modelo
   ↓
-solicitar respuesta mediante llm.complete()
+solicitar respuesta mediante llm.stream() (o llm.complete() si el proveedor no transmite)
   ↓
 ejecutar tool calls mediante tools
   ↓
@@ -743,8 +743,9 @@ continuar el turno hasta que no haya tool calls
 ```
 
 El loop no conoce la implementación del proveedor LLM, no registra tools en un singleton global y no
-accede a filesystem o shell sin declararlos. La respuesta se apunta entera por turno; los deltas de
-streaming son una mejora pendiente (M1), no una capacidad actual.
+accede a filesystem o shell sin declararlos. Los deltas de streaming (M1) son transporte: el loop
+los reenvía como `run.delta` y apunta entero el mensaje final, que sigue siendo el único contenido
+del transcript.
 
 ### Tools como efectos
 
@@ -866,7 +867,7 @@ falta para que sean demostraciones de producto.
 | Un componente generado cumple el mismo contrato      | `deno task smoke:extension`; tests de extensiones.               | Un flujo de agente completo, con replay.                 |
 | La composición converge sin reiniciar lo no afectado | Tests del loader y `examples/loader.ts`.                         | Un cambio por lotes con varios proveedores.              |
 | El mismo núcleo corre en varias plataformas          | `deno task test:node`; ejemplos de Deno, Node y Bun.             | Distribución npm y suite completa en Bun.                |
-| La auditoría clasifica las operaciones               | Registros `operation` y `approval`; replay; reglas persistentes. | Identidad de fiber y vista de sesión (M6).               |
+| La auditoría clasifica las operaciones               | Registros `operation` y `approval`; replay; reglas persistentes. | Identidad de fiber y auditoría visible en el cliente.    |
 
 La conclusión honesta es que **el modelo ya se puede demostrar en el núcleo y en el harness
 mínimo**, pero todavía no en un producto de uso diario. El siguiente ciclo de mejoras existe para
@@ -882,13 +883,13 @@ El orden detallado y las preguntas abiertas están en
 | 0     | Replay (M7)                      | Red de seguridad para tocar formato y loop.                  |
 | 1     | Sesión (M2)                      | Versión, migración y árbol de sesión en un solo cambio.      |
 | 2     | Confianza (M3, M4, M5)           | Modos de ejecución, auditoría durable y reglas persistentes. |
-| 3     | Conversación (M1, M6)            | Streaming y una vista de sesión para los transportes.        |
+| 3     | Conversación (M1, M6)            | Streaming y una vista de sesión para los transportes. Hecha. |
 | 4     | Contexto (M8, M9)                | System prompt, instrucciones, tokens y compactación.         |
 | 5     | Capacidades (M10, M12, M11, M13) | Escritura, MCP, subagentes y perfiles de despliegue.         |
 
-La etapa 2 está cerrada (D120–D123): replay, sesión versionada, auditoría durable, reglas
-persistentes y contrato de modos. La etapa 3 (streaming y vista de sesión) es la siguiente; la v3 de
-la cabecera entra antes que M1. La contención nativa sigue en **P9.3** y la postura de hoy está en
+Las etapas 2 y 3 están cerradas (D120–D126): replay, sesión versionada hasta v3, auditoría durable,
+reglas persistentes, contrato de modos, streaming y vista de sesión. La etapa 4 (prompt, tokens y
+compactación) es la siguiente. La contención nativa sigue en **P9.3** y la postura de hoy está en
 [`confianza.md`](confianza.md).
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir
