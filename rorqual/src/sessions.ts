@@ -2,6 +2,7 @@ import { type Component, Context, type Services } from "@stroma/core"
 import type {
   Agent,
   ApprovalAudit,
+  ApprovalRuleStore,
   HarnessEvents,
   ManagedSession,
   Message,
@@ -39,6 +40,16 @@ export interface SessionStoreOptions {
    * del proceso por su cuenta. La plataforma lo entrega desde fuera.
    */
   readonly fileSystem: SessionFileSystem
+  /**
+   * Almacén de reglas de aprobación del workspace (M4b). Opcional: sin él, las sesiones solo
+   * ofrecen `scope: "once"`.
+   *
+   * El entrypoint crea el almacén y lo pasa **también** a `approvalRulesComponent` del árbol raíz,
+   * para que el transporte pueda listar y revocar las mismas reglas sin abrir una sesión. Es el
+   * mismo objeto en los dos sitios; el store de sesiones solo lo publica en cada árbol de sesión
+   * para que `approval` lo consulte.
+   */
+  readonly approvalRules?: ApprovalRuleStore
   /**
    * Lo que una sesión **es**: los componentes que se montan en su árbol.
    *
@@ -174,6 +185,7 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
   }
   const fileSystem = options.fileSystem
   const composition = toComposition(options.composition)
+  const approvalRules = options.approvalRules
 
   return {
     inject: ["llm", "tools", "events"],
@@ -189,6 +201,7 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
         createEntryId,
         now,
         fileSystem,
+        approvalRules,
       )
       await store.restore()
       yield () => store.dispose()
@@ -233,6 +246,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   readonly #createEntryId: () => string
   readonly #now: () => Date
   readonly #fileSystem: SessionFileSystem
+  readonly #approvalRules: ApprovalRuleStore | undefined
   readonly #sessions = new Map<string, SessionEntry>()
   readonly #quarantined = new Map<string, QuarantinedSession>()
   #disposed = false
@@ -247,6 +261,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     createEntryId: () => string,
     now: () => Date,
     fileSystem: SessionFileSystem,
+    approvalRules: ApprovalRuleStore | undefined,
   ) {
     const normalized = directory.replace(/\/{2,}/g, "/").replace(/\/+$/, "")
     this.#directory = normalized || (directory.startsWith("/") ? "/" : ".")
@@ -258,6 +273,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#createEntryId = createEntryId
     this.#now = now
     this.#fileSystem = fileSystem
+    this.#approvalRules = approvalRules
   }
 
   async restore(): Promise<void> {
@@ -741,6 +757,17 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         yield scope.provide("events", events)
       },
     }
+    // Las reglas de aprobación son del workspace, no de la sesión: el entrypoint crea el almacén y
+    // el store lo publica por valor en cada árbol para que `approval` lo consulte (M4b). Sin
+    // almacén, el árbol no publica la key y `approval` ofrece solo `once`.
+    const approvalRules = this.#approvalRules
+    const rulesProvider: Component | undefined = approvalRules === undefined ? undefined : {
+      inject: [],
+      provide: ["approvalRules"],
+      apply: async function* (scope) {
+        yield scope.provide("approvalRules", approvalRules)
+      },
+    }
     // Auditoría de operaciones (6.5) y de aprobaciones (M4a): cada capacidad emite su registro por
     // el hook correspondiente y el store, que es dueño del `.jsonl`, lo persiste. La retirada se
     // cede como etapa del efecto, así que descargar la sesión deja de escribir; un fallo del
@@ -783,6 +810,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         ctx.use(sessionProvider).await(),
         ctx.use(eventsProvider).await(),
         ctx.use(auditProvider).await(),
+        ...(rulesProvider === undefined ? [] : [ctx.use(rulesProvider).await()]),
       ])
       // Fase 2: la composición, en orden de declaración. Cada componente puede depender de los
       // anteriores, que a esta altura ya están activos.
@@ -1190,12 +1218,10 @@ function isApprovalAudit(value: unknown): value is ApprovalAudit {
   }
   if (value.reason !== undefined && typeof value.reason !== "string") return false
   if (value.inputDigest !== undefined && typeof value.inputDigest !== "string") return false
-  if (
-    value.scope !== undefined && value.scope !== "once" && value.scope !== "session" &&
-    value.scope !== "workspace"
-  ) {
+  if (value.scope !== undefined && value.scope !== "once" && value.scope !== "workspace") {
     return false
   }
+  if (value.ruleError !== undefined && typeof value.ruleError !== "string") return false
   if (
     value.decidedBy !== "client" && value.decidedBy !== "timeout" && value.decidedBy !== "cancel" &&
     value.decidedBy !== "unload"

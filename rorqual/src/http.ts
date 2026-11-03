@@ -3,6 +3,7 @@ import { isJsonSerializable, UNSERIALIZABLE } from "./contracts.ts"
 import type {
   ApprovalDecision,
   ApprovalRequest,
+  ApprovalRuleStore,
   HttpAddress,
   HttpRoute,
   HttpServer,
@@ -94,13 +95,19 @@ export function httpComponent(options: HttpOptions): Component {
   return {
     // `events` entra solo para publicar la marca de secuencia por sesión (`lastSeq`), que es lo
     // que permite unir historial y stream sin perder eventos; `llm` sigue fuera, que es la
-    // garantía que importa (D64, D69).
+    // garantía que importa (D64, D69). `approvalRules` es opcional: sin almacén no hay rutas de
+    // reglas y una decisión con `scope: "workspace"` se rechaza (M4b).
     inject: ["sessionStore", "sessionRuns", "runManager", "events"],
+    optional: ["approvalRules"],
     provide: ["httpServer"],
     apply: async function* (ctx) {
       const runtime = new HttpRuntime(resolved)
       for (const route of sessionRoutes(ctx, resolved)) runtime.register(route)
       runtime.register(approvalRoute(ctx, resolved))
+      const rules = ctx.get("approvalRules") as ApprovalRuleStore | undefined
+      if (rules !== undefined) {
+        for (const route of approvalRulesRoutes(rules)) runtime.register(route)
+      }
 
       const server = resolved.serve === null ? undefined : resolved.serve({
         hostname: resolved.hostname,
@@ -173,6 +180,7 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
       handler: (_request, params) => {
         const info = ctx.sessionStore.list().find((session) => session.id === params.id)
         if (!info) throw new HarnessError("not_found", `Unknown session: ${params.id}`)
+        const approval = ctx.sessionStore.mounted(info.id)?.service("approval")
         return jsonResponse(200, {
           id: info.id,
           createdAt: info.createdAt,
@@ -186,8 +194,10 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
           // montado no hay servicio vivo, y una lectura no debe materializar la sesión. Es la vía
           // por la que un cliente que llega tarde —o que recarga la página— ve lo que espera
           // decisión, porque el stream reanudado desde `lastSeq` ya no reproduce la solicitud.
-          approvals: (ctx.sessionStore.mounted(info.id)?.service("approval")?.pending() ?? [])
-            .map(wireApproval),
+          approvals: (approval?.pending() ?? []).map(wireApproval),
+          // Ámbitos de decisión que la sesión puede aplicar. `workspace` solo aparece si la
+          // composición montó un almacén de reglas (M4b); el cliente esconde «recordar» si no está.
+          approvalScopes: approval?.scopes() ?? [],
         })
       },
     },
@@ -283,8 +293,10 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
  * responden `404`: no hay nada que resolver.
  *
  * El cuerpo es `{ outcome, reason?, scope? }`. La validación es del transporte y no del servicio:
- * `outcome` es obligatorio y solo admite los tres desenlaces, `reason` es texto y `scope` —cuando
- * llega— solo `once`.
+ * `outcome` es obligatorio y solo admite los tres desenlaces, `reason` es texto y `scope` admite
+ * `once` o `workspace`. El ámbito persistente exige un almacén de reglas montado y una huella del
+ * input; se comprueba **antes** de resolver para que el cliente reciba `invalid_input` en vez de un
+ * `404` que ocultaría el motivo.
  */
 function approvalRoute(ctx: ApplyContext, options: ResolvedHttpOptions): HttpRoute {
   return {
@@ -297,7 +309,27 @@ function approvalRoute(ctx: ApplyContext, options: ResolvedHttpOptions): HttpRou
       const managed = await ctx.sessionStore.open(params.id)
       if (!managed) throw new HarnessError("not_found", `Unknown session: ${params.id}`)
       const approval = managed.service("approval")
-      if (!approval?.resolve(params.approvalId, decision)) {
+      if (approval === undefined) {
+        throw new HarnessError("not_found", `Unknown approval: ${params.approvalId}`)
+      }
+      if (decision.scope === "workspace") {
+        if (!approval.scopes().includes("workspace")) {
+          throw new HarnessError(
+            "invalid_input",
+            "This session has no persistent approval-rule store; use scope 'once'",
+          )
+        }
+        const pending = approval.pending().find((entry) => entry.id === params.approvalId)
+        // Un id ya resuelto o desconocido no se convierte en `invalid_input`: cae al `404` de
+        // `resolve`, que es la respuesta de una solicitud de un solo uso.
+        if (pending !== undefined && pending.inputDigest === undefined) {
+          throw new HarnessError(
+            "invalid_input",
+            "The approval has no input digest to bind a workspace rule",
+          )
+        }
+      }
+      if (!approval.resolve(params.approvalId, decision)) {
         throw new HarnessError("not_found", `Unknown approval: ${params.approvalId}`)
       }
       return jsonResponse(200, {
@@ -307,6 +339,33 @@ function approvalRoute(ctx: ApplyContext, options: ResolvedHttpOptions): HttpRou
       })
     },
   }
+}
+
+/**
+ * Rutas de las reglas persistentes de aprobación (M4b).
+ *
+ * El almacén está acotado al workspace en su construcción, así que estas rutas no llevan sesión.
+ * Sin almacén no se registran: un despliegue sin reglas responde `404` en vez de fingir una lista
+ * vacía. La revocación es explícita y visible porque un permiso permanente debe poder retirarse.
+ */
+function approvalRulesRoutes(rules: ApprovalRuleStore): readonly HttpRoute[] {
+  return [
+    {
+      method: "GET",
+      path: "/approval-rules",
+      handler: async () => jsonResponse(200, { rules: await rules.list() }),
+    },
+    {
+      method: "DELETE",
+      path: "/approval-rules/:ruleId",
+      handler: async (_request, params) => {
+        if (!await rules.revoke(params.ruleId)) {
+          throw new HarnessError("not_found", `Unknown approval rule: ${params.ruleId}`)
+        }
+        return jsonResponse(200, { revoked: true, ruleId: params.ruleId })
+      },
+    },
+  ]
 }
 
 /** Valida el cuerpo de una respuesta de approval; el servicio no confía en la forma. */
@@ -321,13 +380,13 @@ function readApprovalDecision(body: unknown): ApprovalDecision {
   if (body.reason !== undefined && typeof body.reason !== "string") {
     throw new HarnessError("invalid_input", "reason must be a string")
   }
-  if (body.scope !== undefined && body.scope !== "once") {
-    throw new HarnessError("invalid_input", "scope must be 'once'")
+  if (body.scope !== undefined && body.scope !== "once" && body.scope !== "workspace") {
+    throw new HarnessError("invalid_input", "scope must be 'once' or 'workspace'")
   }
   return {
     outcome,
     ...(body.reason === undefined ? {} : { reason: body.reason }),
-    ...(body.scope === undefined ? {} : { scope: "once" as const }),
+    ...(body.scope === undefined ? {} : { scope: body.scope as "once" | "workspace" }),
   }
 }
 

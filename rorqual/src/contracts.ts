@@ -1126,15 +1126,19 @@ export interface ApprovalRequest {
   readonly artifact?: ApprovalArtifact
 }
 
+/** Ámbitos de decisión que una sesión puede aplicar (M4b). */
+export type ApprovalScope = "once" | "workspace"
+
 /** Decisión sobre una solicitud. Solo `allowed` ejecuta. */
 export interface ApprovalDecision {
   readonly outcome: ApprovalOutcome
   readonly reason?: string
   /**
-   * Amplitud de la decisión. Hoy el único valor admitido es `once`: la decisión vale para esa
-   * solicitud y ninguna otra. Una autorización por sesión o por clase es un cambio de contrato.
+   * Amplitud de la decisión: `once` vale para esa solicitud y ninguna otra; `workspace` crea una
+   * regla persistente para la operación exacta (mismo `kind`, `tool` y huella del input). Sin
+   * almacén de reglas montado, `workspace` no está disponible y `resolve` lo rechaza.
    */
-  readonly scope?: "once"
+  readonly scope?: ApprovalScope
 }
 
 /**
@@ -1177,11 +1181,45 @@ export interface ApprovalAudit {
   readonly reason?: string
   /** SHA-256 en hexadecimal del JSON canónico del input; ausente si no era serializable. */
   readonly inputDigest?: string
-  /** Amplitud de la decisión; `once` mientras M4b no añada las reglas persistentes. */
-  readonly scope?: "once" | "session" | "workspace"
+  /** Amplitud efectiva de la decisión: `workspace` solo si la regla llegó a guardarse. */
+  readonly scope?: ApprovalScope
+  /** Motivo por el que una regla de workspace no se pudo guardar; el ámbito queda en `once`. */
+  readonly ruleError?: string
   /** Quién cerró la solicitud: el cliente, el plazo, la cancelación del run o el desmontaje. */
   readonly decidedBy: ApprovalDecisionSource
   readonly artifact?: ApprovalArtifact
+}
+
+/**
+ * Regla persistente de autorización para una operación exacta (M4b).
+ *
+ * No es un permiso por clase ni por tool: ata `kind`, `tool` y la huella del input, así que aprobar
+ * un `git status` no aprueba un `git push`. El almacén la acota al workspace en su construcción.
+ */
+export interface ApprovalRule {
+  readonly id: string
+  /** Clase de la operación: `shell`, `fs.write`, `web.mutate`, … */
+  readonly kind: string
+  /** Tool que la pidió, cuando la petición nace del seam de tools. */
+  readonly tool?: string
+  /** Huella del input que la regla autoriza; obligatoria: sin ella la regla sería demasiado ancha. */
+  readonly inputDigest: string
+  readonly decision: "allow" | "deny"
+  readonly createdAt: string
+}
+
+/**
+ * Almacén de reglas persistentes de un workspace (M4b).
+ *
+ * El puerto está acotado al workspace en su construcción: el entrypoint elige el directorio y el
+ * workspace, y el harness solo ve las reglas activas de ese ámbito. `add` genera el id y la fecha;
+ * `revoke` devuelve `false` si la regla no existe o ya estaba revocada. Un fallo del almacén no
+ * autoriza nada: la política sigue preguntando.
+ */
+export interface ApprovalRuleStore {
+  list(): Promise<readonly ApprovalRule[]>
+  add(input: Omit<ApprovalRule, "id" | "createdAt">): Promise<ApprovalRule>
+  revoke(id: string): Promise<boolean>
 }
 
 /**
@@ -1229,6 +1267,14 @@ export interface ApprovalService {
   resolve(id: string, decision: ApprovalDecision): boolean
   /** Solicitudes sin resolver, en orden de llegada. */
   pending(): readonly ApprovalRequest[]
+  /**
+   * Ámbitos de decisión que esta sesión puede aplicar.
+   *
+   * `once` siempre; `workspace` solo si la composición monta un `ApprovalRuleStore`. El transporte
+   * lo consulta antes de aceptar una decisión con ámbito persistente, para no resolver una
+   * solicitud que no se va a recordar.
+   */
+  scopes(): readonly ApprovalScope[]
   /**
    * Sustituye la política o los plazos vivos de esta sesión.
    *
@@ -1315,6 +1361,7 @@ declare module "@stroma/core" {
     httpServer: HttpServer
     fs: FsService
     approval: ApprovalService
+    approvalRules: ApprovalRuleStore
     shell: ShellService
     web: WebService
     extensions: Extensions

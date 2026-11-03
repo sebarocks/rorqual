@@ -1,6 +1,6 @@
 import type { Component } from "@stroma/core"
 import { UNSERIALIZABLE } from "./contracts.ts"
-import type { Cli, HarnessEvent, Message } from "./contracts.ts"
+import type { ApprovalRuleStore, ApprovalScope, Cli, HarnessEvent, Message } from "./contracts.ts"
 
 /**
  * Fábrica de entrada de líneas.
@@ -23,9 +23,13 @@ export function cliComponent(options: CliOptions): Component {
   }
   return {
     inject: ["sessionStore", "runManager", "events"],
+    // Almacén de reglas de aprobación (M4b): opcional. Sin él, `/rules` avisa y `/approve` solo
+    // admite `once`.
+    optional: ["approvalRules"],
     provide: ["cli"],
     apply: async function* (ctx) {
       const output = options.output ?? ((line: string) => console.log(line))
+      const rules = ctx.get("approvalRules") as ApprovalRuleStore | undefined
       let stopCurrent: (() => void) | undefined
       const cli: Cli = {
         async run() {
@@ -85,7 +89,7 @@ export function cliComponent(options: CliOptions): Component {
                 }
                 if (command === "/help") {
                   output(
-                    "/new /sessions /use <id> /history /entries /fork [entryId] /clone /cancel /tools /delete <id> /approve <id> allow|deny [reason] /quit",
+                    "/new /sessions /use <id> /history /entries /fork [entryId] /clone /cancel /tools /delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /quit",
                   )
                 } else if (command === "/new") {
                   const session = await ctx.sessionStore.create()
@@ -157,9 +161,16 @@ export function cliComponent(options: CliOptions): Component {
                   }
                 } else if (command === "/approve") {
                   const [id, verdict, ...rest] = args
+                  // `[once|workspace]` es opcional y va antes del motivo: así un motivo que empiece
+                  // por «once» no se confunde con el ámbito.
+                  const first = rest[0]
+                  const scope: ApprovalScope | undefined = first === "once" || first === "workspace"
+                    ? first
+                    : undefined
+                  if (scope !== undefined) rest.shift()
                   const reason = rest.join(" ").trim()
                   if (!id || (verdict !== "allow" && verdict !== "deny")) {
-                    output("Usage: /approve <id> allow|deny [reason]")
+                    output("Usage: /approve <id> allow|deny [once|workspace] [reason]")
                   } else if (!approvals.has(id)) {
                     output(`No pending approval: ${id}`)
                   } else {
@@ -168,14 +179,53 @@ export function cliComponent(options: CliOptions): Component {
                     const sessionId = approvals.get(id)?.sessionId
                     const managed = sessionId ? await ctx.sessionStore.open(sessionId) : undefined
                     const approval = managed?.service("approval")
-                    const resolved = approval?.resolve(id, {
-                      outcome: verdict === "allow" ? "allowed" : "denied",
-                      ...(reason ? { reason } : {}),
-                    }) ?? false
+                    const pending = approval?.pending().find((request) => request.id === id)
+                    if (
+                      scope === "workspace" && approval?.scopes().includes("workspace") !== true
+                    ) {
+                      output("This session has no persistent rule store; use once")
+                    } else if (scope === "workspace" && pending?.inputDigest === undefined) {
+                      output("The request has no input digest to bind a workspace rule; use once")
+                    } else {
+                      const resolved = approval?.resolve(id, {
+                        outcome: verdict === "allow" ? "allowed" : "denied",
+                        ...(scope === undefined ? {} : { scope }),
+                        ...(reason ? { reason } : {}),
+                      }) ?? false
+                      output(
+                        resolved
+                          ? `Approval ${id}: ${verdict === "allow" ? "allowed" : "denied"}${
+                            scope === "workspace" ? " (workspace rule)" : ""
+                          }`
+                          : `Approval ${id} is no longer pending`,
+                      )
+                    }
+                  }
+                } else if (command === "/rules") {
+                  if (rules === undefined) {
+                    output("No persistent approval-rule store is mounted.")
+                  } else {
+                    const active = await rules.list()
+                    if (active.length === 0) output("No approval rules.")
+                    for (const rule of active) {
+                      output(
+                        `${rule.id} ${rule.decision} ${rule.kind}${
+                          rule.tool ? ` ${rule.tool}` : ""
+                        } ${rule.inputDigest.slice(0, 12)}…`,
+                      )
+                    }
+                  }
+                } else if (command === "/revoke") {
+                  const ruleId = args[0]
+                  if (rules === undefined) {
+                    output("No persistent approval-rule store is mounted.")
+                  } else if (!ruleId) {
+                    output("Usage: /revoke <ruleId>")
+                  } else {
                     output(
-                      resolved
-                        ? `Approval ${id}: ${verdict === "allow" ? "allowed" : "denied"}`
-                        : `Approval ${id} is no longer pending`,
+                      await rules.revoke(ruleId)
+                        ? `Revoked approval rule ${ruleId}`
+                        : `Unknown approval rule: ${ruleId}`,
                     )
                   }
                 } else if (command === "/delete") {
@@ -270,7 +320,7 @@ function printEvent(event: HarnessEvent, output: (line: string) => void): void {
     if (event.request.details !== undefined) {
       output(`  details: ${truncate(formatDetails(event.request.details))}`)
     }
-    output(`Reply /approve ${event.request.id} allow|deny [reason]`)
+    output(`Reply /approve ${event.request.id} allow|deny [once|workspace] [reason]`)
   } else if (event.type === "approval.resolved") {
     output(`Approval ${event.approvalId} resolved: ${event.outcome}`)
   }

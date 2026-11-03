@@ -61,6 +61,13 @@ const state = {
    * @type {ReadonlyArray<{ id: string, sessionId: string, kind: string, summary: string, details?: unknown }>}
    */
   approvals: [],
+  /**
+   * Ámbitos de decisión que la sesión puede aplicar (`["once"]` o `["once", "workspace"]`). El
+   * detalle de la sesión los trae; sin `workspace`, la tarjeta no ofrece recordar la decisión.
+   *
+   * @type {ReadonlyArray<"once" | "workspace">}
+   */
+  approvalScopes: [],
   /** @type {AbortController | undefined} */
   stream: undefined,
   connection: "desconectado",
@@ -122,6 +129,7 @@ function connect() {
   state.selectedId = undefined
   state.messages = []
   state.approvals = []
+  state.approvalScopes = []
   state.run = initialRunState()
   renderTitle()
   renderApprovals()
@@ -168,6 +176,7 @@ async function deleteSession(id) {
       state.selectedId = undefined
       state.messages = []
       state.approvals = []
+      state.approvalScopes = []
       state.run = initialRunState()
       renderTitle()
       renderApprovals()
@@ -193,6 +202,7 @@ async function selectSession(id) {
   state.selectedId = id
   state.messages = []
   state.approvals = []
+  state.approvalScopes = []
   state.run = initialRunState()
   renderTitle()
   renderSessions()
@@ -207,6 +217,7 @@ async function selectSession(id) {
     // solicitud publicada antes de la suscripción, así que un cliente que llega tarde (o recarga)
     // la ve por aquí y puede contestarla.
     state.approvals = detail.approvals ?? []
+    state.approvalScopes = detail.approvalScopes ?? []
     renderApprovals()
     // El detalle dice si la sesión corre; el estado del run debe nacer de ahí y no de `idle`, o
     // una sesión viva se ve parada y sin cancelación hasta el próximo evento (F3).
@@ -359,12 +370,16 @@ async function cancelRun() {
  *
  * @param {{ id: string, sessionId: string }} request
  * @param {"allowed" | "denied"} outcome
+ * @param {"once" | "workspace"} scope
  */
-async function resolveApproval(request, outcome) {
+async function resolveApproval(request, outcome, scope) {
   if (!state.api) return
   try {
     // La sesión viaja en la propia solicitud: no depende de cuál esté seleccionada al pulsar.
-    await state.api.respondApproval(request.sessionId, request.id, { outcome })
+    await state.api.respondApproval(request.sessionId, request.id, {
+      outcome,
+      ...(scope === "workspace" ? { scope } : {}),
+    })
     state.approvals = state.approvals.filter((pending) => pending.id !== request.id)
     renderApprovals()
   } catch (error) {
@@ -384,6 +399,12 @@ function renderApprovals() {
     // El detalle es opcional y puede ser largo: se pinta en su propio bloque, ya serializado y
     // acotado por la lógica pura (y como texto, no como HTML).
     const details = formatApprovalDetails(request.details)
+    // «Recordar» solo aparece si la sesión tiene almacén de reglas y la solicitud trae la huella
+    // que ata la regla a esta operación exacta (M4b).
+    const remember = state.approvalScopes.includes("workspace") &&
+        request.inputDigest !== undefined
+      ? el("input", { type: "checkbox", class: "approval-remember-input" })
+      : undefined
     els.approvals.append(
       el("div", { class: "approval" }, [
         el("p", { class: "approval-summary" }, [
@@ -391,18 +412,34 @@ function renderApprovals() {
           el("span", { text: request.summary }),
         ]),
         ...(details ? [el("pre", { class: "approval-details", text: details })] : []),
+        ...(remember === undefined ? [] : [
+          el("label", { class: "approval-remember" }, [
+            remember,
+            el("span", { text: "Recordar para este workspace" }),
+          ]),
+        ]),
         el("div", { class: "approval-actions" }, [
           el("button", {
             type: "button",
             class: "allow",
             text: "Permitir",
-            onclick: () => void resolveApproval(request, "allowed"),
+            onclick: () =>
+              void resolveApproval(
+                request,
+                "allowed",
+                remember?.checked === true ? "workspace" : "once",
+              ),
           }),
           el("button", {
             type: "button",
             class: "deny",
             text: "Denegar",
-            onclick: () => void resolveApproval(request, "denied"),
+            onclick: () =>
+              void resolveApproval(
+                request,
+                "denied",
+                remember?.checked === true ? "workspace" : "once",
+              ),
           }),
         ]),
       ]),

@@ -6,6 +6,8 @@
  */
 import type { Component, Context } from "@stroma/core"
 import {
+  type ApprovalRule,
+  type ApprovalRuleStore,
   eventsComponent,
   type HarnessEvent,
   httpComponent,
@@ -227,5 +229,38 @@ export class MemorySessionFileSystem implements SessionFileSystem {
 export class GhostFileSystem extends MemorySessionFileSystem {
   override listFiles(_path: string): Promise<readonly string[]> {
     return Promise.resolve(["ghost.jsonl"])
+  }
+}
+
+/**
+ * Almacén de reglas de aprobación en memoria, con ids y fecha deterministas.
+ *
+ * `failAdd`/`failList` permiten probar el fallo cerrado: un almacén que no responde no autoriza
+ * nada y una regla que no se puede guardar no se finge.
+ */
+export class MemoryRuleStore implements ApprovalRuleStore {
+  readonly rules = new Map<string, ApprovalRule>()
+  failAdd = false
+  failList = false
+  #next = 0
+
+  list(): Promise<readonly ApprovalRule[]> {
+    if (this.failList) return Promise.reject(new Error("rule store unavailable"))
+    return Promise.resolve([...this.rules.values()])
+  }
+
+  add(input: Omit<ApprovalRule, "id" | "createdAt">): Promise<ApprovalRule> {
+    if (this.failAdd) return Promise.reject(new Error("rule store unavailable"))
+    const rule: ApprovalRule = {
+      id: `rule-${++this.#next}`,
+      ...input,
+      createdAt: "2026-10-01T00:00:00.000Z",
+    }
+    this.rules.set(rule.id, rule)
+    return Promise.resolve(rule)
+  }
+
+  revoke(id: string): Promise<boolean> {
+    return Promise.resolve(this.rules.delete(id))
   }
 }

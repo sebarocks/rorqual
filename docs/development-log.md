@@ -2871,8 +2871,75 @@ hook y no deja la solicitud colgada, pero el registro puede perderse: es la mism
 auditoría de operaciones.
 
 **Pendiente (M4b).** Las reglas persistentes usarán `inputDigest` y el ámbito de la decisión;
-`ApprovalDecision.scope` se ampliará a `session`/`workspace` y el transporte aprenderá a crear,
-listar y revocar reglas.
+`ApprovalDecision.scope` se ampliará a `workspace` (el ámbito `session` queda como deuda) y el
+transporte aprenderá a crear, listar y revocar reglas.
 
 **Validación.** `deno task test` en **459** (459 también bajo Node); contratos de plataforma en 18
+(Deno), 19 (Node) y 18 (Bun); `deno task check`, `check:no-host` y `fmt` limpios.
+
+### M4b — Reglas persistentes de aprobación
+
+**D122 · Una aprobación puede recordarse como regla del workspace, atada a la operación exacta y con
+la política de código por encima.** Hasta aquí cada operación idéntica volvía a preguntar: la
+decisión se aplicaba una vez y se olvidaba. Una regla persistente cierra esa brecha sin convertir un
+«sí» en un permiso amplio.
+
+**Qué entra.**
+
+- `ApprovalScope = "once" | "workspace"`; `ApprovalDecision.scope` lo usa. `ApprovalRule` ata
+  `kind`, `tool` y `inputDigest`; sin huella no hay regla, porque el permiso sería más ancho que la
+  operación que se aprobó. `ApprovalRuleStore` es el puerto (`list`, `add`, `revoke`), acotado al
+  workspace en su construcción.
+- `authorize` consulta las reglas **solo cuando la política responde `ask`**: un `allow` o `deny` de
+  código manda. Entre reglas, `deny` gana a `allow`; una regla de otra operación no se aplica y se
+  vuelve a preguntar. Un almacén que no se puede leer no autoriza nada: se pregunta.
+- `resolve` con `scope: "workspace"` exige almacén, una huella en la solicitud y un desenlace
+  `allowed`/`denied`; sin ellos devuelve `false` y la solicitud sigue pendiente. El transporte lo
+  comprueba antes para responder `invalid_input` en vez de un `404` engañoso.
+- La regla se guarda **antes** de auditar y resolver. Si no se puede guardar, un `allowed` se
+  convierte en `denied` (el cliente pidió recordar y no se puede fingir que se recordó) y el
+  registro `approval` lleva `scope: "once"` y `ruleError`; un `denied` sigue denegando, con el mismo
+  aviso en el registro.
+- `jsonlApprovalRuleStore` implementa el puerto sobre `SessionFileSystem`, el mismo de las sesiones:
+  un `rules.jsonl` append-only con líneas `rule`/`revoke`, filtrado por workspace, cola de escritura
+  para no intercalar altas y tolerancia a líneas corruptas. **No hay código de plataforma**: las
+  tres plataformas ya prueban ese puerto en su contrato, y el almacén es host-free. El entrypoint
+  elige el directorio y el workspace; cuando D117 exista, el default será `<home>/rules`.
+- `approvalRulesComponent` publica el almacén en el árbol raíz para el transporte, y
+  `SessionStoreOptions.approvalRules` lo publica por valor en cada árbol de sesión. Es el mismo
+  objeto: el store de sesiones no lo posee, solo lo inyecta.
+- Transporte: `GET /approval-rules` y `DELETE /approval-rules/:ruleId` (solo si hay almacén); el
+  detalle de sesión gana `approvalScopes`; el `POST` de approval acepta `scope`. La CLI gana
+  `/approve <id> allow|deny [once|workspace] [reason]`, `/rules` y `/revoke <ruleId>`. El cliente
+  web muestra «Recordar para este workspace» solo si la sesión ofrece `workspace` y la solicitud
+  trae huella.
+
+**Por qué.** Porque un permiso persistente es el sitio donde un atajo se convierte en un agujero:
+«permitir esta tool» o «permitir esta clase» autorizaría un `git push` al aprobar un `git status`.
+La regla exacta, la precedencia de la política y la revocación explícita mantienen el permiso
+pequeño y visible. Guardar el almacén sobre `SessionFileSystem` evita inventar un puerto de
+plataforma para un archivo JSONL y reutiliza la frontera que ya está probada en los tres runtimes.
+
+**Q5, ampliada.** El `inputDigest` que M4a guardaba para auditar es lo que hace posible la regla
+exacta sin guardar argumentos; el `scope` del registro distingue la decisión de una vez de la
+persistente.
+
+**Diferido (ámbito `session`).** Una regla «solo esta conversación» exigiría reconstruirla al abrir
+la sesión desde su log o persistirla en el árbol; no entra en esta entrega. `once` y `workspace`
+cubren el caso diario; el ámbito de sesión queda como deuda explícita y no se acepta en el contrato
+para no fingir que se aplica.
+
+**Límite conocido (D119).** La regla se acota por la ruta del workspace que pasa el entrypoint. Una
+ruta reutilizada por otro proyecto ve las reglas del anterior, igual que la agrupación de sesiones;
+la solución es la cuenta explícita de workspace que D119 difiere. El perfil y el home no se tocan:
+el entrypoint decide el directorio.
+
+**Consecuencias.** `ApprovalService` gana `scopes()`; `SessionEntryInfo`/`ApprovalAudit` aceptan
+`scope: "once" | "workspace"` y `ruleError`; el cliente web necesita el detalle para ofrecer
+«recordar». Una regla persistente mal guardada es un permiso permanente: por eso es exacta, queda
+auditada y se revoca por id. El ejemplo de la CLI y los servidores de ejemplo no montan `approval`;
+la receta de composición queda en [`guia-uso.md`](guia-uso.md) y no se cambia el comportamiento de
+los ejemplos sin aprobación.
+
+**Validación.** `deno task test` en **480** (480 también bajo Node); contratos de plataforma en 18
 (Deno), 19 (Node) y 18 (Bun); `deno task check`, `check:no-host` y `fmt` limpios.

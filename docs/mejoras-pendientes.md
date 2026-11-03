@@ -10,7 +10,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                              |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                        |
-| Estado     | **Abierto.** M7, M2 (v0→v2), M5 y M4a implementadas; el resto son fichas para discutir                                             |
+| Estado     | **Abierto.** M7, M2 (v0→v2), M5, M4a y M4b implementadas; el resto son fichas para discutir                                        |
 | Alcance    | Catorce mejoras (M1–M14) y catorce preguntas abiertas (Q1–Q14)                                                                     |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14)                                |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md) |
@@ -185,8 +185,9 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 ### Auditoría durable de aprobaciones y reglas persistentes (M4)
 
-- **Estado.** **M4a implementada** (D121): registro `approval` en el `.jsonl`, hook
-  `approval.settled` y replay. **M4b pendiente**: reglas persistentes, ámbitos y transporte.
+- **Estado.** **M4a y M4b implementadas** (D121, D122): registro `approval` en el `.jsonl`, hook
+  `approval.settled`, replay, reglas persistentes por operación exacta, rutas HTTP y comandos de
+  CLI. Queda diferido el ámbito `session`.
 - **Problema.** Se persiste `{service, operation, reversibility}`, pero no la solicitud de
   aprobación, sus argumentos ni el desenlace. Las transiciones viven solo en el bus
   (`approval.requested` / `approval.resolved`). Tras un reinicio no se puede responder "quién aprobó
@@ -466,7 +467,7 @@ encadenar versiones seguidas.
 
 **Estado.** Las etapas 0 y 1 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1) y `ae4b487` (v2).
 La pendiente de M2 es v3 (workspace), y entra al abrir la etapa 3, antes que M1. La etapa 2 está en
-curso: **M5 y M4a hechas** (D120, D121); M4b y M3 son las siguientes. De M14, el registro con
+curso: **M5, M4a y M4b hechas** (D120, D121, D122); **M3** es la siguiente. De M14, el registro con
 `scope` e `intent` no depende de nada y puede ir en paralelo; la instalación de artefactos espera a
 M4.
 
@@ -532,10 +533,9 @@ salvo que cambien una ficha. Hoy tocan M4 (§15.3 y §15.9) y la recarga de M14 
 
 Lo que sigue, en el orden de la sección 8.
 
-1. **Etapa 2 — Confianza (M5, M4, M3).** **M5 y M4a hechas** (D120, D121). Sigue **M4b** —reglas
-   persistentes, ámbitos y transporte— y después **M3**, que pide plan de fase. La etapa desbloquea
-   el resto de M14: sin M4 la aprobación no queda atada a `id@hash`, y sin M3 la postura de
-   contención no cubre el código que el agente instala.
+1. **Etapa 2 — Confianza (M5, M4, M3).** **M5, M4a y M4b hechas** (D120, D121, D122). Sigue **M3**,
+   que pide plan de fase. La etapa desbloquea el resto de M14: sin M4 la aprobación no queda atada a
+   `id@hash`, y sin M3 la postura de contención no cubre el código que el agente instala.
 2. **M2 v3 (workspace en la cabecera)** al abrir la etapa 3, antes que M1: el streaming no debe
    decidir sobre un formato que va a cambiar otra vez.
 3. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo a la etapa 2: no

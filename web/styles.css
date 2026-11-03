@@ -281,6 +281,14 @@ textarea:focus {
   gap: 0.35rem;
 }
 
+.approval-remember {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
 .approval-actions button.allow {
   border-color: var(--ok);
   color: var(--ok);

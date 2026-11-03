@@ -11,6 +11,7 @@ import {
   agentComponent,
   approvalComponent,
   type ApprovalPolicy,
+  type ApprovalRuleStore,
   type ApprovalService,
   eventsComponent,
   HarnessError,
@@ -23,11 +24,13 @@ import {
   UNSERIALIZABLE,
   veto,
 } from "../mod.ts"
+import { approvalInputDigest } from "../src/capabilities/approval-audit.ts"
 import "../src/contracts.ts"
 import {
   echoLlm,
   installBase,
   installStorage,
+  MemoryRuleStore,
   MemorySessionFileSystem,
   nextEvent,
   withTimeout,
@@ -120,6 +123,8 @@ interface SetupOptions {
   readonly createId?: () => string
   /** Filesystem que el test conserva para inspeccionar el `.jsonl` escrito. */
   readonly fileSystem?: MemorySessionFileSystem
+  /** Almacén de reglas persistentes que la sesión publica en su árbol (M4b). */
+  readonly approvalRules?: ApprovalRuleStore
 }
 
 async function setup(options: SetupOptions): Promise<Context> {
@@ -129,6 +134,7 @@ async function setup(options: SetupOptions): Promise<Context> {
   await installStorage(ctx, options.fileSystem ?? new MemorySessionFileSystem(), {
     composition: options.composition,
     createId: options.createId ?? (() => options.sessionId),
+    ...(options.approvalRules === undefined ? {} : { approvalRules: options.approvalRules }),
   })
   return ctx
 }
@@ -417,6 +423,57 @@ Deno.test("la aprobación de un artefacto lleva id@hash a la solicitud y al regi
   assertEquals(await run.done, { status: "completed", answer: "done" })
 
   assertEquals(approvalAudit(fileSystem, session.id).artifact, artifact)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("una decisión de workspace persiste la regla y la sesión la aplica después", async () => {
+  const guard = guardedTool()
+  const store = new MemoryRuleStore()
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = await setup({
+    composition: [
+      approvalComponent({ createId: () => "approval-workspace" }),
+      sessionTools(guard.definition),
+      agentComponent(),
+    ],
+    sessionId: "workspace-rule",
+    fileSystem,
+    approvalRules: store,
+  })
+  const session = await ctx.sessionStore.create()
+  const requested: string[] = []
+  ctx.events.subscribe((event) => {
+    if (event.type === "approval.requested") requested.push(event.request.id)
+  })
+
+  const resolving = (async () => {
+    const event = await waitFor(ctx, "approval.requested")
+    const approval = await approvalOf(ctx, event.sessionId)
+    assertEquals(approval.scopes(), ["once", "workspace"])
+    assertEquals(
+      approval.resolve(event.request.id, { outcome: "allowed", scope: "workspace" }),
+      true,
+    )
+  })()
+  const run = await ctx.runManager.start(session.id, "run it")
+  await resolving
+  assertEquals(await run.done, { status: "completed", answer: "done" })
+
+  // La regla queda atada a la operación exacta: clase, tool y huella del input `{}`.
+  const rules = [...store.rules.values()]
+  assertEquals(rules.length, 1)
+  assertEquals(rules[0].kind, "shell")
+  assertEquals(rules[0].tool, "run_command")
+  assertEquals(rules[0].inputDigest, await approvalInputDigest({}))
+  assertEquals(rules[0].decision, "allow")
+  // El registro durable declara el ámbito efectivo, no el que se pidió.
+  assertEquals(approvalAudit(fileSystem, session.id).scope, "workspace")
+
+  // La misma operación en la llamada siguiente no vuelve a preguntar.
+  assertEquals(guard.executions(), 1)
+  await session.tools.execute("run_command", {})
+  assertEquals(guard.executions(), 2)
+  assertEquals(requested, ["approval-workspace"])
   await ctx.fiber.dispose()
 })
 

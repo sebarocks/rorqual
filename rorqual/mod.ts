@@ -20,6 +20,9 @@ export type {
   ApprovalPolicyContext,
   ApprovalPolicyUpdate,
   ApprovalRequest,
+  ApprovalRule,
+  ApprovalRuleStore,
+  ApprovalScope,
   ApprovalService,
   Cli,
   CreateComponentInput,
@@ -93,6 +96,12 @@ export {
   type ApprovalOptions,
   MAX_TIMEOUT_MS,
 } from "./src/capabilities/approval.ts"
+export {
+  approvalRulesComponent,
+  type ApprovalRulesOptions,
+  jsonlApprovalRuleStore,
+  type JsonlApprovalRuleStoreOptions,
+} from "./src/capabilities/approval-rules.ts"
 export {
   checkSource,
   contentVersion,

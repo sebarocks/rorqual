@@ -142,7 +142,7 @@ Comandos disponibles:
 
 ```text
 /new /sessions /use <id> /history /cancel /tools
-/delete <id> /approve <id> allow|deny [reason] /quit
+/delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /quit
 ```
 
 Las sesiones se persisten como JSONL en `.rorqual/sessions`. Las ejecuciones no bloquean el lector,
@@ -184,24 +184,26 @@ curl -s -X POST -H "$AUTH" -H 'content-type: application/json' \
   "$BASE/sessions/$SESSION/messages"         # 202 {runId}
 
 curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events"   # SSE en vivo; Ctrl-C para salir
-curl -s -H "$AUTH" "$BASE/sessions/$SESSION"          # metadata + transcript + lastSeq + approvals
+curl -s -H "$AUTH" "$BASE/sessions/$SESSION"          # metadata + transcript + lastSeq + approvals + approvalScopes
 curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"  # 204
 ```
 
 Rutas:
 
-| Método    | Ruta                                  | Éxito                                                       |
-| --------- | ------------------------------------- | ----------------------------------------------------------- |
-| `GET`     | `/health`                             | `200 {status}`                                              |
-| `POST`    | `/sessions`                           | `201 {id, createdAt}`                                       |
-| `GET`     | `/sessions`                           | `200 {sessions, quarantined}`                               |
-| `GET`     | `/sessions/:id`                       | `200 {id, createdAt, status, messages, lastSeq, approvals}` |
-| `DELETE`  | `/sessions/:id`                       | `204`                                                       |
-| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                               |
-| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                           |
-| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                     |
-| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                       |
-| `OPTIONS` | cualquier ruta registrada             | `204` preflight (solo con allowlist)                        |
+| Método    | Ruta                                  | Éxito                                                                       |
+| --------- | ------------------------------------- | --------------------------------------------------------------------------- |
+| `GET`     | `/health`                             | `200 {status}`                                                              |
+| `POST`    | `/sessions`                           | `201 {id, createdAt}`                                                       |
+| `GET`     | `/sessions`                           | `200 {sessions, quarantined}`                                               |
+| `GET`     | `/sessions/:id`                       | `200 {id, createdAt, status, messages, lastSeq, approvals, approvalScopes}` |
+| `DELETE`  | `/sessions/:id`                       | `204`                                                                       |
+| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                               |
+| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                                           |
+| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                                     |
+| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                                       |
+| `GET`     | `/approval-rules`                     | `200 {rules}` (solo con almacén de reglas)                                  |
+| `DELETE`  | `/approval-rules/:ruleId`             | `200 {revoked, ruleId}` (solo con almacén de reglas)                        |
+| `OPTIONS` | cualquier ruta registrada             | `204` preflight (solo con allowlist)                                        |
 
 Los errores usan un sobre común: `{"error":{"code":"conflict","message":"…"}}`. Códigos: `not_found`
 (404), `conflict` (409), `invalid_input` (400), `payload_too_large` (413), `request_timeout` (408),
@@ -374,6 +376,52 @@ transcript. Un componente de auditoría puede observar el mismo hook.
   `run_command` pide autorización en el servicio, y sin decisión `allowed` no arranca ningún
   proceso. Por eso una llamada del `shell` **no** viaja por `tools.pre_execute` y un observador de
   ese hook no la ve ni puede vetarla.
+
+### Reglas persistentes (M4b)
+
+Una decisión puede recordarse como regla del workspace. La regla ata **la operación exacta** —clase,
+tool y huella del input—, así que aprobar un `git status` no aprueba un `git push`. La política de
+código manda: las reglas solo afinan el caso `ask`, y entre reglas `deny` gana a `allow`.
+
+```ts
+import {
+  agentComponent,
+  approvalComponent,
+  approvalRulesComponent,
+  jsonlApprovalRuleStore,
+  sessionStoreComponent,
+} from "@rorqual/harness"
+import { denoSessionFileSystem } from "@rorqual/platform-deno"
+
+// El almacén es del workspace y el entrypoint elige el directorio. Con D117, `<home>/rules`.
+const rules = jsonlApprovalRuleStore({
+  directory: ".rorqual/rules",
+  workspace: Deno.cwd(), // el entrypoint lo conoce; el harness no lo adivina
+  fileSystem: denoSessionFileSystem,
+})
+
+await ctx.use(approvalRulesComponent({ store: rules })).await()
+await ctx.use(sessionStoreComponent({
+  directory: ".rorqual/sessions",
+  fileSystem: denoSessionFileSystem,
+  approvalRules: rules, // el mismo almacén llega al árbol de cada sesión
+  composition: [approvalComponent(), agentComponent()],
+})).await()
+```
+
+Una decisión con `scope: "workspace"` guarda la regla antes de resolver la operación. Si la regla no
+se puede guardar, un `allow` se convierte en `deny`: el cliente pidió recordar y no se puede fingir
+que se recordó. Sin almacén, `scopes()` solo ofrece `once` y el transporte rechaza `workspace`; el
+registro `approval` del `.jsonl` dice el ámbito efectivo y, si falló, `ruleError`.
+
+- **Listar y revocar:** `GET /approval-rules` y `DELETE /approval-rules/:ruleId`; en la CLI,
+  `/rules` y `/revoke <ruleId>`. El cliente web muestra «Recordar para este workspace» cuando el
+  detalle de la sesión incluye `workspace` en `approvalScopes`.
+- **Almacenamiento:** `rules.jsonl` append-only con líneas `rule`/`revoke`, filtrado por workspace y
+  tolerante a líneas corruptas. El ámbito `session` («solo esta conversación») queda diferido.
+- **Límite:** el workspace se identifica por la ruta que pasa el entrypoint; una ruta reutilizada
+  por otro proyecto ve las reglas del anterior, la misma limitación que la agrupación de sesiones
+  (D119). La cuenta explícita de workspace la resolverá.
 
 ### Autoextensión (Fase 7)
 

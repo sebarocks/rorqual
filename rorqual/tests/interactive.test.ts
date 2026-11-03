@@ -3,6 +3,7 @@ import { Context } from "@stroma/core"
 import {
   agentComponent,
   approvalComponent,
+  approvalRulesComponent,
   cliComponent,
   eventsComponent,
   HarnessError,
@@ -18,6 +19,7 @@ import {
   installBase,
   installInteractive,
   installStorage,
+  MemoryRuleStore,
   MemorySessionFileSystem,
   nextEvent,
 } from "./support/harness.ts"
@@ -651,7 +653,9 @@ Deno.test("la CLI muestra la solicitud de approval y la resuelve con /approve", 
     true,
   )
   assertEquals(
-    output.some((line) => line === "Reply /approve approval-1 allow|deny [reason]"),
+    output.some((line) =>
+      line === "Reply /approve approval-1 allow|deny [once|workspace] [reason]"
+    ),
     true,
   )
   // El detalle que declaró la tool se muestra: es lo que la persona que decide necesita ver.
@@ -664,6 +668,81 @@ Deno.test("la CLI muestra la solicitud de approval y la resuelve con /approve", 
   // La solicitud ya resuelta no se puede volver a contestar.
   assertEquals(output.some((line) => line === "No pending approval: approval-1"), true)
 
+  await ctx.fiber.dispose()
+})
+
+Deno.test("la CLI crea, lista y revoca una regla de workspace", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const rules = new MemoryRuleStore()
+  const ctx = Context.create()
+  let executed = 0
+  let calls = 0
+  await installBase(ctx, {
+    complete() {
+      calls += 1
+      return Promise.resolve(
+        calls === 1
+          ? { content: "", toolCalls: [{ id: "call-1", name: "run_command", input: {} }] }
+          : { content: "done" },
+      )
+    },
+  })
+  ctx.tools.register({
+    name: "run_command",
+    description: "Fake guarded tool",
+    approval: () => ({ kind: "shell", summary: "Run a fake command" }),
+    execute: () => {
+      executed += 1
+      return "ran"
+    },
+  })
+  await installStorage(ctx, fileSystem, {
+    composition: [approvalComponent({ createId: () => "approval-1" }), agentComponent()],
+    approvalRules: rules,
+  })
+  await ctx.use(approvalRulesComponent({ store: rules })).await()
+
+  const output: string[] = []
+  let approvalId = ""
+  let markRequested!: () => void
+  const requested = new Promise<void>((resolve) => markRequested = resolve)
+  let markFinished!: () => void
+  const finished = new Promise<void>((resolve) => markFinished = resolve)
+  ctx.events.subscribe((event) => {
+    if (event.type === "approval.requested") {
+      approvalId = event.request.id
+      markRequested()
+    }
+    if (event.type === "run.completed") markFinished()
+  })
+  const commands = async function* () {
+    yield "run it"
+    await requested
+    yield `/approve ${approvalId} allow workspace`
+    await finished
+    yield "/rules"
+    yield `/revoke ${[...rules.rules.keys()][0]}`
+    yield "/rules"
+    yield "/quit"
+  }
+  const cli = ctx.use(
+    cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
+  )
+  await cli.await()
+  await ctx.cli.run()
+
+  assertEquals(executed, 1)
+  assertEquals(rules.rules.size, 0)
+  assertEquals(
+    output.some((line) => line === "Approval approval-1: allowed (workspace rule)"),
+    true,
+  )
+  assertEquals(
+    output.some((line) => line.startsWith("rule-1 allow shell run_command ")),
+    true,
+  )
+  assertEquals(output.some((line) => line === "Revoked approval rule rule-1"), true)
+  assertEquals(output.some((line) => line === "No approval rules."), true)
   await ctx.fiber.dispose()
 })
 

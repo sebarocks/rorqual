@@ -60,6 +60,9 @@ import type {
   ApprovalPolicy,
   ApprovalPolicyUpdate,
   ApprovalRequest,
+  ApprovalRule,
+  ApprovalRuleStore,
+  ApprovalScope,
   ApprovalService,
   HarnessEvent,
   ToolApproval,
@@ -128,9 +131,16 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
     // El bus del ámbito de la sesión: por ahí sale la solicitud al cliente y por ahí llega el
     // waterfall que la pide.
     inject: ["events"],
+    // Almacén de reglas persistentes del workspace (M4b): opcional. Sin él, `scopes()` solo ofrece
+    // `once` y una decisión con `scope: "workspace"` se rechaza en vez de fingir que se recuerda.
+    optional: ["approvalRules"],
     provide: ["approval"],
     apply: async function* (ctx) {
       const pending = new Map<string, PendingApproval>()
+      const rules = ctx.get("approvalRules") as ApprovalRuleStore | undefined
+      const scopes: readonly ApprovalScope[] = Object.freeze(
+        rules === undefined ? ["once"] : ["once", "workspace"],
+      )
       // Estado vivo de la sesión (6.5): la autoridad y el plazo se leen en cada operación, así que
       // `update` los cambia sin recargar la fiber y el cambio no cruza a otra sesión.
       let policy: ApprovalPolicy = initialPolicy
@@ -160,21 +170,50 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
         pending.delete(id)
         clearTimeout(entry.timer)
         entry.signal?.removeEventListener("abort", entry.onAbort)
-        const audit: ApprovalAudit = {
-          approvalId: entry.request.id,
-          kind: entry.request.kind,
-          ...(entry.request.tool === undefined ? {} : { tool: entry.request.tool }),
-          summary: entry.request.summary,
-          outcome: decision.outcome,
-          ...(decision.reason === undefined ? {} : { reason: decision.reason }),
-          ...(entry.request.inputDigest === undefined
-            ? {}
-            : { inputDigest: entry.request.inputDigest }),
-          ...(decision.scope === undefined ? {} : { scope: decision.scope }),
-          decidedBy,
-          ...(entry.request.artifact === undefined ? {} : { artifact: entry.request.artifact }),
-        }
         return (async () => {
+          // Una decisión con ámbito de workspace se persiste antes de auditar y resolver. Si la
+          // regla no se puede guardar, un `allowed` se convierte en `denied`: el cliente pidió
+          // recordar el permiso y no se puede fingir que se recordó. Un `denied` sigue denegando,
+          // pero el registro dice que la regla no quedó guardada.
+          let effective = decision
+          let ruleError: string | undefined
+          if (decision.scope === "workspace") {
+            const digest = entry.request.inputDigest
+            if (rules === undefined || digest === undefined) {
+              ruleError = "the workspace scope is not available for this request"
+              effective = { outcome: "denied", reason: ruleError, scope: "once" }
+            } else {
+              try {
+                await rules.add({
+                  kind: entry.request.kind,
+                  ...(entry.request.tool === undefined ? {} : { tool: entry.request.tool }),
+                  inputDigest: digest,
+                  decision: decision.outcome === "allowed" ? "allow" : "deny",
+                })
+              } catch (error) {
+                const detail = error instanceof Error ? error.message : String(error)
+                ruleError = `the workspace rule could not be saved: ${detail}`
+                effective = decision.outcome === "allowed"
+                  ? { outcome: "denied", reason: ruleError, scope: "once" }
+                  : { ...decision, scope: "once" }
+              }
+            }
+          }
+          const audit: ApprovalAudit = {
+            approvalId: entry.request.id,
+            kind: entry.request.kind,
+            ...(entry.request.tool === undefined ? {} : { tool: entry.request.tool }),
+            summary: entry.request.summary,
+            outcome: effective.outcome,
+            ...(effective.reason === undefined ? {} : { reason: effective.reason }),
+            ...(entry.request.inputDigest === undefined
+              ? {}
+              : { inputDigest: entry.request.inputDigest }),
+            ...(effective.scope === undefined ? {} : { scope: effective.scope }),
+            ...(ruleError === undefined ? {} : { ruleError }),
+            decidedBy,
+            ...(entry.request.artifact === undefined ? {} : { artifact: entry.request.artifact }),
+          }
           try {
             await ctx.events.serial("approval.settled", audit)
           } finally {
@@ -182,10 +221,10 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
               type: "approval.resolved",
               sessionId: entry.request.sessionId,
               approvalId: id,
-              outcome: decision.outcome,
-              ...(decision.reason === undefined ? {} : { reason: decision.reason }),
+              outcome: effective.outcome,
+              ...(effective.reason === undefined ? {} : { reason: effective.reason }),
             })
-            entry.resolve(decision)
+            entry.resolve(effective)
           }
         })()
       }
@@ -235,6 +274,37 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
             }
           }
           const inputDigest = await approvalInputDigest(operation.input)
+          // Las reglas del workspace afinan el caso `ask`: la política de código ya decidió `allow`
+          // o `deny` y no se toca. Se comparan por operación exacta —clase, tool y huella—, así que
+          // aprobar un `git status` no aprueba un `git push`. Un almacén ilegible no autoriza nada:
+          // se sigue preguntando.
+          if (rules !== undefined && inputDigest !== undefined) {
+            let active: readonly ApprovalRule[] = []
+            try {
+              active = await rules.list()
+            } catch {
+              active = []
+            }
+            const match = active.filter((rule) =>
+              rule.kind === operation.kind &&
+              (rule.tool ?? "") === (operation.tool ?? "") &&
+              rule.inputDigest === inputDigest
+            )
+            const denied = match.find((rule) => rule.decision === "deny")
+            if (denied !== undefined) {
+              return {
+                outcome: "denied",
+                reason: `workspace rule ${denied.id} denies ${operation.kind}`,
+              }
+            }
+            const allowed = match.find((rule) => rule.decision === "allow")
+            if (allowed !== undefined) {
+              return {
+                outcome: "allowed",
+                reason: `workspace rule ${allowed.id} allows ${operation.kind}`,
+              }
+            }
+          }
           return await service.request({
             sessionId: operation.sessionId,
             kind: operation.kind,
@@ -290,9 +360,18 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
           // Una decisión mal formada no resuelve nada: la solicitud sigue pendiente y el cliente
           // puede corregirla. Los transportes la validan antes de llegar aquí.
           if (!isDecision(decision)) return false
+          // `workspace` exige almacén y una huella con la que atar la regla; sin ellas la solicitud
+          // sigue pendiente y el cliente puede volver a decidir con `once`. Una cancelación no crea
+          // una regla.
+          if (decision.scope === "workspace") {
+            if (rules === undefined || decision.outcome === "cancelled") return false
+            const entry = pending.get(id)
+            if (entry === undefined || entry.request.inputDigest === undefined) return false
+          }
           return settle(id, decision, "client")
         },
         pending: () => [...pending.values()].map((entry) => entry.request),
+        scopes: () => scopes,
         update(patch) {
           // El parche se lee contra la lista de claves de política: `createId` —identidad del
           // provider— no está y un intento de cambiarla falla en vez de fingir una actualización.
@@ -391,7 +470,9 @@ function isDecision(value: unknown): value is ApprovalDecision {
   ) {
     return false
   }
-  if (decision.scope !== undefined && decision.scope !== "once") return false
+  if (decision.scope !== undefined && decision.scope !== "once" && decision.scope !== "workspace") {
+    return false
+  }
   return decision.reason === undefined || typeof decision.reason === "string"
 }
 

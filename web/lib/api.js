@@ -112,14 +112,20 @@ export function createApi(options) {
     /**
      * `POST /sessions/:id/approvals/:approvalId` — resuelve una solicitud pendiente.
      *
-     * El cuerpo es la decisión (`{ outcome: "allowed" | "denied" | "cancelled", reason? }`). Un id
-     * desconocido o ya resuelto responde `404`: cada solicitud es de un solo uso.
+     * El cuerpo es la decisión (`{ outcome: "allowed" | "denied" | "cancelled", reason?, scope? }`).
+     * `scope: "workspace"` exige almacén de reglas y una huella del input; un id desconocido o ya
+     * resuelto responde `404`: cada solicitud es de un solo uso.
      */
     respondApproval: (id, approvalId, decision) =>
       request(
         `/sessions/${encodeURIComponent(id)}/approvals/${encodeURIComponent(approvalId)}`,
         { method: "POST", body: decision },
       ),
+    /** `GET /approval-rules` — `{ rules }` del workspace; `404` si no hay almacén. */
+    listRules: () => request("/approval-rules"),
+    /** `DELETE /approval-rules/:ruleId` — `{ revoked, ruleId }`; `404` si ya no existe. */
+    revokeRule: (ruleId) =>
+      request(`/approval-rules/${encodeURIComponent(ruleId)}`, { method: "DELETE" }),
     /** URL absoluta del stream SSE de una sesión. */
     eventsUrl: (id) => `${baseUrl}/sessions/${encodeURIComponent(id)}/events`,
   }

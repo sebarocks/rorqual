@@ -4,6 +4,8 @@ import {
   agentComponent,
   approvalComponent,
   type ApprovalOptions,
+  approvalRulesComponent,
+  type ApprovalRuleStore,
   httpComponent,
   type HttpOptions,
   type Llm,
@@ -20,6 +22,7 @@ import {
   installInteractive,
   installStorage,
   jsonApi,
+  MemoryRuleStore,
   MemorySessionFileSystem,
   nextEvent,
   TEST_TOKEN,
@@ -295,7 +298,11 @@ function toolCallLlm(name: string): Llm {
  * recorre una tool de una capacidad; `approval: false` monta una composición sin la capacidad.
  */
 async function approvalSetup(
-  options: { readonly approval?: ApprovalOptions | false } = {},
+  options: {
+    readonly approval?: ApprovalOptions | false
+    /** Almacén de reglas montado en el árbol raíz y en las sesiones (M4b). */
+    readonly rules?: ApprovalRuleStore
+  } = {},
 ): Promise<{ ctx: Context; executions: () => number }> {
   let executed = 0
   const ctx = Context.create()
@@ -313,7 +320,13 @@ async function approvalSetup(
     approvalComponent({ createId: () => "approval-1", ...options.approval }),
     agentComponent(),
   ]
-  await installStorage(ctx, new MemorySessionFileSystem(), { composition })
+  await installStorage(ctx, new MemorySessionFileSystem(), {
+    composition,
+    ...(options.rules === undefined ? {} : { approvalRules: options.rules }),
+  })
+  if (options.rules !== undefined) {
+    await ctx.use(approvalRulesComponent({ store: options.rules })).await()
+  }
   await installHttp(ctx, { authToken: TEST_TOKEN, allowAnonymous: false })
   return { ctx, executions: () => executed }
 }
@@ -415,6 +428,124 @@ Deno.test("el detalle expone lo que espera decisión y deja de exponerlo al reso
   )
   assertEquals(settled.approvals, [])
 
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el detalle expone los ámbitos de decisión según el almacén", async () => {
+  const plain = await approvalSetup()
+  try {
+    const created = await createSession(plain.ctx)
+    const detail = await readJson<{ approvalScopes: string[] }>(
+      await plain.ctx.httpServer.fetch(api(`/sessions/${created.id}`, {}, TEST_TOKEN)),
+    )
+    assertEquals(detail.approvalScopes, ["once"])
+  } finally {
+    await plain.ctx.fiber.dispose()
+  }
+
+  const withRules = await approvalSetup({ rules: new MemoryRuleStore() })
+  try {
+    const created = await createSession(withRules.ctx)
+    const detail = await readJson<{ approvalScopes: string[] }>(
+      await withRules.ctx.httpServer.fetch(api(`/sessions/${created.id}`, {}, TEST_TOKEN)),
+    )
+    assertEquals(detail.approvalScopes, ["once", "workspace"])
+  } finally {
+    await withRules.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una decisión workspace crea una regla y las rutas la listan y revocan", async () => {
+  const rules = new MemoryRuleStore()
+  const { ctx } = await approvalSetup({ rules })
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+  const created = await createSession(ctx)
+
+  const started = await fetch(
+    jsonApi(`/sessions/${created.id}/messages`, "POST", { message: "run it" }, TEST_TOKEN),
+  )
+  assertEquals(started.status, 202)
+  await started.body?.cancel()
+  await nextEvent(ctx, "approval.requested")
+  const completed = nextEvent(ctx, "run.completed")
+  const decision = await fetch(
+    jsonApi(
+      `/sessions/${created.id}/approvals/approval-1`,
+      "POST",
+      { outcome: "allowed", scope: "workspace" },
+      TEST_TOKEN,
+    ),
+  )
+  assertEquals(decision.status, 200)
+  await completed
+
+  const listed = await readJson<{
+    rules: Array<{ id: string; kind: string; tool?: string; decision: string }>
+  }>(await fetch(api("/approval-rules", {}, TEST_TOKEN)))
+  assertEquals(listed.rules.length, 1)
+  assertEquals(listed.rules[0].kind, "shell")
+  assertEquals(listed.rules[0].tool, "run_command")
+  assertEquals(listed.rules[0].decision, "allow")
+
+  const revoked = await fetch(
+    api(`/approval-rules/${listed.rules[0].id}`, { method: "DELETE" }, TEST_TOKEN),
+  )
+  assertEquals(revoked.status, 200)
+  assertEquals(await readJson(revoked), { revoked: true, ruleId: listed.rules[0].id })
+  const empty = await readJson<{ rules: unknown[] }>(
+    await fetch(api("/approval-rules", {}, TEST_TOKEN)),
+  )
+  assertEquals(empty.rules, [])
+  // Revocar de nuevo ya no encuentra la regla.
+  const again = await fetch(
+    api(`/approval-rules/${listed.rules[0].id}`, { method: "DELETE" }, TEST_TOKEN),
+  )
+  assertEquals(again.status, 404)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("una decisión workspace sin almacén responde invalid_input y no resuelve", async () => {
+  const { ctx } = await approvalSetup()
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+  const created = await createSession(ctx)
+
+  const started = await fetch(
+    jsonApi(`/sessions/${created.id}/messages`, "POST", { message: "run it" }, TEST_TOKEN),
+  )
+  assertEquals(started.status, 202)
+  await started.body?.cancel()
+  await nextEvent(ctx, "approval.requested")
+
+  const invalid = await fetch(
+    jsonApi(
+      `/sessions/${created.id}/approvals/approval-1`,
+      "POST",
+      { outcome: "allowed", scope: "workspace" },
+      TEST_TOKEN,
+    ),
+  )
+  assertEquals(invalid.status, 400)
+  assertEquals((await readError(invalid)).code, "invalid_input")
+
+  // La solicitud sigue pendiente: se puede volver a decidir con `once`.
+  const pending = await readJson<{ approvals: Array<{ id: string }> }>(
+    await fetch(api(`/sessions/${created.id}`, {}, TEST_TOKEN)),
+  )
+  assertEquals(pending.approvals.map((request) => request.id), ["approval-1"])
+  const completed = nextEvent(ctx, "run.completed")
+  const decision = await fetch(
+    jsonApi(
+      `/sessions/${created.id}/approvals/approval-1`,
+      "POST",
+      { outcome: "allowed" },
+      TEST_TOKEN,
+    ),
+  )
+  assertEquals(decision.status, 200)
+  await completed
+
+  // Sin almacén, las rutas de reglas no se registran.
+  assertEquals((await fetch(api("/approval-rules", {}, TEST_TOKEN))).status, 404)
   await ctx.fiber.dispose()
 })
 
@@ -536,6 +667,7 @@ Deno.test("el detalle sanea un details que no se puede serializar", async () => 
           summary: "Run",
           details: circular,
         }],
+        scopes: () => ["once"],
       })
     },
   }
