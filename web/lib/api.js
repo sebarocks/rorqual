@@ -70,11 +70,19 @@ export function createApi(options) {
 
   return {
     baseUrl,
-    /** `GET /sessions` — lista con estado y cuarentena. */
+    /**
+     * `GET /sessions` — `{ groups, quarantined }`.
+     *
+     * `groups` es la vista agrupada por workspace (M6): `workspace: null` es «sin agrupar». Las
+     * sesiones siguen planas en el almacenamiento; el grupo es una proyección de la cabecera.
+     */
     listSessions: () => request("/sessions"),
-    /** `POST /sessions` — `{ id, createdAt }`. */
+    /** `POST /sessions` — `{ id, createdAt, workspace?, containment }`. */
     createSession: () => request("/sessions", { method: "POST" }),
-    /** `GET /sessions/:id` — `{ id, createdAt, status, messages, lastSeq, approvals }`. */
+    /**
+     * `GET /sessions/:id` — la vista de sesión (M6): `{ id, createdAt, workspace?, mode, status,
+     * messages, lastSeq, approvals, approvalScopes, containment? }`.
+     */
     getSession: (id) => request(`/sessions/${encodeURIComponent(id)}`),
     /**
      * `DELETE /sessions/:id` — 204.

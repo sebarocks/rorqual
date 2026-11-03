@@ -114,8 +114,9 @@ Qué cubre y qué no:
 - Seatbelt, bubblewrap/landlock, sandbox de Windows ni un backend Docker (P9.3).
 - Contención de red por host o destino.
 - Contención de artefactos in-process.
-- Persistir el modo en la cabecera antes de la v3 (D119); hasta entonces, reabrir una sesión la
-  monta con el modo por defecto del store.
+- Aplicar el modo fuera de `shell` y `fs`: la red y los artefactos in-process no están contenidos.
+  El modo se registra en la cabecera v3 (D124) y se revalida al abrir; un modo sin backend falla
+  cerrado, pero eso no lo convierte en una jaula.
 
 ## 6. Recomendaciones
 

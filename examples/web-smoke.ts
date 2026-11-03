@@ -212,11 +212,22 @@ try {
   const created = await api.createSession()
   const sessionId = created.id as string
   check("createApi crea una sesión", typeof sessionId === "string" && sessionId.length > 0)
+  const listed = await api.listSessions()
+  check(
+    "el listado agrupa por el workspace del entrypoint",
+    listed.groups.some((group: { workspace: string | null; sessions: Array<{ id: string }> }) =>
+      group.workspace === Deno.cwd() && group.sessions.some((session) => session.id === sessionId)
+    ),
+  )
 
   await api.sendMessage(sessionId, "hola")
   const mark = await waitForMessages(api, sessionId, 2)
   check("el primer run deja historial y marca de secuencia", mark.lastSeq >= 2)
   check("el detalle informa el estado de la sesión", mark.status === "idle")
+  check(
+    "el detalle expone la vista de sesión: modo y workspace",
+    mark.mode === "full" && mark.workspace === Deno.cwd(),
+  )
 
   // La unión historial → stream: se abre `since=lastSeq` y se lanza un run en vivo. Ninguna
   // ventana entre la lectura y la suscripción puede perderse (D69).
@@ -373,7 +384,9 @@ try {
   const afterDelete = await api.listSessions()
   check(
     "la sesión borrada desaparece de la lista",
-    !afterDelete.sessions.some((session: { id: string }) => session.id === sessionId),
+    !afterDelete.groups.some((group: { sessions: Array<{ id: string }> }) =>
+      group.sessions.some((session: { id: string }) => session.id === sessionId)
+    ),
   )
 } finally {
   await ctx.fiber.dispose()
@@ -390,6 +403,8 @@ async function waitForMessages(
   messages: ReadonlyArray<{ role: string; content?: string }>
   lastSeq: number
   status: string
+  mode: string
+  workspace?: string
 }> {
   const deadline = Date.now() + 5000
   while (Date.now() < deadline) {

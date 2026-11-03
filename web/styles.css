@@ -441,3 +441,15 @@ textarea:focus {
 .message-streaming .message-content {
   opacity: 0.85;
 }
+
+/* Agrupación de sesiones por workspace (M6). */
+.session-group {
+  margin: 0.5rem 0.25rem 0.25rem;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -95,11 +95,11 @@ const CORS_ALLOWED_HEADERS = "authorization, content-type, last-event-id"
 export function httpComponent(options: HttpOptions): Component {
   const resolved = resolveOptions(options)
   return {
-    // `events` entra solo para publicar la marca de secuencia por sesión (`lastSeq`), que es lo
-    // que permite unir historial y stream sin perder eventos; `llm` sigue fuera, que es la
-    // garantía que importa (D64, D69). `approvalRules` es opcional: sin almacén no hay rutas de
-    // reglas y una decisión con `scope: "workspace"` se rechaza (M4b).
-    inject: ["sessionStore", "sessionRuns", "runManager", "events"],
+    // El transporte lee la vista de sesión (M6) y no el bus ni el árbol de la sesión: por eso ya no
+    // inyecta `events` ni consulta `mounted().service(...)`. `llm` sigue fuera, que es la garantía
+    // que importa (D64, D69). `approvalRules` es opcional: sin almacén no hay rutas de reglas y una
+    // decisión con `scope: "workspace"` se rechaza (M4b).
+    inject: ["sessionStore", "sessionRuns", "runManager"],
     optional: ["approvalRules"],
     provide: ["httpServer"],
     apply: async function* (ctx) {
@@ -171,6 +171,7 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
         return jsonResponse(201, {
           id: session.id,
           createdAt: session.createdAt,
+          ...(session.workspace === undefined ? {} : { workspace: session.workspace }),
           ...(containment === undefined ? {} : { containment }),
         })
       },
@@ -180,10 +181,8 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
       path: "/sessions",
       handler: () =>
         jsonResponse(200, {
-          sessions: ctx.sessionStore.list().map((session) => ({
-            ...session,
-            status: ctx.sessionRuns.status(session.id),
-          })),
+          // La agrupación es una proyección de la cabecera (M6): el almacenamiento sigue plano.
+          groups: ctx.sessionStore.groups(),
           quarantined: ctx.sessionStore.quarantined(),
         }),
     },
@@ -191,29 +190,14 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
       method: "GET",
       path: "/sessions/:id",
       handler: (_request, params) => {
-        const info = ctx.sessionStore.list().find((session) => session.id === params.id)
-        if (!info) throw new HarnessError("not_found", `Unknown session: ${params.id}`)
-        const approval = ctx.sessionStore.mounted(info.id)?.service("approval")
-        const containment = ctx.sessionStore.mounted(info.id)?.service("containment")
+        // Una sola lectura sirve la vista (M6): historial, estado, aprobaciones pendientes y la
+        // marca del stream. No monta el árbol, así que observar no materializa la sesión.
+        const view = ctx.sessionStore.view(params.id)
+        if (!view) throw new HarnessError("not_found", `Unknown session: ${params.id}`)
         return jsonResponse(200, {
-          id: info.id,
-          createdAt: info.createdAt,
-          status: ctx.sessionRuns.status(info.id),
-          // `history` no monta el árbol: observar una sesión no la materializa.
-          messages: ctx.sessionStore.history(info.id) ?? [],
-          // Marca de unión con el stream: el cliente abre `events?since=lastSeq` y no pierde los
-          // eventos publicados entre esta lectura y la suscripción (D69).
-          lastSeq: ctx.events.lastSeqFor(info.id),
-          // Solicitudes de autorización pendientes. `mounted` no monta el árbol: si no está
-          // montado no hay servicio vivo, y una lectura no debe materializar la sesión. Es la vía
-          // por la que un cliente que llega tarde —o que recarga la página— ve lo que espera
-          // decisión, porque el stream reanudado desde `lastSeq` ya no reproduce la solicitud.
-          approvals: (approval?.pending() ?? []).map(wireApproval),
-          // Ámbitos de decisión que la sesión puede aplicar. `workspace` solo aparece si la
-          // composición montó un almacén de reglas (M4b); el cliente esconde «recordar» si no está.
-          approvalScopes: approval?.scopes() ?? [],
-          // Modo y grado de contención de la sesión (M3): el cliente ve si corre sin backend.
-          ...(containment === undefined ? {} : { containment }),
+          ...view,
+          // El `details` de una solicitud puede no serializar; se sustituye en el borde.
+          approvals: view.approvals.map(wireApproval),
         })
       },
     },

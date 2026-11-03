@@ -285,17 +285,17 @@ AUTH="Authorization: Bearer $TOKEN"
 
 ```bash
 curl -s "$BASE/health"                                     # 200, sin credencial
-curl -s -H "$AUTH" "$BASE/sessions"                        # 200, lista con estado
-curl -s -X POST -H "$AUTH" "$BASE/sessions"                # 201, {id, createdAt}
+curl -s -H "$AUTH" "$BASE/sessions"                        # 200, grupos por workspace + cuarentena
+curl -s -X POST -H "$AUTH" "$BASE/sessions"                # 201, {id, createdAt, workspace?, containment}
 SESSION="<id devuelto>"
 
 curl -s -X POST -H "$AUTH" -H 'content-type: application/json' \
   -d '{"message":"¿Cuánto es 20 * (2 + 1)?"}' \
   "$BASE/sessions/$SESSION/messages"                       # 202, {runId}
 
-curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events"        # SSE en vivo; Ctrl-C para salir
-curl -s -H "$AUTH" "$BASE/sessions/$SESSION"               # 200, metadata, transcript, lastSeq y
-#   approvals: lo que espera decisión (un cliente que llega tarde ve la solicitud por aquí)
+curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events"        # SSE en vivo (run.delta incluido)
+curl -s -H "$AUTH" "$BASE/sessions/$SESSION"               # 200, vista de sesión: historial, estado,
+#   lastSeq, approvals y scopes — lo que espera decisión se ve aquí aunque el cliente llegue tarde
 
 # Para no perder nada entre leer el historial y suscribirse:
 #   LAST=$(curl -s -H "$AUTH" "$BASE/sessions/$SESSION" | jq .lastSeq)
@@ -313,9 +313,9 @@ curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"     # 204
 | Método    | Ruta                                  | Éxito                                                       |
 | --------- | ------------------------------------- | ----------------------------------------------------------- |
 | `GET`     | `/health`                             | `200 {status}`                                              |
-| `POST`    | `/sessions`                           | `201 {id, createdAt}`                                       |
-| `GET`     | `/sessions`                           | `200 {sessions, quarantined}`                               |
-| `GET`     | `/sessions/:id`                       | `200 {id, createdAt, status, messages, lastSeq, approvals}` |
+| `POST`    | `/sessions`                           | `201 {id, createdAt, workspace?, containment}`              |
+| `GET`     | `/sessions`                           | `200 {groups, quarantined}` (`workspace: null` = sin agrupar) |
+| `GET`     | `/sessions/:id`                       | `200` vista de sesión (`mode`, historial, `lastSeq`, …)     |
 | `DELETE`  | `/sessions/:id`                       | `204`                                                       |
 | `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                               |
 | `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                           |
@@ -358,6 +358,7 @@ import { denoCommandRunner, denoPathPort, denoSessionFileSystem } from "@rorqual
 
 sessionStoreComponent({
   // El harness no aporta defaults del host: cada puerto se pasa explícito.
+  workspace: Deno.cwd(), // el entrypoint lo conoce; queda en la cabecera v3
   fileSystem: denoSessionFileSystem,
   composition: [
     approvalComponent({ policy }), // decide allow/deny/ask por `kind` ("shell")
@@ -386,6 +387,7 @@ harness.
 import { denoSessionFileSystem } from "@rorqual/platform-deno"
 
 sessionStoreComponent({
+  workspace: Deno.cwd(),
   fileSystem: denoSessionFileSystem,
   composition: [
     approvalComponent({ policy }), // decide allow/deny/ask por `kind` ("web.mutate")

@@ -3117,3 +3117,62 @@ acepta `onTextDelta`; el cliente web y el smoke de web lo ejercitan. El replay n
 deltas no son golden: los escenarios siguen comparando el `.jsonl` con el mismo normalizador.
 
 **Validación.** `deno task test` en **507**; `deno task check`, `check:no-host` y `fmt` limpios.
+
+### M6 — Vista de sesión para los transportes
+
+**D126 · La vista de sesión es una proyección del store y la agrupación por workspace vive en
+ella.** El transporte HTTP leía el árbol de la sesión por `mounted().service("approval")`, el
+historial por `history()` y la marca del stream por el bus: con cinco capacidades era una puerta
+elegante, con treinta sería una dependencia de la composición interna. La vista cierra esa puerta
+sin inventar un segundo almacén.
+
+**Q7 respondida.** La vista es una **proyección** de lo que el store ya sabe, no un contrato nuevo
+de eventos ni un almacén paralelo. Se calcula en el store —que es el dueño del `.jsonl`, del estado
+de ejecución y del árbol montado— y el transporte la consume entera. `service(key)` sigue
+existiendo, pero como escape interno para capacidades, no como camino del transporte.
+
+**Qué entra.**
+
+- `SessionView`: `id`, `createdAt`, `workspace?`, `mode`, `status`, `messages`, `lastSeq`,
+  `approvals`, `approvalScopes` y `containment?`. El modo y el reporte se derivan del registro de la
+  cabecera y del backend del store, así que una sesión cerrada también dice bajo qué frontera se
+  creó. Si este binario no tiene backend para ese modo, `containment` se omite y abrirla falla
+  cerrado.
+- `SessionSummary` y `WorkspaceGroup`, y `SessionStore.groups()`: los grupos con workspace van por
+  ruta y el grupo «sin agrupar» (`null`) al final; dentro de cada grupo se conserva el orden de
+  `list()`. Agrupar no monta árboles ni crea directorios.
+- La vista **no materializa** la sesión: el historial sale del árbol validado al recuperar, las
+  aprobaciones solo están si el árbol ya está montado (no hay servicio vivo que consultar antes) y
+  la marca `lastSeq` viene del bus raíz. Un lector no cambia el estado de la sesión.
+- HTTP: `GET /sessions` responde `{groups, quarantined}`; `GET /sessions/:id` responde la vista y
+  sanea el `details` de cada solicitud en el borde; `POST /sessions` añade `workspace?`.
+  `httpComponent` deja de inyectar `events`: ya no lo necesita para nada.
+- CLI: `/sessions` imprime una cabecera por grupo; `/history` y `/containment` leen la vista sin
+  abrir la sesión, así que un modo no disponible se reporta en vez de fallar al montar.
+- Cliente web: la lista lateral agrupa por workspace y conserva la lista plana cuando el servidor no
+  manda grupos (compatibilidad con un payload anterior). El detalle sigue sembrando aprobaciones,
+  ámbitos y `lastSeq` desde la misma vista.
+
+**Por qué en el store y no en un componente.** Un `sessionViewComponent` habría añadido una segunda
+puerta de lectura que, para las aprobaciones, seguiría necesitando el árbol montado; el store ya
+tiene todo lo necesario en el mismo objeto que implementa `SessionRuns`. La proyección no duplica
+estado: cada campo se deriva en el momento de la lectura.
+
+**Alternativas descartadas.** Un DTO con las entradas del árbol, porque el árbol es materia de
+`fork`/`entries` y no de pintar la conversación; un segundo almacén de vistas, porque duplicaría el
+ciclo de vida y el replay; dejar el detalle como estaba y añadir solo `groups`, porque el transporte
+seguiría leyendo la composición interna.
+
+**Límites declarados.** Las aprobaciones de una sesión cerrada no se pueden reconstruir sin
+montarla: la vista las devuelve vacías y el cliente que llega tarde las ve al abrirla con una
+ejecución viva. La agrupación sigue derivándose de la ruta de la cabecera, así que una ruta
+reutilizada agrupa historial ajeno de forma visible; la **cuenta explícita de workspace** (D119)
+sigue diferida y pertenece a una vista posterior. El cambio de forma de `GET /sessions` es
+incompatible con un cliente anterior: el proyecto está antes de 1.0 y el cliente del repositorio se
+actualiza en la misma entrega.
+
+**Consecuencias.** `SessionStore` gana `view` y `groups`; `SessionView`, `SessionSummary` y
+`WorkspaceGroup` entran en el paquete público; la respuesta de `GET /sessions` cambia; la CLI y el
+cliente web consumen la vista. El replay no cambia: no toca transportes ni monta sesiones para leer.
+
+**Validación.** `deno task test` en **512**; `deno task check`, `check:no-host` y `fmt` limpios.

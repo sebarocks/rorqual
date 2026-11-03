@@ -48,7 +48,14 @@ const state = {
   /** @type {ReturnType<typeof createApi> | undefined} */
   api: undefined,
   token: "",
-  /** @type {ReadonlyArray<{ id: string, createdAt: string, status: string }>} */
+  /**
+   * Sesiones agrupadas por workspace (M6). El grupo `workspace: null` es «sin agrupar» y lo forman
+   * las sesiones v0–v2 y las que el entrypoint no declaró.
+   *
+   * @type {ReadonlyArray<{ workspace: string | null, sessions: ReadonlyArray<{ id: string, createdAt: string, status: string, workspace?: string }> }>}
+   */
+  groups: [],
+  /** @type {ReadonlyArray<{ id: string, createdAt: string, status: string, workspace?: string }>} */
   sessions: [],
   selectedId: undefined,
   /** @type {ReadonlyArray<{ role: string, content?: string, toolCallId?: string, toolCalls?: ReadonlyArray<{ id: string, name: string, input: unknown }> }>} */
@@ -146,7 +153,12 @@ async function loadSessions() {
   if (!state.api) return
   try {
     const payload = await state.api.listSessions()
-    state.sessions = payload.sessions ?? []
+    // El servidor devuelve grupos; `sessions` plano se conserva para las operaciones que solo
+    // necesitan ids (borrar, seleccionar) y para un servidor anterior sin agrupación.
+    state.groups = Array.isArray(payload.groups)
+      ? payload.groups
+      : [{ workspace: null, sessions: payload.sessions ?? [] }]
+    state.sessions = state.groups.flatMap((group) => group.sessions)
     renderSessions()
     renderQuarantine(payload.quarantined ?? [])
   } catch (error) {
@@ -469,27 +481,42 @@ function renderSessions() {
     els.sessions.append(el("li", { class: "empty", text: "Sin sesiones" }))
     return
   }
-  for (const session of state.sessions) {
-    const selected = session.id === state.selectedId
-    const armed = deleteConfirmations.isArmed(session.id)
-    const li = el("li", { class: selected ? "session selected" : "session" })
-    li.append(
-      el("button", {
-        type: "button",
-        class: "session-main",
-        onclick: () => void selectSession(session.id),
-      }, [
-        el("span", { class: "session-id", text: session.id }),
-        el("span", { class: `badge badge-${session.status}`, text: session.status }),
-      ]),
-      el("button", {
-        type: "button",
-        class: armed ? "session-delete danger" : "session-delete",
-        text: armed ? "¿Seguro?" : "Borrar",
-        onclick: () => requestDelete(session.id),
-      }),
-    )
-    els.sessions.append(li)
+  // Una única sesión sin workspace mantiene la lista plana; con más grupos, cada workspace —o
+  // «sin agrupar»— lleva su encabezado. El grupo es una proyección de la cabecera (D119), no una
+  // jerarquía del almacenamiento.
+  const showGroups = state.groups.length > 1 || (state.groups[0]?.workspace ?? null) !== null
+  for (const group of state.groups) {
+    if (showGroups) {
+      els.sessions.append(
+        el("li", {
+          class: "session-group",
+          text: group.workspace ?? "sin agrupar",
+          title: group.workspace ?? "Sesiones sin workspace declarado",
+        }),
+      )
+    }
+    for (const session of group.sessions) {
+      const selected = session.id === state.selectedId
+      const armed = deleteConfirmations.isArmed(session.id)
+      const li = el("li", { class: selected ? "session selected" : "session" })
+      li.append(
+        el("button", {
+          type: "button",
+          class: "session-main",
+          onclick: () => void selectSession(session.id),
+        }, [
+          el("span", { class: "session-id", text: session.id }),
+          el("span", { class: `badge badge-${session.status}`, text: session.status }),
+        ]),
+        el("button", {
+          type: "button",
+          class: armed ? "session-delete danger" : "session-delete",
+          text: armed ? "¿Seguro?" : "Borrar",
+          onclick: () => requestDelete(session.id),
+        }),
+      )
+      els.sessions.append(li)
+    }
   }
 }
 

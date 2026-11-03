@@ -77,6 +77,8 @@ export type {
   SessionRuns,
   SessionStatus,
   SessionStore,
+  SessionSummary,
+  SessionView,
   ShellLimits,
   ShellPolicyUpdate,
   ShellResult,
@@ -97,6 +99,7 @@ export type {
   WebPolicyUpdate,
   WebResponse,
   WebService,
+  WorkspaceGroup,
 } from "./src/contracts.ts"
 export { agentComponent, type AgentOptions } from "./src/agent.ts"
 export {

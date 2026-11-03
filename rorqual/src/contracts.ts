@@ -149,6 +149,54 @@ export interface SessionInfo {
   readonly workspace?: string
 }
 
+/** Sesión en una lista agrupada por workspace (M6). */
+export interface SessionSummary extends SessionInfo {
+  readonly status: SessionStatus
+}
+
+/**
+ * Grupo de sesiones por workspace (M6).
+ *
+ * `workspace: null` es el grupo **sin agrupar**: lo forman las sesiones v0–v2 y las que el
+ * entrypoint no declaró. Agrupar es una proyección del registro de la cabecera, no una jerarquía del
+ * almacenamiento (D119): una ruta reutilizada por otro proyecto agrupa historial ajeno, de forma
+ * visible, hasta que exista la cuenta explícita de workspace.
+ */
+export interface WorkspaceGroup {
+  readonly workspace: string | null
+  readonly sessions: readonly SessionSummary[]
+}
+
+/**
+ * Proyección de una sesión para los transportes (M6).
+ *
+ * Reúne lo que un cliente necesita para pintar y reanudar un run sin conocer la composición de la
+ * sesión: historial, estado, aprobaciones pendientes y la marca del stream. `service(key)` deja de
+ * ser el camino del transporte y queda como escape interno del store. No monta la sesión: si no
+ * está abierta, `approvals` y `approvalScopes` vienen vacíos porque no hay servicio vivo que
+ * consultar, y una lectura no debe materializarla.
+ */
+export interface SessionView extends SessionInfo {
+  /** Modo efectivo de la sesión; el que el store validó, no el que se pidió al crearla. */
+  readonly mode: ExecutionMode
+  readonly status: SessionStatus
+  readonly messages: readonly Message[]
+  /**
+   * Marca de unión con el stream: el cliente abre `events?since=lastSeq` y no pierde los eventos
+   * publicados entre la lectura y la suscripción.
+   */
+  readonly lastSeq: number
+  /** Solicitudes de autorización pendientes de la sesión montada; vacío si no lo está. */
+  readonly approvals: readonly ApprovalRequest[]
+  /** Ámbitos de decisión aplicables (`once`, y `workspace` si hay almacén de reglas). */
+  readonly approvalScopes: readonly ApprovalScope[]
+  /**
+   * Reporte de contención del modo registrado. Se omite si este binario no tiene backend para ese
+   * modo: la sesión se lista, pero abrirla falla cerrado.
+   */
+  readonly containment?: ContainmentService
+}
+
 /** Sesión cuyo `.jsonl` no se pudo leer y quedó apartado del conjunto activo. */
 export interface QuarantinedSession {
   readonly id: string
@@ -226,6 +274,23 @@ export interface SessionStore {
   open(id: string): Promise<ManagedSession | undefined>
   /** Metadata de todas las sesiones conocidas; no monta ningún árbol. */
   list(): readonly SessionInfo[]
+  /**
+   * Vista de una sesión para los transportes (M6), sin montarla.
+   *
+   * Es la proyección que reemplaza a la lectura del árbol por `service(key)`: historial, estado,
+   * aprobaciones pendientes, ámbitos y la marca del stream. Si la sesión está montada, el historial
+   * y las aprobaciones son los vivos; si no, los validados del archivo y una lista vacía de
+   * aprobaciones. `undefined` si la sesión no existe.
+   */
+  view(id: string): SessionView | undefined
+  /**
+   * Sesiones agrupadas por workspace (M6), sin montar ningún árbol.
+   *
+   * Los grupos con workspace van ordenados por ruta y el grupo «sin agrupar» (`null`) al final. Cada
+   * grupo conserva el orden de `list()` (fecha de alta y luego id). Es la lectura que sirve el
+   * listado del transporte; el almacenamiento sigue siendo plano (D119).
+   */
+  groups(): readonly WorkspaceGroup[]
   /**
    * La sesión **ya materializada**, sin montarla.
    *

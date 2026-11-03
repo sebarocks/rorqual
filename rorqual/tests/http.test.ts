@@ -67,13 +67,19 @@ Deno.test("POST /sessions crea y GET /sessions/:id sirve metadata, estado e hist
   const fetch = (request: Request) => ctx.httpServer.fetch(request)
   const created = await createSession(ctx)
 
-  const listed = await readJson<{ sessions: Array<Record<string, unknown>> }>(
+  const listed = await readJson<{
+    groups: Array<{ workspace: string | null; sessions: Array<Record<string, unknown>> }>
+  }>(
     await fetch(api("/sessions", {}, TEST_TOKEN)),
   )
-  assertEquals(listed.sessions, [{
-    id: created.id,
-    createdAt: created.createdAt,
-    status: "idle",
+  // La sesión no declara workspace en esta composición: cae en el grupo «sin agrupar».
+  assertEquals(listed.groups, [{
+    workspace: null,
+    sessions: [{
+      id: created.id,
+      createdAt: created.createdAt,
+      status: "idle",
+    }],
   }])
 
   const completed = nextEvent(ctx, "run.completed")
@@ -86,11 +92,22 @@ Deno.test("POST /sessions crea y GET /sessions/:id sirve metadata, estado e hist
   await completed
 
   const detail = await readJson<
-    { status: string; lastSeq: number; messages: Array<{ content: string }> }
+    {
+      status: string
+      mode: string
+      lastSeq: number
+      messages: Array<{ content: string }>
+      approvals: readonly unknown[]
+      approvalScopes: readonly string[]
+    }
   >(
     await fetch(api(`/sessions/${created.id}`, {}, TEST_TOKEN)),
   )
   assertEquals(detail.status, "idle")
+  // La vista (M6) trae el modo efectivo y las listas de decisión aunque la sesión no esté montada.
+  assertEquals(detail.mode, "full")
+  assertEquals(detail.approvals, [])
+  assertEquals(detail.approvalScopes, [])
   assertEquals(detail.messages.map((message) => message.content), ["hola", "answer:hola"])
   // Marca de unión con el stream: la última secuencia publicada para esa sesión.
   assertEquals(detail.lastSeq, ctx.events.lastSeqFor(created.id))
@@ -748,9 +765,11 @@ Deno.test("el detalle sanea un details que no se puede serializar", async () => 
 
 Deno.test("el transporte HTTP no inyecta el LLM ni conoce credenciales del proveedor", () => {
   const component = httpComponent({ serve: null, allowAnonymous: true })
-  // `events` entra solo para la marca de secuencia; la ausencia de `llm` es la garantía que importa.
-  assertEquals(component.inject, ["sessionStore", "sessionRuns", "runManager", "events"])
+  // El transporte consume la vista (M6) y no el bus ni el árbol de la sesión; la ausencia de `llm`
+  // es la garantía que importa.
+  assertEquals(component.inject, ["sessionStore", "sessionRuns", "runManager"])
   assertEquals(component.inject?.includes("llm"), false)
+  assertEquals(component.inject?.includes("events"), false)
 })
 
 Deno.test("el forcejeo de credencial también está limitado", async () => {

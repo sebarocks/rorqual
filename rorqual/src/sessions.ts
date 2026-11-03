@@ -20,8 +20,11 @@ import type {
   SessionRuns,
   SessionStatus,
   SessionStore,
+  SessionSummary,
+  SessionView,
   ToolDefinition,
   ToolSet,
+  WorkspaceGroup,
 } from "./contracts.ts"
 import { agentComponent } from "./agent.ts"
 import { readExecutionMode, resolveContainment } from "./capabilities/containment.ts"
@@ -537,6 +540,60 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         ...(workspace === undefined ? {} : { workspace }),
       }))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+  }
+
+  /**
+   * Vista de una sesión para los transportes (M6), sin montarla.
+   *
+   * Es la proyección que sustituye a leer el árbol por `service(key)`: el transporte deja de
+   * depender de la composición interna. Si la sesión está montada, las aprobaciones y el historial
+   * son los vivos; si no, las aprobaciones están vacías porque no hay servicio al que preguntar y
+   * una lectura no debe materializar la sesión (D61).
+   */
+  view(id: string): SessionView | undefined {
+    const entry = this.#sessions.get(id)
+    if (entry === undefined) return undefined
+    const mounted = entry.managed
+    const approval = mounted?.service("approval")
+    const mode = entry.mode ?? this.#defaultContainment.mode
+    // El reporte se deriva del modo registrado, no del árbol montado: una sesión cerrada también
+    // dice bajo qué frontera se creó. Si este binario no tiene backend para ese modo, se omite y
+    // abrirla fallará cerrado.
+    const containment = resolveContainment(mode, this.#sandbox)
+    return {
+      id: entry.id,
+      createdAt: entry.createdAt,
+      ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
+      mode,
+      status: entry.status,
+      messages: mounted ? mounted.session.messages() : messagesOf(entry.log ?? []),
+      lastSeq: this.#events.lastSeqFor(id),
+      approvals: approval?.pending() ?? [],
+      approvalScopes: approval?.scopes() ?? [],
+      ...(containment === undefined ? {} : { containment }),
+    }
+  }
+
+  /**
+   * Sesiones agrupadas por workspace (M6), sin montar ningún árbol.
+   *
+   * `list()` ya viene ordenado por alta; agrupar conserva ese orden dentro de cada grupo. El grupo
+   * «sin agrupar» va al final para que los workspaces declarados queden a la vista.
+   */
+  groups(): readonly WorkspaceGroup[] {
+    const byWorkspace = new Map<string | null, SessionSummary[]>()
+    for (const session of this.list()) {
+      const workspace = session.workspace ?? null
+      const group = byWorkspace.get(workspace) ?? []
+      group.push({ ...session, status: this.status(session.id) })
+      byWorkspace.set(workspace, group)
+    }
+    const named = [...byWorkspace.keys()]
+      .filter((workspace): workspace is string => workspace !== null)
+      .sort((a, b) => a.localeCompare(b))
+    const order: Array<string | null> = [...named]
+    if (byWorkspace.has(null)) order.push(null)
+    return order.map((workspace) => ({ workspace, sessions: byWorkspace.get(workspace) ?? [] }))
   }
 
   mounted(id: string): ManagedSession | undefined {

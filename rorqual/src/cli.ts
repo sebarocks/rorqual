@@ -1,13 +1,6 @@
 import type { Component } from "@stroma/core"
 import { UNSERIALIZABLE } from "./contracts.ts"
-import type {
-  ApprovalRuleStore,
-  ApprovalScope,
-  Cli,
-  HarnessEvent,
-  ManagedSession,
-  Message,
-} from "./contracts.ts"
+import type { ApprovalRuleStore, ApprovalScope, Cli, HarnessEvent, Message } from "./contracts.ts"
 
 /**
  * Fábrica de entrada de líneas.
@@ -102,15 +95,24 @@ export function cliComponent(options: CliOptions): Component {
                   const session = await ctx.sessionStore.create()
                   selectedId = session.id
                   output(`Created session ${session.id}`)
-                  const containment = describeContainment(session)
-                  if (containment) output(containment)
-                } else if (command === "/sessions") {
-                  for (const session of ctx.sessionStore.list()) {
+                  const containment = ctx.sessionStore.view(session.id)?.containment
+                  if (containment) {
                     output(
-                      `${
-                        session.id === selectedId ? "* " : "  "
-                      }${session.id} ${session.createdAt}`,
+                      `Containment: ${containment.mode} (${containment.enforcement}, backend ${containment.backend})`,
                     )
+                  }
+                } else if (command === "/sessions") {
+                  // La agrupación es la vista del transporte (M6); la CLI la muestra con una
+                  // cabecera por workspace y deja «sin agrupar» al final.
+                  for (const group of ctx.sessionStore.groups()) {
+                    output(`[${group.workspace ?? "sin agrupar"}]`)
+                    for (const session of group.sessions) {
+                      output(
+                        `${
+                          session.id === selectedId ? "* " : "  "
+                        }${session.id} ${session.createdAt}`,
+                      )
+                    }
                   }
                 } else if (command === "/use") {
                   const id = args[0]
@@ -122,19 +124,24 @@ export function cliComponent(options: CliOptions): Component {
                     output(`Using session ${id}`)
                   }
                 } else if (command === "/containment") {
-                  const session = selectedId ? await ctx.sessionStore.open(selectedId) : undefined
-                  if (!session) output("No active session. Use /new or send a message.")
-                  else {
+                  // La vista no monta la sesión: abrirla aquí fallaría igual con un modo que este
+                  // binario no aplica, y el reporte ya se puede leer sin materializarla.
+                  const view = selectedId ? ctx.sessionStore.view(selectedId) : undefined
+                  if (!view) output("No active session. Use /new or send a message.")
+                  else if (view.containment === undefined) {
                     output(
-                      describeContainment(session) ??
-                        "No containment capability is mounted (full/none by default).",
+                      `Execution mode "${view.mode}" is not available in this composition; opening the session fails closed.`,
+                    )
+                  } else {
+                    output(
+                      `Containment: ${view.containment.mode} (${view.containment.enforcement}, backend ${view.containment.backend})`,
                     )
                   }
                 } else if (command === "/history") {
-                  const session = selectedId ? await ctx.sessionStore.open(selectedId) : undefined
-                  if (!session) output("No active session. Use /new or send a message.")
+                  const view = selectedId ? ctx.sessionStore.view(selectedId) : undefined
+                  if (!view) output("No active session. Use /new or send a message.")
                   else {
-                    for (const message of session.session.messages()) {
+                    for (const message of view.messages) {
                       output(formatMessage(message))
                     }
                   }
@@ -301,13 +308,6 @@ export function cliComponent(options: CliOptions): Component {
 
 const TERMINAL_RUN_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"])
 const MAX_TOOL_RESULT = 500
-
-/** Línea de reporte de contención (M3); `undefined` si la composición no monta `containment`. */
-function describeContainment(session: ManagedSession): string | undefined {
-  const containment = session.service("containment")
-  if (containment === undefined) return undefined
-  return `Containment: ${containment.mode} (${containment.enforcement}, backend ${containment.backend})`
-}
 
 /** Recorta el contenido de un resultado de tool para no inundar la terminal. */
 function truncate(text: string): string {

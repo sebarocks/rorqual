@@ -10,7 +10,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                                                                   |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                             |
-| Estado     | **Abierto.** Etapa 2 cerrada: M7, M2 (v0→v2), M5, M4a, M4b y M3 implementadas; el resto son fichas                                                                      |
+| Estado     | **Abierto.** Etapa 3 cerrada: M7, M2 (v0→v3), M1, M6, M5, M4a, M4b y M3 implementadas; el resto son fichas                                                              |
 | Alcance    | Quince mejoras (M1–M15) y quince preguntas abiertas (Q1–Q15)                                                                                                            |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14); [`lanzador.md`](lanzador.md) — modos de arranque y selección (M15) |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                      |
@@ -75,7 +75,7 @@ sandbox detrás.
 
 | Capacidad                       | DSH | pi | OpenCode | Codex | Rorqual |
 | ------------------------------- | --- | -- | -------- | ----- | ------- |
-| Streaming de la respuesta       | ✅  | ✅ | ✅       | ✅    | ❌      |
+| Streaming de la respuesta       | ✅  | ✅ | ✅       | ✅    | ✅      |
 | Compactación de contexto        | ✅  | ✅ | ✅       | ✅    | ❌      |
 | Sesión con formato versionado   | ✅  | ✅ | ✅       | ✅    | ❌      |
 | System prompt y AGENTS.md       | ✅  | ✅ | ✅       | ✅    | ❌      |
@@ -112,6 +112,10 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 ### Streaming de la respuesta del modelo (M1)
 
+- **Estado.** Implementada (D125): `Llm.stream?` con deltas de texto y cierre agregado, `run.delta`
+  como evento de proceso —nunca persistido—, proveedor OpenAI compatible con ensamblado de tool
+  calls partidos y cliente web con texto en vuelo. El transcript no cambia.
+
 - **Problema.** `Llm.complete` devuelve el mensaje entero y el loop lo apunta por turno. El SSE
   publica eventos de ciclo (`run.started`, `run.message`), no deltas, así que el cliente solo ve
   mensajes cerrados: sin latencia percibida baja y sin contabilidad incremental de tokens.
@@ -134,8 +138,9 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 ### Formato de sesión versionado y con ramas (M2)
 
-- **Estado.** Implementada: `fab94fd` (v1, cabecera con `v`) y `ae4b487` (v2, árbol). Pendiente
-  **v3**: el workspace en la cabecera (D119), que debe entrar antes que M1.
+- **Estado.** Implementada: `fab94fd` (v1, cabecera con `v`), `ae4b487` (v2, árbol) y **v3**
+  (D124): `workspace` y `mode` en la cabecera, migrador 2→3 en memoria y revalidación del modo al
+  abrir. Entró antes que M1, como pedía el orden.
 - **Problema.** El `.jsonl` no declara versión. Un tipo desconocido manda el archivo a cuarentena,
   que es no destructiva pero es un callejón: cambiar el formato cuesta las sesiones existentes.
   Además la sesión es lineal: no hay fork ni ramas.
@@ -240,6 +245,10 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 ### Vista de sesión para los transportes (M6)
 
+- **Estado.** Implementada (D126): `SessionView` y `groups()` en el store, `GET /sessions` agrupado
+  por workspace, `GET /sessions/:id` servido desde la vista y `service(key)` reducido a escape
+  interno. La cuenta explícita de workspace (D119) sigue diferida.
+
 - **Problema.** Los transportes viven en el árbol raíz y leen servicios del árbol de sesión por
   `ManagedSession.service(key)`. Con cinco capacidades es una puerta elegante; con treinta, el
   transporte depende de la forma interna de la composición.
@@ -253,8 +262,9 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
   `service(key)` queda como escape interno.
 - **Coste.** Mediana: toca `contracts`, `sessions`, `http`, `sse` y cliente.
 - **Riesgos.** Duplicar estado; la vista debe ser proyección de lo que ya existe, no un segundo
-  almacén. La cuenta explícita de pertenencia (D119, diferida) pertenece a esta vista: sin ella la
-  agrupación se deriva de la cabecera y una ruta reutilizada agrupa historial ajeno.
+  almacén. La cuenta explícita de pertenencia (D119, diferida) sigue perteneciendo a esta vista: sin
+  ella la agrupación se deriva de la cabecera y una ruta reutilizada agrupa historial ajeno. Queda
+  declarado como límite, no como comportamiento resuelto.
 - **Preguntas.** Q7.
 - **Depende de.** M1 y M4, cuando ya se sabe qué necesita el transporte.
 
@@ -492,15 +502,15 @@ encadenar versiones seguidas.
 | 0     | Replay (M7)                                | No depende de nada y permite verificar las etapas siguientes.                    |
 | 1     | Sesión (M2)                                | Un solo cambio de formato: versión, migración y árbol.                           |
 | 2     | Confianza (M3, M4, M5)                     | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda.   |
-| 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado.                   |
+| 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**         |
 | 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas.           |
 | 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, subagentes, lanzador, perfiles y extensiones, sobre lo anterior. |
 
-**Estado.** Las etapas 0, 1 y 2 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1) y `ae4b487`
-(v2), y la etapa 2 en D120–D123. La pendiente de M2 es v3 (workspace), y entra al abrir la etapa 3,
-antes que M1. De M14, el registro con `scope` e `intent` no depende de nada y puede ir en paralelo;
-la instalación de artefactos espera a M4. M15 (el lanzador) tampoco depende de nada y conviene antes
-que M13: es donde M13 enchufa el perfil.
+**Estado.** Las etapas 0, 1, 2 y 3 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1), `ae4b487`
+(v2) y D124 (v3, workspace y modo), la etapa 2 en D120–D123 y la etapa 3 en D125 (streaming) y D126
+(vista de sesión). De M14, el registro con `scope` e `intent` no depende de nada y puede ir en
+paralelo; la instalación de artefactos espera a M4. M15 (el lanzador) tampoco depende de nada y
+conviene antes que M13: es donde M13 enchufa el perfil.
 
 Por qué así y no de otra forma:
 
@@ -545,6 +555,13 @@ es pregunta, no prioridad.
 | Q14    | ¿El perfil puede desactivar capacidades o solo elegir entre composiciones completas?         | M13    |
 | Q15    | ¿El perfil es un documento (entrada de build) o un archivo (fuente de selección en el home)? | M13    |
 
+Q1 queda respondida por **D125**: los deltas son solo de transporte, no se persisten y el mensaje
+final sigue siendo el único contenido del transcript.
+
+Q7 queda respondida por **D126**: la vista es una **proyección** de lo que el store ya sabe, no un
+segundo almacén ni un contrato de eventos nuevo; `service(key)` queda como escape interno y la
+agrupación por workspace es parte de la vista, con «sin agrupar» como estado.
+
 Q3 y Q4 quedan respondidas por **D123**: la **disponibilidad de backends** es de la composición y el
 **modo efectivo** de la sesión; el contenedor es una **postura documentada**, no un backend del
 contrato. Sin backend, `read-only`/`workspace-write` no se crean.
@@ -570,14 +587,16 @@ salvo que cambien una ficha. Hoy tocan M4 (§15.3 y §15.9) y la recarga de M14 
 Lo que sigue, en el orden de la sección 8.
 
 1. **Etapa 2 — Confianza (M5, M4, M3).** **Cerrada**: M5 (D120), M4a (D121), M4b (D122) y M3 (D123).
-   La etapa desbloquea el resto de M14: sin M4 la aprobación no queda atada a `id@hash`, y sin M3 la
-   postura de contención no cubre el código que el agente instala. Los backends nativos siguen en
-   **P9.3**.
-2. **M2 v3 (workspace en la cabecera)** al abrir la etapa 3, antes que M1: el streaming no debe
-   decidir sobre un formato que va a cambiar otra vez.
-3. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo a la etapa 2: no
-   depende de nada y no instala nada. La instalación de artefactos espera a M4.
-4. **M15 (lanzador).** No depende de nada y es el huésped de M13; su diseño está en
+   Desbloqueó el resto de M14: sin M4 la aprobación no queda atada a `id@hash`, y sin M3 la postura
+   de contención no cubre el código que el agente instala. Los backends nativos siguen en **P9.3**.
+2. **Etapa 3 — Conversación (M2 v3, M1, M6).** **Cerrada**: M2 v3 (D124), M1 (D125) y M6 (D126). El
+   formato quedó estable antes de tocar el loop, y el transporte ya consume una vista en vez del
+   árbol de la sesión.
+3. **Etapa 4 — Contexto (M8, M9).** Es la siguiente: prompt, instrucciones y contabilidad de tokens,
+   y después la compactación. Sin la contabilidad de M8 no se decide cuándo cortar (M9).
+4. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo: no depende de
+   nada y no instala nada. La instalación de artefactos espera a M4.
+5. **M15 (lanzador).** No depende de nada y es el huésped de M13; su diseño está en
    [`lanzador.md`](lanzador.md).
 
 Las etapas 3 y 4 pueden solaparse si el replay ya está en pie; la 5 no debería empezar hasta que

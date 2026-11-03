@@ -42,8 +42,8 @@ opción de primera clase.
 **Q3 — ¿La frontera se declara por sesión o por composición?** La **disponibilidad de backends** es
 de la composición: el entrypoint elige qué `SandboxBackend` pasa (o ninguno). El **modo efectivo**
 es de la sesión: se pasa al crearla, el `containment` de la composición lo valida contra el backend
-y el reporte lo expone. El modo es vivo; su registro durable en la cabecera llega con la v3 (D119,
-etapa 3) para no abrir otra versión de formato.
+y el reporte lo expone. El modo es vivo; su registro durable en la cabecera llegó con la v3 (D124,
+etapa 3), en la misma versión que el workspace, para no abrir otra versión de formato.
 
 **Q4 — ¿El modo «contenedor» es una postura o un backend más?** Es una **postura documentada**, no
 un backend del contrato. El contenedor no lo aplica el harness: lo aplica el runtime de
@@ -137,7 +137,8 @@ Nuevo [`confianza.md`](confianza.md):
 - **Portabilidad.** El contrato no depende del SO; el backend es un puerto que una plataforma puede
   no ofrecer. `sandbox: false` en las tres plataformas es la declaración honesta.
 - **Modo por sesión sin registro durable.** Hasta la v3, reabrir una sesión la monta con el modo por
-  defecto del store. Queda declarado y la v3 lo resuelve; no se finge un registro que no existe.
+  defecto del store. Quedó declarado y la v3 lo resolvió (D124): la cabecera guarda el modo efectivo
+  y abrir lo revalida.
 - **Artefactos in-process.** El modo no los cubre; un artefacto malicioso tiene los permisos del
   proceso. La postura lo dice y M14 no cambia esa frontera.
 

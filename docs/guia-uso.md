@@ -145,8 +145,12 @@ Comandos disponibles:
 /delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /containment /quit
 ```
 
-Las sesiones se persisten como JSONL en `.rorqual/sessions`. Las ejecuciones no bloquean el lector,
-así que `/cancel` sigue disponible mientras el modelo responde.
+Las sesiones se persisten como JSONL en `.rorqual/sessions`. El formato vigente es **v3**: la
+cabecera declara `v`, `workspace` y `mode`, y cada entrada del árbol lleva `id`/`parentId`. Una
+sesión v0–v2 se lee sin reescribirse y se muestra **sin agrupar**. `/sessions` imprime una cabecera
+por workspace (o «sin agrupar» al final); `/history` y `/containment` leen la vista de sesión sin
+montar el árbol. Las ejecuciones no bloquean el lector, así que `/cancel` sigue disponible mientras
+el modelo responde.
 
 > [`platforms/deno/examples/cli.ts`](../platforms/deno/examples/cli.ts) **no** monta
 > `approvalComponent`, así que `/approve` no tiene efecto en esta composición: solo sirve con una
@@ -183,8 +187,9 @@ curl -s -X POST -H "$AUTH" -H 'content-type: application/json' \
   -d '{"message":"¿Cuánto es 20 * (2 + 1)?"}' \
   "$BASE/sessions/$SESSION/messages"         # 202 {runId}
 
-curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events"   # SSE en vivo; Ctrl-C para salir
-curl -s -H "$AUTH" "$BASE/sessions/$SESSION"          # metadata + transcript + lastSeq + approvals + approvalScopes
+curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events"   # SSE en vivo (run.delta incluido); Ctrl-C para salir
+curl -s -H "$AUTH" "$BASE/sessions/$SESSION"          # vista de sesión: historial, estado, aprobaciones y lastSeq
+curl -s -H "$AUTH" "$BASE/sessions"                   # grupos por workspace + cuarentena
 curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"  # 204
 ```
 
@@ -193,9 +198,9 @@ Rutas:
 | Método    | Ruta                                  | Éxito                                                                                    |
 | --------- | ------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `GET`     | `/health`                             | `200 {status}`                                                                           |
-| `POST`    | `/sessions`                           | `201 {id, createdAt, containment}`; cuerpo opcional `{ mode }`                           |
-| `GET`     | `/sessions`                           | `200 {sessions, quarantined}`                                                            |
-| `GET`     | `/sessions/:id`                       | `200 {id, createdAt, status, messages, lastSeq, approvals, approvalScopes, containment}` |
+| `POST`    | `/sessions`                           | `201 {id, createdAt, workspace?, containment}`; cuerpo opcional `{ mode }`               |
+| `GET`     | `/sessions`                           | `200 {groups, quarantined}`; `workspace: null` es «sin agrupar»                          |
+| `GET`     | `/sessions/:id`                       | `200` vista de sesión (ver abajo)                                                        |
 | `DELETE`  | `/sessions/:id`                       | `204`                                                                                    |
 | `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                                            |
 | `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                                                        |
@@ -214,9 +219,22 @@ Los errores usan un sobre común: `{"error":{"code":"conflict","message":"…"}}
 El servidor **falla cerrado**: sin `authToken` (y sin `allowAnonymous`) no arranca. `allowAnonymous`
 es solo para desarrollo; la única ruta sin autenticación es `GET /health`.
 
+**Vista de sesión (M6).** `GET /sessions/:id` devuelve una proyección —`{id, createdAt, workspace?,
+mode, status, messages, lastSeq, approvals, approvalScopes, containment?}`— que reúne lo que un
+cliente necesita sin conocer la composición del árbol. No monta la sesión: si no está abierta, las
+aprobaciones vienen vacías porque no hay servicio vivo que consultar. `GET /sessions` sirve la misma
+proyección agrupada por `workspace`; agrupar no crea directorios ni mueve archivos (D119/D126).
+
 **Unir historial y stream sin perder eventos:** lee `GET /sessions/:id`, quédate con `lastSeq` y
 abre `events?since=<lastSeq>`. Para reanudar tras una desconexión, el valor autoritativo es el `id`
 del último frame (o `Last-Event-ID`). El transporte no repite el historial.
+
+**Streaming (M1).** El stream publica `run.delta` con el texto del modelo mientras llega (`{type,
+sessionId, runId, text}`). Es un evento de proceso: **no se persiste** y no sustituye a
+`run.message`, que sigue llegando completo al cerrar el turno. Un cliente puede pintarlo para bajar
+la latencia, pero el historial se reconstruye solo con `run.message`; una reconexión puede perder
+deltas y nunca el mensaje final. La CLI y el cliente web lo consumen; el cliente web vacía el buffer
+cuando llega el assistant cerrado.
 
 ### 4.3 Cliente web
 
@@ -245,7 +263,9 @@ arrancar, porque Node no soporta `with { type: "text" }`.
 Abre `http://127.0.0.1:8788`, pega la API (`http://127.0.0.1:8787`) y el token de `.env`, y pulsa
 **Conectar**. Desde ahí: listar/crear/borrar sesiones, ver historial y tool calls, enviar mensajes,
 cancelar y seguir la sesión por SSE. El token vive en `sessionStorage` (nunca en una URL); el stream
-se consume con `fetch` porque `EventSource` no permite la cabecera `Authorization`.
+se consume con `fetch` porque `EventSource` no permite la cabecera `Authorization`. La lista
+lateral agrupa por workspace y el transcript pinta el texto en vuelo de `run.delta` hasta que llega
+el mensaje cerrado.
 
 Si el navegador no conecta, casi siempre es CORS: el origen del cliente no está en
 `RORQUAL_HTTP_ORIGINS`, o cambiaste `RORQUAL_WEB_PORT` y la allowlist apunta al puerto viejo.
@@ -304,6 +324,7 @@ Patrón para `shell` y `web`:
 import { denoCommandRunner, denoPathPort, denoSessionFileSystem } from "@rorqual/platform-deno"
 
 sessionStoreComponent({
+  workspace: Deno.cwd(), // el entrypoint lo conoce; el harness no lo adivina
   fileSystem: denoSessionFileSystem,
   composition: [
     approvalComponent({ policy }), // allow / deny / ask
@@ -415,8 +436,8 @@ que se recordó. Sin almacén, `scopes()` solo ofrece `once` y el transporte rec
 registro `approval` del `.jsonl` dice el ámbito efectivo y, si falló, `ruleError`.
 
 - **Listar y revocar:** `GET /approval-rules` y `DELETE /approval-rules/:ruleId`; en la CLI,
-  `/rules` y `/revoke <ruleId>`. El cliente web muestra «Recordar para este workspace» cuando el
-  detalle de la sesión incluye `workspace` en `approvalScopes`.
+  `/rules` y `/revoke <ruleId>`. El cliente web muestra «Recordar para este workspace» cuando
+  `GET /sessions/:id` incluye `"workspace"` en `approvalScopes` (la vista de M6).
 - **Almacenamiento:** `rules.jsonl` append-only con líneas `rule`/`revoke`, filtrado por workspace y
   tolerante a líneas corruptas. El ámbito `session` («solo esta conversación») queda diferido.
 - **Límite:** el workspace se identifica por la ruta que pasa el entrypoint; una ruta reutilizada
@@ -435,6 +456,7 @@ import { denoSessionFileSystem } from "@rorqual/platform-deno"
 
 await ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
+  workspace: Deno.cwd(), // queda en la cabecera v3 y agrupa la sesión
   fileSystem: denoSessionFileSystem,
   mode: "workspace-write", // default del store
   containment: backend, // SandboxBackend; sin él, solo `full`
@@ -452,8 +474,9 @@ session.service("containment") // { mode, enforcement, backend }
   `{ mode }`) y en la CLI (`/containment`). Sin backend, `full` reporta `none`.
 - **Fallo cerrado:** `mode: "read-only"` sin backend falla al construir el store; `create({ mode })`
   con un modo no aplicable falla el alta con `not_implemented`. No hay degradación silenciosa.
-- **Límite:** el modo es vivo; su registro durable en la cabecera llega con la v3 (D119). Hasta
-  entonces, reabrir una sesión la monta con el default del store.
+- **Registro durable:** la cabecera v3 guarda el modo efectivo (D124) y abrir una sesión lo
+  revalida; un modo que este binario no aplica falla cerrado (`not_implemented`) en vez de
+  degradarse al default. Una sesión v0–v2 no tiene modo en la cabecera y usa el del store.
 - **Contención real:** hoy es el contenedor. La postura, la receta y lo que queda fuera están en
   [`confianza.md`](confianza.md); los backends nativos son **P9.3**.
 
