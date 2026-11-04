@@ -89,7 +89,7 @@ export function cliComponent(options: CliOptions): Component {
                 }
                 if (command === "/help") {
                   output(
-                    "/new /sessions /use <id> /history /entries /fork [entryId] /clone /cancel /tools /containment /delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /quit",
+                    "/new /sessions /use <id> /history /entries /fork [entryId] /clone /cancel /tools /containment /usage /compact [instrucciones] /prompt /delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /quit",
                   )
                 } else if (command === "/new") {
                   const session = await ctx.sessionStore.create()
@@ -135,6 +135,50 @@ export function cliComponent(options: CliOptions): Component {
                   } else {
                     output(
                       `Containment: ${view.containment.mode} (${view.containment.enforcement}, backend ${view.containment.backend})`,
+                    )
+                  }
+                } else if (command === "/prompt") {
+                  const view = selectedId ? ctx.sessionStore.view(selectedId) : undefined
+                  if (!view) output("No active session. Use /new or send a message.")
+                  else if (view.prompt === undefined) output("This session has no system prompt.")
+                  else {
+                    for (const section of view.prompt.sections) {
+                      output(`[${section.name}] ${preview(section.text, 160)}`)
+                    }
+                  }
+                } else if (command === "/compact") {
+                  const view = selectedId ? ctx.sessionStore.view(selectedId) : undefined
+                  if (!selectedId || view === undefined) {
+                    output("No active session. Use /new or send a message.")
+                  } else if (ctx.runManager.active(selectedId) !== undefined) {
+                    output("Cannot compact while the session is running. Use /cancel first.")
+                  } else {
+                    const managed = await ctx.sessionStore.open(selectedId)
+                    const compaction = managed?.service("compaction")
+                    if (compaction === undefined) {
+                      output("This composition has no compaction service.")
+                    } else {
+                      const instructions = args.join(" ").trim()
+                      const outcome = await compaction.compact(
+                        instructions.length === 0 ? undefined : { instructions },
+                      )
+                      output(
+                        `Compaction: ${outcome.status}${
+                          outcome.reason === undefined ? "" : ` (${outcome.reason})`
+                        }`,
+                      )
+                    }
+                  }
+                } else if (command === "/usage") {
+                  const view = selectedId ? ctx.sessionStore.view(selectedId) : undefined
+                  if (!view) output("No active session. Use /new or send a message.")
+                  else if (view.usage === undefined) output("No token usage recorded yet.")
+                  else {
+                    const usage = view.usage
+                    output(
+                      `Tokens: context ~${usage.contextTokens}${
+                        usage.limit === undefined ? "" : ` / ${usage.limit}`
+                      }; input ${usage.inputTokens}; output ${usage.outputTokens}`,
                     )
                   }
                 } else if (command === "/history") {

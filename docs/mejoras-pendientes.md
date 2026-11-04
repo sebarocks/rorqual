@@ -7,13 +7,13 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 
 ## Metadatos
 
-| Campo      | Valor                                                                                                                                                                   |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                             |
-| Estado     | **Abierto.** Etapa 3 cerrada: M7, M2 (v0→v3), M1, M6, M5, M4a, M4b y M3 implementadas; el resto son fichas                                                              |
-| Alcance    | Quince mejoras (M1–M15) y quince preguntas abiertas (Q1–Q15)                                                                                                            |
-| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14); [`lanzador.md`](lanzador.md) — modos de arranque y selección (M15) |
-| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                      |
+| Campo      | Valor                                                                                                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                     |
+| Estado     | **Abierto.** Etapa 4 cerrada: M7, M2 (v0→v3), M1, M6, M5, M4a, M4b, M3, M8 y M9 implementadas; el resto son fichas                                                                                                              |
+| Alcance    | Quince mejoras (M1–M15) y quince preguntas abiertas (Q1–Q15)                                                                                                                                                                    |
+| Diseños    | [`fase-9-plan.md`](fase-9-plan.md) — contexto (M8, M9); [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14); [`lanzador.md`](lanzador.md) — modos de arranque y selección (M15) |
+| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                              |
 
 ---
 
@@ -76,9 +76,9 @@ sandbox detrás.
 | Capacidad                       | DSH | pi | OpenCode | Codex | Rorqual |
 | ------------------------------- | --- | -- | -------- | ----- | ------- |
 | Streaming de la respuesta       | ✅  | ✅ | ✅       | ✅    | ✅      |
-| Compactación de contexto        | ✅  | ✅ | ✅       | ✅    | ❌      |
-| Sesión con formato versionado   | ✅  | ✅ | ✅       | ✅    | ❌      |
-| System prompt y AGENTS.md       | ✅  | ✅ | ✅       | ✅    | ❌      |
+| Compactación de contexto        | ✅  | ✅ | ✅       | ✅    | ✅      |
+| Sesión con formato versionado   | ✅  | ✅ | ✅       | ✅    | ✅      |
+| System prompt y AGENTS.md       | ✅  | ✅ | ✅       | ✅    | ✅      |
 | Escritura y edición de archivos | ✅  | ✅ | ✅       | ✅    | ❌      |
 | MCP                             | ✅  | ✅ | ✅       | ✅    | ❌      |
 | Skills                          | ✅  | ✅ | ✅       | ✅    | ❌      |
@@ -295,6 +295,11 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### System prompt, instrucciones y contabilidad de tokens (M8)
 
+- **Estado.** Implementada (D127, D128): servicio `prompt` con registro de secciones y contextos,
+  instrucciones por `FileSystemPort`, `environmentContextComponent`, `defaultComposition`, uso del
+  proveedor en `Message.usage` y servicio `tokenMeter`. El waterfall de ensamblado y el prompt
+  forzado quedan en P12.
+
 - **Problema.** No existe rol `system`: el modelo recibe el historial sin instrucciones, sin
   AGENTS.md y sin fecha. Tampoco hay contabilidad de tokens, así que no se puede decidir cuándo
   compactar.
@@ -312,6 +317,11 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Depende de.** M2 (para persistir secciones) y M7.
 
 ### Compactación de contexto (M9)
+
+- **Estado.** Implementada (D129): contrato `CompactionService` con backend por defecto, registro
+  `compaction` con `summary` y `firstKeptEntryId`, corte por turno, hooks `context.before_compact` y
+  `context.compacted`, `/compact` y `POST /sessions/:id/compact`, y replay del corte. La poda de
+  tool results y la compactación asíncrona/nativa quedan en P12.
 
 - **Problema.** La sesión crece sin límite. En cuanto haya herramientas que devuelvan archivos o
   resultados largos, la ventana se llena y el coste por turno se dispara.
@@ -497,20 +507,21 @@ porque protege todo lo demás, y el formato de sesión se agrupó en dos cambios
 versión y el árbol (v1→v2) y la cabecera de workspace y modo (v3), que entró antes que M1 para no
 encadenar versiones seguidas.
 
-| Etapa | Mejoras                                    | Por qué en este punto                                                            |
-| ----- | ------------------------------------------ | -------------------------------------------------------------------------------- |
-| 0     | Replay (M7)                                | No depende de nada y permite verificar las etapas siguientes.                    |
-| 1     | Sesión (M2)                                | Un solo cambio de formato: versión, migración y árbol.                           |
-| 2     | Confianza (M3, M4, M5)                     | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda.   |
-| 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**        |
-| 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas.           |
-| 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, subagentes, lanzador, perfiles y extensiones, sobre lo anterior. |
+| Etapa | Mejoras                                    | Por qué en este punto                                                             |
+| ----- | ------------------------------------------ | --------------------------------------------------------------------------------- |
+| 0     | Replay (M7)                                | No depende de nada y permite verificar las etapas siguientes.                     |
+| 1     | Sesión (M2)                                | Un solo cambio de formato: versión, migración y árbol.                            |
+| 2     | Confianza (M3, M4, M5)                     | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda.    |
+| 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**         |
+| 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas. **Hecha.** |
+| 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, subagentes, lanzador, perfiles y extensiones, sobre lo anterior.  |
 
-**Estado.** Las etapas 0, 1, 2 y 3 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1), `ae4b487`
-(v2) y D124 (v3, workspace y modo), la etapa 2 en D120–D123 y la etapa 3 en D125 (streaming) y D126
-(vista de sesión). De M14, el registro con `scope` e `intent` no depende de nada y puede ir en
-paralelo; la instalación de artefactos espera a M4. M15 (el lanzador) tampoco depende de nada y
-conviene antes que M13: es donde M13 enchufa el perfil.
+**Estado.** Las etapas 0 a 4 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1), `ae4b487` (v2) y
+D124 (v3, workspace y modo), la etapa 2 en D120–D123, la etapa 3 en D125 (streaming) y D126 (vista
+de sesión) y la etapa 4 en D127 (servicio de prompt), D128 (tokens) y D129 (compactación). De M14,
+el registro con `scope` e `intent` no depende de nada y puede ir en paralelo; la instalación de
+artefactos espera a M4. M15 (el lanzador) tampoco depende de nada y conviene antes que M13: es donde
+M13 enchufa el perfil.
 
 Por qué así y no de otra forma:
 
@@ -573,6 +584,15 @@ Q6 queda respondida por **D120**: la primera capacidad nueva que estrena la regl
 M3**; `extensions` —un runtime que no puede importar archivos no exporta el store— es el precedente
 ya existente.
 
+Q9 queda respondida por **D127**: el prompt se persiste como **parches de secciones por nombre** en
+mensajes `system`, no como bloque; el primer commit declara todas las secciones y los siguientes
+solo lo que cambia, con `null` para retirar. Las partes volátiles (fecha, entorno) no reescriben el
+prompt: viajan como contexto durable o como parche de su sección.
+
+Q10 queda respondida por **D129**: la compactación usa **una entrada de corte** con `summary` y
+`firstKeptEntryId`, cola reciente por tokens y umbral sobre la ventana. No se copian las tres capas
+de DSH ni la historia de reemplazo completa de Codex; ambas quedan como deuda P12.
+
 Q14 queda respondida por [`modelo-extensiones.md`](modelo-extensiones.md): el perfil selecciona y
 fija opciones, no añade ni retira capacidades. Sin decisión registrada todavía: la implementación de
 M13 es posterior a la etapa 4 del orden propuesto.
@@ -592,12 +612,13 @@ Lo que sigue, en el orden de la sección 8.
 2. **Etapa 3 — Conversación (M2 v3, M1, M6).** **Cerrada**: M2 v3 (D124), M1 (D125) y M6 (D126). El
    formato quedó estable antes de tocar el loop, y el transporte ya consume una vista en vez del
    árbol de la sesión.
-3. **Etapa 4 — Contexto (M8, M9).** Es la siguiente: prompt, instrucciones y contabilidad de tokens,
-   y después la compactación. Sin la contabilidad de M8 no se decide cuándo cortar (M9).
-4. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo: no depende de
+3. **Etapa 4 — Contexto (M8, M9).** **Cerrada**: D127 (servicio de prompt plugin-first), D128
+   (contabilidad de tokens) y D129 (compactación con contrato y backend). La suite está en 553 tests
+   y el plan está en [`fase-9-plan.md`](fase-9-plan.md).
+4. **Etapa 5 — Capacidades (M10, M12, M11, M15, M13, M14).** Es la siguiente: escritura de archivos,
+   MCP, subagentes, lanzador, perfiles y artefactos.
+5. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo: no depende de
    nada y no instala nada. La instalación de artefactos espera a M4.
-5. **M15 (lanzador).** No depende de nada y es el huésped de M13; su diseño está en
-   [`lanzador.md`](lanzador.md).
 
 Las etapas 3 y 4 pueden solaparse si el replay ya está en pie; la 5 no debería empezar hasta que
 existan escritura de archivos y compactación.

@@ -14,7 +14,8 @@ import {
   sessionStoreComponent,
   toolsProvider,
 } from "@rorqual/harness"
-import { nodeSessionFileSystem, nodeStdin } from "@rorqual/platform-node"
+import { nodeFileSystem, nodeSessionFileSystem, nodeStdin } from "@rorqual/platform-node"
+import { defaultComposition } from "@rorqual/harness"
 
 const apiKey = process.env.OPENAI_API_KEY
 const model = process.env.OPENAI_MODEL
@@ -36,6 +37,7 @@ const providers = [
 await Promise.all(providers.map((fiber) => fiber.await()))
 
 const sessionStore = ctx.use(sessionStoreComponent({
+  composition: defaultComposition({ instructions: { fileSystem: nodeFileSystem } }),
   directory: ".rorqual/sessions",
   workspace: process.cwd(),
   fileSystem: nodeSessionFileSystem,

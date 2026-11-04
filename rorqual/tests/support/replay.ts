@@ -62,6 +62,21 @@ export interface ReplayScenario {
    * motivo que delata el fixture incompleto.
    */
   readonly approval?: ReplayApproval
+  /**
+   * Componentes adicionales de la composición de sesión (M8), montados antes del agente.
+   *
+   * Sirven para ejercitar el servicio de prompt o la compactación en un escenario de replay sin
+   * cambiar la composición por defecto del runner.
+   */
+  readonly components?: readonly Component[]
+  /**
+   * Gancho entre peticiones del guion, después de cada `agent.run`.
+   *
+   * Lo usan los escenarios de compactación: comprimir no es una entrada del guion, es una operación
+   * que el test dispara sobre la sesión viva. `index` es la posición de la petición que acaba de
+   * terminar.
+   */
+  readonly afterRun?: (session: ManagedSession, index: number) => void | Promise<void>
 }
 
 export interface ReplayOutcome {
@@ -118,6 +133,7 @@ export async function replay(scenario: ReplayScenario): Promise<ReplayOutcome> {
     // sin ella, y con tools que no la declaran no interviene. Los ids son deterministas porque el
     // replay no persiste aprobaciones (eso es M4), pero los eventos los llevan.
     composition.push(approvalComponent({ createId: () => `approval-${++approvalId}` }))
+    composition.push(...(scenario.components ?? []))
     composition.push(agentComponent())
     await ctx.use(sessionStoreComponent({
       directory: REPLAY_DIRECTORY,
@@ -161,8 +177,9 @@ export async function replay(scenario: ReplayScenario): Promise<ReplayOutcome> {
     })
 
     try {
-      for (const prompt of recorded.prompts) {
+      for (const [index, prompt] of recorded.prompts.entries()) {
         await withTimeout(session.agent.run(prompt))
+        await scenario.afterRun?.(session, index)
       }
     } finally {
       unsubscribe()
@@ -221,6 +238,7 @@ export function normalizeSessionLog(source: string): string {
     }
     if (record.type === "operation") return canonical(record)
     if (record.type === "approval") return canonical(record)
+    if (record.type === "compaction") return canonical(record)
     throw new Error(`unknown session record type at line ${index + 1}: ${String(record.type)}`)
   })
   return `${normalized.join("\n")}\n`
@@ -274,6 +292,7 @@ function scriptedModel(responses: readonly LlmResponse[]): {
               input: call.input,
             })),
           }),
+          ...(response.usage === undefined ? {} : { usage: response.usage }),
         })
       },
     },
@@ -317,11 +336,16 @@ function scriptFromHistory(
   const prompts: string[] = []
   const responses: LlmResponse[] = []
   for (const message of history) {
+    // El prompt y los contextos durables no son entradas del guion: el fixture los declara y el
+    // loop los reescribe, pero el modelo grabado nunca los "dijo".
+    if (message.role === "system") continue
+    if (message.role === "user" && message.source !== undefined) continue
     if (message.role === "user") prompts.push(message.content)
     else if (message.role === "assistant") {
       responses.push({
         content: message.content,
         ...(message.toolCalls === undefined ? {} : { toolCalls: message.toolCalls }),
+        ...(message.usage === undefined ? {} : { usage: message.usage }),
       })
     }
   }
@@ -363,7 +387,10 @@ function validateMessage(value: unknown, where: string): Record<string, unknown>
     throw new Error(`invalid message at ${where}`)
   }
   const message = value as Record<string, unknown>
-  if (message.role !== "user" && message.role !== "assistant" && message.role !== "tool") {
+  if (
+    message.role !== "user" && message.role !== "assistant" && message.role !== "tool" &&
+    message.role !== "system"
+  ) {
     throw new Error(`invalid message role at ${where}`)
   }
   if (typeof message.content !== "string") throw new Error(`invalid message content at ${where}`)
@@ -372,6 +399,32 @@ function validateMessage(value: unknown, where: string): Record<string, unknown>
   }
   if (message.toolCallId !== undefined && typeof message.toolCallId !== "string") {
     throw new Error(`invalid tool call id at ${where}`)
+  }
+  if (message.source !== undefined) {
+    if (typeof message.source !== "string" || message.source.length === 0) {
+      throw new Error(`invalid message source at ${where}`)
+    }
+  }
+  if (message.sections !== undefined) {
+    if (
+      typeof message.sections !== "object" || message.sections === null ||
+      Array.isArray(message.sections)
+    ) {
+      throw new Error(`invalid prompt sections at ${where}`)
+    }
+    for (const [name, text] of Object.entries(message.sections)) {
+      if (!/^[a-z][a-z0-9_-]*$/.test(name)) throw new Error(`invalid section name at ${where}`)
+      if (text !== null && typeof text !== "string") {
+        throw new Error(`invalid section text at ${where}`)
+      }
+    }
+  }
+  if (message.usage !== undefined) {
+    if (
+      typeof message.usage !== "object" || message.usage === null || Array.isArray(message.usage)
+    ) {
+      throw new Error(`invalid token usage at ${where}`)
+    }
   }
   if (message.toolCalls !== undefined) {
     if (!Array.isArray(message.toolCalls)) throw new Error(`invalid tool calls at ${where}`)

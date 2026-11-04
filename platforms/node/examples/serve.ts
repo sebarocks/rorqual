@@ -21,7 +21,8 @@ import {
   sseComponent,
   toolsProvider,
 } from "@rorqual/harness"
-import { nodeServe, nodeSessionFileSystem } from "@rorqual/platform-node"
+import { nodeFileSystem, nodeServe, nodeSessionFileSystem } from "@rorqual/platform-node"
+import { defaultComposition } from "@rorqual/harness"
 
 const directory = ".rorqual/example-node"
 const ctx = Context.create()
@@ -37,7 +38,12 @@ await Promise.all([
   ctx.use(toolsProvider([])).await(),
 ])
 await ctx.use(
-  sessionStoreComponent({ directory, workspace: process.cwd(), fileSystem: nodeSessionFileSystem }),
+  sessionStoreComponent({
+    directory,
+    workspace: process.cwd(),
+    fileSystem: nodeSessionFileSystem,
+    composition: defaultComposition({ instructions: { fileSystem: nodeFileSystem } }),
+  }),
 ).await()
 await ctx.use(runManagerComponent()).await()
 

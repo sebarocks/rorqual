@@ -21,7 +21,8 @@ import {
   sseComponent,
   toolsProvider,
 } from "@rorqual/harness"
-import { denoServe, denoSessionFileSystem } from "@rorqual/platform-deno"
+import { denoFileSystem, denoServe, denoSessionFileSystem } from "@rorqual/platform-deno"
+import { defaultComposition } from "@rorqual/harness"
 
 const directory = ".rorqual/example-deno"
 const ctx = Context.create()
@@ -37,7 +38,12 @@ await Promise.all([
   ctx.use(toolsProvider([])).await(),
 ])
 await ctx.use(
-  sessionStoreComponent({ directory, workspace: Deno.cwd(), fileSystem: denoSessionFileSystem }),
+  sessionStoreComponent({
+    directory,
+    workspace: Deno.cwd(),
+    fileSystem: denoSessionFileSystem,
+    composition: defaultComposition({ instructions: { fileSystem: denoFileSystem } }),
+  }),
 ).await()
 await ctx.use(runManagerComponent()).await()
 

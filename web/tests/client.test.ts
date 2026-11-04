@@ -284,6 +284,19 @@ Deno.test("deriveTranscript empareja llamadas y resultados", () => {
   assertEquals(hasPendingCalls(items), false)
 })
 
+Deno.test("deriveTranscript ignora el prompt y los contextos durables", () => {
+  const items = deriveTranscript([
+    { role: "system", content: "", sections: { identity: "Base." } },
+    { role: "user", content: "<environment>…</environment>", source: "environment" },
+    { role: "user", content: "hola" },
+    { role: "assistant", content: "hey" },
+  ])
+  assertEquals(items, [
+    { kind: "user", content: "hola" },
+    { kind: "assistant", content: "hey", toolCalls: [] },
+  ])
+})
+
 Deno.test("deriveTranscript deja pendientes las llamadas sin resultado", () => {
   const items = deriveTranscript([
     {

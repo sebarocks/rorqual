@@ -21,7 +21,8 @@ import {
   sseComponent,
   toolsProvider,
 } from "@rorqual/harness"
-import { bunServe, bunSessionFileSystem } from "@rorqual/platform-bun"
+import { bunFileSystem, bunServe, bunSessionFileSystem } from "@rorqual/platform-bun"
+import { defaultComposition } from "@rorqual/harness"
 
 const directory = ".rorqual/example-bun"
 const ctx = Context.create()
@@ -37,7 +38,12 @@ await Promise.all([
   ctx.use(toolsProvider([])).await(),
 ])
 await ctx.use(
-  sessionStoreComponent({ directory, workspace: process.cwd(), fileSystem: bunSessionFileSystem }),
+  sessionStoreComponent({
+    directory,
+    workspace: process.cwd(),
+    fileSystem: bunSessionFileSystem,
+    composition: defaultComposition({ instructions: { fileSystem: bunFileSystem } }),
+  }),
 ).await()
 await ctx.use(runManagerComponent()).await()
 

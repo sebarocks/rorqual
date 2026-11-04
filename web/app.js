@@ -236,6 +236,8 @@ async function selectSession(id) {
     // la ve por aquí y puede contestarla.
     state.approvals = detail.approvals ?? []
     state.approvalScopes = detail.approvalScopes ?? []
+    state.usage = detail.usage
+    state.compaction = detail.compaction
     renderApprovals()
     // El detalle dice si la sesión corre; el estado del run debe nacer de ahí y no de `idle`, o
     // una sesión viva se ve parada y sin cancelación hasta el próximo evento (F3).
@@ -245,6 +247,23 @@ async function selectSession(id) {
     // El detalle trae `lastSeq`: abrir el stream desde ahí es lo que impide perder los eventos
     // publicados entre la lectura y la suscripción (D69).
     openStream(id, detail.lastSeq)
+  } catch (error) {
+    showError(error)
+  }
+}
+
+/** Refresca el detalle de la sesión activa sin cerrar el stream (uso y compactación). */
+async function refreshDetail() {
+  if (!state.api || state.selectedId === undefined) return
+  const id = state.selectedId
+  try {
+    const detail = await state.api.getSession(id)
+    if (state.selectedId !== id) return
+    state.messages = detail.messages ?? []
+    state.usage = detail.usage
+    state.compaction = detail.compaction
+    renderTranscript()
+    renderRun()
   } catch (error) {
     showError(error)
   }
@@ -344,6 +363,11 @@ function handleFrame(frame) {
   const streamingBefore = state.streaming
   state.streaming = reduceStreaming(state.streaming, event)
 
+  if (event.type === "session.compacted") {
+    // La frontera cambia el contexto del modelo, no el historial: se refresca la vista para
+    // actualizar la marca y el uso sin cerrar el stream.
+    void refreshDetail()
+  }
   if (event.type === "run.message") {
     state.messages = [...state.messages, event.message]
     renderTranscript()
@@ -368,6 +392,7 @@ function handleFrame(frame) {
   // El estado de la sesión cambió en el servidor: refrescar la lista sin polling. `run.message`
   // queda fuera a propósito: es contenido, no un cambio de estado, y refrescar por cada mensaje
   // gastaría el límite de peticiones por credencial.
+  if (TERMINAL_RUN_EVENTS.has(event.type)) void refreshDetail()
   if (
     event.type === "run.started" || TERMINAL_RUN_EVENTS.has(event.type) ||
     event.type.startsWith("session.")
@@ -642,7 +667,15 @@ function renderRun() {
     ? "badge badge-approval"
     : `badge badge-${state.run.status === "running" ? "running" : "idle"}`
   if (state.run.lastError) els.runStatus.title = state.run.lastError
-  else els.runStatus.removeAttribute("title")
+  else if (state.usage !== undefined) {
+    const limit = state.usage.limit === undefined ? "" : ` / ${state.usage.limit}`
+    els.runStatus.title =
+      `Tokens: contexto ~${state.usage.contextTokens}${limit}; input ${state.usage.inputTokens}; output ${state.usage.outputTokens}${
+        state.compaction === undefined
+          ? ""
+          : `; compactado en ${state.compaction.tokensBefore} tokens`
+      }`
+  } else els.runStatus.removeAttribute("title")
   els.cancel.disabled = !hasSession || state.run.status !== "running"
   els.input.disabled = !hasSession
   els.send.disabled = !hasSession

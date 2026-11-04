@@ -272,6 +272,54 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
       },
     },
     {
+      /**
+       * Compactación manual (M9).
+       *
+       * La lógica vive en el servicio de la sesión: el transporte solo valida el cuerpo y el estado
+       * del run. Una sesión que está ejecutando responde 409 —cortar el contexto de una ejecución
+       * en vuelo dejaría al loop con una petición a medias— y una composición sin compactación
+       * responde 501 en vez de fingir.
+       */
+      method: "POST",
+      path: "/sessions/:id/compact",
+      handler: async (request, params) => {
+        const body = await readJsonBody(request, options.maxBodyBytes, options.bodyTimeoutMs)
+        let instructions: string | undefined
+        if (body !== undefined && body !== null) {
+          if (!isRecord(body)) {
+            throw new HarnessError(
+              "invalid_input",
+              "Body must be JSON of the form { instructions?: string }",
+            )
+          }
+          if (body.instructions !== undefined && typeof body.instructions !== "string") {
+            throw new HarnessError("invalid_input", "instructions must be a string")
+          }
+          instructions = body.instructions as string | undefined
+        }
+        const status = ctx.sessionRuns.status(params.id)
+        if (status === "missing") {
+          throw new HarnessError("not_found", `Unknown session: ${params.id}`)
+        }
+        if (status === "running") {
+          throw new HarnessError("conflict", `Session is running: ${params.id}`)
+        }
+        const managed = await ctx.sessionStore.open(params.id)
+        if (!managed) throw new HarnessError("not_found", `Unknown session: ${params.id}`)
+        const compaction = managed.service("compaction")
+        if (compaction === undefined) {
+          throw new HarnessError(
+            "not_implemented",
+            "This session's composition has no compaction service",
+          )
+        }
+        const outcome = await compaction.compact(
+          instructions === undefined ? {} : { instructions },
+        )
+        return jsonResponse(200, outcome)
+      },
+    },
+    {
       method: "POST",
       path: "/sessions/:id/cancel",
       handler: (_request, params) => {

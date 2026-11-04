@@ -5,7 +5,7 @@
  * pendientes y la marca del stream **sin montar** la sesión y sin conocer la composición de su
  * árbol. La agrupación es una proyección de la cabecera v3, con «sin agrupar» como estado explícito.
  */
-import { assertEquals } from "@std/assert"
+import { assert, assertEquals } from "@std/assert"
 import { Context } from "@stroma/core"
 import { agentComponent, approvalComponent, type Llm, type SessionStoreOptions } from "../mod.ts"
 import "../src/contracts.ts"
@@ -47,7 +47,11 @@ Deno.test("la vista de una sesión cerrada sale del archivo y no la monta", asyn
   const second = await openStore(fileSystem, { workspace: "/project/otro" })
   try {
     const view = second.sessionStore.view(id)
-    assertEquals(view, {
+    assert(view !== undefined)
+    const { usage, ...rest } = view
+    // El uso es una proyección (contexto + totales); su cálculo exacto se prueba en `tokens.test.ts`.
+    assert(usage !== undefined && usage.contextTokens > 0)
+    assertEquals(rest, {
       id,
       createdAt,
       workspace: "/project/uno",

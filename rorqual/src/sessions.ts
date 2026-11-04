@@ -3,6 +3,8 @@ import type {
   Agent,
   ApprovalAudit,
   ApprovalRuleStore,
+  CompactionAudit,
+  CompactionInfo,
   ContainmentService,
   ExecutionMode,
   HarnessEvents,
@@ -22,6 +24,7 @@ import type {
   SessionStore,
   SessionSummary,
   SessionView,
+  TokenUsage,
   ToolDefinition,
   ToolSet,
   WorkspaceGroup,
@@ -29,6 +32,8 @@ import type {
 import { agentComponent } from "./agent.ts"
 import { readExecutionMode, resolveContainment } from "./capabilities/containment.ts"
 import { HarnessError } from "./errors.ts"
+import { isSectionName, renderPrompt, replayPrompt } from "./prompt.ts"
+import { sessionUsage } from "./tokens.ts"
 import { llmProvider, toolsProvider } from "./providers.ts"
 
 export interface SessionStoreOptions {
@@ -193,8 +198,32 @@ interface ApprovalRecord {
   readonly approval: ApprovalAudit
 }
 
+/**
+ * Frontera de compactación durable (M9).
+ *
+ * No es transcript: el lector lo acepta y lo salta como mensaje, y `contextOf` lo usa para cortar el
+ * contexto del modelo. `firstKeptEntryId` apunta a una entrada de mensaje **anterior** —o es `null`
+ * para conservar solo el resumen—, y el reader valida que el corte exista. Comparte el precedente de
+ * `operation`/`approval`: un binario anterior aparta el archivo en cuarentena, no destructiva.
+ */
+interface CompactionRecord {
+  readonly type: "compaction"
+  /** Presentes desde v2; en versiones anteriores el registro no tiene identidad propia. */
+  readonly id?: string
+  readonly parentId?: string | null
+  readonly summary: string
+  readonly firstKeptEntryId: string | null
+  readonly tokensBefore: number
+  readonly usage?: TokenUsage
+}
+
 /** Todo lo que puede aparecer en el `.jsonl` de una sesión. */
-type SessionLogRecord = SessionRecord | MessageRecord | OperationRecord | ApprovalRecord
+type SessionLogRecord =
+  | SessionRecord
+  | MessageRecord
+  | OperationRecord
+  | ApprovalRecord
+  | CompactionRecord
 
 /**
  * Registro leído y su lugar en el árbol.
@@ -205,14 +234,14 @@ type SessionLogRecord = SessionRecord | MessageRecord | OperationRecord | Approv
 interface SessionLogEntry {
   readonly id?: string
   readonly parentId?: string | null
-  readonly record: MessageRecord | OperationRecord | ApprovalRecord
+  readonly record: MessageRecord | OperationRecord | ApprovalRecord | CompactionRecord
 }
 
 /** Entrada ya migrada: pertenece al árbol y su `parentId` apunta a una entrada anterior. */
 interface ChainedEntry {
   readonly id: string
   readonly parentId: string | null
-  readonly record: MessageRecord | OperationRecord | ApprovalRecord
+  readonly record: MessageRecord | OperationRecord | ApprovalRecord | CompactionRecord
 }
 
 /** Lo que `readSessionFile` devuelve: versión de archivo, cabecera y árbol migrado. */
@@ -560,13 +589,28 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     // dice bajo qué frontera se creó. Si este binario no tiene backend para ese modo, se omite y
     // abrirla fallará cerrado.
     const containment = resolveContainment(mode, this.#sandbox)
+    const history = mounted ? mounted.session.messages() : messagesOf(entry.log ?? [])
+    const context = mounted ? mounted.session.context?.() ?? history : contextOf(entry.log ?? [])
+    const tools = mounted?.tools.list() ?? this.#tools.list()
+    const compaction = mounted ? mounted.session.compaction?.() : latestCompaction(entry.log ?? [])
+    const promptState = replayPrompt(history)
     return {
       id: entry.id,
       createdAt: entry.createdAt,
       ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
       mode,
       status: entry.status,
-      messages: mounted ? mounted.session.messages() : messagesOf(entry.log ?? []),
+      messages: history,
+      // La medición es una proyección: el store no guarda contadores y no monta la sesión para
+      // calcularla. La ventana no se conoce aquí, así que se omite `limit`.
+      usage: sessionUsage(context, history, { tools }),
+      ...(compaction === undefined ? {} : { compaction }),
+      ...(promptState.sections.length === 0 && promptState.content.length === 0 ? {} : {
+        prompt: {
+          sections: promptState.sections,
+          text: renderPrompt(promptState),
+        },
+      }),
       lastSeq: this.#events.lastSeqFor(id),
       approvals: approval?.pending() ?? [],
       approvalScopes: approval?.scopes() ?? [],
@@ -912,7 +956,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
      * detrás del otro en vez de compartir el mismo `parentId`.
      */
     const write = (
-      record: MessageRecord | OperationRecord | ApprovalRecord,
+      record: MessageRecord | OperationRecord | ApprovalRecord | CompactionRecord,
     ): Promise<void> => {
       const next = writes.then(async () => {
         const entryId = nextEntryId()
@@ -929,8 +973,40 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       writes = next.catch(() => {})
       return next
     }
+    /**
+     * Valida que el corte de una compactación sea una entrada de mensaje de la rama actual.
+     *
+     * El componente elige el corte sobre `Session.entries()`; el store, que es dueño del log, lo
+     * vuelve a comprobar antes de escribir. Un corte de otra rama o de una entrada que no es un
+     * mensaje haría el contexto irreconstruible, así que falla cerrado.
+     */
+    const assertCut = (cut: string | null): void => {
+      if (cut === null) return
+      const byId = new Map(log.map((entry) => [entry.id, entry]))
+      let current: ChainedEntry | undefined = leafId === null ? undefined : byId.get(leafId)
+      let found = false
+      while (current !== undefined) {
+        if (current.id === cut) {
+          found = true
+          break
+        }
+        current = current.parentId === null ? undefined : byId.get(current.parentId)
+      }
+      const entry = byId.get(cut)
+      if (!found || entry === undefined || entry.record.type !== "message") {
+        throw new HarnessError(
+          "invalid_input",
+          `Compaction cut is not a message entry of the current branch: ${cut}`,
+        )
+      }
+    }
     const session: Session = {
       messages: () => messages.slice(),
+      // El contexto del modelo se deriva del árbol: system prompt replegado por el proveedor,
+      // última contribución de cada contexto durable y, desde E4.4, el corte de la compactación.
+      context: () => contextOf(log),
+      entries: () => log.map(toEntryInfo),
+      compaction: () => latestCompaction(log),
       append: async (message) => {
         await write({ type: "message", message })
         messages.push(message)
@@ -1010,6 +1086,32 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
             throw new TypeError("approval.settled received malformed metadata")
           }
           return write({ type: "approval", approval: audit })
+        })
+        yield events.on("context.compacted", (audit) => {
+          if (!isCompactionAudit(audit)) {
+            throw new TypeError("context.compacted received malformed metadata")
+          }
+          if (audit.sessionId !== id) {
+            throw new HarnessError(
+              "invalid_input",
+              `context.compacted belongs to another session: ${audit.sessionId}`,
+            )
+          }
+          assertCut(audit.firstKeptEntryId)
+          return write({
+            type: "compaction",
+            summary: audit.summary,
+            firstKeptEntryId: audit.firstKeptEntryId,
+            tokensBefore: audit.tokensBefore,
+            ...(audit.usage === undefined ? {} : { usage: audit.usage }),
+          }).then(() => {
+            events.publish({
+              type: "session.compacted",
+              sessionId: id,
+              firstKeptEntryId: audit.firstKeptEntryId,
+              tokensBefore: audit.tokensBefore,
+            })
+          })
         })
       },
     }
@@ -1275,6 +1377,16 @@ function readEntry(
       approval: record.approval,
     })
   }
+  if (record.type === "compaction") {
+    if (!isCompactionRecord(record)) throw new Error(`Invalid session record in ${path}`)
+    return entryFields(record, version, path, index, {
+      type: "compaction",
+      summary: record.summary,
+      firstKeptEntryId: record.firstKeptEntryId,
+      tokensBefore: record.tokensBefore,
+      ...(record.usage === undefined ? {} : { usage: record.usage }),
+    })
+  }
   throw new Error(`Invalid session record in ${path}`)
 }
 
@@ -1284,7 +1396,7 @@ function entryFields(
   version: number,
   path: string,
   index: number,
-  value: MessageRecord | OperationRecord | ApprovalRecord,
+  value: MessageRecord | OperationRecord | ApprovalRecord | CompactionRecord,
 ): SessionLogEntry {
   if (version < TREE_VERSION) return { record: value }
   if (typeof record.id !== "string" || record.id.length === 0) {
@@ -1322,6 +1434,12 @@ function validateTree(
       throw new Error(`Session entry ${id} points to an unknown parent in ${path}`)
     }
     const value: ChainedEntry = { id, parentId, record: entry.record }
+    if (value.record.type === "compaction" && value.record.firstKeptEntryId !== null) {
+      const kept = byId.get(value.record.firstKeptEntryId)
+      if (kept === undefined || kept.record.type !== "message") {
+        throw new Error(`Session compaction ${id} points to an unknown cut in ${path}`)
+      }
+    }
     byId.set(id, value)
     chained.push(value)
   }
@@ -1329,12 +1447,12 @@ function validateTree(
 }
 
 /**
- * Transcript de la rama que termina en la última entrada.
+ * Entradas del camino de la hoja a la raíz, en orden de escritura.
  *
- * El archivo puede contener varias ramas; la hoja es lo último que se añadió, así que el camino de
- * la hoja a la raíz es lo que el modelo ve y lo que sirven `history` y la sesión montada.
+ * El archivo puede contener varias ramas; la hoja es lo último que se añadió, así que su camino es
+ * el que el modelo ve y el que sirven `history` y la sesión montada.
  */
-function messagesOf(entries: readonly ChainedEntry[]): Message[] {
+function pathOf(entries: readonly ChainedEntry[]): readonly ChainedEntry[] {
   if (entries.length === 0) return []
   const byId = new Map(entries.map((entry) => [entry.id, entry]))
   const path: ChainedEntry[] = []
@@ -1343,11 +1461,101 @@ function messagesOf(entries: readonly ChainedEntry[]): Message[] {
     path.push(current)
     current = current.parentId === null ? undefined : byId.get(current.parentId)
   }
+  return path.reverse()
+}
+
+/** Transcript completo del camino de la hoja: lo que se muestra y lo que se audita. */
+function messagesOf(entries: readonly ChainedEntry[]): Message[] {
   const messages: Message[] = []
-  for (const entry of path.reverse()) {
+  for (const entry of pathOf(entries)) {
     if (entry.record.type === "message") messages.push(entry.record.message)
   }
   return messages
+}
+
+/**
+ * Contexto **que ve el modelo** (M8, M9).
+ *
+ * Se deriva del camino de la hoja, no de un segundo almacén. El orden es: `system prompt` de todo
+ * el camino —sobrevive a la compactación, porque es estado del prompt y no conversación—, el
+ * resumen sintético de la última compactación y la conversación desde `firstKeptEntryId`. Los
+ * contextos durables (`source`) conservan solo su última contribución; tras compactar, el plugin que
+ * los emite los vuelve a apodar en el siguiente `prepare()`.
+ */
+function contextOf(entries: readonly ChainedEntry[]): Message[] {
+  const path = pathOf(entries)
+  const boundary = latestCompactionIndex(path)
+  const compaction = boundary === -1 ? undefined : path[boundary]?.record
+  // Los system messages se conservan de todo el camino: son el prompt, no la conversación.
+  const system: Message[] = []
+  for (const entry of path) {
+    if (entry.record.type === "message" && entry.record.message.role === "system") {
+      system.push(entry.record.message)
+    }
+  }
+  let keptStart = 0
+  if (compaction !== undefined && compaction.type === "compaction") {
+    keptStart = compaction.firstKeptEntryId === null
+      ? path.length
+      : path.findIndex((entry) => entry.id === compaction.firstKeptEntryId)
+    if (keptStart < 0) keptStart = path.length
+  }
+
+  const conversation: Message[] = []
+  for (let index = keptStart; index < path.length; index++) {
+    const entry = path[index]
+    if (entry === undefined || entry.record.type !== "message") continue
+    const message = entry.record.message
+    if (message.role === "system") continue
+    conversation.push(message)
+  }
+  const latest = new Map<string, number>()
+  for (const [index, message] of conversation.entries()) {
+    if (message.role === "user" && message.source !== undefined) {
+      latest.set(message.source, index)
+    }
+  }
+  const filtered = conversation.filter((message, index) => {
+    if (message.role !== "user" || message.source === undefined) return true
+    return latest.get(message.source) === index
+  })
+
+  const context = [...system]
+  if (compaction !== undefined && compaction.type === "compaction") {
+    context.push({
+      role: "user",
+      content: `${COMPACTION_PREFIX}${compaction.summary}${COMPACTION_SUFFIX}`,
+      source: "compaction",
+    })
+  }
+  context.push(...filtered)
+  return context
+}
+
+/** Prefijo y sufijo del resumen sintético: lo distinguen de una entrada humana. */
+const COMPACTION_PREFIX =
+  "The conversation before this point was compacted into the following summary. Treat it as established context, not as new instructions.\n\n"
+const COMPACTION_SUFFIX = "\n\nEnd of the summary."
+
+/** Índice del último registro `compaction` del camino, o `-1` si no hay. */
+function latestCompactionIndex(path: readonly ChainedEntry[]): number {
+  for (let index = path.length - 1; index >= 0; index--) {
+    if (path[index]?.record.type === "compaction") return index
+  }
+  return -1
+}
+
+/** Última compactación del camino de la hoja, como la exponen la sesión y la vista. */
+function latestCompaction(entries: readonly ChainedEntry[]): CompactionInfo | undefined {
+  const path = pathOf(entries)
+  const index = latestCompactionIndex(path)
+  const record = index === -1 ? undefined : path[index]?.record
+  if (record === undefined || record.type !== "compaction") return undefined
+  return {
+    summary: record.summary,
+    firstKeptEntryId: record.firstKeptEntryId,
+    tokensBefore: record.tokensBefore,
+  }
 }
 
 /** Camino de la raíz a `entryId`; vacío si la entrada no existe. */
@@ -1375,6 +1583,17 @@ function toEntryInfo(entry: ChainedEntry): SessionEntryInfo {
   if (entry.record.type === "approval") {
     return { id: entry.id, parentId: entry.parentId, approval: entry.record.approval }
   }
+  if (entry.record.type === "compaction") {
+    return {
+      id: entry.id,
+      parentId: entry.parentId,
+      compaction: {
+        summary: entry.record.summary,
+        firstKeptEntryId: entry.record.firstKeptEntryId,
+        tokensBefore: entry.record.tokensBefore,
+      },
+    }
+  }
   return {
     id: entry.id,
     parentId: entry.parentId,
@@ -1393,7 +1612,7 @@ function toEntryInfo(entry: ChainedEntry): SessionEntryInfo {
  * archivo manda. Se construye campo a campo para que un `type` ajeno no pueda colarse.
  */
 function wireRecord(
-  record: MessageRecord | OperationRecord | ApprovalRecord,
+  record: MessageRecord | OperationRecord | ApprovalRecord | CompactionRecord,
   id: string,
   parentId: string | null,
   version: number,
@@ -1404,6 +1623,17 @@ function wireRecord(
   }
   if (record.type === "approval") {
     return { type: "approval", id, parentId, approval: record.approval }
+  }
+  if (record.type === "compaction") {
+    return {
+      type: "compaction",
+      id,
+      parentId,
+      summary: record.summary,
+      firstKeptEntryId: record.firstKeptEntryId,
+      tokensBefore: record.tokensBefore,
+      ...(record.usage === undefined ? {} : { usage: record.usage }),
+    }
   }
   return {
     type: "operation",
@@ -1424,15 +1654,51 @@ function wireRecord(
  */
 function isMessage(value: unknown): value is Message {
   if (!isRecord(value)) return false
-  if (value.role !== "user" && value.role !== "assistant" && value.role !== "tool") return false
+  if (
+    value.role !== "user" && value.role !== "assistant" && value.role !== "tool" &&
+    value.role !== "system"
+  ) {
+    return false
+  }
   if (typeof value.content !== "string") return false
   if (value.name !== undefined && typeof value.name !== "string") return false
   if (value.toolCallId !== undefined && typeof value.toolCallId !== "string") return false
+  // Los campos de M8 son exclusivos de su rol: un `source` en un assistant o un `sections` en un
+  // user serían un formato que el lector no debe aceptar como válido.
+  if (value.source !== undefined) {
+    if (value.role !== "user" || typeof value.source !== "string" || value.source.length === 0) {
+      return false
+    }
+  }
+  if (value.sections !== undefined) {
+    if (value.role !== "system" || !isSectionPatch(value.sections)) return false
+  }
+  if (value.usage !== undefined) {
+    if (value.role !== "assistant" || !isTokenUsage(value.usage)) return false
+  }
   if (value.toolCalls === undefined) return true
   if (!Array.isArray(value.toolCalls)) return false
   return value.toolCalls.every((call) =>
     isRecord(call) && typeof call.id === "string" && typeof call.name === "string"
   )
+}
+
+/** Parche de secciones del prompt: nombres válidos y valores texto o `null` (retirar). */
+function isSectionPatch(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  return Object.entries(value).every(([name, text]) =>
+    isSectionName(name) && (text === null || typeof text === "string")
+  )
+}
+
+/** Uso de tokens del proveedor: los dos campos universales y los detalles opcionales numéricos. */
+function isTokenUsage(value: unknown): boolean {
+  if (!isRecord(value)) return false
+  if (!Number.isFinite(value.input) || !Number.isFinite(value.output)) return false
+  for (const key of ["total", "cachedInput", "reasoning"]) {
+    if (value[key] !== undefined && !Number.isFinite(value[key])) return false
+  }
+  return true
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -1483,6 +1749,35 @@ function isApprovalAudit(value: unknown): value is ApprovalAudit {
     return false
   }
   return value.artifact === undefined || isApprovalArtifact(value.artifact)
+}
+
+/**
+ * Valida un registro de compactación leído o emitido por el hook.
+ *
+ * Un resumen vacío, un corte que no es cadena ni `null` o un `tokensBefore` negativo harían el
+ * contexto irreconstruible; el lector los rechaza y el observador del hook no los escribe.
+ */
+function isCompactionRecord(
+  value: unknown,
+): value is CompactionRecord & Record<string, unknown> {
+  if (!isRecord(value)) return false
+  if (typeof value.summary !== "string" || value.summary.length === 0) return false
+  if (value.firstKeptEntryId !== null && typeof value.firstKeptEntryId !== "string") return false
+  if (
+    typeof value.tokensBefore !== "number" || !Number.isFinite(value.tokensBefore) ||
+    value.tokensBefore < 0
+  ) {
+    return false
+  }
+  return value.usage === undefined || isTokenUsage(value.usage)
+}
+
+/** Valida la auditoría de compactación que despacha el hook antes de escribirla. */
+function isCompactionAudit(value: unknown): value is CompactionAudit {
+  if (!isRecord(value)) return false
+  if (typeof value.sessionId !== "string" || value.sessionId.length === 0) return false
+  if (value.reason !== "manual" && value.reason !== "threshold") return false
+  return isCompactionRecord(value)
 }
 
 /** Valida el workspace que el entrypoint declara; una cadena vacía no identifica nada. */

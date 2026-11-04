@@ -3176,3 +3176,134 @@ actualiza en la misma entrega.
 cliente web consumen la vista. El replay no cambia: no toca transportes ni monta sesiones para leer.
 
 **Validación.** `deno task test` en **512**; `deno task check`, `check:no-host` y `fmt` limpios.
+
+## Etapa 4 — Contexto
+
+La etapa 4 de [`mejoras-pendientes.md`](mejoras-pendientes.md) se ordena **M8 → M9**. Este apartado
+registra sus decisiones y sus entregas. La estrategia es **plugin-first**, tomada de DSH: lo que
+decide contenido o política es un componente de la composición; lo que garantiza el formato, el log,
+la reconstrucción y las invariantes es núcleo. El plan completo está en
+[`fase-9-plan.md`](fase-9-plan.md).
+
+### M8a — Servicio de prompt
+
+**D127 · El prompt es un servicio con registro de secciones y contextos, persistido en el `.jsonl`
+como mensajes `system` con parches por nombre; el proveedor los colapsa al construir la petición.**
+El modelo recibía el historial sin instrucciones: no había rol `system`, ni secciones, ni AGENTS.md,
+ni contexto de entorno. La alternativa de un registro nuevo en el formato obligaba a tocar lector,
+fork, replay y transporte; los mensajes `system` reutilizan todo eso y hacen el prompt durable y
+replayable sin subir la versión.
+
+**Q9 respondida.** Las secciones se persisten como **parches por nombre**, no como bloque: el primer
+commit declara todas, los siguientes solo lo que cambia y `null` retira. Un refresco de fecha o de
+una sección no reescribe AGENTS.md ni invalida el fold.
+
+**Qué entra.**
+
+- `contracts.ts`: `Message` gana `role: "system"`, `sections?: Record<string, string | null>`,
+  `source?: string` (contexto durable, solo `user`) y `usage?: TokenUsage` (solo `assistant`). El
+  lector valida que cada campo esté en su rol; un `system` con secciones inválidas o un `source` en
+  otro rol apartan el archivo.
+- `src/prompt.ts` (puro): `replayPrompt`, `renderPrompt`, `renderSections`, `diffPromptSections`,
+  `PROMPT_ORDERS` y `PROMPT_CONTEXT_ORDERS`. El texto de la sección se confirma **ya renderizado**
+  —con su etiqueta `<name>` salvo `tag: false`—, así el proveedor y el replay no reconstruyen nada.
+- `src/capabilities/prompt.ts`: `promptComponent` publica `prompt` con `section()`, `context()`,
+  `prepare()` y `snapshot()`. La retirada se atribuye a la fiber del componente llamador cediendo el
+  inverso como etapa del efecto, igual que `tools.register` (D87). `prepare()` es idempotente: sin
+  cambios no escribe, y reconcilia los contextos durables que una compactación dejó fuera.
+- `src/capabilities/environment.ts`: `environmentContextComponent` aporta workspace, modo y fecha
+  como **contexto durable** (`source: "environment"`), con reloj inyectable.
+- `src/capabilities/instructions.ts`: `instructionsComponent` descubre `AGENTS.md`/`CLAUDE.md` del
+  workspace y sus ancestros, con archivo global opcional, presupuesto en bytes y truncado
+  determinista, y lo registra como sección `project_context`. El puerto es `FileSystemPort`: sin
+  puerto no hay sección y un archivo ilegible se omite.
+- `src/composition.ts`: `defaultComposition(options)` es el «bundle en código» —prompt, entorno,
+  instrucciones, medidor, compactación y agente— que usan los entrypoints de plataforma y usará el
+  lanzador (M15). El default del store no cambia: la composición sigue siendo explícita.
+- `providers.ts`: el proveedor OpenAI-compatible colapsa los mensajes `system` en un único mensaje
+  cabeza con `content + secciones renderizadas`; el agent loop llama `prepare()` antes del input y
+  antes de cada petición y pide `session.context?.() ?? session.messages()`.
+
+**Por qué un servicio y no un componente cerrado.** Cualquier componente de la sesión —incluidas las
+extensiones que genera el agente (M14)— puede inyectar `prompt` y registrar contenido; reemplazar
+por completo el prompt es montar otro componente con la misma key. Es el equivalente de
+`SystemPrompt.section()` de DSH sin su maquinaria de _surface_.
+
+**Alternativas descartadas.** Un registro `prompt` en el `.jsonl`, porque el prompt ya es estado del
+transcript y el formato no necesita otra forma. Instrucciones como contexto `user` (estilo DSH),
+porque la sección conserva autoridad de system prompt y sobrevive a la compactación sin re-inyectar;
+la variante contexto queda como puerta. El waterfall `prompt.assemble` y el prompt forzado quedan en
+**P12**.
+
+**Consecuencias.** El replay gana un escenario con secciones y contexto durable; los fixtures
+existentes no cambian porque el replay monta composición explícita. Un binario anterior a este
+cambio aparta en cuarentena una sesión con `system`/`sections`/`compaction`, no destructiva, igual
+que ya hacía con `approval`.
+
+### M8b — Contabilidad de tokens
+
+**D128 · El uso del proveedor se guarda junto al mensaje del asistente y se expone por un medidor de
+tokens; la estimación de respaldo es 4 chars/token y la ventana la declara el proveedor u opción.**
+No había forma de decidir cuándo cortar ni de mostrar coste. No hay tokenizer ni catálogo de
+modelos: el `usage` del proveedor es el dato autoritativo y la estimación cubre solo la cola que aún
+no se midió, la misma regla que usan los cuatro harnesses comparados.
+
+**Qué entra.**
+
+- `TokenUsage` (`input`, `output`, `total?`, `cachedInput?`, `reasoning?`), `LlmResponse.usage` y
+  `Message.usage`; el agent loop copia el uso en el mensaje `assistant`, así que el replay lo
+  congela.
+- `openAiCompatibleProvider` lee `usage` en `complete` y en el chunk final del stream
+  (`stream_options.include_usage`, desactivable). Declara `llm.model = { name, contextWindow }` con
+  la ventana de `contextWindow`.
+- `src/tokens.ts` (puro): `estimateMessageTokens` (4 chars/token), `measureContext` (último uso
+  medido + cola estimada), `usageTotals` y `sessionUsage`.
+- `src/capabilities/meter.ts`: `tokenMeterComponent` publica `tokenMeter.measure()` y `.totals()`;
+  inyecta `session`, `tools` y opcionalmente `llm`, con ventana y estimador inyectables.
+- `SessionView.usage` es una proyección del store sobre el historial y el contexto, sin montar la
+  sesión; la CLI añade `/usage`.
+
+**Alternativas descartadas.** Un servicio con contadores persistidos por turno, porque los totales
+se calculan del historial y el uso ya viaja en el mensaje. Un evento por paso, porque `run.message`
+ya transporta el uso. Tokenizer real y catálogo de modelos: **P12**.
+
+### M9 — Compactación de contexto
+
+**D129 · La compactación es un contrato (`CompactionService`) con un backend por defecto; el store
+persiste una entrada `compaction` con `summary` y `firstKeptEntryId` y deriva el contexto desde
+ella.** La sesión crecía sin límite y el coste por turno se disparaba. **Q10 respondida:** una
+entrada de corte estilo pi, no las tres capas de DSH ni la historia de reemplazo de Codex.
+
+**Qué entra.**
+
+- Registro `compaction` `{ summary, firstKeptEntryId, tokensBefore, usage? }`; el lector valida que
+  el corte exista y sea una entrada de mensaje, y `fork`/`clone` lo copian. No sube la versión del
+  formato, mismo precedente que `operation`/`approval`.
+- `Session.entries?()` (árbol de solo lectura) y `Session.compaction?()`; `Session.context?()` pasa
+  a aplicar el corte: system prompt de todo el camino —es estado del prompt, no conversación—,
+  resumen sintético como mensaje `user` con `source: "compaction"` y conversación desde
+  `firstKeptEntryId`.
+- `src/compaction.ts` (puro): `selectCompactionCut` conserva una cola por `keepRecentTokens`, corta
+  en frontera de turno y nunca separa un tool call de su resultado; `serializeConversation` recorta
+  tool results; `renderSummaryRequest` usa plantilla fija y variante _update_ con el resumen previo.
+- `src/capabilities/compaction.ts`: backend por defecto con `compact()` (manual) y `maybeCompact()`
+  (umbral `limit − reserveTokens`), sumidero inyectable, waterfall `context.before_compact`
+  (cancelar o reemplazar resumen/corte) y hook `context.compacted`. El store es el único que
+  escribe: valida el corte, persiste el registro y publica `session.compacted`.
+- Agent loop: inyecta `compaction` como opcional y llama `maybeCompact()` antes de cada petición.
+- Transportes: `POST /sessions/:id/compact` (409 si la sesión corre, 501 sin servicio), `/compact` y
+  `/prompt` en la CLI, `SessionView.compaction` y `SessionView.prompt`; el cliente web ignora
+  `system`/contextos en el transcript, refresca la vista al compactar y muestra el uso en el título.
+
+**Alternativas descartadas.** Overflow recovery, compactación asíncrona/especulativa, nativa del
+proveedor, poda de tool results y offload de imágenes: **P12**. Un `tokens` service que decidiera
+solo: el umbral vive en el backend y es configurable.
+
+**Deuda nueva (P12).** Poda de resultados grandes, offload de imágenes, overflow recovery,
+compactación asíncrona/nativa, watcher y recarga de instrucciones, resumen de rama,
+`prompt.assemble` y prompt forzado, catálogo de modelos y coste, tokenizer real y _scoping_ de
+secciones por agente (M11).
+
+**Validación.** `deno task test` en **553**; `deno task verify` completo (check, no-host, suite Deno
+y Node, contratos de plataforma) limpio; `deno fmt` limpio. Replay con dos escenarios nuevos (prompt
+con secciones y contexto durable; compactación entre dos peticiones).

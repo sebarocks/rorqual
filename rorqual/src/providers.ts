@@ -3,9 +3,11 @@ import type {
   HarnessEvents,
   Llm,
   LlmRequest,
+  LlmResponse,
   LlmStreamEvent,
   Message,
   Session,
+  TokenUsage,
   ToolApproval,
   ToolCall,
   ToolDefinition,
@@ -15,6 +17,7 @@ import type {
   ToolSummary,
 } from "./contracts.ts"
 import { HarnessError, HarnessErrorCode } from "./errors.ts"
+import { renderPrompt, replayPrompt } from "./prompt.ts"
 
 export interface OpenAiCompatibleOptions {
   readonly apiKey: string
@@ -22,6 +25,16 @@ export interface OpenAiCompatibleOptions {
   readonly baseUrl?: string
   readonly temperature?: number
   readonly fetch?: typeof globalThis.fetch
+  /**
+   * Ventana de contexto del modelo (M8). El proveedor no tiene catálogo: si el despliegue la conoce,
+   * la declara aquí y el medidor y la compactación la usan; si no, se configura en el medidor.
+   */
+  readonly contextWindow?: number
+  /**
+   * Pide `usage` en el stream (`stream_options.include_usage`). Por defecto `true`; un gateway que
+   * no lo soporte puede desactivarlo sin perder el streaming.
+   */
+  readonly streamUsage?: boolean
   /**
    * Observa el cuerpo crudo de una respuesta de error del proveedor.
    *
@@ -51,10 +64,11 @@ export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Comp
   /** Cuerpo de la petición; `stream` solo cambia el transporte, no el contenido. */
   const requestBody = (request: LlmRequest, stream: boolean): Record<string, unknown> => ({
     model: options.model,
-    messages: request.messages.map(toOpenAiMessage),
+    messages: toOpenAiMessages(request.messages),
     ...(request.tools.length ? { tools: request.tools.map(toOpenAiTool) } : {}),
     ...(options.temperature === undefined ? {} : { temperature: options.temperature }),
     ...(stream ? { stream: true } : {}),
+    ...(stream && options.streamUsage !== false ? { stream_options: { include_usage: true } } : {}),
   })
   const send = (request: LlmRequest, stream: boolean): Promise<Response> =>
     fetcher(`${baseUrl}/chat/completions`, {
@@ -68,6 +82,10 @@ export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Comp
     })
 
   const llm: Llm = {
+    model: {
+      name: options.model,
+      ...(options.contextWindow === undefined ? {} : { contextWindow: options.contextWindow }),
+    },
     async complete(request) {
       const response = await send(request, false)
       const raw = await response.text()
@@ -123,6 +141,7 @@ function streamOpenAiCompletion(input: {
     if (response.body === null) throw new Error("LLM stream response had no body")
 
     let content: string | undefined
+    let usage: ReturnType<typeof readUsage>
     const partials = new Map<number, PartialToolCall>()
     for await (const data of readSseData(response.body)) {
       if (data === "" || data === "[DONE]") continue
@@ -133,6 +152,10 @@ function streamOpenAiCompletion(input: {
         // El cuerpo crudo puede citar datos internos; el diagnóstico no lo reproduce.
         throw new Error("LLM stream chunk was not valid JSON")
       }
+      // El chunk de uso llega con `choices: []`; no es un delta, pero cierra la contabilidad del
+      // paso, así que se captura antes de mirar el delta.
+      const chunkUsage = readUsage(payload)
+      if (chunkUsage !== undefined) usage = chunkUsage
       const delta = readOpenAiDelta(payload)
       if (delta.content !== undefined) {
         content = (content ?? "") + delta.content
@@ -157,6 +180,7 @@ function streamOpenAiCompletion(input: {
       response: {
         content: content ?? null,
         ...(toolCalls.length ? { toolCalls } : {}),
+        ...(usage === undefined ? {} : { usage }),
       },
     }
   })()
@@ -559,7 +583,25 @@ function toOpenAiMessage(message: Message): Record<string, unknown> {
       tool_call_id: message.toolCallId,
     }
   }
+  if (message.role === "system") return { role: "system", content: message.content }
   return { role: message.role, content: message.content }
+}
+
+/**
+ * Traduce el transcript a la forma de la API de chat **colapsando el prompt** (M8).
+ *
+ * El estado del prompt vive en el `.jsonl` como mensajes `system` con parches de secciones; el
+ * dialecto que entiende el proveedor es un único mensaje de sistema cabeza. El fold y el render son
+ * puros y viven en `prompt.ts`, así que este adaptador no conoce el registro de secciones.
+ */
+function toOpenAiMessages(
+  messages: readonly Message[],
+): readonly Record<string, unknown>[] {
+  const system = renderPrompt(replayPrompt(messages))
+  const conversation = messages
+    .filter((message) => message.role !== "system")
+    .map(toOpenAiMessage)
+  return system.length > 0 ? [{ role: "system", content: system }, ...conversation] : conversation
 }
 
 function toOpenAiToolCall(
@@ -572,7 +614,7 @@ function toOpenAiToolCall(
   }
 }
 
-function fromOpenAiResponse(payload: unknown): { content?: string | null; toolCalls?: ToolCall[] } {
+function fromOpenAiResponse(payload: unknown): LlmResponse {
   if (!isRecord(payload) || !Array.isArray(payload.choices) || !isRecord(payload.choices[0])) {
     throw new Error("LLM response did not contain choices[0]")
   }
@@ -600,7 +642,45 @@ function fromOpenAiResponse(payload: unknown): { content?: string | null; toolCa
     }
     return { id: call.id, name: call.function.name, input }
   })
-  return { content, ...(toolCalls?.length ? { toolCalls } : {}) }
+  const usage = readUsage(payload)
+  return {
+    content,
+    ...(toolCalls?.length ? { toolCalls } : {}),
+    ...(usage === undefined ? {} : { usage }),
+  }
+}
+
+/**
+ * Lee el bloque `usage` de una respuesta o de un chunk de stream (M8).
+ *
+ * La API de chat usa `prompt_tokens`/`completion_tokens`/`total_tokens` y detalles opcionales para
+ * caché y razonamiento. Un bloque ausente o incompleto no es un error: significa que el proveedor no
+ * reporta uso y el medidor cae a la estimación.
+ */
+function readUsage(payload: unknown): TokenUsage | undefined {
+  if (!isRecord(payload) || !isRecord(payload.usage)) return undefined
+  const usage = payload.usage
+  const input = tokenCount(usage.prompt_tokens)
+  const output = tokenCount(usage.completion_tokens)
+  if (input === undefined || output === undefined) return undefined
+  const total = tokenCount(usage.total_tokens)
+  const promptDetails = isRecord(usage.prompt_tokens_details)
+    ? tokenCount(usage.prompt_tokens_details.cached_tokens)
+    : undefined
+  const completionDetails = isRecord(usage.completion_tokens_details)
+    ? tokenCount(usage.completion_tokens_details.reasoning_tokens)
+    : undefined
+  return {
+    input,
+    output,
+    ...(total === undefined ? {} : { total }),
+    ...(promptDetails === undefined ? {} : { cachedInput: promptDetails }),
+    ...(completionDetails === undefined ? {} : { reasoning: completionDetails }),
+  }
+}
+
+function tokenCount(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

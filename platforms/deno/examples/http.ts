@@ -21,7 +21,8 @@ import {
   sseComponent,
   toolsProvider,
 } from "@rorqual/harness"
-import { denoServe, denoSessionFileSystem } from "@rorqual/platform-deno"
+import { denoFileSystem, denoServe, denoSessionFileSystem } from "@rorqual/platform-deno"
+import { defaultComposition } from "@rorqual/harness"
 
 const apiKey = Deno.env.get("OPENAI_API_KEY")
 const model = Deno.env.get("OPENAI_MODEL")
@@ -48,6 +49,7 @@ const providers = [
 await Promise.all(providers.map((fiber) => fiber.await()))
 
 const sessionStore = ctx.use(sessionStoreComponent({
+  composition: defaultComposition({ instructions: { fileSystem: denoFileSystem } }),
   directory: ".rorqual/sessions",
   workspace: Deno.cwd(),
   fileSystem: denoSessionFileSystem,

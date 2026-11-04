@@ -142,15 +142,24 @@ Comandos disponibles:
 
 ```text
 /new /sessions /use <id> /history /cancel /tools
-/delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /containment /quit
+/delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId>
+/containment /usage /prompt /compact [instrucciones] /quit
 ```
 
 Las sesiones se persisten como JSONL en `.rorqual/sessions`. El formato vigente es **v3**: la
 cabecera declara `v` y `mode` —y `workspace` cuando el entrypoint lo conoce—, y cada entrada del
 árbol lleva `id`/`parentId`. Una sesión v0–v2 se lee sin reescribirse y se muestra **sin agrupar**.
-`/sessions` imprime una cabecera por workspace (o «sin agrupar» al final); `/history` y
-`/containment` leen la vista de sesión sin montar el árbol. Las ejecuciones no bloquean el lector,
-así que `/cancel` sigue disponible mientras el modelo responde.
+`/sessions` imprime una cabecera por workspace (o «sin agrupar» al final); `/history`,
+`/containment` y `/usage` leen la vista de sesión sin montar el árbol. Las ejecuciones no bloquean
+el lector, así que `/cancel` sigue disponible mientras el modelo responde. `/prompt` muestra las
+secciones del sistema y `/compact` pide una compactación manual (no se puede mientras hay un run).
+
+**Contexto (M8/M9).** El `.jsonl` v3 admite, además de mensajes, operaciones y aprobaciones,
+mensajes `system` con `sections` (el prompt como parches por nombre), mensajes `user` con `source`
+(contextos durables como `environment`) y registros `compaction` con `summary` y `firstKeptEntryId`.
+Son tipos aditivos: no sube la versión del formato y un binario anterior los aparta en cuarentena en
+vez de corromperlos. El historial completo se conserva; la compactación solo cambia el **contexto
+que ve el modelo**.
 
 > [`platforms/deno/examples/cli.ts`](../platforms/deno/examples/cli.ts) **no** monta
 > `approvalComponent`, así que `/approve` no tiene efecto en esta composición: solo sirve con una
@@ -188,7 +197,10 @@ curl -s -X POST -H "$AUTH" -H 'content-type: application/json' \
   "$BASE/sessions/$SESSION/messages"         # 202 {runId}
 
 curl -N -H "$AUTH" "$BASE/sessions/$SESSION/events"   # SSE en vivo (run.delta incluido); Ctrl-C para salir
-curl -s -H "$AUTH" "$BASE/sessions/$SESSION"          # vista de sesión: historial, estado, aprobaciones y lastSeq
+curl -s -H "$AUTH" "$BASE/sessions/$SESSION"          # vista: historial, estado, aprobaciones, usage y lastSeq
+curl -s -X POST -H "$AUTH" -H 'content-type: application/json' \
+  -d '{"instructions":"prioriza los archivos tocados"}' \
+  "$BASE/sessions/$SESSION/compact"                   # compactación manual: 200 {status, firstKeptEntryId?, …}
 curl -s -H "$AUTH" "$BASE/sessions"                   # grupos por workspace + cuarentena
 curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"  # 204
 ```
@@ -204,6 +216,7 @@ Rutas:
 | `DELETE`  | `/sessions/:id`                       | `204`                                                                      |
 | `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                              |
 | `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                                          |
+| `POST`    | `/sessions/:id/compact`               | `200 {status, reason?, firstKeptEntryId?, tokensBefore?}`; 409 si corre    |
 | `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                                    |
 | `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                                      |
 | `GET`     | `/approval-rules`                     | `200 {rules}` (solo con almacén de reglas)                                 |
@@ -219,16 +232,24 @@ Los errores usan un sobre común: `{"error":{"code":"conflict","message":"…"}}
 El servidor **falla cerrado**: sin `authToken` (y sin `allowAnonymous`) no arranca. `allowAnonymous`
 es solo para desarrollo; la única ruta sin autenticación es `GET /health`.
 
-**Vista de sesión (M6).** `GET /sessions/:id` devuelve una proyección con `id`, `createdAt`,
-`workspace?`, `mode`, `status`, `messages`, `lastSeq`, `approvals`, `approvalScopes` y
-`containment?`, que reúne lo que un cliente necesita sin conocer la composición del árbol. No monta
-la sesión: si no está abierta, las aprobaciones vienen vacías porque no hay servicio vivo que
-consultar. `GET /sessions` sirve el listado agrupado por `workspace`, con el estado de cada sesión;
-agrupar no crea directorios ni mueve archivos (D119/D126).
+**Vista de sesión (M6, M8, M9).** `GET /sessions/:id` devuelve una proyección con `id`, `createdAt`,
+`workspace?`, `mode`, `status`, `messages`, `lastSeq`, `approvals`, `approvalScopes`,
+`containment?`, `usage?`, `compaction?` y `prompt?`, que reúne lo que un cliente necesita sin
+conocer la composición del árbol. `usage` es la estimación del contexto y los totales de tokens del
+historial; `compaction` la última frontera; `prompt` las secciones replegadas. No monta la sesión:
+si no está abierta, las aprobaciones vienen vacías porque no hay servicio vivo que consultar.
+`GET /sessions` sirve el listado agrupado por `workspace`, con el estado de cada sesión; agrupar no
+crea directorios ni mueve archivos (D119/D126).
 
 **Unir historial y stream sin perder eventos:** lee `GET /sessions/:id`, quédate con `lastSeq` y
 abre `events?since=<lastSeq>`. Para reanudar tras una desconexión, el valor autoritativo es el `id`
 del último frame (o `Last-Event-ID`). El transporte no repite el historial.
+
+**Compactación (M9).** `POST /sessions/:id/compact` llama al servicio de la sesión con
+`{ instructions? }` y responde `{status, reason?, firstKeptEntryId?, tokensBefore?}`. Una sesión que
+está ejecutando responde `409` (cortar el contexto de una ejecución en vuelo dejaría al loop con una
+petición a medias) y una composición sin compactación responde `501`. Tras compactar se publica
+`session.compacted` con `{firstKeptEntryId, tokensBefore}`; el cliente recarga la vista.
 
 **Streaming (M1).** El stream publica `run.delta` con el texto del modelo mientras llega. Su carga
 es `{type, sessionId, runId, text}`. Es un evento de proceso: **no se persiste** y no sustituye a
@@ -342,6 +363,41 @@ sessionStoreComponent({
   ],
 })
 ```
+
+### Contexto: prompt, instrucciones, tokens y compactación (M8/M9)
+
+`defaultComposition(options)` agrupa la composición de contexto recomendada: `promptComponent`,
+`environmentContextComponent`, `instructionsComponent`, `tokenMeterComponent`, `compactionComponent`
+y `agentComponent`. Es el «bundle en código»: los entrypoints y el futuro lanzador lo usan, y un
+despliegue puede pasar opciones, omitir piezas (`instructions: false`, `compaction: false`) o
+componer a mano.
+
+```ts
+sessionStoreComponent({
+  workspace: Deno.cwd(),
+  fileSystem: denoSessionFileSystem,
+  composition: defaultComposition({
+    instructions: { fileSystem: denoFileSystem }, // AGENTS.md/CLAUDE.md del workspace y ancestros
+    prompt: { persona: "Eres el asistente de este repositorio." },
+    meter: { contextWindowTokens: 128_000 },
+    compaction: { reserveTokens: 16_384, keepRecentTokens: 20_480 },
+  }),
+})
+```
+
+- `promptComponent` publica `prompt`: cualquier componente —incluidas las extensiones que genera el
+  agente— puede registrar secciones o contextos con `ctx.prompt.section(...)`/`context(...)` y ceder
+  el inverso como etapa de su efecto. El prompt se confirma en el `.jsonl` como mensajes `system`
+  con parches por nombre.
+- `environmentContextComponent` aporta workspace, modo y fecha como contexto durable y refrescable.
+- `instructionsComponent` descubre `AGENTS.md` y `CLAUDE.md` del workspace y sus ancestros, con
+  presupuesto en bytes; sin `fileSystem` no aporta sección.
+- `tokenMeterComponent` mide el contexto con el uso del proveedor y la estimación 4 chars/token.
+  `compactionComponent` compacta por umbral y también con `/compact` o el transporte HTTP. El umbral
+  necesita una ventana: declárala en el proveedor (`contextWindow`) o en el medidor
+  (`contextWindowTokens`).
+- Los tres servicios (`prompt`, `tokenMeter`, `compaction`) están en `Services`: una extensión o un
+  despliegue los reemplaza montando otro componente con la misma key.
 
 ### Política viva (Fase 6.5)
 

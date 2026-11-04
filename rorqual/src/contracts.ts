@@ -3,17 +3,87 @@
 import type { Services } from "@stroma/core"
 
 export interface Message {
-  readonly role: "user" | "assistant" | "tool"
+  readonly role: "user" | "assistant" | "tool" | "system"
   readonly content: string
   readonly toolCallId?: string
   readonly name?: string
   readonly toolCalls?: readonly ToolCall[]
+  /**
+   * Estado del prompt (solo en mensajes `system`, M8).
+   *
+   * Es un parche de secciones con nombre: el primer commit declara las secciones completas y los
+   * siguientes solo las que cambian; `null` retira una sección. El estado efectivo se obtiene
+   * replegando todos los mensajes `system` del camino de la hoja, así que el prompt es durable y
+   * replayable sin un registro nuevo en el `.jsonl`.
+   */
+  readonly sections?: Readonly<Record<string, string | null>>
+  /**
+   * Nombre de la contribución que emitió un mensaje de contexto durable (M8).
+   *
+   * Lo usan los plugins de contexto (`environment`, …) para identificarse: el contexto del modelo
+   * conserva solo la última contribución de cada `source`, y tras una compactación el plugin la
+   * vuelve a emitir si su contexto quedó fuera. No se escribe en mensajes de conversación.
+   */
+  readonly source?: string
+  /** Uso del proveedor para el paso que produjo el mensaje (solo `assistant`, M8). */
+  readonly usage?: TokenUsage
 }
 
 export interface ToolCall {
   readonly id: string
   readonly name: string
   readonly input: unknown
+}
+
+/**
+ * Uso de tokens de un paso, tal como lo reporta el proveedor (M8).
+ *
+ * `input` y `output` son los campos universales de la API de chat; `total` es `input + output`
+ * cuando el proveedor lo declara y `cachedInput`/`reasoning` son detalles opcionales. Rorqual no
+ * calcula coste ni mantiene un catálogo de modelos: el uso es un dato del proveedor que se persiste
+ * junto al mensaje del asistente.
+ */
+export interface TokenUsage {
+  readonly input: number
+  readonly output: number
+  readonly total?: number
+  readonly cachedInput?: number
+  readonly reasoning?: number
+}
+
+/**
+ * Medición del contexto de una sesión (M8).
+ *
+ * `contextTokens` es la mejor estimación del tamaño que tendrá la próxima petición: el uso medido
+ * del último paso más la estimación de lo que vino después, o la estimación completa si el
+ * proveedor no reportó uso. `limit` es la ventana declarada, cuando se conoce.
+ */
+export interface TokenMeasurement {
+  /** Estimación del tamaño total del contexto, incluido el prompt y las tools. */
+  readonly contextTokens: number
+  /** Estimación de los mensajes `system` (el prompt). */
+  readonly promptTokens: number
+  /** Estimación de todos los mensajes. */
+  readonly messagesTokens: number
+  /** Estimación de los esquemas de tools que viajan en la petición. */
+  readonly toolTokens: number
+  /** Ventana declarada por el proveedor u opción, si se conoce. */
+  readonly limit?: number
+  /** Uso medido del último paso, cuando el proveedor lo reportó. */
+  readonly lastUsage?: TokenUsage
+}
+
+/**
+ * Medidor de tokens de la sesión (M8).
+ *
+ * Es una proyección de lo que ya está en el transcript: el uso del proveedor viaja en cada mensaje
+ * `assistant` y la estimación de respaldo es 4 chars/token. No persiste contadores ni conoce coste.
+ */
+export interface TokenMeter {
+  /** Medición del contexto que vería el modelo en la próxima petición. */
+  measure(): TokenMeasurement
+  /** Uso acumulado del historial completo (incluye lo compactado). */
+  totals(): { readonly input: number; readonly output: number }
 }
 
 /** Superficie de una tool que ve el modelo: sin ejecución ni política de autorización. */
@@ -85,7 +155,17 @@ export interface LlmRequest {
   readonly signal?: AbortSignal
 }
 
+/** Metadata que un proveedor declara sobre el modelo activo (M8). */
+export interface LlmModelInfo {
+  /** Nombre del modelo, si el proveedor lo conoce. */
+  readonly name?: string
+  /** Ventana de contexto en tokens, si el proveedor la declara. */
+  readonly contextWindow?: number
+}
+
 export interface Llm {
+  /** Metadata del modelo activo; la ventana permite decidir cuándo compactar. */
+  readonly model?: LlmModelInfo
   complete(input: LlmRequest): Promise<LlmResponse>
   /**
    * Versión incremental de `complete` (M1).
@@ -106,6 +186,8 @@ export interface Llm {
 export interface LlmResponse {
   readonly content?: string | null
   readonly toolCalls?: readonly ToolCall[]
+  /** Uso de tokens reportado por el proveedor para este paso (M8). */
+  readonly usage?: TokenUsage
 }
 
 /** Evento de `Llm.stream`: un delta de texto o el cierre con la respuesta agregada. */
@@ -114,8 +196,96 @@ export type LlmStreamEvent =
   | { readonly type: "done"; readonly response: LlmResponse }
 
 export interface Session {
+  /** Transcript completo del camino de la hoja: lo que se muestra y lo que se audita. */
   messages(): readonly Message[]
   append(message: Message): void | Promise<void>
+  /**
+   * Contexto **que ve el modelo** (M8), cuando el store lo deriva del transcript.
+   *
+   * Aplica el corte de la última compactación y conserva solo la última contribución de cada
+   * `source`; el prompt y los demás mensajes del camino se conservan. Un `Session` sin este método
+   * —el de memoria, por ejemplo— usa `messages()` como contexto, que es el comportamiento anterior.
+   */
+  context?(): readonly Message[]
+  /**
+   * Árbol de entradas de la sesión (M9), cuando el store lo conoce.
+   *
+   * Lo consume la compactación para elegir un corte exacto (`firstKeptEntryId`); el store valida el
+   * corte antes de escribirlo. Un `Session` sin árbol —el de memoria— no puede compactar.
+   */
+  entries?(): readonly SessionEntryInfo[]
+  /**
+   * Última compactación del camino de la hoja (M9), cuando el store la conoce.
+   *
+   * Es la lectura que necesita la compactación para consolidar el resumen previo y la que expone la
+   * vista; no monta nada.
+   */
+  compaction?(): CompactionInfo | undefined
+}
+
+/** Sección del prompt, con nombre y orden (M8). */
+export interface PromptSection {
+  /** Nombre estable, `[a-z][a-z0-9_-]*`. Un duplicado en la sesión es un error de composición. */
+  readonly name: string
+  /** Posición de render; menor va antes. Empates se ordenan por nombre. */
+  readonly order: number
+  /** Texto fijo o función evaluada en cada ensamblado (para contenido que depende de la sesión). */
+  readonly text: string | (() => string)
+  /**
+   * Si es `false`, el texto se renderiza sin la etiqueta `<name>…</name>`.
+   *
+   * Las secciones etiquetadas permiten que el modelo relacione un cambio posterior con la sección
+   * que lo originó; una sección sin etiqueta es prosa continua (equivalente al `preamble` de pi).
+   */
+  readonly tag?: boolean
+}
+
+/**
+ * Contexto durable que un plugin aporta al modelo como mensaje `user` (M8).
+ *
+ * No es una sección del system prompt: se apoda como un mensaje propio, con `source`, y el contexto
+ * derivado conserva la última contribución de cada nombre. Es el mecanismo de `time-context` de DSH
+ * y el que permite refrescar la fecha sin reescribir el prompt.
+ */
+export interface PromptContribution {
+  readonly name: string
+  readonly order: number
+  readonly text: () => string
+}
+
+/** Estado efectivo del prompt, para transporte y pruebas. */
+export interface PromptSnapshot {
+  readonly sections: readonly {
+    readonly name: string
+    readonly order: number
+    readonly text: string
+  }[]
+  readonly contributions: readonly {
+    readonly name: string
+    readonly order: number
+    readonly text: string
+  }[]
+  /** Prompt completo renderizado: contenido + secciones etiquetadas, en orden. */
+  readonly text: string
+}
+
+/**
+ * Registro del prompt de la sesión (M8).
+ *
+ * Cualquier componente de la sesión puede registrar secciones y contextos; la retirada se atribuye
+ * a la fiber del componente cediendo el inverso como etapa del efecto, igual que `tools.register`
+ * (D87). `prepare()` ensambla, diffea contra el historial y confirma el cambio en el log de forma
+ * idempotente; lo llama el agent loop antes de cada petición.
+ */
+export interface PromptService {
+  /** Registra una sección; devuelve su retirada idempotente. */
+  section(section: PromptSection): () => void
+  /** Registra un contexto durable; devuelve su retirada idempotente. */
+  context(contribution: PromptContribution): () => void
+  /** Ensambla y confirma en el log lo que haya cambiado. Idempotente: sin cambios no escribe. */
+  prepare(): Promise<void>
+  /** Estado efectivo actual, sin escribir nada. */
+  snapshot(): PromptSnapshot
 }
 
 /** Opciones de una ejecución del agente. */
@@ -147,6 +317,91 @@ export interface SessionInfo {
    * reutilizar la ruta no adopta nada en silencio.
    */
   readonly workspace?: string
+}
+
+/** Frontera de compactación vigente de una sesión (M9). */
+export interface CompactionInfo {
+  readonly summary: string
+  /** Primera entrada que se conserva; `null` conserva solo el resumen. */
+  readonly firstKeptEntryId: string | null
+  /** Tokens estimados del contexto antes de compactar. */
+  readonly tokensBefore: number
+}
+
+/** Motivo de una compactación: pedida por la persona o disparada por el umbral. */
+export type CompactionReason = "manual" | "threshold"
+
+/**
+ * Petición que atraviesa el waterfall `context.before_compact` (M9).
+ *
+ * Un observador puede devolver la petición con `result` para reemplazar el resumen y el corte, o
+ * vetarla para cancelar. `messages` es la conversación que se resumiría, sin el prompt ni los
+ * contextos durables.
+ */
+export interface CompactionRequest {
+  readonly sessionId: string
+  readonly reason: CompactionReason
+  readonly messages: readonly Message[]
+  readonly tokensBefore: number
+  /** Corte que propone el backend; un observador puede reutilizarlo en su `result`. */
+  readonly firstKeptEntryId: string | null
+  readonly instructions?: string
+  readonly result?: {
+    readonly summary: string
+    /** Corte propio; si falta se usa el que propuso el backend. */
+    readonly firstKeptEntryId?: string | null
+  }
+}
+
+/** Registro que el store persiste al cerrar una compactación (M9). */
+export interface CompactionAudit extends CompactionInfo {
+  readonly sessionId: string
+  readonly reason: CompactionReason
+  /** Uso de la llamada de resumen, cuando el proveedor lo reportó. */
+  readonly usage?: TokenUsage
+}
+
+/** Resultado de una operación de compactación. */
+export interface CompactionOutcome {
+  readonly status: "completed" | "skipped" | "failed"
+  readonly reason?: string
+  readonly firstKeptEntryId?: string | null
+  readonly tokensBefore?: number
+  readonly summary?: string
+}
+
+/** Estado del servicio de compactación de la sesión. */
+export interface CompactionStatus {
+  readonly enabled: boolean
+  readonly contextTokens: number
+  readonly limit?: number
+  readonly threshold?: number
+  readonly compaction?: CompactionInfo
+}
+
+/**
+ * Servicio de compactación de la sesión (M9).
+ *
+ * `compact` es la puerta manual (CLI y HTTP) y `maybeCompact` la que llama el loop entre turnos;
+ * devuelve `undefined` cuando no había nada que decidir. `status` es la vista que consume el
+ * transporte para mostrar el umbral y la última compactación.
+ */
+export interface CompactionService {
+  compact(options?: { readonly instructions?: string }): Promise<CompactionOutcome>
+  maybeCompact(): Promise<CompactionOutcome | undefined>
+  status(): CompactionStatus
+}
+
+/** Uso de tokens de una sesión, tal como lo proyecta la vista (M8). */
+export interface SessionUsage {
+  /** Estimación del contexto actual (lo que vería el modelo en la próxima petición). */
+  readonly contextTokens: number
+  /** Uso de entrada acumulado del historial completo. */
+  readonly inputTokens: number
+  /** Uso de salida acumulado del historial completo. */
+  readonly outputTokens: number
+  /** Ventana declarada, cuando el store la conoce. */
+  readonly limit?: number
 }
 
 /** Sesión en una lista agrupada por workspace (M6). */
@@ -195,6 +450,20 @@ export interface SessionView extends SessionInfo {
    * modo: la sesión se lista, pero abrirla falla cerrado.
    */
   readonly containment?: ContainmentService
+  /** Uso de tokens proyectado del historial y del contexto actual (M8). */
+  readonly usage?: SessionUsage
+  /** Última compactación del camino de la hoja (M9), si la hay. */
+  readonly compaction?: CompactionInfo
+  /**
+   * Prompt replegado del historial (M8), sin montar la sesión.
+   *
+   * Es la lectura que necesitan los transportes para mostrar las instrucciones efectivas; se omite
+   * si la sesión no tiene prompt.
+   */
+  readonly prompt?: {
+    readonly sections: readonly { readonly name: string; readonly text: string }[]
+    readonly text: string
+  }
 }
 
 /** Sesión cuyo `.jsonl` no se pudo leer y quedó apartado del conjunto activo. */
@@ -223,6 +492,8 @@ export interface SessionEntryInfo {
   readonly operation?: OperationMetadata
   /** Aprobación resuelta que quedó registrada en el árbol (M4a). */
   readonly approval?: ApprovalAudit
+  /** Frontera de compactación registrada en el árbol (M9). */
+  readonly compaction?: CompactionInfo
 }
 
 export interface ManagedSession extends SessionInfo {
@@ -550,6 +821,19 @@ export type HarnessEvent =
   }
   | { readonly type: "run.cancelled"; readonly sessionId: string; readonly runId: string }
   /**
+   * Una compactación se confirmó en el log (M9).
+   *
+   * Es un evento de ciclo de vida: el resumen y el corte están en la vista y en el `.jsonl`, y el
+   * cliente recarga el detalle si estaba mostrando el historial. No lleva el resumen para no
+   * duplicar contenido en el stream.
+   */
+  | {
+    readonly type: "session.compacted"
+    readonly sessionId: string
+    readonly firstKeptEntryId: string | null
+    readonly tokensBefore: number
+  }
+  /**
    * Una autorización quedó pendiente de decisión.
    *
    * Es el único evento que espera una respuesta del cliente, y por eso viaja por el stream: el
@@ -775,6 +1059,21 @@ export interface HarnessHookMap {
    * operación que esperaba la decisión continúe, así que el replay ve el mismo orden.
    */
   "approval.settled": ApprovalAudit
+  /**
+   * Compactación a punto de ejecutarse (M9).
+   *
+   * Es un waterfall: un observador puede devolver la petición con `result` para reemplazar resumen y
+   * corte (`firstKeptEntryId`), o vetarla para cancelar. Sin resultado propio, el backend resume con
+   * la plantilla fija. El corte siempre se valida en el store antes de escribir.
+   */
+  "context.before_compact": CompactionRequest
+  /**
+   * Compactación resuelta que el store persiste (M9).
+   *
+   * Es de modo `serial`, como `approval.settled`: los observadores ven el registro y no pueden
+   * cambiarlo. El store lo escribe en el `.jsonl` antes de que la operación que lo pidió continúe.
+   */
+  "context.compacted": CompactionAudit
 }
 
 /**
@@ -1536,6 +1835,9 @@ declare module "@stroma/core" {
     tools: ToolSet
     session: Session
     agent: Agent
+    prompt: PromptService
+    tokenMeter: TokenMeter
+    compaction: CompactionService
     sessionStore: SessionStore
     sessionRuns: SessionRuns
     events: HarnessEvents

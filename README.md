@@ -5,15 +5,15 @@ agentes construido encima.
 
 ## Qué hay aquí
 
-| Ruta                   | Qué es                                                                                                              |
-| ---------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `stroma/packages/core` | Runtime de composición: Context, fibers, efectos revertibles, coeffectos y loader.                                  |
-| `rorqual/`             | Harness de agentes: LLM con streaming, tools, sesiones, `fs`, `web`, `shell`, approval, extensiones, HTTP/SSE, CLI. |
-| `platforms/`           | Un paquete por runtime: `@rorqual/platform-deno`, `-node` y `-bun`.                                                 |
-| `web/`                 | Cliente web estático, sin build.                                                                                    |
-| `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                                              |
-| `tools/`               | Runners de test, contrato de conformidad y shims de desarrollo.                                                     |
-| `docs/`                | Guías de uso, portabilidad, decisiones y backlog de mejoras.                                                        |
+| Ruta                   | Qué es                                                                                                                                          |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stroma/packages/core` | Runtime de composición: Context, fibers, efectos revertibles, coeffectos y loader.                                                              |
+| `rorqual/`             | Harness de agentes: LLM con streaming, tools, sesiones, prompt/tokens/compactación, `fs`, `web`, `shell`, approval, extensiones, HTTP/SSE, CLI. |
+| `platforms/`           | Un paquete por runtime: `@rorqual/platform-deno`, `-node` y `-bun`.                                                                             |
+| `web/`                 | Cliente web estático, sin build.                                                                                                                |
+| `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                                                                          |
+| `tools/`               | Runners de test, contrato de conformidad y shims de desarrollo.                                                                                 |
+| `docs/`                | Guías de uso, portabilidad, decisiones y backlog de mejoras.                                                                                    |
 
 La regla de dirección: **las plataformas dependen del harness, nunca al revés.** `@stroma/core` y
 `@rorqual/harness` no importan ningún paquete de `platforms/`, así que se pueden bundlear para un
@@ -38,7 +38,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 512 tests (~3 s)
+deno task test                    # 553 tests (~4 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -46,7 +46,7 @@ deno task smoke:extension         # autoextensión de extremo a extremo
 deno task verify                  # type-check + hosts + cinco suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 512 tests en Deno y en Node, y el contrato de
+`deno task verify` ejecuta la matriz completa: 553 tests en Deno y en Node, y el contrato de
 plataforma en Deno (18), Node (19) y Bun (18). La suite completa bajo Bun sigue pendiente por
 `@std/assert`; su contrato sí corre con `bun:test`.
 
@@ -123,8 +123,8 @@ Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 
 | Comando                          | Qué hace                                                    |
 | -------------------------------- | ----------------------------------------------------------- |
-| `deno task test`                 | Suite del harness, Stroma y cliente web (512).              |
-| `deno task test:node`            | La misma suite bajo Node (512).                             |
+| `deno task test`                 | Suite del harness, Stroma y cliente web (553).              |
+| `deno task test:node`            | La misma suite bajo Node (553).                             |
 | `deno task test:platform:deno`   | Contrato de plataforma Deno (18).                           |
 | `deno task test:platform:node`   | Contrato de plataforma Node (19).                           |
 | `deno task test:platform:bun`    | Contrato de plataforma Bun (18).                            |
@@ -138,8 +138,8 @@ Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 
 | Runtime             | Núcleo | Plataforma | Verificación                                      |
 | ------------------- | ------ | ---------- | ------------------------------------------------- |
-| Deno                | ✅     | ✅         | 512 del harness + 18 de contrato                  |
-| Node                | ✅     | ✅         | 512 del harness + 19 de contrato                  |
+| Deno                | ✅     | ✅         | 553 del harness + 18 de contrato                  |
+| Node                | ✅     | ✅         | 553 del harness + 19 de contrato                  |
 | Bun                 | ✅     | ✅         | 18 de contrato; suite completa pendiente          |
 | Workers / navegador | ✅     | —          | Fuera de alcance por ahora; el núcleo los soporta |
 

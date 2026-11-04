@@ -11,9 +11,18 @@
  * parámetro del escenario, así que no exige tocar el runner.
  */
 import { assert, assertEquals, assertNotEquals, assertRejects } from "@std/assert"
-import type { ToolDefinition } from "../mod.ts"
+import type { Component } from "@stroma/core"
+import {
+  compactionComponent,
+  promptComponent,
+  type PromptService,
+  tokenMeterComponent,
+  type ToolDefinition,
+} from "../mod.ts"
 import "../src/contracts.ts"
 import { APPROVAL_DENIED } from "./fixtures/replay/approval-denied.ts"
+import { COMPACTION } from "./fixtures/replay/compaction.ts"
+import { PROMPT_SECTIONS } from "./fixtures/replay/prompt-sections.ts"
 import { SIMPLE_TOOL } from "./fixtures/replay/simple-tool.ts"
 import { normalizeSessionLog, replay } from "./support/replay.ts"
 
@@ -180,3 +189,53 @@ function reverseKeys(value: Record<string, unknown>): Record<string, unknown> {
   }
   return reversed
 }
+
+Deno.test("el replay reproduce un prompt con secciones y un contexto durable", async () => {
+  // El contexto y el prompt no son entradas del guion: el fixture los declara y el loop los
+  // reescribe. El golden comprueba que se confirman una sola vez, en el mismo orden.
+  const clock: Component = {
+    inject: ["prompt"],
+    provide: [],
+    apply: async function* (ctx) {
+      const prompt = ctx.get("prompt") as PromptService | undefined
+      if (prompt === undefined) throw new Error("prompt service is missing")
+      yield prompt.context({ name: "clock", order: 100, text: () => "clock: fixed" })
+    },
+  }
+
+  const outcome = await replay({
+    name: "prompt-sections",
+    log: PROMPT_SECTIONS,
+    tools: [],
+    components: [promptComponent({ identity: "Eres un agente de replay." }), clock],
+  })
+
+  assertEquals(normalizeSessionLog(outcome.output), normalizeSessionLog(PROMPT_SECTIONS))
+})
+
+Deno.test("el replay reproduce una compactación entre dos peticiones", async () => {
+  const outcome = await replay({
+    name: "compaction",
+    log: COMPACTION,
+    tools: [],
+    components: [
+      promptComponent({ identity: "Base." }),
+      tokenMeterComponent(),
+      compactionComponent({
+        keepRecentTokens: 1,
+        summarizer: () => Promise.resolve({ summary: "resumen fijo" }),
+      }),
+    ],
+    afterRun: async (session, index) => {
+      if (index !== 1) return
+      const compaction = session.service("compaction")
+      if (compaction === undefined) throw new Error("compaction service is missing")
+      const result = await compaction.compact()
+      if (result.status !== "completed") {
+        throw new Error(`compaction did not complete: ${result.status}`)
+      }
+    },
+  })
+
+  assertEquals(normalizeSessionLog(outcome.output), normalizeSessionLog(COMPACTION))
+})

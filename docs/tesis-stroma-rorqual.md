@@ -685,17 +685,20 @@ mecanismos especiales del núcleo.
 
 ### Capacidades
 
-| Key        | Estado hoy                                                              | Trabajo pendiente                    |
-| ---------- | ----------------------------------------------------------------------- | ------------------------------------ |
-| `llm`      | `stream()` y `complete()` contra un proveedor OpenAI-compatible.        | Contabilidad de tokens (M8).         |
-| `tools`    | Registro vivo, ejecución, hooks y autorización por llamada.             | Descubrimiento y MCP (M12).          |
-| `session`  | `.jsonl` v3 con árbol, workspace, modo, replay y auditoría.             | Prompt y compactación (M8, M9).      |
-| `fs`       | Lectura acotada por roots; `stat` y listado.                            | Escritura y edición (M10).           |
-| `web`      | Allowlist de hosts, redirects revalidados.                              | Aprobación por host.                 |
-| `shell`    | Allowlist, roots de `cwd`, plazo, tope, aprobación y modo de ejecución. | Backend nativo de contención (P9.3). |
-| `approval` | Política, auditoría durable y reglas persistentes por operación exacta. | Ámbito `session` y UI de reglas.     |
-| `subagent` | No implementado.                                                        | Subagentes (M11).                    |
-| `mcp`      | No implementado.                                                        | Cliente MCP (M12).                   |
+| Key          | Estado hoy                                                                        | Trabajo pendiente                    |
+| ------------ | --------------------------------------------------------------------------------- | ------------------------------------ |
+| `llm`        | `stream()` y `complete()` con uso de tokens y ventana declarada.                  | Catálogo de modelos y coste (P12).   |
+| `tools`      | Registro vivo, ejecución, hooks y autorización por llamada.                       | Descubrimiento y MCP (M12).          |
+| `session`    | `.jsonl` v3 con árbol, workspace, modo, replay, prompt y compactación.            | Nada pendiente en M8/M9.             |
+| `prompt`     | Servicio con registro de secciones y contextos durables; colapso en el proveedor. | `prompt.assemble` (P12).             |
+| `tokenMeter` | Medición del contexto con uso del proveedor y estimación 4 chars/token.           | Tokenizer real (P12).                |
+| `compaction` | Contrato con backend, entrada `compaction` y hooks before/after.                  | Poda y compactación nativa (P12).    |
+| `fs`         | Lectura acotada por roots; `stat` y listado.                                      | Escritura y edición (M10).           |
+| `web`        | Allowlist de hosts, redirects revalidados.                                        | Aprobación por host.                 |
+| `shell`      | Allowlist, roots de `cwd`, plazo, tope, aprobación y modo de ejecución.           | Backend nativo de contención (P9.3). |
+| `approval`   | Política, auditoría durable y reglas persistentes por operación exacta.           | Ámbito `session` y UI de reglas.     |
+| `subagent`   | No implementado.                                                                  | Subagentes (M11).                    |
+| `mcp`        | No implementado.                                                                  | Cliente MCP (M12).                   |
 
 ### Composición plugin-first
 
@@ -708,7 +711,8 @@ Context raíz
   ├── llm
   ├── tools
   ├── session-store
-  │     └── árbol por sesión: session, tools, agent, approval, extension-host
+  │     └── árbol por sesión: session, tools, prompt, token-meter, compaction,
+  │         approval, extension-host
   ├── run-manager
   ├── CLI
   ├── HTTP/SSE
@@ -782,15 +786,11 @@ registros de sesión, mensajes y resultados de tools, y registros `operation` co
 operaciones mediadas ocurrieron; todavía no identifica qué fiber las ejecutó ni persiste las
 solicitudes y resoluciones de aprobación.
 
-Lo que todavía no existe:
-
-- una versión de formato con migradores;
-- un árbol de entradas con `id`/`parentId` para fork y ramas;
-- replay de sesiones grabadas;
-- compactación de contexto;
-- auditoría durable de aprobaciones y cambios de composición.
-
-Esas capacidades están en el backlog (M2, M4, M7 y M9) y condicionan las mejoras del loop.
+El formato es **v3** y tiene migradores en memoria; el árbol `id`/`parentId` habilita fork, clone y
+ramas; el replay de sesiones grabadas protege el loop y el formato; la auditoría de aprobaciones es
+durable (M4a/M4b); y el contexto se resuelve con un servicio de prompt plugin-first (D127), uso de
+tokens por mensaje (D128) y compactación con contrato (D129). Lo que queda del ciclo es la escritura
+de archivos, MCP y los subagentes (etapa 5), y la deuda declarada como P12.
 
 ### Autoextensión
 
@@ -841,7 +841,7 @@ cerrado si no se configura.
 Verificación actual:
 
 ```bash
-deno task test              # 429 tests del harness, Stroma y cliente web
+deno task test              # 553 tests del harness, Stroma y cliente web
 deno task test:node         # la misma suite en Node
 deno task test:platform:deno  # 18 comprobaciones del contrato
 deno task test:platform:node  # 19 comprobaciones del contrato
@@ -884,12 +884,13 @@ El orden detallado y las preguntas abiertas están en
 | 1     | Sesión (M2)                      | Versión, migración y árbol de sesión en un solo cambio.      |
 | 2     | Confianza (M3, M4, M5)           | Modos de ejecución, auditoría durable y reglas persistentes. |
 | 3     | Conversación (M1, M6)            | Streaming y una vista de sesión para los transportes. Hecha. |
-| 4     | Contexto (M8, M9)                | System prompt, instrucciones, tokens y compactación.         |
+| 4     | Contexto (M8, M9)                | System prompt, instrucciones, tokens y compactación. Hecha.  |
 | 5     | Capacidades (M10, M12, M11, M13) | Escritura, MCP, subagentes y perfiles de despliegue.         |
 
-Las etapas 2 y 3 están cerradas (D120–D126): replay, sesión versionada hasta v3, auditoría durable,
-reglas persistentes, contrato de modos, streaming y vista de sesión. La etapa 4 (prompt, tokens y
-compactación) es la siguiente. La contención nativa sigue en **P9.3** y la postura de hoy está en
+Las etapas 2, 3 y 4 están cerradas (D120–D129): replay, sesión versionada hasta v3, auditoría
+durable, reglas persistentes, contrato de modos, streaming, vista de sesión y contexto plugin-first
+(prompt, tokens y compactación). La etapa 5 (escritura, MCP, subagentes, lanzador y perfiles) es la
+siguiente. La contención nativa sigue en **P9.3** y la postura de hoy está en
 [`confianza.md`](confianza.md).
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir

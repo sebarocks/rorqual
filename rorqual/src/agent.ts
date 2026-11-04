@@ -1,5 +1,14 @@
 import type { Component } from "@stroma/core"
-import type { Agent, Llm, LlmRequest, LlmResponse, Message, ToolCall } from "./contracts.ts"
+import type {
+  Agent,
+  CompactionService,
+  Llm,
+  LlmRequest,
+  LlmResponse,
+  Message,
+  PromptService,
+  ToolCall,
+} from "./contracts.ts"
 
 export interface AgentOptions {
   readonly maxTurns?: number
@@ -13,18 +22,37 @@ export function agentComponent(options: AgentOptions = {}): Component {
 
   return {
     inject: ["llm", "tools", "session"],
+    // El prompt es opcional: una composición mínima (agente sobre un `session` de memoria) sigue
+    // siendo válida y el loop no inventa instrucciones.
+    optional: ["prompt", "compaction"],
     provide: ["agent"],
     apply: async function* (ctx) {
+      const prompt = ctx.get("prompt") as PromptService | undefined
+      const compaction = ctx.get("compaction") as CompactionService | undefined
       const agent: Agent = {
         async run(input, { signal, onTextDelta } = {}) {
+          signal?.throwIfAborted()
+          // El prompt se confirma **antes** del input del usuario: así el primer commit del
+          // `system prompt` queda primero en el `.jsonl` y los refrescos de contexto posteriores
+          // aparecen donde tocó. `prepare()` es idempotente: sin cambios no escribe.
+          await prompt?.prepare()
           signal?.throwIfAborted()
           await ctx.session.append({ role: "user", content: input })
 
           for (let turn = 0; turn < maxTurns; turn++) {
             signal?.throwIfAborted()
+            await prompt?.prepare()
+            // El umbral se comprueba antes de pedir: si el contexto ya no cabe, se corta y la
+            // petición de este turno usa el contexto compactado.
+            await compaction?.maybeCompact()
+            signal?.throwIfAborted()
             const response = await completeTurn(
               ctx.llm,
-              { messages: ctx.session.messages(), tools: ctx.tools.list(), signal },
+              {
+                messages: ctx.session.context?.() ?? ctx.session.messages(),
+                tools: ctx.tools.list(),
+                signal,
+              },
               onTextDelta,
               signal,
             )
@@ -33,6 +61,9 @@ export function agentComponent(options: AgentOptions = {}): Component {
               role: "assistant",
               content: response.content ?? "",
               ...(response.toolCalls ? { toolCalls: response.toolCalls } : {}),
+              // El uso del proveedor queda en el mensaje: es la contabilidad durable del paso y
+              // el replay la congela con el resto del transcript.
+              ...(response.usage === undefined ? {} : { usage: response.usage }),
             }
             await ctx.session.append(assistantMessage)
 

@@ -26,6 +26,13 @@ export type {
   ApprovalScope,
   ApprovalService,
   Cli,
+  CompactionAudit,
+  CompactionInfo,
+  CompactionOutcome,
+  CompactionReason,
+  CompactionRequest,
+  CompactionService,
+  CompactionStatus,
   ContainmentEnforcement,
   ContainmentService,
   CreateComponentInput,
@@ -54,6 +61,7 @@ export type {
   HttpRoute,
   HttpServer,
   Llm,
+  LlmModelInfo,
   LlmRequest,
   LlmResponse,
   LlmStreamEvent,
@@ -63,6 +71,10 @@ export type {
   OperationMetadata,
   PlatformCapabilities,
   PlatformCapability,
+  PromptContribution,
+  PromptSection,
+  PromptService,
+  PromptSnapshot,
   QuarantinedSession,
   Reversibility,
   RunHandle,
@@ -72,18 +84,23 @@ export type {
   SequencedEvent,
   Session,
   SessionCreateOptions,
+  SessionEntryInfo,
   SessionInfo,
   SessionLease,
   SessionRuns,
   SessionStatus,
   SessionStore,
   SessionSummary,
+  SessionUsage,
   SessionView,
   ShellLimits,
   ShellPolicyUpdate,
   ShellResult,
   ShellRunRequest,
   ShellService,
+  TokenMeasurement,
+  TokenMeter,
+  TokenUsage,
   ToolApproval,
   ToolCall,
   ToolDefinition,
@@ -102,6 +119,31 @@ export type {
   WorkspaceGroup,
 } from "./src/contracts.ts"
 export { agentComponent, type AgentOptions } from "./src/agent.ts"
+export { promptComponent, type PromptOptions } from "./src/capabilities/prompt.ts"
+export {
+  environmentContextComponent,
+  type EnvironmentOptions,
+} from "./src/capabilities/environment.ts"
+export { instructionsComponent, type InstructionsOptions } from "./src/capabilities/instructions.ts"
+export { tokenMeterComponent, type TokenMeterOptions } from "./src/capabilities/meter.ts"
+export {
+  compactionComponent,
+  type CompactionOptions,
+  type SummarizeInput,
+  type Summarizer,
+  type SummarizeResult,
+} from "./src/capabilities/compaction.ts"
+export {
+  type CompactionCut,
+  conversationEntries,
+  leafPath,
+  MAX_TOOL_RESULT_CHARS,
+  renderSummaryRequest,
+  selectCompactionCut,
+  serializeConversation,
+  SUMMARY_TEMPLATE,
+} from "./src/compaction.ts"
+export { defaultComposition, type DefaultCompositionOptions } from "./src/composition.ts"
 export {
   approvalComponent,
   type ApprovalOptions,
@@ -158,6 +200,32 @@ export {
 } from "./src/capabilities/web.ts"
 export { cliComponent, type CliOptions, type StdinPort } from "./src/cli.ts"
 export { HarnessError, HarnessErrorCode } from "./src/errors.ts"
+export {
+  CHARS_PER_TOKEN,
+  estimateMessagesTokens,
+  estimateMessageTokens,
+  estimateTextTokens,
+  estimateToolsTokens,
+  lastUsage,
+  measureContext,
+  type MeasureContextOptions,
+  sessionUsage,
+  usageTokens,
+  usageTotals,
+} from "./src/tokens.ts"
+export {
+  diffPromptSections,
+  isSectionName,
+  PROMPT_CONTEXT_ORDERS,
+  PROMPT_ORDERS,
+  type PromptState,
+  readSectionName,
+  renderPrompt,
+  renderPromptSection,
+  renderSections,
+  replayPrompt,
+  sortPromptSections,
+} from "./src/prompt.ts"
 export { eventsComponent, type EventsOptions } from "./src/events.ts"
 export {
   httpComponent,
