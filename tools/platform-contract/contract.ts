@@ -156,6 +156,31 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
     }
   })
 
+  test("el filesystem escribe, trunca y crea archivos nuevos", async () => {
+    assert(typeof platform.fileSystem.writeFile === "function")
+    const directory = await platform.createTempDirectory("rorqual-fs-write-")
+    const encode = (text: string) => new TextEncoder().encode(text)
+    try {
+      await platform.sessionFileSystem.ensureDirectory(directory)
+      const path = `${directory}/a.txt`
+
+      await platform.fileSystem.writeFile!(path, encode("hola"))
+      assertEquals(new TextDecoder().decode(await platform.fileSystem.readFile(path)), "hola")
+      // La escritura es completa: un contenido más corto no deja la cola anterior.
+      await platform.fileSystem.writeFile!(path, encode("ab"))
+      assertEquals(new TextDecoder().decode(await platform.fileSystem.readFile(path)), "ab")
+      assertEquals((await platform.fileSystem.stat(path)).size, 2)
+      // La ruta no existía: la escritura la crea (el padre lo creó el contrato de sesiones).
+      await platform.fileSystem.writeFile!(`${directory}/b.txt`, encode("nuevo"))
+      assertEquals(
+        new TextDecoder().decode(await platform.fileSystem.readFile(`${directory}/b.txt`)),
+        "nuevo",
+      )
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
   test("los errores del filesystem llegan con el nombre que la capacidad traduce", async () => {
     const directory = await platform.createTempDirectory("rorqual-errors-")
     try {

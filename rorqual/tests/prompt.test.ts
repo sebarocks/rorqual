@@ -12,7 +12,6 @@ import {
   diffPromptSections,
   openAiCompatibleProvider,
   promptComponent,
-  type PromptService,
   renderPrompt,
   renderPromptSection,
   renderSections,
@@ -198,7 +197,8 @@ Deno.test("dos componentes no pueden registrar la misma sección", async () => {
     assert(prompt !== undefined)
     prompt.section({ name: "repetida", order: 1, text: "uno" })
     await assertRejects(
-      async () => prompt.section({ name: "repetida", order: 2, text: "dos" }),
+      () =>
+        Promise.resolve().then(() => prompt.section({ name: "repetida", order: 2, text: "dos" })),
       Error,
       "Duplicate prompt section",
     )

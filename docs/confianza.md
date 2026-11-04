@@ -22,7 +22,10 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
   tope de salida y autorización por llamada. Si la allowlist incluye un intérprete (`sh`, `python`,
   `deno`) o una herramienta que escribe (`git`), el proceso puede hacer lo que esa herramienta haga
   con los permisos del harness.
-- `fs` es de **solo lectura** y acota por roots. La escritura llega con M10 y consultará el modo.
+- `fs` acota por roots y **la escritura es opt-in** (M10): exige `writable` en el provider, consulta
+  el modo de la sesión, pide aprobación por llamada y aplica una guarda de versión por contenido. La
+  escritura no está aislada: en `full` escribe con los permisos del proceso, y una sesión
+  `read-only` o sin `writable` la deniega antes de publicar una solicitud.
 - `web` acota por **allowlist de hosts** y revalida redirects. La red no está contenida por los
   modos: un host permitido es alcanzable.
 - `approval` decide por clase de operación, falla cerrado y desde M4a audita cada solicitud; desde
@@ -105,8 +108,8 @@ Qué cubre y qué no:
 - Un contrato de modos por sesión, validado al crear la sesión, con `full`/`partial`/`none` y
   `full`/`none` como único modo aplicable sin backend.
 - Un reporte visible en `GET /sessions/:id`, en el alta y en la CLI.
-- `read-only` sin procesos en `shell`: la interpretación conservadora de un modo que no se puede
-  aplicar.
+- `read-only` sin procesos en `shell` y sin escritura en `fs`: la interpretación conservadora de un
+  modo que no se puede aplicar.
 - La postura escrita y la receta de contenedor.
 
 **No hace:**

@@ -27,7 +27,8 @@ ejecución.
 | 7                | Autoextensión                 | cerrada | 21 (429 en total)           |
 
 > Los totales de la columna «Tests» son el histórico de cada fase. **D116** retiró 10 pruebas de
-> `web` y las etapas posteriores añadieron las suyas: la suite vigente es **512**.
+> `web` y las etapas 3, 4 y 5 añadieron las suyas: la suite vigente es **584** (553 al cerrar la
+> etapa 4 y 31 más con M10).
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -1690,7 +1691,7 @@ vea nada.
   y no por descriptor (la misma ventana que **P9.7**). Quedan como deuda **P9.9**, con P9.7 ampliada
   a las dos capacidades.
 
-**Validación.** 30 pruebas nuevas netas sobre las 266 del cierre de la 6.2: 28 en
+**Validación.** 29 pruebas nuevas netas sobre las 266 del cierre de la 6.2: 28 en
 `rorqual/tests/shell.test.ts` —allowlist exacta y previa a la autorización, fallo cerrado sin
 `approval` y sin sesión, políticas `deny` y `ask`, la solicitud con `cwd` y detalle resueltos,
 resumen acotado, plazo que mata, cancelación que aborta la señal del runner, un runner que resuelve
@@ -3307,3 +3308,87 @@ secciones por agente (M11).
 **Validación.** `deno task test` en **553**; `deno task verify` completo (check, no-host, suite Deno
 y Node, contratos de plataforma) limpio; `deno fmt` limpio. Replay con dos escenarios nuevos (prompt
 con secciones y contexto durable; compactación entre dos peticiones).
+
+## Etapa 5 — Capacidades
+
+La etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md) empieza por **M10** porque es la
+capacidad que cierra el ciclo del agente sobre el workspace: leer, escribir y probar. El plan
+completo está en [`fase-10-plan.md`](fase-10-plan.md).
+
+### M10 — Escritura y edición de archivos
+
+**D130 · La guarda de versión es el hash SHA-256 del contenido leído, no la fecha de modificación;
+la capacidad guarda la versión observada por ruta y canoniza el destino antes de escribir.** La
+capacidad `fs` solo leía: el agente podía inspeccionar el repositorio pero no cambiarlo, que es la
+mitad del trabajo para el que existe un harness de codificación. La alternativa de comparar la fecha
+de modificación no sirve como frontera —su granularidad es de segundos, hay herramientas que la
+reescriben sin cambiar los bytes y no distingue dos escrituras del mismo instante—, mientras que el
+hash identifica exactamente el contenido que el modelo leyó.
+
+**Q11 respondida.** La guarda es por **contenido**, no por fecha. Además no la aporta el modelo: la
+capacidad registra la versión en cada lectura correcta y la compara en la mutación siguiente, así
+que el input de `write_file`/`edit_file` no lleva un hash que el modelo tendría que copiar. Es la
+política «leer antes de editar» de DSH con la identidad de contenido que Rorqual ya usa en la huella
+de una aprobación (M4a) y en el `id@hash` de un artefacto (P2).
+
+**Qué entra.**
+
+- `contracts.ts`: `FsFileVersion` (`hash`, `size`), `FsWriteResult`, `FsEditRequest` y
+  `FsEditResult`; `FsService` gana `writable`, `writeTextFile` y `editTextFile`; `FileSystemPort`
+  gana un `writeFile` **opcional** (M5).
+- `src/fs-edit.ts` (puro): `contentHash` (SHA-256), `countOccurrences` y `applyExactEdit`. La
+  edición es reemplazo literal: sin `replaceAll` exige **exactamente una** aparición, rechaza un
+  texto vacío o un reemplazo que no cambia el contenido y trata `newText` como literal (`$&` no es
+  un patrón).
+- `capabilities/paths.ts`: `locateTarget`, la resolución de un destino que puede no existir. Un
+  destino existente se resuelve como en lectura —un symlink final que apunta fuera es
+  `outside_roots`—; uno ausente se compone del padre canónico y el nombre final, con el padre
+  obligatorio. La ventana entre comprobar y escribir sigue sin descriptor (P13), igual que P9.7 en
+  lectura.
+- `capabilities/fs.ts`: `writable` es una opción explícita del provider y exige un puerto con
+  `writeFile`; el servicio guarda las versiones observadas por sesión, aplica la guarda, comprueba
+  el **modo** (`read-only` deniega sin publicar solicitud), pide autorización con
+  `kind: "fs.write"`, audita la operación como `irreversible` antes de tocar el puerto y actualiza
+  la observación tras una escritura correcta. `maxBytes` acota también el contenido escrito.
+- `fsWriteTools`: componente aparte que registra `write_file` y `edit_file`. Montar lectura no
+  concede escritura, y montarlo sobre un `fs` de solo lectura falla en la activación en vez de
+  registrar tools que siempre fallan. Ninguna tool declara `approval`: la pide el servicio, así que
+  una llamada directa tampoco se la salta (misma regla que `shell`, D93).
+- `capabilities/session.ts`: `sessionIdOf` compartido. Estaba duplicado en `shell` y `web`; `fs` era
+  la tercera copia, así que se extrajo en vez de añadir otra.
+- Plataformas: `denoFileSystem` y `nodeFileSystem` implementan `writeFile`; `bunFileSystem` hereda
+  el de Node. El contrato compartido prueba escritura, truncado y creación.
+- El formato de sesión **no cambia**: la escritura reutiliza los registros `approval` y `operation`,
+  y el replay no necesita un escenario nuevo porque no hay registro de transcript.
+
+**Por qué la guarda vive en la capacidad.** Una tool puede declarar cualquier cosa; el servicio es
+la frontera que escribe. Con la guarda en el servicio, una extensión que llame a `ctx.fs` desde su
+componente tampoco puede pisar un archivo que no leyó ni saltarse la aprobación. La herramienta solo
+traduce el input y deja que la capacidad decida, igual que `shell`.
+
+**Alternativas descartadas.** mtime como versión (Q11), porque no identifica el contenido y es
+trivial de falsear; un `expectedHash` en el input del modelo, porque le obliga a copiar un valor que
+nunca vio y falla en cuanto compacta el historial; persistir las observaciones en el `.jsonl`,
+porque son estado de la sesión viva y no del transcript; una escritura con `force` para el llamador
+directo, porque abre exactamente el agujero que la guarda cierra; `apply_patch` y `mkdir` en esta
+entrega, porque el reemplazo exacto cubre el caso y crear directorios es otra mutación.
+
+**Consecuencias.** `FsService`, `FileSystemPort` y las exportaciones públicas crecen de forma
+aditiva; una implementación que no añada `writeFile` sigue siendo válida para solo lectura. La
+primera escritura de una sesión reabierta exige releer el archivo, porque las observaciones son
+estado vivo: es fail-closed, no un fallo. Dos sesiones sobre el mismo workspace no comparten
+observaciones, así que un cambio ajeno se detecta como `conflict` en la mutación siguiente.
+
+**Límites declarados.** Sin escritura atómica, la comprobación y la escritura no son una sola
+operación: otro proceso puede cambiar el archivo entre ambas. Un archivo que no es UTF-8 se puede
+leer (falla) pero no observarse, así que tampoco se puede sobrescribir con la guarda. No hay
+`mkdir`, `rm`, `mv`, binarios ni formateadores: quedan en **P13**.
+
+**Deuda nueva (P13).** `apply_patch`/gramática de parches, formateadores, escritura atómica por
+temporal y `rename`, `mkdir`/`rm`/`mv`, escritura binaria, creación de symlinks, fusión de ediciones
+concurrentes, guarda por descriptor y una superficie de diff en HTTP.
+
+**Validación.** `deno task test` en **584** (31 pruebas nuevas entre `fs-write.test.ts` y
+`locateTarget`); contratos de plataforma en Deno **19**, Node **20** y Bun **19**;
+`deno task verify` completo (check, no-host, suites Deno y Node, tres contratos) limpio y `deno fmt`
+limpio.

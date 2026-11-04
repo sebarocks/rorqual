@@ -1261,20 +1261,71 @@ export interface FsPolicyUpdate {
 }
 
 /**
+ * Versión de contenido de un archivo (M10).
+ *
+ * Es lo que la guarda compara: el hash SHA-256 de los bytes que se leyeron y su tamaño. No es la
+ * fecha de modificación —su granularidad y su semántica varían por sistema de archivos— sino la
+ * identidad del contenido, la misma moneda que usan la huella del input de una aprobación y el
+ * `id@hash` de un artefacto (D130).
+ */
+export interface FsFileVersion {
+  /** SHA-256 en hexadecimal del contenido UTF-8 del archivo. */
+  readonly hash: string
+  readonly size: number
+}
+
+/** Resultado de una mutación de archivo. */
+export interface FsWriteResult {
+  /** Ruta canónica del archivo escrito. */
+  readonly path: string
+  /** `true` si el archivo no existía y se creó. */
+  readonly created: boolean
+  readonly bytes: number
+  /** Versión del contenido **después** de escribir; la guarda la usa en la mutación siguiente. */
+  readonly version: FsFileVersion
+}
+
+/** Reemplazo exacto de un fragmento de texto por otro (M10). */
+export interface FsEditRequest {
+  /** Texto exacto que se busca. Debe ser no vacío. */
+  readonly oldText: string
+  /** Texto que lo sustituye. */
+  readonly newText: string
+  /**
+   * Reemplaza todas las apariciones. Sin él, `oldText` debe aparecer **exactamente una vez**: cero
+   * o varias apariciones son `invalid_input`, porque una edición ambigua no es una edición.
+   */
+  readonly replaceAll?: boolean
+}
+
+/** Resultado de una edición: una escritura más el número de reemplazos aplicados. */
+export interface FsEditResult extends FsWriteResult {
+  readonly replacements: number
+}
+
+/**
  * Acceso a filesystem acotado por roots.
  *
- * La primera entrega de la capacidad es **solo lectura** (D89): no hay escritura, así que no hay
- * operación sensible que autorizar. La implementación resuelve cada ruta de forma canónica y
- * rechaza lo que caiga fuera de los roots, con fallo cerrado.
+ * La lectura (6.1) resuelve cada ruta de forma canónica y rechaza lo que caiga fuera de los roots,
+ * con fallo cerrado. La escritura (M10) añade dos mutaciones que pasan por la misma frontera y por
+ * una guarda de versión: sobre un archivo **existente** exige una lectura previa en la sesión cuyo
+ * hash coincida con el actual (`conflict` si no), mientras que un archivo nuevo se crea si el
+ * directorio padre existe. El modo de ejecución `read-only` y la falta de `writable` deniegan toda
+ * mutación, y cada una pide autorización antes de tocar el puerto.
  *
  * `limits` es la instantánea **vigente**, no la del montaje: `update` la sustituye sin recargar la
- * fiber y la operación siguiente ya la ve (6.5). `roots` sí es del montaje.
+ * fiber y la operación siguiente ya la ve (6.5). `roots` y `writable` sí son del montaje.
  */
 export interface FsService {
   /** Roots declarados al montar la capacidad, tal como se configuraron. */
   readonly roots: readonly string[]
-  /** Límites aplicados por el provider a `readTextFile` y `listDirectory`. */
+  /** Límites aplicados por el provider a la lectura y a la escritura. */
   readonly limits: FsLimits
+  /**
+   * `true` si la sesión puede escribir. Una composición de solo lectura deja las mutaciones
+   * cerradas y no monta `fsWriteTools`; el valor es del montaje y no se cambia en vivo.
+   */
+  readonly writable: boolean
   readTextFile(path: string): Promise<string>
   /**
    * Rutas absolutas de las entradas de un directorio, ordenadas: la parte del directorio es
@@ -1283,6 +1334,31 @@ export interface FsService {
    */
   listDirectory(path: string): Promise<readonly string[]>
   stat(path: string): Promise<FsStat>
+  /**
+   * Escribe el archivo completo (M10).
+   *
+   * Sobre un archivo existente exige una **lectura previa en esta sesión** con la misma versión:
+   * sin ella, o si el contenido cambió desde entonces, falla con `conflict`. Sobre uno nuevo lo
+   * crea si el directorio padre existe; no crea directorios. El contenido se escribe en UTF-8 y no
+   * puede superar `maxBytes`.
+   */
+  writeTextFile(
+    path: string,
+    content: string,
+    signal?: AbortSignal,
+  ): Promise<FsWriteResult>
+  /**
+   * Reemplazo exacto de texto sobre un archivo existente y observado (M10).
+   *
+   * Aplica la misma guarda que `writeTextFile` y escribe el resultado completo: el archivo se
+   * reemplaza, no se parchea en el sitio. Cero apariciones de `oldText`, más de una sin
+   * `replaceAll`, o un reemplazo que no cambia el contenido son `invalid_input`.
+   */
+  editTextFile(
+    path: string,
+    edit: FsEditRequest,
+    signal?: AbortSignal,
+  ): Promise<FsEditResult>
   /**
    * Sustituye los límites vivos de esta sesión.
    *

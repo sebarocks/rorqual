@@ -340,6 +340,11 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### Escritura y edición de archivos (M10)
 
+- **Estado.** Implementada (D130): `write_file` y `edit_file` con guarda de versión por contenido,
+  aprobación por llamada, consulta del modo de ejecución y auditoría irreversible. `apply_patch`,
+  `mkdir`/`rm`/`mv`, binarios y escritura atómica quedan en P13. El plan está en
+  [`fase-10-plan.md`](fase-10-plan.md).
+
 - **Problema.** El agente solo puede leer. No puede cambiar código, que es la mitad del trabajo para
   el que existe un harness de codificación.
 - **Evidencia.** DSH exige leer antes de editar y guarda la versión observada; pi usa `edit` de
@@ -514,14 +519,14 @@ encadenar versiones seguidas.
 | 2     | Confianza (M3, M4, M5)                     | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda.    |
 | 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**         |
 | 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas. **Hecha.** |
-| 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, subagentes, lanzador, perfiles y extensiones, sobre lo anterior.  |
+| 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura (hecha), MCP, subagentes, lanzador, perfiles y extensiones.             |
 
 **Estado.** Las etapas 0 a 4 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1), `ae4b487` (v2) y
 D124 (v3, workspace y modo), la etapa 2 en D120–D123, la etapa 3 en D125 (streaming) y D126 (vista
-de sesión) y la etapa 4 en D127 (servicio de prompt), D128 (tokens) y D129 (compactación). De M14,
-el registro con `scope` e `intent` no depende de nada y puede ir en paralelo; la instalación de
-artefactos espera a M4. M15 (el lanzador) tampoco depende de nada y conviene antes que M13: es donde
-M13 enchufa el perfil.
+de sesión), la etapa 4 en D127 (servicio de prompt), D128 (tokens) y D129 (compactación) y la etapa
+5 se abrió con M10 en D130 (escritura y edición de archivos). De M14, el registro con `scope` e
+`intent` no depende de nada y puede ir en paralelo; la instalación de artefactos espera a M4. M15
+(el lanzador) tampoco depende de nada y conviene antes que M13: es donde M13 enchufa el perfil.
 
 Por qué así y no de otra forma:
 
@@ -593,6 +598,11 @@ Q10 queda respondida por **D129**: la compactación usa **una entrada de corte**
 `firstKeptEntryId`, cola reciente por tokens y umbral sobre la ventana. No se copian las tres capas
 de DSH ni la historia de reemplazo completa de Codex; ambas quedan como deuda P12.
 
+Q11 queda respondida por **D130**: la guarda de versión es el **hash SHA-256 del contenido leído**,
+no la fecha de modificación, y la observación la registra la capacidad —no el modelo— en cada
+lectura correcta. Un archivo existente que no se leyó en la sesión, o que cambió desde entonces,
+falla con `conflict`; uno nuevo se crea sin guarda.
+
 Q14 queda respondida por [`modelo-extensiones.md`](modelo-extensiones.md): el perfil selecciona y
 fija opciones, no añade ni retira capacidades. Sin decisión registrada todavía: la implementación de
 M13 es posterior a la etapa 4 del orden propuesto.
@@ -615,10 +625,11 @@ Lo que sigue, en el orden de la sección 8.
 3. **Etapa 4 — Contexto (M8, M9).** **Cerrada**: D127 (servicio de prompt plugin-first), D128
    (contabilidad de tokens) y D129 (compactación con contrato y backend). La suite está en 553 tests
    y el plan está en [`fase-9-plan.md`](fase-9-plan.md).
-4. **Etapa 5 — Capacidades (M10, M12, M11, M15, M13, M14).** Es la siguiente: escritura de archivos,
-   MCP, subagentes, lanzador, perfiles y artefactos.
+4. **Etapa 5 — Capacidades (M10, M12, M11, M15, M13, M14).** **Empezada**: M10 (D130) cerró la
+   escritura y edición de archivos con guarda de versión. Siguen MCP, subagentes, lanzador, perfiles
+   y artefactos; M15 no depende de nada y conviene antes que M13.
 5. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo: no depende de
    nada y no instala nada. La instalación de artefactos espera a M4.
 
-Las etapas 3 y 4 pueden solaparse si el replay ya está en pie; la 5 no debería empezar hasta que
-existan escritura de archivos y compactación.
+La etapa 5 ya puede seguir: escritura de archivos (M10) y compactación (M9) están en pie, que era la
+condición para empezarla.

@@ -22,6 +22,12 @@
  *    symlink que apunta fuera se rechaza con `outside_roots`. Ese chequeo canónico es la frontera
  *    real, porque un `..` y un symlink son dos formas del mismo escape.
  *
+ * La escritura (M10) usa `locateTarget`, que aplica las mismas reglas a un destino que puede **no
+ * existir**: si no existe, canoniza el directorio padre y conserva el nombre final. Un destino
+ * existente se resuelve como en lectura, así que un symlink final que apunta fuera también se
+ * rechaza; un padre inexistente o que no sea un directorio es `not_found`, porque crear directorios
+ * queda fuera de esta entrega (P13).
+ *
  * Los roots se canonicalizan una sola vez y se comprueban **solo cuando la resolución termina
  * bien**: cada root debe resolverse y ser un directorio, y un fallo no se memoriza, así que un root
  * creado después del primer intento se recoge sin remontar el provider (revisión de la 6.1, F1 y
@@ -64,12 +70,27 @@ export interface PathPort {
   stat(path: string): Promise<{ readonly isDirectory: boolean }>
 }
 
+/** Resolución de un destino de escritura, que puede no existir todavía (M10). */
+export interface TargetResolution {
+  /**
+   * Ruta canónica: la del archivo si existe —con sus symlinks resueltos— o la del directorio padre
+   * canónico más el nombre final sin resolver.
+   */
+  readonly path: string
+  readonly exists: boolean
+}
+
 /** Resolución de rutas de una capacidad acotada a roots. */
 export interface RootResolution {
   /** Roots canónicos; se resuelven una sola vez y un fallo vuelve a intentarlo en la llamada siguiente. */
   roots(): Promise<readonly string[]>
   /** Resuelve la ruta pedida a su forma canónica, o lanza el error de política. */
   locate(requested: string): Promise<string>
+  /**
+   * Resuelve un **destino** de escritura. Aplica la misma contención que `locate`, pero admite que
+   * el archivo no exista: en ese caso canoniza el directorio padre y conserva el nombre final.
+   */
+  locateTarget(requested: string): Promise<TargetResolution>
 }
 
 /**
@@ -156,7 +177,93 @@ export function createRootResolver(
     throw new HarnessError(HarnessErrorCode.NOT_FOUND, `Not found: ${requested}`)
   }
 
-  return { roots: resolveRoots, locate }
+  /**
+   * Resuelve un destino de escritura, exista o no.
+   *
+   * Un destino existente se resuelve igual que en lectura, con sus symlinks resueltos: un enlace
+   * final que apunte fuera se rechaza con `outside_roots` en vez de escribir a través de él. Un
+   * destino ausente se compone del **padre canónico** y el nombre final, así que el padre debe
+   * existir y ser un directorio; no se crean directorios (P13).
+   */
+  const locateTarget = async (requested: string): Promise<TargetResolution> => {
+    const canonicalRootList = await resolveRoots()
+    const resolve = (candidate: string): Promise<TargetResolution | undefined> =>
+      resolveTarget(port, rules, candidate, requested)
+
+    if (rules.isAbsolute(requested)) {
+      const resolved = await resolve(requested)
+      if (resolved !== undefined) {
+        if (!canonicalRootList.some((root) => rules.isInside(root, resolved.path))) {
+          throw outsideRoots(requested)
+        }
+        return resolved
+      }
+      throw new HarnessError(HarnessErrorCode.NOT_FOUND, `Not found: ${requested}`)
+    }
+
+    // Un `..` que sale del punto de partida no tiene destino legítimo, exista o no el archivo.
+    const relative = rules.normalize(requested)
+    if (relative === undefined) throw outsideRoots(requested)
+    if (relative === "") {
+      throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a file path: ${requested}`)
+    }
+
+    // Un destino **existente** gana siempre: escribir `same.txt` debe apuntar al archivo que la
+    // lectura encontraría en el primer root que lo tenga, no crear otro en el primer root. Sin
+    // ninguno existente, gana el primer root cuyo padre exista, que es el primero de la lista.
+    let fallback: TargetResolution | undefined
+    for (const root of canonicalRootList) {
+      const resolved = await resolve(`${root}${rules.sep}${relative}`)
+      if (resolved === undefined) continue
+      // Mismo criterio que en lectura: si el destino existe dentro de este root pero su forma
+      // canónica se sale, es un escape y no una razón para probar el siguiente root.
+      if (!rules.isInside(root, resolved.path)) throw outsideRoots(requested)
+      if (resolved.exists) return resolved
+      fallback ??= resolved
+    }
+    if (fallback !== undefined) return fallback
+    throw new HarnessError(HarnessErrorCode.NOT_FOUND, `Not found: ${requested}`)
+  }
+
+  return { roots: resolveRoots, locate, locateTarget }
+}
+
+/**
+ * Resuelve un candidato absoluto o lo declara ausente.
+ *
+ * `undefined` significa «ni el destino ni su padre existen en este candidato»: el llamador decide si
+ * prueba otro root. Un permiso denegado o un ciclo no se enmascaran como ausencia.
+ */
+async function resolveTarget(
+  port: PathPort,
+  rules: PathRules,
+  candidate: string,
+  requested: string,
+): Promise<TargetResolution | undefined> {
+  try {
+    return { path: await port.realPath(candidate), exists: true }
+  } catch (error) {
+    if (!isMissing(error)) throw mapPortError(error, requested)
+  }
+  const split = rules.splitTarget(candidate)
+  if (split === undefined) {
+    throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a file path: ${requested}`)
+  }
+  let directory: string
+  try {
+    directory = await port.realPath(split.directory)
+  } catch (error) {
+    if (!isMissing(error)) throw mapPortError(error, requested)
+    return undefined
+  }
+  let info: { readonly isDirectory: boolean }
+  try {
+    info = await port.stat(directory)
+  } catch (error) {
+    throw mapPortError(error, requested)
+  }
+  if (!info.isDirectory) return undefined
+  return { path: childPath(directory, split.name, port.pathStyle), exists: false }
 }
 
 /** Ruta absoluta de una entrada dentro de un directorio, sin resolver el nombre de la entrada. */
@@ -186,6 +293,13 @@ interface PathRules {
    * interesa rechazar: `sub/../file.txt` es legítimo y se resuelve a `file.txt`.
    */
   normalize(path: string): string | undefined
+  /**
+   * Separa un destino absoluto en directorio padre y nombre final.
+   *
+   * Devuelve `undefined` si no hay separador o si el nombre es vacío, `.` o `..`: un destino tiene
+   * un nombre propio, nunca el directorio o su padre.
+   */
+  splitTarget(path: string): { readonly directory: string; readonly name: string } | undefined
 }
 
 /** Las dos semánticas de ruta que el harness sabe interpretar. */
@@ -226,6 +340,21 @@ function rulesFor(style: PathStyle): PathRules {
         segments.push(segment)
       }
       return segments.join(sep)
+    },
+    splitTarget(path) {
+      // En Windows el separador canónico es `\` pero un root puede traer `/`: se acepta el último
+      // de los dos para no depender de cómo escribió la ruta quien llamó.
+      const index = win32
+        ? Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"))
+        : path.lastIndexOf("/")
+      if (index < 0) return undefined
+      const name = path.slice(index + 1)
+      if (name === "" || name === "." || name === "..") return undefined
+      let directory = path.slice(0, index)
+      // `C:\file` deja `C:` sin separador: el `realPath` del padre necesita la forma `C:\`.
+      if (win32 && /^[a-zA-Z]:$/.test(directory)) directory = `${directory}${sep}`
+      if (directory === "") directory = sep
+      return { directory, name }
     },
   }
 }

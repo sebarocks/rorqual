@@ -67,6 +67,7 @@ export const nodeFileSystem: FileSystemPort = {
       return { size: info.size, isFile: info.isFile(), isDirectory: info.isDirectory() }
     }),
   readFile: (path) => guarded(() => readFile(path)),
+  writeFile: (path, bytes) => guarded(() => writeFile(path, bytes)),
   readDir: (path) => guarded(() => readdir(path)),
 }
 

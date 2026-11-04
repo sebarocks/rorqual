@@ -51,6 +51,9 @@ al no recibir su puerto y la capacidad no inventa un default.
 | `extensions` | ✅   | ✅   | ✅  | `ExtensionStoreFactory` |
 | `sandbox`    | ❌   | ❌   | ❌  | (M3)                    |
 
+`FileSystemPort` incluye desde M10 un `writeFile` opcional: las tres plataformas lo implementan, y
+un host que no pudiera escribir montaría solo la lectura (`fsTools` sin `fsWriteTools`).
+
 `sandbox` es la primera capacidad opcional: se declara no disponible en los tres runtimes hasta que
 M3 defina el contrato de modos y una plataforma implemente un backend. Las capacidades que no son
 puertos del contrato —`web` (fetch estándar) y `cli` (stdin)— se documentan en la matriz de

@@ -1,0 +1,606 @@
+/**
+ * Pruebas de M10: escritura y edición de archivos.
+ *
+ * La capacidad `fs` decide la política —modo, límites, guarda de versión, autorización y auditoría—
+ * y las tools solo traducen. El filesystem es en memoria, así que ninguna prueba necesita
+ * `--allow-read` ni `--allow-write`; la aprobación es la real, con política inyectada.
+ */
+import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
+import { type Component, Context, FiberState } from "@stroma/core"
+import {
+  approvalComponent,
+  type ApprovalPolicy,
+  type ApprovalRequest,
+  eventsComponent,
+  type ExecutionMode,
+  type FileSystemPort,
+  type FileSystemStat,
+  fsProvider,
+  fsTools,
+  fsWriteTools,
+  HarnessError,
+  HarnessErrorCode as Codes,
+  type OperationMetadata,
+  toolsProvider,
+} from "../mod.ts"
+import { applyExactEdit, contentHash, countOccurrences } from "../src/fs-edit.ts"
+import "../src/contracts.ts"
+
+const encoder = new TextEncoder()
+
+/**
+ * Filesystem en memoria con escritura, directorios y symlinks.
+ *
+ * Reproduce los errores que produce Deno por nombre, que es lo único que la capacidad consulta, y
+ * registra cada escritura para comprobar que una llamada denegada no toca el puerto.
+ */
+class MemoryFileSystem implements FileSystemPort {
+  readonly pathStyle = "posix" as const
+  readonly files = new Map<string, Uint8Array>()
+  readonly directories = new Set<string>(["/"])
+  readonly symlinks = new Map<string, string>()
+  readonly writes: string[] = []
+
+  addFile(path: string, content: string): this {
+    return this.addBytes(path, encoder.encode(content))
+  }
+
+  addBytes(path: string, bytes: Uint8Array): this {
+    this.files.set(normalize(path), bytes)
+    for (const parent of parents(path)) this.directories.add(parent)
+    return this
+  }
+
+  addDirectory(path: string): this {
+    this.directories.add(normalize(path))
+    for (const parent of parents(path)) this.directories.add(parent)
+    return this
+  }
+
+  addSymlink(path: string, target: string): this {
+    this.symlinks.set(normalize(path), target)
+    for (const parent of parents(path)) this.directories.add(parent)
+    return this
+  }
+
+  content(path: string): string | undefined {
+    const bytes = this.files.get(normalize(path))
+    return bytes === undefined ? undefined : new TextDecoder().decode(bytes)
+  }
+
+  realPath(path: string): Promise<string> {
+    let resolved = "/"
+    for (const segment of segmentsOf(path)) {
+      const candidate = resolved === "/" ? `/${segment}` : `${resolved}/${segment}`
+      const link = this.symlinks.get(candidate)
+      if (link === undefined) {
+        resolved = candidate
+        continue
+      }
+      resolved = link.startsWith("/") ? normalize(link) : normalize(`${resolved}/${link}`)
+    }
+    if (!this.files.has(resolved) && !this.directories.has(resolved)) {
+      throw new Deno.errors.NotFound(`not found: ${resolved}`)
+    }
+    return Promise.resolve(resolved)
+  }
+
+  stat(path: string): Promise<FileSystemStat> {
+    const canonical = normalize(path)
+    const bytes = this.files.get(canonical)
+    if (bytes !== undefined) {
+      return Promise.resolve({ size: bytes.length, isFile: true, isDirectory: false })
+    }
+    if (this.directories.has(canonical)) {
+      return Promise.resolve({ size: 0, isFile: false, isDirectory: true })
+    }
+    throw new Deno.errors.NotFound(`not found: ${canonical}`)
+  }
+
+  readFile(path: string): Promise<Uint8Array> {
+    const bytes = this.files.get(normalize(path))
+    if (bytes === undefined) throw new Deno.errors.NotFound(`not found: ${path}`)
+    return Promise.resolve(bytes)
+  }
+
+  readDir(path: string): Promise<readonly string[]> {
+    const directory = normalize(path)
+    if (!this.directories.has(directory)) throw new Deno.errors.NotFound(`not found: ${directory}`)
+    const prefix = directory === "/" ? "/" : `${directory}/`
+    const names = new Set<string>()
+    for (
+      const candidate of [...this.files.keys(), ...this.directories, ...this.symlinks.keys()]
+    ) {
+      const name = directChild(prefix, candidate)
+      if (name !== undefined) names.add(name)
+    }
+    return Promise.resolve([...names])
+  }
+
+  writeFile(path: string, bytes: Uint8Array): Promise<void> {
+    this.writes.push(normalize(path))
+    this.files.set(normalize(path), bytes)
+    for (const parent of parents(path)) this.directories.add(parent)
+    return Promise.resolve()
+  }
+}
+
+function normalize(path: string): string {
+  return `/${segmentsOf(path).join("/")}`
+}
+
+function segmentsOf(path: string): string[] {
+  const result: string[] = []
+  for (const segment of path.split("/")) {
+    if (segment === "" || segment === ".") continue
+    if (segment === "..") {
+      result.pop()
+      continue
+    }
+    result.push(segment)
+  }
+  return result
+}
+
+function parents(path: string): string[] {
+  const segments = segmentsOf(path)
+  return segments.slice(1).map((_segment, index) => `/${segments.slice(0, index + 1).join("/")}`)
+}
+
+function directChild(prefix: string, path: string): string | undefined {
+  if (!path.startsWith(prefix)) return undefined
+  const rest = path.slice(prefix.length)
+  if (rest === "" || rest.includes("/")) return undefined
+  return rest
+}
+
+/** Reporte de contención falso: la capacidad solo mira el modo. */
+function containmentProvider(mode: ExecutionMode): Component {
+  return {
+    inject: [],
+    provide: ["containment"],
+    apply: async function* (ctx) {
+      // Un reporte `none` no sería válido para un modo con contención, pero aquí solo se ejerce la
+      // puerta de la capacidad: el contrato de modos tiene sus propias pruebas (M3).
+      yield ctx.provide("containment", { mode, enforcement: "none", backend: "fake" })
+    },
+  }
+}
+
+interface WriteSetup {
+  readonly writable?: boolean
+  readonly maxBytes?: number
+  /** `false` monta `fs` sin `approval`; sin opciones monta una política que autoriza. */
+  readonly approval?: false | { readonly policy?: ApprovalPolicy }
+  readonly mode?: ExecutionMode
+  readonly sessionId?: string | null
+  readonly tools?: boolean
+}
+
+/** Monta `fs` (y `approval`, contención y tools si se piden) y lo desmonta al terminar. */
+async function withWriteFs(
+  setup: WriteSetup,
+  run: (ctx: Context, files: MemoryFileSystem) => Promise<void> | void,
+): Promise<void> {
+  const files = new MemoryFileSystem()
+  // El root existe: montar `fs` no lo crea, y un root ausente falla cerrado.
+  files.addDirectory("/ws")
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  if (setup.approval !== false) {
+    const approval = setup.approval ?? {}
+    await ctx.use(approvalComponent({ policy: approval.policy ?? (() => "allow") })).await()
+  }
+  if (setup.mode !== undefined) {
+    await ctx.use(containmentProvider(setup.mode)).await()
+  }
+  const config = setup.sessionId === null ? undefined : {
+    id: setup.sessionId ?? "test-session",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  }
+  await ctx.use(
+    fsProvider({
+      roots: ["/ws"],
+      fileSystem: files,
+      ...(setup.writable === undefined ? {} : { writable: setup.writable }),
+      ...(setup.maxBytes === undefined ? {} : { maxBytes: setup.maxBytes }),
+    }),
+    config,
+  ).await()
+  if (setup.tools === true) {
+    await ctx.use(toolsProvider([])).await()
+    await ctx.use(fsTools()).await()
+    await ctx.use(fsWriteTools()).await()
+  }
+  try {
+    await run(ctx, files)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+}
+
+async function assertFsError(
+  action: () => Promise<unknown>,
+  code: Codes,
+): Promise<HarnessError> {
+  const error = await assertRejects(action, HarnessError)
+  assertEquals(error.code, code)
+  return error
+}
+
+/** Espera a que `approval` publique una solicitud pendiente. */
+async function pendingApproval(ctx: Context): Promise<ApprovalRequest> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const [request] = ctx.approval.pending()
+    if (request !== undefined) return request
+    await new Promise((resolve) => setTimeout(resolve, 1))
+  }
+  throw new Error("no approval request was published")
+}
+
+Deno.test("write_file crea un archivo nuevo y deja su versión observada", async () => {
+  await withWriteFs({ writable: true, tools: true }, async (ctx, files) => {
+    files.addDirectory("/ws")
+    const result = await ctx.tools.execute("write_file", { path: "new.txt", content: "hola" })
+
+    assertEquals(result, {
+      path: "/ws/new.txt",
+      created: true,
+      bytes: 4,
+      version: { hash: await contentHash(encoder.encode("hola")), size: 4 },
+    })
+    assertEquals(files.content("/ws/new.txt"), "hola")
+    // La escritura actualizó la observación: se puede leer el resultado con la capacidad.
+    assertEquals(await ctx.fs.readTextFile("new.txt"), "hola")
+    assertEquals(files.writes, ["/ws/new.txt"])
+  })
+})
+
+Deno.test("escribir un archivo existente sin leerlo antes falla con conflict", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    // `stat` no observa el contenido: solo una lectura habilita la guarda.
+    await ctx.fs.stat("notes.txt")
+    const error = await assertFsError(
+      () => ctx.fs.writeTextFile("notes.txt", "adiós"),
+      Codes.CONFLICT,
+    )
+    assertEquals(error.message.includes("was not read in this session"), true)
+    assertEquals(files.content("/ws/notes.txt"), "hola")
+    assertEquals(files.writes, [])
+  })
+})
+
+Deno.test("un cambio externo invalida la observación", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
+    files.addFile("/ws/notes.txt", "otra cosa")
+
+    const error = await assertFsError(() => ctx.fs.writeTextFile("notes.txt", "x"), Codes.CONFLICT)
+    assertEquals(error.message.includes("changed since it was read"), true)
+    assertEquals(files.content("/ws/notes.txt"), "otra cosa")
+  })
+})
+
+Deno.test("una escritura correcta habilita la siguiente sin releer", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    await ctx.fs.readTextFile("notes.txt")
+    assertEquals((await ctx.fs.writeTextFile("notes.txt", "uno")).created, false)
+    assertEquals((await ctx.fs.writeTextFile("notes.txt", "dos")).bytes, 3)
+    assertEquals(files.content("/ws/notes.txt"), "dos")
+  })
+})
+
+Deno.test("un fallo no actualiza la observación y releer vuelve a habilitar", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    await ctx.fs.readTextFile("notes.txt")
+    files.addFile("/ws/notes.txt", "cambió")
+    await assertFsError(() => ctx.fs.writeTextFile("notes.txt", "x"), Codes.CONFLICT)
+
+    // La observación sigue siendo la de «hola», no la del intento fallido.
+    assertEquals(await ctx.fs.readTextFile("notes.txt"), "cambió")
+    assertEquals((await ctx.fs.writeTextFile("notes.txt", "vale")).bytes, 4)
+    assertEquals(files.content("/ws/notes.txt"), "vale")
+  })
+})
+
+Deno.test("edit_file reemplaza una aparición exacta", async () => {
+  await withWriteFs({ writable: true, tools: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola mundo")
+    await ctx.fs.readTextFile("notes.txt")
+    const result = await ctx.tools.execute("edit_file", {
+      path: "notes.txt",
+      old_text: "mundo",
+      new_text: "a todos",
+    })
+
+    assertEquals(files.content("/ws/notes.txt"), "hola a todos")
+    assertEquals((result as { replacements: number }).replacements, 1)
+    assertEquals((result as { created: boolean }).created, false)
+  })
+})
+
+Deno.test("edit_file exige una aparición única salvo replace_all", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "a a")
+    await ctx.fs.readTextFile("notes.txt")
+    const ambiguous = await assertFsError(
+      () => ctx.fs.editTextFile("notes.txt", { oldText: "a", newText: "b" }),
+      Codes.INVALID_INPUT,
+    )
+    assertEquals(ambiguous.message.includes("appears 2 times"), true)
+    assertEquals(files.content("/ws/notes.txt"), "a a")
+
+    const result = await ctx.fs.editTextFile("notes.txt", {
+      oldText: "a",
+      newText: "b",
+      replaceAll: true,
+    })
+    assertEquals(result.replacements, 2)
+    assertEquals(files.content("/ws/notes.txt"), "b b")
+  })
+})
+
+Deno.test("edit_file rechaza texto ausente, vacío y un reemplazo que no cambia nada", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    await ctx.fs.readTextFile("notes.txt")
+
+    const missing = await assertFsError(
+      () => ctx.fs.editTextFile("notes.txt", { oldText: "adiós", newText: "x" }),
+      Codes.INVALID_INPUT,
+    )
+    assertEquals(missing.message.includes("was not found"), true)
+    const empty = await assertFsError(
+      () => ctx.fs.editTextFile("notes.txt", { oldText: "", newText: "x" }),
+      Codes.INVALID_INPUT,
+    )
+    assertEquals(empty.message.includes("must not be empty"), true)
+    const same = await assertFsError(
+      () => ctx.fs.editTextFile("notes.txt", { oldText: "hola", newText: "hola" }),
+      Codes.INVALID_INPUT,
+    )
+    assertEquals(same.message.includes("does not change"), true)
+    assertEquals(files.writes, [])
+  })
+})
+
+Deno.test("edit_file exige un archivo existente y observado", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    await assertFsError(
+      () => ctx.fs.editTextFile("notes.txt", { oldText: "hola", newText: "x" }),
+      Codes.CONFLICT,
+    )
+    await assertFsError(
+      () => ctx.fs.editTextFile("missing.txt", { oldText: "hola", newText: "x" }),
+      Codes.NOT_FOUND,
+    )
+  })
+})
+
+Deno.test("maxBytes acota el contenido escrito y el resultante de una edición", async () => {
+  await withWriteFs({ writable: true, maxBytes: 4 }, async (ctx, files) => {
+    await assertFsError(() => ctx.fs.writeTextFile("big.txt", "12345"), Codes.TOO_LARGE)
+    assertEquals((await ctx.fs.writeTextFile("fits.txt", "1234")).bytes, 4)
+
+    files.addFile("/ws/edit.txt", "1234")
+    await ctx.fs.readTextFile("edit.txt")
+    await assertFsError(
+      () => ctx.fs.editTextFile("edit.txt", { oldText: "1234", newText: "12345" }),
+      Codes.TOO_LARGE,
+    )
+    assertEquals(files.content("/ws/edit.txt"), "1234")
+  })
+})
+
+Deno.test("un destino que es un directorio se rechaza y un padre ausente es not_found", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addDirectory("/ws/sub")
+    await assertFsError(() => ctx.fs.writeTextFile("sub", "x"), Codes.INVALID_INPUT)
+    await assertFsError(() => ctx.fs.writeTextFile("missing/new.txt", "x"), Codes.NOT_FOUND)
+  })
+})
+
+Deno.test("un symlink final que apunta fuera se rechaza al escribir", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/outside/secret.txt", "secreto").addSymlink(
+      "/ws/link.txt",
+      "/outside/secret.txt",
+    )
+    await assertFsError(() => ctx.fs.writeTextFile("link.txt", "x"), Codes.OUTSIDE_ROOTS)
+    assertEquals(files.content("/outside/secret.txt"), "secreto")
+  })
+})
+
+Deno.test("read-only deniega la escritura sin publicar una solicitud", async () => {
+  let policyCalls = 0
+  await withWriteFs({
+    writable: true,
+    mode: "read-only",
+    approval: {
+      policy: () => {
+        policyCalls++
+        return "allow"
+      },
+    },
+  }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    await ctx.fs.readTextFile("notes.txt")
+    const error = await assertFsError(
+      () => ctx.fs.writeTextFile("notes.txt", "x"),
+      Codes.PERMISSION_DENIED,
+    )
+    assertEquals(error.message.includes("read-only"), true)
+    assertEquals(policyCalls, 0)
+    assertEquals(ctx.approval.pending().length, 0)
+    assertEquals(files.writes, [])
+  })
+})
+
+Deno.test("sin approval montado la escritura falla cerrada", async () => {
+  await withWriteFs({ writable: true, approval: false }, async (ctx) => {
+    const error = await assertFsError(
+      () => ctx.fs.writeTextFile("new.txt", "x"),
+      Codes.PERMISSION_DENIED,
+    )
+    assertEquals(error.message.includes("does not mount the approval capability"), true)
+  })
+})
+
+Deno.test("una política deny deniega y no toca el puerto ni la auditoría", async () => {
+  await withWriteFs({ writable: true, approval: { policy: () => "deny" } }, async (ctx, files) => {
+    const operations: OperationMetadata[] = []
+    ctx.events.on("capability.operation", (metadata) => {
+      operations.push(metadata)
+    })
+    files.addFile("/ws/notes.txt", "hola")
+    await ctx.fs.readTextFile("notes.txt")
+    operations.length = 0
+
+    const error = await assertFsError(
+      () => ctx.fs.writeTextFile("notes.txt", "x"),
+      Codes.PERMISSION_DENIED,
+    )
+    assertEquals(error.message.includes("denied"), true)
+    assertEquals(files.writes, [])
+    // Una llamada denegada no registra una operación que no ocurrió.
+    assertEquals(operations, [])
+  })
+})
+
+Deno.test("una escritura autorizada audita la operación irreversible antes de escribir", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    const operations: OperationMetadata[] = []
+    ctx.events.on("capability.operation", (metadata) => {
+      operations.push(metadata)
+    })
+    await ctx.fs.writeTextFile("new.txt", "hola")
+
+    assertEquals(operations, [{
+      service: "fs",
+      operation: "writeTextFile",
+      reversibility: "irreversible",
+    }])
+    assertEquals(files.writes, ["/ws/new.txt"])
+  })
+})
+
+Deno.test("la solicitud de escritura lleva el delta, la tool y la huella del input", async () => {
+  await withWriteFs({ writable: true, approval: { policy: () => "ask" } }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    await ctx.fs.readTextFile("notes.txt")
+    const writing = ctx.fs.writeTextFile("notes.txt", "adiós")
+    // Si la solicitud no aparece, el plazo de la aprobación la resolverá: se evita un rechazo
+    // huérfano anclando el manejador.
+    writing.catch(() => {})
+    const request = await pendingApproval(ctx)
+
+    assertEquals(request.kind, "fs.write")
+    assertEquals(request.tool, "write_file")
+    assertEquals(request.summary, "Replace /ws/notes.txt (4 → 6 bytes)")
+    assertEquals(request.details, {
+      path: "/ws/notes.txt",
+      created: false,
+      bytes: 6,
+      previousBytes: 4,
+    })
+    assertEquals(typeof request.inputDigest, "string")
+
+    assertEquals(ctx.approval.resolve(request.id, { outcome: "allowed" }), true)
+    assertEquals((await writing).bytes, 6)
+    assertEquals(files.content("/ws/notes.txt"), "adiós")
+  })
+})
+
+Deno.test("fsWriteTools sin writable falla al montarse", async () => {
+  await withWriteFs({}, async (ctx) => {
+    await ctx.use(toolsProvider([])).await()
+    // Un error de activación no rechaza `await`: queda en el estado y en `errors` de la fiber. Una
+    // activación fallida deja la fiber `PENDING` sin dependencias sin resolver.
+    const fiber = ctx.use(fsWriteTools())
+    await fiber.await()
+    assertEquals(fiber.state, FiberState.PENDING)
+    assertEquals(fiber.unresolved, [])
+    assert(
+      fiber.errors.some((error) => String(error).includes("requires an fs provider with writable")),
+    )
+  })
+})
+
+Deno.test("un provider writable sin puerto de escritura falla al construirse", () => {
+  const readOnly: FileSystemPort = {
+    pathStyle: "posix",
+    realPath: (path) => Promise.resolve(path),
+    stat: () => Promise.resolve({ size: 0, isFile: false, isDirectory: true }),
+    readFile: () => Promise.resolve(new Uint8Array()),
+    readDir: () => Promise.resolve([]),
+  }
+  assertThrows(
+    () => fsProvider({ roots: ["/ws"], fileSystem: readOnly, writable: true }),
+    TypeError,
+    "with writeFile when writable",
+  )
+})
+
+Deno.test("las tools de escritura validan su input", async () => {
+  await withWriteFs({ writable: true, tools: true }, async (ctx) => {
+    await assertRejects(
+      () => ctx.tools.execute("write_file", { path: "a.txt" }),
+      TypeError,
+      "write_file requires a content string",
+    )
+    await assertRejects(
+      () =>
+        ctx.tools.execute("edit_file", {
+          path: "a.txt",
+          old_text: "a",
+          new_text: "b",
+          replace_all: "sí",
+        }),
+      TypeError,
+      "replace_all to be a boolean",
+    )
+  })
+})
+
+Deno.test("fsWriteTools retira sus tools al descargar el componente", async () => {
+  await withWriteFs({ writable: true }, async (ctx) => {
+    await ctx.use(toolsProvider([])).await()
+    await ctx.use(fsTools()).await()
+    const writes = ctx.use(fsWriteTools())
+    await writes.await()
+    assertEquals(ctx.tools.list().map((tool) => tool.name).sort(), [
+      "edit_file",
+      "list_dir",
+      "read_file",
+      "write_file",
+    ])
+    const created = await ctx.tools.execute("write_file", { path: "a.txt", content: "x" })
+    assertEquals((created as { bytes: number }).bytes, 1)
+
+    await writes.dispose()
+    assertEquals(ctx.tools.list().map((tool) => tool.name).sort(), ["list_dir", "read_file"])
+  })
+})
+
+Deno.test("applyExactEdit trata el reemplazo como literal", () => {
+  assertEquals(countOccurrences("aaaa", "aa"), 2)
+  assertEquals(countOccurrences("abc", ""), 0)
+  // Un `$&` en el texto nuevo no es un patrón de reemplazo.
+  assertEquals(
+    applyExactEdit("hola mundo", { oldText: "mundo", newText: "$& y $1" }),
+    { content: "hola $& y $1", replacements: 1 },
+  )
+})
+
+Deno.test("la autorización se lee por operación, no al montar fs", async () => {
+  await withWriteFs({ writable: true, approval: false }, async (ctx) => {
+    // `approval` se monta después de `fs`: la escritura siguiente debe verla igual.
+    await ctx.use(approvalComponent({ policy: () => "allow" })).await()
+    assertEquals((await ctx.fs.writeTextFile("late.txt", "hola")).bytes, 4)
+  })
+})

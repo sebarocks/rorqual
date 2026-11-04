@@ -47,10 +47,14 @@ export type {
   ExtensionState,
   ExtensionStore,
   ExtensionStoreFactory,
+  FsEditRequest,
+  FsEditResult,
+  FsFileVersion,
   FsLimits,
   FsPolicyUpdate,
   FsService,
   FsStat,
+  FsWriteResult,
   HarnessEvent,
   HarnessEvents,
   HarnessEventStream,
@@ -180,6 +184,7 @@ export {
   fsProvider,
   type FsProviderOptions,
   fsTools,
+  fsWriteTools,
 } from "./src/capabilities/fs.ts"
 // Puerto de rutas compartido por las capacidades acotadas a roots (`fs` y el `cwd` de `shell`).
 export type { PathPort, PathStyle } from "./src/capabilities/paths.ts"

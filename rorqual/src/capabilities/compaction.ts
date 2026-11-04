@@ -122,7 +122,7 @@ export function compactionComponent(options: CompactionOptions = {}): Component 
         reason: "manual" | "threshold",
         instructions?: string,
       ): Promise<CompactionOutcome> => {
-        const { measurement, limit } = limitOf()
+        const { measurement } = limitOf()
         const path = leafPath(session.entries?.() ?? [])
         const cut = selectCompactionCut(path, keepRecentTokens, charsPerToken)
         if (cut === undefined) {
@@ -208,11 +208,11 @@ export function compactionComponent(options: CompactionOptions = {}): Component 
 
       const service: CompactionService = {
         compact: (input) => compact("manual", input?.instructions),
-        async maybeCompact(): Promise<CompactionOutcome | undefined> {
-          if (!enabled) return undefined
+        maybeCompact(): Promise<CompactionOutcome | undefined> {
+          if (!enabled) return Promise.resolve(undefined)
           const { measurement, limit } = limitOf()
-          if (limit === undefined) return undefined
-          if (measurement.contextTokens <= thresholdOf(limit)) return undefined
+          if (limit === undefined) return Promise.resolve(undefined)
+          if (measurement.contextTokens <= thresholdOf(limit)) return Promise.resolve(undefined)
           return compact("threshold")
         },
         status(): CompactionStatus {

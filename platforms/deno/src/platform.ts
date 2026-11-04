@@ -49,6 +49,7 @@ export const denoFileSystem: FileSystemPort = {
     return { size: info.size, isFile: info.isFile, isDirectory: info.isDirectory }
   },
   readFile: (path) => Deno.readFile(path),
+  writeFile: (path, bytes) => Deno.writeFile(path, bytes),
   async readDir(path) {
     const names: string[] = []
     for await (const entry of Deno.readDir(path)) names.push(entry.name)

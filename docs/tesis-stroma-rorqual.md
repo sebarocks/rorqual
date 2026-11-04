@@ -693,7 +693,7 @@ mecanismos especiales del núcleo.
 | `prompt`     | Servicio con registro de secciones y contextos durables; colapso en el proveedor. | `prompt.assemble` (P12).             |
 | `tokenMeter` | Medición del contexto con uso del proveedor y estimación 4 chars/token.           | Tokenizer real (P12).                |
 | `compaction` | Contrato con backend, entrada `compaction` y hooks before/after.                  | Poda y compactación nativa (P12).    |
-| `fs`         | Lectura acotada por roots; `stat` y listado.                                      | Escritura y edición (M10).           |
+| `fs`         | Lectura y escritura acotadas por roots; guarda por contenido y aprobación.        | `apply_patch` y atómicos (P13).      |
 | `web`        | Allowlist de hosts, redirects revalidados.                                        | Aprobación por host.                 |
 | `shell`      | Allowlist, roots de `cwd`, plazo, tope, aprobación y modo de ejecución.           | Backend nativo de contención (P9.3). |
 | `approval`   | Política, auditoría durable y reglas persistentes por operación exacta.           | Ámbito `session` y UI de reglas.     |
@@ -789,8 +789,9 @@ solicitudes y resoluciones de aprobación.
 El formato es **v3** y tiene migradores en memoria; el árbol `id`/`parentId` habilita fork, clone y
 ramas; el replay de sesiones grabadas protege el loop y el formato; la auditoría de aprobaciones es
 durable (M4a/M4b); y el contexto se resuelve con un servicio de prompt plugin-first (D127), uso de
-tokens por mensaje (D128) y compactación con contrato (D129). Lo que queda del ciclo es la escritura
-de archivos, MCP y los subagentes (etapa 5), y la deuda declarada como P12.
+tokens por mensaje (D128), compactación con contrato (D129) y escritura con guarda de versión
+(D130). Lo que queda del ciclo es MCP y los subagentes (etapa 5), y la deuda declarada como P12 y
+P13.
 
 ### Autoextensión
 
@@ -841,11 +842,11 @@ cerrado si no se configura.
 Verificación actual:
 
 ```bash
-deno task test              # 553 tests del harness, Stroma y cliente web
+deno task test              # 584 tests del harness, Stroma y cliente web
 deno task test:node         # la misma suite en Node
-deno task test:platform:deno  # 18 comprobaciones del contrato
-deno task test:platform:node  # 19 comprobaciones del contrato
-deno task test:platform:bun   # 18 comprobaciones del contrato
+deno task test:platform:deno  # 19 comprobaciones del contrato
+deno task test:platform:node  # 20 comprobaciones del contrato
+deno task test:platform:bun   # 19 comprobaciones del contrato
 deno task verify            # type-check + no-host + todas las suites
 ```
 
@@ -885,13 +886,13 @@ El orden detallado y las preguntas abiertas están en
 | 2     | Confianza (M3, M4, M5)           | Modos de ejecución, auditoría durable y reglas persistentes. |
 | 3     | Conversación (M1, M6)            | Streaming y una vista de sesión para los transportes. Hecha. |
 | 4     | Contexto (M8, M9)                | System prompt, instrucciones, tokens y compactación. Hecha.  |
-| 5     | Capacidades (M10, M12, M11, M13) | Escritura, MCP, subagentes y perfiles de despliegue.         |
+| 5     | Capacidades (M10, M12, M11, M13) | Escritura (hecha), MCP, subagentes y perfiles de despliegue. |
 
 Las etapas 2, 3 y 4 están cerradas (D120–D129): replay, sesión versionada hasta v3, auditoría
 durable, reglas persistentes, contrato de modos, streaming, vista de sesión y contexto plugin-first
-(prompt, tokens y compactación). La etapa 5 (escritura, MCP, subagentes, lanzador y perfiles) es la
-siguiente. La contención nativa sigue en **P9.3** y la postura de hoy está en
-[`confianza.md`](confianza.md).
+(prompt, tokens y compactación). La etapa 5 está empezada: M10 (D130) cerró la escritura y edición
+de archivos con guarda de versión. Siguen MCP, subagentes, lanzador y perfiles. La contención nativa
+sigue en **P9.3** y la postura de hoy está en [`confianza.md`](confianza.md).
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir
 fuera del workspace. No cambia el modelo, pero sí decide si Rorqual es una librería o solo un

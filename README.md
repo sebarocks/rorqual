@@ -38,7 +38,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 553 tests (~4 s)
+deno task test                    # 584 tests (~5 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -46,8 +46,8 @@ deno task smoke:extension         # autoextensión de extremo a extremo
 deno task verify                  # type-check + hosts + cinco suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 553 tests en Deno y en Node, y el contrato de
-plataforma en Deno (18), Node (19) y Bun (18). La suite completa bajo Bun sigue pendiente por
+`deno task verify` ejecuta la matriz completa: 584 tests en Deno y en Node, y el contrato de
+plataforma en Deno (19), Node (20) y Bun (19). La suite completa bajo Bun sigue pendiente por
 `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
@@ -123,11 +123,11 @@ Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 
 | Comando                          | Qué hace                                                    |
 | -------------------------------- | ----------------------------------------------------------- |
-| `deno task test`                 | Suite del harness, Stroma y cliente web (553).              |
-| `deno task test:node`            | La misma suite bajo Node (553).                             |
-| `deno task test:platform:deno`   | Contrato de plataforma Deno (18).                           |
-| `deno task test:platform:node`   | Contrato de plataforma Node (19).                           |
-| `deno task test:platform:bun`    | Contrato de plataforma Bun (18).                            |
+| `deno task test`                 | Suite del harness, Stroma y cliente web (584).              |
+| `deno task test:node`            | La misma suite bajo Node (584).                             |
+| `deno task test:platform:deno`   | Contrato de plataforma Deno (19).                           |
+| `deno task test:platform:node`   | Contrato de plataforma Node (20).                           |
+| `deno task test:platform:bun`    | Contrato de plataforma Bun (19).                            |
 | `deno task verify`               | Todo lo anterior más `check` y `check:no-host`.             |
 | `deno task check`                | Type-check de entrypoints, plataformas y ejemplos.          |
 | `deno task check:no-host`        | Falla si el núcleo o el harness nombran un host.            |
@@ -138,9 +138,9 @@ Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 
 | Runtime             | Núcleo | Plataforma | Verificación                                      |
 | ------------------- | ------ | ---------- | ------------------------------------------------- |
-| Deno                | ✅     | ✅         | 553 del harness + 18 de contrato                  |
-| Node                | ✅     | ✅         | 553 del harness + 19 de contrato                  |
-| Bun                 | ✅     | ✅         | 18 de contrato; suite completa pendiente          |
+| Deno                | ✅     | ✅         | 584 del harness + 19 de contrato                  |
+| Node                | ✅     | ✅         | 584 del harness + 20 de contrato                  |
+| Bun                 | ✅     | ✅         | 19 de contrato; suite completa pendiente          |
 | Workers / navegador | ✅     | —          | Fuera de alcance por ahora; el núcleo los soporta |
 
 «Todos los runtimes» no significa «todas las capacidades en todos»: significa que el núcleo no elige
@@ -167,7 +167,10 @@ eso es una capacidad no disponible, no un fallo de portabilidad.
 - [`docs/confianza.md`](docs/confianza.md) — postura de confianza: qué contiene el harness, qué no y
   la receta de contenedor.
 - [`docs/fase-8-plan.md`](docs/fase-8-plan.md) — plan de la Fase 8 (confianza: M5, M4 y M3).
-- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D123) y deuda (P8–P11).
+- [`docs/fase-9-plan.md`](docs/fase-9-plan.md) — plan de la Fase 9 (contexto: prompt, tokens y
+  compactación).
+- [`docs/fase-10-plan.md`](docs/fase-10-plan.md) — plan de la Fase 10 (escritura y edición: M10).
+- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D130) y deuda (P8–P13).
 
 ## Principios
 

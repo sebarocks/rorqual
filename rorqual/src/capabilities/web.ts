@@ -54,8 +54,8 @@ import type {
   WebService,
 } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
-import type { SessionConfig } from "../sessions.ts"
 import { nonNegativeInteger, positiveInteger, readPolicyPatch, stringList } from "./policy.ts"
+import { sessionIdOf } from "./session.ts"
 
 /** Plazo por defecto de una petición: treinta segundos. */
 const DEFAULT_TIMEOUT_MS = 30_000
@@ -1019,12 +1019,6 @@ function readTimeout(value: unknown, field: string): number {
 
 function isErrorName(error: unknown, name: string): boolean {
   return error instanceof Error && error.name === name
-}
-
-/** Sesión del config de la composición; `undefined` si el componente se monta fuera de una sesión. */
-function sessionIdOf(config: unknown): string | undefined {
-  const id = (config as SessionConfig | undefined)?.id
-  return typeof id === "string" && id.length > 0 ? id : undefined
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
