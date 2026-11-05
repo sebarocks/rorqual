@@ -20,5 +20,6 @@ export const nodeCapabilities: PlatformCapabilities = {
   shell: true,
   http: true,
   extensions: true,
+  mcp: true,
   sandbox: false,
 }

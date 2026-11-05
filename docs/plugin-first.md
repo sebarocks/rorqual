@@ -172,6 +172,21 @@ La deuda **P14** registra esta descomposición. No bloquea M12/M11/M15, pero sí
 de que una extensión (M14) quiera cambiar la política de escritura. El contrato y el backend están
 en [`fase-10b-plan.md`](fase-10b-plan.md); M10b no mueve todavía la política a plugins.
 
+### M12 — cumple
+
+MCP se reparte como la directriz pide: el **contrato** (JSON-RPC, identidad de tools,
+`ToolExposure`, `ToolSet.expose`), el **formato** del nombre público y el **punto de enforcement**
+(el registro de tools y la aprobación de la sesión) viven en el núcleo. El **transporte** es un
+puerto de plataforma (`McpStdioPort`) o `fetch`; el **cliente** es infraestructura de composición y
+no se publica como servicio; las **tools**, la contención, la aprobación y la exposición son
+componentes de la sesión (`mcpToolsComponent`, `toolSearchComponent`); la búsqueda es un plugin
+(`toolSearchComponent`), no una rama del registro.
+
+La excepción deliberada sigue siendo la de `fs`: el **enforcement** no se mueve a un plugin. Una
+extensión que llame al handle del cliente no existe —el handle se pasa en código— y una que llame a
+una tool pasa por el registro y la aprobación. **P14** sigue con la descomposición de `fs`; **P15**
+con la reconexión, los recursos y el SDK como oráculo de pruebas.
+
 ### `shell` y `web` — misma forma
 
 Tienen el mismo patrón de capacidad concentrada: la allowlist, la autorización y el modo viven en

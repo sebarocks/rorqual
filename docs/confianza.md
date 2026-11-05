@@ -35,6 +35,10 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
 - Los **artefactos de extensión corren in-process** y no están sujetos al modo (§14 del modelo). Una
   extensión maliciosa tiene los permisos del proceso; la aprobación es la barrera y es una barrera
   de decisión, no de ejecución.
+- **MCP** conecta código de terceros. Un servidor `stdio` es un proceso con los permisos del harness
+  (el entorno se filtra, no se aísla) y uno HTTP corre en otro sitio. La postura es aprobación por
+  llamada, `readOnlyTools` explícito y, en `read-only`, registrar solo esas tools. Un servidor MCP
+  no es un sandbox ni una capacidad confiable por el hecho de estar configurado.
 
 En Deno, Node y Bun no hay backend de sistema operativo: la declaración de plataforma
 (`sandbox: false`, M5) es honesta. Una sesión `full` reporta `enforcement: "none"`; una sesión
@@ -119,9 +123,9 @@ Qué cubre y qué no:
 - Seatbelt, bubblewrap/landlock, sandbox de Windows ni un backend Docker (P9.3).
 - Contención de red por host o destino.
 - Contención de artefactos in-process.
-- Aplicar el modo fuera de `shell` y `fs`: la red y los artefactos in-process no están contenidos.
-  El modo se registra en la cabecera v3 (D124) y se revalida al abrir; un modo sin backend falla
-  cerrado, pero eso no lo convierte en una jaula.
+- Aplicar el modo fuera de `shell` y `fs`: la red, los artefactos in-process y los servidores MCP no
+  están contenidos. El modo se registra en la cabecera v3 (D124) y se revalida al abrir; un modo sin
+  backend falla cerrado, pero eso no lo convierte en una jaula.
 
 ## 6. Recomendaciones
 

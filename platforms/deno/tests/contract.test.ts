@@ -15,6 +15,7 @@ runPlatformContract({
   fileSystem: platform.denoFileSystem,
   sessionFileSystem: platform.denoSessionFileSystem,
   commandRunner: platform.denoCommandRunner,
+  mcpStdio: platform.denoMcpStdio,
   serve: platform.denoServe,
   posixShell: Deno.build.os === "windows" ? undefined : "/bin/sh",
   createExtensionStore: (directory) => platform.denoExtensionStore({ directory }),

@@ -218,6 +218,28 @@ el plazo que corta una respuesta lenta, la allowlist de hosts, la revalidación 
 redirect y el ciclo de autorización de una mutación, que no sale hasta que el smoke la resuelve.
 Requiere `--allow-net=127.0.0.1` (la tarea lo declara) y no usa red externa ni credenciales.
 
+### `mcp-stdio-smoke.ts` — smoke de MCP por stdio (M12)
+
+```bash
+deno task smoke:mcp
+```
+
+Lanza `mcp-server-stub.ts` con `denoMcpStdio`, hace `initialize`, descubre la tool `echo` y la llama
+por dos caminos: el cliente directo y la capa de sesión (`toolsProvider` + `mcpToolsComponent`, con
+aprobación `allow`). Es el único smoke que cruza el puerto de plataforma, el framing por líneas y el
+registro de tools en una sola ejecución; los tests de `mcp-*` usan transportes y catálogos falsos.
+
+### `mcp-http-smoke.ts` — smoke de MCP por HTTP (M12.4)
+
+```bash
+deno task smoke:mcp-http
+```
+
+Levanta un servidor MCP en loopback y lo recorre con el cliente: `initialize` con `Mcp-Session-Id`,
+`tools/list` por SSE y `tools/call` por JSON. El servidor rechaza cualquier petición posterior sin
+la sesión, así que el smoke prueba que el transporte la conserva. No usa `fetch` falso: es el camino
+HTTP completo contra un servidor real.
+
 ### `extension-smoke.ts` — smoke de autoextensión (Fase 7)
 
 ```bash

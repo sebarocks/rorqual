@@ -28,6 +28,7 @@ import type { StdinPort } from "@rorqual/harness"
 import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
+import type { McpStdioPort } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
 
@@ -129,6 +130,41 @@ export const denoEnvironment = (): Readonly<Record<string, string>> => Deno.env.
 
 /** Bind del servidor HTTP sobre `Deno.serve`. */
 export const denoServe: ServeFn = (options, handler) => Deno.serve(options, handler)
+
+/**
+ * Puerto MCP: proceso bidireccional con `stdin`, `stdout` y `stderr` canalizados.
+ *
+ * `clearEnv` y el entorno explícito son deliberados, como en `denoCommandRunner`: el servidor recibe
+ * exactamente lo que la capacidad filtró. `signal` mata el proceso al abortarse.
+ */
+export const denoMcpStdio: McpStdioPort = {
+  spawn(spec) {
+    const child = new Deno.Command(spec.command, {
+      args: [...spec.args],
+      cwd: spec.cwd,
+      env: { ...spec.env },
+      clearEnv: true,
+      stdin: "piped",
+      stdout: "piped",
+      stderr: "piped",
+      signal: spec.signal,
+    }).spawn()
+    const stdin = child.stdin.getWriter()
+    const stdout = child.stdout.getReader()
+    return Promise.resolve({
+      async write(bytes) {
+        await stdin.write(bytes)
+      },
+      async read() {
+        const { value, done } = await stdout.read()
+        return done ? null : value
+      },
+      stderr: child.stderr,
+      exited: child.status.then((status) => status.code),
+      kill: () => child.kill(),
+    })
+  },
+}
 
 /** Entrada de líneas de la CLI sobre la entrada estándar del proceso. */
 export const denoStdin: StdinPort = (signal) => readStdinLines(signal)

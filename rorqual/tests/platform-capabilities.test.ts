@@ -16,6 +16,7 @@ const COMPLETE = {
   shell: true,
   http: true,
   extensions: true,
+  mcp: true,
   sandbox: false,
 } as const
 
@@ -43,6 +44,7 @@ Deno.test("readPlatformCapabilities rechaza una capacidad ausente", () => {
         shell: true,
         http: true,
         extensions: true,
+        mcp: true,
       }),
     TypeError,
     'platform capability "sandbox" must be a boolean',
@@ -51,9 +53,9 @@ Deno.test("readPlatformCapabilities rechaza una capacidad ausente", () => {
 
 Deno.test("readPlatformCapabilities rechaza una capacidad desconocida", () => {
   assertThrows(
-    () => readPlatformCapabilities({ ...COMPLETE, mcp: true }),
+    () => readPlatformCapabilities({ ...COMPLETE, acp: true }),
     TypeError,
-    "unknown platform capability: mcp",
+    "unknown platform capability: acp",
   )
 })
 

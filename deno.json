@@ -50,6 +50,8 @@
     "smoke:store": "deno run --allow-read=.rorqual --allow-write=.rorqual examples/session-store.ts",
     "smoke:http": "deno run --allow-net=127.0.0.1 examples/http-smoke.ts",
     "smoke:web": "deno run --allow-net=127.0.0.1 examples/web-smoke.ts",
+    "smoke:mcp": "deno run --allow-run examples/mcp-stdio-smoke.ts",
+    "smoke:mcp-http": "deno run --allow-net=127.0.0.1 examples/mcp-http-smoke.ts",
     "smoke:shell": "deno run --allow-run --allow-read=. examples/shell-smoke.ts",
     "smoke:web-cap": "deno run --allow-net=127.0.0.1 examples/web-capability-smoke.ts",
     "smoke:extension": "deno run --allow-read=.rorqual --allow-write=.rorqual examples/extension-smoke.ts",

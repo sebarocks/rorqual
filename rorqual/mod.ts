@@ -76,6 +76,10 @@ export type {
   LlmResponse,
   LlmStreamEvent,
   ManagedSession,
+  McpCallResult,
+  McpServerInfo,
+  McpServerStatus,
+  McpToolDescriptor,
   Message,
   ObserverSource,
   OperationMetadata,
@@ -117,6 +121,7 @@ export type {
   ToolExecutionDecision,
   ToolExecutionRequest,
   ToolExecutionResult,
+  ToolExposure,
   ToolSet,
   ToolSummary,
   Veto,
@@ -184,6 +189,14 @@ export {
   listComponentsTool,
   removeComponentTool,
 } from "./src/capabilities/extensions.ts"
+export { mcpClientComponent } from "./src/capabilities/mcp.ts"
+export {
+  MCP_MAX_DETAILS_CHARS,
+  MCP_MAX_RESULT_BYTES,
+  mcpToolsComponent,
+  type McpToolsOptions,
+} from "./src/capabilities/mcp-tools.ts"
+export { toolSearchComponent, type ToolSearchOptions } from "./src/capabilities/tool-search.ts"
 export { fsProvider, type FsProviderOptions, fsTools, fsWriteTools } from "./src/capabilities/fs.ts"
 export {
   type FileSystemStat,
@@ -208,6 +221,35 @@ export {
   type WebProviderOptions,
   webTools,
 } from "./src/capabilities/web.ts"
+export {
+  createMcpClient,
+  MCP_CALL_TIMEOUT_MS,
+  MCP_CLIENT_NAME,
+  MCP_CLIENT_VERSION,
+  MCP_INITIALIZE_TIMEOUT_MS,
+  MCP_MAX_LINE_BYTES,
+  MCP_MAX_PAGES,
+  MCP_MAX_SERVERS,
+  MCP_MAX_TOOLS_PER_SERVER,
+  MCP_PROTOCOL_VERSION,
+  type McpCatalog,
+  type McpClientOptions,
+  type McpServerConfig,
+  publicToolName,
+} from "./src/mcp-client.ts"
+export {
+  childEnvironment,
+  createHttpTransport,
+  createStdioTransport,
+  DEFAULT_MAX_RESPONSE_BYTES,
+  type HttpTransportOptions,
+  type McpHttpConfig,
+  type McpProcess,
+  type McpStdioConfig,
+  type McpStdioPort,
+  type McpTransportConfig,
+  type StdioTransportOptions,
+} from "./src/mcp-transport.ts"
 export { cliComponent, type CliOptions, type StdinPort } from "./src/cli.ts"
 export { HarnessError, HarnessErrorCode } from "./src/errors.ts"
 export {

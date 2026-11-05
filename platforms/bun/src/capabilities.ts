@@ -20,5 +20,6 @@ export const bunCapabilities: PlatformCapabilities = {
   shell: true,
   http: true,
   extensions: true,
+  mcp: true,
   sandbox: false,
 }

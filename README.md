@@ -5,15 +5,15 @@ agentes construido encima.
 
 ## Qué hay aquí
 
-| Ruta                   | Qué es                                                                                                                                          |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stroma/packages/core` | Runtime de composición: Context, fibers, efectos revertibles, coeffectos y loader.                                                              |
-| `rorqual/`             | Harness de agentes: LLM con streaming, tools, sesiones, prompt/tokens/compactación, `fs`, `web`, `shell`, approval, extensiones, HTTP/SSE, CLI. |
-| `platforms/`           | Un paquete por runtime: `@rorqual/platform-deno`, `-node` y `-bun`.                                                                             |
-| `web/`                 | Cliente web estático, sin build.                                                                                                                |
-| `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                                                                          |
-| `tools/`               | Runners de test, contrato de conformidad y shims de desarrollo.                                                                                 |
-| `docs/`                | Guías de uso, portabilidad, decisiones y backlog de mejoras.                                                                                    |
+| Ruta                   | Qué es                                                                                                                                                 |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `stroma/packages/core` | Runtime de composición: Context, fibers, efectos revertibles, coeffectos y loader.                                                                     |
+| `rorqual/`             | Harness de agentes: LLM con streaming, tools, sesiones, prompt/tokens/compactación, `fs`, `web`, `shell`, `mcp`, approval, extensiones, HTTP/SSE, CLI. |
+| `platforms/`           | Un paquete por runtime: `@rorqual/platform-deno`, `-node` y `-bun`.                                                                                    |
+| `web/`                 | Cliente web estático, sin build.                                                                                                                       |
+| `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                                                                                 |
+| `tools/`               | Runners de test, contrato de conformidad y shims de desarrollo.                                                                                        |
+| `docs/`                | Guías de uso, portabilidad, decisiones y backlog de mejoras.                                                                                           |
 
 La regla de dirección: **las plataformas dependen del harness, nunca al revés.** `@stroma/core` y
 `@rorqual/harness` no importan ningún paquete de `platforms/`, así que se pueden bundlear para un
@@ -38,7 +38,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 584 tests (~5 s)
+deno task test                    # 650 tests (~6 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -46,7 +46,7 @@ deno task smoke:extension         # autoextensión de extremo a extremo
 deno task verify                  # type-check + hosts + cinco suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 584 tests en Deno y en Node, y el contrato de
+`deno task verify` ejecuta la matriz completa: 650 tests en Deno y en Node, y el contrato de
 plataforma en Deno (19), Node (20) y Bun (19). La suite completa bajo Bun sigue pendiente por
 `@std/assert`; su contrato sí corre con `bun:test`.
 
@@ -121,27 +121,27 @@ Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 
 ## Comandos
 
-| Comando                          | Qué hace                                                    |
-| -------------------------------- | ----------------------------------------------------------- |
-| `deno task test`                 | Suite del harness, Stroma y cliente web (584).              |
-| `deno task test:node`            | La misma suite bajo Node (584).                             |
-| `deno task test:platform:deno`   | Contrato de plataforma Deno (19).                           |
-| `deno task test:platform:node`   | Contrato de plataforma Node (20).                           |
-| `deno task test:platform:bun`    | Contrato de plataforma Bun (19).                            |
-| `deno task verify`               | Todo lo anterior más `check` y `check:no-host`.             |
-| `deno task check`                | Type-check de entrypoints, plataformas y ejemplos.          |
-| `deno task check:no-host`        | Falla si el núcleo o el harness nombran un host.            |
-| `deno task smoke:<nombre>`       | Smokes contra sistemas reales: `store`, `http`, `web`, etc. |
-| `deno lint` / `deno fmt --check` | Lint y formato.                                             |
+| Comando                          | Qué hace                                                           |
+| -------------------------------- | ------------------------------------------------------------------ |
+| `deno task test`                 | Suite del harness, Stroma y cliente web (650).                     |
+| `deno task test:node`            | La misma suite bajo Node (650).                                    |
+| `deno task test:platform:deno`   | Contrato de plataforma Deno (21).                                  |
+| `deno task test:platform:node`   | Contrato de plataforma Node (22).                                  |
+| `deno task test:platform:bun`    | Contrato de plataforma Bun (21).                                   |
+| `deno task verify`               | Todo lo anterior más `check` y `check:no-host`.                    |
+| `deno task check`                | Type-check de entrypoints, plataformas y ejemplos.                 |
+| `deno task check:no-host`        | Falla si el núcleo o el harness nombran un host.                   |
+| `deno task smoke:<nombre>`       | Smokes contra sistemas reales: `store`, `http`, `web`, `mcp`, etc. |
+| `deno lint` / `deno fmt --check` | Lint y formato.                                                    |
 
 ## Plataformas
 
-| Runtime             | Núcleo | Plataforma | Verificación                                                              |
-| ------------------- | ------ | ---------- | ------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 587 del harness + 19 de contrato                                          |
-| Node                | ✅     | ✅         | 587 del harness + 20 de contrato                                          |
-| Bun                 | ✅     | ✅         | 19 de contrato; suite completa pendiente                                  |
-| Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado |
+| Runtime             | Núcleo | Plataforma | Verificación                                                                             |
+| ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
+| Deno                | ✅     | ✅         | 650 del harness + 21 de contrato                                                         |
+| Node                | ✅     | ✅         | 650 del harness + 22 de contrato                                                         |
+| Bun                 | ✅     | ✅         | 21 de contrato; suite completa pendiente                                                 |
+| Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 
 «Todos los runtimes» no significa «todas las capacidades en todos»: significa que el núcleo no elige
 por ti y que cada host declara qué puede ofrecer. Un runtime sin procesos no puede ofrecer `shell`;
@@ -160,7 +160,7 @@ puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
 - [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
   procedimiento de release.
 - [`docs/mejoras-pendientes.md`](docs/mejoras-pendientes.md) — backlog de mejoras derivado de
-  comparar con DSH, pi, OpenCode y Codex (catorce mejoras, catorce preguntas abiertas).
+  comparar con DSH, pi, OpenCode y Codex (quince mejoras y quince preguntas; Q13 ya respondida).
 - [`docs/fase-7-revision.md`](docs/fase-7-revision.md) — cierre de la Fase 7 (autoextensión).
 - [`docs/fase-7-plan.md`](docs/fase-7-plan.md) — análisis previo de la autoextensión (Fase 7).
 - [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — modelo de extensión: carga por árbol,
@@ -173,9 +173,11 @@ puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
 - [`docs/fase-10-plan.md`](docs/fase-10-plan.md) — plan de la Fase 10 (escritura y edición: M10).
 - [`docs/fase-10b-plan.md`](docs/fase-10b-plan.md) — corrección de M10: contrato de `fs` portable,
   `FsBackend`, backend local y decisiones cerradas.
+- [`docs/fase-11-plan.md`](docs/fase-11-plan.md) — plan de la Fase 11 (M12): cliente MCP, transporte
+  stdio y HTTP, tools por sesión, aprobación por llamada y exposición diferida.
 - [`docs/plugin-first.md`](docs/plugin-first.md) — directriz plugin-first: qué queda en el núcleo y
   qué es un plugin en cada capacidad.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D132) y deuda (P8–P14).
+- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D136) y deuda (P8–P15).
 
 ## Principios
 

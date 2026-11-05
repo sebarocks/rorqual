@@ -7,13 +7,13 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 
 ## Metadatos
 
-| Campo      | Valor                                                                                                                                                                                                                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                     |
-| Estado     | **Abierto.** Etapa 4 cerrada: M7, M2 (v0→v3), M1, M6, M5, M4a, M4b, M3, M8 y M9 implementadas; el resto son fichas                                                                                                              |
-| Alcance    | Quince mejoras (M1–M15) y quince preguntas abiertas (Q1–Q15)                                                                                                                                                                    |
-| Diseños    | [`fase-9-plan.md`](fase-9-plan.md) — contexto (M8, M9); [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14); [`lanzador.md`](lanzador.md) — modos de arranque y selección (M15) |
-| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                              |
+| Campo      | Valor                                                                                                                                                                                                                                                                                     |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                               |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10 y M10b implementadas y M12 con plan abierto ([`fase-11-plan.md`](fase-11-plan.md)); el resto son fichas                                                                                                                                             |
+| Alcance    | Quince mejoras (M1–M15) y quince preguntas (Q1–Q15), varias ya respondidas                                                                                                                                                                                                                |
+| Diseños    | [`fase-9-plan.md`](fase-9-plan.md) — contexto (M8, M9); [`fase-11-plan.md`](fase-11-plan.md) — cliente MCP (M12); [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14); [`lanzador.md`](lanzador.md) — modos de arranque y selección (M15) |
+| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                        |
 
 ---
 
@@ -377,6 +377,10 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### MCP y descubrimiento de tools (M12)
 
+- **Estado.** **Implementada y cerrada** (D133–D136): cliente MCP por stdio y HTTP, tools por sesión
+  con aprobación por llamada, contención y exposición diferida. El diseño y las decisiones están en
+  [`fase-11-plan.md`](fase-11-plan.md); la reconexión, los recursos, OAuth y el SDK como oráculo de
+  pruebas quedan en **P15**.
 - **Problema.** El agente solo tiene las tools que el harness compila; no puede usar el ecosistema
   MCP.
 - **Evidencia.** Los cuatro comparados tienen MCP. pi y Codex además no declaran todas las tools: pi
@@ -388,7 +392,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Coste.** Mediana.
 - **Riesgos.** Un servidor MCP es código de terceros con acceso a tools; hay que decidir si pasa por
   aprobación.
-- **Preguntas.** Q13.
+- **Preguntas.** Q13, respondida en el plan de M12.
 - **Depende de.** M5 (capacidad opcional) y M4 (aprobar tools externas).
 
 ### Lanzador y modos de arranque (M15)
@@ -613,6 +617,10 @@ no la fecha de modificación, y la observación la registra la capacidad —no e
 lectura correcta. Un archivo existente que no se leyó en la sesión, o que cambió desde entonces,
 falla con `conflict`; uno nuevo se crea sin guarda.
 
+Q13 queda respondida por **D134** y por [`fase-11-plan.md`](fase-11-plan.md) §7: las tools MCP pasan
+por autorización **por llamada**, no por servidor; las anotaciones MCP no son autoridad y
+`readOnlyTools` es una lista explícita del operador.
+
 Q14 queda respondida por [`modelo-extensiones.md`](modelo-extensiones.md): el perfil selecciona y
 fija opciones, no añade ni retira capacidades. Sin decisión registrada todavía: la implementación de
 M13 es posterior a la etapa 4 del orden propuesto.
@@ -636,8 +644,10 @@ Lo que sigue, en el orden de la sección 8.
    (contabilidad de tokens) y D129 (compactación con contrato y backend). La suite está en 553 tests
    y el plan está en [`fase-9-plan.md`](fase-9-plan.md).
 4. **Etapa 5 — Capacidades (M10, M12, M11, M15, M13, M14).** **Empezada**: M10 (D130) cerró la
-   escritura y edición de archivos con guarda de versión. Siguen MCP, subagentes, lanzador, perfiles
-   y artefactos; M15 no depende de nada y conviene antes que M13.
+   escritura y edición de archivos con guarda de versión. **M12 está cerrada** (cliente MCP por
+   stdio/HTTP, tools por sesión, aprobación y exposición) según
+   [`fase-11-plan.md`](fase-11-plan.md); siguen subagentes, lanzador, perfiles y artefactos; M15 no
+   depende de nada y conviene antes que M13.
 5. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo: no depende de
    nada y no instala nada. La instalación de artefactos espera a M4.
 

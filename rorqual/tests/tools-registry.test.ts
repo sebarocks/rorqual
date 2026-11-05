@@ -208,3 +208,58 @@ Deno.test("el proveedor exige bus y sesión juntos", async () => {
     await ctx.fiber.dispose()
   }
 })
+
+/** Tool que no se lista hasta que la sesión la expone (M12). */
+function deferredTool(name: string, result: string): ToolDefinition {
+  return { ...textTool(name, result), exposure: "deferred" }
+}
+
+Deno.test("una tool diferida no se lista ni se ejecuta desde el modelo hasta exponerla", async () => {
+  await withTools(
+    [textTool("calculate", "1"), deferredTool("mcp__s__search", "found")],
+    (_ctx, tools) => {
+      assertEquals(tools.list().map((tool) => tool.name), ["calculate"])
+      // La definición completa sigue disponible: el árbol derivado no pierde la tool diferida.
+      assertEquals(tools.definitions().map((tool) => tool.name), ["calculate", "mcp__s__search"])
+      assertEquals(tools.definitions()[1]?.exposure, "deferred")
+
+      assertEquals(tools.expose(["mcp__s__search"]), ["mcp__s__search"])
+      assertEquals(tools.list().map((tool) => tool.name), ["calculate", "mcp__s__search"])
+    },
+  )
+})
+
+Deno.test("expose es idempotente, ignora desconocidas y devuelve las visibles", async () => {
+  await withTools(
+    [textTool("calculate", "1"), deferredTool("later", "ok")],
+    async (_ctx, tools) => {
+      assertEquals(tools.expose(["later", "later", "missing", "calculate"]), ["later", "calculate"])
+      assertEquals(tools.expose(["later"]), ["later"])
+      assertEquals(tools.list().map((tool) => tool.name), ["calculate", "later"])
+      assertEquals(await tools.execute("later", {}), "ok")
+    },
+  )
+})
+
+Deno.test("retirar una tool diferida borra su exposición", async () => {
+  await withTools([], (_ctx, tools) => {
+    const remove = tools.register(deferredTool("temp", "first"))
+    assertEquals(tools.list(), [])
+    tools.expose(["temp"])
+    assertEquals(tools.list().map((tool) => tool.name), ["temp"])
+
+    remove()
+    assertEquals(tools.list(), [])
+
+    // Un alta nueva del mismo nombre es una entrada nueva: no hereda la exposición anterior.
+    tools.register(deferredTool("temp", "second"))
+    assertEquals(tools.list(), [])
+  })
+})
+
+Deno.test("una tool directa no necesita exposición y sigue listándose", async () => {
+  await withTools([textTool("calculate", "1")], (_ctx, tools) => {
+    assertEquals(tools.expose(["calculate"]), ["calculate"])
+    assertEquals(tools.list().map((tool) => tool.name), ["calculate"])
+  })
+})

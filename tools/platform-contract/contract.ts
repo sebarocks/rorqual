@@ -20,6 +20,7 @@ import type { ExtensionStoreFactory } from "@rorqual/harness"
 import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathStyle } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
+import type { McpStdioPort } from "@rorqual/harness"
 import type { PlatformCapabilities } from "@rorqual/harness"
 import type { ServeAddress, ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
@@ -39,6 +40,7 @@ export const PLATFORM_CONTRACT_CAPABILITIES = [
   "shell",
   "http",
   "extensions",
+  "mcp",
   "sandbox",
 ] as const
 
@@ -57,6 +59,8 @@ export interface ProbePlatform {
   readonly fileSystem: LocalFileSystemPort
   readonly sessionFileSystem: SessionFileSystem
   readonly commandRunner: CommandRunner
+  /** Transporte stdio de MCP; `undefined` en una plataforma sin procesos bidireccionales. */
+  readonly mcpStdio: McpStdioPort
   readonly serve: ServeFn
   /** Un intérprete POSIX para ejercitar el runner; `undefined` en una plataforma sin él. */
   readonly posixShell: string | undefined
@@ -127,6 +131,7 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       shell: platform.commandRunner !== undefined,
       http: platform.serve !== undefined,
       extensions: platform.createExtensionStore !== undefined,
+      mcp: platform.mcpStdio !== undefined,
       sandbox: false,
     }
     assertEquals(declared, implemented)
@@ -283,6 +288,59 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       // proceso deje de vivir, y eso se observa en que la promesa se asienta pronto.
       setTimeout(() => controller.abort(), 50)
       assertEquals(await within(10, running), "settled")
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("el puerto MCP escribe y lee por los flujos del proceso", async () => {
+    const shell = platform.posixShell
+    if (shell === undefined) return
+    const directory = await platform.createTempDirectory("rorqual-mcp-")
+    try {
+      const controller = new AbortController()
+      const child = await platform.mcpStdio.spawn({
+        command: shell,
+        args: ["-c", "cat"],
+        cwd: directory,
+        env: {},
+        signal: controller.signal,
+      })
+      try {
+        await child.write(new TextEncoder().encode("hola\n"))
+        let received = ""
+        for (let attempt = 0; attempt < 100 && !received.includes("hola"); attempt++) {
+          const chunk = await child.read()
+          if (chunk === null) break
+          received += new TextDecoder().decode(chunk)
+        }
+        assert(received.includes("hola"))
+      } finally {
+        child.kill()
+        await child.exited
+      }
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("el puerto MCP mata el proceso al abortar", async () => {
+    const shell = platform.posixShell
+    if (shell === undefined) return
+    const directory = await platform.createTempDirectory("rorqual-mcp-abort-")
+    try {
+      const controller = new AbortController()
+      const child = await platform.mcpStdio.spawn({
+        command: shell,
+        args: ["-c", "sleep 30"],
+        cwd: directory,
+        env: {},
+        signal: controller.signal,
+      })
+      controller.abort()
+      // El contrato exige que el proceso deje de vivir, no un código concreto: matar por señal no
+      // tiene código de salida propio.
+      assertEquals(await within(10, child.exited), "settled")
     } finally {
       await platform.removeDirectory(directory)
     }

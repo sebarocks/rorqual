@@ -42,6 +42,7 @@ import type { StdinPort } from "@rorqual/harness"
 import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
+import type { McpStdioPort } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
 
@@ -153,6 +154,69 @@ export const nodeCommandRunner: CommandRunner = {
             stderr: join(stderr),
           })
         ))
+    })
+  },
+}
+
+/**
+ * Puerto MCP: proceso bidireccional sobre `spawn`.
+ *
+ * El grupo de procesos (`detached`) permite matar a los descendientes del servidor al abortar, y
+ * `stdio: ["pipe", "pipe", "pipe"]` es lo que diferencia este puerto del `CommandRunner`: aquí la
+ * entrada está abierta mientras el cliente habla JSON-RPC. El entorno es exacto, sin herencia.
+ */
+export const nodeMcpStdio: McpStdioPort = {
+  spawn(spec) {
+    return new Promise((resolve, reject) => {
+      const child = spawn(spec.command, [...spec.args], {
+        cwd: spec.cwd,
+        env: { ...spec.env },
+        stdio: ["pipe", "pipe", "pipe"],
+        detached: process.platform !== "win32",
+        windowsHide: true,
+      })
+      const onError = (error: Error): void => {
+        child.removeListener("spawn", onSpawn)
+        reject(translateSystemError(error))
+      }
+      const onSpawn = (): void => {
+        child.removeListener("error", onError)
+        // Un fallo posterior al arranque lo informan los flujos o el cierre; sin este manejador un
+        // `error` del hijo sería un evento no manejado.
+        child.on("error", () => undefined)
+        const stdin = child.stdin
+        const stdout = child.stdout
+        const stderr = child.stderr
+        if (stdin === null || stdout === null || stderr === null) {
+          killTree(child)
+          reject(new Error("MCP stdio child did not expose its pipes"))
+          return
+        }
+        const output = stdout[Symbol.asyncIterator]()
+        const exited = new Promise<number>((resolveExit) =>
+          child.once("close", (code) => resolveExit(code ?? 1))
+        )
+        const onAbort = (): void => killTree(child)
+        spec.signal.addEventListener("abort", onAbort, { once: true })
+        child.once("close", () => spec.signal.removeEventListener("abort", onAbort))
+        if (spec.signal.aborted) killTree(child)
+        resolve({
+          write: (bytes) =>
+            new Promise<void>((done, fail) => {
+              stdin.write(bytes, (error) =>
+                error === null || error === undefined ? done() : fail(error))
+            }),
+          async read() {
+            const { value, done } = await output.next()
+            return done ? null : value as Uint8Array
+          },
+          stderr: Readable.toWeb(stderr) as ReadableStream<Uint8Array>,
+          exited,
+          kill: () => killTree(child),
+        })
+      }
+      child.once("error", onError)
+      child.once("spawn", onSpawn)
     })
   },
 }

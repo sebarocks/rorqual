@@ -27,7 +27,7 @@ ejecución.
 | 7                | Autoextensión                 | cerrada | 21 (429 en total)           |
 
 > Los totales de la columna «Tests» son el histórico de cada fase. **D116** retiró 10 pruebas de
-> `web` y las etapas 3, 4 y 5 añadieron las suyas: la suite vigente es **584** (553 al cerrar la
+> `web` y las etapas 3, 4 y 5 añadieron las suyas: la suite vigente es **650** (553 al cerrar la
 > etapa 4 y 31 más con M10).
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
@@ -3494,3 +3494,171 @@ observación, la autorización y la contención.
 
 **Validación.** `deno task verify` completo (check, no-host, suites Deno y Node, contratos de Deno,
 Node y Bun) limpio; `deno task test` en **587**; `deno fmt` y `deno lint` limpios.
+
+### M12.1 — Protocolo y transportes del cliente MCP
+
+**Qué entra.** La primera entrega de la Fase 11 implementa el suelo del cliente MCP sin tocar
+plataformas ni composición: el contrato de exposición del registro, el framing JSON-RPC 2.0, los
+transportes stdio y HTTP, y el cliente que negocia, descubre y llama. El plan completo está en
+[`fase-11-plan.md`](fase-11-plan.md).
+
+- **Registro (`contracts.ts`, `providers.ts`).** `ToolExposure` (`direct`/`deferred`),
+  `ToolDefinition.exposure` y `ToolSet.expose`. `list()` oculta las diferidas hasta que una política
+  las expone; `definitions()` las conserva para que un árbol derivado no pierda la definición ni su
+  `approval`. La exposición es estado de la sesión: retirar y volver a registrar el nombre no la
+  hereda, y un fork no la copia.
+- **`mcp-jsonrpc.ts`.** Framing por líneas con tope en bytes, validación de la forma de un mensaje,
+  `LineFramer` y `JsonRpcPeer` con correlación por `id`, plazos, cancelación
+  (`notifications/cancelled`), cierre ordenado y respuesta `-32601` a las peticiones del servidor
+  que el cliente no declara (`ping` responde `{}`). Una respuesta tardía se descarta; un `id`
+  inesperado o un mensaje malformado cierran la conexión.
+- **`mcp-transport.ts`.** `McpStdioPort`/`McpProcess` como puerto de host; transporte stdio por
+  líneas con `stderr` drenado y acotado; transporte HTTP con JSON o SSE, `Mcp-Session-Id`, sin
+  redirects, tope de cuerpo y entorno del hijo filtrado (`KEY`/`PASSWORD`/`SECRET`/`TOKEN` y
+  `RORQUAL_*` fuera, `PATH`/`HOME` conservados).
+- **`mcp-client.ts`.** `createMcpClient` valida la composición sin conectar; `start` abre una
+  conexión por servidor, hace `initialize` → `notifications/initialized` → `tools/list` paginado y
+  publica el catálogo. Los nombres públicos son `mcp__<serverName>__<rawName>` normalizados a 64
+  caracteres con hash cuando cambian; `serverName` es de la configuración, único y no del
+  `serverInfo` remoto. `tools/list_changed` resincroniza y conserva la generación anterior si falla;
+  `call` envía el nombre crudo, valida el resultado y mapea los errores del servidor.
+- **Sin servicio y sin SDK.** El handle se crea en código y se pasa a la composición; no se publica
+  como `Services["mcp"]`, para que una extensión no pueda llamar a `call` saltándose la aprobación.
+  El protocolo se implementa con estándares Web (`fetch`, `ReadableStream`, `crypto.subtle`), sin
+  dependencias nuevas; el SDK oficial queda como oráculo de pruebas en **P15** (M12-27).
+
+**Decisiones.** Se aplican las `M12-*` del plan: protocolo propio (M12-2), stdio y HTTP (M12-3),
+`mcp` como capacidad ligada al puerto stdio (M12-4), cliente en la raíz y tools por sesión (M12-5),
+nombres normalizados (M12-6), entorno filtrado (M12-13) y `onError` sin eventos nuevos (M12-26). Las
+`D` se registran al cerrar M12, como en M10b.
+
+**Límites.** No hay componente de composición ni tools por sesión todavía (M12.2 y M12.3); el
+transporte HTTP no abre el canal servidor→cliente y una respuesta `202` a una petición acaba en
+plazo; no hay reconexión (P15). La suite cubre protocolo, transportes y cliente con un servidor
+falso por `fetch`; el e2e con un servidor stdio real queda para M12.2.
+
+**Validación.** `deno task test` en Deno y Node en **628** (41 pruebas nuevas: 15 de JSON-RPC, 10 de
+transporte, 12 de cliente y 4 de exposición); `deno task verify` completo, `deno lint` y `deno fmt`
+limpios.
+
+### M12.2 — Plataformas y cliente raíz de MCP
+
+**Qué entra.** La capacidad `mcp` entra en el contrato de plataforma y las tres plataformas
+implementan el puerto de proceso bidireccional; el cliente se monta en la composición raíz.
+
+- **Contrato.** `PlatformCapability` gana `mcp`; `PLATFORM_CAPABILITIES` y
+  `PLATFORM_CONTRACT_CAPABILITIES` lo incluyen, `ProbePlatform` exige `mcpStdio` y la comprobación
+  de capacidades lo deriva del puerto. `mcp: true` significa «hay transporte stdio»; el transporte
+  HTTP usa `fetch` y no necesita clave.
+- **Plataformas.** `denoMcpStdio` (`Deno.Command.spawn` con `clearEnv` y los tres flujos
+  canalizados), `nodeMcpStdio` (`spawn` con `stdio: ["pipe", …]`, grupo de procesos y
+  `Readable.toWeb` para el diagnóstico) y `bunMcpStdio` (`Bun.spawn` con `stdin: "pipe"` y
+  `FileSink`). El contrato añade dos pruebas por plataforma: escribir y leer con `cat`, y que
+  abortar mate el proceso. Los recuentos pasan a Deno 21, Node 22 y Bun 21.
+- **Componente.** `mcpClientComponent(catalog)` monta el handle en la raíz: `start` en la activación
+  y `dispose` en la retirada de la fiber. Si `start` falla, retira el cliente antes de propagar el
+  error. No publica servicio: el handle se pasa a `mcpToolsComponent` en M12.3.
+- **Smoke.** `deno task smoke:mcp` lanza `examples/mcp-server-stub.ts` con `denoMcpStdio`, hace
+  `initialize`, descubre `echo` y la llama. Es el primer e2e real de stdio, sin transporte falso.
+
+**Decisiones.** M12-4 (la clave `mcp` describe el proceso, no la capacidad completa), M12-5 (cliente
+en la raíz, tools por sesión) y M12-13 (entorno del hijo filtrado por el transporte). El componente
+no decide política.
+
+**Límites.** Todavía no hay tools MCP en la sesión: falta `mcpToolsComponent`, la contención, la
+aprobación y la exposición (M12.3). El smoke cubre Deno; los otros hosts pasan por el mismo puerto
+que ya prueba su contrato.
+
+**Validación.** `deno task test` en Deno y Node en **631** (tres pruebas de componente); contratos
+de plataforma Deno **21**, Node **22** y Bun **21**; `deno task verify`, `deno lint` y `deno fmt`
+limpios.
+
+### M12.3 — Tools MCP por sesión, contención y exposición
+
+**Qué entra.** La capa que hace usable el catálogo de M12.1–M12.2: registrar las tools en la sesión,
+someterlas al modo y a la aprobación, proyectar el resultado y buscar las diferidas.
+
+- **`mcpToolsComponent(catalog)`.** Registra una definición por tool con su `publicName`, la
+  descripción y el `inputSchema` del servidor. En `read-only` solo registra las que el operador
+  marcó en `readOnlyTools`; en `workspace-write` y `full` registra todas. La ausencia de
+  `containment` equivale a `full`, como en `fs` y `shell`. Un catálogo todavía `idle` falla al
+  montar: el componente no registra tools que siempre fallan.
+- **Aprobación por llamada.** Una tool normal declara `kind: "mcp.call"`, resumen
+  `<servidor>:<rawName>` y `details` con los argumentos, acotados a 4 KiB con preview y
+  `truncated: true` cuando no caben. `readOnlyTools` no declara aprobación; lo decide el operador,
+  no la anotación del servidor.
+- **Proyección del resultado.** Texto concatenado, binarios como diagnóstico con tipo y tamaño,
+  `resource` con texto incluido y `structuredContent` como JSON; todo recortado a 64 KiB con un
+  marcador de lo omitido. `isError` se convierte en error de tool, que el agent loop registra como
+  mensaje `tool` de error.
+- **Sincronización y retirada.** `onToolsChanged` reemplaza la generación del servidor; un fallo de
+  registro hace rollback y restaura la anterior. La retirada de la fiber desregistra todo.
+- **`toolSearchComponent`.** Registra `tool_search`, puntúa las tools `deferred` por nombre y
+  descripción (exacto, prefijo, subcadena y tokens), expone hasta `maxResults` y las deja visibles
+  para el turno siguiente. Sin BM25 ni dependencias; si el léxico no alcanza, P15.
+- **Smoke.** `smoke:mcp` ahora ejecuta el mismo servidor por el cliente directo y por la capa de
+  sesión (`toolsProvider` + `mcpToolsComponent` + aprobación `allow`), así que cubre el registro de
+  tools de extremo a extremo.
+
+**Decisiones.** M12-8 (exposición diferida con `expose`), M12-9 (aprobación por llamada), M12-10
+(las anotaciones no son autoridad), M12-11 (`read-only` solo `readOnlyTools`) y M12-12 (proyección
+acotada). No se añade registro `operation`: la aprobación durable ya es la traza.
+
+**Límites.** El transporte HTTP de extremo a extremo queda para M12.4 y la documentación de uso para
+M12.5. `tool_search` no entiende sinónimos ni hace BM25; la exposición no se persiste y un fork no
+la hereda.
+
+**Validación.** `deno task test` en Deno y Node en **650** (12 pruebas de tools MCP y 7 de
+búsqueda); contratos de plataforma sin cambios (21/22/21); `deno task verify`, `deno lint`,
+`deno fmt` y `deno task smoke:mcp` limpios.
+
+### M12.4 — HTTP de extremo a extremo
+
+**Qué entra.** El transporte HTTP deja de probarse solo con `fetch` falso: `smoke:mcp-http` levanta
+un servidor MCP en loopback y recorre `initialize` (JSON con `Mcp-Session-Id`), `tools/list` (SSE) y
+`tools/call` (JSON). El servidor responde `400` a cualquier petición posterior sin la sesión, así
+que el smoke demuestra que el cliente la conserva y que el parser SSE integra el mensaje.
+
+**Decisiones.** M12-3 (streamable HTTP), M12-14 (`https:` salvo loopback, sin redirects) y M12-21
+(SSE y sesión). Los topes de cuerpo y plazo ya estaban cubiertos por las pruebas del transporte con
+`fetch` falso.
+
+**Límites.** No hay OAuth, canal servidor→cliente (`GET` SSE) ni reconexión: P15. La documentación
+de uso de MCP queda para M12.5.
+
+**Validación.** `deno task smoke:mcp-http` limpio; suite en **650** sin cambios; contratos 21/22/21;
+`deno task verify`, `deno lint` y `deno fmt` limpios.
+
+### Cierre de M12 — decisiones D133–D136
+
+**D133 · MCP entra como capacidad portable: protocolo propio en el núcleo, transporte como puerto y
+tools por sesión.** El contrato (JSON-RPC, `McpTarget`/descriptor, `ToolExposure`), el formato del
+nombre público y el enforcement viven en el núcleo; `McpStdioPort` es el puerto de proceso y HTTP se
+apoya en `fetch`; el cliente es infraestructura de composición que se pasa en código y no se publica
+como servicio; `mcpToolsComponent` y `toolSearchComponent` son componentes de la sesión. Sin SDK ni
+dependencias nuevas (M12-2, M12-3, M12-4, M12-5, M12-24, M12-25).
+
+**D134 · Q13: la autorización de una tool MCP es por llamada; `readOnlyTools` es una lista explícita
+del operador y las anotaciones del servidor no son autoridad.** Cada llamada normal declara
+`kind: "mcp.call"` con resumen y argumentos acotados; la política de la sesión puede permitir por
+prefijo y las reglas de M4b fijan una llamada exacta. En `read-only` solo se registran las
+`readOnlyTools`; el resto no existe para el modelo (M12-9, M12-10, M12-11).
+
+**D135 · Identidad y exposición de tools MCP: `mcp__<serverName>__<rawName>` normalizado,
+`serverName` de configuración y exposición diferida con `ToolSet.expose`.** El nombre público es
+determinista y cabe en 64 caracteres; el crudo solo viaja en `tools/call`. `exposure: "deferred"` no
+lista la tool hasta que `tool_search` la expone; la exposición es estado de la sesión y no se
+persiste (M12-6, M12-7, M12-8).
+
+**D136 · El resultado MCP se proyecta a texto acotado y `isError` es error de tool.** Texto
+concatenado, binarios como diagnóstico con tipo y tamaño, `structuredContent` como JSON y tope de 64
+KiB; el transcript no guarda binarios. La aprobación durable es la traza: no hay registro
+`operation` propio (M12-12, M12-17, M12-18).
+
+**Deuda (P15).** Reconexión con backoff, recursos y prompts MCP, instrucciones del servidor, OAuth,
+sampling/roots/elicitation, SSE legado/WebSocket, eventos `mcp.*` para la UI y el SDK oficial como
+oráculo de conformidad en pruebas (M12-27).
+
+**Validación.** `deno task test` en Deno y Node en **650**; contratos de plataforma Deno **21**,
+Node **22** y Bun **21**; `deno task verify`, `deno lint` y `deno fmt` limpios; `smoke:mcp` y
+`smoke:mcp-http` limpios.

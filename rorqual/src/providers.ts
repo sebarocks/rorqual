@@ -330,7 +330,9 @@ export function toolsProvider(
   options: ToolsProviderOptions = {},
 ): Component {
   const registry = new Map<string, ToolDefinition>()
-  for (const definition of definitions) register(registry, definition)
+  /** Nombres `deferred` que esta sesión ya expuso; la exposición no se persiste. */
+  const exposed = new Set<string>()
+  for (const definition of definitions) register(registry, exposed, definition)
   const events = options.events
   const sessionId = options.sessionId
   // Las dos van juntas: un payload sin sesión no se puede autorizar por sesión, y una sesión sin
@@ -344,15 +346,30 @@ export function toolsProvider(
 
   const tools: ToolSet = {
     list: () =>
-      [...registry.values()].map(({ name, description, inputSchema }) => ({
-        name,
-        description,
-        inputSchema,
-      })),
+      [...registry.values()]
+        // La herramienta diferida no viaja al modelo hasta que una política la expone. La
+        // definición completa sigue en `definitions()` para que un árbol derivado no la pierda.
+        .filter((definition) => definition.exposure !== "deferred" || exposed.has(definition.name))
+        .map(({ name, description, inputSchema }) => ({ name, description, inputSchema })),
     // Copias superficiales: el registro guarda la definición del componente, y quien pide la
     // vista completa para un árbol derivado no debe poder mutar la entrada viva.
     definitions: () => [...registry.values()].map((definition) => ({ ...definition })),
-    register: (definition) => register(registry, definition),
+    register: (definition) => register(registry, exposed, definition),
+    expose(names) {
+      // Solo los nombres registrados cuentan; un desconocido se ignora para que una carrera con
+      // una resincronización no convierta una búsqueda en un error.
+      const visible: string[] = []
+      const seen = new Set<string>()
+      for (const name of names) {
+        if (seen.has(name)) continue
+        const definition = registry.get(name)
+        if (!definition) continue
+        if (definition.exposure === "deferred") exposed.add(name)
+        seen.add(name)
+        visible.push(name)
+      }
+      return visible
+    },
     async execute(name, input, signal) {
       // La resolución es contra el registro vivo: una tool registrada después de montar el
       // proveedor se ejecuta igual, y una retirada deja de encontrarse.
@@ -500,10 +517,16 @@ async function classify(
 }
 
 /** Añade una tool al registro y devuelve su retirada, que es idempotente. */
-function register(registry: Map<string, ToolDefinition>, definition: ToolDefinition): () => void {
+function register(
+  registry: Map<string, ToolDefinition>,
+  exposed: Set<string>,
+  definition: ToolDefinition,
+): () => void {
   if (!definition.name) throw new Error("Tool definition requires a name")
   if (registry.has(definition.name)) throw new Error(`Duplicate tool: ${definition.name}`)
   registry.set(definition.name, definition)
+  // Un alta nueva empieza sin exposición heredada: la visibilidad es del registro, no del nombre.
+  exposed.delete(definition.name)
   let removed = false
   return () => {
     if (removed) return
@@ -511,6 +534,7 @@ function register(registry: Map<string, ToolDefinition>, definition: ToolDefinit
     // El nombre no puede haberse reasignado a otra definición sin pasar por esta retirada: un
     // registro duplicado lanza, así que borrar por nombre es borrar esta entrada.
     registry.delete(definition.name)
+    exposed.delete(definition.name)
   }
 }
 

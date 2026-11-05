@@ -94,6 +94,15 @@ export interface ToolSummary {
 }
 
 /**
+ * Cómo se expone una tool al modelo (M12).
+ *
+ * `direct` la lista desde el principio; `deferred` la mantiene fuera de `ToolSet.list()` hasta que
+ * una política —`toolSearchComponent`— la hace visible con `ToolSet.expose`. La exposición es
+ * estado de la sesión: no se persiste y un árbol derivado no la hereda.
+ */
+export type ToolExposure = "direct" | "deferred"
+
+/**
  * Autorización que una tool declara necesaria para una llamada concreta (D90).
  *
  * La declara la tool —que es quien conoce su semántica— y la consume la política: `kind` agrupa la
@@ -109,6 +118,13 @@ export interface ToolApproval {
 }
 
 export interface ToolDefinition extends ToolSummary {
+  /**
+   * Exposición inicial de la tool; por defecto `direct`.
+   *
+   * Una tool `deferred` no viaja al modelo hasta que la sesión llama a `ToolSet.expose`; su
+   * definición sigue en `definitions()` para que un árbol derivado no la pierda.
+   */
+  readonly exposure?: ToolExposure
   /**
    * Clasifica la llamada: devuelve la autorización que requiere, o `undefined` si esa llamada
    * concreta no la necesita.
@@ -145,7 +161,55 @@ export interface ToolSet {
    * componente que registró la tool la retira del registro (D87).
    */
   register(definition: ToolDefinition): () => void
+  /**
+   * Hace visibles tools `deferred` de este registro y devuelve los nombres que quedaron visibles.
+   *
+   * Es idempotente y solo actúa sobre nombres registrados; un nombre desconocido se ignora. No
+   * decide *cuándo* exponer —eso es política de un componente— y el estado no se persiste: vive en
+   * el registro de la sesión. Una tool `direct` ya es visible y también se devuelve.
+   */
+  expose(names: readonly string[]): readonly string[]
   execute(name: string, input: unknown, signal?: AbortSignal): Promise<unknown>
+}
+
+/** Estado de una conexión MCP (M12). */
+export type McpServerStatus = "idle" | "connecting" | "ready" | "failed" | "closed"
+
+/** Resumen de un servidor MCP para la composición y la UI. */
+export interface McpServerInfo {
+  readonly serverName: string
+  readonly status: McpServerStatus
+  readonly toolCount: number
+}
+
+/**
+ * Tool MCP descubierta, con su identidad ya resuelta.
+ *
+ * `rawName` es el nombre exacto del servidor y solo viaja en `tools/call`; `publicName` es el nombre
+ * único que se registra en el `ToolSet`. `exposure` y `readOnly` los fija el operador en la
+ * configuración del servidor: no se deduce de las anotaciones MCP, que las declara el servidor.
+ */
+export interface McpToolDescriptor {
+  readonly serverName: string
+  readonly rawName: string
+  readonly publicName: string
+  readonly description?: string
+  readonly inputSchema: unknown
+  readonly exposure: ToolExposure
+  readonly readOnly: boolean
+}
+
+/**
+ * Resultado crudo de `tools/call`.
+ *
+ * `content` se entrega tal como lo validó el cliente —bloques de texto, imagen, audio o recurso—;
+ * la proyección a texto acotado es de la capa de tools, que es quien conoce el presupuesto del
+ * transcript. `isError` lo declara el servidor y la capa de tools lo convierte en error de tool.
+ */
+export interface McpCallResult {
+  readonly content: readonly unknown[]
+  readonly structuredContent?: unknown
+  readonly isError?: boolean
 }
 
 /** Petición al modelo: transcript, superficie de tools y cancelación. */
@@ -1908,7 +1972,14 @@ export interface ApprovalService {
  * puertos del contrato —`web` (fetch estándar) y `cli` (stdin)— no están aquí y se documentan en la
  * matriz de portabilidad.
  */
-export type PlatformCapability = "fs" | "sessions" | "shell" | "http" | "extensions" | "sandbox"
+export type PlatformCapability =
+  | "fs"
+  | "sessions"
+  | "shell"
+  | "http"
+  | "extensions"
+  | "mcp"
+  | "sandbox"
 
 /** Lista canónica de capacidades del contrato de plataforma, en el orden de la matriz. */
 export const PLATFORM_CAPABILITIES: readonly PlatformCapability[] = Object.freeze([
@@ -1917,6 +1988,7 @@ export const PLATFORM_CAPABILITIES: readonly PlatformCapability[] = Object.freez
   "shell",
   "http",
   "extensions",
+  "mcp",
   "sandbox",
 ])
 

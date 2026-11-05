@@ -35,14 +35,24 @@ import type { StdinPort } from "@rorqual/harness"
 import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
+import type { McpStdioPort } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
+
+/** Sumidero de `stdin` que `Bun.spawn` entrega con `stdin: "pipe"`. */
+interface BunFileSink {
+  write(chunk: Uint8Array): number | Promise<number>
+  flush(): Promise<void>
+  end(): void | Promise<void>
+}
 
 /** Proceso devuelto por `Bun.spawn` con los flujos canalizados. */
 interface SpawnedProcess {
   readonly exited: Promise<number>
   readonly stdout: ReadableStream<Uint8Array>
   readonly stderr: ReadableStream<Uint8Array>
+  /** Presente solo con `stdin: "pipe"`. */
+  readonly stdin?: BunFileSink
   kill(signal?: number | string): void
 }
 
@@ -61,7 +71,7 @@ interface BunRuntime {
     readonly cmd: readonly string[]
     readonly cwd: string
     readonly env: Readonly<Record<string, string>>
-    readonly stdin: "ignore"
+    readonly stdin: "ignore" | "pipe"
     readonly stdout: "pipe"
     readonly stderr: "pipe"
   }): SpawnedProcess
@@ -147,6 +157,57 @@ export const bunCommandRunner: CommandRunner = {
     } finally {
       spec.signal.removeEventListener("abort", onAbort)
     }
+  },
+}
+
+/**
+ * Puerto MCP: proceso bidireccional con `stdin` canalizado.
+ *
+ * `Bun.spawn` entrega un `FileSink` para `stdin`; cada escritura se vacía antes de resolver para que
+ * el servidor reciba la línea completa. Abortar mata al hijo directo (P10.5), igual que el runner.
+ */
+export const bunMcpStdio: McpStdioPort = {
+  spawn(spec) {
+    const bun = runtime()
+    let spawned: SpawnedProcess
+    try {
+      spawned = bun.spawn({
+        cmd: [spec.command, ...spec.args],
+        cwd: spec.cwd,
+        env: { ...spec.env },
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
+      })
+    } catch (error) {
+      throw translateSystemError(error)
+    }
+    const stdin = spawned.stdin
+    if (stdin === undefined) {
+      spawned.kill()
+      throw new Error("Bun.spawn did not expose stdin")
+    }
+    const output = spawned.stdout[Symbol.asyncIterator]()
+    const onAbort = (): void => spawned.kill()
+    spec.signal.addEventListener("abort", onAbort, { once: true })
+    void spawned.exited.then(
+      () => spec.signal.removeEventListener("abort", onAbort),
+      () => spec.signal.removeEventListener("abort", onAbort),
+    )
+    if (spec.signal.aborted) spawned.kill()
+    return Promise.resolve({
+      async write(bytes) {
+        await stdin.write(bytes)
+        await stdin.flush()
+      },
+      async read() {
+        const { value, done } = await output.next()
+        return done ? null : value as Uint8Array
+      },
+      stderr: spawned.stderr,
+      exited: spawned.exited,
+      kill: () => spawned.kill(),
+    })
   },
 }
 

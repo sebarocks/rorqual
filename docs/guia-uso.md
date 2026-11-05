@@ -445,6 +445,84 @@ await ctx.fs.writeTextFile("notes.txt", "nueva versión") // tras ctx.fs.readTex
 await ctx.fs.editTextFile("notes.txt", { oldText: "nueva", newText: "otra" })
 ```
 
+### MCP: servidores externos (M12)
+
+MCP es **opt-in**. El cliente se monta en la raíz y las tools en la composición de la sesión; el
+handle se pasa en código, no como servicio, para que una extensión no pueda llamar al servidor
+saltándose la aprobación.
+
+```ts
+import {
+  createMcpClient,
+  mcpClientComponent,
+  mcpToolsComponent,
+  toolSearchComponent,
+} from "@rorqual/harness"
+import { denoEnvironment, denoMcpStdio } from "@rorqual/platform-deno"
+
+const mcp = createMcpClient({
+  servers: [
+    {
+      serverName: "github",
+      transport: {
+        kind: "stdio",
+        command: "npx",
+        args: ["-y", "@modelcontextprotocol/server-github"],
+        cwd: Deno.cwd(),
+        env: { GITHUB_TOKEN: Deno.env.get("GITHUB_TOKEN") ?? "" },
+      },
+      readOnlyTools: ["search_repositories", "get_file_contents"],
+    },
+    {
+      serverName: "search",
+      exposure: "deferred",
+      transport: { kind: "http", url: "https://mcp.example.com/mcp" },
+    },
+  ],
+  stdio: denoMcpStdio,
+  environment: denoEnvironment,
+})
+
+// Raíz: una conexión por servidor, compartida por todas las sesiones.
+await ctx.use(mcpClientComponent(mcp)).await()
+
+sessionStoreComponent({
+  composition: [
+    ...defaultComposition(),
+    mcpToolsComponent(mcp), // registra las tools de la sesión
+    toolSearchComponent(), // solo si hay servidores con exposure: "deferred"
+  ],
+})
+```
+
+- **Identidad.** `serverName` lo pone la composición, no el `serverInfo` remoto. Las tools se
+  registran como `mcp__<serverName>__<nombre>` y ese nombre es el que ve el modelo y el que aparece
+  en el `.jsonl`; al servidor solo viaja el nombre crudo.
+- **Transportes.** `stdio` lanza el comando con el entorno filtrado (sin `KEY`/`PASSWORD`/`SECRET`/
+  `TOKEN` ni `RORQUAL_*`, con `PATH`/`HOME` conservados). `http` exige `https:` salvo loopback, no
+  sigue redirects y conserva `Mcp-Session-Id`.
+- **Aprobación.** Cada llamada que no esté en `readOnlyTools` declara `kind: "mcp.call"` con el
+  resumen `servidor:tool` y los argumentos acotados. Las anotaciones MCP (`readOnlyHint`, …) **no**
+  son autoridad: la lista de solo lectura es del operador. La política de la sesión puede permitir
+  por prefijo (`mcp__github__*`).
+- **Modo.** En `read-only` solo se registran las `readOnlyTools`; el resto no existe para el modelo.
+  En `workspace-write` y `full` se registran todas y la aprobación por llamada es la puerta.
+- **Exposición.** `exposure: "deferred"` no lista las tools hasta que `tool_search` las encuentra y
+  las expone. Sin `toolSearchComponent`, las diferidas no aparecen.
+- **Resultado.** Texto concatenado, binarios como diagnóstico con tipo y tamaño, y
+  `structuredContent` como JSON; todo recortado a 64 KiB. `isError` llega al modelo como error de
+  tool.
+- **Límites.** 60 s por `tools/call`, 1 MiB por línea stdio, 128 tools por servidor y 16 servidores
+  por composición. No hay reconexión automática: una conexión perdida desregistra sus tools y el
+  proceso se recompone. Recursos, prompts, OAuth y sampling quedan en **P15**.
+
+Un servidor MCP es **código de terceros** que corre con los permisos del harness: la aprobación por
+llamada y el entorno filtrado son la postura, no un sandbox. La explicación está en
+[`confianza.md`](confianza.md).
+
+Smokes reales: `deno task smoke:mcp` (stdio, cliente y capa de sesión) y `deno task smoke:mcp-http`
+(HTTP, SSE y `Mcp-Session-Id`).
+
 ### Política viva (Fase 6.5)
 
 Cada capacidad publica un servicio cuyo `update(patch)` cambia su política **sin recargar la

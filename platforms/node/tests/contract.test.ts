@@ -19,6 +19,7 @@ runPlatformContract({
   fileSystem: platform.nodeFileSystem,
   sessionFileSystem: platform.nodeSessionFileSystem,
   commandRunner: platform.nodeCommandRunner,
+  mcpStdio: platform.nodeMcpStdio,
   serve: platform.nodeServe,
   posixShell: process.platform === "win32" ? undefined : "/bin/sh",
   createExtensionStore: (directory) => platform.nodeExtensionStore({ directory }),

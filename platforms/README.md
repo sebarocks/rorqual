@@ -49,6 +49,7 @@ al no recibir su puerto y la capacidad no inventa un default.
 | `shell`      | ✅   | ✅   | ✅  | `CommandRunner`         |
 | `http`       | ✅   | ✅   | ✅  | `ServeFn`               |
 | `extensions` | ✅   | ✅   | ✅  | `ExtensionStoreFactory` |
+| `mcp`        | ✅   | ✅   | ✅  | `McpStdioPort`          |
 | `sandbox`    | ❌   | ❌   | ❌  | (M3)                    |
 
 `LocalFileSystemPort` es el puerto **local** que consume `localFileSystemBackend`; el contrato de la
@@ -58,8 +59,10 @@ implementan, y un host que no pudiera escribir montaría solo la lectura (`fsToo
 `fsWriteTools`).
 
 `sandbox` es la primera capacidad opcional: se declara no disponible en los tres runtimes hasta que
-M3 defina el contrato de modos y una plataforma implemente un backend. Las capacidades que no son
-puertos del contrato —`web` (fetch estándar) y `cli` (stdin)— se documentan en la matriz de
+M3 defina el contrato de modos y una plataforma implemente un backend. `mcp` cubre el transporte
+**stdio** (proceso bidireccional); el transporte HTTP usa `fetch`, que es API Web y no necesita
+puerto de plataforma. Las capacidades que no son puertos del contrato —`web` (fetch estándar) y
+`cli` (stdin)— se documentan en la matriz de
 [portabilidad](../docs/stroma-portabilidad.md#5-matriz-de-compatibilidad).
 
 ## Por qué paquetes y no subpaths

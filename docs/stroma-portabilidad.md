@@ -107,6 +107,7 @@ Rorqual también hizo buena parte del trabajo sin llamarlo “portabilidad”:
 | ------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | ----------------- |
 | Filesystem    | `FsBackend` (contrato) y `LocalFileSystemPort` (puerto local) ([`fs-local.ts`](../rorqual/src/capabilities/fs-local.ts)) | `localFileSystemBackend` sobre `platform-*`                                           | Sí                |
 | Procesos      | `CommandRunner` ([`shell.ts:118-120`](../rorqual/src/capabilities/shell.ts#L118-L120))                                   | `Deno.Command` ([`shell.ts:184-199`](../rorqual/src/capabilities/shell.ts#L184-L199)) | Sí                |
+| Procesos MCP  | `McpStdioPort` ([`mcp-transport.ts`](../rorqual/src/mcp-transport.ts))                                                   | `Deno.Command`/`child_process`/`Bun.spawn` en `platform-*`                            | Sí                |
 | Sesiones      | `SessionFileSystem` ([`sessions.ts:43-52`](../rorqual/src/sessions.ts#L43-L52))                                          | `Deno.*` ([`sessions.ts:670-701`](../rorqual/src/sessions.ts#L670-L701))              | Sí                |
 | Servidor HTTP | `ServeFn` ([`http.ts:26-30`](../rorqual/src/http.ts#L26-L30))                                                            | `Deno.serve` ([`http.ts:568`](../rorqual/src/http.ts#L568))                           | Sí                |
 | CLI           | `CliOptions.input` ([`cli.ts:5-8`](../rorqual/src/cli.ts#L5-L8))                                                         | `Deno.stdin` ([`cli.ts:253`](../rorqual/src/cli.ts#L253))                             | Sí                |
@@ -313,18 +314,18 @@ el ejemplo. Queda abierto si `base` pasa a ser obligatoria (A) en una revisión 
 
 ## 5. Matriz de compatibilidad
 
-La matriz distingue **núcleo** (Stroma + contratos + agent loop + eventos) de **capacidades**
-(fs/shell/web/sessions/transport/CLI).
+La matriz distingue **núcleo** (Stroma + contratos + agent loop + eventos) de **capacidades** (fs,
+mcp, shell, web, sessions, transport y CLI).
 
-| Runtime               | Núcleo Stroma | Loader                        | HTTP/SSE               | `fs`                                                | `shell`            | Sesiones                  | CLI | Perfil     |
-| --------------------- | ------------- | ----------------------------- | ---------------------- | --------------------------------------------------- | ------------------ | ------------------------- | --- | ---------- |
-| Deno                  | ✅            | ✅ `import()` + `file://`     | ✅ `Deno.serve`        | ✅                                                  | ✅ `Deno.Command`  | ✅ JSONL                  | ✅  | full       |
-| Node                  | ✅            | ✅ `import()` + `file://`     | ✅ `node:http`         | ✅ `node:fs`                                        | ✅ `child_process` | ✅ JSONL                  | ✅  | full       |
-| Bun                   | ✅            | ✅ `import()` + `file://`     | ✅ `Bun.serve`         | ✅ `Bun.file`/`node:fs`                             | ✅ `Bun.spawn`     | ✅ JSONL                  | ✅  | full       |
-| Workers               | ✅            | ⚠️ registro / Dynamic Workers | ✅ `fetch` + DO        | ⚠️ contrato `FsBackend`; backend R2 no implementado | ❌ o contenedor    | ⚠️ DO SQLite              | ❌  | serverless |
-| Navegador             | ✅            | ⚠️ registro en memoria        | ✅ cliente `fetch`/SSE | ⚠️ contrato; backend OPFS no implementado           | ❌                 | ⚠️ IndexedDB              | ❌  | cliente    |
-| Edge (Vercel/Netlify) | ✅            | ⚠️ registro estático          | ✅ `fetch`             | ⚠️ contrato; sin backend                            | ❌                 | ⚠️ almacenamiento externo | ❌  | serverless |
-| WASM/QuickJS          | ⚠️            | ⚠️ registro                   | ⚠️ según host          | ⚠️ contrato; sin backend                            | ❌                 | ⚠️ según host             | ❌  | embebido   |
+| Runtime               | Núcleo Stroma | Loader                        | HTTP/SSE               | MCP                    | `fs`                                                | `shell`            | Sesiones                  | CLI | Perfil     |
+| --------------------- | ------------- | ----------------------------- | ---------------------- | ---------------------- | --------------------------------------------------- | ------------------ | ------------------------- | --- | ---------- |
+| Deno                  | ✅            | ✅ `import()` + `file://`     | ✅ `Deno.serve`        | ✅ stdio + HTTP        | ✅                                                  | ✅ `Deno.Command`  | ✅ JSONL                  | ✅  | full       |
+| Node                  | ✅            | ✅ `import()` + `file://`     | ✅ `node:http`         | ✅ stdio + HTTP        | ✅ `node:fs`                                        | ✅ `child_process` | ✅ JSONL                  | ✅  | full       |
+| Bun                   | ✅            | ✅ `import()` + `file://`     | ✅ `Bun.serve`         | ✅ stdio + HTTP        | ✅ `Bun.file`/`node:fs`                             | ✅ `Bun.spawn`     | ✅ JSONL                  | ✅  | full       |
+| Workers               | ✅            | ⚠️ registro / Dynamic Workers | ✅ `fetch` + DO        | ⚠️ HTTP con `fetch`    | ⚠️ contrato `FsBackend`; backend R2 no implementado | ❌ o contenedor    | ⚠️ DO SQLite              | ❌  | serverless |
+| Navegador             | ✅            | ⚠️ registro en memoria        | ✅ cliente `fetch`/SSE | ⚠️ HTTP con `fetch`    | ⚠️ contrato; backend OPFS no implementado           | ❌                 | ⚠️ IndexedDB              | ❌  | cliente    |
+| Edge (Vercel/Netlify) | ✅            | ⚠️ registro estático          | ✅ `fetch`             | ⚠️ HTTP con `fetch`    | ⚠️ contrato; sin backend                            | ❌                 | ⚠️ almacenamiento externo | ❌  | serverless |
+| WASM/QuickJS          | ⚠️            | ⚠️ registro                   | ⚠️ según host          | ⚠️ HTTP si hay `fetch` | ⚠️ contrato; sin backend                            | ❌                 | ⚠️ según host             | ❌  | embebido   |
 
 Notas:
 
@@ -335,8 +336,10 @@ Notas:
   runtime con `FsBackend` disponible puede montar `fs` sin emular rutas locales, directorios ni
   symlinks.
 - **Workers** no puede con `shell`; `fs` tiene contrato pero no backend R2 implementado. Puede con
-  `fetch`/web, LLM, sesiones en DO y approvals. La matriz del target workerd/celld desarrolla esto
-  (análisis de workerd/celld, en `research/`, fuera del repo).
+  `fetch`/web, LLM, sesiones en DO y approvals. **MCP** por stdio necesita procesos y no está
+  disponible; el transporte HTTP usa `fetch` y sí puede montarse si el host lo permite. La matriz
+  del target workerd/celld desarrolla esto (análisis de workerd/celld, en `research/`, fuera del
+  repo).
 - **Navegador** puede ejecutar el núcleo y el agent loop, pero no un servidor ni procesos. Puede
   implementar `FsBackend` sobre OPFS; no está implementado. Es útil para un cliente que compone
   herramientas o para pruebas; no para el harness completo.
