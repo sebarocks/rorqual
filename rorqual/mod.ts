@@ -1,5 +1,6 @@
 // Rorqual: el harness y el agente, construido sobre la API pública de Stroma.
 export {
+  asFsVersion,
   isJsonSerializable,
   isVeto,
   PLATFORM_CAPABILITIES,
@@ -47,13 +48,18 @@ export type {
   ExtensionState,
   ExtensionStore,
   ExtensionStoreFactory,
+  FsBackend,
   FsEditRequest,
   FsEditResult,
-  FsFileVersion,
+  FsInfo,
   FsLimits,
+  FsObservation,
   FsPolicyUpdate,
   FsService,
   FsStat,
+  FsTarget,
+  FsVersion,
+  FsWriteIntent,
   FsWriteResult,
   HarnessEvent,
   HarnessEvents,
@@ -178,15 +184,14 @@ export {
   listComponentsTool,
   removeComponentTool,
 } from "./src/capabilities/extensions.ts"
+export { fsProvider, type FsProviderOptions, fsTools, fsWriteTools } from "./src/capabilities/fs.ts"
 export {
-  type FileSystemPort,
   type FileSystemStat,
-  fsProvider,
-  type FsProviderOptions,
-  fsTools,
-  fsWriteTools,
-} from "./src/capabilities/fs.ts"
-// Puerto de rutas compartido por las capacidades acotadas a roots (`fs` y el `cwd` de `shell`).
+  localFileSystemBackend,
+  type LocalFileSystemBackendOptions,
+  type LocalFileSystemPort,
+} from "./src/capabilities/fs-local.ts"
+// Puerto de rutas compartido por el backend local de `fs` y por el `cwd` de `shell`.
 export type { PathPort, PathStyle } from "./src/capabilities/paths.ts"
 export {
   type CommandRunner,

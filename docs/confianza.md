@@ -22,10 +22,12 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
   tope de salida y autorización por llamada. Si la allowlist incluye un intérprete (`sh`, `python`,
   `deno`) o una herramienta que escribe (`git`), el proceso puede hacer lo que esa herramienta haga
   con los permisos del harness.
-- `fs` acota por roots y **la escritura es opt-in** (M10): exige `writable` en el provider, consulta
-  el modo de la sesión, pide aprobación por llamada y aplica una guarda de versión por contenido. La
-  escritura no está aislada: en `full` escribe con los permisos del proceso, y una sesión
-  `read-only` o sin `writable` la deniega antes de publicar una solicitud.
+- `fs` acota por los roots del **backend local** y **la escritura es opt-in** (M10/M10b): exige
+  `writable` en el provider, consulta el modo de la sesión, pide aprobación por llamada y aplica una
+  guarda de versión opaca (el backend local usa SHA-256 del contenido) con un lock por `targetKey`.
+  La escritura no está aislada: en `full` escribe con los permisos del proceso, y una sesión
+  `read-only` o sin `writable` la deniega antes de publicar una solicitud. La publicación atómica
+  (temporal + `rename`) no está implementada (P13).
 - `web` acota por **allowlist de hosts** y revalida redirects. La red no está contenida por los
   modos: un host permitido es alcanzable.
 - `approval` decide por clase de operación, falla cerrado y desde M4a audita cada solicitud; desde

@@ -48,7 +48,7 @@ export type PathStyle = "posix" | "win32"
 
 /**
  * Puerto mínimo que la resolución de roots necesita: saber qué semántica de rutas tiene el host,
- * resolver symlinks y distinguir un directorio. `FileSystemPort` de `fs` lo satisface
+ * resolver symlinks y distinguir un directorio. `LocalFileSystemPort` de `fs-local` lo satisface
  * estructuralmente y el puerto falso del `cwd` de `shell` solo tiene que implementar esto.
  *
  * `realPath` es obligatorio y no opcional: sin resolución canónica no se puede garantizar que la

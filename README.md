@@ -136,16 +136,17 @@ Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 
 ## Plataformas
 
-| Runtime             | Núcleo | Plataforma | Verificación                                      |
-| ------------------- | ------ | ---------- | ------------------------------------------------- |
-| Deno                | ✅     | ✅         | 584 del harness + 19 de contrato                  |
-| Node                | ✅     | ✅         | 584 del harness + 20 de contrato                  |
-| Bun                 | ✅     | ✅         | 19 de contrato; suite completa pendiente          |
-| Workers / navegador | ✅     | —          | Fuera de alcance por ahora; el núcleo los soporta |
+| Runtime             | Núcleo | Plataforma | Verificación                                                              |
+| ------------------- | ------ | ---------- | ------------------------------------------------------------------------- |
+| Deno                | ✅     | ✅         | 587 del harness + 19 de contrato                                          |
+| Node                | ✅     | ✅         | 587 del harness + 20 de contrato                                          |
+| Bun                 | ✅     | ✅         | 19 de contrato; suite completa pendiente                                  |
+| Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado |
 
 «Todos los runtimes» no significa «todas las capacidades en todos»: significa que el núcleo no elige
 por ti y que cada host declara qué puede ofrecer. Un runtime sin procesos no puede ofrecer `shell`;
-eso es una capacidad no disponible, no un fallo de portabilidad.
+eso es una capacidad no disponible, no un fallo de portabilidad. Un runtime sin filesystem local
+puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
 
 ## Documentación
 
@@ -170,7 +171,11 @@ eso es una capacidad no disponible, no un fallo de portabilidad.
 - [`docs/fase-9-plan.md`](docs/fase-9-plan.md) — plan de la Fase 9 (contexto: prompt, tokens y
   compactación).
 - [`docs/fase-10-plan.md`](docs/fase-10-plan.md) — plan de la Fase 10 (escritura y edición: M10).
-- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D130) y deuda (P8–P13).
+- [`docs/fase-10b-plan.md`](docs/fase-10b-plan.md) — corrección de M10: contrato de `fs` portable,
+  `FsBackend`, backend local y decisiones cerradas.
+- [`docs/plugin-first.md`](docs/plugin-first.md) — directriz plugin-first: qué queda en el núcleo y
+  qué es un plugin en cada capacidad.
+- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D132) y deuda (P8–P14).
 
 ## Principios
 
@@ -182,5 +187,8 @@ eso es una capacidad no disponible, no un fallo de portabilidad.
 4. **Deno es una plataforma más y, hoy, la herramienta del repo.** No define la arquitectura ni
    tiene un estatus de referencia en el modelo.
 5. **Cada efecto tiene dueño e inverso.** Retirar una fiber revierte lo que instaló, en LIFO.
+6. **Plugin-first.** El núcleo posee el contrato, el formato, el log y el punto de enforcement; la
+   política, los backends, las tools y la presentación son componentes reemplazables. Ver
+   [`docs/plugin-first.md`](docs/plugin-first.md).
 
 Antes de cerrar un cambio, `deno task verify` debe salir con 0.

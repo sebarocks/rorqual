@@ -161,15 +161,15 @@ harness. Los tests de plataforma no lo necesitan: importan `bun:test` directamen
 
 ## 5. Qué puerto aporta Bun
 
-| Puerto              | Implementación                           |
-| ------------------- | ---------------------------------------- |
-| `FileSystemPort`    | `node:fs/promises` (reutilizado de Node) |
-| `PathPort`          | `node:fs/promises` (reutilizado de Node) |
-| `SessionFileSystem` | `node:fs/promises` (reutilizado de Node) |
-| `CommandRunner`     | `Bun.spawn`                              |
-| `ServeFn`           | `Bun.serve`                              |
-| `StdinPort`         | `Bun.stdin`                              |
-| `environment`       | `Bun.env`                                |
+| Puerto                | Implementación                           |
+| --------------------- | ---------------------------------------- |
+| `LocalFileSystemPort` | `node:fs/promises` (reutilizado de Node) |
+| `PathPort`            | `node:fs/promises` (reutilizado de Node) |
+| `SessionFileSystem`   | `node:fs/promises` (reutilizado de Node) |
+| `CommandRunner`       | `Bun.spawn`                              |
+| `ServeFn`             | `Bun.serve`                              |
+| `StdinPort`           | `Bun.stdin`                              |
+| `environment`         | `Bun.env`                                |
 
 ---
 

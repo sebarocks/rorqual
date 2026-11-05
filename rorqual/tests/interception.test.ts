@@ -15,13 +15,14 @@ import {
   type CommandRunOutput,
   type CommandRunSpec,
   eventsComponent,
-  type FileSystemPort,
   type FileSystemStat,
   fsProvider,
   fsTools,
   HarnessError,
   HarnessErrorCode as Codes,
   type Llm,
+  localFileSystemBackend,
+  type LocalFileSystemPort,
   type OperationMetadata,
   shellProvider,
   toolsProvider,
@@ -42,7 +43,7 @@ import "../src/contracts.ts"
 const encoder = new TextEncoder()
 
 /** Filesystem en memoria: solo rutas absolutas, que es lo que usan estas pruebas. */
-class MemoryFs implements FileSystemPort {
+class MemoryFs implements LocalFileSystemPort {
   readonly pathStyle = "posix" as const
   readonly #files = new Map<string, Uint8Array>()
   readonly #directories = new Set<string>(["/"])
@@ -198,7 +199,12 @@ Deno.test("fs.update cambia el límite y la operación siguiente lo ve", async (
   const files = new MemoryFs()
     .addFile("/ws/notes.txt", "hola")
     .addFile("/ws/other.txt", "chau")
-  const ctx = await busContext(fsProvider({ roots: ["/ws"], fileSystem: files, maxBytes: 4 }))
+  const ctx = await busContext(
+    fsProvider({
+      backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: files }),
+      maxBytes: 4,
+    }),
+  )
   try {
     assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
     ctx.fs.update({ maxBytes: 2 })
@@ -220,7 +226,9 @@ Deno.test("fs.update cambia el límite y la operación siguiente lo ve", async (
 
 Deno.test("update rechaza identidad, proveedor y valores inválidos", async () => {
   const files = new MemoryFs()
-  const ctx = await busContext(fsProvider({ roots: ["/ws"], fileSystem: files }))
+  const ctx = await busContext(
+    fsProvider({ backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: files }) }),
+  )
   try {
     assertThrows(
       () => ctx.fs.update({ roots: ["/other"] } as never),
@@ -242,7 +250,10 @@ Deno.test("update rechaza identidad, proveedor y valores inválidos", async () =
 Deno.test("una actualización de política no cruza de sesión", async () => {
   const files = new MemoryFs().addFile("/ws/notes.txt", "hola")
   // El mismo `Component` montado dos veces, como hace el store con la composición de la sesión.
-  const provider = fsProvider({ roots: ["/ws"], fileSystem: files, maxBytes: 2 })
+  const provider = fsProvider({
+    backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: files }),
+    maxBytes: 2,
+  })
   const a = await busContext(provider)
   const b = await busContext(provider)
   try {
@@ -356,7 +367,9 @@ Deno.test("fs emite su clase reversible por operación", async () => {
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
   const seen = observeOperations(ctx)
-  await ctx.use(fsProvider({ roots: ["/ws"], fileSystem: files })).await()
+  await ctx.use(
+    fsProvider({ backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: files }) }),
+  ).await()
   try {
     await ctx.fs.readTextFile("notes.txt")
     await ctx.fs.listDirectory(".")
@@ -376,7 +389,9 @@ Deno.test("una operación denegada por la política no emite metadata", async ()
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
   const seen = observeOperations(ctx)
-  await ctx.use(fsProvider({ roots: ["/ws"], fileSystem: files })).await()
+  await ctx.use(
+    fsProvider({ backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: files }) }),
+  ).await()
   try {
     const error = await assertRejects(() => ctx.fs.readTextFile("/etc/passwd"), HarnessError)
     assertEquals(error.code, Codes.OUTSIDE_ROOTS)
@@ -443,7 +458,9 @@ Deno.test("la metadata de operación no entra en el stream de transporte", async
   const files = new MemoryFs().addFile("/ws/notes.txt", "hola")
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
-  await ctx.use(fsProvider({ roots: ["/ws"], fileSystem: files })).await()
+  await ctx.use(
+    fsProvider({ backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: files }) }),
+  ).await()
   const stream = ctx.events.stream()
   try {
     await ctx.fs.readTextFile("notes.txt")
@@ -460,7 +477,12 @@ Deno.test("la descripción de la tool refleja el límite vivo", async () => {
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
   await ctx.use(toolsProvider([])).await()
-  await ctx.use(fsProvider({ roots: ["/ws"], fileSystem: files, maxBytes: 4 })).await()
+  await ctx.use(
+    fsProvider({
+      backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: files }),
+      maxBytes: 4,
+    }),
+  ).await()
   await ctx.use(fsTools()).await()
   try {
     const before = ctx.tools.list().find((tool) => tool.name === "read_file")?.description ?? ""
@@ -480,7 +502,7 @@ Deno.test("el log de sesión registra la clase de cada operación y la sesión s
   await installBase(ctx, echoLlm())
   await installStorage(ctx, log, {
     composition: [
-      fsProvider({ roots: ["/workspace"], fileSystem: files }),
+      fsProvider({ backend: localFileSystemBackend({ roots: ["/workspace"], fileSystem: files }) }),
       agentComponent(),
     ],
   })
@@ -527,7 +549,7 @@ Deno.test("una emisión malformada no envenena el log", async () => {
   await installBase(ctx, echoLlm())
   await installStorage(ctx, log, {
     composition: [
-      fsProvider({ roots: ["/workspace"], fileSystem: files }),
+      fsProvider({ backend: localFileSystemBackend({ roots: ["/workspace"], fileSystem: files }) }),
       agentComponent(),
     ],
   })
@@ -712,7 +734,9 @@ Deno.test("un observador de auditoría que lanza no tumba la operación", async 
   ctx.events.on("capability.operation", () => {
     throw new Error("audit is down")
   })
-  await ctx.use(fsProvider({ roots: ["/ws"], fileSystem: files })).await()
+  await ctx.use(
+    fsProvider({ backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: files }) }),
+  ).await()
   try {
     assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
     assertEquals(ctx.events.observerErrors(), 1)
@@ -740,7 +764,7 @@ Deno.test("una emisión no puede cambiar el tipo del registro de auditoría", as
   const files = new MemoryFs().addFile("/workspace/notes.txt", "hola")
   const log = new MemorySessionFileSystem()
   const ctx = await sessionContext(log, [
-    fsProvider({ roots: ["/workspace"], fileSystem: files }),
+    fsProvider({ backend: localFileSystemBackend({ roots: ["/workspace"], fileSystem: files }) }),
     agentComponent(),
   ])
   let id = ""
@@ -783,7 +807,7 @@ Deno.test("el registro de auditoría precede al mensaje que lo provoca", async (
   const files = new MemoryFs().addFile("/workspace/notes.txt", "hola")
   const log = new MemorySessionFileSystem()
   const ctx = await sessionContext(log, [
-    fsProvider({ roots: ["/workspace"], fileSystem: files }),
+    fsProvider({ backend: localFileSystemBackend({ roots: ["/workspace"], fileSystem: files }) }),
     agentComponent(),
   ])
   let id = ""
@@ -926,7 +950,12 @@ Deno.test("un update no reprograma una solicitud ya pendiente", async () => {
 
 Deno.test("la instantánea de límites no es una referencia viva", async () => {
   const files = new MemoryFs().addFile("/ws/notes.txt", "hola")
-  const ctx = await busContext(fsProvider({ roots: ["/ws"], fileSystem: files, maxBytes: 4 }))
+  const ctx = await busContext(
+    fsProvider({
+      backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: files }),
+      maxBytes: 4,
+    }),
+  )
   try {
     const snapshot = ctx.fs.limits as { maxBytes: number }
     snapshot.maxBytes = 1

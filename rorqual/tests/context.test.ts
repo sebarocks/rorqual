@@ -2,7 +2,7 @@
  * Pruebas de M8, entrega E4.2: plugins de contexto y composición por defecto.
  *
  * Cubren el contexto de entorno (fecha/workspace/modo refrescable y reconciliable) y el cargador de
- * AGENTS.md/CLAUDE.md por `FileSystemPort`: descubrimiento por ancestros, precedencia por nombre,
+ * AGENTS.md/CLAUDE.md por `LocalFileSystemPort`: descubrimiento por ancestros, precedencia por nombre,
  * presupuesto con truncado y falla suave sin puerto o con archivos ilegibles.
  */
 import { assert, assertEquals } from "@std/assert"
@@ -11,8 +11,8 @@ import {
   agentComponent,
   defaultComposition,
   environmentContextComponent,
-  type FileSystemPort,
   instructionsComponent,
+  type LocalFileSystemPort,
   promptComponent,
   replayPrompt,
 } from "../mod.ts"
@@ -22,7 +22,7 @@ import { echoLlm, installBase, installStorage, MemorySessionFileSystem } from ".
 const ENCODER = new TextEncoder()
 
 /** Puerto de filesystem POSIX en memoria, suficiente para el cargador de instrucciones. */
-class MemoryPort implements FileSystemPort {
+class MemoryPort implements LocalFileSystemPort {
   readonly pathStyle = "posix" as const
   readonly #files = new Map<string, string>()
 

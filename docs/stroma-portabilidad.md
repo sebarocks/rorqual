@@ -103,14 +103,14 @@ puede inyectar un importador de registro o de Dynamic Workers; el loader no camb
 
 Rorqual también hizo buena parte del trabajo sin llamarlo “portabilidad”:
 
-| Capacidad     | Puerto                                                                                       | Implementación por defecto                                                            | Se puede inyectar |
-| ------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------- |
-| Filesystem    | `FileSystemPort` ([`fs.ts:61-68`](../rorqual/src/capabilities/fs.ts#L61-L68))                | `Deno.*` ([`fs.ts:82-94`](../rorqual/src/capabilities/fs.ts#L82-L94))                 | Sí                |
-| Procesos      | `CommandRunner` ([`shell.ts:118-120`](../rorqual/src/capabilities/shell.ts#L118-L120))       | `Deno.Command` ([`shell.ts:184-199`](../rorqual/src/capabilities/shell.ts#L184-L199)) | Sí                |
-| Sesiones      | `SessionFileSystem` ([`sessions.ts:43-52`](../rorqual/src/sessions.ts#L43-L52))              | `Deno.*` ([`sessions.ts:670-701`](../rorqual/src/sessions.ts#L670-L701))              | Sí                |
-| Servidor HTTP | `ServeFn` ([`http.ts:26-30`](../rorqual/src/http.ts#L26-L30))                                | `Deno.serve` ([`http.ts:568`](../rorqual/src/http.ts#L568))                           | Sí                |
-| CLI           | `CliOptions.input` ([`cli.ts:5-8`](../rorqual/src/cli.ts#L5-L8))                             | `Deno.stdin` ([`cli.ts:253`](../rorqual/src/cli.ts#L253))                             | Sí                |
-| Plataforma    | constante de módulo `IS_WINDOWS` ([`paths.ts:35`](../rorqual/src/capabilities/paths.ts#L35)) | `Deno.build.os`                                                                       | No hoy            |
+| Capacidad     | Puerto                                                                                                                   | Implementación por defecto                                                            | Se puede inyectar |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------- | ----------------- |
+| Filesystem    | `FsBackend` (contrato) y `LocalFileSystemPort` (puerto local) ([`fs-local.ts`](../rorqual/src/capabilities/fs-local.ts)) | `localFileSystemBackend` sobre `platform-*`                                           | Sí                |
+| Procesos      | `CommandRunner` ([`shell.ts:118-120`](../rorqual/src/capabilities/shell.ts#L118-L120))                                   | `Deno.Command` ([`shell.ts:184-199`](../rorqual/src/capabilities/shell.ts#L184-L199)) | Sí                |
+| Sesiones      | `SessionFileSystem` ([`sessions.ts:43-52`](../rorqual/src/sessions.ts#L43-L52))                                          | `Deno.*` ([`sessions.ts:670-701`](../rorqual/src/sessions.ts#L670-L701))              | Sí                |
+| Servidor HTTP | `ServeFn` ([`http.ts:26-30`](../rorqual/src/http.ts#L26-L30))                                                            | `Deno.serve` ([`http.ts:568`](../rorqual/src/http.ts#L568))                           | Sí                |
+| CLI           | `CliOptions.input` ([`cli.ts:5-8`](../rorqual/src/cli.ts#L5-L8))                                                         | `Deno.stdin` ([`cli.ts:253`](../rorqual/src/cli.ts#L253))                             | Sí                |
+| Plataforma    | constante de módulo `IS_WINDOWS` ([`paths.ts:35`](../rorqual/src/capabilities/paths.ts#L35))                             | `Deno.build.os`                                                                       | No hoy            |
 
 La conclusión es importante: **la arquitectura ya es portable; lo que falta es mover los valores por
 defecto de Deno a paquetes de plataforma y hacer explícita la elección.** No hay que reescribir
@@ -134,14 +134,16 @@ capacidades ni contratos.
 
 1. **El núcleo no menciona ningún host.** Ni `Deno`, ni `process`, ni `node:*`, ni `Bun`, ni
    `cloudflare:*`. Solo estándares ECMAScript/Web.
-2. **Los puertos viven en el núcleo o en el paquete de dominio, no en el host.** `FileSystemPort`,
-   `CommandRunner`, `SessionFileSystem`, `ServeFn` ya existen; el host solo los implementa.
+2. **Los puertos viven en el núcleo o en el paquete de dominio, no en el host.** `FsBackend`
+   (contrato), `LocalFileSystemPort` (puerto local), `CommandRunner`, `SessionFileSystem` y
+   `ServeFn` ya existen; el host solo los implementa.
 3. **La elección de host es explícita.** El entrypoint de la aplicación importa
    `@rorqual/platform-deno`, `@rorqual/platform-node` o `@rorqual/platform-workers`. Nada de
    detección por globals en el núcleo.
-4. **Los defaults de Deno salen del núcleo.** Un `fsProvider` no debe importar `Deno.*`; debe
-   recibir un `FileSystemPort`. El paquete `platform-deno` ofrece `denoFsProvider()` o exporta
-   `denoFileSystem` para que la composición lo pase.
+4. **Los defaults de Deno salen del núcleo.** Un `localFileSystemBackend` no debe importar `Deno.*`;
+   recibe un `LocalFileSystemPort`. El paquete `platform-deno` exporta `denoFileSystem` para que la
+   composición lo pase. El contrato de la capacidad es `FsBackend`: un host remoto lo implementa sin
+   puerto local ni `realPath`.
 5. **La compatibilidad es por perfiles, no por promesa universal.** Un runtime que no tenga procesos
    no puede ofrecer `shell`; eso no es un fallo de portabilidad, es una capacidad no disponible. Se
    declara y se compone.
@@ -215,7 +217,8 @@ La propuesta es separar el **harness puro** de los **defaults del host**:
   src/events.ts
   src/providers.ts
   src/tools.ts
-  src/capabilities/fs.ts         # fsProvider exige FileSystemPort
+  src/capabilities/fs.ts         # fsProvider exige FsBackend
+  src/capabilities/fs-local.ts   # localFileSystemBackend sobre LocalFileSystemPort
   src/capabilities/shell.ts      # shellProvider exige CommandRunner
   src/capabilities/web.ts        # webProvider
   src/sessions.ts                # sessionStoreComponent exige SessionFileSystem
@@ -233,7 +236,8 @@ La propuesta es separar el **harness puro** de los **defaults del host**:
 @rorqual/platform-bun            # implementaciones Bun (Bun.file/Bun.spawn/Bun.serve)
 
 @rorqual/platform-workers        # implementaciones Workers
-  fileSystem (R2 o contenedor), commandRunner (Sandbox/runner),
+  fsBackend (R2 o contenedor; contrato, no implementado),
+  commandRunner (Sandbox/runner),
   serve (export default { fetch }), stdin (no disponible),
   sessions (DO), loader (registro estático o Dynamic Workers)
 ```
@@ -257,7 +261,8 @@ Ahora (implementado en la Fase 2):
 // platforms/deno/examples/http.ts (Deno)
 import { denoFileSystem, denoServe } from "@rorqual/platform-deno"
 
-ctx.use(fsProvider({ roots: ["."], fileSystem: denoFileSystem }))
+const fsBackend = localFileSystemBackend({ roots: ["."], fileSystem: denoFileSystem })
+ctx.use(fsProvider({ backend: fsBackend }))
 ctx.use(httpComponent({ serve: denoServe, authToken }))
 ```
 
@@ -273,9 +278,9 @@ concepto del núcleo.
 
 **Lo que sí cambió de forma, y por qué:**
 
-- `pathStyle` viaja en el puerto de rutas (`PathPort`, del que `FileSystemPort` hereda), no en la
-  opción del provider: quien resuelve rutas es quien sabe cómo se escriben en su host, y así no hay
-  dos fuentes de verdad. Un `pathStyle` desconocido falla cerrado en vez de caer en POSIX.
+- `pathStyle` viaja en el puerto de rutas (`PathPort`, del que `LocalFileSystemPort` hereda), no en
+  la opción del provider: quien resuelve rutas es quien sabe cómo se escriben en su host, y así no
+  hay dos fuentes de verdad. Un `pathStyle` desconocido falla cerrado en vez de caer en POSIX.
 - `cliComponent.input` pasó a `stdin`: una **fábrica** `(signal) => AsyncIterable<string>`, porque
   la entrada tiene que poder cerrarse con la invocación y cada `run()` necesita la suya.
 - `httpComponent.serve` y `sessionStoreComponent.fileSystem` son obligatorios; `serve: null` sigue
@@ -311,25 +316,30 @@ el ejemplo. Queda abierto si `base` pasa a ser obligatoria (A) en una revisión 
 La matriz distingue **núcleo** (Stroma + contratos + agent loop + eventos) de **capacidades**
 (fs/shell/web/sessions/transport/CLI).
 
-| Runtime               | Núcleo Stroma | Loader                        | HTTP/SSE               | `fs`                    | `shell`            | Sesiones                  | CLI | Perfil     |
-| --------------------- | ------------- | ----------------------------- | ---------------------- | ----------------------- | ------------------ | ------------------------- | --- | ---------- |
-| Deno                  | ✅            | ✅ `import()` + `file://`     | ✅ `Deno.serve`        | ✅                      | ✅ `Deno.Command`  | ✅ JSONL                  | ✅  | full       |
-| Node                  | ✅            | ✅ `import()` + `file://`     | ✅ `node:http`         | ✅ `node:fs`            | ✅ `child_process` | ✅ JSONL                  | ✅  | full       |
-| Bun                   | ✅            | ✅ `import()` + `file://`     | ✅ `Bun.serve`         | ✅ `Bun.file`/`node:fs` | ✅ `Bun.spawn`     | ✅ JSONL                  | ✅  | full       |
-| Workers               | ✅            | ⚠️ registro / Dynamic Workers | ✅ `fetch` + DO        | ⚠️ R2 o contenedor      | ❌ o contenedor    | ⚠️ DO SQLite              | ❌  | serverless |
-| Navegador             | ✅            | ⚠️ registro en memoria        | ✅ cliente `fetch`/SSE | ❌                      | ❌                 | ⚠️ IndexedDB              | ❌  | cliente    |
-| Edge (Vercel/Netlify) | ✅            | ⚠️ registro estático          | ✅ `fetch`             | ❌                      | ❌                 | ⚠️ almacenamiento externo | ❌  | serverless |
-| WASM/QuickJS          | ⚠️            | ⚠️ registro                   | ⚠️ según host          | ❌                      | ❌                 | ⚠️ según host             | ❌  | embebido   |
+| Runtime               | Núcleo Stroma | Loader                        | HTTP/SSE               | `fs`                                                | `shell`            | Sesiones                  | CLI | Perfil     |
+| --------------------- | ------------- | ----------------------------- | ---------------------- | --------------------------------------------------- | ------------------ | ------------------------- | --- | ---------- |
+| Deno                  | ✅            | ✅ `import()` + `file://`     | ✅ `Deno.serve`        | ✅                                                  | ✅ `Deno.Command`  | ✅ JSONL                  | ✅  | full       |
+| Node                  | ✅            | ✅ `import()` + `file://`     | ✅ `node:http`         | ✅ `node:fs`                                        | ✅ `child_process` | ✅ JSONL                  | ✅  | full       |
+| Bun                   | ✅            | ✅ `import()` + `file://`     | ✅ `Bun.serve`         | ✅ `Bun.file`/`node:fs`                             | ✅ `Bun.spawn`     | ✅ JSONL                  | ✅  | full       |
+| Workers               | ✅            | ⚠️ registro / Dynamic Workers | ✅ `fetch` + DO        | ⚠️ contrato `FsBackend`; backend R2 no implementado | ❌ o contenedor    | ⚠️ DO SQLite              | ❌  | serverless |
+| Navegador             | ✅            | ⚠️ registro en memoria        | ✅ cliente `fetch`/SSE | ⚠️ contrato; backend OPFS no implementado           | ❌                 | ⚠️ IndexedDB              | ❌  | cliente    |
+| Edge (Vercel/Netlify) | ✅            | ⚠️ registro estático          | ✅ `fetch`             | ⚠️ contrato; sin backend                            | ❌                 | ⚠️ almacenamiento externo | ❌  | serverless |
+| WASM/QuickJS          | ⚠️            | ⚠️ registro                   | ⚠️ según host          | ⚠️ contrato; sin backend                            | ❌                 | ⚠️ según host             | ❌  | embebido   |
 
 Notas:
 
 - **Deno/Node/Bun** comparten el perfil `full`. Las diferencias son los adapters: errores POSIX,
   grupo de procesos, `AbortSignal` del servidor, `stdin`.
-- **Workers** no puede con `shell`/`fs` reales; puede con `fetch`/web, LLM, sesiones en DO y
-  approvals. La matriz del target workerd/celld desarrolla esto (análisis de workerd/celld, en
-  `research/`, fuera del repo).
-- **Navegador** puede ejecutar el núcleo y el agent loop, pero no un servidor ni procesos. Es útil
-  para un cliente que compone herramientas o para pruebas; no para el harness completo.
+- **La celda de `fs` mide el backend, no el contrato.** El núcleo ya representa un filesystem remoto
+  con `FsBackend` (`FsTarget`/`FsVersion` opacos); lo que no existe es un backend de R2 u OPFS. Un
+  runtime con `FsBackend` disponible puede montar `fs` sin emular rutas locales, directorios ni
+  symlinks.
+- **Workers** no puede con `shell`; `fs` tiene contrato pero no backend R2 implementado. Puede con
+  `fetch`/web, LLM, sesiones en DO y approvals. La matriz del target workerd/celld desarrolla esto
+  (análisis de workerd/celld, en `research/`, fuera del repo).
+- **Navegador** puede ejecutar el núcleo y el agent loop, pero no un servidor ni procesos. Puede
+  implementar `FsBackend` sobre OPFS; no está implementado. Es útil para un cliente que compone
+  herramientas o para pruebas; no para el harness completo.
 - **WASM/QuickJS** es teóricamente posible, pero `Proxy`, generadores asíncronos y `URL` dependen
   del host; no es un objetivo prioritario.
 
@@ -448,7 +458,7 @@ se puede bundlear sin arrastrarlo).
 - **Los puertos son obligatorios, sin ventana de deprecación.** Un default deprecado dentro del
   provider obligaría al harness a importar la plataforma, que es exactamente la dirección que la
   regla de oro prohíbe. Romper la firma una vez es más barato que arrastrar el default.
-- **`pathStyle` en el puerto, no en la opción.** `PathPort` (y `FileSystemPort`) declaran
+- **`pathStyle` en el puerto, no en la opción.** `PathPort` (y `LocalFileSystemPort`) declaran
   `"posix" | "win32"`; la política de roots ya no lee `Deno.build.os`. Un `pathStyle` desconocido
   falla cerrado con `TypeError` en vez de caer en POSIX. Cinco pruebas nuevas en
   [`paths.test.ts`](../rorqual/tests/paths.test.ts) fijan las dos semánticas: separador, rutas
@@ -620,7 +630,9 @@ El código ya cumple la regla; lo que queda es **distribución y verificación**
   `base` e `importer`.
 - [`stroma/packages/core/src/loader/import-component.ts`](../stroma/packages/core/src/loader/import-component.ts)
   — `ModuleImporter`.
-- [`rorqual/src/capabilities/fs.ts`](../rorqual/src/capabilities/fs.ts) — `FileSystemPort`.
+- [`rorqual/src/capabilities/fs-local.ts`](../rorqual/src/capabilities/fs-local.ts) —
+  `LocalFileSystemPort` y `localFileSystemBackend`.
+- [`rorqual/src/contracts.ts`](../rorqual/src/contracts.ts) — `FsBackend`.
 - [`rorqual/src/capabilities/shell.ts`](../rorqual/src/capabilities/shell.ts) — `CommandRunner`.
 - [`rorqual/src/sessions.ts`](../rorqual/src/sessions.ts) — `SessionFileSystem`.
 - [`rorqual/src/http.ts`](../rorqual/src/http.ts) — `ServeFn`.

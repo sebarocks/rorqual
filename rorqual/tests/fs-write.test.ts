@@ -13,13 +13,14 @@ import {
   type ApprovalRequest,
   eventsComponent,
   type ExecutionMode,
-  type FileSystemPort,
   type FileSystemStat,
   fsProvider,
   fsTools,
   fsWriteTools,
   HarnessError,
   HarnessErrorCode as Codes,
+  localFileSystemBackend,
+  type LocalFileSystemPort,
   type OperationMetadata,
   toolsProvider,
 } from "../mod.ts"
@@ -34,7 +35,7 @@ const encoder = new TextEncoder()
  * Reproduce los errores que produce Deno por nombre, que es lo único que la capacidad consulta, y
  * registra cada escritura para comprobar que una llamada denegada no toca el puerto.
  */
-class MemoryFileSystem implements FileSystemPort {
+class MemoryFileSystem implements LocalFileSystemPort {
   readonly pathStyle = "posix" as const
   readonly files = new Map<string, Uint8Array>()
   readonly directories = new Set<string>(["/"])
@@ -200,8 +201,7 @@ async function withWriteFs(
   }
   await ctx.use(
     fsProvider({
-      roots: ["/ws"],
-      fileSystem: files,
+      backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: files }),
       ...(setup.writable === undefined ? {} : { writable: setup.writable }),
       ...(setup.maxBytes === undefined ? {} : { maxBytes: setup.maxBytes }),
     }),
@@ -243,12 +243,18 @@ Deno.test("write_file crea un archivo nuevo y deja su versión observada", async
     files.addDirectory("/ws")
     const result = await ctx.tools.execute("write_file", { path: "new.txt", content: "hola" })
 
-    assertEquals(result, {
-      path: "/ws/new.txt",
-      created: true,
-      bytes: 4,
-      version: { hash: await contentHash(encoder.encode("hola")), size: 4 },
+    assertEquals((result as { target: unknown }).target, {
+      targetKey: "/ws/new.txt",
+      displayPath: "/ws/new.txt",
     })
+    assertEquals((result as { operation: string }).operation, "create")
+    assertEquals((result as { bytes: number }).bytes, 4)
+    assertEquals(
+      (result as { version: string }).version,
+      await contentHash(encoder.encode("hola")),
+    )
+    assertEquals((result as { before: unknown }).before, null)
+    assertEquals((result as { after: string }).after, "hola")
     assertEquals(files.content("/ws/new.txt"), "hola")
     // La escritura actualizó la observación: se puede leer el resultado con la capacidad.
     assertEquals(await ctx.fs.readTextFile("new.txt"), "hola")
@@ -287,7 +293,7 @@ Deno.test("una escritura correcta habilita la siguiente sin releer", async () =>
   await withWriteFs({ writable: true }, async (ctx, files) => {
     files.addFile("/ws/notes.txt", "hola")
     await ctx.fs.readTextFile("notes.txt")
-    assertEquals((await ctx.fs.writeTextFile("notes.txt", "uno")).created, false)
+    assertEquals((await ctx.fs.writeTextFile("notes.txt", "uno")).operation, "update")
     assertEquals((await ctx.fs.writeTextFile("notes.txt", "dos")).bytes, 3)
     assertEquals(files.content("/ws/notes.txt"), "dos")
   })
@@ -319,7 +325,7 @@ Deno.test("edit_file reemplaza una aparición exacta", async () => {
 
     assertEquals(files.content("/ws/notes.txt"), "hola a todos")
     assertEquals((result as { replacements: number }).replacements, 1)
-    assertEquals((result as { created: boolean }).created, false)
+    assertEquals((result as { operation: string }).operation, "update")
   })
 })
 
@@ -504,7 +510,7 @@ Deno.test("la solicitud de escritura lleva el delta, la tool y la huella del inp
     assertEquals(request.summary, "Replace /ws/notes.txt (4 → 6 bytes)")
     assertEquals(request.details, {
       path: "/ws/notes.txt",
-      created: false,
+      operation: "update",
       bytes: 6,
       previousBytes: 4,
     })
@@ -513,6 +519,32 @@ Deno.test("la solicitud de escritura lleva el delta, la tool y la huella del inp
     assertEquals(ctx.approval.resolve(request.id, { outcome: "allowed" }), true)
     assertEquals((await writing).bytes, 6)
     assertEquals(files.content("/ws/notes.txt"), "adiós")
+  })
+})
+
+Deno.test("un cambio durante la aprobación falla con conflict y no pisa el archivo", async () => {
+  let mutate: (() => void) | undefined
+  await withWriteFs({
+    writable: true,
+    approval: {
+      policy: () => {
+        mutate?.()
+        return "ask"
+      },
+    },
+  }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    await ctx.fs.readTextFile("notes.txt")
+    mutate = () => files.addFile("/ws/notes.txt", "cambió")
+
+    const writing = ctx.fs.writeTextFile("notes.txt", "adiós")
+    writing.catch(() => {})
+    const request = await pendingApproval(ctx)
+    assertEquals(ctx.approval.resolve(request.id, { outcome: "allowed" }), true)
+
+    const error = await assertFsError(() => writing, Codes.CONFLICT)
+    assertEquals(error.message.includes("changed since it was read"), true)
+    assertEquals(files.content("/ws/notes.txt"), "cambió")
   })
 })
 
@@ -532,17 +564,18 @@ Deno.test("fsWriteTools sin writable falla al montarse", async () => {
 })
 
 Deno.test("un provider writable sin puerto de escritura falla al construirse", () => {
-  const readOnly: FileSystemPort = {
+  const readOnly: LocalFileSystemPort = {
     pathStyle: "posix",
     realPath: (path) => Promise.resolve(path),
     stat: () => Promise.resolve({ size: 0, isFile: false, isDirectory: true }),
     readFile: () => Promise.resolve(new Uint8Array()),
     readDir: () => Promise.resolve([]),
   }
+  const backend = localFileSystemBackend({ roots: ["/ws"], fileSystem: readOnly })
   assertThrows(
-    () => fsProvider({ roots: ["/ws"], fileSystem: readOnly, writable: true }),
+    () => fsProvider({ backend, writable: true }),
     TypeError,
-    "with writeFile when writable",
+    "writable backend",
   )
 })
 
@@ -585,6 +618,47 @@ Deno.test("fsWriteTools retira sus tools al descargar el componente", async () =
     await writes.dispose()
     assertEquals(ctx.tools.list().map((tool) => tool.name).sort(), ["list_dir", "read_file"])
   })
+})
+
+Deno.test("el backend local serializa dos escrituras con la misma versión", async () => {
+  const files = new MemoryFileSystem().addFile("/ws/notes.txt", "hola")
+  const backend = localFileSystemBackend({ roots: ["/ws"], fileSystem: files })
+  const limits = { maxBytes: 1024 * 1024, maxEntries: 1000 }
+  const target = await backend.resolve("notes.txt")
+  const current = await backend.readText(target, limits)
+  const intent = { kind: "replaceIfVersion" as const, version: current.version }
+
+  const results = await Promise.allSettled([
+    backend.writeText!(target, "uno", intent, limits),
+    backend.writeText!(target, "dos", intent, limits),
+  ])
+
+  assertEquals(results.filter((result) => result.status === "fulfilled").length, 1)
+  const rejected = results.find((result) => result.status === "rejected") as
+    | PromiseRejectedResult
+    | undefined
+  assertEquals((rejected?.reason as HarnessError).code, Codes.CONFLICT)
+  assert(files.content("/ws/notes.txt") === "uno" || files.content("/ws/notes.txt") === "dos")
+})
+
+Deno.test("el backend local devuelve before/after en LF y conserva el original", async () => {
+  const files = new MemoryFileSystem().addFile("/ws/crlf.txt", "a\r\nb\r\n")
+  const backend = localFileSystemBackend({ roots: ["/ws"], fileSystem: files })
+  const limits = { maxBytes: 1024 * 1024, maxEntries: 1000 }
+  const target = await backend.resolve("crlf.txt")
+  const current = await backend.readText(target, limits)
+
+  const result = await backend.writeText!(
+    target,
+    "x\r\ny",
+    { kind: "replaceIfVersion", version: current.version },
+    limits,
+  )
+
+  assertEquals(result.before, "a\nb\n")
+  assertEquals(result.after, "x\ny")
+  // El diff se normaliza, pero la escritura conserva los finales de línea del contenido nuevo.
+  assertEquals(files.content("/ws/crlf.txt"), "x\r\ny")
 })
 
 Deno.test("applyExactEdit trata el reemplazo como literal", () => {

@@ -3,13 +3,14 @@ import { Context } from "@stroma/core"
 import {
   agentComponent,
   eventsComponent,
-  type FileSystemPort,
   type FileSystemStat,
   fsProvider,
   fsTools,
   HarnessError,
   type HarnessErrorCode,
   HarnessErrorCode as Codes,
+  localFileSystemBackend,
+  type LocalFileSystemPort,
   toolsProvider,
 } from "../mod.ts"
 import { echoLlm, installBase, installStorage, MemorySessionFileSystem } from "./support/harness.ts"
@@ -21,7 +22,7 @@ import "../src/contracts.ts"
  * Reproduce los errores que produce Deno por nombre, que es lo único que la capacidad consulta, y
  * permite montar escapes sin tocar el disco ni pedir `--allow-read`.
  */
-class MemoryFileSystem implements FileSystemPort {
+class MemoryFileSystem implements LocalFileSystemPort {
   readonly pathStyle = "posix" as const
   readonly #files = new Map<string, Uint8Array>()
   readonly #directories = new Set<string>(["/"])
@@ -165,8 +166,7 @@ async function withFs(
   await ctx.use(eventsComponent()).await()
   await ctx.use(
     fsProvider({
-      roots: options.roots,
-      fileSystem,
+      backend: localFileSystemBackend({ roots: options.roots, fileSystem }),
       ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
       ...(options.maxEntries === undefined ? {} : { maxEntries: options.maxEntries }),
     }),
@@ -190,7 +190,6 @@ Deno.test("lee, lista e informa metadata dentro de un root", async () => {
   await withFs({ roots: ["/ws"] }, async (ctx, fileSystem) => {
     fileSystem.addFile("/ws/notes.txt", "hola").addFile("/ws/sub/todo.md", "# todo")
 
-    assertEquals(ctx.fs.roots, ["/ws"])
     assertEquals(ctx.fs.limits, { maxBytes: 1024 * 1024, maxEntries: 1000 })
     assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
     // `..` que no escapa es legítimo: la resolución lo colapsa.
@@ -326,7 +325,7 @@ Deno.test("un archivo que no es UTF-8 válido falla con invalid_input", async ()
     await assertRejects(
       () => ctx.fs.readTextFile("binary.dat"),
       HarnessError,
-      "Text is not valid UTF-8: binary.dat",
+      "Text is not valid UTF-8: /ws/binary.dat",
     )
     await assertFsError(() => ctx.fs.readTextFile("binary.dat"), Codes.INVALID_INPUT)
     assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
@@ -374,25 +373,36 @@ Deno.test("list_dir conserva el nombre del enlace y su lectura se rechaza", asyn
   })
 })
 
-Deno.test("fsProvider exige roots y límites válidos", () => {
+Deno.test("el backend local exige roots y el provider exige backend y límites válidos", () => {
   const fileSystem = new MemoryFileSystem()
-  assertThrows(() => fsProvider({ roots: [], fileSystem }), Error, "at least one root")
-  assertThrows(() => fsProvider({ roots: [""], fileSystem }), Error, "non-empty strings")
   assertThrows(
-    () => fsProvider({ roots: ["/ws"], fileSystem, maxBytes: 0 }),
-    RangeError,
-    "positive integer",
+    () => localFileSystemBackend({ roots: [], fileSystem }),
+    Error,
+    "at least one root",
   )
   assertThrows(
-    () => fsProvider({ roots: ["/ws"], fileSystem, maxEntries: 0 }),
-    RangeError,
-    "positive integer",
+    () => localFileSystemBackend({ roots: [""], fileSystem }),
+    Error,
+    "non-empty strings",
   )
-  // El puerto no tiene default: el provider no adivina el host.
+  // El puerto no tiene default: el backend no adivina el host.
   assertThrows(
-    () => fsProvider({ roots: ["/ws"], fileSystem: undefined as never }),
+    () => localFileSystemBackend({ roots: ["/ws"], fileSystem: undefined as never }),
     TypeError,
     "requires a fileSystem port",
+  )
+  const backend = localFileSystemBackend({ roots: ["/ws"], fileSystem })
+  assertThrows(() => fsProvider({ backend, maxBytes: 0 }), RangeError, "positive integer")
+  assertThrows(() => fsProvider({ backend, maxEntries: 0 }), RangeError, "positive integer")
+  assertThrows(
+    () => fsProvider({ backend: undefined as never }),
+    TypeError,
+    "requires a backend",
+  )
+  assertThrows(
+    () => fsProvider({ backend, writable: true }),
+    TypeError,
+    "writable backend",
   )
 })
 
@@ -401,7 +411,8 @@ Deno.test("fsTools registra read_file y list_dir, y las retira al descargar", as
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
   await ctx.use(toolsProvider([])).await()
-  await ctx.use(fsProvider({ roots: ["/ws"], fileSystem })).await()
+  await ctx.use(fsProvider({ backend: localFileSystemBackend({ roots: ["/ws"], fileSystem }) }))
+    .await()
   const tools = ctx.use(fsTools())
   await tools.await()
 
@@ -420,7 +431,8 @@ Deno.test("las tools validan su input", async () => {
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
   await ctx.use(toolsProvider([])).await()
-  await ctx.use(fsProvider({ roots: ["/ws"], fileSystem })).await()
+  await ctx.use(fsProvider({ backend: localFileSystemBackend({ roots: ["/ws"], fileSystem }) }))
+    .await()
   await ctx.use(fsTools()).await()
 
   await assertRejects(
@@ -443,7 +455,9 @@ Deno.test("una sesión compuesta con fsProvider y fsTools lee y lista", async ()
   await installBase(ctx, echoLlm())
   await installStorage(ctx, new MemorySessionFileSystem(), {
     composition: [
-      fsProvider({ roots: ["/workspace"], fileSystem: workspace }),
+      fsProvider({
+        backend: localFileSystemBackend({ roots: ["/workspace"], fileSystem: workspace }),
+      }),
       fsTools(),
       agentComponent(),
     ],

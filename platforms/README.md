@@ -44,15 +44,18 @@ al no recibir su puerto y la capacidad no inventa un default.
 
 | Capacidad    | Deno | Node | Bun | Puerto                  |
 | ------------ | ---- | ---- | --- | ----------------------- |
-| `fs`         | ✅   | ✅   | ✅  | `FileSystemPort`        |
+| `fs`         | ✅   | ✅   | ✅  | `LocalFileSystemPort`   |
 | `sessions`   | ✅   | ✅   | ✅  | `SessionFileSystem`     |
 | `shell`      | ✅   | ✅   | ✅  | `CommandRunner`         |
 | `http`       | ✅   | ✅   | ✅  | `ServeFn`               |
 | `extensions` | ✅   | ✅   | ✅  | `ExtensionStoreFactory` |
 | `sandbox`    | ❌   | ❌   | ❌  | (M3)                    |
 
-`FileSystemPort` incluye desde M10 un `writeFile` opcional: las tres plataformas lo implementan, y
-un host que no pudiera escribir montaría solo la lectura (`fsTools` sin `fsWriteTools`).
+`LocalFileSystemPort` es el puerto **local** que consume `localFileSystemBackend`; el contrato de la
+capacidad es `FsBackend`, que un runtime remoto (R2, OPFS) puede implementar sin `realPath` ni
+symlinks. El puerto local incluye desde M10 un `writeFile` opcional: las tres plataformas lo
+implementan, y un host que no pudiera escribir montaría solo la lectura (`fsTools` sin
+`fsWriteTools`).
 
 `sandbox` es la primera capacidad opcional: se declara no disponible en los tres runtimes hasta que
 M3 defina el contrato de modos y una plataforma implemente un backend. Las capacidades que no son

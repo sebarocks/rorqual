@@ -3392,3 +3392,105 @@ concurrentes, guarda por descriptor y una superficie de diff en HTTP.
 `locateTarget`); contratos de plataforma en Deno **19**, Node **20** y Bun **19**;
 `deno task verify` completo (check, no-host, suites Deno y Node, tres contratos) limpio y `deno fmt`
 limpio.
+
+### Revisión — directriz plugin-first
+
+**D131 · La directriz plugin-first es norma del proyecto: el núcleo posee el contrato, el formato
+durable, el punto de enforcement y las invariantes; la política, los backends, las tools, la
+presentación y la composición son plugins.** La etapa 4 ya había adoptado esa estrategia para el
+prompt, los tokens y la compactación. La comparación de M10 con DSH muestra que la escritura no la
+siguió: `fsProvider` reúne la guarda, la autorización, el modo y la escritura, y solo las tools
+quedaron como componentes. El contraste está en [`plugin-first.md`](plugin-first.md), con el reparto
+por capas, los contratos que el paradigma exige y un checklist de diez preguntas para cada entrega.
+
+**Qué encontró la comparación.** DSH reparte el filesystem en cinco piezas y ninguna vive en su
+`core`: el contrato (`@deepseek-ai/dsh-fs`, con las identidades opacas de target y versión y los
+eventos `fs/write-intent`, `fs/edit-intent` y `fs/observed`), el backend (`fs-local`, `fs-sandbox`),
+la política de lectura-antes-de-edición (`fs-observation-policy`, un plugin de eventos sin
+servicio), las tools y su presentación (`tool-fs`, con diff, prompt por tool y un editor
+alternativo) y la contención por llamada (`sandbox-policy` más el backend sandbox). Su pipeline de
+tools, que sí es núcleo, solo conoce el seam de autorización. En Rorqual, el contrato vive en
+`contracts.ts` (núcleo del harness) y la política vive en la capacidad; la consecuencia es que no se
+puede cambiar la guarda, la autorización ni el modo sin reemplazar la capacidad, y que un tercero no
+puede observar intenciones ni observaciones.
+
+**La diferencia de enforcement es deliberada.** En DSH el provider desnudo escribe
+incondicionalmente y la guarda depende de que la tool pida la intención; la barrera real es el
+backend sandbox. En Rorqual el servicio es la barrera y una extensión que llame a `ctx.fs` recibe la
+guarda y la autorización. D131 conserva esa propiedad y añade la pieza que faltaba: la **decisión**
+es un plugin; el **enforcement** no. Sin política montada, la operación falla cerrada, a diferencia
+del default incondicional de DSH.
+
+**Qué debe cambiar en M10.** No se reescribe en esta revisión. El plan concreto —contrato portable,
+`FsBackend`, backend local y las decisiones pendientes— está en
+[`fase-10b-plan.md`](fase-10b-plan.md). **P14** registra la descomposición: versión opaca en el
+contrato, outcome con `before`/`after`, provider mínimo sobre un puerto con versión, lock y
+escritura atómica, plugin de observación con los tres eventos, autorización y contención como
+políticas, tools y presentación en componentes separados. La tabla completa está en la §16 de
+[`fase-10-plan.md`](fase-10-plan.md). La misma forma de capacidad concentrada la tienen `shell` y
+`web`; su revisión es posterior.
+
+**Deuda nueva (P14).** Descomposición plugin-first de `fs` (M10) y revisión posterior de `shell` y
+`web`. La corrección de portabilidad de M10 está planificada en
+[`fase-10b-plan.md`](fase-10b-plan.md).
+
+**Validación.** Solo documentación: directriz nueva, enlaces en README, tesis y planes, y la deuda
+registrada. Sin cambios de código ni de tests (584).
+
+### Revisión — M10b: contrato portable de `fs`
+
+**D132 · El contrato de `fs` es un mundo de ejecución: `FsTarget`/`FsVersion` opacos, `FsBackend`
+como puerto y el filesystem local como backend.** La revisión de M10 (D131) mostró que el contrato
+de `contracts.ts` era un contrato de filesystem local: `FsFileVersion { hash, size }`, `roots` y un
+`FileSystemPort` con `realPath`, symlinks y directorios. Eso no puede representar un backend de R2
+ni de OPFS sin emular un filesystem local. M10b separa las tres cosas: el núcleo posee las
+identidades opacas y el puerto (`FsBackend`), el backend local (`localFileSystemBackend`) posee
+roots, rutas, symlinks, hash y lock, y la capacidad posee la política (observación, límites,
+aprobación, modo, auditoría y tools).
+
+**Decisiones cerradas.**
+
+- **M10b-2: SHA-256 en el backend local, no identidad de stat.** DSH usa
+  `dev:ino:size:mtimeNs:ctimeNs`; su backend local es Node y tiene nanosegundos. Deno expone `mtime`
+  y `ctime` como `Date` (milisegundos), así que un token de stat sería más débil en Deno y
+  reintroduciría metadata en la guarda. El hash cuesta una lectura acotada por `maxBytes` y ya está
+  implementado; como `FsVersion` es opaca, el token puede cambiar después sin tocar la política ni
+  las tools.
+- **M10b-4: crear un archivo nuevo no exige lectura previa.** Se conserva M10. La ausencia se
+  registra para `not_found` de edición y para detectar un archivo que apareció; solo
+  `replaceIfVersion` y `editText` exigen observación.
+- **M10b-7: lock por `targetKey`, publicación atómica en P13.** El lock del backend local serializa
+  mutaciones del mismo target; sin temporal + `rename`, una lectura concurrente puede ver el archivo
+  a medio escribir y un proceso externo no pasa por el lock.
+- **M10b-12: límites por sesión.** `FsService` conserva `limits`/`update` (6.5); el backend recibe
+  la instantánea en cada operación y no guarda estado de política. Dos sesiones que comparten
+  backend no comparten límites.
+
+**Qué entra.**
+
+- `contracts.ts`: `FsTarget`, `FsVersion` marcada con `asFsVersion`, `FsInfo`, `FsObservation`,
+  `FsWriteIntent`, `FsWriteResult` con `target`/`operation`/`before`/`after`, `FsBackend` con
+  límites por operación y `FsService` sin `roots`, con `resolve` y `limits` de sesión.
+- `capabilities/fs-local.ts`: `LocalFileSystemPort` (renombrado desde `FileSystemPort`),
+  `localFileSystemBackend`, resolución con `locate`/`locateTarget`, lectura UTF-8 estricta, SHA-256,
+  `list` con la regla F3, intención revalidada y lock por `targetKey`.
+- `capabilities/fs.ts`: `fsProvider({ backend, writable?, maxBytes?, maxEntries? })`, observación
+  por sesión, creación sin lectura previa, edición con comprobación temprana y autoritativa en el
+  backend, límites vivos por sesión y tools con descripciones de «backend».
+- `instructions.ts` usa `LocalFileSystemPort`; Deno/Node/Bun y el contrato de plataforma exportan el
+  tipo nuevo.
+- Pruebas nuevas: lock con dos escrituras y una misma versión (una gana, otra `conflict`),
+  `before`/`after` en LF conservando el original, cambio durante la aprobación (`conflict`), y las
+  pruebas existentes de límites por sesión y de creación sin lectura.
+
+**Revisión de D130.** El fundamento se conserva: la guarda no usa la fecha de modificación. Lo que
+deja de ser contrato es el **mecanismo**: la política compara una `FsVersion` opaca; el backend
+local usa SHA-256 del contenido y otro backend puede usar una revisión remota o una identidad de
+stat.
+
+**Deuda.** **P13** sigue con publicación atómica, `mkdir`/`rm`/`mv`, binarios, formateadores, fusión
+de ediciones y guarda por descriptor. **P14** sigue con la descomposición plugin-first de la
+observación, la autorización y la contención.
+
+**Validación.** `deno task verify` completo (check, no-host, suites Deno y Node, contratos de Deno,
+Node y Bun) limpio; `deno task test` en **587**; `deno fmt` y `deno lint` limpios.

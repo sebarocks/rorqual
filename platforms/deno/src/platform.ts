@@ -25,7 +25,7 @@
  * poder pasar el puerto: eso es un perfil, no un fallo de portabilidad.
  */
 import type { StdinPort } from "@rorqual/harness"
-import type { FileSystemPort } from "@rorqual/harness"
+import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
@@ -39,9 +39,9 @@ export const denoPathStyle = Deno.build.os === "windows" ? "win32" : "posix"
  *
  * Los errores de Deno llegan con los `name` que la capacidad traduce (`NotFound`,
  * `NotADirectory`, `PermissionDenied`, `NotCapable`, `FilesystemLoop`), así que el contrato de
- * `FileSystemPort` se cumple sin traducción intermedia.
+ * `LocalFileSystemPort` se cumple sin traducción intermedia.
  */
-export const denoFileSystem: FileSystemPort = {
+export const denoFileSystem: LocalFileSystemPort = {
   pathStyle: denoPathStyle,
   realPath: (path) => Deno.realPath(path),
   async stat(path) {

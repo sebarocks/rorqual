@@ -161,15 +161,15 @@ El contrato compartido está en
 
 ## 5. Qué puerto aporta Node
 
-| Puerto              | Implementación       |
-| ------------------- | -------------------- |
-| `FileSystemPort`    | `node:fs/promises`   |
-| `PathPort`          | `node:fs/promises`   |
-| `SessionFileSystem` | `node:fs/promises`   |
-| `CommandRunner`     | `node:child_process` |
-| `ServeFn`           | `node:http`          |
-| `StdinPort`         | `node:readline`      |
-| `environment`       | `process.env`        |
+| Puerto                | Implementación       |
+| --------------------- | -------------------- |
+| `LocalFileSystemPort` | `node:fs/promises`   |
+| `PathPort`            | `node:fs/promises`   |
+| `SessionFileSystem`   | `node:fs/promises`   |
+| `CommandRunner`       | `node:child_process` |
+| `ServeFn`             | `node:http`          |
+| `StdinPort`           | `node:readline`      |
+| `environment`         | `process.env`        |
 
 ---
 

@@ -2,14 +2,14 @@
 
 ## Metadatos
 
-| Campo        | Valor                                                                                                                                             |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M10** (escritura y edición de archivos)                                            |
-| Estado       | **Implementada (E5.1–E5.4).** D130 registrada; la suite está en 584 tests y `deno task verify` pasa completo                                      |
-| Decisiones   | Q11 se responde aquí (D130); el resto de decisiones de apoyo se declara en §4.                                                                    |
-| Estrategia   | **La capacidad decide; la tool solo traduce.** `fs` conserva la política (roots, límites, guarda, modo, autorización) y `fsWriteTools` la expone. |
-| Verificación | `deno task verify` completo y pruebas nuevas de escritura, edición, guarda, aprobación y modo                                                     |
-| Deuda        | **P13**: `apply_patch`, formateadores, escritura atómica, `mkdir`/`rm`/`mv`, binarios, fusión de ediciones concurrentes y guarda por descriptor   |
+| Campo        | Valor                                                                                                                                                                                                           |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M10** (escritura y edición de archivos)                                                                                                          |
+| Estado       | **M10 implementada; contrato y backend corregidos por M10b.** La suite está en 587 tests y `deno task verify` pasa completo                                                                                     |
+| Decisiones   | Q11 se responde aquí (D130); D132 corrige el contrato y el backend. Las decisiones de M10b están en [`fase-10b-plan.md`](fase-10b-plan.md).                                                                     |
+| Estrategia   | **Enforcement en la capacidad y en el backend; política en plugins (D131).** M10b separa `FsBackend` y el backend local; la descomposición de la política en plugins queda en **P14**.                          |
+| Verificación | `deno task verify` completo y pruebas nuevas de escritura, edición, guarda, aprobación y modo                                                                                                                   |
+| Deuda        | **P13**: `apply_patch`, formateadores, publicación atómica, `mkdir`/`rm`/`mv`, binarios, fusión de ediciones concurrentes y guarda por descriptor. **P14**: descomposición plugin-first de la política de `fs`. |
 
 ## 1. Punto de partida
 
@@ -318,3 +318,22 @@ concurrentes, guarda por descriptor y superficie HTTP dedicada al diff.
 - Un editor completo: la tool escribe texto exacto, no entiende el lenguaje del archivo.
 - Formateadores, LSP o validación semántica del contenido.
 - Escritura fuera de los roots, con o sin modo `full`.
+
+## 16. Revisión plugin-first (D131)
+
+La corrección del contrato —target y versión opacos, `FsBackend` y backend local— está implementada
+en **M10b**; el plan y las decisiones cerradas están en [`fase-10b-plan.md`](fase-10b-plan.md). La
+directriz [`plugin-first.md`](plugin-first.md) se escribió después de M10 y deja una desviación: la
+observación, la autorización y el modo viven en la capacidad, no en plugins. Lo que cumple M10
+—tools como componentes, `approval` y `containment` como capacidades, backend de plataforma y
+escritura opt-in— se conserva. M10b ya resolvió el contrato y el backend; lo que queda para **P14**
+es:
+
+| Hoy                                          | Debería ser                                                            |
+| -------------------------------------------- | ---------------------------------------------------------------------- |
+| La capacidad registra la observación         | Plugin de observación alimentado por `fs/observed`                     |
+| `approval.authorize` dentro de la capacidad  | Política de autorización (plugin) sobre el seam de tools o un servicio |
+| `containment.mode` dentro de la capacidad    | Backend/política de contención por llamada, compartida con `shell`     |
+| Sin eventos de intención ni de observación   | `fs/write-intent`, `fs/edit-intent` y `fs/observed`                    |
+| `writeFile` directo, sin publicación atómica | Publicación temporal + `rename`/`link` y `fsync` (P13/P14)             |
+| Provider y tools en el mismo módulo          | Provider, política, tools y presentación en componentes separados      |

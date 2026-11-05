@@ -296,8 +296,8 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 ### System prompt, instrucciones y contabilidad de tokens (M8)
 
 - **Estado.** Implementada (D127, D128): servicio `prompt` con registro de secciones y contextos,
-  instrucciones por `FileSystemPort`, `environmentContextComponent`, `defaultComposition`, uso del
-  proveedor en `Message.usage` y servicio `tokenMeter`. El waterfall de ensamblado y el prompt
+  instrucciones por `LocalFileSystemPort`, `environmentContextComponent`, `defaultComposition`, uso
+  del proveedor en `Message.usage` y servicio `tokenMeter`. El waterfall de ensamblado y el prompt
   forzado quedan en P12.
 
 - **Problema.** No existe rol `system`: el modelo recibe el historial sin instrucciones, sin
@@ -340,10 +340,14 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### Escritura y edición de archivos (M10)
 
-- **Estado.** Implementada (D130): `write_file` y `edit_file` con guarda de versión por contenido,
-  aprobación por llamada, consulta del modo de ejecución y auditoría irreversible. `apply_patch`,
-  `mkdir`/`rm`/`mv`, binarios y escritura atómica quedan en P13. El plan está en
-  [`fase-10-plan.md`](fase-10-plan.md).
+- **Estado.** Implementada y corregida (D130/D132): `write_file` y `edit_file` con guarda de versión
+  opaca, aprobación por llamada, consulta del modo de ejecución y auditoría irreversible. M10b
+  separó el contrato (`FsTarget`/`FsVersion` opacos, `FsBackend`) y bajó el filesystem local a
+  `localFileSystemBackend`, con SHA-256 y lock por `targetKey`. `apply_patch`, `mkdir`/`rm`/`mv`,
+  binarios y publicación atómica quedan en P13. La revisión plugin-first (D131) deja pendiente la
+  descomposición de la política en plugins (**P14**). El plan de M10 está en
+  [`fase-10-plan.md`](fase-10-plan.md) y el de M10b, con las decisiones cerradas, en
+  [`fase-10b-plan.md`](fase-10b-plan.md).
 
 - **Problema.** El agente solo puede leer. No puede cambiar código, que es la mitad del trabajo para
   el que existe un harness de codificación.
@@ -489,6 +493,12 @@ Filtros para decidir qué copiar y qué no. Valen para las trece mejoras.
 
 **Regla de oro.** Ninguna idea entra si no cabe en `deno task verify` y en `check:no-host`. Si una
 idea obliga a nombrar un host en el núcleo, se implementa por puerto o no se implementa.
+
+**Directriz plugin-first (D131).** Toda capacidad nueva reparte su implementación como DSH: el
+contrato, el formato durable, el punto de enforcement y las invariantes quedan en el núcleo; la
+política, el backend, las tools y la presentación son plugins reemplazables. La regla, el checklist
+y la deuda pendiente de `fs` (`shell` y `web` comparten la forma) están en
+[`plugin-first.md`](plugin-first.md).
 
 ---
 

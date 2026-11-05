@@ -50,7 +50,8 @@ plugins pequeños; el store conserva el formato y las invariantes.
 «plugin» = componente). Lo que garantiza **formato, log, reconstrucción e invariantes** es núcleo:
 `contracts.ts`, `sessions.ts` y `providers.ts`. La autoextensión (M14) hereda la estrategia: los
 componentes generados pueden inyectar los servicios nuevos y registrar contenido, porque las keys
-viven en `Services`.
+viven en `Services`. La directriz general, con el reparto por capas y el checklist de revisión, está
+en [`plugin-first.md`](plugin-first.md).
 
 | Pieza de DSH                             | Equivalente en Rorqual                                                            |
 | ---------------------------------------- | --------------------------------------------------------------------------------- |
@@ -257,9 +258,9 @@ mismos datos que consume el store para persistir.
   ejemplo, al cruzar la medianoche o al cambiar de sesión). Sobrevive a la compactación porque
   `prepare()` detecta que falta y lo vuelve a apodar.
 - `instructionsComponent(options)` (`{ fileSystem, fileNames?, maxBytes?, globalFile? }`): descubre
-  AGENTS.md/CLAUDE.md del workspace hacia los ancestros, lee con `FileSystemPort` (UTF-8 estricto),
-  trunca a `maxBytes` con marcador y registra la sección `project_context`. Sin puerto, no aporta
-  sección (falla suave); un archivo ilegible se omite, no rompe la sesión.
+  AGENTS.md/CLAUDE.md del workspace hacia los ancestros, lee con `LocalFileSystemPort` (UTF-8
+  estricto), trunca a `maxBytes` con marcador y registra la sección `project_context`. Sin puerto,
+  no aporta sección (falla suave); un archivo ilegible se omite, no rompe la sesión.
 - `defaultComposition(options)` devuelve
   `[promptComponent, environmentContextComponent, instructionsComponent, tokenMeterComponent,
   compactionComponent, agentComponent]`;

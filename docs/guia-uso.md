@@ -399,15 +399,18 @@ sessionStoreComponent({
 - Los tres servicios (`prompt`, `tokenMeter`, `compaction`) están en `Services`: una extensión o un
   despliegue los reemplaza montando otro componente con la misma key.
 
-### Escritura y edición de archivos (M10)
+### Escritura y edición de archivos (M10/M10b)
 
-La lectura es la composición por defecto; escribir es **opt-in**. Se monta el mismo `fsProvider` con
-`writable: true` y se añade `fsWriteTools`, que registra `write_file` y `edit_file`:
+La lectura es la composición por defecto; escribir es **opt-in**. Se monta el backend local y
+`fsProvider` con `writable: true`, y se añade `fsWriteTools`, que registra `write_file` y
+`edit_file`:
 
 ```ts
+// El backend local resuelve roots, symlinks y la versión; la capacidad aporta la política.
+const fsBackend = localFileSystemBackend({ roots: [workspace], fileSystem: denoFileSystem })
 const composition = [
   // …prompt, entorno, instrucciones, medidor y compactación
-  fsProvider({ roots: [workspace], fileSystem: denoFileSystem, writable: true }),
+  fsProvider({ backend: fsBackend, writable: true }),
   fsTools(), // read_file, list_dir
   fsWriteTools(), // write_file, edit_file
   approvalComponent({ policy: (op) => op.kind === "fs.write" ? "ask" : "allow" }),
@@ -420,16 +423,22 @@ La política vive en el servicio, no en la tool:
 - **Modo.** `containment.mode === "read-only"` deniega la mutación antes de pedir autorización. Sin
   `writable`, el servicio también falla cerrado y `fsWriteTools` no se puede montar.
 - **Guarda.** Escribir o editar un archivo **existente** exige haberlo leído en esa sesión y que su
-  contenido no haya cambiado desde entonces; si no, `conflict`. Un archivo nuevo se crea sin guarda
-  si el directorio padre existe. La versión es el SHA-256 del contenido, no la fecha de
-  modificación.
+  versión no haya cambiado desde entonces; si no, `conflict`. Un archivo nuevo se crea sin lectura
+  previa si el directorio padre existe. La versión es **opaca**: el backend local usa SHA-256 del
+  contenido, no la fecha de modificación. Editar exige además una observación `present`.
 - **Edición.** `edit_file` hace reemplazo exacto: sin `replace_all` el texto debe aparecer una sola
   vez. Cero apariciones, varias sin `replace_all` o un reemplazo que no cambia nada son
   `invalid_input`.
+- **Límites por sesión.** `maxBytes` y `maxEntries` son política viva de la sesión; el backend los
+  recibe en cada operación. `fs.update` cambia los de esa sesión y no los de otra que comparta el
+  mismo backend. `maxBytes` acota el contenido escrito además del leído; crear directorios,
+  binarios, borrar o renombrar no está en esta entrega (P13).
+- **Concurrencia.** El backend local serializa las mutaciones del mismo `targetKey` con un lock, así
+  que dos escrituras internas no se pisan: la segunda revalida y falla con `conflict`. Sin
+  publicación atómica (temporal + `rename`) una lectura concurrente puede ver un archivo a medio
+  escribir; eso queda en P13.
 - **Autorización y auditoría.** Cada escritura pide `kind: "fs.write"` con el delta en el resumen
   (`Replace … (4 → 6 bytes)`), nunca el contenido, y se audita como operación `irreversible`.
-- **Límites.** `maxBytes` acota el contenido escrito además del leído; crear directorios, binarios,
-  borrar o renombrar no está en esta entrega (P13).
 
 ```ts
 await ctx.fs.writeTextFile("notes.txt", "nueva versión") // tras ctx.fs.readTextFile("notes.txt")

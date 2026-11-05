@@ -32,7 +32,7 @@ import {
 export type { NodeExtensionStoreOptions as BunExtensionStoreOptions } from "@rorqual/platform-node"
 
 import type { StdinPort } from "@rorqual/harness"
-import type { FileSystemPort } from "@rorqual/harness"
+import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
@@ -92,7 +92,7 @@ export const bunPathStyle = nodePathStyle
  * Filesystem y sesiones: `Bun.file` solo lee; `realpath`, `readdir` y `append` no tienen
  * equivalente en la API de Bun, así que se usa `node:fs`, que Bun implementa.
  */
-export const bunFileSystem: FileSystemPort = nodeFileSystem
+export const bunFileSystem: LocalFileSystemPort = nodeFileSystem
 export const bunPathPort: PathPort = nodePathPort
 export const bunSessionFileSystem: SessionFileSystem = nodeSessionFileSystem
 /** Store de extensiones: el de Node, porque Bun implementa `node:fs` y `node:url`. */

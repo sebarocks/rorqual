@@ -5,7 +5,7 @@
  * las registra como sección `project_context` del prompt. El contenido queda persistido en el
  * mensaje `system`, así que el replay lo reconstruye y la compactación no lo pierde.
  *
- * El descubrimiento y la lectura van por `FileSystemPort`: el harness no conoce APIs de host. Sin
+ * El descubrimiento y la lectura van por `LocalFileSystemPort`: el harness no conoce APIs de host. Sin
  * puerto no hay sección (falla suave), y un archivo ilegible se omite en vez de romper la sesión.
  * La recarga en caliente y el descubrimiento de subdirectorios quedan como deuda (P12).
  */
@@ -13,7 +13,7 @@ import type { Component } from "@stroma/core"
 import type { PromptService } from "../contracts.ts"
 import { PROMPT_ORDERS } from "../prompt.ts"
 import type { SessionConfig } from "../sessions.ts"
-import type { FileSystemPort } from "./fs.ts"
+import type { LocalFileSystemPort } from "./fs-local.ts"
 import type { PathStyle } from "./paths.ts"
 
 const DEFAULT_FILES = ["AGENTS.md", "CLAUDE.md"]
@@ -28,7 +28,7 @@ export interface InstructionsOptions {
    * Puerto de filesystem del host. **Opcional**: sin él no se carga nada y el componente no aporta
    * sección, de modo que una composición sin instrucciones sigue siendo válida.
    */
-  readonly fileSystem?: FileSystemPort
+  readonly fileSystem?: LocalFileSystemPort
   /** Nombres candidatos por directorio, en orden de preferencia. Por defecto `AGENTS.md`, `CLAUDE.md`. */
   readonly fileNames?: readonly string[]
   /** Presupuesto total en bytes, con truncado determinista. Por defecto 32 KiB. */
@@ -127,7 +127,7 @@ async function loadInstructions(
 }
 
 /** `true` si la ruta se puede leer como archivo; un error del puerto cuenta como ausente. */
-async function exists(port: FileSystemPort, path: string): Promise<boolean> {
+async function exists(port: LocalFileSystemPort, path: string): Promise<boolean> {
   try {
     const stat = await port.stat(path)
     return stat.isFile
@@ -136,7 +136,7 @@ async function exists(port: FileSystemPort, path: string): Promise<boolean> {
   }
 }
 
-async function readText(port: FileSystemPort, path: string): Promise<string | undefined> {
+async function readText(port: LocalFileSystemPort, path: string): Promise<string | undefined> {
   try {
     return STRICT.decode(await port.readFile(path))
   } catch {

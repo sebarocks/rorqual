@@ -1,18 +1,20 @@
 /**
- * Ayudantes puros de la escritura y la edición de archivos (M10).
+ * Ayudantes puros de la escritura y la edición de archivos (M10/M10b).
  *
- * La capacidad `fs` es la dueña de la política —rutas, límites, modo, guarda y autorización—; aquí
- * solo viven las dos operaciones que no tocan el puerto: la huella del contenido que compara la
- * guarda y el reemplazo exacto de la edición. Están aisladas para poder probarlas sin filesystem y
- * para que `applyExactEdit` sea la única definición de «qué es una edición no ambigua».
+ * La capacidad `fs` es la dueña de la política —observación, límites, modo, aprobación y
+ * auditoría—; el backend local usa `contentHash` para producir la `FsVersion` y `applyExactEdit`
+ * para la edición. Aquí solo viven las operaciones que no tocan el puerto, aisladas para poder
+ * probarlas sin filesystem y para que `applyExactEdit` sea la única definición de «qué es una
+ * edición no ambigua».
  *
  * La huella es SHA-256 en hexadecimal, la misma moneda que la huella del input de una aprobación
- * (M4a) y el `id@hash` de un artefacto (P2 e I9): la guarda compara contenido, no fechas (D130).
+ * (M4a) y el `id@hash` de un artefacto (P2 e I9): el backend local compara contenido, no fechas
+ * (D130/D132).
  */
 import type { FsEditRequest } from "./contracts.ts"
 import { HarnessError, HarnessErrorCode } from "./errors.ts"
 
-/** SHA-256 en hexadecimal del contenido: la identidad que compara la guarda. */
+/** SHA-256 en hexadecimal del contenido: la `FsVersion` que produce el backend local. */
 export async function contentHash(bytes: Uint8Array): Promise<string> {
   // La copia evita la variante `Uint8Array<ArrayBufferLike>` del puerto, que `crypto.subtle` no
   // acepta cuando el búfer podría ser compartido; el contenido ya está acotado por `maxBytes`.

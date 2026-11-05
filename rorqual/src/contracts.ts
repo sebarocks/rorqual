@@ -1231,15 +1231,15 @@ export interface HttpAddress {
   readonly port: number
 }
 
-/** Metadata de una entrada del filesystem, ya resuelta dentro de un root. */
+/** Metadata de una entrada del filesystem, ya resuelta por el backend. */
 export interface FsStat {
-  /** Ruta canónica (symlinks resueltos) de la entrada. */
+  /** Ruta de presentación de la entrada (`displayPath` del target). */
   readonly path: string
   readonly size: number
   readonly kind: "file" | "directory"
 }
 
-/** Límites vigentes de la capacidad `fs`. */
+/** Límites vigentes de la capacidad `fs` en una sesión. */
 export interface FsLimits {
   /** Tamaño máximo de un archivo de texto, en bytes. */
   readonly maxBytes: number
@@ -1248,10 +1248,11 @@ export interface FsLimits {
 }
 
 /**
- * Actualización viva de la política de `fs` (6.5).
+ * Actualización viva de los límites de `fs` (6.5).
  *
- * Solo lleva claves de **límites operacionales**: `roots` es el ámbito de la composición y no se
- * cambia sin recomponer, así que un parche con esa clave —o con cualquier otra— se rechaza.
+ * Solo lleva claves de **límites operacionales**; un parche con cualquier otra clave se rechaza.
+ * Los límites son de la sesión: el backend recibe la instantánea en cada operación y no guarda
+ * estado de política.
  */
 export interface FsPolicyUpdate {
   /** Tamaño máximo de un archivo de texto, en bytes. */
@@ -1261,28 +1262,71 @@ export interface FsPolicyUpdate {
 }
 
 /**
- * Versión de contenido de un archivo (M10).
+ * Identidad estable de un destino en el mundo de ejecución del backend.
  *
- * Es lo que la guarda compara: el hash SHA-256 de los bytes que se leyeron y su tamaño. No es la
- * fecha de modificación —su granularidad y su semántica varían por sistema de archivos— sino la
- * identidad del contenido, la misma moneda que usan la huella del input de una aprobación y el
- * `id@hash` de un artefacto (D130).
+ * `targetKey` es opaco: solo el backend que lo produjo lo interpreta. `displayPath` es la ruta que
+ * ven el modelo y la UI; puede ser una ruta local, una ruta relativa al workspace o un URI remoto.
  */
-export interface FsFileVersion {
-  /** SHA-256 en hexadecimal del contenido UTF-8 del archivo. */
-  readonly hash: string
-  readonly size: number
+export interface FsTarget {
+  readonly targetKey: string
+  readonly displayPath: string
 }
+
+declare const fsVersionBrand: unique symbol
+
+/**
+ * Versión opaca de un archivo.
+ *
+ * La produce el backend y la política no la interpreta: el backend local usa SHA-256 del contenido;
+ * otro puede usar una revisión remota o una identidad de stat. Su único contrato es que dos
+ * observaciones del mismo contenido en el mismo backend produzcan el mismo token.
+ */
+export type FsVersion = string & { readonly [fsVersionBrand]: "FsVersion" }
+
+/** Marca una cadena como versión de backend. Solo para implementaciones de `FsBackend`. */
+export function asFsVersion(token: string): FsVersion {
+  return token as FsVersion
+}
+
+/** Metadata de un destino: nunca contenido y nunca la versión (esa sale de `readText`). */
+export interface FsInfo {
+  readonly kind: "file" | "directory" | "other"
+  /** Tamaño en bytes cuando el backend lo conoce. */
+  readonly size?: number
+}
+
+/**
+ * Observación de un destino en la sesión.
+ *
+ * `present` guarda la versión que la guarda compara; `absent` es una observación explícita de que
+ * el destino no existía, que habilita `not_found` de edición y detecta un archivo que apareció
+ * después.
+ */
+export type FsObservation =
+  | { readonly kind: "present"; readonly version: FsVersion }
+  | { readonly kind: "absent" }
+
+/** Intención de una mutación: crear solo si no existe o reemplazar una versión observada. */
+export type FsWriteIntent =
+  | { readonly kind: "createIfAbsent" }
+  | { readonly kind: "replaceIfVersion"; readonly version: FsVersion }
 
 /** Resultado de una mutación de archivo. */
 export interface FsWriteResult {
-  /** Ruta canónica del archivo escrito. */
-  readonly path: string
-  /** `true` si el archivo no existía y se creó. */
-  readonly created: boolean
+  /** Destino escrito, con su identidad opaca. */
+  readonly target: FsTarget
+  /** `create` si el archivo no existía y se creó; `update` si se reemplazó. */
+  readonly operation: "create" | "update"
   readonly bytes: number
   /** Versión del contenido **después** de escribir; la guarda la usa en la mutación siguiente. */
-  readonly version: FsFileVersion
+  readonly version: FsVersion
+  /**
+   * Contenido anterior normalizado a LF, o `null` si el archivo no existía. Opcional porque un
+   * backend remoto puede no devolver la base del diff.
+   */
+  readonly before?: string | null
+  /** Contenido escrito normalizado a LF. Opcional por la misma razón. */
+  readonly after?: string
 }
 
 /** Reemplazo exacto de un fragmento de texto por otro (M10). */
@@ -1304,33 +1348,80 @@ export interface FsEditResult extends FsWriteResult {
 }
 
 /**
- * Acceso a filesystem acotado por roots.
+ * Puerto del mundo de ejecución que consume la capacidad `fs`.
  *
- * La lectura (6.1) resuelve cada ruta de forma canónica y rechaza lo que caiga fuera de los roots,
- * con fallo cerrado. La escritura (M10) añade dos mutaciones que pasan por la misma frontera y por
- * una guarda de versión: sobre un archivo **existente** exige una lectura previa en la sesión cuyo
- * hash coincida con el actual (`conflict` si no), mientras que un archivo nuevo se crea si el
- * directorio padre existe. El modo de ejecución `read-only` y la falta de `writable` deniegan toda
- * mutación, y cada una pide autorización antes de tocar el puerto.
+ * Cada backend decide cómo resolver un nombre a un `FsTarget` estable, cómo producir la versión y
+ * cómo aplicar una intención. La capacidad no interpreta ni el target ni la versión: solo los
+ * guarda y los devuelve. Los errores deben ser `HarnessError` con los códigos genéricos de la
+ * capacidad (`not_found`, `invalid_input`, `too_large`, `permission_denied`, `conflict`,
+ * `outside_roots`), para que la política y las tools no dependan del backend.
  *
- * `limits` es la instantánea **vigente**, no la del montaje: `update` la sustituye sin recargar la
- * fiber y la operación siguiente ya la ve (6.5). `roots` y `writable` sí son del montaje.
+ * `readText`/`list`/`writeText`/`editText` reciben la instantánea de límites de la sesión: los
+ * límites son política viva de la capacidad (6.5), no estado del backend.
+ */
+export interface FsBackend {
+  /** `true` si el backend puede mutar. */
+  readonly writable: boolean
+  /** Traduce un nombre del modelo a la identidad del backend. */
+  resolve(path: string, signal?: AbortSignal): Promise<FsTarget>
+  /** Metadata del target; `undefined` si no existe. */
+  stat(target: FsTarget, signal?: AbortSignal): Promise<FsInfo | undefined>
+  /** Lee el texto completo y devuelve la versión de los bytes leídos. */
+  readText(
+    target: FsTarget,
+    limits: FsLimits,
+    signal?: AbortSignal,
+  ): Promise<{ readonly text: string; readonly version: FsVersion }>
+  /** Entradas directas de un directorio. */
+  list(
+    target: FsTarget,
+    limits: FsLimits,
+    signal?: AbortSignal,
+  ): Promise<readonly FsTarget[]>
+  /** Escritura completa; ausente en un backend de solo lectura. */
+  writeText?(
+    target: FsTarget,
+    content: string,
+    intent: FsWriteIntent,
+    limits: FsLimits,
+    signal?: AbortSignal,
+  ): Promise<FsWriteResult>
+  /** Reemplazo literal; ausente en un backend de solo lectura. */
+  editText?(
+    target: FsTarget,
+    edit: FsEditRequest,
+    intent: FsWriteIntent,
+    limits: FsLimits,
+    signal?: AbortSignal,
+  ): Promise<FsEditResult>
+}
+
+/**
+ * Acceso a filesystem de una sesión.
+ *
+ * La lectura (6.1) resuelve cada ruta a un target del backend y registra la observación —presente
+ * con su versión, o ausente—; la escritura (M10) exige esa observación para reemplazar un archivo
+ * existente y crea uno nuevo sin lectura previa. La edición exige una observación presente. El
+ * backend revalida la intención al escribir; el lock del backend local serializa mutaciones del
+ * mismo target. La publicación atómica sigue en P13.
+ *
+ * `limits` es la instantánea **vigente de la sesión**, no la del montaje: `update` la sustituye sin
+ * recargar la fiber y la operación siguiente ya la ve (6.5). `writable` sí es del montaje.
  */
 export interface FsService {
-  /** Roots declarados al montar la capacidad, tal como se configuraron. */
-  readonly roots: readonly string[]
-  /** Límites aplicados por el provider a la lectura y a la escritura. */
+  /** Límites vivos de la sesión; se entregan al backend en cada operación. */
   readonly limits: FsLimits
   /**
    * `true` si la sesión puede escribir. Una composición de solo lectura deja las mutaciones
    * cerradas y no monta `fsWriteTools`; el valor es del montaje y no se cambia en vivo.
    */
   readonly writable: boolean
+  /** Resuelve un nombre a la identidad del backend (útil para plugins de presentación). */
+  resolve(path: string, signal?: AbortSignal): Promise<FsTarget>
   readTextFile(path: string): Promise<string>
   /**
-   * Rutas absolutas de las entradas de un directorio, ordenadas: la parte del directorio es
-   * canónica y el nombre de la entrada se conserva sin resolver, así que una entrada que sea un
-   * symlink no aparece con la ruta de su destino (y puede no ser legible por sí misma).
+   * Rutas de presentación de las entradas de un directorio, ordenadas. El backend decide si el
+   * `targetKey` de una entrada es un symlink; el servicio no lo interpreta.
    */
   listDirectory(path: string): Promise<readonly string[]>
   stat(path: string): Promise<FsStat>
@@ -1363,8 +1454,8 @@ export interface FsService {
    * Sustituye los límites vivos de esta sesión.
    *
    * El parche se valida con las mismas reglas que las opciones del provider y se rechaza con
-   * `TypeError` si trae una clave que no es de política, porque un cambio de identidad o de
-   * proveedor exige recomponer.
+   * `TypeError` si trae una clave que no es de política. El backend no cambia: recibe los límites
+   * nuevos en la operación siguiente.
    */
   update(patch: FsPolicyUpdate): void
 }

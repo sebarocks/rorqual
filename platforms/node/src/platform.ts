@@ -39,7 +39,7 @@ import { pipeline } from "node:stream/promises"
 
 import { hasSystemCode, translateSystemError } from "./errors.ts"
 import type { StdinPort } from "@rorqual/harness"
-import type { FileSystemPort } from "@rorqual/harness"
+import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
@@ -58,7 +58,7 @@ async function guarded<T>(action: () => Promise<T>): Promise<T> {
 }
 
 /** Puerto de filesystem real sobre `node:fs/promises`. */
-export const nodeFileSystem: FileSystemPort = {
+export const nodeFileSystem: LocalFileSystemPort = {
   pathStyle: nodePathStyle,
   realPath: (path) => guarded(() => realpath(path)),
   stat: (path) =>

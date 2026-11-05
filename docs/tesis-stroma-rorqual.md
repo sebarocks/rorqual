@@ -161,9 +161,9 @@ implementa los puertos que el núcleo o el harness definen.
 
 1. **El núcleo no nombra plataformas.** Nada de `Deno.*`, `process`, `Bun.*`, `node:*` ni
    `cloudflare:*` en `@stroma/core` ni en `@rorqual/harness`.
-2. **Los puertos viven en el núcleo o en el dominio.** `FileSystemPort`, `CommandRunner`,
-   `SessionFileSystem`, `ServeFn`, `StdinPort`, `ExtensionStoreFactory` y `PathPort` son contratos;
-   la plataforma solo los implementa.
+2. **Los puertos viven en el núcleo o en el dominio.** `FsBackend`, `LocalFileSystemPort`,
+   `CommandRunner`, `SessionFileSystem`, `ServeFn`, `StdinPort`, `ExtensionStoreFactory` y
+   `PathPort` son contratos; la plataforma solo los implementa.
 3. **La plataforma se elige de forma explícita.** El entrypoint importa `@rorqual/platform-deno`,
    `@rorqual/platform-node` o `@rorqual/platform-bun` y pasa los puertos. No hay detección por
    globals ni defaults mágicos.
@@ -662,20 +662,22 @@ Reglas de frontera:
 
 ### Puertos de plataforma
 
-| Capacidad     | Puerto                  | Quién lo implementa                                       |
-| ------------- | ----------------------- | --------------------------------------------------------- |
-| Filesystem    | `FileSystemPort`        | `platform-*`                                              |
-| Procesos      | `CommandRunner`         | `platform-*`                                              |
-| Fetch         | `WebFetchPort`          | `webProvider`; el default es `fetch` estándar             |
-| Sesiones      | `SessionFileSystem`     | `platform-*`                                              |
-| Servidor HTTP | `ServeFn`               | `platform-*`                                              |
-| CLI           | `StdinPort`             | `platform-*`                                              |
-| Extensiones   | `ExtensionStoreFactory` | `platform-*` (solo si el runtime puede importar archivos) |
-| Rutas         | `PathPort`              | `platform-*`                                              |
+| Capacidad     | Puerto                               | Quién lo implementa                                       |
+| ------------- | ------------------------------------ | --------------------------------------------------------- |
+| Filesystem    | `FsBackend` (contrato)               | `localFileSystemBackend` o un backend remoto              |
+| Filesystem    | `LocalFileSystemPort` (puerto local) | `platform-*`                                              |
+| Procesos      | `CommandRunner`                      | `platform-*`                                              |
+| Fetch         | `WebFetchPort`                       | `webProvider`; el default es `fetch` estándar             |
+| Sesiones      | `SessionFileSystem`                  | `platform-*`                                              |
+| Servidor HTTP | `ServeFn`                            | `platform-*`                                              |
+| CLI           | `StdinPort`                          | `platform-*`                                              |
+| Extensiones   | `ExtensionStoreFactory`              | `platform-*` (solo si el runtime puede importar archivos) |
+| Rutas         | `PathPort`                           | `platform-*`                                              |
 
 Un provider exige solo los puertos que usa. `fs` no puede pedir un runner; `web` no puede pedir un
 servidor. Eso mantiene la composición explícita y permite bundlear el harness sin arrastrar una
-plataforma.
+plataforma. El contrato de `fs` es `FsBackend`: el filesystem local es un backend más, y un runtime
+sin filesystem local puede implementar el contrato sobre R2 u OPFS.
 
 ## Rorqual: la aplicación de referencia
 
@@ -722,6 +724,15 @@ Context raíz
 `sessionStoreComponent` publica las operaciones de sesiones y construye su composición.
 `runManagerComponent` coordina ejecuciones, locks y cancelación. Los transportes consumen la vista
 de sesión (M6) y no implementan variantes del agent loop.
+
+La composición es **plugin-first** por directriz (D131): el núcleo posee el contrato, el formato, el
+log y el punto de enforcement; la política, los backends, las tools y la presentación son plugins
+reemplazables. La etapa 4 (D127–D129) es el precedente del prompt, los tokens y la compactación. M10
+concentró la política de `fs` en la capacidad; **M10b** ya separó el contrato
+(`FsTarget`/`FsVersion` opacos y `FsBackend`) y bajó el filesystem local a `localFileSystemBackend`,
+con un lock por target. La descomposición de la política y las tools en plugins sigue pendiente
+(**P14**), planificada en [`fase-10b-plan.md`](fase-10b-plan.md). La regla completa, el reparto por
+capas y el checklist de revisión están en [`plugin-first.md`](plugin-first.md).
 
 **Desviación actual:** cada sesión usa hoy un árbol `Context` propio (`Context.create()`) en lugar
 de un contexto derivado con aislamiento lógico. El comportamiento es el correcto para el MVP
@@ -790,8 +801,8 @@ El formato es **v3** y tiene migradores en memoria; el árbol `id`/`parentId` ha
 ramas; el replay de sesiones grabadas protege el loop y el formato; la auditoría de aprobaciones es
 durable (M4a/M4b); y el contexto se resuelve con un servicio de prompt plugin-first (D127), uso de
 tokens por mensaje (D128), compactación con contrato (D129) y escritura con guarda de versión
-(D130). Lo que queda del ciclo es MCP y los subagentes (etapa 5), y la deuda declarada como P12 y
-P13.
+(D130). Lo que queda del ciclo es MCP y los subagentes (etapa 5), y la deuda declarada como P12, P13
+y P14 (descomposición plugin-first de `fs`).
 
 ### Autoextensión
 

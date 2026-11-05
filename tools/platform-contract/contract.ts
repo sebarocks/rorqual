@@ -17,7 +17,7 @@
  */
 import { assert, assertEquals, assertRejects } from "./assert.ts"
 import type { ExtensionStoreFactory } from "@rorqual/harness"
-import type { FileSystemPort } from "@rorqual/harness"
+import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathStyle } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
 import type { PlatformCapabilities } from "@rorqual/harness"
@@ -54,7 +54,7 @@ export interface ProbePlatform {
    * capacidad opcional y ninguna plataforma la declara todavía.
    */
   readonly capabilities: PlatformCapabilities
-  readonly fileSystem: FileSystemPort
+  readonly fileSystem: LocalFileSystemPort
   readonly sessionFileSystem: SessionFileSystem
   readonly commandRunner: CommandRunner
   readonly serve: ServeFn
