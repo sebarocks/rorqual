@@ -124,21 +124,20 @@ credencial se resuelve con `--token`, `RORQUAL_HTTP_TOKEN` o una generada que el
 
 ### 3.4 Cliente web
 
-El cliente (`web/`) es estático y sin build. Hacen falta dos procesos.
-
-Terminal 1, el harness (paso 3.3). Terminal 2:
+El cliente (`web/`) es estático y sin build: `serve --ui` monta la API y el cliente en dos puertos.
 
 ```bash
-node \
+node --env-file=.env \
   --import ./tools/node/examples.mjs \
-  platforms/node/examples/web.ts
-# -> Rorqual web on http://127.0.0.1:8788
+  hosts/node/bin.ts serve --ui
+# -> Rorqual HTTP on http://127.0.0.1:8787
+# -> Rorqual UI on http://127.0.0.1:8788
 ```
 
-Abre `http://127.0.0.1:8788`, pon la API `http://127.0.0.1:8787` y el token de `.env`. El origen del
-cliente debe estar en `RORQUAL_HTTP_ORIGINS`; el `.env` del repo ya apunta a
-`http://127.0.0.1:8788`. Si cambias el puerto del cliente, expórtalo en esa terminal
-(`RORQUAL_WEB_PORT=8790 node ...`) y actualiza `RORQUAL_HTTP_ORIGINS` en `.env`.
+Node lee `web/` con `node:fs` en la primera petición. Abre `http://127.0.0.1:8788`, pon la API
+`http://127.0.0.1:8787` y el token de `.env`. El origen del cliente debe estar en
+`RORQUAL_HTTP_ORIGINS`; el `.env` del repo ya apunta a `http://127.0.0.1:8788`. `--ui-port 8790`
+cambia el puerto del cliente; el arnés imprime la línea de CORS que hay que actualizar.
 
 ---
 
@@ -195,7 +194,7 @@ El contrato compartido está en
 | ---------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `ERR_MODULE_NOT_FOUND: @rorqual/harness` | Falta `--import ./tools/node/examples.mjs`.                                               |
 | `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`      | Sintaxis TS que Node no puede borrar (enum, parameter properties): usa sintaxis erasable. |
-| `EADDRINUSE`                             | Cambia `--port` (o `RORQUAL_HTTP_PORT`) o `RORQUAL_WEB_PORT`.                             |
+| `EADDRINUSE`                             | Cambia `--port` o `--ui-port` (o `RORQUAL_HTTP_PORT`).                                    |
 | `401` en la API                          | Token incorrecto o falta `Authorization: Bearer`.                                         |
 | El navegador no conecta                  | CORS: el origen debe estar en `RORQUAL_HTTP_ORIGINS`.                                     |
 | Las variables de `.env` no llegan        | Node no carga `.env` solo: añade `--env-file=.env`.                                       |

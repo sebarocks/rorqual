@@ -49,7 +49,7 @@ deno task verify                  # type-check + arneses + suites
 ```
 
 `deno task verify` ejecuta la matriz completa: 700 tests en Deno y en Node, el contrato de
-plataforma en Deno (21), Node (22) y Bun (21), y el contrato de modos de cada arnés (10 por host).
+plataforma en Deno (21), Node (22) y Bun (21), y el contrato de modos de cada arnés (11 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
@@ -131,9 +131,9 @@ y la librería en `examples/`.
 | `deno task test:platform:deno`   | Contrato de plataforma Deno (21).                                  |
 | `deno task test:platform:node`   | Contrato de plataforma Node (22).                                  |
 | `deno task test:platform:bun`    | Contrato de plataforma Bun (21).                                   |
-| `deno task test:modes:deno`      | Contrato de modos del arnés de Deno (10).                          |
-| `deno task test:modes:node`      | Contrato de modos del arnés de Node (10).                          |
-| `deno task test:modes:bun`       | Contrato de modos del arnés de Bun (10).                           |
+| `deno task test:modes:deno`      | Contrato de modos del arnés de Deno (11).                          |
+| `deno task test:modes:node`      | Contrato de modos del arnés de Node (11).                          |
+| `deno task test:modes:bun`       | Contrato de modos del arnés de Bun (11).                           |
 | `deno task verify`               | Todo lo anterior más `check` y `check:no-host`.                    |
 | `deno task check`                | Type-check de entrypoints, plataformas y ejemplos.                 |
 | `deno task check:no-host`        | Falla si el núcleo o el harness nombran un host.                   |

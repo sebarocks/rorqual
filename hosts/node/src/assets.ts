@@ -1,9 +1,9 @@
 /**
- * Assets del cliente web para el servidor de desarrollo de Node.
+ * Assets del cliente web para el servidor de Node de `serve --ui` (M15.3).
  *
- * A diferencia de Deno y Bun, Node no importa un `.js` como texto, así que el mapa se construye
- * leyendo los archivos una vez al arrancar. El conjunto de rutas sigue siendo fijo —sin wildcard ni
- * lectura por petición—, así que un `..` o una codificación rara no pueden escapar de `web/`.
+ * Node no importa un `.js` como texto: el mapa se construye leyendo los archivos una vez, en la
+ * primera petición, y se cachea. El conjunto de rutas es fijo —sin wildcard ni lectura por
+ * petición—, así que un `..` no puede escapar de `web/`.
  */
 import { readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
@@ -22,7 +22,6 @@ type AssetFile = readonly [route: string, file: string, contentType: string]
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../web")
 
-/** Ruta pública, archivo en `web/` y tipo de contenido. */
 const FILES: readonly AssetFile[] = [
   ["/", "index.html", HTML],
   ["/index.html", "index.html", HTML],
@@ -36,29 +35,24 @@ const FILES: readonly AssetFile[] = [
   ["/lib/run-state.js", "lib/run-state.js", JS],
 ]
 
-const ASSETS: ReadonlyMap<string, Asset> = new Map(
-  await Promise.all(FILES.map(async ([route, file, contentType]) => {
+let cache: Promise<ReadonlyMap<string, Asset>> | undefined
+
+function assets(): Promise<ReadonlyMap<string, Asset>> {
+  cache ??= Promise.all(FILES.map(async ([route, file, contentType]) => {
     const body = await readFile(join(ROOT, file), "utf8")
     return [route, { body, contentType }] as const
-  })),
-)
-
-/** Rutas servidas; el smoke las usa para comprobar que el shell referencia lo que existe. */
-export const ASSET_PATHS: readonly string[] = [...ASSETS.keys()]
-
-/** Cuerpo de un asset; exportado para que un smoke compruebe el contenido servido. */
-export function assetBody(path: string): string | undefined {
-  return ASSETS.get(path)?.body
+  })).then((entries) => new Map(entries))
+  return cache
 }
 
-/** Handler puro de assets, sin socket: lo comparte el servidor de desarrollo y un smoke. */
-export function createAssetHandler(): (request: Request) => Response {
-  return (request) => {
+/** Handler puro de assets, sin socket; lee `web/` en la primera petición. */
+export function createAssetHandler(): (request: Request) => Promise<Response> {
+  return async (request) => {
     if (request.method !== "GET" && request.method !== "HEAD") {
       return new Response("Method not allowed", { status: 405, headers: baseHeaders("text/plain") })
     }
     const path = normalizePath(new URL(request.url).pathname)
-    const asset = ASSETS.get(path)
+    const asset = (await assets()).get(path)
     if (!asset) {
       return new Response("Not found", { status: 404, headers: baseHeaders("text/plain") })
     }
@@ -74,8 +68,8 @@ function baseHeaders(contentType: string): Record<string, string> {
     "content-type": contentType,
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
-    // El cliente habla con la API en otro origen, y la base es configurable en la propia página:
-    // `connect-src *` es lo que permite ese destino arbitrario sin abrir nada más.
+    // El cliente habla con la API en otro origen y la base es configurable en la página:
+    // `connect-src *` permite ese destino arbitrario sin abrir nada más.
     "content-security-policy": "default-src 'self'; connect-src *",
   }
 }

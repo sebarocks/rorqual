@@ -3742,3 +3742,31 @@ espera al build npm de P10.6.
 **Validación.** `deno task test` en Deno y Node en **700** (52 del lanzador); contrato de modos
 **10/10/10** en Deno, Node y Bun; contratos de plataforma **21/22/21**; `deno task verify`,
 `deno lint` y `deno fmt` limpios; los tres bins responden `--help`, `--show` y `--version`.
+
+### M15.3 — `serve --ui` por host
+
+**Qué entra.** El cliente web deja de ser un proceso aparte: `serve --ui` monta la API y el cliente
+con el mismo bin.
+
+- **Assets por arnés.** `hosts/<host>/src/assets.ts` con el mapa fijo de `web/`: Deno y Bun lo
+  importan como texto (`with { type: "text" }`) y Node lo lee con `node:fs/promises` en la primera
+  petición, así que `--help` y `serve` sin `--ui` no tocan disco. `createXHarness()` publica
+  `ports.assets` y el lanzador lo monta con un segundo `serve` en `--ui-port`.
+- **`--ui-port 0`.** Vale para pedir un puerto efímero (pruebas y entornos compartidos); el arnés
+  imprime la dirección real en `Rorqual UI on …` y la línea de CORS.
+- **Migración.** Se retiran los seis archivos `web.ts`/`web-assets.ts` de las plataformas y
+  `platforms/<host>/examples/` queda vacío. Las tareas `example:<host>:web` pasan a
+  `example:<host>:ui` y apuntan al bin con `serve --ui`; `check` deja de listar los ejemplos.
+- **e2e.** Cada arnés añade una prueba que levanta API y cliente en puertos efímeros, comprueba
+  `/health` y sirve `index.html`; el contrato de modos pasa a 11 pruebas por host.
+
+**Decisiones aplicadas.** M15-7 (`--ui` es una opción de `serve`, no un modo) y M15-12 se mantienen.
+La pregunta abierta 1 del plan queda resuelta: el mapa vive en el arnés y no en un paquete
+compartido que obligaría a un build para Node.
+
+**Límites.** No se sirven cliente y API en el mismo origen, no se abre el navegador y el token sigue
+pegándose a mano (P16).
+
+**Validación.** `deno task test` en Deno y Node en **700**; contrato de modos **11/11/11**;
+contratos de plataforma **21/22/21**; `deno task verify`, `deno lint` y `deno fmt` limpios; el smoke
+real de `example:deno:ui` responde `200` en `/health` y en `/`.

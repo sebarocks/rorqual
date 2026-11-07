@@ -1,9 +1,9 @@
 /**
- * Assets del cliente web para el servidor de desarrollo de Bun.
+ * Assets del cliente web para el servidor de deno de `serve --ui` (M15.3).
  *
- * El harness no sirve estos archivos: el cliente vive en un origen distinto y consume la API con
- * la allowlist CORS de D74. Bun importa los assets como texto (`with { type: "text" }`), así que
- * no hay bundler ni paso de generación y el servidor no necesita permisos de lectura.
+ * El cliente vive en otro origen y consume la API con la allowlist CORS de D74. Los assets se
+ * importan como texto (`with { type: "text" }`), así que no hay bundler ni paso de generación y el
+ * servidor no necesita `--allow-read`. El mapa es fijo: sin wildcard ni lectura por petición.
  */
 import appJs from "../../../web/app.js" with { type: "text" }
 import indexHtml from "../../../web/index.html" with { type: "text" }
@@ -24,10 +24,6 @@ interface Asset {
   readonly contentType: string
 }
 
-/**
- * Rutas exactas del cliente. Es un mapa fijo —no hay lectura de disco ni wildcard—, así que un
- * `..` o una codificación rara no pueden escapar del conjunto servido.
- */
 const ASSETS: ReadonlyMap<string, Asset> = new Map([
   ["/", { body: indexHtml, contentType: HTML }],
   ["/index.html", { body: indexHtml, contentType: HTML }],
@@ -41,15 +37,7 @@ const ASSETS: ReadonlyMap<string, Asset> = new Map([
   ["/lib/run-state.js", { body: runStateJs, contentType: JS }],
 ])
 
-/** Rutas servidas; el smoke las usa para comprobar que el shell referencia lo que existe. */
-export const ASSET_PATHS: readonly string[] = [...ASSETS.keys()]
-
-/** Cuerpo de un asset; exportado para que el smoke compruebe el contenido servido. */
-export function assetBody(path: string): string | undefined {
-  return ASSETS.get(path)?.body
-}
-
-/** Handler puro de assets, sin socket: lo comparten `examples/web.ts` y el smoke. */
+/** Handler puro de assets, sin socket. */
 export function createAssetHandler(): (request: Request) => Response {
   return (request) => {
     if (request.method !== "GET" && request.method !== "HEAD") {
@@ -72,8 +60,8 @@ function baseHeaders(contentType: string): Record<string, string> {
     "content-type": contentType,
     "cache-control": "no-store",
     "x-content-type-options": "nosniff",
-    // El cliente habla con la API en otro origen, y la base es configurable en la propia página:
-    // `connect-src *` es lo que permite ese destino arbitrario sin abrir nada más.
+    // El cliente habla con la API en otro origen y la base es configurable en la página:
+    // `connect-src *` permite ese destino arbitrario sin abrir nada más.
     "content-security-policy": "default-src 'self'; connect-src *",
   }
 }

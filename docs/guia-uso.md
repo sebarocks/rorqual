@@ -100,15 +100,14 @@ deno run --env-file=.env --allow-env --allow-net examples/openai-agent.ts
 
 Variables que entienden los ejemplos:
 
-| Variable               | Para qué sirve                                                     |
-| ---------------------- | ------------------------------------------------------------------ |
-| `OPENAI_API_KEY`       | Credencial del proveedor OpenAI-compatible.                        |
-| `OPENAI_MODEL`         | Modelo a invocar (aquí, `openai/gpt-6-luna` vía OpenRouter).       |
-| `OPENAI_BASE_URL`      | Endpoint alternativo; por defecto `https://api.openai.com/v1`.     |
-| `RORQUAL_HTTP_TOKEN`   | Token `Bearer` que autentica a los clientes del servidor HTTP.     |
-| `RORQUAL_HTTP_PORT`    | Puerto del servidor; por defecto `8787` (`0` pide uno libre).      |
-| `RORQUAL_HTTP_ORIGINS` | Orígenes CORS separados por comas; vacío = solo mismo origen.      |
-| `RORQUAL_WEB_PORT`     | Puerto del servidor de desarrollo del cliente; por defecto `8788`. |
+| Variable               | Para qué sirve                                                 |
+| ---------------------- | -------------------------------------------------------------- |
+| `OPENAI_API_KEY`       | Credencial del proveedor OpenAI-compatible.                    |
+| `OPENAI_MODEL`         | Modelo a invocar (aquí, `openai/gpt-6-luna` vía OpenRouter).   |
+| `OPENAI_BASE_URL`      | Endpoint alternativo; por defecto `https://api.openai.com/v1`. |
+| `RORQUAL_HTTP_TOKEN`   | Token `Bearer` que autentica a los clientes del servidor HTTP. |
+| `RORQUAL_HTTP_PORT`    | Puerto del servidor; por defecto `8787` (`0` pide uno libre).  |
+| `RORQUAL_HTTP_ORIGINS` | Orígenes CORS separados por comas; vacío = solo mismo origen.  |
 
 Si necesitas un token nuevo (es una cadena opaca, no se firma ni se deriva de nada):
 
@@ -260,27 +259,27 @@ cerrado; la CLI sigue imprimiendo el mensaje cerrado, porque su salida es por l�
 
 ### 4.3 Cliente web
 
-El cliente (`web/`) es estático y **sin build**: dos procesos, y el harness debe autorizar el origen
-del cliente (ya está en `.env` como `RORQUAL_HTTP_ORIGINS=http://127.0.0.1:8788`).
+El cliente (`web/`) es estático y **sin build**: el modo `serve --ui` monta la API y el cliente en
+dos puertos, y el harness autoriza el origen del cliente (ya está en `.env` como
+`RORQUAL_HTTP_ORIGINS=http://127.0.0.1:8788`).
 
 ```bash
-# 1) harness
-deno task example:deno:serve
-
-# 2) cliente (otra terminal)
-deno task example:deno:web
-# -> Rorqual web on http://127.0.0.1:8788
+deno task example:deno:ui
+# -> Rorqual HTTP on http://127.0.0.1:8787
+# -> Rorqual UI on http://127.0.0.1:8788
 ```
 
-En Node y Bun cambian solo los dos comandos; el cliente y el token son los mismos:
+En Node y Bun cambia solo el comando; el cliente y el token son los mismos:
 
-| Runtime | Harness                        | Cliente web                  |
-| ------- | ------------------------------ | ---------------------------- |
-| Node    | `deno task example:node:serve` | `deno task example:node:web` |
-| Bun     | `deno task example:bun:serve`  | `deno task example:bun:web`  |
+| Runtime | Comando                     |
+| ------- | --------------------------- |
+| Node    | `deno task example:node:ui` |
+| Bun     | `deno task example:bun:ui`  |
 
-El servidor de assets de Deno y Bun importa `web/` como texto; el de Node lo lee con `node:fs` al
-arrancar, porque Node no soporta `with { type: "text" }`.
+El servidor de assets de Deno y Bun importa `web/` como texto; el de Node lo lee con `node:fs` en la
+primera petición, porque Node no soporta `with { type: "text" }`. `--ui-port` cambia el puerto del
+cliente (`--ui-port 0` pide uno libre) y el arnés imprime la línea de CORS que hay que actualizar en
+`RORQUAL_HTTP_ORIGINS`.
 
 Abre `http://127.0.0.1:8788`, pega la API (`http://127.0.0.1:8787`) y el token de `.env`, y pulsa
 **Conectar**. Desde ahí: listar/crear/borrar sesiones, ver historial y tool calls, enviar mensajes,
@@ -290,7 +289,7 @@ agrupa por workspace y el transcript pinta el texto en vuelo de `run.delta` hast
 mensaje cerrado.
 
 Si el navegador no conecta, casi siempre es CORS: el origen del cliente no está en
-`RORQUAL_HTTP_ORIGINS`, o cambiaste `RORQUAL_WEB_PORT` y la allowlist apunta al puerto viejo.
+`RORQUAL_HTTP_ORIGINS`, o cambiaste el `--ui-port` y la allowlist apunta al puerto viejo.
 
 ### 4.4 Como librería
 
@@ -758,7 +757,7 @@ la versión anterior y el tope es de 16 extensiones por sesión. Ver
 | `Requires read access to "examples/components/…"`             | `loader.ts` necesita `--allow-read=.`.                                                                                                                                       |
 | Las variables de `.env` no llegan al proceso                  | Deno no carga `.env` solo: usa `--env-file=.env` **y** `--allow-env`. Node tampoco: `--env-file=.env` o expórtalas. Bun lo carga solo.                                       |
 | El servidor no arranca y dice que falta el token              | `httpComponent` falla cerrado: define `RORQUAL_HTTP_TOKEN` (o `allowAnonymous` solo en desarrollo).                                                                          |
-| El navegador no conecta con la API                            | CORS: el origen del cliente debe estar en `RORQUAL_HTTP_ORIGINS` y coincidir con `RORQUAL_WEB_PORT`.                                                                         |
+| El navegador no conecta con la API                            | CORS: el origen del cliente debe estar en `RORQUAL_HTTP_ORIGINS` y coincidir con el `--ui-port`.                                                                             |
 | `429` en vez de `401` al probar tokens                        | El límite por credencial se aplica **antes** de autenticar: los intentos inválidos se cobran a una cubeta compartida.                                                        |
 | Un `run_command` que debería funcionar da `permission_denied` | El binario no está en `commands`; además Deno exige `--allow-run`, y `--allow-read` para canonicalizar los `cwdRoots`.                                                       |
 | El stream termina con `stream_overflow`                       | Presupuesto de bytes en vuelo (1 MiB por defecto): el cliente no drena. Un frame que por sí solo excede el presupuesto se descarta y el hueco se ve en el `id` de secuencia. |

@@ -2,6 +2,7 @@
 import { defaultModes, signalDriver } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import { denoServe, denoSessionFileSystem, denoStdin } from "@rorqual/platform-deno"
+import { createAssetHandler } from "./assets.ts"
 
 export interface DenoHarnessOptions {
   /** Salida de líneas; por defecto, `console.log`. */
@@ -11,6 +12,8 @@ export interface DenoHarnessOptions {
 }
 
 /** Puertos y registro del arnés de Deno. */
+const handler = createAssetHandler()
+
 export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<LauncherPorts> {
   return {
     name: "deno",
@@ -20,6 +23,7 @@ export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<Lau
       output: options.output ?? ((line: string) => console.log(line)),
       stdin: denoStdin,
       serve: denoServe,
+      assets: (request) => Promise.resolve(handler(request)),
     },
     modes: defaultModes(),
     driver: signalDriver,

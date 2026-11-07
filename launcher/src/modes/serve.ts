@@ -73,11 +73,11 @@ const FLAGS: readonly FlagSpec[] = [
   {
     name: "ui-port",
     kind: "number",
-    description: "Puerto del cliente web cuando se usa --ui",
+    description: "Puerto del cliente web cuando se usa --ui; 0 pide uno asignado por el sistema",
     default: 8788,
     validate: (value) => {
-      if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 65535) {
-        throw usageError("--ui-port must be an integer between 1 and 65535")
+      if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 65535) {
+        throw usageError("--ui-port must be an integer between 0 and 65535")
       }
     },
   },

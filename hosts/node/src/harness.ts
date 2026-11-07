@@ -2,6 +2,7 @@
 import { defaultModes, signalDriver } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import { nodeServe, nodeSessionFileSystem, nodeStdin } from "@rorqual/platform-node"
+import { createAssetHandler } from "./assets.ts"
 import process from "node:process"
 
 export interface NodeHarnessOptions {
@@ -12,6 +13,8 @@ export interface NodeHarnessOptions {
 }
 
 /** Puertos y registro del arnés de Node. */
+const handler = createAssetHandler()
+
 export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<LauncherPorts> {
   return {
     name: "node",
@@ -21,6 +24,7 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
       output: options.output ?? ((line: string) => console.log(line)),
       stdin: nodeStdin,
       serve: nodeServe,
+      assets: (request) => handler(request),
     },
     modes: defaultModes(),
     driver: signalDriver,

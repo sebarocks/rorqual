@@ -5,7 +5,7 @@
 | Campo        | Valor                                                                                                                                                                                                                 |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M15** (lanzador y modos de arranque). Diseño cerrado en [`lanzador.md`](lanzador.md)                                                                   |
-| Estado       | **M15.2 implementada (M15.3–M15.4 previstas).** La suite está en 700 tests, los contratos en 21/22/21, los modos en 10/10/10 y `deno task verify` pasa completo                                                       |
+| Estado       | **M15.3 implementada (M15.4 prevista).** La suite está en 700 tests, los contratos en 21/22/21, los modos en 11/11/11 y `deno task verify` pasa completo                                                              |
 | Decisiones   | Las preguntas de [`lanzador.md`](lanzador.md) §16 se responden aquí; las estructurales se registran como **D137–D140** al cerrar cada entrega; la deuda posterior es **P16**                                          |
 | Estrategia   | **Selección como dato, registro de modos en código, árbol raíz compartido y driver por host.** El lanzador es host-free; los arneses `@rorqual/harness-*` aportan puertos, driver y bin, y las plataformas no cambian |
 | Verificación | `deno task verify` completo, contrato de modos por plataforma, e2e de `repl` y `serve` por host y retirada de los ejemplos duplicados                                                                                 |
@@ -297,8 +297,8 @@ rorqual --help | --version
 - `--no-sse` omite `sseComponent`; el stream `GET /sessions/:id/events` deja de existir y el resto
   de la API sigue.
 - `--ui` exige el puerto `assets` del host; sin él, `serve --ui` falla cerrado nombrando el host, no
-  monta un cliente vacío. `--ui-port` es 8788 por defecto; el arnés imprime la línea de CORS que el
-  cliente necesita en `RORQUAL_HTTP_ORIGINS`. **No** abre el navegador.
+  monta un cliente vacío. `--ui-port` es 8788 por defecto y `0` pide uno libre; el arnés imprime la
+  línea de CORS que el cliente necesita en `RORQUAL_HTTP_ORIGINS`. **No** abre el navegador.
 - `repl` monta `cliComponent` con `output` del host y arranca `ctx.cli.run()`; al terminar la
   entrada (EOF) el driver detiene el `Handle`.
 
@@ -358,10 +358,10 @@ export function createDenoHarness(options?: DenoHarnessOptions): Harness<Launche
 - **Driver.** `repl`: arrancar el bucle y esperar a que termine o a la señal; `serve`: esperar la
   señal y cerrar con `stop()`. El arnés traduce su señal del host a un `AbortSignal`; el lanzador no
   registra señales.
-- **Assets.** Cada arnés resuelve su mapa de assets como hoy: Deno y Bun importan el cliente como
-  texto, Node lo lee una vez con `node:fs/promises`
-  ([`web-assets.ts`](../platforms/node/examples/web-assets.ts#L1)). El puerto `assets` es el mismo
-  `(request) => Promise<Response>` que ya usan los ejemplos.
+- **Assets.** Cada arnés resuelve su mapa en `hosts/<host>/src/assets.ts`: Deno y Bun importan el
+  cliente como texto y Node lo lee con `node:fs/promises` en la primera petición
+  ([`assets.ts`](../hosts/node/src/assets.ts#L1)). El puerto `assets` es
+  `(request) => Promise<Response>`.
 - **Versión.** `src/version.ts` por arnés; el manifiesto la repite y el script de release de
   [`distribucion.md`](distribucion.md#L91) comprueba que coincidan. `--version` imprime el nombre y
   la versión, con la forma `rorqual <versión>`.
@@ -378,8 +378,8 @@ M15.3, cada vez con su sustituto en la misma entrega:
 | `platforms/<host>/examples/cli.ts`        | `<host>/bin.ts` con el modo `repl`                   | M15.2 ✅ |
 | `platforms/<host>/examples/http.ts`       | `<host>/bin.ts` con el modo `serve`                  | M15.2 ✅ |
 | `platforms/<host>/examples/serve.ts`      | e2e de `serve` en `hosts/<host>/tests/modes.test.ts` | M15.2 ✅ |
-| `platforms/<host>/examples/web.ts`        | `bin.ts` con `serve --ui`                            | M15.3    |
-| `platforms/<host>/examples/web-assets.ts` | `<host>/src/assets.ts`, el mismo mapa que hoy        | M15.3    |
+| `platforms/<host>/examples/web.ts`        | `bin.ts` con `serve --ui`                            | M15.3 ✅ |
+| `platforms/<host>/examples/web-assets.ts` | `<host>/src/assets.ts`, el mismo mapa que hoy        | M15.3 ✅ |
 
 Cambios de tareas y manifiestos:
 
@@ -444,8 +444,9 @@ componer el harness completo, se ve aquí, no en un archivo de ejemplo.
    `createXHarness()`, registro, driver y `bin.ts` de los tres (Node con el loader del repo), tareas
    y manifiestos, retirada de `cli.ts`, `http.ts` y `serve.ts` de los nueve ejemplos afectados,
    contrato `tools/platform-contract/modes.ts` (10 pruebas por host) y e2e de `repl` y `serve`.
-4. **M15.3 — `serve --ui`.** Puerto `assets` por arnés, `--ui`/`--ui-port`, token impreso y línea de
-   CORS; retirada de `web.ts` y del servidor de assets de los ejemplos; e2e de un asset servido.
+4. **M15.3 — `serve --ui`.** ✅ Puerto `assets` por arnés (`hosts/<host>/src/assets.ts`),
+   `--ui`/`--ui-port` (incluido `0`), token impreso y línea de CORS; retirada de `web.ts` y del
+   servidor de assets de los ejemplos; e2e de un asset servido en los tres hosts.
 5. **M15.4 — Documentación y cierre.** Guías, tesis, portabilidad, README, `platforms/README.md`,
    backlog, [`lanzador.md`](lanzador.md) como implementado, P16 y sección «Etapa 5 — M15» del log
    con **D137–D140** registradas y `deno task verify` limpio.
@@ -472,6 +473,11 @@ el núcleo ([`lanzador.md`](lanzador.md#L237)).
   `GET /sessions/:id/events`; token generado impreso y aceptado; `--origins` con CORS y preflight;
   `--port 0` informa el puerto real.
 - **`serve --ui`.** Un asset servido con su tipo, la ruta desconocida `404` y la línea de CORS.
+
+**M15.3 implementada.** Cada arnés monta su mapa de assets y el e2e levanta API y cliente en dos
+puertos efímeros, comprueba `/health` y sirve `index.html`; el contrato de modos pasa a 11 pruebas
+por host.
+
 - **Contrato de modos.** Todos los modos montan con puertos falsos; `stop` idempotente; los fallos
   cerrados del §10.
 - **Suites.** `launcher/tests` en Deno y en Node; `test:modes:{deno,node,bun}`; `deno task verify`
@@ -575,9 +581,10 @@ default de sesiones con el home de D117 (M13); e2e de `serve --ui` en Windows.
 
 ## 18. Preguntas abiertas
 
-1. ¿`serve --ui` reutiliza el mapa de assets de cada arnés o mueve el cliente a un paquete
-   `@rorqual/web-assets` con import attributes para Deno y Bun y lectura para Node? Se decide en
-   M15.3 con el código delante.
+1. ~~¿`serve --ui` reutiliza el mapa de assets de cada arnés o mueve el cliente a un paquete
+   `@rorqual/web-assets`?~~ **Resuelto en M15.3**: el mapa vive en `hosts/<host>/src/assets.ts`;
+   Deno y Bun usan imports de texto y Node lee al primer uso. Un paquete compartido obligaría a un
+   build para Node y no ahorra las dos implementaciones.
 2. ¿El `bin` de Deno se declara en `deno.json` en M15.2 o espera a que la publicación de JSR lo
    soporte? M15.2 entrega `bin.ts` y la tarea; el manifiesto queda para P16.
 3. ¿`repl` necesita historial persistente o entrada multínea? Hoy es una línea por turno; si se

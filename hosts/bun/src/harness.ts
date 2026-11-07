@@ -2,6 +2,7 @@
 import { defaultModes, signalDriver } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import { bunServe, bunSessionFileSystem, bunStdin } from "@rorqual/platform-bun"
+import { createAssetHandler } from "./assets.ts"
 import process from "node:process"
 
 export interface BunHarnessOptions {
@@ -12,6 +13,8 @@ export interface BunHarnessOptions {
 }
 
 /** Puertos y registro del arnés de Bun. */
+const handler = createAssetHandler()
+
 export function createBunHarness(options: BunHarnessOptions = {}): Harness<LauncherPorts> {
   return {
     name: "bun",
@@ -21,6 +24,7 @@ export function createBunHarness(options: BunHarnessOptions = {}): Harness<Launc
       output: options.output ?? ((line: string) => console.log(line)),
       stdin: bunStdin,
       serve: bunServe,
+      assets: (request) => Promise.resolve(handler(request)),
     },
     modes: defaultModes(),
     driver: signalDriver,

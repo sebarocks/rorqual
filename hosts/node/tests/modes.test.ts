@@ -45,6 +45,41 @@ test("node: repl monta con stdin guionizado y sale", async () => {
   await handle.stop()
 })
 
+test("node: serve --ui sirve el cliente y la API en puertos distintos", async () => {
+  const lines: string[] = []
+  const harness = createNodeHarness({ output: (line) => void lines.push(line) })
+  const directory = await tempDirectory()
+  const parsed = parse([
+    "serve",
+    "--anonymous",
+    "--port",
+    "0",
+    "--ui",
+    "--ui-port",
+    "0",
+    "--sessions",
+    `${directory}/sessions`,
+  ], harness.modes)
+  if (parsed.kind !== "selection") throw new Error("expected selection")
+  const handle = await compose(harness.modes, parsed.selection, harness.ports, rootOptions())
+  const api = await waitForAddress(handle.ctx.httpServer)
+  const ui = await waitForLine(lines, "Rorqual UI on ")
+  assertEquals((await fetch(`http://${api.hostname}:${api.port}/health`)).status, 200)
+  const response = await fetch(`${ui}/`)
+  assertEquals(response.status, 200)
+  assert((await response.text()).includes("<html"), "the UI must serve the client shell")
+  await handle.stop()
+})
+
+async function waitForLine(lines: readonly string[], prefix: string): Promise<string> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const line = lines.find((candidate) => candidate.startsWith(prefix))
+    if (line !== undefined) return line.slice(prefix.length)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error(`no line starting with "${prefix}"`)
+}
+
 async function waitForAddress(
   server: { address(): { readonly hostname: string; readonly port: number } | undefined },
 ): Promise<{ readonly hostname: string; readonly port: number }> {
