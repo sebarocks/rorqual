@@ -119,23 +119,36 @@ deno task token          # 32 bytes en hexadecimal
 
 ## 4. Las cuatro formas de usar Rorqual
 
-Las tareas `example:node:*` usan el loader mínimo `tools/node/examples.mjs`, que no consulta el
-grafo de Deno: **Node no necesita Deno para los ejemplos**. Las de Bun usan su `tsconfig`. Los
-comandos directos, sin Deno, están en [`guia-node.md`](guia-node.md) y [`guia-bun.md`](guia-bun.md).
+El harness se arranca con el **bin del arnés de cada runtime**. Los comandos son del runtime, no de
+Deno: Deno ejecuta su bin, Node el suyo y Bun el suyo, y ninguno necesita a los otros.
+
+| Runtime | Bin                 | Se ejecuta con                              |
+| ------- | ------------------- | ------------------------------------------- |
+| Deno    | `hosts/deno/bin.ts` | `deno run …`                                |
+| Node    | `hosts/node/bin.ts` | `node --import ./tools/node/examples.mjs …` |
+| Bun     | `hosts/bun/bin.ts`  | `bun run --tsconfig-override …`             |
+
+Mientras los paquetes no se publiquen (P10.6), Node necesita el loader estático del repo y Bun su
+`tsconfig`; Deno solo permisos. Las tareas `deno task example:<host>:<modo>` son **atajos de
+desarrollo** que envuelven exactamente estos comandos; no son la forma de ejecutar otro runtime.
 
 ### 4.1 CLI interactiva
 
 ```bash
-deno task example:deno:repl
+# Deno
+deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
+  hosts/deno/bin.ts repl
+
+# Node
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
+
+# Bun (`.env` lo carga solo)
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
-El modo `repl` del bin de Deno monta `cliComponent` con `denoStdin`. Node y Bun usan el mismo modo
-con su arnés (la tarea ya incluye el loader de Node o el `tsconfig` de Bun, y `.env`):
+Atajo de desarrollo: `deno task example:<host>:repl`.
 
-| Runtime | Comando                       |
-| ------- | ----------------------------- |
-| Node    | `deno task example:node:repl` |
-| Bun     | `deno task example:bun:repl`  |
+El modo `repl` monta `cliComponent` con el `stdin` del host.
 
 Comandos disponibles:
 
@@ -167,16 +180,19 @@ que ve el modelo**.
 ### 4.2 Servidor HTTP + SSE, con `curl`
 
 ```bash
-deno task example:deno:serve
+# Deno
+deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
+  hosts/deno/bin.ts serve
+
+# Node
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve
+
+# Bun
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 
-Node y Bun:
-
-| Runtime | Comando                        |
-| ------- | ------------------------------ |
-| Node    | `deno task example:node:serve` |
-| Bun     | `deno task example:bun:serve`  |
+Atajo de desarrollo: `deno task example:<host>:serve`.
 
 Recorrido mínimo (usa el token que ya está en `.env`; el bin lo traduce a `--token` si no pasas
 `--token` ni `--anonymous`):
@@ -264,17 +280,20 @@ dos puertos, y el harness autoriza el origen del cliente (ya está en `.env` com
 `RORQUAL_HTTP_ORIGINS=http://127.0.0.1:8788`).
 
 ```bash
-deno task example:deno:ui
+# Deno
+deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
+  hosts/deno/bin.ts serve --ui
+
+# Node
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve --ui
+
+# Bun
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve --ui
 # -> Rorqual HTTP on http://127.0.0.1:8787
 # -> Rorqual UI on http://127.0.0.1:8788
 ```
 
-En Node y Bun cambia solo el comando; el cliente y el token son los mismos:
-
-| Runtime | Comando                     |
-| ------- | --------------------------- |
-| Node    | `deno task example:node:ui` |
-| Bun     | `deno task example:bun:ui`  |
+Atajo de desarrollo: `deno task example:<host>:ui`.
 
 El servidor de assets de Deno y Bun importa `web/` como texto; el de Node lo lee con `node:fs` en la
 primera petición, porque Node no soporta `with { type: "text" }`. `--ui-port` cambia el puerto del

@@ -58,22 +58,26 @@ export RORQUAL_HTTP_TOKEN="$(deno task token)"
 
 ### Los modos, por runtime
 
-El arranque es un **modo** del lanzador (M15): `repl` para la CLI interactiva y `serve` para la API
-HTTP/SSE. Cada runtime trae su arnés (`@rorqual/harness-deno|node|bun`) con sus puertos, su registro
-y su driver; lo que cambia entre runtimes es solo el arnés, no el árbol raíz.
+El arranque es un **modo** del lanzador (M15): `repl` para la CLI, `serve` para la API HTTP/SSE y
+`serve --ui` para la API y el cliente. Cada runtime ejecuta el bin de su arnés
+(`hosts/<runtime>/bin.ts`); ninguno necesita a los otros:
 
-| Modo          | Deno                           | Node                              | Bun                             |
-| ------------- | ------------------------------ | --------------------------------- | ------------------------------- |
-| CLI (`repl`)  | `deno task example:deno:repl`  | `deno task example:node:repl`     | `deno task example:bun:repl`    |
-| API (`serve`) | `deno task example:deno:serve` | `deno task example:node:serve`    | `deno task example:bun:serve`   |
-| Cliente web   | `deno task example:deno:ui`    | `deno task example:node:ui`       | `deno task example:bun:ui`      |
-| Como librería | `deno run examples/agent.ts`   | [guía Node](../docs/guia-node.md) | [guía Bun](../docs/guia-bun.md) |
+```bash
+# Deno
+deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
+  hosts/deno/bin.ts repl
 
-Los tres bins son `hosts/<runtime>/bin.ts` y solo construyen las `RootOptions` del host; el árbol
-raíz y el transporte los monta el lanzador. Las tareas de Node usan `tools/node/examples.mjs`, un
-mapa estático de los paquetes del workspace que no consulta el grafo de Deno; las de Bun usan su
-`tsconfig`. `test:node` (la suite completa) sí necesita `deno` en `PATH`. Los comandos directos de
-cada runtime están en las guías de [`Node`](../docs/guia-node.md) y [`Bun`](../docs/guia-bun.md).
+# Node (loader del repo hasta P10.6)
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
+
+# Bun (tsconfig del repo hasta P10.6; `.env` lo carga solo)
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
+```
+
+Cambia `repl` por `serve` o `serve --ui`. Las tareas `deno task example:<host>:<modo>` son atajos de
+desarrollo que envuelven estos comandos; `test:node` (la suite completa) sí necesita `deno` en
+`PATH`. La forma de librería es host-free: `deno run examples/agent.ts` o su equivalente en Node y
+Bun, con los comandos de [`Node`](../docs/guia-node.md) y [`Bun`](../docs/guia-bun.md).
 
 ### `hello.ts` — el runtime de Stroma
 
@@ -116,7 +120,15 @@ transcript completo.
 ### CLI interactiva — `hosts/deno/bin.ts repl`
 
 ```bash
-OPENAI_API_KEY=... OPENAI_MODEL=... deno task example:deno:repl
+# Deno
+OPENAI_API_KEY=... OPENAI_MODEL=... deno run --env-file=.env --allow-env --allow-net \
+  --allow-read=. --allow-write=.rorqual hosts/deno/bin.ts repl
+
+# Node
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
+
+# Bun
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
 Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/delete <id>`,
@@ -125,8 +137,7 @@ Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/d
 mientras el modelo responde. Este ejemplo todavía no monta `approvalComponent`, así que `/approve`
 solo tiene efecto con una composición que la incluya (ver la nota de la ruta de approval más abajo).
 
-Las variantes de Node y Bun son las mismas: `deno task example:node:repl` y
-`deno task example:bun:repl`.
+Atajo de desarrollo: `deno task example:<host>:repl`.
 
 ### `session-store.ts` — smoke del store
 
@@ -140,7 +151,15 @@ cuarentena de un `.jsonl` ilegible, limpieza de tumbas y borrado con y sin ejecu
 ### HTTP/SSE — `hosts/deno/bin.ts serve`
 
 ```bash
-OPENAI_API_KEY=... OPENAI_MODEL=... RORQUAL_HTTP_TOKEN=... deno task example:deno:serve
+# Deno
+OPENAI_API_KEY=... OPENAI_MODEL=... RORQUAL_HTTP_TOKEN=... deno run --env-file=.env \
+  --allow-env --allow-net --allow-read=. --allow-write=.rorqual hosts/deno/bin.ts serve
+
+# Node
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve
+
+# Bun
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 
@@ -153,8 +172,7 @@ La credencial se resuelve en este orden: `--token`, `RORQUAL_HTTP_TOKEN` del ent
 de 32 bytes hex que el bin imprime. `--anonymous` solo vale para desarrollo y `--no-sse` desmonta el
 stream.
 
-Las variantes de Node y Bun son las mismas: `deno task example:node:serve` y
-`deno task example:bun:serve`.
+Atajo de desarrollo: `deno task example:<host>:serve`.
 
 ### `http-smoke.ts` — smoke del transporte
 
@@ -169,7 +187,15 @@ stream SSE y borrado. No necesita credenciales ni red externa.
 ### Cliente web — `serve --ui`
 
 ```bash
-deno task example:deno:ui
+# Deno
+deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
+  hosts/deno/bin.ts serve --ui
+
+# Node
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve --ui
+
+# Bun
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve --ui
 # -> Rorqual HTTP on http://127.0.0.1:8787
 # -> Rorqual UI on http://127.0.0.1:8788
 ```
@@ -181,7 +207,7 @@ estático y de **otro origen** que el harness; el arnés imprime la línea de CO
 el puerto y `--ui-port 0` pide uno libre. La autenticación sigue siendo `Bearer`: el token se pega
 en la página y se guarda en `sessionStorage`.
 
-Las variantes de Node y Bun son `deno task example:node:ui` y `deno task example:bun:ui`.
+Atajo de desarrollo: `deno task example:<host>:ui`.
 
 ### `web-smoke.ts` — smoke del cliente web
 
@@ -299,7 +325,7 @@ interceptar: el error sigue su camino.
 
 ## Recorrido HTTP con curl
 
-Con el modo `serve` del bin en marcha (`deno task example:deno:serve`):
+Con el modo `serve` del bin en marcha (`hosts/deno/bin.ts serve`):
 
 ```bash
 TOKEN="$RORQUAL_HTTP_TOKEN"
@@ -458,12 +484,12 @@ cabeceras CORS.
 
 ## Recorrido del cliente web
 
-El cliente (`web/`) es estático, sin build y **de otro origen** que el harness. Se necesitan dos
-procesos:
+El cliente (`web/`) es estático, sin build y **de otro origen** que el harness; `serve --ui` monta
+los dos en un proceso:
 
 ```bash
-# API y cliente en un solo proceso; el origen del cliente sale de RORQUAL_HTTP_ORIGINS del .env
-deno task example:deno:ui
+deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
+  hosts/deno/bin.ts serve --ui
 ```
 
 Abre `http://127.0.0.1:8788`, pega la API (`http://127.0.0.1:8787`) y el token, y conecta. El

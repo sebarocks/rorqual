@@ -40,7 +40,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 700 tests (~6 s)
+deno task test                    # 702 tests (~6 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -48,7 +48,7 @@ deno task smoke:extension         # autoextensión de extremo a extremo
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 700 tests en Deno y en Node, el contrato de
+`deno task verify` ejecuta la matriz completa: 702 tests en Deno y en Node, el contrato de
 plataforma en Deno (21), Node (22) y Bun (21), y el contrato de modos de cada arnés (11 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
@@ -118,16 +118,26 @@ plataforma (`denoExtensionStore`, `nodeExtensionStore`). El agente genera un `mo
 con aprobación y la tool aparece en el turno siguiente. Ver [`docs/guia-uso.md`](docs/guia-uso.md) y
 [`docs/fase-7-revision.md`](docs/fase-7-revision.md).
 
-Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
-[`examples/README.md`](examples/README.md): los modos `repl` y `serve` de `hosts/<runtime>/bin.ts`,
-y la librería en `examples/`.
+El arranque se hace con el bin del arnés de cada runtime; `deno task example:<host>:<modo>` es solo
+un atajo de desarrollo. Los comandos directos, las cuatro formas de uso y los atajos están en
+[`examples/README.md`](examples/README.md) y [`docs/guia-uso.md`](docs/guia-uso.md):
+
+```bash
+deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
+  hosts/deno/bin.ts repl
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
+```
+
+Cambia `repl` por `serve` o `serve --ui`. Hasta P10.6, Node y Bun usan el loader y el `tsconfig` del
+repo; cuando los paquetes se publiquen, el bin se instala y no necesita el repo.
 
 ## Comandos
 
 | Comando                           | Qué hace                                                           |
 | --------------------------------- | ------------------------------------------------------------------ |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (700).           |
-| `deno task test:node`             | La misma suite bajo Node (700).                                    |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (702).           |
+| `deno task test:node`             | La misma suite bajo Node (702).                                    |
 | `deno task test:platform:deno`    | Contrato de plataforma Deno (21).                                  |
 | `deno task test:platform:node`    | Contrato de plataforma Node (22).                                  |
 | `deno task test:platform:bun`     | Contrato de plataforma Bun (21).                                   |
@@ -137,7 +147,7 @@ y la librería en `examples/`.
 | `deno task verify`                | Todo lo anterior más `check` y `check:no-host`.                    |
 | `deno task check`                 | Type-check de entrypoints, arneses y ejemplos.                     |
 | `deno task check:no-host`         | Falla si el núcleo o el harness nombran un host.                   |
-| `deno task example:<host>:<modo>` | Modos del bin: `repl`, `serve` y `ui` por runtime.                 |
+| `deno task example:<host>:<modo>` | Atajo de desarrollo para `repl`, `serve` y `ui` por runtime.       |
 | `deno task smoke:<nombre>`        | Smokes contra sistemas reales: `store`, `http`, `web`, `mcp`, etc. |
 | `deno lint` / `deno fmt --check`  | Lint y formato.                                                    |
 
@@ -145,8 +155,8 @@ y la librería en `examples/`.
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 700 del harness + 21 de contrato                                                         |
-| Node                | ✅     | ✅         | 700 del harness + 22 de contrato                                                         |
+| Deno                | ✅     | ✅         | 702 del harness + 21 de contrato                                                         |
+| Node                | ✅     | ✅         | 702 del harness + 22 de contrato                                                         |
 | Bun                 | ✅     | ✅         | 21 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 

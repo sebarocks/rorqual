@@ -80,6 +80,10 @@ Todas las órdenes se ejecutan desde la raíz del repo. `--tsconfig-override` es
 `@rorqual/platform-bun` importa `@rorqual/platform-node` por nombre y Bun no tiene el import map del
 workspace.
 
+No hace falta Deno para ninguna de ellas: son comandos de Bun. Las tareas
+`deno task example:<host>:<modo>` del repo son atajos de desarrollo, no el modo de ejecutar el
+runtime.
+
 ### 3.1 Como librería (sin credenciales)
 
 ```bash

@@ -3739,7 +3739,7 @@ del entorno heredado se registra como **M15-19**.
 retirada de `web.ts`/`web-assets.ts` son M15.3. Los bins no se publican: el `bin` de los manifiestos
 espera al build npm de P10.6.
 
-**Validación.** `deno task test` en Deno y Node en **700** (52 del lanzador); contrato de modos
+**Validación.** `deno task test` en Deno y Node en **702** (52 del lanzador); contrato de modos
 **10/10/10** en Deno, Node y Bun; contratos de plataforma **21/22/21**; `deno task verify`,
 `deno lint` y `deno fmt` limpios; los tres bins responden `--help`, `--show` y `--version`.
 
@@ -3767,7 +3767,7 @@ compartido que obligaría a un build para Node.
 **Límites.** No se sirven cliente y API en el mismo origen, no se abre el navegador y el token sigue
 pegándose a mano (P16).
 
-**Validación.** `deno task test` en Deno y Node en **700**; contrato de modos **11/11/11**;
+**Validación.** `deno task test` en Deno y Node en **702**; contrato de modos **11/11/11**;
 contratos de plataforma **21/22/21**; `deno task verify`, `deno lint` y `deno fmt` limpios; el smoke
 real de `example:deno:ui` responde `200` en `/health` y en `/`.
 
@@ -3807,6 +3807,6 @@ estabilizar `--help`/`--show` como contrato si un consumidor lo usa; `bin` en lo
 publicación de la familia de nueve paquetes (P10.6); unificar el default de sesiones con el home de
 D117.
 
-**Validación.** `deno task test` en Deno y Node en **700**; contratos de plataforma Deno **21**,
+**Validación.** `deno task test` en Deno y Node en **702**; contratos de plataforma Deno **21**,
 Node **22** y Bun **21**; contrato de modos **11/11/11**; `deno task verify`, `deno lint` y
 `deno fmt` limpios; `example:deno:ui` responde `200` en `/health` y en el cliente.

@@ -73,7 +73,9 @@ grafo de Deno**. No hay `node_modules` ni instalación.
 
 ## 3. Las cuatro formas de uso
 
-Todas las órdenes se ejecutan desde la raíz del repo.
+Todas las órdenes se ejecutan desde la raíz del repo. No hace falta Deno para ninguna de ellas: son
+comandos de Node o de Bun. Las tareas `deno task example:<host>:<modo>` del repo son atajos de
+desarrollo, no el modo de ejecutar el runtime.
 
 ### 3.1 Como librería (sin credenciales)
 

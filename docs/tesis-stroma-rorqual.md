@@ -858,7 +858,7 @@ cerrado si no se configura.
 Verificación actual:
 
 ```bash
-deno task test              # 700 tests del harness, Stroma, lanzador y cliente web
+deno task test              # 702 tests del harness, Stroma, lanzador y cliente web
 deno task test:node         # la misma suite en Node
 deno task test:platform:deno  # 21 comprobaciones del contrato
 deno task test:platform:node  # 22 comprobaciones del contrato
