@@ -3770,3 +3770,43 @@ pegándose a mano (P16).
 **Validación.** `deno task test` en Deno y Node en **700**; contrato de modos **11/11/11**;
 contratos de plataforma **21/22/21**; `deno task verify`, `deno lint` y `deno fmt` limpios; el smoke
 real de `example:deno:ui` responde `200` en `/health` y en `/`.
+
+### Cierre de M15 — decisiones D137–D140
+
+**D137 · El arranque es un dato y no un archivo: selección versionada, registro de modos en código y
+driver por host.** Un modo deja de ser «el archivo que se ejecuta». `@rorqual/launcher` resuelve una
+`Selection` versionada (sin rutas, sin módulos y sin plataforma), monta el árbol raíz, monta la
+composición del modo y devuelve un `Handle`; la vida del proceso la decide un `Driver` que aporta el
+host. Los modos (`repl`, `serve` y `serve --ui`) se registran en código y el lanzador no los enumera
+(M15-1, M15-3, M15-4, M15-6, M15-12, M15-13, M15-14).
+
+**D138 · El árbol raíz vive en el lanzador y las decisiones de despliegue viajan en `RootOptions`.**
+El árbol repetido en los ejemplos (`events`, `llm`, `tools`, `sessionStore`, `runManager`) pasa a
+`launcher/src/compose.ts`. Lo que no puede ser genérico —proveedor de LLM, tools, composición de
+sesión, contención y almacén de reglas— entra como `RootOptions` construidas en código por el arnés,
+nunca leídas de la selección ni de un archivo. La composición sigue siendo la fuente de verdad
+(M15-2, M15-16).
+
+**D139 · Los arneses son paquetes propios y los bins no componen.** `hosts/{deno,node,bun}` con
+`@rorqual/harness-*` aportan puertos, registro, driver y `bin.ts`; el bin solo construye las
+`RootOptions` y entrega la línea de comandos a `launch`. La dirección se conserva: los arneses
+dependen del lanzador, del harness y de su plataforma; las plataformas no dependen de nadie de
+arriba. El contrato de modos (`tools/platform-contract/modes.ts`) hereda la prueba de portabilidad
+que daban los ejemplos y corre con `deno test`, `node:test` y `bun:test` (M15-9, M15-10, M15-11,
+M15-15, M15-17, M15-19).
+
+**D140 · Los secretos no entran en la selección y el token de `serve` no es una excepción.** `parse`
+separa los flags `secret` y `compose` los pasa solo al `mount`; `--show` imprime `<redactado>`. La
+credencial se resuelve con `--token`, con `RORQUAL_HTTP_TOKEN` que el bin traduce a flag, o con 32
+bytes hex generados e impresos por el arnés; `--anonymous` es la excepción de desarrollo y
+`httpComponent` sigue fallando cerrado sin ninguno de los tres caminos (M15-5, M15-8).
+
+**Deuda (P16).** TUI y ACP como modos; driver para un host sin proceso; cliente y API en el mismo
+origen; token desde la URL o un almacén seguro del cliente; perfil como fuente de archivo (M13);
+estabilizar `--help`/`--show` como contrato si un consumidor lo usa; `bin` en los manifiestos y
+publicación de la familia de nueve paquetes (P10.6); unificar el default de sesiones con el home de
+D117.
+
+**Validación.** `deno task test` en Deno y Node en **700**; contratos de plataforma Deno **21**,
+Node **22** y Bun **21**; contrato de modos **11/11/11**; `deno task verify`, `deno lint` y
+`deno fmt` limpios; `example:deno:ui` responde `200` en `/health` y en el cliente.

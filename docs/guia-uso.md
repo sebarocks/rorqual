@@ -785,6 +785,7 @@ la versión anterior y el tope es de 16 extensiones por sesión. Ver
 | [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)         | Plan y estado de la portabilidad entre runtimes.                |
 | [`docs/confianza.md`](confianza.md)                             | Postura de confianza y receta de contenedor.                    |
 | [`docs/fase-8-plan.md`](fase-8-plan.md)                         | Plan de la Fase 8 (M5, M4 y M3).                                |
+| [`docs/fase-12-plan.md`](fase-12-plan.md)                       | Plan de la Fase 12 (M15): lanzador, modos y arneses.            |
 | [`platforms/README.md`](../platforms/README.md)                 | Paquetes de plataforma, sus ejemplos y sus tests.               |
 | [`docs/fase-6-plan.md`](fase-6-plan.md)                         | Plan de la Fase 6 (capacidades, aprobación, auditoría).         |
 | [`docs/fase-7-revision.md`](fase-7-revision.md)                 | Cierre de la Fase 7 (autoextensión): contratos, pruebas, deuda. |

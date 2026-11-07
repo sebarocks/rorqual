@@ -10,7 +10,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                                                                                                                                                                                                                                    |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                                                                              |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b y M12 implementadas; M15.1 implementada ([`fase-12-plan.md`](fase-12-plan.md)); M11, M13 y M14 son fichas                                                                                                                                                                                    |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12 y M15 implementadas ([`fase-12-plan.md`](fase-12-plan.md)); M11, M13 y M14 son fichas                                                                                                                                                                                                   |
 | Alcance    | Quince mejoras (M1–M15) y quince preguntas (Q1–Q15), varias ya respondidas                                                                                                                                                                                                                                                               |
 | Diseños    | [`fase-9-plan.md`](fase-9-plan.md) — contexto (M8, M9); [`fase-11-plan.md`](fase-11-plan.md) — cliente MCP (M12); [`fase-12-plan.md`](fase-12-plan.md) — lanzador (M15); [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14); [`lanzador.md`](lanzador.md) — diseño de modos y selección |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                                                       |
@@ -397,11 +397,11 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### Lanzador y modos de arranque (M15)
 
-- **Estado.** **M15.1 implementada**: núcleo host-free en `launcher/` con selección, gramática,
-  `compose`, `launch` y los modos `repl` y `serve` (700 tests). Quedan M15.2 (arneses, bins y
-  migración de ejemplos), M15.3 (`serve --ui` por host) y M15.4 (cierre) según
-  [`fase-12-plan.md`](fase-12-plan.md). No viene de la comparación: viene del estado de los
-  entrypoints —tres formas por runtime, con el árbol raíz repetido en cada una.
+- **Estado.** **Implementada y cerrada** (D137–D140): lanzador host-free en `launcher/`, arneses
+  `@rorqual/harness-{deno,node,bun}` con sus bins, modos `repl`, `serve` y `serve --ui`, contrato de
+  modos (11/11/11) y los ejemplos duplicados retirados. La deuda de arranque es **P16**. No viene de
+  la comparación: viene del estado de los entrypoints —tres formas por runtime, con el árbol raíz
+  repetido en cada una.
 - **Problema.** El modo de arranque no tiene nombre ni lugar: es el archivo que se ejecuta. `repl`,
   `serve` y el servidor de assets se escriben una vez por plataforma, y añadir una TUI o ACP exige
   tres archivos nuevos.
@@ -649,9 +649,9 @@ Lo que sigue, en el orden de la sección 8.
 4. **Etapa 5 — Capacidades (M10, M12, M11, M15, M13, M14).** **Empezada**: M10 (D130) cerró la
    escritura y edición de archivos con guarda de versión. **M12 está cerrada** (cliente MCP por
    stdio/HTTP, tools por sesión, aprobación y exposición) según
-   [`fase-11-plan.md`](fase-11-plan.md). **M15.1 está implementada** (núcleo del lanzador) según
-   [`fase-12-plan.md`](fase-12-plan.md); siguen los arneses, los bins y la migración de ejemplos
-   (M15.2). Después siguen subagentes (M11), perfiles (M13) y artefactos (M14).
+   [`fase-11-plan.md`](fase-11-plan.md). **M15 está cerrada** (lanzador, arneses, bins y
+   `serve --ui`) según [`fase-12-plan.md`](fase-12-plan.md); siguen perfiles (M13), artefactos (M14)
+   y subagentes (M11, al final).
 5. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo: no depende de
    nada y no instala nada. La instalación de artefactos espera a M4.
 

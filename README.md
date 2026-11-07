@@ -124,21 +124,22 @@ y la librería en `examples/`.
 
 ## Comandos
 
-| Comando                          | Qué hace                                                           |
-| -------------------------------- | ------------------------------------------------------------------ |
-| `deno task test`                 | Suite del harness, Stroma, lanzador y cliente web (700).           |
-| `deno task test:node`            | La misma suite bajo Node (700).                                    |
-| `deno task test:platform:deno`   | Contrato de plataforma Deno (21).                                  |
-| `deno task test:platform:node`   | Contrato de plataforma Node (22).                                  |
-| `deno task test:platform:bun`    | Contrato de plataforma Bun (21).                                   |
-| `deno task test:modes:deno`      | Contrato de modos del arnés de Deno (11).                          |
-| `deno task test:modes:node`      | Contrato de modos del arnés de Node (11).                          |
-| `deno task test:modes:bun`       | Contrato de modos del arnés de Bun (11).                           |
-| `deno task verify`               | Todo lo anterior más `check` y `check:no-host`.                    |
-| `deno task check`                | Type-check de entrypoints, plataformas y ejemplos.                 |
-| `deno task check:no-host`        | Falla si el núcleo o el harness nombran un host.                   |
-| `deno task smoke:<nombre>`       | Smokes contra sistemas reales: `store`, `http`, `web`, `mcp`, etc. |
-| `deno lint` / `deno fmt --check` | Lint y formato.                                                    |
+| Comando                           | Qué hace                                                           |
+| --------------------------------- | ------------------------------------------------------------------ |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (700).           |
+| `deno task test:node`             | La misma suite bajo Node (700).                                    |
+| `deno task test:platform:deno`    | Contrato de plataforma Deno (21).                                  |
+| `deno task test:platform:node`    | Contrato de plataforma Node (22).                                  |
+| `deno task test:platform:bun`     | Contrato de plataforma Bun (21).                                   |
+| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (11).                          |
+| `deno task test:modes:node`       | Contrato de modos del arnés de Node (11).                          |
+| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (11).                           |
+| `deno task verify`                | Todo lo anterior más `check` y `check:no-host`.                    |
+| `deno task check`                 | Type-check de entrypoints, arneses y ejemplos.                     |
+| `deno task check:no-host`         | Falla si el núcleo o el harness nombran un host.                   |
+| `deno task example:<host>:<modo>` | Modos del bin: `repl`, `serve` y `ui` por runtime.                 |
+| `deno task smoke:<nombre>`        | Smokes contra sistemas reales: `store`, `http`, `web`, `mcp`, etc. |
+| `deno lint` / `deno fmt --check`  | Lint y formato.                                                    |
 
 ## Plataformas
 
@@ -185,7 +186,7 @@ puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
   y `serve`, selección como dato y arneses por host.
 - [`docs/plugin-first.md`](docs/plugin-first.md) — directriz plugin-first: qué queda en el núcleo y
   qué es un plugin en cada capacidad.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D136) y deuda (P8–P15).
+- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D140) y deuda (P8–P16).
 
 ## Principios
 

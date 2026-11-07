@@ -802,8 +802,11 @@ ramas; el replay de sesiones grabadas protege el loop y el formato; la auditorí
 durable (M4a/M4b); y el contexto se resuelve con un servicio de prompt plugin-first (D127), uso de
 tokens por mensaje (D128), compactación con contrato (D129) y escritura con guarda de versión (D130)
 y **MCP** (M12, D133–D136): cliente stdio/HTTP, tools por sesión con aprobación por llamada y
-exposición diferida. Lo que queda del ciclo son los subagentes (etapa 5), y la deuda declarada como
-P12, P13, P14 (descomposición plugin-first de `fs`) y P15 (reconexión, recursos y OAuth).
+exposición diferida. La etapa 5 cerró también el arranque con **M15** (D137–D140): lanzador
+host-free, modos `repl`, `serve` y `serve --ui`, y un arnés por runtime con su bin. Lo que queda del
+ciclo son los perfiles (M13), los artefactos (M14) y los subagentes (M11), y la deuda declarada como
+P12, P13, P14 (descomposición plugin-first de `fs`), P15 (reconexión, recursos y OAuth) y P16
+(arranque: TUI/ACP, mismo origen, driver sin proceso).
 
 ### Autoextensión
 
@@ -846,8 +849,9 @@ cerrado si no se configura.
 | `@rorqual/harness`    | LLM, tools, sesiones, fs, web, shell, approval, extensiones y transportes.             |
 | Plataformas           | Deno, Node y Bun comparten el contrato de plataforma.                                  |
 | Autoextensión         | MVP implementado: crear, retirar y listar componentes.                                 |
-| Distribución          | Pendiente: publicación dual JSR + npm (**P10.6**).                                     |
-| Mejoras de harness    | Backlog abierto: 13 mejoras, 14 preguntas (**M1–M13**, **Q1–Q14**).                    |
+| Arranque              | Lanzador y arneses (M15): modos `repl`, `serve` y `serve --ui`; un bin por runtime.    |
+| Distribución          | Pendiente: publicación dual JSR + npm (**P10.6**); nueve paquetes y doce artefactos.   |
+| Mejoras de harness    | Backlog abierto: 15 mejoras, 15 preguntas (**M1–M15**, **Q1–Q15**).                    |
 | Aislamiento lógico    | No implementado (`isolate`); cada sesión usa un árbol propio (**P8.4**).               |
 | Intercepción del core | No implementada (`intercept`); Rorqual resuelve la política en la capa de capacidades. |
 
@@ -856,9 +860,10 @@ Verificación actual:
 ```bash
 deno task test              # 700 tests del harness, Stroma, lanzador y cliente web
 deno task test:node         # la misma suite en Node
-deno task test:platform:deno  # 19 comprobaciones del contrato
-deno task test:platform:node  # 20 comprobaciones del contrato
-deno task test:platform:bun   # 19 comprobaciones del contrato
+deno task test:platform:deno  # 21 comprobaciones del contrato
+deno task test:platform:node  # 22 comprobaciones del contrato
+deno task test:platform:bun   # 21 comprobaciones del contrato
+deno task test:modes:deno     # 11 del contrato de modos (Node y Bun: 11 cada uno)
 deno task verify            # type-check + no-host + todas las suites
 ```
 
@@ -891,19 +896,20 @@ cerrar esa distancia sin abandonar las propiedades que hacen distinto al proyect
 El orden detallado y las preguntas abiertas están en
 [`docs/mejoras-pendientes.md`](mejoras-pendientes.md). En resumen:
 
-| Etapa | Mejoras                          | Resultado                                                    |
-| ----- | -------------------------------- | ------------------------------------------------------------ |
-| 0     | Replay (M7)                      | Red de seguridad para tocar formato y loop.                  |
-| 1     | Sesión (M2)                      | Versión, migración y árbol de sesión en un solo cambio.      |
-| 2     | Confianza (M3, M4, M5)           | Modos de ejecución, auditoría durable y reglas persistentes. |
-| 3     | Conversación (M1, M6)            | Streaming y una vista de sesión para los transportes. Hecha. |
-| 4     | Contexto (M8, M9)                | System prompt, instrucciones, tokens y compactación. Hecha.  |
-| 5     | Capacidades (M10, M12, M11, M13) | Escritura y MCP (hechos), subagentes y perfiles.             |
+| Etapa | Mejoras                               | Resultado                                                    |
+| ----- | ------------------------------------- | ------------------------------------------------------------ |
+| 0     | Replay (M7)                           | Red de seguridad para tocar formato y loop.                  |
+| 1     | Sesión (M2)                           | Versión, migración y árbol de sesión en un solo cambio.      |
+| 2     | Confianza (M3, M4, M5)                | Modos de ejecución, auditoría durable y reglas persistentes. |
+| 3     | Conversación (M1, M6)                 | Streaming y una vista de sesión para los transportes. Hecha. |
+| 4     | Contexto (M8, M9)                     | System prompt, instrucciones, tokens y compactación. Hecha.  |
+| 5     | Capacidades (M10, M12, M15, M13, M11) | Escritura, MCP y arranque (hechos), perfiles y subagentes.   |
 
 Las etapas 2, 3 y 4 están cerradas (D120–D129): replay, sesión versionada hasta v3, auditoría
 durable, reglas persistentes, contrato de modos, streaming, vista de sesión y contexto plugin-first
 (prompt, tokens y compactación). La etapa 5 está avanzada: M10 (D130) cerró la escritura con guarda
-de versión y M12 (D133–D136) el cliente MCP. Siguen subagentes, lanzador y perfiles. La contención
+de versión, M12 (D133–D136) el cliente MCP y M15 (D137–D140) el lanzador y los modos. Siguen los
+perfiles (M13), los artefactos (M14) y los subagentes (M11, al final por coste). La contención
 nativa sigue en **P9.3** y la postura de hoy está en [`confianza.md`](confianza.md).
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir

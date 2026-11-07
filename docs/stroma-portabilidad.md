@@ -259,7 +259,7 @@ ctx.use(fsProvider({ roots: ["."] })) // usaba Deno.* por defecto
 Ahora (implementado en la Fase 2):
 
 ```ts
-// platforms/deno/examples/http.ts (Deno)
+// hosts/deno/src/harness.ts (Deno)
 import { denoFileSystem, denoServe } from "@rorqual/platform-deno"
 
 const fsBackend = localFileSystemBackend({ roots: ["."], fileSystem: denoFileSystem })
@@ -269,6 +269,9 @@ ctx.use(httpComponent({ serve: denoServe, authToken }))
 
 Cada provider exige **solo los puertos que usa**, no un bundle: `fs` no puede pedir un runner ni
 `web` un servidor. La composición sigue siendo explícita y el provider sigue siendo puro.
+
+**M15 resolvió la repetición sin un bundle de puertos.** El lanzador monta el árbol raíz y cada
+arnés aporta sus `ports`, su registro de modos y su driver; el bundle `Platform` no hizo falta.
 
 **El bundle `Platform` quedó aplazado, a propósito.** La propuesta original era un objeto único con
 `name`, `pathStyle`, `fileSystem`, `commandRunner`, `serve` y `stdin`. Al implementarlo se vio que
@@ -502,11 +505,12 @@ sesiones): dos copias de `node:fs` solo darían dos sitios donde divergir.
   sigue siendo para la suite completa, no para los tests de plataforma. La suite completa bajo Bun
   sigue pendiente: sus tests importan `@std/assert` (JSR) y Bun no lo resuelve sin publicar el
   paquete.
-- **Ejemplos por runtime.** Cada plataforma tiene las cuatro formas de uso en
-  `platforms/<runtime>/examples/` —CLI, HTTP/SSE, web y el smoke de servidor— y cada una se ejecuta
-  con `deno task example:<runtime>:<forma>`. La forma de librería (`examples/agent.ts`,
-  `examples/hello.ts`) es host-free y se comparte. Los archivos de una misma forma son casi
-  idénticos a propósito: la repetición es la documentación de lo que cambia entre runtimes.
+- **Arranque por runtime (M15).** Cada runtime tiene su arnés en `hosts/<runtime>/` con los puertos,
+  el registro de modos y el driver; los modos `repl`, `serve` y `serve --ui` se ejecutan con
+  `deno task example:<runtime>:<modo>`. El árbol raíz lo monta el lanzador una sola vez, así que ya
+  no hay cuatro copias por plataforma. La forma de librería (`examples/agent.ts`,
+  `examples/hello.ts`) sigue siendo host-free y se comparte; la portabilidad del arranque la
+  demuestra `test:modes:<runtime>`, no los ejemplos.
 - **Sintaxis erasable (23 de octubre de 2026).** `FiberState` pasó de `enum` a objeto constante con
   tipo unión y se quitaron las parameter properties de los tests; `deno task test:node` ya no usa
   `--experimental-transform-types`. La suite completa corre en Node 24.15 y 26.12 (408/408), y

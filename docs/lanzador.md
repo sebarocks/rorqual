@@ -1,14 +1,15 @@
 # El lanzador: modos de arranque y selección
 
-| Campo            | Valor                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Estado           | **Diseño cerrado.** Sin implementar.                                                                                |
-| Plan             | [`fase-12-plan.md`](fase-12-plan.md): entregas M15.0–M15.4, decisiones M15-1–M15-18.                                |
-| Ficha            | M15 de [`mejoras-pendientes.md`](mejoras-pendientes.md). Precede a M13 y no la bloquea.                             |
-| Ámbito           | Modos, gramática de la línea de comandos, selección, driver por host y empaquetado por plataforma.                  |
-| Contratos nuevos | `Selection`, `SelectionSource`, `Composition<P>`, `Handle`, `Driver`.                                               |
-| No toca          | `@stroma/core`, `@rorqual/harness` ni `platforms/*`.                                                                |
-| Diseño hermano   | [`modelo-extensiones.md`](modelo-extensiones.md): el perfil de M13 es una **fuente de selección** de este lanzador. |
+| Campo            | Valor                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Estado           | **Implementado (M15.1–M15.3).**                                                                                         |
+| Plan             | [`fase-12-plan.md`](fase-12-plan.md): entregas M15.0–M15.4, decisiones M15-1–M15-19.                                    |
+| Implementación   | `@rorqual/launcher` (`launcher/`), arneses en `hosts/{deno,node,bun}` y contrato en `tools/platform-contract/modes.ts`. |
+| Ficha            | M15 de [`mejoras-pendientes.md`](mejoras-pendientes.md). Precede a M13 y no la bloquea.                                 |
+| Ámbito           | Modos, gramática de la línea de comandos, selección, driver por host y empaquetado por plataforma.                      |
+| Contratos nuevos | `Selection`, `SelectionSource`, `Composition<P>`, `Handle`, `Driver`.                                                   |
+| No toca          | `@stroma/core`, `@rorqual/harness` ni `platforms/*`.                                                                    |
+| Diseño hermano   | [`modelo-extensiones.md`](modelo-extensiones.md): el perfil de M13 es una **fuente de selección** de este lanzador.     |
 
 ## 1. Propósito
 
@@ -21,11 +22,12 @@ host.
 No es un rediseño del harness: no añade capacidades ni puertos. Es el punto donde se enchufan M13
 (el perfil como fuente de selección) y M14 (artefactos de perfil).
 
-## 2. Lo que hay hoy
+## 2. Lo que había antes de M15
 
-Cada forma de uso está en `platforms/<runtime>/examples/` y repite, en todos los casos, el mismo
-árbol raíz: `eventsComponent`, el proveedor de LLM, `toolsProvider`, `sessionStoreComponent`,
-`runManagerComponent`. Lo que cambia entre archivos es el transporte y la espera:
+El diagnóstico que justificó el lanzador: cada forma de uso estaba en
+`platforms/<runtime>/examples/` y repetía, en todos los casos, el mismo árbol raíz:
+`eventsComponent`, el proveedor de LLM, `toolsProvider`, `sessionStoreComponent`,
+`runManagerComponent`. Lo que cambiaba entre archivos era el transporte y la espera:
 
 | Forma    | Transporte                                            | Espera          | Puertos                                |
 | -------- | ----------------------------------------------------- | --------------- | -------------------------------------- |
@@ -125,6 +127,12 @@ Reglas:
 - Las opciones de la selección son **JSON serializables** y se validan al montar con el mismo
   validador que el flag (R4 de M13).
 - La selección **no** lleva `platform`: el host es el binario o el entrypoint, nunca un dato.
+
+**Nota de implementación (M15.1).** El código difiere del boceto en tres puntos, todos reflejados en
+[`fase-12-plan.md`](fase-12-plan.md) §4: `Composition.components` es una función de las opciones
+(para que `--show` refleje `--no-sse` y `--ui`), `Composition.validate` permite que una combinación
+inválida falle como error de uso en `parse`, y `compose` recibe los `secrets` que `parse` separó de
+la selección. `Harness<P>` y `signalDriver` viven también en el lanzador (M15.2).
 
 ## 6. Modos
 

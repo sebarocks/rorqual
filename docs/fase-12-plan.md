@@ -447,9 +447,9 @@ componer el harness completo, se ve aquí, no en un archivo de ejemplo.
 4. **M15.3 — `serve --ui`.** ✅ Puerto `assets` por arnés (`hosts/<host>/src/assets.ts`),
    `--ui`/`--ui-port` (incluido `0`), token impreso y línea de CORS; retirada de `web.ts` y del
    servidor de assets de los ejemplos; e2e de un asset servido en los tres hosts.
-5. **M15.4 — Documentación y cierre.** Guías, tesis, portabilidad, README, `platforms/README.md`,
-   backlog, [`lanzador.md`](lanzador.md) como implementado, P16 y sección «Etapa 5 — M15» del log
-   con **D137–D140** registradas y `deno task verify` limpio.
+5. **M15.4 — Documentación y cierre.** ✅ Guías, tesis, portabilidad, distribución, README,
+   `platforms/README.md`, backlog y [`lanzador.md`](lanzador.md) como implementado; **D137–D140** y
+   **P16** registradas en el log y `deno task verify` limpio.
 
 La fuente de archivo de M13 no entra: cuando M13 cierre, será una `SelectionSource` más y no se toca
 el núcleo ([`lanzador.md`](lanzador.md#L237)).
