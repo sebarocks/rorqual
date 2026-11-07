@@ -175,6 +175,8 @@ puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
   `FsBackend`, backend local y decisiones cerradas.
 - [`docs/fase-11-plan.md`](docs/fase-11-plan.md) — plan de la Fase 11 (M12): cliente MCP, transporte
   stdio y HTTP, tools por sesión, aprobación por llamada y exposición diferida.
+- [`docs/fase-12-plan.md`](docs/fase-12-plan.md) — plan de la Fase 12 (M15): lanzador, modos `repl`
+  y `serve`, selección como dato y arneses por host.
 - [`docs/plugin-first.md`](docs/plugin-first.md) — directriz plugin-first: qué queda en el núcleo y
   qué es un plugin en cada capacidad.
 - [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D136) y deuda (P8–P15).

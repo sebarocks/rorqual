@@ -2,7 +2,8 @@
 
 | Campo            | Valor                                                                                                               |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Estado           | **Propuesta de diseño.** Sin implementar.                                                                           |
+| Estado           | **Diseño cerrado.** Sin implementar.                                                                                |
+| Plan             | [`fase-12-plan.md`](fase-12-plan.md): entregas M15.0–M15.4, decisiones M15-1–M15-18.                                |
 | Ficha            | M15 de [`mejoras-pendientes.md`](mejoras-pendientes.md). Precede a M13 y no la bloquea.                             |
 | Ámbito           | Modos, gramática de la línea de comandos, selección, driver por host y empaquetado por plataforma.                  |
 | Contratos nuevos | `Selection`, `SelectionSource`, `Composition<P>`, `Handle`, `Driver`.                                               |
@@ -267,3 +268,8 @@ para el bin de Node.
 4. ¿`--sessions <dir>` alcanza hasta D117, o el lanzador espera al home?
 5. ¿El driver de un host sin proceso se diseña en este documento o aparte, cuando haya un host que
    lo necesite?
+
+**Resueltas en el plan.** La 1 es M15-9 (no se publica ningún bin antes de P10.6), la 2 es M15-8
+(genera 32 bytes hex e imprime), la 3 es M15-11 (se retiran; los smokes de `examples/` se quedan),
+la 4 es M15-12 (`--sessions` con el default actual y el home con M13/D117) y la 5 queda fuera de
+M15, en **P16**.
