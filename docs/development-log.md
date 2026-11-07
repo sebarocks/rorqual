@@ -3662,3 +3662,43 @@ oráculo de conformidad en pruebas (M12-27).
 **Validación.** `deno task test` en Deno y Node en **650**; contratos de plataforma Deno **21**,
 Node **22** y Bun **21**; `deno task verify`, `deno lint` y `deno fmt` limpios; `smoke:mcp` y
 `smoke:mcp-http` limpios.
+
+### M15.1 — Núcleo del lanzador
+
+**Qué entra.** El paquete nuevo `@rorqual/launcher` (host-free) con la selección como dato y el
+ciclo de arranque. No hay arneses ni bins todavía: el modo se monta desde las pruebas con puertos
+falsos.
+
+- **`contracts.ts`.** `LauncherPorts` (base `sessionFileSystem`/`workspace`/`output`, y `stdin`,
+  `serve` y `assets` por modo), `Selection` de dos niveles (`root` con sesiones y modo de ejecución,
+  `options` con lo del modo), `Secrets` fuera de la selección, `FlagSpec`, `Composition<P>`,
+  `Handle`, `Driver`, `RootOptions`, `ModeRegistry` y `LaunchConfig`.
+- **`args.ts`.** Gramática con corte en el primer token desconocido; flags comunes en todos los
+  modos; defaults resueltos en `parse` (`sessions`, `execution-mode`); validación por flag
+  (`--port`, `--ui-port`, `--execution-mode`, `--token`); `--token`/`--anonymous` excluyentes;
+  `--show` sin montar y `--help`, `--version`, `--list-modes`; el registro se valida antes de
+  interpretar (clave y nombre, flags repetidos, flags del lanzador redeclarados).
+- **`compose.ts`.** Monta `events`, `llm`, `tools`, `approvalRules` (opcional), `sessionStore` y
+  `runManager`, después el modo; revierte lo montado si algo falla; `stop()` idempotente; valida
+  selección y puertos antes de montar.
+- **`launch.ts` y `render.ts`.** `launch` devuelve 0/1/2 sin llamar a `exit`, imprime la ayuda en
+  errores de uso, entrega el `Handle` al driver y cierra al terminar o al fallar. `--show` redacta
+  secretos y lista los componentes del modo.
+- **Modos.** `repl` monta `cliComponent` y expone `ctx.cli.run()` como `start`; `serve` monta
+  `httpComponent` y `sseComponent`, genera e imprime un token si no hay `--token` ni `--anonymous`,
+  y acepta `--ui` con un segundo `serve` para el mapa de assets (el mapa por host llega en M15.3).
+- **Harness.** Único cambio aditivo: `DEFAULT_SESSION_DIRECTORY` exportado (M15-16).
+- **Tareas.** `launcher` entra en el workspace, `deno task test`, `deno task check` y
+  `check:no-host`; la suite de Node descubre `launcher/tests`.
+
+**Decisiones aplicadas.** M15-1, M15-2, M15-3, M15-4, M15-5, M15-6, M15-8, M15-12, M15-13, M15-14,
+M15-16 y M15-18. Refinamientos sobre el plan: `Composition.components` es una función de las
+opciones (para que `--show` refleje `--no-sse` y `--ui`), `Composition.validate` permite que las
+combinaciones inválidas fallen como error de uso en `parse`, `compose` recibe los `secrets` y
+`LaunchConfig.host` nombra el host en los mensajes.
+
+**Límites.** Sin arneses, drivers ni bins (M15.2). `--ui` monta el servidor de assets con el puerto
+del host, pero la migración de `web.ts`/`web-assets.ts` es M15.3.
+
+**Validación.** `deno task test` en Deno y Node en **700** (50 pruebas nuevas del lanzador);
+`deno task check`, `check:no-host`, `deno lint` y `deno fmt` limpios.

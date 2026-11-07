@@ -1,0 +1,101 @@
+/** Puertos y datos de despliegue falsos para las pruebas del lanzador. */
+import type { Llm, ServeFn, SessionFileSystem, StdinPort } from "@rorqual/harness"
+import type { LauncherPorts, RootOptions } from "../../src/contracts.ts"
+
+/** Filesystem de sesiones en memoria: suficiente para `restore`, `create` y `append`. */
+export function memoryFileSystem(): SessionFileSystem {
+  const files = new Map<string, string>()
+  return {
+    ensureDirectory: () => Promise.resolve(),
+    listFiles: (directory) =>
+      Promise.resolve(
+        [...files.keys()]
+          .filter((path) => path.startsWith(`${directory}/`))
+          .map((path) => path.slice(directory.length + 1))
+          .filter((name) => !name.includes("/")),
+      ),
+    readTextFile: (path) => Promise.resolve(files.get(path)),
+    appendTextFile: (path, content) => {
+      files.set(path, (files.get(path) ?? "") + content)
+      return Promise.resolve()
+    },
+    rename: (from, to) => {
+      const content = files.get(from)
+      if (content === undefined) return Promise.resolve(false)
+      files.delete(from)
+      files.set(to, content)
+      return Promise.resolve(true)
+    },
+    remove: (path) => Promise.resolve(void files.delete(path)),
+  }
+}
+
+/** LLM de eco: responde el último mensaje de usuario; no usa red. */
+export function echoLlm(): Llm {
+  return {
+    complete: ({ messages }) => {
+      const input = messages.filter((message) => message.role === "user").at(-1)?.content ?? ""
+      return Promise.resolve({ content: `eco: ${input}` })
+    },
+  }
+}
+
+/** Datos de despliegue por defecto: LLM de eco, sin tools y con la composición de sesión estándar. */
+export function rootOptions(overrides: Partial<RootOptions> = {}): RootOptions {
+  return { llm: echoLlm(), tools: [], ...overrides }
+}
+
+/** Puertos base con salida capturada, para inspeccionar lo que imprime el lanzador. */
+export function basePorts(
+  overrides: Partial<LauncherPorts> = {},
+): LauncherPorts & { readonly lines: string[] } {
+  const lines: string[] = []
+  return {
+    sessionFileSystem: memoryFileSystem(),
+    workspace: "/workspace",
+    ...overrides,
+    output: overrides.output ?? ((line: string) => void lines.push(line)),
+    lines,
+  }
+}
+
+/** Entrada de líneas guionizada. */
+export function scriptedStdin(lines: readonly string[]): StdinPort {
+  return () =>
+    (async function* () {
+      for (const line of lines) yield line
+    })()
+}
+
+/** `serve` falso: guarda el handler por puerto y no abre sockets. */
+export interface FakeServe {
+  readonly serve: ServeFn
+  readonly calls: { readonly hostname: string; readonly port: number }[]
+  fetch(port: number, request: Request): Promise<Response>
+}
+
+export function fakeServe(): FakeServe {
+  const handlers = new Map<number, (request: Request) => Promise<Response>>()
+  const calls: { hostname: string; port: number }[] = []
+  const serve: ServeFn = (options, handler) => {
+    calls.push({ hostname: options.hostname, port: options.port })
+    handlers.set(options.port, handler)
+    queueMicrotask(() => options.onListen?.({ hostname: options.hostname, port: options.port }))
+    return { shutdown: () => Promise.resolve() }
+  }
+  return {
+    serve,
+    calls,
+    fetch(port, request) {
+      const handler = handlers.get(port)
+      if (handler === undefined) throw new Error(`no server on port ${port}`)
+      return handler(request)
+    },
+  }
+}
+
+/** Token impreso por `serve` cuando no recibe `--token`. */
+export function printedToken(lines: readonly string[]): string | undefined {
+  const line = lines.find((candidate) => candidate.startsWith("Rorqual HTTP token: "))
+  return line?.slice("Rorqual HTTP token: ".length)
+}

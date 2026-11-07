@@ -2,6 +2,7 @@
   "workspace": [
     "./stroma/packages/*",
     "./rorqual",
+    "./launcher",
     "./platforms/*"
   ],
   "exclude": [
@@ -41,9 +42,9 @@
     ]
   },
   "tasks": {
-    "test": "deno test stroma/packages/core/tests rorqual/tests web/tests",
-    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts platforms/deno/examples/serve.ts platforms/node/examples/serve.ts platforms/bun/examples/serve.ts platforms/deno/examples/cli.ts platforms/deno/examples/http.ts platforms/deno/examples/web.ts platforms/node/examples/cli.ts platforms/node/examples/http.ts platforms/node/examples/web.ts platforms/bun/examples/cli.ts platforms/bun/examples/http.ts platforms/bun/examples/web.ts examples/extension-smoke.ts",
-    "check:no-host": "sh -c '! grep -RInE \"(Deno|Bun|process)[[:space:]]*[.[]|(^|[^[:alnum:]_$])(node|bun|cloudflare):|require[[:space:]]*\\(|globalThis[[:space:]]*\\.[[:space:]]*(Deno|Bun|process)|typeof[[:space:]]+(Deno|Bun|process)\" stroma/packages/core/mod.ts stroma/packages/core/src rorqual/mod.ts rorqual/src --include=*.ts'",
+    "test": "deno test stroma/packages/core/tests rorqual/tests launcher/tests web/tests",
+    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts launcher/mod.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts platforms/deno/examples/serve.ts platforms/node/examples/serve.ts platforms/bun/examples/serve.ts platforms/deno/examples/cli.ts platforms/deno/examples/http.ts platforms/deno/examples/web.ts platforms/node/examples/cli.ts platforms/node/examples/http.ts platforms/node/examples/web.ts platforms/bun/examples/cli.ts platforms/bun/examples/http.ts platforms/bun/examples/web.ts examples/extension-smoke.ts",
+    "check:no-host": "sh -c '! grep -RInE \"(Deno|Bun|process)[[:space:]]*[.[]|(^|[^[:alnum:]_$])(node|bun|cloudflare):|require[[:space:]]*\\(|globalThis[[:space:]]*\\.[[:space:]]*(Deno|Bun|process)|typeof[[:space:]]+(Deno|Bun|process)\" stroma/packages/core/mod.ts stroma/packages/core/src rorqual/mod.ts rorqual/src launcher/mod.ts launcher/src --include=*.ts'",
     "check:no-deno": "deno task check:no-host",
     "test:node": "node --import ./tools/node/register.mjs ./tools/node/run.mjs",
     "token": "deno eval \"const b = crypto.getRandomValues(new Uint8Array(32)); console.log(Array.from(b, (n) => n.toString(16).padStart(2, '0')).join(''))\"",

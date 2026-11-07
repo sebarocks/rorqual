@@ -5,7 +5,7 @@
 | Campo        | Valor                                                                                                                                                                                                                 |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M15** (lanzador y modos de arranque). Diseño cerrado en [`lanzador.md`](lanzador.md)                                                                   |
-| Estado       | **Abierto (M15.0–M15.4 previstas).** M15 no tiene código: la suite está en 650 tests, los contratos en 21/22/21 y `deno task verify` pasa completo                                                                    |
+| Estado       | **M15.1 implementada (M15.2–M15.4 previstas).** La suite está en 700 tests, los contratos en 21/22/21 y `deno task verify` pasa completo                                                                              |
 | Decisiones   | Las preguntas de [`lanzador.md`](lanzador.md) §16 se responden aquí; las estructurales se registran como **D137–D140** al cerrar cada entrega; la deuda posterior es **P16**                                          |
 | Estrategia   | **Selección como dato, registro de modos en código, árbol raíz compartido y driver por host.** El lanzador es host-free; los arneses `@rorqual/harness-*` aportan puertos, driver y bin, y las plataformas no cambian |
 | Verificación | `deno task verify` completo, contrato de modos por plataforma, e2e de `repl` y `serve` por host y retirada de los quince ejemplos duplicados                                                                          |
@@ -141,7 +141,9 @@ export interface Composition<P extends LauncherPorts> {
   readonly description: string
   readonly flags: readonly FlagSpec[]
   /** Nombres de los componentes que el modo monta; es lo que imprime `--show`. */
-  readonly components: readonly string[]
+  readonly components: (options: Readonly<Record<string, unknown>>) => readonly string[]
+  /** Valida la combinación de opciones; lanza un error de uso desde `parse`. */
+  readonly validate?: (options: Readonly<Record<string, unknown>>, secrets: Secrets) => void
   /** Componentes del modo, montados después del árbol raíz. No bloquea. */
   readonly mount: (
     ctx: Context,
@@ -168,7 +170,9 @@ export type Driver = (handle: Handle, signal: AbortSignal) => Promise<void>
 export interface RootOptions {
   readonly llm: Llm
   readonly tools?: readonly ToolDefinition[]
-  readonly events?: { readonly onError?: (error: unknown) => void }
+  readonly events?: {
+    readonly onError?: (error: unknown, source: ObserverSource) => void
+  }
   /** Composición de cada árbol de sesión. Por defecto `defaultComposition()`. */
   readonly sessionComposition?: Component | readonly Component[]
   readonly containment?: SandboxBackend
@@ -185,7 +189,7 @@ export type Parsed =
   | { readonly kind: "help"; readonly mode?: string }
   | { readonly kind: "version" }
   | { readonly kind: "list-modes" }
-  | { readonly kind: "show"; readonly selection: Selection }
+  | { readonly kind: "show"; readonly selection: Selection; readonly secrets: Secrets }
 
 export type ModeRegistry<P extends LauncherPorts = LauncherPorts> = ReadonlyMap<
   string,
@@ -193,8 +197,9 @@ export type ModeRegistry<P extends LauncherPorts = LauncherPorts> = ReadonlyMap<
 >
 
 export interface LaunchConfig<P extends LauncherPorts> {
+  /** Nombre del host para los mensajes: `deno`, `node`, `bun`. */
+  readonly host: string
   readonly argv: readonly string[]
-  readonly environ: Readonly<Record<string, string | undefined>>
   readonly version: string
   readonly ports: P
   readonly root: RootOptions
@@ -204,12 +209,16 @@ export interface LaunchConfig<P extends LauncherPorts> {
   readonly signal?: AbortSignal
 }
 
-export function parse(argv: readonly string[], registry: ModeRegistry): Parsed
+export function parse<P extends LauncherPorts>(
+  argv: readonly string[],
+  registry: ModeRegistry<P>,
+): Parsed
 export function compose<P extends LauncherPorts>(
   registry: ModeRegistry<P>,
   selection: Selection,
   ports: P,
   root: RootOptions,
+  secrets?: Secrets,
 ): Promise<Handle>
 export function launch<P extends LauncherPorts>(config: LaunchConfig<P>): Promise<number>
 ```
@@ -224,8 +233,8 @@ Reglas:
   modo de ejecución que promete contención (`read-only`) y no tiene backend falla cerrado, como hoy.
 - `launch` = `parse` + render de comandos + `compose` + `driver`; devuelve el código de salida (0
   correcto, 2 uso incorrecto, 1 fallo de composición) y no llama a `exit`.
-- `LauncherError` con códigos estables (`usage`, `unknown_mode`, `missing_port`, `unavailable`) y
-  `exitCode`; el bin imprime el mensaje y asigna el código.
+- `LauncherError` con códigos estables (`usage`, `unknown_mode`, `missing_port`, `unavailable`,
+  `invalid_selection`) y `exitCode`; el bin imprime el mensaje y asigna el código.
 - Un modo o un puerto ausente falla cerrado con un error que **nombra el modo y el host**.
 - El registro es `ModeRegistry<P>` y **se inyecta**; el lanzador nunca enumera modos ni importa un
   arnés. `parse` solo lee nombre, descripción y flags, así que la varianza del `mount` no estorba.
@@ -426,11 +435,12 @@ componer el harness completo, se ve aquí, no en un archivo de ejemplo.
 
 ## 11. Entregas
 
-1. **M15.0 — Plan y decisiones.** Este documento: preguntas de [`lanzador.md`](lanzador.md) §16
+1. **M15.0 — Plan y decisiones.** ✅ Este documento: preguntas de [`lanzador.md`](lanzador.md) §16
    respondidas y tabla de decisiones cerrada.
-2. **M15.1 — Núcleo del lanzador.** Paquete `launcher/` con `Selection`, `parse`, `compose`,
-   `launch`, `Handle`, `Driver`, los modos `repl` y `serve`, `LauncherError` y las pruebas host-free
-   con puertos falsos. No toca el harness, las plataformas ni las tareas; no hay bin todavía.
+2. **M15.1 — Núcleo del lanzador.** ✅ Paquete `launcher/` con `Selection`, `parse`, `compose`,
+   `launch`, `Handle`, `Driver`, los modos `repl` y `serve`, `LauncherError` y 50 pruebas host-free
+   con puertos falsos. Solo toca el harness para exportar `DEFAULT_SESSION_DIRECTORY` (M15-16); no
+   hay bin todavía.
 3. **M15.2 — Arneses, bins y migración.** Paquetes `hosts/{deno,node,bun}`, `createXHarness()`,
    registro, drivers, `bin.ts` de los tres (Node con el loader del repo), tareas y manifiestos,
    retirada de `cli.ts`, `http.ts` y `serve.ts` de los nueve ejemplos afectados, contrato de modos y
@@ -467,6 +477,10 @@ el núcleo ([`lanzador.md`](lanzador.md#L237)).
   cerrados del §10.
 - **Suites.** `launcher/tests` en Deno y en Node; `test:modes:{deno,node,bun}`; `deno task verify`
   completo; `deno lint` y `deno fmt` limpios.
+
+**M15.1 implementada.** 50 pruebas en `launcher/tests`: gramática y secretos, ciclo de composición,
+fallos cerrados por puerto, `repl` con `stdin` guionizado y `serve` con `serve: null`, con un
+`serve` falso, con token generado y con `--ui` servido desde el puerto `assets`.
 
 ## 13. Decisiones
 

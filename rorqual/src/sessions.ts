@@ -118,7 +118,13 @@ export interface SessionFileSystem {
   remove(path: string): Promise<void>
 }
 
-const DEFAULT_DIRECTORY = ".rorqual/sessions"
+/**
+ * Directorio de sesiones por defecto cuando la composición no declara uno.
+ *
+ * Se exporta para que el lanzador (`@rorqual/launcher`) no repita el literal: el default es del
+ * harness y el lanzador solo lo usa como valor de `Selection.root.sessions`.
+ */
+export const DEFAULT_SESSION_DIRECTORY = ".rorqual/sessions"
 const SESSION_ID = /^[a-zA-Z0-9_-]+$/
 
 /**
@@ -256,7 +262,7 @@ interface ParsedSession {
 }
 
 export function sessionStoreComponent(options: SessionStoreOptions): Component {
-  const directory = options.directory ?? DEFAULT_DIRECTORY
+  const directory = options.directory ?? DEFAULT_SESSION_DIRECTORY
   const createId = options.createId ?? (() => crypto.randomUUID())
   const createEntryId = options.createEntryId ?? (() => crypto.randomUUID())
   const now = options.now ?? (() => new Date())

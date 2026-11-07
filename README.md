@@ -9,6 +9,7 @@ agentes construido encima.
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `stroma/packages/core` | Runtime de composición: Context, fibers, efectos revertibles, coeffectos y loader.                                                                     |
 | `rorqual/`             | Harness de agentes: LLM con streaming, tools, sesiones, prompt/tokens/compactación, `fs`, `web`, `shell`, `mcp`, approval, extensiones, HTTP/SSE, CLI. |
+| `launcher/`            | Lanzador host-free: selección, modos `repl` y `serve` y arranque por modo (M15).                                                                       |
 | `platforms/`           | Un paquete por runtime: `@rorqual/platform-deno`, `-node` y `-bun`.                                                                                    |
 | `web/`                 | Cliente web estático, sin build.                                                                                                                       |
 | `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                                                                                 |
@@ -38,7 +39,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 650 tests (~6 s)
+deno task test                    # 700 tests (~6 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -46,7 +47,7 @@ deno task smoke:extension         # autoextensión de extremo a extremo
 deno task verify                  # type-check + hosts + cinco suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 650 tests en Deno y en Node, y el contrato de
+`deno task verify` ejecuta la matriz completa: 700 tests en Deno y en Node, y el contrato de
 plataforma en Deno (19), Node (20) y Bun (19). La suite completa bajo Bun sigue pendiente por
 `@std/assert`; su contrato sí corre con `bun:test`.
 
@@ -123,8 +124,8 @@ Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 
 | Comando                          | Qué hace                                                           |
 | -------------------------------- | ------------------------------------------------------------------ |
-| `deno task test`                 | Suite del harness, Stroma y cliente web (650).                     |
-| `deno task test:node`            | La misma suite bajo Node (650).                                    |
+| `deno task test`                 | Suite del harness, Stroma, lanzador y cliente web (700).           |
+| `deno task test:node`            | La misma suite bajo Node (700).                                    |
 | `deno task test:platform:deno`   | Contrato de plataforma Deno (21).                                  |
 | `deno task test:platform:node`   | Contrato de plataforma Node (22).                                  |
 | `deno task test:platform:bun`    | Contrato de plataforma Bun (21).                                   |
@@ -138,8 +139,8 @@ Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 650 del harness + 21 de contrato                                                         |
-| Node                | ✅     | ✅         | 650 del harness + 22 de contrato                                                         |
+| Deno                | ✅     | ✅         | 700 del harness + 21 de contrato                                                         |
+| Node                | ✅     | ✅         | 700 del harness + 22 de contrato                                                         |
 | Bun                 | ✅     | ✅         | 21 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 

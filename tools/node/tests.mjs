@@ -14,6 +14,7 @@ export function testFiles(root) {
   return [
     ...walk("stroma/packages/core/tests"),
     ...walk("rorqual/tests"),
+    ...walk("launcher/tests"),
     ...walk("web/tests"),
   ].sort()
 }
