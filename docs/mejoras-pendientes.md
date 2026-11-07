@@ -410,7 +410,8 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   ([`apps/cli/src/args.ts`](../research/deepseek-harness/apps/cli/src/args.ts)). Un despliegue
   cambia de composición por bundle, no por binario
   ([`packages/bundle/acp-app/README.md`](../research/deepseek-harness/packages/bundle/acp-app/README.md)).
-  En Rorqual, `platforms/*/examples/` repite el árbol raíz en cada forma.
+  En Rorqual, antes de M15.2, `platforms/*/examples/` repetía el árbol raíz en cada forma; hoy lo
+  monta el lanzador y cada host aporta su bin.
 - **Propuesta.** Un lanzador host-free con la selección como dato, la composición registrada en
   código y el driver por host; `repl` y `serve` (con `--ui`) como modos; tres arneses
   `@rorqual/harness-*` con su registro y su bin. Ver [`lanzador.md`](lanzador.md) §5 y §9.

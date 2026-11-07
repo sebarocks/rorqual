@@ -15,6 +15,18 @@
       ],
       "@rorqual/platform-bun": [
         "../../platforms/bun/mod.ts"
+      ],
+      "@rorqual/launcher": [
+        "../../launcher/mod.ts"
+      ],
+      "@rorqual/harness-deno": [
+        "../../hosts/deno/mod.ts"
+      ],
+      "@rorqual/harness-node": [
+        "../../hosts/node/mod.ts"
+      ],
+      "@rorqual/harness-bun": [
+        "../../hosts/bun/mod.ts"
       ]
     }
   }

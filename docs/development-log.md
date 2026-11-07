@@ -3702,3 +3702,43 @@ del host, pero la migración de `web.ts`/`web-assets.ts` es M15.3.
 
 **Validación.** `deno task test` en Deno y Node en **700** (50 pruebas nuevas del lanzador);
 `deno task check`, `check:no-host`, `deno lint` y `deno fmt` limpios.
+
+### M15.2 — Arneses, bins y migración de ejemplos
+
+**Qué entra.** Los tres arneses, los bins y la sustitución de los ejemplos duplicados por modos.
+
+- **`hosts/{deno,node,bun}`.** `createXHarness()` devuelve `Harness<LauncherPorts>` con los puertos
+  del host (`SessionFileSystem`, `cwd`, salida, `stdin` y `serve`), el registro `defaultModes()` y
+  `signalDriver`. Cada paquete expone también `rootOptions()` (LLM de OpenAI-compatible,
+  `calculate`, composición de sesión con las instrucciones del host), `VERSION` y un `bin.ts`.
+- **`@rorqual/launcher`.** `Harness<P>` y `signalDriver` (arranca el bucle del modo y espera su
+  cierre o la señal). `openAiCompatibleLlm()` se exporta desde el harness para que las `RootOptions`
+  lleven un `Llm` ya construido; el componente `openAiCompatibleProvider` sigue existiendo.
+- **Bins.** Construyen las `RootOptions` y llaman a `launch`; el árbol raíz y el modo los monta el
+  lanzador. Deno y Bun corren desde el repo con su runtime; Node con el loader estático
+  `tools/node/examples.mjs`. `RORQUAL_HTTP_TOKEN`, `RORQUAL_HTTP_ORIGINS` y `RORQUAL_HTTP_PORT` se
+  traducen a flags de `serve` si no se pasaron (M15-19), así que el flujo de `.env` de los ejemplos
+  anteriores se conserva.
+- **Contrato de modos.** `tools/platform-contract/modes.ts`: cada arnés declara sus modos y el
+  contrato comprueba que todos montan con puertos falsos, que `serve: null` no hace bind, que
+  `--show` no monta ni filtra secretos, que los puertos ausentes fallan cerrados con el host y que
+  una selección v2 se rechaza. Cada host lo registra en `hosts/<host>/tests/modes.test.ts` y añade
+  un e2e real: `serve` en loopback con `/health` y `repl` con `stdin` guionizado.
+- **Migración.** Se retiran `platforms/<host>/examples/{cli,http,serve}.ts` (nueve archivos); las
+  tareas `example:<host>:cli`/`:http` pasan a `:repl`/`:serve` y apuntan al bin. El cliente web
+  (`web.ts`/`web-assets.ts`) sigue hasta M15.3, cuando `serve --ui` lo absorba.
+- **Tareas y loaders.** `hosts/*` entra en el workspace, en `check` y en `verify` con
+  `test:modes:deno|node|bun`; `tools/node/examples.mjs` y `tools/bun/tsconfig.json` resuelven
+  `@rorqual/launcher` y los tres arneses.
+
+**Decisiones aplicadas.** M15-9 (no se publica ningún bin antes de P10.6), M15-10 (`hosts/`), M15-11
+(se retiran los ejemplos), M15-15 (contrato de modos) y M15-17 (versión por arnés). La traducción
+del entorno heredado se registra como **M15-19**.
+
+**Límites.** `serve --ui` monta el servidor de assets del lanzador, pero el mapa por host y la
+retirada de `web.ts`/`web-assets.ts` son M15.3. Los bins no se publican: el `bin` de los manifiestos
+espera al build npm de P10.6.
+
+**Validación.** `deno task test` en Deno y Node en **700** (52 del lanzador); contrato de modos
+**10/10/10** en Deno, Node y Bun; contratos de plataforma **21/22/21**; `deno task verify`,
+`deno lint` y `deno fmt` limpios; los tres bins responden `--help`, `--show` y `--version`.

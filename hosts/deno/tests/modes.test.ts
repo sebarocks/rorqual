@@ -1,0 +1,65 @@
+/** Contrato de modos y e2e del arnés de Deno (M15.2). */
+import { assertEquals } from "@std/assert"
+import { compose, parse } from "@rorqual/launcher"
+import { runModesContract } from "../../../tools/platform-contract/modes.ts"
+import { createDenoHarness, rootOptions } from "../mod.ts"
+
+runModesContract(
+  { host: "deno", harness: createDenoHarness({ output: () => {} }) },
+  (name, fn) => Deno.test(name, fn),
+)
+
+Deno.test("deno: serve e2e real en loopback", async () => {
+  const lines: string[] = []
+  const harness = createDenoHarness({ output: (line) => lines.push(line) })
+  const directory = await Deno.makeTempDir({ prefix: "rorqual-deno-" })
+  const parsed = parse([
+    "serve",
+    "--anonymous",
+    "--port",
+    "0",
+    "--sessions",
+    `${directory}/sessions`,
+  ], harness.modes)
+  if (parsed.kind !== "selection") throw new Error("expected selection")
+  const handle = await compose(
+    harness.modes,
+    parsed.selection,
+    harness.ports,
+    rootOptions(),
+  )
+  const address = await waitForAddress(handle.ctx.httpServer)
+  const response = await fetch(`http://${address.hostname}:${address.port}/health`)
+  assertEquals(response.status, 200)
+  await handle.stop()
+})
+
+Deno.test("deno: repl monta con stdin guionizado y sale", async () => {
+  const lines: string[] = []
+  const harness = createDenoHarness({ output: (line) => lines.push(line) })
+  const directory = await Deno.makeTempDir({ prefix: "rorqual-deno-repl-" })
+  const parsed = parse(["repl", "--sessions", `${directory}/sessions`], harness.modes)
+  if (parsed.kind !== "selection") throw new Error("expected selection")
+  const ports = {
+    ...harness.ports,
+    stdin: () =>
+      (async function* () {
+        yield "/quit"
+      })(),
+  }
+  const handle = await compose(harness.modes, parsed.selection, ports, rootOptions())
+  await handle.start?.()
+  assertEquals(lines.some((line) => line.includes("Rorqual CLI")), true)
+  await handle.stop()
+})
+
+async function waitForAddress(
+  server: { address(): { readonly hostname: string; readonly port: number } | undefined },
+): Promise<{ readonly hostname: string; readonly port: number }> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const address = server.address()
+    if (address !== undefined) return address
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  throw new Error("the server never listened")
+}

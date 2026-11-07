@@ -15,10 +15,12 @@ un harness para ese host. El harness es host-free y es el mismo en los tres runt
 es a qué APIs del host se conectan los puertos. Lo que el paquete exporta lo confirma:
 `denoFileSystem`, `denoServe`, `denoStdin`, no componentes de agente ni tools.
 
-`@rorqual/harness-*` queda reservado para un harness pre-compuesto para un runtime —un
-`createDenoHarness()` que ya traiga agente, tools, sesiones y puertos—. Ese artefacto no existe
-todavía. La decisión de publicación está en [`docs/distribucion.md`](../docs/distribucion.md) y el
-diseño del lanzador, en [`docs/lanzador.md`](../docs/lanzador.md).
+`@rorqual/harness-*` nombra el **arnés pre-compuesto** para un runtime —un `createDenoHarness()` con
+sus puertos, su registro de modos y su driver, y un `bin.ts`—. Desde M15.2 existe uno por runtime
+(`hosts/deno`, `hosts/node`, `hosts/bun`), y su contrato de modos vive en
+[`tools/platform-contract/modes.ts`](../tools/platform-contract/modes.ts). La decisión de
+publicación está en [`docs/distribucion.md`](../docs/distribucion.md) y el diseño del lanzador, en
+[`docs/lanzador.md`](../docs/lanzador.md).
 
 ## La regla
 

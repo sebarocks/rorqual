@@ -63,8 +63,7 @@ await ctx.use(sseComponent()).await()
 
 Para `shell` añade `shellProvider` con `nodeCommandRunner`, `nodePathPort` y `nodeEnvironment`; para
 `web`, `webProvider`. La CLI se monta con `cliComponent` y `nodeStdin`. El patrón completo está en
-[`platforms/node/examples/http.ts`](../platforms/node/examples/http.ts) y
-[`examples/README.md`](../examples/README.md).
+[`hosts/node/bin.ts`](../hosts/node/bin.ts) y [`examples/README.md`](../examples/README.md).
 
 Los paquetes del workspace se resuelven con el loader del repo
 ([`tools/node/examples.mjs`](../tools/node/examples.mjs)), un mapa estático que **no consulta el
@@ -91,21 +90,22 @@ node \
 ```bash
 node --env-file=.env \
   --import ./tools/node/examples.mjs \
-  platforms/node/examples/cli.ts
+  hosts/node/bin.ts repl
 ```
 
 Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/delete <id>`,
 `/approve <id> allow|deny [reason]`, `/quit`.
 
-Las sesiones se persisten en `.rorqual/sessions`. Este ejemplo no monta `approvalComponent`, así que
-`/approve` solo tiene efecto en una composición que incluya la capacidad.
+Las sesiones se persisten en `.rorqual/sessions`. La composición por defecto del bin no monta
+`approvalComponent`, así que `/approve` solo tiene efecto en una composición que incluya la
+capacidad.
 
 ### 3.3 Servidor HTTP + SSE
 
 ```bash
 node --env-file=.env \
   --import ./tools/node/examples.mjs \
-  platforms/node/examples/http.ts
+  hosts/node/bin.ts serve
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 
@@ -117,8 +117,9 @@ curl -s http://127.0.0.1:8787/health
 curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/sessions
 ```
 
-`RORQUAL_HTTP_PORT` cambia el puerto (`RORQUAL_HTTP_PORT=8790 node ...`). El servidor falla cerrado:
-sin `RORQUAL_HTTP_TOKEN` y sin `allowAnonymous` no arranca. Las rutas están en
+`--port 8790` cambia el puerto (`RORQUAL_HTTP_PORT` del entorno también se traduce a `--port`). La
+credencial se resuelve con `--token`, `RORQUAL_HTTP_TOKEN` o una generada que el bin imprime;
+`--anonymous` solo vale para desarrollo. Las rutas están en
 [`guia-uso.md`](guia-uso.md#42-servidor-http--sse-con-curl).
 
 ### 3.4 Cliente web
@@ -194,7 +195,7 @@ El contrato compartido está en
 | ---------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `ERR_MODULE_NOT_FOUND: @rorqual/harness` | Falta `--import ./tools/node/examples.mjs`.                                               |
 | `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`      | Sintaxis TS que Node no puede borrar (enum, parameter properties): usa sintaxis erasable. |
-| `EADDRINUSE`                             | Cambia `RORQUAL_HTTP_PORT` o `RORQUAL_WEB_PORT`.                                          |
+| `EADDRINUSE`                             | Cambia `--port` (o `RORQUAL_HTTP_PORT`) o `RORQUAL_WEB_PORT`.                             |
 | `401` en la API                          | Token incorrecto o falta `Authorization: Bearer`.                                         |
 | El navegador no conecta                  | CORS: el origen debe estar en `RORQUAL_HTTP_ORIGINS`.                                     |
 | Las variables de `.env` no llegan        | Node no carga `.env` solo: añade `--env-file=.env`.                                       |

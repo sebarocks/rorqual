@@ -130,6 +130,18 @@ export interface RootOptions {
   readonly approvalRules?: ApprovalRuleStore
 }
 
+/**
+ * Un arnés: puertos del host, registro de modos y driver.
+ *
+ * Es lo que exporta `@rorqual/harness-<host>` y lo que el bin pasa a `launch`.
+ */
+export interface Harness<P extends LauncherPorts> {
+  readonly name: string
+  readonly ports: P
+  readonly modes: ModeRegistry<P>
+  readonly driver: Driver
+}
+
 /** Registro de modos; se inyecta, nunca se enumera desde dentro del lanzador. */
 export type ModeRegistry<P extends LauncherPorts = LauncherPorts> = ReadonlyMap<
   string,

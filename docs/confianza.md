@@ -72,11 +72,11 @@ WORKDIR /app
 COPY . /app
 USER deno
 ENV DENO_DIR=/tmp/deno
-# El cwd es el workspace montado; el ejemplo escribe su estado en .rorqual/.
+# El cwd es el workspace montado; el bin escribe su estado en .rorqual/.
 WORKDIR /workspace
 ENTRYPOINT ["deno", "run", "--config=/app/deno.json", \
   "--allow-net", "--allow-env", "--allow-read=/app,/workspace", "--allow-write=/workspace", \
-  "/app/platforms/deno/examples/http.ts"]
+  "/app/hosts/deno/bin.ts", "serve"]
 ```
 
 ```bash

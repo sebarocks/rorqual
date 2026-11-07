@@ -290,6 +290,7 @@ export {
   llmProvider,
   type MemorySessionOptions,
   memorySessionProvider,
+  openAiCompatibleLlm,
   type OpenAiCompatibleOptions,
   openAiCompatibleProvider,
   toolsProvider,

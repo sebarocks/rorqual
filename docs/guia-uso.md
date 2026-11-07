@@ -127,16 +127,16 @@ comandos directos, sin Deno, están en [`guia-node.md`](guia-node.md) y [`guia-b
 ### 4.1 CLI interactiva
 
 ```bash
-deno task example:deno:cli
+deno task example:deno:repl
 ```
 
-Node y Bun usan el mismo ejemplo con su plataforma (la tarea ya incluye el loader de Node o el
-`tsconfig` de Bun, y `.env`):
+El modo `repl` del bin de Deno monta `cliComponent` con `denoStdin`. Node y Bun usan el mismo modo
+con su arnés (la tarea ya incluye el loader de Node o el `tsconfig` de Bun, y `.env`):
 
-| Runtime | Comando                      |
-| ------- | ---------------------------- |
-| Node    | `deno task example:node:cli` |
-| Bun     | `deno task example:bun:cli`  |
+| Runtime | Comando                       |
+| ------- | ----------------------------- |
+| Node    | `deno task example:node:repl` |
+| Bun     | `deno task example:bun:repl`  |
 
 Comandos disponibles:
 
@@ -161,26 +161,26 @@ Son tipos aditivos: no sube la versión del formato y un binario anterior los ap
 vez de corromperlos. El historial completo se conserva; la compactación solo cambia el **contexto
 que ve el modelo**.
 
-> [`platforms/deno/examples/cli.ts`](../platforms/deno/examples/cli.ts) **no** monta
+> La composición por defecto de [`hosts/deno/bin.ts`](../hosts/deno/bin.ts) **no** monta
 > `approvalComponent`, así que `/approve` no tiene efecto en esta composición: solo sirve con una
-> composición que incluya la capacidad. La tool `calculate` de este ejemplo tampoco pide
-> autorización.
+> composición que incluya la capacidad. La tool `calculate` tampoco pide autorización.
 
 ### 4.2 Servidor HTTP + SSE, con `curl`
 
 ```bash
-deno task example:deno:http
+deno task example:deno:serve
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 
 Node y Bun:
 
-| Runtime | Comando                       |
-| ------- | ----------------------------- |
-| Node    | `deno task example:node:http` |
-| Bun     | `deno task example:bun:http`  |
+| Runtime | Comando                        |
+| ------- | ------------------------------ |
+| Node    | `deno task example:node:serve` |
+| Bun     | `deno task example:bun:serve`  |
 
-Recorrido mínimo (usa el token que ya está en `.env`):
+Recorrido mínimo (usa el token que ya está en `.env`; el bin lo traduce a `--token` si no pasas
+`--token` ni `--anonymous`):
 
 ```bash
 TOKEN="$(grep '^RORQUAL_HTTP_TOKEN=' .env | cut -d= -f2-)"
@@ -265,7 +265,7 @@ del cliente (ya está en `.env` como `RORQUAL_HTTP_ORIGINS=http://127.0.0.1:8788
 
 ```bash
 # 1) harness
-deno task example:deno:http
+deno task example:deno:serve
 
 # 2) cliente (otra terminal)
 deno task example:deno:web
@@ -274,10 +274,10 @@ deno task example:deno:web
 
 En Node y Bun cambian solo los dos comandos; el cliente y el token son los mismos:
 
-| Runtime | Harness                       | Cliente web                  |
-| ------- | ----------------------------- | ---------------------------- |
-| Node    | `deno task example:node:http` | `deno task example:node:web` |
-| Bun     | `deno task example:bun:http`  | `deno task example:bun:web`  |
+| Runtime | Harness                        | Cliente web                  |
+| ------- | ------------------------------ | ---------------------------- |
+| Node    | `deno task example:node:serve` | `deno task example:node:web` |
+| Bun     | `deno task example:bun:serve`  | `deno task example:bun:web`  |
 
 El servidor de assets de Deno y Bun importa `web/` como texto; el de Node lo lee con `node:fs` al
 arrancar, porque Node no soporta `with { type: "text" }`.

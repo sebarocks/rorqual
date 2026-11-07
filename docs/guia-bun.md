@@ -62,8 +62,7 @@ await ctx.use(sseComponent()).await()
 
 Para `shell` añade `shellProvider` con `bunCommandRunner`, `bunPathPort` y `bunEnvironment`; para
 `web`, `webProvider`. La CLI se monta con `cliComponent` y `bunStdin`. El patrón completo está en
-[`platforms/bun/examples/http.ts`](../platforms/bun/examples/http.ts) y
-[`examples/README.md`](../examples/README.md).
+[`hosts/bun/bin.ts`](../hosts/bun/bin.ts) y [`examples/README.md`](../examples/README.md).
 
 Bun implementa `node:fs`, así que `bunFileSystem` y `bunSessionFileSystem` reutilizan la
 implementación de `@rorqual/platform-node`; lo propio de Bun es `Bun.spawn`, `Bun.serve`,
@@ -92,19 +91,20 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json examples/agent.ts
 ### 3.2 CLI interactiva
 
 ```bash
-bun run --tsconfig-override ./tools/bun/tsconfig.json platforms/bun/examples/cli.ts
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
 Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/delete <id>`,
 `/approve <id> allow|deny [reason]`, `/quit`.
 
-Las sesiones se persisten en `.rorqual/sessions`. Este ejemplo no monta `approvalComponent`, así que
-`/approve` solo tiene efecto en una composición que incluya la capacidad.
+Las sesiones se persisten en `.rorqual/sessions`. La composición por defecto del bin no monta
+`approvalComponent`, así que `/approve` solo tiene efecto en una composición que incluya la
+capacidad.
 
 ### 3.3 Servidor HTTP + SSE
 
 ```bash
-bun run --tsconfig-override ./tools/bun/tsconfig.json platforms/bun/examples/http.ts
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 
@@ -116,8 +116,9 @@ curl -s http://127.0.0.1:8787/health
 curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/sessions
 ```
 
-`RORQUAL_HTTP_PORT` cambia el puerto. El servidor falla cerrado: sin `RORQUAL_HTTP_TOKEN` y sin
-`allowAnonymous` no arranca. Las rutas están en
+`--port 8790` cambia el puerto (`RORQUAL_HTTP_PORT` del entorno también se traduce a `--port`). La
+credencial se resuelve con `--token`, `RORQUAL_HTTP_TOKEN` o una generada que el bin imprime;
+`--anonymous` solo vale para desarrollo. Las rutas están en
 [`guia-uso.md`](guia-uso.md#42-servidor-http--sse-con-curl).
 
 ### 3.4 Cliente web
@@ -194,7 +195,7 @@ harness. Los tests de plataforma no lo necesitan: importan `bun:test` directamen
 | --------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `Cannot find module '@rorqual/platform-node'` | Falta `--tsconfig-override ./tools/bun/tsconfig.json`.                                        |
 | `Cannot find module '@rorqual/harness'`       | Falta el mismo override; ejecuta desde la raíz del repo.                                      |
-| `EADDRINUSE`                                  | Cambia `RORQUAL_HTTP_PORT` o `RORQUAL_WEB_PORT`.                                              |
+| `EADDRINUSE`                                  | Cambia `--port` (o `RORQUAL_HTTP_PORT`) o `RORQUAL_WEB_PORT`.                                 |
 | `401` en la API                               | Token incorrecto o falta `Authorization: Bearer`.                                             |
 | El navegador no conecta                       | CORS: el origen debe estar en `RORQUAL_HTTP_ORIGINS`.                                         |
 | Las variables de `.env` no llegan             | Bun las carga desde el directorio de trabajo; ejecuta desde la raíz.                          |

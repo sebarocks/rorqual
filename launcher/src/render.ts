@@ -86,10 +86,10 @@ export function renderShow(
   const options = flags.map((spec) => {
     const key = flagKey(spec.name)
     if (spec.secret) {
-      return `${key}=${secrets[key] === undefined ? "<sin definir>" : "<redactado>"}`
+      return `${spec.name}=${secrets[key] === undefined ? "<sin definir>" : "<redactado>"}`
     }
     const value = selection.options[key]
-    return `${key}=${value === undefined ? "<sin definir>" : formatValue(value)}`
+    return `${spec.name}=${value === undefined ? "<sin definir>" : formatValue(value)}`
   })
   return [
     "selección v1",

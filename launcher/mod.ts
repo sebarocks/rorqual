@@ -11,6 +11,7 @@ export {
   type FlagKind,
   type FlagSpec,
   type Handle,
+  type Harness,
   type LaunchConfig,
   type LauncherPorts,
   type ModeRegistry,
@@ -23,6 +24,7 @@ export {
 export { LauncherError, type LauncherErrorCode } from "./src/errors.ts"
 export { flagKey, parse, ROOT_FLAGS, validateRegistry } from "./src/args.ts"
 export { compose, readSelection } from "./src/compose.ts"
+export { signalDriver } from "./src/driver.ts"
 export { launch } from "./src/launch.ts"
 export { renderHelp, renderModeHelp, renderModes, renderShow } from "./src/render.ts"
 export { defaultModes } from "./src/modes/modes.ts"

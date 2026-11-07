@@ -55,7 +55,13 @@ export function llmProvider(llm: Llm): Component {
   }
 }
 
-export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Component {
+/**
+ * LLM sobre una API compatible con la de OpenAI (chat completions).
+ *
+ * Se exporta como valor además del componente para que un arnés pueda pasarlo en `RootOptions.llm`
+ * sin montar el provider por separado; el componente es el mismo camino.
+ */
+export function openAiCompatibleLlm(options: OpenAiCompatibleOptions): Llm {
   const baseUrl = (options.baseUrl ?? "https://api.openai.com/v1").replace(/\/$/, "")
   const fetcher = options.fetch ?? globalThis.fetch
   if (!options.apiKey) throw new Error("OpenAI-compatible provider requires apiKey")
@@ -115,7 +121,12 @@ export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Comp
       return streamOpenAiCompletion({ request, send, onResponseError: options.onResponseError })
     },
   }
-  return llmProvider(llm)
+  return llm
+}
+
+/** Provider del LLM anterior como componente: publica `llm` en el árbol. */
+export function openAiCompatibleProvider(options: OpenAiCompatibleOptions): Component {
+  return llmProvider(openAiCompatibleLlm(options))
 }
 
 /**

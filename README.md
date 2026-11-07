@@ -10,6 +10,7 @@ agentes construido encima.
 | `stroma/packages/core` | Runtime de composición: Context, fibers, efectos revertibles, coeffectos y loader.                                                                     |
 | `rorqual/`             | Harness de agentes: LLM con streaming, tools, sesiones, prompt/tokens/compactación, `fs`, `web`, `shell`, `mcp`, approval, extensiones, HTTP/SSE, CLI. |
 | `launcher/`            | Lanzador host-free: selección, modos `repl` y `serve` y arranque por modo (M15).                                                                       |
+| `hosts/`               | Arneses por runtime: `@rorqual/harness-deno`, `-node` y `-bun`, con puertos, driver y bin.                                                             |
 | `platforms/`           | Un paquete por runtime: `@rorqual/platform-deno`, `-node` y `-bun`.                                                                                    |
 | `web/`                 | Cliente web estático, sin build.                                                                                                                       |
 | `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                                                                                 |
@@ -44,12 +45,12 @@ deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
 deno task smoke:extension         # autoextensión de extremo a extremo
-deno task verify                  # type-check + hosts + cinco suites
+deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 700 tests en Deno y en Node, y el contrato de
-plataforma en Deno (19), Node (20) y Bun (19). La suite completa bajo Bun sigue pendiente por
-`@std/assert`; su contrato sí corre con `bun:test`.
+`deno task verify` ejecuta la matriz completa: 700 tests en Deno y en Node, el contrato de
+plataforma en Deno (21), Node (22) y Bun (21), y el contrato de modos de cada arnés (10 por host).
+La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
 
@@ -118,7 +119,8 @@ con aprobación y la tool aparece en el turno siguiente. Ver [`docs/guia-uso.md`
 [`docs/fase-7-revision.md`](docs/fase-7-revision.md).
 
 Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
-[`examples/README.md`](examples/README.md) y en `platforms/<runtime>/examples/`.
+[`examples/README.md`](examples/README.md): los modos `repl` y `serve` de `hosts/<runtime>/bin.ts`,
+y la librería en `examples/`.
 
 ## Comandos
 
@@ -129,6 +131,9 @@ Las cuatro formas de uso —librería, CLI, HTTP/SSE y cliente web— están en
 | `deno task test:platform:deno`   | Contrato de plataforma Deno (21).                                  |
 | `deno task test:platform:node`   | Contrato de plataforma Node (22).                                  |
 | `deno task test:platform:bun`    | Contrato de plataforma Bun (21).                                   |
+| `deno task test:modes:deno`      | Contrato de modos del arnés de Deno (10).                          |
+| `deno task test:modes:node`      | Contrato de modos del arnés de Node (10).                          |
+| `deno task test:modes:bun`       | Contrato de modos del arnés de Bun (10).                           |
 | `deno task verify`               | Todo lo anterior más `check` y `check:no-host`.                    |
 | `deno task check`                | Type-check de entrypoints, plataformas y ejemplos.                 |
 | `deno task check:no-host`        | Falla si el núcleo o el harness nombran un host.                   |

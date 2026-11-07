@@ -1,0 +1,277 @@
+/**
+ * Contrato de modos de un arnés (M15).
+ *
+ * La prueba de portabilidad que antes daban los ejemplos: cada host registra este contrato y se
+ * comprueba que **todos los modos montan** con puertos falsos, que los fallos cerrados nombran el
+ * host y que la selección no filtra secretos. No abre sockets ni escribe archivos.
+ */
+import { assert, assertEquals } from "./assert.ts"
+import {
+  compose,
+  type Harness,
+  launch,
+  LauncherError,
+  type LauncherPorts,
+  type ModeRegistry,
+  parse,
+  type RootOptions,
+  type Selection,
+} from "@rorqual/launcher"
+import type { Llm, ServeFn, SessionFileSystem, StdinPort } from "@rorqual/harness"
+
+/** Un arnés listo para el contrato: su nombre y su registro de modos. */
+export interface ModeProbe<P extends LauncherPorts> {
+  readonly host: string
+  readonly harness: Harness<P>
+}
+
+/** Registra una prueba en el runtime: `Deno.test`, `node:test` o `bun:test`. */
+export type Register = (name: string, fn: () => void | Promise<void>) => void
+
+/** Ejecuta el contrato de modos contra el arnés indicado. */
+export function runModesContract<P extends LauncherPorts>(
+  probe: ModeProbe<P>,
+  register: Register,
+): void {
+  const host = probe.host
+  const modes = probe.harness.modes
+  const root = fakeRoot()
+  const driver = () => {
+    throw new Error("the driver must not run in the modes contract")
+  }
+
+  register(`${host}: el registro declara repl y serve y cada modo tiene componentes`, () => {
+    const repl = modes.get("repl")
+    const serve = modes.get("serve")
+    if (repl === undefined || serve === undefined) {
+      throw new Error("the registry must declare repl and serve")
+    }
+    assert(repl.components({}).length > 0, "repl must declare at least one component")
+    assert(serve.components({}).length > 0, "serve must declare at least one component")
+  })
+
+  register(`${host}: todos los modos montan con puertos falsos y stop es idempotente`, async () => {
+    for (const name of modes.keys()) {
+      const selection = selectionFor([name], modes)
+      const ports = fakePorts(host)
+      const handle = await compose(modes, selection, ports as unknown as P, root)
+      await handle.stop()
+      await handle.stop()
+    }
+  })
+
+  register(
+    `${host}: serve con serve: null no hace bind y atiende por httpServer.fetch`,
+    async () => {
+      const selection = selectionFor(["serve", "--anonymous"], modes)
+      const ports = fakePorts(host)
+      ports.serve = null
+      const handle = await compose(modes, selection, ports as unknown as P, root)
+      const health = await handle.ctx.httpServer.fetch(new Request("http://rorqual.test/health"))
+      assertEquals(health.status, 200)
+      await handle.stop()
+    },
+  )
+
+  register(`${host}: --show imprime la selección y no monta`, async () => {
+    const lines = outputLines()
+    const ports = fakePorts(host)
+    ports.output = (line: string) => void lines.push(line)
+    const code = await launch({
+      host,
+      argv: ["--show", "serve"],
+      version: "0.1.0",
+      ports: ports as unknown as P,
+      root,
+      registry: modes,
+      driver,
+    })
+    assertEquals(code, 0)
+    const text = lines.join("\n")
+    assert(text.includes("modo: serve"), "the selection must name the mode")
+    assert(text.includes("componentes: http"), "the show output must list the components")
+  })
+
+  register(`${host}: --show redacta el token`, async () => {
+    const lines = outputLines()
+    const ports = fakePorts(host)
+    ports.output = (line: string) => void lines.push(line)
+    const code = await launch({
+      host,
+      argv: ["--show", "serve", "--token", "s3cr3t"],
+      version: "0.1.0",
+      ports: ports as unknown as P,
+      root,
+      registry: modes,
+      driver,
+    })
+    assertEquals(code, 0)
+    const text = lines.join("\n")
+    assert(text.includes("<redactado>"), "the secret must be redacted")
+    assert(!text.includes("s3cr3t"), "the secret must not be printed")
+  })
+
+  register(`${host}: un modo desconocido y una ejecución inválida son errores de uso`, async () => {
+    const lines = outputLines()
+    const ports = fakePorts(host)
+    ports.output = (line: string) => void lines.push(line)
+    assertEquals(
+      await launch({
+        host,
+        argv: ["nope"],
+        version: "0.1.0",
+        ports: ports as unknown as P,
+        root,
+        registry: modes,
+        driver,
+      }),
+      2,
+    )
+    assert(lines.join("\n").includes(`${host}:`), "the usage error must name the host")
+    lines.length = 0
+    assertEquals(
+      await launch({
+        host,
+        argv: ["repl", "--execution-mode", "nope"],
+        version: "0.1.0",
+        ports: ports as unknown as P,
+        root,
+        registry: modes,
+        driver,
+      }),
+      2,
+    )
+    assertEquals(lines.join("\n").includes(`${host}:`), true)
+  })
+
+  register(`${host}: los puertos ausentes fallan cerrados nombrando host y modo`, async () => {
+    const lines = outputLines()
+    const portless = fakePorts(host)
+    portless.output = (line: string) => void lines.push(line)
+    portless.stdin = undefined
+    assertEquals(
+      await launch({
+        host,
+        argv: ["repl"],
+        version: "0.1.0",
+        ports: portless as unknown as P,
+        root,
+        registry: modes,
+        driver,
+      }),
+      1,
+    )
+    const text = lines.join("\n")
+    assert(text.includes(`${host}:`), "the composition error must name the host")
+    assert(text.includes("repl"), "the composition error must name the mode")
+    assert(text.includes("stdin"), "the composition error must name the port")
+
+    lines.length = 0
+    const withoutAssets = fakePorts(host)
+    withoutAssets.output = (line: string) => void lines.push(line)
+    assertEquals(
+      await launch({
+        host,
+        argv: ["serve", "--ui", "--anonymous"],
+        version: "0.1.0",
+        ports: withoutAssets as unknown as P,
+        root,
+        registry: modes,
+        driver,
+      }),
+      1,
+    )
+    assert(lines.join("\n").includes("assets"), "serve --ui must name the assets port")
+  })
+
+  register(`${host}: una selección de versión desconocida se rechaza`, async () => {
+    const selection = { ...selectionFor(["serve"], modes), v: 2 } as unknown as Selection
+    let failure: unknown
+    try {
+      await compose(modes, selection, fakePorts(host) as unknown as P, root)
+    } catch (error) {
+      failure = error
+    }
+    if (!(failure instanceof LauncherError)) {
+      throw new Error("the selection must fail with a LauncherError")
+    }
+    assertEquals(failure.code, "invalid_selection")
+  })
+}
+
+function selectionFor<P extends LauncherPorts>(
+  argv: readonly string[],
+  modes: ModeRegistry<P>,
+): Selection {
+  const parsed = parse(argv, modes)
+  if (parsed.kind !== "selection") throw new Error(`expected a selection, got ${parsed.kind}`)
+  return parsed.selection
+}
+
+interface FakePorts {
+  sessionFileSystem?: SessionFileSystem
+  workspace?: string
+  output?: (line: string) => void
+  stdin?: StdinPort
+  serve?: ServeFn | null
+  assets?: (request: Request) => Promise<Response>
+}
+
+function outputLines(): string[] {
+  return []
+}
+
+function fakePorts(host: string): FakePorts {
+  return {
+    sessionFileSystem: memoryFileSystem(),
+    workspace: `/tmp/rorqual-${host}`,
+    output: () => undefined,
+    stdin: scriptedStdin([]),
+    serve: fakeServe(),
+  }
+}
+
+function fakeRoot(): RootOptions {
+  const llm: Llm = {
+    complete: () => Promise.resolve({ content: "contrato" }),
+  }
+  return { llm, tools: [] }
+}
+
+function scriptedStdin(lines: readonly string[]): StdinPort {
+  return () =>
+    (async function* () {
+      for (const line of lines) yield line
+    })()
+}
+
+function fakeServe(): ServeFn {
+  return () => ({ shutdown: () => Promise.resolve() })
+}
+
+function memoryFileSystem(): SessionFileSystem {
+  const files = new Map<string, string>()
+  return {
+    ensureDirectory: () => Promise.resolve(),
+    listFiles: (directory) =>
+      Promise.resolve(
+        [...files.keys()]
+          .filter((path) => path.startsWith(`${directory}/`))
+          .map((path) => path.slice(directory.length + 1))
+          .filter((name) => !name.includes("/")),
+      ),
+    readTextFile: (path) => Promise.resolve(files.get(path)),
+    appendTextFile: (path, content) => {
+      files.set(path, (files.get(path) ?? "") + content)
+      return Promise.resolve()
+    },
+    rename: (from, to) => {
+      const content = files.get(from)
+      if (content === undefined) return Promise.resolve(false)
+      files.delete(from)
+      files.set(to, content)
+      return Promise.resolve(true)
+    },
+    remove: (path) => Promise.resolve(void files.delete(path)),
+  }
+}

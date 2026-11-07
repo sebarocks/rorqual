@@ -5,10 +5,10 @@
 | Campo        | Valor                                                                                                                                                                                                                 |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M15** (lanzador y modos de arranque). Diseño cerrado en [`lanzador.md`](lanzador.md)                                                                   |
-| Estado       | **M15.1 implementada (M15.2–M15.4 previstas).** La suite está en 700 tests, los contratos en 21/22/21 y `deno task verify` pasa completo                                                                              |
+| Estado       | **M15.2 implementada (M15.3–M15.4 previstas).** La suite está en 700 tests, los contratos en 21/22/21, los modos en 10/10/10 y `deno task verify` pasa completo                                                       |
 | Decisiones   | Las preguntas de [`lanzador.md`](lanzador.md) §16 se responden aquí; las estructurales se registran como **D137–D140** al cerrar cada entrega; la deuda posterior es **P16**                                          |
 | Estrategia   | **Selección como dato, registro de modos en código, árbol raíz compartido y driver por host.** El lanzador es host-free; los arneses `@rorqual/harness-*` aportan puertos, driver y bin, y las plataformas no cambian |
-| Verificación | `deno task verify` completo, contrato de modos por plataforma, e2e de `repl` y `serve` por host y retirada de los quince ejemplos duplicados                                                                          |
+| Verificación | `deno task verify` completo, contrato de modos por plataforma, e2e de `repl` y `serve` por host y retirada de los ejemplos duplicados                                                                                 |
 | Deuda        | **P16**: TUI/ACP, UI en el mismo origen, token por URL, driver para un host sin proceso, fuente de archivo (M13), bins publicados antes del build npm y estabilización de la salida de `--show`                       |
 
 ## 1. Punto de partida
@@ -21,16 +21,15 @@ este lanzador ([`lanzador.md`](lanzador.md#L220)).
 
 **Lo que hay hoy.**
 
-- **Quince archivos de ejemplo repiten el mismo árbol raíz.** `platforms/<runtime>/examples/` tiene
-  `cli.ts`, `http.ts`, `serve.ts`, `web.ts` y `web-assets.ts` por cada una de las tres plataformas.
-  El árbol repetido es `eventsComponent`, el proveedor de LLM, `toolsProvider`,
-  `sessionStoreComponent` y `runManagerComponent`
-  ([`serve.ts:30`](../platforms/deno/examples/serve.ts#L30)); la diferencia entre
-  `platforms/deno/examples/serve.ts` y `platforms/node/examples/serve.ts` es solo el nombre del
-  host, `cwd`, el filesystem y el `serve` —exactamente lo que la plataforma ya aporta como puerto—.
-- **El modo no tiene nombre.** Un modo es el archivo que se ejecuta; añadir una TUI o ACP son tres
-  archivos nuevos. Hay doce tareas `example:<host>:<forma>` más tres alias `example:<host>` en
-  [`deno.json`](../deno.json), y doce de esos archivos aparecen además en `deno task check`.
+- **Quince archivos de ejemplo repetían el mismo árbol raíz** (antes de M15.2):
+  `platforms/<runtime>/examples/` tenía `cli.ts`, `http.ts`, `serve.ts`, `web.ts` y `web-assets.ts`
+  por plataforma. El árbol repetido era `eventsComponent`, el proveedor de LLM, `toolsProvider`,
+  `sessionStoreComponent` y `runManagerComponent`, y solo cambiaban el host, el `cwd`, el filesystem
+  y el `serve`. Los nueve de `repl`/`serve` ya se retiraron en M15.2; el árbol vive en
+  `launcher/src/compose.ts` y cada host tiene su bin en `hosts/<runtime>/bin.ts`.
+- **El modo no tenía nombre.** Un modo era el archivo que se ejecuta; añadir una TUI o ACP eran tres
+  archivos nuevos. Hoy el registro vive en código (`repl`, `serve`) y las tareas `example:<host>:*`
+  apuntan al bin del arnés.
 - **Los puertos ya existen y son reales.** `denoStdin`/`nodeStdin`/`bunStdin`,
   `denoServe`/`nodeServe`/`bunServe` y los tres `SessionFileSystem` están en las plataformas;
   `httpComponent({ serve: null })` ya desactiva el bind y deja solo `httpServer.fetch`
@@ -331,19 +330,19 @@ rorqual --help | --version
 Cada arnés es un paquete pequeño con la misma forma:
 
 ```ts
-export interface HarnessConfig {
-  readonly version: string
-  readonly root: RootOptions
-}
-
 export interface Harness<P extends LauncherPorts> {
   readonly name: string
   readonly ports: P
-  readonly modes: ReadonlyMap<string, Composition<P>>
+  readonly modes: ModeRegistry<P>
   readonly driver: Driver
 }
 
-export function createDenoHarness(config: HarnessConfig): Harness<DenoPorts>
+export interface DenoHarnessOptions {
+  readonly output?: (line: string) => void
+  readonly workspace?: string
+}
+
+export function createDenoHarness(options?: DenoHarnessOptions): Harness<LauncherPorts>
 ```
 
 | Arnés                   | Directorio   | Puertos                                                            | Driver          | Bin                             |
@@ -371,16 +370,16 @@ export function createDenoHarness(config: HarnessConfig): Harness<DenoPorts>
 
 ## 9. Migración de ejemplos y tareas
 
-Los quince archivos se retiran en la misma entrega que los sustituye, para no dejar dos formas
-vivas:
+Los nueve archivos de `repl`/`serve` se retiraron en M15.2 y los seis del cliente web se retiran en
+M15.3, cada vez con su sustituto en la misma entrega:
 
-| Archivo actual                            | Sustituto                                            | Entrega |
-| ----------------------------------------- | ---------------------------------------------------- | ------- |
-| `platforms/<host>/examples/cli.ts`        | `<host>/bin.ts` con el modo `repl`                   | M15.2   |
-| `platforms/<host>/examples/http.ts`       | `<host>/bin.ts` con el modo `serve`                  | M15.2   |
-| `platforms/<host>/examples/serve.ts`      | e2e de `serve` en `hosts/<host>/tests/modes.test.ts` | M15.2   |
-| `platforms/<host>/examples/web.ts`        | `bin.ts` con `serve --ui`                            | M15.3   |
-| `platforms/<host>/examples/web-assets.ts` | `<host>/src/assets.ts`, el mismo mapa que hoy        | M15.3   |
+| Archivo actual                            | Sustituto                                            | Entrega  |
+| ----------------------------------------- | ---------------------------------------------------- | -------- |
+| `platforms/<host>/examples/cli.ts`        | `<host>/bin.ts` con el modo `repl`                   | M15.2 ✅ |
+| `platforms/<host>/examples/http.ts`       | `<host>/bin.ts` con el modo `serve`                  | M15.2 ✅ |
+| `platforms/<host>/examples/serve.ts`      | e2e de `serve` en `hosts/<host>/tests/modes.test.ts` | M15.2 ✅ |
+| `platforms/<host>/examples/web.ts`        | `bin.ts` con `serve --ui`                            | M15.3    |
+| `platforms/<host>/examples/web-assets.ts` | `<host>/src/assets.ts`, el mismo mapa que hoy        | M15.3    |
 
 Cambios de tareas y manifiestos:
 
@@ -441,10 +440,10 @@ componer el harness completo, se ve aquí, no en un archivo de ejemplo.
    `launch`, `Handle`, `Driver`, los modos `repl` y `serve`, `LauncherError` y 50 pruebas host-free
    con puertos falsos. Solo toca el harness para exportar `DEFAULT_SESSION_DIRECTORY` (M15-16); no
    hay bin todavía.
-3. **M15.2 — Arneses, bins y migración.** Paquetes `hosts/{deno,node,bun}`, `createXHarness()`,
-   registro, drivers, `bin.ts` de los tres (Node con el loader del repo), tareas y manifiestos,
-   retirada de `cli.ts`, `http.ts` y `serve.ts` de los nueve ejemplos afectados, contrato de modos y
-   e2e de `repl` y `serve` por host.
+3. **M15.2 — Arneses, bins y migración.** ✅ Paquetes `hosts/{deno,node,bun}` con
+   `createXHarness()`, registro, driver y `bin.ts` de los tres (Node con el loader del repo), tareas
+   y manifiestos, retirada de `cli.ts`, `http.ts` y `serve.ts` de los nueve ejemplos afectados,
+   contrato `tools/platform-contract/modes.ts` (10 pruebas por host) y e2e de `repl` y `serve`.
 4. **M15.3 — `serve --ui`.** Puerto `assets` por arnés, `--ui`/`--ui-port`, token impreso y línea de
    CORS; retirada de `web.ts` y del servidor de assets de los ejemplos; e2e de un asset servido.
 5. **M15.4 — Documentación y cierre.** Guías, tesis, portabilidad, README, `platforms/README.md`,
@@ -504,6 +503,7 @@ fallos cerrados por puerto, `repl` con `stdin` guionizado y `serve` con `serve: 
 | M15-16 | ¿Se duplica el default del directorio de sesiones? | Duplicar el literal; exportarlo del harness                 | **Exportar `DEFAULT_SESSION_DIRECTORY`** desde el harness: cambio aditivo de una línea, evita dos literales en dos paquetes                           | M15.1   |
 | M15-17 | ¿De dónde sale `--version`?                        | Import attributes del manifiesto; constante por arnés       | **`src/version.ts` por arnés**, con el manifiesto repitiendo la versión; el release de [`distribucion.md`](distribucion.md#L91) comprueba igualdad    | M15.2   |
 | M15-18 | ¿Qué devuelve `launch`?                            | Lanza siempre; devuelve código                              | **Devuelve código** (0/1/2) y no llama a `exit`; el bin lo asigna                                                                                     | M15.1   |
+| M15-19 | ¿El bin traduce el entorno heredado?               | Solo flags; traducir `RORQUAL_HTTP_*`                       | **Traduce** `RORQUAL_HTTP_TOKEN`, `RORQUAL_HTTP_ORIGINS` y `RORQUAL_HTTP_PORT` a flags de `serve` si no se pasaron; el lanzador no lee entorno        | M15.2   |
 
 ## 14. Riesgos y límites
 
