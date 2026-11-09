@@ -7,34 +7,34 @@ ejecución.
 
 ## Estado
 
-| Fase / etapa     | Alcance                       | Estado   | Tests                       |
-| ---------------- | ----------------------------- | -------- | --------------------------- |
-| 1                | Context y efectos revertibles | cerrada  | 19                          |
-| 2                | Dependencias y componentes    | cerrada  | 31 (50 en total)            |
-| 3                | Lifecycle reactivo            | cerrada  | 24 (74 en total)            |
-| 4                | Loader declarativo            | cerrada  | 26 (100 en total)           |
-| 5                | Agent harness mínimo          | cerrada  | 10 (110 en total)           |
-| 5.1              | Harness interactivo local     | cerrada  | 19 (129 en total)           |
-| 5.2              | API interactiva HTTP/SSE      | cerrada  | 31 (160 en total)           |
-| 5.3              | Cliente Web mínimo            | cerrada  | 23 (183 en total)           |
-| 6.0              | Modos de evento y tools       | cerrada  | 23 (206 en total)           |
-| 6.1              | `fs` de solo lectura          | cerrada  | 43 (249 en total)           |
-| 6.2              | `approval`                    | cerrada  | 17 (266 en total)           |
-| 6.3              | `shell`                       | cerrada  | 35 (301 en total)           |
-| 6.4              | `web`                         | cerrada  | 67 (368 en total)           |
-| 6.5              | Intercepción y reversibilidad | cerrada  | 33 (401 en total)           |
-| Portabilidad 0–3 | Plataformas Deno, Node y Bun  | cerrada  | 7 (408 en total) + contrato |
-| 7                | Autoextensión                 | cerrada  | 21 (429 en total)           |
-| —                | Replay (M7)                   | cerrada  | 15 (444 en total)           |
-| 8                | Confianza (M5, M4 y M3)       | cerrada  | 45 (489 en total)           |
-| —                | Conversación (M2 v3, M1, M6)  | cerrada  | 23 (512 en total)           |
-| 9                | Contexto (M8 y M9)            | cerrada  | 41 (553 en total)           |
-| 10               | Escritura (M10 y M10b)        | cerrada  | 31 (584 en total)           |
-| 11               | Cliente MCP (M12)             | cerrada  | 66 (650 en total)           |
-| 12               | Lanzador (M15)                | cerrada  | 52 (702 en total)           |
-| 13               | Perfiles (M13)                | cerrada  | 73 (775 en total)           |
-| —                | Modo `ask` (D147)             | cerrada  | 5 (780 en total)            |
-| 14               | Artefactos de perfil (M14)    | en curso | 45 (825 en total)           |
+| Fase / etapa     | Alcance                       | Estado  | Tests                       |
+| ---------------- | ----------------------------- | ------- | --------------------------- |
+| 1                | Context y efectos revertibles | cerrada | 19                          |
+| 2                | Dependencias y componentes    | cerrada | 31 (50 en total)            |
+| 3                | Lifecycle reactivo            | cerrada | 24 (74 en total)            |
+| 4                | Loader declarativo            | cerrada | 26 (100 en total)           |
+| 5                | Agent harness mínimo          | cerrada | 10 (110 en total)           |
+| 5.1              | Harness interactivo local     | cerrada | 19 (129 en total)           |
+| 5.2              | API interactiva HTTP/SSE      | cerrada | 31 (160 en total)           |
+| 5.3              | Cliente Web mínimo            | cerrada | 23 (183 en total)           |
+| 6.0              | Modos de evento y tools       | cerrada | 23 (206 en total)           |
+| 6.1              | `fs` de solo lectura          | cerrada | 43 (249 en total)           |
+| 6.2              | `approval`                    | cerrada | 17 (266 en total)           |
+| 6.3              | `shell`                       | cerrada | 35 (301 en total)           |
+| 6.4              | `web`                         | cerrada | 67 (368 en total)           |
+| 6.5              | Intercepción y reversibilidad | cerrada | 33 (401 en total)           |
+| Portabilidad 0–3 | Plataformas Deno, Node y Bun  | cerrada | 7 (408 en total) + contrato |
+| 7                | Autoextensión                 | cerrada | 21 (429 en total)           |
+| —                | Replay (M7)                   | cerrada | 15 (444 en total)           |
+| 8                | Confianza (M5, M4 y M3)       | cerrada | 45 (489 en total)           |
+| —                | Conversación (M2 v3, M1, M6)  | cerrada | 23 (512 en total)           |
+| 9                | Contexto (M8 y M9)            | cerrada | 41 (553 en total)           |
+| 10               | Escritura (M10 y M10b)        | cerrada | 31 (584 en total)           |
+| 11               | Cliente MCP (M12)             | cerrada | 66 (650 en total)           |
+| 12               | Lanzador (M15)                | cerrada | 52 (702 en total)           |
+| 13               | Perfiles (M13)                | cerrada | 73 (775 en total)           |
+| —                | Modo `ask` (D147)             | cerrada | 5 (780 en total)            |
+| 14               | Artefactos de perfil (M14)    | cerrada | 45 (825 en total)           |
 
 > Los totales de la columna «Tests» son el histórico de cada fase. **D116** retiró 10 pruebas de
 > `web`; el ciclo de mejoras abrió con el replay (M7, 444) y cada etapa sumó las suyas: 489 la
@@ -46,7 +46,8 @@ ejecución.
 > aprobación durable, M14.7 el modo `profile` que la pregunta por terminal, M14.8 el descriptor de
 > publicación con su rango de harness, M14.9 la retirada de un artefacto del perfil, M14.10 el
 > formato `source`/`bundle` con su procedencia, M14.11 el mapeo generación→conjunto, M14.12 la
-> reproducción desde el snapshot archivado y M14.13 la recarga explícita.
+> reproducción desde el snapshot archivado, M14.13 la recarga explícita y M14.14 el cierre con D155:
+> el kit de conformidad y el cargador de desarrollo quedan fuera del plan.
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -4477,11 +4478,11 @@ perfiles huérfanos.
 **Qué entra.** El verbo que faltaba en el registro de generación: desmontar y volver a montar el
 árbol de una sesión contra el perfil vigente, sin tocar el transcript.
 
-- **El registro.** Un archivo v5 admite el registro `{ type: "generation", generation, createdAt }`,
-  que no es una entrada del árbol. La cabecera no se reescribe —el archivo es append-only—: la
-  generación vigente es la del último registro, o la de la cabecera si no hay ninguno. Ese historial
-  es lo que hace auditable una recarga y lo que permite que reabrir reproduzca lo último que la
-  sesión cargó.
+- **El registro.** Un archivo v5 admite el registro
+  `{ type: "generation", generation, profileDigest, createdAt }`, que no es una entrada del árbol.
+  La cabecera no se reescribe —el archivo es append-only—: la generación vigente es la del último
+  registro, o la de la cabecera si no hay ninguno. Ese historial es lo que hace auditable una
+  recarga y lo que permite que reabrir reproduzca lo último que la sesión cargó.
 - **La operación.** `SessionStore.reload(id)` exige una sesión v5 con perfil, sin ejecución en curso
   y con el mismo perfil seleccionado en el lanzamiento (su digest es el vigente). Relee el archivo,
   desmonta el árbol, lo reconstruye con `computeGeneration: true` y, si la generación cambió, anexa
@@ -4505,7 +4506,33 @@ vivas).
 **Validación.** `deno task verify` completo: **825** en Deno y en Node, contratos de plataforma
 **29/30/29** y modos **17/17/17**; `deno lint` y `deno fmt` limpios.
 
-## Decisiones D151–D154
+### M14.14 — Cierre: el kit de autoría no es objetivo
+
+**Qué entra.** Nada de código: la decisión de no construir el kit de conformidad ni el cargador de
+desarrollo que el apéndice B del modelo dejaba como paso pendiente, y el cierre de M14.
+
+**Por qué.** La comparación con DSH muestra que un harness con un ecosistema mucho mayor no tiene un
+kit de conformidad para plugins de terceros: valida la compatibilidad al instalar (`engines.dsh`,
+dependencias peer y exenciones), expone la API viva con herramientas de inspección, reparte
+plantillas y listas en una skill y usa HMR más la instalación de un paquete local como ciclo de
+desarrollo. En Rorqual, además, el cargador de desarrollo ya existe repartido entre
+`profile --install` y `POST /sessions/:id/reload`; un comando nuevo solo juntaría dos pasos que ya
+están. El kit solo tendría sentido con autores externos, y Rorqual no publica un contrato de autoría
+para terceros: la conformidad se comprueba montando el artefacto en una sesión real o en las pruebas
+del harness.
+
+**Consecuencias.** El modelo cambia en §13.4, §13.5, §14, §16 y el apéndice B; las fichas de mejoras
+y la tesis dejan de contar el kit como pendiente. M14 cierra. Si algún día Rorqual publica un
+contrato de autoría para terceros, se reabre con la forma de DSH como referencia —versiones,
+instalación y recarga—, no con este kit suelto.
+
+**Límites.** No se implementa nada: ni helper reutilizable ni guía de autor ni cargador. La
+recolección de módulos que ninguna generación viva referencia sigue en P17.
+
+**Validación.** Cambio de documentación: `deno task verify` sigue en 0 con **825** en Deno y en
+Node, contratos **29/30/29** y modos **17/17/17**; `deno lint` y `deno fmt` limpios.
+
+## Decisiones D151–D155
 
 **D151 · La sesión graba su perfil y las generaciones que carga; el formato sube a v5.** La cabecera
 v5 añade `profile` y `profileDigest`; la ausencia de `profile` significa «sin perfil» y el
@@ -4534,3 +4561,14 @@ mismo perfil en el lanzamiento, porque el digest vigente viene de ahí. No hay o
 una generación anterior: se restaura el perfil y se recarga, lo que produce una generación nueva. No
 hay desalojo de sesiones ociosas: es una optimización para P17, no una necesidad de la corrección.
 Un cambio de generación no toca árboles en ejecución (I8); la recarga los rechaza.
+
+**D155 · El kit de conformidad y el cargador de desarrollo no son objetivos (M14.14).** El contrato
+de autoría del §13 describía dos piezas admisibles, no obligatorias: un kit de pruebas para terceros
+y un cargador que montara un archivo local. Ninguna se implementa. El ciclo real de desarrollo es
+instalar con `profile --install` y recargar la sesión con `POST /sessions/:id/reload`, y la
+conformidad se comprueba montando el artefacto en una sesión real o con las pruebas del harness. La
+comparación con DSH respalda la decisión: DSH no tiene un kit de conformidad para plugins de
+terceros; tiene validación de versiones al instalar, inspección de la API viva, plantillas en una
+skill y HMR, que es otra escala. Un kit de autoría solo tendría sentido si Rorqual publicara un
+contrato para terceros; si eso pasa, se reabre como una fase propia con el modelo de DSH como
+referencia. Queda como no objetivo en el §14 del modelo y no genera deuda.

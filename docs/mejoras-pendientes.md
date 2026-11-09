@@ -449,7 +449,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### Extensiones declarativas por perfil (M14)
 
-- **Estado.** **En cierre.** Diseño cerrado en [`modelo-extensiones.md`](modelo-extensiones.md).
+- **Estado.** **Cerrada.** Diseño cerrado en [`modelo-extensiones.md`](modelo-extensiones.md).
   **M14.1 —registro con `scope` e `intent`— está hecho** (D148), **M14.2 —validación del `intent`
   contra el árbol— también** (D118), **M14.3 —instanciación por sesión de la declaración del perfil
   (S1/S5)— también** (D118), **M14.4 —la generación en la cabecera— también** (D149, ratificada),
@@ -457,9 +457,9 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   aprobación durable— también** (D150, §15.9 resuelta), **M14.7 —el modo `profile` que pregunta por
   terminal— también**, **M14.8 —el descriptor y el rango de `harness`— también**, **M14.9 —la
   retirada— también**, **M14.10 —el formato `source`/`bundle`— también**, **M14.11 —el mapeo
-  generación→conjunto— también**, **M14.12 —la reproducción al abrir— también** (D151–D153) y
-  **M14.13 —la recarga explícita— también** (D154). Queda el kit de conformidad y cargador de
-  desarrollo del apéndice B.
+  generación→conjunto— también**, **M14.12 —la reproducción al abrir— también** (D151–D153),
+  **M14.13 —la recarga explícita— también** (D154) y **M14.14 —el cierre— también** (D155): el kit
+  de conformidad y el cargador de desarrollo quedan como no objetivos, no como deuda.
 - **M14.4 — la generación (hecho, D149 ratificada; cabecera v5 en M14.12).** `extensionGeneration`
   calcula el SHA-256 del conjunto declarado —digest del perfil (D142) y entradas efectivas del
   índice, en orden—; el host la publica al montar, `create` la escribe en la cabecera v5 junto con
@@ -596,8 +596,8 @@ validación del `intent` (M14.2, D118), la instanciación por sesión (M14.3, S1
 la cabecera v5 (M14.4 y M14.12, I5/I6), la copia de la declaración (M14.5), la instalación con
 aprobación (M14.6, D150), el modo `profile` (M14.7), el descriptor (M14.8), la retirada (M14.9), el
 formato (M14.10), el mapeo generación→conjunto (M14.11), la reproducción desde el snapshot (M14.12,
-D151–D153) y la recarga explícita (M14.13, D154) están hechos; queda el kit de conformidad y los
-subagentes (M11).
+D151–D153) y la recarga explícita (M14.13, D154) están hechos; **M14 cerró (M14.14, D155)** sin kit
+de autoría. Sigue M11 (subagentes).
 
 Por qué así y no de otra forma:
 
@@ -708,16 +708,18 @@ Lo que sigue, en el orden de la sección 8.
    stdio/HTTP, tools por sesión, aprobación y exposición) según
    [`fase-11-plan.md`](fase-11-plan.md). **M15 está cerrada** (lanzador, arneses, bins y
    `serve --ui`) según [`fase-12-plan.md`](fase-12-plan.md). **M13 está cerrada** (home, perfiles y
-   composiciones registradas) según [`fase-13-plan.md`](fase-13-plan.md). **M14 está en cierre**:
-   del registro (M14.1, D148) a la recarga (M14.13, D154) están hechos, incluida la reproducción
-   desde el snapshot (M14.12, D151–D153). Quedan el kit de conformidad de autoría y los subagentes
-   (M11, al final por coste).
-5. **M14.1 a M14.13 están hechos** (D148, D118, S1/S5, D149, D150, D151–D154): registro, validación
+   composiciones registradas) según [`fase-13-plan.md`](fase-13-plan.md). **M14 está cerrada**
+   (D148–D155): del registro (M14.1, D148) a la recarga (M14.13, D154), con la reproducción desde el
+   snapshot (M14.12, D151–D153), y el cierre de M14.14 (D155) que descartó el kit de autoría y el
+   cargador de desarrollo. Quedan los subagentes (M11, al final por coste).
+5. **M14.1 a M14.14 están hechos** (D148, D118, S1/S5, D149, D150, D151–D155): registro, validación
    del `intent`, montaje por sesión, generación, copia de la declaración, instalación con
    aprobación, modo `profile` con terminal, descriptor con rango de harness, retirada, formato,
-   mapeo generación→conjunto, reproducción y recarga. La recolección de módulos y el barrido de
-   perfiles huérfanos siguen en P17; la subida de formato a v5 no afecta a las sesiones v4, que se
-   leen igual pero no se reproducen.
+   mapeo generación→conjunto, reproducción, recarga y cierre. El kit de conformidad y el cargador de
+   desarrollo no son objetivo (D155): el ciclo de desarrollo es `profile --install` más
+   `POST /sessions/:id/reload`. La recolección de módulos y el barrido de perfiles huérfanos siguen
+   en P17; la subida de formato a v5 no afecta a las sesiones v4, que se leen igual pero no se
+   reproducen.
 
 La etapa 5 ya puede seguir: escritura de archivos (M10) y compactación (M9) están en pie, que era la
 condición para empezarla.

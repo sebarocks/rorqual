@@ -277,7 +277,9 @@ contra la generación vigente del perfil; el transcript no cambia. Responde
 (`409`) y el mismo perfil seleccionado en el lanzamiento (`400` si no); una sesión anterior a v5 o
 sin perfil no se recarga. Anexa un registro `generation` al `.jsonl` si el conjunto cambió; reabrir
 reproduce esa generación. La recarga es la forma de aplicar un `profile --install` o `--remove` a
-una sesión ya creada; editar `profile.json` exige reiniciar el proceso.
+una sesión ya creada; editar `profile.json` exige reiniciar el proceso. No hay un cargador de
+desarrollo aparte: instalar y recargar es el ciclo completo, y el kit de conformidad de autoría no
+forma parte del plan (D155).
 
 **Streaming (M1).** El stream publica `run.delta` con el texto del modelo mientras llega. Su carga
 es `{type, sessionId, runId, text}`. Es un evento de proceso: **no se persiste** y no sustituye a
@@ -446,6 +448,7 @@ Reglas que conviene conocer:
   Para aplicar una instalación o una retirada a una sesión ya creada, recárgala con
   `POST /sessions/:id/reload` (M14.13); la recarga exige el mismo `--profile` en el lanzamiento y
   una sesión sin ejecución en curso. Editar `profile.json` no basta: su digest se lee al arrancar.
+  No hay cargador de desarrollo separado ni kit de autoría (D155): instalar y recargar es el ciclo.
 
 ### 4.6 Consulta rápida: `ask`
 

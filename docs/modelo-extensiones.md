@@ -502,6 +502,11 @@ Un SDK de autoría es admisible si cumple una condición: **no existe en runtime
 | Kit de conformidad     | Pruebas que montan el artefacto en un árbol falso      | autoría y publicación |
 | Cargador de desarrollo | Monta un archivo local en una sesión, con aprobación   | desarrollo            |
 
+**Ninguna de las dos está implementada ni es objetivo (D155).** El ciclo real de desarrollo es
+`profile --install` seguido de `POST /sessions/:id/reload`, y la conformidad se comprueba montando
+el artefacto en una sesión real o en las pruebas del harness. Un kit de autoría solo tendría sentido
+si Rorqual publicara un contrato para terceros; hoy no lo hace.
+
 Quedan excluidos los SDK que aportan runtime propio: clase base con ciclo de vida, localizador de
 servicios, bus de eventos propio o registro paralelo. Un runtime dentro del artefacto sustituye la
 composición del harness por otra, impide validar el `intent` y rompe la garantía de reversión.
@@ -511,8 +516,10 @@ composición del harness por otra, impide validar el `intent` y rompe la garant�
 
 ### 13.5 Publicación
 
-Publicar exige cuatro piezas: descriptor válido, ejemplo canónico, guía de autor de una página y kit
-de conformidad en verde. Sin ellas, la compatibilidad depende de leer el código del harness.
+Publicar un artefacto fuera del repositorio exigiría descriptor válido, ejemplo canónico, guía de
+autor y kit de conformidad en verde. Rorqual **no publica hoy un contrato de autoría para terceros**
+(D155), así que ese requisito queda suspendido: la vía es el artefacto que instala el agente o el
+perfil, con aprobación, y la compatibilidad se comprueba en el montaje real.
 
 ---
 
@@ -528,6 +535,9 @@ de conformidad en verde. Sin ellas, la compatibilidad depende de leer el código
 - Contención del código de extensión. La aprobación autoriza; no aísla.
 - Sustituir el registro de tools del proceso por uno compartido.
 - Auto-actualización sin aprobación.
+- Un kit de conformidad de autoría y un cargador de desarrollo (D155). El ciclo es
+  `profile --install` más `POST /sessions/:id/reload`; un contrato de autoría para terceros queda
+  fuera mientras no haya terceros.
 
 ---
 
@@ -576,23 +586,23 @@ Las resueltas conservan su número y su lugar: el apéndice B las cita por núme
 
 ## 16. Relación con los contratos actuales
 
-| Concepto del modelo   | Contrato actual                        | Cambio conceptual                                                                                    |
-| --------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Ámbito                | `ExtensionStoreFactory.forSession`     | **Hecho en M13.1 y usado en M14.3:** `forProfile` monta el ámbito del perfil                         |
-| Almacenamiento        | `SessionStoreOptions.directory`        | Sin cambio en el harness: la plataforma resuelve la raíz (home o modo local)                         |
-| Índice                | `ExtensionRecord` (`install`/`remove`) | **Hecho en M14.1 (D148):** `scope` e `intent`; las líneas previas se leen como sesión                |
-| Validación del intent | `extensionHostComponent`               | **Hecho en M14.2 (D118):** I7 aplicado al instalar y al restaurar                                    |
-| Instanciación         | `SessionConfig`                        | **Hecho en M14.3 (S1):** `profile` monta la declaración del perfil en cada sesión                    |
-| Descriptor            | No existe                              | **Hecho en M14.8:** `meta/<id>.json` inerte, validado contra `HARNESS_VERSION` al registrar          |
-| Declaración           | No existe                              | **Hecho en M13.2 (D142):** dato inerte; M14.5 archiva la copia por generación                        |
-| Generación            | No existe                              | **Hecho en M14.4 y M14.12 (I5/I6):** cabecera v5 con perfil, digest y hash del conjunto              |
-| Aprobación de perfil  | No existe                              | **Hecho en M14.6–M14.7 (D150):** `approvals.jsonl` por `id@version` y el modo `profile` con terminal |
-| Retirada              | No existe                              | **Hecho en M14.9:** `remove` anexado; el módulo se conserva hasta la recolección (§5.2)              |
-| Reproducción          | No existe                              | **Hecho en M14.12:** monta `declarations/<hash>.entries.json` verificado al abrir; degrada si falta  |
-| Recarga               | No existe                              | **Hecho en M14.13:** `SessionStore.reload` y registro `generation`; sin vuelta atrás ni desalojo     |
-| Semilla               | `llm` y definiciones de tools          | Extender a artefactos de perfil                                                                      |
-| Composición           | `SessionStoreOptions.composition`      | Sin cambios: sigue siendo código                                                                     |
-| Conformidad           | `tools/platform-contract`              | Reutilizar el patrón para artefactos                                                                 |
+| Concepto del modelo   | Contrato actual                        | Cambio conceptual                                                                                                  |
+| --------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Ámbito                | `ExtensionStoreFactory.forSession`     | **Hecho en M13.1 y usado en M14.3:** `forProfile` monta el ámbito del perfil                                       |
+| Almacenamiento        | `SessionStoreOptions.directory`        | Sin cambio en el harness: la plataforma resuelve la raíz (home o modo local)                                       |
+| Índice                | `ExtensionRecord` (`install`/`remove`) | **Hecho en M14.1 (D148):** `scope` e `intent`; las líneas previas se leen como sesión                              |
+| Validación del intent | `extensionHostComponent`               | **Hecho en M14.2 (D118):** I7 aplicado al instalar y al restaurar                                                  |
+| Instanciación         | `SessionConfig`                        | **Hecho en M14.3 (S1):** `profile` monta la declaración del perfil en cada sesión                                  |
+| Descriptor            | No existe                              | **Hecho en M14.8:** `meta/<id>.json` inerte, validado contra `HARNESS_VERSION` al registrar                        |
+| Declaración           | No existe                              | **Hecho en M13.2 (D142):** dato inerte; M14.5 archiva la copia por generación                                      |
+| Generación            | No existe                              | **Hecho en M14.4 y M14.12 (I5/I6):** cabecera v5 con perfil, digest y hash del conjunto                            |
+| Aprobación de perfil  | No existe                              | **Hecho en M14.6–M14.7 (D150):** `approvals.jsonl` por `id@version` y el modo `profile` con terminal               |
+| Retirada              | No existe                              | **Hecho en M14.9:** `remove` anexado; el módulo se conserva hasta la recolección (§5.2)                            |
+| Reproducción          | No existe                              | **Hecho en M14.12:** monta `declarations/<hash>.entries.json` verificado al abrir; degrada si falta                |
+| Recarga               | No existe                              | **Hecho en M14.13:** `SessionStore.reload` y registro `generation`; sin vuelta atrás ni desalojo                   |
+| Semilla               | `llm` y definiciones de tools          | Extender a artefactos de perfil                                                                                    |
+| Composición           | `SessionStoreOptions.composition`      | Sin cambios: sigue siendo código                                                                                   |
+| Conformidad           | `tools/platform-contract`              | **No objetivo por ahora (D155):** la conformidad se comprueba montando el artefacto; el patrón queda si se publica |
 
 ---
 
@@ -643,14 +653,14 @@ Orden derivado de las relaciones del modelo, no de preferencias.
 | Registro de la generación en la sesión           | instanciación          | I5, I6, auditoría                                             |
 | Descriptor y rango de `harness`                  | registro               | **Hecho en M14.8:** `meta/<id>.json` y validación del rango   |
 | Formato `bundle` y procedencia                   | descriptor             | **Hecho en M14.10:** `format` y coherencia con `provenance`   |
-| Kit de conformidad y cargador de desarrollo      | factory                | contrato de autoría                                           |
+| Kit de conformidad y cargador de desarrollo      | factory                | **No objetivo por ahora (D155, M14.14)**                      |
 | Reproducción al abrir                            | registro de generación | **Hecho en M14.12:** snapshot verificado y apertura degradada |
 | Recarga explícita                                | registro de generación | **Hecho en M14.13:** `reload` y registro `generation`         |
 
-Bloqueos por decisión pendiente (sección 15): ya no queda ninguno de los que bloqueaban esta parte;
-la 4, 5, 6, 7 y 12 quedaron resueltas en D152–D154 (M14.12 y M14.13). Sigue pendiente el kit de
-conformidad y cargador de desarrollo, y la recolección de módulos que ninguna generación viva
-referencia (P17).
+Bloqueos por decisión pendiente (sección 15): ya no queda ninguno. La 4, 5, 6, 7 y 12 quedaron
+resueltas en D152–D154 (M14.12 y M14.13). El kit de conformidad y el cargador de desarrollo quedaron
+fuera del plan en D155 (M14.14); sigue pendiente la recolección de módulos que ninguna generación
+viva referencia (P17).
 
 Este apéndice ordena solo trabajo de este modelo. La raíz del home, la cabecera de workspace y el
 modo local son precondiciones de M2 y M6 en [`mejoras-pendientes.md`](mejoras-pendientes.md), no

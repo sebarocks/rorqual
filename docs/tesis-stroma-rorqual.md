@@ -807,15 +807,15 @@ host-free, modos `repl`, `serve` y `serve --ui`, y un arnés por runtime con su 
 después el modo `ask`, una consulta one-shot por terminal. **M13 cerró los perfiles** (D141–D146):
 el home del harness como dato, el perfil como fuente de selección con `Selection` v2 y composiciones
 registradas en código, incluida la rica (`capabilities`: aprobación, `fs` escribible y extensiones).
-M14 está casi cerrado: registro del índice (M14.1, D148), validación del `intent` (M14.2, D118),
+**M14 está cerrada**: registro del índice (M14.1, D148), validación del `intent` (M14.2, D118),
 instanciación por sesión (M14.3, S1/S5), generación en la cabecera (M14.4, I5/I6), copia de la
 declaración (M14.5), instalación con aprobación durable (M14.6, D150), modo `profile` (M14.7),
 descriptor (M14.8), retirada (M14.9), formato `source`/`bundle` (M14.10), mapeo generación→conjunto
-(M14.11), **reproducción al abrir (M14.12)** y **recarga explícita (M14.13)**. Quedan el kit de
-conformidad de autoría y los subagentes (M11), y la deuda declarada como P12, P13, P14
-(descomposición plugin-first de `fs`), P15 (reconexión, recursos y OAuth), P16 (arranque: TUI/ACP,
-mismo origen, driver sin proceso), P17 (perfiles: allowlists, publicación y barrido) y P18 (modo
-`ask`: listado de archivos y salida ANSI).
+(M14.11), **reproducción al abrir (M14.12)** y **recarga explícita (M14.13)**. El cierre (M14.14,
+D155) descartó el kit de conformidad y el cargador de desarrollo como objetivos. Sigue M11
+(subagentes) y la deuda declarada como P12, P13, P14 (descomposición plugin-first de `fs`), P15
+(reconexión, recursos y OAuth), P16 (arranque: TUI/ACP, mismo origen, driver sin proceso), P17
+(perfiles: allowlists, publicación y barrido) y P18 (modo `ask`: listado de archivos y salida ANSI).
 
 ### Autoextensión
 
@@ -905,27 +905,28 @@ cerrar esa distancia sin abandonar las propiedades que hacen distinto al proyect
 El orden detallado y las preguntas abiertas están en
 [`docs/mejoras-pendientes.md`](mejoras-pendientes.md). En resumen:
 
-| Etapa | Mejoras                                    | Resultado                                                                              |
-| ----- | ------------------------------------------ | -------------------------------------------------------------------------------------- |
-| 0     | Replay (M7)                                | Red de seguridad para tocar formato y loop.                                            |
-| 1     | Sesión (M2)                                | Versión, migración y árbol de sesión en un solo cambio.                                |
-| 2     | Confianza (M3, M4, M5)                     | Modos de ejecución, auditoría durable y reglas persistentes.                           |
-| 3     | Conversación (M1, M6)                      | Streaming y una vista de sesión para los transportes. Hecha.                           |
-| 4     | Contexto (M8, M9)                          | System prompt, instrucciones, tokens y compactación. Hecha.                            |
-| 5     | Capacidades (M10, M12, M15, M13, M14, M11) | Escritura, MCP, arranque, perfiles y artefactos (hechos); kit de autoría y subagentes. |
+| Etapa | Mejoras                                    | Resultado                                                             |
+| ----- | ------------------------------------------ | --------------------------------------------------------------------- |
+| 0     | Replay (M7)                                | Red de seguridad para tocar formato y loop.                           |
+| 1     | Sesión (M2)                                | Versión, migración y árbol de sesión en un solo cambio.               |
+| 2     | Confianza (M3, M4, M5)                     | Modos de ejecución, auditoría durable y reglas persistentes.          |
+| 3     | Conversación (M1, M6)                      | Streaming y una vista de sesión para los transportes. Hecha.          |
+| 4     | Contexto (M8, M9)                          | System prompt, instrucciones, tokens y compactación. Hecha.           |
+| 5     | Capacidades (M10, M12, M15, M13, M14, M11) | Escritura, MCP, arranque, perfiles y artefactos (hechos); subagentes. |
 
 Las etapas 2, 3 y 4 están cerradas (D120–D129): replay, sesión versionada hasta v3, auditoría
 durable, reglas persistentes, contrato de modos, streaming, vista de sesión y contexto plugin-first
 (prompt, tokens y compactación). La etapa 5 está avanzada: M10 (D130) cerró la escritura con guarda
 de versión, M12 (D133–D136) el cliente MCP, M15 (D137–D140) el lanzador y los modos y M13
 (D141–D146) el home, los perfiles y las composiciones registradas; D147 añadió el modo `ask`, que
-responde una consulta sin crear sesión. M14 llegó hasta la reproducción y la recarga (M14.12 y
+responde una consulta sin crear sesión. M14 cerró con la reproducción y la recarga (M14.12 y
 M14.13): la sesión graba su perfil y su generación en la cabecera v5, reabrir monta el conjunto
 archivado y `POST /sessions/:id/reload` recarga contra la generación vigente sin tocar el
-transcript. Siguen el kit de conformidad de autoría y los subagentes (M11, al final por coste). La
-contención nativa sigue en **P9.3** y la postura de hoy está en [`confianza.md`](confianza.md). Un
-perfil es **despliegue**, no una capacidad: elige entre composiciones que el código registra y fija
-opciones que ellas declaran.
+transcript. El cierre (M14.14, D155) descartó el kit de conformidad y el cargador de desarrollo: el
+ciclo real es instalar con `profile --install` y recargar. Siguen los subagentes (M11, al final por
+coste). La contención nativa sigue en **P9.3** y la postura de hoy está en
+[`confianza.md`](confianza.md). Un perfil es **despliegue**, no una capacidad: elige entre
+composiciones que el código registra y fija opciones que ellas declaran.
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir
 fuera del workspace. No cambia el modelo, pero sí decide si Rorqual es una librería o solo un
