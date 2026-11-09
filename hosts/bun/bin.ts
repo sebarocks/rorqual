@@ -54,12 +54,17 @@ process.exitCode = await launch({
   }),
   version: VERSION,
   ports: harness.ports,
-  root: rootOptions({
-    apiKey: process.env.OPENAI_API_KEY,
-    model: process.env.OPENAI_MODEL,
-    baseUrl: process.env.OPENAI_BASE_URL,
-  }),
+  // El root se construye con el layout resuelto: `--local` y `--sessions` deciden dónde
+  // caen las sesiones, las extensiones y las instrucciones globales.
+  root: (layout) =>
+    rootOptions({
+      apiKey: process.env.OPENAI_API_KEY,
+      model: process.env.OPENAI_MODEL,
+      baseUrl: process.env.OPENAI_BASE_URL,
+      layout,
+    }),
   registry: harness.modes,
   driver: harness.driver,
+  ...(harness.profiles === undefined ? {} : { profiles: harness.profiles }),
   signal: controller.signal,
 })

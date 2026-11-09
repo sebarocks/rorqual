@@ -51,6 +51,10 @@ class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
     return new MemoryExtensionStore(this, sessionId)
   }
 
+  forProfile(name: string): ExtensionStore {
+    return new MemoryExtensionStore(this, `profile:${name}`)
+  }
+
   listSessions(): Promise<readonly string[]> {
     const sessions = new Set<string>()
     for (const key of this.files.keys()) sessions.add(key.split("/")[0])

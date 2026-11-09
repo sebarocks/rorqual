@@ -3810,3 +3810,203 @@ D117.
 **Validación.** `deno task test` en Deno y Node en **702**; contratos de plataforma Deno **21**,
 Node **22** y Bun **21**; contrato de modos **11/11/11**; `deno task verify`, `deno lint` y
 `deno fmt` limpios; `example:deno:ui` responde `200` en `/health` y en el cliente.
+
+## Etapa 5 — M13 (perfiles de despliegue)
+
+### M13.1 — El home como dato
+
+**Qué entra.** El home de D117 deja de ser una decisión y pasa a ser código:
+
+- **`resolveHome`, `homeLayout` y `localLayout`** en `@rorqual/harness`. La precedencia es
+  `RORQUAL_HOME`, `HOME` y `USERPROFILE`; un valor vacío o en blanco cuenta como ausente y un
+  `RORQUAL_HOME` relativo se resuelve contra el `cwd`. Sin ninguna convención la respuesta es
+  `undefined`: no hay raíz inventada en el workspace. Las tres funciones son puras sobre el mapa de
+  entorno y el `PathStyle`, así que se prueban con mapas literales.
+- **`LauncherPorts` gana `home` y `pathStyle`.** El primero es opcional porque `--local` y
+  `--sessions` no lo necesitan; el segundo es obligatorio porque el lanzador compone rutas y no
+  puede adivinar el separador. `resolveLayout` decide `--sessions` > `--local` > home y falla
+  cerrado nombrando `RORQUAL_HOME` cuando falta la raíz por defecto.
+- **`--local` (D119).** Mueve sesiones, extensiones y reglas a `<workspace>/.rorqual` y **nunca** el
+  perfil: `localLayout` no devuelve `profiles` y el lanzador lo toma siempre del home.
+- **`Selection.root.sessions` deja de llevar el default.** Aparece solo con `--sessions`; la ruta
+  resuelta no viaja en la selección y `--show` la imprime en una línea `resuelto:` con el home.
+  `root.local` es el flag.
+- **Ámbito de perfil en el store de extensiones.** `ExtensionStoreFactory.forProfile` y una raíz por
+  ámbito en los stores de Deno y Node (Bun reusa el de Node): `profiles/<name>/extensions`, según el
+  §4.3 del modelo. Sin raíz de perfiles, `forProfile` falla cerrado.
+- **`RootOptionsSource`.** El root puede ser una función del layout resuelto. Es lo que permite que
+  el arnés construya el store de extensiones y `<home>/AGENTS.md` sobre la misma raíz que las
+  sesiones, después de interpretar `--local` y `--sessions`. `--show` no la invoca.
+- **Los tres arneses** resuelven el home desde su entorno y publican `pathStyle`; el de Deno lee el
+  entorno con guarda —`Deno.env.toObject()` exige `--allow-env` y sin él `--help` sigue funcionando—
+  y su comentario de cabecera documenta los permisos del home.
+
+**Decisiones aplicadas.** M13-3, M13-4, M13-5, M13-6 y M13-20 de
+[`fase-13-plan.md`](fase-13-plan.md).
+
+**Refinamientos sobre el plan.** `HomeLayout` gana `instructions` (`<home>/AGENTS.md`), que es el
+`globalFile` que `instructionsComponent` ya esperaba; `LauncherPorts` gana `pathStyle`; el root como
+función no estaba en el plan y es la costura que hace que `--local` alcance las extensiones; `home`
+es un puerto opcional porque el fallo cerrado es de la raíz **por defecto**, no de una raíz
+explícita: con `--sessions` o `--local` se arranca sin home.
+
+**Límites.** Nada monta todavía el host de extensiones ni el almacén de reglas: el layout expone
+`rules` y el arnés construye el store, pero los consume M13.3. Las guías conservan las órdenes de
+permisos anteriores hasta M13.4. El home en Windows se prueba con mapas de entorno y `pathStyle`
+`win32`, no con un e2e nativo (P17).
+
+**Validación.** `deno task verify` completo; suite en **728** en Deno y en Node (**26** nuevas: 13
+de home, 9 de layout, 1 de gramática y 3 de `launch`); contrato de plataforma **23/24/23** (dos
+pruebas nuevas por plataforma); contrato de modos **12/12/12** con un e2e por host que crea la
+sesión en el home y, con `--local`, en el workspace; `deno lint` y `deno fmt` limpios.
+
+### M13.2 — El perfil como fuente de selección
+
+**Qué entra.** El despliegue deja de elegirse solo por la línea de comandos:
+
+- **El lector.** `ProfileReader` (`read`, `list`) y `profileReader({ fileSystem, home, pathStyle })`
+  en el harness. Se apoya en `homeLayout(home).profiles` y valida el nombre antes de tocar disco,
+  así que un nombre con separadores no construye una ruta. El puerto de sesiones gana
+  **`listDirectories`** —`listFiles` solo enumera archivos— implementado en Deno y Node (Bun reusa
+  Node), ordenado y vacío si el directorio no existe; el contrato de plataforma lo comprueba.
+- **La declaración.** Esquema cerrado en `launcher/src/profile.ts`: `v: 1`, `composition`
+  obligatoria, `mode`, `platform`, `executionMode`, `capabilities` y `approval`. Una clave
+  desconocida, un nombre con mayúsculas o separadores, un `v` distinto de 1 o un `scope` que no sea
+  `profile` son `invalid_profile` con el campo. El digest es el **SHA-256 del JSON canónico** —la
+  misma canonicalización que D121—: estable ante el orden de claves y sensible al contenido.
+- **La fuente.** `--profile <nombre>` y `--list-profiles`. El lanzador extrae `--profile` antes de
+  interpretar la línea —la gramática sigue sin conocer perfiles— y entrega a `parse` una
+  **semilla**: CLI > perfil > default, en una sola regla. Sin modo en la línea de comandos el modo
+  sale del perfil, y `--execution-mode` de la CLI gana al del perfil. Los comandos de presentación
+  (`--help`, `--version`, `--list-modes`, `--list-profiles`) no cargan el perfil: `--help` funciona
+  con la declaración rota o ausente.
+- **La selección.** **v2** con `source` (`argv`, o `profile` con nombre y digest), `composition` y
+  `capabilities`. `--show` imprime `origen`, `composición` y `capacidades`; `--list-profiles` lista
+  nombre, composición y plataforma, y marca con su error el perfil ilegible en vez de omitirlo.
+- **Los errores.** `invalid_profile`, `unknown_composition` y `platform_mismatch` (código 2). Un
+  fallo de composición que no es del lanzador —una contención que falta, por ejemplo— ahora se
+  informa como código 1 con su mensaje; antes rompía el bin con una traza.
+
+**Refinamientos sobre el plan.** `SessionFileSystem.listDirectories` no estaba previsto: el plan
+asumía `listFiles` y ese puerto solo enumera archivos. La `Selection` v2 lleva `composition` y
+`capabilities` además de `source`. `compose` solo resuelve la composición `default` hasta M13.3, así
+que un perfil que nombre otra —o que traiga capacidades— falla cerrado. `loadProfile` separa la
+validación de la declaración de la comprobación de plataforma, que hace `launch` porque es quien
+conoce el host.
+
+**Límites.** `approval` se valida y no se aplica (M14); un perfil con `capabilities` es un error
+hasta M13.3; `--list-profiles` es presentación (P17); el lector no cachea y cada `--profile` relee
+el archivo.
+
+**Validación.** `deno task verify` completo; suite en **756** en Deno y en Node (**28** nuevas: 12
+de perfil, 8 de `launch`, 5 del lector y 3 de gramática); contrato de plataforma **24/25/24**;
+contrato de modos **14/14/14** con el perfil leído por un lector falso; `deno lint` y `deno fmt`
+limpios; el smoke real con `RORQUAL_HOME` temporal lista, muestra y arranca un perfil, y un
+`workspace-write` sin backend sale como error limpio en vez de traza.
+
+### M13.3 — Composiciones registradas y composición rica
+
+**Qué entra.** El perfil deja de poder elegir solo `default`:
+
+- **`SessionCompositionEntry`** en el harness: nombre, descripción, `options` (validador del
+  perfil), `kinds` (clases de operación que produce) y `build`. `defaultCompositionEntry()` envuelve
+  el contexto del entrypoint y `defaultComposition` gana `agent: false` para poder colocar el agente
+  al final.
+- **`capabilitiesComposition(options)`** devuelve la entrada `capabilities`: `approval`, `fs`
+  escribible con `fsTools` y `fsWriteTools`, `web` y `shell` solo si el despliegue declara
+  allowlist, extensiones cuando hay store, el contexto de `default` sin agente y `agentComponent` al
+  final. El host de extensiones queda después de todo proveedor que un artefacto pueda inyectar y
+  antes del agente (D118).
+- **Dos niveles de validación.** `options()` rechaza una capacidad que la composición no monta, una
+  opción que no declara, un valor que no es objeto y una clase de `approval.policy` que no produce;
+  los providers validan los valores al construir, con sus mismas reglas. La tabla de política se
+  traduce a `ApprovalPolicy` y lo omitido decide `ask`.
+- **El lanzador resuelve por nombre.** `resolveComposition` busca la entrada, aplica el azúcar
+  `default` para `sessionComposition` y sintetiza la entrada del entrypoint cuando no hay registro,
+  que es el comportamiento de M15. Una composición desconocida lista las registradas. `--show`
+  resuelve y valida **sin montar**, y ya imprime las capacidades normalizadas.
+- **Los tres arneses registran `default` y `capabilities`.** El store de extensiones se construye
+  con el layout y viaja dentro de la entrada. El `RootOptions.extensionStore` que añadió M13.1
+  desaparece: el store pertenece a la composición, no al árbol raíz.
+
+**Refinamientos sobre el plan.** `capabilitiesComposition` devuelve la **entrada** completa y no
+solo el árbol, para que el despliegue registre nombre, opciones y clases en un objeto. No se añadió
+`defaultSessionComposition`: la selección siempre nombra una composición.
+`RootOptions.extensionStore` se retiró en favor de la entrada. Las allowlists siguen sin defaults
+(M13-23): la composición rica entrega `fs`, `approval` y extensiones, y `shell`/`web` esperan a un
+despliegue.
+
+**Límites.** `--show` construye el árbol sin montarlo para validar los valores; un valor que el
+provider rechaza sale como fallo de composición (código 1), no como error de uso. `fs` es
+escribible: una sesión `full` con `fs.write` en `allow` escribe sin preguntar, y las puertas son el
+modo de la sesión y la política. El `approval` de perfil (`scope: profile`) sigue sin aplicarse
+hasta M14. El barrido de artefactos huérfanos de extensiones es P17.
+
+**Validación.** `deno task verify` completo; suite en **775** en Deno y en Node (**19** nuevas: 11
+de composición, 6 del registro y 2 de `--show`); contrato de modos **16/16/16** con un e2e por host
+que monta la composición rica desde un perfil; contrato de plataforma **24/25/24**; `deno lint` y
+`deno fmt` limpios. El smoke real con un perfil rico: `--show` imprime `capacidades: approval, fs`,
+el `repl` monta y crea la sesión en el home, y las rutas de error devuelven código 2 nombrando la
+capacidad (`does not mount "shell"`) o la composición (`known compositions: capabilities, default`).
+
+### Cierre de M13 — decisiones D141–D146
+
+**D141 · El home del harness es un dato del entrypoint; el workspace sigue siendo autoridad.** Las
+sesiones, las extensiones, las reglas y los perfiles viven en `<home>` —`RORQUAL_HOME` o
+`~/.rorqual`— y `.rorqual/` en el workspace es la excepción declarada de D119, que mueve sesiones,
+extensiones y reglas y **nunca** el perfil. `resolveHome` es una función pura sobre el mapa de
+entorno que la plataforma ya entrega, `homeLayout` compone las raíces y `LauncherPorts.home` las
+lleva al lanzador, que resuelve `--sessions` > `--local` > home y falla cerrado nombrando
+`RORQUAL_HOME` cuando falta la raíz por defecto. Sin home, un bin puede arrancar con `--local` o con
+`--sessions` (M13-3, M13-4, M13-5, M13-20).
+
+**D142 · El perfil es un archivo de selección en el home, con esquema cerrado y digest canónico
+(Q15).** La declaración elige una composición registrada y un modo por defecto, fija el modo de
+ejecución y las opciones que la composición declara, y nunca contiene rutas, módulos, allowlists ni
+secretos. Una clave desconocida, un `v` distinto de 1 o un nombre con separadores son
+`invalid_profile` que nombra el campo; el digest es el SHA-256 del JSON canónico, la misma
+canonicalización que D121, así que la procedencia de una selección es comparable sin guardar el
+contenido (M13-1, M13-8, M13-9, M13-10, M13-18).
+
+**D143 · La selección es v2 y lleva su procedencia; la gramática no conoce perfiles.** `Selection`
+registra `source` (`argv` o `profile` con nombre y digest), la composición elegida y las capacidades
+declaradas. El lanzador extrae `--profile` antes de interpretar la línea y entrega a `parse` una
+**semilla**: CLI > perfil > default, en una sola regla, y un comando de presentación no carga el
+perfil. `ProfileReader` es un puerto sobre `SessionFileSystem` —que gana `listDirectories`— y el
+lanzador no toca disco (M13-7, M13-8, M13-14, M13-16; M13-13 resuelve §15.2: el perfil declara
+`platform` y el binario la verifica).
+
+**D144 · Las composiciones de sesión se registran en código; el perfil elige y fija, no define.**
+`SessionCompositionEntry` declara nombre, descripción, `options` (validador de las opciones del
+perfil), `kinds` (clases de operación que produce) y `build`. El lanzador resuelve por nombre con el
+azúcar `default` para `sessionComposition` y sintetiza la entrada del entrypoint cuando no hay
+registro, que es el comportamiento de M15. Una composición o una capacidad que el registro no
+declara es un error que la nombra (M13-2, M13-11, M13-12, M13-19, M13-21).
+
+**D145 · La composición rica monta aprobación, `fs` escribible y extensiones; `shell` y `web` solo
+con allowlist del entrypoint.** `capabilities` monta `approval` con política `ask`, `fs` con
+`fsTools` y `fsWriteTools`, y el host de extensiones cuando hay store; `shell` y `web` solo si el
+despliegue declara su allowlist, porque D117 las asigna al entrypoint. El modo de la sesión y la
+aprobación por llamada siguen siendo las puertas de la escritura. `default` sigue siendo la
+composición del bin: el valor de M13 aparece cuando alguien escribe un perfil (M13-21 a M13-26).
+
+**D146 · La política de aprobación del perfil es una tabla por clase, y la política decide
+primero.** `approval.policy` se expresa como `{ "clase": "allow" | "ask" | "deny" }` validada contra
+los `kinds` de la composición; una clase omitida decide `ask`. La tabla se traduce a
+`ApprovalPolicy`, la política decide antes que las reglas persistentes —un `deny` del perfil no lo
+revierte una regla— y un `allow` es una palanca real, visible en `--show` y en el digest (M13-24,
+M13-11).
+
+**Deuda (P17).** Allowlists de `shell` y `web` declaradas por entorno o por flag del bin;
+`extensionCleanupComponent` en la raíz para barrer artefactos huérfanos; servidores MCP en la
+composición rica cuando haya una fuente declarada; recarga explícita de perfiles y
+`declarations/<hash>.json` (M14); aprobación de perfil aplicada e instalación `scope: profile`
+(M14); `--list-profiles` y la sección `resuelto` de `--show` como contrato si un consumidor los usa;
+home en Windows con un e2e nativo; un escritor de perfiles (`profile new`) si la edición a mano no
+alcanza; y la poda de perfiles huérfanos cuando M14 exista.
+
+**Validación.** `deno task test` en Deno y Node en **775**; contratos de plataforma Deno **24**,
+Node **25** y Bun **24**; contrato de modos **16/16/16** con un e2e por host que monta la
+composición rica desde un perfil; `deno task verify`, `deno lint` y `deno fmt` limpios; el smoke
+real con un home temporal lista, muestra, arranca y falla cerrado con código 2 cuando la capacidad o
+la composición no existen.

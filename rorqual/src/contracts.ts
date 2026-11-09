@@ -681,11 +681,12 @@ export interface ExtensionArtifact {
 }
 
 /**
- * Almacenamiento de las extensiones de **una sesión** (D110).
+ * Almacenamiento de las extensiones de **un ámbito** (D110, D117).
  *
  * Es un puerto: la plataforma lo implementa sobre su filesystem y el harness no conoce rutas ni
- * APIs del host. Cada método opera sobre la sesión con la que se creó la instancia; no hay estado
- * global que una sesión pueda leer o pisar de otra.
+ * APIs del host. Cada método opera sobre el ámbito con el que se creó la instancia —una sesión o un
+ * perfil—; no hay estado global que dos ámbitos puedan leer o pisar entre sí. El ámbito es del
+ * registro, no del artefacto: la misma versión instalada en dos sesiones son dos entradas.
  *
  * `writeModule` valida `id` y `version`, no pisa una versión existente y escribe de forma atómica
  * (temporal + `rename`). `readIndex`/`appendIndex` mueven texto JSONL sin interpretarlo: el host es
@@ -706,9 +707,16 @@ export interface ExtensionStore {
   removeAll(): Promise<void>
 }
 
-/** Lo que la plataforma entrega al host; el host pide una instancia por sesión. */
+/**
+ * Lo que la plataforma entrega al host; el host pide una instancia por ámbito.
+ *
+ * `forProfile` es la raíz de la declaración de perfil (D117): vive fuera del workspace y su
+ * aprobación no viaja con el repositorio. Una plataforma que no conozca el home puede no ofrecerla,
+ * y entonces `forProfile` falla cerrado con un `TypeError` en vez de escribir en el ámbito de sesión.
+ */
 export interface ExtensionStoreFactory {
   forSession(sessionId: string): ExtensionStore
+  forProfile(name: string): ExtensionStore
   /** Directorios de sesión que existen, para el barrido de huérfanos. */
   listSessions(): Promise<readonly string[]>
 }

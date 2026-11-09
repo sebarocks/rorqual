@@ -1,12 +1,34 @@
-/** Datos de despliegue del arnés de Deno: LLM, tools y composición de sesión (M15.2). */
-import { calculateTool, defaultComposition, type Llm, openAiCompatibleLlm } from "@rorqual/harness"
-import type { RootOptions } from "@rorqual/launcher"
-import { denoFileSystem } from "@rorqual/platform-deno"
+/** Datos de despliegue del arnés de Deno: LLM, tools y composiciones (M15.2, M13.1, M13.3). */
+import {
+  calculateTool,
+  capabilitiesComposition,
+  defaultCompositionEntry,
+  homeLayout,
+  type InstructionsOptions,
+  type Llm,
+  openAiCompatibleLlm,
+} from "@rorqual/harness"
+import type { LaunchLayout, RootOptions } from "@rorqual/launcher"
+import {
+  denoExtensionStore,
+  denoFileSystem,
+  denoPathPort,
+  denoPathStyle,
+} from "@rorqual/platform-deno"
 
 export interface RootEnvironment {
   readonly apiKey?: string
   readonly model?: string
   readonly baseUrl?: string
+  /**
+   * Layout resuelto por el lanzador.
+   *
+   * Llega aquí y no se calcula antes porque `--local` y `--sessions` los interpreta el lanzador:
+   * el store de extensiones y las instrucciones globales cuelgan de la misma raíz que las
+   * sesiones. Sin layout —pruebas, `--help`— no hay home ni store y las composiciones siguen
+   * siendo válidas.
+   */
+  readonly layout?: LaunchLayout
 }
 
 /**
@@ -14,9 +36,23 @@ export interface RootEnvironment {
  *
  * Sin `OPENAI_API_KEY` y `OPENAI_MODEL` el LLM falla al primer mensaje, pero `--help`, `--show`,
  * `serve` y `/health` siguen funcionando: la falta de credencial no impide arrancar.
+ *
+ * Registra dos composiciones: `default`, la de M15, y `capabilities`, la del agente de trabajo. La
+ * segunda solo existe cuando hay layout, porque necesita el workspace y —si hay home— el store de
+ * extensiones. El perfil elige por nombre; sin perfil rige `default`.
  */
 export function rootOptions(environment: RootEnvironment = {}): RootOptions {
-  const { apiKey, model, baseUrl } = environment
+  const { apiKey, model, baseUrl, layout } = environment
+  const instructions: InstructionsOptions = {
+    fileSystem: denoFileSystem,
+    ...(layout?.home === undefined
+      ? {}
+      : { globalFile: homeLayout(layout.home, denoPathStyle).instructions }),
+  }
+  const extensionStore = layout?.extensions === undefined ? undefined : denoExtensionStore({
+    directory: layout.extensions,
+    ...(layout.profiles === undefined ? {} : { profiles: layout.profiles }),
+  })
   return {
     llm: apiKey !== undefined && model !== undefined
       ? openAiCompatibleLlm({
@@ -27,7 +63,16 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       })
       : missingLlm(),
     tools: [calculateTool()],
-    sessionComposition: defaultComposition({ instructions: { fileSystem: denoFileSystem } }),
+    sessionCompositions: layout === undefined ? [defaultCompositionEntry({ instructions })] : [
+      defaultCompositionEntry({ instructions }),
+      capabilitiesComposition({
+        workspace: layout.workspace,
+        fileSystem: denoFileSystem,
+        pathPort: denoPathPort,
+        instructions,
+        ...(extensionStore === undefined ? {} : { extensionStore }),
+      }),
+    ],
     events: { onError: (error: unknown) => console.error("observer error:", error) },
   }
 }

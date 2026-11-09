@@ -12,11 +12,24 @@
  */
 import type { Component } from "@stroma/core"
 import { agentComponent, type AgentOptions } from "./agent.ts"
+import { approvalComponent } from "./capabilities/approval.ts"
 import { environmentContextComponent, type EnvironmentOptions } from "./capabilities/environment.ts"
+import {
+  createComponentTool,
+  extensionHostComponent,
+  listComponentsTool,
+  removeComponentTool,
+} from "./capabilities/extensions.ts"
+import { fsProvider, fsTools, fsWriteTools } from "./capabilities/fs.ts"
+import { localFileSystemBackend, type LocalFileSystemPort } from "./capabilities/fs-local.ts"
+import type { PathPort } from "./capabilities/paths.ts"
+import { type CommandRunner, shellProvider, shellTools } from "./capabilities/shell.ts"
+import { webProvider, webTools } from "./capabilities/web.ts"
 import { instructionsComponent, type InstructionsOptions } from "./capabilities/instructions.ts"
 import { tokenMeterComponent, type TokenMeterOptions } from "./capabilities/meter.ts"
 import { compactionComponent, type CompactionOptions } from "./capabilities/compaction.ts"
 import { promptComponent, type PromptOptions } from "./capabilities/prompt.ts"
+import type { ApprovalOutcome, ApprovalPolicy, ExtensionStoreFactory } from "./contracts.ts"
 
 export interface DefaultCompositionOptions {
   readonly prompt?: PromptOptions
@@ -27,7 +40,8 @@ export interface DefaultCompositionOptions {
   readonly meter?: TokenMeterOptions
   /** Compactación; `false` la omite y `/compact` queda sin servicio. */
   readonly compaction?: CompactionOptions | false
-  readonly agent?: AgentOptions
+  /** El agente; `false` lo omite, para que otra composición lo coloque al final (M13.3). */
+  readonly agent?: AgentOptions | false
 }
 
 /**
@@ -45,6 +59,271 @@ export function defaultComposition(
     ...(options.instructions === false ? [] : [instructionsComponent(options.instructions ?? {})]),
     tokenMeterComponent(options.meter ?? {}),
     ...(options.compaction === false ? [] : [compactionComponent(options.compaction ?? {})]),
-    agentComponent(options.agent ?? {}),
+    ...(options.agent === false ? [] : [agentComponent(options.agent ?? {})]),
   ]
+}
+
+/** Opciones por capacidad que una composición acepta de un perfil (M13.3). */
+export type CapabilityOptions = Readonly<Record<string, Readonly<Record<string, unknown>>>>
+
+/**
+ * Una composición de sesión **registrada en código** (M13.3).
+ *
+ * El perfil elige una entrada por nombre y fija las opciones que esa entrada declara; no aporta
+ * módulos ni rutas (R1, R2). `kinds` son las clases de operación que puede producir —`shell`,
+ * `fs.write`, `web.mutate`, `extension.install`— y acotan las claves de la tabla de aprobación.
+ */
+export interface SessionCompositionEntry {
+  readonly name: string
+  readonly description: string
+  /** Clases de operación que la composición puede producir; acotan `approval.policy`. */
+  readonly kinds?: readonly string[]
+  /** Valida y normaliza las opciones del perfil; una clave que no monta es un error. */
+  readonly options?: (raw: CapabilityOptions) => CapabilityOptions
+  /** Árbol de sesión. Se construye con las opciones ya validadas. */
+  readonly build: (options: CapabilityOptions) => Component | readonly Component[]
+}
+
+/** Entrada `default`: el contexto del entrypoint, sin opciones por capacidad. */
+export function defaultCompositionEntry(
+  options: DefaultCompositionOptions = {},
+  description =
+    "Contexto de sesión: prompt, entorno, instrucciones, medidor, compactación y agente.",
+): SessionCompositionEntry {
+  return { name: "default", description, build: () => defaultComposition(options) }
+}
+
+/** Lo que el despliegue aporta a la composición de capacidades. */
+export interface CapabilitiesCompositionOptions {
+  /** Raíz de `fs` y del `cwd` de `shell`: el workspace del host. */
+  readonly workspace: string
+  readonly fileSystem: LocalFileSystemPort
+  /** Puerto de rutas del `cwd` de `shell`; suele ser el mismo `fileSystem`. */
+  readonly pathPort: PathPort
+  /** Necesario solo si se declaran `shellCommands`. */
+  readonly runner?: CommandRunner
+  /** Allowlist de comandos. Sin ella, `shell` no se monta. */
+  readonly shellCommands?: readonly string[]
+  /** Allowlist de hosts. Sin ella, `web` no se monta. */
+  readonly webHosts?: readonly string[]
+  /** Variables que el proceso hijo recibe; por defecto ninguna. */
+  readonly envAllowlist?: readonly string[]
+  readonly environment?: () => Readonly<Record<string, string>>
+  /** Store de extensiones de la sesión. Sin él, el host no se monta. */
+  readonly extensionStore?: ExtensionStoreFactory
+  /** Clases extra que producen las tools del despliegue. */
+  readonly kinds?: readonly string[]
+  readonly instructions?: InstructionsOptions | false
+}
+
+/** Claves de opción que el perfil puede fijar por capacidad. */
+const CAPABILITY_KEYS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  fs: ["maxBytes", "maxEntries"],
+  shell: ["timeoutMs", "maxOutputBytes"],
+  web: ["timeoutMs", "maxBytes", "maxBodyBytes", "maxRedirects", "methods"],
+  approval: ["policy", "timeoutMs", "defaultOutcome"],
+  extensions: ["maxExtensions"],
+  compaction: ["reserveTokens", "keepRecentTokens", "contextWindowTokens", "charsPerToken"],
+  meter: ["contextWindowTokens", "charsPerToken"],
+  instructions: ["fileNames", "maxBytes"],
+})
+
+/**
+ * Composición de capacidades: el agente de trabajo (M13.3).
+ *
+ * Monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay store; `web` y
+ * `shell` solo si el despliegue declara su allowlist, porque D117 las asigna al entrypoint y el
+ * perfil no puede inventar red ni comandos. El contexto de `default` va después de los proveedores
+ * y el agente al final, para que el host de extensiones quede entre los proveedores que un
+ * artefacto puede inyectar y el agente (D118, §6.3 del modelo).
+ */
+export function capabilitiesComposition(
+  options: CapabilitiesCompositionOptions,
+): SessionCompositionEntry {
+  const workspace = options?.workspace
+  if (typeof workspace !== "string" || workspace.length === 0) {
+    throw new TypeError("capabilitiesComposition requires a workspace")
+  }
+  if (options.fileSystem === undefined || options.pathPort === undefined) {
+    throw new TypeError("capabilitiesComposition requires fileSystem and pathPort")
+  }
+  const shellCommands = options.shellCommands ?? []
+  const webHosts = options.webHosts ?? []
+  const envAllowlist = options.envAllowlist ?? []
+  if (shellCommands.length > 0 && options.runner === undefined) {
+    throw new TypeError("capabilitiesComposition requires a runner to mount shell")
+  }
+  if (envAllowlist.length > 0 && options.environment === undefined) {
+    throw new TypeError("capabilitiesComposition requires an environment for the shell allowlist")
+  }
+
+  const kinds: readonly string[] = Object.freeze([
+    "fs.write",
+    ...(webHosts.length === 0 ? [] : ["web.mutate"]),
+    ...(shellCommands.length === 0 ? [] : ["shell"]),
+    ...(options.extensionStore === undefined ? [] : ["extension.install"]),
+    ...(options.kinds ?? []),
+  ])
+  const mounted = new Set([
+    "fs",
+    "approval",
+    "compaction",
+    "meter",
+    "instructions",
+    ...(webHosts.length === 0 ? [] : ["web"]),
+    ...(shellCommands.length === 0 ? [] : ["shell"]),
+    ...(options.extensionStore === undefined ? [] : ["extensions"]),
+  ])
+  const runner = options.runner
+
+  return {
+    name: "capabilities",
+    description:
+      "Agente de trabajo: aprobación, fs escribible con tools, extensiones y, si el despliegue lo declara, web y shell.",
+    kinds,
+    options(raw) {
+      for (const [capability, settings] of Object.entries(raw)) {
+        if (!mounted.has(capability)) {
+          throw new TypeError(`this composition does not mount "${capability}"`)
+        }
+        if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
+          throw new TypeError(`"${capability}" must be an object of options`)
+        }
+        for (const key of Object.keys(settings)) {
+          if (!CAPABILITY_KEYS[capability].includes(key)) {
+            throw new TypeError(`"${capability}" does not accept the option "${key}"`)
+          }
+        }
+      }
+      const policy = raw.approval?.policy
+      if (policy !== undefined) {
+        for (const [kind, verdict] of Object.entries(policyTable(policy))) {
+          if (!kinds.includes(kind)) {
+            throw new TypeError(
+              `approval.policy names "${kind}", which this composition does not produce`,
+            )
+          }
+          if (verdict !== "allow" && verdict !== "ask" && verdict !== "deny") {
+            throw new TypeError(`approval.policy.${kind} must be allow, ask or deny`)
+          }
+        }
+      }
+      return raw
+    },
+    build(settings) {
+      const approval = settings.approval ?? {}
+      const fs = settings.fs ?? {}
+      const policy = approval.policy === undefined
+        ? undefined
+        : policyFromTable(policyTable(approval.policy), kinds)
+      const components: Component[] = [
+        approvalComponent({
+          ...(policy === undefined ? {} : { policy }),
+          ...(approval.timeoutMs === undefined ? {} : { timeoutMs: approval.timeoutMs as number }),
+          ...(approval.defaultOutcome === undefined ? {} : {
+            defaultOutcome: approval.defaultOutcome as Extract<
+              ApprovalOutcome,
+              "denied" | "cancelled"
+            >,
+          }),
+        }),
+        fsProvider({
+          backend: localFileSystemBackend({ roots: [workspace], fileSystem: options.fileSystem }),
+          writable: true,
+          ...(fs.maxBytes === undefined ? {} : { maxBytes: fs.maxBytes as number }),
+          ...(fs.maxEntries === undefined ? {} : { maxEntries: fs.maxEntries as number }),
+        }),
+        fsTools(),
+        fsWriteTools(),
+      ]
+      if (webHosts.length > 0) {
+        const web = settings.web ?? {}
+        components.push(
+          webProvider({
+            hosts: webHosts,
+            ...(web.methods === undefined ? {} : { methods: web.methods as readonly string[] }),
+            ...(web.timeoutMs === undefined ? {} : { timeoutMs: web.timeoutMs as number }),
+            ...(web.maxBytes === undefined ? {} : { maxBytes: web.maxBytes as number }),
+            ...(web.maxBodyBytes === undefined ? {} : { maxBodyBytes: web.maxBodyBytes as number }),
+            ...(web.maxRedirects === undefined ? {} : { maxRedirects: web.maxRedirects as number }),
+          }),
+          webTools(),
+        )
+      }
+      if (shellCommands.length > 0 && runner !== undefined) {
+        const shell = settings.shell ?? {}
+        components.push(
+          shellProvider({
+            commands: shellCommands,
+            cwdRoots: [workspace],
+            runner,
+            fileSystem: options.pathPort,
+            ...(shell.timeoutMs === undefined ? {} : { timeoutMs: shell.timeoutMs as number }),
+            ...(shell.maxOutputBytes === undefined
+              ? {}
+              : { maxOutputBytes: shell.maxOutputBytes as number }),
+            ...(envAllowlist.length === 0
+              ? {}
+              : { envAllowlist, environment: options.environment }),
+          }),
+          shellTools(),
+        )
+      }
+      const instructions = settings.instructions ?? {}
+      components.push(...defaultComposition({
+        ...(options.instructions === false
+          ? { instructions: false }
+          : { instructions: { ...(options.instructions ?? {}), ...instructions } }),
+        ...(settings.compaction === undefined
+          ? {}
+          : { compaction: settings.compaction as CompactionOptions }),
+        ...(settings.meter === undefined ? {} : { meter: settings.meter as TokenMeterOptions }),
+        agent: false,
+      }))
+      if (options.extensionStore !== undefined) {
+        const extensions = settings.extensions ?? {}
+        components.push(
+          extensionHostComponent({
+            store: options.extensionStore,
+            ...(extensions.maxExtensions === undefined
+              ? {}
+              : { maxExtensions: extensions.maxExtensions as number }),
+          }),
+          createComponentTool(),
+          removeComponentTool(),
+          listComponentsTool(),
+        )
+      }
+      components.push(agentComponent())
+      return components
+    },
+  }
+}
+
+/** Comprueba que la tabla de política es un objeto JSON y la devuelve. */
+function policyTable(value: unknown): Readonly<Record<string, unknown>> {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new TypeError("approval.policy must be an object")
+  }
+  return value as Record<string, unknown>
+}
+
+/** Traduce la tabla de aprobación del perfil a una política; lo omitido decide `ask`. */
+function policyFromTable(
+  table: Readonly<Record<string, unknown>>,
+  kinds: readonly string[],
+): ApprovalPolicy {
+  const verdicts = new Map<string, "allow" | "ask" | "deny">()
+  for (const [kind, verdict] of Object.entries(table)) {
+    if (!kinds.includes(kind)) {
+      throw new TypeError(
+        `approval.policy names "${kind}", which this composition does not produce`,
+      )
+    }
+    if (verdict !== "allow" && verdict !== "ask" && verdict !== "deny") {
+      throw new TypeError(`approval.policy.${kind} must be allow, ask or deny`)
+    }
+    verdicts.set(kind, verdict)
+  }
+  return (context) => verdicts.get(context.kind) ?? "ask"
 }

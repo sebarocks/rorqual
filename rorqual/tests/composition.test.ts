@@ -1,0 +1,227 @@
+/**
+ * Pruebas de M13.3: las composiciones registradas.
+ *
+ * Lo que se fija aquí es el **contrato de la entrada**: qué capacidades monta cada nombre, qué
+ * opciones acepta del perfil y en qué orden queda el árbol. Las capacidades concretas ya tienen sus
+ * pruebas; esta no las repite, comprueba que la composición las reúne con las puertas correctas.
+ */
+import { assert, assertEquals, assertThrows } from "@std/assert"
+import { type Component, Context } from "@stroma/core"
+import {
+  capabilitiesComposition,
+  type CapabilitiesCompositionOptions,
+  defaultComposition,
+  defaultCompositionEntry,
+  eventsComponent,
+  llmProvider,
+  type LocalFileSystemPort,
+  runManagerComponent,
+  type SessionCompositionEntry,
+  sessionStoreComponent,
+  toolsProvider,
+} from "../mod.ts"
+import { MemorySessionFileSystem } from "./support/harness.ts"
+
+/** Puerto de rutas suficiente para construir la entrada; no se usa al validar opciones. */
+const fileSystem: LocalFileSystemPort = {
+  pathStyle: "posix",
+  realPath: (path) => Promise.resolve(path),
+  stat: () => Promise.resolve({ isDirectory: true, isFile: false, size: 0 }),
+  readDir: () => Promise.resolve([]),
+  readFile: () => Promise.resolve(new Uint8Array()),
+  writeFile: () => Promise.resolve(),
+}
+
+function entry(overrides: Partial<CapabilitiesCompositionOptions> = {}): SessionCompositionEntry {
+  return capabilitiesComposition({
+    workspace: "/workspace",
+    fileSystem,
+    pathPort: fileSystem,
+    ...overrides,
+  })
+}
+
+function provided(tree: Component | readonly Component[]): readonly string[] {
+  const list = Array.isArray(tree) ? tree : [tree as Component]
+  return list.flatMap((component) => [...(component.provide ?? [])])
+}
+
+Deno.test("composición: el contexto por defecto puede montarse sin agente", () => {
+  assertEquals(defaultComposition().length, 6)
+  assertEquals(defaultComposition({ agent: false }).length, 5)
+  assertEquals(provided(defaultComposition()).includes("agent"), true)
+  assertEquals(provided(defaultComposition({ agent: false })).includes("agent"), false)
+})
+
+Deno.test("composición: la entrada default se llama default y no acepta opciones", () => {
+  const base = defaultCompositionEntry({ agent: false })
+  assertEquals(base.name, "default")
+  assertEquals(base.options, undefined)
+  assertEquals(provided(base.build({})).includes("agent"), false)
+})
+
+Deno.test("composición: capabilities monta fs, approval y el agente al final", () => {
+  const rich = entry()
+  const tree = rich.build({})
+  const keys = provided(tree)
+  assertEquals(rich.name, "capabilities")
+  assertEquals(keys.includes("fs"), true)
+  assertEquals(keys.includes("approval"), true)
+  assertEquals(keys.includes("agent"), true)
+  assertEquals(keys.includes("extensions"), false)
+  assertEquals(keys.includes("shell"), false)
+  assertEquals(keys.includes("web"), false)
+  // El agente va al final para que el host de extensiones quede antes que él (D118).
+  const list = tree as readonly Component[]
+  assertEquals(list.at(-1)?.provide?.includes("agent"), true)
+})
+
+Deno.test("composición: las extensiones se montan con store y aparecen en kinds", () => {
+  const store = {
+    forSession: () => {
+      throw new Error("unused")
+    },
+    forProfile: () => {
+      throw new Error("unused")
+    },
+    listSessions: () => Promise.resolve([]),
+  }
+  const rich = entry({ extensionStore: store as never })
+  assertEquals(rich.kinds?.includes("extension.install"), true)
+  assertEquals(provided(rich.build({})).includes("extensions"), true)
+  assertEquals(rich.options?.({ extensions: { maxExtensions: 2 } }), {
+    extensions: { maxExtensions: 2 },
+  })
+})
+
+Deno.test("composición: web y shell solo se montan con allowlist", () => {
+  const runner = {
+    run: () => {
+      throw new Error("the runner must not run")
+    },
+  } as never
+  const rich = entry({ webHosts: ["example.test"], shellCommands: ["deno"], runner })
+  const keys = provided(rich.build({}))
+  assertEquals(keys.includes("web"), true)
+  assertEquals(keys.includes("shell"), true)
+  assertEquals(rich.kinds?.includes("web.mutate"), true)
+  assertEquals(rich.kinds?.includes("shell"), true)
+
+  // Sin allowlist, pedir una opción de esa capacidad es un error del validador.
+  assertThrows(() => entry().options?.({ web: { timeoutMs: 10 } }), TypeError)
+  assertThrows(() => entry().options?.({ shell: { timeoutMs: 10 } }), TypeError)
+})
+
+Deno.test("composición: una capacidad o una opción que no monta es un error", () => {
+  assertThrows(() => entry().options?.({ mcp: {} }), TypeError)
+  assertThrows(() => entry().options?.({ fs: { maxFiles: 4 } }), TypeError)
+  assertThrows(() => entry().options?.({ compaction: { bogus: 1 } }), TypeError)
+  assertThrows(() => entry().options?.({ fs: 4 } as never), TypeError)
+})
+
+Deno.test("composición: la política solo nombra clases que la composición produce", () => {
+  const rich = entry()
+  assertEquals(
+    rich.options?.({ approval: { policy: { "fs.write": "deny" } } }),
+    { approval: { policy: { "fs.write": "deny" } } },
+  )
+  assertThrows(() => rich.options?.({ approval: { policy: { shell: "ask" } } }), TypeError)
+  assertThrows(
+    () => rich.options?.({ approval: { policy: { "fs.write": "maybe" } } }),
+    TypeError,
+  )
+  assertThrows(() => rich.options?.({ approval: { policy: 4 } } as never), TypeError)
+})
+
+Deno.test("composición: kinds suma las clases que declara el despliegue", () => {
+  const rich = entry({ kinds: ["db.write"] })
+  assert(rich.kinds?.includes("db.write"), "the deployment kinds must be declared")
+  assertEquals(rich.options?.({ approval: { policy: { "db.write": "ask" } } }), {
+    approval: { policy: { "db.write": "ask" } },
+  })
+})
+
+Deno.test("composición: sin workspace o sin puertos falla al construir", () => {
+  assertThrows(
+    () => capabilitiesComposition({ workspace: "", fileSystem, pathPort: fileSystem }),
+    TypeError,
+  )
+  assertThrows(
+    () => capabilitiesComposition({ workspace: "/ws", fileSystem, pathPort: undefined as never }),
+    TypeError,
+  )
+  assertThrows(
+    () =>
+      capabilitiesComposition({
+        workspace: "/ws",
+        fileSystem,
+        pathPort: fileSystem,
+        shellCommands: ["deno"],
+      }),
+    TypeError,
+  )
+})
+
+Deno.test("composición: el árbol rico registra las tools de lectura y escritura", async () => {
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "ok" }) })).await()
+  await ctx.use(toolsProvider([])).await()
+  await ctx.use(sessionStoreComponent({
+    directory: "/sessions",
+    workspace: "/workspace",
+    fileSystem: new MemorySessionFileSystem(),
+    composition: entry().build({}),
+  })).await()
+  await ctx.use(runManagerComponent()).await()
+  try {
+    const managed = await ctx.sessionStore.create()
+    const names = managed.tools.list().map((tool) => tool.name)
+    assert(
+      names.includes("read_file"),
+      `the rich composition must mount fs read tools; got: ${names.join(", ")}`,
+    )
+    assert(names.includes("list_dir"), "the rich composition must mount fs listing")
+    assert(names.includes("write_file"), "the rich composition must mount fs write tools")
+    assert(names.includes("edit_file"), "the rich composition must mount fs edit tools")
+    assert(names.includes("agent") === false, "agent is not a tool")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("composición: con store se monta el host de extensiones y sus tools", async () => {
+  const emptyStore = {
+    writeModule: () => Promise.reject(new Error("unused")),
+    removeModule: () => Promise.resolve(),
+    readModule: () => Promise.resolve(undefined),
+    readIndex: () => Promise.resolve(undefined),
+    appendIndex: () => Promise.resolve(),
+    removeAll: () => Promise.resolve(),
+  }
+  const store = {
+    forSession: () => emptyStore,
+    forProfile: () => emptyStore,
+    listSessions: () => Promise.resolve([]),
+  }
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "ok" }) })).await()
+  await ctx.use(toolsProvider([])).await()
+  await ctx.use(sessionStoreComponent({
+    directory: "/sessions",
+    workspace: "/workspace",
+    fileSystem: new MemorySessionFileSystem(),
+    composition: entry({ extensionStore: store }).build({}),
+  })).await()
+  await ctx.use(runManagerComponent()).await()
+  try {
+    const managed = await ctx.sessionStore.create()
+    const names = managed.tools.list().map((tool) => tool.name)
+    assert(names.includes("create_component"), "the extension tools must be registered")
+    assert(names.includes("remove_component"), "the extension tools must be registered")
+    assert(managed.service("extensions") !== undefined, "the extension host must be mounted")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})

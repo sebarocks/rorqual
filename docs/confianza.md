@@ -35,6 +35,14 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
 - Los **artefactos de extensión corren in-process** y no están sujetos al modo (§14 del modelo). Una
   extensión maliciosa tiene los permisos del proceso; la aprobación es la barrera y es una barrera
   de decisión, no de ejecución.
+- **La composición `capabilities` (M13)** monta `approval` con política `ask`, `fs` **escribible**
+  con sus tools y el host de extensiones cuando hay store. Las puertas de la escritura siguen siendo
+  el modo de la sesión y la aprobación por llamada, pero la composición decide que la capacidad
+  **puede** escribir: sin perfil rige `default`, que no la monta.
+- **La tabla de aprobación del perfil (M13)** permite fijar `allow`, `ask` o `deny` por clase de
+  operación. La política decide primero y las reglas del workspace solo afinan el `ask`, así que un
+  `deny` del perfil no lo revierte una regla. Es una palanca real, visible en `--show` y en el
+  digest de la declaración.
 - **MCP** conecta código de terceros. Un servidor `stdio` es un proceso con los permisos del harness
   (el entorno se filtra, no se aísla) y uno HTTP corre en otro sitio. La postura es aprobación por
   llamada, `readOnlyTools` explícito y, en `read-only`, registrar solo esas tools. Un servidor MCP
@@ -72,12 +80,18 @@ WORKDIR /app
 COPY . /app
 USER deno
 ENV DENO_DIR=/tmp/deno
-# El cwd es el workspace montado; el bin escribe su estado en .rorqual/.
+# El estado durable vive en el home (D117). El workspace montado es autoridad, no almacenamiento.
+ENV RORQUAL_HOME=/home/deno/.rorqual
 WORKDIR /workspace
 ENTRYPOINT ["deno", "run", "--config=/app/deno.json", \
-  "--allow-net", "--allow-env", "--allow-read=/app,/workspace", "--allow-write=/workspace", \
+  "--allow-net", "--allow-env", \
+  "--allow-read=/app,/workspace,/home/deno/.rorqual", \
+  "--allow-write=/home/deno/.rorqual", \
   "/app/hosts/deno/bin.ts", "serve"]
 ```
+
+Si el contenedor es la frontera y prefieres no separar el estado, `serve --local` deja sesiones y
+extensiones en `<workspace>/.rorqual` y basta con `--allow-write=/workspace`.
 
 ```bash
 docker build -t rorqual:local .
@@ -103,9 +117,10 @@ Qué cubre y qué no:
   allowlist de `web` no sustituye a esa política.
 - **No** convierte al harness en un sandbox: el código de una extensión sigue corriendo en el
   proceso. El contenedor acota ese proceso entero.
-- `RORQUAL_HOME` (D117) todavía no está implementado: el entrypoint pasa el directorio de sesiones.
-  Monta ese directorio en el volumen de estado y deja el resto del workspace como escritura
-  deliberada.
+- **El home existe desde M13.1** (D117): `RORQUAL_HOME` o `~/.rorqual` guardan sesiones, extensiones
+  y perfiles; el workspace solo conserva la autoridad (`roots` de `fs`, `cwd` de `shell`, `hosts` de
+  `web`). Monta el home en el volumen de estado y deja el workspace como escritura deliberada. El
+  perfil vive en el home y **nunca** se mueve al workspace, tampoco con `--local`.
 
 ## 5. Qué hace y qué no hace M3
 

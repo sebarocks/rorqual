@@ -617,7 +617,13 @@ El código ya cumple la regla; lo que queda es **distribución y verificación**
   no la de la suite completa.
 - **Windows.** **P10.2**: `sessions.ts` une rutas con `/` y su puerto no declara `pathStyle`; el
   `.jsonl` de un host `win32` necesita que esa semántica llegue al store. Portabilidad de runtime no
-  es lo mismo que portabilidad de sistema operativo.
+  es lo mismo que portabilidad de sistema operativo. Desde M13.1 el lanzador compone las raíces con
+  el `PathStyle` del host, así que el home se resuelve con el separador correcto; falta el e2e
+  nativo (**P17**).
+- **El home es del entrypoint (D117).** El harness no elige plataforma ni rutas: `resolveHome` es
+  una función pura sobre el mapa de entorno que la plataforma ya entrega, y `LauncherPorts.home` es
+  un dato. Un host sin entorno —Worker, navegador— no tiene home y falla cerrado con una raíz
+  explícita o con el modo local; no es una brecha de portabilidad, es una capacidad no disponible.
 - **Workers, navegador y edge.** No implementados a propósito (Fase 4). La matriz los declara
   `serverless`/`cliente`; el núcleo ya los soporta, faltan adapters y el replataformado del modelo
   de ejecución.

@@ -1,10 +1,11 @@
 /** Montaje del árbol raíz y de los modos, y fallos cerrados (M15.1). */
 import { assertEquals, assertRejects } from "@std/assert"
+import type { Component } from "@stroma/core"
 import { parse } from "../src/args.ts"
-import { compose, readSelection } from "../src/compose.ts"
+import { compose, readSelection, resolveComposition } from "../src/compose.ts"
 import { LauncherError } from "../src/errors.ts"
 import { defaultModes } from "../src/modes/modes.ts"
-import type { Composition, LauncherPorts, Selection } from "../src/contracts.ts"
+import type { Composition, LauncherPorts, RootOptions, Selection } from "../src/contracts.ts"
 import { basePorts, fakeServe, rootOptions } from "./support/fakes.ts"
 
 const registry = defaultModes()
@@ -16,6 +17,10 @@ function selectionFor(
   const parsed = parse(argv, modes)
   if (parsed.kind !== "selection") throw new Error(`expected selection, got ${parsed.kind}`)
   return parsed.selection
+}
+
+function marker(): Component {
+  return { inject: [], provide: [], apply: async function* () {} }
 }
 
 function launcherFailure(error: unknown): LauncherError {
@@ -89,7 +94,7 @@ Deno.test("compose: sin sessionFileSystem falla cerrado", async () => {
 })
 
 Deno.test("compose: una selección de versión desconocida se rechaza", async () => {
-  const selection = { ...selectionFor(["serve"]), v: 2 } as unknown as Selection
+  const selection = { ...selectionFor(["serve"]), v: 3 } as unknown as Selection
   const error = launcherFailure(
     await assertRejects(() =>
       compose(registry, selection, basePorts({ serve: null }), rootOptions())
@@ -139,13 +144,23 @@ Deno.test("compose: exige un LLM en los datos de despliegue", async () => {
 })
 
 Deno.test("readSelection: valida la forma antes de montar", () => {
-  const badMode = { v: 1, mode: "", root: {}, options: {} } as Selection
-  const badOptions = { v: 1, mode: "repl", root: {}, options: [] } as unknown as Selection
+  const base = {
+    v: 2,
+    mode: "repl",
+    root: {},
+    options: {},
+    source: { kind: "argv" },
+    composition: "default",
+  }
+  const badMode = { ...base, mode: "" } as Selection
+  const badOptions = { ...base, options: [] } as unknown as Selection
+  const badComposition = { ...base, composition: "" } as Selection
   for (
-    const [bad, expected] of [[badMode, "invalid_selection"], [
-      badOptions,
-      "invalid_selection",
-    ]] as const
+    const [bad, expected] of [
+      [badMode, "invalid_selection"],
+      [badOptions, "invalid_selection"],
+      [badComposition, "invalid_selection"],
+    ] as const
   ) {
     try {
       readSelection(bad)
@@ -167,4 +182,113 @@ Deno.test("compose: el serve falso atiende el puerto configurado", async () => {
   const response = await server.fetch(8787, new Request("http://rorqual.test/health"))
   assertEquals(response.status, 200)
   await handle.stop()
+})
+
+Deno.test("compose: sin registro, la composición del entrypoint es `default`", () => {
+  const tree = [marker()]
+  const resolved = resolveComposition(
+    rootOptions({ sessionComposition: tree }),
+    selectionFor(["repl"]),
+  )
+  assertEquals(resolved.name, "default")
+  assertEquals(resolved.tree, tree)
+  assertEquals(resolved.options, {})
+})
+
+Deno.test("compose: el registro resuelve por nombre y pasa las opciones al build", () => {
+  const built: unknown[] = []
+  const root: RootOptions = rootOptions({
+    sessionCompositions: [
+      { name: "default", description: "base", build: () => [] },
+      {
+        name: "capabilities",
+        description: "rica",
+        kinds: ["fs.write"],
+        options: (raw) => ({ fs: { maxBytes: (raw.fs?.maxBytes as number) ?? 1024 } }),
+        build: (options) => {
+          built.push(options)
+          return []
+        },
+      },
+    ],
+  })
+  const selection: Selection = { ...selectionFor(["repl"]), composition: "capabilities" }
+  const resolved = resolveComposition(root, selection)
+  assertEquals(resolved.name, "capabilities")
+  assertEquals(resolved.options, { fs: { maxBytes: 1024 } })
+  assertEquals(built, [{ fs: { maxBytes: 1024 } }])
+})
+
+Deno.test("compose: una composición desconocida nombra las registradas", () => {
+  const root: RootOptions = rootOptions({
+    sessionCompositions: [{ name: "default", description: "base", build: () => [] }],
+  })
+  const selection: Selection = { ...selectionFor(["repl"]), composition: "nope" }
+  const error = launcherFailure((() => {
+    try {
+      resolveComposition(root, selection)
+    } catch (failure) {
+      return failure
+    }
+    throw new Error("expected a failure")
+  })())
+  assertEquals(error.code, "unknown_composition")
+  assertEquals(error.message.includes("default"), true)
+})
+
+Deno.test("compose: capacidades en una entrada sin validador son un error", () => {
+  const selection: Selection = {
+    ...selectionFor(["repl"]),
+    capabilities: { fs: { maxBytes: 10 } },
+  }
+  const error = launcherFailure((() => {
+    try {
+      resolveComposition(rootOptions(), selection)
+    } catch (failure) {
+      return failure
+    }
+    throw new Error("expected a failure")
+  })())
+  assertEquals(error.code, "invalid_selection")
+  assertEquals(error.message.includes("no capability options"), true)
+})
+
+Deno.test("compose: un validador que rechaza las opciones sale como invalid_selection", () => {
+  const root: RootOptions = rootOptions({
+    sessionCompositions: [{
+      name: "default",
+      description: "base",
+      options: () => {
+        throw new TypeError('this composition does not mount "shell"')
+      },
+      build: () => [],
+    }],
+  })
+  const selection: Selection = {
+    ...selectionFor(["repl"]),
+    capabilities: { shell: { timeoutMs: 1 } },
+  }
+  const error = launcherFailure((() => {
+    try {
+      resolveComposition(root, selection)
+    } catch (failure) {
+      return failure
+    }
+    throw new Error("expected a failure")
+  })())
+  assertEquals(error.code, "invalid_selection")
+  assertEquals(error.message.includes("shell"), true)
+})
+
+Deno.test("compose: una entrada `default` explícita gana al azúcar", () => {
+  const sugar = [marker()]
+  const explicit = [marker()]
+  const resolved = resolveComposition(
+    rootOptions({
+      sessionComposition: sugar,
+      sessionCompositions: [{ name: "default", description: "base", build: () => explicit }],
+    }),
+    selectionFor(["repl"]),
+  )
+  assertEquals(resolved.tree, explicit)
 })

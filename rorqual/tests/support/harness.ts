@@ -197,6 +197,18 @@ export class MemorySessionFileSystem implements SessionFileSystem {
     )
   }
 
+  listDirectories(path: string): Promise<readonly string[]> {
+    const prefix = `${path}/`
+    const names = new Set<string>()
+    for (const file of this.#files.keys()) {
+      if (!file.startsWith(prefix)) continue
+      const rest = file.slice(prefix.length)
+      const slash = rest.indexOf("/")
+      if (slash > 0) names.add(rest.slice(0, slash))
+    }
+    return Promise.resolve([...names].sort())
+  }
+
   readTextFile(path: string): Promise<string | undefined> {
     return Promise.resolve(this.#files.get(path))
   }

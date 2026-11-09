@@ -73,6 +73,18 @@ export const denoSessionFileSystem: SessionFileSystem = {
     }
     return files
   },
+  async listDirectories(path) {
+    const directories: string[] = []
+    try {
+      for await (const entry of Deno.readDir(path)) {
+        if (entry.isDirectory) directories.push(entry.name)
+      }
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) return []
+      throw error
+    }
+    return directories.sort()
+  },
   readTextFile: async (path) => {
     try {
       return await Deno.readTextFile(path)

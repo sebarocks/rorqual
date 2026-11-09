@@ -48,6 +48,22 @@ export function assert(condition: unknown, message = "expected a truthy value"):
   if (!condition) throw new Error(message)
 }
 
+/**
+ * Falla si la acción no lanza un error con ese nombre.
+ *
+ * El contrato compara por nombre y no por constructor: el error puede venir de otro realm (Bun,
+ * Node) y `instanceof` sería una comprobación del runtime, no del puerto.
+ */
+export function assertThrows(action: () => unknown, name: string): void {
+  try {
+    action()
+  } catch (error) {
+    if (error instanceof Error && error.name === name) return
+    throw new Error(`expected a ${name} but got ${String(error)}`)
+  }
+  throw new Error(`expected a ${name} but the action returned`)
+}
+
 /** Falla si los valores no son equivalentes. */
 export function assertEquals(actual: unknown, expected: unknown, message?: string): void {
   if (equals(actual, expected)) return

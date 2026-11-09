@@ -7,13 +7,13 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 
 ## Metadatos
 
-| Campo      | Valor                                                                                                                                                                                                                                                                                                                                    |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                                                                              |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12 y M15 implementadas ([`fase-12-plan.md`](fase-12-plan.md)); M11, M13 y M14 son fichas                                                                                                                                                                                                   |
-| Alcance    | Quince mejoras (M1–M15) y quince preguntas (Q1–Q15), varias ya respondidas                                                                                                                                                                                                                                                               |
-| Diseños    | [`fase-9-plan.md`](fase-9-plan.md) — contexto (M8, M9); [`fase-11-plan.md`](fase-11-plan.md) — cliente MCP (M12); [`fase-12-plan.md`](fase-12-plan.md) — lanzador (M15); [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14); [`lanzador.md`](lanzador.md) — diseño de modos y selección |
-| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                                                       |
+| Campo      | Valor                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                                                                                                                                                           |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15 y **M13** implementadas ([`fase-13-plan.md`](fase-13-plan.md)); M11 y M14 son fichas                                                                                                                                                                                                                                                                            |
+| Alcance    | Quince mejoras (M1–M15) y quince preguntas (Q1–Q15), varias ya respondidas                                                                                                                                                                                                                                                                                                                                            |
+| Diseños    | [`fase-9-plan.md`](fase-9-plan.md) — contexto (M8, M9); [`fase-11-plan.md`](fase-11-plan.md) — cliente MCP (M12); [`fase-12-plan.md`](fase-12-plan.md) — lanzador (M15); [`fase-13-plan.md`](fase-13-plan.md) — home, perfiles y composiciones (M13); [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14); [`lanzador.md`](lanzador.md) — diseño de modos y selección |
+| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                                                                                                                                    |
 
 ---
 
@@ -425,8 +425,10 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### Perfiles de despliegue (M13)
 
-- **Estado.** Diseño en [`modelo-extensiones.md`](modelo-extensiones.md) (§4.2 y §4.3); sin
-  implementar. La parte de artefactos es M14.
+- **Estado.** **Implementada y cerrada** (D141–D146): el home de D117, el perfil como fuente de
+  selección con `Selection` v2, las composiciones registradas y la composición `capabilities`, según
+  [`fase-13-plan.md`](fase-13-plan.md). La deuda de perfiles es **P17**; la parte de artefactos es
+  M14.
 - **Problema.** La composición es código: cambiar qué corre exige recompilar o reescribir el
   entrypoint.
 - **Evidencia.** DSH tiene perfiles, bundles y parches en capas; Codex tiene `config.toml` por capas
@@ -536,14 +538,15 @@ encadenar versiones seguidas.
 | 2     | Confianza (M3, M4, M5)                     | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda.    |
 | 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**         |
 | 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas. **Hecha.** |
-| 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura (hecha), MCP, subagentes, lanzador, perfiles y extensiones.             |
+| 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador y perfiles (hechos); subagentes y extensiones.           |
 
 **Estado.** Las etapas 0 a 4 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1), `ae4b487` (v2) y
 D124 (v3, workspace y modo), la etapa 2 en D120–D123, la etapa 3 en D125 (streaming) y D126 (vista
 de sesión), la etapa 4 en D127 (servicio de prompt), D128 (tokens) y D129 (compactación) y la etapa
-5 se abrió con M10 en D130 (escritura y edición de archivos). De M14, el registro con `scope` e
-`intent` no depende de nada y puede ir en paralelo; la instalación de artefactos espera a M4. M15
-(el lanzador) tampoco depende de nada y conviene antes que M13: es donde M13 enchufa el perfil.
+5 se abrió con M10 en D130 (escritura y edición de archivos) y sigue con M12 (D133–D136), M15
+(D137–D140) y **M13 cerrada** (D141–D146): el home del harness, el perfil como fuente de selección y
+las composiciones registradas. De M14, el registro con `scope` e `intent` no depende de nada y puede
+ir en paralelo; la instalación de artefactos espera a M4.
 
 Por qué así y no de otra forma:
 
@@ -624,9 +627,12 @@ Q13 queda respondida por **D134** y por [`fase-11-plan.md`](fase-11-plan.md) §7
 por autorización **por llamada**, no por servidor; las anotaciones MCP no son autoridad y
 `readOnlyTools` es una lista explícita del operador.
 
-Q14 queda respondida por [`modelo-extensiones.md`](modelo-extensiones.md): el perfil selecciona y
-fija opciones, no añade ni retira capacidades. Sin decisión registrada todavía: la implementación de
-M13 es posterior a la etapa 4 del orden propuesto.
+Q14 queda respondida por [`modelo-extensiones.md`](modelo-extensiones.md) y ejecutada en M13: el
+perfil selecciona y fija opciones, no añade ni retira capacidades (D144, D145).
+
+Q15 queda respondida por **D142** y por [`fase-13-plan.md`](fase-13-plan.md) §3: el perfil es un
+**archivo** de selección en el home, no un documento de entrada de build. Un despliegue que necesite
+lo contrario serializa una `Selection` y la pasa como dato.
 
 Las cuestiones de la §15 del modelo no son `Q` y no se duplican aquí: se quedan en su documento
 salvo que cambien una ficha. Hoy tocan M4 (§15.3 y §15.9) y la recarga de M14 (§15.4 y §15.7).
@@ -646,12 +652,13 @@ Lo que sigue, en el orden de la sección 8.
 3. **Etapa 4 — Contexto (M8, M9).** **Cerrada**: D127 (servicio de prompt plugin-first), D128
    (contabilidad de tokens) y D129 (compactación con contrato y backend). La suite está en 553 tests
    y el plan está en [`fase-9-plan.md`](fase-9-plan.md).
-4. **Etapa 5 — Capacidades (M10, M12, M11, M15, M13, M14).** **Empezada**: M10 (D130) cerró la
+4. **Etapa 5 — Capacidades (M10, M12, M11, M15, M13, M14).** **Avanzada**: M10 (D130) cerró la
    escritura y edición de archivos con guarda de versión. **M12 está cerrada** (cliente MCP por
    stdio/HTTP, tools por sesión, aprobación y exposición) según
    [`fase-11-plan.md`](fase-11-plan.md). **M15 está cerrada** (lanzador, arneses, bins y
-   `serve --ui`) según [`fase-12-plan.md`](fase-12-plan.md); siguen perfiles (M13), artefactos (M14)
-   y subagentes (M11, al final).
+   `serve --ui`) según [`fase-12-plan.md`](fase-12-plan.md). **M13 está cerrada** (home, perfiles y
+   composiciones registradas) según [`fase-13-plan.md`](fase-13-plan.md); siguen artefactos (M14) y
+   subagentes (M11, al final).
 5. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo: no depende de
    nada y no instala nada. La instalación de artefactos espera a M4.
 

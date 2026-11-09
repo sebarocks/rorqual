@@ -17,6 +17,9 @@ import { hasSystemCode } from "./errors.ts"
 
 const DEFAULT_DIRECTORY = ".rorqual/extensions"
 const SESSION_ID = /^[a-zA-Z0-9_-]+$/
+const PROFILE_NAME = /^[a-z][a-z0-9_-]{0,63}$/
+/** Subdirectorio de artefactos dentro del perfil (modelo de extensiones, §4.3). */
+const PROFILE_EXTENSIONS = "extensions"
 // La forma se valida aquí y no importando valores del harness: el test de plataforma corre
 // sin el loader de Deno. El contrato compartido fija la misma forma en los tres runtimes.
 const COMPONENT_ID = /^[a-z][a-z0-9_-]{0,63}$/
@@ -25,8 +28,13 @@ const MODULE = "mod.js"
 const INDEX = "index.jsonl"
 
 export interface NodeExtensionStoreOptions {
-  /** Base de todos los stores. Por defecto `.rorqual/extensions`. */
+  /** Base del ámbito de sesión. Por defecto `.rorqual/extensions`. */
   readonly directory?: string
+  /**
+   * Base de los perfiles (`<home>/profiles`). Sin ella, `forProfile` falla cerrado: el store no
+   * inventa una raíz de perfil dentro del workspace (D117).
+   */
+  readonly profiles?: string
 }
 
 /** Crea el factory que el host pide una vez por sesión. */
@@ -34,12 +42,22 @@ export function nodeExtensionStore(
   options: NodeExtensionStoreOptions = {},
 ): ExtensionStoreFactory {
   const directory = resolve(options.directory ?? DEFAULT_DIRECTORY)
+  const profiles = options.profiles === undefined ? undefined : resolve(options.profiles)
   return {
     forSession(sessionId) {
       if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId)) {
         throw new TypeError(`Invalid extension session id: ${String(sessionId)}`)
       }
-      return createStore(directory, sessionId)
+      return createStore(join(directory, sessionId))
+    },
+    forProfile(name) {
+      if (profiles === undefined) {
+        throw new TypeError("The extension store has no profiles root")
+      }
+      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
+        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
+      }
+      return createStore(join(profiles, name, PROFILE_EXTENSIONS))
     },
     async listSessions() {
       let entries
@@ -57,8 +75,7 @@ export function nodeExtensionStore(
   }
 }
 
-function createStore(baseDirectory: string, sessionId: string): ExtensionStore {
-  const sessionDirectory = join(baseDirectory, sessionId)
+function createStore(sessionDirectory: string): ExtensionStore {
   const indexPath = join(sessionDirectory, INDEX)
   const modulePath = (id: string, version: string): string =>
     join(sessionDirectory, id, version, MODULE)

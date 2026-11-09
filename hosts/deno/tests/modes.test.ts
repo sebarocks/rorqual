@@ -1,8 +1,8 @@
 /** Contrato de modos y e2e del arnés de Deno (M15.2). */
 import { assert, assertEquals } from "@std/assert"
-import { compose, parse } from "@rorqual/launcher"
+import { compose, launch, parse } from "@rorqual/launcher"
 import { runModesContract } from "../../../tools/platform-contract/modes.ts"
-import { createDenoHarness, rootOptions } from "../mod.ts"
+import { createDenoHarness, rootOptions, VERSION } from "../mod.ts"
 
 runModesContract(
   { host: "deno", harness: createDenoHarness({ output: () => {} }) },
@@ -51,6 +51,73 @@ Deno.test("deno: repl monta con stdin guionizado y sale", async () => {
   await handle.start?.()
   assertEquals(lines.some((line) => line.includes("Rorqual CLI")), true)
   await handle.stop()
+})
+
+Deno.test("deno: las sesiones caen en el home y --local las deja en el workspace", async () => {
+  const home = await Deno.makeTempDir({ prefix: "rorqual-home-" })
+  const workspace = await Deno.makeTempDir({ prefix: "rorqual-ws-" })
+  try {
+    const harness = createDenoHarness({ home, workspace, output: () => {} })
+    const countSessions = async (argv: readonly string[]): Promise<number> => {
+      const parsed = parse(argv, harness.modes)
+      if (parsed.kind !== "selection") throw new Error("expected selection")
+      const ports = {
+        ...harness.ports,
+        stdin: () =>
+          (async function* () {
+            yield "/new"
+            yield "/quit"
+          })(),
+      }
+      const handle = await compose(harness.modes, parsed.selection, ports, rootOptions())
+      await handle.start?.()
+      await handle.stop()
+      const directory = argv.includes("--local")
+        ? `${workspace}/.rorqual/sessions`
+        : `${home}/sessions`
+      return (await harness.ports.sessionFileSystem.listFiles(directory)).length
+    }
+    assertEquals(await countSessions(["repl"]), 1)
+    assertEquals(await countSessions(["repl", "--local"]), 1)
+  } finally {
+    await Deno.remove(home, { recursive: true })
+    await Deno.remove(workspace, { recursive: true })
+  }
+})
+
+Deno.test("deno: un perfil con la composición rica monta fs, aprobación y extensiones", async () => {
+  const home = await Deno.makeTempDir({ prefix: "rorqual-home-rich-" })
+  const workspace = await Deno.makeTempDir({ prefix: "rorqual-ws-rich-" })
+  try {
+    await Deno.mkdir(`${home}/profiles/rich`, { recursive: true })
+    await Deno.writeTextFile(
+      `${home}/profiles/rich/profile.json`,
+      JSON.stringify({ v: 1, composition: "capabilities", mode: "repl" }),
+    )
+    const harness = createDenoHarness({ home, workspace, output: () => {} })
+    const code = await launch({
+      host: harness.name,
+      argv: ["repl", "--profile", "rich"],
+      version: VERSION,
+      ports: {
+        ...harness.ports,
+        stdin: () =>
+          (async function* () {
+            yield "/new"
+            yield "/quit"
+          })(),
+      },
+      root: (layout) => rootOptions({ layout }),
+      registry: harness.modes,
+      driver: harness.driver,
+      ...(harness.profiles === undefined ? {} : { profiles: harness.profiles }),
+    })
+    assertEquals(code, 0)
+    assertEquals((await harness.ports.sessionFileSystem.listFiles(`${home}/sessions`)).length, 1)
+  } finally {
+    await Deno.remove(home, { recursive: true })
+    await Deno.remove(workspace, { recursive: true })
+  }
 })
 
 Deno.test("deno: serve --ui sirve el cliente y la API en puertos distintos", async () => {

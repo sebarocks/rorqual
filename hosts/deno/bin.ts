@@ -2,8 +2,12 @@
 /**
  * Bin de Rorqual para Deno.
  *
- *   deno run --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL --allow-net \
- *     --allow-read=.rorqual/sessions --allow-write=.rorqual/sessions hosts/deno/bin.ts serve
+ *   deno run --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,RORQUAL_HOME,HOME,USERPROFILE \
+ *     --allow-net --allow-read="$HOME/.rorqual" --allow-write="$HOME/.rorqual" \
+ *     hosts/deno/bin.ts serve
+ *
+ * Las sesiones y las extensiones viven en el home (D117): `RORQUAL_HOME` o `~/.rorqual`. `--local`
+ * las mueve a `<workspace>/.rorqual` y `--sessions` fija la raíz de sesiones.
  *
  * El arnés aporta los puertos, el registro y el driver; el bin solo construye las `RootOptions` y
  * entrega la línea de comandos al lanzador.
@@ -63,12 +67,17 @@ Deno.exitCode = await launch({
   }),
   version: VERSION,
   ports: harness.ports,
-  root: rootOptions({
-    apiKey: env("OPENAI_API_KEY"),
-    model: env("OPENAI_MODEL"),
-    baseUrl: env("OPENAI_BASE_URL"),
-  }),
+  // El root se construye con el layout resuelto: `--local` y `--sessions` deciden dónde
+  // caen las sesiones, las extensiones y las instrucciones globales.
+  root: (layout) =>
+    rootOptions({
+      apiKey: env("OPENAI_API_KEY"),
+      model: env("OPENAI_MODEL"),
+      baseUrl: env("OPENAI_BASE_URL"),
+      layout,
+    }),
   registry: harness.modes,
   driver: harness.driver,
+  ...(harness.profiles === undefined ? {} : { profiles: harness.profiles }),
   signal: controller.signal,
 })

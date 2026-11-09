@@ -55,6 +55,7 @@ function memoryFileSystem(): SessionFileSystem {
           .filter((file) => file.startsWith(`${path}/`))
           .map((file) => file.slice(path.length + 1)),
       ),
+    listDirectories: () => Promise.resolve([]),
     readTextFile: (path) => Promise.resolve(files.get(path)),
     appendTextFile: (path, content) => {
       files.set(path, (files.get(path) ?? "") + content)

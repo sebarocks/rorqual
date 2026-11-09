@@ -156,6 +156,10 @@ Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo
 
 ## 10. Consecuencias
 
+- **Primera ejecución.** Un paquete publicado no escribe en el repositorio: el primer arranque crea
+  el **home** (`RORQUAL_HOME` o `~/.rorqual`) con `sessions/`, `extensions/` y `profiles/` (D117,
+  M13.1). El instalador no tiene que crear nada, pero el usuario sí necesita permiso de escritura
+  sobre ese directorio; en un contenedor se monta como volumen de estado.
 - **P10.6** deja de ser una decisión abierta y pasa a ser trabajo de implementación.
 - **Deuda nueva**: disciplina de release, build de cuatro paquetes, licencia y revisión de slow
   types. Se registran como P12 cuando se implemente.

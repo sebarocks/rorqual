@@ -110,16 +110,27 @@ vive en código y el perfil la selecciona.
 
 ### 4.2 Contenido mínimo
 
-| Campo          | Significado                                                                     |
-| -------------- | ------------------------------------------------------------------------------- |
-| `composition`  | Clave de una composición registrada en código.                                  |
-| `platform`     | Plataforma que aporta los puertos, o `inherit` para la del binario que arranca. |
-| `capabilities` | Opciones por capacidad: límites, métodos y política de aprobación.              |
-| `approval`     | Ámbito y política con los que se autorizan instalaciones de perfil.             |
+El esquema se implementó en M13.2 (D142) y es cerrado: una clave desconocida es un error.
 
-El nombre del perfil es el de su directorio (`profiles/<name>/`); el archivo no lo repite. Los
-`roots`, los `hosts` y el `cwd` **no** están aquí: son del proyecto y los aporta el entrypoint, que
-es quien conoce el workspace (cuestión 11, resuelta).
+| Campo           | Significado                                                                |
+| --------------- | -------------------------------------------------------------------------- |
+| `v`             | Versión del esquema; hoy `1`.                                              |
+| `composition`   | Clave de una composición registrada en código. Obligatoria.                |
+| `mode`          | Modo de arranque por defecto (`repl`, `serve`); la línea de comandos gana. |
+| `platform`      | Plataforma que debe ejecutarlo, o `inherit`; el binario la **verifica**.   |
+| `executionMode` | Modo de ejecución por defecto de las sesiones nuevas; la CLI gana.         |
+| `capabilities`  | Opciones por capacidad, validadas por la composición elegida.              |
+| `approval`      | Ámbito y política con los que se autorizan instalaciones de perfil (M14).  |
+
+El nombre del perfil es el de su directorio (`profiles/<name>/`); el archivo no lo repite y su
+nombre se valida con `^[a-z][a-z0-9_-]{0,63}$`. Los `roots`, los `hosts` y el `cwd` **no** están
+aquí: son del proyecto y los aporta el entrypoint, que es quien conoce el workspace (cuestión 11,
+resuelta). `capabilities` solo puede fijar lo que la composición declara —límites, `web.methods`, la
+tabla de `approval.policy` y los límites de extensiones—; nunca allowlists, `roots`, `writable` ni
+`containment`.
+
+El perfil no define la composición: la elige por nombre. La selección (`Selection` v2) es el dato
+que el lanzador consume, y lleva la procedencia (`argv` o `profile` con nombre y digest).
 
 La generación **no se escribe**: se deriva (sección 8).
 
@@ -468,18 +479,22 @@ Las resueltas conservan su número y su lugar: el apéndice B las cita por núme
 
 1. **Resuelta (D117).** El almacenamiento vive en el home del harness: `profiles/<name>/`,
    `sessions/` y `extensions/`. El workspace conserva la autoridad y agrupa sus sesiones; el
-   workspace concreto de cada sesión va en su cabecera (D119).
-2. Resolución de `platform`: ¿la declara el perfil, la impone el binario, o se prohíbe declararla?
-3. Canal de aprobación de perfil: ¿comando, consola del workspace, o el transporte?
+   workspace concreto de cada sesión va en su cabecera (D119). Implementado en M13.1.
+2. **Resuelta (M13-13, D142).** El perfil **declara** `platform` o `inherit`, pero no la elige: el
+   binario que arranca la verifica y un host distinto es error de uso. La plataforma sigue siendo
+   del entrypoint.
+3. **Resuelta (M13-15).** El canal de aprobación de una instalación de perfil sigue siendo el
+   transporte o la consola del workspace; el perfil solo declara el ámbito (`scope: "profile"`) y la
+   política. Su efecto llega con M14, cuando existen instalaciones `scope: profile`.
 4. Política de sesiones ociosas: ¿se desalojan para que tomen la generación vigente al remontarse?
 5. Sesión cuya generación referencia artefactos ausentes: ¿se abre degradada o se rechaza?
 6. Vuelta a una generación anterior: ¿es una operación del modelo o solo una consecuencia de fijar
    la generación por sesión?
 7. Extensión de perfil en uso por una sesión en ejecución cuando cambia la generación.
-8. ¿Un artefacto de perfil puede declarar hooks sobre capacidades que la sesión no monta? Si no,
-   ¿cómo se reporta?
-9. ¿La aprobación de perfil cubre las operaciones que el `intent` declara, o cada llamada vuelve a
-   pedir decisión?
+8. **Para M14.** ¿Un artefacto de perfil puede declarar hooks sobre capacidades que la sesión no
+   monta? Si no, ¿cómo se reporta? Es el contrato del `intent`, que se implementa con M14.
+9. **Para M14.** ¿La aprobación de perfil cubre las operaciones que el `intent` declara, o cada
+   llamada vuelve a pedir decisión? Depende del alcance de la aprobación de perfil (M4 + M14).
 10. **Resuelta por la estructura del §4.3.** La sesión registra su generación (I6) y el perfil
     conserva `declarations/<hash>.json`; la auditoría no depende del archivo vigente.
 11. **Resuelta.** Los `roots`, los `hosts` y el `cwd` los aporta el entrypoint del workspace, que es

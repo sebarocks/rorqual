@@ -15,7 +15,7 @@
  * `stdin` no se ejercita: leer la entrada de un proceso exige un subproceso, así que queda cubierto
  * por los ejemplos que la usan de verdad y no por este contrato.
  */
-import { assert, assertEquals, assertRejects } from "./assert.ts"
+import { assert, assertEquals, assertRejects, assertThrows } from "./assert.ts"
 import type { ExtensionStoreFactory } from "@rorqual/harness"
 import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathStyle } from "@rorqual/harness"
@@ -64,8 +64,8 @@ export interface ProbePlatform {
   readonly serve: ServeFn
   /** Un intérprete POSIX para ejercitar el runner; `undefined` en una plataforma sin él. */
   readonly posixShell: string | undefined
-  /** Store de extensiones sobre un directorio temporal. */
-  createExtensionStore(directory: string): ExtensionStoreFactory
+  /** Store de extensiones sobre un directorio temporal; `profiles` es la raíz del ámbito de perfil. */
+  createExtensionStore(directory: string, profiles?: string): ExtensionStoreFactory
   createTempDirectory(prefix: string): Promise<string>
   removeDirectory(path: string): Promise<void>
 }
@@ -370,6 +370,22 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
     await assertRejects(() => fetch(`http://127.0.0.1:${addresses[0].port}/health`))
   })
 
+  test("el puerto de sesiones distingue archivos de directorios al listar", async () => {
+    const directory = await platform.createTempDirectory("rorqual-list-")
+    try {
+      const sessions = platform.sessionFileSystem
+      await sessions.ensureDirectory(`${directory}/profiles/ana`)
+      await sessions.ensureDirectory(`${directory}/profiles/bruno`)
+      await sessions.appendTextFile(`${directory}/profiles/ana/profile.json`, "{}")
+      assertEquals(await sessions.listFiles(`${directory}/profiles`), [])
+      assertEquals(await sessions.listDirectories(`${directory}/profiles`), ["ana", "bruno"])
+      // Un directorio ausente es una lista vacía, no un error: el lector de perfiles lo necesita.
+      assertEquals(await sessions.listDirectories(`${directory}/ausente`), [])
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
   test("el store de extensiones escribe un módulo que el runtime puede importar", async () => {
     const directory = await platform.createTempDirectory("rorqual-extensions-")
     try {
@@ -463,6 +479,39 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
     } finally {
       await platform.removeDirectory(directory)
     }
+  })
+
+  test("el store de perfiles escribe bajo su raíz y no en la de sesiones", async () => {
+    const directory = await platform.createTempDirectory("rorqual-extensions-")
+    const profiles = await platform.createTempDirectory("rorqual-profiles-")
+    try {
+      const factory = platform.createExtensionStore(directory, profiles)
+      const store = factory.forProfile("ana")
+      const artifact = await store.writeModule("probe", VERSION_A, moduleSource("profile"))
+      assert(
+        artifact.path.includes("ana"),
+        "the profile artifact must live under the profile name",
+      )
+      assertEquals(await store.readModule("probe", VERSION_A), moduleSource("profile"))
+      assertEquals(
+        await factory.forSession("session-a").readModule("probe", VERSION_A),
+        undefined,
+        "the session scope must not see the profile artifact",
+      )
+      await factory.forProfile("ana").removeAll()
+      assertEquals(await store.readIndex(), undefined)
+    } finally {
+      await platform.removeDirectory(profiles)
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("forProfile sin raíz de perfiles y con un nombre inválido falla cerrado", () => {
+    const factory = platform.createExtensionStore(".rorqual/extensions")
+    assertThrows(() => factory.forProfile("ana"), "TypeError")
+    const withProfiles = platform.createExtensionStore(".rorqual/extensions", ".rorqual/profiles")
+    assertThrows(() => withProfiles.forProfile("../escape"), "TypeError")
+    assertThrows(() => withProfiles.forProfile("Ana"), "TypeError")
   })
 
   test("el índice append-only se lee en orden y por sesión", async () => {

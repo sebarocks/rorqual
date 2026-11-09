@@ -2,7 +2,7 @@
 import { assertEquals } from "@std/assert"
 import { launch } from "../src/launch.ts"
 import { defaultModes } from "../src/modes/modes.ts"
-import { basePorts, rootOptions, scriptedStdin } from "./support/fakes.ts"
+import { basePorts, fakeProfiles, rootOptions, scriptedStdin } from "./support/fakes.ts"
 
 const registry = defaultModes()
 const common = { host: "test", version: "0.1.0", registry, root: rootOptions() }
@@ -56,11 +56,219 @@ Deno.test("launch: --show redacta secretos y no monta", async () => {
   })
   assertEquals(code, 0)
   const text = ports.lines.join("\n")
-  assertEquals(text.includes("selección v1"), true)
+  assertEquals(text.includes("selección v2"), true)
   assertEquals(text.includes("modo: serve"), true)
   assertEquals(text.includes("<redactado>"), true)
   assertEquals(text.includes("s3cr3t"), false)
   assertEquals(text.includes("componentes: http, sse"), true)
+})
+
+Deno.test("launch: --show imprime las raíces resueltas", async () => {
+  const ports = basePorts()
+  const code = await launch({ ...common, argv: ["--show", "serve"], ports, driver: unreachable })
+  assertEquals(code, 0)
+  const text = ports.lines.join("\n")
+  assertEquals(
+    text.includes("resuelto: home=/home/tester/.rorqual sessions=/home/tester/.rorqual/sessions"),
+    true,
+  )
+})
+
+Deno.test("launch: el root puede construirse a partir del layout resuelto", async () => {
+  const ports = basePorts({ stdin: scriptedStdin(["/quit"]) })
+  let seen: string | undefined
+  const code = await launch({
+    ...common,
+    argv: ["repl"],
+    ports,
+    root: (layout) => {
+      seen = layout.sessions
+      return rootOptions()
+    },
+    driver: async (handle) => {
+      await handle.start?.()
+    },
+  })
+  assertEquals(code, 0)
+  assertEquals(seen, "/home/tester/.rorqual/sessions")
+})
+
+Deno.test("launch: sin home y sin flags devuelve 1 y nombra RORQUAL_HOME", async () => {
+  const ports = basePorts({ home: undefined })
+  const code = await launch({ ...common, argv: ["serve"], ports, driver: unreachable })
+  assertEquals(code, 1)
+  assertEquals(ports.lines.join("\n").includes("RORQUAL_HOME"), true)
+})
+
+Deno.test("launch: --show con perfil registra el origen y la composición", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    argv: ["--show", "repl", "--profile", "dev"],
+    ports,
+    profiles: fakeProfiles({ dev: '{"v":1,"composition":"default"}' }),
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes("origen: perfil dev@"), true)
+  assertEquals(text.includes("composición: default"), true)
+  assertEquals(text.includes("capacidades: ninguna"), true)
+})
+
+Deno.test("launch: --show valida las capacidades contra el registro sin montar", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    root: rootOptions({
+      sessionCompositions: [{
+        name: "capabilities",
+        description: "rica",
+        options: (raw) => ({ ...raw, fs: { ...(raw.fs ?? {}), maxEntries: 10 } }),
+        build: () => [],
+      }],
+    }),
+    argv: ["--show", "repl", "--profile", "dev"],
+    ports,
+    profiles: fakeProfiles({
+      dev: '{"v":1,"composition":"capabilities","capabilities":{"fs":{"maxBytes":1024}}}',
+    }),
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes("composición: capabilities"), true)
+  assertEquals(text.includes("capacidades: fs"), true)
+})
+
+Deno.test("launch: --show con una capacidad que la composición no monta devuelve 2", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    root: rootOptions({
+      sessionCompositions: [{
+        name: "capabilities",
+        description: "rica",
+        options: () => {
+          throw new TypeError('this composition does not mount "shell"')
+        },
+        build: () => [],
+      }],
+    }),
+    argv: ["--show", "repl", "--profile", "dev"],
+    ports,
+    profiles: fakeProfiles({
+      dev: '{"v":1,"composition":"capabilities","capabilities":{"shell":{"timeoutMs":1}}}',
+    }),
+    driver: unreachable,
+  })
+  assertEquals(code, 2)
+  assertEquals(ports.lines.join("\n").includes("shell"), true)
+})
+
+Deno.test("launch: el perfil aporta el modo cuando la CLI no lo da", async () => {
+  const ports = basePorts({ stdin: scriptedStdin(["/quit"]) })
+  const code = await launch({
+    ...common,
+    argv: ["--profile", "dev"],
+    ports,
+    profiles: fakeProfiles({
+      dev: JSON.stringify({ v: 1, composition: "default", mode: "repl" }),
+    }),
+    driver: async (handle) => {
+      await handle.start?.()
+    },
+  })
+  assertEquals(code, 0)
+  assertEquals(ports.lines.some((line) => line.includes("Rorqual CLI")), true)
+})
+
+Deno.test("launch: --list-profiles lista nombre, composición y plataforma", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    argv: ["--list-profiles"],
+    ports,
+    profiles: fakeProfiles({
+      dev: '{"v":1,"composition":"default","platform":"inherit"}',
+      roto: "{",
+    }),
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes("dev"), true)
+  assertEquals(text.includes("default"), true)
+  assertEquals(text.includes("inherit"), true)
+  assertEquals(text.includes("<inválido:"), true)
+})
+
+Deno.test("launch: sin perfiles en el home la lista lo dice", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    argv: ["--list-profiles"],
+    ports,
+    profiles: fakeProfiles({}),
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  assertEquals(ports.lines.join("\n").includes("no profiles in the home"), true)
+})
+
+Deno.test("launch: un perfil ausente o de otra plataforma devuelve 2", async () => {
+  const ports = basePorts()
+  const missing = await launch({
+    ...common,
+    argv: ["repl", "--profile", "nope"],
+    ports,
+    profiles: fakeProfiles({ dev: '{"v":1,"composition":"default"}' }),
+    driver: unreachable,
+  })
+  assertEquals(missing, 2)
+  assertEquals(ports.lines.join("\n").includes("available: dev"), true)
+
+  ports.lines.length = 0
+  const mismatch = await launch({
+    ...common,
+    argv: ["repl", "--profile", "dev"],
+    ports,
+    profiles: fakeProfiles({
+      dev: '{"v":1,"composition":"default","platform":"node"}',
+    }),
+    driver: unreachable,
+  })
+  assertEquals(mismatch, 2)
+  assertEquals(
+    ports.lines.join("\n").includes("platform_mismatch") ||
+      ports.lines.join("\n").includes('"node"'),
+    true,
+  )
+})
+
+Deno.test("launch: sin lector de perfiles, --profile devuelve 1", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    argv: ["repl", "--profile", "dev"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 1)
+  assertEquals(ports.lines.join("\n").includes("profile reader"), true)
+})
+
+Deno.test("launch: --help funciona aunque el perfil no exista", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    argv: ["--help", "--profile", "nope"],
+    ports,
+    profiles: fakeProfiles({}),
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  assertEquals(ports.lines.join("\n").includes("Modos:"), true)
 })
 
 Deno.test("launch: un modo desconocido devuelve 2 y nombra el host", async () => {
@@ -122,6 +330,32 @@ Deno.test("launch: un fallo del driver devuelve 1 y cierra", async () => {
   })
   assertEquals(code, 1)
   assertEquals(ports.lines.join("\n").includes("test: boom"), true)
+})
+
+Deno.test("launch: un fallo de composición que no es del lanzador se informa sin traza", async () => {
+  const ports = basePorts()
+  const registry = new Map(defaultModes())
+  registry.set("boom", {
+    name: "boom",
+    description: "Revienta al montar.",
+    flags: [],
+    components: () => [],
+    mount: () => {
+      throw new Error("no sandbox backend applies it")
+    },
+  })
+  const code = await launch({
+    ...common,
+    argv: ["boom"],
+    ports,
+    registry,
+    driver: unreachable,
+  })
+  assertEquals(code, 1)
+  assertEquals(
+    ports.lines.join("\n").includes("test: no sandbox backend applies it"),
+    true,
+  )
 })
 
 Deno.test("launch: un fallo de composición devuelve 1 y nombra el host", async () => {

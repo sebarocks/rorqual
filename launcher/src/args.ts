@@ -5,8 +5,8 @@
  * `--help`, `--version`, `--list-modes` y `--show`; el primer token que no empieza por `-` es el
  * modo, y a partir de ahí todo es del modo. La selección es dato y los secretos viajan aparte.
  */
-import { isJsonSerializable } from "@rorqual/harness"
-import { DEFAULT_SESSION_DIRECTORY, type ExecutionMode } from "@rorqual/harness"
+import { isJsonSerializable, isProfileName } from "@rorqual/harness"
+import type { ExecutionMode } from "@rorqual/harness"
 import type {
   Composition,
   FlagSpec,
@@ -16,6 +16,7 @@ import type {
   Secrets,
   Selection,
   SelectionRoot,
+  SelectionSeed,
 } from "./contracts.ts"
 import { invalidSelectionError, unknownModeError, usageError } from "./errors.ts"
 
@@ -24,8 +25,7 @@ export const ROOT_FLAGS: readonly FlagSpec[] = [
   {
     name: "sessions",
     kind: "string",
-    description: "Directorio donde viven las sesiones",
-    default: DEFAULT_SESSION_DIRECTORY,
+    description: "Directorio de sesiones; por defecto, el del home o el modo local",
     validate: (value) => {
       if (typeof value !== "string" || value.length === 0) {
         throw usageError("--sessions requires a non-empty directory")
@@ -43,6 +43,12 @@ export const ROOT_FLAGS: readonly FlagSpec[] = [
         throw usageError("--execution-mode must be read-only, workspace-write or full")
       }
     },
+  },
+  {
+    name: "local",
+    kind: "boolean",
+    description: "Sesiones, extensiones y reglas bajo <workspace>/.rorqual (D119)",
+    default: false,
   },
 ]
 
@@ -82,23 +88,23 @@ export function validateRegistry<P extends LauncherPorts>(registry: ModeRegistry
  * Interpreta la línea de comandos.
  *
  * Devuelve una selección con secretos, un comando de presentación (`--help`, `--version`,
- * `--list-modes`) o la selección de `--show`. No monta nada y no lee el entorno.
+ * `--list-modes`, `--list-profiles`) o la selección de `--show`. No monta nada, no lee el entorno y
+ * no lee archivos: la semilla de un perfil entra como dato y solo rellena defaults, así que un flag
+ * explícito siempre gana.
  */
 export function parse<P extends LauncherPorts>(
   argv: readonly string[],
   registry: ModeRegistry<P>,
+  seed?: SelectionSeed,
 ): Parsed {
   validateRegistry(registry)
   const known = modeNames(registry)
-  if (argv.length === 0) {
-    throw usageError(`missing mode; known modes: ${known.join(", ")}`)
-  }
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index]
     if (!token.startsWith("-")) {
       const composition = registry.get(token)
       if (!composition) throw unknownModeError(token, known)
-      return parseMode(composition, argv.slice(index + 1))
+      return parseMode(composition, argv.slice(index + 1), seed)
     }
     if (token === "--help") {
       const next = argv[index + 1]
@@ -109,6 +115,7 @@ export function parse<P extends LauncherPorts>(
     }
     if (token === "--version") return { kind: "version" }
     if (token === "--list-modes") return { kind: "list-modes" }
+    if (token === "--list-profiles") return { kind: "list-profiles" }
     if (token === "--show") {
       const mode = argv[index + 1]
       if (mode === undefined || mode.startsWith("-")) {
@@ -118,10 +125,15 @@ export function parse<P extends LauncherPorts>(
       if (!composition) throw unknownModeError(mode, known)
       const rest = argv.slice(index + 2)
       if (rest.includes("--help")) return { kind: "help", mode }
-      const { selection, secrets } = parseModeFlags(composition, rest)
+      const { selection, secrets } = parseModeFlags(composition, rest, seed)
       return { kind: "show", selection, secrets }
     }
     throw usageError(`unknown option: ${token}`)
+  }
+  if (seed?.mode !== undefined) {
+    const composition = registry.get(seed.mode)
+    if (!composition) throw unknownModeError(seed.mode, known)
+    return parseMode(composition, [], seed)
   }
   throw usageError(`missing mode; known modes: ${known.join(", ")}`)
 }
@@ -129,9 +141,10 @@ export function parse<P extends LauncherPorts>(
 function parseMode<P extends LauncherPorts>(
   composition: Composition<P>,
   tokens: readonly string[],
+  seed?: SelectionSeed,
 ): Parsed {
   if (tokens.includes("--help")) return { kind: "help", mode: composition.name }
-  const { selection, secrets } = parseModeFlags(composition, tokens)
+  const { selection, secrets } = parseModeFlags(composition, tokens, seed)
   return { kind: "selection", selection, secrets }
 }
 
@@ -143,6 +156,7 @@ interface ParsedFlags {
 function parseModeFlags<P extends LauncherPorts>(
   composition: Composition<P>,
   tokens: readonly string[],
+  seed?: SelectionSeed,
 ): ParsedFlags {
   const specs = [...ROOT_FLAGS, ...composition.flags]
   const byName = new Map(specs.map((spec) => [spec.name, spec]))
@@ -175,14 +189,25 @@ function parseModeFlags<P extends LauncherPorts>(
     provided.set(name, value)
   }
 
-  const root = readRoot(provided)
+  const root = readRoot(provided, seed)
   const options: Record<string, unknown> = {}
   for (const spec of specs) {
     if (ROOT_FLAGS.includes(spec) || spec.secret) continue
-    const value = provided.has(spec.name) ? provided.get(spec.name) : spec.default
-    if (value !== undefined) options[flagKey(spec.name)] = value
+    const key = flagKey(spec.name)
+    const value = provided.has(spec.name)
+      ? provided.get(spec.name)
+      : seed?.options?.[key] ?? spec.default
+    if (value !== undefined) options[key] = value
   }
-  const selection: Selection = { v: 1, mode: composition.name, root, options }
+  const selection: Selection = {
+    v: 2,
+    mode: composition.name,
+    root,
+    options,
+    source: seed?.source ?? { kind: "argv" },
+    composition: seed?.composition ?? "default",
+    ...(seed?.capabilities === undefined ? {} : { capabilities: seed.capabilities }),
+  }
   composition.validate?.(selection.options, secrets)
   if (!isJsonSerializable(selection)) {
     throw invalidSelectionError(
@@ -192,12 +217,18 @@ function parseModeFlags<P extends LauncherPorts>(
   return { selection, secrets: Object.freeze(secrets) }
 }
 
-function readRoot(provided: ReadonlyMap<string, unknown>): SelectionRoot {
-  const sessions = ROOT_FLAGS.find((flag) => flag.name === "sessions")?.default
+function readRoot(
+  provided: ReadonlyMap<string, unknown>,
+  seed?: SelectionSeed,
+): SelectionRoot {
   const executionMode = ROOT_FLAGS.find((flag) => flag.name === "execution-mode")?.default
+  const sessions = provided.get("sessions")
   return {
-    sessions: String(provided.get("sessions") ?? sessions),
-    executionMode: (provided.get("execution-mode") ?? executionMode) as ExecutionMode,
+    ...(sessions === undefined ? {} : { sessions: String(sessions) }),
+    executionMode: (provided.get("execution-mode") ??
+      seed?.root?.executionMode ??
+      executionMode) as ExecutionMode,
+    local: provided.get("local") === true,
   }
 }
 
@@ -241,4 +272,53 @@ function readValue(spec: FlagSpec, raw: string): unknown {
 /** Modos que el lanzador entiende; el orden de la ayuda es estable. */
 export function modeNames(registry: ReadonlyMap<string, unknown>): readonly string[] {
   return [...registry.keys()].sort()
+}
+
+/** Un `--profile` pedido en la línea de comandos, con los tokens que quedan para el modo. */
+export interface ProfileRequest {
+  readonly name: string
+  readonly argv: readonly string[]
+}
+
+/** Comandos de presentación: no necesitan la selección y no cargan el perfil. */
+const PRESENTATION = ["--help", "--version", "--list-modes", "--list-profiles"] as const
+
+/**
+ * Extrae `--profile` de la línea de comandos.
+ *
+ * El perfil no es un flag del modo ni un valor de la selección: es la **fuente** de los defaults.
+ * El lanzador lo lee antes de interpretar el resto y entrega a `parse` la línea sin él, así que
+ * `parse` sigue siendo puro y no necesita un lector. Un nombre se valida aquí; un `--profile` sin
+ * valor o repetido es error de uso.
+ */
+export function readProfileRequest(argv: readonly string[]): ProfileRequest | undefined {
+  let name: string | undefined
+  const rest: string[] = []
+  for (let index = 0; index < argv.length; index++) {
+    const token = argv[index]
+    let value: string | undefined
+    if (token === "--profile") {
+      value = argv[++index]
+      if (value === undefined || value.startsWith("-")) {
+        throw usageError("--profile requires a profile name")
+      }
+    } else if (token.startsWith("--profile=")) {
+      value = token.slice("--profile=".length)
+    }
+    if (value === undefined) {
+      rest.push(token)
+      continue
+    }
+    if (name !== undefined) throw usageError("--profile was given more than once")
+    if (!isProfileName(value)) {
+      throw usageError(`invalid profile name: "${value}"; use a-z, 0-9, - or _`)
+    }
+    name = value
+  }
+  return name === undefined ? undefined : { name, argv: rest }
+}
+
+/** ¿La línea de comandos pide solo presentación? */
+export function isPresentation(argv: readonly string[]): boolean {
+  return PRESENTATION.some((flag) => argv.includes(flag))
 }

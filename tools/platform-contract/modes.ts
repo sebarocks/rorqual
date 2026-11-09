@@ -17,7 +17,7 @@ import {
   type RootOptions,
   type Selection,
 } from "@rorqual/launcher"
-import type { Llm, ServeFn, SessionFileSystem, StdinPort } from "@rorqual/harness"
+import type { Llm, ProfileReader, ServeFn, SessionFileSystem, StdinPort } from "@rorqual/harness"
 
 /** Un arnés listo para el contrato: su nombre y su registro de modos. */
 export interface ModeProbe<P extends LauncherPorts> {
@@ -184,8 +184,90 @@ export function runModesContract<P extends LauncherPorts>(
     assert(lines.join("\n").includes("assets"), "serve --ui must name the assets port")
   })
 
+  register(`${host}: --profile lee el home y --show registra el origen`, async () => {
+    const lines = outputLines()
+    const ports = fakePorts(host)
+    ports.output = (line: string) => void lines.push(line)
+    const code = await launch({
+      host,
+      argv: ["--show", "repl", "--profile", "dev"],
+      version: "0.1.0",
+      ports: ports as unknown as P,
+      root,
+      registry: modes,
+      driver,
+      profiles: fakeProfiles(),
+    })
+    assertEquals(code, 0)
+    assert(
+      lines.join("\n").includes("origen: perfil dev@"),
+      "the show output must name the profile and its digest",
+    )
+  })
+
+  register(`${host}: una composición que el despliegue no registra falla cerrada`, async () => {
+    const lines = outputLines()
+    const ports = fakePorts(host)
+    ports.output = (line: string) => void lines.push(line)
+    assertEquals(
+      await launch({
+        host,
+        argv: ["--show", "repl", "--profile", "rich"],
+        version: "0.1.0",
+        ports: ports as unknown as P,
+        root,
+        registry: modes,
+        driver,
+        profiles: fakeProfiles({
+          rich: '{"v":1,"composition":"capabilities"}',
+        }),
+      }),
+      2,
+    )
+    assert(
+      lines.join("\n").includes("unknown composition"),
+      "the error must name the unknown composition",
+    )
+  })
+
+  register(`${host}: un perfil ausente y --list-profiles fallan con nombre`, async () => {
+    const lines = outputLines()
+    const ports = fakePorts(host)
+    ports.output = (line: string) => void lines.push(line)
+    assertEquals(
+      await launch({
+        host,
+        argv: ["repl", "--profile", "nope"],
+        version: "0.1.0",
+        ports: ports as unknown as P,
+        root,
+        registry: modes,
+        driver,
+        profiles: fakeProfiles(),
+      }),
+      2,
+    )
+    assert(lines.join("\n").includes("available: dev"), "the error must list the profiles")
+
+    lines.length = 0
+    assertEquals(
+      await launch({
+        host,
+        argv: ["--list-profiles"],
+        version: "0.1.0",
+        ports: ports as unknown as P,
+        root,
+        registry: modes,
+        driver,
+        profiles: fakeProfiles(),
+      }),
+      0,
+    )
+    assert(lines.join("\n").includes("dev"), "the list must name the profile")
+  })
+
   register(`${host}: una selección de versión desconocida se rechaza`, async () => {
-    const selection = { ...selectionFor(["serve"], modes), v: 2 } as unknown as Selection
+    const selection = { ...selectionFor(["serve"], modes), v: 3 } as unknown as Selection
     let failure: unknown
     try {
       await compose(modes, selection, fakePorts(host) as unknown as P, root)
@@ -211,6 +293,8 @@ function selectionFor<P extends LauncherPorts>(
 interface FakePorts {
   sessionFileSystem?: SessionFileSystem
   workspace?: string
+  home?: string
+  pathStyle?: "posix" | "win32"
   output?: (line: string) => void
   stdin?: StdinPort
   serve?: ServeFn | null
@@ -225,9 +309,23 @@ function fakePorts(host: string): FakePorts {
   return {
     sessionFileSystem: memoryFileSystem(),
     workspace: `/tmp/rorqual-${host}`,
+    home: `/tmp/rorqual-home-${host}`,
+    pathStyle: "posix",
     output: () => undefined,
     stdin: scriptedStdin([]),
     serve: fakeServe(),
+  }
+}
+
+/** Lector de perfiles falso: el contrato no toca el home del host. */
+function fakeProfiles(extra: Readonly<Record<string, string>> = {}): ProfileReader {
+  const files = new Map<string, string>([
+    ["dev", '{"v":1,"composition":"default"}'],
+    ...Object.entries(extra),
+  ])
+  return {
+    read: (name) => Promise.resolve(files.get(name)),
+    list: () => Promise.resolve([...files.keys()].sort()),
   }
 }
 
@@ -259,6 +357,16 @@ function memoryFileSystem(): SessionFileSystem {
           .filter((path) => path.startsWith(`${directory}/`))
           .map((path) => path.slice(directory.length + 1))
           .filter((name) => !name.includes("/")),
+      ),
+    listDirectories: (directory) =>
+      Promise.resolve(
+        [...files.keys()]
+          .filter((path) => path.startsWith(`${directory}/`))
+          .map((path) => path.slice(directory.length + 1))
+          .filter((name) => name.includes("/"))
+          .map((name) => name.split("/")[0])
+          .filter((name, index, all) => all.indexOf(name) === index)
+          .sort(),
       ),
     readTextFile: (path) => Promise.resolve(files.get(path)),
     appendTextFile: (path, content) => {

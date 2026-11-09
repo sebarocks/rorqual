@@ -225,13 +225,17 @@ transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para e
 
 ## 12. Relación con M13 y M14
 
-- **M13** aporta una `SelectionSource` más: un archivo que elige un modo registrado y fija opciones
-  por capacidad. El lanzador no cambia; se añade un resolutor.
+- **M13 está implementada** (D141–D146, [`fase-13-plan.md`](fase-13-plan.md)). El perfil entra como
+  una **fuente de selección**: un archivo del home que elige un modo y una composición registrada y
+  fija las opciones que esa composición declara. El lanzador no cambió de forma; se añadieron
+  `resolveLayout`, `ProfileReader`, la semilla de `parse` y `resolveComposition`, y `Selection`
+  subió a v2 para llevar su procedencia.
+- **El perfil es un archivo, no un documento de build** (Q15). Un despliegue que necesite lo
+  contrario serializa una `Selection` y la pasa como dato: el lanzador ya la acepta.
+- **El home de D117 existe**: `LauncherPorts.home` es un puerto, `--local` es la excepción de D119 y
+  las raíces se resuelven en `resolveLayout`. El lanzador no lee entorno.
 - **M14** no depende del lanzador: sus artefactos se montan en el árbol de sesión. El lanzador es
   donde el modo decide qué composición pasa al store, un solo lugar para las tres plataformas.
-- La pregunta abierta de M13 que este diseño hace explícita: **¿el perfil es un documento (entrada
-  de build) o un archivo (fuente de selección en el home)?**. Si es documento, sirve también en
-  hosts sin home; si es archivo, es una comodidad de los hosts con proceso.
 
 ## 13. Entregas
 
@@ -281,3 +285,7 @@ para el bin de Node.
 (genera 32 bytes hex e imprime), la 3 es M15-11 (se retiran; los smokes de `examples/` se quedan),
 la 4 es M15-12 (`--sessions` con el default actual y el home con M13/D117) y la 5 queda fuera de
 M15, en **P16**.
+
+**Resueltas en M13.** La 4 quedó cerrada por `resolveLayout`: `--sessions` gana, `--local` cuelga de
+`<workspace>/.rorqual` y el resto del home. La pregunta de §12 —documento o archivo— es **archivo**
+(Q15, D142), y el perfil no elige plataforma: la verifica (M13-13).

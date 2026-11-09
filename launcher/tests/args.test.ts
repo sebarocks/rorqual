@@ -3,7 +3,7 @@ import { assertEquals, assertThrows } from "@std/assert"
 import { parse, ROOT_FLAGS } from "../src/args.ts"
 import { LauncherError } from "../src/errors.ts"
 import { defaultModes } from "../src/modes/modes.ts"
-import type { Parsed, Selection } from "../src/contracts.ts"
+import type { Parsed, Selection, SelectionSeed } from "../src/contracts.ts"
 
 const registry = defaultModes()
 
@@ -33,11 +33,22 @@ function failure(argv: readonly string[]): LauncherError {
 
 Deno.test("parse: repl arranca con los defaults del lanzador", () => {
   assertEquals(selection(["repl"]), {
-    v: 1,
+    v: 2,
     mode: "repl",
-    root: { sessions: ".rorqual/sessions", executionMode: "full" },
+    // Sin `--sessions` la selección no lleva ruta: la resuelve el lanzador con el home o el modo local.
+    root: { executionMode: "full", local: false },
     options: {},
+    source: { kind: "argv" },
+    composition: "default",
   })
+})
+
+Deno.test("parse: --local aterriza en root y es el único cambio", () => {
+  assertEquals(selection(["repl", "--local"]).root, {
+    executionMode: "full",
+    local: true,
+  })
+  assertEquals(selection(["serve", "--local", "--anonymous"]).root.local, true)
 })
 
 Deno.test("parse: serve arranca con sus defaults", () => {
@@ -71,6 +82,12 @@ Deno.test("parse: --sessions y --execution-mode aterrizan en root", () => {
   assertEquals(selection(["repl", "--sessions", "/tmp/s", "--execution-mode", "read-only"]).root, {
     sessions: "/tmp/s",
     executionMode: "read-only",
+    local: false,
+  })
+  assertEquals(selection(["repl", "--local", "--sessions", "/tmp/s"]).root, {
+    sessions: "/tmp/s",
+    executionMode: "full",
+    local: true,
   })
 })
 
@@ -165,10 +182,58 @@ Deno.test("parse: rechaza un registro incoherente", () => {
 })
 
 Deno.test("parse: los flags del lanzador son estables", () => {
-  assertEquals(ROOT_FLAGS.map((flag) => flag.name), ["sessions", "execution-mode"])
+  assertEquals(ROOT_FLAGS.map((flag) => flag.name), ["sessions", "execution-mode", "local"])
 })
 
 Deno.test("parse: una selección de otra versión no se produce", () => {
   const parsed: Parsed = parse(["repl"], registry)
   assertEquals(parsed.kind, "selection")
+})
+
+Deno.test("parse: la semilla rellena defaults y la CLI gana", () => {
+  const seed: SelectionSeed = {
+    mode: "serve",
+    root: { executionMode: "workspace-write" },
+    options: { port: 9100, hostname: "127.0.0.1" },
+    composition: "capabilities",
+    capabilities: { compaction: { reserveTokens: 1024 } },
+    source: { kind: "profile", name: "dev", digest: "abc" },
+  }
+  // Sin modo en la línea de comandos, el modo sale de la semilla.
+  const fromProfile = parse([], registry, seed)
+  if (fromProfile.kind !== "selection") throw new Error("expected a selection")
+  assertEquals(fromProfile.selection.mode, "serve")
+  assertEquals(fromProfile.selection.options.port, 9100)
+  assertEquals(fromProfile.selection.root.executionMode, "workspace-write")
+  assertEquals(fromProfile.selection.composition, "capabilities")
+  assertEquals(fromProfile.selection.capabilities, { compaction: { reserveTokens: 1024 } })
+  assertEquals(fromProfile.selection.source, { kind: "profile", name: "dev", digest: "abc" })
+
+  // Un flag explícito gana a la semilla.
+  const explicit = parse(["serve", "--port", "9200", "--execution-mode", "full"], registry, seed)
+  if (explicit.kind !== "selection") throw new Error("expected a selection")
+  assertEquals(explicit.selection.options.port, 9200)
+  assertEquals(explicit.selection.root.executionMode, "full")
+
+  // Un modo explícito también gana al de la semilla.
+  assertEquals(selection(["repl"]).mode, "repl")
+})
+
+Deno.test("parse: la semilla con un modo que el registro no declara falla cerrado", () => {
+  const seed: SelectionSeed = { mode: "nope" }
+  const error = (() => {
+    try {
+      parse([], registry, seed)
+    } catch (failure) {
+      if (failure instanceof LauncherError) return failure
+      throw failure
+    }
+    throw new Error("expected a LauncherError")
+  })()
+  assertEquals(error.code, "unknown_mode")
+  assertEquals(error.message.includes("nope"), true)
+})
+
+Deno.test("parse: --list-profiles no monta y no exige modo", () => {
+  assertEquals(parse(["--list-profiles"], registry), { kind: "list-profiles" })
 })

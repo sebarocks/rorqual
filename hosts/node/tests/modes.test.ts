@@ -1,9 +1,9 @@
 /** Contrato de modos y e2e del arnés de Node (M15.2). */
 import { test } from "node:test"
 import { assert, assertEquals } from "../../../tools/platform-contract/assert.ts"
-import { compose, parse } from "@rorqual/launcher"
+import { compose, launch, parse } from "@rorqual/launcher"
 import { runModesContract } from "../../../tools/platform-contract/modes.ts"
-import { createNodeHarness, rootOptions } from "../mod.ts"
+import { createNodeHarness, rootOptions, VERSION } from "../mod.ts"
 
 runModesContract({ host: "node", harness: createNodeHarness({ output: () => {} }) }, test)
 
@@ -43,6 +43,77 @@ test("node: repl monta con stdin guionizado y sale", async () => {
   await handle.start?.()
   assert(lines.some((line) => line.includes("Rorqual CLI")), "the CLI must start")
   await handle.stop()
+})
+
+test("node: las sesiones caen en el home y --local las deja en el workspace", async () => {
+  const home = await tempDirectory()
+  const workspace = await tempDirectory()
+  const { rm } = await import("node:fs/promises")
+  try {
+    const harness = createNodeHarness({ home, workspace, output: () => {} })
+    const countSessions = async (argv: readonly string[]): Promise<number> => {
+      const parsed = parse(argv, harness.modes)
+      if (parsed.kind !== "selection") throw new Error("expected selection")
+      const ports = {
+        ...harness.ports,
+        stdin: () =>
+          (async function* () {
+            yield "/new"
+            yield "/quit"
+          })(),
+      }
+      const handle = await compose(harness.modes, parsed.selection, ports, rootOptions())
+      await handle.start?.()
+      await handle.stop()
+      const directory = argv.includes("--local")
+        ? `${workspace}/.rorqual/sessions`
+        : `${home}/sessions`
+      return (await harness.ports.sessionFileSystem.listFiles(directory)).length
+    }
+    assertEquals(await countSessions(["repl"]), 1)
+    assertEquals(await countSessions(["repl", "--local"]), 1)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test("node: un perfil con la composición rica monta fs, aprobación y extensiones", async () => {
+  const home = await tempDirectory()
+  const workspace = await tempDirectory()
+  const { mkdir, rm, writeFile } = await import("node:fs/promises")
+  const { join } = await import("node:path")
+  try {
+    await mkdir(join(home, "profiles", "rich"), { recursive: true })
+    await writeFile(
+      join(home, "profiles", "rich", "profile.json"),
+      JSON.stringify({ v: 1, composition: "capabilities", mode: "repl" }),
+    )
+    const harness = createNodeHarness({ home, workspace, output: () => {} })
+    const code = await launch({
+      host: harness.name,
+      argv: ["repl", "--profile", "rich"],
+      version: VERSION,
+      ports: {
+        ...harness.ports,
+        stdin: () =>
+          (async function* () {
+            yield "/new"
+            yield "/quit"
+          })(),
+      },
+      root: (layout) => rootOptions({ layout }),
+      registry: harness.modes,
+      driver: harness.driver,
+      ...(harness.profiles === undefined ? {} : { profiles: harness.profiles }),
+    })
+    assertEquals(code, 0)
+    const sessions = await harness.ports.sessionFileSystem.listFiles(join(home, "sessions"))
+    assertEquals(sessions.length, 1)
+  } finally {
+    await rm(home, { recursive: true, force: true })
+    await rm(workspace, { recursive: true, force: true })
+  }
 })
 
 test("node: serve --ui sirve el cliente y la API en puertos distintos", async () => {

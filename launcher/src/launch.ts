@@ -4,11 +4,28 @@
  * `launch` no llama a `exit`: devuelve el código de salida y el bin lo asigna. Los errores de uso
  * imprimen la ayuda, y los de composición nombran el host.
  */
-import { parse } from "./args.ts"
-import { compose } from "./compose.ts"
+import { isPresentation, parse, readProfileRequest } from "./args.ts"
+import { compose, resolveComposition } from "./compose.ts"
 import { LauncherError } from "./errors.ts"
-import { renderHelp, renderModeHelp, renderModes, renderShow } from "./render.ts"
-import type { Handle, LaunchConfig, LauncherPorts, Parsed } from "./contracts.ts"
+import { resolveLayout } from "./layout.ts"
+import { loadProfile, seedFromProfile, validateProfile } from "./profile.ts"
+import {
+  type ProfileLine,
+  renderHelp,
+  renderModeHelp,
+  renderModes,
+  renderProfiles,
+  renderShow,
+} from "./render.ts"
+import type {
+  Handle,
+  LaunchConfig,
+  LauncherPorts,
+  LaunchLayout,
+  Parsed,
+  RootOptions,
+  RootOptionsSource,
+} from "./contracts.ts"
 
 /** Interpreta, monta y ejecuta el driver; devuelve el código de salida (0, 1 o 2). */
 export async function launch<P extends LauncherPorts>(
@@ -17,7 +34,13 @@ export async function launch<P extends LauncherPorts>(
   const output = config.ports.output
   let parsed: Parsed
   try {
-    parsed = parse(config.argv, config.registry)
+    // El perfil se lee solo si la línea de comandos lo pide y no es una presentación: `--help`
+    // funciona aunque la declaración falte o esté rota.
+    const request = readProfileRequest(config.argv)
+    const seed = request === undefined || isPresentation(config.argv)
+      ? undefined
+      : seedFromProfile(await loadProfile(request.name, config.profiles, config.host))
+    parsed = parse(request?.argv ?? config.argv, config.registry, seed)
   } catch (error) {
     const failure = asLauncherError(error)
     if (!failure) throw error
@@ -41,30 +64,58 @@ export async function launch<P extends LauncherPorts>(
     output(renderModes(config.registry))
     return 0
   }
+  if (parsed.kind === "list-profiles") {
+    try {
+      output(await renderProfileList(config))
+      return 0
+    } catch (error) {
+      const failure = asLauncherError(error)
+      if (!failure) throw error
+      output(`${config.host}: ${failure.message}`)
+      return failure.exitCode
+    }
+  }
   if (parsed.kind === "show") {
     const composition = config.registry.get(parsed.selection.mode)
     if (composition === undefined) {
       output(`${config.host}: unknown mode "${parsed.selection.mode}"`)
       return 2
     }
-    output(renderShow(composition, parsed.selection, parsed.secrets))
+    let layout: LaunchLayout
+    let resolved: ReturnType<typeof resolveComposition>
+    try {
+      layout = resolveLayout(parsed.selection, config.ports)
+      // `--show` valida la composición y las capacidades sin montar nada: el registro y los
+      // validadores se ejercitan, pero no se crea una sesión ni se toca el transporte.
+      resolved = resolveComposition(resolveRoot(config.root, layout), parsed.selection)
+    } catch (error) {
+      const failure = asLauncherError(error)
+      if (!failure) throw error
+      output(`${config.host}: ${failure.message}`)
+      return failure.exitCode
+    }
+    output(renderShow(composition, parsed.selection, parsed.secrets, layout, resolved.options))
     return 0
   }
 
   let handle: Handle
   try {
+    const layout = resolveLayout(parsed.selection, config.ports)
+    const root = resolveRoot(config.root, layout)
     handle = await compose(
       config.registry,
       parsed.selection,
       config.ports,
-      config.root,
+      root,
       parsed.secrets,
     )
   } catch (error) {
+    // Un fallo de composición se informa igual que uno del driver: `LaunchError` decide el código
+    // y cualquier otro error —una capacidad que no puede aplicarse, un puerto que revienta— sale
+    // como código 1 con su mensaje, no como una traza del host.
     const failure = asLauncherError(error)
-    if (!failure) throw error
-    output(`${config.host}: ${failure.message}`)
-    return failure.exitCode
+    output(`${config.host}: ${failure === undefined ? describe(error) : failure.message}`)
+    return failure?.exitCode ?? 1
   }
 
   const signal = config.signal ?? new AbortController().signal
@@ -77,6 +128,48 @@ export async function launch<P extends LauncherPorts>(
     await handle.stop().catch(() => undefined)
     return 1
   }
+}
+
+/**
+ * Lista los perfiles del home leyendo cada declaración.
+ *
+ * Un perfil ilegible se lista con su motivo: omitirlo dejaría un hueco que el operador no puede
+ * explicar. No se comprueba la plataforma de cada uno; eso es del arranque con `--profile`.
+ */
+async function renderProfileList<P extends LauncherPorts>(
+  config: LaunchConfig<P>,
+): Promise<string> {
+  const reader = config.profiles
+  if (reader === undefined) {
+    throw new LauncherError(
+      "unavailable",
+      `${config.host} does not provide a profile reader; --list-profiles is not available`,
+    )
+  }
+  const names = await reader.list()
+  const lines: ProfileLine[] = []
+  for (const name of names) {
+    const text = await reader.read(name)
+    if (text === undefined) {
+      lines.push({ name, error: "unreadable" })
+      continue
+    }
+    try {
+      const { profile } = await validateProfile(text, name)
+      lines.push({
+        name,
+        composition: profile.composition,
+        ...(profile.platform === undefined ? {} : { platform: profile.platform }),
+      })
+    } catch (error) {
+      lines.push({ name, error: error instanceof Error ? error.message : String(error) })
+    }
+  }
+  return renderProfiles(lines)
+}
+
+function resolveRoot(source: RootOptionsSource, layout: LaunchLayout): RootOptions {
+  return typeof source === "function" ? source(layout) : source
 }
 
 function asLauncherError(error: unknown): LauncherError | undefined {

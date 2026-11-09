@@ -158,7 +158,15 @@ export {
   serializeConversation,
   SUMMARY_TEMPLATE,
 } from "./src/compaction.ts"
-export { defaultComposition, type DefaultCompositionOptions } from "./src/composition.ts"
+export {
+  capabilitiesComposition,
+  type CapabilitiesCompositionOptions,
+  type CapabilityOptions,
+  defaultComposition,
+  defaultCompositionEntry,
+  type DefaultCompositionOptions,
+  type SessionCompositionEntry,
+} from "./src/composition.ts"
 export {
   approvalComponent,
   type ApprovalOptions,
@@ -296,6 +304,23 @@ export {
   toolsProvider,
   type ToolsProviderOptions,
 } from "./src/providers.ts"
+export {
+  HOME_DIRECTORY,
+  type HomeLayout,
+  homeLayout,
+  type HomeOptions,
+  type LocalLayout,
+  localLayout,
+  resolveHome,
+} from "./src/home.ts"
+export {
+  isProfileName,
+  PROFILE_NAME,
+  type ProfileReader,
+  profileReader,
+  type ProfileReaderOptions,
+} from "./src/profiles.ts"
+export { canonicalJson } from "./src/capabilities/approval-audit.ts"
 export { runManagerComponent, type RunManagerOptions } from "./src/runs.ts"
 export {
   DEFAULT_SESSION_DIRECTORY,

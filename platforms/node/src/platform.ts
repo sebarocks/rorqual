@@ -84,6 +84,16 @@ export const nodeSessionFileSystem: SessionFileSystem = {
     const entries = await guarded(() => readdir(path, { withFileTypes: true }))
     return entries.filter((entry) => entry.isFile()).map((entry) => entry.name)
   },
+  async listDirectories(path) {
+    try {
+      const entries = await readdir(path, { withFileTypes: true })
+      return entries.filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort()
+    } catch (error) {
+      // Un directorio ausente no es un fallo del contrato: es una lista vacía (M13.2).
+      if (hasSystemCode(error, "ENOENT")) return []
+      throw translateSystemError(error)
+    }
+  },
   async readTextFile(path) {
     try {
       return await readFile(path, "utf8")

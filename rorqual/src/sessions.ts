@@ -109,7 +109,16 @@ export interface SessionConfig {
 
 export interface SessionFileSystem {
   ensureDirectory(path: string): Promise<void>
+  /** Nombres de los archivos directos del directorio; vacío si no existe. */
   listFiles(path: string): Promise<readonly string[]>
+  /**
+   * Nombres de los subdirectorios directos, ordenados; vacío si el directorio no existe.
+   *
+   * Lo usa el lector de perfiles (M13.2): `profiles/<name>/` es un directorio y `listFiles` no lo
+   * distingue de un archivo. El store de sesiones no lo necesita, pero comparte el puerto con quien
+   * sí, en vez de abrir un segundo filesystem en cada plataforma.
+   */
+  listDirectories(path: string): Promise<readonly string[]>
   /** Devuelve `undefined` si el archivo no existe, en vez de lanzar. */
   readTextFile(path: string): Promise<string | undefined>
   appendTextFile(path: string, content: string): Promise<void>
@@ -121,8 +130,9 @@ export interface SessionFileSystem {
 /**
  * Directorio de sesiones por defecto cuando la composición no declara uno.
  *
- * Se exporta para que el lanzador (`@rorqual/launcher`) no repita el literal: el default es del
- * harness y el lanzador solo lo usa como valor de `Selection.root.sessions`.
+ * Es el valor del modo local (D119) y el respaldo de una composición montada a mano. El lanzador
+ * ya no lo usa: resuelve la raíz con el home del arnés o con `--local` (`resolveLayout`), y el
+ * store recibe siempre un `directory` explícito.
  */
 export const DEFAULT_SESSION_DIRECTORY = ".rorqual/sessions"
 const SESSION_ID = /^[a-zA-Z0-9_-]+$/

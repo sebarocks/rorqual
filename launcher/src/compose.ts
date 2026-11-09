@@ -8,12 +8,13 @@
 import { type Component, Context } from "@stroma/core"
 import {
   approvalRulesComponent,
-  DEFAULT_SESSION_DIRECTORY,
+  type CapabilityOptions,
   defaultComposition,
   eventsComponent,
   isJsonSerializable,
   llmProvider,
   runManagerComponent,
+  type SessionCompositionEntry,
   sessionStoreComponent,
   toolsProvider,
 } from "@rorqual/harness"
@@ -21,6 +22,7 @@ import {
   EMPTY_SECRETS,
   type Handle,
   type LauncherPorts,
+  type LaunchLayout,
   type ModeRegistry,
   type RootOptions,
   type Secrets,
@@ -30,8 +32,10 @@ import {
   invalidSelectionError,
   LauncherError,
   missingPortError,
+  unknownCompositionError,
   unknownModeError,
 } from "./errors.ts"
+import { resolveLayout } from "./layout.ts"
 
 /**
  * Monta el árbol raíz, monta el modo y devuelve el `Handle`.
@@ -50,10 +54,12 @@ export async function compose<P extends LauncherPorts>(
   const composition = registry.get(selection.mode)
   if (!composition) throw unknownModeError(selection.mode, known)
   readPorts(ports, selection.mode)
+  const layout = resolveLayout(selection, ports)
 
+  const resolved = resolveComposition(root, selection)
   const ctx = Context.create()
   try {
-    for (const component of rootComponents(selection, ports, root)) {
+    for (const component of rootComponents(selection, ports, root, layout, resolved)) {
       await ctx.use(component).await()
     }
     for (const component of await composition.mount(ctx, ports, selection.options, secrets)) {
@@ -82,7 +88,7 @@ export function readSelection(selection: Selection): void {
   if (selection === undefined || selection === null || typeof selection !== "object") {
     throw invalidSelectionError("selection must be an object")
   }
-  if (selection.v !== 1) {
+  if (selection.v !== 2) {
     throw invalidSelectionError(`unsupported selection version: ${String(selection.v)}`)
   }
   if (typeof selection.mode !== "string" || selection.mode.length === 0) {
@@ -92,11 +98,34 @@ export function readSelection(selection: Selection): void {
   if (root === undefined || root === null || typeof root !== "object") {
     throw invalidSelectionError("selection.root must be an object")
   }
+  if (root.local !== undefined && typeof root.local !== "boolean") {
+    throw invalidSelectionError("selection.root.local must be a boolean")
+  }
+  if (
+    root.sessions !== undefined &&
+    (typeof root.sessions !== "string" || root.sessions.length === 0)
+  ) {
+    throw invalidSelectionError("selection.root.sessions must be a non-empty string")
+  }
   if (
     selection.options === undefined || selection.options === null ||
     typeof selection.options !== "object" || Array.isArray(selection.options)
   ) {
     throw invalidSelectionError("selection.options must be an object")
+  }
+  if (typeof selection.composition !== "string" || selection.composition.length === 0) {
+    throw invalidSelectionError("selection.composition must be a non-empty string")
+  }
+  if (selection.source === undefined || typeof selection.source !== "object") {
+    throw invalidSelectionError("selection.source must be an object")
+  }
+  if (selection.capabilities !== undefined) {
+    if (
+      typeof selection.capabilities !== "object" || selection.capabilities === null ||
+      Array.isArray(selection.capabilities)
+    ) {
+      throw invalidSelectionError("selection.capabilities must be an object")
+    }
   }
   if (!isJsonSerializable(selection)) {
     throw invalidSelectionError("selection is not JSON serializable")
@@ -114,10 +143,77 @@ function readPorts(ports: LauncherPorts, mode: string): void {
   if (typeof ports.output !== "function") throw missingPortError("output", mode)
 }
 
+/**
+ * Resuelve la composición de sesión de una selección.
+ *
+ * El registro se inyecta: el lanzador no enumera composiciones ni conoce capacidades. Sin registro,
+ * la única entrada es la del entrypoint —`sessionComposition` o `defaultComposition()`— con el
+ * nombre `default`, que es el comportamiento de M15.
+ *
+ * Las opciones se validan aquí, antes de construir nada: una capacidad que la entrada no monta o
+ * una opción que no declara es `invalid_selection` con el mensaje del validador.
+ */
+export function resolveComposition(
+  root: RootOptions,
+  selection: Selection,
+): {
+  readonly name: string
+  readonly options: CapabilityOptions
+  readonly tree: Component | readonly Component[]
+} {
+  const entries = compositionEntries(root)
+  const entry = entries.find((candidate) => candidate.name === selection.composition)
+  if (entry === undefined) {
+    throw unknownCompositionError(
+      selection.composition,
+      entries.map((candidate) => candidate.name).sort(),
+    )
+  }
+  const capabilities = selection.capabilities
+  if (entry.options === undefined) {
+    if (capabilities !== undefined && Object.keys(capabilities).length > 0) {
+      throw invalidSelectionError(`composition "${entry.name}" declares no capability options`)
+    }
+    return { name: entry.name, options: {}, tree: entry.build({}) }
+  }
+  let options: CapabilityOptions
+  try {
+    options = entry.options(capabilities ?? {})
+  } catch (error) {
+    throw invalidSelectionError(`${entry.name}: ${describe(error)}`)
+  }
+  return { name: entry.name, options, tree: entry.build(options) }
+}
+
+/** Entradas del despliegue, con el azúcar de `sessionComposition` como `default`. */
+function compositionEntries(root: RootOptions): readonly SessionCompositionEntry[] {
+  const explicit = root.sessionCompositions ?? []
+  if (explicit.length === 0) {
+    return [sugarEntry(root.sessionComposition ?? defaultComposition())]
+  }
+  if (root.sessionComposition === undefined) return explicit
+  if (explicit.some((entry) => entry.name === "default")) return explicit
+  return [...explicit, sugarEntry(root.sessionComposition)]
+}
+
+function sugarEntry(tree: Component | readonly Component[]): SessionCompositionEntry {
+  return {
+    name: "default",
+    description: "Composición del entrypoint.",
+    build: () => tree,
+  }
+}
+
+function describe(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 function rootComponents<P extends LauncherPorts>(
   selection: Selection,
   ports: P,
   root: RootOptions,
+  layout: LaunchLayout,
+  resolved: { readonly tree: Component | readonly Component[] },
 ): readonly Component[] {
   if (root === undefined || root === null || root.llm === undefined) {
     throw new LauncherError("unavailable", "RootOptions.llm is required to mount the harness")
@@ -131,13 +227,13 @@ function rootComponents<P extends LauncherPorts>(
       ? []
       : [approvalRulesComponent({ store: root.approvalRules })]),
     sessionStoreComponent({
-      directory: selection.root.sessions ?? DEFAULT_SESSION_DIRECTORY,
+      directory: layout.sessions,
       workspace: ports.workspace,
       fileSystem: ports.sessionFileSystem,
       mode: selection.root.executionMode ?? "full",
       ...(root.containment === undefined ? {} : { containment: root.containment }),
       ...(root.approvalRules === undefined ? {} : { approvalRules: root.approvalRules }),
-      composition: root.sessionComposition ?? defaultComposition(),
+      composition: resolved.tree,
     }),
     runManagerComponent(),
   ]

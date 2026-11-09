@@ -50,7 +50,7 @@ await ctx.use(eventsComponent()).await()
 await ctx.use(llmProvider(llm)).await()
 await ctx.use(toolsProvider([])).await()
 await ctx.use(sessionStoreComponent({
-  directory: ".rorqual/sessions",
+  directory: `${process.env.RORQUAL_HOME ?? `${process.env.HOME}/.rorqual`}/sessions`,
   workspace: process.cwd(), // queda en la cabecera v3 y agrupa la sesión
   fileSystem: bunSessionFileSystem,
   composition: [agentComponent()],
@@ -101,9 +101,24 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/delete <id>`,
 `/approve <id> allow|deny [reason]`, `/quit`.
 
-Las sesiones se persisten en `.rorqual/sessions`. La composición por defecto del bin no monta
+Las sesiones se persisten en el **home** (`RORQUAL_HOME` o `$HOME/.rorqual/sessions`); con `--local`
+van a `<workspace>/.rorqual/sessions`. La composición `default` del bin no monta
 `approvalComponent`, así que `/approve` solo tiene efecto en una composición que incluya la
-capacidad.
+capacidad: la `capabilities`, que se elige con un perfil (M13).
+
+```bash
+# Un perfil del home elige la composición y fija opciones.
+mkdir -p "$HOME/.rorqual/profiles/dev"
+cat > "$HOME/.rorqual/profiles/dev/profile.json" <<'JSON'
+{ "v": 1, "composition": "capabilities", "mode": "repl" }
+JSON
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts --profile dev repl
+
+# Sin montar: valida la selección y las capacidades.
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts --show repl --profile dev
+```
+
+`--list-profiles` lista lo que hay y `--local` deja sesiones y extensiones en el workspace.
 
 ### 3.3 Servidor HTTP + SSE
 

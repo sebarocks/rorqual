@@ -14,19 +14,47 @@ export {
   type Harness,
   type LaunchConfig,
   type LauncherPorts,
+  type LaunchLayout,
   type ModeRegistry,
   type Parsed,
   type RootOptions,
+  type RootOptionsSource,
   type Secrets,
   type Selection,
   type SelectionRoot,
+  type SelectionSeed,
+  type SelectionSource,
 } from "./src/contracts.ts"
 export { LauncherError, type LauncherErrorCode } from "./src/errors.ts"
-export { flagKey, parse, ROOT_FLAGS, validateRegistry } from "./src/args.ts"
-export { compose, readSelection } from "./src/compose.ts"
+export {
+  flagKey,
+  isPresentation,
+  parse,
+  type ProfileRequest,
+  readProfileRequest,
+  ROOT_FLAGS,
+  validateRegistry,
+} from "./src/args.ts"
+export { compose, readSelection, resolveComposition } from "./src/compose.ts"
+export { resolveLayout } from "./src/layout.ts"
 export { signalDriver } from "./src/driver.ts"
 export { launch } from "./src/launch.ts"
-export { renderHelp, renderModeHelp, renderModes, renderShow } from "./src/render.ts"
+export {
+  loadProfile,
+  type Profile,
+  type ProfileApproval,
+  seedFromProfile,
+  type ValidatedProfile,
+  validateProfile,
+} from "./src/profile.ts"
+export {
+  type ProfileLine,
+  renderHelp,
+  renderModeHelp,
+  renderModes,
+  renderProfiles,
+  renderShow,
+} from "./src/render.ts"
 export { defaultModes } from "./src/modes/modes.ts"
 export { replComposition } from "./src/modes/repl.ts"
 export { serveComposition } from "./src/modes/serve.ts"

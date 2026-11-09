@@ -40,7 +40,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 702 tests (~6 s)
+deno task test                    # 775 tests (~6 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -48,8 +48,8 @@ deno task smoke:extension         # autoextensión de extremo a extremo
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 702 tests en Deno y en Node, el contrato de
-plataforma en Deno (21), Node (22) y Bun (21), y el contrato de modos de cada arnés (11 por host).
+`deno task verify` ejecuta la matriz completa: 775 tests en Deno y en Node, el contrato de
+plataforma en Deno (24), Node (25) y Bun (24), y el contrato de modos de cada arnés (16 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
@@ -123,8 +123,8 @@ un atajo de desarrollo. Los comandos directos, las cuatro formas de uso y los at
 [`examples/README.md`](examples/README.md) y [`docs/guia-uso.md`](docs/guia-uso.md):
 
 ```bash
-deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
-  hosts/deno/bin.ts repl
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual" \
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
@@ -132,18 +132,42 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 Cambia `repl` por `serve` o `serve --ui`. Hasta P10.6, Node y Bun usan el loader y el `tsconfig` del
 repo; cuando los paquetes se publiquen, el bin se instala y no necesita el repo.
 
+**Home y perfiles.** El estado durable —sesiones, extensiones y perfiles— vive en el **home**:
+`RORQUAL_HOME` o `~/.rorqual`. `--local` lo mueve a `<workspace>/.rorqual` (D119) y `--sessions`
+fija la raíz de sesiones. Un **perfil** es un archivo del home que elige una composición registrada
+en código y fija opciones que esa composición declara (M13):
+
+```json
+{
+  "v": 1,
+  "composition": "capabilities",
+  "mode": "repl",
+  "capabilities": { "fs": { "maxBytes": 1048576 } }
+}
+```
+
+```bash
+rorqual --list-profiles              # nombre, composición y plataforma
+rorqual --profile dev repl           # el modo puede venir del perfil
+rorqual --show repl --profile dev    # selección validada, sin montar
+```
+
+La composición `capabilities` monta `approval`, `fs` escribible con sus tools y las extensiones
+cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Sin perfil rige
+`default`, que es la de M15.
+
 ## Comandos
 
 | Comando                           | Qué hace                                                           |
 | --------------------------------- | ------------------------------------------------------------------ |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (702).           |
-| `deno task test:node`             | La misma suite bajo Node (702).                                    |
-| `deno task test:platform:deno`    | Contrato de plataforma Deno (21).                                  |
-| `deno task test:platform:node`    | Contrato de plataforma Node (22).                                  |
-| `deno task test:platform:bun`     | Contrato de plataforma Bun (21).                                   |
-| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (11).                          |
-| `deno task test:modes:node`       | Contrato de modos del arnés de Node (11).                          |
-| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (11).                           |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (775).           |
+| `deno task test:node`             | La misma suite bajo Node (775).                                    |
+| `deno task test:platform:deno`    | Contrato de plataforma Deno (24).                                  |
+| `deno task test:platform:node`    | Contrato de plataforma Node (25).                                  |
+| `deno task test:platform:bun`     | Contrato de plataforma Bun (24).                                   |
+| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (16).                          |
+| `deno task test:modes:node`       | Contrato de modos del arnés de Node (16).                          |
+| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (16).                           |
 | `deno task verify`                | Todo lo anterior más `check` y `check:no-host`.                    |
 | `deno task check`                 | Type-check de entrypoints, arneses y ejemplos.                     |
 | `deno task check:no-host`         | Falla si el núcleo o el harness nombran un host.                   |
@@ -155,9 +179,9 @@ repo; cuando los paquetes se publiquen, el bin se instala y no necesita el repo.
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 702 del harness + 21 de contrato                                                         |
-| Node                | ✅     | ✅         | 702 del harness + 22 de contrato                                                         |
-| Bun                 | ✅     | ✅         | 21 de contrato; suite completa pendiente                                                 |
+| Deno                | ✅     | ✅         | 775 del harness + 24 de contrato                                                         |
+| Node                | ✅     | ✅         | 775 del harness + 25 de contrato                                                         |
+| Bun                 | ✅     | ✅         | 24 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 
 «Todos los runtimes» no significa «todas las capacidades en todos»: significa que el núcleo no elige
@@ -177,7 +201,7 @@ puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
 - [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
   procedimiento de release.
 - [`docs/mejoras-pendientes.md`](docs/mejoras-pendientes.md) — backlog de mejoras derivado de
-  comparar con DSH, pi, OpenCode y Codex (quince mejoras y quince preguntas; Q13 ya respondida).
+  comparar con DSH, pi, OpenCode y Codex (quince mejoras y quince preguntas; Q13 y Q15 respondidas).
 - [`docs/fase-7-revision.md`](docs/fase-7-revision.md) — cierre de la Fase 7 (autoextensión).
 - [`docs/fase-7-plan.md`](docs/fase-7-plan.md) — análisis previo de la autoextensión (Fase 7).
 - [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — modelo de extensión: carga por árbol,
@@ -194,9 +218,13 @@ puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
   stdio y HTTP, tools por sesión, aprobación por llamada y exposición diferida.
 - [`docs/fase-12-plan.md`](docs/fase-12-plan.md) — plan de la Fase 12 (M15): lanzador, modos `repl`
   y `serve`, selección como dato y arneses por host.
+- [`docs/lanzador.md`](docs/lanzador.md) — diseño del lanzador: selección, modos, costuras e
+  invariantes.
+- [`docs/fase-13-plan.md`](docs/fase-13-plan.md) — plan de la Fase 13 (M13): el home del harness, el
+  perfil como fuente de selección y las composiciones registradas.
 - [`docs/plugin-first.md`](docs/plugin-first.md) — directriz plugin-first: qué queda en el núcleo y
   qué es un plugin en cada capacidad.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D140) y deuda (P8–P16).
+- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D146) y deuda (P8–P17).
 
 ## Principios
 

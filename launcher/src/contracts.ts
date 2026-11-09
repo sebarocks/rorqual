@@ -11,8 +11,11 @@ import type {
   ExecutionMode,
   Llm,
   ObserverSource,
+  PathStyle,
+  ProfileReader,
   SandboxBackend,
   ServeFn,
+  SessionCompositionEntry,
   SessionFileSystem,
   StdinPort,
   ToolDefinition,
@@ -31,6 +34,16 @@ export interface LauncherPorts {
   readonly workspace: string
   /** Salida de líneas del host: el lanzador no escribe en `stdout` por su cuenta. */
   readonly output: (line: string) => void
+  /**
+   * Home del harness resuelto por el arnés (D117), ya absoluto.
+   *
+   * Es opcional porque un host puede no ofrecer convención de home: entonces el lanzador no inventa
+   * una ruta, la exige (`--sessions`) o usa el modo local (`--local`). El arnés lo resuelve con
+   * `resolveHome`; el lanzador no lee entorno.
+   */
+  readonly home?: string
+  /** Semántica de rutas del host: el lanzador compone raíces y no puede adivinarla. */
+  readonly pathStyle: PathStyle
   /** Entrada de líneas para `repl`; ausente en un host sin proceso. */
   readonly stdin?: StdinPort
   /** Bind del servidor para `serve`; `null` desactiva el bind y deja solo `httpServer.fetch`. */
@@ -41,22 +54,62 @@ export interface LauncherPorts {
 
 /** Opciones del árbol raíz: las comparten todos los modos. */
 export interface SelectionRoot {
-  /** Directorio de sesiones. Por defecto, el del harness. */
+  /**
+   * Directorio de sesiones pedido con `--sessions`. Sin él rige el home (`<home>/sessions`) o el
+   * modo local (`<workspace>/.rorqual/sessions`); la ruta resuelta no viaja en la selección.
+   */
   readonly sessions?: string
   /** Modo de ejecución de las sesiones que crea el store. Por defecto, `full`. */
   readonly executionMode?: ExecutionMode
+  /** `--local`: sesiones, extensiones y reglas bajo `<workspace>/.rorqual` (D119). */
+  readonly local?: boolean
 }
 
 /**
+ * Procedencia de una selección: la línea de comandos o una declaración del home (M13.2).
+ *
+ * El `digest` es el SHA-256 del JSON canónico del perfil, así que dos declaraciones equivalentes
+ * tienen la misma huella y un cambio de una coma cambia la procedencia. Nunca lleva el contenido.
+ */
+export type SelectionSource =
+  | { readonly kind: "argv" }
+  | { readonly kind: "profile"; readonly name: string; readonly digest: string }
+
+/**
  * Una selección es **dato**: JSON serializable, sin rutas, sin módulos, sin plataforma y sin
- * secretos. Es lo que un perfil de M13 podrá persistir.
+ * secretos. Es lo que un perfil de M13 persiste.
+ *
+ * `composition` es una **clave** de una composición registrada en código y `capabilities` son las
+ * opciones que esa composición declara; el lanzador las valida contra el registro y no las
+ * interpreta.
  */
 export interface Selection {
-  readonly v: 1
+  readonly v: 2
   readonly mode: string
   readonly root: SelectionRoot
   /** Opciones del modo, ya validadas por sus flags. */
   readonly options: Readonly<Record<string, unknown>>
+  readonly source: SelectionSource
+  /** Composición de sesión elegida; `default` cuando nadie la declara. */
+  readonly composition: string
+  /** Opciones por capacidad declaradas por el perfil; el registro las valida (M13.3). */
+  readonly capabilities?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
+}
+
+/**
+ * Valores que aporta un perfil y que la gramática usa como **defaults**.
+ *
+ * Es una semilla y no una selección: la línea de comandos sigue ganando, y `parse` la aplica en el
+ * mismo sitio donde aplicaría el default de un flag. `source` viaja en la semilla para que la
+ * selección final registre de dónde salió.
+ */
+export interface SelectionSeed {
+  readonly mode?: string
+  readonly root?: { readonly executionMode?: ExecutionMode }
+  readonly options?: Readonly<Record<string, unknown>>
+  readonly composition?: string
+  readonly capabilities?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
+  readonly source?: SelectionSource
 }
 
 /** Valores marcados `secret` por un flag; nunca entran en `Selection` ni en `--show`. */
@@ -117,6 +170,25 @@ export interface Handle {
 /** Lo que el host hace después de componer: mantener la vida del proceso. */
 export type Driver = (handle: Handle, signal: AbortSignal) => Promise<void>
 
+/**
+ * Raíces resueltas de un arranque.
+ *
+ * Las decide el lanzador a partir de la selección y los puertos: `--sessions` manda; si no,
+ * `--local` cuelga de `<workspace>/.rorqual` y el resto del home `<home>`. `sessions` siempre
+ * existe; las demás pueden faltar si el host no ofrece home. El perfil, cuando exista, sale del
+ * home incluso en modo local (D119).
+ */
+export interface LaunchLayout {
+  readonly home: string | undefined
+  readonly local: boolean
+  /** `cwd` del host: raíz de `fs` y del `cwd` de `shell` en las composiciones de sesión. */
+  readonly workspace: string
+  readonly sessions: string
+  readonly extensions: string | undefined
+  readonly rules: string | undefined
+  readonly profiles: string | undefined
+}
+
 /** Datos de despliegue que el arnés aporta en código; no se serializan ni se persisten. */
 export interface RootOptions {
   readonly llm: Llm
@@ -124,11 +196,22 @@ export interface RootOptions {
   readonly events?: {
     readonly onError?: (error: unknown, source: ObserverSource) => void
   }
-  /** Composición de cada árbol de sesión. Por defecto `defaultComposition()`. */
+  /** Azúcar: una composición sin nombre que el registro expone como `default`. */
   readonly sessionComposition?: Component | readonly Component[]
+  /** Composiciones de sesión registradas en código; el perfil elige una por nombre (M13.3). */
+  readonly sessionCompositions?: readonly SessionCompositionEntry[]
   readonly containment?: SandboxBackend
   readonly approvalRules?: ApprovalRuleStore
 }
+
+/**
+ * Datos de despliegue: un valor, o una función del layout resuelto.
+ *
+ * La segunda forma existe para lo que depende de dónde viven los datos —el store de extensiones o
+ * las instrucciones globales—, que el arnés no puede saber antes de que el lanzador interprete la
+ * línea de comandos. Es la costura que hace que `--local` mueva también las extensiones.
+ */
+export type RootOptionsSource = RootOptions | ((layout: LaunchLayout) => RootOptions)
 
 /**
  * Un arnés: puertos del host, registro de modos y driver.
@@ -140,6 +223,8 @@ export interface Harness<P extends LauncherPorts> {
   readonly ports: P
   readonly modes: ModeRegistry<P>
   readonly driver: Driver
+  /** Lector de perfiles del home; sin él, `--profile` falla cerrado. */
+  readonly profiles?: ProfileReader
 }
 
 /** Registro de modos; se inyecta, nunca se enumera desde dentro del lanzador. */
@@ -154,6 +239,7 @@ export type Parsed =
   | { readonly kind: "help"; readonly mode?: string }
   | { readonly kind: "version" }
   | { readonly kind: "list-modes" }
+  | { readonly kind: "list-profiles" }
   | { readonly kind: "show"; readonly selection: Selection; readonly secrets: Secrets }
 
 /** Todo lo que `launch` necesita de un host. */
@@ -163,9 +249,11 @@ export interface LaunchConfig<P extends LauncherPorts> {
   readonly argv: readonly string[]
   readonly version: string
   readonly ports: P
-  readonly root: RootOptions
+  readonly root: RootOptionsSource
   readonly registry: ModeRegistry<P>
   readonly driver: Driver
+  /** Lector de perfiles del home; sin él, `--profile` falla cerrado. */
+  readonly profiles?: ProfileReader
   /** Señal del host, ya traducida por el arnés. */
   readonly signal?: AbortSignal
 }

@@ -18,7 +18,11 @@ runPlatformContract({
   mcpStdio: platform.denoMcpStdio,
   serve: platform.denoServe,
   posixShell: Deno.build.os === "windows" ? undefined : "/bin/sh",
-  createExtensionStore: (directory) => platform.denoExtensionStore({ directory }),
+  createExtensionStore: (directory, profiles) =>
+    platform.denoExtensionStore({
+      directory,
+      ...(profiles === undefined ? {} : { profiles }),
+    }),
   createTempDirectory: (prefix) => Deno.makeTempDir({ prefix }),
   removeDirectory: (path) => Deno.remove(path, { recursive: true }),
 }, (name, fn) => Deno.test(name, fn))

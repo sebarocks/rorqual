@@ -1,5 +1,5 @@
 /** Puertos y datos de despliegue falsos para las pruebas del lanzador. */
-import type { Llm, ServeFn, SessionFileSystem, StdinPort } from "@rorqual/harness"
+import type { Llm, ProfileReader, ServeFn, SessionFileSystem, StdinPort } from "@rorqual/harness"
 import type { LauncherPorts, RootOptions } from "../../src/contracts.ts"
 
 /** Filesystem de sesiones en memoria: suficiente para `restore`, `create` y `append`. */
@@ -13,6 +13,16 @@ export function memoryFileSystem(): SessionFileSystem {
           .filter((path) => path.startsWith(`${directory}/`))
           .map((path) => path.slice(directory.length + 1))
           .filter((name) => !name.includes("/")),
+      ),
+    listDirectories: (directory) =>
+      Promise.resolve(
+        [...files.keys()]
+          .filter((path) => path.startsWith(`${directory}/`))
+          .map((path) => path.slice(directory.length + 1))
+          .filter((name) => name.includes("/"))
+          .map((name) => name.split("/")[0])
+          .filter((name, index, all) => all.indexOf(name) === index)
+          .sort(),
       ),
     readTextFile: (path) => Promise.resolve(files.get(path)),
     appendTextFile: (path, content) => {
@@ -53,9 +63,34 @@ export function basePorts(
   return {
     sessionFileSystem: memoryFileSystem(),
     workspace: "/workspace",
+    home: "/home/tester/.rorqual",
+    pathStyle: "posix",
     ...overrides,
     output: overrides.output ?? ((line: string) => void lines.push(line)),
     lines,
+  }
+}
+
+/**
+ * Lector de perfiles en memoria.
+ *
+ * El lanzador no lee archivos: el lector es un puerto, así que las pruebas fijan el texto y el
+ * orden como datos y no dependen del home real.
+ */
+export function fakeProfiles(
+  files: Readonly<Record<string, string>>,
+): ProfileReader & { readonly calls: string[] } {
+  const calls: string[] = []
+  return {
+    calls,
+    read(name) {
+      calls.push(`read:${name}`)
+      return Promise.resolve(files[name])
+    },
+    list() {
+      calls.push("list")
+      return Promise.resolve(Object.keys(files).sort())
+    },
   }
 }
 

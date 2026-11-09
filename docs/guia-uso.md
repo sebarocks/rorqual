@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 419 tests en verde y los seis smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 775 tests en verde y los seis smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,8 +42,8 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 419 tests, ~3 s
-deno task test:platform:deno                    # 18 tests de la plataforma Deno
+deno task test                                  # 775 tests, ~6 s
+deno task test:platform:deno                    # 24 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts      # loader declarativo
@@ -84,8 +84,8 @@ Los paquetes de plataforma tienen su propia suite; no necesitan que la suite del
 runtime:
 
 ```bash
-deno task test:platform:node                    # 19 tests con Node 24 o 26
-deno task test:platform:bun                     # 18 tests con Bun 1.4
+deno task test:platform:node                    # 25 tests con Node 24 o 26
+deno task test:platform:bun                     # 24 tests con Bun 1.4
 ```
 
 ---
@@ -136,8 +136,8 @@ desarrollo** que envuelven exactamente estos comandos; no son la forma de ejecut
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
-  hosts/deno/bin.ts repl
+deno run --env-file=.env --allow-env --allow-net \
+  --allow-read="$HOME/.rorqual" --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
@@ -158,13 +158,15 @@ Comandos disponibles:
 /containment /usage /prompt /compact [instrucciones] /quit
 ```
 
-Las sesiones se persisten como JSONL en `.rorqual/sessions`. El formato vigente es **v3**: la
-cabecera declara `v` y `mode` —y `workspace` cuando el entrypoint lo conoce—, y cada entrada del
-árbol lleva `id`/`parentId`. Una sesión v0–v2 se lee sin reescribirse y se muestra **sin agrupar**.
-`/sessions` imprime una cabecera por workspace (o «sin agrupar» al final); `/history`,
-`/containment` y `/usage` leen la vista de sesión sin montar el árbol. Las ejecuciones no bloquean
-el lector, así que `/cancel` sigue disponible mientras el modelo responde. `/prompt` muestra las
-secciones del sistema y `/compact` pide una compactación manual (no se puede mientras hay un run).
+Las sesiones se persisten como JSONL en el **home** (`RORQUAL_HOME` o `~/.rorqual/sessions`); con
+`--local` van a `<workspace>/.rorqual/sessions` y con `--sessions <dir>` a donde digas. El formato
+vigente es **v3**: la cabecera declara `v` y `mode` —y `workspace` cuando el entrypoint lo conoce—,
+y cada entrada del árbol lleva `id`/`parentId`. Una sesión v0–v2 se lee sin reescribirse y se
+muestra **sin agrupar**. `/sessions` imprime una cabecera por workspace (o «sin agrupar» al final);
+`/history`, `/containment` y `/usage` leen la vista de sesión sin montar el árbol. Las ejecuciones
+no bloquean el lector, así que `/cancel` sigue disponible mientras el modelo responde. `/prompt`
+muestra las secciones del sistema y `/compact` pide una compactación manual (no se puede mientras
+hay un run).
 
 **Contexto (M8/M9).** El `.jsonl` v3 admite, además de mensajes, operaciones y aprobaciones,
 mensajes `system` con `sections` (el prompt como parches por nombre), mensajes `user` con `source`
@@ -173,9 +175,10 @@ Son tipos aditivos: no sube la versión del formato y un binario anterior los ap
 vez de corromperlos. El historial completo se conserva; la compactación solo cambia el **contexto
 que ve el modelo**.
 
-> La composición por defecto de [`hosts/deno/bin.ts`](../hosts/deno/bin.ts) **no** monta
-> `approvalComponent`, así que `/approve` no tiene efecto en esta composición: solo sirve con una
-> composición que incluya la capacidad. La tool `calculate` tampoco pide autorización.
+> La composición `default` de [`hosts/deno/bin.ts`](../hosts/deno/bin.ts) **no** monta
+> `approvalComponent`, así que `/approve` no tiene efecto con ella. La composición `capabilities`,
+> que se elige con un perfil, sí lo monta junto con `fs` y las extensiones. La tool `calculate`
+> tampoco pide autorización.
 
 ### 4.2 Servidor HTTP + SSE, con `curl`
 
@@ -351,6 +354,51 @@ deno run examples/agent.ts
 node --import ./tools/node/examples.mjs examples/agent.ts
 bun run --tsconfig-override ./tools/bun/tsconfig.json examples/agent.ts
 ```
+
+### 4.5 Perfiles de despliegue (M13)
+
+Un **perfil** es un archivo del home que elige una composición registrada en código y fija las
+opciones que esa composición declara. No aporta módulos, rutas ni secretos: es un dato inerte que el
+lanzador valida antes de montar nada.
+
+```text
+<home>/                       # RORQUAL_HOME o ~/.rorqual
+  sessions/<id>.jsonl
+  extensions/<id>/
+  profiles/dev/profile.json
+```
+
+```json
+{
+  "v": 1,
+  "composition": "capabilities",
+  "mode": "repl",
+  "executionMode": "full",
+  "capabilities": { "fs": { "maxBytes": 1048576 }, "approval": { "policy": { "fs.write": "ask" } } }
+}
+```
+
+| Flag                               | Qué hace                                                          |
+| ---------------------------------- | ----------------------------------------------------------------- |
+| `--profile <nombre>`               | Lee `profiles/<nombre>/profile.json` y lo usa como defaults.      |
+| `--list-profiles`                  | Lista nombre, composición y plataforma; marca el perfil ilegible. |
+| `--show <modo> --profile <nombre>` | Valida la selección y las capacidades **sin montar**.             |
+| `--local`                          | Mueve sesiones, extensiones y reglas a `<workspace>/.rorqual`.    |
+| `--sessions <dir>`                 | Fija la raíz de sesiones; gana al perfil y al home.               |
+
+Reglas que conviene conocer:
+
+- **Precedencia:** línea de comandos > perfil > default. Sin modo en la línea, el modo sale del
+  perfil; con modo explícito, gana el de la línea.
+- **El perfil no puede inventar capacidades.** Una capacidad que la composición no monta, o una
+  opción que no declara, es un error con el nombre del campo. `shell` y `web` solo se montan si el
+  despliegue declara su allowlist en código.
+- **`approval.policy` es una tabla por clase de operación** (`shell`, `fs.write`, `web.mutate`,
+  `extension.install`, las que declare el despliegue). Lo omitido decide `ask`; la política decide
+  primero y las reglas persistentes solo afinan el `ask`.
+- **La composición por defecto sigue siendo `default`.** Un perfil es la forma de elegir
+  `capabilities`, que monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay
+  store.
 
 ---
 
@@ -805,6 +853,8 @@ la versión anterior y el tope es de 16 extensiones por sesión. Ver
 | [`docs/confianza.md`](confianza.md)                             | Postura de confianza y receta de contenedor.                    |
 | [`docs/fase-8-plan.md`](fase-8-plan.md)                         | Plan de la Fase 8 (M5, M4 y M3).                                |
 | [`docs/fase-12-plan.md`](fase-12-plan.md)                       | Plan de la Fase 12 (M15): lanzador, modos y arneses.            |
+| [`docs/lanzador.md`](lanzador.md)                               | Diseño del lanzador: selección, modos y costuras.               |
+| [`docs/fase-13-plan.md`](fase-13-plan.md)                       | Plan de la Fase 13 (M13): home, perfiles y composiciones.       |
 | [`platforms/README.md`](../platforms/README.md)                 | Paquetes de plataforma, sus ejemplos y sus tests.               |
 | [`docs/fase-6-plan.md`](fase-6-plan.md)                         | Plan de la Fase 6 (capacidades, aprobación, auditoría).         |
 | [`docs/fase-7-revision.md`](fase-7-revision.md)                 | Cierre de la Fase 7 (autoextensión): contratos, pruebas, deuda. |
