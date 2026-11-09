@@ -226,7 +226,7 @@ puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
   perfil como fuente de selección y las composiciones registradas.
 - [`docs/plugin-first.md`](docs/plugin-first.md) — directriz plugin-first: qué queda en el núcleo y
   qué es un plugin en cada capacidad.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D147) y deuda (P8–P17).
+- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D147) y deuda (P8–P18).
 
 ## Principios
 

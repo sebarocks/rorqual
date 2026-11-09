@@ -399,10 +399,10 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 - **Estado.** **Implementada y cerrada** (D137–D140): lanzador host-free en `launcher/`, arneses
   `@rorqual/harness-{deno,node,bun}` con sus bins, modos `repl`, `serve` y `serve --ui`, contrato de
-  modos (11/11/11) y los ejemplos duplicados retirados. Después del cierre se añadió el modo `ask`
-  como extensión (D147), con el puerto `TerminalPort` en el harness. La deuda de arranque es
-  **P16**. No viene de la comparación: viene del estado de los entrypoints —tres formas por runtime,
-  con el árbol raíz repetido en cada una.
+  modos (11/11/11 al cerrar; hoy 17/17/17) y los ejemplos duplicados retirados. Después del cierre
+  se añadió el modo `ask` como extensión (D147), con el puerto `TerminalPort` en el harness y la
+  deuda **P18**. La deuda de arranque es **P16**. No viene de la comparación: viene del estado de
+  los entrypoints —tres formas por runtime, con el árbol raíz repetido en cada una.
 - **Problema.** El modo de arranque no tiene nombre ni lugar: es el archivo que se ejecuta. `repl`,
   `serve` y el servidor de assets se escriben una vez por plataforma, y añadir una TUI o ACP exige
   tres archivos nuevos.

@@ -7,7 +7,7 @@ ejecución.
 
 ## Estado
 
-| Fase             | Alcance                       | Estado  | Tests                       |
+| Fase / etapa     | Alcance                       | Estado  | Tests                       |
 | ---------------- | ----------------------------- | ------- | --------------------------- |
 | 1                | Context y efectos revertibles | cerrada | 19                          |
 | 2                | Dependencias y componentes    | cerrada | 31 (50 en total)            |
@@ -25,10 +25,20 @@ ejecución.
 | 6.5              | Intercepción y reversibilidad | cerrada | 33 (401 en total)           |
 | Portabilidad 0–3 | Plataformas Deno, Node y Bun  | cerrada | 7 (408 en total) + contrato |
 | 7                | Autoextensión                 | cerrada | 21 (429 en total)           |
+| —                | Replay (M7)                   | cerrada | 15 (444 en total)           |
+| 8                | Confianza (M5, M4 y M3)       | cerrada | 45 (489 en total)           |
+| —                | Conversación (M2 v3, M1, M6)  | cerrada | 23 (512 en total)           |
+| 9                | Contexto (M8 y M9)            | cerrada | 41 (553 en total)           |
+| 10               | Escritura (M10 y M10b)        | cerrada | 31 (584 en total)           |
+| 11               | Cliente MCP (M12)             | cerrada | 66 (650 en total)           |
+| 12               | Lanzador (M15)                | cerrada | 52 (702 en total)           |
+| 13               | Perfiles (M13)                | cerrada | 73 (775 en total)           |
+| —                | Modo `ask` (D147)             | cerrada | 5 (780 en total)            |
 
 > Los totales de la columna «Tests» son el histórico de cada fase. **D116** retiró 10 pruebas de
-> `web` y las etapas 3, 4 y 5 añadieron las suyas: la suite vigente es **650** (553 al cerrar la
-> etapa 4 y 31 más con M10).
+> `web`; el ciclo de mejoras abrió con el replay (M7, 444) y cada etapa sumó las suyas: 489 la
+> confianza, 512 la conversación, 553 el contexto, 584 la escritura, 650 el cliente MCP, 702 el
+> lanzador y 775 los perfiles. La suite vigente es **780**, con el modo `ask` de D147.
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -4021,15 +4031,16 @@ ninguna. La garantía de «sin `calculate`» es la lista de tools vacía, no un 
 `Composition.start` recibe los puertos para que el modo use `terminal` y `output` sin inventar un
 servicio.
 
-**Contrato.** `TerminalPort` vive en `@rorqual/harness` (junto a `StdinPort`) y lo implementan
-`denoTerminal`, `nodeTerminal` y `bunTerminal`. Expone `interactive`, `columns`,
+**Contrato.** `TerminalPort` vive en `@rorqual/harness`, en su propio módulo (`src/terminal.ts`), y
+lo implementan `denoTerminal`, `nodeTerminal` y `bunTerminal`. Expone `interactive`, `columns`,
 `ask(prompt, signal)` y `facts(names)`; el host decide qué nombres conoce (`os`, `arch`, `shell`,
 `term`, `locale`) y sanea los valores. No hay volcado de entorno y el prompt no viaja en la
 selección.
 
-**Fuera de esta entrega.** El listado de archivos con `fs` (solo nombres, sin `read_file` ni
-`write_file`) y la salida ANSI generada por el modelo, que necesita saneado de SGR/OSC y fallback a
-texto plano. La sesión no se persiste; el directorio de sesiones se acepta como efecto del store.
+**Deuda (P18).** El listado de archivos con `fs` en `ask` —solo nombres, sin `read_file` ni
+`write_file`— y la salida ANSI generada por el modelo, que necesita saneado de SGR/OSC y fallback a
+texto plano. La sesión no se persiste por decisión de D147; el directorio de sesiones se acepta como
+efecto del store.
 
 **Validación.** `deno task verify` completo; suite en **780** en Deno y en Node; contrato de
 plataforma **25/26/25**; contrato de modos **17/17/17**; `deno lint` y `deno fmt` limpios.
