@@ -1,9 +1,10 @@
 /** Arnés de Bun: puertos del host, modos por defecto y driver por señal (M15.2). */
-import { profileReader, resolveHome } from "@rorqual/harness"
+import { homeLayout, profileReader, resolveHome } from "@rorqual/harness"
 import { defaultModes, signalDriver } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import {
   bunEnvironment,
+  bunExtensionStore,
   bunPathStyle,
   bunServe,
   bunSessionFileSystem,
@@ -36,6 +37,12 @@ export function createBunHarness(options: BunHarnessOptions = {}): Harness<Launc
   const profiles = home === undefined
     ? undefined
     : profileReader({ fileSystem: bunSessionFileSystem, home, pathStyle: bunPathStyle })
+  // El modo `profile` instala artefactos en el perfil sin montar sesión; el store se resuelve
+  // sobre el home (el perfil nunca se mueve con `--local`, D119) y no sobre el layout del lanzador.
+  const layout = home === undefined ? undefined : homeLayout(home, bunPathStyle)
+  const extensionStore = layout === undefined
+    ? undefined
+    : bunExtensionStore({ directory: layout.extensions, profiles: layout.profiles })
   return {
     name: "bun",
     ports: {
@@ -48,6 +55,7 @@ export function createBunHarness(options: BunHarnessOptions = {}): Harness<Launc
       terminal: bunTerminal,
       serve: bunServe,
       assets: (request) => Promise.resolve(handler(request)),
+      ...(extensionStore === undefined ? {} : { extensionStore }),
     },
     modes: defaultModes(),
     driver: signalDriver,

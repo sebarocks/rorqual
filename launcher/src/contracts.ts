@@ -9,6 +9,7 @@ import type { Component, Context } from "@stroma/core"
 import type {
   ApprovalRuleStore,
   ExecutionMode,
+  ExtensionStoreFactory,
   Llm,
   ObserverSource,
   PathStyle,
@@ -54,6 +55,13 @@ export interface LauncherPorts {
   readonly serve?: ServeFn | null
   /** Respuesta de assets para `serve --ui` (M15.3). */
   readonly assets?: (request: Request) => Promise<Response>
+  /**
+   * Store de extensiones por ámbito para el modo de mantenimiento `profile` (M14.6, D150).
+   *
+   * El modo instala un artefacto en el perfil con `forProfile`; no monta ninguna sesión. Ausente en
+   * un host sin home o sin store, y el modo falla cerrado nombrando el puerto.
+   */
+  readonly extensionStore?: ExtensionStoreFactory
 }
 
 /** Opciones del árbol raíz: las comparten todos los modos. */
@@ -161,12 +169,14 @@ export interface Composition<P extends LauncherPorts> {
   /**
    * Bucle del modo, si lo tiene. Recibe los puertos además de las opciones: un modo one-shot
    * necesita la entrada y la salida del host, y capturarlas en `mount` obligaría a un servicio
-   * artificial. Los modos existentes ignoran el tercer argumento.
+   * artificial. Recibe también la selección porque un modo de mantenimiento (`profile`) necesita la
+   * procedencia —el perfil de `--profile`— y las opciones solas no la llevan.
    */
   readonly start?: (
     ctx: Context,
     options: Readonly<Record<string, unknown>>,
     ports: P,
+    selection: Selection,
   ) => Promise<void>
 }
 

@@ -1,0 +1,133 @@
+/**
+ * Instalación de un artefacto en el ámbito de un perfil (M14.6, D150).
+ *
+ * La decisión de instalar se toma **fuera** de una sesión y la aporta quien llama; esta función no
+ * pregunta ni monta nada: valida la entrada, escribe el módulo, anota el `install` en el índice del
+ * perfil y registra la aprobación durable por `id@version`. La validación del `intent` contra un
+ * árbol no ocurre aquí: la declaración no monta (I11) y S2 se aplica al abrir una sesión (D118).
+ */
+import type {
+  CreateComponentInput,
+  ExtensionStoreFactory,
+  ProfileArtifactApproval,
+  ProfileArtifactDescriptor,
+} from "../contracts.ts"
+import { HarnessError, HarnessErrorCode } from "../errors.ts"
+import { assertProfileDescriptor } from "../descriptor.ts"
+import { contentVersion, readCreateInput } from "./extension-source.ts"
+
+const COMPONENT_ID = /^[a-z][a-z0-9_-]{0,63}$/
+
+export interface ProfileInstallOptions {
+  /** Factory del despliegue; el ámbito se resuelve con `forProfile`. */
+  readonly store: ExtensionStoreFactory
+  /** Nombre del perfil, ya validado por el lector del entrypoint. */
+  readonly profile: string
+  /** Mismo contrato que `create_component`: id, purpose, inject, provide y source. */
+  readonly input: CreateComponentInput
+  /** Descriptor de publicación opcional; se valida antes de escribir nada (M14.8). */
+  readonly descriptor?: ProfileArtifactDescriptor
+  /** Reloj para la marca de la declaración y de la aprobación. Por defecto `new Date()`. */
+  readonly now?: () => Date
+}
+
+/** Lo que la instalación dejó escrito; no hay estado de fiber porque no se monta. */
+export interface ProfileInstallResult {
+  readonly id: string
+  readonly purpose: string
+  readonly scope: "profile"
+  readonly version: string
+  readonly createdAt: string
+  /** Ruta legible del módulo en el store del perfil. */
+  readonly path: string
+  /** URL que el loader importará cuando una sesión monte el perfil. */
+  readonly url: string
+}
+
+/**
+ * Persiste un artefacto de perfil aprobado.
+ *
+ * El orden es el de la declaración: módulo, descriptor (si hay), índice y aprobación. Un descriptor
+ * inválido se rechaza antes de escribir nada. Si el índice no se puede escribir, la instalación no
+ * está declarada aunque el módulo exista; si falla solo la aprobación, la declaración queda en pie y
+ * el error se propaga para que quien llama lo reporte.
+ */
+export async function installProfileArtifact(
+  options: ProfileInstallOptions,
+): Promise<ProfileInstallResult> {
+  const valid = readCreateInput(options.input)
+  const version = await contentVersion(valid.source)
+  if (options.descriptor !== undefined) {
+    assertProfileDescriptor(options.descriptor, valid.id, version)
+  }
+  const createdAt = (options.now ?? (() => new Date()))().toISOString()
+  const store = options.store.forProfile(options.profile)
+  const artifact = await store.writeModule(valid.id, version, valid.source)
+  if (options.descriptor !== undefined) {
+    await options.store.writeProfileDescriptor(options.profile, options.descriptor)
+  }
+  await store.appendIndex(JSON.stringify({
+    type: "install",
+    id: valid.id,
+    purpose: valid.purpose,
+    version,
+    scope: "profile",
+    intent: { inject: [...valid.inject], provide: [...valid.provide] },
+    createdAt,
+  }))
+  const approval: ProfileArtifactApproval = {
+    id: valid.id,
+    version,
+    scope: "profile",
+    at: createdAt,
+  }
+  await options.store.recordProfileApproval(options.profile, approval)
+  return {
+    id: valid.id,
+    purpose: valid.purpose,
+    scope: "profile",
+    version,
+    createdAt,
+    path: artifact.path,
+    url: artifact.url,
+  }
+}
+
+export interface ProfileRemoveOptions {
+  /** Factory del despliegue; el ámbito se resuelve con `forProfile`. */
+  readonly store: ExtensionStoreFactory
+  /** Nombre del perfil. */
+  readonly profile: string
+  /** Identificador del artefacto que se retira. */
+  readonly id: string
+  /** Reloj del registro `remove`. Por defecto `new Date()`. */
+  readonly now?: () => Date
+}
+
+export interface ProfileRemoveResult {
+  readonly id: string
+  readonly scope: "profile"
+  readonly createdAt: string
+}
+
+/**
+ * Retira un artefacto del perfil anexando un `remove` al índice (M14.9, §5.2).
+ *
+ * Solo se anexa la retirada: la declaración es la que manda y una sesión que reabra después no
+ * monta el artefacto, pero el módulo **no se borra** en el acto. La recolección espera a que ninguna
+ * generación viva lo referencie (§5.2); borrarlo ahora rompería la reproducción de esas sesiones.
+ * Quitar reduce privilegios y no concede ninguno, así que no lleva la aprobación de instalación
+ * (P1/P2); la confirmación es del canal.
+ */
+export async function removeProfileArtifact(
+  options: ProfileRemoveOptions,
+): Promise<ProfileRemoveResult> {
+  const id = options.id
+  if (typeof id !== "string" || !COMPONENT_ID.test(id)) {
+    throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `invalid component id: "${String(id)}"`)
+  }
+  const createdAt = (options.now ?? (() => new Date()))().toISOString()
+  const store = options.store.forProfile(options.profile)
+  await store.appendIndex(JSON.stringify({ type: "remove", id, createdAt }))
+  return { id, scope: "profile", createdAt }
+}

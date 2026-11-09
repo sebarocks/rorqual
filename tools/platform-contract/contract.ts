@@ -506,6 +506,123 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
     }
   })
 
+  test("el store de perfiles archiva la declaración por generación", async () => {
+    const directory = await platform.createTempDirectory("rorqual-extensions-")
+    const profiles = await platform.createTempDirectory("rorqual-profiles-")
+    try {
+      const factory = platform.createExtensionStore(directory, profiles)
+      const sessions = platform.sessionFileSystem
+      const declaration = '{"v":1,"composition":"capabilities"}'
+      await sessions.ensureDirectory(`${profiles}/ana`)
+      await sessions.appendTextFile(`${profiles}/ana/profile.json`, declaration)
+
+      await factory.archiveDeclaration("ana", VERSION_A)
+      assertEquals(
+        await sessions.readTextFile(`${profiles}/ana/declarations/${VERSION_A}.json`),
+        declaration,
+      )
+      // Content-addressed: repetir la misma generación no pisa ni duplica.
+      await factory.archiveDeclaration("ana", VERSION_A)
+      assertEquals(
+        await sessions.readTextFile(`${profiles}/ana/declarations/${VERSION_A}.json`),
+        declaration,
+      )
+
+      // Un perfil sin declaración y un hash inválido fallan cerrado.
+      await assertRejects(() => factory.archiveDeclaration("missing", VERSION_A))
+      await assertRejects(() => factory.archiveDeclaration("ana", "not-a-hash"))
+    } finally {
+      await platform.removeDirectory(profiles)
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("el store de perfiles registra aprobaciones durables", async () => {
+    const directory = await platform.createTempDirectory("rorqual-extensions-")
+    const profiles = await platform.createTempDirectory("rorqual-profiles-")
+    try {
+      const factory = platform.createExtensionStore(directory, profiles)
+      const approval = {
+        id: "probe",
+        version: VERSION_A,
+        scope: "profile" as const,
+        at: "2026-01-01T00:00:00.000Z",
+      }
+      await factory.recordProfileApproval("ana", approval)
+      await factory.recordProfileApproval("ana", approval)
+
+      const text = await platform.sessionFileSystem.readTextFile(
+        `${profiles}/ana/extensions/approvals.jsonl`,
+      )
+      const lines = (text ?? "").trim().split("\n")
+      assertEquals(lines.length, 2)
+      assertEquals(JSON.parse(lines[0]!), { type: "approval", ...approval })
+      // Un hash que no tiene forma de versión y un nombre inválido fallan cerrado.
+      await assertRejects(() =>
+        factory.recordProfileApproval("ana", { ...approval, version: "no-hash" })
+      )
+      await assertRejects(() => factory.recordProfileApproval("Ana", approval))
+    } finally {
+      await platform.removeDirectory(profiles)
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("el store de perfiles escribe el descriptor del artefacto", async () => {
+    const directory = await platform.createTempDirectory("rorqual-extensions-")
+    const profiles = await platform.createTempDirectory("rorqual-profiles-")
+    try {
+      const factory = platform.createExtensionStore(directory, profiles)
+      const descriptor = {
+        id: "probe",
+        version: "1.0.0",
+        format: "source" as const,
+        harness: ">=0.1.0 <0.2.0",
+        bundleHash: VERSION_A,
+        provenance: { kind: "authored" as const },
+      }
+      await factory.writeProfileDescriptor("ana", descriptor)
+      const text = await platform.sessionFileSystem.readTextFile(
+        `${profiles}/ana/extensions/meta/probe.json`,
+      )
+      assertEquals(JSON.parse(text!), descriptor)
+      await assertRejects(() =>
+        factory.writeProfileDescriptor("ana", { ...descriptor, bundleHash: "no-hash" })
+      )
+      await assertRejects(() => factory.writeProfileDescriptor("Ana", descriptor))
+    } finally {
+      await platform.removeDirectory(profiles)
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("el store archiva y lee el conjunto de una generación", async () => {
+    const directory = await platform.createTempDirectory("rorqual-extensions-")
+    const profiles = await platform.createTempDirectory("rorqual-profiles-")
+    try {
+      const factory = platform.createExtensionStore(directory, profiles)
+      const hash = "a".repeat(16)
+      const snapshot = {
+        declaration: "d".repeat(64),
+        entries: [{
+          id: "probe",
+          version: VERSION_A,
+          scope: "profile" as const,
+          intent: { inject: ["tools"], provide: [] },
+        }],
+      }
+      await factory.archiveGenerationEntries("ana", hash, snapshot)
+      assertEquals(await factory.readGenerationEntries("ana", hash), snapshot)
+      assertEquals(await factory.readGenerationEntries("ana", "b".repeat(16)), undefined)
+      await assertRejects(() => factory.archiveGenerationEntries("ana", "no-hash", snapshot))
+      await assertRejects(() => factory.archiveGenerationEntries("Ana", hash, snapshot))
+      await assertRejects(() => factory.readGenerationEntries("Ana", hash))
+    } finally {
+      await platform.removeDirectory(profiles)
+      await platform.removeDirectory(directory)
+    }
+  })
+
   test("forProfile sin raíz de perfiles y con un nombre inválido falla cerrado", () => {
     const factory = platform.createExtensionStore(".rorqual/extensions")
     assertThrows(() => factory.forProfile("ana"), "TypeError")

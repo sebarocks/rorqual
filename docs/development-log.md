@@ -7,38 +7,45 @@ ejecución.
 
 ## Estado
 
-| Fase / etapa     | Alcance                       | Estado  | Tests                       |
-| ---------------- | ----------------------------- | ------- | --------------------------- |
-| 1                | Context y efectos revertibles | cerrada | 19                          |
-| 2                | Dependencias y componentes    | cerrada | 31 (50 en total)            |
-| 3                | Lifecycle reactivo            | cerrada | 24 (74 en total)            |
-| 4                | Loader declarativo            | cerrada | 26 (100 en total)           |
-| 5                | Agent harness mínimo          | cerrada | 10 (110 en total)           |
-| 5.1              | Harness interactivo local     | cerrada | 19 (129 en total)           |
-| 5.2              | API interactiva HTTP/SSE      | cerrada | 31 (160 en total)           |
-| 5.3              | Cliente Web mínimo            | cerrada | 23 (183 en total)           |
-| 6.0              | Modos de evento y tools       | cerrada | 23 (206 en total)           |
-| 6.1              | `fs` de solo lectura          | cerrada | 43 (249 en total)           |
-| 6.2              | `approval`                    | cerrada | 17 (266 en total)           |
-| 6.3              | `shell`                       | cerrada | 35 (301 en total)           |
-| 6.4              | `web`                         | cerrada | 67 (368 en total)           |
-| 6.5              | Intercepción y reversibilidad | cerrada | 33 (401 en total)           |
-| Portabilidad 0–3 | Plataformas Deno, Node y Bun  | cerrada | 7 (408 en total) + contrato |
-| 7                | Autoextensión                 | cerrada | 21 (429 en total)           |
-| —                | Replay (M7)                   | cerrada | 15 (444 en total)           |
-| 8                | Confianza (M5, M4 y M3)       | cerrada | 45 (489 en total)           |
-| —                | Conversación (M2 v3, M1, M6)  | cerrada | 23 (512 en total)           |
-| 9                | Contexto (M8 y M9)            | cerrada | 41 (553 en total)           |
-| 10               | Escritura (M10 y M10b)        | cerrada | 31 (584 en total)           |
-| 11               | Cliente MCP (M12)             | cerrada | 66 (650 en total)           |
-| 12               | Lanzador (M15)                | cerrada | 52 (702 en total)           |
-| 13               | Perfiles (M13)                | cerrada | 73 (775 en total)           |
-| —                | Modo `ask` (D147)             | cerrada | 5 (780 en total)            |
+| Fase / etapa     | Alcance                       | Estado   | Tests                       |
+| ---------------- | ----------------------------- | -------- | --------------------------- |
+| 1                | Context y efectos revertibles | cerrada  | 19                          |
+| 2                | Dependencias y componentes    | cerrada  | 31 (50 en total)            |
+| 3                | Lifecycle reactivo            | cerrada  | 24 (74 en total)            |
+| 4                | Loader declarativo            | cerrada  | 26 (100 en total)           |
+| 5                | Agent harness mínimo          | cerrada  | 10 (110 en total)           |
+| 5.1              | Harness interactivo local     | cerrada  | 19 (129 en total)           |
+| 5.2              | API interactiva HTTP/SSE      | cerrada  | 31 (160 en total)           |
+| 5.3              | Cliente Web mínimo            | cerrada  | 23 (183 en total)           |
+| 6.0              | Modos de evento y tools       | cerrada  | 23 (206 en total)           |
+| 6.1              | `fs` de solo lectura          | cerrada  | 43 (249 en total)           |
+| 6.2              | `approval`                    | cerrada  | 17 (266 en total)           |
+| 6.3              | `shell`                       | cerrada  | 35 (301 en total)           |
+| 6.4              | `web`                         | cerrada  | 67 (368 en total)           |
+| 6.5              | Intercepción y reversibilidad | cerrada  | 33 (401 en total)           |
+| Portabilidad 0–3 | Plataformas Deno, Node y Bun  | cerrada  | 7 (408 en total) + contrato |
+| 7                | Autoextensión                 | cerrada  | 21 (429 en total)           |
+| —                | Replay (M7)                   | cerrada  | 15 (444 en total)           |
+| 8                | Confianza (M5, M4 y M3)       | cerrada  | 45 (489 en total)           |
+| —                | Conversación (M2 v3, M1, M6)  | cerrada  | 23 (512 en total)           |
+| 9                | Contexto (M8 y M9)            | cerrada  | 41 (553 en total)           |
+| 10               | Escritura (M10 y M10b)        | cerrada  | 31 (584 en total)           |
+| 11               | Cliente MCP (M12)             | cerrada  | 66 (650 en total)           |
+| 12               | Lanzador (M15)                | cerrada  | 52 (702 en total)           |
+| 13               | Perfiles (M13)                | cerrada  | 73 (775 en total)           |
+| —                | Modo `ask` (D147)             | cerrada  | 5 (780 en total)            |
+| 14               | Artefactos de perfil (M14)    | en curso | 36 (814 en total)           |
 
 > Los totales de la columna «Tests» son el histórico de cada fase. **D116** retiró 10 pruebas de
 > `web`; el ciclo de mejoras abrió con el replay (M7, 444) y cada etapa sumó las suyas: 489 la
 > confianza, 512 la conversación, 553 el contexto, 584 la escritura, 650 el cliente MCP, 702 el
-> lanzador y 775 los perfiles. La suite vigente es **780**, con el modo `ask` de D147.
+> lanzador y 775 los perfiles. La suite vigente es **814**: el modo `ask` (D147) cerró en 780, M14.1
+> (D148) añadió el ámbito y el intent del índice, M14.2 (D118) la validación del `intent`, M14.3
+> (S1/S5) el montaje por sesión de las declaraciones del perfil, M14.4 (I5/I6) la generación en la
+> cabecera, M14.5 la copia de la declaración por generación, M14.6 la instalación de perfil con su
+> aprobación durable, M14.7 el modo `profile` que la pregunta por terminal, M14.8 el descriptor de
+> publicación con su rango de harness, M14.9 la retirada de un artefacto del perfil y M14.10 el
+> formato `source`/`bundle` con su procedencia y M14.11 el mapeo generación→conjunto.
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -4044,3 +4051,386 @@ efecto del store.
 
 **Validación.** `deno task verify` completo; suite en **780** en Deno y en Node; contrato de
 plataforma **25/26/25**; contrato de modos **17/17/17**; `deno lint` y `deno fmt` limpios.
+
+## Etapa 5 — M14 (artefactos de extensión por perfil)
+
+### M14.1 — El índice declara ámbito e intent
+
+**Qué entra.** El registro durable de una instalación deja de ser anónimo respecto de dónde vive y
+qué necesita:
+
+- **`ExtensionScope` y `ExtensionIntent`** en `@rorqual/harness`: `scope` es `"session"` o
+  `"profile"`; `intent` declara qué consume (`inject`) y qué produce (`provide`). `ApprovalArtifact`
+  reutiliza `ExtensionScope` en vez de repetir la unión, así que la aprobación y el índice hablan
+  del mismo ámbito.
+- **El registro `install`** gana `scope` e `intent`; `ExtensionInfo` gana `scope`, y
+  `list_components`, los eventos `extension.*` y los transportes lo ven sin cambiar de forma.
+- **El host de sesión** escribe `scope: "session"` y el `intent` validado, y la aprobación usa el
+  mismo `SESSION_SCOPE`. La instalación por perfil no pasa por `create_component`: la declarará el
+  perfil y la montará su host.
+- **Compatibilidad.** Un índice anterior a M14.1 —con `inject`/`provide` en la raíz y sin `scope`—
+  se lee como sesión y su declaración se interpreta como `intent`; un `scope` desconocido descarta
+  la línea como malformada. El índice es append-only: leer un registro viejo no lo reescribe, solo
+  se normaliza en memoria.
+
+**D148 · El registro declara ámbito e intent; la identidad sigue llamándose `version`.** Ratificada
+por quien decide: `version` es el nombre vigente de la identidad y no se renombra a `hash` en esta
+fase. Implementado y probado en M14.1: `scope` e `intent` en el registro, la lectura compatible y el
+ámbito en la vista. El modelo (§5 y §16) llama `hash` al campo y el código llama `version` al mismo
+hash desde D113 —es el valor de `id@hash` de la aprobación—; el puerto de plataforma y
+`ExtensionArtifact` también usan `version`, y el `version` semántico del autor llega con el
+descriptor (paso 5 del apéndice B). Renombrarlo tocaría tres stores y su contrato sin cambiar
+comportamiento. La forma nueva se escribe solo como línea nueva (append-only).
+
+**Refinamientos sobre el plan.** El plan solo pedía añadir `scope` e `intent`; la entrega además
+normaliza los registros anteriores al leerlos y comparte `ExtensionScope` con el artefacto de
+aprobación. El factory ya tenía `forProfile` desde M13.1 y sigue sin uso: nada instala todavía en el
+ámbito de perfil.
+
+**Límites.** No hay host de perfil, ni montaje por sesión de artefactos de perfil (S1), ni
+generación, descriptor o recarga. La validación del `intent` contra el árbol (S2/I7) llega en M14.2.
+El `intent` de hoy solo declara `inject`/`provide`; los hooks esperan al catálogo de costuras (§13.1
+del modelo) y a las preguntas §15.8 y §15.9, que siguen abiertas.
+
+**Validación.** `deno task verify` completo: suite en **783** en Deno y en Node (**3** nuevas: la
+forma del índice, un índice anterior a M14.1 y un ámbito desconocido), contratos de plataforma
+**25/26/25** y de modos **17/17/17** sin cambios; `deno task check`, `deno task check:no-host`,
+`deno lint`, `deno fmt` y el smoke de autoextensión limpios. El store sigue moviendo texto y el host
+no toca rutas.
+
+### M14.2 — El intent se valida contra el árbol
+
+**Qué entra.** D118 se implementa: I7 se aplica en la instalación y en la restauración, y `PENDING`
+deja de ser un estado aceptable.
+
+- **Instalación.** Antes de escribir, el host comprueba cada key de `inject` contra el árbol con
+  `ctx.get` (lectura estricta: un proveedor inactivo no cuenta). Si falta alguna, la instalación se
+  rechaza con `state: "failed"`, `unresolved` con las keys y un error que las nombra; no se escribe
+  el módulo ni el índice. La idempotencia ya no acepta `pending`: solo una versión `active` de la
+  misma fuente se devuelve tal cual.
+- **Restauración.** En el orden del índice, cada registro cuyo `intent` no resuelve se abre en
+  `failed` con el servicio faltante y no se monta; el resto del árbol se monta igual. Un registro
+  que sí resuelve activa.
+- **Defensa.** Si tras reconciliar la fiber queda `pending` —por ejemplo, porque el componente
+  reemplaza a la versión que proveía la key, o porque el `inject` declarado no coincide con el que
+  el módulo carga—, se revierte a la composición anterior y se reporta con `fiber.unresolved`. La
+  validación normal ocurre antes de escribir; esto solo cubre el resto.
+
+**Decisión aplicada.** D118 (Etapa 2). La mitad «factory por ámbito» del paso ya existía: M13.1
+añadió `forProfile` y el contrato de plataforma lo ejercita; lo que faltaba era la validación del
+`intent`. El host de perfil sigue siendo M14.3.
+
+**Refinamiento sobre D118.** D118 decía «reconcilia, revierte la entrada y reporta»; la entrega
+valida **antes de escribir** y solo monta si el `intent` resuelve. El resultado observable es el
+mismo —`failed` con las keys— y se evita el artefacto huérfano que el propio camino de fallo tenía
+que recoger (P11.1). El chequeo posterior queda como defensa, no como ruta normal.
+
+**Contrato.** `failedInstall` gana el parámetro `unresolved` (diagnóstico explícito) y omite `url` y
+`path` cuando no hubo artefacto. `ExtensionInfo.unresolved` sigue siendo el reporte del fallo.
+
+**Límites.** No hay host de perfil (S3) y el montaje por sesión de artefactos de perfil llega en
+M14.3; la generación, el descriptor y la recarga siguen en el apéndice B. La aprobación de perfil
+(Q9) y los hooks del `intent` (Q8) siguen abiertos.
+
+**Validación.** `deno task verify` completo: **785** en Deno y en Node (+2: la instalación
+rechazada, un proveedor entre extensiones y los dos casos de restauración; dos de ellas reemplazan a
+las de activación diferida), contratos de plataforma **25/26/25** y de modos **17/17/17**;
+`deno lint`, `deno fmt` y el smoke de autoextensión limpios.
+
+### M14.3 — El perfil se monta por sesión
+
+**Qué entra.** Las declaraciones del perfil dejan de ser un dato inerte cuando la sesión nace:
+
+- **El nombre del perfil viaja en la selección y en la sesión.** El lanzador reenvía
+  `selection.source.name` —solo cuando la fuente es un perfil— a
+  `sessionStoreComponent({ profile })`; el store lo lleva en el `SessionConfig` de cada sesión y el
+  host de extensiones lo lee. El store no lee el perfil ni conoce el home:
+  `ExtensionStoreFactory.forProfile` resuelve el índice.
+- **Instanciación por sesión (S1).** El host lee el índice del perfil además del de la sesión,
+  prepara cada artefacto con el store de su ámbito —el del perfil, no el de la sesión— y lo monta en
+  el árbol de la sesión. La declaración es una y las instancias son una por conversación (I11).
+- **Precedencia S5.** Las declaraciones de sesión ganan a las del perfil con el mismo id: se
+  combinan perfil debajo y sesión encima, el perfil se monta primero —así una extensión de sesión
+  puede inyectar lo que el perfil provee— y un id repetido se monta una sola vez, con el ámbito de
+  sesión.
+- **La sesión no edita el perfil.** `remove_component` solo retira declaraciones de sesión: un id
+  que solo declara el perfil devuelve `false` y sigue montado. El índice del perfil no se toca.
+- **El índice tiene un solo ámbito.** `readIndex` recibe el ámbito del índice; un registro sin
+  `scope` lo hereda (compatibilidad) y uno que declare otro ámbito se descarta como malformado. Así
+  un índice de perfil no puede inyectar una declaración de sesión ni al revés.
+
+**Decisiones aplicadas.** S1, S5 e I11 del modelo; no hay decisión nueva. La «semilla» de la tabla
+§16 del modelo se materializa en `SessionConfig.profile`.
+
+**Refinamientos sobre el plan.** El modelo no dice cómo llega el nombre del perfil al host; se
+eligió el `SessionConfig` porque el store ya es el dueño de la identidad de la sesión y el host ya
+lo recibe. El perfil se resuelve por `forProfile` en cada montaje, no se cachea: cambiar el índice
+del perfil se ve en la siguiente sesión que se abra.
+
+**Límites.** No hay instalador de artefactos de perfil: M14.3 monta lo que el índice ya declara y
+las pruebas lo siembran (el camino de instalación y la aprobación de perfil siguen con Q9). No hay
+host de perfil para artefactos de instancia única (S3). La sesión no registra la generación con la
+que cargó (I6, paso 4): reabrirla **sin** `--profile` no monta las extensiones del perfil, y
+reabrirla con otro perfil monta el otro. Retirar una declaración de sesión que sombrea a una de
+perfil deja a la de perfil sin montar hasta la siguiente apertura. El perfil necesita una
+composición que monte el host (`capabilities`); `default` no lo monta.
+
+**Validación.** `deno task verify` completo: **791** en Deno y en Node (**5** de host —montaje,
+ausencia de perfil, S5, retirada y ámbito del índice— y **1** del lanzador que comprueba que el
+perfil de la selección llega al `SessionConfig`), contratos de plataforma **25/26/25** y de modos
+**17/17/17**; `deno lint`, `deno fmt` y el smoke de autoextensión limpios.
+
+### M14.4 — La sesión registra la generación del perfil
+
+**Qué entra.** La sesión deja de saber solo que cargó un perfil: registra **qué conjunto** cargó.
+
+- **La identidad.** `extensionGeneration(declaration, entries)` calcula el SHA-256 del JSON canónico
+  de `{ v: 1, declaration, entries }`. `declaration` es el digest canónico del perfil (D142) y
+  `entries` es la lista efectiva de `install` del índice de perfil, en orden, con
+  `id`/`version`/`scope`/`intent`. La canonicalización es la de D121: el orden de las claves no
+  cambia el hash y el de las entradas sí; sin descriptores todavía (paso 5), la declaración entra
+  por su digest.
+- **El host la calcula al montar**, después de leer el índice del perfil y antes de montar, y la
+  publica como servicio `extensionGeneration` en el árbol de la sesión. Solo existe con perfil y
+  digest; se declara siempre en `provide` porque el runtime solo deja publicar keys declaradas.
+- **El store la escribe en la cabecera v4.** `create` monta la composición antes de escribir la
+  cabecera, así que lee la generación del servicio y la incluye como `generation`. Al abrir no la
+  sobrescribe: la grabada es la que la sesión cargó (I6). `SessionInfo`, `list()` y `view()` la
+  exponen. La bifurcación también monta antes de escribir y la registra.
+- **Formato v4.** `SESSION_FORMAT_VERSION = 4`; la cabecera gana `generation?`; el migrador 3→4 solo
+  sube la versión (los archivos anteriores no tienen el campo) y un archivo conserva su versión para
+  las líneas que se le añaden. Los cuatro fixtures del replay se subieron a v4.
+
+**D149 · La generación se registra en la cabecera v4 y la calcula el host.** Ratificada por quien
+decide: la cabecera v4 es la forma vigente. La cabecera ya es donde viven los hechos inmutables de
+la sesión (workspace, modo) y `create` monta antes de escribirla, así que el host puede publicar la
+generación y el store leerla sin reescribir ni añadir un registro. La alternativa —una entrada
+durable por apertura— no toca la cabecera, pero exige una API del store para que una capacidad anexe
+registros tipados y un tipo nuevo; también obliga a v4 y queda descartada.
+
+**Refinamientos sobre el plan.** El modelo no decía cómo llegaba la generación al store; se eligió
+el servicio `extensionGeneration` porque el host ya monta dentro de la sesión y el store ya lee
+servicios del árbol (`agent`). El digest del perfil viaja en el `SessionConfig` junto al nombre.
+`extensionGeneration` se exporta desde el harness para que la validación y un futuro archivador usen
+la misma fórmula.
+
+**Límites.** Falta la copia `declarations/<hash>.json` y la **reproducción** de la generación
+grabada (I6 más allá del registro): reabrir sin `--profile` no monta los artefactos, aunque la
+generación quede escrita, y reabrir con otro perfil monta el otro. Una sesión anterior a v4 abierta
+con un perfil monta los artefactos pero **no** registra la generación: abrir no reescribe la
+cabecera, así que el dato no se finge en memoria. El instalador de artefactos de perfil sigue
+pendiente (Q9). La fórmula cambiará cuando existan descriptores; las generaciones ya grabadas se
+conservan como historia.
+
+**Validación.** `deno task verify` completo: **796** en Deno y en Node (**5** nuevas: la generación
+canónica, la cabecera con generación, la ausencia sin perfil, el cambio con el índice del perfil y
+la conservación al reabrir), contratos de plataforma **25/26/25** y de modos **17/17/17**;
+`deno lint`, `deno fmt` y el smoke de autoextensión limpios.
+
+### M14.5 — La declaración del perfil se archiva por generación
+
+**Qué entra.** La generación deja de ser solo un número en la cabecera: la declaración que la
+produjo queda guardada a su lado.
+
+- **El factory gana `archiveDeclaration(name, hash)`.** La plataforma lee
+  `profiles/<name>/profile.json` y deja una copia content-addressed en
+  `profiles/<name>/declarations/<hash>.json` (modelo §4.3 y §10). El harness no conoce rutas ni
+  texto: solo pide el archivo. Una copia existente no se pisa, un perfil sin declaración falla
+  cerrado y un hash que no tiene forma de generación también.
+- **El host la llama al calcular la generación**, antes de montar. Un fallo de la copia se reporta
+  con el índice del perfil y no impide la sesión: el registro de la generación sigue siendo válido.
+- **Deno, Node y Bun** la implementan (Bun reutiliza la de Node) con escritura atómica; el contrato
+  de plataforma cubre la copia, la idempotencia, el perfil sin declaración y el hash inválido.
+
+**Decisión aplicada.** §10 del modelo. El contenido es la **declaración** (`profile.json`), no las
+entradas del índice: la copia responde «qué declaró el perfil», que es lo que la auditoría pide leer
+sin depender del archivo vigente.
+
+**Límites.** La copia por sí sola no reproduce el conjunto: la generación también depende de las
+entradas del índice, y el mapeo generación→conjunto sigue pendiente. Se archiva en cada montaje con
+perfil; al ser content-addressed, repetir no duplica.
+
+**Validación.** `deno task verify` completo: **797** en Deno y en Node (**1** nueva: la copia con la
+generación), contratos de plataforma **26/27/26** (**1** nueva por host: copia, idempotencia, perfil
+sin declaración y hash inválido) y modos **17/17/17**; `deno lint`, `deno fmt` y el smoke de
+autoextensión limpios.
+
+### M14.6 — Aprobación de perfil e instalación fuera de sesión
+
+**D150 · La aprobación de perfil cubre la instalación y la ejecución; cada operación se autoriza por
+su costura (Q9).** Una instalación de perfil se decide **fuera** de una sesión, con una decisión
+humana (el canal es el modo `profile` del lanzador, M14.7), y se registra atada a `id@version` y al
+ámbito del perfil. Esa aprobación **no** concede las operaciones del artefacto: cada llamada de
+`fs.write`, `shell` o `web.mutate` pasa por su costura con la política de la sesión y las reglas. La
+tabla `approval.policy` del perfil (D146) es la palanca explícita por clase; el `intent` es
+declaración de montaje y auditoría, no permiso. Se descarta que la aprobación cubra las operaciones
+del `intent`: el intent declara servicios, no operaciones, y concedería de golpe más de lo necesario
+(P5 y §12.4 del modelo). La comparación respalda la elección: DSH aprueba la operación de gestión
+por llamada y el código instalado corre in-process sin sandbox; OpenCode y Codex resuelven la
+confianza en permisos/aprobaciones por operación; pi, el único sin permisos, confía al cargar y
+delega en el sistema operativo.
+
+**Qué entra.**
+
+- **La aprobación durable.** `ProfileArtifactApproval` (`id`, `version`, `scope`, `at`) y
+  `ExtensionStoreFactory.recordProfileApproval` escriben
+  `profiles/<name>/extensions/approvals.jsonl`. La aprobación queda atada al `id@version` que se
+  instaló; un hash inválido o un nombre de perfil inválido fallan cerrado.
+- **El instalador del harness.** `installProfileArtifact({ store, profile, input, now? })` valida la
+  entrada con el mismo `readCreateInput` de `create_component`, escribe el módulo en el store del
+  perfil, anota el `install` con `scope: "profile"` y el `intent`, y registra la aprobación. No
+  monta nada ni valida el `intent` contra un árbol: la declaración no monta (I11) y S2 se aplica al
+  abrir la sesión (D118).
+- **Plataformas y pruebas.** Deno y Node implementan `recordProfileApproval` (Bun reutiliza Node)
+  con append atómico al JSONL; el contrato de plataforma cubre la escritura y los rechazos. El host
+  de sesión ya lee el índice que el instalador escribe: un artefacto instalado en el perfil se monta
+  en la sesión siguiente.
+
+**Límites.** El **canal de usuario** llega en M14.7 (el modo `profile` del lanzador); esta entrega
+deja el núcleo y el registro durable. No hay `--yes` ni aprobación no interactiva: la decisión se
+toma con la persona delante. Reinstalar el mismo contenido añade otra línea de índice y otra
+aprobación (el módulo es idempotente por hash); el descriptor de P6 y el rango de `harness` llegan
+con el paso 5.
+
+**Validación.** `deno task verify` completo: **800** en Deno y en Node (**3** nuevas: la instalación
+con módulo/índice/aprobación, el rechazo de una fuente no portable y el montaje del artefacto
+instalado), contratos de plataforma **27/28/27** (**1** nueva por host: aprobaciones durables) y
+modos **17/17/17**; `deno lint`, `deno fmt` y el smoke de autoextensión limpios.
+
+### M14.7 — El canal de instalación: modo `profile`
+
+**Qué entra.** La instalación de perfil deja de necesitar código: es una operación del lanzador.
+
+- **El modo.** `rorqual --profile <nombre> profile --install <manifiesto>` no monta componentes ni
+  crea sesión. Exige los puertos `extensionStore` y `terminal`; lee el manifiesto con la misma forma
+  que `create_component` (`id`, `purpose`, `inject`, `provide`, `source`), lo valida con
+  `readCreateInput` y calcula el `id@hash` con `contentVersion`. Solo con una respuesta `y`/`yes` en
+  el terminal llama a `installProfileArtifact`; una negativa no escribe módulo, índice ni
+  aprobación.
+- **La selección.** El perfil destino es la procedencia de `--profile`; `Composition.start` recibe
+  ahora la `Selection` para que el modo pueda leerla. Sin `--profile`, el modo falla con error de
+  uso.
+- **Los puertos.** `LauncherPorts` gana `extensionStore?`; los tres arneses lo construyen sobre el
+  home (el perfil nunca se mueve con `--local`, D119) y lo entregan al lanzador. El árbol raíz sigue
+  montando el store de sesiones como efecto del home, igual que `ask`; ninguna sesión nace.
+- **El manifiesto.** JSON con la fuente inline. No hay `--remove` ni `--yes`: quitar un artefacto y
+  la aprobación no interactiva quedan para una entrega posterior.
+
+**Decisiones aplicadas.** D150 y la forma confirmada: un **modo** del lanzador —no un subcomando,
+que la gramática de M15 rechaza—, con `--profile` como destino y `--install` como manifiesto; la
+aprobación se pregunta antes de escribir y sin atajo no interactivo.
+
+**Límites.** Falta `--remove` (registro `remove` y su decisión), el descriptor de P6, la
+reproducción de la generación grabada y un manifiesto con `sourcePath` si la fuente inline no
+alcanza. La aprobación se registra con la marca temporal del install, no con la del prompt; el
+intervalo es de milisegundos y no se persiste la transcripción del terminal.
+
+**Validación.** `deno task verify` completo: **803** en Deno y en Node (**3** nuevas: el modo
+instala con aprobación, la negativa no escribe y sin `--profile` falla con código de uso), contratos
+de plataforma **27/28/27** y modos **17/17/17** —el registro declara y monta `profile` en los tres
+hosts—; `deno lint`, `deno fmt` y el smoke de autoextensión limpios.
+
+### M14.8 — Descriptor de publicación y rango de harness (paso 5)
+
+**Qué entra.** El dato inerte de §7.2, con la validación que el modelo pide al registrar.
+
+- **El tipo y la versión.** `ProfileArtifactDescriptor` declara `id`, `version` (legible del autor),
+  `harness` (rango), `bundleHash`, `sourceHash?`, `builtWith?` y `provenance`. `version` **no** es
+  la identidad del artefacto: esa sigue siendo `bundleHash`, el mismo hash de contenido que el
+  índice guarda como `version` (D148). `HARNESS_VERSION` vive en el núcleo (`0.1.0`, alineada con
+  `rorqual/deno.json` por un test) y es contra ella que se valida el rango.
+- **El rango.** Un subconjunto de semver: exacto, `>=`, `>`, `<=`, `<`, `=`, `^`, `~` y `*`,
+  separados por espacios. Sin `||` ni pre-releases. Una sintaxis desconocida falla cerrado; un rango
+  que no incluye la versión del núcleo se rechaza con el rango y la versión en el mensaje.
+- **La validación.** `assertProfileDescriptor` comprueba, antes de escribir: `id` y `bundleHash`
+  coinciden con la entrada, `version` es una etiqueta del autor, el rango es válido e incluye
+  `HARNESS_VERSION`, `sourceHash` tiene forma de hash si está y `provenance` es `authored` o `built`
+  con entradas no vacías. Un descriptor inválido no deja módulo, índice ni aprobación.
+- **El archivo.** `writeProfileDescriptor` escribe `profiles/<name>/extensions/meta/<id>.json` de
+  forma atómica; el instalador lo escribe entre el módulo y el índice. El loader nunca lo importa
+  (I13). El manifiesto del modo `profile` puede traerlo en la clave `descriptor`.
+
+**Límites.** El descriptor no calcula `sourceHash` ni `builtWith`: los aporta quien publica; el kit
+de conformidad (paso 7) puede generarlos. No hay lectura/verificación de descriptores instalados ni
+un comando que los muestre; el `--show`/auditoría de perfiles llega con el kit. El rango no soporta
+`||` ni versiones con pre-release: se documenta como subconjunto, no como semver completo.
+
+**Validación.** `deno task verify` completo: **807** en Deno y en Node (**4** nuevas: descriptor
+escrito, `bundleHash` que no coincide, rango incompatible y la versión del núcleo contra el
+paquete), contratos de plataforma **28/29/28** (**1** nueva por host: descriptor atómico con
+rechazos) y modos **17/17/17**; `deno lint`, `deno fmt` y el smoke de autoextensión limpios.
+
+### M14.9 — Retirar un artefacto del perfil
+
+**Qué entra.** El otro verbo del canal de instalación.
+
+- **El núcleo.** `removeProfileArtifact({ store, profile, id, now? })` valida el identificador y
+  anexa `{ type: "remove", id, createdAt }` al índice del perfil. **No borra el módulo**: la
+  declaración manda y una sesión que reabra después no monta el artefacto, pero la recolección del
+  archivo espera a que ninguna generación viva lo referencie (§5.2). Borrarlo en el acto rompería la
+  reproducción de esas sesiones.
+- **Sin aprobación de instalación.** Retirar reduce privilegios y no concede ninguno, así que no
+  lleva la aprobación de P1/P2; la confirmación por terminal es la decisión del canal y el registro
+  `remove` del índice es la auditoría. La aprobación de instalación anterior no se borra: el
+  historial del ámbito es append-only.
+- **El modo.** `--profile dev profile --remove line_count` pide confirmación y solo con `y`/`yes`
+  retira. `--install` y `--remove` son mutuamente excluyentes; sin ninguno de los dos, error de uso.
+
+**Límites.** No hay retirada de un perfil entero ni restauración de una versión retirada: reinstalar
+el mismo contenido vuelve a declararlo con un `install` nuevo. La recolección de módulos que ninguna
+generación viva referencia sigue pendiente; la retirada no borra la copia de la declaración
+archivada por generación.
+
+**Validación.** `deno task verify` completo: **811** en Deno y en Node (**4** nuevas: la retirada
+anexa y conserva el módulo, el id inválido no escribe, el modo retira con confirmación y exige
+exactamente una operación), contratos de plataforma **28/29/28** y modos **17/17/17**; `deno lint`,
+`deno fmt` y el smoke de autoextensión limpios.
+
+### M14.10 — Formato del artefacto: `source` o `bundle` (paso 6)
+
+**Qué entra.** El formato que §7.1 declara en el descriptor y que la tabla de §7.2 no listaba.
+
+- **El campo.** `ProfileArtifactDescriptor.format: "source" | "bundle"`. `source` es el artefacto
+  escrito a mano; `bundle`, el construido con dependencias inlineadas. En ambos casos el registro
+  sigue aceptando **un archivo** (A1–A3); el formato es metadata de auditoría, no cambia el loader.
+- **La coherencia.** La validación exige que `source` lleve procedencia `authored` y que `bundle`
+  lleve `builtWith` y procedencia `built` con sus entradas; un bundle sin esa prueba se rechaza
+  antes de escribir (A4). El instalador guarda el descriptor en `meta/<id>.json` como antes.
+- **Plataformas y pruebas.** El store exige `format` al escribir el descriptor; las pruebas cubren
+  bundle válido, bundle sin `builtWith`, bundle con procedencia `authored` y source con procedencia
+  `built`.
+
+**Límites.** No hay un comando que **construya** el bundle ni que calcule `sourceHash`: el autor
+aporta `builtWith`, `sourceHash` e inputs. La recolección de módulos y la reproducción de la
+generación grabada siguen pendientes.
+
+**Validación.** `deno task verify` completo: **813** en Deno y en Node (**2** nuevas: bundle válido
+y las incoherencias de formato/procedencia), contratos de plataforma **28/29/28** y modos
+**17/17/17**; `deno lint`, `deno fmt` y el smoke de autoextensión limpios.
+
+### M14.11 — El mapeo generación→conjunto (base de la reproducción)
+
+**Qué entra.** El archivo que faltaba para auditar una generación sin depender del índice vigente.
+
+- **El archivo.** `archiveGenerationEntries(name, hash, { declaration, entries })` escribe
+  `profiles/<name>/declarations/<hash>.entries.json` (content-addressed, no se pisa) con el digest
+  de la declaración y las entradas del perfil en orden, las mismas con las que se calculó la
+  generación. El host lo archiva al montar, junto a la copia de la declaración (M14.5). Es un
+  **archivo hermano**: ni la cabecera v4 ni `declarations/<hash>.json` cambian.
+- **La verificación.** `readGenerationEntries` lo lee y
+  `verifyGeneration(store, profile, generation)` recalcula `extensionGeneration` con la declaración
+  y las entradas archivadas; solo responde `ok` si el conjunto produce exactamente el hash. Un
+  archivo ausente o un conjunto alterado fallan cerrado.
+- **El alcance.** El mapeo cubre las entradas del **perfil** (la sesión no tenía entradas propias al
+  crear la generación). Conectarlo a la apertura —montar el conjunto archivado en vez del índice
+  vigente— exige el handshake host/store que hoy no existe; esta entrega deja la primitiva de
+  auditoría, no la reproducción completa de I6.
+
+**Límites.** La reproducción al abrir sigue pendiente; también la recolección de módulos que ninguna
+generación viva referencia. Un archivo de entradas ausente se reporta como tal, no se reconstruye
+desde el índice.
+
+**Validación.** `deno task verify` completo: **814** en Deno y en Node (**1** nueva: la verificación
+falla si el conjunto archivado cambió o falta), contratos de plataforma **29/30/29** (**1** nueva
+por host: archivo y lectura del conjunto) y modos **17/17/17**; `deno lint`, `deno fmt` y el smoke
+de autoextensión limpios.

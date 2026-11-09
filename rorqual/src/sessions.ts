@@ -81,6 +81,22 @@ export interface SessionStoreOptions {
    */
   readonly workspace?: string
   /**
+   * Perfil de despliegue cuya declaración de extensiones se monta en cada sesión (S1, M14.3).
+   *
+   * El entrypoint pasa el nombre ya validado por su lector; el store no lee el perfil ni conoce el
+   * home, solo lo lleva al `SessionConfig` para que el host de extensiones resuelva el índice de
+   * perfil y lo instancie en el árbol de cada sesión. Sin perfil, cada sesión monta solo sus
+   * declaraciones.
+   */
+  readonly profile?: string
+  /**
+   * Digest canónico de la declaración del perfil (D142), para calcular la generación (M14.4).
+   *
+   * Solo tiene sentido junto con `profile`: el host lo incluye en el hash de la generación que la
+   * sesión escribe en su cabecera. Sin digest no hay generación que registrar.
+   */
+  readonly profileDigest?: string
+  /**
    * Backend que declara qué modos de contención aplica (M3). Opcional: sin él, solo `full`/`none`.
    *
    * El backend declara; el entrypoint pasa además los puertos que aplican la contención (un
@@ -105,6 +121,10 @@ export interface SessionConfig {
   readonly containment: ContainmentService
   /** Workspace de la cabecera (v3); `undefined` si la sesión no lo declara. */
   readonly workspace?: string
+  /** Perfil cuya declaración de extensiones se monta en el árbol (S1); ausente sin perfil. */
+  readonly profile?: string
+  /** Digest canónico de la declaración del perfil (D142); entra en la generación (M14.4). */
+  readonly profileDigest?: string
 }
 
 export interface SessionFileSystem {
@@ -148,20 +168,25 @@ const SESSION_ID = /^[a-zA-Z0-9_-]+$/
  *   `parentId` son dos ramas.
  * - **v3** añade `workspace` y `mode` a la cabecera: el workspace con el que nació la sesión y el
  *   modo de ejecución que el store validó (D119, D123). Los registros no cambian.
+ * - **v4** añade `generation` a la cabecera: la identidad del conjunto de artefactos del perfil con
+ *   el que la sesión cargó (I5, I6; M14.4). Falta cuando la sesión no se abrió con un perfil.
  *
  * Un archivo **conserva la versión con la que nació**: abrirlo no lo reescribe, y los registros que
  * se le añaden son válidos para esa versión. Una sesión v0/v1 sigue escribiendo registros sin ids;
- * al bifurcarla nace una v3 con el árbol reconstruido. Abrir un archivo v2 no reescribe nada y sus
- * registros nuevos siguen siendo v2; el modo y el workspace que no declara se resuelven con el
- * default del store y con el estado «sin agrupar».
+ * al bifurcarla nace una versión actual con el árbol reconstruido. Abrir un archivo v2 no reescribe
+ * nada y sus registros nuevos siguen siendo v2; el modo y el workspace que no declara se resuelven
+ * con el default del store y con el estado «sin agrupar».
  */
-export const SESSION_FORMAT_VERSION = 3
+export const SESSION_FORMAT_VERSION = 4
 
 /** Primera versión con árbol: a partir de aquí cada registro lleva `id`/`parentId`. */
 const TREE_VERSION = 2
 
 /** Primera versión con metadata en la cabecera: `workspace` y `mode`. */
 const HEADER_METADATA_VERSION = 3
+
+/** Primera versión con generación de artefactos en la cabecera (M14.4). */
+const GENERATION_VERSION = 4
 
 interface SessionRecord {
   readonly type: "session"
@@ -171,6 +196,8 @@ interface SessionRecord {
   /** Presentes desde v3. `workspace` falta cuando el store no lo declara. */
   readonly workspace?: string
   readonly mode?: ExecutionMode
+  /** Presente desde v4; falta si la sesión no cargó un perfil. */
+  readonly generation?: string
 }
 
 interface MessageRecord {
@@ -268,6 +295,8 @@ interface ParsedSession {
   readonly workspace?: string
   /** Modo registrado en la cabecera v3; `undefined` en versiones anteriores. */
   readonly mode?: ExecutionMode
+  /** Generación de artefactos de la cabecera v4; `undefined` sin perfil o en versiones anteriores. */
+  readonly generation?: string
   readonly entries: readonly ChainedEntry[]
 }
 
@@ -283,7 +312,9 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
   const composition = toComposition(options.composition)
   const approvalRules = options.approvalRules
   const sandbox = options.containment
-  const defaultWorkspace = readWorkspace(options.workspace, "workspace")
+  const defaultWorkspace = readOptionalName(options.workspace, "workspace")
+  const defaultProfile = readOptionalName(options.profile, "profile")
+  const defaultProfileDigest = readOptionalName(options.profileDigest, "profileDigest")
   const defaultContainment = resolveContainment(options.mode ?? "full", sandbox)
   // D88: la composición falla donde se declara, no en la primera ejecución.
   if (defaultContainment === undefined) {
@@ -311,6 +342,8 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
         defaultContainment,
         sandbox,
         defaultWorkspace,
+        defaultProfile,
+        defaultProfileDigest,
       )
       await store.restore()
       yield () => store.dispose()
@@ -338,6 +371,8 @@ interface SessionEntry {
   workspace?: string
   /** Modo registrado en la cabecera v3; `undefined` en versiones anteriores. */
   mode?: ExecutionMode
+  /** Generación de artefactos con la que cargó (v4); el header la escribió al crear (I6). */
+  generation?: string
   /** Árbol validado pendiente de montar; se libera al abrir la sesión. */
   log?: readonly ChainedEntry[]
   managed?: ManagedSession
@@ -363,6 +398,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   readonly #defaultContainment: ContainmentService
   readonly #sandbox: SandboxBackend | undefined
   readonly #defaultWorkspace: string | undefined
+  /** Perfil cuyas extensiones se montan en cada sesión (S1, M14.3). */
+  readonly #profile: string | undefined
+  /** Digest canónico de la declaración del perfil (M14.4). */
+  readonly #profileDigest: string | undefined
   readonly #sessions = new Map<string, SessionEntry>()
   readonly #quarantined = new Map<string, QuarantinedSession>()
   #disposed = false
@@ -381,6 +420,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     defaultContainment: ContainmentService,
     sandbox: SandboxBackend | undefined,
     defaultWorkspace: string | undefined,
+    profile: string | undefined,
+    profileDigest: string | undefined,
   ) {
     const normalized = directory.replace(/\/{2,}/g, "/").replace(/\/+$/, "")
     this.#directory = normalized || (directory.startsWith("/") ? "/" : ".")
@@ -396,6 +437,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#defaultContainment = defaultContainment
     this.#sandbox = sandbox
     this.#defaultWorkspace = defaultWorkspace
+    this.#profile = profile
+    this.#profileDigest = profileDigest
   }
 
   async restore(): Promise<void> {
@@ -406,6 +449,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       version: number
       workspace?: string
       mode?: ExecutionMode
+      generation?: string
       entries: readonly ChainedEntry[]
     }> = []
     for (const name of await this.#fileSystem.listFiles(this.#directory)) {
@@ -439,6 +483,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         version: record.version,
         ...(record.workspace === undefined ? {} : { workspace: record.workspace }),
         ...(record.mode === undefined ? {} : { mode: record.mode }),
+        ...(record.generation === undefined ? {} : { generation: record.generation }),
         log: record.entries,
         status: "idle",
         leases: 0,
@@ -479,7 +524,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     const createdAt = this.#now().toISOString()
     const workspace = options.workspace === undefined
       ? this.#defaultWorkspace
-      : readWorkspace(options.workspace, "workspace")
+      : readOptionalName(options.workspace, "workspace")
     const containment = options.mode === undefined
       ? this.#defaultContainment
       : resolveContainment(readExecutionMode(options.mode), this.#sandbox)
@@ -510,6 +555,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         createdAt,
         ...(workspace === undefined ? {} : { workspace }),
         mode: containment.mode,
+        ...(entry.generation === undefined ? {} : { generation: entry.generation }),
       })
     } catch (error) {
       await managed.dispose()
@@ -579,10 +625,11 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
 
   list(): readonly SessionInfo[] {
     return [...this.#sessions.values()]
-      .map(({ id, createdAt, workspace }) => ({
+      .map(({ id, createdAt, workspace, generation }) => ({
         id,
         createdAt,
         ...(workspace === undefined ? {} : { workspace }),
+        ...(generation === undefined ? {} : { generation }),
       }))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
   }
@@ -614,6 +661,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       id: entry.id,
       createdAt: entry.createdAt,
       ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
+      ...(entry.generation === undefined ? {} : { generation: entry.generation }),
       mode,
       status: entry.status,
       messages: history,
@@ -715,7 +763,6 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       // produce una v3 con el modo por defecto y sin workspace, que se muestra sin agrupar.
       const workspace = parsed.workspace
       const mode = parsed.mode ?? this.#defaultContainment.mode
-      await this.#writeSession(newId, createdAt, prefix, workspace, mode)
       const entry: SessionEntry = {
         id: newId,
         createdAt,
@@ -727,10 +774,19 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         leases: 0,
         readers: 0,
       }
+      // El árbol se monta antes de escribir la cabecera: así la bifurcación registra la generación
+      // con la que realmente carga (I6), igual que `create`.
       let managed: ManagedSession
       try {
         managed = await this.#build(entry, this.#containmentFor(entry))
       } catch (error) {
+        await this.#fileSystem.remove(this.#path(newId)).catch(() => undefined)
+        throw error
+      }
+      try {
+        await this.#writeSession(newId, createdAt, prefix, workspace, mode, entry.generation)
+      } catch (error) {
+        await managed.dispose().catch(() => undefined)
         await this.#fileSystem.remove(this.#path(newId)).catch(() => undefined)
         throw error
       }
@@ -906,6 +962,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     entries: readonly ChainedEntry[],
     workspace: string | undefined,
     mode: ExecutionMode,
+    generation: string | undefined,
   ): Promise<void> {
     if (await this.#fileSystem.readTextFile(this.#path(id)) !== undefined) {
       throw new HarnessError("invalid_input", `Session file already exists: ${id}`)
@@ -917,6 +974,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       createdAt,
       ...(workspace === undefined ? {} : { workspace }),
       mode,
+      ...(generation === undefined ? {} : { generation }),
     }
     const lines = [JSON.stringify(header)]
     for (const entry of entries) {
@@ -1035,6 +1093,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       createdAt,
       containment,
       ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
+      ...(this.#profile === undefined ? {} : { profile: this.#profile }),
+      ...(this.#profileDigest === undefined ? {} : { profileDigest: this.#profileDigest }),
     }
     const sessionProvider: Component = {
       inject: [],
@@ -1151,6 +1211,17 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       }
       const agent = ctx.get("agent") as Agent | undefined
       if (!agent) throw new Error(`Session composition did not provide 'agent': ${id}`)
+      // I6: la generación la calcula el host al montar las extensiones del perfil. Se registra en
+      // la cabecera al crear y no se sobrescribe al abrir: la que vale es la que la sesión cargó.
+      // Solo un archivo v4 puede registrarla; abrir uno anterior con perfil monta los artefactos
+      // pero no reescribe su cabecera, así que la generación no se finge en memoria.
+      const generation = ctx.get("extensionGeneration")
+      if (
+        entry.version >= GENERATION_VERSION &&
+        typeof generation === "string" && generation.length > 0 && entry.generation === undefined
+      ) {
+        entry.generation = generation
+      }
       return {
         id,
         createdAt,
@@ -1236,6 +1307,7 @@ const SESSION_MIGRATORS: Readonly<Record<number, SessionMigrator>> = {
   0: (state) => ({ ...state, version: 1 }),
   1: (state) => ({ ...state, version: 2, entries: chainEntries(state.entries) }),
   2: (state) => ({ ...state, version: 3 }),
+  3: (state) => ({ ...state, version: 4 }),
 }
 
 /**
@@ -1313,6 +1385,7 @@ async function readSessionFile(
   let version: number | undefined
   let workspace: string | undefined
   let mode: ExecutionMode | undefined
+  let generation: string | undefined
   const entries: SessionLogEntry[] = []
   for (const [index, line] of lines.entries()) {
     if (!line) continue
@@ -1338,6 +1411,13 @@ async function readSessionFile(
           mode ??= readSessionMode(record.mode, path)
         }
       }
+      // La generación solo existe desde v4; en versiones anteriores el campo no se interpreta.
+      if (headerVersion >= GENERATION_VERSION && record.generation !== undefined) {
+        if (typeof record.generation !== "string" || record.generation.length === 0) {
+          throw new Error(`Invalid session generation in ${path}`)
+        }
+        generation ??= record.generation
+      }
       continue
     }
     // La cabecera abre el archivo; un registro antes de ella no tiene versión con la que leerse.
@@ -1351,6 +1431,7 @@ async function readSessionFile(
     createdAt,
     ...(workspace === undefined ? {} : { workspace }),
     ...(mode === undefined ? {} : { mode }),
+    ...(generation === undefined ? {} : { generation }),
     entries: validateTree(migrated.entries, path),
   }
 }
@@ -1797,7 +1878,7 @@ function isCompactionAudit(value: unknown): value is CompactionAudit {
 }
 
 /** Valida el workspace que el entrypoint declara; una cadena vacía no identifica nada. */
-function readWorkspace(value: unknown, name: string): string | undefined {
+function readOptionalName(value: unknown, name: string): string | undefined {
   if (value === undefined) return undefined
   if (typeof value !== "string" || value.length === 0) {
     throw new TypeError(`${name} must be a non-empty string`)

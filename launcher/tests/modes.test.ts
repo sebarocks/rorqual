@@ -1,6 +1,16 @@
-/** Modos `ask`, `repl` y `serve` de extremo a extremo con puertos falsos (M15.1). */
+/** Modos `ask`, `profile`, `repl` y `serve` de extremo a extremo con puertos falsos (M15.1). */
 import { assert, assertEquals, assertRejects } from "@std/assert"
-import type { LlmRequest } from "@rorqual/harness"
+import type { Component } from "@stroma/core"
+import { contentVersion } from "@rorqual/harness"
+import type {
+  ExtensionStore,
+  ExtensionStoreFactory,
+  LlmRequest,
+  ProfileArtifactApproval,
+  ProfileArtifactDescriptor,
+  SessionStore,
+  TerminalPort,
+} from "@rorqual/harness"
 import { parse } from "../src/args.ts"
 import { compose } from "../src/compose.ts"
 import { LauncherError } from "../src/errors.ts"
@@ -118,6 +128,36 @@ Deno.test("ask: exige el puerto terminal", async () => {
   assertEquals(error.message.includes("ask"), true)
 })
 
+Deno.test("el perfil de la selección llega al config de la sesión", async () => {
+  const configs: Array<{ readonly profile?: string; readonly profileDigest?: string }> = []
+  const capture: Component = {
+    inject: [],
+    provide: ["agent"],
+    apply: async function* (ctx, config) {
+      configs.push(config as { readonly profile?: string; readonly profileDigest?: string })
+      yield ctx.provide("agent", {} as never)
+    },
+  }
+  const selection: Selection = {
+    ...selectionFor(["repl"]),
+    source: { kind: "profile", name: "dev", digest: "digest" },
+  }
+  const handle = await compose(
+    registry,
+    selection,
+    basePorts({ stdin: scriptedStdin(["/quit"]) }),
+    rootOptions({ sessionComposition: capture }),
+  )
+  try {
+    const store = handle.ctx.get("sessionStore") as SessionStore
+    await store.create()
+    assertEquals(configs[0]?.profile, "dev")
+    assertEquals(configs[0]?.profileDigest, "digest")
+  } finally {
+    await handle.stop()
+  }
+})
+
 Deno.test("serve: genera un token cuando no se pasa --token", async () => {
   const server = fakeServe()
   const ports = basePorts({ serve: server.serve })
@@ -223,5 +263,198 @@ Deno.test("serve: --ui sirve assets en su puerto", async () => {
   const health = await server.fetch(8787, new Request("http://rorqual.test/health"))
   assertEquals(health.status, 200)
   assertEquals(ports.lines.some((line) => line.includes("Rorqual UI on")), true)
+  await handle.stop()
+})
+
+function approvalTerminal(answer: string, prompts: string[] = []): TerminalPort {
+  return {
+    interactive: true,
+    columns: 80,
+    facts: () => ({}),
+    ask: (prompt) => {
+      prompts.push(prompt)
+      return Promise.resolve(answer)
+    },
+  }
+}
+
+function profileStore(
+  indexes: string[],
+  approvals: ProfileArtifactApproval[],
+  descriptors: ProfileArtifactDescriptor[] = [],
+): ExtensionStoreFactory {
+  const store: ExtensionStore = {
+    writeModule: (id, version) =>
+      Promise.resolve({ version, url: `mem://${id}/${version}`, path: `/${id}/${version}` }),
+    removeModule: () => Promise.resolve(),
+    readModule: () => Promise.resolve(undefined),
+    readIndex: () => Promise.resolve(undefined),
+    appendIndex: (line) => {
+      indexes.push(line)
+      return Promise.resolve()
+    },
+    removeAll: () => Promise.resolve(),
+  }
+  return {
+    forSession: () => store,
+    forProfile: () => store,
+    listSessions: () => Promise.resolve([]),
+    archiveDeclaration: () => Promise.resolve(),
+    recordProfileApproval: (_name, approval) => {
+      approvals.push(approval)
+      return Promise.resolve()
+    },
+    writeProfileDescriptor: (_name, descriptor) => {
+      descriptors.push(descriptor)
+      return Promise.resolve()
+    },
+    archiveGenerationEntries: () => Promise.resolve(),
+    readGenerationEntries: () => Promise.resolve(undefined),
+  }
+}
+
+const PROFILE_MANIFEST = JSON.stringify({
+  id: "line_count",
+  purpose: "Count lines",
+  inject: ["tools"],
+  provide: [],
+  source:
+    "export const component = { inject: ['tools'], provide: [], apply: async function* (ctx) {} }\n",
+})
+
+Deno.test("profile: instala un artefacto con aprobación y sin sesión", async () => {
+  const prompts: string[] = []
+  const indexes: string[] = []
+  const approvals: ProfileArtifactApproval[] = []
+  const descriptors: ProfileArtifactDescriptor[] = []
+  const ports = basePorts({
+    terminal: approvalTerminal("y", prompts),
+    extensionStore: profileStore(indexes, approvals, descriptors),
+  })
+  const source =
+    "export const component = { inject: ['tools'], provide: [], apply: async function* (ctx) {} }\n"
+  const manifest = JSON.stringify({
+    id: "line_count",
+    purpose: "Count lines",
+    inject: ["tools"],
+    provide: [],
+    source,
+    descriptor: {
+      id: "line_count",
+      version: "1.0.0",
+      format: "source",
+      harness: ">=0.1.0 <0.2.0",
+      bundleHash: await contentVersion(source),
+      provenance: { kind: "authored" },
+    },
+  })
+  await ports.sessionFileSystem.appendTextFile("manifest.json", manifest)
+  const selection: Selection = {
+    ...selectionFor(["profile", "--install", "manifest.json"]),
+    source: { kind: "profile", name: "dev", digest: "digest" },
+  }
+  const handle = await compose(registry, selection, ports, rootOptions())
+  try {
+    await handle.start?.()
+    assertEquals(indexes.length, 1)
+    const record = JSON.parse(indexes[0]!) as Record<string, unknown>
+    assertEquals(record.scope, "profile")
+    assertEquals(record.id, "line_count")
+    assertEquals(approvals.length, 1)
+    assertEquals(approvals[0]?.scope, "profile")
+    assertEquals(descriptors.length, 1)
+    assertEquals(descriptors[0]?.id, "line_count")
+    assertEquals(prompts[0]?.includes("line_count"), true)
+    assertEquals(prompts[0]?.includes("dev"), true)
+    assertEquals(ports.lines.some((line) => line.includes("Installed")), true)
+  } finally {
+    await handle.stop()
+  }
+})
+
+Deno.test("profile: una respuesta negativa no escribe nada", async () => {
+  const indexes: string[] = []
+  const approvals: ProfileArtifactApproval[] = []
+  const ports = basePorts({
+    terminal: approvalTerminal("n"),
+    extensionStore: profileStore(indexes, approvals),
+  })
+  await ports.sessionFileSystem.appendTextFile("manifest.json", PROFILE_MANIFEST)
+  const selection: Selection = {
+    ...selectionFor(["profile", "--install", "manifest.json"]),
+    source: { kind: "profile", name: "dev", digest: "digest" },
+  }
+  const handle = await compose(registry, selection, ports, rootOptions())
+  try {
+    await handle.start?.()
+    assertEquals(indexes, [])
+    assertEquals(approvals, [])
+    assertEquals(ports.lines.includes("Installation cancelled."), true)
+  } finally {
+    await handle.stop()
+  }
+})
+
+Deno.test("profile: exige --profile para elegir el destino", async () => {
+  const ports = basePorts({
+    terminal: approvalTerminal("y"),
+    extensionStore: profileStore([], []),
+  })
+  await ports.sessionFileSystem.appendTextFile("manifest.json", PROFILE_MANIFEST)
+  const handle = await compose(
+    registry,
+    selectionFor(["profile", "--install", "manifest.json"]),
+    ports,
+    rootOptions(),
+  )
+  const error = launcherFailure(
+    await assertRejects(async () => {
+      await handle.start?.()
+    }),
+  )
+  assertEquals(error.code, "usage")
+  await handle.stop()
+})
+
+Deno.test("profile: retira un artefacto con confirmación", async () => {
+  const indexes: string[] = []
+  const approvals: ProfileArtifactApproval[] = []
+  const ports = basePorts({
+    terminal: approvalTerminal("y"),
+    extensionStore: profileStore(indexes, approvals),
+  })
+  const selection: Selection = {
+    ...selectionFor(["profile", "--remove", "line_count"]),
+    source: { kind: "profile", name: "dev", digest: "digest" },
+  }
+  const handle = await compose(registry, selection, ports, rootOptions())
+  try {
+    await handle.start?.()
+    assertEquals(indexes.length, 1)
+    const record = JSON.parse(indexes[0]!) as Record<string, unknown>
+    assertEquals(record.type, "remove")
+    assertEquals(record.id, "line_count")
+    assertEquals(ports.lines.includes('Removed line_count from profile "dev".'), true)
+  } finally {
+    await handle.stop()
+  }
+})
+
+Deno.test("profile: exige exactamente uno de --install o --remove", async () => {
+  const ports = basePorts({
+    terminal: approvalTerminal("y"),
+    extensionStore: profileStore([], []),
+  })
+  const selection: Selection = {
+    ...selectionFor(["profile", "--install", "manifest.json", "--remove", "line_count"]),
+    source: { kind: "profile", name: "dev", digest: "digest" },
+  }
+  const handle = await compose(registry, selection, ports, rootOptions())
+  const error = launcherFailure(
+    await assertRejects(async () => {
+      await handle.start?.()
+    }),
+  )
+  assertEquals(error.code, "usage")
   await handle.stop()
 })

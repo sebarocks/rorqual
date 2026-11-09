@@ -381,6 +381,14 @@ export interface SessionInfo {
    * reutilizar la ruta no adopta nada en silencio.
    */
   readonly workspace?: string
+  /**
+   * Generación de los artefactos del perfil con la que la sesión cargó (v4, I5/I6).
+   *
+   * Es el SHA-256 del conjunto declarado —declaración y entradas del índice del perfil, en orden—.
+   * Falta en las sesiones sin perfil y en las anteriores a v4. Fijarla por sesión es lo que permite
+   * auditar qué artefactos vio una conversación aunque el perfil cambie después.
+   */
+  readonly generation?: string
 }
 
 /** Frontera de compactación vigente de una sesión (M9). */
@@ -681,12 +689,32 @@ export interface ExtensionArtifact {
 }
 
 /**
+ * Ámbito de declaración de un artefacto (D110, D117, M14).
+ *
+ * Es distinto del ámbito de la **decisión** de aprobación (`ApprovalScope`), que dice cuánto dura el
+ * permiso: aquí dice dónde se declaró, dónde se guarda y quién lo aprueba.
+ */
+export type ExtensionScope = "session" | "profile"
+
+/**
+ * Lo que un artefacto consume y produce (D118, M14).
+ *
+ * Es la declaración que se valida contra el árbol donde se monta: un `inject` que no resuelve
+ * rechaza el registro con el servicio faltante (I7). Los hooks observados se añadirán cuando exista
+ * el catálogo de costuras; hoy el contrato de componente solo declara `inject` y `provide`.
+ */
+export interface ExtensionIntent {
+  readonly inject: readonly string[]
+  readonly provide: readonly string[]
+}
+
+/**
  * Almacenamiento de las extensiones de **un ámbito** (D110, D117).
  *
  * Es un puerto: la plataforma lo implementa sobre su filesystem y el harness no conoce rutas ni
  * APIs del host. Cada método opera sobre el ámbito con el que se creó la instancia —una sesión o un
  * perfil—; no hay estado global que dos ámbitos puedan leer o pisar entre sí. El ámbito es del
- * registro, no del artefacto: la misma versión instalada en dos sesiones son dos entradas.
+ * registro, no del artefacto: la misma versión instalada en dos ámbitos son dos entradas.
  *
  * `writeModule` valida `id` y `version`, no pisa una versión existente y escribe de forma atómica
  * (temporal + `rename`). `readIndex`/`appendIndex` mueven texto JSONL sin interpretarlo: el host es
@@ -699,11 +727,11 @@ export interface ExtensionStore {
   removeModule(id: string): Promise<void>
   /** Lee una versión concreta para verificar su hash antes de restaurarla. */
   readModule(id: string, version: string): Promise<string | undefined>
-  /** Texto del índice append-only, o `undefined` si la sesión no tiene extensiones. */
+  /** Texto del índice append-only, o `undefined` si el ámbito no tiene extensiones. */
   readIndex(): Promise<string | undefined>
   /** Añade una línea al índice. */
   appendIndex(line: string): Promise<void>
-  /** Borra todo el estado de la sesión. */
+  /** Borra todo el estado del ámbito. */
   removeAll(): Promise<void>
 }
 
@@ -719,17 +747,107 @@ export interface ExtensionStoreFactory {
   forProfile(name: string): ExtensionStore
   /** Directorios de sesión que existen, para el barrido de huérfanos. */
   listSessions(): Promise<readonly string[]>
+  /**
+   * Copia la declaración vigente del perfil a `profiles/<name>/declarations/<hash>.json` (M14.5).
+   *
+   * Es la copia content-addressed de §10 del modelo: la plataforma lee `profile.json` y la deja con
+   * el nombre de la generación, sin que el harness conozca rutas ni texto. Una copia existente no se
+   * pisa; un perfil sin declaración o un hash inválido fallan cerrado.
+   */
+  archiveDeclaration(name: string, hash: string): Promise<void>
+  /**
+   * Registra la aprobación durable de una instalación de perfil (P2/I9, D150).
+   *
+   * La plataforma escribe `profiles/<name>/extensions/approvals.jsonl`; el harness no conoce rutas.
+   * Se llama solo después de una decisión humana fuera de sesión y de comprometer la declaración:
+   * la aprobación queda atada a `id@version` y al ámbito del perfil.
+   */
+  recordProfileApproval(name: string, approval: ProfileArtifactApproval): Promise<void>
+  /**
+   * Escribe el descriptor de publicación en `profiles/<name>/extensions/meta/<id>.json` (M14.8).
+   *
+   * Es un dato inerte: el harness lo valida antes de llamar y el loader nunca lo importa (I13). Un
+   * descriptor del mismo `id` se reemplaza de forma atómica; el archivo anterior no se conserva.
+   */
+  writeProfileDescriptor(name: string, descriptor: ProfileArtifactDescriptor): Promise<void>
+  /**
+   * Archiva el conjunto que produjo una generación: la declaración (digest) y las entradas del
+   * perfil en orden (M14.11). Es el mapeo generación→conjunto que hace auditable una sesión sin
+   * depender del índice vigente. Un archivo existente no se pisa.
+   */
+  archiveGenerationEntries(name: string, hash: string, snapshot: GenerationSnapshot): Promise<void>
+  /** Lee el conjunto archivado de una generación; `undefined` si no existe. */
+  readGenerationEntries(name: string, hash: string): Promise<GenerationSnapshot | undefined>
 }
 
-/** Registro del índice append-only de una sesión. */
+/** Conjunto declarado que produjo una generación (M14.11). */
+export interface GenerationSnapshot {
+  /** Digest de la declaración del perfil. */
+  readonly declaration: string
+  /** Entradas efectivas del perfil, en el orden del índice. */
+  readonly entries: readonly {
+    readonly id: string
+    readonly version: string
+    readonly scope: ExtensionScope
+    readonly intent: ExtensionIntent
+  }[]
+}
+
+/**
+ * Descriptor de publicación de un artefacto de perfil (§7.2, M14.8).
+ *
+ * `version` es la versión **legible del autor**, no la identidad del artefacto: esa es `bundleHash`,
+ * el mismo hash de contenido que el índice guarda como `version` (D148). `harness` es un rango
+ * semver que se valida al registrar contra la versión del núcleo (`HARNESS_VERSION`).
+ */
+export interface ProfileArtifactDescriptor {
+  readonly id: string
+  /** Versión legible del autor; no es el hash de contenido. */
+  readonly version: string
+  /** Formato del archivo: `source` escrito a mano o `bundle` construido (§7.1). */
+  readonly format: "source" | "bundle"
+  /** Rango de compatibilidad con el harness, p. ej. `>=0.1.0 <0.2.0`. */
+  readonly harness: string
+  /** Hash de contenido del artefacto registrado; coincide con el `version` del índice. */
+  readonly bundleHash: string
+  /** Hash de las fuentes, si se publicaron. */
+  readonly sourceHash?: string
+  /** Herramienta y versión con la que se construyó, si es un bundle. */
+  readonly builtWith?: string
+  /** Procedencia: escrito a mano o construido con sus entradas. */
+  readonly provenance:
+    | { readonly kind: "authored" }
+    | { readonly kind: "built"; readonly inputs: readonly string[] }
+}
+
+/** Aprobación durable de una instalación de perfil (P2/I9, D150). */
+export interface ProfileArtifactApproval {
+  readonly id: string
+  readonly version: string
+  readonly scope: "profile"
+  /** Marca temporal de la decisión, en ISO 8601. */
+  readonly at: string
+}
+
+/**
+ * Registro del índice append-only de un ámbito (D110, M14.1).
+ *
+ * `version` es el hash SHA-256 del contenido (D113) y la identidad `id@hash` de la aprobación (P2 e
+ * I9). `scope` dice dónde se declaró el artefacto e `intent` qué consume y produce; el índice de un
+ * perfil usa las mismas líneas que el de una sesión, con su propio ámbito y su propio store.
+ *
+ * Compatibilidad: un registro anterior a M14.1 —sin `scope` ni `intent` y con `inject`/`provide` en
+ * la raíz— se lee como ámbito de sesión y su declaración se interpreta como `intent`. El índice es
+ * append-only, así que las líneas antiguas no se reescriben; solo las nuevas llevan la forma actual.
+ */
 export type ExtensionRecord =
   | {
     readonly type: "install"
     readonly id: string
     readonly purpose: string
-    readonly inject: readonly string[]
-    readonly provide: readonly string[]
     readonly version: string
+    readonly scope: ExtensionScope
+    readonly intent: ExtensionIntent
     readonly createdAt: string
   }
   | { readonly type: "remove"; readonly id: string; readonly createdAt: string }
@@ -737,15 +855,17 @@ export type ExtensionRecord =
 /** Estado de una extensión, derivado del lifecycle de su fiber. */
 export type ExtensionState = "inactive" | "pending" | "loading" | "active" | "failed"
 
-/** Vista de una extensión para el modelo y para los transportes. */
+/** Vista de una extensión para el modelo y para los transportes (M14.1). */
 export interface ExtensionInfo {
   readonly id: string
   readonly purpose: string
+  /** Ámbito en el que se declaró; un artefacto de perfil montado en la sesión conserva `profile`. */
+  readonly scope: ExtensionScope
   readonly inject: readonly string[]
   readonly provide: readonly string[]
   readonly version?: string
   readonly state: ExtensionState
-  /** Keys de `inject` que la sesión no publica; es lo que explica un `pending`. */
+  /** Keys de `inject` que la sesión no publica; es el diagnóstico del fallo (D118). */
   readonly unresolved: readonly string[]
   /** Tools que el componente publicó en el registro de la sesión. */
   readonly tools: readonly string[]
@@ -1837,7 +1957,7 @@ export type ApprovalDecisionSource = "client" | "timeout" | "cancel" | "unload"
 export interface ApprovalArtifact {
   readonly id: string
   readonly hash: string
-  readonly scope: "session" | "profile"
+  readonly scope: ExtensionScope
 }
 
 /**
@@ -2098,6 +2218,8 @@ declare module "@stroma/core" {
     shell: ShellService
     web: WebService
     extensions: Extensions
+    /** Generación de los artefactos del perfil con la que se montó la sesión (I5/I6, M14.4). */
+    extensionGeneration: string
   }
 }
 

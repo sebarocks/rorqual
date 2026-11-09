@@ -59,8 +59,9 @@ export RORQUAL_HTTP_TOKEN="$(deno task token)"
 ### Los modos, por runtime
 
 El arranque es un **modo** del lanzador (M15): `repl` para la CLI, `ask` para una consulta one-shot,
-`serve` para la API HTTP/SSE y `serve --ui` para la API y el cliente. Cada runtime ejecuta el bin de
-su arnés (`hosts/<runtime>/bin.ts`); ninguno necesita a los otros:
+`profile` para instalar un artefacto en un perfil, `serve` para la API HTTP/SSE y `serve --ui` para
+la API y el cliente. Cada runtime ejecuta el bin de su arnés (`hosts/<runtime>/bin.ts`); ninguno
+necesita a los otros:
 
 ```bash
 # Deno

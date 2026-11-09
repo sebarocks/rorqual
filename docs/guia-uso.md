@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 780 tests en verde y los seis smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 814 tests en verde y los seis smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,8 +42,8 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 780 tests, ~7 s
-deno task test:platform:deno                    # 25 tests de la plataforma Deno
+deno task test                                  # 814 tests, ~7 s
+deno task test:platform:deno                    # 29 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts      # loader declarativo
@@ -84,8 +84,8 @@ Los paquetes de plataforma tienen su propia suite; no necesitan que la suite del
 runtime:
 
 ```bash
-deno task test:platform:node                    # 26 tests con Node 24 o 26
-deno task test:platform:bun                     # 25 tests con Bun 1.4
+deno task test:platform:node                    # 30 tests con Node 24 o 26
+deno task test:platform:bun                     # 29 tests con Bun 1.4
 ```
 
 ---
@@ -160,15 +160,15 @@ Comandos disponibles:
 
 Las sesiones se persisten como JSONL en el **home** (`RORQUAL_HOME` o `~/.rorqual/sessions`); con
 `--local` van a `<workspace>/.rorqual/sessions` y con `--sessions <dir>` a donde digas. El formato
-vigente es **v3**: la cabecera declara `v` y `mode` —y `workspace` cuando el entrypoint lo conoce—,
-y cada entrada del árbol lleva `id`/`parentId`. Una sesión v0–v2 se lee sin reescribirse y se
-muestra **sin agrupar**. `/sessions` imprime una cabecera por workspace (o «sin agrupar» al final);
-`/history`, `/containment` y `/usage` leen la vista de sesión sin montar el árbol. Las ejecuciones
-no bloquean el lector, así que `/cancel` sigue disponible mientras el modelo responde. `/prompt`
-muestra las secciones del sistema y `/compact` pide una compactación manual (no se puede mientras
-hay un run).
+vigente es **v4**: la cabecera declara `v`, `mode` —y `workspace` cuando el entrypoint lo conoce—, y
+`generation` cuando la sesión cargó un perfil (M14.4), y cada entrada del árbol lleva
+`id`/`parentId`. Una sesión v0–v3 se lee sin reescribirse y se muestra **sin agrupar** si no declara
+el workspace. `/sessions` imprime una cabecera por workspace (o «sin agrupar» al final); `/history`,
+`/containment` y `/usage` leen la vista de sesión sin montar el árbol. Las ejecuciones no bloquean
+el lector, así que `/cancel` sigue disponible mientras el modelo responde. `/prompt` muestra las
+secciones del sistema y `/compact` pide una compactación manual (no se puede mientras hay un run).
 
-**Contexto (M8/M9).** El `.jsonl` v3 admite, además de mensajes, operaciones y aprobaciones,
+**Contexto (M8/M9).** El `.jsonl` v4 admite, además de mensajes, operaciones y aprobaciones,
 mensajes `system` con `sections` (el prompt como parches por nombre), mensajes `user` con `source`
 (contextos durables como `environment`) y registros `compaction` con `summary` y `firstKeptEntryId`.
 Son tipos aditivos: no sube la versión del formato y un binario anterior los aparta en cuarentena en
@@ -366,6 +366,9 @@ lanzador valida antes de montar nada.
   sessions/<id>.jsonl
   extensions/<id>/
   profiles/dev/profile.json
+  profiles/dev/extensions/index.jsonl
+  profiles/dev/extensions/approvals.jsonl
+  profiles/dev/declarations/<hash>.json
 ```
 
 ```json
@@ -399,6 +402,33 @@ Reglas que conviene conocer:
 - **La composición por defecto sigue siendo `default`.** Un perfil es la forma de elegir
   `capabilities`, que monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay
   store.
+- **El perfil también declara extensiones.** Con `--profile`, cada sesión monta las declaraciones de
+  `profiles/<nombre>/extensions/index.jsonl` con `scope: "profile"` (S1) y la de sesión gana si
+  repite id (S5). El archivo `profile.json` no las contiene: viven en el índice de su ámbito. Hace
+  falta una composición que monte el host (`capabilities`). Para instalar un artefacto:
+
+  ```bash
+  deno run --env-file=.env --allow-env --allow-net \
+    --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" \
+    hosts/deno/bin.ts --profile dev profile --install ./manifiesto.json
+  ```
+
+  El manifiesto es el mismo JSON de `create_component` (`id`, `purpose`, `inject`, `provide`,
+  `source`), y puede traer un `descriptor` de publicación (`version` del autor, `format`
+  `source`/`bundle`, `harness`, `bundleHash`, `sourceHash?`, `builtWith?` y `provenance`) que se
+  valida contra la versión del núcleo antes de escribir (M14.8). El comando muestra `id@hash` y pide
+  confirmación por el terminal; una negativa no escribe nada. Para retirarlo:
+
+  ```bash
+  deno run --env-file=.env --allow-env --allow-net \
+    --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" \
+    hosts/deno/bin.ts --profile dev profile --remove line_count
+  ```
+
+  La retirada anexa un `remove` al índice y pide confirmación; no borra el módulo, que se conserva
+  para las generaciones vivas hasta la recolección (M14.9). La aprobación queda en `approvals.jsonl`
+  y la declaración vigente se archiva por generación en `profiles/<nombre>/declarations/<hash>.json`
+  al montar la sesión (M14.5, M14.6, M14.7).
 
 ### 4.6 Consulta rápida: `ask`
 
@@ -723,7 +753,7 @@ import { denoSessionFileSystem } from "@rorqual/platform-deno"
 
 await ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
-  workspace: Deno.cwd(), // queda en la cabecera v3 y agrupa la sesión
+  workspace: Deno.cwd(), // queda en la cabecera v4 y agrupa la sesión
   fileSystem: denoSessionFileSystem,
   mode: "workspace-write", // default del store
   containment: backend, // SandboxBackend; sin él, solo `full`
@@ -741,7 +771,7 @@ session.service("containment") // { mode, enforcement, backend }
   `{ mode }`) y en la CLI (`/containment`). Sin backend, `full` reporta `none`.
 - **Fallo cerrado:** `mode: "read-only"` sin backend falla al construir el store; `create({ mode })`
   con un modo no aplicable falla el alta con `not_implemented`. No hay degradación silenciosa.
-- **Registro durable:** la cabecera v3 guarda el modo efectivo (D124) y abrir una sesión lo
+- **Registro durable:** la cabecera v4 guarda el modo efectivo (D124) y abrir una sesión lo
   revalida; un modo que este binario no aplica falla cerrado (`not_implemented`) en vez de
   degradarse al default. Una sesión v0–v2 no tiene modo en la cabecera y usa el del store.
 - **Contención real:** hoy es el contenedor. La postura, la receta y lo que queda fuera están en
@@ -792,6 +822,18 @@ El artefacto es un `mod.js` versionado por contenido (SHA-256 corto), nunca por 
 ```text
 .rorqual/extensions/<sessionId>/<componentId>/<hash>/mod.js
 ```
+
+El índice de la sesión (`index.jsonl`) es append-only y cada `install` declara su `scope` y su
+`intent` (qué inyecta y qué provee); `list_components` devuelve el ámbito junto al estado. Las
+líneas anteriores a M14.1 se siguen leyendo como ámbito de sesión. Un `inject` que el árbol no
+publica rechaza la instalación y, al reabrir, deja la extensión en `failed` con el servicio nombrado
+(D118): no hay espera silenciosa.
+
+Con `--profile <nombre>`, cada sesión monta también las declaraciones del índice del perfil y las
+marca con `scope: "profile"` (S1); si la sesión declara el mismo id, gana la de sesión (S5) y
+`remove_component` no retira declaraciones de perfil. La sesión registra además la generación del
+conjunto en su cabecera v4 (`generation`), pero reabrir sin `--profile` todavía no la reproduce: el
+dato queda escrito y los artefactos no se montan.
 
 El validador exige un archivo UTF-8 de como máximo 64 KiB, sin imports ni globals de host (`Deno`,
 `process`, `Bun`, `require`, especificadores de runtime, `eval`, `new Function`, `fetch`,

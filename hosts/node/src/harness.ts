@@ -1,9 +1,10 @@
 /** Arnés de Node: puertos del host, modos por defecto y driver por señal (M15.2). */
-import { profileReader, resolveHome } from "@rorqual/harness"
+import { homeLayout, profileReader, resolveHome } from "@rorqual/harness"
 import { defaultModes, signalDriver } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import {
   nodeEnvironment,
+  nodeExtensionStore,
   nodePathStyle,
   nodeServe,
   nodeSessionFileSystem,
@@ -36,6 +37,12 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
   const profiles = home === undefined
     ? undefined
     : profileReader({ fileSystem: nodeSessionFileSystem, home, pathStyle: nodePathStyle })
+  // El modo `profile` instala artefactos en el perfil sin montar sesión; el store se resuelve
+  // sobre el home (el perfil nunca se mueve con `--local`, D119) y no sobre el layout del lanzador.
+  const layout = home === undefined ? undefined : homeLayout(home, nodePathStyle)
+  const extensionStore = layout === undefined
+    ? undefined
+    : nodeExtensionStore({ directory: layout.extensions, profiles: layout.profiles })
   return {
     name: "node",
     ports: {
@@ -48,6 +55,7 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
       terminal: nodeTerminal,
       serve: nodeServe,
       assets: (request) => handler(request),
+      ...(extensionStore === undefined ? {} : { extensionStore }),
     },
     modes: defaultModes(),
     driver: signalDriver,

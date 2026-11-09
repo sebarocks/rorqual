@@ -15,6 +15,8 @@
  *   cerrado.
  * - Versión por hash y path versionado, sin `?v=`: Bun reutiliza el módulo si solo cambia el query
  *   string (D113).
+ * - El índice declara ámbito e intent (M14.1): esta entrega escribe `scope: "session"` y el `intent`
+ *   que valida el montaje; el host de perfil llega en la entrega siguiente.
  * - Workers fuera: el puerto `ExtensionStore` queda preparado para un registro futuro (D114).
  *
  * El servicio `extensions` es la superficie de lectura y de operación; las tools son envoltorios
@@ -32,9 +34,12 @@ import type {
   CreateComponentInput,
   CreateComponentResult,
   ExtensionInfo,
+  ExtensionIntent,
   ExtensionRecord,
   Extensions,
+  ExtensionScope,
   ExtensionState,
+  ExtensionStore,
   ExtensionStoreFactory,
   HarnessEvent,
   ToolApproval,
@@ -44,6 +49,7 @@ import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import {
   contentVersion,
   EXTENSION_MAX_PER_SESSION,
+  extensionGeneration,
   isVersion,
   previewSource,
   readCreateInput,
@@ -54,13 +60,22 @@ import {
 const INSTALL_KIND = "extension.install"
 /** Bytes del source que viajan en el detalle del approval. */
 const APPROVAL_PREVIEW_BYTES = 8 * 1024
+/**
+ * Ámbito que declara el host de sesión (M14.1).
+ *
+ * La instalación por perfil no pasa por esta tool: la declara el perfil y la monta su host. Mientras
+ * ese host no exista, todo lo que se instala aquí es de la sesión.
+ */
+const SESSION_SCOPE: ExtensionScope = "session"
+/** Ámbito de los artefactos que declara el perfil y esta sesión instancia (S1, M14.3). */
+const PROFILE_SCOPE: ExtensionScope = "profile"
 /** Estado vivo de una extensión instalada en esta sesión. */
 interface Installed {
   readonly id: string
   readonly purpose: string
-  readonly inject: readonly string[]
-  readonly provide: readonly string[]
   readonly version: string
+  readonly scope: ExtensionScope
+  readonly intent: ExtensionIntent
   path: string
   url: string
   readonly createdAt: string
@@ -89,8 +104,9 @@ export interface ExtensionHostOptions {
  * Monta el host de extensiones de la sesión.
  *
  * En `apply` lee el índice, verifica el hash de cada artefacto, monta el loader y publica
- * `extensions`. Una extensión restaurada que inyecta un servicio montado después queda `PENDING` y
- * se activa sola cuando el servicio aparece.
+ * `extensions`. El `intent` se valida contra el árbol en la instalación y en la restauración: una
+ * extensión que inyecta un servicio que la sesión no publica se abre en `failed` con el servicio
+ * faltante (D118); no queda esperando a que otro lo publique.
  */
 export function extensionHostComponent(options: ExtensionHostOptions): Component {
   if (options.store === undefined) {
@@ -108,15 +124,48 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
     // El bus del ámbito de la sesión: por ahí viajan `extension.*` y los cambios de composición.
     // `tools` se inyecta porque el host lee el registro vivo para atribuir las tools publicadas.
     inject: ["events", "tools"],
-    provide: ["extensions"],
+    // `extensionGeneration` se declara aunque falte sin perfil: el runtime solo deja publicar keys
+    // declaradas por el componente, y la sesión la lee cuando existe (M14.4).
+    provide: ["extensions", "extensionGeneration"],
     apply: async function* (ctx, config) {
-      const sessionId = readSessionId(config)
+      const { sessionId, profile, profileDigest } = readSessionConfig(config)
       const store = storeFactory.forSession(sessionId)
       const loader = new Loader(ctx, importer === undefined ? {} : { importer })
+      /** Declaraciones de la sesión: son las que instala y retira `create_component` (S5). */
       const records = new Map<string, Installed>()
+      /** Declaraciones del perfil: se montan aquí y no se editan desde la sesión (S1, S5). */
+      const profileRecords = new Map<string, Installed>()
       /** Tool publicada → extensión que la registró. Se actualiza al reconciliar. */
       const owners = new Map<string, string>()
       const indexErrors: string[] = []
+      const profileErrors: string[] = []
+
+      /** Vista combinada: el perfil queda debajo y la sesión encima (S5). */
+      const visibleRecords = (): Map<string, Installed> => new Map([...profileRecords, ...records])
+
+      /**
+       * Store del perfil declarado, si lo hay. Un host sin raíz de perfiles falla cerrado al pedirlo;
+       * el fallo se reporta y la sesión arranca con sus propias declaraciones.
+       */
+      let profileStore: ExtensionStore | undefined
+      if (profile !== undefined) {
+        try {
+          profileStore = storeFactory.forProfile(profile)
+        } catch (error) {
+          profileErrors.push(
+            `the profile "${profile}" store is not available: ${describeError(error)}`,
+          )
+        }
+      }
+
+      /** Store del ámbito que corresponde a un registro (S1): sesión o perfil. */
+      const storeOf = (record: Installed): ExtensionStore => {
+        if (record.scope === SESSION_SCOPE) return store
+        if (profileStore === undefined) {
+          throw new Error(`the profile "${profile}" store is not available`)
+        }
+        return profileStore
+      }
 
       const publish = (event: HarnessEvent): void => ctx.events.publish(event)
       const toolsNow = (): Set<string> => new Set(ctx.tools.list().map((tool) => tool.name))
@@ -151,9 +200,17 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
       const unresolvedOf = (record: Installed): readonly string[] => {
         if (stateOf(record) === "active") return []
         // `ctx.get` resuelve contra el árbol de la sesión sin montar nada: una key que no está es
-        // exactamente lo que mantiene la fiber en `PENDING`.
-        return record.inject.filter((key) => ctx.get(key) === undefined)
+        // exactamente lo que explica el fallo (D118).
+        return record.intent.inject.filter((key) => ctx.get(key) === undefined)
       }
+
+      /** Keys que el árbol no publica ahora mismo; es la lectura estricta de I7 (D118). */
+      const missingIn = (keys: readonly string[]): readonly string[] =>
+        keys.filter((key) => ctx.get(key) === undefined)
+
+      /** Mensaje estable que nombra los servicios faltantes (I7). */
+      const describeMissing = (keys: readonly string[]): string =>
+        `the session does not publish ${keys.map((key) => `"${key}"`).join(", ")}`
 
       const toolsOf = (id: string): readonly string[] =>
         [...owners].filter(([, owner]) => owner === id).map(([name]) => name).sort()
@@ -161,8 +218,9 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
       const infoOf = (record: Installed): ExtensionInfo => ({
         id: record.id,
         purpose: record.purpose,
-        inject: [...record.inject],
-        provide: [...record.provide],
+        scope: record.scope,
+        inject: [...record.intent.inject],
+        provide: [...record.intent.provide],
         version: record.version,
         state: stateOf(record),
         unresolved: unresolvedOf(record),
@@ -190,7 +248,7 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
           if (owner === undefined) {
             // Una extensión que esperaba un servicio de otra pudo activarse en esta pasada: las
             // tools nuevas son suyas aunque el foco sea la entrada recién añadida.
-            const activated = [...records.keys()].filter((id) =>
+            const activated = [...visibleRecords().keys()].filter((id) =>
               beforeStates.get(id) !== "active" && fiberState(id) === "active"
             )
             if (activated.length === 1) owner = activated[0]
@@ -206,7 +264,7 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
       }
 
       const statesNow = (): Map<string, ExtensionState> =>
-        new Map([...records].map(([id, record]) => [id, stateOf(record)]))
+        new Map([...visibleRecords()].map(([id, record]) => [id, stateOf(record)]))
 
       /** Serializa las mutaciones: el índice y el loader no admiten interleaving. */
       let mutations: Promise<unknown> = Promise.resolve()
@@ -221,9 +279,10 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
       /**
        * Instala (o actualiza) un componente.
        *
-       * El orden importa: valida antes de tocar disco, escribe la versión nueva, reconcilia y solo
-       * entonces anota el `install` con la configuración **comprometida**. Una instalación fallida
-       * no deja un registro que se reintente al reabrir.
+       * El orden importa: valida antes de tocar disco, comprueba el `intent` contra el árbol
+       * (D118), escribe la versión nueva, reconcilia y solo entonces anota el `install` con la
+       * configuración **comprometida**. Una instalación fallida no deja un registro que se
+       * reintente al reabrir.
        */
       const install = async (input: CreateComponentInput): Promise<CreateComponentResult> => {
         const valid = readCreateInput(input)
@@ -231,26 +290,52 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
         const version = await contentVersion(valid.source)
         // La misma fuente es la misma versión: reinstalarla no reimporta ni duplica el índice. La
         // idempotencia es lo que hace seguro que el modelo reintente una llamada que ya funcionó.
+        // `pending` no cuenta: con D118 no es un estado aceptable para una instalación.
         const currentState = previous === undefined ? "inactive" : fiberState(previous.id)
         if (
           previous !== undefined && previous.version === version && previous.failed === false &&
-          (currentState === "active" || currentState === "pending")
+          currentState === "active"
         ) {
           return { ...infoOf(previous), url: previous.url, path: previous.path }
         }
-        if (previous === undefined && records.size >= maxExtensions) {
+        // El tope cuenta lo visible: una declaración de sesión que sombrea a una de perfil no
+        // aumenta el número de artefactos montados (S5).
+        const replaces = records.has(valid.id) || profileRecords.has(valid.id)
+        if (!replaces && visibleRecords().size >= maxExtensions) {
           throw new HarnessError(
             HarnessErrorCode.CONFLICT,
             `The session cannot hold more than ${maxExtensions} extensions`,
+          )
+        }
+        // D118: un `inject` que el árbol no publica rechaza la instalación antes de escribir nada.
+        // Así no queda un artefacto huérfano ni una fiber esperando en silencio.
+        const missing = missingIn(valid.inject)
+        if (missing.length > 0) {
+          return await failedInstall(
+            {
+              id: valid.id,
+              purpose: valid.purpose,
+              version,
+              scope: SESSION_SCOPE,
+              intent: { inject: valid.inject, provide: valid.provide },
+              path: "",
+              url: "",
+              createdAt: now().toISOString(),
+              failed: true,
+              errors: [],
+            },
+            previous,
+            describeMissing(missing),
+            missing,
           )
         }
         const artifact = await store.writeModule(valid.id, version, valid.source)
         const attempt: Installed = {
           id: valid.id,
           purpose: valid.purpose,
-          inject: valid.inject,
-          provide: valid.provide,
           version,
+          scope: SESSION_SCOPE,
+          intent: { inject: valid.inject, provide: valid.provide },
           path: artifact.path,
           url: artifact.url,
           createdAt: now().toISOString(),
@@ -264,7 +349,11 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
         }
         const beforeTools = toolsNow()
         const beforeStates = statesNow()
-        const nextEntries = [...loader.entries.filter((item) => item.id !== valid.id), entry]
+        // La composición anterior hace falta para revertir: si el `pending` aparece después de
+        // reemplazar a la versión previa (el componente inyecta lo que esa versión proveía), quitar
+        // la entrada nueva no basta; hay que volver a la lista anterior completa.
+        const previousEntries = loader.entries
+        const nextEntries = [...previousEntries.filter((item) => item.id !== valid.id), entry]
         let report
         try {
           report = await loader.reconcile(nextEntries)
@@ -276,6 +365,20 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
           return await failedInstall(attempt, previous, describeError(failure.error))
         }
         const state = fiberState(valid.id)
+        if (state === "pending") {
+          // El pre-chequeo cubre el caso normal; esto cubre el reemplazo de un proveedor propio y
+          // cualquier diferencia entre el `inject` declarado y el que el módulo carga de verdad.
+          const unresolved = [...(loader.fiber(valid.id)?.unresolved ?? [])]
+          await loader.reconcile(previousEntries).catch(() => undefined)
+          return await failedInstall(
+            attempt,
+            previous,
+            unresolved.length > 0
+              ? describeMissing(unresolved)
+              : "the component did not reach a consistent state",
+            unresolved,
+          )
+        }
         if (state === "failed" || state === "inactive") {
           return await failedInstall(
             attempt,
@@ -291,9 +394,9 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
             type: "install",
             id: valid.id,
             purpose: valid.purpose,
-            inject: valid.inject,
-            provide: valid.provide,
             version,
+            scope: SESSION_SCOPE,
+            intent: { inject: [...valid.inject], provide: [...valid.provide] },
             createdAt: attempt.createdAt,
           }))
         } catch (error) {
@@ -313,13 +416,17 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
        * queda huérfano cuando había una anterior: el puerto retira versiones por componente, no una
        * sola, y borrar el directorio del id destruiría la versión que sigue activa. La limpieza de
        * la sesión lo recoge; el índice no lo menciona.
+       *
+       * `unresolved` se pasa cuando el fallo ya trae su diagnóstico —el `pending` de la fiber o el
+       * pre-chequeo—; si no, se recalcula contra el árbol.
        */
       const failedInstall = async (
         attempt: Installed,
         previous: Installed | undefined,
         message: string,
+        unresolved?: readonly string[],
       ): Promise<CreateComponentResult> => {
-        if (previous === undefined) {
+        if (previous === undefined && attempt.url !== "") {
           await store.removeModule(attempt.id).catch(() => undefined)
         }
         const errors = [message]
@@ -330,21 +437,22 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
         return {
           id: attempt.id,
           purpose: attempt.purpose,
-          inject: attempt.inject,
-          provide: attempt.provide,
+          scope: attempt.scope,
+          inject: [...attempt.intent.inject],
+          provide: [...attempt.intent.provide],
           version: attempt.version,
           state: "failed",
-          unresolved: attempt.inject.filter((key) => ctx.get(key) === undefined),
+          unresolved: [...(unresolved ?? missingIn(attempt.intent.inject))],
           tools: [],
           errors,
-          url: attempt.url,
-          path: attempt.path,
+          ...(attempt.url === "" ? {} : { url: attempt.url, path: attempt.path }),
         }
       }
 
       const remove = async (id: string): Promise<boolean> => {
         const parsed = readId(id)
-        if (!records.has(parsed) && loader.fiber(parsed) === undefined) return false
+        // Una declaración de perfil no se retira desde la sesión (S5): el perfil no es suyo.
+        if (!records.has(parsed)) return false
         const beforeTools = toolsNow()
         const beforeStates = statesNow()
         let report
@@ -398,7 +506,7 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
         install: (input) => serialize(() => install(input)),
         remove: (id) => serialize(() => remove(id)),
         list: () =>
-          [...records.values()]
+          [...visibleRecords().values()]
             .map(infoOf)
             .sort((left, right) => left.id.localeCompare(right.id)),
       }
@@ -413,11 +521,59 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
         indexErrors.push(`the index could not be read: ${describeError(error)}`)
       }
       if (index !== undefined) {
-        readIndex(index, records, indexErrors)
+        readIndex(index, records, indexErrors, SESSION_SCOPE)
+      }
+      // S1: la declaración del perfil se monta en el árbol de cada sesión. Su índice se lee aparte
+      // y un fallo se reporta, igual que el de la sesión.
+      let generation: string | undefined
+      if (profileStore !== undefined) {
+        try {
+          const profileIndex = await profileStore.readIndex()
+          if (profileIndex !== undefined) {
+            readIndex(profileIndex, profileRecords, profileErrors, PROFILE_SCOPE)
+          }
+          // I5: la generación identifica el conjunto declarado —declaración y entradas en orden—,
+          // no lo que consiguió montarse. Se calcula tras leer el índice y antes de montar.
+          if (profileDigest !== undefined) {
+            const entries = [...profileRecords.values()].map((record) => ({
+              id: record.id,
+              version: record.version,
+              scope: record.scope,
+              intent: record.intent,
+            }))
+            generation = await extensionGeneration(profileDigest, entries)
+            // M14.5 y M14.11: la declaración y el conjunto de entradas quedan copiados bajo la
+            // generación (§10 del modelo). Si una copia falla, la sesión sigue y se reporta.
+            if (profile !== undefined) {
+              try {
+                await storeFactory.archiveDeclaration(profile, generation)
+              } catch (error) {
+                profileErrors.push(
+                  `the profile declaration could not be archived: ${describeError(error)}`,
+                )
+              }
+              try {
+                await storeFactory.archiveGenerationEntries(profile, generation, {
+                  declaration: profileDigest,
+                  entries,
+                })
+              } catch (error) {
+                profileErrors.push(
+                  `the generation entries could not be archived: ${describeError(error)}`,
+                )
+              }
+            }
+          }
+        } catch (error) {
+          profileErrors.push(
+            `the profile "${profile}" index could not be read: ${describeError(error)}`,
+          )
+        }
       }
       const committed: Array<{ record: Installed; entry: ComponentEntry }> = []
-      for (const record of records.values()) {
-        const source = await store.readModule(record.id, record.version).catch((error) => {
+      for (const record of visibleRecords().values()) {
+        const recordStore = storeOf(record)
+        const source = await recordStore.readModule(record.id, record.version).catch((error) => {
           record.failed = true
           record.errors.push(`the module could not be read: ${describeError(error)}`)
           return undefined
@@ -438,7 +594,7 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
           continue
         }
         try {
-          const artifact = await store.writeModule(record.id, record.version, source)
+          const artifact = await recordStore.writeModule(record.id, record.version, source)
           record.path = artifact.path
           record.url = artifact.url
           committed.push({
@@ -455,9 +611,17 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
         }
       }
 
-      // Una entrada a la vez: así se atribuyen las tools y una extensión que espera un servicio de
-      // otra se activa cuando la siguiente entra.
+      // Una entrada a la vez y en el orden del índice: con D118 una extensión que inyecta un
+      // servicio que el árbol no publica en su turno se abre en `failed`, no espera a otra.
       for (const candidate of committed) {
+        // D118/I7: el `intent` se valida contra el árbol donde se monta. Si falta una key, la
+        // extensión queda fallida con el servicio nombrado y el resto del árbol no se toca.
+        const missing = missingIn(candidate.record.intent.inject)
+        if (missing.length > 0) {
+          candidate.record.failed = true
+          candidate.record.errors.push(describeMissing(missing))
+          continue
+        }
         const beforeTools = toolsNow()
         const beforeStates = statesNow()
         const nextEntries = [
@@ -477,12 +641,38 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
           candidate.record.failed = true
           candidate.record.errors.push(describeError(failure.error))
         }
+        if (fiberState(candidate.record.id) === "pending") {
+          // Defensivo: el chequeo previo cubre el caso normal, pero una diferencia entre el
+          // `inject` declarado y el que el módulo declara se detecta aquí. Se revierte la entrada
+          // para que no quede esperando en silencio.
+          const unresolved = [...(loader.fiber(candidate.record.id)?.unresolved ?? [])]
+          await loader.reconcile(loader.entries.filter((entry) => entry.id !== candidate.record.id))
+            .catch(() => undefined)
+          candidate.record.failed = true
+          candidate.record.errors.push(
+            unresolved.length > 0
+              ? describeMissing(unresolved)
+              : "the component did not reach a consistent state",
+          )
+          continue
+        }
         syncTools([candidate.record.id], beforeTools, beforeStates)
       }
 
-      yield ctx.provide("extensions", service)
+      // La generación se publica en la misma etapa que el servicio: el store la lee al montar y la
+      // escribe en la cabecera (I6, M14.4). Solo existe con perfil y declaración.
+      const cleanup = ctx.provide("extensions", service)
+      if (generation === undefined) {
+        yield cleanup
+      } else {
+        const generationCleanup = ctx.provide("extensionGeneration", generation)
+        yield () => {
+          generationCleanup()
+          cleanup()
+        }
+      }
 
-      for (const record of records.values()) {
+      for (const record of visibleRecords().values()) {
         const info = infoOf(record)
         if (info.state === "failed") {
           publish({ type: "extension.failed", sessionId, id: info.id, errors: [...info.errors] })
@@ -492,6 +682,9 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
       }
       for (const error of indexErrors) {
         publish({ type: "extension.failed", sessionId, id: "<index>", errors: [error] })
+      }
+      for (const error of profileErrors) {
+        publish({ type: "extension.failed", sessionId, id: "<profile>", errors: [error] })
       }
     },
   }
@@ -601,7 +794,7 @@ export function listComponentsTool(): Component {
   return extensionTool((extensions) => ({
     name: "list_components",
     description:
-      "List the extensions installed in this session with their state, published tools, unresolved dependencies and errors.",
+      "List the extensions installed in this session with their declaration scope, state, published tools, unresolved dependencies and errors.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     execute: () => extensions.list(),
   }))
@@ -649,15 +842,22 @@ async function installApproval(input: unknown): Promise<ToolApproval> {
     },
     ...(id === "(invalid)"
       ? {}
-      : { artifact: { id, hash: await contentVersion(source), scope: "session" as const } }),
+      : { artifact: { id, hash: await contentVersion(source), scope: SESSION_SCOPE } }),
   }
 }
 
-/** Reconstruye el índice con tolerancia: una línea inválida se reporta y se salta. */
+/**
+ * Reconstruye el índice de **un ámbito** con tolerancia: una línea inválida se reporta y se salta.
+ *
+ * `scope` es el ámbito del índice: un registro sin `scope` se lee con ese ámbito (compatibilidad
+ * con las líneas anteriores a M14.1), y una línea que declare otro ámbito es malformada para este
+ * índice.
+ */
 function readIndex(
   text: string,
   records: Map<string, Installed>,
   errors: string[],
+  scope: ExtensionScope,
 ): void {
   const lines = text.split("\n")
   // El índice se escribe con salto final; si alguien quitó el último, su línea sigue siendo válida.
@@ -692,7 +892,7 @@ function readIndex(
       errors.push(`index line ${position + 1} has an unknown type`)
       continue
     }
-    const record = readInstallRecord(value)
+    const record = readInstallRecord(value, scope)
     if (record === undefined) {
       errors.push(`index line ${position + 1} has a malformed install record`)
       continue
@@ -711,23 +911,35 @@ function isValidId(value: string): boolean {
   }
 }
 
-/** Valida un registro `install` del índice sin confiar en el disco. */
-function readInstallRecord(value: Record<string, unknown>): Installed | undefined {
+/**
+ * Valida un registro `install` del índice sin confiar en el disco.
+ *
+ * Acepta las dos formas: la actual (`scope` + `intent`) y la anterior a M14.1 (`inject`/`provide` en
+ * la raíz, sin ámbito). Un registro sin `scope` toma el ámbito del índice —sesión o perfil—; una
+ * línea que declare otro ámbito, o uno desconocido, se descarta como malformada.
+ */
+function readInstallRecord(
+  value: Record<string, unknown>,
+  scope: ExtensionScope,
+): Installed | undefined {
   try {
     const id = readId(value.id)
     const purpose = typeof value.purpose === "string" ? value.purpose : ""
-    const inject = readStringList(value.inject)
-    const provide = readStringList(value.provide)
+    // La forma actual usa `intent`; solo un registro sin él es de la forma anterior a M14.1, donde
+    // las listas vivían en la raíz. Un `intent` presente pero malformado no se reinterpreta.
+    const intent = value.intent === undefined ? readLegacyIntent(value) : readIntent(value.intent)
     const version = value.version
+    const declared = value.scope === undefined ? scope : readScope(value.scope)
     const createdAt = value.createdAt
-    if (purpose.length === 0 || inject === undefined || provide === undefined) return undefined
+    if (declared !== scope) return undefined
+    if (purpose.length === 0 || intent === undefined) return undefined
     if (!isVersion(version) || typeof createdAt !== "string") return undefined
     return {
       id,
       purpose,
-      inject,
-      provide,
       version,
+      scope: declared,
+      intent,
       path: "",
       url: "",
       createdAt,
@@ -739,12 +951,54 @@ function readInstallRecord(value: Record<string, unknown>): Installed | undefine
   }
 }
 
-/** Normaliza el input de `apply` a la identidad de la sesión. */
-function readSessionId(config: unknown): string {
+/** Declaración de la forma actual: un objeto con `inject` y `provide`. */
+function readIntent(value: unknown): ExtensionIntent | undefined {
+  if (!isRecord(value)) return undefined
+  const inject = readStringList(value.inject)
+  const provide = readStringList(value.provide)
+  if (inject === undefined || provide === undefined) return undefined
+  return { inject, provide }
+}
+
+/** Declaración de un registro anterior a M14.1: las listas viven en la raíz del registro. */
+function readLegacyIntent(value: Record<string, unknown>): ExtensionIntent | undefined {
+  const inject = readStringList(value.inject)
+  const provide = readStringList(value.provide)
+  if (inject === undefined || provide === undefined) return undefined
+  return { inject, provide }
+}
+
+/** Ámbito declarado, o `undefined` si la línea no lo declara con una forma conocida. */
+function readScope(value: unknown): ExtensionScope | undefined {
+  return value === "session" || value === "profile" ? value : undefined
+}
+
+/** Normaliza el input de `apply` a la sesión y al perfil cuyas extensiones se montan (S1). */
+function readSessionConfig(
+  config: unknown,
+): { readonly sessionId: string; readonly profile?: string; readonly profileDigest?: string } {
   if (!isRecord(config) || typeof config.id !== "string" || config.id.length === 0) {
     throw new TypeError("extensionHostComponent requires a session config with an id")
   }
-  return config.id
+  if (
+    config.profile !== undefined &&
+    (typeof config.profile !== "string" || config.profile.length === 0)
+  ) {
+    throw new TypeError("extensionHostComponent requires config.profile to be a non-empty string")
+  }
+  if (
+    config.profileDigest !== undefined &&
+    (typeof config.profileDigest !== "string" || config.profileDigest.length === 0)
+  ) {
+    throw new TypeError(
+      "extensionHostComponent requires config.profileDigest to be a non-empty string",
+    )
+  }
+  return {
+    sessionId: config.id,
+    ...(config.profile === undefined ? {} : { profile: config.profile }),
+    ...(config.profileDigest === undefined ? {} : { profileDigest: config.profileDigest }),
+  }
 }
 
 function readPositiveInteger(value: number, field: string): number {

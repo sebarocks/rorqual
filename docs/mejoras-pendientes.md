@@ -449,8 +449,46 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### Extensiones declarativas por perfil (M14)
 
-- **Estado.** Diseño cerrado en [`modelo-extensiones.md`](modelo-extensiones.md); sin implementar.
-  El primer paso —registro con `scope` e `intent`— no depende de nada.
+- **Estado.** **En implementación.** Diseño cerrado en
+  [`modelo-extensiones.md`](modelo-extensiones.md). **M14.1 —registro con `scope` e `intent`— está
+  hecho** (D148), **M14.2 —validación del `intent` contra el árbol— también** (D118), **M14.3
+  —instanciación por sesión de la declaración del perfil (S1/S5)— también** (D118), **M14.4 —la
+  generación en la cabecera v4— también** (D149, ratificada), **M14.5 —la copia
+  `declarations/<hash>.json`— también**, **M14.6 —la instalación de perfil con aprobación durable—
+  también** (D150, Q9 resuelta), **M14.7 —el modo `profile` que pregunta por terminal— también** y
+  **M14.8 —el descriptor y el rango de `harness`— también**, **M14.9 —la retirada— también** y
+  **M14.10 —el formato `source`/`bundle`— también** y **M14.11 —el mapeo generación→conjunto—
+  también**. Siguen la recarga y la reproducción completa (montar el conjunto al abrir).
+- **M14.4 — la generación (hecho, D149 ratificada).** `extensionGeneration` calcula el SHA-256 del
+  conjunto declarado —digest del perfil (D142) y entradas efectivas del índice, en orden—; el host
+  la publica al montar, `create` la escribe en la cabecera v4 y reabrir no la sobrescribe (I6). La
+  alternativa descartada por ahora —una entrada durable por apertura— exigía una API nueva del store
+  y también v4. Reproducir la generación grabada (no solo registrarla) sigue pendiente: exige fijar
+  el conjunto de artefactos, y el mapeo de una generación a su punto del índice append-only no está
+  diseñado. M14.5 añade la copia de la declaración por generación (`archiveDeclaration`), que es la
+  base de esa reconstrucción pero no la completa.
+- **M14.6 — aprobación de perfil e instalación (hecho, Q9 resuelta por D150).** La aprobación cubre
+  la instalación y la ejecución; cada operación pasa por su costura y la tabla `approval.policy` del
+  perfil es la palanca por clase. `installProfileArtifact` valida la entrada, escribe el módulo, el
+  `install` con `scope: "profile"` y `approvals.jsonl`; la instalación se decide fuera de sesión.
+- **M14.7 — el canal de instalación (hecho).** `--profile <nombre> profile --install <manifiesto>`
+  lee el manifiesto, muestra `id@hash`, pregunta por el terminal y solo con `y`/`yes` llama a
+  `installProfileArtifact`; una negativa no escribe. `LauncherPorts` gana `extensionStore`, los tres
+  arneses lo construyen sobre el home y `Composition.start` recibe la selección para leer el perfil.
+  No hay `--remove` ni `--yes`.
+- **M14.8 — descriptor y rango de harness (hecho, paso 5).** `ProfileArtifactDescriptor` con
+  `version` del autor, `harness`, `bundleHash`, `sourceHash?`, `builtWith?` y `provenance`;
+  `assertProfileDescriptor` valida `id`/`bundleHash`, el rango contra `HARNESS_VERSION` y la
+  procedencia antes de escribir, y el instalador lo deja en `meta/<id>.json`. El rango es un
+  subconjunto de semver (exacto, comparadores, `^`, `~`, `*`; sin `||` ni pre-releases).
+- **M14.9 — la retirada (hecho).** `removeProfileArtifact` anexa el `remove` al índice y conserva el
+  módulo para las generaciones vivas; el modo `profile --remove` confirma por terminal. No pide la
+  aprobación de instalación (retirar reduce privilegios) y la recolección queda pendiente.
+- **M14.10 — formato y procedencia (hecho, paso 6).** El descriptor declara
+  `format: "source" |
+  "bundle"`; `source` exige procedencia `authored` y `bundle` exige
+  `builtWith` y procedencia `built` con entradas. El registro sigue aceptando un archivo; el formato
+  es metadata de auditoría.
 - **Problema.** Las extensiones solo existen por sesión: el agente las instala con
   `create_component` y viven en el store de esa sesión. No hay forma de declarar un conjunto de
   extensiones para todos los proyectos, ni de identificarlo por contenido, ni de aprobarlo una vez y
@@ -546,8 +584,12 @@ D124 (v3, workspace y modo), la etapa 2 en D120–D123, la etapa 3 en D125 (stre
 de sesión), la etapa 4 en D127 (servicio de prompt), D128 (tokens) y D129 (compactación) y la etapa
 5 se abrió con M10 en D130 (escritura y edición de archivos) y sigue con M12 (D133–D136), M15
 (D137–D140) y **M13 cerrada** (D141–D146): el home del harness, el perfil como fuente de selección y
-las composiciones registradas. De M14, el registro con `scope` e `intent` no depende de nada y puede
-ir en paralelo; la instalación de artefactos espera a M4.
+las composiciones registradas. De M14, el registro con `scope` e `intent` (M14.1, D148), la
+validación del `intent` (M14.2, D118), la instanciación por sesión (M14.3, S1/S5), la generación en
+la cabecera v4 (M14.4, I5/I6), la copia de la declaración (M14.5) y la instalación con aprobación
+(M14.6, D150), el modo `profile` (M14.7), el descriptor (M14.8), la retirada (M14.9), el formato
+(M14.10) y el mapeo generación→conjunto (M14.11) están hechos; siguen la recarga y la reproducción
+completa.
 
 Por qué así y no de otra forma:
 
@@ -658,10 +700,16 @@ Lo que sigue, en el orden de la sección 8.
    stdio/HTTP, tools por sesión, aprobación y exposición) según
    [`fase-11-plan.md`](fase-11-plan.md). **M15 está cerrada** (lanzador, arneses, bins y
    `serve --ui`) según [`fase-12-plan.md`](fase-12-plan.md). **M13 está cerrada** (home, perfiles y
-   composiciones registradas) según [`fase-13-plan.md`](fase-13-plan.md); siguen artefactos (M14) y
-   subagentes (M11, al final).
-5. **El primer paso de M14 —registro con `scope` e `intent`—** puede ir en paralelo: no depende de
-   nada y no instala nada. La instalación de artefactos espera a M4.
+   composiciones registradas) según [`fase-13-plan.md`](fase-13-plan.md); **M14 empezó** con el
+   registro del índice (M14.1, D148), la validación del `intent` (M14.2, D118), la instanciación por
+   sesión (M14.3, S1/S5), la generación (M14.4, I5/I6), la copia de la declaración (M14.5) y la
+   instalación con aprobación (M14.6, D150) y el modo `profile` (M14.7), y siguen el descriptor y
+   los subagentes (M11, al final).
+5. **M14.1 a M14.8 están hechos** (D148, D118, S1/S5, D149 ratificada, D150): registro, validación
+   del `intent`, montaje por sesión, generación, copia de la declaración, instalación con
+   aprobación, modo `profile` con terminal y descriptor con rango de harness. Sigue la reproducción
+   de la generación grabada. La instalación de artefactos ya no espera a M4, que está cerrada desde
+   D121–D122.
 
 La etapa 5 ya puede seguir: escritura de archivos (M10) y compactación (M9) están en pie, que era la
 condición para empezarla.

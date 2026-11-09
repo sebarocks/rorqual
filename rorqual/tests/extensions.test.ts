@@ -19,21 +19,31 @@ import {
   eventsComponent,
   type ExtensionArtifact,
   extensionCleanupComponent,
+  extensionGeneration,
   extensionHostComponent,
   type ExtensionInfo,
   type Extensions,
+  type ExtensionScope,
   type ExtensionStore,
   type ExtensionStoreFactory,
+  type GenerationSnapshot,
+  HARNESS_VERSION,
   HarnessError,
   HarnessErrorCode,
+  installProfileArtifact,
   listComponentsTool,
   type Llm,
   llmProvider,
   type ManagedSession,
+  type ProfileArtifactApproval,
+  type ProfileArtifactDescriptor,
   readCreateInput,
   removeComponentTool,
+  removeProfileArtifact,
+  type SessionStore,
   sessionStoreComponent,
   toolsProvider,
+  verifyGeneration,
 } from "../mod.ts"
 import { echoLlm, MemorySessionFileSystem, withTimeout } from "./support/harness.ts"
 
@@ -44,6 +54,18 @@ import { echoLlm, MemorySessionFileSystem, withTimeout } from "./support/harness
 class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
   readonly files = new Map<string, string>()
   readonly indexes = new Map<string, string>()
+  /** Llamadas a `archiveDeclaration`: nombre del perfil y generación (M14.5). */
+  readonly archived: Array<{ readonly name: string; readonly hash: string }> = []
+  /** Aprobaciones de perfil registradas (M14.6). */
+  readonly approvals: ProfileArtifactApproval[] = []
+  /** Descriptores de publicación escritos (M14.8). */
+  readonly descriptors: Array<{ readonly name: string; readonly descriptor: unknown }> = []
+  /** Conjuntos archivados por generación (M14.11). */
+  readonly archivedEntries: Array<{
+    readonly name: string
+    readonly hash: string
+    readonly snapshot: GenerationSnapshot
+  }> = []
   /** Simula un store cuyo índice no se puede leer (permisos, disco). */
   failIndexRead = false
 
@@ -53,6 +75,36 @@ class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
 
   forProfile(name: string): ExtensionStore {
     return new MemoryExtensionStore(this, `profile:${name}`)
+  }
+
+  archiveDeclaration(name: string, hash: string): Promise<void> {
+    this.archived.push({ name, hash })
+    return Promise.resolve()
+  }
+
+  recordProfileApproval(_name: string, approval: ProfileArtifactApproval): Promise<void> {
+    this.approvals.push(approval)
+    return Promise.resolve()
+  }
+
+  writeProfileDescriptor(name: string, descriptor: unknown): Promise<void> {
+    this.descriptors.push({ name, descriptor })
+    return Promise.resolve()
+  }
+
+  archiveGenerationEntries(
+    name: string,
+    hash: string,
+    snapshot: GenerationSnapshot,
+  ): Promise<void> {
+    this.archivedEntries.push({ name, hash, snapshot })
+    return Promise.resolve()
+  }
+
+  readGenerationEntries(name: string, hash: string): Promise<GenerationSnapshot | undefined> {
+    return Promise.resolve(
+      this.archivedEntries.find((record) => record.name === name && record.hash === hash)?.snapshot,
+    )
   }
 
   listSessions(): Promise<readonly string[]> {
@@ -173,7 +225,7 @@ function toolModule(name: string, onApply?: () => void): Component {
 }
 
 /** Componente que declara una dependencia que la sesión no publica. */
-function pendingModule(name: string, dependency: string): Component {
+function dependentModule(name: string, dependency: string): Component {
   return {
     inject: ["tools", dependency] as Component["inject"],
     provide: [],
@@ -220,6 +272,15 @@ interface SetupOptions {
   readonly policy?: ApprovalPolicy
   readonly maxExtensions?: number
   readonly extraComposition?: readonly Component[]
+  /**
+   * Componentes montados **antes** del host; es la disciplina de composición de D118 (§6.3): el
+   * host va después de todo proveedor cuyas keys un artefacto pueda inyectar.
+   */
+  readonly beforeHost?: readonly Component[]
+  /** Perfil cuyas extensiones se montan por sesión (S1, M14.3). */
+  readonly profile?: string
+  /** Digest canónico del perfil; entra en la generación (M14.4). */
+  readonly profileDigest?: string
   /** Sin `approvalComponent` el seam de tools debe fallar cerrado. */
   readonly withApproval?: boolean
 }
@@ -246,6 +307,7 @@ async function mount(options: SetupOptions, open?: {
     ...(options.withApproval === false
       ? []
       : [approvalComponent({ policy: options.policy ?? (() => "allow") })]),
+    ...(options.beforeHost ?? []),
     extensionHostComponent({
       store: options.store,
       importer: importerFor(options.modules),
@@ -261,6 +323,8 @@ async function mount(options: SetupOptions, open?: {
     directory: "sessions",
     fileSystem,
     createId: () => sessionId,
+    ...(options.profile === undefined ? {} : { profile: options.profile }),
+    ...(options.profileDigest === undefined ? {} : { profileDigest: options.profileDigest }),
     composition,
   })).await()
   const session = open === undefined
@@ -288,6 +352,37 @@ function counts(haystack: string, needle: string): number {
   return haystack.split(needle).length - 1
 }
 
+/**
+ * Siembra un `install` en el índice de un ámbito sin pasar por el host.
+ *
+ * Es la forma de probar la restauración —y el montaje de un perfil (S1)— con un `intent` que el
+ * árbol puede o no resolver: la instalación normal lo rechazaría antes de escribir (D118).
+ */
+async function seedInstall(
+  store: MemoryExtensionStoreFactory,
+  target: string,
+  record: {
+    readonly id: string
+    readonly purpose: string
+    readonly source: string
+    readonly inject: readonly string[]
+  },
+  scope: ExtensionScope = "session",
+): Promise<void> {
+  const version = await contentVersion(record.source)
+  const session = scope === "profile" ? store.forProfile(target) : store.forSession(target)
+  await session.writeModule(record.id, version, record.source)
+  await session.appendIndex(JSON.stringify({
+    type: "install",
+    id: record.id,
+    purpose: record.purpose,
+    version,
+    scope,
+    intent: { inject: record.inject, provide: [] },
+    createdAt: "2026-01-01T00:00:00.000Z",
+  }))
+}
+
 // -------------------------------------------------------------------------------------------------
 // Instalación, tools y servicio
 // -------------------------------------------------------------------------------------------------
@@ -313,6 +408,98 @@ Deno.test("instalar un componente registra su tool y lo refleja list_components"
     assertEquals(listed[0].errors, [])
   } finally {
     await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el índice declara el ámbito y el intent de cada instalación", async () => {
+  const modules = new Map<string, Component | Error>([["line_count", toolModule("line_count")]])
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await setup({ store, modules })
+  try {
+    const result = await extensionsOf(mounted.session).install(input("line_count"))
+    assertEquals(result.scope, "session")
+
+    const line = store.index("session-1")?.trim().split("\n").at(-1)
+    assert(line !== undefined)
+    const record = JSON.parse(line) as Record<string, unknown>
+    assertEquals(record.type, "install")
+    assertEquals(record.id, "line_count")
+    assertEquals(record.version, result.version)
+    assertEquals(record.scope, "session")
+    assertEquals(record.intent, { inject: ["tools"], provide: [] })
+    // La forma anterior dejaba `inject`/`provide` en la raíz; la actual los anida en `intent`.
+    assert(!("inject" in record), "the install record must not keep a top-level inject")
+    assert(!("provide" in record), "the install record must not keep a top-level provide")
+    assertEquals(typeof record.createdAt, "string")
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("un índice anterior a M14.1 se lee como ámbito de sesión", async () => {
+  const source = moduleSource("legacy")
+  const version = await contentVersion(source)
+  const store = new MemoryExtensionStoreFactory()
+  const modules = new Map<string, Component | Error>([["line_count", toolModule("line_count")]])
+  const first = await setup({ store, modules })
+  try {
+    await store.forSession("session-1").writeModule("line_count", version, source)
+    await store.forSession("session-1").appendIndex(JSON.stringify({
+      type: "install",
+      id: "line_count",
+      purpose: "Legacy extension",
+      inject: ["tools"],
+      provide: [],
+      version,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    }))
+  } finally {
+    await first.ctx.fiber.dispose()
+  }
+
+  const second = await reopen({ store, modules }, first)
+  try {
+    const listed = extensionsOf(second.session).list()
+    assertEquals(listed.length, 1)
+    assertEquals(listed[0].scope, "session")
+    assertEquals(listed[0].inject, ["tools"])
+    assertEquals(listed[0].provide, [])
+    assertEquals(listed[0].state, "active")
+    assert(second.session.tools.list().some((tool) => tool.name === "line_count"))
+    // Leer un índice viejo no reescribe sus líneas: el registro se normaliza en memoria.
+    assertEquals(store.index("session-1")?.includes('"scope"'), false)
+  } finally {
+    await second.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("un ámbito desconocido descarta el registro del índice", async () => {
+  const source = moduleSource("unknown-scope")
+  const version = await contentVersion(source)
+  const store = new MemoryExtensionStoreFactory()
+  const modules = new Map<string, Component | Error>([["line_count", toolModule("line_count")]])
+  const first = await setup({ store, modules })
+  try {
+    await store.forSession("session-1").writeModule("line_count", version, source)
+    await store.forSession("session-1").appendIndex(JSON.stringify({
+      type: "install",
+      id: "line_count",
+      purpose: "Impossible scope",
+      version,
+      scope: "workspace",
+      intent: { inject: ["tools"], provide: [] },
+      createdAt: "2026-01-01T00:00:00.000Z",
+    }))
+  } finally {
+    await first.ctx.fiber.dispose()
+  }
+
+  const second = await reopen({ store, modules }, first)
+  try {
+    assertEquals(extensionsOf(second.session).list(), [])
+    assert(!second.session.tools.list().some((tool) => tool.name === "line_count"))
+  } finally {
+    await second.ctx.fiber.dispose()
   }
 })
 
@@ -372,9 +559,9 @@ Deno.test("remove_component retira la tool y persiste la baja", async () => {
   }
 })
 
-Deno.test("una dependencia ausente deja la extensión PENDING con unresolved", async () => {
+Deno.test("una dependencia ausente rechaza la instalación sin escribir", async () => {
   const modules = new Map<string, Component | Error>([
-    ["waits", pendingModule("waits_tool", "extra_service")],
+    ["waits", dependentModule("waits_tool", "extra_service")],
   ])
   const store = new MemoryExtensionStoreFactory()
   const mounted = await setup({ store, modules })
@@ -383,11 +570,38 @@ Deno.test("una dependencia ausente deja la extensión PENDING con unresolved", a
     const result = await extensions.install(input("waits", "v1", {
       inject: ["tools", "extra_service"],
     }))
-    assertEquals(result.state, "pending")
+    // D118: `pending` no es un estado aceptable; el `intent` se valida contra el árbol.
+    assertEquals(result.state, "failed")
     assertEquals(result.unresolved, ["extra_service"])
+    assert(result.errors[0]?.includes("extra_service") === true)
     assertEquals(result.tools, [])
-    assert(store.index("session-1")?.includes('"type":"install"'))
+    // El rechazo ocurre antes de escribir: no deja artefacto ni registro que se reintente.
+    assertEquals(store.files.size, 0)
+    assertEquals(store.index("session-1"), undefined)
     assert(!mounted.session.tools.list().some((tool) => tool.name === "waits_tool"))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("un servicio provisto por otra extensión satisface el intent", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["provider", providerModule("extra_service")],
+    ["waits", dependentModule("waits_tool", "extra_service")],
+  ])
+  const mounted = await setup({ store: new MemoryExtensionStoreFactory(), modules })
+  try {
+    const extensions = extensionsOf(mounted.session)
+    const provider = await extensions.install(input("provider", "v1", {
+      inject: [],
+      provide: ["extra_service"],
+    }))
+    assertEquals(provider.state, "active")
+    const dependent = await extensions.install(input("waits", "v1", {
+      inject: ["tools", "extra_service"],
+    }))
+    assertEquals(dependent.state, "active")
+    assert(mounted.session.tools.list().some((tool) => tool.name === "waits_tool"))
   } finally {
     await mounted.ctx.fiber.dispose()
   }
@@ -761,31 +975,635 @@ Deno.test("un índice ilegible no impide montar la sesión", async () => {
   }
 })
 
-Deno.test("una extensión restaurada se activa cuando aparece el servicio que inyecta", async () => {
+Deno.test("una extensión restaurada sin su servicio se abre en failed y no tumba el resto", async () => {
   const modules = new Map<string, Component | Error>([
-    ["waits", pendingModule("waits_tool", "extra_service")],
+    ["waits", dependentModule("waits_tool", "extra_service")],
+    ["line_count", toolModule("line_count")],
   ])
   const store = new MemoryExtensionStoreFactory()
-  const first = await setup({ store, modules })
-  try {
-    const result = await extensionsOf(first.session).install(input("waits", "v1", {
-      inject: ["tools", "extra_service"],
-    }))
-    assertEquals(result.state, "pending")
-  } finally {
-    await first.ctx.fiber.dispose()
-  }
+  const first = await setup({ store, modules: new Map() })
+  await first.ctx.fiber.dispose()
+  await seedInstall(store, "session-1", {
+    id: "waits",
+    purpose: "Waits on a service the session does not publish",
+    source: moduleSource("waits"),
+    inject: ["tools", "extra_service"],
+  })
+  await seedInstall(store, "session-1", {
+    id: "line_count",
+    purpose: "Counts lines",
+    source: moduleSource("line_count"),
+    inject: ["tools"],
+  })
 
-  // El proveedor se monta después del host: la extensión queda PENDING y se activa sola.
+  const second = await reopen({ store, modules }, first)
+  try {
+    const listed = extensionsOf(second.session).list()
+    const waits = listed.find((extension) => extension.id === "waits")
+    const count = listed.find((extension) => extension.id === "line_count")
+    assertEquals(waits?.state, "failed")
+    assertEquals(waits?.unresolved, ["extra_service"])
+    assert(waits?.errors.some((error) => error.includes("extra_service")) === true)
+    assert(!second.session.tools.list().some((tool) => tool.name === "waits_tool"))
+    // El resto del árbol queda intacto: la otra extensión se activa.
+    assertEquals(count?.state, "active")
+    assert(second.session.tools.list().some((tool) => tool.name === "line_count"))
+  } finally {
+    await second.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una extensión restaurada se activa si la composición publica su servicio", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["waits", dependentModule("waits_tool", "extra_service")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  const first = await setup({ store, modules: new Map() })
+  await first.ctx.fiber.dispose()
+  await seedInstall(store, "session-1", {
+    id: "waits",
+    purpose: "Waits on a service the composition publishes",
+    source: moduleSource("waits"),
+    inject: ["tools", "extra_service"],
+  })
+
+  // D118: el host se declara después de los proveedores; con el servicio publicado, activa.
   const second = await reopen({
     store,
     modules,
-    extraComposition: [providerModule("extra_service")],
+    beforeHost: [providerModule("extra_service")],
   }, first)
   try {
     const listed = extensionsOf(second.session).list()
     assertEquals(listed[0].state, "active")
     assert(second.session.tools.list().some((tool) => tool.name === "waits_tool"))
+  } finally {
+    await second.ctx.fiber.dispose()
+  }
+})
+
+// -------------------------------------------------------------------------------------------------
+// Perfil: declaración e instanciación por sesión (M14.3)
+// -------------------------------------------------------------------------------------------------
+
+Deno.test("un artefacto de perfil se monta en el árbol de la sesión", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+
+  const mounted = await setup({ store, modules, profile: "dev" })
+  try {
+    const listed = extensionsOf(mounted.session).list()
+    assertEquals(listed.length, 1)
+    assertEquals(listed[0].scope, "profile")
+    assertEquals(listed[0].state, "active")
+    assert(mounted.session.tools.list().some((tool) => tool.name === "profile_tool"))
+    assertEquals(await mounted.session.tools.execute("profile_tool", {}), "ran:profile_tool")
+    // Montarla no modifica el índice del perfil: la declaración es del perfil (I11).
+    const profileIndex = await store.forProfile("dev").readIndex()
+    assertEquals(counts(profileIndex ?? "", '"type":"install"'), 1)
+    assertEquals(profileIndex?.includes('"scope":"profile"'), true)
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("sin perfil, la declaración del perfil no se monta", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+
+  const mounted = await setup({ store, modules })
+  try {
+    assertEquals(extensionsOf(mounted.session).list(), [])
+    assert(!mounted.session.tools.list().some((tool) => tool.name === "profile_tool"))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una declaración de sesión gana a la del perfil con el mismo id (S5)", async () => {
+  const modules = new Map<string, Component | Error>([["shared", toolModule("shared_tool")]])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "shared",
+    purpose: "Profile version",
+    source: moduleSource("profile-version"),
+    inject: ["tools"],
+  }, "profile")
+
+  const mounted = await setup({ store, modules, profile: "dev" })
+  try {
+    const extensions = extensionsOf(mounted.session)
+    assertEquals(extensions.list()[0]?.scope, "profile")
+    const sessionVersion = await contentVersion(moduleSource("session-version"))
+    const installed = await extensions.install(input("shared", "session-version"))
+    assertEquals(installed.state, "active")
+    assertEquals(installed.scope, "session")
+    assertEquals(installed.version, sessionVersion)
+
+    const listed = extensions.list()
+    assertEquals(listed.length, 1)
+    assertEquals(listed[0].scope, "session")
+    assertEquals(listed[0].version, sessionVersion)
+    assertEquals(counts(await store.forProfile("dev").readIndex() ?? "", '"type":"install"'), 1)
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una declaración de perfil no se retira desde la sesión", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+
+  const mounted = await setup({ store, modules, profile: "dev" })
+  try {
+    const extensions = extensionsOf(mounted.session)
+    assertEquals(await extensions.remove("profile_tool"), false)
+    assertEquals(extensions.list()[0]?.scope, "profile")
+    assert(mounted.session.tools.list().some((tool) => tool.name === "profile_tool"))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("un índice de perfil no monta registros de la sesión", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+  // Se cambia el ámbito de la línea: el índice del perfil no puede declarar ámbito de sesión.
+  const key = "profile:dev"
+  store.indexes.set(
+    key,
+    (store.indexes.get(key) ?? "").replace('"scope":"profile"', '"scope":"session"'),
+  )
+
+  const mounted = await setup({ store, modules, profile: "dev" })
+  try {
+    assertEquals(extensionsOf(mounted.session).list(), [])
+    assert(!mounted.session.tools.list().some((tool) => tool.name === "profile_tool"))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+// -------------------------------------------------------------------------------------------------
+// Generación del perfil (M14.4)
+// -------------------------------------------------------------------------------------------------
+
+Deno.test("la generación canónica es estable y sensible al orden y a la declaración", async () => {
+  const a = {
+    id: "a",
+    version: "0123456789abcdef",
+    scope: "profile" as const,
+    intent: { inject: [], provide: [] },
+  }
+  const b = {
+    id: "b",
+    version: "fedcba9876543210",
+    scope: "profile" as const,
+    intent: { inject: ["tools"], provide: [] },
+  }
+  const first = await extensionGeneration("declaration", [a, b])
+  assertEquals(first.length, 64)
+  assertEquals(first, await extensionGeneration("declaration", [a, b]))
+  assert(first !== await extensionGeneration("declaration", [b, a]))
+  assert(first !== await extensionGeneration("other", [a, b]))
+})
+
+Deno.test("la sesión registra en la cabecera la generación del perfil", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+  const digest = "a".repeat(64)
+
+  const mounted = await setup({ store, modules, profile: "dev", profileDigest: digest })
+  try {
+    const generation = (mounted.ctx.get("sessionStore") as SessionStore).list()[0]?.generation
+    const expected = await extensionGeneration(digest, [{
+      id: "profile_tool",
+      version: await contentVersion(moduleSource("profile")),
+      scope: "profile",
+      intent: { inject: ["tools"], provide: [] },
+    }])
+    assertEquals(generation, expected)
+
+    // La cabecera es v4 y lleva la misma generación (I5/I6).
+    const text = await mounted.fileSystem.readTextFile("sessions/session-1.jsonl")
+    const header = JSON.parse((text ?? "").split("\n")[0] ?? "{}") as Record<string, unknown>
+    assertEquals(header.v, 4)
+    assertEquals(header.generation, generation)
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la declaración del perfil se archiva con la generación", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+  const digest = "d".repeat(64)
+
+  const mounted = await setup({ store, modules, profile: "dev", profileDigest: digest })
+  try {
+    const generation = (mounted.ctx.get("sessionStore") as SessionStore).list()[0]?.generation
+    assertEquals(generation !== undefined, true)
+    assertEquals(store.archived, [{ name: "dev", hash: generation }])
+    assertEquals(store.archivedEntries.length, 1)
+    const archived = store.archivedEntries[0]!
+    assertEquals(archived.hash, generation)
+    assertEquals(archived.snapshot.declaration, digest)
+    assertEquals(archived.snapshot.entries[0]?.id, "profile_tool")
+    assertEquals(await verifyGeneration(store, "dev", generation!), { ok: true })
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la verificación falla si el conjunto archivado cambió o falta", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const declaration = "d".repeat(64)
+  const entries = [{
+    id: "profile_tool",
+    version: "a".repeat(16),
+    scope: "profile" as const,
+    intent: { inject: ["tools"], provide: [] },
+  }]
+  const generation = await extensionGeneration(declaration, entries)
+  store.archivedEntries.push({
+    name: "dev",
+    hash: generation,
+    snapshot: { declaration, entries },
+  })
+  assertEquals(await verifyGeneration(store, "dev", generation), { ok: true })
+
+  store.archivedEntries[0] = {
+    name: "dev",
+    hash: generation,
+    snapshot: { declaration, entries: [{ ...entries[0]!, version: "b".repeat(16) }] },
+  }
+  assertEquals((await verifyGeneration(store, "dev", generation)).ok, false)
+  assertEquals((await verifyGeneration(store, "dev", "f".repeat(16))).ok, false)
+})
+
+Deno.test("el instalador de perfil escribe módulo, índice y aprobación", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const now = () => new Date("2026-01-01T00:00:00.000Z")
+  const result = await installProfileArtifact({
+    store,
+    profile: "dev",
+    input: input("profile_tool", "profile"),
+    now,
+  })
+
+  assertEquals(result.scope, "profile")
+  assertEquals(result.version, await contentVersion(moduleSource("profile")))
+  const line = store.index("profile:dev")?.trim()
+  assert(line !== undefined)
+  assertEquals(JSON.parse(line), {
+    type: "install",
+    id: "profile_tool",
+    purpose: "Purpose of profile_tool",
+    version: result.version,
+    scope: "profile",
+    intent: { inject: ["tools"], provide: [] },
+    createdAt: "2026-01-01T00:00:00.000Z",
+  })
+  assertEquals(store.approvals, [{
+    id: "profile_tool",
+    version: result.version,
+    scope: "profile",
+    at: "2026-01-01T00:00:00.000Z",
+  }])
+})
+
+Deno.test("el instalador escribe el descriptor validado", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const version = await contentVersion(moduleSource("profile"))
+  const descriptor: ProfileArtifactDescriptor = {
+    id: "profile_tool",
+    version: "1.0.0",
+    format: "source",
+    harness: ">=0.1.0 <0.2.0",
+    bundleHash: version,
+    provenance: { kind: "authored" },
+  }
+  await installProfileArtifact({
+    store,
+    profile: "dev",
+    input: input("profile_tool", "profile"),
+    descriptor,
+  })
+  assertEquals(store.descriptors, [{ name: "dev", descriptor }])
+})
+
+Deno.test("el instalador acepta un bundle con procedencia construida", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const version = await contentVersion(moduleSource("profile"))
+  const descriptor: ProfileArtifactDescriptor = {
+    id: "profile_tool",
+    version: "1.0.0",
+    format: "bundle",
+    harness: ">=0.1.0 <0.2.0",
+    bundleHash: version,
+    builtWith: "esbuild 0.25",
+    provenance: { kind: "built", inputs: ["src/index.ts"] },
+  }
+  await installProfileArtifact({
+    store,
+    profile: "dev",
+    input: input("profile_tool", "profile"),
+    descriptor,
+  })
+  assertEquals(store.descriptors, [{ name: "dev", descriptor }])
+})
+
+Deno.test("un bundle exige builtWith y procedencia construida", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const version = await contentVersion(moduleSource("profile"))
+  const base: ProfileArtifactDescriptor = {
+    id: "profile_tool",
+    version: "1.0.0",
+    format: "bundle",
+    harness: ">=0.1.0 <0.2.0",
+    bundleHash: version,
+    builtWith: "esbuild 0.25",
+    provenance: { kind: "built", inputs: ["src/index.ts"] },
+  }
+  await assertRejects(() =>
+    installProfileArtifact({
+      store,
+      profile: "dev",
+      input: input("profile_tool", "profile"),
+      descriptor: { ...base, provenance: { kind: "authored" } },
+    })
+  )
+  await assertRejects(() =>
+    installProfileArtifact({
+      store,
+      profile: "dev",
+      input: input("profile_tool", "profile"),
+      descriptor: { ...base, builtWith: undefined },
+    })
+  )
+  await assertRejects(() =>
+    installProfileArtifact({
+      store,
+      profile: "dev",
+      input: input("profile_tool", "profile"),
+      descriptor: { ...base, format: "source" },
+    })
+  )
+  assertEquals(store.descriptors, [])
+})
+
+Deno.test("el instalador rechaza un descriptor que no coincide con el contenido", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const version = await contentVersion(moduleSource("profile"))
+  const descriptor: ProfileArtifactDescriptor = {
+    id: "profile_tool",
+    version: "1.0.0",
+    format: "source",
+    harness: ">=0.1.0 <0.2.0",
+    bundleHash: version,
+    provenance: { kind: "authored" },
+  }
+  const error = await assertRejects(() =>
+    installProfileArtifact({
+      store,
+      profile: "dev",
+      input: input("profile_tool", "profile"),
+      descriptor: { ...descriptor, bundleHash: "0".repeat(16) },
+    })
+  )
+  assertEquals(error instanceof HarnessError, true)
+  assertEquals(store.files.size, 0)
+  assertEquals(store.indexes.size, 0)
+  assertEquals(store.approvals, [])
+  assertEquals(store.descriptors, [])
+})
+
+Deno.test("el instalador rechaza un rango de harness incompatible", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const version = await contentVersion(moduleSource("profile"))
+  const descriptor: ProfileArtifactDescriptor = {
+    id: "profile_tool",
+    version: "1.0.0",
+    format: "source",
+    harness: ">=9.0.0",
+    bundleHash: version,
+    provenance: { kind: "authored" },
+  }
+  await assertRejects(() =>
+    installProfileArtifact({
+      store,
+      profile: "dev",
+      input: input("profile_tool", "profile"),
+      descriptor,
+    })
+  )
+  assertEquals(store.files.size, 0)
+})
+
+Deno.test("la versión del núcleo tiene forma semver", () => {
+  assertEquals(/^\d+\.\d+\.\d+$/.test(HARNESS_VERSION), true)
+})
+
+Deno.test("retirar un artefacto anexa un remove y conserva el módulo", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  await installProfileArtifact({
+    store,
+    profile: "dev",
+    input: input("profile_tool", "profile"),
+  })
+  const result = await removeProfileArtifact({
+    store,
+    profile: "dev",
+    id: "profile_tool",
+    now: () => new Date("2026-01-02T00:00:00.000Z"),
+  })
+  assertEquals(result.scope, "profile")
+  const lines = store.index("profile:dev")!.trim().split("\n")
+  assertEquals(lines.length, 2)
+  assertEquals(JSON.parse(lines[1]!), {
+    type: "remove",
+    id: "profile_tool",
+    createdAt: "2026-01-02T00:00:00.000Z",
+  })
+  // La retirada es una declaración; el módulo sigue para las generaciones vivas (§5.2).
+  assertEquals(
+    [...store.files.keys()].some((key) => key.startsWith("profile:dev/profile_tool/")),
+    true,
+  )
+
+  const mounted = await setup({
+    store,
+    modules: new Map<string, Component | Error>([["profile_tool", toolModule("profile_tool")]]),
+    profile: "dev",
+  })
+  try {
+    assertEquals(extensionsOf(mounted.session).list(), [])
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("retirar un artefacto con un id inválido no escribe", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  await assertRejects(() => removeProfileArtifact({ store, profile: "dev", id: "Not valid" }))
+  assertEquals(store.index("profile:dev"), undefined)
+})
+
+Deno.test("el instalador rechaza una fuente no portable sin escribir", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  await assertRejects(() =>
+    installProfileArtifact({
+      store,
+      profile: "dev",
+      input: input("bad", "v1", { source: "import x from './y.js'\n" }),
+    })
+  )
+  assertEquals(store.files.size, 0)
+  assertEquals(store.indexes.size, 0)
+  assertEquals(store.approvals, [])
+})
+
+Deno.test("un artefacto instalado en el perfil se monta en la sesión", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+  ])
+  await installProfileArtifact({
+    store,
+    profile: "dev",
+    input: input("profile_tool", "profile"),
+  })
+
+  const mounted = await setup({ store, modules, profile: "dev" })
+  try {
+    const listed = extensionsOf(mounted.session).list()
+    assertEquals(listed.length, 1)
+    assertEquals(listed[0].scope, "profile")
+    assertEquals(listed[0].state, "active")
+    assert(mounted.session.tools.list().some((tool) => tool.name === "profile_tool"))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("sin perfil, la sesión no registra generación", async () => {
+  const mounted = await setup({ store: new MemoryExtensionStoreFactory(), modules: new Map() })
+  try {
+    assertEquals(
+      (mounted.ctx.get("sessionStore") as SessionStore).list()[0]?.generation,
+      undefined,
+    )
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la generación cambia cuando cambia el índice del perfil", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["one", toolModule("one_tool")],
+    ["two", toolModule("two_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "one",
+    purpose: "First profile tool",
+    source: moduleSource("one"),
+    inject: ["tools"],
+  }, "profile")
+  const digest = "b".repeat(64)
+
+  const first = await setup({ store, modules, profile: "dev", profileDigest: digest })
+  const firstGeneration = (first.ctx.get("sessionStore") as SessionStore).list()[0]?.generation
+  await first.ctx.fiber.dispose()
+
+  await seedInstall(store, "dev", {
+    id: "two",
+    purpose: "Second profile tool",
+    source: moduleSource("two"),
+    inject: ["tools"],
+  }, "profile")
+  const second = await setup({ store, modules, profile: "dev", profileDigest: digest })
+  const secondGeneration = (second.ctx.get("sessionStore") as SessionStore).list()[0]?.generation
+  await second.ctx.fiber.dispose()
+
+  assert(firstGeneration !== undefined)
+  assert(secondGeneration !== undefined)
+  assert(firstGeneration !== secondGeneration)
+})
+
+Deno.test("reabrir conserva la generación registrada aunque no se pase el perfil", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+
+  const first = await setup({ store, modules, profile: "dev", profileDigest: "c".repeat(64) })
+  const generation = (first.ctx.get("sessionStore") as SessionStore).list()[0]?.generation
+  await first.ctx.fiber.dispose()
+  assert(generation !== undefined)
+
+  // Sin perfil no se montan sus artefactos, pero la generación grabada sigue en la cabecera.
+  const second = await reopen({ store, modules }, first)
+  try {
+    assertEquals(
+      (second.ctx.get("sessionStore") as SessionStore).list()[0]?.generation,
+      generation,
+    )
+    assertEquals(extensionsOf(second.session).list(), [])
   } finally {
     await second.ctx.fiber.dispose()
   }

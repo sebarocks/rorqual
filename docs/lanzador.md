@@ -136,12 +136,13 @@ la selección. `Harness<P>` y `signalDriver` viven también en el lanzador (M15.
 
 ## 6. Modos
 
-| Modo         | Componentes                                  | Bucle del modo         | Driver           | Puertos                                |
-| ------------ | -------------------------------------------- | ---------------------- | ---------------- | -------------------------------------- |
-| `ask`        | ninguno                                      | `terminal.ask` + `llm` | esperar la señal | `terminal`, `sessionFileSystem`        |
-| `repl`       | `cliComponent({ stdin })`                    | `ctx.cli.run()`        | esperar la señal | `stdin`, `sessionFileSystem`           |
-| `serve`      | `httpComponent` + `sseComponent`             | —                      | esperar la señal | `serve`, `sessionFileSystem`           |
-| `serve --ui` | lo anterior + servidor de assets (entrega 3) | —                      | esperar la señal | `serve`, `assets`, `sessionFileSystem` |
+| Modo         | Componentes                                  | Bucle del modo               | Driver           | Puertos                                           |
+| ------------ | -------------------------------------------- | ---------------------------- | ---------------- | ------------------------------------------------- |
+| `ask`        | ninguno                                      | `terminal.ask` + `llm`       | esperar la señal | `terminal`, `sessionFileSystem`                   |
+| `profile`    | ninguno                                      | `terminal.ask` + instalación | esperar la señal | `terminal`, `extensionStore`, `sessionFileSystem` |
+| `repl`       | `cliComponent({ stdin })`                    | `ctx.cli.run()`              | esperar la señal | `stdin`, `sessionFileSystem`                      |
+| `serve`      | `httpComponent` + `sseComponent`             | —                            | esperar la señal | `serve`, `sessionFileSystem`                      |
+| `serve --ui` | lo anterior + servidor de assets (entrega 3) | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`            |
 
 `web` **no** es un modo. Servir el cliente es una opción de `serve`, por dos razones: en un host sin
 socket «web» no existe, y el cliente ya no vive en el mismo origen que la API. Reservar el nombre
@@ -152,6 +153,14 @@ línea, llama al LLM con `tools: []` y escribe la respuesta. No monta agente, pr
 tools, y no crea sesión; el árbol raíz sigue montando el store, que asegura el directorio de
 sesiones. La pregunta no viaja en la selección, así que `--show ask` y `--help ask` no necesitan una
 entrada.
+
+`profile` es el otro modo **one-shot** (M14.7–M14.9): no monta componentes ni sesión. Con
+`--install` lee un manifiesto —la misma forma que `create_component`—, calcula el `id@hash` y
+pregunta por el terminal; solo con `y`/`yes` escribe el módulo, el `install` del índice del perfil y
+la aprobación durable (D150). Con `--remove <id>` anexa el `remove` y conserva el módulo para las
+generaciones vivas; no pide la aprobación de instalación. `--install` y `--remove` son mutuamente
+excluyentes. El perfil destino es la procedencia de `--profile`, así que `start` recibe la
+`Selection`; sin `--profile` falla con error de uso. No hay `--yes`.
 
 El contrato `TerminalPort` vive en `@rorqual/harness`, no en el lanzador: las plataformas lo
 implementan sin depender del lanzador. Expone `interactive`, `columns`, `ask` y una allowlist de
@@ -166,6 +175,8 @@ lleva `tools: []`. La garantía es la lista vacía, no un filtro del registro.
 
 ```text
 rorqual ask
+rorqual --profile <nombre> profile --install <manifiesto.json>
+rorqual --profile <nombre> profile --remove <id>
 rorqual repl [--sessions <dir>] [--execution-mode <read-only|workspace-write|full>]
 rorqual serve [--port 8787] [--token <t>] [--anonymous] [--origins a,b] [--no-sse]
               [--ui] [--ui-port 8788]
@@ -240,7 +251,8 @@ transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para e
   hoy dan los ejemplos.
 - Un e2e por modo contra el arnés real: `repl` con `stdin` de un guion; `serve` con `/health` y un
   run; `serve --ui` con un asset servido. `ask` se cubre en la suite del lanzador (pregunta,
-  respuesta, EOF, línea vacía y puerto ausente) y en el contrato de modos.
+  respuesta, EOF, línea vacía y puerto ausente) y en el contrato de modos. `profile` se cubre con un
+  store falso: instala con `y`, la negativa no escribe y sin `--profile` falla con código de uso.
 - Al retirar los ejemplos, la prueba de portabilidad **se muda**, no se pierde: el contrato del
   arnés por plataforma pasa a ser el que demuestra que el harness completo se compone.
 

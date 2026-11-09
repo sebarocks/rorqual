@@ -807,10 +807,13 @@ host-free, modos `repl`, `serve` y `serve --ui`, y un arnés por runtime con su 
 después el modo `ask`, una consulta one-shot por terminal. **M13 cerró los perfiles** (D141–D146):
 el home del harness como dato, el perfil como fuente de selección con `Selection` v2 y composiciones
 registradas en código, incluida la rica (`capabilities`: aprobación, `fs` escribible y extensiones).
-Lo que queda del ciclo son los artefactos (M14) y los subagentes (M11), y la deuda declarada como
-P12, P13, P14 (descomposición plugin-first de `fs`), P15 (reconexión, recursos y OAuth), P16
-(arranque: TUI/ACP, mismo origen, driver sin proceso), P17 (perfiles: allowlists, recarga y
-publicación) y P18 (modo `ask`: listado de archivos y salida ANSI).
+M14 empezó con el registro del índice (M14.1, D148), la validación del `intent` (M14.2, D118), la
+instanciación por sesión de la declaración del perfil (M14.3, S1/S5), la generación en la cabecera
+v4 (M14.4, I5/I6), la copia de la declaración (M14.5) y la instalación con aprobación durable
+(M14.6, D150); quedan el canal del instalador, el descriptor, la reproducción y los subagentes
+(M11), y la deuda declarada como P12, P13, P14 (descomposición plugin-first de `fs`), P15
+(reconexión, recursos y OAuth), P16 (arranque: TUI/ACP, mismo origen, driver sin proceso), P17
+(perfiles: allowlists, recarga y publicación) y P18 (modo `ask`: listado de archivos y salida ANSI).
 
 ### Autoextensión
 
@@ -862,11 +865,11 @@ cerrado si no se configura.
 Verificación actual:
 
 ```bash
-deno task test              # 780 tests del harness, Stroma, lanzador y cliente web
+deno task test              # 814 tests del harness, Stroma, lanzador y cliente web
 deno task test:node         # la misma suite en Node
-deno task test:platform:deno  # 25 comprobaciones del contrato
-deno task test:platform:node  # 26 comprobaciones del contrato
-deno task test:platform:bun   # 25 comprobaciones del contrato
+deno task test:platform:deno  # 29 comprobaciones del contrato
+deno task test:platform:node  # 30 comprobaciones del contrato
+deno task test:platform:bun   # 29 comprobaciones del contrato
 deno task test:modes:deno     # 17 del contrato de modos (Node y Bun: 17 cada uno)
 deno task verify            # type-check + no-host + todas las suites
 ```
@@ -914,8 +917,11 @@ durable, reglas persistentes, contrato de modos, streaming, vista de sesión y c
 (prompt, tokens y compactación). La etapa 5 está avanzada: M10 (D130) cerró la escritura con guarda
 de versión, M12 (D133–D136) el cliente MCP, M15 (D137–D140) el lanzador y los modos y M13
 (D141–D146) el home, los perfiles y las composiciones registradas; D147 añadió el modo `ask`, que
-responde una consulta sin crear sesión. Siguen los artefactos (M14) y los subagentes (M11, al final
-por coste). La contención nativa sigue en **P9.3** y la postura de hoy está en
+responde una consulta sin crear sesión. M14 empezó con el registro del índice (M14.1, D148), la
+validación del `intent` (M14.2, D118), la instanciación por sesión (M14.3, S1/S5), la generación
+(M14.4, I5/I6), la copia de la declaración (M14.5), la instalación con aprobación (M14.6, D150) y el
+modo `profile` (M14.7); siguen el descriptor, la reproducción y los subagentes (M11, al final por
+coste). La contención nativa sigue en **P9.3** y la postura de hoy está en
 [`confianza.md`](confianza.md). Un perfil es **despliegue**, no una capacidad: elige entre
 composiciones que el código registra y fija opciones que ellas declaran.
 

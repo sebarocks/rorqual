@@ -143,6 +143,7 @@ La generación **no se escribe**: se deriva (sección 8).
     declarations/<hash>.json       # copia de cada generación (sección 10)
     extensions/
       index.jsonl                  # índice de perfil (sección 5)
+      approvals.jsonl              # aprobaciones durables por id@version (D150)
       mod/<id>/<hash>.js           # artefactos de perfil
       meta/<id>.json               # descriptores de publicación (sección 7.2)
 
@@ -183,6 +184,10 @@ El índice es un JSONL append-only. Se reproduce en orden y el último registro 
 | `createdAt` | ambos       | Marca temporal del registro.                                 |
 | `intent`    | `install`   | Declaración de lo que el artefacto consume y produce.        |
 
+El modelo nombra `hash` a la identidad de contenido; el código la guarda como `version` desde D113
+—es el mismo hash corto— y la aprobación la publica como `hash`. El registro guarda además el
+`purpose` legible, que la vista usa sin importar el módulo (M14.1).
+
 Reglas del índice:
 
 - Un `install` cuya versión ya no existe en disco se reporta como `failed` y no tumba el árbol.
@@ -195,7 +200,8 @@ Reglas del índice:
 
 1. Se escribe el artefacto y se calcula el hash de su contenido.
 2. Se guarda en `mod/<id>/<hash>.js`. Una versión existente no se pisa.
-3. Se registra en el índice: `type`, `id`, `hash`, `scope`, `intent`, `createdAt`.
+3. Se registra en el índice: `type`, `id`, `purpose`, `version` (el hash), `scope`, `intent`,
+   `createdAt`.
 4. Se aprueba `id@hash` en el ámbito declarado (sección 9).
 5. Cambia la generación (sección 8).
 6. Las sesiones nuevas instancian el artefacto al nacer; las ya montadas no cambian (I8).
@@ -211,6 +217,11 @@ Reglas del índice:
   abre con esa extensión en `failed` y el servicio faltante en el error (D118).
 - Reinstalar el mismo contenido reproduce el mismo hash y, por tanto, la misma identidad.
 - El modelo no define la vuelta a una generación anterior; es una cuestión abierta (sección 15).
+
+**Implementado en M14.9.** `removeProfileArtifact` anexa el `remove` y **no** borra el módulo: la
+recolección espera a que ninguna generación viva lo referencie, como pide esta sección. El modo
+`profile --remove` confirma por terminal y no pide la aprobación de instalación porque retirar
+reduce privilegios.
 
 ---
 
@@ -277,6 +288,10 @@ Reglas:
   un archivo.
 - A4 El formato `bundle` degrada la legibilidad: la aprobación debe registrar su procedencia.
 
+**Implementado en M14.10.** `ProfileArtifactDescriptor.format` declara `source` o `bundle`; la
+validación exige `builtWith` y procedencia `built` para un bundle, y procedencia `authored` para un
+source. El registro sigue aceptando un archivo en ambos casos; el formato es metadata de auditoría.
+
 ### 7.2 Descriptor
 
 Metadata externa al artefacto. Es dato: nunca se importa ni se ejecuta.
@@ -285,6 +300,7 @@ Metadata externa al artefacto. Es dato: nunca se importa ni se ejecuta.
 | ------------ | ------------------------------------------------------------------- |
 | `id`         | Identificador estable.                                              |
 | `version`    | Versión legible del autor.                                          |
+| `format`     | `source` o `bundle` (sección 7.1).                                  |
 | `harness`    | Rango de compatibilidad con el harness. Se valida al registrar.     |
 | `bundleHash` | Hash del archivo registrado.                                        |
 | `sourceHash` | Hash de las fuentes, si existen.                                    |
@@ -292,6 +308,12 @@ Metadata externa al artefacto. Es dato: nunca se importa ni se ejecuta.
 | `provenance` | `authored` o `built`, con los insumos verificables que se conozcan. |
 
 El descriptor es opcional para artefactos locales y del agente; es obligatorio para publicar.
+
+**Implementado en M14.8.** `ProfileArtifactDescriptor` vive en el contrato y se escribe en
+`profiles/<name>/extensions/meta/<id>.json`; `assertProfileDescriptor` lo valida al registrar contra
+`HARNESS_VERSION`. El rango admite el subconjunto exacto, `>=`, `>`, `<=`, `<`, `=`, `^`, `~` y `*`
+separados por espacios; sin `||` ni pre-releases. `version` es la etiqueta del autor y `bundleHash`
+la identidad (el mismo valor que el índice llama `version`, D148).
 
 ### 7.3 Procedencia y auditabilidad
 
@@ -309,6 +331,14 @@ La generación identifica un conjunto declarado de forma única y reproducible:
 ```text
 generation = H(declaración canónica ‖ descriptores de perfil ‖ entradas de perfil del índice, en orden)
 ```
+
+**Implementado en M14.4 (D149).** La fórmula vigente es el digest canónico de la declaración (D142)
+más las entradas efectivas de `install` del índice de perfil, en orden, con
+`id`/`version`/`scope`/`intent`; el hash es SHA-256 del JSON canónico (D121) y la sesión lo escribe
+en su cabecera v4. **Los descriptores no entran en el hash** aunque esta sección los mencione: M14.8
+añadió el descriptor como dato inerte, e incorporarlo cambiaría la generación de todo artefacto con
+descriptor y exige una decisión de compatibilidad (cuestión 12). La **reproducción** del conjunto al
+reabrir sigue pendiente; M14.11 deja el mapeo generación→entradas y su verificación.
 
 Propiedades:
 
@@ -337,6 +367,14 @@ La aprobación autoriza un artefacto concreto en un ámbito concreto.
 | P5    | La aprobación no es contención: autoriza ejecución en el proceso, no la aísla.        |
 | P6    | La aprobación registra el descriptor: hash del bundle y, si existe, hash de fuentes.  |
 
+**Aprobación de perfil (D150).** La aprobación autoriza el artefacto (`id@version`, ámbito perfil) y
+su ejecución; **no** autoriza las operaciones que declara su `intent`. Cada llamada de `fs.write`,
+`shell` o `web.mutate` pasa por su costura con la política de la sesión y las reglas; la tabla
+`approval.policy` del perfil (D146) decide por clase. La instalación se decide fuera de una sesión,
+con la persona delante, y se registra en `approvals.jsonl`. El canal es el modo `profile` del
+lanzador (M14.7): `--profile <nombre> profile --install <manifiesto>`, con confirmación por
+terminal.
+
 ---
 
 ## 10. Auditoría y reconstrucción
@@ -352,6 +390,12 @@ La declaración que una sesión usó no se lee del archivo vigente: cada cambio 
 copia en `declarations/<hash>.json`, y la sesión registra la generación con la que cargó (I6). La
 reconstrucción es una función de `(log, generación, declaración archivada, artefactos disponibles)`,
 así que no depende de que nadie edite `profile.json` ni de que el workspace exista.
+
+**Implementado en M14.4, M14.5 y M14.11.** La sesión escribe la generación en su cabecera v4
+(M14.4), el factory archiva `profile.json` como `declarations/<hash>.json` (M14.5) y las entradas
+del perfil como `declarations/<hash>.entries.json` (M14.11); `verifyGeneration` recalcula el hash.
+La **reproducción** completa —montar ese conjunto al abrir una sesión en vez del índice vigente—
+sigue pendiente: exige el handshake entre el host de extensiones y el store de sesión.
 
 Si un artefacto de una generación antigua ya no existe, la sesión se abre con la extensión en
 `failed` y el resto del árbol intacto (sección 5.2).
@@ -483,38 +527,51 @@ Las resueltas conservan su número y su lugar: el apéndice B las cita por núme
 2. **Resuelta (M13-13, D142).** El perfil **declara** `platform` o `inherit`, pero no la elige: el
    binario que arranca la verifica y un host distinto es error de uso. La plataforma sigue siendo
    del entrypoint.
-3. **Resuelta (M13-15).** El canal de aprobación de una instalación de perfil sigue siendo el
-   transporte o la consola del workspace; el perfil solo declara el ámbito (`scope: "profile"`) y la
-   política. Su efecto llega con M14, cuando existen instalaciones `scope: profile`.
+3. **Resuelta (M13-15, implementada en M14.7).** El canal de una instalación de perfil es la consola
+   del workspace —el modo `profile` con confirmación por terminal—; el perfil declara el ámbito
+   (`scope: "profile"`) y la política. La aprobación durable queda en `approvals.jsonl` (D150).
 4. Política de sesiones ociosas: ¿se desalojan para que tomen la generación vigente al remontarse?
 5. Sesión cuya generación referencia artefactos ausentes: ¿se abre degradada o se rechaza?
 6. Vuelta a una generación anterior: ¿es una operación del modelo o solo una consecuencia de fijar
    la generación por sesión?
 7. Extensión de perfil en uso por una sesión en ejecución cuando cambia la generación.
-8. **Para M14.** ¿Un artefacto de perfil puede declarar hooks sobre capacidades que la sesión no
-   monta? Si no, ¿cómo se reporta? Es el contrato del `intent`, que se implementa con M14.
-9. **Para M14.** ¿La aprobación de perfil cubre las operaciones que el `intent` declara, o cada
-   llamada vuelve a pedir decisión? Depende del alcance de la aprobación de perfil (M4 + M14).
-10. **Resuelta por la estructura del §4.3.** La sesión registra su generación (I6) y el perfil
-    conserva `declarations/<hash>.json`; la auditoría no depende del archivo vigente.
+8. **Resuelta (D118, M14.2).** Un artefacto puede declarar hooks sobre capacidades que la sesión no
+   monta: el `intent` se valida al instalar y al restaurar, y la sesión reporta el servicio faltante
+   sin montar el artefacto (I7).
+9. **Resuelta (D150).** La aprobación de perfil cubre la **instalación y la ejecución**, no las
+   operaciones: cada llamada de una capacidad pasa por su costura y por la política de la sesión; la
+   tabla `approval.policy` del perfil es la palanca por clase y el `intent` no autoriza. La
+   instalación se decide fuera de una sesión y se registra por `id@version` en `approvals.jsonl`.
+10. **Resuelta por la estructura del §4.3, con el mapeo de M14.11.** La sesión registra su
+    generación (I6), el perfil conserva `declarations/<hash>.json` y el conjunto de entradas en
+    `declarations/<hash>.entries.json`; `verifyGeneration` recalcula el hash. La auditoría no
+    depende del archivo vigente; montar el conjunto archivado al abrir sigue pendiente.
 11. **Resuelta.** Los `roots`, los `hosts` y el `cwd` los aporta el entrypoint del workspace, que es
     quien conoce el proyecto; el perfil no los declara (§4.2).
+12. **Abierta.** ¿La generación incluye los descriptores como dice §8, o se queda en declaración más
+    entradas como la implementación de M14.4? Incorporarlos cambia el hash de los artefactos con
+    descriptor y obliga a decidir compatibilidad con las generaciones ya grabadas.
 
 ---
 
 ## 16. Relación con los contratos actuales
 
-| Concepto del modelo | Contrato actual                        | Cambio conceptual                                                            |
-| ------------------- | -------------------------------------- | ---------------------------------------------------------------------------- |
-| Ámbito              | `ExtensionStoreFactory.forSession`     | El factory se parametriza por ámbito, no solo sesión                         |
-| Almacenamiento      | `SessionStoreOptions.directory`        | Sin cambio en el harness: la plataforma resuelve la raíz (home o modo local) |
-| Índice              | `ExtensionRecord` (`install`/`remove`) | Añadir `scope` e `intent`                                                    |
-| Descriptor          | No existe                              | Nuevo dato inerte, fuera del artefacto                                       |
-| Declaración         | No existe                              | Nuevo dato inerte, fuera del árbol                                           |
-| Generación          | No existe                              | Derivada de la declaración y del índice                                      |
-| Semilla             | `llm` y definiciones de tools          | Extender a artefactos de perfil                                              |
-| Composición         | `SessionStoreOptions.composition`      | Sin cambios: sigue siendo código                                             |
-| Conformidad         | `tools/platform-contract`              | Reutilizar el patrón para artefactos                                         |
+| Concepto del modelo   | Contrato actual                        | Cambio conceptual                                                                                    |
+| --------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Ámbito                | `ExtensionStoreFactory.forSession`     | **Hecho en M13.1 y usado en M14.3:** `forProfile` monta el ámbito del perfil                         |
+| Almacenamiento        | `SessionStoreOptions.directory`        | Sin cambio en el harness: la plataforma resuelve la raíz (home o modo local)                         |
+| Índice                | `ExtensionRecord` (`install`/`remove`) | **Hecho en M14.1 (D148):** `scope` e `intent`; las líneas previas se leen como sesión                |
+| Validación del intent | `extensionHostComponent`               | **Hecho en M14.2 (D118):** I7 aplicado al instalar y al restaurar                                    |
+| Instanciación         | `SessionConfig`                        | **Hecho en M14.3 (S1):** `profile` monta la declaración del perfil en cada sesión                    |
+| Descriptor            | No existe                              | **Hecho en M14.8:** `meta/<id>.json` inerte, validado contra `HARNESS_VERSION` al registrar          |
+| Declaración           | No existe                              | **Hecho en M13.2 (D142):** dato inerte; M14.5 archiva la copia por generación                        |
+| Generación            | No existe                              | **Hecho en M14.4 (I5/I6):** cabecera v4 con el hash del conjunto declarado                           |
+| Aprobación de perfil  | No existe                              | **Hecho en M14.6–M14.7 (D150):** `approvals.jsonl` por `id@version` y el modo `profile` con terminal |
+| Retirada              | No existe                              | **Hecho en M14.9:** `remove` anexado; el módulo se conserva hasta la recolección (§5.2)              |
+| Reproducción          | No existe                              | **Parcial en M14.11:** mapa generación→conjunto y `verifyGeneration`; falta montar al abrir          |
+| Semilla               | `llm` y definiciones de tools          | Extender a artefactos de perfil                                                                      |
+| Composición           | `SessionStoreOptions.composition`      | Sin cambios: sigue siendo código                                                                     |
+| Conformidad           | `tools/platform-contract`              | Reutilizar el patrón para artefactos                                                                 |
 
 ---
 
@@ -557,20 +614,20 @@ Observaciones que sostienen el modelo:
 
 Orden derivado de las relaciones del modelo, no de preferencias.
 
-| Paso                                             | Depende de             | Habilita                  |
-| ------------------------------------------------ | ---------------------- | ------------------------- |
-| Registro con `scope` e `intent`                  | —                      | todo lo demás             |
-| Factory por ámbito y validación de `intent`      | registro               | S2, I7                    |
-| Instanciación por sesión de artefactos de perfil | factory                | S1, I11                   |
-| Registro de la generación en la sesión           | instanciación          | I5, I6, auditoría         |
-| Descriptor y rango de `harness`                  | registro               | P6, publicación           |
-| Formato `bundle` y procedencia                   | descriptor             | artefactos con librerías  |
-| Kit de conformidad y cargador de desarrollo      | factory                | contrato de autoría       |
-| Recarga explícita                                | registro de generación | actualización de sesiones |
+| Paso                                             | Depende de             | Habilita                                                    |
+| ------------------------------------------------ | ---------------------- | ----------------------------------------------------------- |
+| Registro con `scope` e `intent`                  | —                      | todo lo demás                                               |
+| Factory por ámbito y validación de `intent`      | registro               | S2, I7                                                      |
+| Instanciación por sesión de artefactos de perfil | factory                | S1, I11                                                     |
+| Registro de la generación en la sesión           | instanciación          | I5, I6, auditoría                                           |
+| Descriptor y rango de `harness`                  | registro               | **Hecho en M14.8:** `meta/<id>.json` y validación del rango |
+| Formato `bundle` y procedencia                   | descriptor             | **Hecho en M14.10:** `format` y coherencia con `provenance` |
+| Kit de conformidad y cargador de desarrollo      | factory                | contrato de autoría                                         |
+| Recarga explícita                                | registro de generación | actualización de sesiones                                   |
 
-Bloqueos por decisión pendiente (sección 15): las cuestiones 1, 10 y 11 están resueltas (D117 y
-D119); quedan la 3 (descriptor), las 4 y 7 (recarga) y las 8 y 9 (validación del `intent` y alcance
-de la aprobación).
+Bloqueos por decisión pendiente (sección 15): siguen abiertas la 4 y la 7 (recarga), la 5 (artefacto
+ausente), la 6 (vuelta a una generación) y la 12 (descriptores en la generación). Las cuestiones 3,
+8 y 9 quedaron resueltas (M14.7, D118 y D150).
 
 Este apéndice ordena solo trabajo de este modelo. La raíz del home, la cabecera de workspace y el
 modo local son precondiciones de M2 y M6 en [`mejoras-pendientes.md`](mejoras-pendientes.md), no

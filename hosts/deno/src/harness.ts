@@ -1,9 +1,10 @@
 /** Arnés de Deno: puertos del host, modos por defecto y driver por señal (M15.2). */
-import { profileReader, resolveHome } from "@rorqual/harness"
+import { homeLayout, profileReader, resolveHome } from "@rorqual/harness"
 import { defaultModes, signalDriver } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import {
   denoEnvironment,
+  denoExtensionStore,
   denoPathStyle,
   denoServe,
   denoSessionFileSystem,
@@ -35,6 +36,12 @@ export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<Lau
   const profiles = home === undefined
     ? undefined
     : profileReader({ fileSystem: denoSessionFileSystem, home, pathStyle: denoPathStyle })
+  // El modo `profile` instala artefactos en el perfil sin montar sesión; el store se resuelve
+  // sobre el home (el perfil nunca se mueve con `--local`, D119) y no sobre el layout del lanzador.
+  const layout = home === undefined ? undefined : homeLayout(home, denoPathStyle)
+  const extensionStore = layout === undefined
+    ? undefined
+    : denoExtensionStore({ directory: layout.extensions, profiles: layout.profiles })
   return {
     name: "deno",
     ports: {
@@ -47,6 +54,7 @@ export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<Lau
       terminal: denoTerminal,
       serve: denoServe,
       assets: (request) => Promise.resolve(handler(request)),
+      ...(extensionStore === undefined ? {} : { extensionStore }),
     },
     modes: defaultModes(),
     driver: signalDriver,

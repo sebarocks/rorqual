@@ -203,6 +203,11 @@ Deno.test("composición: con store se monta el host de extensiones y sus tools",
     forSession: () => emptyStore,
     forProfile: () => emptyStore,
     listSessions: () => Promise.resolve([]),
+    archiveDeclaration: () => Promise.resolve(),
+    recordProfileApproval: () => Promise.resolve(),
+    writeProfileDescriptor: () => Promise.resolve(),
+    archiveGenerationEntries: () => Promise.resolve(),
+    readGenerationEntries: () => Promise.resolve(undefined),
   }
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()

@@ -9,8 +9,15 @@
  * Se validan también la identidad y la forma del input, para que la tool y el servicio compartan una
  * sola definición de lo que es una entrada aceptable.
  */
-import type { CreateComponentInput } from "../contracts.ts"
+import type {
+  CreateComponentInput,
+  ExtensionIntent,
+  ExtensionScope,
+  ExtensionStoreFactory,
+  GenerationSnapshot,
+} from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
+import { canonicalJson } from "./approval-audit.ts"
 
 /** Tope del módulo generado: un componente pequeño, no un paquete. */
 export const EXTENSION_SOURCE_MAX_BYTES = 64 * 1024
@@ -220,6 +227,56 @@ export async function contentVersion(source: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", UTF8.encode(source))
   const bytes = new Uint8Array(digest).subarray(0, 8)
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
+/** Entrada efectiva de un índice de perfil que entra en la generación (modelo §8, I5). */
+/**
+ * Verifica que el conjunto archivado de una generación produce el mismo hash (M14.11).
+ *
+ * No monta nada: es la primitiva de auditoría. Un archivo ausente o un conjunto alterado se
+ * reportan cerrados.
+ */
+export async function verifyGeneration(
+  store: ExtensionStoreFactory,
+  profile: string,
+  generation: string,
+): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }> {
+  const snapshot = await store.readGenerationEntries(profile, generation)
+  if (snapshot === undefined) {
+    return { ok: false, reason: `no archived entries for generation ${generation}` }
+  }
+  const computed = await extensionGeneration(snapshot.declaration, snapshot.entries)
+  if (computed !== generation) {
+    return { ok: false, reason: `the archived set hashes to ${computed}, not ${generation}` }
+  }
+  return { ok: true }
+}
+
+export interface ExtensionGenerationEntry {
+  readonly id: string
+  readonly version: string
+  readonly scope: ExtensionScope
+  readonly intent: ExtensionIntent
+}
+
+/**
+ * Identidad de una generación de artefactos de perfil (I5, M14.4).
+ *
+ * `generation = H(declaración canónica ‖ descriptores ‖ entradas del índice, en orden)`. Hoy no hay
+ * descriptores: `declaration` es el digest canónico del perfil (D142) y `entries` es la lista
+ * efectiva de `install` del perfil, en orden de índice. Se canonicaliza con la misma regla que la
+ * auditoría (D121), así que el orden de las claves no cambia el hash y el de las entradas sí.
+ */
+export async function extensionGeneration(
+  declaration: string,
+  entries: readonly ExtensionGenerationEntry[],
+): Promise<string> {
+  const canonical = canonicalJson({ v: 1, declaration, entries })
+  if (canonical === undefined) {
+    throw new TypeError("the generation input is not JSON serializable")
+  }
+  const digest = await crypto.subtle.digest("SHA-256", UTF8.encode(canonical))
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
 /** Recorta el source para el detalle del approval, sin partir un carácter multibyte. */

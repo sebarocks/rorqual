@@ -43,8 +43,10 @@ export type {
   ExecutionMode,
   ExtensionArtifact,
   ExtensionInfo,
+  ExtensionIntent,
   ExtensionRecord,
   Extensions,
+  ExtensionScope,
   ExtensionState,
   ExtensionStore,
   ExtensionStoreFactory,
@@ -61,6 +63,7 @@ export type {
   FsVersion,
   FsWriteIntent,
   FsWriteResult,
+  GenerationSnapshot,
   HarnessEvent,
   HarnessEvents,
   HarnessEventStream,
@@ -85,6 +88,8 @@ export type {
   OperationMetadata,
   PlatformCapabilities,
   PlatformCapability,
+  ProfileArtifactApproval,
+  ProfileArtifactDescriptor,
   PromptContribution,
   PromptSection,
   PromptService,
@@ -184,8 +189,11 @@ export {
   EXTENSION_MAX_KEYS,
   EXTENSION_MAX_PER_SESSION,
   EXTENSION_SOURCE_MAX_BYTES,
+  extensionGeneration,
+  type ExtensionGenerationEntry,
   previewSource,
   readCreateInput,
+  verifyGeneration,
 } from "./src/capabilities/extension-source.ts"
 export { readExecutionMode, resolveContainment } from "./src/capabilities/containment.ts"
 export {
@@ -197,6 +205,15 @@ export {
   listComponentsTool,
   removeComponentTool,
 } from "./src/capabilities/extensions.ts"
+export { HARNESS_VERSION } from "./src/version.ts"
+export {
+  installProfileArtifact,
+  type ProfileInstallOptions,
+  type ProfileInstallResult,
+  type ProfileRemoveOptions,
+  type ProfileRemoveResult,
+  removeProfileArtifact,
+} from "./src/capabilities/profile-install.ts"
 export { mcpClientComponent } from "./src/capabilities/mcp.ts"
 export {
   MCP_MAX_DETAILS_CHARS,

@@ -18,6 +18,8 @@ import {
   type Selection,
 } from "@rorqual/launcher"
 import type {
+  ExtensionStore,
+  ExtensionStoreFactory,
   Llm,
   LlmRequest,
   ProfileReader,
@@ -48,17 +50,22 @@ export function runModesContract<P extends LauncherPorts>(
     throw new Error("the driver must not run in the modes contract")
   }
 
-  register(`${host}: el registro declara ask, repl y serve y cada modo tiene componentes`, () => {
-    const ask = modes.get("ask")
-    const repl = modes.get("repl")
-    const serve = modes.get("serve")
-    if (ask === undefined || repl === undefined || serve === undefined) {
-      throw new Error("the registry must declare ask, repl and serve")
-    }
-    assert(ask.components({}).length === 0, "ask must not mount components")
-    assert(repl.components({}).length > 0, "repl must declare at least one component")
-    assert(serve.components({}).length > 0, "serve must declare at least one component")
-  })
+  register(
+    `${host}: el registro declara ask, profile, repl y serve y cada modo tiene componentes`,
+    () => {
+      const ask = modes.get("ask")
+      const profile = modes.get("profile")
+      const repl = modes.get("repl")
+      const serve = modes.get("serve")
+      if (ask === undefined || profile === undefined || repl === undefined || serve === undefined) {
+        throw new Error("the registry must declare ask, profile, repl and serve")
+      }
+      assert(ask.components({}).length === 0, "ask must not mount components")
+      assert(profile.components({}).length === 0, "profile must not mount components")
+      assert(repl.components({}).length > 0, "repl must declare at least one component")
+      assert(serve.components({}).length > 0, "serve must declare at least one component")
+    },
+  )
 
   register(`${host}: todos los modos montan con puertos falsos y stop es idempotente`, async () => {
     for (const name of modes.keys()) {
@@ -377,6 +384,7 @@ interface FakePorts {
   terminal?: TerminalPort
   serve?: ServeFn | null
   assets?: (request: Request) => Promise<Response>
+  extensionStore?: ExtensionStoreFactory
 }
 
 function outputLines(): string[] {
@@ -390,6 +398,7 @@ function fakePorts(host: string): FakePorts {
     home: `/tmp/rorqual-home-${host}`,
     pathStyle: "posix",
     output: () => undefined,
+    extensionStore: fakeExtensionStore(),
     stdin: scriptedStdin([]),
     terminal: fakeTerminal(),
     serve: fakeServe(),
@@ -468,5 +477,28 @@ function memoryFileSystem(): SessionFileSystem {
       return Promise.resolve(true)
     },
     remove: (path) => Promise.resolve(void files.delete(path)),
+  }
+}
+
+/** Store falso para que el modo `profile` monte: el contrato no escribe en el home. */
+function fakeExtensionStore(): ExtensionStoreFactory {
+  const store: ExtensionStore = {
+    writeModule: (id, version) =>
+      Promise.resolve({ version, url: `mem://${id}/${version}`, path: `/${id}/${version}` }),
+    removeModule: () => Promise.resolve(),
+    readModule: () => Promise.resolve(undefined),
+    readIndex: () => Promise.resolve(undefined),
+    appendIndex: () => Promise.resolve(),
+    removeAll: () => Promise.resolve(),
+  }
+  return {
+    forSession: () => store,
+    forProfile: () => store,
+    listSessions: () => Promise.resolve([]),
+    archiveDeclaration: () => Promise.resolve(),
+    recordProfileApproval: () => Promise.resolve(),
+    writeProfileDescriptor: () => Promise.resolve(),
+    archiveGenerationEntries: () => Promise.resolve(),
+    readGenerationEntries: () => Promise.resolve(undefined),
   }
 }
