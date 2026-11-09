@@ -123,7 +123,7 @@ un atajo de desarrollo. Los comandos directos, las cuatro formas de uso y los at
 [`examples/README.md`](examples/README.md) y [`docs/guia-uso.md`](docs/guia-uso.md):
 
 ```bash
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual" \
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
   --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl

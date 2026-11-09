@@ -68,13 +68,13 @@
     "test:modes:deno": "deno test --allow-net=127.0.0.1 --allow-read --allow-write --allow-env ./hosts/deno/tests",
     "test:modes:node": "node --import ./tools/node/examples.mjs --test ./hosts/node/tests/modes.test.ts",
     "test:modes:bun": "PATH=\"$HOME/.bun/bin:$PATH\" bun test --tsconfig-override ./tools/bun/tsconfig.json ./hosts/bun/tests",
-    "example:deno:repl": "deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual hosts/deno/bin.ts repl",
-    "example:deno:serve": "deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual hosts/deno/bin.ts serve",
+    "example:deno:repl": "deno run --env-file=.env --allow-env --allow-net --allow-read=\"$HOME/.rorqual,.\" --allow-write=\"$HOME/.rorqual\" hosts/deno/bin.ts repl",
+    "example:deno:serve": "deno run --env-file=.env --allow-env --allow-net --allow-read=\"$HOME/.rorqual,.\" --allow-write=\"$HOME/.rorqual\" hosts/deno/bin.ts serve",
     "example:node:repl": "node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl",
     "example:node:serve": "node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve",
     "example:bun:repl": "PATH=\"$HOME/.bun/bin:$PATH\" bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl",
     "example:bun:serve": "PATH=\"$HOME/.bun/bin:$PATH\" bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve",
-    "example:deno:ui": "deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual hosts/deno/bin.ts serve --ui",
+    "example:deno:ui": "deno run --env-file=.env --allow-env --allow-net --allow-read=\"$HOME/.rorqual,.\" --allow-write=\"$HOME/.rorqual\" hosts/deno/bin.ts serve --ui",
     "example:node:ui": "node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve --ui",
     "example:bun:ui": "PATH=\"$HOME/.bun/bin:$PATH\" bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve --ui"
   }

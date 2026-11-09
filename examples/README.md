@@ -64,8 +64,8 @@ El arranque es un **modo** del lanzador (M15): `repl` para la CLI, `serve` para 
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
-  hosts/deno/bin.ts repl
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl
 
 # Node (loader del repo hasta P10.6)
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
@@ -122,7 +122,7 @@ transcript completo.
 ```bash
 # Deno
 OPENAI_API_KEY=... OPENAI_MODEL=... deno run --env-file=.env --allow-env --allow-net \
-  --allow-read=. --allow-write=.rorqual hosts/deno/bin.ts repl
+  --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
@@ -153,7 +153,8 @@ cuarentena de un `.jsonl` ilegible, limpieza de tumbas y borrado con y sin ejecu
 ```bash
 # Deno
 OPENAI_API_KEY=... OPENAI_MODEL=... RORQUAL_HTTP_TOKEN=... deno run --env-file=.env \
-  --allow-env --allow-net --allow-read=. --allow-write=.rorqual hosts/deno/bin.ts serve
+  --allow-env --allow-net --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" \
+  hosts/deno/bin.ts serve
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve
@@ -188,8 +189,8 @@ stream SSE y borrado. No necesita credenciales ni red externa.
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
-  hosts/deno/bin.ts serve --ui
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts serve --ui
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve --ui
@@ -488,8 +489,8 @@ El cliente (`web/`) es estático, sin build y **de otro origen** que el harness;
 los dos en un proceso:
 
 ```bash
-deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
-  hosts/deno/bin.ts serve --ui
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts serve --ui
 ```
 
 Abre `http://127.0.0.1:8788`, pega la API (`http://127.0.0.1:8787`) y el token, y conecta. El

@@ -137,7 +137,7 @@ desarrollo** que envuelven exactamente estos comandos; no son la forma de ejecut
 ```bash
 # Deno
 deno run --env-file=.env --allow-env --allow-net \
-  --allow-read="$HOME/.rorqual" --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl
+  --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
@@ -184,8 +184,8 @@ que ve el modelo**.
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
-  hosts/deno/bin.ts serve
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts serve
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve
@@ -284,8 +284,8 @@ dos puertos, y el harness autoriza el origen del cliente (ya está en `.env` com
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net --allow-read=. --allow-write=.rorqual \
-  hosts/deno/bin.ts serve --ui
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts serve --ui
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve --ui
