@@ -1,12 +1,20 @@
-/** Modos `repl` y `serve` de extremo a extremo con puertos falsos (M15.1). */
-import { assertEquals, assertRejects } from "@std/assert"
+/** Modos `ask`, `repl` y `serve` de extremo a extremo con puertos falsos (M15.1). */
+import { assert, assertEquals, assertRejects } from "@std/assert"
+import type { LlmRequest } from "@rorqual/harness"
 import { parse } from "../src/args.ts"
 import { compose } from "../src/compose.ts"
 import { LauncherError } from "../src/errors.ts"
 import { defaultModes } from "../src/modes/modes.ts"
 import { serveComposition } from "../src/modes/serve.ts"
 import type { Composition, LauncherPorts, Selection } from "../src/contracts.ts"
-import { basePorts, fakeServe, printedToken, rootOptions, scriptedStdin } from "./support/fakes.ts"
+import {
+  basePorts,
+  fakeServe,
+  printedToken,
+  rootOptions,
+  scriptedStdin,
+  scriptedTerminal,
+} from "./support/fakes.ts"
 
 const registry = defaultModes()
 
@@ -32,6 +40,82 @@ Deno.test("repl: crea una sesión y sale con /quit", async () => {
   assertEquals(text.includes("Rorqual CLI"), true)
   assertEquals(text.includes("Created session"), true)
   await handle.stop()
+})
+
+Deno.test("ask: lee una pregunta, responde sin tools y sale", async () => {
+  const requests: LlmRequest[] = []
+  const terminal = scriptedTerminal(["¿cómo veo los archivos ocultos?"], {
+    columns: 100,
+    facts: { os: "linux", shell: "bash", term: "xterm-256color" },
+  })
+  const ports = basePorts({ terminal })
+  const handle = await compose(
+    registry,
+    selectionFor(["ask"]),
+    ports,
+    rootOptions({
+      llm: {
+        complete: (input) => {
+          requests.push(input)
+          return Promise.resolve({ content: "Usa `ls -a`." })
+        },
+      },
+    }),
+  )
+  await handle.start?.()
+
+  const request = requests[0]
+  assert(request !== undefined, "ask must call the LLM once")
+  assertEquals(request.tools, [])
+  assertEquals(request.messages[0]?.role, "system")
+  assert(
+    request.messages[0]?.content.includes("os=linux") === true,
+    "the system prompt must carry the allowlisted facts",
+  )
+  assert(
+    request.messages[0]?.content.includes("ancho=100") === true,
+    "the system prompt must carry the terminal width",
+  )
+  assertEquals(request.messages[1], {
+    role: "user",
+    content: "¿cómo veo los archivos ocultos?",
+  })
+  assertEquals(terminal.prompts, ["Terminal> "])
+  assertEquals(ports.lines, ["Usa `ls -a`."])
+  await handle.stop()
+})
+
+Deno.test("ask: línea vacía o EOF no llama al modelo", async () => {
+  for (const lines of [[], [""]]) {
+    let calls = 0
+    const ports = basePorts({ terminal: scriptedTerminal(lines) })
+    const handle = await compose(
+      registry,
+      selectionFor(["ask"]),
+      ports,
+      rootOptions({
+        llm: {
+          complete: () => {
+            calls++
+            return Promise.resolve({ content: "no debería aparecer" })
+          },
+        },
+      }),
+    )
+    await handle.start?.()
+    assertEquals(calls, 0)
+    assertEquals(ports.lines, [])
+    await handle.stop()
+  }
+})
+
+Deno.test("ask: exige el puerto terminal", async () => {
+  const error = launcherFailure(
+    await assertRejects(() => compose(registry, selectionFor(["ask"]), basePorts(), rootOptions())),
+  )
+  assertEquals(error.code, "missing_port")
+  assertEquals(error.message.includes("terminal"), true)
+  assertEquals(error.message.includes("ask"), true)
 })
 
 Deno.test("serve: genera un token cuando no se pasa --token", async () => {

@@ -75,7 +75,7 @@ export async function compose<P extends LauncherPorts>(
   return {
     ctx,
     selection,
-    ...(start === undefined ? {} : { start: () => start(ctx, selection.options) }),
+    ...(start === undefined ? {} : { start: () => start(ctx, selection.options, ports) }),
     stop(): Promise<void> {
       stopping ??= ctx.fiber.dispose()
       return stopping

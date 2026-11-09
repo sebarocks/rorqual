@@ -1,15 +1,15 @@
 # El lanzador: modos de arranque y selección
 
-| Campo            | Valor                                                                                                                   |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Estado           | **Implementado (M15.1–M15.3).**                                                                                         |
-| Plan             | [`fase-12-plan.md`](fase-12-plan.md): entregas M15.0–M15.4, decisiones M15-1–M15-19.                                    |
-| Implementación   | `@rorqual/launcher` (`launcher/`), arneses en `hosts/{deno,node,bun}` y contrato en `tools/platform-contract/modes.ts`. |
-| Ficha            | M15 de [`mejoras-pendientes.md`](mejoras-pendientes.md). Precede a M13 y no la bloquea.                                 |
-| Ámbito           | Modos, gramática de la línea de comandos, selección, driver por host y empaquetado por plataforma.                      |
-| Contratos nuevos | `Selection`, `SelectionSource`, `Composition<P>`, `Handle`, `Driver`.                                                   |
-| No toca          | `@stroma/core`, `@rorqual/harness` ni `platforms/*`.                                                                    |
-| Diseño hermano   | [`modelo-extensiones.md`](modelo-extensiones.md): el perfil de M13 es una **fuente de selección** de este lanzador.     |
+| Campo            | Valor                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Estado           | **Implementado (M15.1–M15.3) y modo `ask` (extensión de M15).**                                                                |
+| Plan             | [`fase-12-plan.md`](fase-12-plan.md): entregas M15.0–M15.4, decisiones M15-1–M15-19.                                           |
+| Implementación   | `@rorqual/launcher` (`launcher/`), arneses en `hosts/{deno,node,bun}` y contrato en `tools/platform-contract/modes.ts`.        |
+| Ficha            | M15 de [`mejoras-pendientes.md`](mejoras-pendientes.md). Precede a M13 y no la bloquea.                                        |
+| Ámbito           | Modos, gramática de la línea de comandos, selección, driver por host y empaquetado por plataforma.                             |
+| Contratos nuevos | `Selection`, `SelectionSource`, `Composition<P>`, `Handle`, `Driver`, `TerminalPort` (harness) y `start(ctx, options, ports)`. |
+| No toca          | `@stroma/core`; al harness solo le añade el contrato `TerminalPort`.                                                           |
+| Diseño hermano   | [`modelo-extensiones.md`](modelo-extensiones.md): el perfil de M13 es una **fuente de selección** de este lanzador.            |
 
 ## 1. Propósito
 
@@ -100,8 +100,8 @@ export interface Composition<P extends object> {
   readonly flags: readonly FlagSpec[]
   /** Componentes del modo, montados después del árbol raíz. */
   mount(ctx: Context, ports: P, options: Selection["options"]): readonly Component[]
-  /** Bucle propio del modo, si lo tiene (`repl`). */
-  start?(ctx: Context, options: Selection["options"]): Promise<void>
+  /** Bucle propio del modo, si lo tiene (`repl`); un one-shot (`ask`) usa los puertos. */
+  start?(ctx: Context, options: Selection["options"], ports: P): Promise<void>
 }
 
 export interface Handle {
@@ -136,19 +136,36 @@ la selección. `Harness<P>` y `signalDriver` viven también en el lanzador (M15.
 
 ## 6. Modos
 
-| Modo         | Componentes                                  | Bucle del modo  | Driver           | Puertos                                |
-| ------------ | -------------------------------------------- | --------------- | ---------------- | -------------------------------------- |
-| `repl`       | `cliComponent({ stdin })`                    | `ctx.cli.run()` | esperar la señal | `stdin`, `sessionFileSystem`           |
-| `serve`      | `httpComponent` + `sseComponent`             | —               | esperar la señal | `serve`, `sessionFileSystem`           |
-| `serve --ui` | lo anterior + servidor de assets (entrega 3) | —               | esperar la señal | `serve`, `assets`, `sessionFileSystem` |
+| Modo         | Componentes                                  | Bucle del modo         | Driver           | Puertos                                |
+| ------------ | -------------------------------------------- | ---------------------- | ---------------- | -------------------------------------- |
+| `ask`        | ninguno                                      | `terminal.ask` + `llm` | esperar la señal | `terminal`, `sessionFileSystem`        |
+| `repl`       | `cliComponent({ stdin })`                    | `ctx.cli.run()`        | esperar la señal | `stdin`, `sessionFileSystem`           |
+| `serve`      | `httpComponent` + `sseComponent`             | —                      | esperar la señal | `serve`, `sessionFileSystem`           |
+| `serve --ui` | lo anterior + servidor de assets (entrega 3) | —                      | esperar la señal | `serve`, `assets`, `sessionFileSystem` |
 
 `web` **no** es un modo. Servir el cliente es una opción de `serve`, por dos razones: en un host sin
 socket «web» no existe, y el cliente ya no vive en el mismo origen que la API. Reservar el nombre
 `web` para el cliente evita que un modo y un artefacto se llamen igual.
 
+`ask` es un modo **one-shot**: no declara flags, abre el prompt del puerto `terminal`, lee una
+línea, llama al LLM con `tools: []` y escribe la respuesta. No monta agente, prompt durable ni
+tools, y no crea sesión; el árbol raíz sigue montando el store, que asegura el directorio de
+sesiones. La pregunta no viaja en la selección, así que `--show ask` y `--help ask` no necesitan una
+entrada.
+
+El contrato `TerminalPort` vive en `@rorqual/harness`, no en el lanzador: las plataformas lo
+implementan sin depender del lanzador. Expone `interactive`, `columns`, `ask` y una allowlist de
+hechos (`os`, `arch`, `shell`, `term`, `locale`); el host decide qué nombres conoce y no hay volcado
+de entorno. Quedan fuera de esta entrega el listado de archivos con `fs` y la salida ANSI generada
+por el modelo.
+
+El árbol raíz conserva `calculateTool()` para `repl` y `serve`; `ask` no lo ve porque su petición
+lleva `tools: []`. La garantía es la lista vacía, no un filtro del registro.
+
 ## 7. Línea de comandos
 
 ```text
+rorqual ask
 rorqual repl [--sessions <dir>] [--execution-mode <read-only|workspace-write|full>]
 rorqual serve [--port 8787] [--token <t>] [--anonymous] [--origins a,b] [--no-sse]
               [--ui] [--ui-port 8788]
@@ -211,15 +228,19 @@ transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para e
 6. El registro vive en código; un modo nuevo es una entrada con `mount` y, si tiene bucle propio,
    `start`.
 7. `platforms/*` sigue exportando solo puertos; el arnés es quien compone.
+8. `start` recibe los puertos del host; un modo one-shot no inventa un servicio para su entrada y su
+   salida.
 
 ## 11. Pruebas
 
 - Núcleo del lanzador, host-free: gramática (corte en el primer token desconocido), `--show`,
   validación de opciones, modo ausente falla cerrado, `stop()` idempotente.
 - Contrato por plataforma: cada arnés declara sus modos y el contrato comprueba que **todos montan**
-  con puertos falsos. Es la prueba de portabilidad que hoy dan los ejemplos.
+  con puertos falsos, incluido `ask` con un terminal guionizado. Es la prueba de portabilidad que
+  hoy dan los ejemplos.
 - Un e2e por modo contra el arnés real: `repl` con `stdin` de un guion; `serve` con `/health` y un
-  run; `serve --ui` con un asset servido.
+  run; `serve --ui` con un asset servido. `ask` se cubre en la suite del lanzador (pregunta,
+  respuesta, EOF, línea vacía y puerto ausente) y en el contrato de modos.
 - Al retirar los ejemplos, la prueba de portabilidad **se muda**, no se pierde: el contrato del
   arnés por plataforma pasa a ser el que demuestra que el harness completo se compone.
 

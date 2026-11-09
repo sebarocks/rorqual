@@ -258,7 +258,7 @@ export {
   type McpTransportConfig,
   type StdioTransportOptions,
 } from "./src/mcp-transport.ts"
-export { cliComponent, type CliOptions, type StdinPort } from "./src/cli.ts"
+export { cliComponent, type CliOptions, type StdinPort, type TerminalPort } from "./src/cli.ts"
 export { HarnessError, HarnessErrorCode } from "./src/errors.ts"
 export {
   CHARS_PER_TOKEN,

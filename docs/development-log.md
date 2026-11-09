@@ -4010,3 +4010,26 @@ Node **25** y Bun **24**; contrato de modos **16/16/16** con un e2e por host que
 composición rica desde un perfil; `deno task verify`, `deno lint` y `deno fmt` limpios; el smoke
 real con un home temporal lista, muestra, arranca y falla cerrado con código 2 cuando la capacidad o
 la composición no existen.
+
+### Modo `ask` — D147
+
+**D147 · El asistente de terminal es un modo one-shot, no un agente con tools.** `rorqual ask` no
+declara flags ni recibe la pregunta en `argv`: abre el prompt del puerto `terminal`, lee una línea y
+hace una única llamada a `ctx.llm.complete` con `tools: []`. No monta agente, prompt durable ni
+sesión; el árbol raíz sigue montando el store, que asegura el directorio de sesiones pero no crea
+ninguna. La garantía de «sin `calculate`» es la lista de tools vacía, no un filtro del registro.
+`Composition.start` recibe los puertos para que el modo use `terminal` y `output` sin inventar un
+servicio.
+
+**Contrato.** `TerminalPort` vive en `@rorqual/harness` (junto a `StdinPort`) y lo implementan
+`denoTerminal`, `nodeTerminal` y `bunTerminal`. Expone `interactive`, `columns`,
+`ask(prompt, signal)` y `facts(names)`; el host decide qué nombres conoce (`os`, `arch`, `shell`,
+`term`, `locale`) y sanea los valores. No hay volcado de entorno y el prompt no viaja en la
+selección.
+
+**Fuera de esta entrega.** El listado de archivos con `fs` (solo nombres, sin `read_file` ni
+`write_file`) y la salida ANSI generada por el modelo, que necesita saneado de SGR/OSC y fallback a
+texto plano. La sesión no se persiste; el directorio de sesiones se acepta como efecto del store.
+
+**Validación.** `deno task verify` completo; suite en **780** en Deno y en Node; contrato de
+plataforma **25/26/25**; contrato de modos **17/17/17**; `deno lint` y `deno fmt` limpios.

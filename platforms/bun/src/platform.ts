@@ -31,7 +31,10 @@ import {
 } from "@rorqual/platform-node"
 export type { NodeExtensionStoreOptions as BunExtensionStoreOptions } from "@rorqual/platform-node"
 
+import process from "node:process"
+
 import type { StdinPort } from "@rorqual/harness"
+import type { TerminalPort } from "@rorqual/harness"
 import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
@@ -270,4 +273,58 @@ async function* lines(signal: AbortSignal): AsyncGenerator<string> {
     signal.removeEventListener("abort", stop)
     reader.releaseLock()
   }
+}
+
+/** Hechos que el modo `ask` puede pedir; cualquier otro nombre se ignora. */
+const BUN_TERMINAL_FACTS: Readonly<Record<string, () => string | undefined>> = {
+  os: () => process.platform,
+  arch: () => process.arch,
+  shell: () => {
+    const environment = runtime().env
+    return baseName(environment.SHELL ?? environment.ComSpec ?? environment.COMSPEC)
+  },
+  term: () => cleanFact(runtime().env.TERM),
+  locale: () => cleanFact(runtime().env.LC_ALL ?? runtime().env.LANG),
+}
+
+/** Terminal interactivo del proceso: prompt, una línea y hechos allowlisted. */
+const BUN_INTERACTIVE = process.stdin.isTTY === true && process.stdout.isTTY === true
+
+export const bunTerminal: TerminalPort = {
+  interactive: BUN_INTERACTIVE,
+  columns: process.stdout.isTTY === true ? process.stdout.columns : undefined,
+  facts(names) {
+    const facts: Record<string, string> = {}
+    for (const name of names) {
+      const value = BUN_TERMINAL_FACTS[name]?.()
+      if (value !== undefined) facts[name] = value
+    }
+    return facts
+  },
+  async ask(prompt, signal) {
+    if (BUN_INTERACTIVE) process.stdout.write(prompt)
+    for await (const line of bunStdin(signal)) return line
+    return undefined
+  },
+}
+
+/** Sanitiza un hecho: sin controles, sin saltos de línea y con tope de longitud. */
+function cleanFact(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  let cleaned = ""
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0
+    cleaned += code < 0x20 || code === 0x7f ? " " : character
+  }
+  const trimmed = cleaned.trim()
+  return trimmed.length === 0 ? undefined : trimmed.slice(0, 120)
+}
+
+/** Basename portable: el shell se informa sin la ruta del usuario. */
+function baseName(value: string | undefined): string | undefined {
+  const cleaned = cleanFact(value)
+  if (cleaned === undefined) return undefined
+  const parts = cleaned.split(/[\\/]/)
+  const name = parts[parts.length - 1]
+  return name === undefined || name.length === 0 ? undefined : name
 }

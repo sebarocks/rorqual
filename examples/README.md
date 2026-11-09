@@ -58,9 +58,9 @@ export RORQUAL_HTTP_TOKEN="$(deno task token)"
 
 ### Los modos, por runtime
 
-El arranque es un **modo** del lanzador (M15): `repl` para la CLI, `serve` para la API HTTP/SSE y
-`serve --ui` para la API y el cliente. Cada runtime ejecuta el bin de su arnés
-(`hosts/<runtime>/bin.ts`); ninguno necesita a los otros:
+El arranque es un **modo** del lanzador (M15): `repl` para la CLI, `ask` para una consulta one-shot,
+`serve` para la API HTTP/SSE y `serve --ui` para la API y el cliente. Cada runtime ejecuta el bin de
+su arnés (`hosts/<runtime>/bin.ts`); ninguno necesita a los otros:
 
 ```bash
 # Deno
@@ -74,10 +74,10 @@ node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
-Cambia `repl` por `serve` o `serve --ui`. Las tareas `deno task example:<host>:<modo>` son atajos de
-desarrollo que envuelven estos comandos; `test:node` (la suite completa) sí necesita `deno` en
-`PATH`. La forma de librería es host-free: `deno run examples/agent.ts` o su equivalente en Node y
-Bun, con los comandos de [`Node`](../docs/guia-node.md) y [`Bun`](../docs/guia-bun.md).
+Cambia `repl` por `ask`, `serve` o `serve --ui`. Las tareas `deno task example:<host>:<modo>` son
+atajos de desarrollo que envuelven estos comandos; `test:node` (la suite completa) sí necesita
+`deno` en `PATH`. La forma de librería es host-free: `deno run examples/agent.ts` o su equivalente
+en Node y Bun, con los comandos de [`Node`](../docs/guia-node.md) y [`Bun`](../docs/guia-bun.md).
 
 ### `hello.ts` — el runtime de Stroma
 
@@ -138,6 +138,32 @@ mientras el modelo responde. Este ejemplo todavía no monta `approvalComponent`,
 solo tiene efecto con una composición que la incluya (ver la nota de la ruta de approval más abajo).
 
 Atajo de desarrollo: `deno task example:<host>:repl`.
+
+### Consulta rápida — `hosts/deno/bin.ts ask`
+
+```bash
+# Deno
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts ask
+
+# Node
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts ask
+
+# Bun
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts ask
+```
+
+`ask` abre un prompt de terminal, lee una línea y responde una vez. No crea sesión, no usa tools y
+no lee archivos del proyecto; solo recibe los hechos allowlisted del host. Con `stdin` en tubería no
+se imprime el prompt y la respuesta sigue en `stdout`:
+
+```bash
+printf '¿cómo veo los archivos ocultos?\n' | \
+  deno run --env-file=.env --allow-env --allow-net \
+    --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" hosts/deno/bin.ts ask
+```
+
+Atajo de desarrollo: `deno task example:<host>:ask`.
 
 ### `session-store.ts` — smoke del store
 

@@ -48,6 +48,7 @@ export function renderHelp(registry: ReadonlyMap<string, Described>): string {
 
 /** Ayuda de un modo: sus flags más los del lanzador, y sus componentes. */
 export function renderModeHelp(composition: Showable): string {
+  const components = composition.components({})
   const lines = [
     `rorqual ${composition.name} [opciones]`,
     "",
@@ -56,7 +57,7 @@ export function renderModeHelp(composition: Showable): string {
     "Opciones:",
     ...flagLines([...ROOT_FLAGS, ...composition.flags], "  "),
     "",
-    `Componentes: ${composition.components({}).join(", ")}`,
+    `Componentes: ${components.length === 0 ? "ninguno" : components.join(", ")}`,
   ]
   return lines.join("\n")
 }
@@ -99,6 +100,7 @@ export function renderShow(
     ? "argv"
     : `perfil ${selection.source.name}@${selection.source.digest}`
   const mounted = Object.keys(capabilities).sort()
+  const components = composition.components(selection.options)
   return [
     "selección v2",
     `modo: ${selection.mode}`,
@@ -108,7 +110,7 @@ export function renderShow(
     `opciones: ${options.join(" ")}`,
     `capacidades: ${mounted.length === 0 ? "ninguna" : mounted.join(", ")}`,
     `resuelto: home=${layout.home ?? "<sin home>"} sessions=${layout.sessions}${extensions}`,
-    `componentes: ${composition.components(selection.options).join(", ")}`,
+    `componentes: ${components.length === 0 ? "ninguno" : components.join(", ")}`,
   ].join("\n")
 }
 

@@ -25,6 +25,7 @@
  * poder pasar el puerto: eso es un perfil, no un fallo de portabilidad.
  */
 import type { StdinPort } from "@rorqual/harness"
+import type { TerminalPort } from "@rorqual/harness"
 import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
@@ -200,4 +201,83 @@ async function* readStdinLines(signal: AbortSignal): AsyncGenerator<string> {
     signal.removeEventListener("abort", cancel)
     reader.releaseLock()
   }
+}
+
+/** Codificador del prompt: la terminal es texto UTF-8. */
+const TERMINAL_ENCODER = new TextEncoder()
+
+/** Hechos que el modo `ask` puede pedir; cualquier otro nombre se ignora. */
+const TERMINAL_FACTS: Readonly<Record<string, () => string | undefined>> = {
+  os: () => Deno.build.os,
+  arch: () => Deno.build.arch,
+  shell: () => baseName(readEnvironmentVariable("SHELL") ?? readEnvironmentVariable("COMSPEC")),
+  term: () => cleanFact(readEnvironmentVariable("TERM")),
+  locale: () => cleanFact(readEnvironmentVariable("LC_ALL") ?? readEnvironmentVariable("LANG")),
+}
+
+/** Terminal interactivo del proceso: prompt, una línea y hechos allowlisted. */
+const DENO_INTERACTIVE = Deno.stdin.isTerminal() && Deno.stdout.isTerminal()
+
+export const denoTerminal: TerminalPort = {
+  interactive: DENO_INTERACTIVE,
+  columns: denoColumns(),
+  facts(names) {
+    const facts: Record<string, string> = {}
+    for (const name of names) {
+      const value = TERMINAL_FACTS[name]?.()
+      if (value !== undefined) facts[name] = value
+    }
+    return facts
+  },
+  async ask(prompt, signal) {
+    if (DENO_INTERACTIVE) {
+      try {
+        Deno.stdout.writeSync(TERMINAL_ENCODER.encode(prompt))
+      } catch {
+        // Un stdout cerrado no debe impedir leer la pregunta.
+      }
+    }
+    for await (const line of denoStdin(signal)) return line
+    return undefined
+  },
+}
+
+/** Ancho del terminal, si lo hay. */
+function denoColumns(): number | undefined {
+  if (!Deno.stdout.isTerminal()) return undefined
+  try {
+    return Deno.consoleSize().columns
+  } catch {
+    return undefined
+  }
+}
+
+/** Lee una variable del entorno sin exigir permiso al cargar el módulo. */
+function readEnvironmentVariable(name: string): string | undefined {
+  try {
+    return Deno.env.get(name)
+  } catch {
+    return undefined
+  }
+}
+
+/** Sanitiza un hecho: sin controles, sin saltos de línea y con tope de longitud. */
+function cleanFact(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  let cleaned = ""
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0
+    cleaned += code < 0x20 || code === 0x7f ? " " : character
+  }
+  const trimmed = cleaned.trim()
+  return trimmed.length === 0 ? undefined : trimmed.slice(0, 120)
+}
+
+/** Basename portable: el shell se informa sin la ruta del usuario. */
+function baseName(value: string | undefined): string | undefined {
+  const cleaned = cleanFact(value)
+  if (cleaned === undefined) return undefined
+  const parts = cleaned.split(/[\\/]/)
+  const name = parts[parts.length - 1]
+  return name === undefined || name.length === 0 ? undefined : name
 }

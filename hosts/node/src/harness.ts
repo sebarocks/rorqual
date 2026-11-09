@@ -8,6 +8,7 @@ import {
   nodeServe,
   nodeSessionFileSystem,
   nodeStdin,
+  nodeTerminal,
 } from "@rorqual/platform-node"
 import { createAssetHandler } from "./assets.ts"
 import process from "node:process"
@@ -44,6 +45,7 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
       ...(home === undefined ? {} : { home }),
       output: options.output ?? ((line: string) => console.log(line)),
       stdin: nodeStdin,
+      terminal: nodeTerminal,
       serve: nodeServe,
       assets: (request) => handler(request),
     },

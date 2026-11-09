@@ -1,5 +1,12 @@
 /** Puertos y datos de despliegue falsos para las pruebas del lanzador. */
-import type { Llm, ProfileReader, ServeFn, SessionFileSystem, StdinPort } from "@rorqual/harness"
+import type {
+  Llm,
+  ProfileReader,
+  ServeFn,
+  SessionFileSystem,
+  StdinPort,
+  TerminalPort,
+} from "@rorqual/harness"
 import type { LauncherPorts, RootOptions } from "../../src/contracts.ts"
 
 /** Filesystem de sesiones en memoria: suficiente para `restore`, `create` y `append`. */
@@ -100,6 +107,37 @@ export function scriptedStdin(lines: readonly string[]): StdinPort {
     (async function* () {
       for (const line of lines) yield line
     })()
+}
+
+/** Terminal guionizado: registra los prompts y entrega las líneas en orden. */
+export function scriptedTerminal(
+  lines: readonly string[],
+  options: {
+    readonly interactive?: boolean
+    readonly columns?: number
+    readonly facts?: Readonly<Record<string, string>>
+  } = {},
+): TerminalPort & { readonly prompts: string[] } {
+  const prompts: string[] = []
+  let next = 0
+  return {
+    interactive: options.interactive ?? true,
+    ...(options.columns === undefined ? {} : { columns: options.columns }),
+    facts(names) {
+      const facts: Record<string, string> = {}
+      for (const name of names) {
+        const value = options.facts?.[name]
+        if (value !== undefined) facts[name] = value
+      }
+      return facts
+    },
+    ask(prompt) {
+      prompts.push(prompt)
+      const line = lines[next++]
+      return Promise.resolve(line)
+    },
+    prompts,
+  }
 }
 
 /** `serve` falso: guarda el handler por puerto y no abre sockets. */

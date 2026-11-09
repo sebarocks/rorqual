@@ -39,6 +39,7 @@ import { pipeline } from "node:stream/promises"
 
 import { hasSystemCode, translateSystemError } from "./errors.ts"
 import type { StdinPort } from "@rorqual/harness"
+import type { TerminalPort } from "@rorqual/harness"
 import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
@@ -380,4 +381,55 @@ async function* lines(signal: AbortSignal): AsyncGenerator<string> {
     signal.removeEventListener("abort", stop)
     reader.close()
   }
+}
+
+/** Hechos que el modo `ask` puede pedir; cualquier otro nombre se ignora. */
+const NODE_TERMINAL_FACTS: Readonly<Record<string, () => string | undefined>> = {
+  os: () => process.platform,
+  arch: () => process.arch,
+  shell: () => baseName(process.env.SHELL ?? process.env.ComSpec ?? process.env.COMSPEC),
+  term: () => cleanFact(process.env.TERM),
+  locale: () => cleanFact(process.env.LC_ALL ?? process.env.LANG),
+}
+
+/** Terminal interactivo del proceso: prompt, una línea y hechos allowlisted. */
+const NODE_INTERACTIVE = process.stdin.isTTY === true && process.stdout.isTTY === true
+
+export const nodeTerminal: TerminalPort = {
+  interactive: NODE_INTERACTIVE,
+  columns: process.stdout.isTTY === true ? process.stdout.columns : undefined,
+  facts(names) {
+    const facts: Record<string, string> = {}
+    for (const name of names) {
+      const value = NODE_TERMINAL_FACTS[name]?.()
+      if (value !== undefined) facts[name] = value
+    }
+    return facts
+  },
+  async ask(prompt, signal) {
+    if (NODE_INTERACTIVE) process.stdout.write(prompt)
+    for await (const line of nodeStdin(signal)) return line
+    return undefined
+  },
+}
+
+/** Sanitiza un hecho: sin controles, sin saltos de línea y con tope de longitud. */
+function cleanFact(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined
+  let cleaned = ""
+  for (const character of value) {
+    const code = character.codePointAt(0) ?? 0
+    cleaned += code < 0x20 || code === 0x7f ? " " : character
+  }
+  const trimmed = cleaned.trim()
+  return trimmed.length === 0 ? undefined : trimmed.slice(0, 120)
+}
+
+/** Basename portable: el shell se informa sin la ruta del usuario. */
+function baseName(value: string | undefined): string | undefined {
+  const cleaned = cleanFact(value)
+  if (cleaned === undefined) return undefined
+  const parts = cleaned.split(/[\\/]/)
+  const name = parts[parts.length - 1]
+  return name === undefined || name.length === 0 ? undefined : name
 }

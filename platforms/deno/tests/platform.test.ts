@@ -5,7 +5,7 @@
  * de Deno: su semántica de rutas, su entorno y el bind síncrono de `Deno.serve`.
  */
 import { assert, assertEquals } from "../../../tools/platform-contract/assert.ts"
-import { denoEnvironment, denoPathStyle, denoServe } from "../mod.ts"
+import { denoEnvironment, denoPathStyle, denoServe, denoTerminal } from "../mod.ts"
 
 Deno.test("denoPathStyle sigue al sistema operativo", () => {
   assertEquals(denoPathStyle, Deno.build.os === "windows" ? "win32" : "posix")
@@ -17,6 +17,19 @@ Deno.test("denoEnvironment entrega el entorno del proceso", () => {
     assertEquals(denoEnvironment().RORQUAL_PLATFORM_TEST, "deno")
   } finally {
     Deno.env.delete("RORQUAL_PLATFORM_TEST")
+  }
+})
+
+Deno.test("denoTerminal solo entrega hechos allowlisted y saneados", () => {
+  const facts = denoTerminal.facts(["os", "arch", "shell", "PATH", "HOME", "TERM"])
+  assertEquals(facts.os, Deno.build.os)
+  assertEquals(facts.arch, Deno.build.arch)
+  assertEquals("PATH" in facts, false)
+  assertEquals("HOME" in facts, false)
+  assertEquals(typeof denoTerminal.interactive, "boolean")
+  for (const value of Object.values(facts)) {
+    assertEquals(value.includes("\n"), false)
+    assert(value.length <= 120, "a fact must be clipped")
   }
 })
 

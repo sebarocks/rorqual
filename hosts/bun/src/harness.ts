@@ -8,6 +8,7 @@ import {
   bunServe,
   bunSessionFileSystem,
   bunStdin,
+  bunTerminal,
 } from "@rorqual/platform-bun"
 import { createAssetHandler } from "./assets.ts"
 import process from "node:process"
@@ -44,6 +45,7 @@ export function createBunHarness(options: BunHarnessOptions = {}): Harness<Launc
       ...(home === undefined ? {} : { home }),
       output: options.output ?? ((line: string) => console.log(line)),
       stdin: bunStdin,
+      terminal: bunTerminal,
       serve: bunServe,
       assets: (request) => Promise.resolve(handler(request)),
     },

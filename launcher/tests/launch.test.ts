@@ -38,11 +38,34 @@ Deno.test("launch: la ayuda de un modo muestra sus flags y componentes", async (
   assertEquals(text.includes("Componentes: http, sse"), true)
 })
 
+Deno.test("launch: la ayuda de ask no inventa componentes", async () => {
+  const ports = basePorts()
+  assertEquals(
+    await launch({ ...common, argv: ["ask", "--help"], ports, driver: unreachable }),
+    0,
+  )
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes("rorqual ask"), true)
+  assertEquals(text.includes("Componentes: ninguno"), true)
+})
+
+Deno.test("launch: --show ask no exige una pregunta", async () => {
+  const ports = basePorts()
+  assertEquals(
+    await launch({ ...common, argv: ["--show", "ask"], ports, driver: unreachable }),
+    0,
+  )
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes("modo: ask"), true)
+  assertEquals(text.includes("componentes: ninguno"), true)
+})
+
 Deno.test("launch: --list-modes ordena y describe", async () => {
   const ports = basePorts()
   assertEquals(await launch({ ...common, argv: ["--list-modes"], ports, driver: unreachable }), 0)
   const text = ports.lines.join("\n")
-  assertEquals(text.startsWith("repl"), true)
+  assertEquals(text.startsWith("ask"), true)
+  assertEquals(text.includes("repl"), true)
   assertEquals(text.includes("serve"), true)
 })
 

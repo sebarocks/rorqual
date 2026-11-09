@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 775 tests en verde y los seis smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 780 tests en verde y los seis smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,8 +42,8 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 775 tests, ~6 s
-deno task test:platform:deno                    # 24 tests de la plataforma Deno
+deno task test                                  # 780 tests, ~7 s
+deno task test:platform:deno                    # 25 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts      # loader declarativo
@@ -84,8 +84,8 @@ Los paquetes de plataforma tienen su propia suite; no necesitan que la suite del
 runtime:
 
 ```bash
-deno task test:platform:node                    # 25 tests con Node 24 o 26
-deno task test:platform:bun                     # 24 tests con Bun 1.4
+deno task test:platform:node                    # 26 tests con Node 24 o 26
+deno task test:platform:bun                     # 25 tests con Bun 1.4
 ```
 
 ---
@@ -117,7 +117,7 @@ deno task token          # 32 bytes en hexadecimal
 
 ---
 
-## 4. Las cuatro formas de usar Rorqual
+## 4. Las formas de usar Rorqual
 
 El harness se arranca con el **bin del arnés de cada runtime**. Los comandos son del runtime, no de
 Deno: Deno ejecuta su bin, Node el suyo y Bun el suyo, y ninguno necesita a los otros.
@@ -399,6 +399,26 @@ Reglas que conviene conocer:
 - **La composición por defecto sigue siendo `default`.** Un perfil es la forma de elegir
   `capabilities`, que monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay
   store.
+
+### 4.6 Consulta rápida: `ask`
+
+`rorqual ask` abre un prompt de terminal, lee una línea y responde una vez. No crea sesión, no usa
+tools y no lee archivos del proyecto; el modelo solo recibe los hechos allowlisted del host
+(sistema, shell, terminal y locale). Es útil para una duda puntual sin entrar en el `repl`.
+
+```bash
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts ask
+
+printf '¿cómo veo los archivos ocultos?\n' | \
+  deno run --env-file=.env --allow-env --allow-net \
+    --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" hosts/deno/bin.ts ask
+```
+
+Con `stdin` en tubería no se imprime el prompt y la respuesta sigue en `stdout`. El comando sigue
+exigiendo el home para montar el store de sesiones, pero no crea ninguna; la pregunta no se
+persiste. La salida es texto plano: no hay ANSI ni renderizado. Atajo de desarrollo:
+`deno task example:<host>:ask`.
 
 ---
 

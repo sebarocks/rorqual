@@ -9,7 +9,13 @@ import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { assert, assertEquals } from "../../../tools/platform-contract/assert.ts"
-import { nodeEnvironment, nodeFileSystem, nodePathStyle, translateSystemError } from "../mod.ts"
+import {
+  nodeEnvironment,
+  nodeFileSystem,
+  nodePathStyle,
+  nodeTerminal,
+  translateSystemError,
+} from "../mod.ts"
 
 test("translateSystemError traduce los códigos POSIX y conserva la causa", () => {
   const cases: Readonly<Record<string, string>> = {
@@ -36,6 +42,19 @@ test("nodeEnvironment entrega el entorno del proceso", () => {
     assertEquals(nodeEnvironment().RORQUAL_PLATFORM_TEST, "node")
   } finally {
     delete process.env.RORQUAL_PLATFORM_TEST
+  }
+})
+
+test("nodeTerminal solo entrega hechos allowlisted y saneados", () => {
+  const facts = nodeTerminal.facts(["os", "arch", "shell", "PATH", "HOME", "TERM"])
+  assertEquals(facts.os, process.platform)
+  assertEquals(facts.arch, process.arch)
+  assertEquals("PATH" in facts, false)
+  assertEquals("HOME" in facts, false)
+  assertEquals(typeof nodeTerminal.interactive, "boolean")
+  for (const value of Object.values(facts)) {
+    assertEquals(value.includes("\n"), false)
+    assert(value.length <= 120, "a fact must be clipped")
   }
 })
 

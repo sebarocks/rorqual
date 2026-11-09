@@ -8,6 +8,7 @@ import {
   denoServe,
   denoSessionFileSystem,
   denoStdin,
+  denoTerminal,
 } from "@rorqual/platform-deno"
 import { createAssetHandler } from "./assets.ts"
 
@@ -43,6 +44,7 @@ export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<Lau
       ...(home === undefined ? {} : { home }),
       output: options.output ?? ((line: string) => console.log(line)),
       stdin: denoStdin,
+      terminal: denoTerminal,
       serve: denoServe,
       assets: (request) => Promise.resolve(handler(request)),
     },

@@ -18,15 +18,17 @@ import type {
   SessionCompositionEntry,
   SessionFileSystem,
   StdinPort,
+  TerminalPort,
   ToolDefinition,
 } from "@rorqual/harness"
 
 /**
  * Puertos base del lanzador.
  *
- * `sessionFileSystem`, `workspace` y `output` los necesita cualquier modo. `stdin`, `serve` y
- * `assets` son del modo: `repl` exige `stdin`, `serve` exige `serve` y `serve --ui` exige `assets`.
- * Un modo que no encuentra su puerto falla cerrado nombrando el modo (M15-3).
+ * `sessionFileSystem`, `workspace` y `output` los necesita cualquier modo. `stdin`, `terminal`,
+ * `serve` y `assets` son del modo: `repl` exige `stdin`, `ask` exige `terminal`, `serve` exige
+ * `serve` y `serve --ui` exige `assets`. Un modo que no encuentra su puerto falla cerrado nombrando
+ * el modo (M15-3).
  */
 export interface LauncherPorts {
   readonly sessionFileSystem: SessionFileSystem
@@ -46,6 +48,8 @@ export interface LauncherPorts {
   readonly pathStyle: PathStyle
   /** Entrada de líneas para `repl`; ausente en un host sin proceso. */
   readonly stdin?: StdinPort
+  /** Prompt y hechos del host para `ask`; ausente en un host sin terminal. */
+  readonly terminal?: TerminalPort
   /** Bind del servidor para `serve`; `null` desactiva el bind y deja solo `httpServer.fetch`. */
   readonly serve?: ServeFn | null
   /** Respuesta de assets para `serve --ui` (M15.3). */
@@ -154,7 +158,16 @@ export interface Composition<P extends LauncherPorts> {
     options: Readonly<Record<string, unknown>>,
     secrets: Secrets,
   ) => readonly Component[] | Promise<readonly Component[]>
-  readonly start?: (ctx: Context, options: Readonly<Record<string, unknown>>) => Promise<void>
+  /**
+   * Bucle del modo, si lo tiene. Recibe los puertos además de las opciones: un modo one-shot
+   * necesita la entrada y la salida del host, y capturarlas en `mount` obligaría a un servicio
+   * artificial. Los modos existentes ignoran el tercer argumento.
+   */
+  readonly start?: (
+    ctx: Context,
+    options: Readonly<Record<string, unknown>>,
+    ports: P,
+  ) => Promise<void>
 }
 
 /** Handle de una composición montada: contexto, selección, bucle y cierre idempotente. */

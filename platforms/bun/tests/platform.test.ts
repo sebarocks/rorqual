@@ -7,7 +7,7 @@
  */
 import { test } from "bun:test"
 import { assertEquals } from "../../../tools/platform-contract/assert.ts"
-import { bunEnvironment, bunPathStyle, bunServe } from "../mod.ts"
+import { bunEnvironment, bunPathStyle, bunServe, bunTerminal } from "../mod.ts"
 
 test("bunPathStyle sigue a process.platform", () => {
   assertEquals(bunPathStyle, process.platform === "win32" ? "win32" : "posix")
@@ -19,6 +19,19 @@ test("bunEnvironment entrega el entorno del proceso", () => {
     assertEquals(bunEnvironment().RORQUAL_PLATFORM_TEST, "bun")
   } finally {
     delete process.env.RORQUAL_PLATFORM_TEST
+  }
+})
+
+test("bunTerminal solo entrega hechos allowlisted y saneados", () => {
+  const facts = bunTerminal.facts(["os", "arch", "shell", "PATH", "HOME", "TERM"])
+  assertEquals(facts.os, process.platform)
+  assertEquals(facts.arch, process.arch)
+  assertEquals("PATH" in facts, false)
+  assertEquals("HOME" in facts, false)
+  assertEquals(typeof bunTerminal.interactive, "boolean")
+  for (const value of Object.values(facts)) {
+    assertEquals(value.includes("\n"), false)
+    assertEquals(value.length <= 120, true)
   }
 })
 

@@ -17,7 +17,15 @@ import {
   type RootOptions,
   type Selection,
 } from "@rorqual/launcher"
-import type { Llm, ProfileReader, ServeFn, SessionFileSystem, StdinPort } from "@rorqual/harness"
+import type {
+  Llm,
+  LlmRequest,
+  ProfileReader,
+  ServeFn,
+  SessionFileSystem,
+  StdinPort,
+  TerminalPort,
+} from "@rorqual/harness"
 
 /** Un arnés listo para el contrato: su nombre y su registro de modos. */
 export interface ModeProbe<P extends LauncherPorts> {
@@ -40,12 +48,14 @@ export function runModesContract<P extends LauncherPorts>(
     throw new Error("the driver must not run in the modes contract")
   }
 
-  register(`${host}: el registro declara repl y serve y cada modo tiene componentes`, () => {
+  register(`${host}: el registro declara ask, repl y serve y cada modo tiene componentes`, () => {
+    const ask = modes.get("ask")
     const repl = modes.get("repl")
     const serve = modes.get("serve")
-    if (repl === undefined || serve === undefined) {
-      throw new Error("the registry must declare repl and serve")
+    if (ask === undefined || repl === undefined || serve === undefined) {
+      throw new Error("the registry must declare ask, repl and serve")
     }
+    assert(ask.components({}).length === 0, "ask must not mount components")
     assert(repl.components({}).length > 0, "repl must declare at least one component")
     assert(serve.components({}).length > 0, "serve must declare at least one component")
   })
@@ -58,6 +68,52 @@ export function runModesContract<P extends LauncherPorts>(
       await handle.stop()
       await handle.stop()
     }
+  })
+
+  register(`${host}: ask lee una pregunta y responde sin tools`, async () => {
+    const ports = fakePorts(host)
+    const lines: string[] = []
+    const prompts: string[] = []
+    let request: LlmRequest | undefined
+    ports.output = (line: string) => void lines.push(line)
+    ports.terminal = {
+      interactive: true,
+      columns: 100,
+      facts: (names) => {
+        const facts: Record<string, string> = {}
+        if (names.includes("os")) facts.os = "linux"
+        if (names.includes("shell")) facts.shell = "bash"
+        return facts
+      },
+      ask: (prompt) => {
+        prompts.push(prompt)
+        return Promise.resolve("¿cómo veo los archivos ocultos?")
+      },
+    }
+    const askRoot = fakeRoot({
+      llm: {
+        complete: (input) => {
+          request = input
+          return Promise.resolve({ content: "usa `ls -a`" })
+        },
+      },
+    })
+    const handle = await compose(
+      modes,
+      selectionFor(["ask"], modes),
+      ports as unknown as P,
+      askRoot,
+    )
+    await handle.start?.()
+    assertEquals(request?.tools.length, 0)
+    assertEquals(request?.messages[0]?.role, "system")
+    assert(
+      request?.messages[0]?.content.includes("os=linux") === true,
+      "the system prompt must carry the allowlisted facts",
+    )
+    assertEquals(prompts, ["Terminal> "])
+    assertEquals(lines, ["usa `ls -a`"])
+    await handle.stop()
   })
 
   register(
@@ -182,6 +238,27 @@ export function runModesContract<P extends LauncherPorts>(
       1,
     )
     assert(lines.join("\n").includes("assets"), "serve --ui must name the assets port")
+
+    lines.length = 0
+    const withoutTerminal = fakePorts(host)
+    withoutTerminal.output = (line: string) => void lines.push(line)
+    withoutTerminal.terminal = undefined
+    assertEquals(
+      await launch({
+        host,
+        argv: ["ask"],
+        version: "0.1.0",
+        ports: withoutTerminal as unknown as P,
+        root,
+        registry: modes,
+        driver,
+      }),
+      1,
+    )
+    const terminalText = lines.join("\n")
+    assert(terminalText.includes(`${host}:`), "the composition error must name the host")
+    assert(terminalText.includes("ask"), "the composition error must name the mode")
+    assert(terminalText.includes("terminal"), "the composition error must name the port")
   })
 
   register(`${host}: --profile lee el home y --show registra el origen`, async () => {
@@ -297,6 +374,7 @@ interface FakePorts {
   pathStyle?: "posix" | "win32"
   output?: (line: string) => void
   stdin?: StdinPort
+  terminal?: TerminalPort
   serve?: ServeFn | null
   assets?: (request: Request) => Promise<Response>
 }
@@ -313,6 +391,7 @@ function fakePorts(host: string): FakePorts {
     pathStyle: "posix",
     output: () => undefined,
     stdin: scriptedStdin([]),
+    terminal: fakeTerminal(),
     serve: fakeServe(),
   }
 }
@@ -329,11 +408,11 @@ function fakeProfiles(extra: Readonly<Record<string, string>> = {}): ProfileRead
   }
 }
 
-function fakeRoot(): RootOptions {
+function fakeRoot(overrides: Partial<RootOptions> = {}): RootOptions {
   const llm: Llm = {
     complete: () => Promise.resolve({ content: "contrato" }),
   }
-  return { llm, tools: [] }
+  return { llm, tools: [], ...overrides }
 }
 
 function scriptedStdin(lines: readonly string[]): StdinPort {
@@ -341,6 +420,14 @@ function scriptedStdin(lines: readonly string[]): StdinPort {
     (async function* () {
       for (const line of lines) yield line
     })()
+}
+
+function fakeTerminal(): TerminalPort {
+  return {
+    interactive: false,
+    facts: () => ({}),
+    ask: () => Promise.resolve(undefined),
+  }
 }
 
 function fakeServe(): ServeFn {
