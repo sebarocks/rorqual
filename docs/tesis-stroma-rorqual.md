@@ -691,7 +691,7 @@ mecanismos especiales del núcleo.
 | ------------ | --------------------------------------------------------------------------------- | ------------------------------------ |
 | `llm`        | `stream()` y `complete()` con uso de tokens y ventana declarada.                  | Catálogo de modelos y coste (P12).   |
 | `tools`      | Registro vivo, ejecución, hooks, autorización por llamada y exposición diferida.  | Búsqueda BM25 y perfiles (P15).      |
-| `session`    | `.jsonl` v3 con árbol, workspace, modo, replay, prompt y compactación.            | Nada pendiente en M8/M9.             |
+| `session`    | `.jsonl` v5 con árbol, workspace, modo, generación, perfil y recarga.             | Nada pendiente en M8/M9/M14.         |
 | `prompt`     | Servicio con registro de secciones y contextos durables; colapso en el proveedor. | `prompt.assemble` (P12).             |
 | `tokenMeter` | Medición del contexto con uso del proveedor y estimación 4 chars/token.           | Tokenizer real (P12).                |
 | `compaction` | Contrato con backend, entrada `compaction` y hooks before/after.                  | Poda y compactación nativa (P12).    |
@@ -797,7 +797,7 @@ registros de sesión, mensajes y resultados de tools, y registros `operation` co
 operaciones mediadas ocurrieron; todavía no identifica qué fiber las ejecutó ni persiste las
 solicitudes y resoluciones de aprobación.
 
-El formato es **v3** y tiene migradores en memoria; el árbol `id`/`parentId` habilita fork, clone y
+El formato es **v5** y tiene migradores en memoria; el árbol `id`/`parentId` habilita fork, clone y
 ramas; el replay de sesiones grabadas protege el loop y el formato; la auditoría de aprobaciones es
 durable (M4a/M4b); y el contexto se resuelve con un servicio de prompt plugin-first (D127), uso de
 tokens por mensaje (D128), compactación con contrato (D129) y escritura con guarda de versión (D130)
@@ -807,13 +807,15 @@ host-free, modos `repl`, `serve` y `serve --ui`, y un arnés por runtime con su 
 después el modo `ask`, una consulta one-shot por terminal. **M13 cerró los perfiles** (D141–D146):
 el home del harness como dato, el perfil como fuente de selección con `Selection` v2 y composiciones
 registradas en código, incluida la rica (`capabilities`: aprobación, `fs` escribible y extensiones).
-M14 empezó con el registro del índice (M14.1, D148), la validación del `intent` (M14.2, D118), la
-instanciación por sesión de la declaración del perfil (M14.3, S1/S5), la generación en la cabecera
-v4 (M14.4, I5/I6), la copia de la declaración (M14.5) y la instalación con aprobación durable
-(M14.6, D150); quedan el canal del instalador, el descriptor, la reproducción y los subagentes
-(M11), y la deuda declarada como P12, P13, P14 (descomposición plugin-first de `fs`), P15
-(reconexión, recursos y OAuth), P16 (arranque: TUI/ACP, mismo origen, driver sin proceso), P17
-(perfiles: allowlists, recarga y publicación) y P18 (modo `ask`: listado de archivos y salida ANSI).
+M14 está casi cerrado: registro del índice (M14.1, D148), validación del `intent` (M14.2, D118),
+instanciación por sesión (M14.3, S1/S5), generación en la cabecera (M14.4, I5/I6), copia de la
+declaración (M14.5), instalación con aprobación durable (M14.6, D150), modo `profile` (M14.7),
+descriptor (M14.8), retirada (M14.9), formato `source`/`bundle` (M14.10), mapeo generación→conjunto
+(M14.11), **reproducción al abrir (M14.12)** y **recarga explícita (M14.13)**. Quedan el kit de
+conformidad de autoría y los subagentes (M11), y la deuda declarada como P12, P13, P14
+(descomposición plugin-first de `fs`), P15 (reconexión, recursos y OAuth), P16 (arranque: TUI/ACP,
+mismo origen, driver sin proceso), P17 (perfiles: allowlists, publicación y barrido) y P18 (modo
+`ask`: listado de archivos y salida ANSI).
 
 ### Autoextensión
 
@@ -865,7 +867,7 @@ cerrado si no se configura.
 Verificación actual:
 
 ```bash
-deno task test              # 814 tests del harness, Stroma, lanzador y cliente web
+deno task test              # 825 tests del harness, Stroma, lanzador y cliente web
 deno task test:node         # la misma suite en Node
 deno task test:platform:deno  # 29 comprobaciones del contrato
 deno task test:platform:node  # 30 comprobaciones del contrato
@@ -903,27 +905,27 @@ cerrar esa distancia sin abandonar las propiedades que hacen distinto al proyect
 El orden detallado y las preguntas abiertas están en
 [`docs/mejoras-pendientes.md`](mejoras-pendientes.md). En resumen:
 
-| Etapa | Mejoras                                    | Resultado                                                              |
-| ----- | ------------------------------------------ | ---------------------------------------------------------------------- |
-| 0     | Replay (M7)                                | Red de seguridad para tocar formato y loop.                            |
-| 1     | Sesión (M2)                                | Versión, migración y árbol de sesión en un solo cambio.                |
-| 2     | Confianza (M3, M4, M5)                     | Modos de ejecución, auditoría durable y reglas persistentes.           |
-| 3     | Conversación (M1, M6)                      | Streaming y una vista de sesión para los transportes. Hecha.           |
-| 4     | Contexto (M8, M9)                          | System prompt, instrucciones, tokens y compactación. Hecha.            |
-| 5     | Capacidades (M10, M12, M15, M13, M14, M11) | Escritura, MCP, arranque y perfiles (hechos); artefactos y subagentes. |
+| Etapa | Mejoras                                    | Resultado                                                                              |
+| ----- | ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| 0     | Replay (M7)                                | Red de seguridad para tocar formato y loop.                                            |
+| 1     | Sesión (M2)                                | Versión, migración y árbol de sesión en un solo cambio.                                |
+| 2     | Confianza (M3, M4, M5)                     | Modos de ejecución, auditoría durable y reglas persistentes.                           |
+| 3     | Conversación (M1, M6)                      | Streaming y una vista de sesión para los transportes. Hecha.                           |
+| 4     | Contexto (M8, M9)                          | System prompt, instrucciones, tokens y compactación. Hecha.                            |
+| 5     | Capacidades (M10, M12, M15, M13, M14, M11) | Escritura, MCP, arranque, perfiles y artefactos (hechos); kit de autoría y subagentes. |
 
 Las etapas 2, 3 y 4 están cerradas (D120–D129): replay, sesión versionada hasta v3, auditoría
 durable, reglas persistentes, contrato de modos, streaming, vista de sesión y contexto plugin-first
 (prompt, tokens y compactación). La etapa 5 está avanzada: M10 (D130) cerró la escritura con guarda
 de versión, M12 (D133–D136) el cliente MCP, M15 (D137–D140) el lanzador y los modos y M13
 (D141–D146) el home, los perfiles y las composiciones registradas; D147 añadió el modo `ask`, que
-responde una consulta sin crear sesión. M14 empezó con el registro del índice (M14.1, D148), la
-validación del `intent` (M14.2, D118), la instanciación por sesión (M14.3, S1/S5), la generación
-(M14.4, I5/I6), la copia de la declaración (M14.5), la instalación con aprobación (M14.6, D150) y el
-modo `profile` (M14.7); siguen el descriptor, la reproducción y los subagentes (M11, al final por
-coste). La contención nativa sigue en **P9.3** y la postura de hoy está en
-[`confianza.md`](confianza.md). Un perfil es **despliegue**, no una capacidad: elige entre
-composiciones que el código registra y fija opciones que ellas declaran.
+responde una consulta sin crear sesión. M14 llegó hasta la reproducción y la recarga (M14.12 y
+M14.13): la sesión graba su perfil y su generación en la cabecera v5, reabrir monta el conjunto
+archivado y `POST /sessions/:id/reload` recarga contra la generación vigente sin tocar el
+transcript. Siguen el kit de conformidad de autoría y los subagentes (M11, al final por coste). La
+contención nativa sigue en **P9.3** y la postura de hoy está en [`confianza.md`](confianza.md). Un
+perfil es **despliegue**, no una capacidad: elige entre composiciones que el código registra y fija
+opciones que ellas declaran.
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir
 fuera del workspace. No cambia el modelo, pero sí decide si Rorqual es una librería o solo un

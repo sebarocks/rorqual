@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 814 tests en verde y los seis smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 825 tests en verde y los seis smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,7 +42,7 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 814 tests, ~7 s
+deno task test                                  # 825 tests, ~7 s
 deno task test:platform:deno                    # 29 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
@@ -160,15 +160,17 @@ Comandos disponibles:
 
 Las sesiones se persisten como JSONL en el **home** (`RORQUAL_HOME` o `~/.rorqual/sessions`); con
 `--local` van a `<workspace>/.rorqual/sessions` y con `--sessions <dir>` a donde digas. El formato
-vigente es **v4**: la cabecera declara `v`, `mode` —y `workspace` cuando el entrypoint lo conoce—, y
-`generation` cuando la sesión cargó un perfil (M14.4), y cada entrada del árbol lleva
-`id`/`parentId`. Una sesión v0–v3 se lee sin reescribirse y se muestra **sin agrupar** si no declara
-el workspace. `/sessions` imprime una cabecera por workspace (o «sin agrupar» al final); `/history`,
-`/containment` y `/usage` leen la vista de sesión sin montar el árbol. Las ejecuciones no bloquean
-el lector, así que `/cancel` sigue disponible mientras el modelo responde. `/prompt` muestra las
-secciones del sistema y `/compact` pide una compactación manual (no se puede mientras hay un run).
+vigente es **v5**: la cabecera declara `v`, `mode` —y `workspace` cuando el entrypoint lo conoce—,
+`profile`/`profileDigest` cuando la sesión nació con un perfil y `generation` (M14.4, M14.12), y
+cada entrada del árbol lleva `id`/`parentId`. Una recarga anexa un registro `generation` (M14.13).
+Una sesión v0–v4 se lee sin reescribirse y se muestra **sin agrupar** si no declara el workspace;
+las anteriores a v5 no se reproducen ni se recargan porque no grabaron su perfil. `/sessions`
+imprime una cabecera por workspace (o «sin agrupar» al final); `/history`, `/containment` y `/usage`
+leen la vista de sesión sin montar el árbol. Las ejecuciones no bloquean el lector, así que
+`/cancel` sigue disponible mientras el modelo responde. `/prompt` muestra las secciones del sistema
+y `/compact` pide una compactación manual (no se puede mientras hay un run).
 
-**Contexto (M8/M9).** El `.jsonl` v4 admite, además de mensajes, operaciones y aprobaciones,
+**Contexto (M8/M9).** El `.jsonl` v5 admite, además de mensajes, operaciones y aprobaciones,
 mensajes `system` con `sections` (el prompt como parches por nombre), mensajes `user` con `source`
 (contextos durables como `environment`) y registros `compaction` con `summary` y `firstKeptEntryId`.
 Son tipos aditivos: no sube la versión del formato y un binario anterior los aparta en cuarentena en
@@ -268,6 +270,14 @@ del último frame (o `Last-Event-ID`). El transporte no repite el historial.
 está ejecutando responde `409` (cortar el contexto de una ejecución en vuelo dejaría al loop con una
 petición a medias) y una composición sin compactación responde `501`. Tras compactar se publica
 `session.compacted` con `{firstKeptEntryId, tokensBefore}`; el cliente recarga la vista.
+
+**Recarga de artefactos (M14.13).** `POST /sessions/:id/reload` desmonta y vuelve a montar el árbol
+contra la generación vigente del perfil; el transcript no cambia. Responde
+`{id, profile?, generation?}` y publica `session.reloaded`. Exige una sesión sin ejecución en curso
+(`409`) y el mismo perfil seleccionado en el lanzamiento (`400` si no); una sesión anterior a v5 o
+sin perfil no se recarga. Anexa un registro `generation` al `.jsonl` si el conjunto cambió; reabrir
+reproduce esa generación. La recarga es la forma de aplicar un `profile --install` o `--remove` a
+una sesión ya creada; editar `profile.json` exige reiniciar el proceso.
 
 **Streaming (M1).** El stream publica `run.delta` con el texto del modelo mientras llega. Su carga
 es `{type, sessionId, runId, text}`. Es un evento de proceso: **no se persiste** y no sustituye a
@@ -428,7 +438,14 @@ Reglas que conviene conocer:
   La retirada anexa un `remove` al índice y pide confirmación; no borra el módulo, que se conserva
   para las generaciones vivas hasta la recolección (M14.9). La aprobación queda en `approvals.jsonl`
   y la declaración vigente se archiva por generación en `profiles/<nombre>/declarations/<hash>.json`
-  al montar la sesión (M14.5, M14.6, M14.7).
+  al montar la sesión (M14.5, M14.6, M14.7); el conjunto de entradas queda en
+  `declarations/<hash>.entries.json` (M14.11).
+
+  La sesión graba su perfil y su generación en la cabecera v5 (M14.12): reabrirla reproduce ese
+  conjunto aunque el índice del perfil haya cambiado y aunque el lanzamiento no repita `--profile`.
+  Para aplicar una instalación o una retirada a una sesión ya creada, recárgala con
+  `POST /sessions/:id/reload` (M14.13); la recarga exige el mismo `--profile` en el lanzamiento y
+  una sesión sin ejecución en curso. Editar `profile.json` no basta: su digest se lee al arrancar.
 
 ### 4.6 Consulta rápida: `ask`
 
@@ -753,7 +770,7 @@ import { denoSessionFileSystem } from "@rorqual/platform-deno"
 
 await ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
-  workspace: Deno.cwd(), // queda en la cabecera v4 y agrupa la sesión
+  workspace: Deno.cwd(), // queda en la cabecera v5 y agrupa la sesión
   fileSystem: denoSessionFileSystem,
   mode: "workspace-write", // default del store
   containment: backend, // SandboxBackend; sin él, solo `full`
@@ -771,7 +788,7 @@ session.service("containment") // { mode, enforcement, backend }
   `{ mode }`) y en la CLI (`/containment`). Sin backend, `full` reporta `none`.
 - **Fallo cerrado:** `mode: "read-only"` sin backend falla al construir el store; `create({ mode })`
   con un modo no aplicable falla el alta con `not_implemented`. No hay degradación silenciosa.
-- **Registro durable:** la cabecera v4 guarda el modo efectivo (D124) y abrir una sesión lo
+- **Registro durable:** la cabecera v5 guarda el modo efectivo (D124) y abrir una sesión lo
   revalida; un modo que este binario no aplica falla cerrado (`not_implemented`) en vez de
   degradarse al default. Una sesión v0–v2 no tiene modo en la cabecera y usa el del store.
 - **Contención real:** hoy es el contenedor. La postura, la receta y lo que queda fuera están en
@@ -831,9 +848,10 @@ publica rechaza la instalación y, al reabrir, deja la extensión en `failed` co
 
 Con `--profile <nombre>`, cada sesión monta también las declaraciones del índice del perfil y las
 marca con `scope: "profile"` (S1); si la sesión declara el mismo id, gana la de sesión (S5) y
-`remove_component` no retira declaraciones de perfil. La sesión registra además la generación del
-conjunto en su cabecera v4 (`generation`), pero reabrir sin `--profile` todavía no la reproduce: el
-dato queda escrito y los artefactos no se montan.
+`remove_component` no retira declaraciones de perfil. La sesión registra el perfil, su digest y la
+generación del conjunto en la cabecera v5 (M14.12); al reabrir monta el conjunto archivado de esa
+generación, no el índice vigente, y `POST /sessions/:id/reload` la recarga contra la generación
+vigente (M14.13). Una sesión anterior a v5 conserva su comportamiento y no se reproduce.
 
 El validador exige un archivo UTF-8 de como máximo 64 KiB, sin imports ni globals de host (`Deno`,
 `process`, `Bun`, `require`, especificadores de runtime, `eval`, `new Function`, `fetch`,

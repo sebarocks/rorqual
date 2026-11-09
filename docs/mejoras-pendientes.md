@@ -449,33 +449,33 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### Extensiones declarativas por perfil (M14)
 
-- **Estado.** **En implementación.** Diseño cerrado en
-  [`modelo-extensiones.md`](modelo-extensiones.md). **M14.1 —registro con `scope` e `intent`— está
-  hecho** (D148), **M14.2 —validación del `intent` contra el árbol— también** (D118), **M14.3
-  —instanciación por sesión de la declaración del perfil (S1/S5)— también** (D118), **M14.4 —la
-  generación en la cabecera v4— también** (D149, ratificada), **M14.5 —la copia
-  `declarations/<hash>.json`— también**, **M14.6 —la instalación de perfil con aprobación durable—
-  también** (D150, Q9 resuelta), **M14.7 —el modo `profile` que pregunta por terminal— también** y
-  **M14.8 —el descriptor y el rango de `harness`— también**, **M14.9 —la retirada— también** y
-  **M14.10 —el formato `source`/`bundle`— también** y **M14.11 —el mapeo generación→conjunto—
-  también**. Siguen la recarga y la reproducción completa (montar el conjunto al abrir).
-- **M14.4 — la generación (hecho, D149 ratificada).** `extensionGeneration` calcula el SHA-256 del
-  conjunto declarado —digest del perfil (D142) y entradas efectivas del índice, en orden—; el host
-  la publica al montar, `create` la escribe en la cabecera v4 y reabrir no la sobrescribe (I6). La
-  alternativa descartada por ahora —una entrada durable por apertura— exigía una API nueva del store
-  y también v4. Reproducir la generación grabada (no solo registrarla) sigue pendiente: exige fijar
-  el conjunto de artefactos, y el mapeo de una generación a su punto del índice append-only no está
-  diseñado. M14.5 añade la copia de la declaración por generación (`archiveDeclaration`), que es la
-  base de esa reconstrucción pero no la completa.
-- **M14.6 — aprobación de perfil e instalación (hecho, Q9 resuelta por D150).** La aprobación cubre
-  la instalación y la ejecución; cada operación pasa por su costura y la tabla `approval.policy` del
-  perfil es la palanca por clase. `installProfileArtifact` valida la entrada, escribe el módulo, el
-  `install` con `scope: "profile"` y `approvals.jsonl`; la instalación se decide fuera de sesión.
+- **Estado.** **En cierre.** Diseño cerrado en [`modelo-extensiones.md`](modelo-extensiones.md).
+  **M14.1 —registro con `scope` e `intent`— está hecho** (D148), **M14.2 —validación del `intent`
+  contra el árbol— también** (D118), **M14.3 —instanciación por sesión de la declaración del perfil
+  (S1/S5)— también** (D118), **M14.4 —la generación en la cabecera— también** (D149, ratificada),
+  **M14.5 —la copia `declarations/<hash>.json`— también**, **M14.6 —la instalación de perfil con
+  aprobación durable— también** (D150, §15.9 resuelta), **M14.7 —el modo `profile` que pregunta por
+  terminal— también**, **M14.8 —el descriptor y el rango de `harness`— también**, **M14.9 —la
+  retirada— también**, **M14.10 —el formato `source`/`bundle`— también**, **M14.11 —el mapeo
+  generación→conjunto— también**, **M14.12 —la reproducción al abrir— también** (D151–D153) y
+  **M14.13 —la recarga explícita— también** (D154). Queda el kit de conformidad y cargador de
+  desarrollo del apéndice B.
+- **M14.4 — la generación (hecho, D149 ratificada; cabecera v5 en M14.12).** `extensionGeneration`
+  calcula el SHA-256 del conjunto declarado —digest del perfil (D142) y entradas efectivas del
+  índice, en orden—; el host la publica al montar, `create` la escribe en la cabecera v5 junto con
+  el perfil y su digest, y reabrir no la sobrescribe (I6). Los descriptores no entran en el hash
+  (D153). La reproducción de la generación grabada está hecha en M14.12:
+  `declarations/<hash>.entries.json` se verifica y se monta al abrir, en vez del índice vigente.
+- **M14.6 — aprobación de perfil e instalación (hecho, §15.9 resuelta por D150).** La aprobación
+  cubre la instalación y la ejecución; cada operación pasa por su costura y la tabla
+  `approval.policy` del perfil es la palanca por clase. `installProfileArtifact` valida la entrada,
+  escribe el módulo, el `install` con `scope: "profile"` y `approvals.jsonl`; la instalación se
+  decide fuera de sesión.
 - **M14.7 — el canal de instalación (hecho).** `--profile <nombre> profile --install <manifiesto>`
   lee el manifiesto, muestra `id@hash`, pregunta por el terminal y solo con `y`/`yes` llama a
   `installProfileArtifact`; una negativa no escribe. `LauncherPorts` gana `extensionStore`, los tres
   arneses lo construyen sobre el home y `Composition.start` recibe la selección para leer el perfil.
-  No hay `--remove` ni `--yes`.
+  No hay `--yes`; `--remove` llega con M14.9.
 - **M14.8 — descriptor y rango de harness (hecho, paso 5).** `ProfileArtifactDescriptor` con
   `version` del autor, `harness`, `bundleHash`, `sourceHash?`, `builtWith?` y `provenance`;
   `assertProfileDescriptor` valida `id`/`bundleHash`, el rango contra `HARNESS_VERSION` y la
@@ -485,10 +485,17 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   módulo para las generaciones vivas; el modo `profile --remove` confirma por terminal. No pide la
   aprobación de instalación (retirar reduce privilegios) y la recolección queda pendiente.
 - **M14.10 — formato y procedencia (hecho, paso 6).** El descriptor declara
-  `format: "source" |
-  "bundle"`; `source` exige procedencia `authored` y `bundle` exige
-  `builtWith` y procedencia `built` con entradas. El registro sigue aceptando un archivo; el formato
-  es metadata de auditoría.
+  `format: "source" | "bundle"`; `source` exige procedencia `authored` y `bundle` exige `builtWith`
+  y procedencia `built` con entradas. El registro sigue aceptando un archivo; el formato es metadata
+  de auditoría.
+- **M14.12 — reproducción al abrir (hecho, D151–D153).** La cabecera v5 graba `profile` y
+  `profileDigest`; el host verifica `declarations/<hash>.entries.json` y monta ese conjunto, no el
+  índice vigente. Si falta o no coincide, la sesión abre degradada sin artefactos de perfil y lo
+  reporta; no se cae al índice vigente. Las v4 no se reproducen.
+- **M14.13 — recarga explícita (hecho, D154).** `SessionStore.reload` y `POST /sessions/:id/reload`
+  desmontan y remontan el árbol contra la generación vigente, anexan un registro `generation` y
+  publican `session.reloaded`; sin vuelta atrás ni desalojo de sesiones ociosas. Exige el mismo
+  perfil en el lanzamiento y una sesión sin ejecución en curso.
 - **Problema.** Las extensiones solo existen por sesión: el agente las instala con
   `create_component` y viven en el store de esa sesión. No hay forma de declarar un conjunto de
   extensiones para todos los proyectos, ni de identificarlo por contenido, ni de aprobarlo una vez y
@@ -570,14 +577,14 @@ porque protege todo lo demás, y el formato de sesión se agrupó en dos cambios
 versión y el árbol (v1→v2) y la cabecera de workspace y modo (v3), que entró antes que M1 para no
 encadenar versiones seguidas.
 
-| Etapa | Mejoras                                    | Por qué en este punto                                                             |
-| ----- | ------------------------------------------ | --------------------------------------------------------------------------------- |
-| 0     | Replay (M7)                                | No depende de nada y permite verificar las etapas siguientes.                     |
-| 1     | Sesión (M2)                                | Un solo cambio de formato: versión, migración y árbol.                            |
-| 2     | Confianza (M3, M4, M5)                     | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda.    |
-| 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**         |
-| 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas. **Hecha.** |
-| 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador y perfiles (hechos); subagentes y extensiones.           |
+| Etapa | Mejoras                                    | Por qué en este punto                                                                  |
+| ----- | ------------------------------------------ | -------------------------------------------------------------------------------------- |
+| 0     | Replay (M7)                                | No depende de nada y permite verificar las etapas siguientes.                          |
+| 1     | Sesión (M2)                                | Un solo cambio de formato: versión, migración y árbol.                                 |
+| 2     | Confianza (M3, M4, M5)                     | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda.         |
+| 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**              |
+| 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas. **Hecha.**      |
+| 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador, perfiles y artefactos (hechos); kit de autoría y subagentes. |
 
 **Estado.** Las etapas 0 a 4 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1), `ae4b487` (v2) y
 D124 (v3, workspace y modo), la etapa 2 en D120–D123, la etapa 3 en D125 (streaming) y D126 (vista
@@ -586,10 +593,11 @@ de sesión), la etapa 4 en D127 (servicio de prompt), D128 (tokens) y D129 (comp
 (D137–D140) y **M13 cerrada** (D141–D146): el home del harness, el perfil como fuente de selección y
 las composiciones registradas. De M14, el registro con `scope` e `intent` (M14.1, D148), la
 validación del `intent` (M14.2, D118), la instanciación por sesión (M14.3, S1/S5), la generación en
-la cabecera v4 (M14.4, I5/I6), la copia de la declaración (M14.5) y la instalación con aprobación
-(M14.6, D150), el modo `profile` (M14.7), el descriptor (M14.8), la retirada (M14.9), el formato
-(M14.10) y el mapeo generación→conjunto (M14.11) están hechos; siguen la recarga y la reproducción
-completa.
+la cabecera v5 (M14.4 y M14.12, I5/I6), la copia de la declaración (M14.5), la instalación con
+aprobación (M14.6, D150), el modo `profile` (M14.7), el descriptor (M14.8), la retirada (M14.9), el
+formato (M14.10), el mapeo generación→conjunto (M14.11), la reproducción desde el snapshot (M14.12,
+D151–D153) y la recarga explícita (M14.13, D154) están hechos; queda el kit de conformidad y los
+subagentes (M11).
 
 Por qué así y no de otra forma:
 
@@ -700,16 +708,16 @@ Lo que sigue, en el orden de la sección 8.
    stdio/HTTP, tools por sesión, aprobación y exposición) según
    [`fase-11-plan.md`](fase-11-plan.md). **M15 está cerrada** (lanzador, arneses, bins y
    `serve --ui`) según [`fase-12-plan.md`](fase-12-plan.md). **M13 está cerrada** (home, perfiles y
-   composiciones registradas) según [`fase-13-plan.md`](fase-13-plan.md); **M14 empezó** con el
-   registro del índice (M14.1, D148), la validación del `intent` (M14.2, D118), la instanciación por
-   sesión (M14.3, S1/S5), la generación (M14.4, I5/I6), la copia de la declaración (M14.5) y la
-   instalación con aprobación (M14.6, D150) y el modo `profile` (M14.7), y siguen el descriptor y
-   los subagentes (M11, al final).
-5. **M14.1 a M14.8 están hechos** (D148, D118, S1/S5, D149 ratificada, D150): registro, validación
+   composiciones registradas) según [`fase-13-plan.md`](fase-13-plan.md). **M14 está en cierre**:
+   del registro (M14.1, D148) a la recarga (M14.13, D154) están hechos, incluida la reproducción
+   desde el snapshot (M14.12, D151–D153). Quedan el kit de conformidad de autoría y los subagentes
+   (M11, al final por coste).
+5. **M14.1 a M14.13 están hechos** (D148, D118, S1/S5, D149, D150, D151–D154): registro, validación
    del `intent`, montaje por sesión, generación, copia de la declaración, instalación con
-   aprobación, modo `profile` con terminal y descriptor con rango de harness. Sigue la reproducción
-   de la generación grabada. La instalación de artefactos ya no espera a M4, que está cerrada desde
-   D121–D122.
+   aprobación, modo `profile` con terminal, descriptor con rango de harness, retirada, formato,
+   mapeo generación→conjunto, reproducción y recarga. La recolección de módulos y el barrido de
+   perfiles huérfanos siguen en P17; la subida de formato a v5 no afecta a las sesiones v4, que se
+   leen igual pero no se reproducen.
 
 La etapa 5 ya puede seguir: escritura de archivos (M10) y compactación (M9) están en pie, que era la
 condición para empezarla.

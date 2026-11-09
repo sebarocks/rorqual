@@ -34,18 +34,19 @@ ejecución.
 | 12               | Lanzador (M15)                | cerrada  | 52 (702 en total)           |
 | 13               | Perfiles (M13)                | cerrada  | 73 (775 en total)           |
 | —                | Modo `ask` (D147)             | cerrada  | 5 (780 en total)            |
-| 14               | Artefactos de perfil (M14)    | en curso | 36 (814 en total)           |
+| 14               | Artefactos de perfil (M14)    | en curso | 45 (825 en total)           |
 
 > Los totales de la columna «Tests» son el histórico de cada fase. **D116** retiró 10 pruebas de
 > `web`; el ciclo de mejoras abrió con el replay (M7, 444) y cada etapa sumó las suyas: 489 la
 > confianza, 512 la conversación, 553 el contexto, 584 la escritura, 650 el cliente MCP, 702 el
-> lanzador y 775 los perfiles. La suite vigente es **814**: el modo `ask` (D147) cerró en 780, M14.1
+> lanzador y 775 los perfiles. La suite vigente es **825**: el modo `ask` (D147) cerró en 780, M14.1
 > (D148) añadió el ámbito y el intent del índice, M14.2 (D118) la validación del `intent`, M14.3
 > (S1/S5) el montaje por sesión de las declaraciones del perfil, M14.4 (I5/I6) la generación en la
 > cabecera, M14.5 la copia de la declaración por generación, M14.6 la instalación de perfil con su
 > aprobación durable, M14.7 el modo `profile` que la pregunta por terminal, M14.8 el descriptor de
-> publicación con su rango de harness, M14.9 la retirada de un artefacto del perfil y M14.10 el
-> formato `source`/`bundle` con su procedencia y M14.11 el mapeo generación→conjunto.
+> publicación con su rango de harness, M14.9 la retirada de un artefacto del perfil, M14.10 el
+> formato `source`/`bundle` con su procedencia, M14.11 el mapeo generación→conjunto, M14.12 la
+> reproducción desde el snapshot archivado y M14.13 la recarga explícita.
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -4434,3 +4435,102 @@ desde el índice.
 falla si el conjunto archivado cambió o falta), contratos de plataforma **29/30/29** (**1** nueva
 por host: archivo y lectura del conjunto) y modos **17/17/17**; `deno lint`, `deno fmt` y el smoke
 de autoextensión limpios.
+
+### M14.12 — Reproducción al abrir: la sesión graba su perfil (formato v5)
+
+**Qué entra.** El handshake que faltaba entre el store de sesión y el host de extensiones: la sesión
+v5 graba el perfil con el que cargó y, al reabrir, monta el conjunto archivado de su generación en
+vez del índice vigente.
+
+- **El formato.** `SESSION_FORMAT_VERSION` pasa a **5**. La cabecera añade `profile` y
+  `profileDigest` (el digest que produjo la generación) y conserva `generation`. Un archivo v5 sin
+  `profile` significa **sin perfil**: el `--profile` del lanzamiento ya no se aplica al abrir,
+  porque el perfil es una propiedad grabada de la sesión (I6). Las v4 y anteriores se leen con el
+  migrador en memoria y mantienen el comportamiento de M14.3 —perfil del lanzamiento— porque nunca
+  grabaron el suyo.
+- **El store.** `SessionEntry` lleva `profile`/`profileDigest`; `create` los graba, `fork` los
+  hereda junto con la generación, y `restore` los lee de la cabecera. `SessionConfig` gana
+  `generation` y `SessionInfo` gana `profile`; la vista los expone. Al abrir, `#build` recibe
+  `computeGeneration: false`: una sesión que no va a escribir la generación no la calcula ni la
+  archiva, para no mostrar una generación que el archivo no registra.
+- **El host.** Con `generation` en la configuración, `extensionHostComponent` lee
+  `readGenerationEntries(profile, generation)`, recalcula el hash con la declaración archivada y, si
+  coincide, monta esas entradas y solo esas. No consulta el índice vigente. Una sesión con perfil y
+  sin generación (v4, o una v5 que no pudo archivar) sigue montando el índice vigente, que es el
+  comportamiento anterior.
+- **La metadata.** El snapshot guarda también el `purpose` para que la lista de artefactos
+  reconstruida no pierda su etiqueta. `extensionGeneration` normaliza las entradas a
+  `id`/`version`/`scope`/`intent` antes de hashear, así que esa metadata no cambia la identidad.
+- **Pruebas.** Reabrir con el perfil cambiado reproduce el conjunto viejo; reabrir sin `--profile`
+  también; un snapshot ausente y uno alterado abren la sesión degradada, sin artefactos de perfil y
+  con `extension.failed` de `<profile>`; un archivo v4 se lee y no se reescribe.
+
+**Límites.** Las sesiones v4 no se reproducen: su cabecera no grabó el perfil. La recolección de
+módulos que ninguna generación viva referencia sigue pendiente (P17), igual que el barrido de
+perfiles huérfanos.
+
+**Validación.** `deno task verify` completo: **825** en Deno y en Node, contratos de plataforma
+**29/30/29** y modos **17/17/17**; `deno lint` y `deno fmt` limpios.
+
+### M14.13 — Recarga explícita contra la generación vigente
+
+**Qué entra.** El verbo que faltaba en el registro de generación: desmontar y volver a montar el
+árbol de una sesión contra el perfil vigente, sin tocar el transcript.
+
+- **El registro.** Un archivo v5 admite el registro `{ type: "generation", generation, createdAt }`,
+  que no es una entrada del árbol. La cabecera no se reescribe —el archivo es append-only—: la
+  generación vigente es la del último registro, o la de la cabecera si no hay ninguno. Ese historial
+  es lo que hace auditable una recarga y lo que permite que reabrir reproduzca lo último que la
+  sesión cargó.
+- **La operación.** `SessionStore.reload(id)` exige una sesión v5 con perfil, sin ejecución en curso
+  y con el mismo perfil seleccionado en el lanzamiento (su digest es el vigente). Relee el archivo,
+  desmonta el árbol, lo reconstruye con `computeGeneration: true` y, si la generación cambió, anexa
+  el registro. Un fallo del montaje o del append deja la generación anterior y la sesión sin montar:
+  reabrirla reproduce lo que el archivo dice.
+- **El transporte.** `POST /sessions/:id/reload` responde `200` con `profile` y `generation`, `409`
+  si la sesión ejecuta y `400` si no puede recargarse (sin perfil, anterior a v5 o con otro perfil
+  en el lanzamiento). El evento `session.reloaded` lleva la generación nueva. No hay UI todavía
+  (P17).
+- **Decisiones cerradas.** Q4, Q6 y Q7: no hay desalojo de sesiones ociosas, no hay vuelta a una
+  generación anterior —volver es restaurar el perfil y recargar, y eso produce una generación nueva—
+  y un cambio de generación no toca árboles en ejecución (I8); la recarga lo rechaza.
+
+**Límites.** Editar `profile.json` no basta para recargar: el digest vigente es el que leyó el
+lanzamiento, así que un cambio de declaración exige reiniciar el proceso. Instalar o retirar
+artefactos sí es el caso normal: cambian el índice, no la declaración. La recarga no pide aprobación
+nueva: la instalación de perfil ya está aprobada por `id@hash` y la recarga solo la ejecuta (D150).
+La recolección de módulos sigue en P17 (necesita `removeVersion`, P11.1, y enumerar generaciones
+vivas).
+
+**Validación.** `deno task verify` completo: **825** en Deno y en Node, contratos de plataforma
+**29/30/29** y modos **17/17/17**; `deno lint` y `deno fmt` limpios.
+
+## Decisiones D151–D154
+
+**D151 · La sesión graba su perfil y las generaciones que carga; el formato sube a v5.** La cabecera
+v5 añade `profile` y `profileDigest`; la ausencia de `profile` significa «sin perfil» y el
+`--profile` del lanzamiento no se aplica al abrir. Cada recarga anexa un registro `generation` con
+la generación y el digest vigente —la cabecera conserva el digest de creación y la vigente es la
+última registrada—. Sin el nombre del perfil no se puede saber qué archivo de
+`declarations/<hash>.entries.json` leer, y la auditoría del §10 pide responder «bajo qué declaración
+de perfil». Una v4 se lee y se abre, pero no se reproduce ni se recarga.
+
+**D152 · La reproducción monta el snapshot verificado y, si falta, abre degradada (Q5).** Al abrir
+una sesión v5 con generación, el host lee el snapshot, recalcula `extensionGeneration` con la
+declaración archivada y solo monta si coincide. Un snapshot ausente o alterado deja la sesión sin
+artefactos de perfil, reporta `<profile>` y abre el resto del árbol. **Nunca** se cae al índice
+vigente: eso montaría un conjunto distinto del grabado y rompería I6 en silencio. Las entradas de
+sesión siguen vivas desde su propio índice; la generación cubre solo el perfil.
+
+**D153 · Los descriptores no entran en el hash de generación (Q12).** La generación hashea
+`declaration` más las entradas normalizadas a `id`/`version`/`scope`/`intent`. El descriptor es
+metadata inerte (I13): editar una etiqueta o publicar un descriptor no puede cambiar la generación
+ni forzar una recarga, y las generaciones ya archivadas siguen siendo válidas. Queda como desviación
+documentada de la fórmula del §8, que menciona los descriptores.
+
+**D154 · La recarga es explícita, de árbol completo y sin vuelta atrás (Q4, Q6, Q7).**
+`SessionStore.reload` desmonta y remonta el árbol; exige una sesión sin ejecución en curso y el
+mismo perfil en el lanzamiento, porque el digest vigente viene de ahí. No hay operación de vuelta a
+una generación anterior: se restaura el perfil y se recarga, lo que produce una generación nueva. No
+hay desalojo de sesiones ociosas: es una optimización para P17, no una necesidad de la corrección.
+Un cambio de generación no toca árboles en ejecución (I8); la recarga los rechaza.

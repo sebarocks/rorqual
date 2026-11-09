@@ -40,7 +40,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 814 tests (~7 s)
+deno task test                    # 825 tests (~7 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -48,7 +48,7 @@ deno task smoke:extension         # autoextensión de extremo a extremo
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 814 tests en Deno y en Node, el contrato de
+`deno task verify` ejecuta la matriz completa: 825 tests en Deno y en Node, el contrato de
 plataforma en Deno (29), Node (30) y Bun (29), y el contrato de modos de cada arnés (17 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
@@ -103,7 +103,7 @@ import { denoServe, denoSessionFileSystem } from "@rorqual/platform-deno"
 // `authToken`: credencial Bearer que aporta el entrypoint; no vive en el harness.
 await ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
-  workspace: Deno.cwd(), // queda en la cabecera v4 y agrupa la sesión
+  workspace: Deno.cwd(), // queda en la cabecera v5 y agrupa la sesión
   fileSystem: denoSessionFileSystem,
 })).await()
 await ctx.use(httpComponent({ serve: denoServe, authToken })).await()
@@ -117,6 +117,12 @@ La **autoextensión** se monta por sesión con `extensionHostComponent({ store }
 plataforma (`denoExtensionStore`, `nodeExtensionStore`). El agente genera un `mod.js`, lo instala
 con aprobación y la tool aparece en el turno siguiente. Ver [`docs/guia-uso.md`](docs/guia-uso.md) y
 [`docs/fase-7-revision.md`](docs/fase-7-revision.md).
+
+El perfil deja artefactos declarados y la sesión los hereda: desde el formato de sesión **v5** la
+cabecera graba `profile`/`profileDigest`, reabrir reproduce el conjunto archivado de su generación
+(`declarations/<hash>.entries.json`) y `POST /sessions/:id/reload` recarga el árbol contra la
+generación vigente sin tocar el transcript. Ver
+[`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) §8–§10.
 
 El arranque se hace con el bin del arnés de cada runtime; `deno task example:<host>:<modo>` es solo
 un atajo de desarrollo. Los comandos directos, las cuatro formas de uso y los atajos están en
@@ -164,8 +170,8 @@ cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Si
 
 | Comando                           | Qué hace                                                            |
 | --------------------------------- | ------------------------------------------------------------------- |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (814).            |
-| `deno task test:node`             | La misma suite bajo Node (814).                                     |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (825).            |
+| `deno task test:node`             | La misma suite bajo Node (825).                                     |
 | `deno task test:platform:deno`    | Contrato de plataforma Deno (29).                                   |
 | `deno task test:platform:node`    | Contrato de plataforma Node (30).                                   |
 | `deno task test:platform:bun`     | Contrato de plataforma Bun (29).                                    |
@@ -183,8 +189,8 @@ cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Si
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 814 del harness + 29 de contrato                                                         |
-| Node                | ✅     | ✅         | 814 del harness + 30 de contrato                                                         |
+| Deno                | ✅     | ✅         | 825 del harness + 29 de contrato                                                         |
+| Node                | ✅     | ✅         | 825 del harness + 30 de contrato                                                         |
 | Bun                 | ✅     | ✅         | 29 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 
