@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert"
+import { assert, assertEquals } from "@std/assert"
 import { type Component, Context } from "@stroma/core"
 import {
   agentComponent,
@@ -207,6 +207,28 @@ Deno.test("los mensajes rechazan sesiones desconocidas y solapamientos, y cancel
 
   const unknownCancel = await fetch(api("/sessions/unknown/cancel", { method: "POST" }, TEST_TOKEN))
   assertEquals(unknownCancel.status, 404)
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("POST /sessions/:id/reload rechaza desconocidas y sesiones sin perfil", async () => {
+  const ctx = await setup()
+  const fetch = (request: Request) => ctx.httpServer.fetch(request)
+  const created = await createSession(ctx)
+
+  const missing = await fetch(api("/sessions/unknown/reload", { method: "POST" }, TEST_TOKEN))
+  assertEquals(missing.status, 404)
+  assertEquals((await readError(missing)).code, "not_found")
+
+  // La sesión de esta composición no declara perfil: no hay generación que recargar. El conflicto
+  // de una sesión en ejecución se cubre en la prueba del store, que sí puede montar un perfil.
+  const noProfile = await fetch(
+    api(`/sessions/${created.id}/reload`, { method: "POST" }, TEST_TOKEN),
+  )
+  assertEquals(noProfile.status, 400)
+  const error = await readError(noProfile)
+  assertEquals(error.code, "invalid_input")
+  assert(error.message.includes("no profile"))
 
   await ctx.fiber.dispose()
 })

@@ -41,6 +41,7 @@ import type {
   ExtensionState,
   ExtensionStore,
   ExtensionStoreFactory,
+  GenerationSnapshot,
   HarnessEvent,
   ToolApproval,
   ToolDefinition,
@@ -128,7 +129,12 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
     // declaradas por el componente, y la sesión la lee cuando existe (M14.4).
     provide: ["extensions", "extensionGeneration"],
     apply: async function* (ctx, config) {
-      const { sessionId, profile, profileDigest } = readSessionConfig(config)
+      const {
+        sessionId,
+        profile,
+        profileDigest,
+        generation: recordedGeneration,
+      } = readSessionConfig(config)
       const store = storeFactory.forSession(sessionId)
       const loader = new Loader(ctx, importer === undefined ? {} : { importer })
       /** Declaraciones de la sesión: son las que instala y retira `create_component` (S5). */
@@ -142,6 +148,44 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
 
       /** Vista combinada: el perfil queda debajo y la sesión encima (S5). */
       const visibleRecords = (): Map<string, Installed> => new Map([...profileRecords, ...records])
+
+      /**
+       * Reconstruye las declaraciones del perfil desde el conjunto archivado (M14.12).
+       *
+       * El snapshot es la fuente de verdad del conjunto: el índice vigente no se consulta, así que
+       * una retirada o una instalación posterior no cambia lo que la sesión monta al reabrir. Una
+       * entrada malformada se reporta y se salta, como una línea del índice.
+       */
+      const restoreSnapshot = (snapshot: GenerationSnapshot): void => {
+        const createdAt = now().toISOString()
+        for (const entry of snapshot.entries) {
+          if (entry.scope !== PROFILE_SCOPE) {
+            profileErrors.push(
+              `the archived entry "${String(entry.id)}" is not a profile declaration`,
+            )
+            continue
+          }
+          const intent = readIntent(entry.intent)
+          if (!isValidId(entry.id) || !isVersion(entry.version) || intent === undefined) {
+            profileErrors.push(`the archived entry "${String(entry.id)}" is malformed`)
+            continue
+          }
+          profileRecords.set(entry.id, {
+            id: entry.id,
+            purpose: entry.purpose === undefined || entry.purpose.length === 0
+              ? entry.id
+              : entry.purpose,
+            version: entry.version,
+            scope: PROFILE_SCOPE,
+            intent,
+            path: "",
+            url: "",
+            createdAt,
+            failed: false,
+            errors: [],
+          })
+        }
+      }
 
       /**
        * Store del perfil declarado, si lo hay. Un host sin raíz de perfiles falla cerrado al pedirlo;
@@ -523,10 +567,42 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
       if (index !== undefined) {
         readIndex(index, records, indexErrors, SESSION_SCOPE)
       }
-      // S1: la declaración del perfil se monta en el árbol de cada sesión. Su índice se lee aparte
-      // y un fallo se reporta, igual que el de la sesión.
-      let generation: string | undefined
-      if (profileStore !== undefined) {
+      // S1 e I6: la declaración del perfil se monta en el árbol de cada sesión desde el conjunto
+      // grabado, no desde el índice vigente. Es lo que hace que reabrir reproduzca lo que la sesión
+      // cargó, aunque el perfil haya cambiado después (M14.12).
+      let generation: string | undefined = recordedGeneration
+      if (recordedGeneration !== undefined) {
+        if (profileStore === undefined || profile === undefined) {
+          profileErrors.push(
+            `the generation "${recordedGeneration}" cannot be reproduced: the profile is not available`,
+          )
+        } else {
+          try {
+            const snapshot = await storeFactory.readGenerationEntries(profile, recordedGeneration)
+            if (snapshot === undefined) {
+              profileErrors.push(
+                `the generation "${recordedGeneration}" has no archived snapshot`,
+              )
+            } else {
+              // La verificación es una función de (declaración archivada, entradas): si no produce el
+              // hash grabado, el conjunto se descarta entero. Nunca se cae al índice vigente, porque
+              // eso montaría un conjunto distinto del que la sesión registró (I6).
+              const computed = await extensionGeneration(snapshot.declaration, snapshot.entries)
+              if (computed !== recordedGeneration) {
+                profileErrors.push(
+                  `the archived snapshot hashes to "${computed}", not "${recordedGeneration}"`,
+                )
+              } else {
+                restoreSnapshot(snapshot)
+              }
+            }
+          } catch (error) {
+            profileErrors.push(
+              `the generation "${recordedGeneration}" could not be read: ${describeError(error)}`,
+            )
+          }
+        }
+      } else if (profileStore !== undefined) {
         try {
           const profileIndex = await profileStore.readIndex()
           if (profileIndex !== undefined) {
@@ -535,13 +611,16 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
           // I5: la generación identifica el conjunto declarado —declaración y entradas en orden—,
           // no lo que consiguió montarse. Se calcula tras leer el índice y antes de montar.
           if (profileDigest !== undefined) {
-            const entries = [...profileRecords.values()].map((record) => ({
+            const declared = [...profileRecords.values()].map((record) => ({
               id: record.id,
               version: record.version,
               scope: record.scope,
               intent: record.intent,
+              purpose: record.purpose,
             }))
-            generation = await extensionGeneration(profileDigest, entries)
+            // El hash usa solo identidad, versión, ámbito e intent (I5); el `purpose` es metadata
+            // de lectura del archivo y no puede cambiarlo.
+            generation = await extensionGeneration(profileDigest, declared)
             // M14.5 y M14.11: la declaración y el conjunto de entradas quedan copiados bajo la
             // generación (§10 del modelo). Si una copia falla, la sesión sigue y se reporta.
             if (profile !== undefined) {
@@ -555,7 +634,7 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
               try {
                 await storeFactory.archiveGenerationEntries(profile, generation, {
                   declaration: profileDigest,
-                  entries,
+                  entries: declared,
                 })
               } catch (error) {
                 profileErrors.push(
@@ -976,7 +1055,12 @@ function readScope(value: unknown): ExtensionScope | undefined {
 /** Normaliza el input de `apply` a la sesión y al perfil cuyas extensiones se montan (S1). */
 function readSessionConfig(
   config: unknown,
-): { readonly sessionId: string; readonly profile?: string; readonly profileDigest?: string } {
+): {
+  readonly sessionId: string
+  readonly profile?: string
+  readonly profileDigest?: string
+  readonly generation?: string
+} {
   if (!isRecord(config) || typeof config.id !== "string" || config.id.length === 0) {
     throw new TypeError("extensionHostComponent requires a session config with an id")
   }
@@ -994,10 +1078,19 @@ function readSessionConfig(
       "extensionHostComponent requires config.profileDigest to be a non-empty string",
     )
   }
+  if (
+    config.generation !== undefined &&
+    (typeof config.generation !== "string" || config.generation.length === 0)
+  ) {
+    throw new TypeError(
+      "extensionHostComponent requires config.generation to be a non-empty string",
+    )
+  }
   return {
     sessionId: config.id,
     ...(config.profile === undefined ? {} : { profile: config.profile }),
     ...(config.profileDigest === undefined ? {} : { profileDigest: config.profileDigest }),
+    ...(config.generation === undefined ? {} : { generation: config.generation }),
   }
 }
 

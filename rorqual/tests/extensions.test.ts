@@ -30,6 +30,7 @@ import {
   HARNESS_VERSION,
   HarnessError,
   HarnessErrorCode,
+  type HarnessEvent,
   installProfileArtifact,
   listComponentsTool,
   type Llm,
@@ -40,12 +41,14 @@ import {
   readCreateInput,
   removeComponentTool,
   removeProfileArtifact,
+  SESSION_FORMAT_VERSION,
+  type SessionRuns,
   type SessionStore,
   sessionStoreComponent,
   toolsProvider,
   verifyGeneration,
 } from "../mod.ts"
-import { echoLlm, MemorySessionFileSystem, withTimeout } from "./support/harness.ts"
+import { echoLlm, MemorySessionFileSystem, nextEvent, withTimeout } from "./support/harness.ts"
 
 // -------------------------------------------------------------------------------------------------
 // Store en memoria
@@ -289,6 +292,8 @@ interface Mounted {
   readonly ctx: Context
   readonly session: ManagedSession
   readonly fileSystem: MemorySessionFileSystem
+  /** Eventos publicados desde antes de montar la sesión (incluye la reproducción). */
+  readonly events: readonly HarnessEvent[]
 }
 
 async function mount(options: SetupOptions, open?: {
@@ -319,6 +324,10 @@ async function mount(options: SetupOptions, open?: {
     ...(options.extraComposition ?? []),
     agentComponent(),
   ]
+  // Se suscribe antes de montar la sesión: así la prueba ve lo que publica la reproducción
+  // (`extension.failed` con `<profile>`), que ocurre dentro de `open`.
+  const events: HarnessEvent[] = []
+  ctx.events.subscribe((event) => events.push(event))
   await ctx.use(sessionStoreComponent({
     directory: "sessions",
     fileSystem,
@@ -331,7 +340,7 @@ async function mount(options: SetupOptions, open?: {
     ? await ctx.sessionStore.create()
     : await ctx.sessionStore.open(open.sessionId)
   if (!session) throw new Error(`the session ${sessionId} was not restored`)
-  return { ctx, session, fileSystem }
+  return { ctx, session, fileSystem, events }
 }
 
 async function setup(options: SetupOptions): Promise<Mounted> {
@@ -1224,11 +1233,13 @@ Deno.test("la sesión registra en la cabecera la generación del perfil", async 
     }])
     assertEquals(generation, expected)
 
-    // La cabecera es v4 y lleva la misma generación (I5/I6).
+    // La cabecera es v5 y lleva la generación, el perfil y su digest (I5/I6, M14.12).
     const text = await mounted.fileSystem.readTextFile("sessions/session-1.jsonl")
     const header = JSON.parse((text ?? "").split("\n")[0] ?? "{}") as Record<string, unknown>
-    assertEquals(header.v, 4)
+    assertEquals(header.v, SESSION_FORMAT_VERSION)
     assertEquals(header.generation, generation)
+    assertEquals(header.profile, "dev")
+    assertEquals(header.profileDigest, digest)
   } finally {
     await mounted.ctx.fiber.dispose()
   }
@@ -1579,7 +1590,7 @@ Deno.test("la generación cambia cuando cambia el índice del perfil", async () 
   assert(firstGeneration !== secondGeneration)
 })
 
-Deno.test("reabrir conserva la generación registrada aunque no se pase el perfil", async () => {
+Deno.test("reabrir reproduce el conjunto grabado aunque no se pase el perfil", async () => {
   const modules = new Map<string, Component | Error>([
     ["profile_tool", toolModule("profile_tool")],
   ])
@@ -1596,16 +1607,319 @@ Deno.test("reabrir conserva la generación registrada aunque no se pase el perfi
   await first.ctx.fiber.dispose()
   assert(generation !== undefined)
 
-  // Sin perfil no se montan sus artefactos, pero la generación grabada sigue en la cabecera.
+  // La sesión v5 grabó su perfil: sin `--profile` en el lanzamiento reabre el conjunto archivado,
+  // que es lo que la sesión cargó (I6, M14.12).
+  const second = await reopen({ store, modules }, first)
+  try {
+    const info = (second.ctx.get("sessionStore") as SessionStore).list()[0]
+    assertEquals(info?.profile, "dev")
+    assertEquals(info?.generation, generation)
+    assertEquals(extensionsOf(second.session).list().map((extension) => extension.id), [
+      "profile_tool",
+    ])
+    assert(second.session.tools.list().some((tool) => tool.name === "profile_tool"))
+    assertEquals(
+      extensionsOf(second.session).list()[0]?.purpose,
+      "A tool declared by the profile",
+    )
+  } finally {
+    await second.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("reabrir reproduce el conjunto archivado y no el índice vigente", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+    ["extra_tool", toolModule("extra_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+  const digest = "e".repeat(64)
+
+  const first = await setup({ store, modules, profile: "dev", profileDigest: digest })
+  const generation = (first.ctx.get("sessionStore") as SessionStore).list()[0]?.generation
+  assert(generation !== undefined)
+
+  // El perfil cambia después de crear la sesión: retira la tool y añade otra. La sesión grabó su
+  // conjunto, así que al reabrir sigue montando el suyo (I6) y el índice vigente solo se usa para
+  // sesiones nuevas.
+  await removeProfileArtifact({ store, profile: "dev", id: "profile_tool" })
+  await seedInstall(store, "dev", {
+    id: "extra_tool",
+    purpose: "A later tool",
+    source: moduleSource("extra"),
+    inject: ["tools"],
+  }, "profile")
+  await first.ctx.fiber.dispose()
+
+  const second = await reopen({ store, modules, profile: "dev", profileDigest: digest }, first)
+  try {
+    const info = (second.ctx.get("sessionStore") as SessionStore).list()[0]
+    assertEquals(info?.generation, generation)
+    assertEquals(extensionsOf(second.session).list().map((extension) => extension.id), [
+      "profile_tool",
+    ])
+    assert(second.session.tools.list().some((tool) => tool.name === "profile_tool"))
+    assert(!second.session.tools.list().some((tool) => tool.name === "extra_tool"))
+  } finally {
+    await second.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("sin snapshot, la sesión abre degradada y lo reporta", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+  const digest = "f".repeat(64)
+
+  const first = await setup({ store, modules, profile: "dev", profileDigest: digest })
+  const generation = (first.ctx.get("sessionStore") as SessionStore).list()[0]?.generation
+  assert(generation !== undefined)
+  store.archivedEntries.length = 0
+  await first.ctx.fiber.dispose()
+
+  const second = await reopen({ store, modules, profile: "dev", profileDigest: digest }, first)
+  try {
+    // La generación grabada no se pierde y la sesión se abre: lo que falta es el conjunto, y eso
+    // deja la sesión sin artefactos de perfil y con el fallo reportado (M14.12).
+    assertEquals((second.ctx.get("sessionStore") as SessionStore).list()[0]?.generation, generation)
+    assertEquals(extensionsOf(second.session).list(), [])
+    assert(!second.session.tools.list().some((tool) => tool.name === "profile_tool"))
+    const failure = second.events.find((event) =>
+      event.type === "extension.failed" && event.id === "<profile>"
+    )
+    assert(failure?.type === "extension.failed")
+    assert(failure.errors.some((error) => error.includes("no archived snapshot")))
+  } finally {
+    await second.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("un snapshot alterado no se monta y la sesión abre degradada", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+  const digest = "a".repeat(64)
+
+  const first = await setup({ store, modules, profile: "dev", profileDigest: digest })
+  assert((first.ctx.get("sessionStore") as SessionStore).list()[0]?.generation !== undefined)
+  const archived = store.archivedEntries[0]!
+  store.archivedEntries[0] = {
+    name: archived.name,
+    hash: archived.hash,
+    snapshot: {
+      ...archived.snapshot,
+      entries: [{ ...archived.snapshot.entries[0]!, version: "0".repeat(16) }],
+    },
+  }
+  await first.ctx.fiber.dispose()
+
+  const second = await reopen({ store, modules, profile: "dev", profileDigest: digest }, first)
+  try {
+    assertEquals(extensionsOf(second.session).list(), [])
+    const failure = second.events.find((event) =>
+      event.type === "extension.failed" && event.id === "<profile>"
+    )
+    assert(failure?.type === "extension.failed")
+    assert(failure.errors.some((error) => error.includes("hashes to")))
+  } finally {
+    await second.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la recarga anexa un registro de generación y remonta el conjunto nuevo", async () => {
+  const modules = new Map<string, Component | Error>([
+    ["profile_tool", toolModule("profile_tool")],
+    ["extra_tool", toolModule("extra_tool")],
+  ])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+  const digest = "b".repeat(64)
+
+  const first = await setup({ store, modules, profile: "dev", profileDigest: digest })
+  const sessions = first.ctx.get("sessionStore") as SessionStore
+  const oldGeneration = sessions.list()[0]?.generation
+  assert(oldGeneration !== undefined)
+  await first.session.session.append({ role: "user", content: "hola" })
+
+  await removeProfileArtifact({ store, profile: "dev", id: "profile_tool" })
+  await seedInstall(store, "dev", {
+    id: "extra_tool",
+    purpose: "A later tool",
+    source: moduleSource("extra"),
+    inject: ["tools"],
+  }, "profile")
+
+  const reloaded = nextEvent(first.ctx, "session.reloaded")
+  const managed = await sessions.reload("session-1")
+  const event = await reloaded
+  const newGeneration = sessions.list()[0]?.generation
+  assert(newGeneration !== undefined)
+  assert(newGeneration !== oldGeneration)
+  assertEquals(event, {
+    type: "session.reloaded",
+    sessionId: "session-1",
+    generation: newGeneration,
+  })
+  assertEquals(managed.session.messages(), [{ role: "user", content: "hola" }])
+  assertEquals(extensionsOf(managed).list().map((extension) => extension.id), ["extra_tool"])
+  assert(managed.tools.list().some((tool) => tool.name === "extra_tool"))
+
+  // La cabecera no se reescribe; el registro nuevo queda al final y es la generación vigente.
+  const text = await first.fileSystem.readTextFile("sessions/session-1.jsonl")
+  const lines = (text ?? "").trimEnd().split("\n").map((line) => JSON.parse(line))
+  const header = lines[0] as Record<string, unknown>
+  assertEquals(header.v, SESSION_FORMAT_VERSION)
+  assertEquals(header.generation, oldGeneration)
+  const record = lines.at(-1) as Record<string, unknown>
+  assertEquals(record.type, "generation")
+  assertEquals(record.generation, newGeneration)
+  assertEquals(record.profileDigest, digest)
+  assertEquals(typeof record.createdAt, "string")
+
+  await first.ctx.fiber.dispose()
+
+  // Reabrir sin perfil reproduce la generación nueva, no la original ni el índice vigente.
   const second = await reopen({ store, modules }, first)
   try {
     assertEquals(
       (second.ctx.get("sessionStore") as SessionStore).list()[0]?.generation,
-      generation,
+      newGeneration,
     )
-    assertEquals(extensionsOf(second.session).list(), [])
+    assertEquals(extensionsOf(second.session).list().map((extension) => extension.id), [
+      "extra_tool",
+    ])
   } finally {
     await second.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la recarga se rechaza mientras la sesión ejecuta", async () => {
+  const modules = new Map<string, Component | Error>([["profile_tool", toolModule("profile_tool")]])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+  const mounted = await setup({
+    store,
+    modules,
+    profile: "dev",
+    profileDigest: "9".repeat(64),
+  })
+  try {
+    const runs = mounted.ctx.get("sessionRuns") as SessionRuns
+    const lease = runs.acquire("session-1")
+    try {
+      await assertRejects(
+        () => (mounted.ctx.get("sessionStore") as SessionStore).reload("session-1"),
+        HarnessError,
+        "running",
+      )
+    } finally {
+      lease.release()
+    }
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la recarga exige el perfil de la sesión en el lanzamiento", async () => {
+  const modules = new Map<string, Component | Error>([["profile_tool", toolModule("profile_tool")]])
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "profile_tool",
+    purpose: "A tool declared by the profile",
+    source: moduleSource("profile"),
+    inject: ["tools"],
+  }, "profile")
+
+  const first = await setup({ store, modules, profile: "dev", profileDigest: "7".repeat(64) })
+  await first.ctx.fiber.dispose()
+
+  // El perfil grabado manda al abrir, pero recargar exige el digest vigente del lanzamiento.
+  const second = await reopen(
+    { store, modules, profile: "other", profileDigest: "8".repeat(64) },
+    first,
+  )
+  try {
+    await assertRejects(
+      () => (second.ctx.get("sessionStore") as SessionStore).reload("session-1"),
+      HarnessError,
+      "--profile dev",
+    )
+  } finally {
+    await second.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una sesión sin perfil no se recarga", async () => {
+  const mounted = await setup({ store: new MemoryExtensionStoreFactory(), modules: new Map() })
+  try {
+    await assertRejects(
+      () => (mounted.ctx.get("sessionStore") as SessionStore).reload("session-1"),
+      HarnessError,
+      "no profile",
+    )
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una sesión v4 no se recarga", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  await fileSystem.appendTextFile(
+    "sessions/legacy.jsonl",
+    `${
+      JSON.stringify({
+        type: "session",
+        v: 4,
+        id: "legacy",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        mode: "full",
+      })
+    }\n`,
+  )
+  const mounted = await mount(
+    { store: new MemoryExtensionStoreFactory(), modules: new Map() },
+    { fileSystem, sessionId: "legacy" },
+  )
+  try {
+    await assertRejects(
+      () => (mounted.ctx.get("sessionStore") as SessionStore).reload("legacy"),
+      HarnessError,
+      "predates",
+    )
+    // Abrir no reescribe la cabecera vieja.
+    assertEquals((await fileSystem.readTextFile("sessions/legacy.jsonl"))?.includes('"v":4'), true)
+  } finally {
+    await mounted.ctx.fiber.dispose()
   }
 })
 

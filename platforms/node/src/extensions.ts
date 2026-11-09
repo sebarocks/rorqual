@@ -258,6 +258,7 @@ function isGenerationSnapshot(value: GenerationSnapshot): boolean {
     typeof entry.id === "string" && COMPONENT_ID.test(entry.id) &&
     typeof entry.version === "string" && VERSION.test(entry.version) &&
     (entry.scope === "session" || entry.scope === "profile") &&
+    (entry.purpose === undefined || typeof entry.purpose === "string") &&
     typeof entry.intent === "object" && entry.intent !== null &&
     Array.isArray(entry.intent.inject) && Array.isArray(entry.intent.provide)
   )

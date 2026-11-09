@@ -125,6 +125,13 @@ export interface SessionConfig {
   readonly profile?: string
   /** Digest canónico de la declaración del perfil (D142); entra en la generación (M14.4). */
   readonly profileDigest?: string
+  /**
+   * Generación grabada que la sesión debe reproducir al abrir (I6, M14.12).
+   *
+   * Con este valor el host monta el conjunto archivado y **no** el índice vigente. Ausente en una
+   * sesión nueva (el host calcula y archiva la vigente) y en una recarga (que vuelve a calcular).
+   */
+  readonly generation?: string
 }
 
 export interface SessionFileSystem {
@@ -170,14 +177,19 @@ const SESSION_ID = /^[a-zA-Z0-9_-]+$/
  *   modo de ejecución que el store validó (D119, D123). Los registros no cambian.
  * - **v4** añade `generation` a la cabecera: la identidad del conjunto de artefactos del perfil con
  *   el que la sesión cargó (I5, I6; M14.4). Falta cuando la sesión no se abrió con un perfil.
+ * - **v5** añade `profile` y `profileDigest` a la cabecera: el perfil que la sesión cargó, para
+ *   poder reproducir su conjunto archivado sin depender del perfil del lanzamiento (I6, M14.12).
+ *   Añade además el registro `generation`, que anexa cada recarga explícita; la última generación
+ *   registrada —o la de la cabecera— es la vigente (M14.13).
  *
  * Un archivo **conserva la versión con la que nació**: abrirlo no lo reescribe, y los registros que
  * se le añaden son válidos para esa versión. Una sesión v0/v1 sigue escribiendo registros sin ids;
  * al bifurcarla nace una versión actual con el árbol reconstruido. Abrir un archivo v2 no reescribe
  * nada y sus registros nuevos siguen siendo v2; el modo y el workspace que no declara se resuelven
- * con el default del store y con el estado «sin agrupar».
+ * con el default del store y con el estado «sin agrupar». Una sesión v4 no se puede recargar: su
+ * cabecera no grabó el perfil ni admite el registro `generation`.
  */
-export const SESSION_FORMAT_VERSION = 4
+export const SESSION_FORMAT_VERSION = 5
 
 /** Primera versión con árbol: a partir de aquí cada registro lleva `id`/`parentId`. */
 const TREE_VERSION = 2
@@ -187,6 +199,14 @@ const HEADER_METADATA_VERSION = 3
 
 /** Primera versión con generación de artefactos en la cabecera (M14.4). */
 const GENERATION_VERSION = 4
+
+/**
+ * Primera versión con el perfil grabado y con el registro `generation` (M14.12, M14.13).
+ *
+ * Una sesión anterior se lee y se abre, pero no se reproduce desde el snapshot ni se recarga: su
+ * cabecera no declara con qué perfil cargó y el archivo no admite el registro nuevo.
+ */
+const PROFILE_VERSION = 5
 
 interface SessionRecord {
   readonly type: "session"
@@ -198,6 +218,26 @@ interface SessionRecord {
   readonly mode?: ExecutionMode
   /** Presente desde v4; falta si la sesión no cargó un perfil. */
   readonly generation?: string
+  /** Presente desde v5: perfil del que se montaron los artefactos (S1, I6). */
+  readonly profile?: string
+  /** Presente desde v5: digest canónico de la declaración que produjo la generación (D142). */
+  readonly profileDigest?: string
+}
+
+/**
+ * Generación con la que la sesión volvió a cargar tras una recarga explícita (M14.13).
+ *
+ * No es transcript: `readSessionFile` lo acepta y lo salta. La cabecera no se reescribe —el archivo
+ * es append-only—, así que la generación vigente es la del último registro de este tipo, o la de la
+ * cabecera si no hay ninguno. Ese historial es lo que hace auditable una recarga y lo que permite
+ * que reabrir reproduzca el conjunto que la sesión cargó de verdad.
+ */
+interface GenerationRecord {
+  readonly type: "generation"
+  readonly generation: string
+  /** Digest de la declaración que produjo esta generación; ausente en un registro antiguo. */
+  readonly profileDigest?: string
+  readonly createdAt: string
 }
 
 interface MessageRecord {
@@ -267,6 +307,7 @@ type SessionLogRecord =
   | OperationRecord
   | ApprovalRecord
   | CompactionRecord
+  | GenerationRecord
 
 /**
  * Registro leído y su lugar en el árbol.
@@ -295,7 +336,14 @@ interface ParsedSession {
   readonly workspace?: string
   /** Modo registrado en la cabecera v3; `undefined` en versiones anteriores. */
   readonly mode?: ExecutionMode
-  /** Generación de artefactos de la cabecera v4; `undefined` sin perfil o en versiones anteriores. */
+  /** Perfil grabado en la cabecera v5; `undefined` en versiones anteriores o sin perfil. */
+  readonly profile?: string
+  /** Digest canónico del perfil grabado en la cabecera v5 (D142). */
+  readonly profileDigest?: string
+  /**
+   * Generación vigente: la del último registro `generation`, o la de la cabecera v4+ si no hay
+   * ninguno. `undefined` sin perfil o en versiones anteriores.
+   */
   readonly generation?: string
   readonly entries: readonly ChainedEntry[]
 }
@@ -371,7 +419,11 @@ interface SessionEntry {
   workspace?: string
   /** Modo registrado en la cabecera v3; `undefined` en versiones anteriores. */
   mode?: ExecutionMode
-  /** Generación de artefactos con la que cargó (v4); el header la escribió al crear (I6). */
+  /** Perfil grabado en la cabecera v5; `undefined` en versiones anteriores o sin perfil. */
+  profile?: string
+  /** Digest canónico del perfil grabado en la cabecera v5. */
+  profileDigest?: string
+  /** Generación vigente: la grabada al crear o la del último registro de recarga (M14.13). */
   generation?: string
   /** Árbol validado pendiente de montar; se libera al abrir la sesión. */
   log?: readonly ChainedEntry[]
@@ -449,6 +501,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       version: number
       workspace?: string
       mode?: ExecutionMode
+      profile?: string
+      profileDigest?: string
       generation?: string
       entries: readonly ChainedEntry[]
     }> = []
@@ -483,6 +537,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         version: record.version,
         ...(record.workspace === undefined ? {} : { workspace: record.workspace }),
         ...(record.mode === undefined ? {} : { mode: record.mode }),
+        ...(record.profile === undefined ? {} : { profile: record.profile }),
+        ...(record.profileDigest === undefined ? {} : { profileDigest: record.profileDigest }),
         ...(record.generation === undefined ? {} : { generation: record.generation }),
         log: record.entries,
         status: "idle",
@@ -541,6 +597,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       version: SESSION_FORMAT_VERSION,
       ...(workspace === undefined ? {} : { workspace }),
       mode: containment.mode,
+      // El perfil es una propiedad de la sesión desde v5 (I6, M14.12): se graba al crear y manda
+      // sobre el `--profile` del lanzamiento cuando la sesión se reabre.
+      ...(this.#profile === undefined ? {} : { profile: this.#profile }),
+      ...(this.#profileDigest === undefined ? {} : { profileDigest: this.#profileDigest }),
       log: [],
       status: "idle",
       leases: 0,
@@ -555,6 +615,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         createdAt,
         ...(workspace === undefined ? {} : { workspace }),
         mode: containment.mode,
+        ...(entry.profile === undefined ? {} : { profile: entry.profile }),
+        ...(entry.profileDigest === undefined ? {} : { profileDigest: entry.profileDigest }),
         ...(entry.generation === undefined ? {} : { generation: entry.generation }),
       })
     } catch (error) {
@@ -590,10 +652,116 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     }
   }
 
+  /**
+   * Recarga explícita de una sesión contra la generación vigente del perfil (M14.13).
+   *
+   * Desmonta el árbol y lo vuelve a montar leyendo de nuevo el perfil; el transcript no se toca.
+   * Solo procede en una sesión sin ejecución en curso (Q7) y con el perfil de la sesión seleccionado
+   * en el lanzamiento, porque el digest vigente es lo que permite calcular la generación nueva. Si
+   * la generación cambia, se anexa un registro `generation`: la cabecera no se reescribe y el
+   * historial de lo que la sesión cargó queda en el archivo. No hay vuelta a una generación anterior
+   * (Q6): volver es restaurar el perfil y recargar. La recarga no desaloja ni propaga a otras
+   * sesiones (I8).
+   */
+  async reload(id: string): Promise<ManagedSession> {
+    this.#assertLive()
+    const entry = this.#sessions.get(id)
+    if (!entry) throw new HarnessError("not_found", `Unknown session: ${id}`)
+    if (entry.version < PROFILE_VERSION) {
+      throw new HarnessError(
+        "invalid_input",
+        `Session ${id} predates the profile record; reload requires a v${PROFILE_VERSION} file`,
+      )
+    }
+    if (entry.profile === undefined) {
+      throw new HarnessError("invalid_input", `Session ${id} has no profile to reload`)
+    }
+    if (entry.opening !== undefined) {
+      throw new HarnessError("conflict", `Session is opening: ${id}`)
+    }
+    if (entry.status !== "idle") {
+      throw new HarnessError("conflict", `Session is ${entry.status}: ${id}`)
+    }
+    // El perfil grabado manda (I6), pero para calcular la generación vigente hace falta el digest
+    // que solo trae el lanzamiento cuando selecciona ese mismo perfil.
+    const launchProfile = this.#profile
+    const launchDigest = this.#profileDigest
+    if (launchProfile !== entry.profile || launchDigest === undefined) {
+      throw new HarnessError(
+        "invalid_input",
+        `Reloading session ${id} requires a launch with --profile ${entry.profile}`,
+      )
+    }
+    entry.status = "running"
+    const reloading = (async (): Promise<ManagedSession> => {
+      const parsed = await readSessionFile(this.#fileSystem, this.#path(id), id)
+      if (parsed === undefined) throw new HarnessError("not_found", `Unknown session: ${id}`)
+      if (parsed.version < PROFILE_VERSION || parsed.profile !== entry.profile) {
+        throw new HarnessError(
+          "invalid_input",
+          `Session ${id} changed on disk in a way this reload cannot reproduce`,
+        )
+      }
+      if (entry.managed) {
+        const current = entry.managed
+        entry.managed = undefined
+        await current.dispose()
+      }
+      // El archivo es la fuente de verdad de lo que la sesión cargó: se relee para no reconstruir
+      // el árbol desde una copia en memoria que puede haber quedado libre al abrir.
+      entry.log = parsed.entries
+      const previous = parsed.generation
+      const previousDigest = entry.profileDigest
+      entry.generation = undefined
+      let managed: ManagedSession
+      try {
+        managed = await this.#build(entry, this.#containmentFor(entry))
+      } catch (error) {
+        entry.generation = previous
+        throw error
+      }
+      const next = entry.generation
+      if (next === undefined) {
+        await managed.dispose().catch(() => undefined)
+        entry.generation = previous
+        throw new HarnessError("invalid_input", `Reloading session ${id} produced no generation`)
+      }
+      if (next !== previous) {
+        try {
+          await appendRecord(this.#fileSystem, this.#path(id), {
+            type: "generation",
+            generation: next,
+            profileDigest: launchDigest,
+            createdAt: this.#now().toISOString(),
+          })
+        } catch (error) {
+          await managed.dispose().catch(() => undefined)
+          entry.generation = previous
+          entry.profileDigest = previousDigest
+          throw error
+        }
+      }
+      entry.profileDigest = launchDigest
+      entry.managed = managed
+      entry.log = undefined
+      this.#events.publish({ type: "session.reloaded", sessionId: id, generation: next })
+      return managed
+    })()
+    entry.opening = reloading
+    try {
+      return await reloading
+    } finally {
+      entry.opening = undefined
+      if (entry.status === "running") entry.status = "idle"
+    }
+  }
+
   async #open(entry: SessionEntry): Promise<ManagedSession> {
     // El modo de la cabecera se vuelve a validar al abrir: una sesión `read-only` reabierta bajo una
     // composición sin backend no se degrada a `full`, falla cerrada (D123).
-    const managed = await this.#build(entry, this.#containmentFor(entry))
+    const managed = await this.#build(entry, this.#containmentFor(entry), {
+      computeGeneration: false,
+    })
     // El borrado pudo empezar mientras se montaba el árbol: se desmonta y no se publica. Es
     // conflicto de estado, no fallo interno: el transporte responde 409 con código estable.
     if (entry.status !== "idle") {
@@ -625,10 +793,11 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
 
   list(): readonly SessionInfo[] {
     return [...this.#sessions.values()]
-      .map(({ id, createdAt, workspace, generation }) => ({
+      .map(({ id, createdAt, workspace, profile, generation }) => ({
         id,
         createdAt,
         ...(workspace === undefined ? {} : { workspace }),
+        ...(profile === undefined ? {} : { profile }),
         ...(generation === undefined ? {} : { generation }),
       }))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
@@ -661,6 +830,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       id: entry.id,
       createdAt: entry.createdAt,
       ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
+      ...(entry.profile === undefined ? {} : { profile: entry.profile }),
       ...(entry.generation === undefined ? {} : { generation: entry.generation }),
       mode,
       status: entry.status,
@@ -758,17 +928,32 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       const newId = this.#newSessionId()
 
       const createdAt = this.#now().toISOString()
-      // La bifurcación hereda el workspace y el modo de la cabecera de origen: es una copia de esa
-      // conversación, no una sesión nueva del entrypoint actual. Una sesión v0–v2 sin metadata
-      // produce una v3 con el modo por defecto y sin workspace, que se muestra sin agrupar.
+      // La bifurcación hereda workspace, modo, perfil y generación de la cabecera de origen: es una
+      // copia de esa conversación y de su conjunto de artefactos, no una sesión nueva del entrypoint
+      // actual (I6). Una sesión v0–v4 sin metadata produce una v5 con el modo por defecto, el perfil
+      // del lanzamiento y sin workspace.
       const workspace = parsed.workspace
       const mode = parsed.mode ?? this.#defaultContainment.mode
+      const profile = parsed.version >= PROFILE_VERSION ? parsed.profile : this.#profile
+      // Con generación heredada, el digest grabado es el del snapshot que se reproduce. Sin ella,
+      // el digest vigente del lanzamiento es el que producirá la generación nueva.
+      const profileDigest = parsed.version >= PROFILE_VERSION
+        ? (parsed.generation === undefined && this.#profile === profile
+          ? this.#profileDigest
+          : parsed.profileDigest)
+        : this.#profileDigest
       const entry: SessionEntry = {
         id: newId,
         createdAt,
         version: SESSION_FORMAT_VERSION,
         ...(workspace === undefined ? {} : { workspace }),
         mode,
+        ...(profile === undefined ? {} : { profile }),
+        ...(profileDigest === undefined ? {} : { profileDigest }),
+        // Una generación sin perfil no se puede reproducir: la bifurcación no la graba.
+        ...(profile === undefined || parsed.generation === undefined
+          ? {}
+          : { generation: parsed.generation }),
         log: prefix,
         status: "idle",
         leases: 0,
@@ -784,7 +969,16 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         throw error
       }
       try {
-        await this.#writeSession(newId, createdAt, prefix, workspace, mode, entry.generation)
+        await this.#writeSession(
+          newId,
+          createdAt,
+          prefix,
+          workspace,
+          mode,
+          entry.profile,
+          entry.profileDigest,
+          entry.generation,
+        )
       } catch (error) {
         await managed.dispose().catch(() => undefined)
         await this.#fileSystem.remove(this.#path(newId)).catch(() => undefined)
@@ -962,6 +1156,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     entries: readonly ChainedEntry[],
     workspace: string | undefined,
     mode: ExecutionMode,
+    profile: string | undefined,
+    profileDigest: string | undefined,
     generation: string | undefined,
   ): Promise<void> {
     if (await this.#fileSystem.readTextFile(this.#path(id)) !== undefined) {
@@ -974,6 +1170,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       createdAt,
       ...(workspace === undefined ? {} : { workspace }),
       mode,
+      ...(profile === undefined ? {} : { profile }),
+      ...(profileDigest === undefined ? {} : { profileDigest }),
       ...(generation === undefined ? {} : { generation }),
     }
     const lines = [JSON.stringify(header)]
@@ -988,6 +1186,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   async #build(
     entry: SessionEntry,
     containment: ContainmentService = this.#defaultContainment,
+    options: { readonly computeGeneration?: boolean } = {},
   ): Promise<ManagedSession> {
     const { id, createdAt, version } = entry
     const ctx = Context.create()
@@ -1088,13 +1287,30 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       },
     }
     // El store es dueño del transcript: lo publica en el árbol y la composición lo consume.
+    // El perfil es de la sesión desde v5 (M14.12): reabrir con otro `--profile` no cambia el
+    // conjunto. Una sesión anterior conserva el comportamiento de M14.3 —el del lanzamiento— porque
+    // su cabecera no lo declaró. El digest solo viaja cuando el lanzamiento trae el mismo perfil:
+    // es el **vigente**, el que sirve para calcular una generación nueva, no el grabado.
+    const profile = entry.version >= PROFILE_VERSION ? entry.profile : this.#profile
+    const launchMatches = profile !== undefined && this.#profile === profile
+    const currentDigest = entry.version >= PROFILE_VERSION
+      ? (launchMatches ? this.#profileDigest : undefined)
+      : this.#profileDigest
+    // Solo se calcula una generación cuando la sesión va a poder grabarla: al crear, al bifurcar y
+    // al recargar. Abrir no reescribe la cabecera, así que una sesión sin generación se monta con el
+    // índice vigente pero no finge una generación que no quedará registrada.
+    const profileDigest = options.computeGeneration === false ? undefined : currentDigest
     const config: SessionConfig = {
       id,
       createdAt,
       containment,
       ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
-      ...(this.#profile === undefined ? {} : { profile: this.#profile }),
-      ...(this.#profileDigest === undefined ? {} : { profileDigest: this.#profileDigest }),
+      ...(profile === undefined ? {} : { profile }),
+      ...(profileDigest === undefined ? {} : { profileDigest }),
+      // Solo una sesión v5 puede reproducir: una v4 conserva el montaje del índice vigente.
+      ...(entry.version >= PROFILE_VERSION && entry.generation !== undefined
+        ? { generation: entry.generation }
+        : {}),
     }
     const sessionProvider: Component = {
       inject: [],
@@ -1308,6 +1524,9 @@ const SESSION_MIGRATORS: Readonly<Record<number, SessionMigrator>> = {
   1: (state) => ({ ...state, version: 2, entries: chainEntries(state.entries) }),
   2: (state) => ({ ...state, version: 3 }),
   3: (state) => ({ ...state, version: 4 }),
+  // v5 añade `profile`/`profileDigest` a la cabecera y el registro `generation`. Un archivo
+  // anterior no los declara: se lee con el perfil del lanzamiento y no se puede recargar.
+  4: (state) => ({ ...state, version: 5 }),
 }
 
 /**
@@ -1385,6 +1604,8 @@ async function readSessionFile(
   let version: number | undefined
   let workspace: string | undefined
   let mode: ExecutionMode | undefined
+  let profile: string | undefined
+  let profileDigest: string | undefined
   let generation: string | undefined
   const entries: SessionLogEntry[] = []
   for (const [index, line] of lines.entries()) {
@@ -1418,10 +1639,46 @@ async function readSessionFile(
         }
         generation ??= record.generation
       }
+      // El perfil solo existe desde v5: es lo que permite reproducir el conjunto al abrir (I6).
+      if (headerVersion >= PROFILE_VERSION && record.profile !== undefined) {
+        if (typeof record.profile !== "string" || record.profile.length === 0) {
+          throw new Error(`Invalid session profile in ${path}`)
+        }
+        profile ??= record.profile
+      }
+      if (headerVersion >= PROFILE_VERSION && record.profileDigest !== undefined) {
+        if (
+          typeof record.profileDigest !== "string" || record.profileDigest.length === 0
+        ) {
+          throw new Error(`Invalid session profile digest in ${path}`)
+        }
+        profileDigest ??= record.profileDigest
+      }
       continue
     }
     // La cabecera abre el archivo; un registro antes de ella no tiene versión con la que leerse.
     if (version === undefined) throw new Error(`Session metadata is missing in ${path}`)
+    // El registro de recarga solo existe desde v5 y no es una entrada del árbol (M14.13). Gana el
+    // último: la cabecera no se reescribe y el historial queda en el archivo.
+    if (record.type === "generation") {
+      if (version < PROFILE_VERSION) throw new Error(`Invalid session record in ${path}`)
+      if (typeof record.generation !== "string" || record.generation.length === 0) {
+        throw new Error(`Invalid session generation in ${path}`)
+      }
+      if (typeof record.createdAt !== "string" || record.createdAt.length === 0) {
+        throw new Error(`Invalid session generation record in ${path}`)
+      }
+      if (record.profileDigest !== undefined) {
+        if (
+          typeof record.profileDigest !== "string" || record.profileDigest.length === 0
+        ) {
+          throw new Error(`Invalid session profile digest in ${path}`)
+        }
+        profileDigest = record.profileDigest
+      }
+      generation = record.generation
+      continue
+    }
     entries.push(readEntry(record, version, path, index))
   }
   if (!createdAt || version === undefined) throw new Error(`Session metadata is missing in ${path}`)
@@ -1431,6 +1688,8 @@ async function readSessionFile(
     createdAt,
     ...(workspace === undefined ? {} : { workspace }),
     ...(mode === undefined ? {} : { mode }),
+    ...(profile === undefined ? {} : { profile }),
+    ...(profileDigest === undefined ? {} : { profileDigest }),
     ...(generation === undefined ? {} : { generation }),
     entries: validateTree(migrated.entries, path),
   }

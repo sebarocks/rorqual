@@ -14,7 +14,6 @@ import type {
   ExtensionIntent,
   ExtensionScope,
   ExtensionStoreFactory,
-  GenerationSnapshot,
 } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { canonicalJson } from "./approval-audit.ts"
@@ -271,7 +270,16 @@ export async function extensionGeneration(
   declaration: string,
   entries: readonly ExtensionGenerationEntry[],
 ): Promise<string> {
-  const canonical = canonicalJson({ v: 1, declaration, entries })
+  // La identidad hashea solo los cuatro campos que deciden qué se monta. Cualquier metadata de
+  // lectura —el `purpose` del snapshot, por ejemplo— queda fuera: editar una etiqueta no puede
+  // cambiar la generación ni forzar una recarga (I5, M14.12).
+  const normalized = entries.map(({ id, version, scope, intent }) => ({
+    id,
+    version,
+    scope,
+    intent: { inject: [...intent.inject], provide: [...intent.provide] },
+  }))
+  const canonical = canonicalJson({ v: 1, declaration, entries: normalized })
   if (canonical === undefined) {
     throw new TypeError("the generation input is not JSON serializable")
   }

@@ -320,6 +320,26 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
       },
     },
     {
+      /**
+       * Recarga explícita (M14.13).
+       *
+       * El store desmonta y vuelve a montar el árbol contra la generación vigente de su perfil; el
+       * transcript no cambia. Una sesión en ejecución responde 409 y una que no puede recargarse
+       * —sin perfil, anterior a v5 o con otro perfil en el lanzamiento— responde 400 nombrando el
+       * motivo. La respuesta lleva la generación efectiva.
+       */
+      method: "POST",
+      path: "/sessions/:id/reload",
+      handler: async (_request, params) => {
+        const managed = await ctx.sessionStore.reload(params.id)
+        return jsonResponse(200, {
+          id: managed.id,
+          ...(managed.profile === undefined ? {} : { profile: managed.profile }),
+          ...(managed.generation === undefined ? {} : { generation: managed.generation }),
+        })
+      },
+    },
+    {
       method: "POST",
       path: "/sessions/:id/cancel",
       handler: (_request, params) => {

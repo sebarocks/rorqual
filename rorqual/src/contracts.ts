@@ -386,9 +386,18 @@ export interface SessionInfo {
    *
    * Es el SHA-256 del conjunto declarado —declaración y entradas del índice del perfil, en orden—.
    * Falta en las sesiones sin perfil y en las anteriores a v4. Fijarla por sesión es lo que permite
-   * auditar qué artefactos vio una conversación aunque el perfil cambie después.
+   * auditar qué artefactos vio una conversación aunque el perfil cambie después; desde M14.13 la
+   * recarga anexa un registro `generation` y la vigente es la última.
    */
   readonly generation?: string
+  /**
+   * Perfil del que la sesión montó sus artefactos (v5, I6, M14.12).
+   *
+   * Se graba al crear y manda sobre el `--profile` del lanzamiento al reabrir: una sesión abierta
+   * sin perfil sigue sin perfil aunque el binario se lance con uno. Falta en las sesiones anteriores
+   * a v5 y en las que nacieron sin perfil.
+   */
+  readonly profile?: string
 }
 
 /** Frontera de compactación vigente de una sesión (M9). */
@@ -615,6 +624,15 @@ export interface SessionStore {
    * Devuelve `undefined` si la sesión no existe (o está en borrado).
    */
   open(id: string): Promise<ManagedSession | undefined>
+  /**
+   * Recarga el árbol de una sesión contra la generación vigente de su perfil (M14.13).
+   *
+   * Desmonta el árbol y lo vuelve a montar; el transcript no cambia. Solo procede en una sesión sin
+   * ejecución en curso y con el perfil de la sesión seleccionado en el lanzamiento. Si la generación
+   * cambia, se anexa un registro `generation` al archivo; la cabecera no se reescribe. No hay vuelta
+   * a una generación anterior: restaurar el perfil y recargar produce una nueva.
+   */
+  reload(id: string): Promise<ManagedSession>
   /** Metadata de todas las sesiones conocidas; no monta ningún árbol. */
   list(): readonly SessionInfo[]
   /**
@@ -790,6 +808,13 @@ export interface GenerationSnapshot {
     readonly version: string
     readonly scope: ExtensionScope
     readonly intent: ExtensionIntent
+    /**
+     * Etiqueta legible de la instalación (M14.12).
+     *
+     * Es metadata de lectura para reconstruir la lista de artefactos sin consultar el índice
+     * vigente; **no** entra en el hash de la generación (I5).
+     */
+    readonly purpose?: string
   }[]
 }
 
@@ -1024,6 +1049,18 @@ export type HarnessEvent =
     readonly sessionId: string
     readonly firstKeptEntryId: string | null
     readonly tokensBefore: number
+  }
+  /**
+   * Una sesión recargó su árbol contra la generación vigente (M14.13).
+   *
+   * Es un evento de ciclo de vida, no de contenido: el transcript sigue intacto y lo que cambia es
+   * el conjunto de artefactos montados. Lleva la generación nueva para que el cliente sepa si el
+   * conjunto cambió o solo se remontó.
+   */
+  | {
+    readonly type: "session.reloaded"
+    readonly sessionId: string
+    readonly generation: string
   }
   /**
    * Una autorización quedó pendiente de decisión.
