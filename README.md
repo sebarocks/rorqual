@@ -40,7 +40,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 817 tests (~7 s)
+deno task test                    # 827 tests (~7 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -48,8 +48,8 @@ deno task smoke:deployment        # despliegue: perfil → sesión → recarga
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 817 tests en Deno y en Node, el contrato de
-plataforma en Deno (27), Node (28) y Bun (27), y el contrato de modos de cada arnés (17 por host).
+`deno task verify` ejecuta la matriz completa: 827 tests en Deno y en Node, el contrato de
+plataforma en Deno (28), Node (29) y Bun (28), y el contrato de modos de cada arnés (17 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
@@ -173,11 +173,11 @@ cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Si
 
 | Comando                           | Qué hace                                                            |
 | --------------------------------- | ------------------------------------------------------------------- |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (817).            |
-| `deno task test:node`             | La misma suite bajo Node (817).                                     |
-| `deno task test:platform:deno`    | Contrato de plataforma Deno (27).                                   |
-| `deno task test:platform:node`    | Contrato de plataforma Node (28).                                   |
-| `deno task test:platform:bun`     | Contrato de plataforma Bun (27).                                    |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (827).            |
+| `deno task test:node`             | La misma suite bajo Node (827).                                     |
+| `deno task test:platform:deno`    | Contrato de plataforma Deno (28).                                   |
+| `deno task test:platform:node`    | Contrato de plataforma Node (29).                                   |
+| `deno task test:platform:bun`     | Contrato de plataforma Bun (28).                                    |
 | `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (17).                           |
 | `deno task test:modes:node`       | Contrato de modos del arnés de Node (17).                           |
 | `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (17).                            |
@@ -192,9 +192,9 @@ cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Si
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 817 del harness + 27 de contrato                                                         |
-| Node                | ✅     | ✅         | 817 del harness + 28 de contrato                                                         |
-| Bun                 | ✅     | ✅         | 27 de contrato; suite completa pendiente                                                 |
+| Deno                | ✅     | ✅         | 827 del harness + 28 de contrato                                                         |
+| Node                | ✅     | ✅         | 827 del harness + 29 de contrato                                                         |
+| Bun                 | ✅     | ✅         | 28 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 
 «Todos los runtimes» no significa «todas las capacidades en todos»: significa que el núcleo no elige

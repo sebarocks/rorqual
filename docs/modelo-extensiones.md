@@ -9,11 +9,11 @@
 | Sujeto de confianza | El workspace para la autoridad (`roots`, `cwd`); el home del harness para el almacenamiento.           |
 | Contratos afectados | `ExtensionStore`, `ExtensionRecord`, `SessionStoreOptions.composition`, formato de sesión.             |
 
-> **Despliegue de perfil (M16.1, M16.2).** La extensión es despliegue de perfil (D156): el perfil
+> **Despliegue de perfil (M16.1–M16.3).** La extensión es despliegue de perfil (D156): el perfil
 > declara y la sesión instancia. La generación, el snapshot y la declaración archivada se retiraron;
-> el §8 queda como registro de lo descartado. El manifiesto, la aprobación por `(perfil, id@hash)` y
-> las tools del agente están hechos (M16.2); el builder (M16.3) y la composición Creator (M16.4)
-> todavía no: ver [`fase-14-plan.md`](fase-14-plan.md).
+> el §8 queda como registro de lo descartado. El manifiesto, la aprobación por `(perfil, id@hash)`,
+> las tools del agente y el builder con su análisis están hechos (M16.2–M16.3); la composición
+> Creator (M16.4) todavía no: ver [`fase-14-plan.md`](fase-14-plan.md).
 
 Este documento fija el modelo. No describe implementación ni historial de decisiones; el §8 se
 conserva solo para explicar qué se retiró y por qué.
@@ -634,7 +634,7 @@ Orden derivado de las relaciones del modelo, no de preferencias.
 | Kit de conformidad y cargador de desarrollo      | **No objetivo (D155, M14.14)**                                |
 | Registro de generación, reproducción y recarga   | **Retirados en M16.1 (D158):** el perfil vigente es la verdad |
 | Manifiesto, aprobación por hash y tools          | **Hecho en M16.2:** validación, `DeploymentApproval` y tools  |
-| Builder y reporte de capacidades                 | **Pendiente (M16.3)**                                         |
+| Builder y reporte de capacidades                 | **Hecho en M16.3:** `BuilderPort` y análisis con tres estados |
 | Composición Creator                              | **Pendiente (M16.4)**                                         |
 
 No queda ningún bloqueo por decisión pendiente. Sigue pendiente la recolección de módulos que

@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 817 tests en verde y los seis smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 827 tests en verde y los seis smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,7 +42,7 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 817 tests, ~7 s
+deno task test                                  # 827 tests, ~7 s
 deno task test:platform:deno                    # 27 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado

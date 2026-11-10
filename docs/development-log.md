@@ -31,13 +31,13 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | 13               | Perfiles (M13)                  | cerrada  | 775               |
 | —                | Modo `ask` (D147)               | cerrada  | 780               |
 | 14               | Artefactos de perfil (M14)      | cerrada  | 825               |
-| 15               | Despliegue de extensiones (M16) | en curso | 817 tras M16.2    |
+| 15               | Despliegue de extensiones (M16) | en curso | 827 tras M16.3    |
 
-La suite vigente es **817** pruebas en Deno y en Node, el contrato de plataforma es **27/28/27** y
+La suite vigente es **827** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
 el contrato de modos **17/17/17**; `deno task verify` está en 0. El formato de sesión vigente es
-**v6** (D162) y la extensión es despliegue de perfil (D156). M16.1 (retirada) y M16.2 (manifiesto,
-aprobación por `(perfil, hash)` y tools) están hechas; M16.3–M16.5 siguen abiertas: builder,
-composición Creator y publicación.
+**v6** (D162) y la extensión es despliegue de perfil (D156). M16.1 (retirada), M16.2 (manifiesto,
+aprobación por `(perfil, hash)` y tools) y M16.3 (builder y análisis de capacidades) están hechas;
+M16.4–M16.5 siguen abiertas: composición Creator y publicación.
 
 ## Convenciones
 
@@ -1311,10 +1311,55 @@ despliegue, 1 de la regla de política y 1 del manifiesto en el camino humano), 
 **27/28/27** y modos **17/17/17**. `deno fmt`, `deno lint`, `deno task check` y
 `deno task check:no-host` limpios.
 
-### M16.3–M16.5 (pendientes)
+### M16.3 — Builder de autoría y análisis de capacidades (hecho)
 
-Planificadas en [`fase-14-plan.md`](fase-14-plan.md) y **no implementadas**: `BuilderPort` y el
-análisis estático que produce `CapabilityReport` (M16.3); la composición Creator, la recarga
-automática tras instalar y el e2e (M16.4); y la publicación del paquete de autoría (M16.5,
-opcional). Las tools de M16.2 existen y están probadas, pero la composición ordinaria solo monta
-`list_extensions`: instalar y retirar se montan en el Creator.
+El builder existe como **puerto** y el informe de capacidades deja de ser una promesa del autor.
+
+**Qué se añade.**
+
+- **`BuilderPort`** con `BuildInput` (`entry`, `files?`, `externals?`, `target?`) y `BuildOutput`
+  (`bundle`, `hash`, `sourceHash?`, `builtWith`, `capabilities`).
+- **`staticBuilder`**: implementación de referencia **sin dependencias**. Valida el módulo con el
+  lint, lo normaliza (sin espacios al final y con un único salto), calcula `hash` del bundle y
+  `sourceHash` de las fuentes, y analiza el bundle final. `files` se rechaza con `not_implemented`:
+  aceptar archivos y construir solo el primero produciría un bundle que no es el artefacto escrito.
+- **`analyzeSource`**: análisis estático, no exhaustivo, con los tres estados de D160. `verified` es
+  lo observado —incluida la ausencia—, `unverified` es lo que el escaneo no puede enumerar (un hook
+  con nombre no literal, globals alcanzables por `globalThis`), y `declared` aparece al fusionar.
+- **`mergeCapabilityReports`** y **`capabilityReportFor`**: lo observado manda; lo declarado solo
+  rellena lo que el escaneo no determinó y entonces se muestra como `declared`.
+- **El lint de portabilidad se completa** con la tabla de D160: `document`, `window`,
+  `localStorage`, `indexedDB` y `WebSocket` directo se rechazan. El `globals` del informe documenta
+  lo que se vio incluso cuando el artefacto se rechaza por ello.
+- **El informe llega a la aprobación**: la tool y `profile --install` guardan y muestran
+  `capabilityReportFor(entry, declarado)`, así que `approvals.jsonl` dice lo que el escaneo observó
+  y no lo que el artefacto afirmó.
+
+**Decisiones D168–D170.**
+
+- **D168 · El builder es un puerto y el harness trae la implementación de referencia.** Es una
+  desviación de D159 en la letra —«implementado por la plataforma»— y no en el fondo: el análisis es
+  texto más Web Crypto, no necesita APIs del host, y un paquete de plataforma que importara código
+  del harness en runtime dejaría de cargarse bajo `node --test` y `bun:test`. Un bundler real
+  (esbuild, rolldown, wasm) entra por el mismo puerto sin tocar el contrato ni el Creator.
+- **D169 · El hash es el del bundle normalizado.** La identidad es de contenido (D113) y la
+  normalización quita la única diferencia que no es del autor: un salto final de más. `sourceHash`
+  distingue las fuentes exactas que se pasaron; `hash` identifica el artefacto.
+- **D170 · Lo que se aprueba es lo observado.** La tarjeta y la aprobación durable llevan el informe
+  del escaneo completado con lo declarado, y el mismo en los dos canales de instalación: una
+  aprobación no puede valer más por haber entrado por la terminal.
+
+**Deuda.** El bundler real y el multi-archivo siguen en **P19**; `format: "package"` sigue
+rechazado. El puerto ya tiene la forma que necesita el grafo de D163.
+
+**Validación.** 10 pruebas nuevas del builder y el análisis, una más del contrato de plataforma por
+runtime (el mismo hash del mismo fixture en Deno, Node y Bun) y las expectativas de capacidad
+actualizadas en la instalación.
+
+### M16.4–M16.5 (pendientes)
+
+Planificadas en [`fase-14-plan.md`](fase-14-plan.md) y **no implementadas**: la composición Creator,
+la recarga automática tras instalar y el e2e (M16.4); y la publicación del paquete de autoría
+(M16.5, opcional). Las tools de M16.2 y el builder de M16.3 existen y están probados, pero la
+composición ordinaria solo monta `list_extensions`: instalar, retirar y construir se montan en el
+Creator, que es lo que falta para que el ciclo completo funcione de punta a punta.

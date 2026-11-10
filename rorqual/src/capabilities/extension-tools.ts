@@ -16,14 +16,20 @@
  * a medias, porque `installProfileArtifact` escribe el índice después del módulo.
  */
 import type { Component } from "@stroma/core"
-import type { ExtensionStoreFactory, ToolApproval, ToolDefinition } from "../contracts.ts"
+import type {
+  CapabilityReport,
+  ExtensionStoreFactory,
+  ToolApproval,
+  ToolDefinition,
+} from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { isProfileName } from "../profiles.ts"
+import { capabilityReportFor } from "./extension-build.ts"
 import { readExtensionIndex } from "./extension-index.ts"
 import {
   manifestToCreateInput,
+  readCapabilityReport,
   readExtensionManifest,
-  unverifiedReport,
 } from "./extension-manifest.ts"
 import { contentVersion } from "./extension-source.ts"
 import { EXTENSION_MAX_PER_PROFILE } from "./extensions.ts"
@@ -72,6 +78,9 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
           const manifest = readExtensionManifest(record)
           const target = targetProfile(record.profile, sessionProfile)
           const hash = await contentVersion(manifest.entry)
+          // Lo que el escaneo observó se suma a lo que el autor declaró: la aprobación guarda el
+          // informe que la tarjeta mostró, no una promesa del artefacto (D160).
+          const capabilities = capabilityReportFor(manifest.entry, manifest.capabilities)
           const profileStore = storeFactoryFor(store, target)
           await assertRoomFor(profileStore, manifest.id, maxExtensions, target)
           if (target !== sessionProfile) {
@@ -100,6 +109,7 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
             store,
             profile: target,
             input: manifestToCreateInput(manifest),
+            capabilities,
             ...(manifest.descriptor === undefined ? {} : { descriptor: manifest.descriptor }),
             now: () => new Date(at),
           })
@@ -119,7 +129,7 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
             scope: installed.scope,
             format: manifest.format,
             purpose: installed.purpose,
-            capabilities: manifest.capabilities,
+            capabilities,
             activeInSession,
             note: activeInSession
               ? "Installed in the session's profile. Reload the session to mount it."
@@ -301,7 +311,8 @@ async function describeInstall(
   const hash = await contentVersion(entry)
   const target = typeof record.profile === "string" ? record.profile : sessionProfile
   const profileName = target ?? "(none)"
-  const capabilities = declareCapabilities(record.capabilities)
+  const declared = declaredCapabilities(record.capabilities)
+  const capabilities = capabilityReportFor(entry, declared)
   return {
     kind: EXTENSION_INSTALL_KIND,
     summary: target === undefined
@@ -327,10 +338,14 @@ async function describeInstall(
   }
 }
 
-/** Informe declarado en la tarjeta: si falta o no se puede leer, todo queda `unverified`. */
-function declareCapabilities(value: unknown): Record<string, unknown> {
-  if (!isRecord(value)) return unverifiedReport() as unknown as Record<string, unknown>
-  return value
+/** Informe declarado en la tarjeta: una forma inválida no se muestra como si fuera un informe. */
+function declaredCapabilities(value: unknown): CapabilityReport | undefined {
+  if (value === undefined) return undefined
+  try {
+    return readCapabilityReport(value)
+  } catch {
+    return undefined
+  }
 }
 
 /**

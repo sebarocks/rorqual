@@ -48,6 +48,13 @@ const FORBIDDEN: readonly (readonly [RegExp, string])[] = [
   [/(?<![.\w$])fetch\s*\(/, "fetch"],
   // Cierra el rodeo obvio a `fetch`, `Deno` y `process`: lo generado usa solo lo que inyecta.
   [/(?<![.\w$])globalThis\b/, "globalThis"],
+  // Globals de navegador y worker: el bundle tiene que cargar igual en un runtime sin DOM (D160).
+  [/(?<![.\w$])document\b/, "document"],
+  [/(?<![.\w$])window\b/, "window"],
+  [/(?<![.\w$])localStorage\b/, "localStorage"],
+  [/(?<![.\w$])indexedDB\b/, "indexedDB"],
+  // Hasta que exista un contrato para sockets, un `WebSocket` directo salta la allowlist de `web`.
+  [/(?<![.\w$])WebSocket\b/, "WebSocket"],
 ]
 
 /**
@@ -162,7 +169,7 @@ export function checkSource(source: string): readonly string[] {
  * literales de plantilla se enmascaran enteros, incluidas sus interpolaciones: el lint no pretende
  * analizar el lenguaje, solo evitar dependencias accidentales del host.
  */
-function maskNonCode(source: string): string {
+export function maskNonCode(source: string): string {
   let masked = ""
   let index = 0
   while (index < source.length) {

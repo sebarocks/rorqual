@@ -13,6 +13,7 @@ import { assert, assertEquals, assertRejects } from "@std/assert"
 import { type Component, Context, type ModuleImporter } from "@stroma/core"
 import {
   agentComponent,
+  analyzeSource,
   approvalComponent,
   type ApprovalPolicy,
   type ApprovalService,
@@ -381,7 +382,8 @@ Deno.test("install_extension escribe artefacto, índice, aprobación y rastro", 
     assertEquals(store.approvals.length, 1)
     assertEquals(store.approvals[0]?.profile, "dev")
     assertEquals(store.approvals[0]?.hash, hash)
-    assertEquals(store.approvals[0]?.capabilities, unverifiedReport())
+    // El informe guardado es el que el escaneo observó: ausencia de red y de fs, verificada.
+    assertEquals(store.approvals[0]?.capabilities, analyzeSource(SOURCE))
     // El rastro va al log como auditoría, no como mensaje.
     const deployment = recordsOf(mounted).find((record) => record.type === "extension.deploy")
     assertEquals(deployment?.deployment, {
@@ -419,6 +421,8 @@ Deno.test("la tarjeta de instalación ata id@hash y nombra el perfil", async () 
     assertEquals(details.artifact, `line_count@${hash}`)
     assertEquals(details.profile, "dev")
     assertEquals(details.deps, ["esbuild"])
+    // La tarjeta muestra lo que el escaneo observó, no solo lo que el autor declaró.
+    assertEquals(details.capabilities, analyzeSource(SOURCE))
     assert(String(details.effect).includes("live sessions do not change"))
   } finally {
     await mounted.ctx.fiber.dispose()

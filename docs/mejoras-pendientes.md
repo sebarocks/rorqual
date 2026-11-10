@@ -10,7 +10,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                                                                                                                                                                            |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                      |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14, M16.1 y M16.2 implementadas. Quedan M11 (subagentes) y M16.3–M16.5 ([`fase-14-plan.md`](fase-14-plan.md))                                                                                                       |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14, M16.1, M16.2 y M16.3 implementadas. Quedan M11 (subagentes) y M16.4–M16.5 ([`fase-14-plan.md`](fase-14-plan.md))                                                                                                |
 | Alcance    | Quince mejoras (M1–M15) y quince preguntas (Q1–Q15), varias ya respondidas                                                                                                                                                                                                       |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/) |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                               |
@@ -548,9 +548,9 @@ encadenar versiones seguidas.
 **Estado.** Las etapas 0 a 4 están cerradas: M7 (replay), M2 (formato v3 con workspace y modo),
 D120–D123 (confianza), D125–D126 (streaming y vista de sesión) y D127–D129 (prompt, tokens y
 compactación). La etapa 5 lleva hechos M10 (D130), M12 (D133–D136), M15 (D137–D140), M13
-(D141–D146), M14 (D148–D155), M16.1 (D156–D163, que retiró la autoextensión de sesión) y M16.2
-(D164–D167, manifiesto y tools con aprobación por hash). Quedan los subagentes (M11) y M16.3–M16.5:
-builder, Creator y publicación del paquete de autoría.
+(D141–D146), M14 (D148–D155), M16.1 (D156–D163, que retiró la autoextensión de sesión), M16.2
+(D164–D167, manifiesto y tools con aprobación por hash) y M16.3 (D168–D170, builder y análisis).
+Quedan los subagentes (M11) y M16.4–M16.5: Creator y publicación del paquete de autoría.
 
 Por qué así y no de otra forma:
 
@@ -652,8 +652,8 @@ Lo que sigue, en el orden de la sección 8.
 2. **M16.2 — despliegue desde el agente** (hecho). Manifiesto, aprobación por `(perfil, id@hash)` y
    las tools `install_extension`/`remove_extension`/`list_extensions`, con la tarjeta de aprobación
    y su evento en el log.
-3. **M16.3 — builder y capacidades.** `BuilderPort` determinista y `CapabilityReport` con tres
-   estados.
+3. **M16.3 — builder y capacidades** (hecho). `BuilderPort` determinista y `CapabilityReport` con
+   tres estados.
 4. **M16.4 — Creator y documentación.** Composición `creator`, plantilla de perfil, recarga
    automática y cierre de la poda documental.
 5. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first

@@ -401,11 +401,11 @@ Deno.test("profile: instala el manifiesto de despliegue de M16.2", async () => {
     assertEquals(record.intent, { inject: ["tools"], provide: [] })
     assertEquals(record.purpose, "Count lines")
     assertEquals(record.scope, "profile")
-    // La aprobación durable guarda el informe que la tarjeta mostró: sin declarar, todo unverified.
+    // La aprobación durable guarda el informe que la tarjeta mostró: lo que el escaneo observó.
     assertEquals(approvals.length, 1)
     assertEquals(approvals[0]?.profile, "dev")
     assertEquals(approvals[0]?.hash, record.version)
-    assertEquals(approvals[0]?.capabilities.network.state, "unverified")
+    assertEquals(approvals[0]?.capabilities.network, { value: "none", state: "verified" })
     assertEquals(prompts[0]?.includes("lines"), true)
   } finally {
     await handle.stop()

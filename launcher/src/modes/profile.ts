@@ -13,6 +13,7 @@
  */
 import {
   type CapabilityReport,
+  capabilityReportFor,
   contentVersion,
   type CreateComponentInput,
   installProfileArtifact,
@@ -154,13 +155,17 @@ function readManifest(manifest: unknown): {
     return {
       input: manifestToCreateInput(deployment),
       ...(deployment.descriptor === undefined ? {} : { descriptor: deployment.descriptor }),
-      capabilities: deployment.capabilities,
+      // La aprobación durable guarda lo que el escaneo observó, completado con lo declarado: el
+      // mismo informe que la tarjeta del agente (D160).
+      capabilities: capabilityReportFor(deployment.entry, deployment.capabilities),
     }
   }
+  const input = readCreateInput(manifest)
   return {
-    input: readCreateInput(manifest),
+    input,
     ...(record?.descriptor === undefined
       ? {}
       : { descriptor: record.descriptor as ProfileArtifactDescriptor }),
+    capabilities: capabilityReportFor(input.source),
   }
 }

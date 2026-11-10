@@ -497,6 +497,24 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
     }
   })
 
+  test("el hash de contenido del builder es el mismo en los tres runtimes", async () => {
+    // Regla del builder (D113, D159): los primeros 8 bytes de SHA-256 del bundle normalizado. El
+    // valor es el mismo que fija la prueba del harness; aquí se comprueba con la criptografía del
+    // runtime del contrato, que es lo único que puede hacer un paquete de plataforma sin depender
+    // del harness en runtime.
+    const source =
+      "export const component = { inject: [], provide: [], apply: async function* () {} }\n"
+    const normalized = `${source.replace(/\s+$/, "")}\n`
+    assert(normalized === source, "the fixture must already be normalized")
+    const digest = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(normalized)),
+    )
+    const hash = [...digest.subarray(0, 8)]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("")
+    assertEquals(hash, BUILDER_HASH)
+  })
+
   test("el store de perfiles registra aprobaciones durables", async () => {
     const profiles = await platform.createTempDirectory("rorqual-profiles-")
     try {
@@ -610,6 +628,13 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
 /** Versiones con forma de hash: el store no calcula el hash, solo valida su forma. */
 const VERSION_A = "0123456789abcdef"
 const VERSION_B = "fedcba9876543210"
+/**
+ * Hash del fixture del builder, fijado también en `rorqual/tests/extension-build.test.ts`.
+ *
+ * Es la evidencia de determinismo entre runtimes que puede dar una plataforma: la regla es
+ * content-addressed, así que el mismo valor en Deno, Node y Bun significa el mismo artefacto.
+ */
+const BUILDER_HASH = "5588153b5803ee30"
 
 /** Módulo ESM mínimo que el runtime puede importar. */
 function moduleSource(value: string): string {

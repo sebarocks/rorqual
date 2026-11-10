@@ -960,6 +960,51 @@ export interface ExtensionDeployment extends ExtensionDeployInfo {
 }
 
 /**
+ * Entrada del builder de autoría (M16.3, D159).
+ *
+ * El builder no es una capacidad de producción: lo inyecta el plugin de autoría del Creator. El
+ * `entry` es el módulo que el autor escribió; `externals` nombra lo que se deja fuera del bundle —el
+ * contrato del harness, que se resuelve en runtime— y `target` el nivel de lenguaje de salida.
+ */
+export interface BuildInput {
+  /** Texto del módulo de entrada. */
+  readonly entry: string
+  /** Archivos adicionales de la autoría. Reservado: esta fase solo construye un módulo (P19). */
+  readonly files?: readonly string[]
+  /** Especificadores que el bundle no inlinea; se resuelven en runtime. */
+  readonly externals?: readonly string[]
+  /** Nivel de lenguaje de salida. Por defecto `es2022`. */
+  readonly target?: "es2022" | "esnext"
+}
+
+/** Lo que el builder devuelve: el artefacto con su identidad y lo que observó (M16.3). */
+export interface BuildOutput {
+  /** Bundle final; es lo que el manifiesto lleva como `entry` y el host escribe en el store. */
+  readonly bundle: string
+  /** Hash de contenido del bundle: la identidad `id@hash` que se aprueba (D113). */
+  readonly hash: string
+  /** Hash de las fuentes que lo produjeron, si el builder las conoce. */
+  readonly sourceHash?: string
+  /** Herramienta y versión del builder; entra en el descriptor y en el manifiesto. */
+  readonly builtWith: string
+  /** Lo que el análisis estático observó en el bundle final (D160). */
+  readonly capabilities: CapabilityReport
+}
+
+/**
+ * Puerto de autoría (M16.3, D159).
+ *
+ * Lo implementa quien puede construir: el harness entrega una implementación de referencia sin
+ * dependencias (`staticBuilder`) y un despliegue puede sustituirla por un bundler real sin tocar el
+ * contrato ni el Creator. **El builder es determinista**: misma entrada, misma versión y mismo target
+ * producen el mismo `hash`; si no, el hash cambia por host y la aprobación durable se vuelve por
+ * plataforma.
+ */
+export interface BuilderPort {
+  build(input: BuildInput): Promise<BuildOutput>
+}
+
+/**
  * Servicio de extensiones de una sesión (D110, M16).
  *
  * Es la vista de lo que el perfil declara y la sesión montó. Desde M16 es **solo lectura**: la

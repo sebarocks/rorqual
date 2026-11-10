@@ -197,6 +197,13 @@ export {
   readCreateInput,
 } from "./src/capabilities/extension-source.ts"
 export {
+  analyzeSource,
+  capabilityReportFor,
+  mergeCapabilityReports,
+  STATIC_BUILDER,
+  staticBuilder,
+} from "./src/capabilities/extension-build.ts"
+export {
   EXTENSION_BUNDLE_MAX_BYTES,
   EXTENSION_MAX_DEPS,
   EXTENSION_MAX_EFFECTS,
