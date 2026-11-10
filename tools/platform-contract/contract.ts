@@ -503,8 +503,17 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       const factory = platform.createExtensionStore(profiles)
       const approval = {
         id: "probe",
-        version: VERSION_A,
+        hash: VERSION_A,
+        profile: "ana",
         scope: "profile" as const,
+        capabilities: {
+          network: { value: "none" as const, state: "unverified" as const },
+          timers: { value: false, state: "unverified" as const },
+          fs: { value: false, state: "unverified" as const },
+          shell: { value: false, state: "unverified" as const },
+          hooks: { value: [] as readonly string[], state: "unverified" as const },
+          globals: { value: [] as readonly string[], state: "unverified" as const },
+        },
         at: "2026-01-01T00:00:00.000Z",
       }
       await factory.recordProfileApproval("ana", approval)
@@ -516,9 +525,10 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       const lines = (text ?? "").trim().split("\n")
       assertEquals(lines.length, 2)
       assertEquals(JSON.parse(lines[0]!), { type: "approval", ...approval })
-      // Un hash que no tiene forma de versión y un nombre inválido fallan cerrado.
+      // Un hash que no tiene forma de versión, un perfil que no coincide con el nombre y un
+      // nombre inválido fallan cerrado.
       await assertRejects(() =>
-        factory.recordProfileApproval("ana", { ...approval, version: "no-hash" })
+        factory.recordProfileApproval("ana", { ...approval, hash: "no-hash" })
       )
       await assertRejects(() => factory.recordProfileApproval("Ana", approval))
     } finally {

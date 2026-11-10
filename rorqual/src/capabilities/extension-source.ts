@@ -93,7 +93,7 @@ export function isVersion(value: unknown): value is string {
 }
 
 /** Cuerpo de un mensaje de error de validación. */
-function readPurpose(value: unknown): string {
+export function readPurpose(value: unknown): string {
   if (typeof value !== "string") throw invalid("purpose must be a string")
   const purpose = value.trim()
   if (purpose.length === 0) throw invalid("purpose cannot be empty")
@@ -121,13 +121,13 @@ function readKeys(value: unknown, field: "inject" | "provide"): readonly string[
 }
 
 /** Módulo único, UTF-8, sin NUL y dentro del tope. */
-function readSource(value: unknown): string {
+export function readSource(value: unknown, maxBytes = EXTENSION_SOURCE_MAX_BYTES): string {
   if (typeof value !== "string") throw invalid("source must be a string with a JavaScript module")
   if (value.includes("\u0000")) throw invalid("source cannot contain NUL characters")
   if (!isWellFormed(value)) throw invalid("source must be well-formed Unicode")
   const bytes = UTF8.encode(value).length
-  if (bytes > EXTENSION_SOURCE_MAX_BYTES) {
-    throw invalid(`source cannot exceed ${EXTENSION_SOURCE_MAX_BYTES} bytes (got ${bytes})`)
+  if (bytes > maxBytes) {
+    throw invalid(`source cannot exceed ${maxBytes} bytes (got ${bytes})`)
   }
   return value
 }

@@ -1,19 +1,21 @@
 /**
- * Instalación de un artefacto en el ámbito de un perfil (M14.6, D150).
+ * Instalación de un artefacto en el ámbito de un perfil (M14.6, D150; M16.2).
  *
  * La decisión de instalar se toma **fuera** de una sesión y la aporta quien llama; esta función no
  * pregunta ni monta nada: valida la entrada, escribe el módulo, anota el `install` en el índice del
- * perfil y registra la aprobación durable por `id@version`. La validación del `intent` contra un
- * árbol no ocurre aquí: la declaración no monta (I11) y S2 se aplica al abrir una sesión (D118).
+ * perfil y registra la aprobación durable por `(perfil, id, hash)`. La validación del `intent` contra
+ * un árbol no ocurre aquí: la declaración no monta (I11) y S2 se aplica al abrir una sesión (D118).
  */
 import type {
+  CapabilityReport,
   CreateComponentInput,
+  DeploymentApproval,
   ExtensionStoreFactory,
-  ProfileArtifactApproval,
   ProfileArtifactDescriptor,
 } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { assertProfileDescriptor } from "../descriptor.ts"
+import { unverifiedReport } from "./extension-manifest.ts"
 import { contentVersion, readCreateInput } from "./extension-source.ts"
 
 const COMPONENT_ID = /^[a-z][a-z0-9_-]{0,63}$/
@@ -27,6 +29,13 @@ export interface ProfileInstallOptions {
   readonly input: CreateComponentInput
   /** Descriptor de publicación opcional; se valida antes de escribir nada (M14.8). */
   readonly descriptor?: ProfileArtifactDescriptor
+  /**
+   * Informe de capacidades que se mostró en la tarjeta (D160). Por defecto todo `unverified`.
+   *
+   * Se guarda con la aprobación para que la auditoría diga qué se aprobó, no lo que el artefacto
+   * declare después.
+   */
+  readonly capabilities?: CapabilityReport
   /** Reloj para la marca de la declaración y de la aprobación. Por defecto `new Date()`. */
   readonly now?: () => Date
 }
@@ -75,10 +84,12 @@ export async function installProfileArtifact(
     intent: { inject: [...valid.inject], provide: [...valid.provide] },
     createdAt,
   }))
-  const approval: ProfileArtifactApproval = {
+  const approval: DeploymentApproval = {
     id: valid.id,
-    version,
+    hash: version,
+    profile: options.profile,
     scope: "profile",
+    capabilities: options.capabilities ?? unverifiedReport(),
     at: createdAt,
   }
   await options.store.recordProfileApproval(options.profile, approval)

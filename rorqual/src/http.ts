@@ -147,6 +147,10 @@ const STATUS_BY_CODE: Readonly<Record<HarnessErrorCode, number>> = {
   too_large: 413,
   permission_denied: 403,
   timeout: 504,
+  // Manifiesto de despliegue (M16.2): la petición es válida pero pide algo que esta fase no
+  // ejecuta. Es un 400 con código propio para que el cliente sepa qué corregir.
+  unsupported_format: 400,
+  unsupported_scope: 400,
 }
 
 function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonly HttpRoute[] {

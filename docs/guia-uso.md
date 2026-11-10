@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 798 tests en verde y los seis smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 817 tests en verde y los seis smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,7 +42,7 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 798 tests, ~7 s
+deno task test                                  # 817 tests, ~7 s
 deno task test:platform:deno                    # 27 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
@@ -423,11 +423,15 @@ Reglas que conviene conocer:
     hosts/deno/bin.ts --profile dev profile --install ./manifiesto.json
   ```
 
-  El manifiesto es el mismo JSON que la instalación del agente usará en M16.2 (`id`, `purpose`,
-  `inject`, `provide`, `source`), y puede traer un `descriptor` de publicación (`version` del autor,
-  `format` `source`/`bundle`, `harness`, `bundleHash`, `sourceHash?`, `builtWith?` y `provenance`)
-  que se valida contra la versión del núcleo antes de escribir (M14.8). El comando muestra `id@hash`
-  y pide confirmación por el terminal; una negativa no escribe nada. Para retirarlo:
+  El manifiesto es el **mismo** que usa el agente desde M16.2 (`id`, `purpose`, `format`, `scope`,
+  `entry`, `provides`, `consumes`, `effects`, `deps` y `capabilities`; ver
+  [`fase-14-plan.md`](fase-14-plan.md) §4.1): una sola definición de lo que es un artefacto
+  aceptable, así que el camino humano puede instalar lo que el agente produjo. La forma corta
+  anterior (`id`, `purpose`, `inject`, `provide`, `source`) se sigue aceptando. Puede traer un
+  `descriptor` de publicación (`version` del autor, `format` `source`/`bundle`, `harness`,
+  `bundleHash`, `sourceHash?`, `builtWith?` y `provenance`) que se valida contra la versión del
+  núcleo antes de escribir (M14.8). El comando muestra `id@hash` y pide confirmación por el
+  terminal; una negativa no escribe nada. Para retirarlo:
 
   ```bash
   deno run --env-file=.env --allow-env --allow-net \
@@ -796,8 +800,10 @@ session.service("containment") // { mode, enforcement, backend }
 ### Despliegue de extensiones (M16, en curso)
 
 La extensión es **despliegue de perfil**, no autoextensión de sesión (D156). La sesión monta el
-índice del perfil que eligió el lanzamiento, y el agente no instala desde la sesión: instalar y
-retirar son operaciones del perfil con su propia aprobación (las tools del Creator llegan en M16.2).
+índice del perfil que eligió el lanzamiento y el agente no instala desde la sesión: instalar y
+retirar son operaciones del perfil con su propia aprobación. Las tools de M16.2 existen
+(`install_extension`, `remove_extension`, `list_extensions`); la composición ordinaria monta solo la
+lectura y las de escritura las monta el Creator (M16.4).
 
 ```ts
 import { agentComponent, extensionHostComponent, sessionStoreComponent } from "@rorqual/harness"

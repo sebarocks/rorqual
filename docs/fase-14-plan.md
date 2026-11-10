@@ -5,16 +5,16 @@
 | Campo        | Valor                                                                                                                                                                                                                           |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen       | Discusión de diseño posterior a M13–M15: la extensión es **despliegue de perfil**, no autoextensión de sesión. Reemplaza el modelo de Fase 7 y completa M14.                                                                    |
-| Estado       | **Diseño cerrado; M16.1 implementada.** La retirada de la autoextensión de sesión está en el árbol (798 pruebas, formato v6); M16.2–M16.5 siguen pendientes.                                                                    |
-| Decisiones   | **D156–D163** registradas en [`development-log.md`](development-log.md) con M16.1, y **P19** como deuda nueva.                                                                                                                  |
+| Estado       | **Diseño cerrado; M16.1 y M16.2 implementadas.** La retirada de la autoextensión de sesión (formato v6) y el contrato de despliegue están en el árbol (817 pruebas); M16.3–M16.5 siguen pendientes.                             |
+| Decisiones   | **D156–D163** (M16.1) y **D164–D167** (M16.2) registradas en [`development-log.md`](development-log.md); **P19** y **P20** como deuda nueva.                                                                                    |
 | Estrategia   | **Podar primero, contratar después, Creator al final.** Retirar la autoextensión de sesión y su formato; fijar el manifiesto, la aprobación y el builder; montar el Creator como composición registrada.                        |
 | Verificación | `deno task verify` completo, contrato de plataforma del builder y del store de perfil en Deno/Node/Bun, e2e de Creator (instalar → aprobar → recargar → usar) y un test de determinismo del builder entre las tres plataformas. |
-| Deuda        | **P19**: resolución de paquetes en runtime, multi-archivo, browser/workers, HMR de perfil, UI de extensiones y nivel 3 de pluginización.                                                                                        |
+| Deuda        | **P19**: resolución de paquetes en runtime, multi-archivo, browser/workers, HMR de perfil, UI de extensiones y nivel 3 de pluginización. **P20**: confirmación tipada en el transporte de aprobación.                           |
 
 ## 1. Punto de partida
 
 M13 (home, perfil y composiciones), M14 (artefactos de perfil, generación y recarga) y M15 (lanzador
-y modos) están cerradas. La suite declaraba 825 tests antes de M16.1 y hoy declara 798; el perfil es
+y modos) están cerradas. La suite declaraba 825 tests antes de M16.1 y hoy declara 817; el perfil es
 un JSON inerte que elige una composición registrada, y la sesión es la unidad de montaje.
 
 La **autoextensión de Fase 7** quedó como un segundo régimen: el agente crea un `mod.js` en la
@@ -139,6 +139,10 @@ El perfil `creator` es una plantilla documentada; no se añade `profile new` en 
 
 ### 4.1 Manifiesto
 
+> **Implementado en M16.2** con dos ajustes: el manifiesto lleva `purpose` (lo muestra la tarjeta y
+> lo exige el registro `install` del índice) y `entry` es el **texto** del módulo, no una ruta. El
+> tope del bundle es 256 KiB; el del fuente, 64 KiB.
+
 ```ts
 /** Declaración de un artefacto de despliegue. Es dato inerte; no se importa. */
 export interface ExtensionManifest {
@@ -258,7 +262,13 @@ export interface DeploymentApproval {
   extra (escribir el nombre o una segunda tarjeta).
 - No hay aprobación de versiones futuras.
 - El evento de instalación va al log de la sesión como registro de auditoría, no como mensaje
-  model-visible.
+  model-visible. **Implementado en M16.2** como
+  `{ type: "extension.deploy", deployment: { action,
+  id, hash?, profile, at } }` (D164): el `id`
+  de la raíz es el de la entrada del árbol, así que el de la extensión va anidado, y un solo tipo
+  cubre instalar y retirar.
+- La confirmación extra de otro perfil es hoy una **segunda tarjeta** (D165); escribir el nombre
+  queda en P20.
 
 ### 4.5 Formato de sesión v6
 
@@ -383,7 +393,7 @@ generación como vigentes. La única excepción es el archivo histórico de Fase
 | Entrega                            | Contenido                                                                                                                | Depende de    |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | ------------- |
 | **M16.1 — Retirada** (hecha)       | Quitar tools, store e índice de sesión; borrar generación y snapshot; formato v6; archivar Fase 7                        | —             |
-| **M16.2 — Contrato**               | Manifiesto, aprobación `(perfil, hash)`, `install_extension`/`remove_extension`/`list_extensions`, evento de instalación | M16.1         |
+| **M16.2 — Contrato** (hecha)       | Manifiesto, aprobación `(perfil, hash)`, `install_extension`/`remove_extension`/`list_extensions`, evento de instalación | M16.1         |
 | **M16.3 — Builder**                | `BuilderPort`, `CapabilityReport`, plugin de autoría, análisis del bundle, determinismo                                  | M16.2         |
 | **M16.4 — Creator y docs**         | Composición `creator`, plantilla de perfil, recarga automática, e2e, poda documental                                     | M16.2 y M16.3 |
 | **M16.5 — Publicación (opcional)** | Paquete de autoría, primera versión, guía de autor                                                                       | M16.3         |

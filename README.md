@@ -40,7 +40,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 798 tests (~7 s)
+deno task test                    # 817 tests (~7 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -48,7 +48,7 @@ deno task smoke:deployment        # despliegue: perfil → sesión → recarga
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 798 tests en Deno y en Node, el contrato de
+`deno task verify` ejecuta la matriz completa: 817 tests en Deno y en Node, el contrato de
 plataforma en Deno (27), Node (28) y Bun (27), y el contrato de modos de cada arnés (17 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
@@ -115,8 +115,10 @@ puertos. Ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](doc
 Las **extensiones** son despliegue de perfil: la sesión monta el índice del perfil que elige el
 lanzamiento con `extensionHostComponent({ store })` y el store lo aporta la plataforma
 (`denoExtensionStore`, `nodeExtensionStore`). Instalar y retirar son operaciones del perfil
-(`rorqual --profile dev profile --install manifiesto.json` desde la terminal; las tools del agente
-llegan en M16.2); la sesión no instala nada. Ver
+(`rorqual --profile dev profile --install manifiesto.json` desde la terminal). Desde M16.2 el
+contrato de despliegue está en el árbol: manifiesto validado, aprobación por `(perfil, id@hash)` y
+las tools `install_extension`/`remove_extension`/`list_extensions`; la composición ordinaria monta
+solo la lectura y las de escritura las monta el Creator (M16.4). La sesión no instala nada. Ver
 [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) y el plan
 [`docs/fase-14-plan.md`](docs/fase-14-plan.md).
 
@@ -171,8 +173,8 @@ cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Si
 
 | Comando                           | Qué hace                                                            |
 | --------------------------------- | ------------------------------------------------------------------- |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (798).            |
-| `deno task test:node`             | La misma suite bajo Node (798).                                     |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (817).            |
+| `deno task test:node`             | La misma suite bajo Node (817).                                     |
 | `deno task test:platform:deno`    | Contrato de plataforma Deno (27).                                   |
 | `deno task test:platform:node`    | Contrato de plataforma Node (28).                                   |
 | `deno task test:platform:bun`     | Contrato de plataforma Bun (27).                                    |
@@ -190,8 +192,8 @@ cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Si
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 798 del harness + 27 de contrato                                                         |
-| Node                | ✅     | ✅         | 798 del harness + 28 de contrato                                                         |
+| Deno                | ✅     | ✅         | 817 del harness + 27 de contrato                                                         |
+| Node                | ✅     | ✅         | 817 del harness + 28 de contrato                                                         |
 | Bun                 | ✅     | ✅         | 27 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 
@@ -223,8 +225,8 @@ documentos vivos son:
 - [`docs/mejoras-pendientes.md`](docs/mejoras-pendientes.md) — backlog de mejoras y deuda (P),
   derivado de comparar con DSH, pi, OpenCode y Codex.
 - [`docs/fase-14-plan.md`](docs/fase-14-plan.md) — plan de la Fase 14 (M16): despliegue de
-  extensiones. M16.1 está hecho; M16.2–M16.5 pendientes.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D163) y deuda,
+  extensiones. M16.1 y M16.2 hechos; M16.3–M16.5 pendientes.
+- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D167) y deuda,
   fase por fase.
 - [`docs/a2ui-ui-generativa.md`](docs/a2ui-ui-generativa.md) — idea (no comprometida) de una capa de
   UI generativa con A2UI.

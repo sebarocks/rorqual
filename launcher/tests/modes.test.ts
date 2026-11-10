@@ -3,10 +3,10 @@ import { assert, assertEquals, assertRejects } from "@std/assert"
 import type { Component } from "@stroma/core"
 import { contentVersion } from "@rorqual/harness"
 import type {
+  DeploymentApproval,
   ExtensionStore,
   ExtensionStoreFactory,
   LlmRequest,
-  ProfileArtifactApproval,
   ProfileArtifactDescriptor,
   SessionStore,
   TerminalPort,
@@ -279,7 +279,7 @@ function approvalTerminal(answer: string, prompts: string[] = []): TerminalPort 
 
 function profileStore(
   indexes: string[],
-  approvals: ProfileArtifactApproval[],
+  approvals: DeploymentApproval[],
   descriptors: ProfileArtifactDescriptor[] = [],
 ): ExtensionStoreFactory {
   const store: ExtensionStore = {
@@ -319,7 +319,7 @@ const PROFILE_MANIFEST = JSON.stringify({
 Deno.test("profile: instala un artefacto con aprobación y sin sesión", async () => {
   const prompts: string[] = []
   const indexes: string[] = []
-  const approvals: ProfileArtifactApproval[] = []
+  const approvals: DeploymentApproval[] = []
   const descriptors: ProfileArtifactDescriptor[] = []
   const ports = basePorts({
     terminal: approvalTerminal("y", prompts),
@@ -366,9 +366,55 @@ Deno.test("profile: instala un artefacto con aprobación y sin sesión", async (
   }
 })
 
+Deno.test("profile: instala el manifiesto de despliegue de M16.2", async () => {
+  const prompts: string[] = []
+  const indexes: string[] = []
+  const approvals: DeploymentApproval[] = []
+  const ports = basePorts({
+    terminal: approvalTerminal("y", prompts),
+    extensionStore: profileStore(indexes, approvals),
+  })
+  const entry =
+    "export const component = { inject: ['tools'], provide: [], apply: async function* (ctx) {} }\n"
+  const manifest = JSON.stringify({
+    id: "lines",
+    purpose: "Count lines",
+    format: "source",
+    scope: "profile",
+    entry,
+    provides: [],
+    consumes: ["tools"],
+    effects: ["reads the workspace"],
+    deps: [],
+  })
+  await ports.sessionFileSystem.appendTextFile("manifest.json", manifest)
+  const selection: Selection = {
+    ...selectionFor(["profile", "--install", "manifest.json"]),
+    source: { kind: "profile", name: "dev", digest: "digest" },
+  }
+  const handle = await compose(registry, selection, ports, rootOptions())
+  try {
+    await handle.start?.()
+    assertEquals(indexes.length, 1)
+    const record = JSON.parse(indexes[0]!) as Record<string, unknown>
+    // El manifiesto se traduce al índice: `consumes` se inyecta y `provides` se publica.
+    assertEquals(record.intent, { inject: ["tools"], provide: [] })
+    assertEquals(record.purpose, "Count lines")
+    assertEquals(record.scope, "profile")
+    // La aprobación durable guarda el informe que la tarjeta mostró: sin declarar, todo unverified.
+    assertEquals(approvals.length, 1)
+    assertEquals(approvals[0]?.profile, "dev")
+    assertEquals(approvals[0]?.hash, record.version)
+    assertEquals(approvals[0]?.capabilities.network.state, "unverified")
+    assertEquals(prompts[0]?.includes("lines"), true)
+  } finally {
+    await handle.stop()
+  }
+})
+
 Deno.test("profile: una respuesta negativa no escribe nada", async () => {
   const indexes: string[] = []
-  const approvals: ProfileArtifactApproval[] = []
+  const approvals: DeploymentApproval[] = []
   const ports = basePorts({
     terminal: approvalTerminal("n"),
     extensionStore: profileStore(indexes, approvals),
@@ -412,7 +458,7 @@ Deno.test("profile: exige --profile para elegir el destino", async () => {
 
 Deno.test("profile: retira un artefacto con confirmación", async () => {
   const indexes: string[] = []
-  const approvals: ProfileArtifactApproval[] = []
+  const approvals: DeploymentApproval[] = []
   const ports = basePorts({
     terminal: approvalTerminal("y"),
     extensionStore: profileStore(indexes, approvals),

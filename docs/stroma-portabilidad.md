@@ -13,7 +13,7 @@ puertos. La compatibilidad debe vivir en **paquetes de plataforma**, no en un
 "undefined")` repartido por el runtime.
 
 > **Estado a la fecha de la poda documental.** Las cifras de este análisis son las de su fecha (base
-> `5203814`, 401 tests). Hoy la suite es **798** en Deno y en Node y los contratos de plataforma son
+> `5203814`, 401 tests). Hoy la suite es **817** en Deno y en Node y los contratos de plataforma son
 > **27/28/27**; las secciones de plan se leen como historia, no como estado vigente.
 
 > **Decisión (21 de octubre de 2026): se abandona el Deno-first.** La portabilidad dejó de ser una

@@ -26,6 +26,9 @@ export type {
   ApprovalRuleStore,
   ApprovalScope,
   ApprovalService,
+  CapabilityReport,
+  CapabilityState,
+  CapabilityValue,
   Cli,
   CompactionAudit,
   CompactionInfo,
@@ -37,12 +40,18 @@ export type {
   ContainmentEnforcement,
   ContainmentService,
   CreateComponentInput,
+  DeploymentApproval,
   DispatchMode,
   EventStreamOptions,
   ExecutionMode,
   ExtensionArtifact,
+  ExtensionDeployInfo,
+  ExtensionDeployment,
+  ExtensionFormat,
   ExtensionInfo,
   ExtensionIntent,
+  ExtensionManifest,
+  ExtensionProvenance,
   ExtensionRecord,
   Extensions,
   ExtensionScope,
@@ -86,7 +95,6 @@ export type {
   OperationMetadata,
   PlatformCapabilities,
   PlatformCapability,
-  ProfileArtifactApproval,
   ProfileArtifactDescriptor,
   PromptContribution,
   PromptSection,
@@ -188,6 +196,27 @@ export {
   EXTENSION_SOURCE_MAX_BYTES,
   readCreateInput,
 } from "./src/capabilities/extension-source.ts"
+export {
+  EXTENSION_BUNDLE_MAX_BYTES,
+  EXTENSION_MAX_DEPS,
+  EXTENSION_MAX_EFFECTS,
+  manifestToCreateInput,
+  readCapabilityReport,
+  readExtensionManifest,
+  unverifiedReport,
+} from "./src/capabilities/extension-manifest.ts"
+export {
+  type ExtensionIndex,
+  type ExtensionIndexEntry,
+  readExtensionIndex,
+} from "./src/capabilities/extension-index.ts"
+export {
+  EXTENSION_INSTALL_KIND,
+  type ExtensionDeployToolOptions,
+  installExtensionTool,
+  listExtensionsTool,
+  removeExtensionTool,
+} from "./src/capabilities/extension-tools.ts"
 export { readExecutionMode, resolveContainment } from "./src/capabilities/containment.ts"
 export {
   EXTENSION_MAX_PER_PROFILE,

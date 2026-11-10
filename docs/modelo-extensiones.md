@@ -9,11 +9,11 @@
 | Sujeto de confianza | El workspace para la autoridad (`roots`, `cwd`); el home del harness para el almacenamiento.           |
 | Contratos afectados | `ExtensionStore`, `ExtensionRecord`, `SessionStoreOptions.composition`, formato de sesión.             |
 
-> **Despliegue de perfil (M16.1).** La extensión es despliegue de perfil (D156): el perfil declara y
-> la sesión instancia. La generación, el snapshot y la declaración archivada se retiraron; el §8
-> queda como registro de lo descartado. El manifiesto, la aprobación por `(perfil, hash)` como tools
-> del agente y el builder (M16.2–M16.3) todavía **no** están implementados: ver
-> [`fase-14-plan.md`](fase-14-plan.md).
+> **Despliegue de perfil (M16.1, M16.2).** La extensión es despliegue de perfil (D156): el perfil
+> declara y la sesión instancia. La generación, el snapshot y la declaración archivada se retiraron;
+> el §8 queda como registro de lo descartado. El manifiesto, la aprobación por `(perfil, id@hash)` y
+> las tools del agente están hechos (M16.2); el builder (M16.3) y la composición Creator (M16.4)
+> todavía no: ver [`fase-14-plan.md`](fase-14-plan.md).
 
 Este documento fija el modelo. No describe implementación ni historial de decisiones; el §8 se
 conserva solo para explicar qué se retiró y por qué.
@@ -149,7 +149,7 @@ El perfil declara artefactos; no registra el conjunto que montó una sesión (se
     profile.json                   # declaración (sección 4.2)
     extensions/
       index.jsonl                  # índice de perfil (sección 5)
-      approvals.jsonl              # aprobaciones durables por id@version (D150)
+      approvals.jsonl              # aprobaciones durables por (perfil, id@hash) (D150, D157)
       <id>/<version>/mod.js        # artefactos de perfil
       meta/<id>.json               # descriptores de publicación (sección 7.2)
 
@@ -367,13 +367,13 @@ La aprobación autoriza un artefacto concreto en un ámbito concreto.
 | P5    | La aprobación no es contención: autoriza ejecución en el proceso, no la aísla.        |
 | P6    | La aprobación registra el descriptor: hash del bundle y, si existe, hash de fuentes.  |
 
-**Aprobación de perfil (D150).** La aprobación autoriza el artefacto (`id@version`, ámbito perfil) y
-su ejecución; **no** autoriza las operaciones que declara su `intent`. Cada llamada de `fs.write`,
-`shell` o `web.mutate` pasa por su costura con la política de la sesión y las reglas; la tabla
-`approval.policy` del perfil (D146) decide por clase. La instalación se decide fuera de una sesión,
-con la persona delante, y se registra en `approvals.jsonl`. El canal es el modo `profile` del
-lanzador (M14.7): `--profile <nombre> profile --install <manifiesto>`, con confirmación por
-terminal.
+**Aprobación de perfil (D150, D157).** La aprobación autoriza el artefacto (`(perfil, id@hash)`,
+ámbito perfil) y su ejecución; **no** autoriza las operaciones que declara su `intent`. Cada llamada
+de `fs.write`, `shell` o `web.mutate` pasa por su costura con la política de la sesión y las reglas;
+la tabla `approval.policy` del perfil (D146) decide por clase. La instalación se decide fuera de una
+sesión —con la persona delante— o en la tarjeta del agente (M16.2), y se registra en
+`approvals.jsonl`. El canal humano es el modo `profile` del lanzador (M14.7):
+`--profile <nombre> profile --install <manifiesto>`, con confirmación por terminal.
 
 ---
 
@@ -553,7 +553,8 @@ Las resueltas conservan su número y su lugar: el apéndice B las cita por núme
 9. **Resuelta (D150).** La aprobación de perfil cubre la **instalación y la ejecución**, no las
    operaciones: cada llamada de una capacidad pasa por su costura y por la política de la sesión; la
    tabla `approval.policy` del perfil es la palanca por clase y el `intent` no autoriza. La
-   instalación se decide fuera de una sesión y se registra por `id@version` en `approvals.jsonl`.
+   instalación se decide fuera de una sesión o en la tarjeta del agente y se registra por
+   `(perfil, id@hash)` en `approvals.jsonl`.
 10. **Resuelta (D158).** La sesión registra el perfil como metadata informativa y no hay conjunto
     que conservar: la auditoría vive en el índice del perfil, `approvals.jsonl` y el log.
 11. **Resuelta.** Los `roots`, los `hosts` y el `cwd` los aporta el entrypoint del workspace, que es
@@ -565,21 +566,21 @@ Las resueltas conservan su número y su lugar: el apéndice B las cita por núme
 
 ## 16. Relación con los contratos actuales
 
-| Concepto del modelo   | Contrato actual                        | Cambio conceptual                                                                                                  |
-| --------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Ámbito                | `ExtensionStoreFactory.forProfile`     | **Hecho en M13.1 y usado en M14.3:** el store de perfil es el único ámbito de declaración                          |
-| Almacenamiento        | `SessionStoreOptions.directory`        | Sin cambio en el harness: la plataforma resuelve la raíz (home o modo local)                                       |
-| Índice                | `ExtensionRecord` (`install`/`remove`) | **Hecho en M14.1 (D148):** `scope` e `intent`; `session` se rechaza como malformado (M16.1)                        |
-| Validación del intent | `extensionHostComponent`               | **Hecho en M14.2 (D118):** I7 aplicado al instalar y al restaurar                                                  |
-| Instanciación         | `SessionConfig`                        | **Hecho en M14.3 (S1):** `profile` monta la declaración del perfil en cada sesión                                  |
-| Descriptor            | No existe                              | **Hecho en M14.8:** `meta/<id>.json` inerte, validado contra `HARNESS_VERSION` al registrar                        |
-| Declaración           | No existe                              | **Hecho en M13.2 (D142):** dato inerte; no se archiva copia por sesión (D158)                                      |
-| Aprobación de perfil  | No existe                              | **Hecho en M14.6–M14.7 (D150):** `approvals.jsonl` por `id@version` y el modo `profile` con terminal               |
-| Retirada              | No existe                              | **Hecho en M14.9:** `remove` anexado; el módulo se conserva hasta la recolección (§5.2)                            |
-| Recarga               | No existe                              | **Hecho en M14.13 y redefinido en M16.1:** `SessionStore.reload` remonta el índice vigente; sin vuelta atrás       |
-| Semilla               | `llm` y definiciones de tools          | **Hecho en M14.3:** el nombre del perfil viaja en el `SessionConfig` y el host lee su índice                       |
-| Composición           | `SessionStoreOptions.composition`      | Sin cambios: sigue siendo código                                                                                   |
-| Conformidad           | `tools/platform-contract`              | **No objetivo por ahora (D155):** la conformidad se comprueba montando el artefacto; el patrón queda si se publica |
+| Concepto del modelo   | Contrato actual                        | Cambio conceptual                                                                                                                                 |
+| --------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ámbito                | `ExtensionStoreFactory.forProfile`     | **Hecho en M13.1 y usado en M14.3:** el store de perfil es el único ámbito de declaración                                                         |
+| Almacenamiento        | `SessionStoreOptions.directory`        | Sin cambio en el harness: la plataforma resuelve la raíz (home o modo local)                                                                      |
+| Índice                | `ExtensionRecord` (`install`/`remove`) | **Hecho en M14.1 (D148):** `scope` e `intent`; `session` se rechaza como malformado (M16.1)                                                       |
+| Validación del intent | `extensionHostComponent`               | **Hecho en M14.2 (D118):** I7 aplicado al instalar y al restaurar                                                                                 |
+| Instanciación         | `SessionConfig`                        | **Hecho en M14.3 (S1):** `profile` monta la declaración del perfil en cada sesión                                                                 |
+| Descriptor            | No existe                              | **Hecho en M14.8:** `meta/<id>.json` inerte, validado contra `HARNESS_VERSION` al registrar                                                       |
+| Declaración           | No existe                              | **Hecho en M13.2 (D142):** dato inerte; no se archiva copia por sesión (D158)                                                                     |
+| Aprobación de perfil  | No existe                              | **Hecho en M14.6–M14.7 (D150) y M16.2 (D157):** `approvals.jsonl` por `(perfil, id@hash)`, el modo `profile` con terminal y la tarjeta del agente |
+| Retirada              | No existe                              | **Hecho en M14.9:** `remove` anexado; el módulo se conserva hasta la recolección (§5.2)                                                           |
+| Recarga               | No existe                              | **Hecho en M14.13 y redefinido en M16.1:** `SessionStore.reload` remonta el índice vigente; sin vuelta atrás                                      |
+| Semilla               | `llm` y definiciones de tools          | **Hecho en M14.3:** el nombre del perfil viaja en el `SessionConfig` y el host lee su índice                                                      |
+| Composición           | `SessionStoreOptions.composition`      | Sin cambios: sigue siendo código                                                                                                                  |
+| Conformidad           | `tools/platform-contract`              | **No objetivo por ahora (D155):** la conformidad se comprueba montando el artefacto; el patrón queda si se publica                                |
 
 ---
 
@@ -632,7 +633,7 @@ Orden derivado de las relaciones del modelo, no de preferencias.
 | Formato `bundle` y procedencia                   | **Hecho en M14.10:** `format` y coherencia con `provenance`   |
 | Kit de conformidad y cargador de desarrollo      | **No objetivo (D155, M14.14)**                                |
 | Registro de generación, reproducción y recarga   | **Retirados en M16.1 (D158):** el perfil vigente es la verdad |
-| Manifiesto, aprobación por hash y tools          | **Pendiente (M16.2)**                                         |
+| Manifiesto, aprobación por hash y tools          | **Hecho en M16.2:** validación, `DeploymentApproval` y tools  |
 | Builder y reporte de capacidades                 | **Pendiente (M16.3)**                                         |
 | Composición Creator                              | **Pendiente (M16.4)**                                         |
 

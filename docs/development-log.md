@@ -31,12 +31,13 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | 13               | Perfiles (M13)                  | cerrada  | 775               |
 | —                | Modo `ask` (D147)               | cerrada  | 780               |
 | 14               | Artefactos de perfil (M14)      | cerrada  | 825               |
-| 15               | Despliegue de extensiones (M16) | en curso | 798 tras M16.1    |
+| 15               | Despliegue de extensiones (M16) | en curso | 817 tras M16.2    |
 
-La suite vigente es **798** pruebas en Deno y en Node, el contrato de plataforma es **27/28/27** y
+La suite vigente es **817** pruebas en Deno y en Node, el contrato de plataforma es **27/28/27** y
 el contrato de modos **17/17/17**; `deno task verify` está en 0. El formato de sesión vigente es
-**v6** (D162) y la extensión es despliegue de perfil (D156). M16.2–M16.5 siguen abiertas:
-manifiesto, aprobación por `(perfil, hash)` como tools del agente, builder y composición Creator.
+**v6** (D162) y la extensión es despliegue de perfil (D156). M16.1 (retirada) y M16.2 (manifiesto,
+aprobación por `(perfil, hash)` y tools) están hechas; M16.3–M16.5 siguen abiertas: builder,
+composición Creator y publicación.
 
 ## Convenciones
 
@@ -1201,7 +1202,7 @@ registro `generation` del `.jsonl` y el `profileDigest` de la cabecera; y los te
   instancia. La autoextensión de sesión se retira.
 - **D157 · El agente despliega con aprobación humana.** Tarjeta por `(perfil, id@hash)`, alcance
   «todas las sesiones del perfil», cada hash se aprueba y otro perfil exige confirmación extra. Las
-  tools llegan en M16.2; M16.1 solo retira las de sesión.
+  tools llegan en M16.2 (hecho: D164–D167); M16.1 solo retira las de sesión.
 - **D158 · Sin generación.** El perfil vigente es la verdad; `profile` queda como metadata
   informativa; la auditoría es el evento del log, el índice del perfil y `approvals.jsonl`.
 - **D159 · Builder de autoría determinista.** `BuilderPort` del harness, implementado por la
@@ -1223,10 +1224,97 @@ modos **17/17/17**. `deno task smoke:deployment` recorre instalar en el perfil �
 reabrir → retirar → recargar. `deno fmt`, `deno lint`, `deno task check` y `deno task check:no-host`
 limpios.
 
-### M16.2–M16.5 (pendientes)
+### M16.2 — Contrato de despliegue (hecho)
 
-Planificadas en [`fase-14-plan.md`](fase-14-plan.md) y **no implementadas**: el manifiesto, la
-aprobación por `(perfil, hash)` con las tools
-`install_extension`/`remove_extension`/`list_extensions` (M16.2); `BuilderPort` y `CapabilityReport`
-(M16.3); la composición Creator y la recarga automática (M16.4); y la publicación del paquete de
-autoría (M16.5, opcional). Hasta entonces, el único canal de instalación es el modo `profile`.
+El despliegue desde el agente existe. El manifiesto se valida como dato inerte, la aprobación se ata
+a `(perfil, id@hash)`, `install_extension` y `remove_extension` escriben en el perfil, y cada
+despliegue deja su rastro en el log de la sesión que lo pidió. `list_extensions` es de solo lectura
+y se monta también en la composición ordinaria.
+
+**Qué se añade.**
+
+- **`ExtensionManifest`** (contratos): `id`, `purpose`, `version?`, `format`, `scope`, `entry`,
+  `provides`, `consumes`, `effects`, `deps`, `capabilities`, `builtWith?`, `sourceHash?`,
+  `provenance?`, `descriptor?`. `entry` es el **texto** del módulo, no una ruta: el manifiesto no
+  nombra archivos del host y el mismo documento vale en cualquier runtime.
+- **`readExtensionManifest`**: valida cada campo y aplica el lint de portabilidad al `entry`.
+  Rechaza `format: "package"` con `unsupported_format` y `scope: "session"` con `unsupported_scope`
+  —dos códigos nuevos en `HarnessErrorCode`, mapeados a 400 en HTTP—. Un `bundle` exige `builtWith`
+  y `provenance: built`; un `source` con procedencia `built` se rechaza. `capabilities` es opcional
+  y, si falta, todo queda **`unverified`**: la tarjeta no puede decir «no se observó red» sin
+  decirlo.
+- **`CapabilityReport`** con sus tres estados (`verified`/`declared`/`unverified`) y
+  `unverifiedReport` como valor por defecto.
+- **`DeploymentApproval`** reemplaza a `ProfileArtifactApproval`:
+  `{ id, hash, profile, scope,
+  capabilities, at }`. La identidad aprobada es el **hash**, no la
+  etiqueta del autor, y el informe que se mostró viaja con la aprobación para que la auditoría no
+  dependa de lo que el artefacto declare después. Los stores de Deno y Node validan la forma y que
+  `profile` coincida con el perfil del archivo.
+- **Tools** `install_extension`, `remove_extension` y `list_extensions` (`extension-tools.ts`).
+  Instalar calcula el hash, muestra la tarjeta y, con `allowed`, escribe módulo, índice y
+  aprobación; retirar solo anexa `remove` y no pide la aprobación de instalación porque reduce
+  privilegios.
+- **Rastro en el log**: evento `extension.deployed` (hook `serial`) y registro
+  `{ type: "extension.deploy", deployment }` en el `.jsonl`, saltado por el lector como auditoría.
+  El sobre anidado existe por una razón dura: `id` en la raíz es el id de la **entrada** del árbol
+  (v2), así que el de la extensión va dentro, igual que `approval` con su auditoría.
+- **Índice compartido**: `readExtensionIndex` sale a su propio módulo y lo usan el host y la tool de
+  instalación. Antes de la tool el host era el único lector; con dos caminos, una divergencia
+  instalaría algo que el montaje rechaza o contaría de menos y se saltaría el tope.
+- **Tope**: `EXTENSION_MAX_PER_PROFILE` acota también las instalaciones; reinstalar un `id` ya
+  declarado es una versión nueva y no suma.
+- **Un solo manifiesto**: el canal humano (`profile --install`) acepta la forma de despliegue y la
+  forma corta anterior. La de despliegue se traduce al índice (`consumes` → `inject`, `provides` →
+  `provide`) y su informe de capacidades se guarda con la aprobación durable, así que el camino
+  humano y el del agente instalan lo mismo.
+
+**Decisiones D164–D167.**
+
+- **D164 · El rastro del despliegue va al log de la sesión.** Registro `extension.deploy` anidado,
+  hook `extension.deployed` en modo `serial`, sin subir la versión del formato (precedente de
+  `operation`, `approval` y `compaction`). Es auditoría: el transcript no cambia y el replay ve los
+  mismos mensajes.
+- **D165 · La confirmación de otro perfil es una segunda tarjeta.** La del artefacto la resuelve el
+  seam; si el destino no es el perfil de la sesión, la tool pide otra sin huella de input, de modo
+  que una regla de workspace no la absorbe. Escribir el nombre del perfil queda como deuda **P20**:
+  el transporte de approval no tiene hoy un campo de confirmación tipada.
+- **D166 · Sin perfil no hay destino.** La instalación falla con `invalid_input` y pide `--profile`
+  o un `profile` explícito; no se inventa un perfil por defecto ni se escribe fuera de `profiles/`
+  (el nombre se valida con `PROFILE_NAME`).
+- **D167 · El perfil no puede permitirse su propio despliegue.** `approval.policy` admite
+  `extension.install: ask` o `deny`, no `allow`: permitirlo haría que el artefacto se aprobara a sí
+  mismo. La regla vive en el validador de opciones de la composición.
+
+**Deuda P20 (nueva).** Confirmación tipada en el transporte de aprobación: la tarjeta de otro perfil
+se acepta hoy con la misma forma que cualquier otra (`allowed`/`denied`), y escribir el nombre del
+perfil exigiría un campo nuevo en `ApprovalDecision`, en la ruta HTTP y en el cliente web.
+
+**Desviaciones del plan.**
+
+- El registro del log es
+  `{ type: "extension.deploy", deployment: { action, id, hash?, profile, at } }` y no
+  `{ type: "extension.install", id, hash, profile, at }` (Q1): la colisión con el `id` de la entrada
+  del árbol obliga a anidar, y un solo tipo con `action` cubre instalar y retirar.
+- El manifiesto lleva `purpose`, que el plan (§4.1) no listaba: la tarjeta de D157 lo muestra y el
+  registro `install` del índice ya lo exigía.
+- La confirmación extra es una segunda tarjeta, no el nombre escrito (P20). El efecto de D157 —«no
+  aprobar por inercia»— se conserva; la forma cambia.
+
+**Pendiente.** M16.3 (`BuilderPort` y el análisis que produce `verified`), M16.4 (composición
+Creator que monta instalar y retirar, recarga automática tras instalar, e2e) y M16.5 (publicación).
+Hasta M16.4, la única vía de instalación con agente es montar las tools a mano; el camino humano
+sigue siendo `profile --install`.
+
+**Validación.** `deno task verify` en 0: **817** pruebas en Deno y en Node (19 nuevas: 17 de
+despliegue, 1 de la regla de política y 1 del manifiesto en el camino humano), contratos
+**27/28/27** y modos **17/17/17**. `deno fmt`, `deno lint`, `deno task check` y
+`deno task check:no-host` limpios.
+
+### M16.3–M16.5 (pendientes)
+
+Planificadas en [`fase-14-plan.md`](fase-14-plan.md) y **no implementadas**: `BuilderPort` y el
+análisis estático que produce `CapabilityReport` (M16.3); la composición Creator, la recarga
+automática tras instalar y el e2e (M16.4); y la publicación del paquete de autoría (M16.5,
+opcional). Las tools de M16.2 existen y están probadas, pero la composición ordinaria solo monta
+`list_extensions`: instalar y retirar se montan en el Creator.

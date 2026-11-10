@@ -566,6 +566,8 @@ export interface SessionEntryInfo {
   readonly approval?: ApprovalAudit
   /** Frontera de compactación registrada en el árbol (M9). */
   readonly compaction?: CompactionInfo
+  /** Despliegue de una extensión de perfil registrado en el árbol (M16.2). */
+  readonly extensionDeploy?: ExtensionDeployInfo
 }
 
 export interface ManagedSession extends SessionInfo {
@@ -758,13 +760,13 @@ export interface ExtensionStore {
 export interface ExtensionStoreFactory {
   forProfile(name: string): ExtensionStore
   /**
-   * Registra la aprobación durable de una instalación de perfil (P2/I9, D150).
+   * Registra la aprobación durable de un despliegue de perfil (P2/I9, D150, D157).
    *
    * La plataforma escribe `profiles/<name>/extensions/approvals.jsonl`; el harness no conoce rutas.
-   * Se llama solo después de una decisión humana fuera de sesión y de comprometer la declaración:
-   * la aprobación queda atada a `id@version` y al ámbito del perfil.
+   * Se llama solo después de una decisión humana —en el canal de instalación o en el seam de tools—
+   * y de comprometer la declaración: la aprobación queda atada a `(name, id, hash)`.
    */
-  recordProfileApproval(name: string, approval: ProfileArtifactApproval): Promise<void>
+  recordProfileApproval(name: string, approval: DeploymentApproval): Promise<void>
   /**
    * Escribe el descriptor de publicación en `profiles/<name>/extensions/meta/<id>.json` (M14.8).
    *
@@ -799,15 +801,6 @@ export interface ProfileArtifactDescriptor {
   readonly provenance:
     | { readonly kind: "authored" }
     | { readonly kind: "built"; readonly inputs: readonly string[] }
-}
-
-/** Aprobación durable de una instalación de perfil (P2/I9, D150). */
-export interface ProfileArtifactApproval {
-  readonly id: string
-  readonly version: string
-  readonly scope: "profile"
-  /** Marca temporal de la decisión, en ISO 8601. */
-  readonly at: string
 }
 
 /**
@@ -861,6 +854,109 @@ export interface CreateComponentInput {
   readonly provide: readonly string[]
   /** Un único módulo en el MVP: `mod.js`. */
   readonly source: string
+}
+
+/** Certeza de una capacidad observada en un artefacto (D160). */
+export type CapabilityState = "verified" | "declared" | "unverified"
+
+/** Valor observado y cuánto se sabe de él. */
+export interface CapabilityValue<T> {
+  readonly value: T
+  readonly state: CapabilityState
+}
+
+/**
+ * Informe de capacidades de un artefacto (D160).
+ *
+ * No es exhaustivo y no se presenta como tal: `verified` lo encontró el análisis estático,
+ * `declared` lo afirmó el autor y `unverified` es lo que no se observó ni se declaró. Una tarjeta de
+ * aprobación que dijera «este artefacto no hace red» mentiría; esta dice qué se observó.
+ */
+export interface CapabilityReport {
+  readonly network: CapabilityValue<"none" | "ctx" | "direct">
+  readonly timers: CapabilityValue<boolean>
+  readonly fs: CapabilityValue<boolean>
+  readonly shell: CapabilityValue<boolean>
+  readonly hooks: CapabilityValue<readonly string[]>
+  readonly globals: CapabilityValue<readonly string[]>
+}
+
+/** Formato del artefacto; `package` está reservado y el host lo rechaza (M16.2, D163). */
+export type ExtensionFormat = "source" | "bundle" | "package"
+
+/** Procedencia del artefacto: escrito a mano o construido con sus entradas (D159). */
+export type ExtensionProvenance =
+  | { readonly kind: "authored" }
+  | { readonly kind: "built"; readonly inputs: readonly string[] }
+
+/**
+ * Manifiesto de despliegue de una extensión (M16.2).
+ *
+ * Es **dato inerte**: el host lo valida y lo traduce a la entrada del store; nunca se importa ni se
+ * interpreta como código. El manifiesto ya tiene la forma del grafo aunque el nivel 2 tenga un solo
+ * nodo: `provides`, `consumes`, `effects` y `deps` existen desde el principio (D163).
+ *
+ * `entry` es el texto del módulo —el único archivo de esta fase—, no una ruta: el manifiesto no
+ * nombra archivos del host y así el mismo documento vale en cualquier runtime.
+ */
+export interface ExtensionManifest {
+  readonly id: string
+  /** Etiqueta legible del autor; la identidad del artefacto es su hash. */
+  readonly version?: string
+  /** Para qué sirve el artefacto: lo que la tarjeta de aprobación muestra al humano. */
+  readonly purpose: string
+  /** `package` está reservado: el host lo rechaza con `unsupported_format`. */
+  readonly format: ExtensionFormat
+  /** `session` está reservado: el host lo rechaza con `unsupported_scope`. */
+  readonly scope: "profile" | "session"
+  /** Texto del módulo ESM (`mod.js`), o del bundle final cuando `format` es `bundle`. */
+  readonly entry: string
+  readonly provides: readonly string[]
+  readonly consumes: readonly string[]
+  readonly effects: readonly string[]
+  /** Paquetes de los que depende la autoría; el runtime no los resuelve (P19). */
+  readonly deps: readonly string[]
+  readonly capabilities: CapabilityReport
+  /** Herramienta y versión del builder; obligatorio con `format: "bundle"`. */
+  readonly builtWith?: string
+  /** Hash de las fuentes que produjeron el bundle, si se conoce. */
+  readonly sourceHash?: string
+  readonly provenance?: ExtensionProvenance
+  /** Descriptor de publicación opcional; se valida antes de escribir nada (M14.8). */
+  readonly descriptor?: ProfileArtifactDescriptor
+}
+
+/**
+ * Aprobación durable de un despliegue de perfil (M16.2, D157).
+ *
+ * Una línea por `(perfil, id, hash)` en `profiles/<name>/extensions/approvals.jsonl`: cada hash se
+ * aprueba y la aprobación de un perfil no autoriza otro. `capabilities` es el informe que se mostró
+ * en la tarjeta, para que la auditoría no dependa de lo que el artefacto declare después.
+ */
+export interface DeploymentApproval {
+  readonly id: string
+  /** Hash de contenido del artefacto: la identidad que se aprobó. */
+  readonly hash: string
+  readonly profile: string
+  readonly scope: "profile"
+  readonly capabilities: CapabilityReport
+  /** Marca temporal de la decisión, en ISO 8601. */
+  readonly at: string
+}
+
+/** Despliegue registrado en el log de la sesión: auditoría, no transcript (M16.2). */
+export interface ExtensionDeployInfo {
+  readonly action: "install" | "remove"
+  readonly id: string
+  /** Hash de la versión desplegada; una retirada no nombra versión. */
+  readonly hash?: string
+  readonly profile: string
+  readonly at: string
+}
+
+/** Payload del hook `extension.deployed`: el registro más la sesión que lo presenció. */
+export interface ExtensionDeployment extends ExtensionDeployInfo {
+  readonly sessionId: string
 }
 
 /**
@@ -1245,6 +1341,16 @@ export interface HarnessHookMap {
    * cambiarlo. El store lo escribe en el `.jsonl` antes de que la operación que lo pidió continúe.
    */
   "context.compacted": CompactionAudit
+  /**
+   * Despliegue de una extensión de perfil (M16.2).
+   *
+   * Lo despacha la tool que instala o retira —después de la decisión y de comprometer el índice del
+   * perfil—, en modo `serial`: los observadores ven el registro y no pueden vetarlo. El store de
+   * sesiones lo escribe en el `.jsonl` como auditoría; no es transcript, así que el replay ve los
+   * mismos mensajes. El efecto ya ocurrió cuando se despacha: un observador que falle no revierte el
+   * despliegue.
+   */
+  "extension.deployed": ExtensionDeployment
 }
 
 /**

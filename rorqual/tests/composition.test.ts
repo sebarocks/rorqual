@@ -139,6 +139,25 @@ Deno.test("composición: kinds suma las clases que declara el despliegue", () =>
   })
 })
 
+Deno.test("composición: el perfil no puede permitir su propio despliegue", () => {
+  const store = { forProfile: () => undefined } as never
+  const rich = entry({ extensionStore: store })
+  assert(rich.kinds?.includes("extension.install"), "the deployment kind must be declared")
+  // Endurecerlo sí; permitirlo sin tarjeta no: el artefacto se aprobaría a sí mismo (D167).
+  assertEquals(
+    rich.options?.({ approval: { policy: { "extension.install": "ask" } } }),
+    { approval: { policy: { "extension.install": "ask" } } },
+  )
+  assertEquals(
+    rich.options?.({ approval: { policy: { "extension.install": "deny" } } }),
+    { approval: { policy: { "extension.install": "deny" } } },
+  )
+  assertThrows(
+    () => rich.options?.({ approval: { policy: { "extension.install": "allow" } } }),
+    TypeError,
+  )
+})
+
 Deno.test("composición: sin workspace o sin puertos falla al construir", () => {
   assertThrows(
     () => capabilitiesComposition({ workspace: "", fileSystem, pathPort: fileSystem }),
@@ -216,9 +235,12 @@ Deno.test("composición: con store se monta el host de extensiones sin tools de 
   try {
     const managed = await ctx.sessionStore.create()
     const names = managed.tools.list().map((tool) => tool.name)
-    // M16: la sesión ya no instala. El host monta lo que declara el perfil y no registra tools.
+    // M16: la sesión ya no instala. El host monta lo que declara el perfil, y la composición
+    // ordinaria solo añade la lectura: instalar y retirar son del Creator (M16.4).
     assert(!names.includes("create_component"), "the session install tools are retired")
     assert(!names.includes("remove_component"), "the session install tools are retired")
+    assert(!names.includes("install_extension"), "installing needs the Creator composition")
+    assert(names.includes("list_extensions"), "listing is read-only and available")
     assertEquals(managed.service("extensions")?.list(), [])
   } finally {
     await ctx.fiber.dispose()

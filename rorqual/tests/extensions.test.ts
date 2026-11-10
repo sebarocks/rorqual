@@ -17,6 +17,7 @@ import {
   approvalComponent,
   contentVersion,
   type CreateComponentInput,
+  type DeploymentApproval,
   eventsComponent,
   type ExtensionArtifact,
   extensionHostComponent,
@@ -30,12 +31,12 @@ import {
   type Llm,
   llmProvider,
   type ManagedSession,
-  type ProfileArtifactApproval,
   type ProfileArtifactDescriptor,
   readCreateInput,
   removeProfileArtifact,
   sessionStoreComponent,
   toolsProvider,
+  unverifiedReport,
 } from "../mod.ts"
 import { echoLlm, MemorySessionFileSystem, nextEvent } from "./support/harness.ts"
 
@@ -49,7 +50,7 @@ class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
   /** Índice por nombre de perfil. */
   readonly indexes = new Map<string, string>()
   /** Aprobaciones de perfil registradas (M14.6). */
-  readonly approvals: ProfileArtifactApproval[] = []
+  readonly approvals: DeploymentApproval[] = []
   /** Descriptores de publicación escritos (M14.8). */
   readonly descriptors: Array<{ readonly name: string; readonly descriptor: unknown }> = []
   /** Simula un store cuyo índice no se puede leer (permisos, disco). */
@@ -59,7 +60,7 @@ class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
     return new MemoryExtensionStore(this, name)
   }
 
-  recordProfileApproval(_name: string, approval: ProfileArtifactApproval): Promise<void> {
+  recordProfileApproval(_name: string, approval: DeploymentApproval): Promise<void> {
     this.approvals.push(approval)
     return Promise.resolve()
   }
@@ -825,8 +826,10 @@ Deno.test("el instalador de perfil escribe módulo, índice y aprobación", asyn
   })
   assertEquals(store.approvals, [{
     id: "profile_tool",
-    version: result.version,
+    hash: result.version,
+    profile: "dev",
     scope: "profile",
+    capabilities: unverifiedReport(),
     at: "2026-01-01T00:00:00.000Z",
   }])
 })

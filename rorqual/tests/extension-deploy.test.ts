@@ -1,0 +1,645 @@
+/**
+ * Pruebas del contrato de despliegue de extensiones (M16.2, D157).
+ *
+ * Cubren las tres piezas nuevas: el manifiesto como dato inerte que se valida y se rechaza con
+ * código estable, la aprobación atada a `(perfil, id@hash)` con su tarjeta, y las tools
+ * `install_extension`/`remove_extension`/`list_extensions` con su rastro `extension.deployed` en el
+ * log de la sesión.
+ *
+ * El importador es falso, como en las pruebas del host: el contrato de plataforma ya ejercita la
+ * escritura y la importación reales de cada runtime.
+ */
+import { assert, assertEquals, assertRejects } from "@std/assert"
+import { type Component, Context, type ModuleImporter } from "@stroma/core"
+import {
+  agentComponent,
+  approvalComponent,
+  type ApprovalPolicy,
+  type ApprovalService,
+  contentVersion,
+  type DeploymentApproval,
+  eventsComponent,
+  type ExtensionArtifact,
+  extensionHostComponent,
+  type ExtensionStore,
+  type ExtensionStoreFactory,
+  HarnessError,
+  type HarnessEvent,
+  installExtensionTool,
+  listExtensionsTool,
+  type Llm,
+  llmProvider,
+  type ManagedSession,
+  type ProfileArtifactDescriptor,
+  readExtensionManifest,
+  removeExtensionTool,
+  sessionStoreComponent,
+  toolsProvider,
+  unverifiedReport,
+} from "../mod.ts"
+import { echoLlm, MemorySessionFileSystem, withTimeout } from "./support/harness.ts"
+
+// -------------------------------------------------------------------------------------------------
+// Store en memoria y utilidades
+// -------------------------------------------------------------------------------------------------
+
+class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
+  /** Clave: `<perfil>/<id>/<versión>`. */
+  readonly files = new Map<string, string>()
+  /** Índice por nombre de perfil. */
+  readonly indexes = new Map<string, string>()
+  /** Aprobaciones durables registradas. */
+  readonly approvals: DeploymentApproval[] = []
+  /** Descriptores escritos. */
+  readonly descriptors: ProfileArtifactDescriptor[] = []
+
+  forProfile(name: string): ExtensionStore {
+    return new MemoryExtensionStore(this, name)
+  }
+
+  recordProfileApproval(name: string, approval: DeploymentApproval): Promise<void> {
+    this.approvals.push({ ...approval, profile: name })
+    return Promise.resolve()
+  }
+
+  writeProfileDescriptor(_name: string, descriptor: ProfileArtifactDescriptor): Promise<void> {
+    this.descriptors.push(descriptor)
+    return Promise.resolve()
+  }
+
+  index(profile: string): string {
+    return this.indexes.get(profile) ?? ""
+  }
+
+  recordLines(profile: string): readonly Record<string, unknown>[] {
+    const text = this.index(profile).trim()
+    return text.length === 0 ? [] : text.split("\n").map((line) => JSON.parse(line))
+  }
+}
+
+class MemoryExtensionStore implements ExtensionStore {
+  readonly #factory: MemoryExtensionStoreFactory
+  readonly #profile: string
+
+  constructor(factory: MemoryExtensionStoreFactory, profile: string) {
+    this.#factory = factory
+    this.#profile = profile
+  }
+
+  writeModule(id: string, version: string, source: string): Promise<ExtensionArtifact> {
+    this.#factory.files.set(`${this.#profile}/${id}/${version}`, source)
+    return Promise.resolve({
+      version,
+      url: `mem://${this.#profile}/${id}/${version}`,
+      path: `${this.#profile}/${id}/${version}/mod.js`,
+    })
+  }
+
+  removeModule(id: string): Promise<void> {
+    for (const key of [...this.#factory.files.keys()]) {
+      if (key.startsWith(`${this.#profile}/${id}/`)) this.#factory.files.delete(key)
+    }
+    return Promise.resolve()
+  }
+
+  readModule(id: string, version: string): Promise<string | undefined> {
+    return Promise.resolve(this.#factory.files.get(`${this.#profile}/${id}/${version}`))
+  }
+
+  readIndex(): Promise<string | undefined> {
+    const text = this.#factory.indexes.get(this.#profile)
+    return Promise.resolve(text === undefined || text.length === 0 ? undefined : text)
+  }
+
+  appendIndex(line: string): Promise<void> {
+    const previous = this.#factory.indexes.get(this.#profile) ?? ""
+    this.#factory.indexes.set(this.#profile, `${previous}${line}\n`)
+    return Promise.resolve()
+  }
+
+  removeAll(): Promise<void> {
+    for (const key of [...this.#factory.files.keys()]) {
+      if (key.startsWith(`${this.#profile}/`)) this.#factory.files.delete(key)
+    }
+    this.#factory.indexes.delete(this.#profile)
+    return Promise.resolve()
+  }
+}
+
+/** Importador que resuelve `mem://<perfil>/<id>/<versión>` contra un mapa por id. */
+function importerFor(modules: Map<string, Component>): ModuleImporter {
+  return (url) => {
+    const id = /^mem:\/\/[^/]+\/([^/]+)\//.exec(url)?.[1]
+    const entry = id === undefined ? undefined : modules.get(id)
+    if (entry === undefined) return Promise.reject(new Error(`no module registered for ${url}`))
+    return Promise.resolve({ component: entry })
+  }
+}
+
+/** Componente que registra una tool: es lo que un artefacto montado publica. */
+function toolModule(name: string): Component {
+  return {
+    inject: ["tools"],
+    provide: [],
+    apply: async function* (ctx) {
+      yield ctx.tools.register({
+        name,
+        description: `${name} tool`,
+        execute: () => `ran:${name}`,
+      })
+    },
+  }
+}
+
+const SOURCE =
+  "export const component = { inject: [], provide: [], apply: async function* () {} }\n"
+
+/** Manifiesto mínimo válido de un fuente. */
+function manifest(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: "line_count",
+    purpose: "Cuenta líneas del workspace",
+    format: "source",
+    scope: "profile",
+    entry: SOURCE,
+    provides: [],
+    consumes: [],
+    effects: [],
+    deps: [],
+    ...overrides,
+  }
+}
+
+// -------------------------------------------------------------------------------------------------
+// Montaje de una sesión con las tools de despliegue
+// -------------------------------------------------------------------------------------------------
+
+interface MountOptions {
+  readonly store: MemoryExtensionStoreFactory
+  readonly modules?: Map<string, Component>
+  readonly profile?: string
+  readonly llm?: Llm
+  readonly policy?: ApprovalPolicy
+  readonly maxExtensions?: number
+}
+
+interface Mounted {
+  readonly ctx: Context
+  readonly session: ManagedSession
+  readonly fileSystem: MemorySessionFileSystem
+}
+
+async function mount(options: MountOptions, reuse?: Mounted): Promise<Mounted> {
+  const fileSystem = reuse?.fileSystem ?? new MemorySessionFileSystem()
+  const ctx = Context.create()
+  await Promise.all([
+    ctx.use(eventsComponent()).await(),
+    ctx.use(llmProvider(options.llm ?? echoLlm())).await(),
+    ctx.use(toolsProvider([])).await(),
+  ])
+  const composition: Component[] = [
+    // Sin política explícita la capacidad pregunta por plazo: las pruebas de flujo esperan que la
+    // tarjeta se resuelva sin interacción, y las que la niegan pasan su propia política.
+    approvalComponent({ policy: options.policy ?? (() => "allow") }),
+    extensionHostComponent({
+      store: options.store,
+      importer: importerFor(options.modules ?? new Map()),
+    }),
+    installExtensionTool({
+      store: options.store,
+      ...(options.maxExtensions === undefined ? {} : { maxExtensions: options.maxExtensions }),
+    }),
+    removeExtensionTool({ store: options.store }),
+    listExtensionsTool(),
+    agentComponent(),
+  ]
+  await ctx.use(sessionStoreComponent({
+    directory: "sessions",
+    fileSystem,
+    createId: () => "session-1",
+    ...(options.profile === undefined ? {} : { profile: options.profile }),
+    composition,
+  })).await()
+  const session = reuse === undefined
+    ? await ctx.sessionStore.create()
+    : await ctx.sessionStore.open("session-1")
+  if (!session) throw new Error("the session was not restored")
+  return { ctx, session, fileSystem }
+}
+
+/** Servicio de aprobación de la sesión montada. */
+function approvalOf(mounted: Mounted): ApprovalService {
+  const service = mounted.session.service("approval")
+  assert(service !== undefined, "la sesión no publica 'approval'")
+  return service
+}
+
+/** Registros del `.jsonl` de la sesión. */
+function recordsOf(mounted: Mounted): readonly Record<string, unknown>[] {
+  const text = mounted.fileSystem.text("sessions/session-1.jsonl")
+  if (text === undefined) return []
+  return text.trimEnd().split("\n").map((line) => JSON.parse(line) as Record<string, unknown>)
+}
+
+/** Resúmenes de las aprobaciones que llegaron al cliente, en orden. */
+function requestedSummaries(events: readonly HarnessEvent[]): readonly string[] {
+  return events.flatMap((event) =>
+    event.type === "approval.requested" ? [event.request.summary] : []
+  )
+}
+
+// -------------------------------------------------------------------------------------------------
+// Manifiesto
+// -------------------------------------------------------------------------------------------------
+
+Deno.test("el manifiesto acepta un fuente y deja unverified lo no declarado", () => {
+  const read = readExtensionManifest(manifest())
+  assertEquals(read.id, "line_count")
+  assertEquals(read.format, "source")
+  assertEquals(read.scope, "profile")
+  assertEquals(read.capabilities, unverifiedReport())
+  assertEquals(read.provenance, { kind: "authored" })
+  assertEquals(read.version, undefined)
+  assertEquals(read.builtWith, undefined)
+})
+
+Deno.test("el manifiesto rechaza format package con su código", () => {
+  const error = assertThrowsHarness(() => readExtensionManifest(manifest({ format: "package" })))
+  assertEquals(error.code, "unsupported_format")
+  assert(error.message.includes("D163"))
+})
+
+Deno.test("el manifiesto rechaza scope session con su código", () => {
+  const error = assertThrowsHarness(() => readExtensionManifest(manifest({ scope: "session" })))
+  assertEquals(error.code, "unsupported_scope")
+  assert(error.message.includes("profile deployment"))
+})
+
+Deno.test("un bundle exige builtWith y procedencia built", () => {
+  const bundle = { format: "bundle", builtWith: "esbuild@0.25.0" }
+  const error = assertThrowsHarness(() => readExtensionManifest(manifest(bundle)))
+  assert(error.message.includes("requires provenance"))
+
+  const withoutBuilder = assertThrowsHarness(() =>
+    readExtensionManifest(manifest({
+      format: "bundle",
+      provenance: { kind: "built", inputs: ["src/mod.ts"] },
+    }))
+  )
+  assert(withoutBuilder.message.includes("requires builtWith"))
+
+  const read = readExtensionManifest(manifest({
+    ...bundle,
+    provenance: { kind: "built", inputs: ["src/mod.ts"] },
+    sourceHash: "0123456789abcdef",
+  }))
+  assertEquals(read.format, "bundle")
+  assertEquals(read.builtWith, "esbuild@0.25.0")
+  assertEquals(read.sourceHash, "0123456789abcdef")
+})
+
+Deno.test("un fuente con procedencia built se rechaza", () => {
+  const error = assertThrowsHarness(() =>
+    readExtensionManifest(manifest({
+      builtWith: "esbuild@0.25.0",
+      provenance: { kind: "built", inputs: ["src/mod.ts"] },
+    }))
+  )
+  assert(error.message.includes('cannot declare provenance "built"'))
+})
+
+Deno.test("el manifiesto aplica el lint de portabilidad al entry", () => {
+  const error = assertThrowsHarness(() =>
+    readExtensionManifest(manifest({ entry: "const m = await import('node:fs')\n" }))
+  )
+  assert(error.message.includes("not portable"))
+  assertEquals(error.code, "invalid_input")
+})
+
+Deno.test("el manifiesto valida keys, efectos y deps", () => {
+  assertThrowsHarness(() =>
+    readExtensionManifest(manifest({ provides: ["tools"], consumes: ["tools"] }))
+  )
+  assertThrowsHarness(() => readExtensionManifest(manifest({ deps: ["esbuild", "esbuild"] })))
+  assertThrowsHarness(() => readExtensionManifest(manifest({ effects: [""] })))
+  assertThrowsHarness(() => readExtensionManifest(manifest({ provides: ["not a key"] })))
+})
+
+Deno.test("las capacidades declaradas llevan uno de los tres estados", () => {
+  const capabilities = {
+    network: { value: "direct", state: "declared" },
+    timers: { value: true, state: "declared" },
+    fs: { value: false, state: "unverified" },
+    shell: { value: false, state: "unverified" },
+    hooks: { value: ["tools.pre_execute"], state: "declared" },
+    globals: { value: [], state: "unverified" },
+  }
+  const read = readExtensionManifest(manifest({ capabilities }))
+  assertEquals(read.capabilities.network, { value: "direct", state: "declared" })
+
+  const error = assertThrowsHarness(() =>
+    readExtensionManifest(manifest({
+      capabilities: { ...capabilities, network: { value: "direct", state: "observed" } },
+    }))
+  )
+  assert(error.message.includes("state must be verified, declared or unverified"))
+})
+
+// -------------------------------------------------------------------------------------------------
+// Tools de despliegue
+// -------------------------------------------------------------------------------------------------
+
+Deno.test("install_extension escribe artefacto, índice, aprobación y rastro", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store, profile: "dev" })
+  try {
+    const result = await mounted.session.tools.execute("install_extension", manifest()) as {
+      readonly id: string
+      readonly hash: string
+      readonly profile: string
+      readonly activeInSession: boolean
+    }
+    const hash = await contentVersion(SOURCE)
+    assertEquals(result.id, "line_count")
+    assertEquals(result.hash, hash)
+    assertEquals(result.profile, "dev")
+    assertEquals(result.activeInSession, true)
+
+    // El artefacto quedó escrito con la versión de contenido.
+    assertEquals(store.files.get(`dev/line_count/${hash}`), SOURCE)
+    // El índice declara el intent con los nombres del contrato de Stroma.
+    assertEquals(store.recordLines("dev"), [{
+      type: "install",
+      id: "line_count",
+      purpose: "Cuenta líneas del workspace",
+      version: hash,
+      scope: "profile",
+      intent: { inject: [], provide: [] },
+      createdAt: store.approvals[0]?.at,
+    }])
+    // La aprobación durable se ata a (perfil, id, hash) y guarda el informe mostrado.
+    assertEquals(store.approvals.length, 1)
+    assertEquals(store.approvals[0]?.profile, "dev")
+    assertEquals(store.approvals[0]?.hash, hash)
+    assertEquals(store.approvals[0]?.capabilities, unverifiedReport())
+    // El rastro va al log como auditoría, no como mensaje.
+    const deployment = recordsOf(mounted).find((record) => record.type === "extension.deploy")
+    assertEquals(deployment?.deployment, {
+      action: "install",
+      id: "line_count",
+      hash,
+      profile: "dev",
+      at: store.approvals[0]?.at,
+    })
+    assertEquals(
+      mounted.session.entries().some((entry) => entry.extensionDeploy !== undefined),
+      true,
+    )
+    assertEquals(mounted.session.session.messages(), [])
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la tarjeta de instalación ata id@hash y nombra el perfil", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store, profile: "dev" })
+  try {
+    const tool = mounted.session.tools.definitions().find((entry) =>
+      entry.name === "install_extension"
+    )
+    assert(tool?.approval !== undefined)
+    const card = await tool.approval(manifest({ consumes: ["tools"], deps: ["esbuild"] }))
+    assert(card !== undefined)
+    const hash = await contentVersion(SOURCE)
+    assertEquals(card.kind, "extension.install")
+    assertEquals(card.artifact, { id: "line_count", hash, scope: "profile" })
+    assert(card.summary.includes('profile "dev"'))
+    const details = card.details as Record<string, unknown>
+    assertEquals(details.artifact, `line_count@${hash}`)
+    assertEquals(details.profile, "dev")
+    assertEquals(details.deps, ["esbuild"])
+    assert(String(details.effect).includes("live sessions do not change"))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("una sesión sin perfil rechaza la instalación y pide --profile", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store })
+  try {
+    const error = await assertRejects(
+      () => mounted.session.tools.execute("install_extension", manifest()),
+      HarnessError,
+    )
+    assertEquals(error.code, "invalid_input")
+    assert(error.message.includes("--profile"))
+    assertEquals(store.index("dev"), "")
+    assertEquals(store.approvals, [])
+    assertEquals(recordsOf(mounted).some((record) => record.type === "extension.deploy"), false)
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("sin aprobación de la tarjeta no se escribe nada", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store, profile: "dev", policy: () => "deny" })
+  try {
+    await assertRejects(
+      () => mounted.session.tools.execute("install_extension", manifest()),
+      HarnessError,
+    )
+    assertEquals(store.files.size, 0)
+    assertEquals(store.index("dev"), "")
+    assertEquals(store.approvals, [])
+    assertEquals(recordsOf(mounted).some((record) => record.type === "extension.deploy"), false)
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("instalar en otro perfil exige una segunda confirmación", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const seen: HarnessEvent[] = []
+  const mounted = await mount({ store, profile: "dev", policy: () => "allow" })
+  try {
+    mounted.ctx.events.subscribe((event) => seen.push(event))
+    const running = mounted.session.tools.execute(
+      "install_extension",
+      manifest({ profile: "prod" }),
+    )
+    const requested = await waitForPending(mounted)
+    assert(requested.summary.includes('"prod"'))
+    assert(requested.summary.includes('This session belongs to "dev"'))
+    // Sin la segunda confirmación el despliegue no ocurre.
+    assertEquals(approvalOf(mounted).resolve(requested.id, { outcome: "denied" }), true)
+    const error = await assertRejects(() => running, HarnessError)
+    assertEquals(error.code, "permission_denied")
+    assertEquals(store.index("prod"), "")
+
+    const confirmed = mounted.session.tools.execute(
+      "install_extension",
+      manifest({ profile: "prod" }),
+    )
+    const second = await waitForPending(mounted)
+    assertEquals(approvalOf(mounted).resolve(second.id, { outcome: "allowed" }), true)
+    const result = await confirmed as {
+      readonly profile: string
+      readonly activeInSession: boolean
+    }
+    assertEquals(result.profile, "prod")
+    assertEquals(result.activeInSession, false)
+    assertEquals(store.recordLines("prod").length, 1)
+    assertEquals(store.index("dev"), "")
+    // La tarjeta del artefacto la resolvió la política; la segunda confirmación sí viaja al
+    // cliente —una por intento— y nombra el alcance: otro perfil, no el de la sesión.
+    const confirmations = requestedSummaries(seen)
+    assertEquals(confirmations.length, 2)
+    for (const summary of confirmations) {
+      assert(summary.includes('"prod"'))
+      assert(summary.includes("another profile"))
+    }
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el tope del perfil acota las instalaciones nuevas", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store, profile: "dev", maxExtensions: 1 })
+  try {
+    await mounted.session.tools.execute("install_extension", manifest())
+    const error = await assertRejects(
+      () => mounted.session.tools.execute("install_extension", manifest({ id: "other" })),
+      HarnessError,
+    )
+    assertEquals(error.code, "invalid_input")
+    assert(error.message.includes("the limit is 1"))
+    // Reinstalar el mismo id es una versión nueva y no suma.
+    const updated = await mounted.session.tools.execute(
+      "install_extension",
+      manifest({ entry: `${SOURCE}// v2\n` }),
+    ) as { readonly hash: string }
+    const secondHash = await contentVersion(`${SOURCE}// v2\n`)
+    assertEquals(updated.hash, secondHash)
+    assertEquals(store.recordLines("dev").length, 2)
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("remove_extension anexa la retirada y deja el rastro", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store, profile: "dev" })
+  try {
+    await mounted.session.tools.execute("install_extension", manifest())
+    const result = await mounted.session.tools.execute(
+      "remove_extension",
+      { id: "line_count" },
+    ) as { readonly id: string; readonly profile: string }
+    assertEquals(result.profile, "dev")
+    assertEquals(store.recordLines("dev").at(-1)?.type, "remove")
+    const deployments = mounted.session.entries()
+      .map((entry) => entry.extensionDeploy)
+      .filter((value) => value !== undefined)
+    assertEquals(deployments.length, 2)
+    assertEquals(deployments[1], {
+      action: "remove",
+      id: "line_count",
+      profile: "dev",
+      at: deployments[1]?.at,
+    })
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("list_extensions devuelve el perfil y lo montado", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store, profile: "dev" })
+  try {
+    // Antes de instalar: el perfil no declara nada.
+    assertEquals(await mounted.session.tools.execute("list_extensions", {}), {
+      profile: "dev",
+      extensions: [],
+    })
+    await mounted.session.tools.execute("install_extension", manifest())
+    // La sesión viva no cambia hasta recargarse (I8): la extensión aún no está montada.
+    const listed = await mounted.session.tools.execute("list_extensions", {}) as {
+      readonly extensions: readonly unknown[]
+    }
+    assertEquals(listed.extensions, [])
+    const reopened = await mount({
+      store,
+      profile: "dev",
+      modules: new Map([["line_count", toolModule("line_count")]]),
+    }, mounted)
+    try {
+      assertEquals(reopened.session.profile, "dev")
+      assert(reopened.session.tools.list().some((tool) => tool.name === "line_count"))
+      const after = await reopened.session.tools.execute("list_extensions", {}) as {
+        readonly extensions: readonly { readonly id: string; readonly state: string }[]
+      }
+      assertEquals(after.extensions.map((info) => info.id), ["line_count"])
+      assertEquals(after.extensions[0]?.state, "active")
+    } finally {
+      await reopened.ctx.fiber.dispose()
+    }
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el manifiesto inválido no toca el perfil", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store, profile: "dev" })
+  try {
+    const error = await assertRejects(
+      () => mounted.session.tools.execute("install_extension", manifest({ format: "package" })),
+      HarnessError,
+    )
+    assertEquals(error.code, "unsupported_format")
+    assertEquals(store.files.size, 0)
+    assertEquals(store.approvals, [])
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+/** `assertThrows` con la forma del error del harness. */
+function assertThrowsHarness(run: () => unknown): HarnessError {
+  try {
+    run()
+  } catch (error) {
+    if (error instanceof HarnessError) return error
+    throw error
+  }
+  throw new Error("the call did not throw")
+}
+
+/**
+ * Espera la solicitud de aprobación pendiente.
+ *
+ * Sondea el servicio en vez de escuchar el bus: el evento puede publicarse antes de que la prueba se
+ * suscriba, y un `await` sobre un evento ya emitido cuelga. La carrera contra reloj convierte ese
+ * cuelgue en un fallo visible.
+ */
+async function waitForPending(
+  mounted: Mounted,
+): Promise<{ readonly id: string; readonly summary: string }> {
+  return await withTimeout(
+    new Promise((resolve) => {
+      const poll = (): void => {
+        const request = approvalOf(mounted).pending().at(-1)
+        if (request === undefined) {
+          setTimeout(poll, 5)
+          return
+        }
+        resolve({ id: request.id, summary: request.summary })
+      }
+      poll()
+    }),
+  )
+}

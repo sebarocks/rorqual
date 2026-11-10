@@ -34,6 +34,15 @@ export const HarnessErrorCode = {
   TOO_MANY_STREAMS: "too_many_streams",
   /** La capacidad existe en el contrato pero todavía no tiene implementación. */
   NOT_IMPLEMENTED: "not_implemented",
+  /**
+   * El manifiesto de un artefacto pide un formato que esta fase no ejecuta.
+   *
+   * `format: "package"` está reservado (M16.2, D163): el esquema lo nombra para que el mensaje diga
+   * qué falta, no para fingir que se soporta.
+   */
+  UNSUPPORTED_FORMAT: "unsupported_format",
+  /** El manifiesto pide un ámbito retirado o reservado; hoy solo vive `profile` (D156). */
+  UNSUPPORTED_SCOPE: "unsupported_scope",
 } as const
 
 export type HarnessErrorCode = (typeof HarnessErrorCode)[keyof typeof HarnessErrorCode]

@@ -812,12 +812,13 @@ despliegue**: registro del índice (M14.1, D148), validación del `intent` (M14.
 instanciación por sesión (M14.3, S1), instalación con aprobación durable (M14.6, D150), modo
 `profile` (M14.7), descriptor (M14.8), retirada (M14.9) y formato `source`/`bundle` (M14.10); el
 cierre (M14.14, D155) descartó el kit de conformidad y el cargador de desarrollo. **M16.1 retiró la
-autoextensión de sesión** (D156–D163): no hay generación, snapshot ni tools de instalación en
-sesión, y el agente instalará en el perfil con aprobación por hash en M16.2. Sigue M11 (subagentes)
-y la deuda declarada como P12, P13, P14 (descomposición plugin-first de `fs`), P15 (reconexión,
-recursos y OAuth), P16 (arranque: TUI/ACP, mismo origen, driver sin proceso), P17 (perfiles:
-allowlists, publicación y barrido), P18 (modo `ask`: listado de archivos y salida ANSI) y P19
-(extensiones: paquetes en runtime, builder, Creator y recolección).
+autoextensión de sesión** (D156–D163): no hay generación ni snapshot, y **M16.2** añadió el
+despliegue desde el agente con aprobación por `(perfil, id@hash)` (D164–D167) sin volver a instalar
+desde la sesión: la tool escribe en el perfil. Sigue M11 (subagentes) y la deuda declarada como P12,
+P13, P14 (descomposición plugin-first de `fs`), P15 (reconexión, recursos y OAuth), P16 (arranque:
+TUI/ACP, mismo origen, driver sin proceso), P17 (perfiles: allowlists, publicación y barrido), P18
+(modo `ask`: listado de archivos y salida ANSI) y P19 (extensiones: paquetes en runtime, builder,
+Creator y recolección).
 
 ### Despliegue de extensiones
 
@@ -834,9 +835,10 @@ La extensión es **despliegue de perfil**, no una API del agente para mutar el r
 ```
 
 El canal humano y de CI es `profile --install` / `profile --remove`, con confirmación por terminal.
-El agente no instala desde la sesión: las tools `install_extension`/`remove_extension` llegan en
-M16.2 con aprobación por `(perfil, id@hash)`. Cada artefacto es un único `mod.js`; los workers y el
-sandbox quedan fuera, y el artefacto cumple el mismo contrato que un componente escrito a mano.
+El agente despliega con las tools `install_extension`/`remove_extension` (M16.2) y una aprobación
+por `(perfil, id@hash)`: con `list_extensions` en la composición ordinaria y las de escritura en el
+Creator (M16.4). Cada artefacto es un único `mod.js`; los workers y el sandbox quedan fuera, y el
+artefacto cumple el mismo contrato que un componente escrito a mano.
 
 ### Transportes
 
@@ -866,7 +868,7 @@ cerrado si no se configura.
 Verificación actual:
 
 ```bash
-deno task test              # 798 tests del harness, Stroma, lanzador y cliente web
+deno task test              # 817 tests del harness, Stroma, lanzador y cliente web
 deno task test:node         # la misma suite en Node
 deno task test:platform:deno  # 27 comprobaciones del contrato
 deno task test:platform:node  # 28 comprobaciones del contrato
@@ -922,11 +924,11 @@ crear sesión. M14 dejó el perfil como unidad de despliegue y **M16.1 retiró l
 sesión** (D156–D163): el formato de sesión es v6, la cabecera graba `profile` como metadata,
 `POST /sessions/:id/reload` remonta el índice vigente y no hay generación ni snapshot que
 reproducir. El cierre (M14.14, D155) descartó el kit de conformidad y el cargador de desarrollo: el
-ciclo real es instalar con `profile --install` y recargar. Queda el despliegue desde el agente
-(M16.2), el builder (M16.3), el Creator (M16.4), y los subagentes (M11, al final por coste). La
-contención nativa sigue en **P9.3** y la postura de hoy está en [`confianza.md`](confianza.md). Un
-perfil es **despliegue**, no una capacidad: elige entre composiciones que el código registra y fija
-opciones que ellas declaran.
+ciclo real es instalar con `profile --install` o desde el agente (M16.2) y recargar. Quedan el
+builder (M16.3), el Creator (M16.4), y los subagentes (M11, al final por coste). La contención
+nativa sigue en **P9.3** y la postura de hoy está en [`confianza.md`](confianza.md). Un perfil es
+**despliegue**, no una capacidad: elige entre composiciones que el código registra y fija opciones
+que ellas declaran.
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir
 fuera del workspace. No cambia el modelo, pero sí decide si Rorqual es una librería o solo un

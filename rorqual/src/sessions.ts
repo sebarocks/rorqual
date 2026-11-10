@@ -7,6 +7,8 @@ import type {
   CompactionInfo,
   ContainmentService,
   ExecutionMode,
+  ExtensionDeployInfo,
+  ExtensionDeployment,
   HarnessEvents,
   ManagedSession,
   Message,
@@ -273,6 +275,23 @@ interface CompactionRecord {
   readonly usage?: TokenUsage
 }
 
+/**
+ * Despliegue de una extensión de perfil (M16.2).
+ *
+ * No es transcript: el lector lo acepta y lo salta, así que la sesión se relee con los mismos
+ * mensajes. El despliegue ocurre fuera de la sesión —en el perfil—, y esto es su rastro de
+ * auditoría. `deployment.id` es la extensión, no la entrada: el sobre anidado evita que el
+ * identificador de la extensión choque con el `id` del árbol (v2), igual que `approval` con su
+ * auditoría.
+ */
+interface ExtensionDeployRecord {
+  readonly type: "extension.deploy"
+  /** Presentes desde v2; en versiones anteriores el registro no tiene identidad propia. */
+  readonly id?: string
+  readonly parentId?: string | null
+  readonly deployment: ExtensionDeployInfo
+}
+
 /** Todo lo que puede aparecer en el `.jsonl` de una sesión. */
 type SessionLogRecord =
   | SessionRecord
@@ -280,6 +299,15 @@ type SessionLogRecord =
   | OperationRecord
   | ApprovalRecord
   | CompactionRecord
+  | ExtensionDeployRecord
+
+/** Registros que ocupan un lugar en el árbol de la sesión. */
+type LogEntryRecord =
+  | MessageRecord
+  | OperationRecord
+  | ApprovalRecord
+  | CompactionRecord
+  | ExtensionDeployRecord
 
 /**
  * Registro leído y su lugar en el árbol.
@@ -290,14 +318,14 @@ type SessionLogRecord =
 interface SessionLogEntry {
   readonly id?: string
   readonly parentId?: string | null
-  readonly record: MessageRecord | OperationRecord | ApprovalRecord | CompactionRecord
+  readonly record: LogEntryRecord
 }
 
 /** Entrada ya migrada: pertenece al árbol y su `parentId` apunta a una entrada anterior. */
 interface ChainedEntry {
   readonly id: string
   readonly parentId: string | null
-  readonly record: MessageRecord | OperationRecord | ApprovalRecord | CompactionRecord
+  readonly record: LogEntryRecord
 }
 
 /** Lo que `readSessionFile` devuelve: versión de archivo, cabecera y árbol migrado. */
@@ -1108,7 +1136,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
      * detrás del otro en vez de compartir el mismo `parentId`.
      */
     const write = (
-      record: MessageRecord | OperationRecord | ApprovalRecord | CompactionRecord,
+      record: LogEntryRecord,
     ): Promise<void> => {
       const next = writes.then(async () => {
         const entryId = nextEntryId()
@@ -1269,6 +1297,30 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
             })
           })
         })
+        // El despliegue de una extensión ocurre fuera de la sesión —en el perfil—, pero la sesión
+        // que lo pidió deja su rastro: es auditoría, no transcript, y el lector lo salta. El
+        // registro nombra la extensión dentro de `deployment`: el `id` de la entrada es del árbol.
+        yield events.on("extension.deployed", (deployment) => {
+          if (!isExtensionDeployment(deployment)) {
+            throw new TypeError("extension.deployed received malformed metadata")
+          }
+          if (deployment.sessionId !== id) {
+            throw new HarnessError(
+              "invalid_input",
+              `extension.deployed belongs to another session: ${deployment.sessionId}`,
+            )
+          }
+          return write({
+            type: "extension.deploy",
+            deployment: {
+              action: deployment.action,
+              id: deployment.id,
+              ...(deployment.hash === undefined ? {} : { hash: deployment.hash }),
+              profile: deployment.profile,
+              at: deployment.at,
+            },
+          })
+        })
       },
     }
     try {
@@ -1374,7 +1426,10 @@ type SessionMigrator = (state: SessionFormatState) => SessionFormatState
  * entradas con ids sintéticos y estables por posición (`legacy-N`); v2→v3 solo declara la versión,
  * porque `workspace` y `mode` no existen en el archivo viejo y se resuelven con el default del store
  * al montarlo. v3→v6 son también solo declaración: las versiones retiradas 4 y 5 nunca se migran
- * (el lector las rechaza) y v6 no añade registros, solo deja `profile` como metadata.
+ * (el lector las rechaza) y v6 no añade registros a la migración, solo deja `profile` como metadata.
+ * M16.2 añade el registro `extension.deploy` a v6 sin subir la versión, con el mismo precedente que
+ * `operation` (6.5), `approval` (M4a) y `compaction` (M9): un binario anterior lo aparta en
+ * cuarentena, que es no destructiva.
  */
 const SESSION_MIGRATORS: Readonly<Record<number, SessionMigrator>> = {
   0: (state) => ({ ...state, version: 1 }),
@@ -1566,6 +1621,15 @@ function readEntry(
       ...(record.usage === undefined ? {} : { usage: record.usage }),
     })
   }
+  if (record.type === "extension.deploy") {
+    if (!isExtensionDeployInfo(record.deployment)) {
+      throw new Error(`Invalid session record in ${path}`)
+    }
+    return entryFields(record, version, path, index, {
+      type: "extension.deploy",
+      deployment: record.deployment,
+    })
+  }
   throw new Error(`Invalid session record in ${path}`)
 }
 
@@ -1575,7 +1639,7 @@ function entryFields(
   version: number,
   path: string,
   index: number,
-  value: MessageRecord | OperationRecord | ApprovalRecord | CompactionRecord,
+  value: LogEntryRecord,
 ): SessionLogEntry {
   if (version < TREE_VERSION) return { record: value }
   if (typeof record.id !== "string" || record.id.length === 0) {
@@ -1762,6 +1826,9 @@ function toEntryInfo(entry: ChainedEntry): SessionEntryInfo {
   if (entry.record.type === "approval") {
     return { id: entry.id, parentId: entry.parentId, approval: entry.record.approval }
   }
+  if (entry.record.type === "extension.deploy") {
+    return { id: entry.id, parentId: entry.parentId, extensionDeploy: entry.record.deployment }
+  }
   if (entry.record.type === "compaction") {
     return {
       id: entry.id,
@@ -1791,7 +1858,7 @@ function toEntryInfo(entry: ChainedEntry): SessionEntryInfo {
  * archivo manda. Se construye campo a campo para que un `type` ajeno no pueda colarse.
  */
 function wireRecord(
-  record: MessageRecord | OperationRecord | ApprovalRecord | CompactionRecord,
+  record: LogEntryRecord,
   id: string,
   parentId: string | null,
   version: number,
@@ -1813,6 +1880,9 @@ function wireRecord(
       tokensBefore: record.tokensBefore,
       ...(record.usage === undefined ? {} : { usage: record.usage }),
     }
+  }
+  if (record.type === "extension.deploy") {
+    return { type: "extension.deploy", id, parentId, deployment: record.deployment }
   }
   return {
     type: "operation",
@@ -1957,6 +2027,31 @@ function isCompactionAudit(value: unknown): value is CompactionAudit {
   if (typeof value.sessionId !== "string" || value.sessionId.length === 0) return false
   if (value.reason !== "manual" && value.reason !== "threshold") return false
   return isCompactionRecord(value)
+}
+
+/**
+ * Valida el rastro de un despliegue de extensión, leído del archivo o emitido por el hook.
+ *
+ * La acción es el único campo con valores cerrados; `hash` es opcional porque una retirada no
+ * nombra versión. El lector y el observador comparten esta validación para que una emisión
+ * malformada no acabe en el `.jsonl` y ponga la sesión en cuarentena.
+ */
+function isExtensionDeployInfo(value: unknown): value is ExtensionDeployInfo {
+  if (!isRecord(value)) return false
+  if (value.action !== "install" && value.action !== "remove") return false
+  if (typeof value.id !== "string" || value.id.length === 0) return false
+  if (value.hash !== undefined && (typeof value.hash !== "string" || value.hash.length === 0)) {
+    return false
+  }
+  if (typeof value.profile !== "string" || value.profile.length === 0) return false
+  return typeof value.at === "string" && value.at.length > 0
+}
+
+/** Valida el payload del hook: el rastro más la sesión que lo presenció. */
+function isExtensionDeployment(value: unknown): value is ExtensionDeployment {
+  if (!isRecord(value)) return false
+  if (typeof value.sessionId !== "string" || value.sessionId.length === 0) return false
+  return isExtensionDeployInfo(value)
 }
 
 /** Valida el workspace que el entrypoint declara; una cadena vacía no identifica nada. */

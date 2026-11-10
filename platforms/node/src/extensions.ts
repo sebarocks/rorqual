@@ -14,10 +14,10 @@ import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import type {
+  DeploymentApproval,
   ExtensionArtifact,
   ExtensionStore,
   ExtensionStoreFactory,
-  ProfileArtifactApproval,
   ProfileArtifactDescriptor,
 } from "@rorqual/harness"
 import { hasSystemCode } from "./errors.ts"
@@ -64,6 +64,11 @@ export function nodeExtensionStore(
       const directory = profileDirectory(name)
       if (!isProfileApproval(approval)) {
         throw new TypeError("Invalid profile artifact approval")
+      }
+      // La línea se escribe en el archivo de ese perfil: si el registro nombra otro, la auditoría
+      // diría que se aprobó algo en un perfil donde no está.
+      if (approval.profile !== name) {
+        throw new TypeError("The approval profile does not match the store profile")
       }
       await mkdir(directory, { recursive: true })
       const line = `${JSON.stringify({ type: "approval", ...approval })}\n`
@@ -163,11 +168,13 @@ function isProfileDescriptor(value: ProfileArtifactDescriptor): boolean {
     provenance.inputs.every((input) => typeof input === "string")
 }
 
-function isProfileApproval(value: ProfileArtifactApproval): boolean {
+function isProfileApproval(value: DeploymentApproval): boolean {
   if (typeof value !== "object" || value === null) return false
   if (typeof value.id !== "string" || !COMPONENT_ID.test(value.id)) return false
-  if (typeof value.version !== "string" || !VERSION.test(value.version)) return false
+  if (typeof value.hash !== "string" || !VERSION.test(value.hash)) return false
+  if (typeof value.profile !== "string" || !PROFILE_NAME.test(value.profile)) return false
   if (value.scope !== "profile") return false
+  if (typeof value.capabilities !== "object" || value.capabilities === null) return false
   return typeof value.at === "string" && value.at.length > 0
 }
 

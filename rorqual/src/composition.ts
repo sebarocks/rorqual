@@ -15,6 +15,7 @@ import { agentComponent, type AgentOptions } from "./agent.ts"
 import { approvalComponent } from "./capabilities/approval.ts"
 import { environmentContextComponent, type EnvironmentOptions } from "./capabilities/environment.ts"
 import { extensionHostComponent } from "./capabilities/extensions.ts"
+import { listExtensionsTool } from "./capabilities/extension-tools.ts"
 import { fsProvider, fsTools, fsWriteTools } from "./capabilities/fs.ts"
 import { localFileSystemBackend, type LocalFileSystemPort } from "./capabilities/fs-local.ts"
 import type { PathPort } from "./capabilities/paths.ts"
@@ -201,6 +202,14 @@ export function capabilitiesComposition(
           if (verdict !== "allow" && verdict !== "ask" && verdict !== "deny") {
             throw new TypeError(`approval.policy.${kind} must be allow, ask or deny`)
           }
+          // El perfil no puede subir su propio privilegio de despliegue (D167): permitir
+          // `extension.install` sin tarjeta haría que el artefacto se aprobara a sí mismo. Puede
+          // endurecerlo con `ask` o `deny`, que es la dirección segura.
+          if (kind === "extension.install" && verdict === "allow") {
+            throw new TypeError(
+              'approval.policy cannot allow "extension.install": every hash is approved by a human',
+            )
+          }
         }
       }
       return raw
@@ -284,6 +293,9 @@ export function capabilitiesComposition(
               ? {}
               : { maxExtensions: extensions.maxExtensions as number }),
           }),
+          // Consultar no concede privilegios: `list_extensions` va también en la composición
+          // ordinaria (Q3 del plan de M16). Instalar y retirar son del Creator (M16.4).
+          listExtensionsTool(),
         )
       }
       components.push(agentComponent())

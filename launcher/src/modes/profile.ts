@@ -1,9 +1,10 @@
 /**
  * Modo `profile`: instala o retira un artefacto en un perfil, fuera de una sesión (M14.6–M14.9).
  *
- * No monta agente, sesión ni store de sesiones: para instalar lee un manifiesto (`id`, `purpose`,
- * `inject`, `provide`, `source`), muestra el `id@hash` y pregunta por el terminal; para retirar pide el
- * identificador y confirma. Solo con una respuesta afirmativa escribe la declaración (el `install`
+ * No monta agente, sesión ni store de sesiones: para instalar lee un manifiesto —la forma de
+ * despliegue de M16.2 (`format`, `scope`, `entry`, `provides`, `consumes`, …) o la forma corta
+ * anterior—, muestra el `id@hash` y pregunta por el terminal; para retirar pide el identificador y
+ * confirma. Solo con una respuesta afirmativa escribe la declaración (el `install`
  * o el `remove` del índice, más la aprobación durable si instala). El perfil destino es el de
  * `--profile`; la pregunta no viaja en la selección.
  *
@@ -11,11 +12,15 @@
  * `fs.write`, `shell` o `web.mutate` que haga después pasa por su costura en la sesión (D150).
  */
 import {
+  type CapabilityReport,
   contentVersion,
+  type CreateComponentInput,
   installProfileArtifact,
   isProfileName,
+  manifestToCreateInput,
   type ProfileArtifactDescriptor,
   readCreateInput,
+  readExtensionManifest,
   removeProfileArtifact,
 } from "@rorqual/harness"
 import type { Composition, FlagSpec, LauncherPorts } from "../contracts.ts"
@@ -25,7 +30,7 @@ const FLAGS: readonly FlagSpec[] = [
   {
     name: "install",
     kind: "string",
-    description: "Manifiesto JSON del artefacto (id, purpose, inject, provide, source)",
+    description: "Manifiesto JSON del artefacto (forma de despliegue o forma corta)",
     validate: (value) => {
       if (typeof value !== "string" || value.length === 0) {
         throw usageError("--install requires a manifest path")
@@ -103,12 +108,11 @@ export const profileComposition: Composition<LauncherPorts> = {
       } catch {
         throw usageError(`the manifest is not valid JSON: ${path}`)
       }
-      const valid = readCreateInput(manifest)
-      const version = await contentVersion(valid.source)
-      const descriptor = (manifest as Record<string, unknown>).descriptor
+      const { input, descriptor, capabilities } = readManifest(manifest)
+      const version = await contentVersion(input.source)
 
       const answer = await terminal.ask(
-        `Install "${valid.id}" (${version}) in profile "${name}"? [y/N] `,
+        `Install "${input.id}" (${version}) in profile "${name}"? [y/N] `,
         controller.signal,
       )
       if (answer === undefined || !/^y(es)?$/i.test(answer.trim())) {
@@ -118,14 +122,45 @@ export const profileComposition: Composition<LauncherPorts> = {
       const result = await installProfileArtifact({
         store,
         profile: name,
-        input: valid,
-        ...(descriptor === undefined
-          ? {}
-          : { descriptor: descriptor as ProfileArtifactDescriptor }),
+        input,
+        ...(descriptor === undefined ? {} : { descriptor }),
+        ...(capabilities === undefined ? {} : { capabilities }),
       })
       ports.output(`Installed ${result.id}@${result.version} in profile "${name}".`)
     } finally {
       stop()
     }
   },
+}
+
+/**
+ * Lee el manifiesto del canal humano en cualquiera de sus dos formas (M16.2).
+ *
+ * La forma de despliegue (`format`, `scope`, `entry`, `provides`, `consumes`, …) es la misma que usa
+ * el agente: una sola definición de lo que es un artefacto aceptable, y el camino humano y el de CI
+ * pueden instalar lo que el agente produjo. La forma corta (`id`, `purpose`, `inject`, `provide`,
+ * `source`) se conserva para los manifiestos escritos a mano.
+ */
+function readManifest(manifest: unknown): {
+  readonly input: CreateComponentInput
+  readonly descriptor?: ProfileArtifactDescriptor
+  readonly capabilities?: CapabilityReport
+} {
+  const record = typeof manifest === "object" && manifest !== null && !Array.isArray(manifest)
+    ? manifest as Record<string, unknown>
+    : undefined
+  if (record?.entry !== undefined) {
+    const deployment = readExtensionManifest(record)
+    return {
+      input: manifestToCreateInput(deployment),
+      ...(deployment.descriptor === undefined ? {} : { descriptor: deployment.descriptor }),
+      capabilities: deployment.capabilities,
+    }
+  }
+  return {
+    input: readCreateInput(manifest),
+    ...(record?.descriptor === undefined
+      ? {}
+      : { descriptor: record.descriptor as ProfileArtifactDescriptor }),
+  }
 }
