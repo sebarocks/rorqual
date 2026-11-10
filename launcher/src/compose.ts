@@ -235,11 +235,10 @@ function rootComponents<P extends LauncherPorts>(
       mode: selection.root.executionMode ?? "full",
       ...(root.containment === undefined ? {} : { containment: root.containment }),
       ...(root.approvalRules === undefined ? {} : { approvalRules: root.approvalRules }),
-      // El perfil declarado en la selección se monta por sesión (S1, M14.3). La gramática no lo
-      // interpreta: el lanzador solo reenvía el nombre que ya validó su lector.
-      ...(selection.source.kind === "profile"
-        ? { profile: selection.source.name, profileDigest: selection.source.digest }
-        : {}),
+      // El perfil seleccionado monta sus artefactos en cada sesión (S1, M14.3, D158). La gramática
+      // no lo interpreta: el lanzador solo reenvía el nombre que ya validó su lector. El digest no
+      // viaja al store: no hay generación que calcular (M16).
+      ...(selection.source.kind === "profile" ? { profile: selection.source.name } : {}),
       composition: resolved.tree,
     }),
     runManagerComponent(),

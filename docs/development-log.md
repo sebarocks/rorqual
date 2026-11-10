@@ -7,34 +7,35 @@ ejecución.
 
 ## Estado
 
-| Fase / etapa     | Alcance                       | Estado  | Tests                       |
-| ---------------- | ----------------------------- | ------- | --------------------------- |
-| 1                | Context y efectos revertibles | cerrada | 19                          |
-| 2                | Dependencias y componentes    | cerrada | 31 (50 en total)            |
-| 3                | Lifecycle reactivo            | cerrada | 24 (74 en total)            |
-| 4                | Loader declarativo            | cerrada | 26 (100 en total)           |
-| 5                | Agent harness mínimo          | cerrada | 10 (110 en total)           |
-| 5.1              | Harness interactivo local     | cerrada | 19 (129 en total)           |
-| 5.2              | API interactiva HTTP/SSE      | cerrada | 31 (160 en total)           |
-| 5.3              | Cliente Web mínimo            | cerrada | 23 (183 en total)           |
-| 6.0              | Modos de evento y tools       | cerrada | 23 (206 en total)           |
-| 6.1              | `fs` de solo lectura          | cerrada | 43 (249 en total)           |
-| 6.2              | `approval`                    | cerrada | 17 (266 en total)           |
-| 6.3              | `shell`                       | cerrada | 35 (301 en total)           |
-| 6.4              | `web`                         | cerrada | 67 (368 en total)           |
-| 6.5              | Intercepción y reversibilidad | cerrada | 33 (401 en total)           |
-| Portabilidad 0–3 | Plataformas Deno, Node y Bun  | cerrada | 7 (408 en total) + contrato |
-| 7                | Autoextensión                 | cerrada | 21 (429 en total)           |
-| —                | Replay (M7)                   | cerrada | 15 (444 en total)           |
-| 8                | Confianza (M5, M4 y M3)       | cerrada | 45 (489 en total)           |
-| —                | Conversación (M2 v3, M1, M6)  | cerrada | 23 (512 en total)           |
-| 9                | Contexto (M8 y M9)            | cerrada | 41 (553 en total)           |
-| 10               | Escritura (M10 y M10b)        | cerrada | 31 (584 en total)           |
-| 11               | Cliente MCP (M12)             | cerrada | 66 (650 en total)           |
-| 12               | Lanzador (M15)                | cerrada | 52 (702 en total)           |
-| 13               | Perfiles (M13)                | cerrada | 73 (775 en total)           |
-| —                | Modo `ask` (D147)             | cerrada | 5 (780 en total)            |
-| 14               | Artefactos de perfil (M14)    | cerrada | 45 (825 en total)           |
+| Fase / etapa     | Alcance                         | Estado   | Tests                       |
+| ---------------- | ------------------------------- | -------- | --------------------------- |
+| 1                | Context y efectos revertibles   | cerrada  | 19                          |
+| 2                | Dependencias y componentes      | cerrada  | 31 (50 en total)            |
+| 3                | Lifecycle reactivo              | cerrada  | 24 (74 en total)            |
+| 4                | Loader declarativo              | cerrada  | 26 (100 en total)           |
+| 5                | Agent harness mínimo            | cerrada  | 10 (110 en total)           |
+| 5.1              | Harness interactivo local       | cerrada  | 19 (129 en total)           |
+| 5.2              | API interactiva HTTP/SSE        | cerrada  | 31 (160 en total)           |
+| 5.3              | Cliente Web mínimo              | cerrada  | 23 (183 en total)           |
+| 6.0              | Modos de evento y tools         | cerrada  | 23 (206 en total)           |
+| 6.1              | `fs` de solo lectura            | cerrada  | 43 (249 en total)           |
+| 6.2              | `approval`                      | cerrada  | 17 (266 en total)           |
+| 6.3              | `shell`                         | cerrada  | 35 (301 en total)           |
+| 6.4              | `web`                           | cerrada  | 67 (368 en total)           |
+| 6.5              | Intercepción y reversibilidad   | cerrada  | 33 (401 en total)           |
+| Portabilidad 0–3 | Plataformas Deno, Node y Bun    | cerrada  | 7 (408 en total) + contrato |
+| 7                | Autoextensión                   | retirada | 21 (429 en total)           |
+| —                | Replay (M7)                     | cerrada  | 15 (444 en total)           |
+| 8                | Confianza (M5, M4 y M3)         | cerrada  | 45 (489 en total)           |
+| —                | Conversación (M2 v3, M1, M6)    | cerrada  | 23 (512 en total)           |
+| 9                | Contexto (M8 y M9)              | cerrada  | 41 (553 en total)           |
+| 10               | Escritura (M10 y M10b)          | cerrada  | 31 (584 en total)           |
+| 11               | Cliente MCP (M12)               | cerrada  | 66 (650 en total)           |
+| 12               | Lanzador (M15)                  | cerrada  | 52 (702 en total)           |
+| 13               | Perfiles (M13)                  | cerrada  | 73 (775 en total)           |
+| —                | Modo `ask` (D147)               | cerrada  | 5 (780 en total)            |
+| 14               | Artefactos de perfil (M14)      | cerrada  | 45 (825 en total)           |
+| 15               | Despliegue de extensiones (M16) | en curso | −27 (798 en total)          |
 
 > Los totales de la columna «Tests» son el histórico de cada fase. **D116** retiró 10 pruebas de
 > `web`; el ciclo de mejoras abrió con el replay (M7, 444) y cada etapa sumó las suyas: 489 la
@@ -47,7 +48,9 @@ ejecución.
 > publicación con su rango de harness, M14.9 la retirada de un artefacto del perfil, M14.10 el
 > formato `source`/`bundle` con su procedencia, M14.11 el mapeo generación→conjunto, M14.12 la
 > reproducción desde el snapshot archivado, M14.13 la recarga explícita y M14.14 el cierre con D155:
-> el kit de conformidad y el cargador de desarrollo quedan fuera del plan.
+> el kit de conformidad y el cargador de desarrollo quedan fuera del plan. **M16.1** retiró la
+> autoextensión de sesión, la generación y el snapshot: se borraron las pruebas de ese régimen y se
+> reescribieron las del host de perfil, así que la suite vigente es **798**.
 
 `deno fmt` / `deno lint` / `deno task check` limpios y `deno test` en verde.
 
@@ -2404,8 +2407,8 @@ suite completa del harness no corría en modo strip-only porque el núcleo tení
 sesiones en Windows) y la Fase 4 (Workers) no cambian.
 
 **Siguiente paso.** Fase 7 (autoextensión) sobre la costura ya fija; el análisis y el plan están en
-[`fase-7-plan.md`](fase-7-plan.md). La distribución npm es un trabajo aparte: exige decidir formato
-de publicación, versionado y `exports`, y no bloquea el agnosticismo del código.
+[`fase-7-plan.md`](archive/fase-7-plan.md). La distribución npm es un trabajo aparte: exige decidir
+formato de publicación, versionado y `exports`, y no bloquea el agnosticismo del código.
 
 ---
 
@@ -2459,7 +2462,7 @@ deja como _runtime-deprecated_; sigue funcionando, pero hay que migrarlo antes d
 P10.3 (grafo de Deno) y P10.6 (npm) no cambian.
 
 **Siguiente paso.** Fase 7 (autoextensión); el análisis y el plan están en
-[`fase-7-plan.md`](fase-7-plan.md).
+[`fase-7-plan.md`](archive/fase-7-plan.md).
 
 ---
 
@@ -2525,7 +2528,7 @@ límite de tiempo, fuera del MVP. **P11.4**: **P10.2** sigue abierta para el `.j
 **P11.5**: el caché crece con versiones exitosas; el tope de 16 y el borrado lo acotan. **P11.6**:
 la suite completa bajo Bun sigue pendiente. **P11.7**: el host no comprueba que `inject`/`provide`
 del input coincidan con los del módulo. El detalle está en
-[`fase-7-revision.md`](fase-7-revision.md).
+[`fase-7-revision.md`](archive/fase-7-revision.md).
 
 **Siguiente paso.** Fase 8 solo con una necesidad demostrada; el aislamiento del código generado es
 la primera candidata natural.
@@ -4572,3 +4575,78 @@ terceros; tiene validación de versiones al instalar, inspección de la API viva
 skill y HMR, que es otra escala. Un kit de autoría solo tendría sentido si Rorqual publicara un
 contrato para terceros; si eso pasa, se reabre como una fase propia con el modelo de DSH como
 referencia. Queda como no objetivo en el §14 del modelo y no genera deuda.
+
+## Etapa 5 — M16 (despliegue de extensiones)
+
+### M16.1 — Retirada de la autoextensión de sesión
+
+**Resumen.** La Fase 7 había dejado un segundo régimen junto al perfil: el agente creaba un `mod.js`
+en la sesión, con su índice, su aprobación, su tope y su ciclo de vida. M14 añadió el perfil como
+unidad de declaración, pero mantuvo la sesión como unidad de carga y, para reproducirla, la
+generación, el snapshot y la declaración archivada. M16.1 retira ese régimen entero: la extensión es
+**despliegue de perfil** (D156) y la sesión solo instancia. La Fase 7 queda archivada en
+[`docs/archive/`](archive/) como registro; no se reescribe su historia.
+
+**Qué se retira.**
+
+- Las tools `create_component`, `remove_component` y `list_components`, `extensionCleanupComponent`
+  y el seam de aprobación de la instalación de sesión. La aprobación de despliegue llega con
+  `install_extension` en M16.2.
+- `ExtensionStoreFactory.forSession`, `listSessions` y el índice `<home>/extensions/<sesión>/`. Los
+  directorios existentes se ignoran; no se borran.
+- `Extensions.install`/`remove`: el servicio pasa a ser de solo lectura (`list`) y publica el estado
+  de lo que el perfil declaró.
+- `EXTENSION_MAX_PER_SESSION`; el tope pasa a `EXTENSION_MAX_PER_PROFILE` (16, ajustable con
+  `extensions.maxExtensions`) y el exceso se reporta, no se monta en silencio.
+- `extensionGeneration`, `GenerationSnapshot`, `verifyGeneration`, `extensionGeneration()` y su
+  entrada canónica; `declarations/<hash>.json` y `declarations/<hash>.entries.json`;
+  `archiveDeclaration`, `archiveGenerationEntries` y `readGenerationEntries` en el contrato y en los
+  stores de Deno, Node y Bun.
+- El registro `generation` del `.jsonl`, el `profileDigest` de la cabecera y el del `SessionConfig`.
+  `SessionStore.reload` ya no calcula ni anexa generaciones: remonta el índice vigente.
+- Los tests de instalación de sesión, generación, snapshot y limpieza, y el smoke `smoke:extension`;
+  en su lugar, el host de perfil y `smoke:deployment`.
+
+**Contrato resultante.**
+
+- Formato de sesión **v6**: `{ v, id, createdAt, workspace?, mode?, profile? }`. `profile` es
+  **metadata informativa** (D158): dice con qué perfil nació, pero el montaje lo decide el
+  lanzamiento. Sin `--profile`, la sesión abre con la composición por defecto y reporta el perfil
+  que tenía.
+- v4 y v5 se rechazan con un motivo explícito («retired by M16 (D162)») y la cuarentena genérica; no
+  hay migración. v0–v3 siguen migrando en memoria.
+- El host lee el índice del perfil, verifica el hash de cada artefacto, valida el `intent` contra el
+  árbol y publica `extensions`; `scope: "session"` queda reservado y una línea que lo declare es
+  malformada.
+- El camino humano/CI no cambia: `profile --install`, `profile --remove`, el descriptor y la
+  aprobación durable siguen en `installProfileArtifact`/`removeProfileArtifact`.
+
+**Decisiones D156–D163** (registradas aquí y en el plan de la Fase 14).
+
+- **D156 · La extensión es despliegue de perfil.** El perfil es la unidad de carga; la sesión solo
+  instancia. La autoextensión de sesión se retira.
+- **D157 · El agente despliega con aprobación humana.** Tarjeta por `(perfil, id@hash)`, alcance
+  «todas las sesiones del perfil», cada hash se aprueba, confirmación extra para otro perfil. Las
+  tools llegan en M16.2; M16.1 solo retira las de sesión.
+- **D158 · Sin generación.** El perfil vigente es la verdad; `profile` queda como metadata
+  informativa; la auditoría es el evento del log, el índice del perfil y `approvals.jsonl`.
+- **D159 · Builder de autoría determinista.** `BuilderPort` del harness, implementado por la
+  plataforma; el runtime no lo monta; misma entrada y versión producen el mismo hash (M16.3).
+- **D160 · `CapabilityReport` con tres estados.** `verified`/`declared`/`unverified`; no es
+  exhaustivo; `fetch` directo permitido y `ctx.web` recomendado en la guía (M16.3).
+- **D161 · Creator como composición.** No es un modo del lanzador; el perfil lo elige (M16.4).
+- **D162 · Formato de sesión v6 sin compatibilidad.** Se borran los lectores v4/v5; el producto
+  empieza en 1.0.0.
+- **D163 · Nivel 3 como dirección no comprometida.** El manifiesto y la aprobación se preparan para
+  el grafo, pero no se implementa la pluginización total.
+
+**Deuda P19 (nueva).** Resolución de paquetes en runtime (`format: "package"` está reservado y se
+rechaza), multi-archivo, despliegue en browser/workers, HMR de perfil, UI de extensiones,
+recolección de módulos que ninguna sesión referencia y nivel 3 de pluginización. La poda documental
+completa (README, guías, modelo, tesis, distribución) es M16.4; M16.1 solo corrige lo que dejó de
+ser cierto en los comandos y archiva la Fase 7.
+
+**Validación.** `deno task verify` en 0: **798** pruebas en Deno y en Node, contratos **27/28/27** y
+modos **17/17/17**. `deno task smoke:deployment` recorre instalar en el perfil → montar → usar →
+reabrir → retirar → recargar. `deno fmt`, `deno lint`, `deno task check` y `deno task check:no-host`
+limpios.

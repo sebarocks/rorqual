@@ -119,65 +119,49 @@ Deno.test("una sesión v1 se lee sin cuarentena", async () => {
   }
 })
 
-Deno.test("un registro de generación cambia la generación vigente sin entrar en el árbol", async () => {
+Deno.test("una sesión v6 graba el perfil como metadata informativa", async () => {
   const fileSystem = new MemorySessionFileSystem()
-  const first = "a".repeat(64)
-  const second = "b".repeat(64)
-  await fileSystem.appendTextFile(
-    "sessions/reload.jsonl",
-    log(
-      header("reload", {
-        v: SESSION_FORMAT_VERSION,
-        profile: "dev",
-        profileDigest: "c".repeat(64),
-        generation: first,
-      }),
-      { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
-      {
-        type: "generation",
-        generation: second,
-        profileDigest: "c".repeat(64),
-        createdAt: "2026-10-01T01:00:00.000Z",
-      },
-    ),
+  const original = log(
+    header("v6", { v: SESSION_FORMAT_VERSION, profile: "dev" }),
+    { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
   )
+  await fileSystem.appendTextFile("sessions/v6.jsonl", original)
 
+  // El lanzamiento no selecciona perfil: la cabecera dice con cuál nació, pero no lo impone (D158).
   const ctx = await openStore(fileSystem)
   try {
     const [info] = ctx.sessionStore.list()
-    assertEquals(info?.generation, second)
     assertEquals(info?.profile, "dev")
-    // El registro de recarga no es una entrada del árbol: el transcript sigue teniendo un mensaje.
-    const opened = await ctx.sessionStore.open("reload")
+    const opened = await ctx.sessionStore.open("v6")
     assertEquals(opened?.entries().length, 1)
     assertEquals(opened?.session.messages(), [{ role: "user", content: "hola" }])
+    // Abrir no reescribe: la cabecera y su metadata quedan como estaban.
+    assertEquals(fileSystem.text("sessions/v6.jsonl"), original)
   } finally {
     await ctx.fiber.dispose()
   }
 })
 
-Deno.test("una sesión v4 se lee, migra a v5 en memoria y no se reescribe", async () => {
-  const fileSystem = new MemorySessionFileSystem()
-  const original = log(
-    header("v4", {
-      v: 4,
-      workspace: "/tmp/proyecto",
-      mode: "full",
-      generation: "d".repeat(64),
-    }),
-    { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
-  )
-  await fileSystem.appendTextFile("sessions/v4.jsonl", original)
-
-  const ctx = await openStore(fileSystem)
-  try {
-    assertEquals(ctx.sessionStore.list().map(({ id }) => id), ["v4"])
-    assertEquals(ctx.sessionStore.history("v4"), [{ role: "user", content: "hola" }])
-    // La migración es en memoria: el archivo conserva su versión y no gana el perfil que no grabó.
-    assertEquals(fileSystem.text("sessions/v4.jsonl"), original)
-    assertEquals(ctx.sessionStore.list()[0]?.profile, undefined)
-  } finally {
-    await ctx.fiber.dispose()
+Deno.test("una sesión v4 o v5 se rechaza sin migración", async () => {
+  for (const version of [4, 5]) {
+    const fileSystem = new MemorySessionFileSystem()
+    const name = `v${version}`
+    await fileSystem.appendTextFile(
+      `sessions/${name}.jsonl`,
+      log(
+        header(name, { v: version, profile: "dev", generation: "d".repeat(16) }),
+        { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
+      ),
+    )
+    const ctx = await openStore(fileSystem)
+    try {
+      assertEquals(ctx.sessionStore.list(), [], `v${version}`)
+      const [entry] = ctx.sessionStore.quarantined()
+      assertEquals(entry?.id, name)
+      assert(entry.error.includes("retired by M16"), entry.error)
+    } finally {
+      await ctx.fiber.dispose()
+    }
   }
 })
 

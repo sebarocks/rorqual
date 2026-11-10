@@ -49,9 +49,8 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       ? {}
       : { globalFile: homeLayout(layout.home, nodePathStyle).instructions }),
   }
-  const extensionStore = layout?.extensions === undefined ? undefined : nodeExtensionStore({
-    directory: layout.extensions,
-    ...(layout.profiles === undefined ? {} : { profiles: layout.profiles }),
+  const extensionStore = layout?.profiles === undefined ? undefined : nodeExtensionStore({
+    profiles: layout.profiles,
   })
   return {
     llm: apiKey !== undefined && model !== undefined

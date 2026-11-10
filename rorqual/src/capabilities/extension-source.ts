@@ -1,29 +1,21 @@
 /**
- * Validación de portabilidad del código que el agente genera (D112).
+ * Validación de portabilidad del código de un artefacto de extensión (D112).
  *
  * No es una barrera de seguridad: un componente corre in-process y siempre puede alcanzar globals
  * por vías que un escaneo de texto no ve. Es un lint que evita que lo generado dependa de un host o
  * de un paquete, porque el artefacto tiene que cargar igual en Deno, Node y Bun (D109). La barrera
  * real es la aprobación (D111); el aislamiento de ejecución queda para una fase posterior.
  *
- * Se validan también la identidad y la forma del input, para que la tool y el servicio compartan una
- * sola definición de lo que es una entrada aceptable.
+ * Se validan también la identidad y la forma del input, para que la instalación de perfil y el
+ * despliegue compartan una sola definición de lo que es una entrada aceptable.
  */
-import type {
-  CreateComponentInput,
-  ExtensionIntent,
-  ExtensionScope,
-  ExtensionStoreFactory,
-} from "../contracts.ts"
+import type { CreateComponentInput } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
-import { canonicalJson } from "./approval-audit.ts"
 
 /** Tope del módulo generado: un componente pequeño, no un paquete. */
 export const EXTENSION_SOURCE_MAX_BYTES = 64 * 1024
 /** Tope de dependencies declaradas en `inject` y `provide`. */
 export const EXTENSION_MAX_KEYS = 16
-/** Tope de extensiones vivas por sesión (mitigación del riesgo de caché creciente). */
-export const EXTENSION_MAX_PER_SESSION = 16
 
 const ID = /^[a-z][a-z0-9_-]{0,63}$/
 const VERSION = /^[0-9a-f]{12,64}$/
@@ -226,72 +218,6 @@ export async function contentVersion(source: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", UTF8.encode(source))
   const bytes = new Uint8Array(digest).subarray(0, 8)
   return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-}
-
-/** Entrada efectiva de un índice de perfil que entra en la generación (modelo §8, I5). */
-/**
- * Verifica que el conjunto archivado de una generación produce el mismo hash (M14.11).
- *
- * No monta nada: es la primitiva de auditoría. Un archivo ausente o un conjunto alterado se
- * reportan cerrados.
- */
-export async function verifyGeneration(
-  store: ExtensionStoreFactory,
-  profile: string,
-  generation: string,
-): Promise<{ readonly ok: true } | { readonly ok: false; readonly reason: string }> {
-  const snapshot = await store.readGenerationEntries(profile, generation)
-  if (snapshot === undefined) {
-    return { ok: false, reason: `no archived entries for generation ${generation}` }
-  }
-  const computed = await extensionGeneration(snapshot.declaration, snapshot.entries)
-  if (computed !== generation) {
-    return { ok: false, reason: `the archived set hashes to ${computed}, not ${generation}` }
-  }
-  return { ok: true }
-}
-
-export interface ExtensionGenerationEntry {
-  readonly id: string
-  readonly version: string
-  readonly scope: ExtensionScope
-  readonly intent: ExtensionIntent
-}
-
-/**
- * Identidad de una generación de artefactos de perfil (I5, M14.4).
- *
- * `generation = H(declaración canónica ‖ descriptores ‖ entradas del índice, en orden)`. Hoy no hay
- * descriptores: `declaration` es el digest canónico del perfil (D142) y `entries` es la lista
- * efectiva de `install` del perfil, en orden de índice. Se canonicaliza con la misma regla que la
- * auditoría (D121), así que el orden de las claves no cambia el hash y el de las entradas sí.
- */
-export async function extensionGeneration(
-  declaration: string,
-  entries: readonly ExtensionGenerationEntry[],
-): Promise<string> {
-  // La identidad hashea solo los cuatro campos que deciden qué se monta. Cualquier metadata de
-  // lectura —el `purpose` del snapshot, por ejemplo— queda fuera: editar una etiqueta no puede
-  // cambiar la generación ni forzar una recarga (I5, M14.12).
-  const normalized = entries.map(({ id, version, scope, intent }) => ({
-    id,
-    version,
-    scope,
-    intent: { inject: [...intent.inject], provide: [...intent.provide] },
-  }))
-  const canonical = canonicalJson({ v: 1, declaration, entries: normalized })
-  if (canonical === undefined) {
-    throw new TypeError("the generation input is not JSON serializable")
-  }
-  const digest = await crypto.subtle.digest("SHA-256", UTF8.encode(canonical))
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("")
-}
-
-/** Recorta el source para el detalle del approval, sin partir un carácter multibyte. */
-export function previewSource(source: string, maxBytes: number): string {
-  const bytes = UTF8.encode(source)
-  if (bytes.length <= maxBytes) return source
-  return `${new TextDecoder().decode(bytes.subarray(0, maxBytes))}\n…`
 }
 
 function invalid(message: string): HarnessError {

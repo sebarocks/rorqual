@@ -1,26 +1,24 @@
 /**
- * Store de extensiones de Deno: un puerto real sobre `Deno.*` (Fase 7).
+ * Store de extensiones de Deno: un puerto real sobre `Deno.*` (M14, M16).
  *
- * Vive en la plataforma, no en el harness: el host solo conoce `ExtensionStoreFactory`. La ruta de
- * un módulo es `<directorio>/<sesión>/<componente>/<versión>/mod.js`; la versión es el hash de
- * contenido, así que una fuente nueva produce una URL nueva y el importador nativo no reutiliza la
- * versión anterior (D113).
+ * Vive en la plataforma, no en el harness: el host solo conoce `ExtensionStoreFactory`. Desde M16
+ * la extensión es despliegue de perfil (D156), así que el único ámbito es
+ * `profiles/<nombre>/extensions`; la ruta de un módulo es `<perfil>/extensions/<componente>/<versión>/mod.js`
+ * y la versión es el hash de contenido, así que una fuente nueva produce una URL nueva y el
+ * importador nativo no reutiliza la versión anterior (D113).
  *
  * La escritura es atómica (temporal + `rename`) y una versión existente no se pisa. `readModule`
- * devuelve `undefined` si el archivo no está, que es lo que la restauración interpreta como
- * extensión perdida. El índice es texto JSONL: el store no lo interpreta.
+ * devuelve `undefined` si el archivo no está, que es lo que el montaje interpreta como artefacto
+ * perdido. El índice es texto JSONL: el store no lo interpreta.
  */
 import type {
   ExtensionArtifact,
   ExtensionStore,
   ExtensionStoreFactory,
-  GenerationSnapshot,
   ProfileArtifactApproval,
   ProfileArtifactDescriptor,
 } from "@rorqual/harness"
 
-const DEFAULT_DIRECTORY = ".rorqual/extensions"
-const SESSION_ID = /^[a-zA-Z0-9_-]+$/
 const PROFILE_NAME = /^[a-z][a-z0-9_-]{0,63}$/
 /** Subdirectorio de artefactos dentro del perfil (modelo de extensiones, §4.3). */
 const PROFILE_EXTENSIONS = "extensions"
@@ -35,8 +33,6 @@ const APPROVALS = "approvals.jsonl"
 const META = "meta"
 
 export interface DenoExtensionStoreOptions {
-  /** Base del ámbito de sesión. Por defecto `.rorqual/extensions`. */
-  readonly directory?: string
   /**
    * Base de los perfiles (`<home>/profiles`). Sin ella, `forProfile` falla cerrado: el store no
    * inventa una raíz de perfil dentro del workspace (D117).
@@ -44,152 +40,50 @@ export interface DenoExtensionStoreOptions {
   readonly profiles?: string
 }
 
-/** Crea el factory que el host pide una vez por sesión. */
+/** Crea el factory que el host pide una vez por sesión montada. */
 export function denoExtensionStore(
   options: DenoExtensionStoreOptions = {},
 ): ExtensionStoreFactory {
-  const directory = normalizeDirectory(options.directory ?? DEFAULT_DIRECTORY)
   const profiles = options.profiles === undefined ? undefined : normalizeDirectory(options.profiles)
+  const profileDirectory = (name: string): string => {
+    if (profiles === undefined) {
+      throw new TypeError("The extension store has no profiles root")
+    }
+    if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
+      throw new TypeError(`Invalid extension profile name: ${String(name)}`)
+    }
+    return join(profiles, name, PROFILE_EXTENSIONS)
+  }
   return {
-    forSession(sessionId) {
-      if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId)) {
-        throw new TypeError(`Invalid extension session id: ${String(sessionId)}`)
-      }
-      return createStore(join(directory, sessionId))
-    },
     forProfile(name) {
-      if (profiles === undefined) {
-        throw new TypeError("The extension store has no profiles root")
-      }
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
-      return createStore(join(profiles, name, PROFILE_EXTENSIONS))
-    },
-    async archiveDeclaration(name, hash) {
-      if (profiles === undefined) {
-        throw new TypeError("The extension store has no profiles root")
-      }
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
-      if (typeof hash !== "string" || !VERSION.test(hash)) {
-        throw new TypeError(`Invalid extension generation: ${String(hash)}`)
-      }
-      const source = await readText(join(profiles, name, "profile.json"))
-      if (source === undefined) {
-        throw new Error(`The profile "${name}" has no declaration to archive`)
-      }
-      const directory = join(profiles, name, "declarations")
-      const path = join(directory, `${hash}.json`)
-      // Content-addressed: la misma generación es el mismo contenido; no se pisa.
-      if (await readText(path) !== undefined) return
-      await Deno.mkdir(directory, { recursive: true })
-      const temporary = `${path}.tmp-${crypto.randomUUID()}`
-      try {
-        await Deno.writeTextFile(temporary, source)
-        await Deno.rename(temporary, path)
-      } catch (error) {
-        await Deno.remove(temporary).catch(() => undefined)
-        throw error
-      }
+      return createStore(profileDirectory(name))
     },
     async recordProfileApproval(name, approval) {
-      if (profiles === undefined) {
-        throw new TypeError("The extension store has no profiles root")
-      }
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
+      const directory = profileDirectory(name)
       if (!isProfileApproval(approval)) {
         throw new TypeError("Invalid profile artifact approval")
       }
-      const directory = join(profiles, name, PROFILE_EXTENSIONS)
       await Deno.mkdir(directory, { recursive: true })
       const line = `${JSON.stringify({ type: "approval", ...approval })}\n`
       await Deno.writeTextFile(join(directory, APPROVALS), line, { append: true, create: true })
     },
     async writeProfileDescriptor(name, descriptor) {
-      if (profiles === undefined) {
-        throw new TypeError("The extension store has no profiles root")
-      }
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
+      const directory = join(profileDirectory(name), META)
       if (!isProfileDescriptor(descriptor)) {
         throw new TypeError("Invalid profile artifact descriptor")
       }
-      const directory = join(profiles, name, PROFILE_EXTENSIONS, META)
       await Deno.mkdir(directory, { recursive: true })
       const target = join(directory, `${descriptor.id}.json`)
       const temporary = `${target}.${crypto.randomUUID()}.tmp`
       await Deno.writeTextFile(temporary, `${JSON.stringify(descriptor, null, 2)}\n`)
       await Deno.rename(temporary, target)
     },
-    async archiveGenerationEntries(name, hash, snapshot) {
-      if (profiles === undefined) {
-        throw new TypeError("The extension store has no profiles root")
-      }
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
-      if (typeof hash !== "string" || !VERSION.test(hash)) {
-        throw new TypeError("Invalid generation hash")
-      }
-      if (!isGenerationSnapshot(snapshot)) {
-        throw new TypeError("Invalid generation snapshot")
-      }
-      const directory = join(profiles, name, "declarations")
-      await Deno.mkdir(directory, { recursive: true })
-      const target = join(directory, `${hash}.entries.json`)
-      try {
-        await Deno.stat(target)
-        return
-      } catch (error) {
-        if (!(error instanceof Deno.errors.NotFound)) throw error
-      }
-      const temporary = `${target}.${crypto.randomUUID()}.tmp`
-      await Deno.writeTextFile(temporary, `${JSON.stringify(snapshot, null, 2)}\n`)
-      await Deno.rename(temporary, target)
-    },
-    async readGenerationEntries(name, hash) {
-      if (profiles === undefined) return undefined
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
-      if (typeof hash !== "string" || !VERSION.test(hash)) {
-        throw new TypeError("Invalid generation hash")
-      }
-      let text: string
-      try {
-        text = await Deno.readTextFile(join(profiles, name, "declarations", `${hash}.entries.json`))
-      } catch (error) {
-        if (error instanceof Deno.errors.NotFound) return undefined
-        throw error
-      }
-      const parsed = JSON.parse(text) as GenerationSnapshot
-      if (!isGenerationSnapshot(parsed)) throw new TypeError("Invalid generation snapshot")
-      return parsed
-    },
-    async listSessions() {
-      const sessions: string[] = []
-      try {
-        for await (const entry of Deno.readDir(directory)) {
-          if (entry.isDirectory && SESSION_ID.test(entry.name)) sessions.push(entry.name)
-        }
-      } catch (error) {
-        if (error instanceof Deno.errors.NotFound) return []
-        throw error
-      }
-      return sessions.sort()
-    },
   }
 }
 
-function createStore(sessionDirectory: string): ExtensionStore {
-  const indexPath = join(sessionDirectory, INDEX)
-  const modulePath = (id: string, version: string): string =>
-    join(sessionDirectory, id, version, MODULE)
+function createStore(directory: string): ExtensionStore {
+  const indexPath = join(directory, INDEX)
+  const modulePath = (id: string, version: string): string => join(directory, id, version, MODULE)
 
   return {
     async writeModule(id, version, source): Promise<ExtensionArtifact> {
@@ -218,7 +112,7 @@ function createStore(sessionDirectory: string): ExtensionStore {
     async removeModule(id) {
       requireId(id)
       try {
-        await Deno.remove(join(sessionDirectory, id), { recursive: true })
+        await Deno.remove(join(directory, id), { recursive: true })
       } catch (error) {
         if (!(error instanceof Deno.errors.NotFound)) throw error
       }
@@ -230,7 +124,7 @@ function createStore(sessionDirectory: string): ExtensionStore {
     },
     readIndex: () => readText(indexPath),
     async appendIndex(line) {
-      await Deno.mkdir(sessionDirectory, { recursive: true })
+      await Deno.mkdir(directory, { recursive: true })
       await Deno.writeTextFile(indexPath, line.endsWith("\n") ? line : `${line}\n`, {
         append: true,
         create: true,
@@ -238,7 +132,7 @@ function createStore(sessionDirectory: string): ExtensionStore {
     },
     async removeAll() {
       try {
-        await Deno.remove(sessionDirectory, { recursive: true })
+        await Deno.remove(directory, { recursive: true })
       } catch (error) {
         if (!(error instanceof Deno.errors.NotFound)) throw error
       }
@@ -253,21 +147,6 @@ async function readText(path: string): Promise<string | undefined> {
     if (error instanceof Deno.errors.NotFound) return undefined
     throw error
   }
-}
-
-function isGenerationSnapshot(value: GenerationSnapshot): boolean {
-  if (typeof value !== "object" || value === null) return false
-  if (typeof value.declaration !== "string" || !VERSION.test(value.declaration)) return false
-  if (!Array.isArray(value.entries)) return false
-  return value.entries.every((entry) =>
-    typeof entry === "object" && entry !== null &&
-    typeof entry.id === "string" && COMPONENT_ID.test(entry.id) &&
-    typeof entry.version === "string" && VERSION.test(entry.version) &&
-    (entry.scope === "session" || entry.scope === "profile") &&
-    (entry.purpose === undefined || typeof entry.purpose === "string") &&
-    typeof entry.intent === "object" && entry.intent !== null &&
-    Array.isArray(entry.intent.inject) && Array.isArray(entry.intent.provide)
-  )
 }
 
 function isProfileDescriptor(value: ProfileArtifactDescriptor): boolean {

@@ -49,9 +49,8 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       ? {}
       : { globalFile: homeLayout(layout.home, denoPathStyle).instructions }),
   }
-  const extensionStore = layout?.extensions === undefined ? undefined : denoExtensionStore({
-    directory: layout.extensions,
-    ...(layout.profiles === undefined ? {} : { profiles: layout.profiles }),
+  const extensionStore = layout?.profiles === undefined ? undefined : denoExtensionStore({
+    profiles: layout.profiles,
   })
   return {
     llm: apiKey !== undefined && model !== undefined

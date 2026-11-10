@@ -10,7 +10,7 @@
  * `--allow-read` ni de APIs de host.
  */
 export const PROMPT_SECTIONS = String
-  .raw`{"type":"session","v":5,"id":"7c1e9a3b-2f4d-4e6a-9b8c-0d1e2f3a4b5c","createdAt":"2026-11-04T09:12:44.318Z","mode":"full"}
+  .raw`{"type":"session","v":6,"id":"7c1e9a3b-2f4d-4e6a-9b8c-0d1e2f3a4b5c","createdAt":"2026-11-04T09:12:44.318Z","mode":"full"}
 {"type":"message","id":"e1","parentId":null,"message":{"role":"system","content":"","sections":{"identity":"Eres un agente de replay."}}}
 {"type":"message","id":"e2","parentId":"e1","message":{"role":"user","content":"clock: fixed","source":"clock"}}
 {"type":"message","id":"e3","parentId":"e2","message":{"role":"user","content":"hola"}}

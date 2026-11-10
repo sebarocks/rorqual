@@ -492,13 +492,8 @@ function fakeExtensionStore(): ExtensionStoreFactory {
     removeAll: () => Promise.resolve(),
   }
   return {
-    forSession: () => store,
     forProfile: () => store,
-    listSessions: () => Promise.resolve([]),
-    archiveDeclaration: () => Promise.resolve(),
     recordProfileApproval: () => Promise.resolve(),
     writeProfileDescriptor: () => Promise.resolve(),
-    archiveGenerationEntries: () => Promise.resolve(),
-    readGenerationEntries: () => Promise.resolve(undefined),
   }
 }

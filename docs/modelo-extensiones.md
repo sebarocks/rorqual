@@ -2,12 +2,17 @@
 
 ## Metadatos
 
-| Campo               | Valor                                                                                        |
-| ------------------- | -------------------------------------------------------------------------------------------- |
-| Estado              | **Propuesta de diseño.** No implementada.                                                    |
-| Ámbito              | Carga, declaración, almacenamiento, artefacto, generación, aprobación y autoría.             |
-| Sujeto de confianza | El workspace para la autoridad (`roots`, `cwd`); el home del harness para el almacenamiento. |
-| Contratos afectados | `ExtensionStore`, `ExtensionRecord`, `SessionStoreOptions.composition`, formato de sesión.   |
+| Campo               | Valor                                                                                                       |
+| ------------------- | ----------------------------------------------------------------------------------------------------------- |
+| Estado              | **Implementación parcial.** Perfil y artefactos (M14); generación retirada (M16.1); poda pendiente (M16.4). |
+| Ámbito              | Carga, declaración, almacenamiento, artefacto, generación, aprobación y autoría.                            |
+| Sujeto de confianza | El workspace para la autoridad (`roots`, `cwd`); el home del harness para el almacenamiento.                |
+| Contratos afectados | `ExtensionStore`, `ExtensionRecord`, `SessionStoreOptions.composition`, formato de sesión.                  |
+
+> **Tras M16.1.** La extensión es **despliegue de perfil** (D156): la unidad de carga es el perfil,
+> no la sesión. La generación, el snapshot y la declaración archivada (§8–§10) se retiraron del
+> código; las secciones que los describen son históricas hasta la poda de M16.4. Ver
+> [`fase-14-plan.md`](fase-14-plan.md).
 
 Este documento fija el modelo. No describe implementación ni historial de decisiones.
 

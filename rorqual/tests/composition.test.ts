@@ -78,13 +78,11 @@ Deno.test("composición: capabilities monta fs, approval y el agente al final", 
 
 Deno.test("composición: las extensiones se montan con store y aparecen en kinds", () => {
   const store = {
-    forSession: () => {
-      throw new Error("unused")
-    },
     forProfile: () => {
       throw new Error("unused")
     },
-    listSessions: () => Promise.resolve([]),
+    recordProfileApproval: () => Promise.resolve(),
+    writeProfileDescriptor: () => Promise.resolve(),
   }
   const rich = entry({ extensionStore: store as never })
   assertEquals(rich.kinds?.includes("extension.install"), true)
@@ -190,7 +188,7 @@ Deno.test("composición: el árbol rico registra las tools de lectura y escritur
   }
 })
 
-Deno.test("composición: con store se monta el host de extensiones y sus tools", async () => {
+Deno.test("composición: con store se monta el host de extensiones sin tools de sesión", async () => {
   const emptyStore = {
     writeModule: () => Promise.reject(new Error("unused")),
     removeModule: () => Promise.resolve(),
@@ -200,14 +198,9 @@ Deno.test("composición: con store se monta el host de extensiones y sus tools",
     removeAll: () => Promise.resolve(),
   }
   const store = {
-    forSession: () => emptyStore,
     forProfile: () => emptyStore,
-    listSessions: () => Promise.resolve([]),
-    archiveDeclaration: () => Promise.resolve(),
     recordProfileApproval: () => Promise.resolve(),
     writeProfileDescriptor: () => Promise.resolve(),
-    archiveGenerationEntries: () => Promise.resolve(),
-    readGenerationEntries: () => Promise.resolve(undefined),
   }
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
@@ -223,9 +216,10 @@ Deno.test("composición: con store se monta el host de extensiones y sus tools",
   try {
     const managed = await ctx.sessionStore.create()
     const names = managed.tools.list().map((tool) => tool.name)
-    assert(names.includes("create_component"), "the extension tools must be registered")
-    assert(names.includes("remove_component"), "the extension tools must be registered")
-    assert(managed.service("extensions") !== undefined, "the extension host must be mounted")
+    // M16: la sesión ya no instala. El host monta lo que declara el perfil y no registra tools.
+    assert(!names.includes("create_component"), "the session install tools are retired")
+    assert(!names.includes("remove_component"), "the session install tools are retired")
+    assertEquals(managed.service("extensions")?.list(), [])
   } finally {
     await ctx.fiber.dispose()
   }

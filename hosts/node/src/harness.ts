@@ -42,7 +42,7 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
   const layout = home === undefined ? undefined : homeLayout(home, nodePathStyle)
   const extensionStore = layout === undefined
     ? undefined
-    : nodeExtensionStore({ directory: layout.extensions, profiles: layout.profiles })
+    : nodeExtensionStore({ profiles: layout.profiles })
   return {
     name: "node",
     ports: {

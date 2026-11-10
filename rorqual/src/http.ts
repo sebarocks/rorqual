@@ -321,12 +321,12 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
     },
     {
       /**
-       * Recarga explícita (M14.13).
+       * Recarga explícita (M14.13, M16).
        *
-       * El store desmonta y vuelve a montar el árbol contra la generación vigente de su perfil; el
+       * El store desmonta y vuelve a montar el árbol contra el índice vigente del perfil; el
        * transcript no cambia. Una sesión en ejecución responde 409 y una que no puede recargarse
-       * —sin perfil, anterior a v5 o con otro perfil en el lanzamiento— responde 400 nombrando el
-       * motivo. La respuesta lleva la generación efectiva.
+       * —sin perfil, o lanzada sin `--profile`— responde 400 nombrando el motivo. Sin generación
+       * (D158), la respuesta solo confirma la sesión que se remontó.
        */
       method: "POST",
       path: "/sessions/:id/reload",
@@ -335,7 +335,6 @@ function sessionRoutes(ctx: ApplyContext, options: ResolvedHttpOptions): readonl
         return jsonResponse(200, {
           id: managed.id,
           ...(managed.profile === undefined ? {} : { profile: managed.profile }),
-          ...(managed.generation === undefined ? {} : { generation: managed.generation }),
         })
       },
     },

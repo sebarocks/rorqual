@@ -64,8 +64,8 @@ export interface ProbePlatform {
   readonly serve: ServeFn
   /** Un intérprete POSIX para ejercitar el runner; `undefined` en una plataforma sin él. */
   readonly posixShell: string | undefined
-  /** Store de extensiones sobre un directorio temporal; `profiles` es la raíz del ámbito de perfil. */
-  createExtensionStore(directory: string, profiles?: string): ExtensionStoreFactory
+  /** Store de extensiones; `profiles` es la raíz del perfil y sin ella `forProfile` falla cerrado. */
+  createExtensionStore(profiles?: string): ExtensionStoreFactory
   createTempDirectory(prefix: string): Promise<string>
   removeDirectory(path: string): Promise<void>
 }
@@ -387,9 +387,9 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
   })
 
   test("el store de extensiones escribe un módulo que el runtime puede importar", async () => {
-    const directory = await platform.createTempDirectory("rorqual-extensions-")
+    const profiles = await platform.createTempDirectory("rorqual-extensions-")
     try {
-      const store = platform.createExtensionStore(directory).forSession("session-a")
+      const store = platform.createExtensionStore(profiles).forProfile("ana")
       const source = moduleSource("first")
       const artifact = await store.writeModule("probe", VERSION_A, source)
 
@@ -404,14 +404,14 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       const module = await import(artifact.url) as { readonly value?: unknown }
       assertEquals(module.value, "first")
     } finally {
-      await platform.removeDirectory(directory)
+      await platform.removeDirectory(profiles)
     }
   })
 
   test("dos versiones del mismo componente producen URLs distintas e importables", async () => {
-    const directory = await platform.createTempDirectory("rorqual-versions-")
+    const profiles = await platform.createTempDirectory("rorqual-versions-")
     try {
-      const store = platform.createExtensionStore(directory).forSession("session-a")
+      const store = platform.createExtensionStore(profiles).forProfile("ana")
       const first = await store.writeModule("probe", VERSION_A, moduleSource("first"))
       const second = await store.writeModule("probe", VERSION_B, moduleSource("second"))
 
@@ -419,14 +419,14 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       assertEquals((await import(first.url) as { readonly value?: unknown }).value, "first")
       assertEquals((await import(second.url) as { readonly value?: unknown }).value, "second")
     } finally {
-      await platform.removeDirectory(directory)
+      await platform.removeDirectory(profiles)
     }
   })
 
   test("la misma versión no se duplica ni se pisa", async () => {
-    const directory = await platform.createTempDirectory("rorqual-idempotent-")
+    const profiles = await platform.createTempDirectory("rorqual-idempotent-")
     try {
-      const store = platform.createExtensionStore(directory).forSession("session-a")
+      const store = platform.createExtensionStore(profiles).forProfile("ana")
       const source = moduleSource("first")
       const first = await store.writeModule("probe", VERSION_A, source)
       const again = await store.writeModule("probe", VERSION_A, source)
@@ -437,34 +437,34 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       await assertRejects(() => store.writeModule("probe", VERSION_A, moduleSource("other")))
       assertEquals(await store.readModule("probe", VERSION_A), source)
     } finally {
-      await platform.removeDirectory(directory)
+      await platform.removeDirectory(profiles)
     }
   })
 
-  test("el store rechaza ids y versiones que podrían escapar del directorio", async () => {
-    const directory = await platform.createTempDirectory("rorqual-traversal-")
+  test("el store rechaza ids, versiones y perfiles que podrían escapar del directorio", async () => {
+    const profiles = await platform.createTempDirectory("rorqual-traversal-")
     try {
-      const store = platform.createExtensionStore(directory).forSession("session-a")
+      const factory = platform.createExtensionStore(profiles)
+      const store = factory.forProfile("ana")
       for (const id of ["", "../x", "A", "with/slash", "probe\n"]) {
         await assertRejects(() => store.writeModule(id, VERSION_A, moduleSource("x")))
       }
       for (const version of ["", "xyz", "0123", "../0123456789ab"]) {
         await assertRejects(() => store.writeModule("probe", version, moduleSource("x")))
       }
-      await assertRejects(() => {
-        platform.createExtensionStore(directory).forSession("../session")
-        return Promise.resolve()
-      })
+      for (const name of ["../escape", "Ana", ""]) {
+        assertThrows(() => factory.forProfile(name), "TypeError")
+      }
     } finally {
-      await platform.removeDirectory(directory)
+      await platform.removeDirectory(profiles)
     }
   })
 
   test("removeModule y removeAll retiran los artefactos", async () => {
-    const directory = await platform.createTempDirectory("rorqual-remove-")
+    const profiles = await platform.createTempDirectory("rorqual-remove-")
     try {
-      const factory = platform.createExtensionStore(directory)
-      const store = factory.forSession("session-a")
+      const factory = platform.createExtensionStore(profiles)
+      const store = factory.forProfile("ana")
       await store.writeModule("probe", VERSION_A, moduleSource("first"))
       await store.appendIndex('{"type":"install","id":"probe"}')
 
@@ -475,73 +475,32 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
 
       await store.removeAll()
       assertEquals(await store.readIndex(), undefined)
-      assertEquals(await factory.listSessions(), [])
     } finally {
-      await platform.removeDirectory(directory)
+      await platform.removeDirectory(profiles)
     }
   })
 
-  test("el store de perfiles escribe bajo su raíz y no en la de sesiones", async () => {
-    const directory = await platform.createTempDirectory("rorqual-extensions-")
+  test("el store de perfiles escribe bajo la raíz del perfil", async () => {
     const profiles = await platform.createTempDirectory("rorqual-profiles-")
     try {
-      const factory = platform.createExtensionStore(directory, profiles)
-      const store = factory.forProfile("ana")
+      const store = platform.createExtensionStore(profiles).forProfile("ana")
       const artifact = await store.writeModule("probe", VERSION_A, moduleSource("profile"))
       assert(
         artifact.path.includes("ana"),
         "the profile artifact must live under the profile name",
       )
       assertEquals(await store.readModule("probe", VERSION_A), moduleSource("profile"))
-      assertEquals(
-        await factory.forSession("session-a").readModule("probe", VERSION_A),
-        undefined,
-        "the session scope must not see the profile artifact",
-      )
-      await factory.forProfile("ana").removeAll()
+      await store.removeAll()
       assertEquals(await store.readIndex(), undefined)
     } finally {
       await platform.removeDirectory(profiles)
-      await platform.removeDirectory(directory)
-    }
-  })
-
-  test("el store de perfiles archiva la declaración por generación", async () => {
-    const directory = await platform.createTempDirectory("rorqual-extensions-")
-    const profiles = await platform.createTempDirectory("rorqual-profiles-")
-    try {
-      const factory = platform.createExtensionStore(directory, profiles)
-      const sessions = platform.sessionFileSystem
-      const declaration = '{"v":1,"composition":"capabilities"}'
-      await sessions.ensureDirectory(`${profiles}/ana`)
-      await sessions.appendTextFile(`${profiles}/ana/profile.json`, declaration)
-
-      await factory.archiveDeclaration("ana", VERSION_A)
-      assertEquals(
-        await sessions.readTextFile(`${profiles}/ana/declarations/${VERSION_A}.json`),
-        declaration,
-      )
-      // Content-addressed: repetir la misma generación no pisa ni duplica.
-      await factory.archiveDeclaration("ana", VERSION_A)
-      assertEquals(
-        await sessions.readTextFile(`${profiles}/ana/declarations/${VERSION_A}.json`),
-        declaration,
-      )
-
-      // Un perfil sin declaración y un hash inválido fallan cerrado.
-      await assertRejects(() => factory.archiveDeclaration("missing", VERSION_A))
-      await assertRejects(() => factory.archiveDeclaration("ana", "not-a-hash"))
-    } finally {
-      await platform.removeDirectory(profiles)
-      await platform.removeDirectory(directory)
     }
   })
 
   test("el store de perfiles registra aprobaciones durables", async () => {
-    const directory = await platform.createTempDirectory("rorqual-extensions-")
     const profiles = await platform.createTempDirectory("rorqual-profiles-")
     try {
-      const factory = platform.createExtensionStore(directory, profiles)
+      const factory = platform.createExtensionStore(profiles)
       const approval = {
         id: "probe",
         version: VERSION_A,
@@ -564,15 +523,13 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       await assertRejects(() => factory.recordProfileApproval("Ana", approval))
     } finally {
       await platform.removeDirectory(profiles)
-      await platform.removeDirectory(directory)
     }
   })
 
   test("el store de perfiles escribe el descriptor del artefacto", async () => {
-    const directory = await platform.createTempDirectory("rorqual-extensions-")
     const profiles = await platform.createTempDirectory("rorqual-profiles-")
     try {
-      const factory = platform.createExtensionStore(directory, profiles)
+      const factory = platform.createExtensionStore(profiles)
       const descriptor = {
         id: "probe",
         version: "1.0.0",
@@ -592,51 +549,23 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       await assertRejects(() => factory.writeProfileDescriptor("Ana", descriptor))
     } finally {
       await platform.removeDirectory(profiles)
-      await platform.removeDirectory(directory)
-    }
-  })
-
-  test("el store archiva y lee el conjunto de una generación", async () => {
-    const directory = await platform.createTempDirectory("rorqual-extensions-")
-    const profiles = await platform.createTempDirectory("rorqual-profiles-")
-    try {
-      const factory = platform.createExtensionStore(directory, profiles)
-      const hash = "a".repeat(16)
-      const snapshot = {
-        declaration: "d".repeat(64),
-        entries: [{
-          id: "probe",
-          version: VERSION_A,
-          scope: "profile" as const,
-          intent: { inject: ["tools"], provide: [] },
-        }],
-      }
-      await factory.archiveGenerationEntries("ana", hash, snapshot)
-      assertEquals(await factory.readGenerationEntries("ana", hash), snapshot)
-      assertEquals(await factory.readGenerationEntries("ana", "b".repeat(16)), undefined)
-      await assertRejects(() => factory.archiveGenerationEntries("ana", "no-hash", snapshot))
-      await assertRejects(() => factory.archiveGenerationEntries("Ana", hash, snapshot))
-      await assertRejects(() => factory.readGenerationEntries("Ana", hash))
-    } finally {
-      await platform.removeDirectory(profiles)
-      await platform.removeDirectory(directory)
     }
   })
 
   test("forProfile sin raíz de perfiles y con un nombre inválido falla cerrado", () => {
-    const factory = platform.createExtensionStore(".rorqual/extensions")
+    const factory = platform.createExtensionStore(undefined)
     assertThrows(() => factory.forProfile("ana"), "TypeError")
-    const withProfiles = platform.createExtensionStore(".rorqual/extensions", ".rorqual/profiles")
+    const withProfiles = platform.createExtensionStore(".rorqual/profiles")
     assertThrows(() => withProfiles.forProfile("../escape"), "TypeError")
     assertThrows(() => withProfiles.forProfile("Ana"), "TypeError")
   })
 
-  test("el índice append-only se lee en orden y por sesión", async () => {
-    const directory = await platform.createTempDirectory("rorqual-index-")
+  test("el índice append-only se lee en orden y por perfil", async () => {
+    const profiles = await platform.createTempDirectory("rorqual-index-")
     try {
-      const factory = platform.createExtensionStore(directory)
-      const first = factory.forSession("session-a")
-      const second = factory.forSession("session-b")
+      const factory = platform.createExtensionStore(profiles)
+      const first = factory.forProfile("ana")
+      const second = factory.forProfile("bruno")
       assertEquals(await first.readIndex(), undefined)
       await first.appendIndex('{"type":"install","id":"one"}')
       await first.appendIndex('{"type":"remove","id":"one"}')
@@ -647,16 +576,15 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
         '{"type":"install","id":"one"}\n{"type":"remove","id":"one"}\n',
       )
       assertEquals(await second.readIndex(), '{"type":"install","id":"two"}\n')
-      assertEquals(await factory.listSessions(), ["session-a", "session-b"])
     } finally {
-      await platform.removeDirectory(directory)
+      await platform.removeDirectory(profiles)
     }
   })
 
   test("la escritura es atómica: no deja temporales y el contenido llega completo", async () => {
-    const directory = await platform.createTempDirectory("rorqual-atomic-")
+    const profiles = await platform.createTempDirectory("rorqual-atomic-")
     try {
-      const store = platform.createExtensionStore(directory).forSession("session-a")
+      const store = platform.createExtensionStore(profiles).forProfile("ana")
       const source = moduleSource("first")
       const artifact = await store.writeModule("probe", VERSION_A, source)
 
@@ -664,7 +592,7 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       // El temporal se renombra; en el directorio de la versión solo queda `mod.js`.
       assertEquals(await platform.fileSystem.readDir(parentDirectory(artifact.path)), ["mod.js"])
     } finally {
-      await platform.removeDirectory(directory)
+      await platform.removeDirectory(profiles)
     }
   })
 }

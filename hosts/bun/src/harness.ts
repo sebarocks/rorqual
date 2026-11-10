@@ -42,7 +42,7 @@ export function createBunHarness(options: BunHarnessOptions = {}): Harness<Launc
   const layout = home === undefined ? undefined : homeLayout(home, bunPathStyle)
   const extensionStore = layout === undefined
     ? undefined
-    : bunExtensionStore({ directory: layout.extensions, profiles: layout.profiles })
+    : bunExtensionStore({ profiles: layout.profiles })
   return {
     name: "bun",
     ports: {

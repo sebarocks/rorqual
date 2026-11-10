@@ -129,12 +129,12 @@ Deno.test("ask: exige el puerto terminal", async () => {
 })
 
 Deno.test("el perfil de la selección llega al config de la sesión", async () => {
-  const configs: Array<{ readonly profile?: string; readonly profileDigest?: string }> = []
+  const configs: Array<{ readonly profile?: string }> = []
   const capture: Component = {
     inject: [],
     provide: ["agent"],
     apply: async function* (ctx, config) {
-      configs.push(config as { readonly profile?: string; readonly profileDigest?: string })
+      configs.push(config as { readonly profile?: string })
       yield ctx.provide("agent", {} as never)
     },
   }
@@ -152,7 +152,6 @@ Deno.test("el perfil de la selección llega al config de la sesión", async () =
     const store = handle.ctx.get("sessionStore") as SessionStore
     await store.create()
     assertEquals(configs[0]?.profile, "dev")
-    assertEquals(configs[0]?.profileDigest, "digest")
   } finally {
     await handle.stop()
   }
@@ -296,10 +295,7 @@ function profileStore(
     removeAll: () => Promise.resolve(),
   }
   return {
-    forSession: () => store,
     forProfile: () => store,
-    listSessions: () => Promise.resolve([]),
-    archiveDeclaration: () => Promise.resolve(),
     recordProfileApproval: (_name, approval) => {
       approvals.push(approval)
       return Promise.resolve()
@@ -308,8 +304,6 @@ function profileStore(
       descriptors.push(descriptor)
       return Promise.resolve()
     },
-    archiveGenerationEntries: () => Promise.resolve(),
-    readGenerationEntries: () => Promise.resolve(undefined),
   }
 }
 

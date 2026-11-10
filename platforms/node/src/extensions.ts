@@ -1,29 +1,27 @@
 /**
- * Store de extensiones de Node: el mismo puerto que Deno sobre `node:*` (Fase 7).
+ * Store de extensiones de Node: el mismo puerto que Deno sobre `node:*` (M14, M16).
  *
  * Bun reutiliza este adaptador, como ya hace con el filesystem y las sesiones: dos copias de
  * `node:fs` solo darían dos sitios donde divergir. Lo propio de Node es `pathToFileURL`, que
  * construye la URL que el loader importa con el estilo de rutas del proceso.
  *
- * La escritura es atómica (temporal + `rename`) y una versión existente no se pisa. El índice es
- * texto JSONL sin interpretar.
+ * Desde M16 la extensión es despliegue de perfil (D156), así que el único ámbito es
+ * `profiles/<nombre>/extensions`. La escritura es atómica (temporal + `rename`) y una versión
+ * existente no se pisa. El índice es texto JSONL sin interpretar.
  */
 import { randomUUID } from "node:crypto"
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { dirname, join, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import type {
   ExtensionArtifact,
   ExtensionStore,
   ExtensionStoreFactory,
-  GenerationSnapshot,
   ProfileArtifactApproval,
   ProfileArtifactDescriptor,
 } from "@rorqual/harness"
 import { hasSystemCode } from "./errors.ts"
 
-const DEFAULT_DIRECTORY = ".rorqual/extensions"
-const SESSION_ID = /^[a-zA-Z0-9_-]+$/
 const PROFILE_NAME = /^[a-z][a-z0-9_-]{0,63}$/
 /** Subdirectorio de artefactos dentro del perfil (modelo de extensiones, §4.3). */
 const PROFILE_EXTENSIONS = "extensions"
@@ -37,8 +35,6 @@ const APPROVALS = "approvals.jsonl"
 const META = "meta"
 
 export interface NodeExtensionStoreOptions {
-  /** Base del ámbito de sesión. Por defecto `.rorqual/extensions`. */
-  readonly directory?: string
   /**
    * Base de los perfiles (`<home>/profiles`). Sin ella, `forProfile` falla cerrado: el store no
    * inventa una raíz de perfil dentro del workspace (D117).
@@ -46,153 +42,50 @@ export interface NodeExtensionStoreOptions {
   readonly profiles?: string
 }
 
-/** Crea el factory que el host pide una vez por sesión. */
+/** Crea el factory que el host pide una vez por sesión montada. */
 export function nodeExtensionStore(
   options: NodeExtensionStoreOptions = {},
 ): ExtensionStoreFactory {
-  const directory = resolve(options.directory ?? DEFAULT_DIRECTORY)
   const profiles = options.profiles === undefined ? undefined : resolve(options.profiles)
+  const profileDirectory = (name: string): string => {
+    if (profiles === undefined) {
+      throw new TypeError("The extension store has no profiles root")
+    }
+    if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
+      throw new TypeError(`Invalid extension profile name: ${String(name)}`)
+    }
+    return join(profiles, name, PROFILE_EXTENSIONS)
+  }
   return {
-    forSession(sessionId) {
-      if (typeof sessionId !== "string" || !SESSION_ID.test(sessionId)) {
-        throw new TypeError(`Invalid extension session id: ${String(sessionId)}`)
-      }
-      return createStore(join(directory, sessionId))
-    },
     forProfile(name) {
-      if (profiles === undefined) {
-        throw new TypeError("The extension store has no profiles root")
-      }
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
-      return createStore(join(profiles, name, PROFILE_EXTENSIONS))
-    },
-    async archiveDeclaration(name, hash) {
-      if (profiles === undefined) {
-        throw new TypeError("The extension store has no profiles root")
-      }
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
-      if (typeof hash !== "string" || !VERSION.test(hash)) {
-        throw new TypeError(`Invalid extension generation: ${String(hash)}`)
-      }
-      const source = await readText(join(profiles, name, "profile.json"))
-      if (source === undefined) {
-        throw new Error(`The profile "${name}" has no declaration to archive`)
-      }
-      const directory = join(profiles, name, "declarations")
-      const path = join(directory, `${hash}.json`)
-      // Content-addressed: la misma generación es el mismo contenido; no se pisa.
-      if (await readText(path) !== undefined) return
-      await mkdir(directory, { recursive: true })
-      const temporary = `${path}.tmp-${randomUUID()}`
-      try {
-        await writeFile(temporary, source, "utf8")
-        await rename(temporary, path)
-      } catch (error) {
-        await rm(temporary, { force: true }).catch(() => undefined)
-        throw error
-      }
+      return createStore(profileDirectory(name))
     },
     async recordProfileApproval(name, approval) {
-      if (profiles === undefined) {
-        throw new TypeError("The extension store has no profiles root")
-      }
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
+      const directory = profileDirectory(name)
       if (!isProfileApproval(approval)) {
         throw new TypeError("Invalid profile artifact approval")
       }
-      const directory = join(profiles, name, PROFILE_EXTENSIONS)
       await mkdir(directory, { recursive: true })
       const line = `${JSON.stringify({ type: "approval", ...approval })}\n`
       await writeFile(join(directory, APPROVALS), line, { encoding: "utf8", flag: "a" })
     },
     async writeProfileDescriptor(name, descriptor) {
-      if (profiles === undefined) {
-        throw new TypeError("The extension store has no profiles root")
-      }
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
+      const directory = join(profileDirectory(name), META)
       if (!isProfileDescriptor(descriptor)) {
         throw new TypeError("Invalid profile artifact descriptor")
       }
-      const directory = join(profiles, name, PROFILE_EXTENSIONS, META)
       await mkdir(directory, { recursive: true })
       const target = join(directory, `${descriptor.id}.json`)
       const temporary = `${target}.${randomUUID()}.tmp`
       await writeFile(temporary, `${JSON.stringify(descriptor, null, 2)}\n`)
       await rename(temporary, target)
     },
-    async archiveGenerationEntries(name, hash, snapshot) {
-      if (profiles === undefined) {
-        throw new TypeError("The extension store has no profiles root")
-      }
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
-      if (typeof hash !== "string" || !VERSION.test(hash)) {
-        throw new TypeError("Invalid generation hash")
-      }
-      if (!isGenerationSnapshot(snapshot)) {
-        throw new TypeError("Invalid generation snapshot")
-      }
-      const directory = join(profiles, name, "declarations")
-      await mkdir(directory, { recursive: true })
-      const target = join(directory, `${hash}.entries.json`)
-      try {
-        await stat(target)
-        return
-      } catch (error) {
-        if (!hasSystemCode(error, "ENOENT")) throw error
-      }
-      const temporary = `${target}.${randomUUID()}.tmp`
-      await writeFile(temporary, `${JSON.stringify(snapshot, null, 2)}\n`)
-      await rename(temporary, target)
-    },
-    async readGenerationEntries(name, hash) {
-      if (profiles === undefined) return undefined
-      if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-        throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-      }
-      if (typeof hash !== "string" || !VERSION.test(hash)) {
-        throw new TypeError("Invalid generation hash")
-      }
-      let text: string
-      try {
-        text = await readFile(join(profiles, name, "declarations", `${hash}.entries.json`), "utf8")
-      } catch (error) {
-        if (hasSystemCode(error, "ENOENT")) return undefined
-        throw error
-      }
-      const parsed = JSON.parse(text) as GenerationSnapshot
-      if (!isGenerationSnapshot(parsed)) throw new TypeError("Invalid generation snapshot")
-      return parsed
-    },
-    async listSessions() {
-      let entries
-      try {
-        entries = await readdir(directory, { withFileTypes: true })
-      } catch (error) {
-        if (hasSystemCode(error, "ENOENT")) return []
-        throw error
-      }
-      return entries
-        .filter((entry) => entry.isDirectory() && SESSION_ID.test(entry.name))
-        .map((entry) => entry.name)
-        .sort()
-    },
   }
 }
 
-function createStore(sessionDirectory: string): ExtensionStore {
-  const indexPath = join(sessionDirectory, INDEX)
-  const modulePath = (id: string, version: string): string =>
-    join(sessionDirectory, id, version, MODULE)
+function createStore(directory: string): ExtensionStore {
+  const indexPath = join(directory, INDEX)
+  const modulePath = (id: string, version: string): string => join(directory, id, version, MODULE)
 
   return {
     async writeModule(id, version, source): Promise<ExtensionArtifact> {
@@ -219,7 +112,7 @@ function createStore(sessionDirectory: string): ExtensionStore {
     },
     async removeModule(id) {
       requireId(id)
-      await rm(join(sessionDirectory, id), { recursive: true, force: true })
+      await rm(join(directory, id), { recursive: true, force: true })
     },
     async readModule(id, version) {
       requireId(id)
@@ -228,14 +121,14 @@ function createStore(sessionDirectory: string): ExtensionStore {
     },
     readIndex: () => readText(indexPath),
     async appendIndex(line) {
-      await mkdir(sessionDirectory, { recursive: true })
+      await mkdir(directory, { recursive: true })
       await writeFile(indexPath, line.endsWith("\n") ? line : `${line}\n`, {
         encoding: "utf8",
         flag: "a",
       })
     },
     async removeAll() {
-      await rm(sessionDirectory, { recursive: true, force: true })
+      await rm(directory, { recursive: true, force: true })
     },
   }
 }
@@ -247,21 +140,6 @@ async function readText(path: string): Promise<string | undefined> {
     if (hasSystemCode(error, "ENOENT")) return undefined
     throw error
   }
-}
-
-function isGenerationSnapshot(value: GenerationSnapshot): boolean {
-  if (typeof value !== "object" || value === null) return false
-  if (typeof value.declaration !== "string" || !VERSION.test(value.declaration)) return false
-  if (!Array.isArray(value.entries)) return false
-  return value.entries.every((entry) =>
-    typeof entry === "object" && entry !== null &&
-    typeof entry.id === "string" && COMPONENT_ID.test(entry.id) &&
-    typeof entry.version === "string" && VERSION.test(entry.version) &&
-    (entry.scope === "session" || entry.scope === "profile") &&
-    (entry.purpose === undefined || typeof entry.purpose === "string") &&
-    typeof entry.intent === "object" && entry.intent !== null &&
-    Array.isArray(entry.intent.inject) && Array.isArray(entry.intent.provide)
-  )
 }
 
 function isProfileDescriptor(value: ProfileArtifactDescriptor): boolean {

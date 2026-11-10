@@ -44,9 +44,8 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       ? {}
       : { globalFile: homeLayout(layout.home, bunPathStyle).instructions }),
   }
-  const extensionStore = layout?.extensions === undefined ? undefined : bunExtensionStore({
-    directory: layout.extensions,
-    ...(layout.profiles === undefined ? {} : { profiles: layout.profiles }),
+  const extensionStore = layout?.profiles === undefined ? undefined : bunExtensionStore({
+    profiles: layout.profiles,
   })
   return {
     llm: apiKey !== undefined && model !== undefined

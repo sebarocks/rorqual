@@ -1,6 +1,10 @@
+> **Histórico.** Este documento describe la autoextensión de sesión, retirada por la Fase 14 (M16.1,
+> D156/D162). Se conserva como registro de la decisión original; hoy la extensión es despliegue de
+> perfil. Ver [`../fase-14-plan.md`](../fase-14-plan.md).
+
 # Revisión de la Fase 7 — Autoextensión
 
-Cierre de la Fase 7 del plan ([`stroma-rorqual.md`](tesis-stroma-rorqual.md)), sobre la costura
+Cierre de la Fase 7 del plan ([`stroma-rorqual.md`](../tesis-stroma-rorqual.md)), sobre la costura
 multi-runtime cerrada en la rama `portabilidad`. La fase añade la capa que conecta “el agente
 escribe código” con “el loader lo activa”: un puerto de almacenamiento por plataforma, un host por
 sesión, tres tools y la persistencia del ciclo de vida. **No toca el núcleo de Stroma.**
@@ -21,25 +25,25 @@ sesión, tres tools y la persistencia del ciclo de vida. **No toca el núcleo de
 
 ### 7.1 — Puerto y stores
 
-- **Contratos** en [`contracts.ts`](../rorqual/src/contracts.ts): `ExtensionArtifact`,
+- **Contratos** en [`contracts.ts`](../../rorqual/src/contracts.ts): `ExtensionArtifact`,
   `ExtensionStore`, `ExtensionStoreFactory`, `ExtensionRecord`, `ExtensionInfo`, `Extensions`,
   `CreateComponentInput`, `CreateComponentResult`, `ExtensionState` y la key `extensions` del mapa
   `Services`.
 - **Stores reales**:
-  - [`platforms/deno/src/extensions.ts`](../platforms/deno/src/extensions.ts) sobre `Deno.*`.
-  - [`platforms/node/src/extensions.ts`](../platforms/node/src/extensions.ts) sobre
+  - [`platforms/deno/src/extensions.ts`](../../platforms/deno/src/extensions.ts) sobre `Deno.*`.
+  - [`platforms/node/src/extensions.ts`](../../platforms/node/src/extensions.ts) sobre
     `node:fs/promises` y `pathToFileURL`.
-  - [`platforms/bun/src/platform.ts`](../platforms/bun/src/platform.ts) reexporta el de Node, como
-    ya hacía con `fs`, sesiones y DNS.
+  - [`platforms/bun/src/platform.ts`](../../platforms/bun/src/platform.ts) reexporta el de Node,
+    como ya hacía con `fs`, sesiones y DNS.
 - **Contrato de plataforma**: siete pruebas nuevas en
-  [`tools/platform-contract/contract.ts`](../tools/platform-contract/contract.ts) —escritura,
+  [`tools/platform-contract/contract.ts`](../../tools/platform-contract/contract.ts) —escritura,
   importación real del `mod.js`, versiones con URLs distintas, idempotencia, traversal, retirada,
   índice y atomicidad—. Cada plataforma las registra con su runner y aporta
   `createExtensionStore(directory)`.
 
 ### 7.2 — Host
 
-[`rorqual/src/capabilities/extensions.ts`](../rorqual/src/capabilities/extensions.ts) publica
+[`rorqual/src/capabilities/extensions.ts`](../../rorqual/src/capabilities/extensions.ts) publica
 `extensionHostComponent({ store, importer?, maxExtensions?, now? })`:
 
 - Lee el índice de la sesión y reproduce `install`/`remove` en orden.
@@ -52,7 +56,7 @@ sesión, tres tools y la persistencia del ciclo de vida. **No toca el núcleo de
 - Serializa las mutaciones: dos instalaciones concurrentes no intercalan el índice ni el loader.
 
 La validación de portabilidad vive en
-[`extension-source.ts`](../rorqual/src/capabilities/extension-source.ts): id, purpose, listas de
+[`extension-source.ts`](../../rorqual/src/capabilities/extension-source.ts): id, purpose, listas de
 dependencias, tamaño, UTF-8, NUL y el lint de imports/globals.
 
 ### 7.3 — Tools y aprobación
@@ -102,8 +106,8 @@ cliente web los ignora sin romperse; el transcript sigue siendo la fuente del co
   una extensión no cambia las tools de otra. La restauración al reabrir es la del índice.
 - **D111 · Aprobación obligatoria.** La tool declara `extension.install` siempre y la política por
   defecto es `ask`. Se actualizó la frase de alcance de
-  [`stroma-rorqual.md`](tesis-stroma-rorqual.md) que daba el gating por fuera del MVP: sigue fuera
-  del **runtime de Stroma**, no de Rorqual.
+  [`stroma-rorqual.md`](../tesis-stroma-rorqual.md) que daba el gating por fuera del MVP: sigue
+  fuera del **runtime de Stroma**, no de Rorqual.
 - **D112 · Validación de portabilidad.** Se rechazan imports de runtime y globals de host. Es un
   lint, no un sandbox: el código corre in-process y la barrera real es la aprobación.
 - **D113 · Versión por contenido.** SHA-256 corto (16 hex) y path versionado, nunca `?v=`: Bun

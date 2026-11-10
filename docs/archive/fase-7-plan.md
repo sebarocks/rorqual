@@ -1,6 +1,10 @@
+> **Histórico.** Este documento describe la autoextensión de sesión, retirada por la Fase 14 (M16.1,
+> D156/D162). Se conserva como registro de la decisión original; hoy la extensión es despliegue de
+> perfil. Ver [`../fase-14-plan.md`](../fase-14-plan.md).
+
 # Plan de la Fase 7 — Autoextensión
 
-Análisis para implementar la Fase 7 del plan ([`stroma-rorqual.md`](tesis-stroma-rorqual.md),
+Análisis para implementar la Fase 7 del plan ([`stroma-rorqual.md`](../tesis-stroma-rorqual.md),
 sección “Fase 7: Autoextensión”) sobre la costura multi-runtime ya cerrada. **Implementada**: este
 documento conserva el análisis y las decisiones que se cerraron; el resultado, las pruebas y la
 deuda están en [`fase-7-revision.md`](fase-7-revision.md).
@@ -27,12 +31,12 @@ agente escribe código” con “el loader lo activa”.
 
 `Loader.reconcile(entries)` acepta la configuración completa, calcula el diff mínimo y aplica altas,
 bajas y reemplazos sin reiniciar el proceso
-([`loader.ts:96`](../stroma/packages/core/src/loader/loader.ts#L96)). Es transaccional por entrada:
-importa antes de tocar el runtime, retira lo viejo antes de crear lo nuevo y revierte si una entrada
-no alcanza un estado consistente. El importador es inyectable
-([`loader.ts:68`](../stroma/packages/core/src/loader/loader.ts#L68)), y `importComponent` normaliza
-las formas admitidas (`component`, `default`, `apply` en la raíz o una fábrica)
-([`import-component.ts:20`](../stroma/packages/core/src/loader/import-component.ts#L20)).
+([`loader.ts:96`](../../stroma/packages/core/src/loader/loader.ts#L96)). Es transaccional por
+entrada: importa antes de tocar el runtime, retira lo viejo antes de crear lo nuevo y revierte si
+una entrada no alcanza un estado consistente. El importador es inyectable
+([`loader.ts:68`](../../stroma/packages/core/src/loader/loader.ts#L68)), y `importComponent`
+normaliza las formas admitidas (`component`, `default`, `apply` en la raíz o una fábrica)
+([`import-component.ts:20`](../../stroma/packages/core/src/loader/import-component.ts#L20)).
 
 Lo que **no** tiene el loader es persistencia: sus entradas viven en memoria y nadie las guarda. La
 Fase 7 tiene que aportar ese almacenamiento.
@@ -40,23 +44,24 @@ Fase 7 tiene que aportar ese almacenamiento.
 ### 1.2 El registro de tools es vivo
 
 `ToolSet.register` añade una tool y devuelve su retirada; retirar el componente retira la tool
-([`contracts.ts:72`](../rorqual/src/contracts.ts#L72)). El agent loop vuelve a pedir
-`ctx.tools.list()` en **cada** turno ([`agent.ts:27`](../rorqual/src/agent.ts#L27)), así que una
+([`contracts.ts:72`](../../rorqual/src/contracts.ts#L72)). El agent loop vuelve a pedir
+`ctx.tools.list()` en **cada** turno ([`agent.ts:27`](../../rorqual/src/agent.ts#L27)), así que una
 tool registrada durante la ejecución de otra tool aparece en el turno siguiente sin reiniciar nada.
 Este es el mecanismo exacto que la autoextensión necesita.
 
 La contrapartida es D87: cada sesión **copia** las definiciones del registro raíz al montar su árbol
-([`sessions.ts:586`](../rorqual/src/sessions.ts#L586)). Una tool añadida al registro raíz no llega a
-una sesión ya montada. Por eso la extensión debe vivir en el árbol de la sesión, no en el raíz.
+([`sessions.ts:586`](../../rorqual/src/sessions.ts#L586)). Una tool añadida al registro raíz no
+llega a una sesión ya montada. Por eso la extensión debe vivir en el árbol de la sesión, no en el
+raíz.
 
 ### 1.3 La sesión es el ámbito correcto
 
 `SessionStoreOptions.composition` permite montar capacidades por sesión
-([`sessions.ts:23`](../rorqual/src/sessions.ts#L23)), cada una con su `Context` y su bus de eventos.
-`approval` ya vive ahí y su política por defecto es `ask`
-([`approval.ts:114`](../rorqual/src/capabilities/approval.ts#L114)). `ManagedSession.service()` deja
-que un transporte lea un servicio del árbol sin exponer el `Context`
-([`contracts.ts:124`](../rorqual/src/contracts.ts#L124)).
+([`sessions.ts:23`](../../rorqual/src/sessions.ts#L23)), cada una con su `Context` y su bus de
+eventos. `approval` ya vive ahí y su política por defecto es `ask`
+([`approval.ts:114`](../../rorqual/src/capabilities/approval.ts#L114)). `ManagedSession.service()`
+deja que un transporte lea un servicio del árbol sin exponer el `Context`
+([`contracts.ts:124`](../../rorqual/src/contracts.ts#L124)).
 
 Consecuencia: la autoextensión es **por sesión**. Una extensión instalada en una sesión no cambia
 las tools de otra, no comparte aprobaciones y no hereda autoridad.
@@ -94,7 +99,7 @@ de extensiones es un **puerto** que Deno, Node y Bun implementan por separado.
 
 - Aislamiento real del código generado (worker, subproceso, WASM). El componente corre in-process y
   es código confiable, como dice la tesis
-  ([`tesis-stroma-rorqual.md:808`](tesis-stroma-rorqual.md#L808)).
+  ([`tesis-stroma-rorqual.md:808`](../tesis-stroma-rorqual.md#L808)).
 - Workers, navegador y edge: no tienen `import()` de archivos arbitrarios. La costura queda
   preparada, pero la capacidad no se ofrece.
 - Componentes remotos, registry, paquetes npm, múltiples archivos y versionado semántico.
@@ -310,9 +315,9 @@ El hash de contenido no aparece en la aprobación: Web Crypto es asíncrono y el
 y vuelve en el resultado como `version`. La aprobación revisa el source, que es lo que decide.
 
 La política de la sesión decide `allow`/`deny`/`ask`, igual que `shell`. El valor por defecto es
-`ask` ([`approval.ts:114`](../rorqual/src/capabilities/approval.ts#L114)). Sin `approvalComponent`
-montado, el registro de tools falla cerrado con `PERMISSION_DENIED`, que es el comportamiento
-correcto para una tool que ejecuta código.
+`ask` ([`approval.ts:114`](../../rorqual/src/capabilities/approval.ts#L114)). Sin
+`approvalComponent` montado, el registro de tools falla cerrado con `PERMISSION_DENIED`, que es el
+comportamiento correcto para una tool que ejecuta código.
 
 **Esto revisa una decisión de la tesis.** `tesis-stroma-rorqual.md:947-949` decía que el gating de
 aprobación quedaba fuera del MVP; eso se escribió antes de la Fase 6.2. La Fase 7 debe actualizar

@@ -37,7 +37,6 @@ export type {
   ContainmentEnforcement,
   ContainmentService,
   CreateComponentInput,
-  CreateComponentResult,
   DispatchMode,
   EventStreamOptions,
   ExecutionMode,
@@ -63,7 +62,6 @@ export type {
   FsVersion,
   FsWriteIntent,
   FsWriteResult,
-  GenerationSnapshot,
   HarnessEvent,
   HarnessEvents,
   HarnessEventStream,
@@ -187,23 +185,14 @@ export {
   checkSource,
   contentVersion,
   EXTENSION_MAX_KEYS,
-  EXTENSION_MAX_PER_SESSION,
   EXTENSION_SOURCE_MAX_BYTES,
-  extensionGeneration,
-  type ExtensionGenerationEntry,
-  previewSource,
   readCreateInput,
-  verifyGeneration,
 } from "./src/capabilities/extension-source.ts"
 export { readExecutionMode, resolveContainment } from "./src/capabilities/containment.ts"
 export {
-  createComponentTool,
-  extensionCleanupComponent,
-  type ExtensionCleanupOptions,
+  EXTENSION_MAX_PER_PROFILE,
   extensionHostComponent,
   type ExtensionHostOptions,
-  listComponentsTool,
-  removeComponentTool,
 } from "./src/capabilities/extensions.ts"
 export { HARNESS_VERSION } from "./src/version.ts"
 export {

@@ -521,8 +521,8 @@ sesiones): dos copias de `node:fs` solo darían dos sitios donde divergir.
   de error y `Deno.serve` lo lanza de forma síncrona. `P10.5`: `Bun.spawn` no expone grupos de
   procesos, así que abortar mata al hijo directo y no al árbol.
 - **Siguiente paso:** Fase 7 (autoextensión) sobre la costura ya fija, con el análisis en
-  [`fase-7-plan.md`](fase-7-plan.md); la Fase 4 (Workers) solo si el producto la pide, porque es
-  replataformado y no port.
+  [`fase-7-plan.md`](archive/fase-7-plan.md); la Fase 4 (Workers) solo si el producto la pide,
+  porque es replataformado y no port.
 
 ---
 

@@ -382,20 +382,11 @@ export interface SessionInfo {
    */
   readonly workspace?: string
   /**
-   * Generación de los artefactos del perfil con la que la sesión cargó (v4, I5/I6).
+   * Perfil con el que nació la sesión (v6, D158).
    *
-   * Es el SHA-256 del conjunto declarado —declaración y entradas del índice del perfil, en orden—.
-   * Falta en las sesiones sin perfil y en las anteriores a v4. Fijarla por sesión es lo que permite
-   * auditar qué artefactos vio una conversación aunque el perfil cambie después; desde M14.13 la
-   * recarga anexa un registro `generation` y la vigente es la última.
-   */
-  readonly generation?: string
-  /**
-   * Perfil del que la sesión montó sus artefactos (v5, I6, M14.12).
-   *
-   * Se graba al crear y manda sobre el `--profile` del lanzamiento al reabrir: una sesión abierta
-   * sin perfil sigue sin perfil aunque el binario se lance con uno. Falta en las sesiones anteriores
-   * a v5 y en las que nacieron sin perfil.
+   * Es **metadata informativa**: se graba al crear para reportar con qué perfil nació, pero no
+   * impone el montaje. Qué perfil se monta lo decide el lanzamiento, y el conjunto vigente del
+   * perfil es la verdad: ya no hay generación que reproducir. Falta en las sesiones sin perfil.
    */
   readonly profile?: string
 }
@@ -711,6 +702,10 @@ export interface ExtensionArtifact {
  *
  * Es distinto del ámbito de la **decisión** de aprobación (`ApprovalScope`), que dice cuánto dura el
  * permiso: aquí dice dónde se declaró, dónde se guarda y quién lo aprueba.
+ *
+ * Desde M16 el único ámbito vivo es `profile` (D156): la extensión es despliegue de perfil y la
+ * autoextensión de sesión se retiró. `session` queda **reservado** en el tipo para no reutilizar el
+ * nombre con otro significado, y el host lo rechaza con `unsupported_scope`.
  */
 export type ExtensionScope = "session" | "profile"
 
@@ -754,25 +749,14 @@ export interface ExtensionStore {
 }
 
 /**
- * Lo que la plataforma entrega al host; el host pide una instancia por ámbito.
+ * Lo que la plataforma entrega al host; el host pide una instancia por perfil.
  *
  * `forProfile` es la raíz de la declaración de perfil (D117): vive fuera del workspace y su
  * aprobación no viaja con el repositorio. Una plataforma que no conozca el home puede no ofrecerla,
- * y entonces `forProfile` falla cerrado con un `TypeError` en vez de escribir en el ámbito de sesión.
+ * y entonces `forProfile` falla cerrado con un `TypeError` en vez de escribir en otro ámbito.
  */
 export interface ExtensionStoreFactory {
-  forSession(sessionId: string): ExtensionStore
   forProfile(name: string): ExtensionStore
-  /** Directorios de sesión que existen, para el barrido de huérfanos. */
-  listSessions(): Promise<readonly string[]>
-  /**
-   * Copia la declaración vigente del perfil a `profiles/<name>/declarations/<hash>.json` (M14.5).
-   *
-   * Es la copia content-addressed de §10 del modelo: la plataforma lee `profile.json` y la deja con
-   * el nombre de la generación, sin que el harness conozca rutas ni texto. Una copia existente no se
-   * pisa; un perfil sin declaración o un hash inválido fallan cerrado.
-   */
-  archiveDeclaration(name: string, hash: string): Promise<void>
   /**
    * Registra la aprobación durable de una instalación de perfil (P2/I9, D150).
    *
@@ -788,34 +772,6 @@ export interface ExtensionStoreFactory {
    * descriptor del mismo `id` se reemplaza de forma atómica; el archivo anterior no se conserva.
    */
   writeProfileDescriptor(name: string, descriptor: ProfileArtifactDescriptor): Promise<void>
-  /**
-   * Archiva el conjunto que produjo una generación: la declaración (digest) y las entradas del
-   * perfil en orden (M14.11). Es el mapeo generación→conjunto que hace auditable una sesión sin
-   * depender del índice vigente. Un archivo existente no se pisa.
-   */
-  archiveGenerationEntries(name: string, hash: string, snapshot: GenerationSnapshot): Promise<void>
-  /** Lee el conjunto archivado de una generación; `undefined` si no existe. */
-  readGenerationEntries(name: string, hash: string): Promise<GenerationSnapshot | undefined>
-}
-
-/** Conjunto declarado que produjo una generación (M14.11). */
-export interface GenerationSnapshot {
-  /** Digest de la declaración del perfil. */
-  readonly declaration: string
-  /** Entradas efectivas del perfil, en el orden del índice. */
-  readonly entries: readonly {
-    readonly id: string
-    readonly version: string
-    readonly scope: ExtensionScope
-    readonly intent: ExtensionIntent
-    /**
-     * Etiqueta legible de la instalación (M14.12).
-     *
-     * Es metadata de lectura para reconstruir la lista de artefactos sin consultar el índice
-     * vigente; **no** entra en el hash de la generación (I5).
-     */
-    readonly purpose?: string
-  }[]
 }
 
 /**
@@ -855,14 +811,14 @@ export interface ProfileArtifactApproval {
 }
 
 /**
- * Registro del índice append-only de un ámbito (D110, M14.1).
+ * Registro del índice append-only de un perfil (D110, M14.1).
  *
  * `version` es el hash SHA-256 del contenido (D113) y la identidad `id@hash` de la aprobación (P2 e
- * I9). `scope` dice dónde se declaró el artefacto e `intent` qué consume y produce; el índice de un
- * perfil usa las mismas líneas que el de una sesión, con su propio ámbito y su propio store.
+ * I9). `scope` dice dónde se declaró el artefacto e `intent` qué consume y produce. Desde M16 el
+ * único índice vivo es el del perfil; una línea con `scope: "session"` se rechaza como malformada.
  *
  * Compatibilidad: un registro anterior a M14.1 —sin `scope` ni `intent` y con `inject`/`provide` en
- * la raíz— se lee como ámbito de sesión y su declaración se interpreta como `intent`. El índice es
+ * la raíz— se lee como ámbito del índice y su declaración se interpreta como `intent`. El índice es
  * append-only, así que las líneas antiguas no se reescriben; solo las nuevas llevan la forma actual.
  */
 export type ExtensionRecord =
@@ -897,7 +853,7 @@ export interface ExtensionInfo {
   readonly errors: readonly string[]
 }
 
-/** Entrada de `create_component`: un único módulo ESM en el MVP (D109). */
+/** Entrada de un artefacto: un único módulo ESM en el MVP (D109). */
 export interface CreateComponentInput {
   readonly id: string
   readonly purpose: string
@@ -907,22 +863,14 @@ export interface CreateComponentInput {
   readonly source: string
 }
 
-/** Resultado de una instalación, con el estado que alcanzó la fiber. */
-export interface CreateComponentResult extends ExtensionInfo {
-  readonly url?: string
-  readonly path?: string
-}
-
 /**
- * Servicio de extensiones de una sesión (D110).
+ * Servicio de extensiones de una sesión (D110, M16).
  *
- * Es el punto de lectura para transportes y pruebas; las tools son envoltorios finos sobre él. La
- * instalación es privilegiada —escribe y ejecuta código— y las tools de la composición declaran la
- * aprobación antes de invocarla (D111).
+ * Es la vista de lo que el perfil declara y la sesión montó. Desde M16 es **solo lectura**: la
+ * instalación y la retirada son operaciones de despliegue del perfil con su propia aprobación
+ * (`install_extension`, `remove_extension`), que llegan en la entrega siguiente.
  */
 export interface Extensions {
-  install(input: CreateComponentInput): Promise<CreateComponentResult>
-  remove(id: string): Promise<boolean>
   list(): readonly ExtensionInfo[]
 }
 
@@ -976,22 +924,17 @@ export type HarnessEvent =
   }
   | { readonly type: "session.deleted"; readonly sessionId: string }
   /**
-   * Una extensión quedó activa o pendiente en la sesión.
+   * Una extensión del perfil quedó activa o pendiente en la sesión.
    *
-   * No es contenido del transcript: la instalación y su resultado viajan como llamada y mensaje
-   * `tool`. Este evento describe el ciclo de vida de la composición, igual que `session.*`.
+   * No es contenido del transcript: el montaje sale del índice del perfil. Este evento describe el
+   * ciclo de vida de la composición, igual que `session.*`.
    */
   | {
     readonly type: "extension.installed"
     readonly sessionId: string
     readonly extension: ExtensionInfo
   }
-  | {
-    readonly type: "extension.removed"
-    readonly sessionId: string
-    readonly id: string
-  }
-  /** Una instalación o una restauración no alcanzó un estado consistente. */
+  /** Un artefacto del perfil no se pudo montar o no alcanzó un estado consistente. */
   | {
     readonly type: "extension.failed"
     readonly sessionId: string
@@ -1051,16 +994,15 @@ export type HarnessEvent =
     readonly tokensBefore: number
   }
   /**
-   * Una sesión recargó su árbol contra la generación vigente (M14.13).
+   * Una sesión remontó su árbol contra el perfil vigente (M14.13, M16).
    *
    * Es un evento de ciclo de vida, no de contenido: el transcript sigue intacto y lo que cambia es
-   * el conjunto de artefactos montados. Lleva la generación nueva para que el cliente sepa si el
-   * conjunto cambió o solo se remontó.
+   * el conjunto de artefactos montados. Sin generación que comparar (D158), el cliente recarga la
+   * vista de la sesión para ver el conjunto nuevo.
    */
   | {
     readonly type: "session.reloaded"
     readonly sessionId: string
-    readonly generation: string
   }
   /**
    * Una autorización quedó pendiente de decisión.
@@ -2255,8 +2197,6 @@ declare module "@stroma/core" {
     shell: ShellService
     web: WebService
     extensions: Extensions
-    /** Generación de los artefactos del perfil con la que se montó la sesión (I5/I6, M14.4). */
-    extensionGeneration: string
   }
 }
 

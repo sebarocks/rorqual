@@ -7,7 +7,7 @@
  * registro durable se reescriben igual, sin depender de un LLM real.
  */
 export const COMPACTION = String
-  .raw`{"type":"session","v":5,"id":"51d8a4c2-7e3b-4a09-8f61-2c4d5e6a7b8c","createdAt":"2026-11-04T11:02:18.442Z","mode":"full"}
+  .raw`{"type":"session","v":6,"id":"51d8a4c2-7e3b-4a09-8f61-2c4d5e6a7b8c","createdAt":"2026-11-04T11:02:18.442Z","mode":"full"}
 {"type":"message","id":"e1","parentId":null,"message":{"role":"system","content":"","sections":{"identity":"Base."}}}
 {"type":"message","id":"e2","parentId":"e1","message":{"role":"user","content":"uno"}}
 {"type":"message","id":"e3","parentId":"e2","message":{"role":"assistant","content":"a"}}

@@ -41,7 +41,7 @@ export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<Lau
   const layout = home === undefined ? undefined : homeLayout(home, denoPathStyle)
   const extensionStore = layout === undefined
     ? undefined
-    : denoExtensionStore({ directory: layout.extensions, profiles: layout.profiles })
+    : denoExtensionStore({ profiles: layout.profiles })
   return {
     name: "deno",
     ports: {

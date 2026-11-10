@@ -40,16 +40,16 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 825 tests (~7 s)
+deno task test                    # 798 tests (~7 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
-deno task smoke:extension         # autoextensión de extremo a extremo
+deno task smoke:deployment        # despliegue: perfil → sesión → recarga
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 825 tests en Deno y en Node, el contrato de
-plataforma en Deno (29), Node (30) y Bun (29), y el contrato de modos de cada arnés (17 por host).
+`deno task verify` ejecuta la matriz completa: 798 tests en Deno y en Node, el contrato de
+plataforma en Deno (27), Node (28) y Bun (27), y el contrato de modos de cada arnés (17 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
@@ -112,17 +112,18 @@ await ctx.use(httpComponent({ serve: denoServe, authToken })).await()
 El mismo harness se monta con `@rorqual/platform-node` o `@rorqual/platform-bun` cambiando solo los
 puertos. Ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md).
 
-La **autoextensión** se monta por sesión con `extensionHostComponent({ store })`, las tools
-`create_component`/`remove_component`/`list_components` y `approvalComponent`; el store lo aporta la
-plataforma (`denoExtensionStore`, `nodeExtensionStore`). El agente genera un `mod.js`, lo instala
-con aprobación y la tool aparece en el turno siguiente. Ver [`docs/guia-uso.md`](docs/guia-uso.md) y
-[`docs/fase-7-revision.md`](docs/fase-7-revision.md).
+Las **extensiones** son despliegue de perfil: la sesión monta el índice del perfil que elige el
+lanzamiento con `extensionHostComponent({ store })` y el store lo aporta la plataforma
+(`denoExtensionStore`, `nodeExtensionStore`). Instalar y retirar son operaciones del perfil
+(`rorqual --profile dev profile --install manifiesto.json` desde la terminal, y las tools del
+Creator en M16.2); la sesión no instala nada. Ver
+[`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) y el plan
+[`docs/fase-14-plan.md`](docs/fase-14-plan.md).
 
-El perfil deja artefactos declarados y la sesión los hereda: desde el formato de sesión **v5** la
-cabecera graba `profile`/`profileDigest`, reabrir reproduce el conjunto archivado de su generación
-(`declarations/<hash>.entries.json`) y `POST /sessions/:id/reload` recarga el árbol contra la
-generación vigente sin tocar el transcript. Ver
-[`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) §8–§10.
+Desde el formato de sesión **v6** la cabecera graba `profile` como metadata informativa y no hay
+generación que reproducir: reabrir y `POST /sessions/:id/reload` montan el conjunto **vigente** del
+perfil sin tocar el transcript. Los formatos v4 y v5 se rechazan sin migración (D162). Ver
+[`docs/fase-14-plan.md`](docs/fase-14-plan.md) §4.5 y §5.
 
 El arranque se hace con el bin del arnés de cada runtime; `deno task example:<host>:<modo>` es solo
 un atajo de desarrollo. Los comandos directos, las cuatro formas de uso y los atajos están en
@@ -170,11 +171,11 @@ cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Si
 
 | Comando                           | Qué hace                                                            |
 | --------------------------------- | ------------------------------------------------------------------- |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (825).            |
-| `deno task test:node`             | La misma suite bajo Node (825).                                     |
-| `deno task test:platform:deno`    | Contrato de plataforma Deno (29).                                   |
-| `deno task test:platform:node`    | Contrato de plataforma Node (30).                                   |
-| `deno task test:platform:bun`     | Contrato de plataforma Bun (29).                                    |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (798).            |
+| `deno task test:node`             | La misma suite bajo Node (798).                                     |
+| `deno task test:platform:deno`    | Contrato de plataforma Deno (27).                                   |
+| `deno task test:platform:node`    | Contrato de plataforma Node (28).                                   |
+| `deno task test:platform:bun`     | Contrato de plataforma Bun (27).                                    |
 | `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (17).                           |
 | `deno task test:modes:node`       | Contrato de modos del arnés de Node (17).                           |
 | `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (17).                            |
@@ -189,9 +190,9 @@ cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Si
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 825 del harness + 29 de contrato                                                         |
-| Node                | ✅     | ✅         | 825 del harness + 30 de contrato                                                         |
-| Bun                 | ✅     | ✅         | 29 de contrato; suite completa pendiente                                                 |
+| Deno                | ✅     | ✅         | 798 del harness + 27 de contrato                                                         |
+| Node                | ✅     | ✅         | 798 del harness + 28 de contrato                                                         |
+| Bun                 | ✅     | ✅         | 27 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 
 «Todos los runtimes» no significa «todas las capacidades en todos»: significa que el núcleo no elige
@@ -212,8 +213,10 @@ puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
   procedimiento de release.
 - [`docs/mejoras-pendientes.md`](docs/mejoras-pendientes.md) — backlog de mejoras derivado de
   comparar con DSH, pi, OpenCode y Codex (quince mejoras y quince preguntas; Q13 y Q15 respondidas).
-- [`docs/fase-7-revision.md`](docs/fase-7-revision.md) — cierre de la Fase 7 (autoextensión).
-- [`docs/fase-7-plan.md`](docs/fase-7-plan.md) — análisis previo de la autoextensión (Fase 7).
+- [`docs/archive/fase-7-revision.md`](docs/archive/fase-7-revision.md) — cierre de la Fase 7
+  (autoextensión).
+- [`docs/archive/fase-7-plan.md`](docs/archive/fase-7-plan.md) — análisis previo de la autoextensión
+  (Fase 7).
 - [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — modelo de extensión: carga por árbol,
   declaración por perfil, artefactos y contrato de autoría.
 - [`docs/confianza.md`](docs/confianza.md) — postura de confianza: qué contiene el harness, qué no y

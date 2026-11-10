@@ -889,9 +889,9 @@ falta para que sean demostraciones de producto.
 | Ventaja                                              | Evidencia actual                                                 | Falta                                                    |
 | ---------------------------------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------- |
 | Un efecto se revierte con su dueño                   | `examples/hello.ts`; tests de efectos y lifecycle.               | Un demo de cara al usuario que lo explique.              |
-| Una tool desaparece al retirar su fiber              | `deno task smoke:extension`; tests del registro de tools.        | Un caso con varias tools y un fallo de teardown.         |
+| Una tool desaparece al retirar su fiber              | `deno task smoke:deployment`; tests del registro de tools.       | Un caso con varias tools y un fallo de teardown.         |
 | Sustituir un proveedor recarga a sus consumidores    | Tests de dependencias y lifecycle del núcleo.                    | Un demo de harness que cambie `llm` o `session` en vivo. |
-| Un componente generado cumple el mismo contrato      | `deno task smoke:extension`; tests de extensiones.               | Un flujo de agente completo, con replay.                 |
+| Un componente generado cumple el mismo contrato      | `deno task smoke:deployment`; tests de extensiones.              | Un flujo de agente completo, con replay.                 |
 | La composición converge sin reiniciar lo no afectado | Tests del loader y `examples/loader.ts`.                         | Un cambio por lotes con varios proveedores.              |
 | El mismo núcleo corre en varias plataformas          | `deno task test:node`; ejemplos de Deno, Node y Bun.             | Distribución npm y suite completa en Bun.                |
 | La auditoría clasifica las operaciones               | Registros `operation` y `approval`; replay; reglas persistentes. | Identidad de fiber y auditoría visible en el cliente.    |

@@ -14,12 +14,7 @@ import type { Component } from "@stroma/core"
 import { agentComponent, type AgentOptions } from "./agent.ts"
 import { approvalComponent } from "./capabilities/approval.ts"
 import { environmentContextComponent, type EnvironmentOptions } from "./capabilities/environment.ts"
-import {
-  createComponentTool,
-  extensionHostComponent,
-  listComponentsTool,
-  removeComponentTool,
-} from "./capabilities/extensions.ts"
+import { extensionHostComponent } from "./capabilities/extensions.ts"
 import { fsProvider, fsTools, fsWriteTools } from "./capabilities/fs.ts"
 import { localFileSystemBackend, type LocalFileSystemPort } from "./capabilities/fs-local.ts"
 import type { PathPort } from "./capabilities/paths.ts"
@@ -289,9 +284,6 @@ export function capabilitiesComposition(
               ? {}
               : { maxExtensions: extensions.maxExtensions as number }),
           }),
-          createComponentTool(),
-          removeComponentTool(),
-          listComponentsTool(),
         )
       }
       components.push(agentComponent())
