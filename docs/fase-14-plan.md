@@ -14,8 +14,8 @@
 ## 1. Punto de partida
 
 M13 (home, perfil y composiciones), M14 (artefactos de perfil, generación y recarga) y M15 (lanzador
-y modos) están cerradas. La suite declara 825 tests; el perfil es un JSON inerte que elige una
-composición registrada, y la sesión es la unidad de montaje.
+y modos) están cerradas. La suite declaraba 825 tests antes de M16.1 y hoy declara 798; el perfil es
+un JSON inerte que elige una composición registrada, y la sesión es la unidad de montaje.
 
 La **autoextensión de Fase 7** quedó como un segundo régimen: el agente crea un `mod.js` en la
 sesión, con su propio índice, su propia aprobación y su propio tope de 16. M14 añadió el perfil como
@@ -348,33 +348,35 @@ Se validará con un prototipo antes de comprometer el modelo.
 
 ## 7. Documentación a corregir
 
-La retirada no es solo de código. Esta tabla es el plan de poda; se ejecuta en M16.4 y se verifica
-con un grep de «autoextensión» que solo debe aparecer en el archivo histórico y en el log.
+La retirada no es solo de código. Esta tabla es el plan de poda; se verifica con un grep de
+«autoextensión» que solo debe aparecer en el archivo histórico y en el log. La primera pasada
+—quitar lo que ya no era cierto— se hizo con M16.1, después de podar el log; lo que depende de M16.2
+y M16.3 (manifiesto, builder, Creator) queda para M16.4.
 
-| Archivo                                                         | Acción           | Cambio                                                                                                         |
-| --------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| [`README.md`](../README.md)                                     | Reescribir       | Quitar la autoextensión; explicar despliegue, Creator, builder y aprobación; actualizar recuentos y enlaces    |
-| [`docs/guia-uso.md`](guia-uso.md)                               | Reescribir §5    | «Despliegue de extensiones»: instalar, aprobar, recargar, retirar, listar; `fetch` y `ctx.web`; builder        |
-| [`docs/modelo-extensiones.md`](modelo-extensiones.md)           | Reescribir       | Perfil como unidad; manifiesto; builder; sin generación; `scope` reservado; aprobación; auditoría              |
-| [`docs/archive/fase-7-plan.md`](archive/fase-7-plan.md)         | Archivar         | Mover a `docs/archive/` con banner «Histórico: retirado por Fase 14»                                           |
-| [`docs/archive/fase-7-revision.md`](archive/fase-7-revision.md) | Archivar         | Igual; conserva el registro de la decisión original                                                            |
-| [`docs/fase-13-plan.md`](fase-13-plan.md)                       | Editar metadatos | M14 implementado; enlace a este plan; no reescribir el cuerpo                                                  |
-| [`docs/lanzador.md`](lanzador.md)                               | Editar           | El modo `profile` sigue siendo humano/CI; el Creator es composición, no modo; sin cambios de gramática         |
-| [`docs/plugin-first.md`](plugin-first.md)                       | Editar           | Autoextensión → despliegue; nivel 2/3; builder como plugin de autoría                                          |
-| [`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md)       | Editar           | Tesis reducida a restricción del núcleo; etapa post-tesis; portabilidad como propiedad; nivel 3 como dirección |
-| [`docs/confianza.md`](confianza.md)                             | Editar           | Agente instala en perfil; `fetch` directo; sin sandbox; Creator; builder en autoría                            |
-| [`docs/mejoras-pendientes.md`](mejoras-pendientes.md)           | Editar           | M14 cerrada; M16 nueva; P19; recuentos y enlaces                                                               |
-| [`docs/development-log.md`](development-log.md)                 | Añadir           | D156–D163 y P19; nota de retirada de Fase 7; no reescribir el historial                                        |
-| [`docs/distribucion.md`](distribucion.md)                       | Editar           | Formato v6; builder como dependencia de autoría; publicación 1.0.0                                             |
-| [`docs/guia-node.md`](guia-node.md)                             | Editar           | Creator, perfil y builder en Node                                                                              |
-| [`docs/guia-bun.md`](guia-bun.md)                               | Editar           | Creator, perfil y builder en Bun                                                                               |
-| [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)         | Editar           | Autoextensión → despliegue; builder port; browser/workers como artefacto                                       |
-| [`examples/README.md`](../examples/README.md)                   | Editar           | `smoke:extension` → `smoke:deployment`; Creator                                                                |
-| [`research/comparativa-*.md`](../research/)                     | Opcional         | Nota de decisión posterior; no es documentación de producto                                                    |
+| Archivo                                                         | Acción           | Estado y cambio pendiente                                                                         |
+| --------------------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------- |
+| [`README.md`](../README.md)                                     | Reescribir       | **Hecho:** despliegue de perfil, v6 y enlaces; Creator y builder cuando existan (M16.4)           |
+| [`docs/guia-uso.md`](guia-uso.md)                               | Reescribir §5    | **Hecho:** instalar, aprobar, recargar y retirar; pendiente `fetch`/`ctx.web` y builder (M16.3)   |
+| [`docs/modelo-extensiones.md`](modelo-extensiones.md)           | Reescribir       | **Hecho:** perfil como unidad, sin generación, `scope` reservado, auditoría sin snapshot          |
+| [`docs/archive/fase-7-plan.md`](archive/fase-7-plan.md)         | Archivar         | **Hecho:** en `docs/archive/` con banner «Histórico»                                              |
+| [`docs/archive/fase-7-revision.md`](archive/fase-7-revision.md) | Archivar         | **Hecho:** igual; conserva el registro de la decisión original                                    |
+| [`docs/archive/fase-13-plan.md`](archive/fase-13-plan.md)       | Editar metadatos | **Hecho:** archivado con banner y enlace a este plan                                              |
+| [`docs/lanzador.md`](lanzador.md)                               | Editar           | **Hecho:** el modo `profile` sigue siendo humano/CI; el Creator es composición, no modo           |
+| [`docs/plugin-first.md`](plugin-first.md)                       | Editar           | **Hecho:** autoextensión → despliegue; pendiente el builder como plugin de autoría (M16.3)        |
+| [`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md)       | Editar           | **Hecho:** sección de despliegue de extensiones, v6 y estado de M16                               |
+| [`docs/confianza.md`](confianza.md)                             | Editar           | **Parcial:** pendiente `fetch` directo, Creator y builder (M16.3)                                 |
+| [`docs/mejoras-pendientes.md`](mejoras-pendientes.md)           | Editar           | **Hecho:** ficha M14 reescrita, M16 nueva, P19 y próximos pasos                                   |
+| [`docs/development-log.md`](development-log.md)                 | Podar            | **Hecho:** registro de decisiones D1–D163; fuera el relato de la autoextensión y de la generación |
+| [`docs/distribucion.md`](distribucion.md)                       | Editar           | **Pendiente (M16.5):** formato v6, builder como dependencia de autoría y publicación 1.0.0        |
+| [`docs/guia-node.md`](guia-node.md)                             | Editar           | **Parcial:** Creator, perfil y builder en Node, cuando existan                                    |
+| [`docs/guia-bun.md`](guia-bun.md)                               | Editar           | **Parcial:** Creator, perfil y builder en Bun, cuando existan                                     |
+| [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)         | Editar           | **Hecho:** autoextensión → despliegue; pendiente el builder port (M16.3)                          |
+| [`examples/README.md`](../examples/README.md)                   | Editar           | **Hecho:** `smoke:extension` → `smoke:deployment`                                                 |
+| [`research/comparativa-*.md`](../research/)                     | Opcional         | Nota de decisión posterior; no es documentación de producto                                       |
 
-**Regla de poda.** Un documento de producto no puede decir «autoextensión» ni «por sesión» para
-extensiones después de M16. La única excepción es el archivo histórico de Fase 7 y el
-`development-log` como registro.
+**Regla de poda.** Un documento de producto no puede describir la autoextensión de sesión ni la
+generación como vigentes. La única excepción es el archivo histórico de Fase 7 y el
+`development-log` como registro de decisiones, donde aparecen marcadas como retiradas.
 
 ## 8. Entregas
 

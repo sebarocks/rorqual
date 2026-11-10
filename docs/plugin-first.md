@@ -2,22 +2,22 @@
 
 ## Metadatos
 
-| Campo        | Valor                                                                                                                                    |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado       | **Vigente (D131).** Norma de arquitectura para capacidades nuevas y para la revisión de las existentes                                   |
-| Origen       | Estrategia de la etapa 4 (D127–D129), contraste con DSH (`research/deepseek-harness/packages/fs`) y requisito de autoextensión (M14)     |
-| Ámbito       | `@rorqual/harness`, plataformas, ejemplos y composiciones                                                                                |
-| Verificación | Checklist de §7 en la revisión de cada entrega                                                                                           |
-| Deuda        | **P14**: descomposición plugin-first de `fs` (M10) y revisión de `shell` y `web`, que hoy tienen la misma forma de capacidad concentrada |
+| Campo        | Valor                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Estado       | **Vigente (D131).** Norma de arquitectura para capacidades nuevas y para la revisión de las existentes                                                 |
+| Origen       | Estrategia de la etapa 4 (D127–D129), contraste con DSH (`research/deepseek-harness/packages/fs`) y requisito del despliegue de extensiones (M14, M16) |
+| Ámbito       | `@rorqual/harness`, plataformas, ejemplos y composiciones                                                                                              |
+| Verificación | Checklist de §7 en la revisión de cada entrega                                                                                                         |
+| Deuda        | **P14**: descomposición plugin-first de `fs` (M10) y revisión de `shell` y `web`, que hoy tienen la misma forma de capacidad concentrada               |
 
 ## 1. Por qué
 
 Rorqual no se diferencia por tener un harness cerrado, sino por permitir que la composición cambie
-sin recompilar el núcleo: esa es la propiedad que hace posible la autoextensión (M14) y la
-personalización por despliegue. DSH demuestra que una capacidad se puede repartir en **contrato**,
-**backend**, **política**, **tools** y **presentación** sin que el núcleo conozca el filesystem: su
-paquete `core` no importa `fs`; el contrato vive en `@deepseek-ai/dsh-fs`, el backend en
-`fs-local`/`fs-sandbox`, la política de lectura-antes-de-editar en `fs-observation-policy`, las
+sin recompilar el núcleo: esa es la propiedad que hace posible el despliegue de extensiones (M14,
+M16) y la personalización por despliegue. DSH demuestra que una capacidad se puede repartir en
+**contrato**, **backend**, **política**, **tools** y **presentación** sin que el núcleo conozca el
+filesystem: su paquete `core` no importa `fs`; el contrato vive en `@deepseek-ai/dsh-fs`, el backend
+en `fs-local`/`fs-sandbox`, la política de lectura-antes-de-editar en `fs-observation-policy`, las
 tools en `tool-fs` y la presentación en el mismo plugin de tools.
 
 La etapa 4 ya adoptó esa estrategia: el prompt, los tokens y la compactación tienen contrato y log
@@ -28,10 +28,11 @@ plugin real. La consecuencia es que hoy no se puede cambiar la política de un `
 capacidad entera, ni observar sus intenciones, ni sustituir el backend por uno remoto o atómico sin
 tocar el mismo módulo.
 
-**La autoextensión depende de esta directriz.** Una extensión generada (M14) puede inyectar
-servicios y registrar tools, pero no puede reemplazar la política de una capacidad que la lleva
-dentro. Si la guarda, la autorización o el modo están enterrados en el provider, la única forma de
-cambiarlos es sustituir el provider completo, que es exactamente lo que la composición debía evitar.
+**El despliegue de extensiones depende de esta directriz.** Un artefacto de perfil (M14, M16) puede
+inyectar servicios y registrar tools, pero no puede reemplazar la política de una capacidad que la
+lleva dentro. Si la guarda, la autorización o el modo están enterrados en el provider, la única
+forma de cambiarlos es sustituir el provider completo, que es exactamente lo que la composición
+debía evitar.
 
 ## 2. La regla
 
@@ -112,7 +113,7 @@ La distinción central del paradigma:
 | Resultado de la mutación con **antes/después y operación** | La presentación y el diff son plugins; sin datos no pueden existir            |
 | Eventos/waterfalls de **intención** y **observación**      | Una política de terceros decide u observa sin reemplazar el servicio          |
 | Puerto con **escritura atómica, lock y versión**           | La atomicidad es invariante del backend, no de la política                    |
-| Servicios de política **inyectables y opcionales**         | Reemplazo por composición y autoextensión                                     |
+| Servicios de política **inyectables y opcionales**         | Reemplazo por composición y despliegue de extensiones                         |
 | **Tools y prompt** como componentes                        | Superficie del modelo reemplazable                                            |
 | Ausencia de política = **fallo cerrado**                   | El default seguro se monta explícitamente, no se hereda de la omisión         |
 
@@ -170,7 +171,7 @@ Lo que sigue en **P14**:
 
 La deuda **P14** registra esta descomposición. No bloquea M12/M11/M15, pero sí debe resolverse antes
 de que una extensión (M14) quiera cambiar la política de escritura. El contrato y el backend están
-en [`fase-10b-plan.md`](fase-10b-plan.md); M10b no mueve todavía la política a plugins.
+en [`fase-10b-plan.md`](archive/fase-10b-plan.md); M10b no mueve todavía la política a plugins.
 
 ### M12 — cumple
 

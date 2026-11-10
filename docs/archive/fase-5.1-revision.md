@@ -1,5 +1,10 @@
 # Revisión de la Fase 5.1 — Plugins interactivos locales
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 Revisión del commit `65919bf`, **cerrada**: los siete hallazgos están resueltos o convertidos en
 deuda con identificador. Este documento es el resumen final —hallazgos con su resolución, decisiones
 y qué dejó cada etapa—; las decisiones duras viven en `docs/development-log.md` como D56–D61 y la

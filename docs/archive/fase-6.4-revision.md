@@ -1,5 +1,10 @@
 # Revisión de la Fase 6.4 — `web`
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 Revisión de la entrega 6.4 tal como quedó en `eacc4a1` (implementación `509d10e`, correcciones en
 `8787634`, cobertura en `47a303f` y los ajustes de la revisión en `b0f60f9` y `eacc4a1`),
 **cerrada**: ningún hallazgo es un escape de la garantía de cierre —solo se alcanzan hosts de la

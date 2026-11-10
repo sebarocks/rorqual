@@ -7,13 +7,13 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 
 ## Metadatos
 
-| Campo      | Valor                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                                                                                                                                                           |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15 y **M13** implementadas ([`fase-13-plan.md`](fase-13-plan.md)); M11 y M14 son fichas                                                                                                                                                                                                                                                                            |
-| Alcance    | Quince mejoras (M1–M15) y quince preguntas (Q1–Q15), varias ya respondidas                                                                                                                                                                                                                                                                                                                                            |
-| Diseños    | [`fase-9-plan.md`](fase-9-plan.md) — contexto (M8, M9); [`fase-11-plan.md`](fase-11-plan.md) — cliente MCP (M12); [`fase-12-plan.md`](fase-12-plan.md) — lanzador (M15); [`fase-13-plan.md`](fase-13-plan.md) — home, perfiles y composiciones (M13); [`modelo-extensiones.md`](modelo-extensiones.md) — almacenamiento, perfiles y artefactos (M13, M14); [`lanzador.md`](lanzador.md) — diseño de modos y selección |
-| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                                                                                                                                    |
+| Campo      | Valor                                                                                                                                                                                                                                                                            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                      |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1 implementadas. Quedan M11 (subagentes) y M16.2–M16.5 ([`fase-14-plan.md`](fase-14-plan.md))                                                                                                              |
+| Alcance    | Quince mejoras (M1–M15) y quince preguntas (Q1–Q15), varias ya respondidas                                                                                                                                                                                                       |
+| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/) |
+| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                               |
 
 ---
 
@@ -164,8 +164,8 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 - **Estado.** Implementada (D123): contrato de modos por sesión, validación y reporte en el store,
   `shell` sin procesos en `read-only`, postura en [`confianza.md`](confianza.md) y plan en
-  [`fase-8-plan.md`](fase-8-plan.md). Los backends nativos quedan en **P9.3**; la contención real de
-  hoy es el contenedor.
+  [`fase-8-plan.md`](archive/fase-8-plan.md). Los backends nativos quedan en **P9.3**; la contención
+  real de hoy es el contenedor.
 
 - **Problema.** El confinamiento de hoy es política (allowlist, roots), no contención. Si la
   allowlist incluye `git` o `node`, el agente escribe dentro del mismo mundo que el harness; no hay
@@ -346,8 +346,8 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   `localFileSystemBackend`, con SHA-256 y lock por `targetKey`. `apply_patch`, `mkdir`/`rm`/`mv`,
   binarios y publicación atómica quedan en P13. La revisión plugin-first (D131) deja pendiente la
   descomposición de la política en plugins (**P14**). El plan de M10 está en
-  [`fase-10-plan.md`](fase-10-plan.md) y el de M10b, con las decisiones cerradas, en
-  [`fase-10b-plan.md`](fase-10b-plan.md).
+  [`fase-10-plan.md`](archive/fase-10-plan.md) y el de M10b, con las decisiones cerradas, en
+  [`fase-10b-plan.md`](archive/fase-10b-plan.md).
 
 - **Problema.** El agente solo puede leer. No puede cambiar código, que es la mitad del trabajo para
   el que existe un harness de codificación.
@@ -379,8 +379,8 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 - **Estado.** **Implementada y cerrada** (D133–D136): cliente MCP por stdio y HTTP, tools por sesión
   con aprobación por llamada, contención y exposición diferida. El diseño y las decisiones están en
-  [`fase-11-plan.md`](fase-11-plan.md); la reconexión, los recursos, OAuth y el SDK como oráculo de
-  pruebas quedan en **P15**.
+  [`fase-11-plan.md`](archive/fase-11-plan.md); la reconexión, los recursos, OAuth y el SDK como
+  oráculo de pruebas quedan en **P15**.
 - **Problema.** El agente solo tiene las tools que el harness compila; no puede usar el ecosistema
   MCP.
 - **Evidencia.** Los cuatro comparados tienen MCP. pi y Codex además no declaran todas las tools: pi
@@ -428,8 +428,8 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 - **Estado.** **Implementada y cerrada** (D141–D146): el home de D117, el perfil como fuente de
   selección con `Selection` v2, las composiciones registradas y la composición `capabilities`, según
-  [`fase-13-plan.md`](fase-13-plan.md). La deuda de perfiles es **P17**; la parte de artefactos es
-  M14.
+  [`fase-13-plan.md`](archive/fase-13-plan.md). La deuda de perfiles es **P17**; la parte de
+  artefactos es M14.
 - **Problema.** La composición es código: cambiar qué corre exige recompilar o reescribir el
   entrypoint.
 - **Evidencia.** DSH tiene perfiles, bundles y parches en capas; Codex tiene `config.toml` por capas
@@ -447,72 +447,31 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   lanzador (M15) es su huésped: M13 aporta una fuente de selección, no un arranque propio.
 - **Depende de.** M6 y M3.
 
-### Extensiones declarativas por perfil (M14)
+### Extensiones declarativas por perfil (M14, cerrada)
 
-- **Estado.** **Cerrada.** Diseño cerrado en [`modelo-extensiones.md`](modelo-extensiones.md).
-  **M14.1 —registro con `scope` e `intent`— está hecho** (D148), **M14.2 —validación del `intent`
-  contra el árbol— también** (D118), **M14.3 —instanciación por sesión de la declaración del perfil
-  (S1/S5)— también** (D118), **M14.4 —la generación en la cabecera— también** (D149, ratificada),
-  **M14.5 —la copia `declarations/<hash>.json`— también**, **M14.6 —la instalación de perfil con
-  aprobación durable— también** (D150, §15.9 resuelta), **M14.7 —el modo `profile` que pregunta por
-  terminal— también**, **M14.8 —el descriptor y el rango de `harness`— también**, **M14.9 —la
-  retirada— también**, **M14.10 —el formato `source`/`bundle`— también**, **M14.11 —el mapeo
-  generación→conjunto— también**, **M14.12 —la reproducción al abrir— también** (D151–D153),
-  **M14.13 —la recarga explícita— también** (D154) y **M14.14 —el cierre— también** (D155): el kit
-  de conformidad y el cargador de desarrollo quedan como no objetivos, no como deuda.
-- **M14.4 — la generación (hecho, D149 ratificada; cabecera v5 en M14.12).** `extensionGeneration`
-  calcula el SHA-256 del conjunto declarado —digest del perfil (D142) y entradas efectivas del
-  índice, en orden—; el host la publica al montar, `create` la escribe en la cabecera v5 junto con
-  el perfil y su digest, y reabrir no la sobrescribe (I6). Los descriptores no entran en el hash
-  (D153). La reproducción de la generación grabada está hecha en M14.12:
-  `declarations/<hash>.entries.json` se verifica y se monta al abrir, en vez del índice vigente.
-- **M14.6 — aprobación de perfil e instalación (hecho, §15.9 resuelta por D150).** La aprobación
-  cubre la instalación y la ejecución; cada operación pasa por su costura y la tabla
-  `approval.policy` del perfil es la palanca por clase. `installProfileArtifact` valida la entrada,
-  escribe el módulo, el `install` con `scope: "profile"` y `approvals.jsonl`; la instalación se
-  decide fuera de sesión.
-- **M14.7 — el canal de instalación (hecho).** `--profile <nombre> profile --install <manifiesto>`
-  lee el manifiesto, muestra `id@hash`, pregunta por el terminal y solo con `y`/`yes` llama a
-  `installProfileArtifact`; una negativa no escribe. `LauncherPorts` gana `extensionStore`, los tres
-  arneses lo construyen sobre el home y `Composition.start` recibe la selección para leer el perfil.
-  No hay `--yes`; `--remove` llega con M14.9.
-- **M14.8 — descriptor y rango de harness (hecho, paso 5).** `ProfileArtifactDescriptor` con
-  `version` del autor, `harness`, `bundleHash`, `sourceHash?`, `builtWith?` y `provenance`;
-  `assertProfileDescriptor` valida `id`/`bundleHash`, el rango contra `HARNESS_VERSION` y la
-  procedencia antes de escribir, y el instalador lo deja en `meta/<id>.json`. El rango es un
-  subconjunto de semver (exacto, comparadores, `^`, `~`, `*`; sin `||` ni pre-releases).
-- **M14.9 — la retirada (hecho).** `removeProfileArtifact` anexa el `remove` al índice y conserva el
-  módulo para las generaciones vivas; el modo `profile --remove` confirma por terminal. No pide la
-  aprobación de instalación (retirar reduce privilegios) y la recolección queda pendiente.
-- **M14.10 — formato y procedencia (hecho, paso 6).** El descriptor declara
-  `format: "source" | "bundle"`; `source` exige procedencia `authored` y `bundle` exige `builtWith`
-  y procedencia `built` con entradas. El registro sigue aceptando un archivo; el formato es metadata
-  de auditoría.
-- **M14.12 — reproducción al abrir (hecho, D151–D153).** La cabecera v5 graba `profile` y
-  `profileDigest`; el host verifica `declarations/<hash>.entries.json` y monta ese conjunto, no el
-  índice vigente. Si falta o no coincide, la sesión abre degradada sin artefactos de perfil y lo
-  reporta; no se cae al índice vigente. Las v4 no se reproducen.
-- **M14.13 — recarga explícita (hecho, D154).** `SessionStore.reload` y `POST /sessions/:id/reload`
-  desmontan y remontan el árbol contra la generación vigente, anexan un registro `generation` y
-  publican `session.reloaded`; sin vuelta atrás ni desalojo de sesiones ociosas. Exige el mismo
-  perfil en el lanzamiento y una sesión sin ejecución en curso.
-- **Problema.** Las extensiones solo existen por sesión: el agente las instala con
-  `create_component` y viven en el store de esa sesión. No hay forma de declarar un conjunto de
-  extensiones para todos los proyectos, ni de identificarlo por contenido, ni de aprobarlo una vez y
-  reconstruirlo.
+- **Estado.** **Cerrada**, y redefinida por M16.1. El perfil es la unidad de despliegue: índice con
+  `scope` e `intent` (M14.1, D148), validación del `intent` (M14.2, D118), instanciación por sesión
+  (M14.3, S1), instalación con aprobación durable (M14.6, D150), modo `profile` (M14.7), descriptor
+  con rango de `harness` (M14.8), retirada (M14.9), formato `source`/`bundle` (M14.10) y cierre sin
+  kit de autoría (M14.14, D155). La generación, el snapshot y la reproducción que M14 añadió encima
+  **se retiraron en M16.1** (D158, D162): el perfil vigente es la verdad y la sesión solo instancia.
+- **Problema.** Las extensiones solo existían por sesión: el agente las instalaba desde la sesión y
+  vivían en el store de esa sesión. No había forma de declarar un conjunto de extensiones para todos
+  los proyectos, ni de aprobarlo una vez y montarlo en cada sesión.
 - **Evidencia.** La comparación de los cuatro harness está en el modelo (§12 y apéndice A): DSH
   propaga en vivo porque comparte árbol; Claude Code carga al inicio y recarga por comando; pi
-  reemplaza el runtime del proceso; OpenCode cambia de generación en la siguiente activación.
-- **Propuesta.** Cuatro piezas sobre M13: índice con `scope` e `intent`, factory por ámbito,
-  generación de contenido y descriptor. Los invariantes, el contrato de autoría y el orden de los
-  pasos están en el modelo (secciones 5 a 13 y apéndice B).
-- **Coste.** Grande: toca contratos, los tres stores de plataforma, el host de sesión, el formato de
+  reemplaza el runtime del proceso; OpenCode cambia en la siguiente activación.
+- **Propuesta.** Índice con `scope` e `intent`, factory por ámbito, descriptor de publicación y un
+  canal de instalación fuera de la sesión. El orden de los pasos está en el apéndice B del modelo.
+- **Coste.** Grande: tocó contratos, los tres stores de plataforma, el host de sesión, el formato de
   sesión y la suite.
 - **Riesgos.** El código corre in-process: sin M3 no hay contención (§14 del modelo). Sin M4 la
-  aprobación no queda atada a `id@hash` (P2 e I9). Y una extensión no hereda privilegios: usa las
+  aprobación no queda atada a `id@hash` (P2 e I9). Y un artefacto no hereda privilegios: usa las
   capacidades por sus servicios.
 - **Preguntas.** Las de la §15 del modelo, que no se duplican aquí.
 - **Depende de.** M13 (declaración), M4 (aprobación durable) y M5 (capacidad opcional).
+- **Sigue.** M16: tools del agente con aprobación por `(perfil, hash)` (M16.2), builder determinista
+  (M16.3) y composición Creator (M16.4). Ver [`fase-14-plan.md`](fase-14-plan.md).
 
 ### Sin ficha todavía
 
@@ -586,18 +545,12 @@ encadenar versiones seguidas.
 | 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas. **Hecha.**      |
 | 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador, perfiles y artefactos (hechos); kit de autoría y subagentes. |
 
-**Estado.** Las etapas 0 a 4 están hechas: M7 en `02c7f38`, M2 en `fab94fd` (v1), `ae4b487` (v2) y
-D124 (v3, workspace y modo), la etapa 2 en D120–D123, la etapa 3 en D125 (streaming) y D126 (vista
-de sesión), la etapa 4 en D127 (servicio de prompt), D128 (tokens) y D129 (compactación) y la etapa
-5 se abrió con M10 en D130 (escritura y edición de archivos) y sigue con M12 (D133–D136), M15
-(D137–D140) y **M13 cerrada** (D141–D146): el home del harness, el perfil como fuente de selección y
-las composiciones registradas. De M14, el registro con `scope` e `intent` (M14.1, D148), la
-validación del `intent` (M14.2, D118), la instanciación por sesión (M14.3, S1/S5), la generación en
-la cabecera v5 (M14.4 y M14.12, I5/I6), la copia de la declaración (M14.5), la instalación con
-aprobación (M14.6, D150), el modo `profile` (M14.7), el descriptor (M14.8), la retirada (M14.9), el
-formato (M14.10), el mapeo generación→conjunto (M14.11), la reproducción desde el snapshot (M14.12,
-D151–D153) y la recarga explícita (M14.13, D154) están hechos; **M14 cerró (M14.14, D155)** sin kit
-de autoría. Sigue M11 (subagentes).
+**Estado.** Las etapas 0 a 4 están cerradas: M7 (replay), M2 (formato v3 con workspace y modo),
+D120–D123 (confianza), D125–D126 (streaming y vista de sesión) y D127–D129 (prompt, tokens y
+compactación). La etapa 5 lleva hechos M10 (D130), M12 (D133–D136), M15 (D137–D140), M13
+(D141–D146), M14 (D148–D155) y M16.1 (D156–D163, que retiró la autoextensión de sesión). Quedan los
+subagentes (M11) y M16.2–M16.5: tools del agente con aprobación por hash, builder, Creator y
+publicación del paquete de autoría.
 
 Por qué así y no de otra forma:
 
@@ -674,16 +627,16 @@ no la fecha de modificación, y la observación la registra la capacidad —no e
 lectura correcta. Un archivo existente que no se leyó en la sesión, o que cambió desde entonces,
 falla con `conflict`; uno nuevo se crea sin guarda.
 
-Q13 queda respondida por **D134** y por [`fase-11-plan.md`](fase-11-plan.md) §7: las tools MCP pasan
-por autorización **por llamada**, no por servidor; las anotaciones MCP no son autoridad y
+Q13 queda respondida por **D134** y por [`fase-11-plan.md`](archive/fase-11-plan.md) §7: las tools
+MCP pasan por autorización **por llamada**, no por servidor; las anotaciones MCP no son autoridad y
 `readOnlyTools` es una lista explícita del operador.
 
 Q14 queda respondida por [`modelo-extensiones.md`](modelo-extensiones.md) y ejecutada en M13: el
 perfil selecciona y fija opciones, no añade ni retira capacidades (D144, D145).
 
-Q15 queda respondida por **D142** y por [`fase-13-plan.md`](fase-13-plan.md) §3: el perfil es un
-**archivo** de selección en el home, no un documento de entrada de build. Un despliegue que necesite
-lo contrario serializa una `Selection` y la pasa como dato.
+Q15 queda respondida por **D142** y por [`fase-13-plan.md`](archive/fase-13-plan.md) §3: el perfil
+es un **archivo** de selección en el home, no un documento de entrada de build. Un despliegue que
+necesite lo contrario serializa una `Selection` y la pasa como dato.
 
 Las cuestiones de la §15 del modelo no son `Q` y no se duplican aquí: se quedan en su documento
 salvo que cambien una ficha. Hoy tocan M4 (§15.3 y §15.9) y la recarga de M14 (§15.4 y §15.7).
@@ -694,32 +647,15 @@ salvo que cambien una ficha. Hoy tocan M4 (§15.3 y §15.9) y la recarga de M14 
 
 Lo que sigue, en el orden de la sección 8.
 
-1. **Etapa 2 — Confianza (M5, M4, M3).** **Cerrada**: M5 (D120), M4a (D121), M4b (D122) y M3 (D123).
-   Desbloqueó el resto de M14: sin M4 la aprobación no queda atada a `id@hash`, y sin M3 la postura
-   de contención no cubre el código que el agente instala. Los backends nativos siguen en **P9.3**.
-2. **Etapa 3 — Conversación (M2 v3, M1, M6).** **Cerrada**: M2 v3 (D124), M1 (D125) y M6 (D126). El
-   formato quedó estable antes de tocar el loop, y el transporte ya consume una vista en vez del
-   árbol de la sesión.
-3. **Etapa 4 — Contexto (M8, M9).** **Cerrada**: D127 (servicio de prompt plugin-first), D128
-   (contabilidad de tokens) y D129 (compactación con contrato y backend). La suite está en 553 tests
-   y el plan está en [`fase-9-plan.md`](fase-9-plan.md).
-4. **Etapa 5 — Capacidades (M10, M12, M11, M15, M13, M14).** **Avanzada**: M10 (D130) cerró la
-   escritura y edición de archivos con guarda de versión. **M12 está cerrada** (cliente MCP por
-   stdio/HTTP, tools por sesión, aprobación y exposición) según
-   [`fase-11-plan.md`](fase-11-plan.md). **M15 está cerrada** (lanzador, arneses, bins y
-   `serve --ui`) según [`fase-12-plan.md`](fase-12-plan.md). **M13 está cerrada** (home, perfiles y
-   composiciones registradas) según [`fase-13-plan.md`](fase-13-plan.md). **M14 está cerrada**
-   (D148–D155): del registro (M14.1, D148) a la recarga (M14.13, D154), con la reproducción desde el
-   snapshot (M14.12, D151–D153), y el cierre de M14.14 (D155) que descartó el kit de autoría y el
-   cargador de desarrollo. Quedan los subagentes (M11, al final por coste).
-5. **M14.1 a M14.14 están hechos** (D148, D118, S1/S5, D149, D150, D151–D155): registro, validación
-   del `intent`, montaje por sesión, generación, copia de la declaración, instalación con
-   aprobación, modo `profile` con terminal, descriptor con rango de harness, retirada, formato,
-   mapeo generación→conjunto, reproducción, recarga y cierre. El kit de conformidad y el cargador de
-   desarrollo no son objetivo (D155): el ciclo de desarrollo es `profile --install` más
-   `POST /sessions/:id/reload`. La recolección de módulos y el barrido de perfiles huérfanos siguen
-   en P17; la subida de formato a v5 no afecta a las sesiones v4, que se leen igual pero no se
-   reproducen.
-
-La etapa 5 ya puede seguir: escritura de archivos (M10) y compactación (M9) están en pie, que era la
-condición para empezarla.
+1. **M11 — subagentes.** La mejora más cara y la que menos valor da con un solo hilo de trabajo; va
+   al final por coste. Sin empezar.
+2. **M16.2 — despliegue desde el agente.** Manifiesto, aprobación por `(perfil, id@hash)` y las
+   tools `install_extension`/`remove_extension`/`list_extensions`, con la tarjeta de aprobación y su
+   evento en el log. Plan en [`fase-14-plan.md`](fase-14-plan.md).
+3. **M16.3 — builder y capacidades.** `BuilderPort` determinista y `CapabilityReport` con tres
+   estados.
+4. **M16.4 — Creator y documentación.** Composición `creator`, plantilla de perfil, recarga
+   automática y cierre de la poda documental.
+5. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
+   de `fs` (**P14**), la publicación dual (**P10.6**), los perfiles (**P17**) y las extensiones
+   (**P19**) se siguen en las fichas de cada mejora.

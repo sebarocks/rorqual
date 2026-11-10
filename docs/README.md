@@ -1,0 +1,53 @@
+# Documentación
+
+Índice de la documentación del repositorio. Cada entrada dice qué documento es y si describe el
+estado vigente o conserva historia.
+
+## Documentos vigentes
+
+| Documento                                            | Qué es                                                                                   |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md) | Tesis de composición espaciotemporal, modelo del runtime, estado y no objetivos.         |
+| [`modelo-extensiones.md`](modelo-extensiones.md)     | Despliegue de extensiones por perfil: artefactos, índice, aprobación, recarga y autoría. |
+| [`guia-uso.md`](guia-uso.md)                         | Guía práctica: requisitos, modos de uso, LLM real, HTTP/SSE, CLI y capacidades.          |
+| [`guia-node.md`](guia-node.md)                       | Uso sin Deno: composición, ejemplos y tests en Node.                                     |
+| [`guia-bun.md`](guia-bun.md)                         | Uso sin Deno: composición, ejemplos y tests en Bun.                                      |
+| [`lanzador.md`](lanzador.md)                         | Diseño del lanzador: selección, modos, costuras e invariantes.                           |
+| [`plugin-first.md`](plugin-first.md)                 | Directriz plugin-first: qué queda en el núcleo y qué es un plugin en cada capacidad.     |
+| [`confianza.md`](confianza.md)                       | Postura de confianza: qué contiene el harness, qué no, y la receta de contenedor.        |
+| [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
+| [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
+| [`mejoras-pendientes.md`](mejoras-pendientes.md)     | Backlog de mejoras (M) y deuda (P) derivado de comparar con DSH, pi, OpenCode y Codex.   |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D163): estado por fase, qué se decidió y qué se retiró.       |
+
+## Planes
+
+| Documento                                        | Estado                                                                                  |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| [`fase-14-plan.md`](fase-14-plan.md)             | **Activo.** Plan de M16 (despliegue de extensiones): M16.1 hecho, M16.2–M16.5 abiertos. |
+| [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md) | Idea no comprometida: capa de UI generativa con A2UI.                                   |
+
+## Histórico
+
+[`archive/`](archive/) conserva los planes y las revisiones de las fases cerradas, con un banner que
+lo declara. Se mantienen como registro de diseño; no describen el estado vigente.
+
+- `fase-5.1` a `fase-6.5`: planes y revisiones de las capacidades interactivas y externas.
+- `fase-7-plan` y `fase-7-revision`: la autoextensión de sesión, **retirada por M16.1** (D156).
+- `fase-8-plan` a `fase-13-plan`: confianza, contexto, escritura, MCP, lanzador y perfiles.
+
+## Fuera de `docs/`
+
+- [`../README.md`](../README.md) — presentación del repositorio, comandos y plataformas.
+- [`../platforms/README.md`](../platforms/README.md) — contrato de plataforma y cómo añadir un
+  runtime.
+- [`../examples/README.md`](../examples/README.md) — las cuatro formas de uso y los smokes.
+- `../research/` — clones y comparativas de otros harnesses; nunca es código del proyecto.
+
+## Reglas
+
+1. Un documento de producto describe lo que existe **hoy**. Lo planificado va marcado como pendiente
+   y con su entrega (`M16.2`, …); lo retirado se menciona solo para explicar por qué no está.
+2. El detalle de una fase cerrada no se reescribe: su plan vive en `archive/` y su resultado y sus
+   decisiones en [`development-log.md`](development-log.md).
+3. Cada decisión nueva entra en el log con su `D` y, si genera trabajo, en el backlog con su `P`.

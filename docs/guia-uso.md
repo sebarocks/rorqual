@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 825 tests en verde y los seis smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 798 tests en verde y los seis smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,8 +42,8 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 825 tests, ~7 s
-deno task test:platform:deno                    # 29 tests de la plataforma Deno
+deno task test                                  # 798 tests, ~7 s
+deno task test:platform:deno                    # 27 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts      # loader declarativo
@@ -160,22 +160,21 @@ Comandos disponibles:
 
 Las sesiones se persisten como JSONL en el **home** (`RORQUAL_HOME` o `~/.rorqual/sessions`); con
 `--local` van a `<workspace>/.rorqual/sessions` y con `--sessions <dir>` a donde digas. El formato
-vigente es **v5**: la cabecera declara `v`, `mode` —y `workspace` cuando el entrypoint lo conoce—,
-`profile`/`profileDigest` cuando la sesión nació con un perfil y `generation` (M14.4, M14.12), y
-cada entrada del árbol lleva `id`/`parentId`. Una recarga anexa un registro `generation` (M14.13).
-Una sesión v0–v4 se lee sin reescribirse y se muestra **sin agrupar** si no declara el workspace;
-las anteriores a v5 no se reproducen ni se recargan porque no grabaron su perfil. `/sessions`
-imprime una cabecera por workspace (o «sin agrupar» al final); `/history`, `/containment` y `/usage`
-leen la vista de sesión sin montar el árbol. Las ejecuciones no bloquean el lector, así que
-`/cancel` sigue disponible mientras el modelo responde. `/prompt` muestra las secciones del sistema
-y `/compact` pide una compactación manual (no se puede mientras hay un run).
+vigente es **v6**: la cabecera declara `v`, `mode` —y `workspace` cuando el entrypoint lo conoce— y
+`profile` como metadata informativa, y cada entrada del árbol lleva `id`/`parentId`. Las sesiones
+v0–v3 se migran en memoria; las v4 y v5 se rechazan sin migración (D162). Una sesión se muestra
+**sin agrupar** si no declara el workspace. `/sessions` imprime una cabecera por workspace (o «sin
+agrupar» al final); `/history`, `/containment` y `/usage` leen la vista de sesión sin montar el
+árbol. Las ejecuciones no bloquean el lector, así que `/cancel` sigue disponible mientras el modelo
+responde. `/prompt` muestra las secciones del sistema y `/compact` pide una compactación manual (no
+se puede mientras hay un run).
 
-**Contexto (M8/M9).** El `.jsonl` v5 admite, además de mensajes, operaciones y aprobaciones,
-mensajes `system` con `sections` (el prompt como parches por nombre), mensajes `user` con `source`
-(contextos durables como `environment`) y registros `compaction` con `summary` y `firstKeptEntryId`.
-Son tipos aditivos: no sube la versión del formato y un binario anterior los aparta en cuarentena en
-vez de corromperlos. El historial completo se conserva; la compactación solo cambia el **contexto
-que ve el modelo**.
+**Contexto (M8/M9).** El `.jsonl` admite, además de mensajes, operaciones y aprobaciones, mensajes
+`system` con `sections` (el prompt como parches por nombre), mensajes `user` con `source` (contextos
+durables como `environment`) y registros `compaction` con `summary` y `firstKeptEntryId`. Son tipos
+aditivos: no suben la versión del formato y un binario anterior los aparta en cuarentena en vez de
+corromperlos. El historial completo se conserva; la compactación solo cambia el **contexto que ve el
+modelo**.
 
 > La composición `default` de [`hosts/deno/bin.ts`](../hosts/deno/bin.ts) **no** monta
 > `approvalComponent`, así que `/approve` no tiene efecto con ella. La composición `capabilities`,
@@ -271,15 +270,14 @@ está ejecutando responde `409` (cortar el contexto de una ejecución en vuelo d
 petición a medias) y una composición sin compactación responde `501`. Tras compactar se publica
 `session.compacted` con `{firstKeptEntryId, tokensBefore}`; el cliente recarga la vista.
 
-**Recarga de artefactos (M14.13).** `POST /sessions/:id/reload` desmonta y vuelve a montar el árbol
-contra la generación vigente del perfil; el transcript no cambia. Responde
-`{id, profile?, generation?}` y publica `session.reloaded`. Exige una sesión sin ejecución en curso
-(`409`) y el mismo perfil seleccionado en el lanzamiento (`400` si no); una sesión anterior a v5 o
-sin perfil no se recarga. Anexa un registro `generation` al `.jsonl` si el conjunto cambió; reabrir
-reproduce esa generación. La recarga es la forma de aplicar un `profile --install` o `--remove` a
-una sesión ya creada; editar `profile.json` exige reiniciar el proceso. No hay un cargador de
-desarrollo aparte: instalar y recargar es el ciclo completo, y el kit de conformidad de autoría no
-forma parte del plan (D155).
+**Recarga de artefactos (M14.13, M16.1).** `POST /sessions/:id/reload` desmonta y vuelve a montar el
+árbol contra el **índice vigente** del perfil; el transcript no cambia. Responde `{id, profile?}` y
+publica `session.reloaded`. Exige una sesión sin ejecución en curso (`409`) y un lanzamiento con el
+mismo perfil (`400` si no); una sesión sin perfil no se recarga. Sin generación (D158), recargar es
+volver a montar el conjunto vigente. La recarga es la forma de aplicar un `profile --install` o
+`--remove` a una sesión ya creada; editar `profile.json` exige reiniciar el proceso. No hay un
+cargador de desarrollo aparte: instalar y recargar es el ciclo completo, y el kit de conformidad de
+autoría no forma parte del plan (D155).
 
 **Streaming (M1).** El stream publica `run.delta` con el texto del modelo mientras llega. Su carga
 es `{type, sessionId, runId, text}`. Es un evento de proceso: **no se persiste** y no sustituye a
@@ -415,9 +413,9 @@ Reglas que conviene conocer:
   `capabilities`, que monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay
   store.
 - **El perfil también declara extensiones.** Con `--profile`, cada sesión monta las declaraciones de
-  `profiles/<nombre>/extensions/index.jsonl` con `scope: "profile"` (S1) y la de sesión gana si
-  repite id (S5). El archivo `profile.json` no las contiene: viven en el índice de su ámbito. Hace
-  falta una composición que monte el host (`capabilities`). Para instalar un artefacto:
+  `profiles/<nombre>/extensions/index.jsonl` con `scope: "profile"` (S1). El archivo `profile.json`
+  no las contiene: viven en el índice de su ámbito. Hace falta una composición que monte el host
+  (`capabilities`). Para instalar un artefacto:
 
   ```bash
   deno run --env-file=.env --allow-env --allow-net \
@@ -425,11 +423,11 @@ Reglas que conviene conocer:
     hosts/deno/bin.ts --profile dev profile --install ./manifiesto.json
   ```
 
-  El manifiesto es el mismo JSON de `create_component` (`id`, `purpose`, `inject`, `provide`,
-  `source`), y puede traer un `descriptor` de publicación (`version` del autor, `format`
-  `source`/`bundle`, `harness`, `bundleHash`, `sourceHash?`, `builtWith?` y `provenance`) que se
-  valida contra la versión del núcleo antes de escribir (M14.8). El comando muestra `id@hash` y pide
-  confirmación por el terminal; una negativa no escribe nada. Para retirarlo:
+  El manifiesto es el mismo JSON que la instalación del agente usará en M16.2 (`id`, `purpose`,
+  `inject`, `provide`, `source`), y puede traer un `descriptor` de publicación (`version` del autor,
+  `format` `source`/`bundle`, `harness`, `bundleHash`, `sourceHash?`, `builtWith?` y `provenance`)
+  que se valida contra la versión del núcleo antes de escribir (M14.8). El comando muestra `id@hash`
+  y pide confirmación por el terminal; una negativa no escribe nada. Para retirarlo:
 
   ```bash
   deno run --env-file=.env --allow-env --allow-net \
@@ -438,17 +436,15 @@ Reglas que conviene conocer:
   ```
 
   La retirada anexa un `remove` al índice y pide confirmación; no borra el módulo, que se conserva
-  para las generaciones vivas hasta la recolección (M14.9). La aprobación queda en `approvals.jsonl`
-  y la declaración vigente se archiva por generación en `profiles/<nombre>/declarations/<hash>.json`
-  al montar la sesión (M14.5, M14.6, M14.7); el conjunto de entradas queda en
-  `declarations/<hash>.entries.json` (M14.11).
+  hasta que ninguna sesión abierta lo monte (M14.9). La aprobación queda en `approvals.jsonl`
+  (M14.6, M14.7).
 
-  La sesión graba su perfil y su generación en la cabecera v5 (M14.12): reabrirla reproduce ese
-  conjunto aunque el índice del perfil haya cambiado y aunque el lanzamiento no repita `--profile`.
-  Para aplicar una instalación o una retirada a una sesión ya creada, recárgala con
-  `POST /sessions/:id/reload` (M14.13); la recarga exige el mismo `--profile` en el lanzamiento y
-  una sesión sin ejecución en curso. Editar `profile.json` no basta: su digest se lee al arrancar.
-  No hay cargador de desarrollo separado ni kit de autoría (D155): instalar y recargar es el ciclo.
+  La cabecera v6 graba `profile` como metadata informativa (D158): el montaje lo decide el
+  lanzamiento, así que abrir sin `--profile` usa la composición por defecto. Para aplicar una
+  instalación o una retirada a una sesión ya creada, recárgala con `POST /sessions/:id/reload`
+  (M14.13); la recarga exige el mismo `--profile` en el lanzamiento y una sesión sin ejecución en
+  curso. Editar `profile.json` no basta: su digest se lee al arrancar. No hay cargador de desarrollo
+  separado ni kit de autoría (D155): instalar y recargar es el ciclo.
 
 ### 4.6 Consulta rápida: `ask`
 
@@ -773,7 +769,7 @@ import { denoSessionFileSystem } from "@rorqual/platform-deno"
 
 await ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
-  workspace: Deno.cwd(), // queda en la cabecera v5 y agrupa la sesión
+  workspace: Deno.cwd(), // queda en la cabecera v6 y agrupa la sesión
   fileSystem: denoSessionFileSystem,
   mode: "workspace-write", // default del store
   containment: backend, // SandboxBackend; sin él, solo `full`
@@ -791,7 +787,7 @@ session.service("containment") // { mode, enforcement, backend }
   `{ mode }`) y en la CLI (`/containment`). Sin backend, `full` reporta `none`.
 - **Fallo cerrado:** `mode: "read-only"` sin backend falla al construir el store; `create({ mode })`
   con un modo no aplicable falla el alta con `not_implemented`. No hay degradación silenciosa.
-- **Registro durable:** la cabecera v5 guarda el modo efectivo (D124) y abrir una sesión lo
+- **Registro durable:** la cabecera v6 guarda el modo efectivo (D124) y abrir una sesión lo
   revalida; un modo que este binario no aplica falla cerrado (`not_implemented`) en vez de
   degradarse al default. Una sesión v0–v2 no tiene modo en la cabecera y usa el del store.
 - **Contención real:** hoy es el contenedor. La postura, la receta y lo que queda fuera están en
@@ -909,19 +905,19 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 
 | Documento                                                       | Contenido                                                       |
 | --------------------------------------------------------------- | --------------------------------------------------------------- |
+| [`docs/README.md`](README.md)                                   | Índice de la documentación y estado de cada documento.          |
 | [`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md)       | Diseño y tesis de las dos capas.                                |
-| [`examples/README.md`](../examples/README.md)                   | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo. |
-| [`docs/development-log.md`](development-log.md)                 | Registro de desarrollo, fase por fase.                          |
+| [`docs/modelo-extensiones.md`](modelo-extensiones.md)           | Modelo de despliegue de extensiones por perfil.                 |
+| [`docs/development-log.md`](development-log.md)                 | Decisiones de diseño (D1–D163), fase por fase.                  |
 | [`docs/guia-node.md`](guia-node.md)                             | Guía de Node: composición, ejemplos y tests.                    |
 | [`docs/guia-bun.md`](guia-bun.md)                               | Guía de Bun: composición, ejemplos y tests.                     |
-| [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)         | Plan y estado de la portabilidad entre runtimes.                |
-| [`docs/confianza.md`](confianza.md)                             | Postura de confianza y receta de contenedor.                    |
-| [`docs/fase-8-plan.md`](fase-8-plan.md)                         | Plan de la Fase 8 (M5, M4 y M3).                                |
-| [`docs/fase-12-plan.md`](fase-12-plan.md)                       | Plan de la Fase 12 (M15): lanzador, modos y arneses.            |
 | [`docs/lanzador.md`](lanzador.md)                               | Diseño del lanzador: selección, modos y costuras.               |
-| [`docs/fase-13-plan.md`](fase-13-plan.md)                       | Plan de la Fase 13 (M13): home, perfiles y composiciones.       |
+| [`docs/plugin-first.md`](plugin-first.md)                       | Qué queda en el núcleo y qué es un plugin en cada capacidad.    |
+| [`docs/confianza.md`](confianza.md)                             | Postura de confianza y receta de contenedor.                    |
+| [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)         | Plan y estado de la portabilidad entre runtimes.                |
+| [`docs/distribucion.md`](distribucion.md)                       | Publicación dual JSR + npm.                                     |
+| [`docs/mejoras-pendientes.md`](mejoras-pendientes.md)           | Backlog de mejoras y deuda (P).                                 |
+| [`examples/README.md`](../examples/README.md)                   | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo. |
 | [`platforms/README.md`](../platforms/README.md)                 | Paquetes de plataforma, sus ejemplos y sus tests.               |
-| [`docs/fase-6-plan.md`](fase-6-plan.md)                         | Plan de la Fase 6 (capacidades, aprobación, auditoría).         |
-| [`docs/archive/fase-7-revision.md`](archive/fase-7-revision.md) | Histórico: cierre de la Fase 7, retirada por M16.               |
 | [`rorqual/mod.ts`](../rorqual/mod.ts)                           | Superficie pública del harness.                                 |
 | [`stroma/packages/core/mod.ts`](../stroma/packages/core/mod.ts) | Superficie pública del runtime.                                 |

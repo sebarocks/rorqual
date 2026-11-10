@@ -1,5 +1,10 @@
 # Plan de la Fase 10b — Contrato de `fs` portable (M10b)
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 ## Metadatos
 
 | Campo        | Valor                                                                                                                                                  |
@@ -20,16 +25,17 @@ un **contrato de filesystem local**, no un contrato de mundo de ejecución.
 
 Lo que hoy está en el núcleo:
 
-- `FsFileVersion { hash, size }` ([`contracts.ts:1271`](../rorqual/src/contracts.ts#L1271)): la
+- `FsFileVersion { hash, size }` ([`contracts.ts:1271`](../../rorqual/src/contracts.ts#L1271)): la
   versión es un hash concreto, no un token opaco.
 - `FsService` con `roots: readonly string[]`, `readTextFile(path)`, `listDirectory(path)` y
-  `stat(path)` ([`contracts.ts:1319`](../rorqual/src/contracts.ts#L1319)): presupone rutas locales y
-  un espacio de nombres con directorios.
+  `stat(path)` ([`contracts.ts:1319`](../../rorqual/src/contracts.ts#L1319)): presupone rutas
+  locales y un espacio de nombres con directorios.
 - `FileSystemPort` con `realPath`, `pathStyle`, symlinks y `readDir`
-  ([`fs.ts`](../rorqual/src/capabilities/fs.ts), [Deno](../platforms/deno/src/platform.ts#L44)): es
-  un puerto de host con sistema de archivos local.
+  ([`fs.ts`](../../rorqual/src/capabilities/fs.ts),
+  [Deno](../../platforms/deno/src/platform.ts#L44)): es un puerto de host con sistema de archivos
+  local.
 - La guarda, la autorización, el modo y la escritura viven dentro de `fsProvider`
-  ([`fs.ts:135`](../rorqual/src/capabilities/fs.ts#L135)); solo las tools son componentes.
+  ([`fs.ts:135`](../../rorqual/src/capabilities/fs.ts#L135)); solo las tools son componentes.
 
 La comparación con DSH muestra el reparto contrario: su `core` no conoce `fs`; el contrato
 (`@deepseek-ai/dsh-fs`) usa `FsTarget`/`FsVersion` opacos y eventos `fs/*`; `fs-local` y
@@ -39,12 +45,12 @@ identidad de stat (`dev:ino:size:mtimeNs:ctimeNs`), no un hash de contenido, y p
 temporal + `rename`/`link` bajo un lock por `targetKey`.
 
 **La objeción de portabilidad.** La matriz de
-[`stroma-portabilidad.md`](stroma-portabilidad.md#L319) ya declaraba «Workers: `fs` ⚠️ R2 o
-contenedor» y «Navegador: `fs` ❌», y el [README](../README.md#L144) decía «el núcleo los soporta»,
-que es cierto para Stroma pero ambiguo para el harness. El problema no es que `fs` sea opcional —eso
-está bien—: es que el contrato del harness no puede representar un backend de R2 (sin directorios ni
-`realPath`) ni uno de OPFS (sin symlinks) sin emular un filesystem local. La frase «R2 o contenedor»
-no estaba respaldada por el contrato.
+[`stroma-portabilidad.md`](../stroma-portabilidad.md#L319) ya declaraba «Workers: `fs` ⚠️ R2 o
+contenedor» y «Navegador: `fs` ❌», y el [README](../../README.md#L144) decía «el núcleo los
+soporta», que es cierto para Stroma pero ambiguo para el harness. El problema no es que `fs` sea
+opcional —eso está bien—: es que el contrato del harness no puede representar un backend de R2 (sin
+directorios ni `realPath`) ni uno de OPFS (sin symlinks) sin emular un filesystem local. La frase
+«R2 o contenedor» no estaba respaldada por el contrato.
 
 **Conclusión.** El contrato debe pasar al núcleo como **identidad y versión opacas + puerto de
 backend**, y el filesystem local debe bajar a un backend. La documentación debe separar tres cosas
@@ -300,24 +306,24 @@ La política de observación sigue dentro de la capacidad en M10b. Pasarla a un 
 
 ## 8. Documentación a corregir
 
-1. **D130** ([`development-log.md`](development-log.md)): la decisión pasa de «la guarda compara
+1. **D130** ([`development-log.md`](../development-log.md)): la decisión pasa de «la guarda compara
    SHA-256» a «la guarda compara una versión opaca; el backend local usa SHA-256, no mtime». El
    fundamento (no usar la fecha) se conserva; el mecanismo deja de ser contrato.
 2. **D132** (registrada): «El contrato de `fs` es un mundo de ejecución: `FsTarget`/`FsVersion`
    opacos y `FsBackend`; el filesystem local es un backend».
-3. **D131 / [`plugin-first.md`](plugin-first.md)**: M10b corrige el contrato y el backend; la
+3. **D131 / [`plugin-first.md`](../plugin-first.md)**: M10b corrige el contrato y el backend; la
    política/tools siguen en P14. La tabla de desviación de M10 se actualiza (la fila del contrato
    deja de ser deuda; la de política sigue).
 4. **[`fase-10-plan.md`](fase-10-plan.md)**: la §16 enlaza este plan y distingue contrato portable
    (M10b) de descomposición de política (P14).
-5. **[`stroma-portabilidad.md`](stroma-portabilidad.md)**: matriz y notas de Workers/navegador; `fs`
-   local vs `FsBackend`; qué falta para un backend R2/OPFS.
-6. **[`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md)**: tabla de puertos y de capacidades;
+5. **[`stroma-portabilidad.md`](../stroma-portabilidad.md)**: matriz y notas de Workers/navegador;
+   `fs` local vs `FsBackend`; qué falta para un backend R2/OPFS.
+6. **[`tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md)**: tabla de puertos y de capacidades;
    `FsBackend` como puerto, `LocalFileSystemPort` como puerto local; `fs` opcional.
-7. **[`guia-uso.md`](guia-uso.md)** y **[`confianza.md`](confianza.md)**: composición
+7. **[`guia-uso.md`](../guia-uso.md)** y **[`confianza.md`](../confianza.md)**: composición
    `localFileSystemBackend` + `fsProvider`; roots como política del backend local; la escritura no
    está contenida por un sandbox.
-8. **[`mejoras-pendientes.md`](mejoras-pendientes.md)**: M10 apunta a M10b; P14 queda explícito.
+8. **[`mejoras-pendientes.md`](../mejoras-pendientes.md)**: M10 apunta a M10b; P14 queda explícito.
 9. **README**: tabla de plataformas y lista de documentos; enlace a este plan.
 
 ## 9. Entregas

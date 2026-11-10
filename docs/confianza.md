@@ -139,7 +139,7 @@ Qué cubre y qué no:
 - Contención de red por host o destino.
 - Contención de artefactos in-process.
 - Aplicar el modo fuera de `shell` y `fs`: la red, los artefactos in-process y los servidores MCP no
-  están contenidos. El modo se registra en la cabecera v5 (D124) y se revalida al abrir; un modo sin
+  están contenidos. El modo se registra en la cabecera v6 (D124) y se revalida al abrir; un modo sin
   backend falla cerrado, pero eso no lo convierte en una jaula.
 
 ## 6. Recomendaciones

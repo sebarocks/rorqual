@@ -1,5 +1,10 @@
 # Revisión de la Fase 6.5 — intercepción, metadata y reversibilidad
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 Revisión de la entrega 6.5 tal como quedó en `461aefd` (“Fase 6.5. Implementada”), con la corrección
 `A1` de la auditoría previa en `dbf305f`, **cerrada**: ningún hallazgo es un escape de la garantía
 de cierre —ninguna operación que toca un puerto externo queda sin clase registrada, y una

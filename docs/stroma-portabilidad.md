@@ -12,6 +12,10 @@ puertos. La compatibilidad debe vivir en **paquetes de plataforma**, no en un
 `if (typeof Deno !==
 "undefined")` repartido por el runtime.
 
+> **Estado a la fecha de la poda documental.** Las cifras de este análisis son las de su fecha (base
+> `5203814`, 401 tests). Hoy la suite es **798** en Deno y en Node y los contratos de plataforma son
+> **27/28/27**; las secciones de plan se leen como historia, no como estado vigente.
+
 > **Decisión (21 de octubre de 2026): se abandona el Deno-first.** La portabilidad dejó de ser una
 > cobertura opcional para ser la postura del proyecto. **Deno es el runtime de desarrollo y de
 > referencia** —la suite y las herramientas se escriben ahí—, pero no el runtime del núcleo: ni
@@ -520,9 +524,9 @@ sesiones): dos copias de `node:fs` solo darían dos sitios donde divergir.
   bind del servidor de Node se propaga desde el handler de `error`, porque `ServeFn` no tiene canal
   de error y `Deno.serve` lo lanza de forma síncrona. `P10.5`: `Bun.spawn` no expone grupos de
   procesos, así que abortar mata al hijo directo y no al árbol.
-- **Siguiente paso:** Fase 7 (autoextensión) sobre la costura ya fija, con el análisis en
-  [`fase-7-plan.md`](archive/fase-7-plan.md); la Fase 4 (Workers) solo si el producto la pide,
-  porque es replataformado y no port.
+- **Siguiente paso en su momento:** la Fase 7 (autoextensión de sesión) se construyó sobre esta
+  costura y después se retiró (M16.1); hoy la extensión es despliegue de perfil. La Fase 4 (Workers)
+  solo si el producto la pide, porque es replataformado y no port.
 
 ---
 

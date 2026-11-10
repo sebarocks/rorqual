@@ -1,5 +1,10 @@
 # Revisión de la Fase 6.1 — `fs` de solo lectura
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 Revisión del commit `df79533`, **cerrada**: diez hallazgos, ninguno un escape de la política de
 roots —los escapes que el plan pedía probar están cubiertos y pasan—. F1–F5 y F8–F10 se corrigieron
 en el commit de corrección, F6 se cerró con el commit de plan y F7 (menores y huecos de cobertura)

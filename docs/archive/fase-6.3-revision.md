@@ -1,5 +1,10 @@
 # Revisión de la Fase 6.3 — `shell`
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 Revisión de la entrega 6.3 tal como quedó en `965cef0` (implementación `ee89468` + corrección
 `A1`–`A4`), **cerrada**: cuatro hallazgos, ninguno un escape de la garantía de cierre —ningún
 subprocess se lanza sin allowlist **y** una decisión `allowed`, y las vías que podrían abrirla

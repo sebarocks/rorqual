@@ -1,10 +1,15 @@
 # Plan de la Fase 11 — Cliente MCP (M12)
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 ## Metadatos
 
 | Campo        | Valor                                                                                                                                                                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M12** (MCP y descubrimiento de tools)                                                                                       |
+| Origen       | Etapa 5 de [`mejoras-pendientes.md`](../mejoras-pendientes.md): **M12** (MCP y descubrimiento de tools)                                                                                    |
 | Estado       | **Cerrada (M12.0–M12.5).** La suite está en 650 tests y `deno task verify` pasa completo                                                                                                   |
 | Decisiones   | Q13 se responde en este plan (aprobación por llamada). Las decisiones estructurales se registraron como **D133–D136**; la deuda posterior es **P15**                                       |
 | Estrategia   | **Protocolo y formato en el núcleo; transporte como puerto; cliente en la composición raíz; tools, contención, aprobación y exposición por sesión.** Sin SDK ni dependencias nuevas (D131) |
@@ -16,45 +21,46 @@
 La etapa 5 está abierta: M10 y M10b cerraron la escritura con contrato portable (D130, D132) y la
 suite está en **587 tests** con `deno task verify` limpio. Lo que la tesis y el backlog señalan como
 siguiente del ciclo es MCP y los subagentes
-([`tesis-stroma-rorqual.md:804`](tesis-stroma-rorqual.md#L804),
-[`mejoras-pendientes.md:534`](mejoras-pendientes.md#L534)). M12 depende de M5 y M4, ambos cerrados.
+([`tesis-stroma-rorqual.md:804`](../tesis-stroma-rorqual.md#L804),
+[`mejoras-pendientes.md:534`](../mejoras-pendientes.md#L534)). M12 depende de M5 y M4, ambos
+cerrados.
 
 **Lo que hay hoy.**
 
 - **No hay JSON-RPC ni un proceso bidireccional.** El único puerto de procesos es `CommandRunner`
-  ([`shell.ts:124`](../rorqual/src/capabilities/shell.ts#L124)), que lanza, espera y devuelve bytes:
-  `Deno.Command.output` ([`platform.ts:105`](../platforms/deno/src/platform.ts#L105)),
+  ([`shell.ts:124`](../../rorqual/src/capabilities/shell.ts#L124)), que lanza, espera y devuelve
+  bytes: `Deno.Command.output` ([`platform.ts:105`](../../platforms/deno/src/platform.ts#L105)),
   `child_process.spawn` con `stdio: "ignore"` en Node y `Bun.spawn` en Bun. No hay `stdin`
   escribible, ni lectura por líneas, ni correlación de peticiones.
 - **El registro de tools lista siempre todo.** `ToolSet.list()` devuelve el registro completo
-  ([`contracts.ts:127`](../rorqual/src/contracts.ts#L127)); el agente lo pide en cada turno
-  ([`agent.ts:53`](../rorqual/src/agent.ts#L53)). El registro rechaza nombres duplicados
-  ([`providers.ts:505`](../rorqual/src/providers.ts#L505)) y el store copia las definiciones a cada
-  sesión ([`sessions.ts:1124`](../rorqual/src/sessions.ts#L1124)), así que una tool registrada en la
-  raíz no cambia en las sesiones ya abiertas.
+  ([`contracts.ts:127`](../../rorqual/src/contracts.ts#L127)); el agente lo pide en cada turno
+  ([`agent.ts:53`](../../rorqual/src/agent.ts#L53)). El registro rechaza nombres duplicados
+  ([`providers.ts:505`](../../rorqual/src/providers.ts#L505)) y el store copia las definiciones a
+  cada sesión ([`sessions.ts:1124`](../../rorqual/src/sessions.ts#L1124)), así que una tool
+  registrada en la raíz no cambia en las sesiones ya abiertas.
 - **La lista de capacidades de plataforma es cerrada.** `PlatformCapability` no incluye `mcp`
-  ([`contracts.ts:1911`](../rorqual/src/contracts.ts#L1911)), el contrato repite la lista
-  ([`contract.ts:36`](../tools/platform-contract/contract.ts#L36)) y una prueba fija que `mcp` es
+  ([`contracts.ts:1911`](../../rorqual/src/contracts.ts#L1911)), el contrato repite la lista
+  ([`contract.ts:36`](../../tools/platform-contract/contract.ts#L36)) y una prueba fija que `mcp` es
   una clave desconocida
-  ([`platform-capabilities.test.ts:54`](../rorqual/tests/platform-capabilities.test.ts#L54)).
+  ([`platform-capabilities.test.ts:54`](../../rorqual/tests/platform-capabilities.test.ts#L54)).
 - **El seam de autorización ya existe.** Una tool declara `approval` por llamada
-  ([`contracts.ts:104`](../rorqual/src/contracts.ts#L104)), el registro lo clasifica y despacha
-  `tools.pre_execute` ([`providers.ts:365`](../rorqual/src/providers.ts#L365)), y las reglas
+  ([`contracts.ts:104`](../../rorqual/src/contracts.ts#L104)), el registro lo clasifica y despacha
+  `tools.pre_execute` ([`providers.ts:365`](../../rorqual/src/providers.ts#L365)), y las reglas
   persistentes se atan a `kind`, `tool` y la huella del input
-  ([`contracts.ts:1806`](../rorqual/src/contracts.ts#L1806)).
+  ([`contracts.ts:1806`](../../rorqual/src/contracts.ts#L1806)).
 - **Hay precedentes reutilizables.** `web` usa el `fetch` estándar con puerto inyectable y
-  `redirect: "manual"` ([`web.ts:126`](../rorqual/src/capabilities/web.ts#L126)); el parser de SSE
-  del proveedor es privado ([`providers.ts:307`](../rorqual/src/providers.ts#L307)); el entorno del
-  proceso se expone sin tipar como puerto
-  ([`platform.ts:128`](../platforms/deno/src/platform.ts#L128)).
+  `redirect: "manual"` ([`web.ts:126`](../../rorqual/src/capabilities/web.ts#L126)); el parser de
+  SSE del proveedor es privado ([`providers.ts:307`](../../rorqual/src/providers.ts#L307)); el
+  entorno del proceso se expone sin tipar como puerto
+  ([`platform.ts:128`](../../platforms/deno/src/platform.ts#L128)).
 
 **Lo que hace la comparación.** DSH usa el SDK oficial y reparte el cliente en un paquete
-([nota del cliente MCP](../research/deepseek-harness/.agents/notes/archived/feature/2026-07-07-mcp-client-plugin.md)):
+([nota del cliente MCP](../../research/deepseek-harness/.agents/notes/archived/feature/2026-07-07-mcp-client-plugin.md)):
 `serverName` lo pone la configuración y no el `serverInfo` remoto, los nombres públicos son
 `mcp__<server>__<tool>` normalizados a 64 caracteres con hash cuando cambian, `list_changed`
 resincroniza la generación y la reconexión tiene presupuesto acotado. pi y Codex añaden exposición
 diferida (`tool_search` por BM25 en pi, `ToolExposure` en Codex)
-([`comparativa-harnesses.md:241`](../research/comparativa-harnesses.md#L241)). Rorqual toma la
+([`comparativa-harnesses.md:241`](../../research/comparativa-harnesses.md#L241)). Rorqual toma la
 identidad y el namespacing de DSH, la exposición diferida como seam y deja el SDK fuera: el proyecto
 no tiene dependencias de runtime y el framing mínimo es pequeño.
 
@@ -327,8 +333,8 @@ Los límites son constantes de M12, no política viva: no hay `update` en calien
   y se acotan. Sin OAuth en M12 (P15).
 - **Proceso**: `spawn` sin `stdin` heredado, con `kill` en la retirada de la fiber y en el aborto.
   Un servidor stdio corre con los permisos del harness: la frontera real sigue siendo la postura de
-  [`confianza.md`](confianza.md). El modo de sesión limita **qué tools se registran**, no lo que un
-  servidor puede hacer una vez que se ejecuta.
+  [`confianza.md`](../confianza.md). El modo de sesión limita **qué tools se registran**, no lo que
+  un servidor puede hacer una vez que se ejecuta.
 
 ## 6. Cliente, tools y exposición
 
@@ -620,25 +626,25 @@ de runtime.
 
 ## 16. Documentación a corregir
 
-1. **[`README.md`](../README.md)**: fila de `docs/`, tabla de plataformas (`mcp` en Deno/Node/Bun,
-   no en Workers/navegador), comandos y recuentos.
-2. **[`docs/guia-uso.md`](guia-uso.md)**: sección de MCP con composición, `serverName`, exposición,
-   `readOnlyTools` y límites; receta para un servidor stdio local y uno HTTP.
-3. **[`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md)**: tabla de puertos (`McpStdioPort`),
-   tabla de capacidades (`mcp`) y estado de la etapa 5.
-4. **[`docs/stroma-portabilidad.md`](stroma-portabilidad.md)**: matriz con `mcp` y la precisión de
-   «proceso sí, HTTP no»; qué falta para OPFS/R2 no se toca.
-5. **[`docs/plugin-first.md`](plugin-first.md)**: M12 como entrega que sí cumple el reparto
+1. **[`README.md`](../../README.md)**: fila de `docs/`, tabla de plataformas (`mcp` en
+   Deno/Node/Bun, no en Workers/navegador), comandos y recuentos.
+2. **[`docs/guia-uso.md`](../guia-uso.md)**: sección de MCP con composición, `serverName`,
+   exposición, `readOnlyTools` y límites; receta para un servidor stdio local y uno HTTP.
+3. **[`docs/tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md)**: tabla de puertos
+   (`McpStdioPort`), tabla de capacidades (`mcp`) y estado de la etapa 5.
+4. **[`docs/stroma-portabilidad.md`](../stroma-portabilidad.md)**: matriz con `mcp` y la precisión
+   de «proceso sí, HTTP no»; qué falta para OPFS/R2 no se toca.
+5. **[`docs/plugin-first.md`](../plugin-first.md)**: M12 como entrega que sí cumple el reparto
    (protocolo/registro en el núcleo, transporte y política en componentes); P14 y P15 separadas.
-6. **[`docs/confianza.md`](confianza.md)**: un servidor MCP es código de terceros con los permisos
-   del harness; la aprobación por llamada y el entorno filtrado son la postura.
-7. **[`docs/mejoras-pendientes.md`](mejoras-pendientes.md)**: estado de M12 con enlace a este plan,
-   Q13 respondida y P15 registrada.
-8. **[`platforms/README.md`](../platforms/README.md)**: el puerto `McpStdioPort` y la declaración
+6. **[`docs/confianza.md`](../confianza.md)**: un servidor MCP es código de terceros con los
+   permisos del harness; la aprobación por llamada y el entorno filtrado son la postura.
+7. **[`docs/mejoras-pendientes.md`](../mejoras-pendientes.md)**: estado de M12 con enlace a este
+   plan, Q13 respondida y P15 registrada.
+8. **[`platforms/README.md`](../../platforms/README.md)**: el puerto `McpStdioPort` y la declaración
    `mcp`.
-9. **[`examples/README.md`](../examples/README.md)**: el smoke de MCP con su servidor de prueba.
-10. **[`docs/development-log.md`](development-log.md)**: sección «Etapa 5 — M12» con las decisiones
-    cerradas (`D133+`) y la validación.
+9. **[`examples/README.md`](../../examples/README.md)**: el smoke de MCP con su servidor de prueba.
+10. **[`docs/development-log.md`](../development-log.md)**: sección «Etapa 5 — M12» con las
+    decisiones cerradas (`D133+`) y la validación.
 
 ## 17. No objetivos
 

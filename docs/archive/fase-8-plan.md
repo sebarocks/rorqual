@@ -1,14 +1,19 @@
 # Plan de la Fase 8 — Confianza (M5, M4, M3)
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 ## Metadatos
 
-| Campo        | Valor                                                                             |
-| ------------ | --------------------------------------------------------------------------------- |
-| Origen       | Etapa 2 de [`mejoras-pendientes.md`](mejoras-pendientes.md) (M5, M4, M3)          |
-| Estado       | M5, M4a y M4b implementadas (D120, D121, D122); este plan cubre **M3**            |
-| Decisiones   | Q3 y Q4 de [`mejoras-pendientes.md`](mejoras-pendientes.md), cerradas aquí (D123) |
-| Deuda        | Backends nativos: **P9.3** (sandbox de procesos y red)                            |
-| Verificación | `deno task verify`; replay (M7); contratos de plataforma                          |
+| Campo        | Valor                                                                                |
+| ------------ | ------------------------------------------------------------------------------------ |
+| Origen       | Etapa 2 de [`mejoras-pendientes.md`](../mejoras-pendientes.md) (M5, M4, M3)          |
+| Estado       | M5, M4a y M4b implementadas (D120, D121, D122); este plan cubre **M3**               |
+| Decisiones   | Q3 y Q4 de [`mejoras-pendientes.md`](../mejoras-pendientes.md), cerradas aquí (D123) |
+| Deuda        | Backends nativos: **P9.3** (sandbox de procesos y red)                               |
+| Verificación | `deno task verify`; replay (M7); contratos de plataforma                             |
 
 ## 1. Punto de partida
 
@@ -99,7 +104,7 @@ interface ContainmentService {
 
 ## 6. Postura de confianza
 
-Nuevo [`confianza.md`](confianza.md):
+Nuevo [`confianza.md`](../confianza.md):
 
 - Qué contiene hoy el harness: política (allowlist, roots, aprobación, reglas persistentes), no
   contención. `full`/`none` es el default y el reporte lo hace visible.

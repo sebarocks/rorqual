@@ -1,5 +1,10 @@
 # Revisión de la Fase 6.2 — `approval`
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 Revisión de la entrega 6.2 tal como quedó en `fdf4f7b` (implementación `7134307` + corrección
 `A1`–`A4`), **cerrada**: seis hallazgos, ninguno un escape de la garantía de cierre —una tool que
 declara autorización no se ejecuta sin un `allowed` explícito, y las vías que podrían abrirla fallan

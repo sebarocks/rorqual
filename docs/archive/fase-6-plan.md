@@ -1,6 +1,11 @@
 # Plan de la Fase 6 — Capacidades externas
 
-Propuesta de ejecución para la Fase 6 del plan ([`stroma-rorqual.md`](tesis-stroma-rorqual.md),
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
+Propuesta de ejecución para la Fase 6 del plan ([`stroma-rorqual.md`](../tesis-stroma-rorqual.md),
 sección “Fase 6: Capacidades externas”). **No hay nada implementado todavía**: el punto de partida
 es el cierre de la Fase 5.3 en `d11beb1`, con `deno test` en 183/183 y el árbol limpio. Este
 documento ordena el trabajo, fija los contratos previstos y deja explícitas las decisiones que aún
@@ -46,43 +51,43 @@ La Fase 5.3 cerró con un harness que ya expone API HTTP/SSE y un cliente web m�
 6 puede reutilizar:
 
 - **Composición por sesión.** `SessionStoreOptions.composition`
-  ([`sessions.ts:26-32`](../rorqual/src/sessions.ts#L26-L32)) es el punto de extensión previsto para
-  `fs`, `approval` y compañía; cada sesión monta su propio `Context.create()`
-  ([`sessions.ts:439`](../rorqual/src/sessions.ts#L439)).
+  ([`sessions.ts:26-32`](../../rorqual/src/sessions.ts#L26-L32)) es el punto de extensión previsto
+  para `fs`, `approval` y compañía; cada sesión monta su propio `Context.create()`
+  ([`sessions.ts:439`](../../rorqual/src/sessions.ts#L439)).
 - **Providers como componentes normales.** `llmProvider`, `toolsProvider` y `sessionProvider`
-  ([`providers.ts`](../rorqual/src/providers.ts)) son el molde de los nuevos providers.
+  ([`providers.ts`](../../rorqual/src/providers.ts)) son el molde de los nuevos providers.
 - **La ruta de approval ya reservada.** `POST /sessions/:id/approvals/:approvalId` responde `501` y
   `web/lib/api.js` ya expone `respondApproval`
-  ([`http.ts:212-229`](../rorqual/src/http.ts#L212-L229),
-  [`api.js:113-121`](../web/lib/api.js#L113-L121)).
+  ([`http.ts:212-229`](../../rorqual/src/http.ts#L212-L229),
+  [`api.js:113-121`](../../web/lib/api.js#L113-L121)).
 - **Puertos inyectables ya usados** para probar sin permisos: `fetch`, `serve`, `fileSystem`, `now`,
   `createId`. Los smokes corren en Deno con sockets reales pero sin credenciales ni red externa.
 - **Errores estables.** `HarnessError` / `HarnessErrorCode`
-  ([`errors.ts`](../rorqual/src/errors.ts)) evitan acoplar los transportes a la redacción.
-- **El bus de eventos.** `HarnessEvents` ([`events.ts`](../rorqual/src/events.ts)) con `publish`,
+  ([`errors.ts`](../../rorqual/src/errors.ts)) evitan acoplar los transportes a la redacción.
+- **El bus de eventos.** `HarnessEvents` ([`events.ts`](../../rorqual/src/events.ts)) con `publish`,
   `subscribe`, `stream`, backlog y secuencia por sesión.
 
 Huecos que la fase debe cubrir:
 
 - `ToolSet` no tiene `register`: las tools son una lista fija
-  ([`providers.ts:75-97`](../rorqual/src/providers.ts#L75-L97)), mientras el paper exige que el
+  ([`providers.ts:75-97`](../../rorqual/src/providers.ts#L75-L97)), mientras el paper exige que el
   registro sea un efecto del componente
-  ([`stroma-rorqual.md:693-720`](tesis-stroma-rorqual.md#L693-L720)).
+  ([`stroma-rorqual.md:693-720`](../tesis-stroma-rorqual.md#L693-L720)).
 - Faltan los modos de evento `parallel` / `serial` / `waterfall` (**P8.8**).
 - No existen los contratos ni providers `fs`, `web`, `shell` y `approval`.
 - No hay intercepción ni metadata de configuración por servicio: `ctx.intercept` no existe
-  ([`configuration.ts:12`](../stroma/packages/core/src/loader/configuration.ts#L12)).
+  ([`configuration.ts:12`](../../stroma/packages/core/src/loader/configuration.ts#L12)).
 - No hay clasificación explícita de reversibilidad por operación.
 
 ## 2. Objetivo y límites
 
 **Objetivo.** Incorporar capacidades externas acotadas, cada una detrás de una política explícita y
 observable, sin cambiar el agent loop: el loop sigue consumiendo solo `llm`, `tools` y `session`
-([`agent.ts:15-16`](../rorqual/src/agent.ts#L15-L16)). La autorización y la política se insertan en
-la ejecución de tools, no dentro del loop.
+([`agent.ts:15-16`](../../rorqual/src/agent.ts#L15-L16)). La autorización y la política se insertan
+en la ejecución de tools, no dentro del loop.
 
 **No objetivos** (se mantienen los del paper,
-[`stroma-rorqual.md:101-117`](tesis-stroma-rorqual.md#L101-L117)):
+[`stroma-rorqual.md:101-117`](../tesis-stroma-rorqual.md#L101-L117)):
 
 - Rollback universal de efectos irreversibles ni aislamiento real (workers, sandbox, subprocesses).
 - Escritura de archivos ni ejecución de shell sin approval.
@@ -93,7 +98,8 @@ la ejecución de tools, no dentro del loop.
 ## 3. Arquitectura de la fase
 
 **Keys nuevas.** `fs`, `web`, `shell` y `approval` se añaden al mapa `Services` por declaration
-merging ([`contracts.ts:290-305`](../rorqual/src/contracts.ts#L290-L305)); Stroma no conoce ninguna.
+merging ([`contracts.ts:290-305`](../../rorqual/src/contracts.ts#L290-L305)); Stroma no conoce
+ninguna.
 
 **Ubicación.** Se propone un directorio nuevo `rorqual/src/capabilities/` con un módulo por
 capacidad (contratos compartidos en `contracts.ts`). Los providers son componentes normales y
@@ -129,10 +135,11 @@ ctx.tools.execute(name, input, signal)
 ```
 
 El agent loop no cambia: sigue llamando `ctx.tools.execute`, y un error de autorización se convierte
-en mensaje `tool` como cualquier otro fallo ([`agent.ts:53-75`](../rorqual/src/agent.ts#L53-L75)).
+en mensaje `tool` como cualquier otro fallo
+([`agent.ts:53-75`](../../rorqual/src/agent.ts#L53-L75)).
 
 **Reversibilidad.** Cada operación mediada declara su clase, siguiendo
-[`stroma-rorqual.md:566-603`](tesis-stroma-rorqual.md#L566-L603): las lecturas y el registro de
+[`stroma-rorqual.md:566-603`](../tesis-stroma-rorqual.md#L566-L603): las lecturas y el registro de
 tools son _reversibles_; las escrituras de archivos son _compensables_; el shell y las peticiones de
 red que mutan son _irreversibles_. La clase acompaña a la operación en el log y en los eventos.
 
@@ -417,10 +424,10 @@ interface ApprovalPolicyUpdate {
 - **Alcance de «política».** Vivos: auditoría, trazas, límites operacionales y la **autoridad** de
   `approval` —la política `allow`/`ask`/`deny` que gobierna `shell` y las mutaciones de `web`, que
   es la que la referencia del paper exige aplicar de inmediato
-  ([`stroma-rorqual.md:897-903`](tesis-stroma-rorqual.md#L897-L903))—. No vivos: las **allowlists**
-  (`roots`, `cwdRoots`, `hosts`, `commands`, `methods`), que son el ámbito de la composición;
-  `createRootResolver` memoriza los roots canónicos y cambiarlas exige recomponer. Queda como deuda
-  **P9.12**, hermana de **P9.1**.
+  ([`stroma-rorqual.md:897-903`](../tesis-stroma-rorqual.md#L897-L903))—. No vivos: las
+  **allowlists** (`roots`, `cwdRoots`, `hosts`, `commands`, `methods`), que son el ámbito de la
+  composición; `createRootResolver` memoriza los roots canónicos y cambiarlas exige recomponer.
+  Queda como deuda **P9.12**, hermana de **P9.1**.
 - Una descripción de tool que incruste un límite se computa al leerla y no al registrar la tool: el
   modelo no debe ver el límite anterior a un `update`.
 
@@ -483,7 +490,7 @@ interface ToolExecutionResult {
   vuelta queda como deuda **P9.1**.
 
 **Reversibilidad.** La clase acompaña a la operación en el log y en el hook, según el paper
-([`stroma-rorqual.md:566-603`](tesis-stroma-rorqual.md#L566-L603)):
+([`stroma-rorqual.md:566-603`](../tesis-stroma-rorqual.md#L566-L603)):
 
 | Operación                                         | Clase        |
 | ------------------------------------------------- | ------------ |

@@ -1,8 +1,8 @@
 /**
  * Modo `profile`: instala o retira un artefacto en un perfil, fuera de una sesión (M14.6–M14.9).
  *
- * No monta agente, sesión ni store de sesiones: para instalar lee un manifiesto con la misma forma
- * que `create_component`, muestra el `id@hash` y pregunta por el terminal; para retirar pide el
+ * No monta agente, sesión ni store de sesiones: para instalar lee un manifiesto (`id`, `purpose`,
+ * `inject`, `provide`, `source`), muestra el `id@hash` y pregunta por el terminal; para retirar pide el
  * identificador y confirma. Solo con una respuesta afirmativa escribe la declaración (el `install`
  * o el `remove` del índice, más la aprobación durable si instala). El perfil destino es el de
  * `--profile`; la pregunta no viaja en la selección.

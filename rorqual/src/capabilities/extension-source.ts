@@ -51,14 +51,14 @@ const FORBIDDEN: readonly (readonly [RegExp, string])[] = [
 ]
 
 /**
- * Lee y valida la entrada de `create_component`.
+ * Lee y valida el manifiesto de instalación de un artefacto.
  *
  * Lanza `HarnessError` con código estable; el mensaje dice qué regla falló para que el modelo pueda
  * corregir la llamada sin adivinar.
  */
 export function readCreateInput(input: unknown): CreateComponentInput {
   if (!isRecord(input)) {
-    throw invalid("create_component expects an object with id, purpose, inject, provide and source")
+    throw invalid("expected an object with id, purpose, inject, provide and source")
   }
   const id = readId(input.id)
   const purpose = readPurpose(input.purpose)

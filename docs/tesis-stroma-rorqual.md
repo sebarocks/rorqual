@@ -30,7 +30,7 @@ Stroma — runtime de composición
 
 Rorqual — harness de agentes
   llm, tools, session, fs, web, shell, approval
-  autoextensión
+  extensiones como despliegue de perfil
   CLI, HTTP/SSE y cliente web
 ```
 
@@ -691,7 +691,7 @@ mecanismos especiales del núcleo.
 | ------------ | --------------------------------------------------------------------------------- | ------------------------------------ |
 | `llm`        | `stream()` y `complete()` con uso de tokens y ventana declarada.                  | Catálogo de modelos y coste (P12).   |
 | `tools`      | Registro vivo, ejecución, hooks, autorización por llamada y exposición diferida.  | Búsqueda BM25 y perfiles (P15).      |
-| `session`    | `.jsonl` v5 con árbol, workspace, modo, generación, perfil y recarga.             | Nada pendiente en M8/M9/M14.         |
+| `session`    | `.jsonl` v6 con árbol, workspace, modo, perfil y recarga.                         | Nada pendiente en M8/M9/M14/M16.     |
 | `prompt`     | Servicio con registro de secciones y contextos durables; colapso en el proveedor. | `prompt.assemble` (P12).             |
 | `tokenMeter` | Medición del contexto con uso del proveedor y estimación 4 chars/token.           | Tokenizer real (P12).                |
 | `compaction` | Contrato con backend, entrada `compaction` y hooks before/after.                  | Poda y compactación nativa (P12).    |
@@ -731,8 +731,8 @@ reemplazables. La etapa 4 (D127–D129) es el precedente del prompt, los tokens 
 concentró la política de `fs` en la capacidad; **M10b** ya separó el contrato
 (`FsTarget`/`FsVersion` opacos y `FsBackend`) y bajó el filesystem local a `localFileSystemBackend`,
 con un lock por target. La descomposición de la política y las tools en plugins sigue pendiente
-(**P14**), planificada en [`fase-10b-plan.md`](fase-10b-plan.md). La regla completa, el reparto por
-capas y el checklist de revisión están en [`plugin-first.md`](plugin-first.md).
+(**P14**), planificada en [`fase-10b-plan.md`](archive/fase-10b-plan.md). La regla completa, el
+reparto por capas y el checklist de revisión están en [`plugin-first.md`](plugin-first.md).
 
 **Desviación actual:** cada sesión usa hoy un árbol `Context` propio (`Context.create()`) en lugar
 de un contexto derivado con aislamiento lógico. El comportamiento es el correcto para el MVP
@@ -797,47 +797,46 @@ registros de sesión, mensajes y resultados de tools, y registros `operation` co
 operaciones mediadas ocurrieron; todavía no identifica qué fiber las ejecutó ni persiste las
 solicitudes y resoluciones de aprobación.
 
-El formato es **v5** y tiene migradores en memoria; el árbol `id`/`parentId` habilita fork, clone y
-ramas; el replay de sesiones grabadas protege el loop y el formato; la auditoría de aprobaciones es
-durable (M4a/M4b); y el contexto se resuelve con un servicio de prompt plugin-first (D127), uso de
-tokens por mensaje (D128), compactación con contrato (D129) y escritura con guarda de versión (D130)
-y **MCP** (M12, D133–D136): cliente stdio/HTTP, tools por sesión con aprobación por llamada y
-exposición diferida. La etapa 5 cerró también el arranque con **M15** (D137–D140): lanzador
-host-free, modos `repl`, `serve` y `serve --ui`, y un arnés por runtime con su bin; **D147** añadió
-después el modo `ask`, una consulta one-shot por terminal. **M13 cerró los perfiles** (D141–D146):
-el home del harness como dato, el perfil como fuente de selección con `Selection` v2 y composiciones
-registradas en código, incluida la rica (`capabilities`: aprobación, `fs` escribible y extensiones).
-**M14 está cerrada**: registro del índice (M14.1, D148), validación del `intent` (M14.2, D118),
-instanciación por sesión (M14.3, S1/S5), generación en la cabecera (M14.4, I5/I6), copia de la
-declaración (M14.5), instalación con aprobación durable (M14.6, D150), modo `profile` (M14.7),
-descriptor (M14.8), retirada (M14.9), formato `source`/`bundle` (M14.10), mapeo generación→conjunto
-(M14.11), **reproducción al abrir (M14.12)** y **recarga explícita (M14.13)**. El cierre (M14.14,
-D155) descartó el kit de conformidad y el cargador de desarrollo como objetivos. Sigue M11
-(subagentes) y la deuda declarada como P12, P13, P14 (descomposición plugin-first de `fs`), P15
-(reconexión, recursos y OAuth), P16 (arranque: TUI/ACP, mismo origen, driver sin proceso), P17
-(perfiles: allowlists, publicación y barrido) y P18 (modo `ask`: listado de archivos y salida ANSI).
+El formato es **v6** y tiene migradores en memoria para v0–v3; las v4 y v5 se rechazan (D162). El
+árbol `id`/`parentId` habilita fork, clone y ramas; el replay de sesiones grabadas protege el loop y
+el formato; la auditoría de aprobaciones es durable (M4a/M4b); y el contexto se resuelve con un
+servicio de prompt plugin-first (D127), uso de tokens por mensaje (D128), compactación con contrato
+(D129) y escritura con guarda de versión (D130) y **MCP** (M12, D133–D136): cliente stdio/HTTP,
+tools por sesión con aprobación por llamada y exposición diferida. La etapa 5 cerró también el
+arranque con **M15** (D137–D140): lanzador host-free, modos `repl`, `serve` y `serve --ui`, y un
+arnés por runtime con su bin; **D147** añadió después el modo `ask`, una consulta one-shot por
+terminal. **M13 cerró los perfiles** (D141–D146): el home del harness como dato, el perfil como
+fuente de selección con `Selection` v2 y composiciones registradas en código, incluida la rica
+(`capabilities`: aprobación, `fs` escribible y extensiones). **M14 dejó el perfil como unidad de
+despliegue**: registro del índice (M14.1, D148), validación del `intent` (M14.2, D118),
+instanciación por sesión (M14.3, S1), instalación con aprobación durable (M14.6, D150), modo
+`profile` (M14.7), descriptor (M14.8), retirada (M14.9) y formato `source`/`bundle` (M14.10); el
+cierre (M14.14, D155) descartó el kit de conformidad y el cargador de desarrollo. **M16.1 retiró la
+autoextensión de sesión** (D156–D163): no hay generación, snapshot ni tools de instalación en
+sesión, y el agente instalará en el perfil con aprobación por hash en M16.2. Sigue M11 (subagentes)
+y la deuda declarada como P12, P13, P14 (descomposición plugin-first de `fs`), P15 (reconexión,
+recursos y OAuth), P16 (arranque: TUI/ACP, mismo origen, driver sin proceso), P17 (perfiles:
+allowlists, publicación y barrido), P18 (modo `ask`: listado de archivos y salida ANSI) y P19
+(extensiones: paquetes en runtime, builder, Creator y recolección).
 
-### Autoextensión
+### Despliegue de extensiones
 
-La autoextensión es un flujo de generación de componentes, no una API especial para mutar el
-runtime:
+La extensión es **despliegue de perfil**, no una API del agente para mutar el runtime:
 
 ```text
-1. El usuario pide una capacidad.
-2. El agente analiza las dependencias necesarias.
-3. El agente genera un componente (un único `mod.js` en el MVP).
-4. El componente declara inject y provide.
-5. Se guarda en el store de extensiones de la plataforma.
-6. Se añade una entrada de configuración.
-7. El loader importa y reconcilia la entrada.
-8. El componente se activa cuando sus dependencias están disponibles.
-9. El store de extensiones registra la instalación y el bus publica el resultado.
+1. El usuario —o el agente, con aprobación— pide una capacidad.
+2. El artefacto se escribe como un único `mod.js` y se registra en el índice del perfil.
+3. El índice declara su hash (`version`) y su `intent` (qué inyecta y qué provee).
+4. La aprobación queda en `approvals.jsonl`, atada a `id@hash` y al perfil.
+5. Cada sesión de ese perfil monta la declaración al nacer (S1).
+6. El loader importa y reconcilia; el componente se activa cuando sus dependencias existen.
+7. `POST /sessions/:id/reload` aplica el índice vigente a una sesión ya abierta.
 ```
 
-El MVP implementa `create_component`, `remove_component` y `list_components`, con aprobación
-`extension.install` antes de escribir e importar código. Cada componente generado es un único
-`mod.js`; los workers y el sandbox quedan fuera. El componente generado cumple el mismo contrato y
-pasa por el mismo loader que uno escrito a mano: no tiene privilegios especiales.
+El canal humano y de CI es `profile --install` / `profile --remove`, con confirmación por terminal.
+El agente no instala desde la sesión: las tools `install_extension`/`remove_extension` llegan en
+M16.2 con aprobación por `(perfil, id@hash)`. Cada artefacto es un único `mod.js`; los workers y el
+sandbox quedan fuera, y el artefacto cumple el mismo contrato que un componente escrito a mano.
 
 ### Transportes
 
@@ -857,7 +856,7 @@ cerrado si no se configura.
 | `@stroma/core`        | Context, efectos, dependencias, lifecycle reactivo, loader y eventos.                      |
 | `@rorqual/harness`    | LLM, tools, sesiones, fs, web, shell, approval, extensiones y transportes.                 |
 | Plataformas           | Deno, Node y Bun comparten el contrato de plataforma.                                      |
-| Autoextensión         | MVP implementado: crear, retirar y listar componentes.                                     |
+| Extensiones           | Despliegue de perfil (M14, M16.1); builder y Creator pendientes (M16.3, M16.4).            |
 | Arranque              | Lanzador y arneses (M15): modos `ask`, `repl`, `serve` y `serve --ui`; un bin por runtime. |
 | Distribución          | Pendiente: publicación dual JSR + npm (**P10.6**); nueve paquetes y doce artefactos.       |
 | Mejoras de harness    | Backlog abierto: 15 mejoras, 15 preguntas (**M1–M15**, **Q1–Q15**).                        |
@@ -867,11 +866,11 @@ cerrado si no se configura.
 Verificación actual:
 
 ```bash
-deno task test              # 825 tests del harness, Stroma, lanzador y cliente web
+deno task test              # 798 tests del harness, Stroma, lanzador y cliente web
 deno task test:node         # la misma suite en Node
-deno task test:platform:deno  # 29 comprobaciones del contrato
-deno task test:platform:node  # 30 comprobaciones del contrato
-deno task test:platform:bun   # 29 comprobaciones del contrato
+deno task test:platform:deno  # 27 comprobaciones del contrato
+deno task test:platform:node  # 28 comprobaciones del contrato
+deno task test:platform:bun   # 27 comprobaciones del contrato
 deno task test:modes:deno     # 17 del contrato de modos (Node y Bun: 17 cada uno)
 deno task verify            # type-check + no-host + todas las suites
 ```
@@ -914,19 +913,20 @@ El orden detallado y las preguntas abiertas están en
 | 4     | Contexto (M8, M9)                          | System prompt, instrucciones, tokens y compactación. Hecha.           |
 | 5     | Capacidades (M10, M12, M15, M13, M14, M11) | Escritura, MCP, arranque, perfiles y artefactos (hechos); subagentes. |
 
-Las etapas 2, 3 y 4 están cerradas (D120–D129): replay, sesión versionada hasta v3, auditoría
-durable, reglas persistentes, contrato de modos, streaming, vista de sesión y contexto plugin-first
-(prompt, tokens y compactación). La etapa 5 está avanzada: M10 (D130) cerró la escritura con guarda
-de versión, M12 (D133–D136) el cliente MCP, M15 (D137–D140) el lanzador y los modos y M13
-(D141–D146) el home, los perfiles y las composiciones registradas; D147 añadió el modo `ask`, que
-responde una consulta sin crear sesión. M14 cerró con la reproducción y la recarga (M14.12 y
-M14.13): la sesión graba su perfil y su generación en la cabecera v5, reabrir monta el conjunto
-archivado y `POST /sessions/:id/reload` recarga contra la generación vigente sin tocar el
-transcript. El cierre (M14.14, D155) descartó el kit de conformidad y el cargador de desarrollo: el
-ciclo real es instalar con `profile --install` y recargar. Siguen los subagentes (M11, al final por
-coste). La contención nativa sigue en **P9.3** y la postura de hoy está en
-[`confianza.md`](confianza.md). Un perfil es **despliegue**, no una capacidad: elige entre
-composiciones que el código registra y fija opciones que ellas declaran.
+Las etapas 2, 3 y 4 están cerradas (D120–D129): replay, sesión versionada, auditoría durable, reglas
+persistentes, contrato de modos, streaming, vista de sesión y contexto plugin-first (prompt, tokens
+y compactación). La etapa 5 está avanzada: M10 (D130) cerró la escritura con guarda de versión, M12
+(D133–D136) el cliente MCP, M15 (D137–D140) el lanzador y los modos y M13 (D141–D146) el home, los
+perfiles y las composiciones registradas; D147 añadió el modo `ask`, que responde una consulta sin
+crear sesión. M14 dejó el perfil como unidad de despliegue y **M16.1 retiró la autoextensión de
+sesión** (D156–D163): el formato de sesión es v6, la cabecera graba `profile` como metadata,
+`POST /sessions/:id/reload` remonta el índice vigente y no hay generación ni snapshot que
+reproducir. El cierre (M14.14, D155) descartó el kit de conformidad y el cargador de desarrollo: el
+ciclo real es instalar con `profile --install` y recargar. Queda el despliegue desde el agente
+(M16.2), el builder (M16.3), el Creator (M16.4), y los subagentes (M11, al final por coste). La
+contención nativa sigue en **P9.3** y la postura de hoy está en [`confianza.md`](confianza.md). Un
+perfil es **despliegue**, no una capacidad: elige entre composiciones que el código registra y fija
+opciones que ellas declaran.
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir
 fuera del workspace. No cambia el modelo, pero sí decide si Rorqual es una librería o solo un

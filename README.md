@@ -115,8 +115,8 @@ puertos. Ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](doc
 Las **extensiones** son despliegue de perfil: la sesión monta el índice del perfil que elige el
 lanzamiento con `extensionHostComponent({ store })` y el store lo aporta la plataforma
 (`denoExtensionStore`, `nodeExtensionStore`). Instalar y retirar son operaciones del perfil
-(`rorqual --profile dev profile --install manifiesto.json` desde la terminal, y las tools del
-Creator en M16.2); la sesión no instala nada. Ver
+(`rorqual --profile dev profile --install manifiesto.json` desde la terminal; las tools del agente
+llegan en M16.2); la sesión no instala nada. Ver
 [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) y el plan
 [`docs/fase-14-plan.md`](docs/fase-14-plan.md).
 
@@ -202,44 +202,37 @@ puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
 
 ## Documentación
 
+El índice completo, con el estado de cada documento, está en [`docs/README.md`](docs/README.md). Los
+documentos vivos son:
+
 - [`docs/tesis-stroma-rorqual.md`](docs/tesis-stroma-rorqual.md) — tesis de composición
   espaciotemporal, modelo, estado y no-objetivos.
+- [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — despliegue de perfil: artefactos,
+  índice, aprobación, recarga y contrato de autoría.
 - [`docs/guia-uso.md`](docs/guia-uso.md) — guía práctica, comandos, LLM real, HTTP/SSE y CLI.
 - [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md) — uso sin Deno.
-- [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.
-- [`examples/README.md`](examples/README.md) — las cuatro formas de uso y los smokes.
-- [`docs/stroma-portabilidad.md`](docs/stroma-portabilidad.md) — análisis, fases y lo que falta.
-- [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
-  procedimiento de release.
-- [`docs/mejoras-pendientes.md`](docs/mejoras-pendientes.md) — backlog de mejoras derivado de
-  comparar con DSH, pi, OpenCode y Codex (quince mejoras y quince preguntas; Q13 y Q15 respondidas).
-- [`docs/archive/fase-7-revision.md`](docs/archive/fase-7-revision.md) — cierre de la Fase 7
-  (autoextensión).
-- [`docs/archive/fase-7-plan.md`](docs/archive/fase-7-plan.md) — análisis previo de la autoextensión
-  (Fase 7).
-- [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — modelo de extensión: carga por árbol,
-  declaración por perfil, artefactos y contrato de autoría.
-- [`docs/confianza.md`](docs/confianza.md) — postura de confianza: qué contiene el harness, qué no y
-  la receta de contenedor.
-- [`docs/fase-8-plan.md`](docs/fase-8-plan.md) — plan de la Fase 8 (confianza: M5, M4 y M3).
-- [`docs/fase-9-plan.md`](docs/fase-9-plan.md) — plan de la Fase 9 (contexto: prompt, tokens y
-  compactación).
-- [`docs/fase-10-plan.md`](docs/fase-10-plan.md) — plan de la Fase 10 (escritura y edición: M10).
-- [`docs/fase-10b-plan.md`](docs/fase-10b-plan.md) — corrección de M10: contrato de `fs` portable,
-  `FsBackend`, backend local y decisiones cerradas.
-- [`docs/fase-11-plan.md`](docs/fase-11-plan.md) — plan de la Fase 11 (M12): cliente MCP, transporte
-  stdio y HTTP, tools por sesión, aprobación por llamada y exposición diferida.
-- [`docs/fase-12-plan.md`](docs/fase-12-plan.md) — plan de la Fase 12 (M15): lanzador, modos `repl`
-  y `serve`, selección como dato y arneses por host.
-- [`docs/lanzador.md`](docs/lanzador.md) — diseño del lanzador: selección, modos, costuras e
-  invariantes.
-- [`docs/fase-13-plan.md`](docs/fase-13-plan.md) — plan de la Fase 13 (M13): el home del harness, el
-  perfil como fuente de selección y las composiciones registradas.
+- [`docs/lanzador.md`](docs/lanzador.md) — lanzador: selección, modos, costuras e invariantes.
 - [`docs/plugin-first.md`](docs/plugin-first.md) — directriz plugin-first: qué queda en el núcleo y
   qué es un plugin en cada capacidad.
+- [`docs/confianza.md`](docs/confianza.md) — postura de confianza: qué contiene el harness, qué no y
+  la receta de contenedor.
+- [`docs/stroma-portabilidad.md`](docs/stroma-portabilidad.md) — análisis, fases y lo que falta para
+  la portabilidad completa.
+- [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
+  procedimiento de release.
+- [`docs/mejoras-pendientes.md`](docs/mejoras-pendientes.md) — backlog de mejoras y deuda (P),
+  derivado de comparar con DSH, pi, OpenCode y Codex.
+- [`docs/fase-14-plan.md`](docs/fase-14-plan.md) — plan de la Fase 14 (M16): despliegue de
+  extensiones. M16.1 está hecho; M16.2–M16.5 pendientes.
+- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D163) y deuda,
+  fase por fase.
 - [`docs/a2ui-ui-generativa.md`](docs/a2ui-ui-generativa.md) — idea (no comprometida) de una capa de
-  UI generativa con A2UI: renderer, catálogo, superficies y acciones.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones (D1–D147) y deuda (P8–P18).
+  UI generativa con A2UI.
+- [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.
+- [`examples/README.md`](examples/README.md) — las cuatro formas de uso y los smokes.
+
+Los planes de las fases cerradas y el registro de lo retirado están en
+[`docs/archive/`](docs/archive/): se conservan como historia de diseño, no como estado vigente.
 
 ## Principios
 

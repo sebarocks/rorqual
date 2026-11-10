@@ -23,7 +23,7 @@ export interface ProfileInstallOptions {
   readonly store: ExtensionStoreFactory
   /** Nombre del perfil, ya validado por el lector del entrypoint. */
   readonly profile: string
-  /** Mismo contrato que `create_component`: id, purpose, inject, provide y source. */
+  /** Manifiesto de instalación: id, purpose, inject, provide y source. */
   readonly input: CreateComponentInput
   /** Descriptor de publicación opcional; se valida antes de escribir nada (M14.8). */
   readonly descriptor?: ProfileArtifactDescriptor

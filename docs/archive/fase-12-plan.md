@@ -1,12 +1,17 @@
 # Plan de la Fase 12 — Lanzador y modos de arranque (M15)
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 ## Metadatos
 
 | Campo        | Valor                                                                                                                                                                                                                 |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M15** (lanzador y modos de arranque). Diseño cerrado en [`lanzador.md`](lanzador.md)                                                                   |
+| Origen       | Etapa 5 de [`mejoras-pendientes.md`](../mejoras-pendientes.md): **M15** (lanzador y modos de arranque). Diseño cerrado en [`lanzador.md`](../lanzador.md)                                                             |
 | Estado       | **Cerrada (M15.0–M15.4).** La suite está en 702 tests, los contratos en 21/22/21, los modos en 11/11/11 y `deno task verify` pasa completo                                                                            |
-| Decisiones   | Las preguntas de [`lanzador.md`](lanzador.md) §16 se responden aquí; las estructurales se registran como **D137–D140** al cerrar cada entrega; la deuda posterior es **P16**                                          |
+| Decisiones   | Las preguntas de [`lanzador.md`](../lanzador.md) §16 se responden aquí; las estructurales se registran como **D137–D140** al cerrar cada entrega; la deuda posterior es **P16**                                       |
 | Estrategia   | **Selección como dato, registro de modos en código, árbol raíz compartido y driver por host.** El lanzador es host-free; los arneses `@rorqual/harness-*` aportan puertos, driver y bin, y las plataformas no cambian |
 | Verificación | `deno task verify` completo, contrato de modos por plataforma, e2e de `repl` y `serve` por host y retirada de los ejemplos duplicados                                                                                 |
 | Deuda        | **P16**: TUI/ACP, UI en el mismo origen, token por URL, driver para un host sin proceso, fuente de archivo (M13), bins publicados antes del build npm y estabilización de la salida de `--show`                       |
@@ -15,9 +20,9 @@
 
 La etapa 5 sigue abierta después de M12. Están cerradas M10 (D130), M10b (D132) y M12 (D133–D136);
 lo que queda del orden propuesto es M15, M13, M14 y, al final, M11
-([`mejoras-pendientes.md`](mejoras-pendientes.md#L634)). El backlog es explícito en que M15 no
+([`mejoras-pendientes.md`](../mejoras-pendientes.md#L634)). El backlog es explícito en que M15 no
 depende de nada y conviene antes que M13, porque el perfil de M13 es una **fuente de selección** de
-este lanzador ([`lanzador.md`](lanzador.md#L220)).
+este lanzador ([`lanzador.md`](../lanzador.md#L220)).
 
 **Lo que hay hoy.**
 
@@ -33,16 +38,16 @@ este lanzador ([`lanzador.md`](lanzador.md#L220)).
 - **Los puertos ya existen y son reales.** `denoStdin`/`nodeStdin`/`bunStdin`,
   `denoServe`/`nodeServe`/`bunServe` y los tres `SessionFileSystem` están en las plataformas;
   `httpComponent({ serve: null })` ya desactiva el bind y deja solo `httpServer.fetch`
-  ([`http.ts:74`](../rorqual/src/http.ts#L74)), y `cliComponent` ya separa la entrada (`stdin`) de
-  la salida (`output`) ([`cli.ts:13`](../rorqual/src/cli.ts#L13-L17)).
+  ([`http.ts:74`](../../rorqual/src/http.ts#L74)), y `cliComponent` ya separa la entrada (`stdin`)
+  de la salida (`output`) ([`cli.ts:13`](../../rorqual/src/cli.ts#L13-L17)).
 - **El árbol raíz no está factorizado.** `sessionStoreComponent` exige `fileSystem`, `workspace` y,
   opcionalmente, `composition`, `mode`, `containment` y `approvalRules`
-  ([`sessions.ts:39`](../rorqual/src/sessions.ts#L39)); `runManagerComponent` inyecta
+  ([`sessions.ts:39`](../../rorqual/src/sessions.ts#L39)); `runManagerComponent` inyecta
   `sessionStore`, `sessionRuns` y `events`; `toolsProvider` y el proveedor de LLM se montan antes
   que el store. Nada de eso está en una pieza compartida.
 - **La pureza de host llega solo al núcleo y al harness.** `check:no-host` mira
-  `stroma/packages/core` y `rorqual/` ([`deno.json`](../deno.json)): un paquete nuevo quedaría fuera
-  de la comprobación si no se añade.
+  `stroma/packages/core` y `rorqual/` ([`deno.json`](../../deno.json)): un paquete nuevo quedaría
+  fuera de la comprobación si no se añade.
 
 **Lo que falta para M15.**
 
@@ -73,7 +78,7 @@ qué se monta.
 - No se sirven cliente y API en el mismo origen, ni se lee el token de la URL: P16.
 - No hay bins publicados en npm/JSR en esta fase: los tres se ejecutan desde el repo con su runtime
   (Node con el loader estático) y la declaración `bin` de los manifiestos espera al build de
-  [`distribucion.md`](distribucion.md#L47) y a P10.6.
+  [`distribucion.md`](../distribucion.md#L47) y a P10.6.
 - El lanzador no importa `platforms/*` ni accede a globals del host (`argv`, `env`, `stdout`,
   señales): todo entra como dato o como puerto.
 
@@ -244,7 +249,7 @@ La selección tiene dos niveles porque el árbol raíz se monta antes que el mod
 cosas que no son del transporte: el directorio de sesiones y el modo de ejecución. `root` las lleva;
 `options` lleva lo del modo (`port`, `token`, `ui`, …). Los flags comunes (`--sessions`,
 `--execution-mode`) se aceptan en todos los modos y aterrizan en `root`, así que la gramática de
-[`lanzador.md`](lanzador.md#L144) se conserva sin un nivel de subcomandos.
+[`lanzador.md`](../lanzador.md#L144) se conserva sin un nivel de subcomandos.
 
 ```text
 rorqual repl [--sessions <dir>] [--execution-mode <read-only|workspace-write|full>]
@@ -260,7 +265,7 @@ rorqual --help | --version
 - **Corte en el primer token desconocido.** Antes del modo, el lanzador interpreta `--help`,
   `--version` y `--list-modes`; el primer token que no empieza por `-` es el modo. A partir de ahí
   todo es del modo, que imprime su propio `--help`. Es la regla de DSH
-  ([`args.ts`](../research/deepseek-harness/apps/cli/src/args.ts)) y evita un namespace que crece
+  ([`args.ts`](../../research/deepseek-harness/apps/cli/src/args.ts)) y evita un namespace que crece
   sin control.
 - **Los secretos no entran en la selección.** Un flag con `secret: true` (`--token`) se valida, se
   guarda en `Secrets` y se pasa solo al `mount` del modo. `--show` imprime `<redacted>`; un
@@ -285,7 +290,7 @@ rorqual --help | --version
 | `serve --ui` | lo anterior más el servidor de assets | —               | base + `serve` + `assets` (M15.3) |
 
 - `web` **no** es un modo: servir el cliente es una opción de `serve`, porque en un host sin socket
-  «web» no existe y el cliente ya vive en otro origen ([`lanzador.md`](lanzador.md#L137)).
+  «web» no existe y el cliente ya vive en otro origen ([`lanzador.md`](../lanzador.md#L137)).
 - `serve` usa `hostname` `127.0.0.1` y `port` 8787 por defecto; `--port 0` es válido y es lo que
   usan las pruebas para no chocar con un puerto ocupado.
 - `--token` y `--anonymous` son excluyentes; con los dos, error de uso. Sin `--token` y sin
@@ -320,8 +325,8 @@ rorqual --help | --version
   `shell`, `web`, `mcp` o `approval` pasa su propia lista; el lanzador no decide política.
 - **Sin `approval` en la composición de sesión, una tool que declara aprobación se deniega**: es el
   comportamiento actual del registro cuando no hay observador de `tools.pre_execute`
-  ([`providers.ts:398`](../rorqual/src/providers.ts#L398)). El plan lo documenta en vez de inventar
-  una política por defecto.
+  ([`providers.ts:398`](../../rorqual/src/providers.ts#L398)). El plan lo documenta en vez de
+  inventar una política por defecto.
 - El default `.rorqual/sessions` se toma de la constante que el harness exporta (M15-16) para no
   duplicar el literal. Con D117, el default pasa a `<home>/sessions` (M13, P16).
 
@@ -360,11 +365,11 @@ export function createDenoHarness(options?: DenoHarnessOptions): Harness<Launche
   registra señales.
 - **Assets.** Cada arnés resuelve su mapa en `hosts/<host>/src/assets.ts`: Deno y Bun importan el
   cliente como texto y Node lo lee con `node:fs/promises` en la primera petición
-  ([`assets.ts`](../hosts/node/src/assets.ts#L1)). El puerto `assets` es
+  ([`assets.ts`](../../hosts/node/src/assets.ts#L1)). El puerto `assets` es
   `(request) => Promise<Response>`.
 - **Versión.** `src/version.ts` por arnés; el manifiesto la repite y el script de release de
-  [`distribucion.md`](distribucion.md#L91) comprueba que coincidan. `--version` imprime el nombre y
-  la versión, con la forma `rorqual <versión>`.
+  [`distribucion.md`](../distribucion.md#L91) comprueba que coincidan. `--version` imprime el nombre
+  y la versión, con la forma `rorqual <versión>`.
 - **El bin es tres líneas**: construir `RootOptions`, llamar a `launch` y asignar el código de
   salida. No hay lógica de composición en el bin.
 
@@ -400,7 +405,7 @@ Cambios de tareas y manifiestos:
 ## 10. Contrato de modos y pruebas
 
 El contrato de plataforma actual comprueba puertos con `ProbePlatform`
-([`contract.ts`](../tools/platform-contract/contract.ts#L48)). M15 añade un contrato hermano para
+([`contract.ts`](../../tools/platform-contract/contract.ts#L48)). M15 añade un contrato hermano para
 los modos:
 
 ```ts
@@ -434,8 +439,8 @@ componer el harness completo, se ve aquí, no en un archivo de ejemplo.
 
 ## 11. Entregas
 
-1. **M15.0 — Plan y decisiones.** ✅ Este documento: preguntas de [`lanzador.md`](lanzador.md) §16
-   respondidas y tabla de decisiones cerrada.
+1. **M15.0 — Plan y decisiones.** ✅ Este documento: preguntas de [`lanzador.md`](../lanzador.md)
+   §16 respondidas y tabla de decisiones cerrada.
 2. **M15.1 — Núcleo del lanzador.** ✅ Paquete `launcher/` con `Selection`, `parse`, `compose`,
    `launch`, `Handle`, `Driver`, los modos `repl` y `serve`, `LauncherError` y 50 pruebas host-free
    con puertos falsos. Solo toca el harness para exportar `DEFAULT_SESSION_DIRECTORY` (M15-16); no
@@ -448,11 +453,11 @@ componer el harness completo, se ve aquí, no en un archivo de ejemplo.
    `--ui`/`--ui-port` (incluido `0`), token impreso y línea de CORS; retirada de `web.ts` y del
    servidor de assets de los ejemplos; e2e de un asset servido en los tres hosts.
 5. **M15.4 — Documentación y cierre.** ✅ Guías, tesis, portabilidad, distribución, README,
-   `platforms/README.md`, backlog y [`lanzador.md`](lanzador.md) como implementado; **D137–D140** y
-   **P16** registradas en el log y `deno task verify` limpio.
+   `platforms/README.md`, backlog y [`lanzador.md`](../lanzador.md) como implementado; **D137–D140**
+   y **P16** registradas en el log y `deno task verify` limpio.
 
 La fuente de archivo de M13 no entra: cuando M13 cierre, será una `SelectionSource` más y no se toca
-el núcleo ([`lanzador.md`](lanzador.md#L237)).
+el núcleo ([`lanzador.md`](../lanzador.md#L237)).
 
 ## 12. Pruebas previstas
 
@@ -489,27 +494,27 @@ fallos cerrados por puerto, `repl` con `stdin` guionizado y `serve` con `serve: 
 
 ## 13. Decisiones
 
-| ID     | Pregunta                                           | Opciones                                                    | Recomendación                                                                                                                                         | Bloquea |
-| ------ | -------------------------------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| M15-1  | ¿Paquete nuevo o dentro del harness?               | `@rorqual/launcher`; módulo dentro de `@rorqual/harness`    | **Paquete nuevo** en `launcher/`: es arranque, no una capacidad; el harness no crece y `check:no-host` lo cubre                                       | M15.1   |
-| M15-2  | ¿Quién monta el árbol raíz?                        | Cada arnés; el lanzador                                     | **El lanzador**, con `RootOptions` construidas en código por el arnés; los modos solo añaden transporte                                               | M15.1   |
-| M15-3  | ¿Qué son los puertos del lanzador?                 | Un `Ports` universal; base + modo                           | **Base** `{ sessionFileSystem, workspace, output }` y `stdin`/`serve`/`assets` opcionales por modo; ausente, falla cerrado con el host                | M15.1   |
-| M15-4  | ¿La selección tiene un nivel o dos?                | Plana (`mode` + `options`); dos niveles                     | **Dos niveles**: `root` (sesiones y modo de ejecución) y `options` (transporte), porque el árbol raíz se monta antes que el modo                      | M15.1   |
-| M15-5  | ¿Los secretos viajan en la selección?              | Sí, como opción; canal aparte                               | **Canal aparte** (`Secrets` solo al `mount`): la selección se puede registrar y persistir, y `--show` redacta                                         | M15.1   |
-| M15-6  | ¿Gramática de subcomandos?                         | Namespace anidado; corte en el primer token desconocido     | **Corte**; el modo imprime su `--help` y los flags comunes se aceptan en todos                                                                        | M15.1   |
-| M15-7  | ¿`web` es un modo?                                 | Modo propio; opción de `serve`                              | **Opción `--ui`** de `serve`: en un host sin socket «web» no existe y el cliente ya es otro origen                                                    | M15.3   |
-| M15-8  | ¿Qué pasa si `serve` no recibe token?              | Falla cerrado; genera e imprime uno                         | **Genera 32 bytes hex** y los imprime; `--anonymous` queda para desarrollo; `httpComponent` sigue fallando cerrado sin ninguno                        | M15.1   |
-| M15-9  | ¿Los bins salen antes del build npm?               | Sí, desde el fuente; no, tras P10.6                         | **No se publica ninguno**: los tres corren desde el repo; la declaración `bin` espera al `dist` de [`distribucion.md`](distribucion.md#L47) y a P10.6 | M15.2   |
-| M15-10 | ¿Dónde viven los arneses?                          | Dentro de `platforms/`; directorio nuevo `hosts/`           | **`hosts/{deno,node,bun}`**: un arnés depende de la plataforma; meterlo en `platforms/` invertiría la dirección                                       | M15.2   |
-| M15-11 | ¿Se retiran los ejemplos de plataforma?            | Se conservan como smokes; se retiran                        | **Se retiran** en la misma entrega que los bins; los smokes de `examples/` se quedan y la portabilidad se muda al contrato de modos                   | M15.2   |
-| M15-12 | ¿`--sessions` llega ya a D117?                     | `<home>/sessions`; default actual                           | **Default actual** `.rorqual/sessions`; el home llega con M13/D117 y entonces cambia el default                                                       | M15.1   |
-| M15-13 | ¿Qué promete `--show`?                             | El árbol de sesión; la selección y los componentes del modo | **Selección validada + `components`**: el árbol lo decide la composición de sesión y no se promete                                                    | M15.1   |
-| M15-14 | ¿Dónde está el driver?                             | En el lanzador; en el host                                  | **Tipo en el lanzador, implementación en el arnés**: el lanzador no registra señales ni conoce el proceso                                             | M15.1   |
-| M15-15 | ¿Dónde se prueba que todos los modos montan?       | Tests de cada arnés; contrato compartido                    | **`tools/platform-contract/modes.ts`** que cada host registra; es la prueba de portabilidad que hoy dan los ejemplos                                  | M15.2   |
-| M15-16 | ¿Se duplica el default del directorio de sesiones? | Duplicar el literal; exportarlo del harness                 | **Exportar `DEFAULT_SESSION_DIRECTORY`** desde el harness: cambio aditivo de una línea, evita dos literales en dos paquetes                           | M15.1   |
-| M15-17 | ¿De dónde sale `--version`?                        | Import attributes del manifiesto; constante por arnés       | **`src/version.ts` por arnés**, con el manifiesto repitiendo la versión; el release de [`distribucion.md`](distribucion.md#L91) comprueba igualdad    | M15.2   |
-| M15-18 | ¿Qué devuelve `launch`?                            | Lanza siempre; devuelve código                              | **Devuelve código** (0/1/2) y no llama a `exit`; el bin lo asigna                                                                                     | M15.1   |
-| M15-19 | ¿El bin traduce el entorno heredado?               | Solo flags; traducir `RORQUAL_HTTP_*`                       | **Traduce** `RORQUAL_HTTP_TOKEN`, `RORQUAL_HTTP_ORIGINS` y `RORQUAL_HTTP_PORT` a flags de `serve` si no se pasaron; el lanzador no lee entorno        | M15.2   |
+| ID     | Pregunta                                           | Opciones                                                    | Recomendación                                                                                                                                            | Bloquea |
+| ------ | -------------------------------------------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| M15-1  | ¿Paquete nuevo o dentro del harness?               | `@rorqual/launcher`; módulo dentro de `@rorqual/harness`    | **Paquete nuevo** en `launcher/`: es arranque, no una capacidad; el harness no crece y `check:no-host` lo cubre                                          | M15.1   |
+| M15-2  | ¿Quién monta el árbol raíz?                        | Cada arnés; el lanzador                                     | **El lanzador**, con `RootOptions` construidas en código por el arnés; los modos solo añaden transporte                                                  | M15.1   |
+| M15-3  | ¿Qué son los puertos del lanzador?                 | Un `Ports` universal; base + modo                           | **Base** `{ sessionFileSystem, workspace, output }` y `stdin`/`serve`/`assets` opcionales por modo; ausente, falla cerrado con el host                   | M15.1   |
+| M15-4  | ¿La selección tiene un nivel o dos?                | Plana (`mode` + `options`); dos niveles                     | **Dos niveles**: `root` (sesiones y modo de ejecución) y `options` (transporte), porque el árbol raíz se monta antes que el modo                         | M15.1   |
+| M15-5  | ¿Los secretos viajan en la selección?              | Sí, como opción; canal aparte                               | **Canal aparte** (`Secrets` solo al `mount`): la selección se puede registrar y persistir, y `--show` redacta                                            | M15.1   |
+| M15-6  | ¿Gramática de subcomandos?                         | Namespace anidado; corte en el primer token desconocido     | **Corte**; el modo imprime su `--help` y los flags comunes se aceptan en todos                                                                           | M15.1   |
+| M15-7  | ¿`web` es un modo?                                 | Modo propio; opción de `serve`                              | **Opción `--ui`** de `serve`: en un host sin socket «web» no existe y el cliente ya es otro origen                                                       | M15.3   |
+| M15-8  | ¿Qué pasa si `serve` no recibe token?              | Falla cerrado; genera e imprime uno                         | **Genera 32 bytes hex** y los imprime; `--anonymous` queda para desarrollo; `httpComponent` sigue fallando cerrado sin ninguno                           | M15.1   |
+| M15-9  | ¿Los bins salen antes del build npm?               | Sí, desde el fuente; no, tras P10.6                         | **No se publica ninguno**: los tres corren desde el repo; la declaración `bin` espera al `dist` de [`distribucion.md`](../distribucion.md#L47) y a P10.6 | M15.2   |
+| M15-10 | ¿Dónde viven los arneses?                          | Dentro de `platforms/`; directorio nuevo `hosts/`           | **`hosts/{deno,node,bun}`**: un arnés depende de la plataforma; meterlo en `platforms/` invertiría la dirección                                          | M15.2   |
+| M15-11 | ¿Se retiran los ejemplos de plataforma?            | Se conservan como smokes; se retiran                        | **Se retiran** en la misma entrega que los bins; los smokes de `examples/` se quedan y la portabilidad se muda al contrato de modos                      | M15.2   |
+| M15-12 | ¿`--sessions` llega ya a D117?                     | `<home>/sessions`; default actual                           | **Default actual** `.rorqual/sessions`; el home llega con M13/D117 y entonces cambia el default                                                          | M15.1   |
+| M15-13 | ¿Qué promete `--show`?                             | El árbol de sesión; la selección y los componentes del modo | **Selección validada + `components`**: el árbol lo decide la composición de sesión y no se promete                                                       | M15.1   |
+| M15-14 | ¿Dónde está el driver?                             | En el lanzador; en el host                                  | **Tipo en el lanzador, implementación en el arnés**: el lanzador no registra señales ni conoce el proceso                                                | M15.1   |
+| M15-15 | ¿Dónde se prueba que todos los modos montan?       | Tests de cada arnés; contrato compartido                    | **`tools/platform-contract/modes.ts`** que cada host registra; es la prueba de portabilidad que hoy dan los ejemplos                                     | M15.2   |
+| M15-16 | ¿Se duplica el default del directorio de sesiones? | Duplicar el literal; exportarlo del harness                 | **Exportar `DEFAULT_SESSION_DIRECTORY`** desde el harness: cambio aditivo de una línea, evita dos literales en dos paquetes                              | M15.1   |
+| M15-17 | ¿De dónde sale `--version`?                        | Import attributes del manifiesto; constante por arnés       | **`src/version.ts` por arnés**, con el manifiesto repitiendo la versión; el release de [`distribucion.md`](../distribucion.md#L91) comprueba igualdad    | M15.2   |
+| M15-18 | ¿Qué devuelve `launch`?                            | Lanza siempre; devuelve código                              | **Devuelve código** (0/1/2) y no llama a `exit`; el bin lo asigna                                                                                        | M15.1   |
+| M15-19 | ¿El bin traduce el entorno heredado?               | Solo flags; traducir `RORQUAL_HTTP_*`                       | **Traduce** `RORQUAL_HTTP_TOKEN`, `RORQUAL_HTTP_ORIGINS` y `RORQUAL_HTTP_PORT` a flags de `serve` si no se pasaron; el lanzador no lee entorno           | M15.2   |
 
 ## 14. Riesgos y límites
 
@@ -547,26 +552,27 @@ default de sesiones con el home de D117 (M13); e2e de `serve --ui` en Windows.
 
 ## 16. Documentación a corregir
 
-1. [`README.md`](../README.md): tabla de comandos (`example:*` → modos), filas de `launcher/` y
+1. [`README.md`](../../README.md): tabla de comandos (`example:*` → modos), filas de `launcher/` y
    `hosts/`, recuentos y enlace a este plan.
-2. [`docs/guia-uso.md`](guia-uso.md): modos, gramática, token generado, `serve --ui` y la nota de
+2. [`docs/guia-uso.md`](../guia-uso.md): modos, gramática, token generado, `serve --ui` y la nota de
    que los ejemplos por plataforma ya no existen.
-3. [`docs/guia-node.md`](guia-node.md) y [`docs/guia-bun.md`](guia-bun.md): arranque por el arnés y
-   el loader del workspace hasta P10.6.
-4. [`examples/README.md`](../examples/README.md): las formas de uso pasan a ser modos del bin; los
-   smokes se quedan.
-5. [`platforms/README.md`](../platforms/README.md): `@rorqual/harness-*` deja de estar reservado y
-   pasa a existir, con su dirección de dependencia.
-6. [`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md): estado de M15, etapa 5 y tabla de
+3. [`docs/guia-node.md`](../guia-node.md) y [`docs/guia-bun.md`](../guia-bun.md): arranque por el
+   arnés y el loader del workspace hasta P10.6.
+4. [`examples/README.md`](../../examples/README.md): las formas de uso pasan a ser modos del bin;
+   los smokes se quedan.
+5. [`platforms/README.md`](../../platforms/README.md): `@rorqual/harness-*` deja de estar reservado
+   y pasa a existir, con su dirección de dependencia.
+6. [`docs/tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md): estado de M15, etapa 5 y tabla de
    plataformas; el lanzador no es una capacidad.
-7. [`docs/stroma-portabilidad.md`](stroma-portabilidad.md): la portabilidad del arranque se
+7. [`docs/stroma-portabilidad.md`](../stroma-portabilidad.md): la portabilidad del arranque se
    demuestra con el contrato de modos, no con ejemplos.
-8. [`docs/mejoras-pendientes.md`](mejoras-pendientes.md): M15 implementada, §8 y §10 actualizados.
-9. [`docs/lanzador.md`](lanzador.md): estado «implementado» y preguntas §16 resueltas con enlace a
-   este plan.
-10. [`docs/distribucion.md`](distribucion.md): el `bin` de Node y Bun queda atado a P10.6.
-11. [`docs/development-log.md`](development-log.md): sección «Etapa 5 — M15» con **D137–D140**, P16
-    y la validación.
+8. [`docs/mejoras-pendientes.md`](../mejoras-pendientes.md): M15 implementada, §8 y §10
+   actualizados.
+9. [`docs/lanzador.md`](../lanzador.md): estado «implementado» y preguntas §16 resueltas con enlace
+   a este plan.
+10. [`docs/distribucion.md`](../distribucion.md): el `bin` de Node y Bun queda atado a P10.6.
+11. [`docs/development-log.md`](../development-log.md): sección «Etapa 5 — M15» con **D137–D140**,
+    P16 y la validación.
 
 ## 17. No objetivos
 

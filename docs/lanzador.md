@@ -3,7 +3,7 @@
 | Campo            | Valor                                                                                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Estado           | **Implementado (M15.1–M15.3) y modo `ask` (extensión de M15).**                                                                |
-| Plan             | [`fase-12-plan.md`](fase-12-plan.md): entregas M15.0–M15.4, decisiones M15-1–M15-19.                                           |
+| Plan             | [`fase-12-plan.md`](archive/fase-12-plan.md): entregas M15.0–M15.4, decisiones M15-1–M15-19.                                   |
 | Implementación   | `@rorqual/launcher` (`launcher/`), arneses en `hosts/{deno,node,bun}` y contrato en `tools/platform-contract/modes.ts`.        |
 | Ficha            | M15 de [`mejoras-pendientes.md`](mejoras-pendientes.md). Precede a M13 y no la bloquea.                                        |
 | Ámbito           | Modos, gramática de la línea de comandos, selección, driver por host y empaquetado por plataforma.                             |
@@ -129,10 +129,10 @@ Reglas:
 - La selección **no** lleva `platform`: el host es el binario o el entrypoint, nunca un dato.
 
 **Nota de implementación (M15.1).** El código difiere del boceto en tres puntos, todos reflejados en
-[`fase-12-plan.md`](fase-12-plan.md) §4: `Composition.components` es una función de las opciones
-(para que `--show` refleje `--no-sse` y `--ui`), `Composition.validate` permite que una combinación
-inválida falle como error de uso en `parse`, y `compose` recibe los `secrets` que `parse` separó de
-la selección. `Harness<P>` y `signalDriver` viven también en el lanzador (M15.2).
+[`fase-12-plan.md`](archive/fase-12-plan.md) §4: `Composition.components` es una función de las
+opciones (para que `--show` refleje `--no-sse` y `--ui`), `Composition.validate` permite que una
+combinación inválida falle como error de uso en `parse`, y `compose` recibe los `secrets` que
+`parse` separó de la selección. `Harness<P>` y `signalDriver` viven también en el lanzador (M15.2).
 
 ## 6. Modos
 
@@ -155,12 +155,12 @@ sesiones. La pregunta no viaja en la selección, así que `--show ask` y `--help
 entrada.
 
 `profile` es el otro modo **one-shot** (M14.7–M14.9): no monta componentes ni sesión. Con
-`--install` lee un manifiesto —la misma forma que `create_component`—, calcula el `id@hash` y
-pregunta por el terminal; solo con `y`/`yes` escribe el módulo, el `install` del índice del perfil y
-la aprobación durable (D150). Con `--remove <id>` anexa el `remove` y conserva el módulo para las
-generaciones vivas; no pide la aprobación de instalación. `--install` y `--remove` son mutuamente
-excluyentes. El perfil destino es la procedencia de `--profile`, así que `start` recibe la
-`Selection`; sin `--profile` falla con error de uso. No hay `--yes`.
+`--install` lee un manifiesto (`id`, `purpose`, `inject`, `provide`, `source`), calcula el `id@hash`
+y pregunta por el terminal; solo con `y`/`yes` escribe el módulo, el `install` del índice del perfil
+y la aprobación durable (D150). Con `--remove <id>` anexa el `remove` y conserva el módulo hasta que
+ninguna sesión abierta lo monte; no pide la aprobación de instalación. `--install` y `--remove` son
+mutuamente excluyentes. El perfil destino es la procedencia de `--profile`, así que `start` recibe
+la `Selection`; sin `--profile` falla con error de uso. No hay `--yes`.
 
 El contrato `TerminalPort` vive en `@rorqual/harness`, no en el lanzador: las plataformas lo
 implementan sin depender del lanzador. Expone `interactive`, `columns`, `ask` y una allowlist de
@@ -258,11 +258,11 @@ transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para e
 
 ## 12. Relación con M13 y M14
 
-- **M13 está implementada** (D141–D146, [`fase-13-plan.md`](fase-13-plan.md)). El perfil entra como
-  una **fuente de selección**: un archivo del home que elige un modo y una composición registrada y
-  fija las opciones que esa composición declara. El lanzador no cambió de forma; se añadieron
-  `resolveLayout`, `ProfileReader`, la semilla de `parse` y `resolveComposition`, y `Selection`
-  subió a v2 para llevar su procedencia.
+- **M13 está implementada** (D141–D146, [`fase-13-plan.md`](archive/fase-13-plan.md)). El perfil
+  entra como una **fuente de selección**: un archivo del home que elige un modo y una composición
+  registrada y fija las opciones que esa composición declara. El lanzador no cambió de forma; se
+  añadieron `resolveLayout`, `ProfileReader`, la semilla de `parse` y `resolveComposition`, y
+  `Selection` subió a v2 para llevar su procedencia.
 - **El perfil es un archivo, no un documento de build** (Q15). Un despliegue que necesite lo
   contrario serializa una `Selection` y la pasa como dato: el lanzador ya la acepta.
 - **El home de D117 existe**: `LauncherPorts.home` es un puerto, `--local` es la excepción de D119 y

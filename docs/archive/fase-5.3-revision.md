@@ -1,5 +1,10 @@
 # Revisión de la Fase 5.3 — Cliente Web mínimo
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 Revisión del commit `92f45d5`, **aplicada**: F1–F3 (D80–D82) y F4/F5/F7 (D83–D85) quedaron
 corregidos en los commits de corrección y F6 en un commit de plan aparte (R6). La única parte
 diferida de F7 es `checkJs`, registrada como **P8.12**. El primer hallazgo era invisible para la

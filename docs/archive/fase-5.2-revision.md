@@ -1,5 +1,10 @@
 # Revisión de la Fase 5.2 — API interactiva HTTP/SSE
 
+> **Histórico.** Fase cerrada y sustituida por entregas posteriores. Se conserva como registro de
+> diseño; el estado vigente y las decisiones están en
+> [`../development-log.md`](../development-log.md) y la documentación viva en
+> [`../README.md`](../README.md).
+
 Revisión del commit `c7e48f4`, **aplicada**: R2–R10 están implementadas en el mismo árbol y R1 queda
 como regla de proceso sin cambio de código. Las decisiones duras viven en `docs/development-log.md`
 como D62–D74 y la deuda diferida como P8.5–P8.9.
