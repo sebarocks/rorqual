@@ -385,6 +385,12 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
         defaultProfile,
       )
       await store.restore()
+      // `run.settled` es el primer momento en que la sesión vuelve a estar `idle`: ahí se aplica la
+      // recarga que un despliegue en el perfil propio dejó pendiente (M16.4).
+      yield ctx.events.subscribe((event) => {
+        if (event.type !== "run.settled") return
+        void store.reloadIfDeployed(event.sessionId)
+      })
       yield () => store.dispose()
       yield ctx.provide("sessionStore", store)
       yield ctx.provide("sessionRuns", store)
@@ -445,6 +451,13 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   readonly #profile: string | undefined
   readonly #sessions = new Map<string, SessionEntry>()
   readonly #quarantined = new Map<string, QuarantinedSession>()
+  /**
+   * Sesiones que desplegaron en su propio perfil y esperan recarga (M16.4).
+   *
+   * El árbol que corre la tool no puede recargarse a sí mismo: la sesión está `running` mientras
+   * dura el turno, y `reload` exige `idle`. La recarga se difiere al cierre del run.
+   */
+  readonly #pendingReload = new Set<string>()
   #disposed = false
 
   constructor(
@@ -478,6 +491,22 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#sandbox = sandbox
     this.#defaultWorkspace = defaultWorkspace
     this.#profile = profile
+  }
+
+  /**
+   * Recarga la sesión si un despliegue de su propio perfil lo dejó pendiente (M16.4).
+   *
+   * Es best-effort y de un solo uso: sin despliegue pendiente no hace nada, y un fallo de recarga
+   * deja la sesión viva con la extensión en `failed` en el próximo montaje (plan §3.3, paso 6).
+   */
+  async reloadIfDeployed(id: string): Promise<void> {
+    if (!this.#pendingReload.delete(id)) return
+    if (this.#disposed) return
+    try {
+      await this.reload(id)
+    } catch {
+      // La instalación del perfil ya está comprometida: un fallo de montaje no la revierte.
+    }
   }
 
   async restore(): Promise<void> {
@@ -1197,6 +1226,9 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     // Desde v6 el perfil grabado es informativo (D158): el que se monta es el del lanzamiento. Sin
     // `--profile`, la sesión abre con la composición por defecto aunque su cabecera nombre un perfil.
     const profile = this.#profile
+    // Capturados para los observadores del árbol: el `apply` de un componente no es una flecha y
+    // `this` no es el store.
+    const pendingReload = this.#pendingReload
     const config: SessionConfig = {
       id,
       createdAt,
@@ -1309,6 +1341,11 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
               "invalid_input",
               `extension.deployed belongs to another session: ${deployment.sessionId}`,
             )
+          }
+          // Instalar en el perfil propio deja la recarga pendiente: el árbol de esta sesión no
+          // puede remontarse en mitad del turno, así que se hace al cerrar el run (M16.4).
+          if (deployment.action === "install" && deployment.profile === profile) {
+            pendingReload.add(id)
           }
           return write({
             type: "extension.deploy",

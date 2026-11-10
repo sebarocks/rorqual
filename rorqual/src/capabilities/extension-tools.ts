@@ -132,7 +132,8 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
             capabilities,
             activeInSession,
             note: activeInSession
-              ? "Installed in the session's profile. Reload the session to mount it."
+              ? "Installed in the session's profile. The session reloads when this run finishes, " +
+                "so the extension mounts then; other sessions of the profile pick it up on reload."
               : `Installed in "${target}". Other sessions of that profile pick it up on reload.`,
           }
         },

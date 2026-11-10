@@ -1122,6 +1122,15 @@ export type HarnessEvent =
   }
   | { readonly type: "run.cancelled"; readonly sessionId: string; readonly runId: string }
   /**
+   * El run terminó y la sesión liberó su lease (M16.4).
+   *
+   * Llega **después** de `run.completed`/`run.failed`/`run.cancelled`, cuando la sesión ya está
+   * `idle`. Lo necesita quien tiene que actuar sobre una sesión quieta —la recarga que deja
+   * pendiente un despliegue en el propio perfil—: reaccionar al desenlace del run todavía encuentra
+   * el lease vivo. No es contenido ni sustituye a los eventos del run: es su cierre.
+   */
+  | { readonly type: "run.settled"; readonly sessionId: string; readonly runId: string }
+  /**
    * Una compactación se confirmó en el log (M9).
    *
    * Es un evento de ciclo de vida: el resumen y el corte están en la vista y en el `.jsonl`, y el

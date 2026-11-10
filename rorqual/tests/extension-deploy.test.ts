@@ -17,6 +17,7 @@ import {
   approvalComponent,
   type ApprovalPolicy,
   type ApprovalService,
+  authoringTools,
   contentVersion,
   type DeploymentApproval,
   eventsComponent,
@@ -34,11 +35,14 @@ import {
   type ProfileArtifactDescriptor,
   readExtensionManifest,
   removeExtensionTool,
+  runManagerComponent,
   sessionStoreComponent,
+  STATIC_BUILDER,
+  staticBuilder,
   toolsProvider,
   unverifiedReport,
 } from "../mod.ts"
-import { echoLlm, MemorySessionFileSystem, withTimeout } from "./support/harness.ts"
+import { echoLlm, MemorySessionFileSystem, nextEvent, withTimeout } from "./support/harness.ts"
 
 // -------------------------------------------------------------------------------------------------
 // Store en memoria y utilidades
@@ -182,6 +186,8 @@ interface MountOptions {
   readonly llm?: Llm
   readonly policy?: ApprovalPolicy
   readonly maxExtensions?: number
+  /** Monta el plugin de autoría, como hace el Creator (M16.4). */
+  readonly authoring?: boolean
 }
 
 interface Mounted {
@@ -197,6 +203,7 @@ async function mount(options: MountOptions, reuse?: Mounted): Promise<Mounted> {
     ctx.use(eventsComponent()).await(),
     ctx.use(llmProvider(options.llm ?? echoLlm())).await(),
     ctx.use(toolsProvider([])).await(),
+    ctx.use(runManagerComponent()).await(),
   ])
   const composition: Component[] = [
     // Sin política explícita la capacidad pregunta por plazo: las pruebas de flujo esperan que la
@@ -211,6 +218,7 @@ async function mount(options: MountOptions, reuse?: Mounted): Promise<Mounted> {
       ...(options.maxExtensions === undefined ? {} : { maxExtensions: options.maxExtensions }),
     }),
     removeExtensionTool({ store: options.store }),
+    ...(options.authoring === true ? [authoringTools({ builder: staticBuilder })] : []),
     listExtensionsTool(),
     agentComponent(),
   ]
@@ -647,3 +655,159 @@ async function waitForPending(
     }),
   )
 }
+
+// -------------------------------------------------------------------------------------------------
+// Recarga tras instalar en el perfil propio (M16.4)
+// -------------------------------------------------------------------------------------------------
+
+Deno.test("instalar en el perfil propio recarga la sesión al cerrar el run", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const modules = new Map<string, Component>([["line_count", toolModule("line_count")]])
+  let calls = 0
+  // El modelo pide instalar y después responde: el despliegue ocurre dentro de un run real, que es
+  // el único escenario donde la recarga diferida tiene sentido.
+  const llm: Llm = {
+    complete() {
+      const first = calls++ === 0
+      return Promise.resolve(
+        first
+          ? {
+            content: "",
+            toolCalls: [{ id: "call-1", name: "install_extension", input: manifest() }],
+          }
+          : { content: "installed" },
+      )
+    },
+  }
+  const mounted = await mount({
+    store,
+    profile: "dev",
+    llm,
+    modules,
+    policy: () => "allow",
+  })
+  try {
+    // Suscripción antes del run: la recarga se publica al cerrar el turno.
+    const reloaded = nextEvent(mounted.ctx, "session.reloaded")
+    const run = await mounted.ctx.runManager.start("session-1", "deploy it")
+    assertEquals(await run.done, { status: "completed", answer: "installed" })
+    await reloaded
+
+    // El árbol se remontó contra el perfil vigente: la tool del artefacto ya está disponible.
+    const refreshed = mounted.ctx.sessionStore.mounted("session-1")
+    assert(refreshed !== undefined, "la sesión sigue montada tras la recarga")
+    assert(refreshed.tools.list().some((tool) => tool.name === "line_count"))
+    assertEquals(await refreshed.tools.execute("line_count", {}), "ran:line_count")
+    // La recarga no toca el transcript: los mensajes del turno siguen ahí.
+    const messages = refreshed.session.messages()
+    assertEquals(messages.some((message) => message.role === "tool"), true)
+    // Y el rastro del despliegue sigue en el árbol como auditoría.
+    assert(refreshed.entries().some((entry) => entry.extensionDeploy?.action === "install"))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("instalar en otro perfil no recarga la sesión", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  let calls = 0
+  const llm: Llm = {
+    complete() {
+      const first = calls++ === 0
+      return Promise.resolve(
+        first
+          ? {
+            content: "",
+            toolCalls: [{
+              id: "call-1",
+              name: "install_extension",
+              input: manifest({ profile: "prod" }),
+            }],
+          }
+          : { content: "deployed" },
+      )
+    },
+  }
+  const mounted = await mount({ store, profile: "dev", llm, policy: () => "allow" })
+  try {
+    const seen: HarnessEvent[] = []
+    mounted.ctx.events.subscribe((event) => seen.push(event))
+    const resolving = (async () => {
+      // La segunda confirmación del despliegue cruzado se resuelve a mano.
+      const requested = await waitForPending(mounted)
+      approvalOf(mounted).resolve(requested.id, { outcome: "allowed" })
+    })()
+    const run = await mounted.ctx.runManager.start("session-1", "deploy it")
+    await resolving
+    assertEquals(await run.done, { status: "completed", answer: "deployed" })
+    // La sesión no se recarga: el despliegue es de otro perfil.
+    assertEquals(seen.some((event) => event.type === "session.reloaded"), false)
+    assertEquals(store.recordLines("prod").length, 1)
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+// -------------------------------------------------------------------------------------------------
+// Plugin de autoría: construir y desplegar sin reconstruir el manifiesto a mano (M16.4)
+// -------------------------------------------------------------------------------------------------
+
+Deno.test("build_extension devuelve un manifiesto que install_extension acepta", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store, profile: "dev", authoring: true })
+  try {
+    const built = await mounted.session.tools.execute("build_extension", {
+      id: "line_count",
+      purpose: "Cuenta líneas del workspace",
+      entry: SOURCE,
+    }) as {
+      readonly manifest: Record<string, unknown>
+      readonly hash: string
+      readonly builtWith: string
+      readonly capabilities: Record<string, { readonly state: string }>
+    }
+    assertEquals(built.manifest.format, "bundle")
+    assertEquals(built.manifest.scope, "profile")
+    assertEquals(built.manifest.builtWith, STATIC_BUILDER)
+    assertEquals(built.manifest.provenance, { kind: "built", inputs: ["line_count.js"] })
+    assertEquals(built.builtWith, STATIC_BUILDER)
+    // El escaneo observó la ausencia de red: el estado no es "declared" ni "unverified".
+    assertEquals(built.capabilities.network?.state, "verified")
+
+    const installed = await mounted.session.tools.execute(
+      "install_extension",
+      built.manifest,
+    ) as { readonly hash: string; readonly format: string }
+    assertEquals(installed.hash, built.hash)
+    assertEquals(installed.format, "bundle")
+    // El artefacto escrito es el bundle y el índice lo declara con su hash.
+    const written = store.files.get(`dev/line_count/${built.hash}`)
+    assertEquals(written, built.manifest.entry)
+    assertEquals(store.recordLines("dev")[0]?.version, built.hash)
+    // La aprobación durable guarda el informe que el escaneo observó.
+    assertEquals(store.approvals[0]?.hash, built.hash)
+    assertEquals(store.approvals[0]?.capabilities.network.state, "verified")
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("build_extension rechaza un fuente que no es portable", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store, profile: "dev", authoring: true })
+  try {
+    const error = await assertRejects(
+      () =>
+        mounted.session.tools.execute("build_extension", {
+          id: "line_count",
+          purpose: "Toca el host",
+          entry: "const fs = await import('node:fs')\n",
+        }),
+      HarnessError,
+    )
+    assertEquals(error.code, "invalid_input")
+    assertEquals(store.files.size, 0)
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})

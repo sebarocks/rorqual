@@ -167,8 +167,9 @@ Deno.test("SSE reanuda desde Last-Event-ID sin repetir lo ya leído", async () =
   const ctx = await setup()
   const session = await createSession(ctx)
   await startRun(ctx, session.id, "hola")
-  // Secuencias: 1 session.created, 2 run.started, 3 run.message (user), 4 run.message, 5 run.completed.
-  assertEquals(ctx.events.lastSeq(), 5)
+  // Secuencias: 1 session.created, 2 run.started, 3 run.message (user), 4 run.message, 5
+  // run.completed, 6 run.settled.
+  assertEquals(ctx.events.lastSeq(), 6)
 
   const response = await ctx.httpServer.fetch(
     api(`/sessions/${session.id}/events`, { headers: { "last-event-id": "3" } }, TEST_TOKEN),

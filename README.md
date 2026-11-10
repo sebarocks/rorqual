@@ -40,7 +40,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 827 tests (~7 s)
+deno task test                    # 832 tests (~7 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -48,8 +48,8 @@ deno task smoke:deployment        # despliegue: perfil → sesión → recarga
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 827 tests en Deno y en Node, el contrato de
-plataforma en Deno (28), Node (29) y Bun (28), y el contrato de modos de cada arnés (17 por host).
+`deno task verify` ejecuta la matriz completa: 832 tests en Deno y en Node, el contrato de
+plataforma en Deno (28), Node (29) y Bun (28), y el contrato de modos de cada arnés (18 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
@@ -114,11 +114,12 @@ puertos. Ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](doc
 
 Las **extensiones** son despliegue de perfil: la sesión monta el índice del perfil que elige el
 lanzamiento con `extensionHostComponent({ store })` y el store lo aporta la plataforma
-(`denoExtensionStore`, `nodeExtensionStore`). Instalar y retirar son operaciones del perfil
-(`rorqual --profile dev profile --install manifiesto.json` desde la terminal). Desde M16.2 el
-contrato de despliegue está en el árbol: manifiesto validado, aprobación por `(perfil, id@hash)` y
-las tools `install_extension`/`remove_extension`/`list_extensions`; la composición ordinaria monta
-solo la lectura y las de escritura las monta el Creator (M16.4). La sesión no instala nada. Ver
+(`denoExtensionStore`, `nodeExtensionStore`). Instalar y retirar son operaciones del perfil: por
+terminal (`rorqual --profile dev profile --install manifiesto.json`) o desde el agente en la
+composición **`creator`**, que monta `build_extension`, `install_extension`, `remove_extension` y
+`list_extensions` con aprobación por `(perfil, id@hash)`. La composición ordinaria `capabilities`
+solo monta la lectura. Tras instalar en el perfil de la sesión, la sesión recarga al cerrar el turno
+y la tool queda disponible. La sesión no instala nada por su cuenta. Ver
 [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) y el plan
 [`docs/fase-14-plan.md`](docs/fase-14-plan.md).
 
@@ -173,14 +174,14 @@ cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Si
 
 | Comando                           | Qué hace                                                            |
 | --------------------------------- | ------------------------------------------------------------------- |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (827).            |
-| `deno task test:node`             | La misma suite bajo Node (827).                                     |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (832).            |
+| `deno task test:node`             | La misma suite bajo Node (832).                                     |
 | `deno task test:platform:deno`    | Contrato de plataforma Deno (28).                                   |
 | `deno task test:platform:node`    | Contrato de plataforma Node (29).                                   |
 | `deno task test:platform:bun`     | Contrato de plataforma Bun (28).                                    |
-| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (17).                           |
-| `deno task test:modes:node`       | Contrato de modos del arnés de Node (17).                           |
-| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (17).                            |
+| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (18).                           |
+| `deno task test:modes:node`       | Contrato de modos del arnés de Node (18).                           |
+| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (18).                            |
 | `deno task verify`                | Todo lo anterior más `check` y `check:no-host`.                     |
 | `deno task check`                 | Type-check de entrypoints, arneses y ejemplos.                      |
 | `deno task check:no-host`         | Falla si el núcleo o el harness nombran un host.                    |
@@ -192,8 +193,8 @@ cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Si
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 827 del harness + 28 de contrato                                                         |
-| Node                | ✅     | ✅         | 827 del harness + 29 de contrato                                                         |
+| Deno                | ✅     | ✅         | 832 del harness + 28 de contrato                                                         |
+| Node                | ✅     | ✅         | 832 del harness + 29 de contrato                                                         |
 | Bun                 | ✅     | ✅         | 28 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 

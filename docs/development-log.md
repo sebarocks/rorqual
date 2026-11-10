@@ -31,13 +31,13 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | 13               | Perfiles (M13)                  | cerrada  | 775               |
 | —                | Modo `ask` (D147)               | cerrada  | 780               |
 | 14               | Artefactos de perfil (M14)      | cerrada  | 825               |
-| 15               | Despliegue de extensiones (M16) | en curso | 827 tras M16.3    |
+| 15               | Despliegue de extensiones (M16) | en curso | 832 tras M16.4    |
 
-La suite vigente es **827** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
-el contrato de modos **17/17/17**; `deno task verify` está en 0. El formato de sesión vigente es
+La suite vigente es **832** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
+el contrato de modos **18/18/18**; `deno task verify` está en 0. El formato de sesión vigente es
 **v6** (D162) y la extensión es despliegue de perfil (D156). M16.1 (retirada), M16.2 (manifiesto,
-aprobación por `(perfil, hash)` y tools) y M16.3 (builder y análisis de capacidades) están hechas;
-M16.4–M16.5 siguen abiertas: composición Creator y publicación.
+aprobación por `(perfil, hash)` y tools), M16.3 (builder y análisis) y M16.4 (Creator, recarga
+automática y e2e) están hechas; queda M16.5, la publicación del paquete de autoría.
 
 ## Convenciones
 
@@ -1356,10 +1356,53 @@ rechazado. El puerto ya tiene la forma que necesita el grafo de D163.
 runtime (el mismo hash del mismo fixture en Deno, Node y Bun) y las expectativas de capacidad
 actualizadas en la instalación.
 
-### M16.4–M16.5 (pendientes)
+### M16.4 — Creator, recarga automática y e2e (hecho)
 
-Planificadas en [`fase-14-plan.md`](fase-14-plan.md) y **no implementadas**: la composición Creator,
-la recarga automática tras instalar y el e2e (M16.4); y la publicación del paquete de autoría
-(M16.5, opcional). Las tools de M16.2 y el builder de M16.3 existen y están probados, pero la
-composición ordinaria solo monta `list_extensions`: instalar, retirar y construir se montan en el
-Creator, que es lo que falta para que el ciclo completo funcione de punta a punta.
+El ciclo completo funciona de punta a punta: el agente construye, instala en su perfil y la sesión
+recarga sola al cerrar el turno.
+
+**Qué se añade.**
+
+- **Composición `creator`** (`creatorComposition`): entrada registrada, no un modo del lanzador
+  (D161). Monta lo de `capabilities` —aprobación, `fs` escribible, `web`/`shell` si el despliegue
+  los declara— más el host de extensiones, `install_extension`, `remove_extension`,
+  `list_extensions` y `build_extension`, con el agente al final. Sin store falla donde se declara:
+  no hay perfil donde desplegar.
+- **`build_extension`** (`authoringTools`): valida el fuente con el lector del manifiesto, llama al
+  builder y devuelve el **manifiesto listo para instalar** (`format: "bundle"`, procedencia `built`,
+  `builtWith`, `sourceHash` y el informe fusionado). La salida se revalida con el mismo lector, así
+  que lo que devuelve la acepta `install_extension`; construir no tiene efectos y no pide
+  aprobación.
+- **Recarga diferida tras instalar** (plan §3.3, paso 5): el árbol que corre la tool no puede
+  remontarse a sí mismo —la sesión está `running` durante el turno y `reload` exige `idle`—, así que
+  el despliegue en el perfil propio marca la sesión y la recarga ocurre al cerrar el run. Instalar
+  en otro perfil no recarga.
+- **Evento `run.settled`**: se publica después de liberar el lease. Es el aviso que necesita quien
+  tenga que actuar sobre una sesión quieta; reaccionar a `run.completed` todavía encuentra la sesión
+  ocupada.
+- **Registro del Creator en los tres arneses**: el perfil elige `creator` por nombre y el entrypoint
+  la registra junto a `capabilities` cuando hay home y store.
+
+**Decisiones D171–D172.**
+
+- **D171 · El Creator es una composición y el builder es una opción.** `creatorComposition` monta el
+  despliegue y la autoría; el despliegue puede inyectar otro `BuilderPort` y el Creator no necesita
+  saberlo (D168). La composición ordinaria sigue sin montar installer ni builder: consultar es de
+  todos, desplegar es del Creator (Q3).
+- **D172 · La recarga se difiere al cierre del run.** `run.settled` es el primer momento en que la
+  sesión puede remontarse. La recarga es best-effort: si falla, el perfil conserva la instalación y
+  la sesión sigue viva con el artefacto en `failed` en el próximo montaje (plan §3.3, paso 6).
+
+**e2e.** Una sesión del perfil propio instala, recarga al cerrar el run y ejecuta la tool del
+artefacto; el transcript no cambia y el rastro `extension.deploy` sigue en el árbol. Instalar en
+otro perfil escribe el índice y **no** recarga. El manifiesto que produce `build_extension` se
+instala con el hash del builder, y un fuente no portable se rechaza antes de escribir nada.
+
+**Validación.** 6 pruebas nuevas (dos de recarga, dos del plugin de autoría, una de composición y la
+del perfil `creator` en cada arnés).
+
+### M16.5 (pendiente)
+
+Opcional y planificada en [`fase-14-plan.md`](fase-14-plan.md): el paquete de autoría, la primera
+versión y la guía de autor. El ciclo funcional ya está cerrado: construir, aprobar, instalar,
+recargar y usar.

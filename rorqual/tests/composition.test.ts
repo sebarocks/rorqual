@@ -10,6 +10,7 @@ import { type Component, Context } from "@stroma/core"
 import {
   capabilitiesComposition,
   type CapabilitiesCompositionOptions,
+  creatorComposition,
   defaultComposition,
   defaultCompositionEntry,
   eventsComponent,
@@ -205,6 +206,60 @@ Deno.test("composición: el árbol rico registra las tools de lectura y escritur
   } finally {
     await ctx.fiber.dispose()
   }
+})
+
+Deno.test("composición: el Creator monta despliegue y autoría; sin store falla", async () => {
+  const emptyStore = {
+    writeModule: () => Promise.reject(new Error("unused")),
+    removeModule: () => Promise.resolve(),
+    readModule: () => Promise.resolve(undefined),
+    readIndex: () => Promise.resolve(undefined),
+    appendIndex: () => Promise.resolve(),
+    removeAll: () => Promise.resolve(),
+  }
+  const store = {
+    forProfile: () => emptyStore,
+    recordProfileApproval: () => Promise.resolve(),
+    writeProfileDescriptor: () => Promise.resolve(),
+  }
+  const entry = creatorComposition({
+    workspace: "/workspace",
+    fileSystem,
+    pathPort: fileSystem,
+    extensionStore: store,
+  })
+  assertEquals(entry.name, "creator")
+  assert(entry.kinds?.includes("extension.install"), "the creator deploys extensions")
+
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "ok" }) })).await()
+  await ctx.use(toolsProvider([])).await()
+  await ctx.use(sessionStoreComponent({
+    directory: "/sessions",
+    workspace: "/workspace",
+    fileSystem: new MemorySessionFileSystem(),
+    composition: entry.build({}),
+  })).await()
+  await ctx.use(runManagerComponent()).await()
+  try {
+    const managed = await ctx.sessionStore.create()
+    const names = managed.tools.list().map((tool) => tool.name)
+    // El Creator es la única composición que puede instalar, retirar y construir (D161).
+    assert(names.includes("install_extension"), "the creator installs")
+    assert(names.includes("remove_extension"), "the creator removes")
+    assert(names.includes("build_extension"), "the creator builds")
+    assert(names.includes("list_extensions"), "reading is available too")
+    assertEquals(managed.service("extensions")?.list(), [])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+
+  // Sin store no hay perfil donde desplegar: la composición falla donde se declara.
+  assertThrows(
+    () => creatorComposition({ workspace: "/ws", fileSystem, pathPort: fileSystem }),
+    TypeError,
+  )
 })
 
 Deno.test("composición: con store se monta el host de extensiones sin tools de sesión", async () => {

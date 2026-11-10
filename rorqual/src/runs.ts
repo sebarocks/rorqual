@@ -67,6 +67,9 @@ export function runManagerComponent(options: RunManagerOptions = {}): Component 
                 onMessage()
                 if (active.get(sessionId)?.handle.id === id) active.delete(sessionId)
                 lease.release()
+                // Quien actúe sobre la sesión quieta —la recarga diferida de M16.4— necesita este
+                // aviso: en los eventos del run el lease sigue vivo.
+                events.publish({ type: "run.settled", sessionId, runId: id })
               })
             const handle: RunHandle = { id, sessionId, done }
             active.set(sessionId, { handle, controller })

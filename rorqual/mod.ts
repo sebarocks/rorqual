@@ -173,6 +173,7 @@ export {
   capabilitiesComposition,
   type CapabilitiesCompositionOptions,
   type CapabilityOptions,
+  creatorComposition,
   defaultComposition,
   defaultCompositionEntry,
   type DefaultCompositionOptions,
@@ -212,6 +213,10 @@ export {
   readExtensionManifest,
   unverifiedReport,
 } from "./src/capabilities/extension-manifest.ts"
+export {
+  type AuthoringToolOptions,
+  authoringTools,
+} from "./src/capabilities/extension-authoring.ts"
 export {
   type ExtensionIndex,
   type ExtensionIndexEntry,

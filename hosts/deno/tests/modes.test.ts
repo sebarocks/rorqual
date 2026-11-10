@@ -120,6 +120,43 @@ Deno.test("deno: un perfil con la composición rica monta fs, aprobación y exte
   }
 })
 
+Deno.test("deno: un perfil creator monta el despliegue y la autoría", async () => {
+  const home = await Deno.makeTempDir({ prefix: "rorqual-home-creator-" })
+  const workspace = await Deno.makeTempDir({ prefix: "rorqual-ws-creator-" })
+  try {
+    await Deno.mkdir(`${home}/profiles/creator`, { recursive: true })
+    await Deno.writeTextFile(
+      `${home}/profiles/creator/profile.json`,
+      JSON.stringify({ v: 1, composition: "creator", mode: "repl" }),
+    )
+    const harness = createDenoHarness({ home, workspace, output: () => {} })
+    const code = await launch({
+      host: harness.name,
+      argv: ["repl", "--profile", "creator"],
+      version: VERSION,
+      ports: {
+        ...harness.ports,
+        stdin: () =>
+          (async function* () {
+            yield "/new"
+            yield "/quit"
+          })(),
+      },
+      root: (layout) => rootOptions({ layout }),
+      registry: harness.modes,
+      driver: harness.driver,
+      ...(harness.profiles === undefined ? {} : { profiles: harness.profiles }),
+    })
+    // La composición es del producto, no del perfil: si no estuviera registrada el arranque
+    // fallaría con `unknown composition` y el código sería distinto.
+    assertEquals(code, 0)
+    assertEquals((await harness.ports.sessionFileSystem.listFiles(`${home}/sessions`)).length, 1)
+  } finally {
+    await Deno.remove(home, { recursive: true })
+    await Deno.remove(workspace, { recursive: true })
+  }
+})
+
 Deno.test("deno: serve --ui sirve el cliente y la API en puertos distintos", async () => {
   const lines: string[] = []
   const harness = createDenoHarness({ output: (line) => void lines.push(line) })

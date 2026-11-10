@@ -12,8 +12,8 @@
 > **Despliegue de perfil (M16.1–M16.3).** La extensión es despliegue de perfil (D156): el perfil
 > declara y la sesión instancia. La generación, el snapshot y la declaración archivada se retiraron;
 > el §8 queda como registro de lo descartado. El manifiesto, la aprobación por `(perfil, id@hash)`,
-> las tools del agente y el builder con su análisis están hechos (M16.2–M16.3); la composición
-> Creator (M16.4) todavía no: ver [`fase-14-plan.md`](fase-14-plan.md).
+> las tools del agente, el builder con su análisis y la composición Creator con la recarga diferida
+> están hechos (M16.2–M16.4): ver [`fase-14-plan.md`](fase-14-plan.md).
 
 Este documento fija el modelo. No describe implementación ni historial de decisiones; el §8 se
 conserva solo para explicar qué se retiró y por qué.
@@ -635,7 +635,7 @@ Orden derivado de las relaciones del modelo, no de preferencias.
 | Registro de generación, reproducción y recarga   | **Retirados en M16.1 (D158):** el perfil vigente es la verdad |
 | Manifiesto, aprobación por hash y tools          | **Hecho en M16.2:** validación, `DeploymentApproval` y tools  |
 | Builder y reporte de capacidades                 | **Hecho en M16.3:** `BuilderPort` y análisis con tres estados |
-| Composición Creator                              | **Pendiente (M16.4)**                                         |
+| Composición Creator                              | **Hecho en M16.4:** `creator`, builder y recarga diferida     |
 
 No queda ningún bloqueo por decisión pendiente. Sigue pendiente la recolección de módulos que
 ninguna sesión referencia (P19), y el registro de paquetes en runtime queda reservado y rechazado.

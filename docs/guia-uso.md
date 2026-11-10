@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 827 tests en verde y los seis smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 832 tests en verde y los seis smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,7 +42,7 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 827 tests, ~7 s
+deno task test                                  # 832 tests, ~7 s
 deno task test:platform:deno                    # 27 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
@@ -443,12 +443,35 @@ Reglas que conviene conocer:
   hasta que ninguna sesión abierta lo monte (M14.9). La aprobación queda en `approvals.jsonl`
   (M14.6, M14.7).
 
-  La cabecera v6 graba `profile` como metadata informativa (D158): el montaje lo decide el
-  lanzamiento, así que abrir sin `--profile` usa la composición por defecto. Para aplicar una
-  instalación o una retirada a una sesión ya creada, recárgala con `POST /sessions/:id/reload`
-  (M14.13); la recarga exige el mismo `--profile` en el lanzamiento y una sesión sin ejecución en
-  curso. Editar `profile.json` no basta: su digest se lee al arrancar. No hay cargador de desarrollo
-  separado ni kit de autoría (D155): instalar y recargar es el ciclo.
+### El agente que despliega: la composición `creator`
+
+`creator` es una **composición registrada**, no un modo: se elige con un perfil (D161). Monta lo
+mismo que `capabilities` más el host de extensiones, las tools `build_extension`,
+`install_extension`, `remove_extension` y `list_extensions`, y el plugin de autoría con su builder.
+
+```bash
+mkdir -p "$HOME/.rorqual/profiles/creator"
+cat > "$HOME/.rorqual/profiles/creator/profile.json" <<'JSON'
+{ "v": 1, "composition": "creator", "mode": "repl" }
+JSON
+
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl --profile creator
+```
+
+Con esa sesión abierta, el ciclo es: `build_extension` valida el módulo y devuelve el manifiesto con
+su hash y el informe de capacidades que el escaneo observó; `install_extension` muestra la tarjeta
+por `(perfil, id@hash)` y, con aprobación, escribe el artefacto en el perfil; al cerrar el turno la
+sesión **recarga** y la tool del artefacto queda disponible. Instalar en **otro** perfil pide una
+segunda confirmación y no recarga la sesión. Quitar reduce privilegios: `remove_extension` confirma
+por el canal y no pide la aprobación de instalación.
+
+La cabecera v6 graba `profile` como metadata informativa (D158): el montaje lo decide el
+lanzamiento, así que abrir sin `--profile` usa la composición por defecto. Para aplicar una
+instalación o una retirada a una sesión ya creada, recárgala con `POST /sessions/:id/reload`
+(M14.13); la recarga exige el mismo `--profile` en el lanzamiento y una sesión sin ejecución en
+curso. Editar `profile.json` no basta: su digest se lee al arrancar. No hay cargador de desarrollo
+separado ni kit de autoría (D155): instalar y recargar es el ciclo.
 
 ### 4.6 Consulta rápida: `ask`
 

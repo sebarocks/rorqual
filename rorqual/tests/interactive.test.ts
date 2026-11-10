@@ -103,7 +103,15 @@ Deno.test("cada mensaje del run se publica una sola vez y el ciclo de tools se d
   const ofRun = events.filter((event) => "runId" in event && event.runId === run.id)
   assertEquals(
     ofRun.map((event) => event.type),
-    ["run.started", "run.message", "run.message", "run.message", "run.message", "run.completed"],
+    [
+      "run.started",
+      "run.message",
+      "run.message",
+      "run.message",
+      "run.message",
+      "run.completed",
+      "run.settled",
+    ],
   )
   const messages = ofRun.flatMap((event) => event.type === "run.message" ? [event.message] : [])
   assertEquals(messages.map((message) => message.role), ["user", "assistant", "tool", "assistant"])
@@ -844,6 +852,7 @@ Deno.test("el run manager publica run.delta en orden y no lo persiste", async ()
     "run.delta",
     "run.message",
     "run.completed",
+    "run.settled",
   ])
   assertEquals(
     ofRun.flatMap((event) => event.type === "run.delta" ? [event.text] : []),

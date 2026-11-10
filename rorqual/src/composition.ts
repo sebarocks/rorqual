@@ -14,8 +14,14 @@ import type { Component } from "@stroma/core"
 import { agentComponent, type AgentOptions } from "./agent.ts"
 import { approvalComponent } from "./capabilities/approval.ts"
 import { environmentContextComponent, type EnvironmentOptions } from "./capabilities/environment.ts"
+import { staticBuilder } from "./capabilities/extension-build.ts"
+import { authoringTools } from "./capabilities/extension-authoring.ts"
 import { extensionHostComponent } from "./capabilities/extensions.ts"
-import { listExtensionsTool } from "./capabilities/extension-tools.ts"
+import {
+  installExtensionTool,
+  listExtensionsTool,
+  removeExtensionTool,
+} from "./capabilities/extension-tools.ts"
 import { fsProvider, fsTools, fsWriteTools } from "./capabilities/fs.ts"
 import { localFileSystemBackend, type LocalFileSystemPort } from "./capabilities/fs-local.ts"
 import type { PathPort } from "./capabilities/paths.ts"
@@ -25,7 +31,12 @@ import { instructionsComponent, type InstructionsOptions } from "./capabilities/
 import { tokenMeterComponent, type TokenMeterOptions } from "./capabilities/meter.ts"
 import { compactionComponent, type CompactionOptions } from "./capabilities/compaction.ts"
 import { promptComponent, type PromptOptions } from "./capabilities/prompt.ts"
-import type { ApprovalOutcome, ApprovalPolicy, ExtensionStoreFactory } from "./contracts.ts"
+import type {
+  ApprovalOutcome,
+  ApprovalPolicy,
+  BuilderPort,
+  ExtensionStoreFactory,
+} from "./contracts.ts"
 
 export interface DefaultCompositionOptions {
   readonly prompt?: PromptOptions
@@ -132,25 +143,74 @@ const CAPABILITY_KEYS: Readonly<Record<string, readonly string[]>> = Object.free
  * perfil no puede inventar red ni comandos. El contexto de `default` va después de los proveedores
  * y el agente al final, para que el host de extensiones quede entre los proveedores que un
  * artefacto puede inyectar y el agente (D118, §6.3 del modelo).
+ *
+ * No monta el builder ni las tools de instalación: consultar es de todos, desplegar es del Creator
+ * (Q3 del plan de M16).
  */
 export function capabilitiesComposition(
   options: CapabilitiesCompositionOptions,
 ): SessionCompositionEntry {
+  return sessionEntry(options, {
+    name: "capabilities",
+    description:
+      "Agente de trabajo: aprobación, fs escribible con tools, extensiones y, si el despliegue lo declara, web y shell.",
+  })
+}
+
+/**
+ * Composición Creator: el agente que despliega extensiones (M16.4, D161).
+ *
+ * Es una **composición registrada**, no un modo del lanzador: el perfil la elige por nombre. Monta
+ * lo mismo que `capabilities` —aprobación, `fs` escribible, `web`/`shell` si el despliegue los
+ * declara— más el host de extensiones, las tools de despliegue, el plugin de autoría con su builder
+ * y el agente al final. Es la composición más peligrosa del producto: puede escribir en el perfil y
+ * construir artefactos, así que no se monta en el perfil ordinario.
+ *
+ * El builder es el de referencia salvo que el despliegue inyecte otro: el contrato es el mismo y el
+ * Creator no necesita saber cuál es (D168).
+ */
+export function creatorComposition(
+  options: CapabilitiesCompositionOptions & { readonly builder?: BuilderPort },
+): SessionCompositionEntry {
+  return sessionEntry(options, {
+    name: "creator",
+    description:
+      "Agente de autoría y despliegue: approval, fs, host de extensiones, tools de instalación y builder.",
+    authoring: options.builder ?? staticBuilder,
+  })
+}
+
+/** Lo que distingue una entrada de otra: el nombre, el texto y si monta la autoría (M16.4). */
+interface EntryExtra {
+  readonly name: "capabilities" | "creator"
+  readonly description: string
+  /** Builder del plugin de autoría; solo el Creator lo monta (D161). */
+  readonly authoring?: BuilderPort
+}
+
+/** Cuerpo común de las dos composiciones registradas. */
+function sessionEntry(
+  options: CapabilitiesCompositionOptions & { readonly builder?: BuilderPort },
+  extra: EntryExtra,
+): SessionCompositionEntry {
   const workspace = options?.workspace
   if (typeof workspace !== "string" || workspace.length === 0) {
-    throw new TypeError("capabilitiesComposition requires a workspace")
+    throw new TypeError(`${extra.name}Composition requires a workspace`)
   }
   if (options.fileSystem === undefined || options.pathPort === undefined) {
-    throw new TypeError("capabilitiesComposition requires fileSystem and pathPort")
+    throw new TypeError(`${extra.name}Composition requires fileSystem and pathPort`)
   }
   const shellCommands = options.shellCommands ?? []
   const webHosts = options.webHosts ?? []
   const envAllowlist = options.envAllowlist ?? []
   if (shellCommands.length > 0 && options.runner === undefined) {
-    throw new TypeError("capabilitiesComposition requires a runner to mount shell")
+    throw new TypeError(`${extra.name}Composition requires a runner to mount shell`)
   }
   if (envAllowlist.length > 0 && options.environment === undefined) {
-    throw new TypeError("capabilitiesComposition requires an environment for the shell allowlist")
+    throw new TypeError(`${extra.name}Composition requires an environment for the shell allowlist`)
+  }
+  if (extra.authoring !== undefined && options.extensionStore === undefined) {
+    throw new TypeError(`${extra.name}Composition requires an extension store to deploy`)
   }
 
   const kinds: readonly string[] = Object.freeze([
@@ -173,9 +233,8 @@ export function capabilitiesComposition(
   const runner = options.runner
 
   return {
-    name: "capabilities",
-    description:
-      "Agente de trabajo: aprobación, fs escribible con tools, extensiones y, si el despliegue lo declara, web y shell.",
+    name: extra.name,
+    description: extra.description,
     kinds,
     options(raw) {
       for (const [capability, settings] of Object.entries(raw)) {
@@ -294,8 +353,13 @@ export function capabilitiesComposition(
               : { maxExtensions: extensions.maxExtensions as number }),
           }),
           // Consultar no concede privilegios: `list_extensions` va también en la composición
-          // ordinaria (Q3 del plan de M16). Instalar y retirar son del Creator (M16.4).
+          // ordinaria (Q3 del plan de M16). Instalar, retirar y construir son del Creator (M16.4).
           listExtensionsTool(),
+          ...(extra.authoring === undefined ? [] : [
+            installExtensionTool({ store: options.extensionStore }),
+            removeExtensionTool({ store: options.extensionStore }),
+            authoringTools({ builder: extra.authoring }),
+          ]),
         )
       }
       components.push(agentComponent())

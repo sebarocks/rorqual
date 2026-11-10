@@ -14,7 +14,7 @@
 ## 1. Punto de partida
 
 M13 (home, perfil y composiciones), M14 (artefactos de perfil, generación y recarga) y M15 (lanzador
-y modos) están cerradas. La suite declaraba 825 tests antes de M16.1 y hoy declara 827; el perfil es
+y modos) están cerradas. La suite declaraba 825 tests antes de M16.1 y hoy declara 832; el perfil es
 un JSON inerte que elige una composición registrada, y la sesión es la unidad de montaje.
 
 La **autoextensión de Fase 7** quedó como un segundo régimen: el agente crea un `mod.js` en la
@@ -104,7 +104,9 @@ Reglas:
 3. Con aprobación, escribe el artefacto en el store del perfil y anexa el `install` al índice.
 4. Anexa la aprobación durable y el evento de instalación al log de la sesión.
 5. Si el perfil es el de la sesión, recarga la sesión y devuelve el resultado con la tool ya
-   disponible; si no, devuelve «instalado, no activo en esta sesión».
+   disponible; si no, devuelve «instalado, no activo en esta sesión». **Implementado en M16.4** como
+   recarga **diferida al cierre del run** (D172): el árbol que corre la tool no puede remontarse a
+   sí mismo porque `reload` exige `idle`. El aviso es el evento `run.settled`.
 6. Si la recarga falla, el perfil conserva la instalación, la extensión queda en `failed` y la
    sesión sigue viva; el error se reporta. No hay rollback del perfil por un fallo de montaje.
 
@@ -114,11 +116,12 @@ perfil y muestra `scope`, estado y capacidades.
 
 ### 3.4 Creator
 
-El Creator es una **composición registrada** `creator`, no un modo nuevo del lanzador. Monta
-`approval`, `fs`, `shell`/`web` si el despliegue los declara, el host de extensiones de perfil, el
-plugin de autoría con `BuilderPort`, las tools `install_extension`/`remove_extension` y
-`list_extensions`, y el agente al final. La composición ordinaria `capabilities` no monta builder ni
-tools de instalación; como mucho, `list_extensions` de solo lectura.
+El Creator es una **composición registrada** `creator`, no un modo nuevo del lanzador.
+**Implementado en M16.4** con `creatorComposition` y la tool `build_extension` del plugin de
+autoría. Monta `approval`, `fs`, `shell`/`web` si el despliegue los declara, el host de extensiones
+de perfil, el plugin de autoría con `BuilderPort`, las tools `install_extension`/`remove_extension`
+y `list_extensions`, y el agente al final. La composición ordinaria `capabilities` no monta builder
+ni tools de instalación; como mucho, `list_extensions` de solo lectura.
 
 El perfil `creator` es una plantilla documentada; no se añade `profile new` en esta fase.
 
@@ -399,7 +402,7 @@ generación como vigentes. La única excepción es el archivo histórico de Fase
 | **M16.1 — Retirada** (hecha)       | Quitar tools, store e índice de sesión; borrar generación y snapshot; formato v6; archivar Fase 7                        | —             |
 | **M16.2 — Contrato** (hecha)       | Manifiesto, aprobación `(perfil, hash)`, `install_extension`/`remove_extension`/`list_extensions`, evento de instalación | M16.1         |
 | **M16.3 — Builder** (hecha)        | `BuilderPort`, `CapabilityReport`, plugin de autoría, análisis del bundle, determinismo                                  | M16.2         |
-| **M16.4 — Creator y docs**         | Composición `creator`, plantilla de perfil, recarga automática, e2e, poda documental                                     | M16.2 y M16.3 |
+| **M16.4 — Creator y docs** (hecha) | Composición `creator`, plantilla de perfil, recarga automática, e2e, poda documental                                     | M16.2 y M16.3 |
 | **M16.5 — Publicación (opcional)** | Paquete de autoría, primera versión, guía de autor                                                                       | M16.3         |
 
 El orden no es negociable: si se implementa el Creator antes de retirar la sesión, conviven dos

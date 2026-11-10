@@ -2,6 +2,7 @@
 import {
   calculateTool,
   capabilitiesComposition,
+  creatorComposition,
   defaultCompositionEntry,
   homeLayout,
   type InstructionsOptions,
@@ -66,6 +67,17 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
         instructions,
         ...(extensionStore === undefined ? {} : { extensionStore }),
       }),
+      // El Creator es una composición registrada, no un modo: el perfil la elige por nombre
+      // (D161). Necesita el store del perfil, así que solo existe cuando hay home.
+      ...(extensionStore === undefined ? [] : [
+        creatorComposition({
+          workspace: layout.workspace,
+          fileSystem: bunFileSystem,
+          pathPort: bunPathPort,
+          instructions,
+          extensionStore,
+        }),
+      ]),
     ],
     events: { onError: (error: unknown) => console.error("observer error:", error) },
   }
