@@ -121,12 +121,12 @@ composición **`creator`**, que monta `build_extension`, `install_extension`, `r
 solo monta la lectura. Tras instalar en el perfil de la sesión, la sesión recarga al cerrar el turno
 y la tool queda disponible. La sesión no instala nada por su cuenta. Ver
 [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) y el plan
-[`docs/fase-14-plan.md`](docs/fase-14-plan.md).
+[`docs/fase-14-plan.md`](docs/archive/fase-14-plan.md).
 
 Desde el formato de sesión **v6** la cabecera graba `profile` como metadata informativa y no hay
 generación que reproducir: reabrir y `POST /sessions/:id/reload` montan el conjunto **vigente** del
 perfil sin tocar el transcript. Los formatos v4 y v5 se rechazan sin migración (D162). Ver
-[`docs/fase-14-plan.md`](docs/fase-14-plan.md) §4.5 y §5.
+[`docs/fase-14-plan.md`](docs/archive/fase-14-plan.md) §4.5 y §5.
 
 El arranque se hace con el bin del arnés de cada runtime; `deno task example:<host>:<modo>` es solo
 un atajo de desarrollo. Los comandos directos, las cuatro formas de uso y los atajos están en
@@ -225,9 +225,9 @@ documentos vivos son:
   procedimiento de release.
 - [`docs/mejoras-pendientes.md`](docs/mejoras-pendientes.md) — backlog de mejoras y deuda (P),
   derivado de comparar con DSH, pi, OpenCode y Codex.
-- [`docs/fase-14-plan.md`](docs/fase-14-plan.md) — plan de la Fase 14 (M16): despliegue de
-  extensiones. M16.1 y M16.2 hechos; M16.3–M16.5 pendientes.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D167) y deuda,
+- [`docs/archive/fase-14-plan.md`](docs/archive/fase-14-plan.md) — plan de la Fase 14 (M16),
+  **cerrada** (D173): despliegue de extensiones con M16.1–M16.4 implementadas.
+- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D173) y deuda,
   fase por fase.
 - [`docs/a2ui-ui-generativa.md`](docs/a2ui-ui-generativa.md) — idea (no comprometida) de una capa de
   UI generativa con A2UI.

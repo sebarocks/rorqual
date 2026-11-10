@@ -837,8 +837,9 @@ La extensión es **despliegue de perfil**, no una API del agente para mutar el r
 El canal humano y de CI es `profile --install` / `profile --remove`, con confirmación por terminal.
 El agente despliega con las tools `install_extension`/`remove_extension` (M16.2) y una aprobación
 por `(perfil, id@hash)`: con `list_extensions` en la composición ordinaria y las de escritura en el
-Creator (M16.4). Cada artefacto es un único `mod.js`; los workers y el sandbox quedan fuera, y el
-artefacto cumple el mismo contrato que un componente escrito a mano.
+Creator (M16.4), que además construye con `build_extension` y recarga la sesión al cerrar el turno.
+Cada artefacto es un único `mod.js`; los workers y el sandbox quedan fuera, y el artefacto cumple el
+mismo contrato que un componente escrito a mano.
 
 ### Transportes
 
@@ -858,7 +859,7 @@ cerrado si no se configura.
 | `@stroma/core`        | Context, efectos, dependencias, lifecycle reactivo, loader y eventos.                      |
 | `@rorqual/harness`    | LLM, tools, sesiones, fs, web, shell, approval, extensiones y transportes.                 |
 | Plataformas           | Deno, Node y Bun comparten el contrato de plataforma.                                      |
-| Extensiones           | Despliegue de perfil (M14, M16.1); builder y Creator pendientes (M16.3, M16.4).            |
+| Extensiones           | Despliegue de perfil (M14, M16): builder, Creator y recarga (M16.1–M16.4, D173).           |
 | Arranque              | Lanzador y arneses (M15): modos `ask`, `repl`, `serve` y `serve --ui`; un bin por runtime. |
 | Distribución          | Pendiente: publicación dual JSR + npm (**P10.6**); nueve paquetes y doce artefactos.       |
 | Mejoras de harness    | Backlog abierto: 15 mejoras, 15 preguntas (**M1–M15**, **Q1–Q15**).                        |
@@ -924,8 +925,9 @@ crear sesión. M14 dejó el perfil como unidad de despliegue y **M16.1 retiró l
 sesión** (D156–D163): el formato de sesión es v6, la cabecera graba `profile` como metadata,
 `POST /sessions/:id/reload` remonta el índice vigente y no hay generación ni snapshot que
 reproducir. El cierre (M14.14, D155) descartó el kit de conformidad y el cargador de desarrollo: el
-ciclo real es instalar con `profile --install` o desde el agente (M16.2) y recargar. Quedan el
-builder (M16.3), el Creator (M16.4), y los subagentes (M11, al final por coste). La contención
+ciclo real es instalar con `profile --install` o desde el agente y recargar; el lazo completo
+—builder, tarjeta por hash, instalación, recarga y uso— quedó cerrado en M16.4 y la Fase 14 se cerró
+con D173. Quedan los subagentes (M11, al final por coste) y la deuda de cada ficha. La contención
 nativa sigue en **P9.3** y la postura de hoy está en [`confianza.md`](confianza.md). Un perfil es
 **despliegue**, no una capacidad: elige entre composiciones que el código registra y fija opciones
 que ellas declaran.

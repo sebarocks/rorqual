@@ -1,6 +1,6 @@
 > **Histórico.** Este documento describe la autoextensión de sesión, retirada por la Fase 14 (M16.1,
 > D156/D162). Se conserva como registro de la decisión original; hoy la extensión es despliegue de
-> perfil. Ver [`../fase-14-plan.md`](../fase-14-plan.md).
+> perfil. Ver [`../fase-14-plan.md`](fase-14-plan.md).
 
 # Revisión de la Fase 7 — Autoextensión
 

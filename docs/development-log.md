@@ -31,13 +31,15 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | 13               | Perfiles (M13)                  | cerrada  | 775               |
 | —                | Modo `ask` (D147)               | cerrada  | 780               |
 | 14               | Artefactos de perfil (M14)      | cerrada  | 825               |
-| 15               | Despliegue de extensiones (M16) | en curso | 832 tras M16.4    |
+| 15               | Despliegue de extensiones (M16) | cerrada  | 832               |
 
 La suite vigente es **832** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
 el contrato de modos **18/18/18**; `deno task verify` está en 0. El formato de sesión vigente es
-**v6** (D162) y la extensión es despliegue de perfil (D156). M16.1 (retirada), M16.2 (manifiesto,
-aprobación por `(perfil, hash)` y tools), M16.3 (builder y análisis) y M16.4 (Creator, recarga
-automática y e2e) están hechas; queda M16.5, la publicación del paquete de autoría.
+**v6** (D162) y la extensión es despliegue de perfil (D156). **La Fase 14 está cerrada** (D173):
+M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y tools), M16.3 (builder y
+análisis) y M16.4 (Creator, recarga automática y e2e) están hechas; M16.5 (publicación del paquete
+de autoría) queda fuera de alcance por ahora. Lo que sigue del backlog es **M11 (subagentes)**, al
+final por coste, y la deuda abierta.
 
 ## Convenciones
 
@@ -1401,8 +1403,21 @@ instala con el hash del builder, y un fuente no portable se rechaza antes de esc
 **Validación.** 6 pruebas nuevas (dos de recarga, dos del plugin de autoría, una de composición y la
 del perfil `creator` en cada arnés).
 
-### M16.5 (pendiente)
+### Cierre de la Fase 14 (D173)
 
-Opcional y planificada en [`fase-14-plan.md`](fase-14-plan.md): el paquete de autoría, la primera
-versión y la guía de autor. El ciclo funcional ya está cerrado: construir, aprobar, instalar,
-recargar y usar.
+La fase se cierra con **M16.5 fuera de alcance por ahora**. El ciclo funcional está completo y
+probado: el agente construye con `build_extension`, la tarjeta se ata a `(perfil, id@hash)`, la
+aprobación durable guarda el informe observado, la instalación escribe en el perfil y la sesión
+recarga al cerrar el run para montar el artefacto. Publicar el paquete de autoría añade
+distribución, no capacidad: `docs/distribucion.md` ya tiene el procedimiento y la guía de uso
+documenta el manifiesto, el perfil `creator` y el canal humano.
+
+**D173 · Fase 14 cerrada; la publicación queda fuera de alcance.** Se archivó el plan con banner y
+se movió al histórico de [`docs/README.md`](README.md). Reabrir M16.5 es una decisión nueva, no un
+pendiente olvidado: lo que falta es `pnpm`/JSR/npm y una versión, y nada del producto depende de
+ello. Lo que sí queda abierto es la deuda **P19** (bundler real, multi-archivo, browser/workers, HMR
+de perfil, UI de extensiones y recolección) y **P20** (confirmación tipada).
+
+**Lo que sigue.** **M11 (subagentes)**, la mejora más cara y la última del backlog por coste, y la
+deuda de cada ficha en [`mejoras-pendientes.md`](mejoras-pendientes.md). Con la Fase 14 cerrada, el
+proyecto no tiene fases abiertas: lo que queda son mejoras del backlog que se gradúan en su momento.

@@ -18,14 +18,13 @@ estado vigente o conserva historia.
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
 | [`mejoras-pendientes.md`](mejoras-pendientes.md)     | Backlog de mejoras (M) y deuda (P) derivado de comparar con DSH, pi, OpenCode y Codex.   |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D172): estado por fase, qué se decidió y qué se retiró.       |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D173): estado por fase, qué se decidió y qué se retiró.       |
 
 ## Planes
 
-| Documento                                        | Estado                                                                                             |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| [`fase-14-plan.md`](fase-14-plan.md)             | **Activo.** Plan de M16 (despliegue de extensiones): M16.1–M16.4 hechos, M16.5 (opcional) abierto. |
-| [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md) | Idea no comprometida: capa de UI generativa con A2UI.                                              |
+| Documento                                        | Estado                                                |
+| ------------------------------------------------ | ----------------------------------------------------- |
+| [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md) | Idea no comprometida: capa de UI generativa con A2UI. |
 
 ## Histórico
 
@@ -35,6 +34,8 @@ lo declara. Se mantienen como registro de diseño; no describen el estado vigent
 - `fase-5.1` a `fase-6.5`: planes y revisiones de las capacidades interactivas y externas.
 - `fase-7-plan` y `fase-7-revision`: la autoextensión de sesión, **retirada por M16.1** (D156).
 - `fase-8-plan` a `fase-13-plan`: confianza, contexto, escritura, MCP, lanzador y perfiles.
+- `fase-14-plan`: despliegue de extensiones (M16), **cerrada por D173**; M16.5 queda fuera de
+  alcance.
 
 ## Fuera de `docs/`
 

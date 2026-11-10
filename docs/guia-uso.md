@@ -425,7 +425,7 @@ Reglas que conviene conocer:
 
   El manifiesto es el **mismo** que usa el agente desde M16.2 (`id`, `purpose`, `format`, `scope`,
   `entry`, `provides`, `consumes`, `effects`, `deps` y `capabilities`; ver
-  [`fase-14-plan.md`](fase-14-plan.md) §4.1): una sola definición de lo que es un artefacto
+  [`fase-14-plan.md`](archive/fase-14-plan.md) §4.1): una sola definición de lo que es un artefacto
   aceptable, así que el camino humano puede instalar lo que el agente produjo. La forma corta
   anterior (`id`, `purpose`, `inject`, `provide`, `source`) se sigue aceptando. Puede traer un
   `descriptor` de publicación (`version` del autor, `format` `source`/`bundle`, `harness`,
@@ -824,9 +824,9 @@ session.service("containment") // { mode, enforcement, backend }
 
 La extensión es **despliegue de perfil**, no autoextensión de sesión (D156). La sesión monta el
 índice del perfil que eligió el lanzamiento y el agente no instala desde la sesión: instalar y
-retirar son operaciones del perfil con su propia aprobación. Las tools de M16.2 existen
-(`install_extension`, `remove_extension`, `list_extensions`); la composición ordinaria monta solo la
-lectura y las de escritura las monta el Creator (M16.4).
+retirar son operaciones del perfil con su propia aprobación. Las tools del despliegue
+(`install_extension`, `remove_extension`, `list_extensions`, `build_extension`) las monta la
+composición `creator`; la ordinaria monta solo la lectura. La Fase 14 está cerrada (D173).
 
 ```ts
 import { agentComponent, extensionHostComponent, sessionStoreComponent } from "@rorqual/harness"
@@ -903,7 +903,7 @@ plataforma cubre los stores de Deno, Node y Bun.
 aislamiento de ejecución, límite de tiempo ni componentes remotos. Un tope de 16 artefactos montados
 por sesión acota la caché; el perfil puede bajarlo con `extensions.maxExtensions`. La extensión es
 un único archivo y no hay resolución de dependencias en runtime. Ver
-[`fase-14-plan.md`](fase-14-plan.md).
+[`fase-14-plan.md`](archive/fase-14-plan.md).
 
 ---
 

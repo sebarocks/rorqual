@@ -13,7 +13,7 @@
 > declara y la sesión instancia. La generación, el snapshot y la declaración archivada se retiraron;
 > el §8 queda como registro de lo descartado. El manifiesto, la aprobación por `(perfil, id@hash)`,
 > las tools del agente, el builder con su análisis y la composición Creator con la recarga diferida
-> están hechos (M16.2–M16.4): ver [`fase-14-plan.md`](fase-14-plan.md).
+> están hechos (M16.2–M16.4): ver [`fase-14-plan.md`](archive/fase-14-plan.md).
 
 Este documento fija el modelo. No describe implementación ni historial de decisiones; el §8 se
 conserva solo para explicar qué se retiró y por qué.

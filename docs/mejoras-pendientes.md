@@ -7,13 +7,13 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 
 ## Metadatos
 
-| Campo      | Valor                                                                                                                                                                                                                                                                            |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                      |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1–M16.4 implementadas. Quedan M11 (subagentes) y M16.5 (opcional) ([`fase-14-plan.md`](fase-14-plan.md))                                                                                                   |
-| Alcance    | Quince mejoras (M1–M15) y quince preguntas (Q1–Q15), varias ya respondidas                                                                                                                                                                                                       |
-| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/) |
-| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                               |
+| Campo      | Valor                                                                                                                                                                                                                                                                                    |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                              |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1–M16.4 implementadas; la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Queda M11 (subagentes) ([`fase-14-plan.md`](archive/fase-14-plan.md))                                                        |
+| Alcance    | Quince mejoras (M1–M15) y quince preguntas (Q1–Q15), varias ya respondidas                                                                                                                                                                                                               |
+| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/) |
+| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                       |
 
 ---
 
@@ -471,7 +471,8 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Preguntas.** Las de la §15 del modelo, que no se duplican aquí.
 - **Depende de.** M13 (declaración), M4 (aprobación durable) y M5 (capacidad opcional).
 - **Sigue.** M16: tools del agente con aprobación por `(perfil, hash)` (M16.2, hecho), builder
-  determinista (M16.3) y composición Creator (M16.4). Ver [`fase-14-plan.md`](fase-14-plan.md).
+  determinista (M16.3) y composición Creator (M16.4). Ver
+  [`fase-14-plan.md`](archive/fase-14-plan.md).
 
 ### Sin ficha todavía
 
@@ -550,8 +551,9 @@ D120–D123 (confianza), D125–D126 (streaming y vista de sesión) y D127–D12
 compactación). La etapa 5 lleva hechos M10 (D130), M12 (D133–D136), M15 (D137–D140), M13
 (D141–D146), M14 (D148–D155), M16.1 (D156–D163, que retiró la autoextensión de sesión), M16.2
 (D164–D167, manifiesto y tools con aprobación por hash), M16.3 (D168–D170, builder y análisis) y
-M16.4 (D171–D172, Creator y recarga diferida). Quedan los subagentes (M11) y M16.5, la publicación
-del paquete de autoría.
+M16.4 (D171–D172, Creator y recarga diferida). La Fase 14 se cerró con **D173** y M16.5 (publicación
+del paquete de autoría) quedó fuera de alcance. Queda el backlog: **M11 (subagentes)** y la deuda de
+cada ficha.
 
 Por qué así y no de otra forma:
 
@@ -657,7 +659,8 @@ Lo que sigue, en el orden de la sección 8.
    tres estados.
 4. **M16.4 — Creator y documentación** (hecho). Composición `creator`, plantilla de perfil, recarga
    automática y cierre de la poda documental.
-5. **M16.5 — publicación (opcional).** Paquete de autoría, primera versión y guía de autor.
-6. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
+5. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
    de `fs` (**P14**), la publicación dual (**P10.6**), los perfiles (**P17**) y las extensiones
-   (**P19** y la confirmación tipada **P20**) se siguen en las fichas de cada mejora.
+   (**P19** y la confirmación tipada **P20**) se siguen en las fichas de cada mejora. **M16.5**
+   (publicación del paquete de autoría) queda fuera de alcance por **D173**; reabrirlo es una
+   decisión nueva.
