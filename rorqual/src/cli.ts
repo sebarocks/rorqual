@@ -1,6 +1,15 @@
-import type { Component } from "@stroma/core"
-import { UNSERIALIZABLE } from "./contracts.ts"
-import type { ApprovalRuleStore, ApprovalScope, Cli, HarnessEvent, Message } from "./contracts.ts"
+/**
+ * CLI del harness: bucle de entrada, resolución de comandos y despacho de runs.
+ *
+ * Desde M17 el bucle no conoce ningún comando: los built-ins los registra
+ * `coreCommandsComponent` en el servicio `commands` y la presentación es un `presenter`
+ * sustituible. Aquí solo quedan la lectura de líneas, la selección de sesión, el filtro de eventos
+ * por sesión activa y el despacho.
+ */
+import type { Component, Context } from "@stroma/core"
+import type { Cli } from "./contracts.ts"
+import type { CommandResolution, CommandSurface } from "./commands.ts"
+import { linePresenter, type Presenter } from "./presenter.ts"
 
 /**
  * Fábrica de entrada de líneas.
@@ -22,14 +31,17 @@ export function cliComponent(options: CliOptions): Component {
     throw new TypeError("cliComponent requires a stdin port")
   }
   return {
-    inject: ["sessionStore", "runManager", "events"],
-    // Almacén de reglas de aprobación (M4b): opcional. Sin él, `/rules` avisa y `/approve` solo
-    // admite `once`.
-    optional: ["approvalRules"],
+    inject: ["sessionStore", "runManager", "events", "commands"],
+    // La presentación por defecto tiene paridad exacta con M15; montar un `presenter` la sustituye
+    // sin tocar la composición (M17).
+    optional: ["presenter"],
     provide: ["cli"],
     apply: async function* (ctx) {
       const output = options.output ?? ((line: string) => console.log(line))
-      const rules = ctx.get("approvalRules") as ApprovalRuleStore | undefined
+      // `get(..., false)` es la lectura no estricta: la ausencia de `presenter` no es un error, es
+      // el caso normal. Un plugin que lo provee gana y la composición no cambia.
+      const presenter = (ctx.get("presenter", false) as Presenter | undefined) ??
+        linePresenter({ output })
       let stopCurrent: (() => void) | undefined
       const cli: Cli = {
         async run() {
@@ -52,7 +64,7 @@ export function cliComponent(options: CliOptions): Component {
           const unsubscribe = ctx.events.subscribe((event) => {
             if (event.type === "approval.requested") {
               approvals.set(event.request.id, { sessionId: event.sessionId })
-              printEvent(event, output)
+              presenter.event(event)
               return
             }
             if (event.type === "approval.resolved") approvals.delete(event.approvalId)
@@ -60,8 +72,23 @@ export function cliComponent(options: CliOptions): Component {
             if (TERMINAL_RUN_EVENTS.has(event.type) && "runId" in event) {
               reportedRuns.add(event.runId)
             }
-            printEvent(event, output)
+            presenter.event(event)
           })
+          // La selección y el cierre son estado del bucle; los comandos los tocan por esta
+          // superficie en vez de por variables compartidas.
+          const surface: CommandSurface = {
+            get selected() {
+              return selectedId
+            },
+            select(id) {
+              selectedId = id
+            },
+            line: output,
+            stop() {
+              stopped = true
+            },
+            requester: (approvalId) => approvals.get(approvalId)?.sessionId,
+          }
 
           output("Rorqual CLI. Use /help to list commands.")
           const quarantined = ctx.sessionStore.quarantined()
@@ -81,238 +108,7 @@ export function cliComponent(options: CliOptions): Component {
               const line = rawLine.trim()
               if (!line) continue
               if (line.startsWith("/")) {
-                const [command, ...args] = line.split(/\s+/)
-                if (command === "/quit") {
-                  if (selectedId) ctx.runManager.cancel(selectedId)
-                  stopped = true
-                  continue
-                }
-                if (command === "/help") {
-                  output(
-                    "/new /sessions /use <id> /history /entries /fork [entryId] /clone /cancel /tools /containment /usage /compact [instrucciones] /prompt /delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /quit",
-                  )
-                } else if (command === "/new") {
-                  const session = await ctx.sessionStore.create()
-                  selectedId = session.id
-                  output(`Created session ${session.id}`)
-                  const containment = ctx.sessionStore.view(session.id)?.containment
-                  if (containment) {
-                    output(
-                      `Containment: ${containment.mode} (${containment.enforcement}, backend ${containment.backend})`,
-                    )
-                  }
-                } else if (command === "/sessions") {
-                  // La agrupación es la vista del transporte (M6); la CLI la muestra con una
-                  // cabecera por workspace y deja «sin agrupar» al final.
-                  for (const group of ctx.sessionStore.groups()) {
-                    output(`[${group.workspace ?? "sin agrupar"}]`)
-                    for (const session of group.sessions) {
-                      output(
-                        `${
-                          session.id === selectedId ? "* " : "  "
-                        }${session.id} ${session.createdAt}`,
-                      )
-                    }
-                  }
-                } else if (command === "/use") {
-                  const id = args[0]
-                  // `list()` es metadata: comprobar que la sesión existe no monta su árbol.
-                  if (!id || !ctx.sessionStore.list().some((session) => session.id === id)) {
-                    output("Session not found. Use /sessions.")
-                  } else {
-                    selectedId = id
-                    output(`Using session ${id}`)
-                  }
-                } else if (command === "/containment") {
-                  // La vista no monta la sesión: abrirla aquí fallaría igual con un modo que este
-                  // binario no aplica, y el reporte ya se puede leer sin materializarla.
-                  const view = selectedId ? ctx.sessionStore.view(selectedId) : undefined
-                  if (!view) output("No active session. Use /new or send a message.")
-                  else if (view.containment === undefined) {
-                    output(
-                      `Execution mode "${view.mode}" is not available in this composition; opening the session fails closed.`,
-                    )
-                  } else {
-                    output(
-                      `Containment: ${view.containment.mode} (${view.containment.enforcement}, backend ${view.containment.backend})`,
-                    )
-                  }
-                } else if (command === "/prompt") {
-                  const view = selectedId ? ctx.sessionStore.view(selectedId) : undefined
-                  if (!view) output("No active session. Use /new or send a message.")
-                  else if (view.prompt === undefined) output("This session has no system prompt.")
-                  else {
-                    for (const section of view.prompt.sections) {
-                      output(`[${section.name}] ${preview(section.text, 160)}`)
-                    }
-                  }
-                } else if (command === "/compact") {
-                  const view = selectedId ? ctx.sessionStore.view(selectedId) : undefined
-                  if (!selectedId || view === undefined) {
-                    output("No active session. Use /new or send a message.")
-                  } else if (ctx.runManager.active(selectedId) !== undefined) {
-                    output("Cannot compact while the session is running. Use /cancel first.")
-                  } else {
-                    const managed = await ctx.sessionStore.open(selectedId)
-                    const compaction = managed?.service("compaction")
-                    if (compaction === undefined) {
-                      output("This composition has no compaction service.")
-                    } else {
-                      const instructions = args.join(" ").trim()
-                      const outcome = await compaction.compact(
-                        instructions.length === 0 ? undefined : { instructions },
-                      )
-                      output(
-                        `Compaction: ${outcome.status}${
-                          outcome.reason === undefined ? "" : ` (${outcome.reason})`
-                        }`,
-                      )
-                    }
-                  }
-                } else if (command === "/usage") {
-                  const view = selectedId ? ctx.sessionStore.view(selectedId) : undefined
-                  if (!view) output("No active session. Use /new or send a message.")
-                  else if (view.usage === undefined) output("No token usage recorded yet.")
-                  else {
-                    const usage = view.usage
-                    output(
-                      `Tokens: context ~${usage.contextTokens}${
-                        usage.limit === undefined ? "" : ` / ${usage.limit}`
-                      }; input ${usage.inputTokens}; output ${usage.outputTokens}`,
-                    )
-                  }
-                } else if (command === "/history") {
-                  const view = selectedId ? ctx.sessionStore.view(selectedId) : undefined
-                  if (!view) output("No active session. Use /new or send a message.")
-                  else {
-                    for (const message of view.messages) {
-                      output(formatMessage(message))
-                    }
-                  }
-                } else if (command === "/entries") {
-                  // Sin `open()`: la vista del árbol no materializa la sesión.
-                  const entries = selectedId ? ctx.sessionStore.entries(selectedId) : undefined
-                  if (!selectedId) output("No active session. Use /new or send a message.")
-                  else if (!entries) output(`Session not found: ${selectedId}`)
-                  else {
-                    for (const entry of entries) {
-                      const label = entry.message?.role ?? `operation:${entry.operation?.service}`
-                      const detail = entry.message?.content ?? entry.operation?.operation ?? ""
-                      output(`${entry.id} <- ${entry.parentId ?? "-"} ${label} ${preview(detail)}`)
-                    }
-                  }
-                } else if (command === "/fork" || command === "/clone") {
-                  if (!selectedId) output("No active session. Use /new or send a message.")
-                  else {
-                    try {
-                      const forked = command === "/clone"
-                        ? await ctx.sessionStore.clone(selectedId)
-                        : await ctx.sessionStore.fork(selectedId, args[0])
-                      selectedId = forked.id
-                      output(`Forked session ${forked.id}`)
-                    } catch (error) {
-                      output(error instanceof Error ? error.message : String(error))
-                    }
-                  }
-                } else if (command === "/cancel") {
-                  output(
-                    selectedId && ctx.runManager.cancel(selectedId)
-                      ? `Cancellation requested for ${selectedId}`
-                      : "No active run for this session.",
-                  )
-                } else if (command === "/tools") {
-                  const session = selectedId ? await ctx.sessionStore.open(selectedId) : undefined
-                  if (!session) output("No active session. Use /new or send a message.")
-                  else {
-                    for (const tool of session.tools.list()) {
-                      output(`${tool.name}${tool.description ? `: ${tool.description}` : ""}`)
-                    }
-                  }
-                } else if (command === "/approve") {
-                  const [id, verdict, ...rest] = args
-                  // `[once|workspace]` es opcional y va antes del motivo: así un motivo que empiece
-                  // por «once» no se confunde con el ámbito.
-                  const first = rest[0]
-                  const scope: ApprovalScope | undefined = first === "once" || first === "workspace"
-                    ? first
-                    : undefined
-                  if (scope !== undefined) rest.shift()
-                  const reason = rest.join(" ").trim()
-                  if (!id || (verdict !== "allow" && verdict !== "deny")) {
-                    output("Usage: /approve <id> allow|deny [once|workspace] [reason]")
-                  } else if (!approvals.has(id)) {
-                    output(`No pending approval: ${id}`)
-                  } else {
-                    // La solicitud la resuelve el servicio de la sesión que la pidió; la CLI solo
-                    // traduce el comando.
-                    const sessionId = approvals.get(id)?.sessionId
-                    const managed = sessionId ? await ctx.sessionStore.open(sessionId) : undefined
-                    const approval = managed?.service("approval")
-                    const pending = approval?.pending().find((request) => request.id === id)
-                    if (
-                      scope === "workspace" && approval?.scopes().includes("workspace") !== true
-                    ) {
-                      output("This session has no persistent rule store; use once")
-                    } else if (scope === "workspace" && pending?.inputDigest === undefined) {
-                      output("The request has no input digest to bind a workspace rule; use once")
-                    } else {
-                      const resolved = approval?.resolve(id, {
-                        outcome: verdict === "allow" ? "allowed" : "denied",
-                        ...(scope === undefined ? {} : { scope }),
-                        ...(reason ? { reason } : {}),
-                      }) ?? false
-                      output(
-                        resolved
-                          ? `Approval ${id}: ${verdict === "allow" ? "allowed" : "denied"}${
-                            scope === "workspace" ? " (workspace rule)" : ""
-                          }`
-                          : `Approval ${id} is no longer pending`,
-                      )
-                    }
-                  }
-                } else if (command === "/rules") {
-                  if (rules === undefined) {
-                    output("No persistent approval-rule store is mounted.")
-                  } else {
-                    const active = await rules.list()
-                    if (active.length === 0) output("No approval rules.")
-                    for (const rule of active) {
-                      output(
-                        `${rule.id} ${rule.decision} ${rule.kind}${
-                          rule.tool ? ` ${rule.tool}` : ""
-                        } ${rule.inputDigest.slice(0, 12)}…`,
-                      )
-                    }
-                  }
-                } else if (command === "/revoke") {
-                  const ruleId = args[0]
-                  if (rules === undefined) {
-                    output("No persistent approval-rule store is mounted.")
-                  } else if (!ruleId) {
-                    output("Usage: /revoke <ruleId>")
-                  } else {
-                    output(
-                      await rules.revoke(ruleId)
-                        ? `Revoked approval rule ${ruleId}`
-                        : `Unknown approval rule: ${ruleId}`,
-                    )
-                  }
-                } else if (command === "/delete") {
-                  const id = args[0] ?? selectedId
-                  if (!id) output("No active session. Use /new or send a message.")
-                  else {
-                    try {
-                      if (await ctx.sessionStore.remove(id)) {
-                        if (selectedId === id) selectedId = undefined
-                        output(`Deleted session ${id}`)
-                      } else output(`Session not found: ${id}`)
-                    } catch (error) {
-                      output(error instanceof Error ? error.message : String(error))
-                    }
-                  }
-                } else {
-                  output(`Unknown command: ${command}. Use /help.`)
-                }
+                await dispatch(ctx.commands.resolve(line), line, ctx, surface)
                 continue
               }
 
@@ -351,63 +147,41 @@ export function cliComponent(options: CliOptions): Component {
 }
 
 const TERMINAL_RUN_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"])
-const MAX_TOOL_RESULT = 500
 
-/** Recorta el contenido de un resultado de tool para no inundar la terminal. */
-function truncate(text: string): string {
-  if (text.length <= MAX_TOOL_RESULT) return text
-  return `${text.slice(0, MAX_TOOL_RESULT)}… (${text.length - MAX_TOOL_RESULT} chars more)`
-}
-
-/** Resumen de una entrada del árbol en una línea, para `/entries`. */
-function preview(text: string, limit = 60): string {
-  const single = text.replace(/\s+/g, " ").trim()
-  return single.length > limit ? `${single.slice(0, limit)}…` : single
-}
-
-function printEvent(event: HarnessEvent, output: (line: string) => void): void {
-  if (event.type === "run.message") {
-    const message = event.message
-    if (message.role === "assistant") {
-      if (message.content) output(`Assistant: ${message.content}`)
-      for (const call of message.toolCalls ?? []) {
-        output(`Tool call: ${call.name}(${JSON.stringify(call.input)})`)
-      }
-    } else if (message.role === "tool") {
-      output(`Tool result: ${truncate(message.content)}`)
-    }
-  } else if (event.type === "run.completed") {
-    output(`Run ${event.runId} completed`)
-  } else if (event.type === "run.failed") {
-    output(`Run ${event.runId} failed: ${event.error}`)
-  } else if (event.type === "run.cancelled") {
-    output(`Run ${event.runId} cancelled`)
-  } else if (event.type === "approval.requested") {
-    output(
-      `Approval ${event.request.id} (${event.request.kind}) for session ${event.sessionId}: ${event.request.summary}`,
+/**
+ * Despacha una línea que empieza por `/`.
+ *
+ * Un prefijo ambiguo no elige por su cuenta, y un comando cuyos servicios no están montados se
+ * rechaza antes de ejecutarlo. Un fallo del comando se reporta y el bucle sigue vivo.
+ */
+async function dispatch(
+  resolution: CommandResolution,
+  line: string,
+  ctx: Context,
+  surface: CommandSurface,
+): Promise<void> {
+  const [written] = line.split(/\s+/)
+  if (resolution.kind === "ambiguous") {
+    surface.line(
+      `Ambiguous command ${written}: ${resolution.candidates.map(({ name }) => name).join(", ")}`,
     )
-    if (event.request.details !== undefined) {
-      output(`  details: ${truncate(formatDetails(event.request.details))}`)
-    }
-    output(`Reply /approve ${event.request.id} allow|deny [once|workspace] [reason]`)
-  } else if (event.type === "approval.resolved") {
-    output(`Approval ${event.approvalId} resolved: ${event.outcome}`)
+    return
   }
-}
-
-/** Detalle de una solicitud en una línea; la CLI no es un visor de datos. */
-function formatDetails(details: unknown): string {
-  if (typeof details === "string") return details
+  if (resolution.kind === "unknown") {
+    surface.line(`Unknown command: ${written}. Use /help.`)
+    return
+  }
+  const { command, invocation } = resolution
+  const missing = (command.requires ?? []).filter((key) => ctx.get(key, false) === undefined)
+  if (missing.length > 0) {
+    surface.line(
+      `Command ${command.name} needs ${missing.join(", ")}, which this composition does not mount.`,
+    )
+    return
+  }
   try {
-    return JSON.stringify(details) ?? String(details)
-  } catch {
-    return UNSERIALIZABLE
+    await command.run(ctx, invocation, surface)
+  } catch (error) {
+    surface.line(error instanceof Error ? error.message : String(error))
   }
-}
-
-function formatMessage(message: Message): string {
-  const role = message.name ? `${message.role}:${message.name}` : message.role
-  const calls = message.toolCalls?.map((call) => `${call.name}(${JSON.stringify(call.input)})`)
-    .join(", ")
-  return `[${role}] ${message.content}${calls ? ` | ${calls}` : ""}`
 }

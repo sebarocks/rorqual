@@ -148,15 +148,22 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 
 Atajo de desarrollo: `deno task example:<host>:repl`.
 
-El modo `repl` monta `cliComponent` con el `stdin` del host.
+El modo `repl` monta `coreCommandsComponent` y `cliComponent` con el `stdin` del host; el registro
+`commands` y la presentación (`presenter`) viven en el árbol raíz del lanzador (M17, D174–D175).
 
-Comandos disponibles:
+`/help` lista los comandos que la composición monta, con su uso y una línea de descripción, y
+**oculta** los que necesitan servicios ausentes. Los built-ins son:
 
 ```text
-/new /sessions /use <id> /history /cancel /tools
-/delete <id> /approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId>
-/containment /usage /prompt /compact [instrucciones] /quit
+/new /sessions /use <id> /history /entries /fork [entryId] /clone /cancel /tools
+/containment /usage /compact [instrucciones] /prompt /delete <id>
+/approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /quit /help
 ```
+
+Un componente raíz declarado en `RootOptions.plugins` puede añadir comandos (`commands.add`) o
+sustituir la presentación (`presenter`); los artefactos de perfil siguen aportando solo tools. La
+resolución admite el nombre exacto, sus alias y un prefijo único (`/he` → `/help`); un prefijo
+ambiguo no elige: la CLI lista los candidatos.
 
 Las sesiones se persisten como JSONL en el **home** (`RORQUAL_HOME` o `~/.rorqual/sessions`); con
 `--local` van a `<workspace>/.rorqual/sessions` y con `--sessions <dir>` a donde digas. El formato
@@ -178,8 +185,9 @@ modelo**.
 
 > La composición `default` de [`hosts/deno/bin.ts`](../hosts/deno/bin.ts) **no** monta
 > `approvalComponent`, así que `/approve` no tiene efecto con ella. La composición `capabilities`,
-> que se elige con un perfil, sí lo monta junto con `fs` y las extensiones. La tool `calculate`
-> tampoco pide autorización.
+> que se elige con un perfil, sí lo monta junto con `fs` y las extensiones. `/help` oculta `/rules`
+> y `/revoke` cuando la composición no provee `approvalRules`. La tool `calculate` tampoco pide
+> autorización.
 
 ### 4.2 Servidor HTTP + SSE, con `curl`
 

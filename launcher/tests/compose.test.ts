@@ -36,6 +36,77 @@ Deno.test("compose: monta el árbol raíz y el modo repl", async () => {
   assertEquals(handle.ctx.get("sessionStore") !== undefined, true)
   assertEquals(handle.ctx.get("runManager") !== undefined, true)
   assertEquals(handle.ctx.get("cli") !== undefined, true)
+  assertEquals(handle.ctx.get("commands") !== undefined, true)
+  await handle.stop()
+})
+
+Deno.test("compose: un plugin raíz añade un comando a la CLI (M17)", async () => {
+  const plugin: Component = {
+    inject: ["commands"],
+    provide: [],
+    apply: async function* (ctx) {
+      const remove = ctx.commands.add({
+        name: "/ping",
+        description: "prueba de plugin",
+        run: (_ctx, _invocation, surface) => surface.line("pong"),
+      })
+      yield () => remove()
+    },
+  }
+  const ports = basePorts({
+    stdin: () =>
+      (async function* () {
+        yield "/ping"
+        yield "/quit"
+      })(),
+  })
+  const handle = await compose(
+    registry,
+    selectionFor(["repl"]),
+    ports,
+    rootOptions({ plugins: [plugin] }),
+  )
+  await handle.start?.()
+  assertEquals(ports.lines.includes("pong"), true)
+  await handle.stop()
+})
+
+Deno.test("compose: un plugin raíz puede sustituir el presenter (M17)", async () => {
+  const rendered: string[] = []
+  const plugin: Component = {
+    inject: [],
+    provide: ["presenter"],
+    apply: async function* (ctx) {
+      yield ctx.provide("presenter", {
+        event: (event: { readonly type: string }) => void rendered.push(event.type),
+      })
+    },
+  }
+  let completed: Promise<void> = Promise.resolve()
+  const ports = basePorts({
+    stdin: () =>
+      (async function* () {
+        yield "hola"
+        await completed
+        yield "/quit"
+      })(),
+  })
+  const handle = await compose(
+    registry,
+    selectionFor(["repl"]),
+    ports,
+    rootOptions({ plugins: [plugin] }),
+  )
+  completed = new Promise<void>((resolve) => {
+    const unsubscribe = handle.ctx.events.subscribe((event) => {
+      if (event.type !== "run.completed") return
+      unsubscribe()
+      resolve()
+    })
+  })
+  await handle.start?.()
+  assertEquals(rendered.includes("run.completed"), true)
+  assertEquals(ports.lines.some((line) => line.startsWith("Assistant:")), false)
   await handle.stop()
 })
 

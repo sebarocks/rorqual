@@ -1,6 +1,8 @@
 // deno-lint-ignore-file no-slow-types
 
 import type { Services } from "@stroma/core"
+import type { Commands } from "./commands.ts"
+import type { Presenter } from "./presenter.ts"
 
 export interface Message {
   readonly role: "user" | "assistant" | "tool" | "system"
@@ -2349,6 +2351,8 @@ declare module "@stroma/core" {
     events: HarnessEvents
     runManager: RunManager
     cli: Cli
+    commands: Commands
+    presenter: Presenter
     httpServer: HttpServer
     fs: FsService
     approval: ApprovalService

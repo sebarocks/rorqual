@@ -223,6 +223,15 @@ export interface RootOptions {
   readonly sessionComposition?: Component | readonly Component[]
   /** Composiciones de sesión registradas en código; el perfil elige una por nombre (M13.3). */
   readonly sessionCompositions?: readonly SessionCompositionEntry[]
+  /**
+   * Componentes raíz que el host añade a la composición (M17).
+   *
+   * Se montan después del árbol base —`events`, `llm`, `tools`, `commands`, `sessionStore`,
+   * `runManager`— y antes del modo. Es el seam para aportar política o presentación sin editar la
+   * composición: un componente que inyecte `commands` añade comandos a la CLI, y uno que provea
+   * `presenter` sustituye su salida.
+   */
+  readonly plugins?: readonly Component[]
   readonly containment?: SandboxBackend
   readonly approvalRules?: ApprovalRuleStore
 }

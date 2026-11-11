@@ -194,6 +194,14 @@ Tienen el mismo patrón de capacidad concentrada: la allowlist, la autorización
 `shellProvider`/`webProvider`, no en plugins. La directriz las alcanza; su revisión es posterior y
 no forma parte de M10.
 
+### CLI — cumple tras M17.1
+
+El **contrato** (`StdinPort`, `CliCommand`, `Presenter`), el **formato** de `requires` y el **punto
+de enforcement** —el despacho comprueba `requires` y reporta un fallo sin cerrar el bucle— viven en
+el núcleo. Los **comandos** y la **presentación** son componentes: `coreCommandsComponent` aporta
+los built-ins y `RootOptions.plugins` permite añadir comandos o sustituir el presenter sin editar el
+bucle. La CLI sigue siendo de `repl`: `serve` no monta ni los comandos ni la presentación (D174).
+
 ### Autoextensión (M14)
 
 La extensión generada puede inyectar servicios (`prompt`, `tokenMeter`, `compaction`, `fs`) y

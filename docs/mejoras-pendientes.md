@@ -10,8 +10,8 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                                                                                                                                                                                    |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                              |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1–M16.4 implementadas; la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M11 (subagentes) y M17 (REPL extensible, propuesta) ([`fase-14-plan.md`](archive/fase-14-plan.md))                                                        |
-| Alcance    | Diecisiete mejoras (M1–M17; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md)) y diecisiete preguntas (Q1–Q17), varias ya respondidas                                                                                                                                                                                                               |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1–M16.4 implementadas; la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M11 (subagentes) y M17 (REPL extensible, en curso: entrega (a) hecha) ([`fase-14-plan.md`](archive/fase-14-plan.md))  |
+| Alcance    | Diecisiete mejoras (M1–M17; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md)) y diecisiete preguntas (Q1–Q17), varias ya respondidas                                                                                                                                                  |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/) |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                       |
 
@@ -71,27 +71,27 @@ No hay siglas de tamaño. Cada ficha dice una de estas tres palabras:
 
 Antes de las fichas, el patrón que justifica casi todas. De las cuatro herramientas comparadas,
 entre dos y cuatro coinciden en cada fila. Rorqual ya coincide en streaming, sesión versionada,
-prompt, compactación y aprobaciones; sigue fuera en escritura, MCP, skills, ejecución de código, SDK,
-subagentes, sandbox, reglas persistentes y descubrimiento de tools, y su superficie principal es un
-REPL de líneas donde los otros tres tienen una TUI.
+prompt, compactación y aprobaciones; sigue fuera en escritura, MCP, skills, ejecución de código,
+SDK, subagentes, sandbox, reglas persistentes y descubrimiento de tools, y su superficie principal
+es un REPL de líneas donde los otros tres tienen una TUI.
 
-| Capacidad                       | DSH | pi | OpenCode | Codex | Rorqual |
-| ------------------------------- | --- | -- | -------- | ----- | ------- |
-| Streaming de la respuesta       | ✅  | ✅ | ✅       | ✅    | ✅      |
-| Compactación de contexto        | ✅  | ✅ | ✅       | ✅    | ✅      |
-| Sesión con formato versionado   | ✅  | ✅ | ✅       | ✅    | ✅      |
-| System prompt y AGENTS.md       | ✅  | ✅ | ✅       | ✅    | ✅      |
-| Escritura y edición de archivos | ✅  | ✅ | ✅       | ✅    | ❌      |
-| MCP                             | ✅  | ✅ | ✅       | ✅    | ❌      |
-| Skills                          | ✅  | ✅ | ✅       | ✅    | ❌      |
-| Ejecución de código del modelo  | ✅  | ✅ | ✅       | ✅    | ❌      |
-| SDK o RPC para integrar         | ✅  | ✅ | ✅       | ✅    | ❌      |
-| Subagentes                      | ✅  | ❌ | ✅       | ✅    | ❌      |
-| Aprobaciones por llamada        | ✅  | ❌ | ✅       | ✅    | ✅      |
-| Sandbox de sistema operativo    | ✅  | ❌ | ❌       | ✅    | ❌      |
-| Reglas de permiso persistentes  | ❌  | ❌ | ✅       | ✅    | ❌      |
-| Descubrimiento de tools         | ❌  | ✅ | ❌       | ✅    | ❌      |
-| ACP (integración con editores)  | ✅  | ❌ | ✅       | ❌    | ❌      |
+| Capacidad                         | DSH    | pi | OpenCode | Codex | Rorqual |
+| --------------------------------- | ------ | -- | -------- | ----- | ------- |
+| Streaming de la respuesta         | ✅     | ✅ | ✅       | ✅    | ✅      |
+| Compactación de contexto          | ✅     | ✅ | ✅       | ✅    | ✅      |
+| Sesión con formato versionado     | ✅     | ✅ | ✅       | ✅    | ✅      |
+| System prompt y AGENTS.md         | ✅     | ✅ | ✅       | ✅    | ✅      |
+| Escritura y edición de archivos   | ✅     | ✅ | ✅       | ✅    | ❌      |
+| MCP                               | ✅     | ✅ | ✅       | ✅    | ❌      |
+| Skills                            | ✅     | ✅ | ✅       | ✅    | ❌      |
+| Ejecución de código del modelo    | ✅     | ✅ | ✅       | ✅    | ❌      |
+| SDK o RPC para integrar           | ✅     | ✅ | ✅       | ✅    | ❌      |
+| Subagentes                        | ✅     | ❌ | ✅       | ✅    | ❌      |
+| Aprobaciones por llamada          | ✅     | ❌ | ✅       | ✅    | ✅      |
+| Sandbox de sistema operativo      | ✅     | ❌ | ❌       | ✅    | ❌      |
+| Reglas de permiso persistentes    | ❌     | ❌ | ✅       | ✅    | ❌      |
+| Descubrimiento de tools           | ❌     | ✅ | ❌       | ✅    | ❌      |
+| ACP (integración con editores)    | ✅     | ❌ | ✅       | ❌    | ❌      |
 | Superficie interactiva (terminal) | ⚠️ web | ✅ | ✅       | ✅    | ⚠️ REPL |
 
 Cuatro lecturas:
@@ -484,54 +484,61 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### REPL extensible por plugins: comandos, presentación y tools (M17)
 
-- **Estado.** **Propuesta**, sin empezar. Nace de revisar la superficie de `repl` (M15) contra la
-  directriz plugin-first (D131) y de compararla con las TUI de Codex, OpenCode y pi. DSH queda fuera
-  de la comparación de terminal: su TUI se eliminó y la interacción vive en la web.
+- **Estado.** **En curso.** Entrega (a) hecha en **M17.1** (D174–D175); entrega (b) pendiente. Nace
+  de revisar la superficie de `repl` (M15) contra la directriz plugin-first (D131) y de compararla
+  con las TUI de Codex, OpenCode y pi. DSH queda fuera de la comparación de terminal: su TUI se
+  eliminó y la interacción vive en la web.
+- **Hecho (M17.1).** `commands` y `presenter` son keys de `Services`; `coreCommandsComponent`
+  registra los diecinueve built-ins en una tabla, `/help` se deriva de ella y `requires` se
+  comprueba al despachar; `RootOptions.plugins` monta componentes raíz; el presenter por defecto
+  tiene paridad exacta con M15 y uno montado lo sustituye; el bucle de
+  [`cli.ts`](../rorqual/src/cli.ts) ya no conoce ningún comando ni imprime eventos. Queda la entrega
+  (b).
 - **Problema.** El modo `repl` funciona, pero no se puede extender sin editar el núcleo.
   [`cli.ts`](../rorqual/src/cli.ts) mezcla bucle de entrada, despacho de diecinueve comandos y
   presentación en un archivo; `/help` es una cadena literal y el formato de resultados —prefijos y
   truncado a 500 caracteres— está fijo. De ahí cuatro consecuencias visibles: la CLI **ignora
   `run.delta`** aunque el evento existe y el cliente web lo pinta; **no se puede añadir un comando**
-  sin tocar el núcleo, y un artefacto de perfil tampoco puede; **no hay formato por tool**; y el REPL
-  **anuncia comandos que la composición no monta** (`/approve` y `/rules` sin `approval`). Es la
-  misma desviación que **P14** registra para `fs`: contrato, política y presentación en un módulo.
+  sin tocar el núcleo, y un artefacto de perfil tampoco puede; **no hay formato por tool**; y el
+  REPL **anuncia comandos que la composición no monta** (`/approve` y `/rules` sin `approval`). Es
+  la misma desviación que **P14** registra para `fs`: contrato, política y presentación en un
+  módulo.
 - **Evidencia.** Codex declara 65 comandos en un enum con `description()` y visibilidad condicionada
   ([`slash_command.rs`](../research/codex/codex-rs/tui/src/slash_command.rs)) y los despacha aparte,
   con streaming markdown y overlay de aprobación. OpenCode usa comandos con `slash.name`/aliases y
-  "queueable" en el registro, pestañas de sesión y panel Allow once / Always allow / Reject. pi tiene
-  `BUILTIN_SLASH_COMMANDS` como tabla y footer con tokens y coste. DSH conserva `ctx.commands` (seis
-  comandos) pero **ningún adaptador de terminal lo consume**: un registro sin consumidor no es una
-  superficie. En Rorqual, `run.delta` ya se publica ([`runs.ts`](../rorqual/src/runs.ts)) y el
-  cliente web lo reduce ([`streaming.js`](../web/lib/streaming.js)); `Services` no tiene `commands`
-  ni `presenter`; `RootOptions` no admite componentes raíz; y el checklist de
-  [`plugin-first.md`](plugin-first.md) falla en los puntos 5 (presentación) y 8 (seams).
-- **Propuesta.** Dos entregas, sin dependencias nuevas y **sin puertos nuevos**:
-  **(a) Seams.** `RootOptions.plugins` para componentes raíz; key `commands` en `Services` con un
+  "queueable" en el registro, pestañas de sesión y panel Allow once / Always allow / Reject. pi
+  tiene `BUILTIN_SLASH_COMMANDS` como tabla y footer con tokens y coste. DSH conserva `ctx.commands`
+  (seis comandos) pero **ningún adaptador de terminal lo consume**: un registro sin consumidor no es
+  una superficie. En Rorqual, `run.delta` ya se publica ([`runs.ts`](../rorqual/src/runs.ts)) y el
+  cliente web lo reduce ([`streaming.js`](../web/lib/streaming.js)). Antes de M17, `Services` no
+  tenía `commands` ni `presenter`, `RootOptions` no admitía componentes raíz y el checklist de
+  [`plugin-first.md`](plugin-first.md) fallaba en los puntos 5 (presentación) y 8 (seams); M17.1 los
+  cerró.
+- **Propuesta.** Dos entregas, sin dependencias nuevas ni puertos de plataforma: **(a) Seams — hecha
+  (M17.1).** `RootOptions.plugins` para componentes raíz; key `commands` en `Services` con un
   `coreCommandsComponent` que mueve los diecinueve built-ins, deriva `/help` de la tabla (con
-  `requires`) y resuelve ids por prefijo; key `presenter` con un presenter por defecto de **paridad
-  exacta** con la salida actual; `output.write` opcional para trozos y `terminal` en `repl` para
-  saber si la superficie es interactiva (el puerto ya existe).
-  **(b) Features como plugins.** `/export`, `/status` y `/approvals` como comandos; streaming de
-  `run.delta` y formato por tool (resumen de diff, recorte por tool) en el presenter; cola de entrada
-  cuando hay un run, con aviso de `/cancel`.
-  Los **artefactos de perfil siguen aportando solo tools**: se montan por sesión (S1/S3 de
-  [`modelo-extensiones.md`](modelo-extensiones.md)), no alcanzan `cli` ni la salida, y un comando
-  afecta a la CLI entera; no es una unidad por perfil (Q16).
-  **Fuera de alcance:** TUI (sigue en P16), puerto `interrupt` (Ctrl-C sigue saliendo; el run se
-  cancela al cerrar y `/cancel` es el camino explícito) y montar `fs`/`shell`/`web`/MCP en los hosts
-  (es M10/M12 y composición, no plugin).
-- **Coste.** Mediana: la primera entrega son contratos y dos componentes de núcleo (comandos y
-  presenter de paridad); la segunda, el presenter enriquecido y tres comandos. Cabe en dos entregas
-  con un test de paridad del presenter.
-- **Riesgos.** Que convivan **dos despachos** (el `if/else` y la tabla) y el REPL crezca por dos
-  sitios: la entrega (a) retira el despacho viejo, no lo envuelve. Que el presenter rompa pipes y CI:
-  paridad obligatoria y streaming solo en interactivo. Que un registro de comandos por sesión (Q16)
-  añada una segunda fuente de verdad. Y que un artefacto se acople a `commands` cuando el montaje en
-  contexto de perfil no existe (S3): no se promete.
-- **Preguntas.** Q16 y Q17.
-- **Relación.** Aplica D131 al REPL como P14 a `fs` y como M16 al despliegue. Continúa M15 (lanzador y
-  modos), usa M1 (deltas, hecha) y M6 (vista de sesión, hecha), y deja el camino de tools a M13/M14.
-  No compite con P16: si llega una TUI, reutiliza el presenter y los comandos.
+  `requires`) y resuelve nombres por prefijo; key `presenter` con un presenter por defecto de
+  **paridad exacta** con la salida actual. **(b) Features — pendiente.** `/export`, `/status` y
+  `/approvals` como comandos; streaming de `run.delta` y formato por tool (resumen de diff, recorte
+  por tool) en el presenter; cola de entrada cuando hay un run, con aviso de `/cancel`;
+  `output.write` para trozos (el `output` actual es de líneas) y `terminal` en `repl` para saber si
+  la superficie es interactiva (el puerto ya existe). Los **artefactos de perfil siguen aportando
+  solo tools**: se montan por sesión (S1/S3 de [`modelo-extensiones.md`](modelo-extensiones.md)), no
+  alcanzan `cli` ni la salida, y un comando afecta a la CLI entera; no es una unidad por perfil
+  (Q16). **Fuera de alcance:** TUI (sigue en P16), puerto `interrupt` (Ctrl-C sigue saliendo; el run
+  se cancela al cerrar y `/cancel` es el camino explícito) y montar `fs`/`shell`/`web`/MCP en los
+  hosts (es M10/M12 y composición, no plugin).
+- **Coste.** Mediana: la primera entrega —hecha— fueron contratos y dos componentes de núcleo
+  (comandos y presenter de paridad, con test de paridad); la segunda es el presenter enriquecido,
+  tres comandos y el puerto de escritura.
+- **Riesgos.** Que el presenter rompa pipes y CI: paridad obligatoria y streaming solo en
+  interactivo. Que un registro de comandos por sesión (Q16) añada una segunda fuente de verdad: D174
+  lo deja en la raíz. Y que un artefacto se acople a `commands` cuando el montaje en contexto de
+  perfil no existe (S3): no se promete. El despacho viejo se retiró en M17.1; no conviven dos.
+- **Preguntas.** Q16 y Q17, respondidas por D174.
+- **Relación.** Aplica D131 al REPL como P14 a `fs` y como M16 al despliegue. Continúa M15 (lanzador
+  y modos), usa M1 (deltas, hecha) y M6 (vista de sesión, hecha), y deja el camino de tools a
+  M13/M14. No compite con P16: si llega una TUI, reutiliza el presenter y los comandos.
 - **Depende de.** M1 y M6, ambas hechas. Nada más.
 
 ### Sin ficha todavía
@@ -605,7 +612,7 @@ encadenar versiones seguidas.
 | 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**              |
 | 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas. **Hecha.**      |
 | 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador, perfiles y artefactos (hechos); kit de autoría y subagentes. |
-| 6     | Superficie (M17)                           | El REPL ya tiene los datos; los seams van después de las capacidades, para no rehacerlo. |
+| 6     | Superficie (M17)                           | Datos en el bus; seams hechos (M17.1), features pendientes.                            |
 
 **Estado.** Las etapas 0 a 4 están cerradas: M7 (replay), M2 (formato v3 con workspace y modo),
 D120–D123 (confianza), D125–D126 (streaming y vista de sesión) y D127–D129 (prompt, tokens y
@@ -614,7 +621,7 @@ compactación). La etapa 5 lleva hechos M10 (D130), M12 (D133–D136), M15 (D137
 (D164–D167, manifiesto y tools con aprobación por hash), M16.3 (D168–D170, builder y análisis) y
 M16.4 (D171–D172, Creator y recarga diferida). La Fase 14 se cerró con **D173** y M16.5 (publicación
 del paquete de autoría) quedó fuera de alcance. Queda el backlog: **M11 (subagentes)**, **M17 (REPL
-extensible)** y la deuda de cada ficha.
+extensible, entrega (a) hecha)** y la deuda de cada ficha.
 
 Por qué así y no de otra forma:
 
@@ -633,9 +640,9 @@ Por qué así y no de otra forma:
 - **M9 después de M8** porque compactar sin contabilidad de tokens es adivinar cuándo cortar.
 - **M11 al final** porque es la mejora más cara y la que menos valor da con un solo hilo de trabajo;
   pi demuestra que se puede vivir sin ella.
-- **M17 al final** porque no añade capacidades: ordena la superficie. Depende de que existan los datos
-  que presenta (`run.delta`, vista de sesión, servicios por sesión) y de que las tools tengan dónde
-  montarse (M10/M12/M14).
+- **M17 al final** porque no añade capacidades: ordena la superficie. Depende de que existan los
+  datos que presenta (`run.delta`, vista de sesión, servicios por sesión) y de que las tools tengan
+  dónde montarse (M10/M12/M14).
 
 ---
 
@@ -644,25 +651,25 @@ Por qué así y no de otra forma:
 Se responden antes de abrir cada etapa y se registran con su decisión en el log de desarrollo. `Q`
 es pregunta, no prioridad.
 
-| Código | Pregunta                                                                                     | Mejora |
-| ------ | -------------------------------------------------------------------------------------------- | ------ |
-| Q1     | ¿Los deltas de streaming son solo de transporte o también durables?                          | M1     |
-| Q2     | ¿Migración al abrir o al siguiente append? ¿El árbol entra en la misma versión o en otra?    | M2     |
-| Q3     | ¿La frontera de confianza se declara por sesión o por composición?                           | M3     |
-| Q4     | ¿El modo "contenedor" es una postura documentada o un backend más del contrato?              | M3     |
-| Q5     | ¿La aprobación se guarda como registro propio o dentro de `operation`? ¿Qué detalle?         | M4     |
-| Q6     | ¿Qué capacidad estrena la regla de puertos opcionales?                                       | M5     |
-| Q7     | ¿Vista de sesión como contrato nuevo o como proyección de eventos?                           | M6     |
-| Q8     | ¿Golden del `.jsonl` completo o de los mensajes derivados?                                   | M7     |
-| Q9     | ¿El prompt se persiste como parches de secciones o como bloque?                              | M8     |
-| Q10    | ¿Compactación con una entrada de corte o con las tres capas de DSH?                          | M9     |
-| Q11    | ¿Guarda de versión por hash del contenido o por fecha de modificación?                       | M10    |
-| Q12    | ¿Profundidad de subagente uno o configurable desde el principio?                             | M11    |
-| Q13    | ¿Las tools MCP pasan por aprobación o se permiten por servidor?                              | M12    |
-| Q14    | ¿El perfil puede desactivar capacidades o solo elegir entre composiciones completas?         | M13    |
-| Q15    | ¿El perfil es un documento (entrada de build) o un archivo (fuente de selección en el home)? | M13    |
+| Código | Pregunta                                                                                          | Mejora |
+| ------ | ------------------------------------------------------------------------------------------------- | ------ |
+| Q1     | ¿Los deltas de streaming son solo de transporte o también durables?                               | M1     |
+| Q2     | ¿Migración al abrir o al siguiente append? ¿El árbol entra en la misma versión o en otra?         | M2     |
+| Q3     | ¿La frontera de confianza se declara por sesión o por composición?                                | M3     |
+| Q4     | ¿El modo "contenedor" es una postura documentada o un backend más del contrato?                   | M3     |
+| Q5     | ¿La aprobación se guarda como registro propio o dentro de `operation`? ¿Qué detalle?              | M4     |
+| Q6     | ¿Qué capacidad estrena la regla de puertos opcionales?                                            | M5     |
+| Q7     | ¿Vista de sesión como contrato nuevo o como proyección de eventos?                                | M6     |
+| Q8     | ¿Golden del `.jsonl` completo o de los mensajes derivados?                                        | M7     |
+| Q9     | ¿El prompt se persiste como parches de secciones o como bloque?                                   | M8     |
+| Q10    | ¿Compactación con una entrada de corte o con las tres capas de DSH?                               | M9     |
+| Q11    | ¿Guarda de versión por hash del contenido o por fecha de modificación?                            | M10    |
+| Q12    | ¿Profundidad de subagente uno o configurable desde el principio?                                  | M11    |
+| Q13    | ¿Las tools MCP pasan por aprobación o se permiten por servidor?                                   | M12    |
+| Q14    | ¿El perfil puede desactivar capacidades o solo elegir entre composiciones completas?              | M13    |
+| Q15    | ¿El perfil es un documento (entrada de build) o un archivo (fuente de selección en el home)?      | M13    |
 | Q16    | ¿Los comandos viven en la raíz o en la sesión? ¿Un artefacto puede aportar comandos o solo tools? | M17    |
-| Q17    | ¿El presenter es de la raíz o de la sesión? ¿Puede reemplazarlo un artefacto?                    | M17    |
+| Q17    | ¿El presenter es de la raíz o de la sesión? ¿Puede reemplazarlo un artefacto?                     | M17    |
 
 Q1 queda respondida por **D125**: los deltas son solo de transporte, no se persisten y el mensaje
 final sigue siendo el único contenido del transcript.
@@ -718,9 +725,9 @@ Lo que sigue, en el orden de la sección 8.
 
 1. **M11 — subagentes.** La mejora más cara y la que menos valor da con un solo hilo de trabajo; va
    al final por coste. Sin empezar.
-2. **M17 — REPL extensible (plugin-first).** Extraer comandos y presentación del núcleo, añadir
-   `/export`, `/status`, `/approvals`, streaming y formato por tool como plugins, y dejar el camino
-   de tools documentado. Sin empezar; espera Q16 y Q17.
+2. **M17 — REPL extensible (plugin-first).** Entrega (a) hecha (M17.1, D174–D175): comandos y
+   presentación fuera del bucle, `/help` derivado y `RootOptions.plugins`. Pendiente (b): `/export`,
+   `/status`, `/approvals`, streaming de `run.delta`, formato por tool y cola de entrada.
 3. **M16.2 — despliegue desde el agente** (hecho). Manifiesto, aprobación por `(perfil, id@hash)` y
    las tools `install_extension`/`remove_extension`/`list_extensions`, con la tarjeta de aprobación
    y su evento en el log.

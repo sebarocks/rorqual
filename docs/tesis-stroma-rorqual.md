@@ -814,11 +814,14 @@ instanciación por sesión (M14.3, S1), instalación con aprobación durable (M1
 cierre (M14.14, D155) descartó el kit de conformidad y el cargador de desarrollo. **M16.1 retiró la
 autoextensión de sesión** (D156–D163): no hay generación ni snapshot, y **M16.2** añadió el
 despliegue desde el agente con aprobación por `(perfil, id@hash)` (D164–D167) sin volver a instalar
-desde la sesión: la tool escribe en el perfil. Sigue M11 (subagentes) y la deuda declarada como P12,
-P13, P14 (descomposición plugin-first de `fs`), P15 (reconexión, recursos y OAuth), P16 (arranque:
-TUI/ACP, mismo origen, driver sin proceso), P17 (perfiles: allowlists, publicación y barrido), P18
-(modo `ask`: listado de archivos y salida ANSI) y P19 (extensiones: paquetes en runtime, builder,
-Creator y recolección).
+desde la sesión: la tool escribe en el perfil. **M17.1** sacó los comandos y la presentación del
+bucle de la CLI (D174–D175): `commands` y `presenter` son servicios de raíz, `/help` se deriva de la
+tabla y `RootOptions.plugins` admite componentes raíz; su entrega (b) —streaming, formato por tool y
+tres comandos— sigue pendiente. Sigue M11 (subagentes) y la deuda declarada como P12, P13, P14
+(descomposición plugin-first de `fs`), P15 (reconexión, recursos y OAuth), P16 (arranque: TUI/ACP,
+mismo origen, driver sin proceso), P17 (perfiles: allowlists, publicación y barrido), P18 (modo
+`ask`: listado de archivos y salida ANSI) y P19 (extensiones: paquetes en runtime, builder, Creator
+y recolección).
 
 ### Despliegue de extensiones
 
@@ -915,6 +918,7 @@ El orden detallado y las preguntas abiertas están en
 | 3     | Conversación (M1, M6)                      | Streaming y una vista de sesión para los transportes. Hecha.          |
 | 4     | Contexto (M8, M9)                          | System prompt, instrucciones, tokens y compactación. Hecha.           |
 | 5     | Capacidades (M10, M12, M15, M13, M14, M11) | Escritura, MCP, arranque, perfiles y artefactos (hechos); subagentes. |
+| 6     | Superficie (M17)                           | Comandos y presentación fuera del bucle; entrega (a) hecha (M17.1).   |
 
 Las etapas 2, 3 y 4 están cerradas (D120–D129): replay, sesión versionada, auditoría durable, reglas
 persistentes, contrato de modos, streaming, vista de sesión y contexto plugin-first (prompt, tokens
@@ -927,10 +931,11 @@ sesión** (D156–D163): el formato de sesión es v6, la cabecera graba `profile
 reproducir. El cierre (M14.14, D155) descartó el kit de conformidad y el cargador de desarrollo: el
 ciclo real es instalar con `profile --install` o desde el agente y recargar; el lazo completo
 —builder, tarjeta por hash, instalación, recarga y uso— quedó cerrado en M16.4 y la Fase 14 se cerró
-con D173. Quedan los subagentes (M11, al final por coste) y la deuda de cada ficha. La contención
-nativa sigue en **P9.3** y la postura de hoy está en [`confianza.md`](confianza.md). Un perfil es
-**despliegue**, no una capacidad: elige entre composiciones que el código registra y fija opciones
-que ellas declaran.
+con D173 y **M17.1** extrajo los comandos y la presentación del bucle (D174–D175), con la entrega
+(b) pendiente. Quedan los subagentes (M11, al final por coste) y la deuda de cada ficha. La
+contención nativa sigue en **P9.3** y la postura de hoy está en [`confianza.md`](confianza.md). Un
+perfil es **despliegue**, no una capacidad: elige entre composiciones que el código registra y fija
+opciones que ellas declaran.
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir
 fuera del workspace. No cambia el modelo, pero sí decide si Rorqual es una librería o solo un

@@ -17,6 +17,7 @@ import {
   fakeAgentComponent,
   GhostFileSystem,
   installBase,
+  installCliCommands,
   installInteractive,
   installStorage,
   MemoryRuleStore,
@@ -168,6 +169,7 @@ Deno.test("CLI handles local session commands without owning agent-loop logic", 
     yield "/history"
     yield "/quit"
   }
+  await installCliCommands(ctx)
   const cli = ctx.use(
     cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
   )
@@ -197,6 +199,7 @@ Deno.test("la CLI muestra el árbol de la sesión y la bifurca", async () => {
     yield "/entries"
     yield "/quit"
   }
+  await installCliCommands(ctx)
   const cli = ctx.use(
     cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
   )
@@ -230,6 +233,7 @@ Deno.test("la CLI envía un mensaje, observa eventos en vuelo y cancela la ejecu
     await settled
     yield "/quit"
   }
+  await installCliCommands(ctx)
   const cli = ctx.use(
     cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
   )
@@ -293,6 +297,7 @@ Deno.test("un .jsonl corrupto queda en cuarentena y no impide arrancar la CLI", 
   const commands = async function* () {
     yield "/quit"
   }
+  await installCliCommands(ctx)
   const cli = ctx.use(
     cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
   )
@@ -421,6 +426,7 @@ Deno.test("la CLI borra una sesión con /delete", async () => {
     yield "/sessions"
     yield "/quit"
   }
+  await installCliCommands(ctx)
   const cli = ctx.use(
     cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
   )
@@ -482,6 +488,7 @@ Deno.test("un fallo se reporta aunque el evento se pierda al cambiar de sesión"
     await new Promise((resolve) => setTimeout(resolve, 0))
     yield "/quit"
   }
+  await installCliCommands(ctx)
   const cli = ctx.use(
     cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
   )
@@ -546,6 +553,7 @@ Deno.test("la CLI imprime la llamada y el resultado de la tool desde el transcri
     await new Promise((resolve) => setTimeout(resolve, 0))
     yield "/quit"
   }
+  await installCliCommands(ctx)
   const cli = ctx.use(
     cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
   )
@@ -650,6 +658,7 @@ Deno.test("la CLI muestra la solicitud de approval y la resuelve con /approve", 
     yield `/approve ${approvalId} allow`
     yield "/quit"
   }
+  await installCliCommands(ctx)
   const cli = ctx.use(
     cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
   )
@@ -737,6 +746,7 @@ Deno.test("la CLI crea, lista y revoca una regla de workspace", async () => {
     yield "/rules"
     yield "/quit"
   }
+  await installCliCommands(ctx)
   const cli = ctx.use(
     cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
   )
@@ -770,6 +780,7 @@ Deno.test("la CLI reporta el modo y el grado de contención", async () => {
     yield "/containment"
     yield "/quit"
   }
+  await installCliCommands(ctx)
   const cli = ctx.use(
     cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
   )

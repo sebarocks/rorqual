@@ -306,6 +306,23 @@ export {
   type StdioTransportOptions,
 } from "./src/mcp-transport.ts"
 export { cliComponent, type CliOptions, type StdinPort } from "./src/cli.ts"
+export {
+  type CliCommand,
+  type CommandInvocation,
+  type CommandResolution,
+  type Commands,
+  commandsComponent,
+  type CommandSurface,
+} from "./src/commands.ts"
+export { coreCommandsComponent } from "./src/core-commands.ts"
+export {
+  formatMessage,
+  linePresenter,
+  type LinePresenterOptions,
+  type Presenter,
+  preview,
+  truncate,
+} from "./src/presenter.ts"
 export type { TerminalPort } from "./src/terminal.ts"
 export { HarnessError, HarnessErrorCode } from "./src/errors.ts"
 export {

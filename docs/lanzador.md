@@ -140,7 +140,7 @@ combinación inválida falle como error de uso en `parse`, y `compose` recibe lo
 | ------------ | -------------------------------------------- | ---------------------------- | ---------------- | ------------------------------------------------- |
 | `ask`        | ninguno                                      | `terminal.ask` + `llm`       | esperar la señal | `terminal`, `sessionFileSystem`                   |
 | `profile`    | ninguno                                      | `terminal.ask` + instalación | esperar la señal | `terminal`, `extensionStore`, `sessionFileSystem` |
-| `repl`       | `cliComponent({ stdin })`                    | `ctx.cli.run()`              | esperar la señal | `stdin`, `sessionFileSystem`                      |
+| `repl`       | `coreCommandsComponent` + `cliComponent`     | `ctx.cli.run()`              | esperar la señal | `stdin`, `sessionFileSystem`                      |
 | `serve`      | `httpComponent` + `sseComponent`             | —                            | esperar la señal | `serve`, `sessionFileSystem`                      |
 | `serve --ui` | lo anterior + servidor de assets (entrega 3) | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`            |
 

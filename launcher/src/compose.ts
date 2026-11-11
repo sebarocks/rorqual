@@ -9,6 +9,7 @@ import { type Component, Context } from "@stroma/core"
 import {
   approvalRulesComponent,
   type CapabilityOptions,
+  commandsComponent,
   defaultComposition,
   eventsComponent,
   isJsonSerializable,
@@ -228,6 +229,7 @@ function rootComponents<P extends LauncherPorts>(
     ...(root.approvalRules === undefined
       ? []
       : [approvalRulesComponent({ store: root.approvalRules })]),
+    commandsComponent(),
     sessionStoreComponent({
       directory: layout.sessions,
       workspace: ports.workspace,
@@ -242,5 +244,8 @@ function rootComponents<P extends LauncherPorts>(
       composition: resolved.tree,
     }),
     runManagerComponent(),
+    // Seam de M17: un host añade componentes raíz —comandos, presentación, política— sin editar la
+    // composición. Se montan tras el árbol base para que puedan inyectar cualquiera de sus keys.
+    ...(root.plugins ?? []),
   ]
 }

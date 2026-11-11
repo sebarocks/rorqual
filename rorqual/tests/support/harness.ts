@@ -8,6 +8,8 @@ import type { Component, Context } from "@stroma/core"
 import {
   type ApprovalRule,
   type ApprovalRuleStore,
+  commandsComponent,
+  coreCommandsComponent,
   eventsComponent,
   type HarnessEvent,
   httpComponent,
@@ -73,6 +75,16 @@ export async function installInteractive(
 ): Promise<void> {
   await installBase(ctx, llm)
   await installStorage(ctx, fileSystem)
+}
+
+/**
+ * Registro de comandos más los built-ins (M17), como los monta el modo `repl`.
+ *
+ * El bucle inyecta `commands`; una prueba que monte `cliComponent` necesita ambos.
+ */
+export async function installCliCommands(ctx: Context): Promise<void> {
+  await ctx.use(commandsComponent()).await()
+  await ctx.use(coreCommandsComponent()).await()
 }
 
 /** Transportes HTTP y SSE sin bind real: se ejercita `httpServer.fetch`. */

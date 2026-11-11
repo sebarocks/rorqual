@@ -32,14 +32,15 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | —                | Modo `ask` (D147)               | cerrada  | 780               |
 | 14               | Artefactos de perfil (M14)      | cerrada  | 825               |
 | 15               | Despliegue de extensiones (M16) | cerrada  | 832               |
+| 16               | REPL extensible (M17)           | en curso | 844 (a)           |
 
-La suite vigente es **832** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
+La suite vigente es **844** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
 el contrato de modos **18/18/18**; `deno task verify` está en 0. El formato de sesión vigente es
 **v6** (D162) y la extensión es despliegue de perfil (D156). **La Fase 14 está cerrada** (D173):
 M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y tools), M16.3 (builder y
 análisis) y M16.4 (Creator, recarga automática y e2e) están hechas; M16.5 (publicación del paquete
 de autoría) queda fuera de alcance por ahora. Lo que sigue del backlog es **M11 (subagentes)**, al
-final por coste, y la deuda abierta.
+final por coste, **M17 (REPL extensible)**, ya en curso con la entrega (a), y la deuda abierta.
 
 ## Convenciones
 
@@ -1421,3 +1422,58 @@ de perfil, UI de extensiones y recolección) y **P20** (confirmación tipada).
 **Lo que sigue.** **M11 (subagentes)**, la mejora más cara y la última del backlog por coste, y la
 deuda de cada ficha en [`mejoras-pendientes.md`](mejoras-pendientes.md). Con la Fase 14 cerrada, el
 proyecto no tiene fases abiertas: lo que queda son mejoras del backlog que se gradúan en su momento.
+
+---
+
+## Etapa 6 — M17 (REPL extensible por plugins)
+
+M17 nace de aplicar D131 al REPL: [`cli.ts`](../rorqual/src/cli.ts) mezclaba el bucle de entrada,
+diecinueve comandos y presentación, `/help` era una cadena literal y la salida no se podía
+sustituir. La entrega se parte en dos: **(a) seams**, hecha, y **(b) features**, pendiente.
+
+### M17.1 — Comandos y presentación como componentes (hecho)
+
+**Qué cambia.**
+
+- **`commands` como servicio.** [`commands.ts`](../rorqual/src/commands.ts) define el contrato
+  (`CliCommand`, `Commands`, `CommandSurface`) y `commandsComponent`, que provee un registro con
+  `add`/`list`/`resolve`. [`core-commands.ts`](../rorqual/src/core-commands.ts) registra los
+  diecinueve built-ins en una tabla; el bucle solo resuelve y despacha.
+- **`presenter` como servicio opcional.** [`presenter.ts`](../rorqual/src/presenter.ts) define el
+  contrato y `linePresenter`, que reproduce **exactamente** la salida de M15 —prefijos, truncado a
+  500 caracteres y detalle de aprobación—. El bucle usa `ctx.get("presenter", false)`: sin presenter
+  montado cae en el de por defecto, y un componente que lo provea lo sustituye sin tocar la
+  composición.
+- **`/help` derivado y `requires`.** Cada comando declara los servicios que necesita. `/help` se
+  construye desde el registro y **oculta** lo que la composición no monta (`/rules` y `/revoke` sin
+  `approvalRules`); el despacho comprueba `requires` antes de ejecutar y falla cerrado nombrando la
+  key. Ya no se anuncian comandos inexistentes.
+- **Resolución por nombre, alias y prefijo.** `/he` resuelve `/help`; un prefijo ambiguo (`/st` con
+  `/status` y `/stay`) no elige: la CLI lista los candidatos.
+- **`RootOptions.plugins`.** El lanzador monta componentes raíz del host después del árbol base
+  —`events`, `llm`, `tools`, `commands`, `sessionStore`, `runManager`— y antes del modo. Es el seam
+  para añadir comandos o sustituir la presentación sin recomponer el modo.
+- **Montaje.** El registro `commands` vive en la raíz; los built-ins los monta `repl`, así que
+  `serve` no carga la CLI. `--show repl` declara `core-commands` y `cli`.
+
+**D174 · Los comandos y la presentación viven en la raíz; un artefacto de perfil no los aporta.**
+Responde Q16 y Q17. Un comando afecta a la CLI entera y la presentación es de la invocación, no de
+una sesión; un artefacto se monta por sesión (S1/S3) y sigue aportando solo tools. El seam para
+extender la CLI es un componente raíz en código (`RootOptions.plugins`), no un artefacto aprobado.
+Si algún día el artefacto alcanza la superficie —S3-lite de
+[`serve-plugin-first.md`](serve-plugin-first.md)— esa decisión se revisa: hoy no se promete.
+
+**D175 · Un comando declara `requires` y `/help` se deriva del registro.** La tabla es la única
+fuente: no puede quedar obsoleta como la cadena de M15. `requires` se comprueba al despachar y
+filtra `/help`; los servicios de sesión (`approval`, `compaction`) no se declaran ahí porque se
+resuelven al abrir la sesión.
+
+**Validación.** 10 pruebas nuevas del harness —registro, alias, prefijo, ambigüedad, duplicados,
+`requires`, `/help`, presenter sustituido, paridad línea por línea y retirada de los built-ins— y 2
+del lanzador —un plugin raíz añade un comando y otro sustituye el presenter—. La suite queda en
+**844** y `deno task verify` está en 0.
+
+**Lo que queda (entrega b).** Streaming de `run.delta` y formato por tool en el presenter;
+`/export`, `/status` y `/approvals`; cola de entrada cuando hay un run. No cambia contratos: añade
+`output.write` para trozos (el `output` actual es de líneas) y pasa `terminal` a `repl` para saber
+si la superficie es interactiva.
