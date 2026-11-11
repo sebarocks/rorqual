@@ -1,14 +1,16 @@
 /** Modos `ask`, `profile`, `repl` y `serve` de extremo a extremo con puertos falsos (M15.1). */
 import { assert, assertEquals, assertRejects } from "@std/assert"
-import type { Component } from "@stroma/core"
+import type { Component, Context } from "@stroma/core"
 import { contentVersion } from "@rorqual/harness"
 import type {
   DeploymentApproval,
   ExtensionStore,
   ExtensionStoreFactory,
+  Llm,
   LlmRequest,
   ProfileArtifactDescriptor,
   SessionStore,
+  StdinPort,
   TerminalPort,
 } from "@rorqual/harness"
 import { parse } from "../src/args.ts"
@@ -49,6 +51,82 @@ Deno.test("repl: crea una sesión y sale con /quit", async () => {
   const text = ports.lines.join("\n")
   assertEquals(text.includes("Rorqual CLI"), true)
   assertEquals(text.includes("Created session"), true)
+  await handle.stop()
+})
+
+/** Entrada que espera al `run.completed` del handle antes de cerrar con /quit. */
+function runThenQuit(): {
+  readonly stdin: StdinPort
+  readonly arm: (handle: { readonly ctx: Context }) => void
+} {
+  let completed: Promise<void> = Promise.resolve()
+  return {
+    stdin: () =>
+      (async function* () {
+        yield "hola"
+        await completed
+        yield "/quit"
+      })(),
+    arm(handle) {
+      completed = new Promise<void>((resolve) => {
+        const unsubscribe = handle.ctx.events.subscribe((event) => {
+          if (event.type !== "run.completed") return
+          unsubscribe()
+          resolve()
+        })
+      })
+    },
+  }
+}
+
+/** LLM que solo transmite; `complete` no debe usarse. */
+function streamingLlm(deltas: readonly string[], content: string): Llm {
+  return {
+    complete: () => Promise.reject(new Error("complete must not be called")),
+    stream: async function* () {
+      for (const text of deltas) yield { type: "content", text } as const
+      yield { type: "done", response: { content } } as const
+    },
+  }
+}
+
+Deno.test("repl: pinta el texto en vuelo cuando el host aporta output.write (M17)", async () => {
+  const lines: string[] = []
+  const chunks: string[] = []
+  const output = Object.assign((line: string) => void lines.push(line), {
+    write: (text: string) => void chunks.push(text),
+  })
+  const run = runThenQuit()
+  const ports = basePorts({ output, stdin: run.stdin })
+  const handle = await compose(
+    registry,
+    selectionFor(["repl"]),
+    ports,
+    rootOptions({ llm: streamingLlm(["Hola", ", mundo"], "Hola, mundo") }),
+  )
+  run.arm(handle)
+  await handle.start?.()
+
+  assertEquals(chunks.join(""), "Assistant: Hola, mundo\n")
+  assertEquals(lines.some((line) => line.startsWith("Assistant:")), false)
+  assertEquals(lines.some((line) => line.startsWith("Started run ")), true)
+  assertEquals(lines.at(-1)?.endsWith(" completed"), true)
+  await handle.stop()
+})
+
+Deno.test("repl: sin output.write la respuesta se pinta entera, como en una tubería", async () => {
+  const run = runThenQuit()
+  const ports = basePorts({ stdin: run.stdin })
+  const handle = await compose(
+    registry,
+    selectionFor(["repl"]),
+    ports,
+    rootOptions({ llm: streamingLlm(["Hola", ", mundo"], "Hola, mundo") }),
+  )
+  run.arm(handle)
+  await handle.start?.()
+
+  assertEquals(ports.lines.includes("Assistant: Hola, mundo"), true)
   await handle.stop()
 })
 

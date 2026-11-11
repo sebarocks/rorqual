@@ -10,7 +10,7 @@ import type { Component, Context } from "@stroma/core"
 import type { Cli } from "./contracts.ts"
 import type { CommandResolution, CommandSurface } from "./commands.ts"
 import { promptAnswer, resolveApproval } from "./approval-answers.ts"
-import { APPROVAL_PROMPT, linePresenter, type Presenter } from "./presenter.ts"
+import { APPROVAL_PROMPT, linePresenter, type OutputPort, type Presenter } from "./presenter.ts"
 
 /**
  * Fábrica de entrada de líneas.
@@ -30,7 +30,13 @@ const ANSWER_PROMPT = "y/n/a> "
 export interface CliOptions {
   /** Entrada de líneas de la CLI. */
   readonly stdin: StdinPort
-  readonly output?: (line: string) => void
+  /**
+   * Salida de la CLI.
+   *
+   * Con `output.write` el presenter pinta el texto en vuelo de `run.delta` (M1); sin él se ignora y
+   * la salida queda idéntica a la de una tubería, donde no hay a quién mostrarle latencia.
+   */
+  readonly output?: OutputPort
   /**
    * Escritura sin salto de línea para el marcador de entrada.
    *
@@ -79,16 +85,31 @@ export function cliComponent(options: CliOptions): Component {
           const approvals = new Map<string, { readonly sessionId: string }>()
           let awaiting = false
           let promptShown = false
+          const rawChunk = options.output?.write
+          // Trozo sin salto para el texto en vuelo. Si un marcador quedó en pantalla se cierra
+          // antes, para que el texto no se pegue a él.
+          const chunk = rawChunk === undefined ? undefined : (text: string): void => {
+            if (promptShown) {
+              write?.("\n")
+              promptShown = false
+            }
+            rawChunk(text)
+          }
           // Toda salida pasa por aquí: si el prompt está en pantalla se cierra su línea antes, para
           // que el texto no se pegue al marcador.
           const emit = (line: string): void => {
+            presenter?.flush?.()
             if (promptShown) {
               write?.("\n")
               promptShown = false
             }
             output(line)
           }
-          const presenter = customPresenter ?? linePresenter({ output: emit })
+          // `emit` cierra el renglón en vuelo antes de una línea propia, y el presenter usa `emit`
+          // como salida de líneas. La referencia se declara después porque el presenter se
+          // construye con `emit`; la primera llamada ocurre cuando ya está inicializado.
+          const presenter: Presenter = customPresenter ??
+            linePresenter({ output: emit, ...(chunk === undefined ? {} : { write: chunk }) })
           // La selección y el cierre son estado del bucle; los comandos los tocan por esta
           // superficie en vez de por variables compartidas.
           const surface: CommandSurface = {
@@ -227,6 +248,9 @@ export function cliComponent(options: CliOptions): Component {
               }
             }
           } finally {
+            // Un texto en vuelo sin cierre —`/quit` o EOF a mitad de stream— dejaría el renglón
+            // abierto y pegaría el prompt del shell que recupera el terminal.
+            presenter.flush?.()
             if (promptShown) {
               write?.("\n")
               promptShown = false

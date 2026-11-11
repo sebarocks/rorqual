@@ -1,5 +1,5 @@
 /** Arnés de Node: puertos del host, modos por defecto y driver por señal (M15.2). */
-import { homeLayout, profileReader, resolveHome } from "@rorqual/harness"
+import { homeLayout, type OutputPort, profileReader, resolveHome } from "@rorqual/harness"
 import { defaultModes, signalDriver } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import {
@@ -15,8 +15,13 @@ import { createAssetHandler } from "./assets.ts"
 import process from "node:process"
 
 export interface NodeHarnessOptions {
-  /** Salida de líneas; por defecto, `console.log`. */
-  readonly output?: (line: string) => void
+  /**
+   * Salida del host; por defecto, `console.log`.
+   *
+   * Un terminal interactivo recibe además `write` para los trozos sin salto de línea; si el
+   * llamador aporta su propia salida, se respeta su `write` y se usa el del host si falta.
+   */
+  readonly output?: OutputPort
   /** Workspace de las sesiones; por defecto, el `cwd` del proceso. */
   readonly workspace?: string
   /** Home del harness; por defecto, el que resuelve `resolveHome` sobre el entorno del host. */
@@ -46,6 +51,12 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
   const extensionStore = layout === undefined
     ? undefined
     : nodeExtensionStore({ profiles: layout.profiles })
+  const base: OutputPort = options.output ?? ((line: string) => console.log(line))
+  const chunk = base.write ?? ((text: string) => process.stdout.write(text))
+  // Un terminal pinta trozos; una tubería solo líneas, así que no adjunta `write`.
+  const output: OutputPort = NODE_INTERACTIVE
+    ? Object.assign((line: string) => base(line), { write: chunk })
+    : base
   return {
     name: "node",
     ports: {
@@ -53,8 +64,8 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
       workspace,
       pathStyle: nodePathStyle,
       ...(home === undefined ? {} : { home }),
-      output: options.output ?? ((line: string) => console.log(line)),
-      ...(NODE_INTERACTIVE ? { write: (text: string) => process.stdout.write(text) } : {}),
+      output,
+      ...(NODE_INTERACTIVE ? { write: chunk } : {}),
       stdin: nodeStdin,
       terminal: nodeTerminal,
       serve: nodeServe,

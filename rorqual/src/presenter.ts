@@ -3,7 +3,8 @@
  *
  * El presenter traduce los eventos del bus a líneas; no decide qué se ejecuta ni qué se persiste.
  * El de por defecto conserva la paridad con M15 —mismos prefijos, mismo truncado y mismo detalle de
- * aprobación— salvo el prompt `y/n/a`, que sustituye a la línea de «Reply /approve». Un host o un
+ * aprobación— salvo el prompt `y/n/a`, que sustituye a la línea de «Reply /approve»; cuando el host
+ * aporta escritura de trozos pinta además el texto en vuelo de `run.delta` (M1). Un host o un
  * plugin puede sustituirlo montando un componente que provea `presenter`; la composición no cambia.
  */
 import { type HarnessEvent, type Message, UNSERIALIZABLE } from "./contracts.ts"
@@ -16,26 +17,85 @@ import { type HarnessEvent, type Message, UNSERIALIZABLE } from "./contracts.ts"
  */
 export const APPROVAL_PROMPT = "Allow? [y] once, [n] deny, [a] always (workspace rule), or /quit"
 
+/**
+ * Salida de la CLI: líneas completas y, si la superficie lo permite, trozos sin salto de línea.
+ *
+ * `write` es opcional porque lo decide el host: un terminal interactivo lo aporta y una tubería no.
+ * Sin él la CLI ignora `run.delta` y su salida es idéntica a la de una ejecución no interactiva.
+ * El marcador de entrada no viaja por aquí: es del bucle (`CliOptions.write`), no de la
+ * presentación.
+ */
+export interface OutputPort {
+  /** Escribe una línea completa. */
+  (line: string): void
+  /** Escribe un trozo sin salto de línea. */
+  write?(text: string): void
+}
+
 /** Pinta hechos de la CLI. No escribe el transcript ni toca la sesión. */
 export interface Presenter {
   /** Pinta un evento del bus ya filtrado por el bucle. */
   event(event: HarnessEvent): void
+  /**
+   * Cierra el renglón abierto por el texto en vuelo, si lo hay.
+   *
+   * El bucle lo llama antes de imprimir una línea propia o de un comando, para que su salida no se
+   * pegue al texto del modelo. Es idempotente y opcional: un presenter que no lo implemente no
+   * retiene texto en vuelo.
+   */
+  flush?(): void
 }
 
 export interface LinePresenterOptions {
   /** Salida de líneas del host: la misma que usa el bucle para sus propios mensajes. */
   readonly output: (line: string) => void
+  /**
+   * Escritura de trozos sin salto de línea para el texto en vuelo.
+   *
+   * Ausente en una salida no interactiva: entonces `run.delta` se ignora y la respuesta se pinta
+   * entera al llegar `run.message`, como antes de M1 en la CLI.
+   */
+  readonly write?: (text: string) => void
 }
 
-/** Presenter por defecto: una línea por hecho, sin color ni estado propio. */
+/** Prefijo de una respuesta del assistant, también en el texto en vuelo. */
+const ASSISTANT_PREFIX = "Assistant: "
+
+/** Presenter por defecto: una línea por hecho, sin color y con texto en vuelo si hay trozos. */
 export function linePresenter(options: LinePresenterOptions): Presenter {
   const output = options.output
+  const write = options.write
+  // Renglón abierto por `run.delta`: los trozos llegan sin salto de línea y hay que cerrarlo antes
+  // de pintar cualquier otra línea.
+  let open = false
+  const close = (): void => {
+    if (!open) return
+    open = false
+    write?.("\n")
+  }
   return {
+    flush: close,
     event(event) {
+      if (event.type === "run.delta") {
+        // Sin escritura de trozos no hay streaming: la salida queda como la de una tubería.
+        if (write === undefined || event.text.length === 0) return
+        if (!open) {
+          open = true
+          write(ASSISTANT_PREFIX)
+        }
+        write(event.text)
+        return
+      }
+
+      // Cualquier otro evento cierra el texto en vuelo antes de pintar su línea. Se recuerda si
+      // había un renglón abierto porque el mensaje final assistant es ese mismo texto y repetirlo
+      // lo duplicaría.
+      const streamed = open
+      close()
       if (event.type === "run.message") {
         const message = event.message
         if (message.role === "assistant") {
-          if (message.content) output(`Assistant: ${message.content}`)
+          if (!streamed && message.content) output(`${ASSISTANT_PREFIX}${message.content}`)
           for (const call of message.toolCalls ?? []) {
             output(`Tool call: ${call.name}(${JSON.stringify(call.input)})`)
           }

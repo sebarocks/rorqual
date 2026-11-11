@@ -149,7 +149,13 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 Atajo de desarrollo: `deno task example:<host>:repl`.
 
 El modo `repl` monta `coreCommandsComponent` y `cliComponent` con el `stdin` del host; el registro
-`commands` y la presentación (`presenter`) viven en el árbol raíz del lanzador (M17, D174–D175).
+`commands` y la presentación (`presenter`) viven en el árbol raíz del lanzador (M17, D174–D176).
+
+Con un terminal interactivo el REPL pinta el **texto en vuelo**: `run.delta` se escribe según llega
+y el mensaje final no se repite. Es una comodidad de la superficie, no del transcript: con la
+entrada o la salida redirigidas el host no aporta `output.write`, la CLI ignora los deltas y la
+salida es exactamente la de una tubería —`Assistant: <respuesta>` al cerrar el turno—. Un comando
+tecleado a mitad de stream cierra el renglón antes de imprimir su línea.
 
 `/help` lista los comandos que la composición monta, con su uso y una línea de descripción, y
 **oculta** los que necesitan servicios ausentes. Los built-ins son:

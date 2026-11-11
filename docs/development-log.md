@@ -1429,7 +1429,9 @@ proyecto no tiene fases abiertas: lo que queda son mejoras del backlog que se gr
 
 M17 nace de aplicar D131 al REPL: [`cli.ts`](../rorqual/src/cli.ts) mezclaba el bucle de entrada,
 diecinueve comandos y presentación, `/help` era una cadena literal y la salida no se podía
-sustituir. La entrega se parte en dos: **(a) seams**, hecha, y **(b) features**, pendiente.
+sustituir. La entrega se parte en dos: **(a) seams**, hecha, y **(b) features**, en curso: el
+streaming del texto en vuelo está hecho en M17.2 (D176); quedan el formato por tool, `/export`,
+`/status`, `/approvals` y la cola de entrada.
 
 ### M17.1 — Comandos y presentación como componentes (hecho)
 
@@ -1473,7 +1475,35 @@ resuelven al abrir la sesión.
 del lanzador —un plugin raíz añade un comando y otro sustituye el presenter—. La suite queda en
 **844** y `deno task verify` está en 0.
 
-**Lo que queda (entrega b).** Streaming de `run.delta` y formato por tool en el presenter;
-`/export`, `/status` y `/approvals`; cola de entrada cuando hay un run. No cambia contratos: añade
-`output.write` para trozos (el `output` actual es de líneas) y pasa `terminal` a `repl` para saber
-si la superficie es interactiva.
+### M17.2 — Texto en vuelo en el REPL (hecho)
+
+**Qué cambia.**
+
+- **`OutputPort` con `write` opcional.** [`presenter.ts`](../rorqual/src/presenter.ts) define la
+  salida de la CLI como una función de líneas que puede llevar `write` para trozos sin salto. Los
+  tres arnesses lo adjuntan solo con un terminal interactivo (`stdin` y `stdout` TTY); una tubería
+  no lo aporta y la salida no cambia.
+- **`linePresenter` pinta `run.delta`.** Bajo el prefijo `Assistant:`, escribe cada delta según
+  llega, cierra el renglón antes de cualquier otra línea (`flush`, idempotente) y no repite el texto
+  cuando llega el `run.message` assistant, que sigue siendo el contenido canónico. Un delta vacío no
+  abre renglón; sin `write` los deltas se ignoran.
+- **El bucle cierra antes de sus líneas.** [`cli.ts`](../rorqual/src/cli.ts) llama a
+  `presenter.flush()` antes de imprimir un mensaje propio o de un comando, y en `finally`, para que
+  `/quit`, EOF o un comando a mitad de stream no dejen el renglón abierto.
+
+**D176 · El texto en vuelo es de la superficie, no del transcript.** `run.delta` ya era transporte
+(M1, D125) y el bus lo publicaba; lo que faltaba era una salida que pudiera escribirlo sin salto de
+línea. El permiso lo da el host con `output.write`: en una tubería no existe y la CLI se comporta
+como antes. El mensaje final no se duplica: los deltas y `run.message` son la misma respuesta, y
+solo el segundo es historial. `flush` es del presenter y opcional, para que un presenter montado por
+un plugin no herede estado que no pidió.
+
+**Validación.** 9 pruebas del harness —prefijo y cierre, no duplicación, paridad sin `write`, delta
+vacío, `flush` idempotente, cierre ante una aprobación, dos turnos del assistant y `run.delta` en un
+presenter montado— y 2 del lanzador —REPL con y sin `output.write`—. La suite queda en **871** y
+`deno task verify` está en 0.
+
+**Lo que queda (entrega b).** Formato por tool en el presenter (resumen de diff, recorte por tool);
+`/export`, `/status` y `/approvals`; cola de entrada cuando hay un run, con aviso de `/cancel`; y
+`terminal` en `repl` para que la presentación sepa si la superficie es interactiva sin depender de
+la forma del puerto.

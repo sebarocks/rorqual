@@ -328,6 +328,7 @@ export {
   formatMessage,
   linePresenter,
   type LinePresenterOptions,
+  type OutputPort,
   type Presenter,
   preview,
   truncate,

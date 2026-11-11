@@ -19,9 +19,10 @@ significa escribir tres archivos y mantenerlos alineados. El lanzador concentra 
 los modos como datos de un registro **en código** y deja la plataforma como lo único que cambia por
 host.
 
-No es un rediseño del harness: no añade capacidades; el único puerto que suma —`write`, opcional— es
-del marcador de entrada de `repl`. Es el punto donde se enchufan M13 (el perfil como fuente de
-selección) y M14 (artefactos de perfil).
+No es un rediseño del harness: no añade capacidades. Los puertos opcionales `write` —marcador de
+entrada de `repl`— y `output.write` —trozos del texto en vuelo, M17— son de superficie, no de
+modelo. Es el punto donde se enchufan M13 (el perfil como fuente de selección) y M14 (artefactos de
+perfil).
 
 ## 2. Lo que había antes de M15
 
@@ -137,17 +138,19 @@ combinación inválida falle como error de uso en `parse`, y `compose` recibe lo
 
 ## 6. Modos
 
-| Modo         | Componentes                                  | Bucle del modo               | Driver           | Puertos                                           |
-| ------------ | -------------------------------------------- | ---------------------------- | ---------------- | ------------------------------------------------- |
-| `ask`        | ninguno                                      | `terminal.ask` + `llm`       | esperar la señal | `terminal`, `sessionFileSystem`                   |
-| `profile`    | ninguno                                      | `terminal.ask` + instalación | esperar la señal | `terminal`, `extensionStore`, `sessionFileSystem` |
-| `repl`       | `coreCommandsComponent` + `cliComponent`     | `ctx.cli.run()`              | esperar la señal | `stdin`, `write` (opcional), `sessionFileSystem`  |
-| `serve`      | `httpComponent` + `sseComponent`             | —                            | esperar la señal | `serve`, `sessionFileSystem`                      |
-| `serve --ui` | lo anterior + servidor de assets (entrega 3) | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`            |
+| Modo         | Componentes                                  | Bucle del modo               | Driver           | Puertos                                                             |
+| ------------ | -------------------------------------------- | ---------------------------- | ---------------- | ------------------------------------------------------------------- |
+| `ask`        | ninguno                                      | `terminal.ask` + `llm`       | esperar la señal | `terminal`, `sessionFileSystem`                                     |
+| `profile`    | ninguno                                      | `terminal.ask` + instalación | esperar la señal | `terminal`, `extensionStore`, `sessionFileSystem`                   |
+| `repl`       | `coreCommandsComponent` + `cliComponent`     | `ctx.cli.run()`              | esperar la señal | `stdin`, `write` y `output.write` (opcionales), `sessionFileSystem` |
+| `serve`      | `httpComponent` + `sseComponent`             | —                            | esperar la señal | `serve`, `sessionFileSystem`                                        |
+| `serve --ui` | lo anterior + servidor de assets (entrega 3) | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`                              |
 
 En `repl`, el puerto `write` es opcional: un host interactivo lo aporta para pintar el marcador de
 entrada sin salto de línea; con la entrada o la salida redirigidas no se pasa y la CLI no pinta
-prompt, así que un pipe no recibe marcadores.
+prompt, así que un pipe no recibe marcadores. El mismo host adjunta `output.write` a la salida para
+los trozos del texto en vuelo (`run.delta`); sin él la CLI ignora los deltas y la respuesta se pinta
+entera, así que la salida de una tubería no cambia (M17).
 
 `web` **no** es un modo. Servir el cliente es una opción de `serve`, por dos razones: en un host sin
 socket «web» no existe, y el cliente ya no vive en el mismo origen que la API. Reservar el nombre

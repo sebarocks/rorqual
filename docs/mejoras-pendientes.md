@@ -484,10 +484,11 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### REPL extensible por plugins: comandos, presentación y tools (M17)
 
-- **Estado.** **En curso.** Entrega (a) hecha en **M17.1** (D174–D175); entrega (b) pendiente. Nace
-  de revisar la superficie de `repl` (M15) contra la directriz plugin-first (D131) y de compararla
-  con las TUI de Codex, OpenCode y pi. DSH queda fuera de la comparación de terminal: su TUI se
-  eliminó y la interacción vive en la web.
+- **Estado.** **En curso.** Entrega (a) hecha en **M17.1** (D174–D175); de la entrega (b) está hecho
+  el **streaming del texto en vuelo** (M17.2, D176), y quedan el formato por tool, tres comandos y
+  la cola de entrada. Nace de revisar la superficie de `repl` (M15) contra la directriz plugin-first
+  (D131) y de compararla con las TUI de Codex, OpenCode y pi. DSH queda fuera de la comparación de
+  terminal: su TUI se eliminó y la interacción vive en la web.
 - **Hecho (M17.1).** `commands` y `presenter` son keys de `Services`; `coreCommandsComponent`
   registra los diecinueve built-ins en una tabla, `/help` se deriva de ella y `requires` se
   comprueba al despachar; `RootOptions.plugins` monta componentes raíz; el presenter por defecto
@@ -500,19 +501,19 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   la decisión en vez de arrancar un run, y `/quit` y Ctrl-C cancelan la aprobación pendiente. Para
   eso `run_command` y `http_fetch` reenvían la señal de aborto al servicio; antes la perdían y el
   cierre esperaba el plazo de cinco minutos de la solicitud. El marcador (`>` o `y/n/a>`) llega por
-  un `write` opcional que solo aporta un host interactivo; no sustituye al `output.write` de la
-  entrega (b), que sigue pendiente. Los tres hosts montan el almacén de reglas sobre `layout.rules`
-  (`<home>/rules` por defecto; `<workspace>/.rorqual/rules` con `--local`), así que `a` ya está
-  disponible en `repl`.
+  un `write` opcional que solo aporta un host interactivo, y el texto en vuelo por `output.write`
+  (M17.2), que también es interactivo. Los tres hosts montan el almacén de reglas sobre
+  `layout.rules` (`<home>/rules` por defecto; `<workspace>/.rorqual/rules` con `--local`), así que
+  `a` ya está disponible en `repl`.
 - **Problema.** El modo `repl` funciona, pero no se puede extender sin editar el núcleo.
   [`cli.ts`](../rorqual/src/cli.ts) mezcla bucle de entrada, despacho de diecinueve comandos y
   presentación en un archivo; `/help` es una cadena literal y el formato de resultados —prefijos y
-  truncado a 500 caracteres— está fijo. De ahí cuatro consecuencias visibles: la CLI **ignora
-  `run.delta`** aunque el evento existe y el cliente web lo pinta; **no se puede añadir un comando**
-  sin tocar el núcleo, y un artefacto de perfil tampoco puede; **no hay formato por tool**; y el
-  REPL **anuncia comandos que la composición no monta** (`/approve` y `/rules` sin `approval`). Es
-  la misma desviación que **P14** registra para `fs`: contrato, política y presentación en un
-  módulo.
+  truncado a 500 caracteres— está fijo. De ahí cuatro consecuencias visibles: la CLI **ignoraba
+  `run.delta`** aunque el evento existe y el cliente web lo pinta (resuelto en M17.2); **no se puede
+  añadir un comando** sin tocar el núcleo, y un artefacto de perfil tampoco puede; **no hay formato
+  por tool**; y el REPL **anuncia comandos que la composición no monta** (`/approve` y `/rules` sin
+  `approval`). Es la misma desviación que **P14** registra para `fs`: contrato, política y
+  presentación en un módulo.
 - **Evidencia.** Codex declara 65 comandos en un enum con `description()` y visibilidad condicionada
   ([`slash_command.rs`](../research/codex/codex-rs/tui/src/slash_command.rs)) y los despacha aparte,
   con streaming markdown y overlay de aprobación. OpenCode usa comandos con `slash.name`/aliases y
@@ -528,16 +529,16 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   (M17.1).** `RootOptions.plugins` para componentes raíz; key `commands` en `Services` con un
   `coreCommandsComponent` que mueve los diecinueve built-ins, deriva `/help` de la tabla (con
   `requires`) y resuelve nombres por prefijo; key `presenter` con un presenter por defecto de
-  **paridad exacta** con la salida actual. **(b) Features — pendiente.** `/export`, `/status` y
-  `/approvals` como comandos; streaming de `run.delta` y formato por tool (resumen de diff, recorte
-  por tool) en el presenter; cola de entrada cuando hay un run, con aviso de `/cancel`;
-  `output.write` para trozos (el `output` actual es de líneas) y `terminal` en `repl` para saber si
-  la superficie es interactiva (el puerto ya existe). Los **artefactos de perfil siguen aportando
-  solo tools**: se montan por sesión (S1/S3 de [`modelo-extensiones.md`](modelo-extensiones.md)), no
-  alcanzan `cli` ni la salida, y un comando afecta a la CLI entera; no es una unidad por perfil
-  (Q16). **Fuera de alcance:** TUI (sigue en P16), puerto `interrupt` (Ctrl-C sigue saliendo; el run
-  se cancela al cerrar y `/cancel` es el camino explícito) y montar `fs`/`shell`/`web`/MCP en los
-  hosts (es M10/M12 y composición, no plugin).
+  **paridad exacta** con la salida actual. **(b) Features — en curso.** Streaming de `run.delta` con
+  `output.write`, **hecho** (M17.2, D176). Quedan `/export`, `/status` y `/approvals` como comandos;
+  formato por tool (resumen de diff, recorte por tool) en el presenter; cola de entrada cuando hay
+  un run, con aviso de `/cancel`; y `terminal` en `repl` para saber si la superficie es interactiva
+  (el puerto ya existe). Los **artefactos de perfil siguen aportando solo tools**: se montan por
+  sesión (S1/S3 de [`modelo-extensiones.md`](modelo-extensiones.md)), no alcanzan `cli` ni la
+  salida, y un comando afecta a la CLI entera; no es una unidad por perfil (Q16). **Fuera de
+  alcance:** TUI (sigue en P16), puerto `interrupt` (Ctrl-C sigue saliendo; el run se cancela al
+  cerrar y `/cancel` es el camino explícito) y montar `fs`/`shell`/`web`/MCP en los hosts (es
+  M10/M12 y composición, no plugin).
 - **Coste.** Mediana: la primera entrega —hecha— fueron contratos y dos componentes de núcleo
   (comandos y presenter de paridad, con test de paridad); la segunda es el presenter enriquecido,
   tres comandos y el puerto de escritura.

@@ -1,5 +1,5 @@
 /** Arnés de Deno: puertos del host, modos por defecto y driver por señal (M15.2). */
-import { homeLayout, profileReader, resolveHome } from "@rorqual/harness"
+import { homeLayout, type OutputPort, profileReader, resolveHome } from "@rorqual/harness"
 import { defaultModes, signalDriver } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import {
@@ -14,8 +14,13 @@ import {
 import { createAssetHandler } from "./assets.ts"
 
 export interface DenoHarnessOptions {
-  /** Salida de líneas; por defecto, `console.log`. */
-  readonly output?: (line: string) => void
+  /**
+   * Salida del host; por defecto, `console.log`.
+   *
+   * Un terminal interactivo recibe además `write` para los trozos sin salto de línea; si el
+   * llamador aporta su propia salida, se respeta su `write` y se usa el del host si falta.
+   */
+  readonly output?: OutputPort
   /** Workspace de las sesiones; por defecto, el `cwd` del proceso. */
   readonly workspace?: string
   /** Home del harness; por defecto, el que resuelve `resolveHome` sobre el entorno del host. */
@@ -29,8 +34,13 @@ const handler = createAssetHandler()
 const DENO_INTERACTIVE = Deno.stdin.isTerminal() && Deno.stdout.isTerminal()
 const WRITE_ENCODER = new TextEncoder()
 
-/** Escritura sin salto para el prompt; una salida cerrada no impide seguir leyendo. */
-function writePrompt(text: string): void {
+/**
+ * Escritura sin salto de línea: marcador de entrada y texto en vuelo.
+ *
+ * Una salida cerrada no impide seguir leyendo: ni el prompt ni el streaming son parte del
+ * contrato, son comodidades de la terminal.
+ */
+function writeChunk(text: string): void {
   try {
     Deno.stdout.writeSync(WRITE_ENCODER.encode(text))
   } catch {
@@ -55,6 +65,12 @@ export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<Lau
   const extensionStore = layout === undefined
     ? undefined
     : denoExtensionStore({ profiles: layout.profiles })
+  const base: OutputPort = options.output ?? ((line: string) => console.log(line))
+  const chunk = base.write ?? writeChunk
+  // Un terminal pinta trozos; una tubería solo líneas, así que no adjunta `write`.
+  const output: OutputPort = DENO_INTERACTIVE
+    ? Object.assign((line: string) => base(line), { write: chunk })
+    : base
   return {
     name: "deno",
     ports: {
@@ -62,8 +78,8 @@ export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<Lau
       workspace,
       pathStyle: denoPathStyle,
       ...(home === undefined ? {} : { home }),
-      output: options.output ?? ((line: string) => console.log(line)),
-      ...(DENO_INTERACTIVE ? { write: writePrompt } : {}),
+      output,
+      ...(DENO_INTERACTIVE ? { write: chunk } : {}),
       stdin: denoStdin,
       terminal: denoTerminal,
       serve: denoServe,

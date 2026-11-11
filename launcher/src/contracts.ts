@@ -12,6 +12,7 @@ import type {
   ExtensionStoreFactory,
   Llm,
   ObserverSource,
+  OutputPort,
   PathStyle,
   ProfileReader,
   SandboxBackend,
@@ -35,13 +36,21 @@ export interface LauncherPorts {
   readonly sessionFileSystem: SessionFileSystem
   /** `cwd` del host: el lanzador no lo adivina. */
   readonly workspace: string
-  /** Salida de líneas del host: el lanzador no escribe en `stdout` por su cuenta. */
-  readonly output: (line: string) => void
+  /**
+   * Salida del host: el lanzador no escribe en `stdout` por su cuenta.
+   *
+   * Es una función de líneas; un host interactivo le adjunta `write` para los trozos sin salto de
+   * línea (el texto en vuelo de `run.delta`), y una tubería no lo hace. La CLI distingue ambos
+   * casos y no cambia su salida cuando `write` falta (M17).
+   */
+  readonly output: OutputPort
   /**
    * Escritura sin salto de línea para el marcador de entrada de `repl`.
    *
    * Solo la aporta un host interactivo: con la entrada o la salida redirigidas no hay prompt que
-   * mostrar y un pipe no debe recibir marcadores. El lanzador no escribe en `stdout` por su cuenta.
+   * mostrar y un pipe no debe recibir marcadores. El mismo host la adjunta a `output.write` para el
+   * texto en vuelo; aquí llega como puerto propio porque el marcador es del bucle. El lanzador no
+   * escribe en `stdout` por su cuenta.
    */
   readonly write?: (text: string) => void
   /**
