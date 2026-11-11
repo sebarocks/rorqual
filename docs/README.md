@@ -14,6 +14,7 @@ estado vigente o conserva historia.
 | [`guia-bun.md`](guia-bun.md)                         | Uso sin Deno: composición, ejemplos y tests en Bun.                                      |
 | [`lanzador.md`](lanzador.md)                         | Diseño del lanzador: selección, modos, costuras e invariantes.                           |
 | [`plugin-first.md`](plugin-first.md)                 | Directriz plugin-first: qué queda en el núcleo y qué es un plugin en cada capacidad.     |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md) | Modelo de los tres niveles: nivel 2 vigente, nivel 3 como dirección no comprometida.     |
 | [`confianza.md`](confianza.md)                       | Postura de confianza: qué contiene el harness, qué no, y la receta de contenedor.        |
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
@@ -22,9 +23,11 @@ estado vigente o conserva historia.
 
 ## Planes
 
-| Documento                                        | Estado                                                |
-| ------------------------------------------------ | ----------------------------------------------------- |
-| [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md) | Idea no comprometida: capa de UI generativa con A2UI. |
+| Documento                                            | Estado                                                                     |
+| ---------------------------------------------------- | -------------------------------------------------------------------------- |
+| [`serve-plugin-first.md`](serve-plugin-first.md)     | Propuesta: `serve` según D131, con superficie extensible desde el agente.  |
+| [`cliente-web-borrador.md`](cliente-web-borrador.md) | Borrador: cliente web como shell más plugins; depende del plan de `serve`. |
+| [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md)     | Idea no comprometida: capa de UI generativa con A2UI.                      |
 
 ## Histórico
 
