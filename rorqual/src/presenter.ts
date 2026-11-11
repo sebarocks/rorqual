@@ -4,9 +4,11 @@
  * El presenter traduce los eventos del bus a líneas; no decide qué se ejecuta ni qué se persiste.
  * El de por defecto conserva la paridad con M15 —mismos prefijos, mismo truncado y mismo detalle de
  * aprobación— salvo el prompt `y/n/a`, que sustituye a la línea de «Reply /approve»; cuando el host
- * aporta escritura de trozos pinta además el texto en vuelo de `run.delta` (M1). Un host o un
- * plugin puede sustituirlo montando un componente que provea `presenter`; la composición no cambia.
+ * aporta escritura de trozos pinta además el texto en vuelo de `run.delta` (M1) y, si el bucle le
+ * pasa un `Styler`, aplica la paleta ANSI de M17.3. Un host o un plugin puede sustituirlo montando
+ * un componente que provea `presenter`; la composición no cambia.
  */
+import { createStyler, type Styler } from "./ansi.ts"
 import { type HarnessEvent, type Message, UNSERIALIZABLE } from "./contracts.ts"
 
 /**
@@ -56,15 +58,23 @@ export interface LinePresenterOptions {
    * entera al llegar `run.message`, como antes de M1 en la CLI.
    */
   readonly write?: (text: string) => void
+  /**
+   * Estilo ANSI ya decidido por el bucle.
+   *
+   * Sin él la salida es texto plano, como en una tubería o en un host sin terminal. El presenter no
+   * consulta el entorno ni el TTY: esa decisión es del bucle (`supportsColor`), no de la vista.
+   */
+  readonly styler?: Styler
 }
 
-/** Prefijo de una respuesta del assistant, también en el texto en vuelo. */
-const ASSISTANT_PREFIX = "Assistant: "
-
-/** Presenter por defecto: una línea por hecho, sin color y con texto en vuelo si hay trozos. */
+/** Presenter por defecto: una línea por hecho, con paleta ANSI y texto en vuelo si hay trozos. */
 export function linePresenter(options: LinePresenterOptions): Presenter {
   const output = options.output
   const write = options.write
+  const ink = options.styler ?? createStyler(false)
+  // Prefijo de una respuesta del assistant, también en el texto en vuelo.
+  const assistantPrefix = `${ink.cyan("Assistant:")} `
+  const approvalLabel = ink.yellow("Approval")
   // Renglón abierto por `run.delta`: los trozos llegan sin salto de línea y hay que cerrarlo antes
   // de pintar cualquier otra línea.
   let open = false
@@ -81,7 +91,7 @@ export function linePresenter(options: LinePresenterOptions): Presenter {
         if (write === undefined || event.text.length === 0) return
         if (!open) {
           open = true
-          write(ASSISTANT_PREFIX)
+          write(assistantPrefix)
         }
         write(event.text)
         return
@@ -95,29 +105,35 @@ export function linePresenter(options: LinePresenterOptions): Presenter {
       if (event.type === "run.message") {
         const message = event.message
         if (message.role === "assistant") {
-          if (!streamed && message.content) output(`${ASSISTANT_PREFIX}${message.content}`)
+          if (!streamed && message.content) output(`${assistantPrefix}${message.content}`)
           for (const call of message.toolCalls ?? []) {
-            output(`Tool call: ${call.name}(${JSON.stringify(call.input)})`)
+            output(`Tool call: ${ink.yellow(call.name)}(${JSON.stringify(call.input)})`)
           }
         } else if (message.role === "tool") {
           output(`Tool result: ${truncate(message.content)}`)
         }
       } else if (event.type === "run.completed") {
-        output(`Run ${event.runId} completed`)
+        output(`Run ${event.runId} ${ink.green("completed")}`)
       } else if (event.type === "run.failed") {
-        output(`Run ${event.runId} failed: ${event.error}`)
+        output(`Run ${event.runId} ${ink.red("failed")}: ${event.error}`)
       } else if (event.type === "run.cancelled") {
-        output(`Run ${event.runId} cancelled`)
+        output(`Run ${event.runId} ${ink.yellow("cancelled")}`)
       } else if (event.type === "approval.requested") {
         output(
-          `Approval ${event.request.id} (${event.request.kind}) for session ${event.sessionId}: ${event.request.summary}`,
+          `${approvalLabel} ${event.request.id} (${event.request.kind}) for session ${event.sessionId}: ${event.request.summary}`,
         )
         if (event.request.details !== undefined) {
-          output(`  details: ${truncate(formatDetails(event.request.details))}`)
+          output(`  ${ink.dim(`details: ${truncate(formatDetails(event.request.details))}`)}`)
         }
-        output(APPROVAL_PROMPT)
+        output(ink.yellow(APPROVAL_PROMPT))
       } else if (event.type === "approval.resolved") {
-        output(`Approval ${event.approvalId} resolved: ${event.outcome}`)
+        const outcome = event.outcome
+        const painted = outcome.startsWith("allowed")
+          ? ink.green(outcome)
+          : outcome.startsWith("denied")
+          ? ink.red(outcome)
+          : outcome
+        output(`${approvalLabel} ${event.approvalId} resolved: ${painted}`)
       }
     },
   }

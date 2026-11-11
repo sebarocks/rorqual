@@ -114,6 +114,60 @@ Deno.test("repl: pinta el texto en vuelo cuando el host aporta output.write (M17
   await handle.stop()
 })
 
+Deno.test("repl: colorea la presentación con terminal interactivo (M17.3)", async () => {
+  const lines: string[] = []
+  const chunks: string[] = []
+  const output = Object.assign((line: string) => void lines.push(line), {
+    write: (text: string) => void chunks.push(text),
+  })
+  const run = runThenQuit()
+  const ports = basePorts({
+    output,
+    stdin: run.stdin,
+    terminal: scriptedTerminal([], { interactive: true }),
+  })
+  const handle = await compose(
+    registry,
+    selectionFor(["repl"]),
+    ports,
+    rootOptions({ llm: streamingLlm(["Hola", ", mundo"], "Hola, mundo") }),
+  )
+  run.arm(handle)
+  await handle.start?.()
+
+  assertEquals(chunks.join("").includes("\u001b[36mAssistant:\u001b[0m"), true)
+  assertEquals(lines.some((line) => line.includes("\u001b[32mcompleted\u001b[0m")), true)
+  await handle.stop()
+})
+
+Deno.test("repl: NO_COLOR y un terminal no interactivo dejan la salida sin ANSI (M17.3)", async () => {
+  for (
+    const terminal of [
+      scriptedTerminal([], { interactive: true, facts: { "no-color": "1" } }),
+      scriptedTerminal([], { interactive: false }),
+    ]
+  ) {
+    const lines: string[] = []
+    const chunks: string[] = []
+    const output = Object.assign((line: string) => void lines.push(line), {
+      write: (text: string) => void chunks.push(text),
+    })
+    const run = runThenQuit()
+    const ports = basePorts({ output, stdin: run.stdin, terminal })
+    const handle = await compose(
+      registry,
+      selectionFor(["repl"]),
+      ports,
+      rootOptions({ llm: streamingLlm(["Hola"], "Hola") }),
+    )
+    run.arm(handle)
+    await handle.start?.()
+
+    assertEquals([...lines, ...chunks].some((text) => text.includes("\u001b")), false)
+    await handle.stop()
+  }
+})
+
 Deno.test("repl: sin output.write la respuesta se pinta entera, como en una tubería", async () => {
   const run = runThenQuit()
   const ports = basePorts({ stdin: run.stdin })

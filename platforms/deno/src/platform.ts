@@ -213,6 +213,7 @@ const TERMINAL_FACTS: Readonly<Record<string, () => string | undefined>> = {
   shell: () => baseName(readEnvironmentVariable("SHELL") ?? readEnvironmentVariable("COMSPEC")),
   term: () => cleanFact(readEnvironmentVariable("TERM")),
   locale: () => cleanFact(readEnvironmentVariable("LC_ALL") ?? readEnvironmentVariable("LANG")),
+  "no-color": () => cleanFact(readEnvironmentVariable("NO_COLOR")),
 }
 
 /** Terminal interactivo del proceso: prompt, una línea y hechos allowlisted. */

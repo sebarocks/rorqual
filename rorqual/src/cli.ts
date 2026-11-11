@@ -10,7 +10,9 @@ import type { Component, Context } from "@stroma/core"
 import type { Cli } from "./contracts.ts"
 import type { CommandResolution, CommandSurface } from "./commands.ts"
 import { promptAnswer, resolveApproval } from "./approval-answers.ts"
+import { createStyler, supportsColor } from "./ansi.ts"
 import { APPROVAL_PROMPT, linePresenter, type OutputPort, type Presenter } from "./presenter.ts"
+import type { TerminalPort } from "./terminal.ts"
 
 /**
  * Fábrica de entrada de líneas.
@@ -43,6 +45,14 @@ export interface CliOptions {
    * La aporta un host interactivo; sin ella no se pinta prompt, como en un pipe.
    */
   readonly write?: (text: string) => void
+  /**
+   * Terminal del host para la presentación.
+   *
+   * No se usa para leer: el prompt va por `write` y la entrada por `stdin`. Aporta `interactive`,
+   * `columns` y los hechos allowlisted que deciden el color ANSI (`TERM`, `NO_COLOR`); sin él, o
+   * sin TTY, la salida es texto plano (M17.3).
+   */
+  readonly terminal?: TerminalPort
   /** Marcador de entrada; por defecto `"> "`. */
   readonly prompt?: string
 }
@@ -61,6 +71,9 @@ export function cliComponent(options: CliOptions): Component {
       const output = options.output ?? ((line: string) => console.log(line))
       const write = options.write
       const promptMark = options.prompt ?? DEFAULT_PROMPT
+      // El color se decide una vez por montaje: TTY, TERM y NO_COLOR son hechos del terminal, no de
+      // cada evento. Sin terminal la paleta es identidad y la salida queda como la de M15.
+      const ink = createStyler(supportsColor(options.terminal))
       // `get(..., false)` es la lectura no estricta: la ausencia de `presenter` no es un error, es
       // el caso normal. Un plugin que lo provee gana y la composición no cambia.
       const customPresenter = ctx.get("presenter", false) as Presenter | undefined
@@ -109,7 +122,11 @@ export function cliComponent(options: CliOptions): Component {
           // como salida de líneas. La referencia se declara después porque el presenter se
           // construye con `emit`; la primera llamada ocurre cuando ya está inicializado.
           const presenter: Presenter = customPresenter ??
-            linePresenter({ output: emit, ...(chunk === undefined ? {} : { write: chunk }) })
+            linePresenter({
+              output: emit,
+              ...(chunk === undefined ? {} : { write: chunk }),
+              styler: ink,
+            })
           // La selección y el cierre son estado del bucle; los comandos los tocan por esta
           // superficie en vez de por variables compartidas.
           const surface: CommandSurface = {

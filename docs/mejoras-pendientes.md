@@ -484,17 +484,22 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### REPL extensible por plugins: comandos, presentación y tools (M17)
 
-- **Estado.** **En curso.** Entrega (a) hecha en **M17.1** (D174–D175); de la entrega (b) está hecho
-  el **streaming del texto en vuelo** (M17.2, D176), y quedan el formato por tool, tres comandos y
-  la cola de entrada. Nace de revisar la superficie de `repl` (M15) contra la directriz plugin-first
-  (D131) y de compararla con las TUI de Codex, OpenCode y pi. DSH queda fuera de la comparación de
-  terminal: su TUI se eliminó y la interacción vive en la web.
+- **Estado.** **En curso.** Entrega (a) hecha en **M17.1** (D174–D175); de la entrega (b) están
+  hechos el **streaming del texto en vuelo** (M17.2, D176) y el **color ANSI** (M17.3, D177), y
+  quedan el formato por tool, el markdown, tres comandos y la cola de entrada. Nace de revisar la
+  superficie de `repl` (M15) contra la directriz plugin-first (D131) y de compararla con las TUI de
+  Codex, OpenCode y pi. DSH queda fuera de la comparación de terminal: su TUI se eliminó y la
+  interacción vive en la web.
 - **Hecho (M17.1).** `commands` y `presenter` son keys de `Services`; `coreCommandsComponent`
   registra los diecinueve built-ins en una tabla, `/help` se deriva de ella y `requires` se
   comprueba al despachar; `RootOptions.plugins` monta componentes raíz; el presenter por defecto
   conserva la paridad con M15 y uno montado lo sustituye; el bucle de
   [`cli.ts`](../rorqual/src/cli.ts) ya no conoce ningún comando ni imprime eventos. Queda la entrega
   (b).
+- **Hecho (M17.2–M17.3).** `OutputPort.write` pinta el texto en vuelo (`run.delta`) solo con
+  terminal interactivo, sin duplicar el mensaje final; `repl` recibe `terminal` y `ansi.ts` colorea
+  prefijo, tool, estado, aprobación y prompt, con `NO_COLOR`/`TERM=dumb` y sin ANSI en tuberías.
+  Ambos respetan la paridad de la salida no interactiva.
 - **Hecho (aprobaciones del REPL).** `/approve` y `/deny` ya no piden el id: contestan la última
   solicitud anunciada, y el REPL añade un prompt modal `y`/`n`/`a` como el de `apt`. Comandos y
   prompt comparten la resolución (`resolveApproval`), una línea que no es respuesta vuelve a pedir
@@ -530,19 +535,19 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   `coreCommandsComponent` que mueve los diecinueve built-ins, deriva `/help` de la tabla (con
   `requires`) y resuelve nombres por prefijo; key `presenter` con un presenter por defecto de
   **paridad exacta** con la salida actual. **(b) Features — en curso.** Streaming de `run.delta` con
-  `output.write`, **hecho** (M17.2, D176). Quedan `/export`, `/status` y `/approvals` como comandos;
-  formato por tool (resumen de diff, recorte por tool) en el presenter; cola de entrada cuando hay
-  un run, con aviso de `/cancel`; y `terminal` en `repl` para saber si la superficie es interactiva
-  (el puerto ya existe). Los **artefactos de perfil siguen aportando solo tools**: se montan por
-  sesión (S1/S3 de [`modelo-extensiones.md`](modelo-extensiones.md)), no alcanzan `cli` ni la
-  salida, y un comando afecta a la CLI entera; no es una unidad por perfil (Q16). **Fuera de
-  alcance:** TUI (sigue en P16), puerto `interrupt` (Ctrl-C sigue saliendo; el run se cancela al
-  cerrar y `/cancel` es el camino explícito) y montar `fs`/`shell`/`web`/MCP en los hosts (es
-  M10/M12 y composición, no plugin).
+  `output.write` y color ANSI con `terminal`, **hechos** (M17.2–M17.3, D176–D177). Quedan `/export`,
+  `/status` y `/approvals` como comandos; formato por tool (resumen de diff, recorte por tool) y
+  markdown incremental en el presenter; y cola de entrada cuando hay un run, con aviso de `/cancel`.
+  Los **artefactos de perfil siguen aportando solo tools**: se montan por sesión (S1/S3 de
+  [`modelo-extensiones.md`](modelo-extensiones.md)), no alcanzan `cli` ni la salida, y un comando
+  afecta a la CLI entera; no es una unidad por perfil (Q16). **Fuera de alcance:** TUI (sigue en
+  P16), puerto `interrupt` (Ctrl-C sigue saliendo; el run se cancela al cerrar y `/cancel` es el
+  camino explícito) y montar `fs`/`shell`/`web`/MCP en los hosts (es M10/M12 y composición, no
+  plugin).
 - **Coste.** Mediana: la primera entrega —hecha— fueron contratos y dos componentes de núcleo
   (comandos y presenter de paridad, con test de paridad); la segunda es el presenter enriquecido,
   tres comandos y el puerto de escritura.
-- **Riesgos.** Que el presenter rompa pipes y CI: paridad obligatoria y streaming solo en
+- **Riesgos.** Que el presenter rompa pipes y CI: paridad obligatoria, streaming y color solo en
   interactivo. Que un registro de comandos por sesión (Q16) añada una segunda fuente de verdad: D174
   lo deja en la raíz. Y que un artefacto se acople a `commands` cuando el montaje en contexto de
   perfil no existe (S3): no se promete. El despacho viejo se retiró en M17.1; no conviven dos.

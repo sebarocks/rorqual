@@ -200,7 +200,10 @@ El **contrato** (`StdinPort`, `CliCommand`, `Presenter`), el **formato** de `req
 de enforcement** —el despacho comprueba `requires` y reporta un fallo sin cerrar el bucle— viven en
 el núcleo. Los **comandos** y la **presentación** son componentes: `coreCommandsComponent` aporta
 los built-ins y `RootOptions.plugins` permite añadir comandos o sustituir el presenter sin editar el
-bucle. La CLI sigue siendo de `repl`: `serve` no monta ni los comandos ni la presentación (D174).
+bucle. La CLI sigue siendo de `repl`: `serve` no monta ni los comandos ni la presentación (D174). El
+color ANSI es mecanismo (`ansi.ts`: TTY, `TERM`, `NO_COLOR`); la paleta vive en el presenter por
+defecto, que sigue siendo sustituible. Una paleta o un markdown propios son un presenter de plugin,
+no una rama del núcleo (M17.3).
 
 ### Autoextensión (M14)
 

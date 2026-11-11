@@ -285,6 +285,7 @@ const BUN_TERMINAL_FACTS: Readonly<Record<string, () => string | undefined>> = {
   },
   term: () => cleanFact(runtime().env.TERM),
   locale: () => cleanFact(runtime().env.LC_ALL ?? runtime().env.LANG),
+  "no-color": () => cleanFact(runtime().env.NO_COLOR),
 }
 
 /** Terminal interactivo del proceso: prompt, una línea y hechos allowlisted. */

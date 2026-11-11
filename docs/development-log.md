@@ -1430,8 +1430,8 @@ proyecto no tiene fases abiertas: lo que queda son mejoras del backlog que se gr
 M17 nace de aplicar D131 al REPL: [`cli.ts`](../rorqual/src/cli.ts) mezclaba el bucle de entrada,
 diecinueve comandos y presentación, `/help` era una cadena literal y la salida no se podía
 sustituir. La entrega se parte en dos: **(a) seams**, hecha, y **(b) features**, en curso: el
-streaming del texto en vuelo está hecho en M17.2 (D176); quedan el formato por tool, `/export`,
-`/status`, `/approvals` y la cola de entrada.
+streaming del texto en vuelo (M17.2, D176) y el color ANSI (M17.3, D177) están hechos; quedan el
+formato por tool, el markdown, `/export`, `/status`, `/approvals` y la cola de entrada.
 
 ### M17.1 — Comandos y presentación como componentes (hecho)
 
@@ -1503,7 +1503,32 @@ vacío, `flush` idempotente, cierre ante una aprobación, dos turnos del assista
 presenter montado— y 2 del lanzador —REPL con y sin `output.write`—. La suite queda en **871** y
 `deno task verify` está en 0.
 
+### M17.3 — Color ANSI en la presentación (hecho)
+
+**Qué cambia.**
+
+- **`terminal` llega a `repl`.** `LauncherPorts.terminal` ya existía para `ask`; `repl` lo pasa a
+  `CliOptions` y la presentación dispone de `interactive`, `columns` y hechos allowlisted.
+- **`ansi.ts`.** Codifica SGR —énfasis y cinco colores, sin cursor— y decide capacidad con
+  `supportsColor`: terminal interactivo, `TERM` distinto de `dumb` y sin `NO_COLOR` no vacío. El
+  harness no lee el entorno: el hecho `no-color` lo aportan las tres plataformas.
+- **Paleta del presenter.** `linePresenter` recibe un `Styler` ya decidido y colorea el prefijo del
+  assistant, el nombre de la tool, el estado del run, la tarjeta de aprobación y su prompt. Sin
+  `Styler` la salida es la de M15, así que tests y tuberías no cambian.
+- **Alcance.** Sin `output.write` no hay streaming; sin terminal interactivo no hay ANSI. La
+  combinación mantiene la paridad byte a byte en pipes y CI.
+
+**D177 · El color es mecanismo del núcleo y paleta del presenter.** `ansi.ts` no lee `Deno.env`,
+`process.env` ni `isatty`: recibe el `TerminalPort`. El presenter por defecto elige una paleta
+mínima, pero sigue siendo sustituible; una paleta, un markdown o una tarjeta de diff propios son un
+presenter de plugin (D131/D174), no una rama del núcleo. `NO_COLOR` y `TERM=dumb` son hechos del
+host, no variables globales del harness. El color nunca cruza a una tubería.
+
+**Validación.** 4 pruebas de `ansi` —identidad, SGR, TTY y `NO_COLOR`/`TERM`—, 3 del presenter
+—texto en vuelo coloreado, ausencia total de ESC y paleta de tool/fallo/aprobación—, 2 de la CLI
+—terminal y `NO_COLOR`— y 2 del lanzador —REPL coloreado y sin ANSI—. La suite queda en **882** y
+`deno task verify` está en 0.
+
 **Lo que queda (entrega b).** Formato por tool en el presenter (resumen de diff, recorte por tool);
-`/export`, `/status` y `/approvals`; cola de entrada cuando hay un run, con aviso de `/cancel`; y
-`terminal` en `repl` para que la presentación sepa si la superficie es interactiva sin depender de
-la forma del puerto.
+markdown incremental; `/export`, `/status` y `/approvals`; y cola de entrada cuando hay un run, con
+aviso de `/cancel`.

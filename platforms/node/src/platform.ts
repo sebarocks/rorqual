@@ -390,6 +390,7 @@ const NODE_TERMINAL_FACTS: Readonly<Record<string, () => string | undefined>> = 
   shell: () => baseName(process.env.SHELL ?? process.env.ComSpec ?? process.env.COMSPEC),
   term: () => cleanFact(process.env.TERM),
   locale: () => cleanFact(process.env.LC_ALL ?? process.env.LANG),
+  "no-color": () => cleanFact(process.env.NO_COLOR),
 }
 
 /** Terminal interactivo del proceso: prompt, una línea y hechos allowlisted. */

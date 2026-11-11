@@ -323,6 +323,7 @@ export {
   promptAnswer,
   resolveApproval,
 } from "./src/approval-answers.ts"
+export { createStyler, type Styler, supportsColor } from "./src/ansi.ts"
 export {
   APPROVAL_PROMPT,
   formatMessage,

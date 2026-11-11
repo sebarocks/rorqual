@@ -65,7 +65,10 @@ export interface LauncherPorts {
   readonly pathStyle: PathStyle
   /** Entrada de líneas para `repl`; ausente en un host sin proceso. */
   readonly stdin?: StdinPort
-  /** Prompt y hechos del host para `ask`; ausente en un host sin terminal. */
+  /**
+   * Prompt y hechos del host para `ask`; en `repl` aporta interactividad, ancho y hechos a la
+   * presentación (color ANSI y, más adelante, formato por ancho). Ausente en un host sin terminal.
+   */
   readonly terminal?: TerminalPort
   /** Bind del servidor para `serve`; `null` desactiva el bind y deja solo `httpServer.fetch`. */
   readonly serve?: ServeFn | null

@@ -817,11 +817,12 @@ despliegue desde el agente con aprobación por `(perfil, id@hash)` (D164–D167)
 desde la sesión: la tool escribe en el perfil. **M17.1** sacó los comandos y la presentación del
 bucle de la CLI (D174–D175): `commands` y `presenter` son servicios de raíz, `/help` se deriva de la
 tabla y `RootOptions.plugins` admite componentes raíz; de su entrega (b), el streaming del texto en
-vuelo está hecho (M17.2, D176) y quedan el formato por tool y tres comandos. Sigue M11 (subagentes)
-y la deuda declarada como P12, P13, P14 (descomposición plugin-first de `fs`), P15 (reconexión,
-recursos y OAuth), P16 (arranque: TUI/ACP, mismo origen, driver sin proceso), P17 (perfiles:
-allowlists, publicación y barrido), P18 (modo `ask`: listado de archivos y salida ANSI) y P19
-(extensiones: paquetes en runtime, builder, Creator y recolección).
+vuelo (M17.2, D176) y el color ANSI (M17.3, D177) están hechos, y quedan el formato por tool, el
+markdown y tres comandos. Sigue M11 (subagentes) y la deuda declarada como P12, P13, P14
+(descomposición plugin-first de `fs`), P15 (reconexión, recursos y OAuth), P16 (arranque: TUI/ACP,
+mismo origen, driver sin proceso), P17 (perfiles: allowlists, publicación y barrido), P18 (modo
+`ask`: listado de archivos y salida ANSI) y P19 (extensiones: paquetes en runtime, builder, Creator
+y recolección).
 
 ### Despliegue de extensiones
 

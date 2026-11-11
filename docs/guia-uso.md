@@ -157,6 +157,11 @@ entrada o la salida redirigidas el host no aporta `output.write`, la CLI ignora 
 salida es exactamente la de una tubería —`Assistant: <respuesta>` al cerrar el turno—. Un comando
 tecleado a mitad de stream cierra el renglón antes de imprimir su línea.
 
+Con ese mismo terminal la presentación usa **color ANSI**: el prefijo del assistant, el nombre de la
+tool, el estado del run y la tarjeta de aprobación. `NO_COLOR` (no vacío) y `TERM=dumb` lo
+desactivan, y una tubería no recibe secuencias de escape. La paleta es del presenter: un componente
+raíz que provea `presenter` la sustituye (M17.3, D177).
+
 `/help` lista los comandos que la composición monta, con su uso y una línea de descripción, y
 **oculta** los que necesitan servicios ausentes. Los built-ins son:
 

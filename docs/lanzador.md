@@ -138,19 +138,21 @@ combinación inválida falle como error de uso en `parse`, y `compose` recibe lo
 
 ## 6. Modos
 
-| Modo         | Componentes                                  | Bucle del modo               | Driver           | Puertos                                                             |
-| ------------ | -------------------------------------------- | ---------------------------- | ---------------- | ------------------------------------------------------------------- |
-| `ask`        | ninguno                                      | `terminal.ask` + `llm`       | esperar la señal | `terminal`, `sessionFileSystem`                                     |
-| `profile`    | ninguno                                      | `terminal.ask` + instalación | esperar la señal | `terminal`, `extensionStore`, `sessionFileSystem`                   |
-| `repl`       | `coreCommandsComponent` + `cliComponent`     | `ctx.cli.run()`              | esperar la señal | `stdin`, `write` y `output.write` (opcionales), `sessionFileSystem` |
-| `serve`      | `httpComponent` + `sseComponent`             | —                            | esperar la señal | `serve`, `sessionFileSystem`                                        |
-| `serve --ui` | lo anterior + servidor de assets (entrega 3) | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`                              |
+| Modo         | Componentes                                  | Bucle del modo               | Driver           | Puertos                                                                         |
+| ------------ | -------------------------------------------- | ---------------------------- | ---------------- | ------------------------------------------------------------------------------- |
+| `ask`        | ninguno                                      | `terminal.ask` + `llm`       | esperar la señal | `terminal`, `sessionFileSystem`                                                 |
+| `profile`    | ninguno                                      | `terminal.ask` + instalación | esperar la señal | `terminal`, `extensionStore`, `sessionFileSystem`                               |
+| `repl`       | `coreCommandsComponent` + `cliComponent`     | `ctx.cli.run()`              | esperar la señal | `stdin`, `write`, `output.write` y `terminal` (opcionales), `sessionFileSystem` |
+| `serve`      | `httpComponent` + `sseComponent`             | —                            | esperar la señal | `serve`, `sessionFileSystem`                                                    |
+| `serve --ui` | lo anterior + servidor de assets (entrega 3) | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`                                          |
 
 En `repl`, el puerto `write` es opcional: un host interactivo lo aporta para pintar el marcador de
 entrada sin salto de línea; con la entrada o la salida redirigidas no se pasa y la CLI no pinta
 prompt, así que un pipe no recibe marcadores. El mismo host adjunta `output.write` a la salida para
 los trozos del texto en vuelo (`run.delta`); sin él la CLI ignora los deltas y la respuesta se pinta
-entera, así que la salida de una tubería no cambia (M17).
+entera, así que la salida de una tubería no cambia (M17). El host que tiene terminal lo aporta
+también: `interactive` decide el color ANSI y `columns` queda disponible para el formato por ancho;
+sin terminal, o sin TTY, la presentación es texto plano (M17.3).
 
 `web` **no** es un modo. Servir el cliente es una opción de `serve`, por dos razones: en un host sin
 socket «web» no existe, y el cliente ya no vive en el mismo origen que la API. Reservar el nombre
