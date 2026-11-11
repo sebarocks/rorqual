@@ -77,8 +77,22 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 
 Cambia `repl` por `ask`, `serve` o `serve --ui`. Las tareas `deno task example:<host>:<modo>` son
 atajos de desarrollo que envuelven estos comandos; `test:node` (la suite completa) sí necesita
-`deno` en `PATH`. La forma de librería es host-free: `deno run examples/agent.ts` o su equivalente
-en Node y Bun, con los comandos de [`Node`](../docs/guia-node.md) y [`Bun`](../docs/guia-bun.md).
+`deno` en `PATH`.
+
+El primer arranque siembra `profiles/dev/profile.json` en el home. `--profile dev` abre el repl con
+`read_file`, `write_file`, `edit_file` y `run_command` —la allowlist de `shell` del despliegue, con
+aprobación por llamada—; sin el flag rige la composición `default`. En Deno ese perfil necesita el
+permiso de ejecución:
+
+```bash
+deno run --env-file=.env --allow-env --allow-net \
+  --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+  --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" \
+  hosts/deno/bin.ts --profile dev repl
+```
+
+La forma de librería es host-free: `deno run examples/agent.ts` o su equivalente en Node y Bun, con
+los comandos de [`Node`](../docs/guia-node.md) y [`Bun`](../docs/guia-bun.md).
 
 ### `hello.ts` — el runtime de Stroma
 
@@ -133,10 +147,12 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
 Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/delete <id>`,
-`/approve <id> allow|deny [reason]`, `/quit`. Las sesiones se persisten como JSONL en
-`.rorqual/sessions`. Las ejecuciones no bloquean el lector, así que `/cancel` sigue disponible
-mientras el modelo responde. Este ejemplo todavía no monta `approvalComponent`, así que `/approve`
-solo tiene efecto con una composición que la incluya (ver la nota de la ruta de approval más abajo).
+`/approve [once|workspace] [reason]`, `/deny [once|workspace] [reason]`, `/quit`. Las sesiones se
+persisten como JSONL en `.rorqual/sessions`. Las ejecuciones no bloquean el lector, así que
+`/cancel` sigue disponible mientras el modelo responde. Este ejemplo todavía no monta
+`approvalComponent`, así que `/approve` y `/deny` solo tienen efecto con una composición que la
+incluya (ver la nota de la ruta de approval más abajo). Cuando la monta, el REPL contesta con
+`y`/`n`/`a` y `/quit` cancela la solicitud pendiente.
 
 Atajo de desarrollo: `deno task example:<host>:repl`.
 

@@ -1,7 +1,7 @@
 /** Contrato de modos y e2e del arnés de Bun (M15.2). */
 import { test } from "bun:test"
 import { assert, assertEquals } from "../../../tools/platform-contract/assert.ts"
-import { compose, launch, parse } from "@rorqual/launcher"
+import { compose, launch, type LaunchLayout, parse } from "@rorqual/launcher"
 import { runModesContract } from "../../../tools/platform-contract/modes.ts"
 import { createBunHarness, rootOptions, VERSION } from "../mod.ts"
 
@@ -207,4 +207,39 @@ async function tempDirectory(): Promise<string> {
   const { tmpdir } = await import("node:os")
   const { join } = await import("node:path")
   return await mkdtemp(join(tmpdir(), "rorqual-bun-"))
+}
+
+test("bun: capabilities monta shell con la allowlist del despliegue", () => {
+  const options = rootOptions({ layout: testLayout() })
+  const capabilities = options.sessionCompositions?.find((entry) => entry.name === "capabilities")
+  if (capabilities === undefined) throw new Error("capabilities must be registered with a layout")
+  assertEquals(capabilities.kinds?.includes("shell"), true)
+  const tree = capabilities.build({})
+  const list = Array.isArray(tree) ? tree : [tree]
+  assert(
+    list.some((component) => component.provide?.includes("shell")),
+    "the deployment must mount the shell capability",
+  )
+  assert(
+    list.some((component) => component.provide?.includes("fs")),
+    "the deployment must mount the fs capability",
+  )
+})
+
+test("bun: rootOptions monta el almacén de reglas persistentes", () => {
+  const options = rootOptions({ layout: testLayout() })
+  assert(options.approvalRules !== undefined, "approvalRules must be mounted with a layout")
+})
+
+function testLayout(): LaunchLayout {
+  const home = "/tmp/rorqual-home-test"
+  return {
+    home,
+    local: false,
+    workspace: "/tmp/rorqual-workspace-test",
+    sessions: `${home}/sessions`,
+    extensions: `${home}/extensions`,
+    rules: `${home}/rules`,
+    profiles: `${home}/profiles`,
+  }
 }

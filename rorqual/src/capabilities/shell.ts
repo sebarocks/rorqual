@@ -395,8 +395,10 @@ function runCommandTool(shell: ShellService): ToolDefinition {
       required: ["command"],
       additionalProperties: false,
     },
-    execute(input) {
-      return shell.run(parseRunRequest(input, "run_command"))
+    execute(input, signal) {
+      // La señal viaja hasta `shell.run`: es lo que ata la autorización pendiente al run y hace que
+      // cancelarlo (`/quit`, Ctrl-C) cierre la solicitud en vez de esperar el plazo entero.
+      return shell.run(parseRunRequest(input, "run_command"), signal)
     },
   }
 }

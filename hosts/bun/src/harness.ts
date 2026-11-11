@@ -26,6 +26,9 @@ export interface BunHarnessOptions {
 /** Puertos y registro del arnés de Bun. */
 const handler = createAssetHandler()
 
+/** Marcador de entrada: solo tiene sentido con un terminal interactivo en ambos extremos. */
+const BUN_INTERACTIVE = process.stdin.isTTY === true && process.stdout.isTTY === true
+
 export function createBunHarness(options: BunHarnessOptions = {}): Harness<LauncherPorts> {
   const workspace = options.workspace ?? process.cwd()
   const home = options.home ??
@@ -51,6 +54,7 @@ export function createBunHarness(options: BunHarnessOptions = {}): Harness<Launc
       pathStyle: bunPathStyle,
       ...(home === undefined ? {} : { home }),
       output: options.output ?? ((line: string) => console.log(line)),
+      ...(BUN_INTERACTIVE ? { write: (text: string) => process.stdout.write(text) } : {}),
       stdin: bunStdin,
       terminal: bunTerminal,
       serve: bunServe,

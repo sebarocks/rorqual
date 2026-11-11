@@ -316,6 +316,15 @@ export {
 } from "./src/commands.ts"
 export { coreCommandsComponent } from "./src/core-commands.ts"
 export {
+  type ApprovalAnswer,
+  type ApprovalSink,
+  type ApprovalTarget,
+  type ApprovalVerdict,
+  promptAnswer,
+  resolveApproval,
+} from "./src/approval-answers.ts"
+export {
+  APPROVAL_PROMPT,
   formatMessage,
   linePresenter,
   type LinePresenterOptions,
@@ -381,9 +390,14 @@ export {
 export {
   isProfileName,
   PROFILE_NAME,
+  profileDirectory,
+  profileFilePath,
   type ProfileReader,
   profileReader,
   type ProfileReaderOptions,
+  type SeededProfile,
+  seedProfiles,
+  type SeedProfilesOptions,
 } from "./src/profiles.ts"
 export { canonicalJson } from "./src/capabilities/approval-audit.ts"
 export { runManagerComponent, type RunManagerOptions } from "./src/runs.ts"

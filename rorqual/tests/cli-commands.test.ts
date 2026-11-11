@@ -13,6 +13,7 @@ import {
   commandsComponent,
   coreCommandsComponent,
   type Presenter,
+  promptAnswer,
 } from "../mod.ts"
 import "../src/contracts.ts"
 import {
@@ -176,6 +177,26 @@ Deno.test("/help se deriva de la tabla y oculta lo que la composición no monta"
   await withRules.ctx.fiber.dispose()
 })
 
+Deno.test("la CLI pinta el marcador de entrada cuando el host sabe escribir", async () => {
+  const ctx = Context.create()
+  await installInteractive(ctx, new MemorySessionFileSystem(), echoLlm())
+  await installCliCommands(ctx)
+  const writes: string[] = []
+  const cli = ctx.use(
+    cliComponent({
+      stdin: scripted(["/help", "/quit"]),
+      output: () => {},
+      write: (text) => writes.push(text),
+    }),
+  )
+  await cli.await()
+  await ctx.cli.run()
+
+  // Uno antes de `/help` y otro antes de `/quit`; sin `write` no habría ninguno.
+  assertEquals(writes, ["> ", "> "])
+  await ctx.fiber.dispose()
+})
+
 Deno.test("un presenter montado sustituye la salida por defecto", async () => {
   const ctx = Context.create()
   await installInteractive(ctx, new MemorySessionFileSystem(), echoLlm())
@@ -238,8 +259,20 @@ Deno.test("/help lista los built-ins en orden y con su uso", async () => {
   const lines = output.filter((line) => line.startsWith("  /"))
   assertEquals(lines[0]?.includes("/new"), true)
   assertEquals(lines.some((line) => line.includes("/use <id>")), true)
+  assertEquals(lines.some((line) => line.includes("/approve [once|workspace]")), true)
+  assertEquals(lines.some((line) => line.includes("/deny [once|workspace]")), true)
   assertEquals(lines.at(-1)?.includes("/help"), true)
   await ctx.fiber.dispose()
+})
+
+Deno.test("el prompt de aprobación traduce y/n/a y no confunde otras líneas", () => {
+  assertEquals(promptAnswer("y"), { verdict: "allow" })
+  assertEquals(promptAnswer(" YES "), { verdict: "allow" })
+  assertEquals(promptAnswer("n"), { verdict: "deny" })
+  assertEquals(promptAnswer("always"), { verdict: "allow", scope: "workspace" })
+  // Una palabra que parece una respuesta de comando no es una respuesta del prompt.
+  assertEquals(promptAnswer("once"), undefined)
+  assertEquals(promptAnswer("hola"), undefined)
 })
 
 Deno.test("los built-ins se registran y se retiran con su componente", async () => {

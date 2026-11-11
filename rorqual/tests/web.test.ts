@@ -1054,6 +1054,42 @@ Deno.test("webTools registra http_fetch con la allowlist del servicio y la retir
   await ctx.fiber.dispose()
 })
 
+Deno.test("cancelar la ejecución de http_fetch retira la aprobación pendiente", async () => {
+  const port = new FakeFetchPort()
+  const ctx = Context.create()
+  await installBase(ctx, { complete: () => Promise.resolve({ content: "unused" }) })
+  await installStorage(ctx, new MemorySessionFileSystem(), {
+    composition: [
+      approvalComponent({ policy: () => "ask", createId: () => "ap-1" }),
+      webProvider({ hosts: ["api.example.com"], methods: ["POST"], fetch: port }),
+      webTools(),
+      agentComponent(),
+    ],
+    createId: () => "session-web",
+  })
+  const session = await ctx.sessionStore.create()
+  const requested = new Promise<void>((resolve) => {
+    ctx.events.subscribe((event) => {
+      if (event.type === "approval.requested") resolve()
+    })
+  })
+
+  // La señal tiene que llegar a `web.fetch` a través de la tool; si se pierde, la solicitud no se
+  // cierra al abortar y el run espera el plazo de aprobación.
+  const controller = new AbortController()
+  const execution = session.tools.execute(
+    "http_fetch",
+    { url: "https://api.example.com/items", method: "POST", body: "x" },
+    controller.signal,
+  )
+  await withTimeout(requested)
+  controller.abort(new Error("stop the run"))
+  await assertRejects(() => withTimeout(execution, 1000))
+  assertEquals(session.service("approval")?.pending(), [])
+  assertEquals(port.fetches.length, 0)
+  await ctx.fiber.dispose()
+})
+
 Deno.test("una sesión compuesta con approval, webProvider y webTools ejecuta http_fetch en el loop", async () => {
   const port = new FakeFetchPort(() => response({ body: stream("contenido remoto") }))
   const ctx = Context.create()

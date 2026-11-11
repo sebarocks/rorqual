@@ -19,8 +19,9 @@ significa escribir tres archivos y mantenerlos alineados. El lanzador concentra 
 los modos como datos de un registro **en código** y deja la plataforma como lo único que cambia por
 host.
 
-No es un rediseño del harness: no añade capacidades ni puertos. Es el punto donde se enchufan M13
-(el perfil como fuente de selección) y M14 (artefactos de perfil).
+No es un rediseño del harness: no añade capacidades; el único puerto que suma —`write`, opcional— es
+del marcador de entrada de `repl`. Es el punto donde se enchufan M13 (el perfil como fuente de
+selección) y M14 (artefactos de perfil).
 
 ## 2. Lo que había antes de M15
 
@@ -140,9 +141,13 @@ combinación inválida falle como error de uso en `parse`, y `compose` recibe lo
 | ------------ | -------------------------------------------- | ---------------------------- | ---------------- | ------------------------------------------------- |
 | `ask`        | ninguno                                      | `terminal.ask` + `llm`       | esperar la señal | `terminal`, `sessionFileSystem`                   |
 | `profile`    | ninguno                                      | `terminal.ask` + instalación | esperar la señal | `terminal`, `extensionStore`, `sessionFileSystem` |
-| `repl`       | `coreCommandsComponent` + `cliComponent`     | `ctx.cli.run()`              | esperar la señal | `stdin`, `sessionFileSystem`                      |
+| `repl`       | `coreCommandsComponent` + `cliComponent`     | `ctx.cli.run()`              | esperar la señal | `stdin`, `write` (opcional), `sessionFileSystem`  |
 | `serve`      | `httpComponent` + `sseComponent`             | —                            | esperar la señal | `serve`, `sessionFileSystem`                      |
 | `serve --ui` | lo anterior + servidor de assets (entrega 3) | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`            |
+
+En `repl`, el puerto `write` es opcional: un host interactivo lo aporta para pintar el marcador de
+entrada sin salto de línea; con la entrada o la salida redirigidas no se pasa y la CLI no pinta
+prompt, así que un pipe no recibe marcadores.
 
 `web` **no** es un modo. Servir el cliente es una opción de `serve`, por dos razones: en un host sin
 socket «web» no existe, y el cliente ya no vive en el mismo origen que la API. Reservar el nombre
@@ -267,6 +272,10 @@ transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para e
   contrario serializa una `Selection` y la pasa como dato: el lanzador ya la acepta.
 - **El home de D117 existe**: `LauncherPorts.home` es un puerto, `--local` es la excepción de D119 y
   las raíces se resuelven en `resolveLayout`. El lanzador no lee entorno.
+- **El perfil de fábrica se siembra al arrancar.** `launch` escribe `profiles/dev/profile.json` si
+  falta —idempotente y sin pisar una declaración existente— antes de leer `--profile`, para que
+  `--profile dev` funcione en un home recién creado. La declaración vive en
+  `launcher/src/shipped.ts` y un home que no admite escritura arranca igual, sin el perfil.
 - **M14** no depende del lanzador: sus artefactos se montan en el árbol de sesión. El lanzador es
   donde el modo decide qué composición pasa al store, un solo lugar para las tres plataformas.
 

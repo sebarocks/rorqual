@@ -3,13 +3,14 @@
  *
  * Desde M17 el bucle no conoce ningún comando: los built-ins los registra
  * `coreCommandsComponent` en el servicio `commands` y la presentación es un `presenter`
- * sustituible. Aquí solo quedan la lectura de líneas, la selección de sesión, el filtro de eventos
- * por sesión activa y el despacho.
+ * sustituible. Aquí quedan la lectura de líneas, la selección de sesión, el filtro de eventos por
+ * sesión activa, el despacho y el enrutado de las respuestas al prompt de aprobación.
  */
 import type { Component, Context } from "@stroma/core"
 import type { Cli } from "./contracts.ts"
 import type { CommandResolution, CommandSurface } from "./commands.ts"
-import { linePresenter, type Presenter } from "./presenter.ts"
+import { promptAnswer, resolveApproval } from "./approval-answers.ts"
+import { APPROVAL_PROMPT, linePresenter, type Presenter } from "./presenter.ts"
 
 /**
  * Fábrica de entrada de líneas.
@@ -20,10 +21,24 @@ import { linePresenter, type Presenter } from "./presenter.ts"
  */
 export type StdinPort = (signal: AbortSignal) => AsyncIterable<string>
 
+/** Marcador por defecto de la entrada del REPL. */
+const DEFAULT_PROMPT = "> "
+
+/** Marcador mientras hay una aprobación pendiente: la respuesta es modal. */
+const ANSWER_PROMPT = "y/n/a> "
+
 export interface CliOptions {
   /** Entrada de líneas de la CLI. */
   readonly stdin: StdinPort
   readonly output?: (line: string) => void
+  /**
+   * Escritura sin salto de línea para el marcador de entrada.
+   *
+   * La aporta un host interactivo; sin ella no se pinta prompt, como en un pipe.
+   */
+  readonly write?: (text: string) => void
+  /** Marcador de entrada; por defecto `"> "`. */
+  readonly prompt?: string
 }
 
 export function cliComponent(options: CliOptions): Component {
@@ -38,10 +53,11 @@ export function cliComponent(options: CliOptions): Component {
     provide: ["cli"],
     apply: async function* (ctx) {
       const output = options.output ?? ((line: string) => console.log(line))
+      const write = options.write
+      const promptMark = options.prompt ?? DEFAULT_PROMPT
       // `get(..., false)` es la lectura no estricta: la ausencia de `presenter` no es un error, es
       // el caso normal. Un plugin que lo provee gana y la composición no cambia.
-      const presenter = (ctx.get("presenter", false) as Presenter | undefined) ??
-        linePresenter({ output })
+      const customPresenter = ctx.get("presenter", false) as Presenter | undefined
       let stopCurrent: (() => void) | undefined
       const cli: Cli = {
         async run() {
@@ -59,21 +75,20 @@ export function cliComponent(options: CliOptions): Component {
           const reportedRuns = new Set<string>()
           // Solicitudes de autorización pendientes de cualquier sesión: un approval bloquea la
           // ejecución que lo pidió, así que la CLI lo muestra aunque la sesión no sea la activa y
-          // `/approve` puede resolverlo por id.
+          // `/approve` o `/deny` resuelven la última sin pedir el id.
           const approvals = new Map<string, { readonly sessionId: string }>()
-          const unsubscribe = ctx.events.subscribe((event) => {
-            if (event.type === "approval.requested") {
-              approvals.set(event.request.id, { sessionId: event.sessionId })
-              presenter.event(event)
-              return
+          let awaiting = false
+          let promptShown = false
+          // Toda salida pasa por aquí: si el prompt está en pantalla se cierra su línea antes, para
+          // que el texto no se pegue al marcador.
+          const emit = (line: string): void => {
+            if (promptShown) {
+              write?.("\n")
+              promptShown = false
             }
-            if (event.type === "approval.resolved") approvals.delete(event.approvalId)
-            if (event.sessionId !== selectedId) return
-            if (TERMINAL_RUN_EVENTS.has(event.type) && "runId" in event) {
-              reportedRuns.add(event.runId)
-            }
-            presenter.event(event)
-          })
+            output(line)
+          }
+          const presenter = customPresenter ?? linePresenter({ output: emit })
           // La selección y el cierre son estado del bucle; los comandos los tocan por esta
           // superficie en vez de por variables compartidas.
           const surface: CommandSurface = {
@@ -83,57 +98,140 @@ export function cliComponent(options: CliOptions): Component {
             select(id) {
               selectedId = id
             },
-            line: output,
+            line: emit,
             stop() {
               stopped = true
             },
             requester: (approvalId) => approvals.get(approvalId)?.sessionId,
+            latestApproval() {
+              // `Map` conserva el orden de inserción: la última entrada es la solicitud más
+              // reciente que sigue pendiente.
+              const latest = [...approvals].at(-1)
+              return latest === undefined
+                ? undefined
+                : { id: latest[0], sessionId: latest[1].sessionId }
+            },
+            forgetApproval(approvalId) {
+              approvals.delete(approvalId)
+            },
           }
+          /**
+           * Pinta el marcador si el bucle espera entrada y no hay un run escribiendo.
+           *
+           * Con una aprobación pendiente el marcador es el de la respuesta modal; si el run de la
+           * sesión activa sigue vivo, el marcador espera a `run.settled` para no mezclarse con su
+           * salida.
+           */
+          const showPrompt = (): void => {
+            if (write === undefined || !awaiting || promptShown) return
+            if (surface.latestApproval() === undefined) {
+              if (selectedId !== undefined && ctx.runManager.active(selectedId) !== undefined) {
+                return
+              }
+              write(promptMark)
+            } else {
+              write(ANSWER_PROMPT)
+            }
+            promptShown = true
+          }
+          const unsubscribe = ctx.events.subscribe((event) => {
+            if (event.type === "approval.requested") {
+              approvals.set(event.request.id, { sessionId: event.sessionId })
+              presenter.event(event)
+              showPrompt()
+              return
+            }
+            if (event.type === "approval.resolved") approvals.delete(event.approvalId)
+            if (event.sessionId !== selectedId) return
+            if (TERMINAL_RUN_EVENTS.has(event.type) && "runId" in event) {
+              reportedRuns.add(event.runId)
+            }
+            presenter.event(event)
+            showPrompt()
+          })
 
-          output("Rorqual CLI. Use /help to list commands.")
+          emit("Rorqual CLI. Use /help to list commands.")
           const quarantined = ctx.sessionStore.quarantined()
           if (quarantined.length) {
             const ids = quarantined.map(({ id }) => id).join(", ")
-            output(
+            emit(
               `Warning: ${quarantined.length} quarantined session file(s): ${ids}. ` +
                 `Review or delete the .corrupt files in the sessions directory.`,
             )
           }
           try {
             while (!controller.signal.aborted && !stopped) {
+              awaiting = true
+              showPrompt()
               const next = await iterator.next()
-              if (next.done) break
+              awaiting = false
+              const promptWasShown = promptShown
+              promptShown = false
+              if (next.done) {
+                // EOF o Ctrl-D: cerrar la línea del marcador para no dejarlo pegado al prompt del
+                // shell que recupera el terminal.
+                if (promptWasShown) write?.("\n")
+                break
+              }
               const rawLine = next.value
               if (controller.signal.aborted || stopped) break
               const line = rawLine.trim()
               if (!line) continue
               if (line.startsWith("/")) {
+                const before = surface.latestApproval()
                 await dispatch(ctx.commands.resolve(line), line, ctx, surface)
+                // Un comando pudo resolver la solicitud del prompt activo y dejar otra esperando:
+                // volver a pedir la decisión evita que la siguiente línea se lea como un mensaje.
+                const after = surface.latestApproval()
+                if (before !== undefined && after !== undefined && after.id !== before.id) {
+                  emit(APPROVAL_PROMPT)
+                }
+                continue
+              }
+
+              // Con una solicitud pendiente el prompt es modal como el de `apt`: `y`, `n` y `a`
+              // contestan, y cualquier otra línea vuelve a pedir la decisión en vez de arrancar un
+              // run. Los comandos siguen disponibles porque se resuelven arriba.
+              const pending = surface.latestApproval()
+              if (pending !== undefined) {
+                const answer = promptAnswer(line)
+                if (answer === undefined) {
+                  emit(APPROVAL_PROMPT)
+                  continue
+                }
+                await resolveApproval(ctx, pending, answer, surface)
+                if (surface.latestApproval() !== undefined) emit(APPROVAL_PROMPT)
                 continue
               }
 
               if (!selectedId) {
                 const session = await ctx.sessionStore.create()
                 selectedId = session.id
-                output(`Created session ${session.id}`)
+                emit(`Created session ${session.id}`)
               }
               try {
                 const run = await ctx.runManager.start(selectedId, line)
-                output(`Started run ${run.id}`)
+                emit(`Started run ${run.id}`)
                 // `run.done` es la fuente de verdad del desenlace: si el evento terminal se perdió
                 // (por ejemplo, porque el usuario cambió de sesión con `/use` mientras corría), el
                 // fallo se reporta igualmente.
                 void run.done.then((result) => {
                   const reported = reportedRuns.delete(run.id)
                   if (!reported && result.status === "failed") {
-                    output(`Run ${run.id} failed: ${result.error}`)
+                    emit(`Run ${run.id} failed: ${result.error}`)
+                    showPrompt()
                   }
                 })
               } catch (error) {
-                output(error instanceof Error ? error.message : String(error))
+                emit(error instanceof Error ? error.message : String(error))
               }
             }
           } finally {
+            if (promptShown) {
+              write?.("\n")
+              promptShown = false
+            }
+            awaiting = false
             unsubscribe()
             stopCurrent = undefined
             stop()

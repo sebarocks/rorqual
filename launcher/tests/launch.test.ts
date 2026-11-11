@@ -390,3 +390,88 @@ Deno.test("launch: un fallo de composición devuelve 1 y nombra el host", async 
     true,
   )
 })
+
+/** Lector de perfiles sobre el mismo filesystem en memoria que usa el lanzador. */
+function memoryProfiles(
+  ports: ReturnType<typeof basePorts>,
+): { read: (name: string) => Promise<string | undefined>; list: () => Promise<readonly string[]> } {
+  const directory = `${ports.home}/profiles`
+  return {
+    read: (name) => ports.sessionFileSystem.readTextFile(`${directory}/${name}/profile.json`),
+    list: () => ports.sessionFileSystem.listDirectories(directory),
+  }
+}
+
+Deno.test("launch: siembra el perfil de fábrica en un home nuevo", async () => {
+  const ports = basePorts()
+  assertEquals(
+    await launch({ ...common, argv: ["--show", "repl"], ports, driver: unreachable }),
+    0,
+  )
+  const text = await ports.sessionFileSystem.readTextFile(
+    `${ports.home}/profiles/dev/profile.json`,
+  )
+  if (text === undefined) throw new Error("the shipped profile must be seeded")
+  const declaration = JSON.parse(text) as Record<string, unknown>
+  assertEquals(declaration.composition, "capabilities")
+  assertEquals(declaration.mode, "repl")
+  assertEquals(declaration.executionMode, undefined)
+})
+
+Deno.test("launch: el perfil sembrado se puede usar con --profile", async () => {
+  const ports = basePorts()
+  const root = rootOptions({
+    sessionCompositions: [{ name: "capabilities", description: "prueba", build: () => [] }],
+  })
+  const code = await launch({
+    host: common.host,
+    version: common.version,
+    registry: common.registry,
+    root,
+    argv: ["--show", "repl", "--profile", "dev"],
+    ports,
+    profiles: memoryProfiles(ports),
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes("composición: capabilities"), true)
+  assertEquals(text.includes("origen: perfil dev@"), true)
+})
+
+Deno.test("launch: la siembra no pisa un perfil existente ni se repite", async () => {
+  const ports = basePorts()
+  const file = `${ports.home}/profiles/dev/profile.json`
+  await ports.sessionFileSystem.appendTextFile(file, '{"v":1,"composition":"default"}\n')
+  const seed = () => launch({ ...common, argv: ["--show", "repl"], ports, driver: unreachable })
+  assertEquals(await seed(), 0)
+  assertEquals(await seed(), 0)
+  assertEquals(
+    await ports.sessionFileSystem.readTextFile(file),
+    '{"v":1,"composition":"default"}\n',
+  )
+})
+
+Deno.test("launch: --version no siembra el home", async () => {
+  const ports = basePorts()
+  assertEquals(await launch({ ...common, argv: ["--version"], ports, driver: unreachable }), 0)
+  assertEquals(
+    await ports.sessionFileSystem.readTextFile(`${ports.home}/profiles/dev/profile.json`),
+    undefined,
+  )
+})
+
+Deno.test("launch: un home de solo lectura no impide arrancar", async () => {
+  const ports = basePorts({
+    sessionFileSystem: {
+      ...basePorts().sessionFileSystem,
+      readTextFile: () => Promise.resolve(undefined),
+      ensureDirectory: () => Promise.reject(new Error("read-only")),
+    },
+  })
+  assertEquals(
+    await launch({ ...common, argv: ["--show", "repl"], ports, driver: unreachable }),
+    0,
+  )
+  assertEquals(ports.lines.join("\n").includes("composición: default"), true)
+})

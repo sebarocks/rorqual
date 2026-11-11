@@ -149,7 +149,9 @@ publiquen, el bin se instala y no necesita el repo.
 **Home y perfiles.** El estado durable —sesiones, extensiones y perfiles— vive en el **home**:
 `RORQUAL_HOME` o `~/.rorqual`. `--local` lo mueve a `<workspace>/.rorqual` (D119) y `--sessions`
 fija la raíz de sesiones. Un **perfil** es un archivo del home que elige una composición registrada
-en código y fija opciones que esa composición declara (M13):
+en código y fija opciones que esa composición declara (M13). Un home nuevo trae
+`profiles/dev/profile.json`, sembrado en el primer arranque que lo toca y nunca reescrito: elige
+`capabilities` y `repl`, y **no se aplica sin `--profile dev`**:
 
 ```json
 {
@@ -167,8 +169,12 @@ rorqual --show repl --profile dev    # selección validada, sin montar
 ```
 
 La composición `capabilities` monta `approval`, `fs` escribible con sus tools y las extensiones
-cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Sin perfil rige
-`default`, que es la de M15.
+cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Los tres arneses
+declaran ya `shell` con una allowlist de desarrollo (`cat`, `cp`, `find`, `git`, `grep`, `head`,
+`ls`, `mkdir`, `mv`, `rg`, `rm`, `sed`, `tail`, `wc`), así que `--profile dev` da `read_file`,
+`write_file`, `edit_file` y `run_command` con aprobación por llamada; `web` sigue sin declararse. En
+Deno, ese perfil necesita además `--allow-run` con la misma lista. Sin perfil rige `default`, que es
+la de M15.
 
 ## Comandos
 

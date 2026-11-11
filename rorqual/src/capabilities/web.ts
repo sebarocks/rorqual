@@ -539,8 +539,10 @@ function httpFetchTool(web: WebService): ToolDefinition {
       required: ["url"],
       additionalProperties: false,
     },
-    execute(input) {
-      return web.fetch(parseFetchRequest(input, "http_fetch"))
+    execute(input, signal) {
+      // Igual que en `run_command`: sin la señal, una autorización pendiente sobrevive al run que la
+      // pidió y el cierre se queda esperándola hasta el plazo.
+      return web.fetch(parseFetchRequest(input, "http_fetch"), signal)
     },
   }
 }

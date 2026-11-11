@@ -901,6 +901,39 @@ Deno.test("una sesión compuesta con approval, shellProvider y shellTools ejecut
   await ctx.fiber.dispose()
 })
 
+Deno.test("cancelar la ejecución de run_command retira la aprobación pendiente", async () => {
+  const runner = new FakeRunner()
+  const paths = new MemoryPathPort().addDirectory("/workspace")
+  const ctx = Context.create()
+  await installBase(ctx, { complete: () => Promise.resolve({ content: "unused" }) })
+  await installStorage(ctx, new MemorySessionFileSystem(), {
+    composition: [
+      approvalComponent({ policy: () => "ask", createId: () => "approval-1" }),
+      shellProvider({ commands: ["echo"], cwdRoots: ["/workspace"], runner, fileSystem: paths }),
+      shellTools(),
+      agentComponent(),
+    ],
+    createId: () => "session-1",
+  })
+  const session = await ctx.sessionStore.create()
+  const requested = new Promise<void>((resolve) => {
+    ctx.events.subscribe((event) => {
+      if (event.type === "approval.requested") resolve()
+    })
+  })
+
+  // La señal llega a la tool, de ahí al servicio y de ahí a la solicitud: sin ese recorrido, el
+  // aborto del run no cerraba la aprobación y el desmontaje esperaba al plazo entero.
+  const controller = new AbortController()
+  const execution = session.tools.execute("run_command", { command: "echo" }, controller.signal)
+  await withTimeout(requested)
+  controller.abort(new Error("stop the run"))
+  await assertRejects(() => withTimeout(execution, 1000))
+  assertEquals(session.service("approval")?.pending(), [])
+  assertEquals(runner.specs.length, 0)
+  await ctx.fiber.dispose()
+})
+
 Deno.test("en una sesión sin approval la tool deja la denegación como resultado de tool", async () => {
   const runner = new FakeRunner()
   const paths = new MemoryPathPort().addDirectory("/workspace")

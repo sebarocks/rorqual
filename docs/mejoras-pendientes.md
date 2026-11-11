@@ -491,9 +491,19 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Hecho (M17.1).** `commands` y `presenter` son keys de `Services`; `coreCommandsComponent`
   registra los diecinueve built-ins en una tabla, `/help` se deriva de ella y `requires` se
   comprueba al despachar; `RootOptions.plugins` monta componentes raíz; el presenter por defecto
-  tiene paridad exacta con M15 y uno montado lo sustituye; el bucle de
+  conserva la paridad con M15 y uno montado lo sustituye; el bucle de
   [`cli.ts`](../rorqual/src/cli.ts) ya no conoce ningún comando ni imprime eventos. Queda la entrega
   (b).
+- **Hecho (aprobaciones del REPL).** `/approve` y `/deny` ya no piden el id: contestan la última
+  solicitud anunciada, y el REPL añade un prompt modal `y`/`n`/`a` como el de `apt`. Comandos y
+  prompt comparten la resolución (`resolveApproval`), una línea que no es respuesta vuelve a pedir
+  la decisión en vez de arrancar un run, y `/quit` y Ctrl-C cancelan la aprobación pendiente. Para
+  eso `run_command` y `http_fetch` reenvían la señal de aborto al servicio; antes la perdían y el
+  cierre esperaba el plazo de cinco minutos de la solicitud. El marcador (`>` o `y/n/a>`) llega por
+  un `write` opcional que solo aporta un host interactivo; no sustituye al `output.write` de la
+  entrega (b), que sigue pendiente. Los tres hosts montan el almacén de reglas sobre `layout.rules`
+  (`<home>/rules` por defecto; `<workspace>/.rorqual/rules` con `--local`), así que `a` ya está
+  disponible en `repl`.
 - **Problema.** El modo `repl` funciona, pero no se puede extender sin editar el núcleo.
   [`cli.ts`](../rorqual/src/cli.ts) mezcla bucle de entrada, despacho de diecinueve comandos y
   presentación en un archivo; `/help` es una cadena literal y el formato de resultados —prefijos y

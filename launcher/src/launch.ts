@@ -9,6 +9,7 @@ import { compose, resolveComposition } from "./compose.ts"
 import { LauncherError } from "./errors.ts"
 import { resolveLayout } from "./layout.ts"
 import { loadProfile, seedFromProfile, validateProfile } from "./profile.ts"
+import { seedShippedProfiles } from "./shipped.ts"
 import {
   type ProfileLine,
   renderHelp,
@@ -32,6 +33,10 @@ export async function launch<P extends LauncherPorts>(
   config: LaunchConfig<P>,
 ): Promise<number> {
   const output = config.ports.output
+  // El home se siembra antes de leer ningún perfil, así que `--profile dev` funciona en un home
+  // recién creado. La siembra es idempotente y no pisa declaraciones; las presentaciones que no
+  // describen el home —ayuda, versión y lista de modos— no escriben nada.
+  if (!skipsHome(config.argv)) await seedHomeProfiles(config)
   let parsed: Parsed
   try {
     // El perfil se lee solo si la línea de comandos lo pide y no es una presentación: `--help`
@@ -127,6 +132,43 @@ export async function launch<P extends LauncherPorts>(
     output(`${config.host}: ${describe(error)}`)
     await handle.stop().catch(() => undefined)
     return 1
+  }
+}
+
+/**
+ * ¿La línea de comandos evita el home?
+ *
+ * `--help`, `--version` y `--list-modes` no describen el home ni arrancan nada, así que no lo
+ * siembran: son consultas puras. `--list-profiles` sí lo describe y por eso lo siembra.
+ */
+function skipsHome(argv: readonly string[]): boolean {
+  return argv.some((token) =>
+    token === "--help" || token === "--version" || token === "--list-modes"
+  )
+}
+
+/**
+ * Siembra el home con el perfil de fábrica.
+ *
+ * Un home que no admite escritura no impide arrancar: sin perfil de fábrica se sigue con `default`,
+ * que es el comportamiento anterior, así que el fallo no cambia el código de salida. Un `TypeError`
+ * sí sube: es un defecto de la declaración sembrada (por ejemplo, un nombre inválido), no una
+ * condición del entorno.
+ */
+async function seedHomeProfiles<P extends LauncherPorts>(
+  config: LaunchConfig<P>,
+): Promise<void> {
+  const home = config.ports.home
+  if (home === undefined) return
+  try {
+    await seedShippedProfiles({
+      fileSystem: config.ports.sessionFileSystem,
+      home,
+      pathStyle: config.ports.pathStyle,
+    })
+  } catch (error) {
+    if (error instanceof TypeError) throw error
+    // Silencio deliberado: la siembra es una comodidad del home, no parte del contrato de arranque.
   }
 }
 

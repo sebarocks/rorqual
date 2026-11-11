@@ -2,11 +2,19 @@
  * Presentación de la CLI como contrato (M17).
  *
  * El presenter traduce los eventos del bus a líneas; no decide qué se ejecuta ni qué se persiste.
- * El de por defecto tiene **paridad exacta** con la salida de M15: mismos prefijos, mismo truncado
- * y mismo detalle de aprobación. Un host o un plugin puede sustituirlo montando un componente que
- * provea `presenter`; la composición no cambia.
+ * El de por defecto conserva la paridad con M15 —mismos prefijos, mismo truncado y mismo detalle de
+ * aprobación— salvo el prompt `y/n/a`, que sustituye a la línea de «Reply /approve». Un host o un
+ * plugin puede sustituirlo montando un componente que provea `presenter`; la composición no cambia.
  */
 import { type HarnessEvent, type Message, UNSERIALIZABLE } from "./contracts.ts"
+
+/**
+ * Línea del prompt de aprobación.
+ *
+ * La imprime el presenter al anunciar la solicitud y el bucle la repite cuando la respuesta no la
+ * resuelve (por ejemplo, `a` sin almacén de reglas) o cuando queda otra pendiente.
+ */
+export const APPROVAL_PROMPT = "Allow? [y] once, [n] deny, [a] always (workspace rule), or /quit"
 
 /** Pinta hechos de la CLI. No escribe el transcript ni toca la sesión. */
 export interface Presenter {
@@ -47,7 +55,7 @@ export function linePresenter(options: LinePresenterOptions): Presenter {
         if (event.request.details !== undefined) {
           output(`  details: ${truncate(formatDetails(event.request.details))}`)
         }
-        output(`Reply /approve ${event.request.id} allow|deny [once|workspace] [reason]`)
+        output(APPROVAL_PROMPT)
       } else if (event.type === "approval.resolved") {
         output(`Approval ${event.approvalId} resolved: ${event.outcome}`)
       }

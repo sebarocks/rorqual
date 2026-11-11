@@ -1,13 +1,15 @@
-#!/usr/bin/env -S deno run --allow-env --allow-net --allow-read --allow-write
+#!/usr/bin/env -S deno run --allow-env --allow-net --allow-read --allow-write --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc
 /**
  * Bin de Rorqual para Deno.
  *
  *   deno run --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,RORQUAL_HOME,HOME,USERPROFILE \
  *     --allow-net --allow-read="$HOME/.rorqual" --allow-write="$HOME/.rorqual" \
+ *     --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
  *     hosts/deno/bin.ts serve
  *
  * Las sesiones y las extensiones viven en el home (D117): `RORQUAL_HOME` o `~/.rorqual`. `--local`
- * las mueve a `<workspace>/.rorqual` y `--sessions` fija la raíz de sesiones.
+ * las mueve a `<workspace>/.rorqual` y `--sessions` fija la raíz de sesiones. `--allow-run` solo
+ * hace falta para el perfil `dev`, que monta `run_command` con la allowlist del despliegue.
  *
  * El arnés aporta los puertos, el registro y el driver; el bin solo construye las `RootOptions` y
  * entrega la línea de comandos al lanzador.

@@ -26,6 +26,9 @@ export interface NodeHarnessOptions {
 /** Puertos y registro del arnés de Node. */
 const handler = createAssetHandler()
 
+/** Marcador de entrada: solo tiene sentido con un terminal interactivo en ambos extremos. */
+const NODE_INTERACTIVE = process.stdin.isTTY === true && process.stdout.isTTY === true
+
 export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<LauncherPorts> {
   const workspace = options.workspace ?? process.cwd()
   const home = options.home ??
@@ -51,6 +54,7 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
       pathStyle: nodePathStyle,
       ...(home === undefined ? {} : { home }),
       output: options.output ?? ((line: string) => console.log(line)),
+      ...(NODE_INTERACTIVE ? { write: (text: string) => process.stdout.write(text) } : {}),
       stdin: nodeStdin,
       terminal: nodeTerminal,
       serve: nodeServe,

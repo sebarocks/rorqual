@@ -99,19 +99,18 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
 Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/delete <id>`,
-`/approve <id> allow|deny [reason]`, `/quit`.
+`/approve [once|workspace] [reason]`, `/deny [once|workspace] [reason]`, `/quit`.
 
 Las sesiones se persisten en el **home** (`RORQUAL_HOME` o `$HOME/.rorqual/sessions`); con `--local`
 van a `<workspace>/.rorqual/sessions`. La composición `default` del bin no monta
-`approvalComponent`, así que `/approve` solo tiene efecto en una composición que incluya la
-capacidad: la `capabilities`, que se elige con un perfil (M13).
+`approvalComponent`, así que `/approve` y `/deny` solo tienen efecto en una composición que incluya
+la capacidad: la `capabilities`, que se elige con un perfil (M13). Cuando una tool pide
+autorización, el REPL espera `y` (permitir una vez), `n` (denegar) o `a` (recordar en el workspace);
+`/quit` y Ctrl-C cancelan la solicitud pendiente.
 
 ```bash
-# Un perfil del home elige la composición y fija opciones.
-mkdir -p "$HOME/.rorqual/profiles/dev"
-cat > "$HOME/.rorqual/profiles/dev/profile.json" <<'JSON'
-{ "v": 1, "composition": "capabilities", "mode": "repl" }
-JSON
+# El home siembra profiles/dev/profile.json en el primer arranque: no hace falta crearlo.
+# Elige `capabilities` (fs de lectura y escritura, shell) y el modo `repl`.
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts --profile dev repl
 
 # Sin montar: valida la selección y las capacidades.

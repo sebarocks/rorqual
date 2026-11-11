@@ -38,6 +38,13 @@ export interface LauncherPorts {
   /** Salida de líneas del host: el lanzador no escribe en `stdout` por su cuenta. */
   readonly output: (line: string) => void
   /**
+   * Escritura sin salto de línea para el marcador de entrada de `repl`.
+   *
+   * Solo la aporta un host interactivo: con la entrada o la salida redirigidas no hay prompt que
+   * mostrar y un pipe no debe recibir marcadores. El lanzador no escribe en `stdout` por su cuenta.
+   */
+  readonly write?: (text: string) => void
+  /**
    * Home del harness resuelto por el arnés (D117), ya absoluto.
    *
    * Es opcional porque un host puede no ofrecer convención de home: entonces el lanzador no inventa

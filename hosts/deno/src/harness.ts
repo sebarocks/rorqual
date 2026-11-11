@@ -25,6 +25,19 @@ export interface DenoHarnessOptions {
 /** Puertos y registro del arnés de Deno. */
 const handler = createAssetHandler()
 
+/** Marcador de entrada: solo tiene sentido con un terminal interactivo en ambos extremos. */
+const DENO_INTERACTIVE = Deno.stdin.isTerminal() && Deno.stdout.isTerminal()
+const WRITE_ENCODER = new TextEncoder()
+
+/** Escritura sin salto para el prompt; una salida cerrada no impide seguir leyendo. */
+function writePrompt(text: string): void {
+  try {
+    Deno.stdout.writeSync(WRITE_ENCODER.encode(text))
+  } catch {
+    // Silencio deliberado: el prompt es una comodidad de la terminal, no parte del contrato.
+  }
+}
+
 export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<LauncherPorts> {
   const workspace = options.workspace ?? Deno.cwd()
   const home = options.home ??
@@ -50,6 +63,7 @@ export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<Lau
       pathStyle: denoPathStyle,
       ...(home === undefined ? {} : { home }),
       output: options.output ?? ((line: string) => console.log(line)),
+      ...(DENO_INTERACTIVE ? { write: writePrompt } : {}),
       stdin: denoStdin,
       terminal: denoTerminal,
       serve: denoServe,

@@ -37,6 +37,19 @@ export interface CommandSurface {
   stop(): void
   /** Sesión que pidió una aprobación todavía pendiente, si sigue pendiente. */
   requester(approvalId: string): string | undefined
+  /**
+   * La aprobación pendiente más reciente, en orden de llegada.
+   *
+   * Es la que la CLI acaba de anunciar. `/approve` y `/deny` la usan cuando no se escribe un id.
+   */
+  latestApproval(): { readonly id: string; readonly sessionId: string } | undefined
+  /**
+   * Olvida una solicitud que este cliente acaba de resolver.
+   *
+   * El evento `approval.resolved` también la retira, pero llega después de la auditoría: sin este
+   * olvido inmediato, una respuesta seguida de otra vería como pendiente la que ya se contestó.
+   */
+  forgetApproval(approvalId: string): void
 }
 
 /** Un comando declarado por un componente. */

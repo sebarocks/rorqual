@@ -2,6 +2,7 @@ import { assertEquals, assertRejects } from "@std/assert"
 import { Context } from "@stroma/core"
 import {
   agentComponent,
+  APPROVAL_PROMPT,
   approvalComponent,
   approvalRulesComponent,
   cliComponent,
@@ -605,7 +606,7 @@ Deno.test("la composición es configurable y el arranque no monta árboles", asy
   await ctx.fiber.dispose()
 })
 
-Deno.test("la CLI muestra la solicitud de approval y la resuelve con /approve", async () => {
+Deno.test("la CLI muestra la solicitud de approval y la resuelve con el prompt", async () => {
   const fileSystem = new MemorySessionFileSystem()
   const ctx = Context.create()
   let executed = 0
@@ -638,24 +639,20 @@ Deno.test("la CLI muestra la solicitud de approval y la resuelve con /approve", 
   })
 
   const output: string[] = []
-  let approvalId = ""
   let markRequested!: () => void
   const requested = new Promise<void>((resolve) => markRequested = resolve)
   let markFinished!: () => void
   const finished = new Promise<void>((resolve) => markFinished = resolve)
   ctx.events.subscribe((event) => {
-    if (event.type === "approval.requested") {
-      approvalId = event.request.id
-      markRequested()
-    }
+    if (event.type === "approval.requested") markRequested()
     if (event.type === "run.completed") markFinished()
   })
   const commands = async function* () {
     yield "run it"
     await requested
-    yield `/approve ${approvalId} allow`
+    yield "y"
     await finished
-    yield `/approve ${approvalId} allow`
+    yield "/approve"
     yield "/quit"
   }
   await installCliCommands(ctx)
@@ -674,9 +671,7 @@ Deno.test("la CLI muestra la solicitud de approval y la resuelve con /approve", 
     true,
   )
   assertEquals(
-    output.some((line) =>
-      line === "Reply /approve approval-1 allow|deny [once|workspace] [reason]"
-    ),
+    output.some((line) => line === APPROVAL_PROMPT),
     true,
   )
   // El detalle que declaró la tool se muestra: es lo que la persona que decide necesita ver.
@@ -687,8 +682,132 @@ Deno.test("la CLI muestra la solicitud de approval y la resuelve con /approve", 
   assertEquals(output.some((line) => line === "Approval approval-1: allowed"), true)
   assertEquals(output.some((line) => line === "Tool result: ran"), true)
   // La solicitud ya resuelta no se puede volver a contestar.
-  assertEquals(output.some((line) => line === "No pending approval: approval-1"), true)
+  assertEquals(output.some((line) => line === "No pending approval."), true)
 
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el prompt de aprobación es modal y responde n", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  let executed = 0
+  let calls = 0
+  await installBase(ctx, {
+    complete() {
+      calls += 1
+      return Promise.resolve(
+        calls === 1
+          ? { content: "", toolCalls: [{ id: "call-1", name: "run_command", input: {} }] }
+          : { content: "done" },
+      )
+    },
+  })
+  ctx.tools.register({
+    name: "run_command",
+    description: "Fake guarded tool",
+    approval: () => ({ kind: "shell", summary: "Run a fake command" }),
+    execute: () => {
+      executed += 1
+      return "ran"
+    },
+  })
+  await installStorage(ctx, fileSystem, {
+    composition: [approvalComponent({ createId: () => "approval-1" }), agentComponent()],
+  })
+
+  const output: string[] = []
+  const writes: string[] = []
+  let markRequested!: () => void
+  const requested = new Promise<void>((resolve) => markRequested = resolve)
+  let markFinished!: () => void
+  const finished = new Promise<void>((resolve) => markFinished = resolve)
+  ctx.events.subscribe((event) => {
+    if (event.type === "approval.requested") markRequested()
+    if (event.type === "run.completed") markFinished()
+  })
+  const commands = async function* () {
+    yield "run it"
+    await requested
+    // Una línea que no es respuesta no arranca un run: el prompt sigue activo.
+    yield "hola"
+    yield "n"
+    await finished
+    yield "/quit"
+  }
+  await installCliCommands(ctx)
+  const cli = ctx.use(
+    cliComponent({
+      stdin: () => commands(),
+      output: (line) => output.push(line),
+      write: (text) => writes.push(text),
+    }),
+  )
+  await cli.await()
+  await ctx.cli.run()
+
+  assertEquals(executed, 0)
+  assertEquals(output.includes("Approval approval-1: denied"), true)
+  assertEquals(output.some((line) => line.startsWith("Tool result:")), true)
+  // El prompt se imprimió al anunciar y otra vez tras la línea que no era respuesta.
+  assertEquals(output.filter((line) => line === APPROVAL_PROMPT).length, 2)
+  assertEquals(output.filter((line) => line.startsWith("Started run ")).length, 1)
+  // El marcador normal espera a que el run termine; con la aprobación pendiente es el de y/n/a.
+  assertEquals(writes[0], "> ")
+  assertEquals(writes.filter((text) => text === "y/n/a> ").length >= 2, true)
+  assertEquals(writes.includes("> "), true)
+
+  await ctx.fiber.dispose()
+})
+
+Deno.test("/approve contesta la última solicitud pendiente", async () => {
+  const ctx = Context.create()
+  await installBase(ctx, echoLlm())
+  let approvals = 0
+  await installStorage(ctx, new MemorySessionFileSystem(), {
+    composition: [
+      approvalComponent({ createId: () => `approval-${++approvals}` }),
+      agentComponent(),
+    ],
+  })
+  const first = await ctx.sessionStore.create()
+  const second = await ctx.sessionStore.create()
+  const firstApproval = (await ctx.sessionStore.open(first.id))?.service("approval")
+  const secondApproval = (await ctx.sessionStore.open(second.id))?.service("approval")
+  if (firstApproval === undefined || secondApproval === undefined) {
+    throw new Error("the sessions must mount the approval service")
+  }
+
+  const output: string[] = []
+  const resolved: string[] = []
+  let markResolved!: () => void
+  const allResolved = new Promise<void>((resolve) => markResolved = resolve)
+  ctx.events.subscribe((event) => {
+    if (event.type !== "approval.resolved") return
+    resolved.push(event.approvalId)
+    if (resolved.length === 2) markResolved()
+  })
+  const commands = async function* () {
+    // Las dos solicitudes se publican antes de leer la primera respuesta: el orden de llegada es
+    // el de A y luego el de B.
+    void firstApproval.request({ sessionId: first.id, kind: "shell", summary: "First" })
+    void secondApproval.request({ sessionId: second.id, kind: "shell", summary: "Second" })
+    yield "/approve"
+    yield "/approve"
+    await allResolved
+    yield "/quit"
+  }
+  await installCliCommands(ctx)
+  const cli = ctx.use(
+    cliComponent({ stdin: () => commands(), output: (line) => output.push(line) }),
+  )
+  await cli.await()
+  await ctx.cli.run()
+
+  // La primera solicitud era la de A y quedó pendiente cuando se aprobó la de B: `/approve`
+  // siempre contesta la última anunciada, no la primera.
+  assertEquals(resolved, ["approval-2", "approval-1"])
+  assertEquals(output.includes("Approval approval-2: allowed"), true)
+  assertEquals(output.includes("Approval approval-1: allowed"), true)
   await ctx.fiber.dispose()
 })
 
@@ -724,22 +843,18 @@ Deno.test("la CLI crea, lista y revoca una regla de workspace", async () => {
   await ctx.use(approvalRulesComponent({ store: rules })).await()
 
   const output: string[] = []
-  let approvalId = ""
   let markRequested!: () => void
   const requested = new Promise<void>((resolve) => markRequested = resolve)
   let markFinished!: () => void
   const finished = new Promise<void>((resolve) => markFinished = resolve)
   ctx.events.subscribe((event) => {
-    if (event.type === "approval.requested") {
-      approvalId = event.request.id
-      markRequested()
-    }
+    if (event.type === "approval.requested") markRequested()
     if (event.type === "run.completed") markFinished()
   })
   const commands = async function* () {
     yield "run it"
     await requested
-    yield `/approve ${approvalId} allow workspace`
+    yield "/approve workspace"
     await finished
     yield "/rules"
     yield `/revoke ${[...rules.rules.keys()][0]}`

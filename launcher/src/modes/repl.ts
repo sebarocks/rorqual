@@ -20,7 +20,11 @@ export const replComposition: Composition<LauncherPorts> = {
     // Los built-ins son de la CLI, no del árbol raíz: `serve` no los monta.
     return [
       coreCommandsComponent(),
-      cliComponent({ stdin: ports.stdin, output: ports.output }),
+      cliComponent({
+        stdin: ports.stdin,
+        output: ports.output,
+        ...(ports.write === undefined ? {} : { write: ports.write }),
+      }),
     ]
   },
   start: (ctx) => ctx.cli.run(),

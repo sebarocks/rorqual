@@ -8,7 +8,8 @@
  */
 import type { Component, Context } from "@stroma/core"
 import type { ApprovalRuleStore, ApprovalScope } from "./contracts.ts"
-import type { CliCommand } from "./commands.ts"
+import type { CliCommand, CommandInvocation, CommandSurface } from "./commands.ts"
+import { type ApprovalVerdict, resolveApproval } from "./approval-answers.ts"
 import { formatMessage, preview } from "./presenter.ts"
 
 /** `true` si el componente puede ofrecer todos los servicios que el comando declara. */
@@ -239,48 +240,45 @@ const TOOLS: CliCommand = {
 
 const APPROVE: CliCommand = {
   name: "/approve",
-  usage: "/approve <id> allow|deny [once|workspace] [reason]",
-  description: "Answer a pending approval",
+  usage: "/approve [once|workspace] [reason]",
+  description: "Approve the latest pending request",
   requires: ["sessionStore", "runManager"],
-  run: async (ctx, invocation, surface) => {
-    const [id, verdict, ...rest] = invocation.args
-    // `[once|workspace]` es opcional y va antes del motivo: así un motivo que empiece por «once»
-    // no se confunde con el ámbito.
-    const first = rest[0]
-    const scope: ApprovalScope | undefined = first === "once" || first === "workspace"
-      ? first
-      : undefined
-    if (scope !== undefined) rest.shift()
-    const reason = rest.join(" ").trim()
-    const sessionId = id === undefined ? undefined : surface.requester(id)
-    if (id === undefined || (verdict !== "allow" && verdict !== "deny")) {
-      return surface.line("Usage: /approve <id> allow|deny [once|workspace] [reason]")
-    }
-    if (sessionId === undefined) return surface.line(`No pending approval: ${id}`)
-    // La solicitud la resuelve el servicio de la sesión que la pidió; la CLI solo traduce el
-    // comando.
-    const managed = await ctx.sessionStore.open(sessionId)
-    const approval = managed?.service("approval")
-    const pending = approval?.pending().find((request) => request.id === id)
-    if (scope === "workspace" && approval?.scopes().includes("workspace") !== true) {
-      return surface.line("This session has no persistent rule store; use once")
-    }
-    if (scope === "workspace" && pending?.inputDigest === undefined) {
-      return surface.line("The request has no input digest to bind a workspace rule; use once")
-    }
-    const resolved = approval?.resolve(id, {
-      outcome: verdict === "allow" ? "allowed" : "denied",
-      ...(scope === undefined ? {} : { scope }),
-      ...(reason ? { reason } : {}),
-    }) ?? false
-    surface.line(
-      resolved
-        ? `Approval ${id}: ${verdict === "allow" ? "allowed" : "denied"}${
-          scope === "workspace" ? " (workspace rule)" : ""
-        }`
-        : `Approval ${id} is no longer pending`,
-    )
-  },
+  run: (ctx, invocation, surface) => answer(ctx, invocation, surface, "allow"),
+}
+
+const DENY: CliCommand = {
+  name: "/deny",
+  usage: "/deny [once|workspace] [reason]",
+  description: "Deny the latest pending request",
+  requires: ["sessionStore", "runManager"],
+  run: (ctx, invocation, surface) => answer(ctx, invocation, surface, "deny"),
+}
+
+/**
+ * Contesta la solicitud pendiente más reciente desde un comando.
+ *
+ * El id no se escribe: el comando contesta la última anunciada. El ámbito y el motivo son opcionales
+ * y van en ese orden, así que un motivo que empiece por «once» o «workspace» se lee como ámbito. El
+ * prompt `y/n/a` usa la misma resolución (`resolveApproval`), así que ambos caminos no divergen.
+ */
+async function answer(
+  ctx: Context,
+  invocation: CommandInvocation,
+  surface: CommandSurface,
+  verdict: ApprovalVerdict,
+): Promise<void> {
+  const [first, ...rest] = invocation.args
+  const scope: ApprovalScope | undefined = first === "once" || first === "workspace"
+    ? first
+    : undefined
+  const reason = (scope === undefined ? invocation.args : rest).join(" ").trim()
+  const target = surface.latestApproval()
+  if (target === undefined) return surface.line("No pending approval.")
+  await resolveApproval(ctx, target, {
+    verdict,
+    ...(scope === undefined ? {} : { scope }),
+    ...(reason.length === 0 ? {} : { reason }),
+  }, surface)
 }
 
 const RULES: CliCommand = {
@@ -386,6 +384,7 @@ const CORE_COMMANDS: readonly CliCommand[] = [
   PROMPT,
   DELETE,
   APPROVE,
+  DENY,
   RULES,
   REVOKE,
   QUIT,

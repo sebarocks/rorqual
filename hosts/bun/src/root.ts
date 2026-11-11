@@ -6,11 +6,67 @@ import {
   defaultCompositionEntry,
   homeLayout,
   type InstructionsOptions,
+  jsonlApprovalRuleStore,
   type Llm,
   openAiCompatibleLlm,
 } from "@rorqual/harness"
 import type { LaunchLayout, RootOptions } from "@rorqual/launcher"
-import { bunExtensionStore, bunFileSystem, bunPathPort, bunPathStyle } from "@rorqual/platform-bun"
+import {
+  bunCommandRunner,
+  bunEnvironment,
+  bunExtensionStore,
+  bunFileSystem,
+  bunPathPort,
+  bunPathStyle,
+  bunSessionFileSystem,
+} from "@rorqual/platform-bun"
+
+/**
+ * Allowlist de `shell` (D93): nombres exactos, sin rutas ni intérpretes.
+ *
+ * Es dato del despliegue, no del perfil: un perfil elige `capabilities`, pero no puede ampliar los
+ * comandos que el host declara. La aprobación por clase `shell` sigue decidiendo en cada llamada.
+ */
+const SHELL_COMMANDS: readonly string[] = Object.freeze([
+  "cat",
+  "cp",
+  "find",
+  "git",
+  "grep",
+  "head",
+  "ls",
+  "mkdir",
+  "mv",
+  "rg",
+  "rm",
+  "sed",
+  "tail",
+  "wc",
+])
+
+/** Variables que el proceso hijo recibe; fuera de la lista arranca sin ellas. */
+const SHELL_ENV: readonly string[] = Object.freeze([
+  "HOME",
+  "LANG",
+  "LC_ALL",
+  "PATH",
+  "TERM",
+  "TMPDIR",
+  "USER",
+])
+
+/** Entorno del que `shell` copia su allowlist. Bun lo lee del proceso, sin permiso aparte. */
+function shellEnvironment(): Readonly<Record<string, string>> {
+  return bunEnvironment()
+}
+
+/** Lo que el despliegue aporta para montar `shell` en `capabilities` y en `creator`. */
+const SHELL_OPTIONS = Object.freeze({
+  runner: bunCommandRunner,
+  shellCommands: SHELL_COMMANDS,
+  envAllowlist: SHELL_ENV,
+  environment: shellEnvironment,
+})
 
 export interface RootEnvironment {
   readonly apiKey?: string
@@ -35,7 +91,9 @@ export interface RootEnvironment {
  *
  * Registra dos composiciones: `default`, la de M15, y `capabilities`, la del agente de trabajo. La
  * segunda solo existe cuando hay layout, porque necesita el workspace y —si hay home— el store de
- * extensiones. El perfil elige por nombre; sin perfil rige `default`.
+ * extensiones. Con layout monta también las reglas persistentes en `layout.rules` (el home o, con
+ * `--local`, `<workspace>/.rorqual`); sin esa raíz, `a`/`/approve workspace` falla cerrado. El
+ * perfil elige por nombre; sin perfil rige `default`.
  */
 export function rootOptions(environment: RootEnvironment = {}): RootOptions {
   const { apiKey, model, baseUrl, layout } = environment
@@ -48,6 +106,14 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
   const extensionStore = layout?.profiles === undefined ? undefined : bunExtensionStore({
     profiles: layout.profiles,
   })
+  // Reglas persistentes del workspace (M4b): viven en el home o, con `--local`, en
+  // `<workspace>/.rorqual`; `layout.rules` ya resolvió esa raíz. Sin ella no se ofrece el
+  // ámbito `workspace` y `a`/`/approve workspace` falla cerrado.
+  const approvalRules = layout?.rules === undefined ? undefined : jsonlApprovalRuleStore({
+    directory: layout.rules,
+    workspace: layout.workspace,
+    fileSystem: bunSessionFileSystem,
+  })
   return {
     llm: apiKey !== undefined && model !== undefined
       ? openAiCompatibleLlm({
@@ -58,6 +124,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       })
       : missingLlm(),
     tools: [calculateTool()],
+    ...(approvalRules === undefined ? {} : { approvalRules }),
     sessionCompositions: layout === undefined ? [defaultCompositionEntry({ instructions })] : [
       defaultCompositionEntry({ instructions }),
       capabilitiesComposition({
@@ -65,6 +132,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
         fileSystem: bunFileSystem,
         pathPort: bunPathPort,
         instructions,
+        ...SHELL_OPTIONS,
         ...(extensionStore === undefined ? {} : { extensionStore }),
       }),
       // El Creator es una composición registrada, no un modo: el perfil la elige por nombre
@@ -75,6 +143,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
           fileSystem: bunFileSystem,
           pathPort: bunPathPort,
           instructions,
+          ...SHELL_OPTIONS,
           extensionStore,
         }),
       ]),

@@ -24,6 +24,29 @@ export function isProfileName(value: unknown): value is string {
   return typeof value === "string" && PROFILE_NAME.test(value)
 }
 
+/** Directorio de un perfil bajo el home: `<home>/profiles/<name>`. */
+export function profileDirectory(
+  home: string,
+  name: string,
+  pathStyle: PathStyle = "posix",
+): string {
+  return childPath(homeLayout(home, pathStyle).profiles, name, pathStyle)
+}
+
+/**
+ * Archivo de declaración de un perfil: `<home>/profiles/<name>/profile.json`.
+ *
+ * No valida el nombre: el lector y la siembra lo comprueban antes, y quien construya una ruta con
+ * un nombre ajeno a `PROFILE_NAME` se sale de `profiles/`.
+ */
+export function profileFilePath(
+  home: string,
+  name: string,
+  pathStyle: PathStyle = "posix",
+): string {
+  return childPath(profileDirectory(home, name, pathStyle), PROFILE_FILE, pathStyle)
+}
+
 /**
  * Texto de una declaración y nombres presentes en el home.
  *
@@ -52,12 +75,56 @@ export function profileReader(options: ProfileReaderOptions): ProfileReader {
   return {
     read(name) {
       if (!isProfileName(name)) return Promise.resolve(undefined)
-      const file = childPath(childPath(directory, name, style), PROFILE_FILE, style)
-      return options.fileSystem.readTextFile(file)
+      return options.fileSystem.readTextFile(profileFilePath(options.home, name, style))
     },
     async list() {
       const names = await options.fileSystem.listDirectories(directory)
       return names.filter(isProfileName).sort()
     },
   }
+}
+
+/** Declaración que un home nuevo recibe una sola vez: nombre de perfil y texto JSON. */
+export interface SeededProfile {
+  readonly name: string
+  /** Texto de `profile.json`; se escribe tal cual y su esquema lo valida el lanzador al leerlo. */
+  readonly declaration: string
+}
+
+export interface SeedProfilesOptions {
+  readonly fileSystem: SessionFileSystem
+  /** Home del harness, ya absoluto; las raíces salen de `homeLayout`. */
+  readonly home: string
+  /** Reglas de ruta del host. Por defecto `posix`. */
+  readonly pathStyle?: PathStyle
+  readonly profiles: readonly SeededProfile[]
+}
+
+/**
+ * Siembra las declaraciones de fábrica que falten bajo `<home>/profiles`.
+ *
+ * Es **idempotente y no destructiva**: una declaración existente no se toca —aunque el texto no
+ * valide—, porque el home es de quien lo usa y la siembra es una comodidad, no una migración. Un
+ * nombre inválido sí es un defecto de composición y falla antes de escribir nada de ese perfil.
+ *
+ * Devuelve los nombres que escribió, para que el llamador pueda probar la idempotencia sin leer el
+ * filesystem por su cuenta.
+ */
+export async function seedProfiles(
+  options: SeedProfilesOptions,
+): Promise<readonly string[]> {
+  const style = options.pathStyle ?? "posix"
+  const written: string[] = []
+  for (const seeded of options.profiles) {
+    if (!isProfileName(seeded.name)) {
+      throw new TypeError(`cannot seed an invalid profile name: "${seeded.name}"`)
+    }
+    const file = profileFilePath(options.home, seeded.name, style)
+    const existing = await options.fileSystem.readTextFile(file)
+    if (existing !== undefined) continue
+    await options.fileSystem.ensureDirectory(profileDirectory(options.home, seeded.name, style))
+    await options.fileSystem.appendTextFile(file, seeded.declaration)
+    written.push(seeded.name)
+  }
+  return written
 }

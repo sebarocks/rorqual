@@ -157,7 +157,8 @@ El modo `repl` monta `coreCommandsComponent` y `cliComponent` con el `stdin` del
 ```text
 /new /sessions /use <id> /history /entries /fork [entryId] /clone /cancel /tools
 /containment /usage /compact [instrucciones] /prompt /delete <id>
-/approve <id> allow|deny [once|workspace] [reason] /rules /revoke <ruleId> /quit /help
+/approve [once|workspace] [reason] /deny [once|workspace] [reason]
+/rules /revoke <ruleId> /quit /help
 ```
 
 Un componente raíz declarado en `RootOptions.plugins` puede añadir comandos (`commands.add`) o
@@ -184,10 +185,21 @@ corromperlos. El historial completo se conserva; la compactación solo cambia el
 modelo**.
 
 > La composición `default` de [`hosts/deno/bin.ts`](../hosts/deno/bin.ts) **no** monta
-> `approvalComponent`, así que `/approve` no tiene efecto con ella. La composición `capabilities`,
-> que se elige con un perfil, sí lo monta junto con `fs` y las extensiones. `/help` oculta `/rules`
-> y `/revoke` cuando la composición no provee `approvalRules`. La tool `calculate` tampoco pide
-> autorización.
+> `approvalComponent`, así que `/approve` y `/deny` no tienen efecto con ella. La composición
+> `capabilities`, que se elige con un perfil, sí lo monta junto con `fs` y las extensiones. `/help`
+> oculta `/rules` y `/revoke` cuando la composición no provee `approvalRules`. La tool `calculate`
+> tampoco pide autorización.
+>
+> **Aprobaciones interactivas.** Cuando una tool pide autorización, el REPL imprime la tarjeta y
+> espera `y` (permitir esta vez), `n` (denegar) o `a` (permitir y recordar en el workspace). El
+> marcador de entrada es `>`; con una solicitud pendiente pasa a `y/n/a>`. Durante un run no se
+> pinta, para no mezclarse con su salida, y reaparece cuando el run termina. Mientras una solicitud
+> está pendiente el prompt es **modal**, como el de `apt`: otra línea no arranca un run y se vuelve
+> a pedir la decisión, aunque los comandos (`/quit`, `/help`, …) siguen disponibles.
+> `/approve [once|workspace] [motivo]` y `/deny [once|workspace] [motivo]` son la vía explícita y
+> contestan la solicitud **más reciente**, sin escribir su id. `/quit`, `/cancel` y Ctrl-C cierran
+> la autorización pendiente del run: la cancelación viaja hasta `approval` en vez de esperar su
+> plazo.
 
 ### 4.2 Servidor HTTP + SSE, con `curl`
 
@@ -379,11 +391,17 @@ Un **perfil** es un archivo del home que elige una composición registrada en c�
 opciones que esa composición declara. No aporta módulos, rutas ni secretos: es un dato inerte que el
 lanzador valida antes de montar nada.
 
+Un hogar recién creado arranca con el perfil **`dev`** ya sembrado: elige `capabilities`
+—`read_file`, `list_dir`, `write_file` y `edit_file`, más `run_command` con la allowlist de `shell`
+del despliegue— y abre en `repl`. La siembra ocurre en el primer arranque que toca el hogar, es
+idempotente y no pisa una declaración existente. El perfil **no se aplica solo**: sin
+`--profile dev` el arranque sigue siendo `default`.
+
 ```text
 <home>/                       # RORQUAL_HOME o ~/.rorqual
   sessions/<id>.jsonl
   extensions/<id>/
-  profiles/dev/profile.json
+  profiles/dev/profile.json   # sembrado al primer arranque
   profiles/dev/extensions/index.jsonl
   profiles/dev/extensions/approvals.jsonl
   profiles/dev/declarations/<hash>.json
@@ -413,13 +431,27 @@ Reglas que conviene conocer:
   perfil; con modo explícito, gana el de la línea.
 - **El perfil no puede inventar capacidades.** Una capacidad que la composición no monta, o una
   opción que no declara, es un error con el nombre del campo. `shell` y `web` solo se montan si el
-  despliegue declara su allowlist en código.
+  despliegue declara su allowlist en código; los tres arneses de hoy declaran `shell` con una
+  allowlist de desarrollo (`cat`, `cp`, `find`, `git`, `grep`, `head`, `ls`, `mkdir`, `mv`, `rg`,
+  `rm`, `sed`, `tail`, `wc`) y todavía no declaran `web`.
 - **`approval.policy` es una tabla por clase de operación** (`shell`, `fs.write`, `web.mutate`,
   `extension.install`, las que declare el despliegue). Lo omitido decide `ask`; la política decide
   primero y las reglas persistentes solo afinan el `ask`.
 - **La composición por defecto sigue siendo `default`.** Un perfil es la forma de elegir
   `capabilities`, que monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay
   store.
+- **El perfil de fábrica se siembra, no se impone.** `profiles/dev/profile.json` se escribe solo si
+  falta; si ya existe no se toca, aunque no valide. En Deno, `run_command` necesita además el
+  permiso de ejecución con la allowlist del despliegue:
+
+  ```bash
+  deno run --env-file=.env --allow-env --allow-net \
+    --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+    --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" \
+    hosts/deno/bin.ts --profile dev repl
+  ```
+
+  Node y Bun no piden permiso aparte. `--show repl --profile dev` valida la selección sin montar.
 - **El perfil también declara extensiones.** Con `--profile`, cada sesión monta las declaraciones de
   `profiles/<nombre>/extensions/index.jsonl` con `scope: "profile"` (S1). El archivo `profile.json`
   no las contiene: viven en el índice de su ámbito. Hace falta una composición que monte el host
@@ -751,6 +783,11 @@ transcript. Un componente de auditoría puede observar el mismo hook.
 Una decisión puede recordarse como regla del workspace. La regla ata **la operación exacta** —clase,
 tool y huella del input—, así que aprobar un `git status` no aprueba un `git push`. La política de
 código manda: las reglas solo afinan el caso `ask`, y entre reglas `deny` gana a `allow`.
+
+En los hosts, el almacén se monta sobre `layout.rules`: **`<home>/rules` por defecto**; con
+`--local`, `<workspace>/.rorqual/rules`. Sin home ni `--local` (solo `--sessions`) no hay raíz de
+reglas y `a`/`/approve workspace` no están disponibles. Esa es la raíz que usa la opción `a` del
+prompt y la que `/rules` y `/revoke` consultan.
 
 ```ts
 import {
