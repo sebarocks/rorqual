@@ -23,11 +23,12 @@ estado vigente o conserva historia.
 
 ## Planes
 
-| Documento                                            | Estado                                                                     |
-| ---------------------------------------------------- | -------------------------------------------------------------------------- |
-| [`serve-plugin-first.md`](serve-plugin-first.md)     | Propuesta: `serve` según D131, con superficie extensible desde el agente.  |
-| [`cliente-web-borrador.md`](cliente-web-borrador.md) | Borrador: cliente web como shell más plugins; depende del plan de `serve`. |
-| [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md)     | Idea no comprometida: capa de UI generativa con A2UI.                      |
+| Documento                                            | Estado                                                                                                          |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| [`modo-serve.md`](modo-serve.md)                     | **Diseño vigente:** `serve` y `web` como composiciones de plugins sobre un sustrato mínimo, sin runtime propio. |
+| [`serve-plugin-first.md`](serve-plugin-first.md)     | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                   |
+| [`cliente-web-borrador.md`](cliente-web-borrador.md) | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                   |
+| [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md)     | Idea no comprometida: capa de UI generativa con A2UI.                                                           |
 
 ## Histórico
 

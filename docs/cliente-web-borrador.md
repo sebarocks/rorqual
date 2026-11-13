@@ -2,12 +2,13 @@
 
 ## Metadatos
 
-| Campo     | Valor                                                                                              |
-| --------- | -------------------------------------------------------------------------------------------------- |
-| Estado    | **Borrador.** Ideas, no comprometido. Depende de [`serve-plugin-first.md`](serve-plugin-first.md). |
-| Ámbito    | La cara visible: shell, regiones, roster de plugins, renderizado y extensiones de cliente.         |
-| No toca   | Servidor, transporte HTTP/SSE y modelo de sesión. Solo describe lo que el cliente esperaría.       |
-| Evidencia | Lectura del cliente actual y de DSH/OpenCode (`research/`). Sin prototipo.                         |
+| Campo        | Valor                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| Estado       | **Borrador.** Ideas, no comprometido. Depende de [`serve-plugin-first.md`](serve-plugin-first.md). |
+| Superado por | [`modo-serve.md`](modo-serve.md): diseño vigente de `serve` y `web`.                               |
+| Ámbito       | La cara visible: shell, regiones, roster de plugins, renderizado y extensiones de cliente.         |
+| No toca      | Servidor, transporte HTTP/SSE y modelo de sesión. Solo describe lo que el cliente esperaría.       |
+| Evidencia    | Lectura del cliente actual y de DSH/OpenCode (`research/`). Sin prototipo.                         |
 
 ---
 
