@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 832 tests en verde y los seis smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 909 tests en verde y los seis smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,7 +42,7 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 832 tests, ~7 s
+deno task test                                  # 909 tests, ~7 s
 deno task test:platform:deno                    # 27 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
@@ -149,7 +149,7 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 Atajo de desarrollo: `deno task example:<host>:repl`.
 
 El modo `repl` monta `coreCommandsComponent` y `cliComponent` con el `stdin` del host; el registro
-`commands` y la presentación (`presenter`) viven en el árbol raíz del lanzador (M17, D174–D176).
+`commands` y la presentación (`presenter`) viven en el árbol raíz del lanzador (M17, D174–D178).
 
 Con un terminal interactivo el REPL pinta el **texto en vuelo**: `run.delta` se escribe según llega
 y el mensaje final no se repite. Es una comodidad de la superficie, no del transcript: con la
@@ -161,6 +161,26 @@ Con ese mismo terminal la presentación usa **color ANSI**: el prefijo del assis
 tool, el estado del run y la tarjeta de aprobación. `NO_COLOR` (no vacío) y `TERM=dumb` lo
 desactivan, y una tubería no recibe secuencias de escape. La paleta es del presenter: un componente
 raíz que provea `presenter` la sustituye (M17.3, D177).
+
+Con ese mismo terminal las tools de capacidades se pintan con **formato propio** (M17.4, D178): una
+cabecera `<tool> <objetivo>` y un cuerpo sangrado con los hechos del resultado.
+
+```text
+read_file README.md
+  260 lines · 15.6 KiB
+write_file docs/nota.md
+  created · 14 lines · 512 B
+run_command git status
+  exit 0 · 2 lines
+  On branch master
+  nothing to commit, working tree clean
+```
+
+Escribir sobre un archivo existente añade el tramo cambiado (`-` rojo, `+` verde) y `run_command`
+pinta el código de salida en verde o rojo. La salida de una tool se sanea, así que su ANSI no llega
+a la terminal. `edit_file` usa la vista de escritura; `list_dir` y las tools de un artefacto o de
+MCP siguen con `Tool call:`/`Tool result:`. **Sin terminal no hay formato**: la salida de una
+tubería es la de siempre, byte a byte, porque es el contrato de scripts y CI.
 
 `/help` lista los comandos que la composición monta, con su uso y una línea de descripción, y
 **oculta** los que necesitan servicios ausentes. Los built-ins son:

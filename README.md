@@ -40,7 +40,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 832 tests (~7 s)
+deno task test                    # 909 tests (~7 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -48,7 +48,7 @@ deno task smoke:deployment        # despliegue: perfil → sesión → recarga
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 832 tests en Deno y en Node, el contrato de
+`deno task verify` ejecuta la matriz completa: 909 tests en Deno y en Node, el contrato de
 plataforma en Deno (28), Node (29) y Bun (28), y el contrato de modos de cada arnés (18 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
@@ -121,9 +121,8 @@ composición **`creator`**, que monta `build_extension`, `install_extension`, `r
 solo monta la lectura. El perfil `creator` se siembra en el home al primer arranque; montarlo exige
 elegirlo explícitamente (`--profile creator`) y cada instalación pasa por aprobación. Tras instalar
 en el perfil de la sesión, la sesión recarga al cerrar el turno y la tool queda disponible. La
-sesión no instala nada por su cuenta. Ver
-[`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) y el plan
-[`docs/fase-14-plan.md`](docs/archive/fase-14-plan.md).
+sesión no instala nada por su cuenta. Ver [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md)
+y el plan [`docs/fase-14-plan.md`](docs/archive/fase-14-plan.md).
 
 Desde el formato de sesión **v6** la cabecera graba `profile` como metadata informativa y no hay
 generación que reproducir: reabrir y `POST /sessions/:id/reload` montan el conjunto **vigente** del
@@ -182,8 +181,8 @@ la de M15.
 
 | Comando                           | Qué hace                                                            |
 | --------------------------------- | ------------------------------------------------------------------- |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (832).            |
-| `deno task test:node`             | La misma suite bajo Node (832).                                     |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (909).            |
+| `deno task test:node`             | La misma suite bajo Node (909).                                     |
 | `deno task test:platform:deno`    | Contrato de plataforma Deno (28).                                   |
 | `deno task test:platform:node`    | Contrato de plataforma Node (29).                                   |
 | `deno task test:platform:bun`     | Contrato de plataforma Bun (28).                                    |
@@ -201,8 +200,8 @@ la de M15.
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 832 del harness + 28 de contrato                                                         |
-| Node                | ✅     | ✅         | 832 del harness + 29 de contrato                                                         |
+| Deno                | ✅     | ✅         | 909 del harness + 28 de contrato                                                         |
+| Node                | ✅     | ✅         | 909 del harness + 29 de contrato                                                         |
 | Bun                 | ✅     | ✅         | 28 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 

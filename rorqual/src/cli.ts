@@ -126,6 +126,9 @@ export function cliComponent(options: CliOptions): Component {
               output: emit,
               ...(chunk === undefined ? {} : { write: chunk }),
               styler: ink,
+              // El formato por tool es de la superficie: con TTY, cabecera y cuerpo (M17.4); sin
+              // él, las líneas de siempre para que una tubería no cambie.
+              interactive: options.terminal?.interactive === true,
             })
           // La selección y el cierre son estado del bucle; los comandos los tocan por esta
           // superficie en vez de por variables compartidas.

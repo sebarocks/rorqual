@@ -5,11 +5,14 @@
  * El de por defecto conserva la paridad con M15 —mismos prefijos, mismo truncado y mismo detalle de
  * aprobación— salvo el prompt `y/n/a`, que sustituye a la línea de «Reply /approve»; cuando el host
  * aporta escritura de trozos pinta además el texto en vuelo de `run.delta` (M1) y, si el bucle le
- * pasa un `Styler`, aplica la paleta ANSI de M17.3. Un host o un plugin puede sustituirlo montando
- * un componente que provea `presenter`; la composición no cambia.
+ * pasa un `Styler`, aplica la paleta ANSI de M17.3. Con un terminal interactivo, además, las tools
+ * de capacidades se pintan con su propio formato (M17.4): una cabecera por llamada y un cuerpo con
+ * los hechos del resultado. Un host o un plugin puede sustituirlo montando un componente que provea
+ * `presenter`; la composición no cambia.
  */
 import { createStyler, type Styler } from "./ansi.ts"
-import { type HarnessEvent, type Message, UNSERIALIZABLE } from "./contracts.ts"
+import { type HarnessEvent, type Message, type ToolCall, UNSERIALIZABLE } from "./contracts.ts"
+import { sanitizeText, type Segment, toolView, type ViewLine } from "./tool-view.ts"
 
 /**
  * Línea del prompt de aprobación.
@@ -65,13 +68,26 @@ export interface LinePresenterOptions {
    * consulta el entorno ni el TTY: esa decisión es del bucle (`supportsColor`), no de la vista.
    */
   readonly styler?: Styler
+  /**
+   * Formato por tool (M17.4).
+   *
+   * Lo decide el bucle desde el terminal, no la salida: con `true`, `read_file`, `write_file`,
+   * `edit_file` y `run_command` se pintan como cabecera más cuerpo. Ausente o `false` conserva el
+   * formato anterior —`Tool call:`/`Tool result:`—, que es lo que ve una tubería, así que la
+   * salida no interactiva no cambia.
+   */
+  readonly interactive?: boolean
 }
 
-/** Presenter por defecto: una línea por hecho, con paleta ANSI y texto en vuelo si hay trozos. */
+/** Cap de llamadas recordadas para emparejar resultados; una sesión no las acumula sin fin. */
+const MAX_REMEMBERED_CALLS = 64
+
+/** Presenter por defecto: una línea por hecho, con paleta ANSI y formato por tool si hay TTY. */
 export function linePresenter(options: LinePresenterOptions): Presenter {
   const output = options.output
   const write = options.write
   const ink = options.styler ?? createStyler(false)
+  const rich = options.interactive === true
   // Prefijo de una respuesta del assistant, también en el texto en vuelo.
   const assistantPrefix = `${ink.cyan("Assistant:")} `
   const approvalLabel = ink.yellow("Approval")
@@ -83,6 +99,38 @@ export function linePresenter(options: LinePresenterOptions): Presenter {
     open = false
     write?.("\n")
   }
+  // Llamadas pendientes de resultado, por id: la vista de una tool necesita la ruta o el argv que
+  // solo están en el input, y el mensaje `tool` únicamente trae su `toolCallId`.
+  const calls = new Map<string, ToolCall>()
+  const remember = (call: ToolCall): void => {
+    if (calls.size >= MAX_REMEMBERED_CALLS) {
+      const oldest = calls.keys().next().value
+      if (oldest !== undefined) calls.delete(oldest)
+    }
+    calls.set(call.id, call)
+  }
+  // La paleta es del presenter (D177): la vista solo dice el tono de cada trozo.
+  const paint = (segment: Segment): string => {
+    const text = sanitizeText(segment.text)
+    switch (segment.tone) {
+      case "dim":
+        return ink.dim(text)
+      case "name":
+      case "warn":
+        return ink.yellow(text)
+      case "target":
+        return ink.cyan(text)
+      case "ok":
+      case "add":
+        return ink.green(text)
+      case "fail":
+      case "remove":
+        return ink.red(text)
+      default:
+        return text
+    }
+  }
+  const render = (line: ViewLine): string => line.map(paint).join("")
   return {
     flush: close,
     event(event) {
@@ -107,16 +155,41 @@ export function linePresenter(options: LinePresenterOptions): Presenter {
         if (message.role === "assistant") {
           if (!streamed && message.content) output(`${assistantPrefix}${message.content}`)
           for (const call of message.toolCalls ?? []) {
-            output(`Tool call: ${ink.yellow(call.name)}(${JSON.stringify(call.input)})`)
+            if (rich) {
+              remember(call)
+              const header = toolView(call.name)?.call?.(call.input)
+              if (header !== undefined) {
+                output(render(header))
+                continue
+              }
+            }
+            // `JSON.stringify` puede devolver `undefined` con un input raro: la línea de respaldo no
+            // puede romper el bucle.
+            output(`Tool call: ${ink.yellow(call.name)}(${inputOf(call)})`)
           }
         } else if (message.role === "tool") {
-          output(`Tool result: ${truncate(message.content)}`)
+          const call = rich && message.toolCallId !== undefined
+            ? calls.get(message.toolCallId)
+            : undefined
+          if (rich && message.toolCallId !== undefined) calls.delete(message.toolCallId)
+          const body = rich && message.name !== undefined
+            ? toolView(message.name)?.result?.(message.content, call)
+            : undefined
+          if (body !== undefined) {
+            // El cuerpo va sangrado dos espacios: la cabecera ya nombra la tool y su objetivo.
+            for (const line of body) output(`  ${render(line)}`)
+            return
+          }
+          output(`Tool result: ${sanitizeText(truncate(message.content))}`)
         }
       } else if (event.type === "run.completed") {
+        calls.clear()
         output(`Run ${event.runId} ${ink.green("completed")}`)
       } else if (event.type === "run.failed") {
+        calls.clear()
         output(`Run ${event.runId} ${ink.red("failed")}: ${event.error}`)
       } else if (event.type === "run.cancelled") {
+        calls.clear()
         output(`Run ${event.runId} ${ink.yellow("cancelled")}`)
       } else if (event.type === "approval.requested") {
         output(
@@ -134,6 +207,9 @@ export function linePresenter(options: LinePresenterOptions): Presenter {
           ? ink.red(outcome)
           : outcome
         output(`${approvalLabel} ${event.approvalId} resolved: ${painted}`)
+      } else if (event.type === "run.settled") {
+        // El run cerró: un resultado que llegue después ya no puede emparejarse con su llamada.
+        calls.clear()
       }
     },
   }
@@ -169,5 +245,19 @@ function formatDetails(details: unknown): string {
     return JSON.stringify(details) ?? String(details)
   } catch {
     return UNSERIALIZABLE
+  }
+}
+
+/**
+ * Input de una llamada en una línea y saneado.
+ *
+ * La línea de respaldo no puede romper el bucle: `JSON.stringify` devuelve `undefined` para
+ * `undefined` y lanza con una estructura circular.
+ */
+function inputOf(call: ToolCall): string {
+  try {
+    return sanitizeText(JSON.stringify(call.input) ?? "undefined")
+  } catch {
+    return "?"
   }
 }

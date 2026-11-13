@@ -179,7 +179,7 @@ M16 cerró el ciclo funcional. No es una propuesta: está implementado y probado
 | **Formato v6**                             | `profile` como metadata; sin `generation` ni `profileDigest`; v4/v5 rechazados.                                                                                                | D158, D162            |
 
 La validación de M16.1 declaró 798 pruebas en Deno y Node, contratos 27/28/27 y modos 17/17/17; la
-suite vigente es 832. El smoke `smoke:deployment` recorre instalar en el perfil, montar, usar,
+suite vigente es 909. El smoke `smoke:deployment` recorre instalar en el perfil, montar, usar,
 reabrir, retirar y recargar.
 
 ---

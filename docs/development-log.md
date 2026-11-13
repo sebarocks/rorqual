@@ -32,9 +32,9 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | —                | Modo `ask` (D147)               | cerrada  | 780               |
 | 14               | Artefactos de perfil (M14)      | cerrada  | 825               |
 | 15               | Despliegue de extensiones (M16) | cerrada  | 832               |
-| 16               | REPL extensible (M17)           | en curso | 844 (a)           |
+| 16               | REPL extensible (M17)           | en curso | 909 (b)           |
 
-La suite vigente es **844** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
+La suite vigente es **909** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
 el contrato de modos **18/18/18**; `deno task verify` está en 0. El formato de sesión vigente es
 **v6** (D162) y la extensión es despliegue de perfil (D156). **La Fase 14 está cerrada** (D173):
 M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y tools), M16.3 (builder y
@@ -1430,8 +1430,9 @@ proyecto no tiene fases abiertas: lo que queda son mejoras del backlog que se gr
 M17 nace de aplicar D131 al REPL: [`cli.ts`](../rorqual/src/cli.ts) mezclaba el bucle de entrada,
 diecinueve comandos y presentación, `/help` era una cadena literal y la salida no se podía
 sustituir. La entrega se parte en dos: **(a) seams**, hecha, y **(b) features**, en curso: el
-streaming del texto en vuelo (M17.2, D176) y el color ANSI (M17.3, D177) están hechos; quedan el
-formato por tool, el markdown, `/export`, `/status`, `/approvals` y la cola de entrada.
+streaming del texto en vuelo (M17.2, D176), el color ANSI (M17.3, D177) y el formato por tool
+(M17.4, D178) están hechos; quedan el markdown, `/export`, `/status`, `/approvals` y la cola de
+entrada.
 
 ### M17.1 — Comandos y presentación como componentes (hecho)
 
@@ -1529,6 +1530,43 @@ host, no variables globales del harness. El color nunca cruza a una tubería.
 —terminal y `NO_COLOR`— y 2 del lanzador —REPL coloreado y sin ANSI—. La suite queda en **882** y
 `deno task verify` está en 0.
 
-**Lo que queda (entrega b).** Formato por tool en el presenter (resumen de diff, recorte por tool);
-markdown incremental; `/export`, `/status` y `/approvals`; y cola de entrada cuando hay un run, con
-aviso de `/cancel`.
+### M17.4 — Formato por tool: `read_file`, `write_file` y `run_command` (hecho)
+
+**Qué cambia.**
+
+- **`tool-view.ts`.** Contrato `ToolView` (`call`/`result`) que devuelve líneas de `Segment` con
+  tono semántico, nunca ANSI: `name`, `target`, `dim`, `ok`, `fail`, `warn`, `add` y `remove`.
+  Vistas para `read_file`, `write_file`, `edit_file` (reutiliza la de escritura) y `run_command`;
+  `list_dir` y cualquier tool nueva caen en el formato anterior.
+- **Gramática.** Una cabecera por llamada —`<tool> <objetivo>`— y un cuerpo sangrado dos espacios
+  con los hechos del resultado. Sin cajas ni glifos: `ansi.ts` no dibuja y P16 sigue siendo la TUI.
+- **`read_file`.** `326 lines · 12.1 KiB`; no vuelca el contenido, que es del modelo.
+- **`write_file`/`edit_file`.** `created · 14 lines · 512 B` o `updated · 614 B · +2 -1` con el
+  tramo cambiado (`-` rojo, `+` verde). El diff sale de `before`/`after` del backend; si no vienen o
+  el tramo excede el presupuesto, se queda en el resumen.
+- **`run_command`.** `exit 0 · 2 lines` en verde (rojo si `exit ≠ 0`) y la salida debajo; `stderr`
+  va dim si el comando terminó bien y rojo si falló; `truncated` en amarillo.
+- **Emparejamiento.** El presenter recuerda las llamadas por `toolCallId` para que el resultado sepa
+  la ruta o el argv, y las olvida al terminar el run.
+- **Presupuesto.** Diff de 12 líneas cambiadas, 10 de `stdout`, 4 de `stderr`, objetivo de 64
+  caracteres y error de 160, con `… (N more)` para el resto.
+- **Saneado.** La salida de una tool pierde secuencias CSI y controles C0/C1 (salvo tabulador y
+  salto): ni el `\u001b[2J` de un comando ni el de un archivo leído pueden tocar la terminal.
+- **CLI.** `linePresenter({ interactive })`; `cli.ts` lo deriva de `terminal.interactive`. Sin TTY
+  no hay cabecera ni cuerpo: la salida de una tubería sigue siendo la de M15.
+
+**D178 · El formato por tool es de la superficie interactiva; el color sigue siendo del presenter.**
+La vista aporta el tono y la paleta la decide `linePresenter` (D177), así que un presenter de plugin
+puede reutilizar las vistas o repintarlas. El formato no sustituye a la línea de tubería: sin
+terminal, `Tool call:`/`Tool result:` se quedan como estaban, porque son el contrato de quien lee
+por pipe o por CI. La vista solo lee el resultado; no cambia lo que ve el modelo.
+
+**Validación.** 26 pruebas nuevas: 3 de `read_file`, 6 de escritura (crear, actualizar, `edit_file`,
+sin `before`/`after`, fallo y recorte del diff), 5 de `run_command` (cabecera, éxito, fallo, sin
+salida y recorte por flujo), 3 de diff y saneado, 7 del presenter (TTY con y sin color, paridad sin
+`interactive`, tool desconocida, diff coloreado y ANSI de la salida) y 2 de la CLI (formato con
+terminal y paridad sin él). La suite queda en **909** y `deno task verify` está en 0.
+
+**Lo que queda (entrega b).** Markdown incremental; `/export`, `/status` y `/approvals`; y cola de
+entrada cuando hay un run, con aviso de `/cancel`. `list_dir` y las tools que aporte un artefacto
+siguen con el formato anterior hasta que se les dé vista propia.

@@ -7,13 +7,13 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 
 ## Metadatos
 
-| Campo      | Valor                                                                                                                                                                                                                                                                                    |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                              |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1–M16.4 implementadas; la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M11 (subagentes) y M17 (REPL extensible, en curso: entrega (a) hecha) ([`fase-14-plan.md`](archive/fase-14-plan.md))  |
-| Alcance    | Diecisiete mejoras (M1–M17; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md)) y diecisiete preguntas (Q1–Q17), varias ya respondidas                                                                                                                                                  |
-| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/) |
-| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                       |
+| Campo      | Valor                                                                                                                                                                                                                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                                            |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1–M16.4 implementadas; la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M11 (subagentes) y M17 (REPL extensible, en curso: entrega (a) y M17.2–M17.4 hechos) ([`fase-14-plan.md`](archive/fase-14-plan.md)) |
+| Alcance    | Diecisiete mejoras (M1–M17; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md)) y diecisiete preguntas (Q1–Q17), varias ya respondidas                                                                                                                                                                |
+| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/)               |
+| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                     |
 
 ---
 
@@ -485,11 +485,11 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 ### REPL extensible por plugins: comandos, presentación y tools (M17)
 
 - **Estado.** **En curso.** Entrega (a) hecha en **M17.1** (D174–D175); de la entrega (b) están
-  hechos el **streaming del texto en vuelo** (M17.2, D176) y el **color ANSI** (M17.3, D177), y
-  quedan el formato por tool, el markdown, tres comandos y la cola de entrada. Nace de revisar la
-  superficie de `repl` (M15) contra la directriz plugin-first (D131) y de compararla con las TUI de
-  Codex, OpenCode y pi. DSH queda fuera de la comparación de terminal: su TUI se eliminó y la
-  interacción vive en la web.
+  hechos el **streaming del texto en vuelo** (M17.2, D176), el **color ANSI** (M17.3, D177) y el
+  **formato por tool** (M17.4, D178), y quedan el markdown, tres comandos y la cola de entrada. Nace
+  de revisar la superficie de `repl` (M15) contra la directriz plugin-first (D131) y de compararla
+  con las TUI de Codex, OpenCode y pi. DSH queda fuera de la comparación de terminal: su TUI se
+  eliminó y la interacción vive en la web.
 - **Hecho (M17.1).** `commands` y `presenter` son keys de `Services`; `coreCommandsComponent`
   registra los diecinueve built-ins en una tabla, `/help` se deriva de ella y `requires` se
   comprueba al despachar; `RootOptions.plugins` monta componentes raíz; el presenter por defecto
@@ -500,6 +500,11 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   terminal interactivo, sin duplicar el mensaje final; `repl` recibe `terminal` y `ansi.ts` colorea
   prefijo, tool, estado, aprobación y prompt, con `NO_COLOR`/`TERM=dumb` y sin ANSI en tuberías.
   Ambos respetan la paridad de la salida no interactiva.
+- **Hecho (M17.4).** `tool-view.ts` da formato a `read_file`, `write_file`, `edit_file` y
+  `run_command` como cabecera más cuerpo: `read_file README.md` y `326 lines · 12.1 KiB`; escritura
+  con diff (`updated · 614 B · +2 -1`); comando con `exit 0`/`exit ≠ 0` y su salida. La paleta sigue
+  siendo del presenter (D177) y el saneado quita ANSI y controles de la salida de las tools. Solo
+  con terminal interactivo (D178); sin él, `Tool call:`/`Tool result:` no cambian.
 - **Hecho (aprobaciones del REPL).** `/approve` y `/deny` ya no piden el id: contestan la última
   solicitud anunciada, y el REPL añade un prompt modal `y`/`n`/`a` como el de `apt`. Comandos y
   prompt comparten la resolución (`resolveApproval`), una línea que no es respuesta vuelve a pedir
@@ -516,9 +521,9 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   truncado a 500 caracteres— está fijo. De ahí cuatro consecuencias visibles: la CLI **ignoraba
   `run.delta`** aunque el evento existe y el cliente web lo pinta (resuelto en M17.2); **no se puede
   añadir un comando** sin tocar el núcleo, y un artefacto de perfil tampoco puede; **no hay formato
-  por tool**; y el REPL **anuncia comandos que la composición no monta** (`/approve` y `/rules` sin
-  `approval`). Es la misma desviación que **P14** registra para `fs`: contrato, política y
-  presentación en un módulo.
+  por tool** (resuelto en M17.4); y el REPL **anuncia comandos que la composición no monta**
+  (`/approve` y `/rules` sin `approval`). Es la misma desviación que **P14** registra para `fs`:
+  contrato, política y presentación en un módulo.
 - **Evidencia.** Codex declara 65 comandos en un enum con `description()` y visibilidad condicionada
   ([`slash_command.rs`](../research/codex/codex-rs/tui/src/slash_command.rs)) y los despacha aparte,
   con streaming markdown y overlay de aprobación. OpenCode usa comandos con `slash.name`/aliases y
@@ -535,15 +540,15 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   `coreCommandsComponent` que mueve los diecinueve built-ins, deriva `/help` de la tabla (con
   `requires`) y resuelve nombres por prefijo; key `presenter` con un presenter por defecto de
   **paridad exacta** con la salida actual. **(b) Features — en curso.** Streaming de `run.delta` con
-  `output.write` y color ANSI con `terminal`, **hechos** (M17.2–M17.3, D176–D177). Quedan `/export`,
-  `/status` y `/approvals` como comandos; formato por tool (resumen de diff, recorte por tool) y
-  markdown incremental en el presenter; y cola de entrada cuando hay un run, con aviso de `/cancel`.
-  Los **artefactos de perfil siguen aportando solo tools**: se montan por sesión (S1/S3 de
-  [`modelo-extensiones.md`](modelo-extensiones.md)), no alcanzan `cli` ni la salida, y un comando
-  afecta a la CLI entera; no es una unidad por perfil (Q16). **Fuera de alcance:** TUI (sigue en
-  P16), puerto `interrupt` (Ctrl-C sigue saliendo; el run se cancela al cerrar y `/cancel` es el
-  camino explícito) y montar `fs`/`shell`/`web`/MCP en los hosts (es M10/M12 y composición, no
-  plugin).
+  `output.write` y color ANSI con `terminal`, **hechos** (M17.2–M17.3, D176–D177); formato por tool
+  **hecho** (M17.4, D178), con la gramática de cabecera y cuerpo y su presupuesto de recorte. Quedan
+  `/export`, `/status` y `/approvals` como comandos, markdown incremental en el presenter y cola de
+  entrada cuando hay un run, con aviso de `/cancel`. Los **artefactos de perfil siguen aportando
+  solo tools**: se montan por sesión (S1/S3 de [`modelo-extensiones.md`](modelo-extensiones.md)), no
+  alcanzan `cli` ni la salida, y un comando afecta a la CLI entera; no es una unidad por perfil
+  (Q16). **Fuera de alcance:** TUI (sigue en P16), puerto `interrupt` (Ctrl-C sigue saliendo; el run
+  se cancela al cerrar y `/cancel` es el camino explícito) y montar `fs`/`shell`/`web`/MCP en los
+  hosts (es M10/M12 y composición, no plugin).
 - **Coste.** Mediana: la primera entrega —hecha— fueron contratos y dos componentes de núcleo
   (comandos y presenter de paridad, con test de paridad); la segunda es el presenter enriquecido,
   tres comandos y el puerto de escritura.
@@ -628,7 +633,7 @@ encadenar versiones seguidas.
 | 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**              |
 | 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas. **Hecha.**      |
 | 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador, perfiles y artefactos (hechos); kit de autoría y subagentes. |
-| 6     | Superficie (M17)                           | Datos en el bus; seams hechos (M17.1), features pendientes.                            |
+| 6     | Superficie (M17)                           | Datos en el bus; seams hechos (M17.1), features en curso (M17.2–M17.4).                |
 
 **Estado.** Las etapas 0 a 4 están cerradas: M7 (replay), M2 (formato v3 con workspace y modo),
 D120–D123 (confianza), D125–D126 (streaming y vista de sesión) y D127–D129 (prompt, tokens y
@@ -742,8 +747,9 @@ Lo que sigue, en el orden de la sección 8.
 1. **M11 — subagentes.** La mejora más cara y la que menos valor da con un solo hilo de trabajo; va
    al final por coste. Sin empezar.
 2. **M17 — REPL extensible (plugin-first).** Entrega (a) hecha (M17.1, D174–D175): comandos y
-   presentación fuera del bucle, `/help` derivado y `RootOptions.plugins`. Pendiente (b): `/export`,
-   `/status`, `/approvals`, streaming de `run.delta`, formato por tool y cola de entrada.
+   presentación fuera del bucle, `/help` derivado y `RootOptions.plugins`. De (b) están hechos el
+   streaming (M17.2), el color (M17.3) y el formato por tool (M17.4, D176–D178). Pendiente:
+   `/export`, `/status`, `/approvals`, markdown incremental y cola de entrada.
 3. **M16.2 — despliegue desde el agente** (hecho). Manifiesto, aprobación por `(perfil, id@hash)` y
    las tools `install_extension`/`remove_extension`/`list_extensions`, con la tarjeta de aprobación
    y su evento en el log.

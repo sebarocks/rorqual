@@ -152,7 +152,8 @@ prompt, así que un pipe no recibe marcadores. El mismo host adjunta `output.wri
 los trozos del texto en vuelo (`run.delta`); sin él la CLI ignora los deltas y la respuesta se pinta
 entera, así que la salida de una tubería no cambia (M17). El host que tiene terminal lo aporta
 también: `interactive` decide el color ANSI y `columns` queda disponible para el formato por ancho;
-sin terminal, o sin TTY, la presentación es texto plano (M17.3).
+sin terminal, o sin TTY, la presentación es texto plano (M17.3) y las tools conservan sus líneas de
+siempre (`Tool call:`/`Tool result:`) en lugar del formato por tool (M17.4, D178).
 
 `web` **no** es un modo. Servir el cliente es una opción de `serve`, por dos razones: en un host sin
 socket «web» no existe, y el cliente ya no vive en el mismo origen que la API. Reservar el nombre

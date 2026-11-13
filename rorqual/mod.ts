@@ -334,6 +334,15 @@ export {
   preview,
   truncate,
 } from "./src/presenter.ts"
+export { type DiffBudget, diffLines, type LineChange, type LineDiff } from "./src/line-diff.ts"
+export {
+  sanitizeText,
+  type Segment,
+  type Tone,
+  type ToolView,
+  toolView,
+  type ViewLine,
+} from "./src/tool-view.ts"
 export type { TerminalPort } from "./src/terminal.ts"
 export { HarnessError, HarnessErrorCode } from "./src/errors.ts"
 export {

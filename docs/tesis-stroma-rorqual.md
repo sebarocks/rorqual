@@ -817,8 +817,8 @@ despliegue desde el agente con aprobación por `(perfil, id@hash)` (D164–D167)
 desde la sesión: la tool escribe en el perfil. **M17.1** sacó los comandos y la presentación del
 bucle de la CLI (D174–D175): `commands` y `presenter` son servicios de raíz, `/help` se deriva de la
 tabla y `RootOptions.plugins` admite componentes raíz; de su entrega (b), el streaming del texto en
-vuelo (M17.2, D176) y el color ANSI (M17.3, D177) están hechos, y quedan el formato por tool, el
-markdown y tres comandos. Sigue M11 (subagentes) y la deuda declarada como P12, P13, P14
+vuelo (M17.2, D176), el color ANSI (M17.3, D177) y el formato por tool (M17.4, D178) están hechos, y
+quedan el markdown y tres comandos. Sigue M11 (subagentes) y la deuda declarada como P12, P13, P14
 (descomposición plugin-first de `fs`), P15 (reconexión, recursos y OAuth), P16 (arranque: TUI/ACP,
 mismo origen, driver sin proceso), P17 (perfiles: allowlists, publicación y barrido), P18 (modo
 `ask`: listado de archivos y salida ANSI) y P19 (extensiones: paquetes en runtime, builder, Creator
@@ -873,7 +873,7 @@ cerrado si no se configura.
 Verificación actual:
 
 ```bash
-deno task test              # 832 tests del harness, Stroma, lanzador y cliente web
+deno task test              # 909 tests del harness, Stroma, lanzador y cliente web
 deno task test:node         # la misma suite en Node
 deno task test:platform:deno  # 27 comprobaciones del contrato
 deno task test:platform:node  # 28 comprobaciones del contrato
@@ -911,15 +911,15 @@ cerrar esa distancia sin abandonar las propiedades que hacen distinto al proyect
 El orden detallado y las preguntas abiertas están en
 [`docs/mejoras-pendientes.md`](mejoras-pendientes.md). En resumen:
 
-| Etapa | Mejoras                                    | Resultado                                                             |
-| ----- | ------------------------------------------ | --------------------------------------------------------------------- |
-| 0     | Replay (M7)                                | Red de seguridad para tocar formato y loop.                           |
-| 1     | Sesión (M2)                                | Versión, migración y árbol de sesión en un solo cambio.               |
-| 2     | Confianza (M3, M4, M5)                     | Modos de ejecución, auditoría durable y reglas persistentes.          |
-| 3     | Conversación (M1, M6)                      | Streaming y una vista de sesión para los transportes. Hecha.          |
-| 4     | Contexto (M8, M9)                          | System prompt, instrucciones, tokens y compactación. Hecha.           |
-| 5     | Capacidades (M10, M12, M15, M13, M14, M11) | Escritura, MCP, arranque, perfiles y artefactos (hechos); subagentes. |
-| 6     | Superficie (M17)                           | Comandos y presentación fuera del bucle; entrega (a) hecha (M17.1).   |
+| Etapa | Mejoras                                    | Resultado                                                                    |
+| ----- | ------------------------------------------ | ---------------------------------------------------------------------------- |
+| 0     | Replay (M7)                                | Red de seguridad para tocar formato y loop.                                  |
+| 1     | Sesión (M2)                                | Versión, migración y árbol de sesión en un solo cambio.                      |
+| 2     | Confianza (M3, M4, M5)                     | Modos de ejecución, auditoría durable y reglas persistentes.                 |
+| 3     | Conversación (M1, M6)                      | Streaming y una vista de sesión para los transportes. Hecha.                 |
+| 4     | Contexto (M8, M9)                          | System prompt, instrucciones, tokens y compactación. Hecha.                  |
+| 5     | Capacidades (M10, M12, M15, M13, M14, M11) | Escritura, MCP, arranque, perfiles y artefactos (hechos); subagentes.        |
+| 6     | Superficie (M17)                           | Comandos y presentación fuera del bucle; entrega (b) en curso (M17.2–M17.4). |
 
 Las etapas 2, 3 y 4 están cerradas (D120–D129): replay, sesión versionada, auditoría durable, reglas
 persistentes, contrato de modos, streaming, vista de sesión y contexto plugin-first (prompt, tokens
@@ -933,10 +933,10 @@ reproducir. El cierre (M14.14, D155) descartó el kit de conformidad y el cargad
 ciclo real es instalar con `profile --install` o desde el agente y recargar; el lazo completo
 —builder, tarjeta por hash, instalación, recarga y uso— quedó cerrado en M16.4 y la Fase 14 se cerró
 con D173 y **M17.1** extrajo los comandos y la presentación del bucle (D174–D175), con la entrega
-(b) pendiente. Quedan los subagentes (M11, al final por coste) y la deuda de cada ficha. La
-contención nativa sigue en **P9.3** y la postura de hoy está en [`confianza.md`](confianza.md). Un
-perfil es **despliegue**, no una capacidad: elige entre composiciones que el código registra y fija
-opciones que ellas declaran.
+(b) en curso (M17.2–M17.4). Quedan los subagentes (M11, al final por coste) y la deuda de cada
+ficha. La contención nativa sigue en **P9.3** y la postura de hoy está en
+[`confianza.md`](confianza.md). Un perfil es **despliegue**, no una capacidad: elige entre
+composiciones que el código registra y fija opciones que ellas declaran.
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir
 fuera del workspace. No cambia el modelo, pero sí decide si Rorqual es una librería o solo un

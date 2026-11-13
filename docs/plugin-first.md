@@ -203,7 +203,9 @@ los built-ins y `RootOptions.plugins` permite añadir comandos o sustituir el pr
 bucle. La CLI sigue siendo de `repl`: `serve` no monta ni los comandos ni la presentación (D174). El
 color ANSI es mecanismo (`ansi.ts`: TTY, `TERM`, `NO_COLOR`); la paleta vive en el presenter por
 defecto, que sigue siendo sustituible. Una paleta o un markdown propios son un presenter de plugin,
-no una rama del núcleo (M17.3).
+no una rama del núcleo (M17.3). El formato por tool (M17.4) tampoco es del núcleo: `tool-view.ts`
+solo aporta texto y tono —paleta y mapeo siguen en el presenter (D178)— y una tool sin vista propia
+conserva el formato anterior.
 
 ### Autoextensión (M14)
 
