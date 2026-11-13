@@ -13,8 +13,8 @@ puertos. La compatibilidad debe vivir en **paquetes de plataforma**, no en un
 "undefined")` repartido por el runtime.
 
 > **Estado a la fecha de la poda documental.** Las cifras de este análisis son las de su fecha (base
-> `5203814`, 401 tests). Hoy la suite es **909** en Deno y en Node y los contratos de plataforma son
-> **27/28/27**; las secciones de plan se leen como historia, no como estado vigente.
+> `5203814`, 401 tests). Hoy la suite es **925** en Deno y en Node y los contratos de plataforma son
+> **28/29/28**; las secciones de plan se leen como historia, no como estado vigente.
 
 > **Decisión (21 de octubre de 2026): se abandona el Deno-first.** La portabilidad dejó de ser una
 > cobertura opcional para ser la postura del proyecto. **Deno es el runtime de desarrollo y de
@@ -113,7 +113,7 @@ Rorqual también hizo buena parte del trabajo sin llamarlo “portabilidad”:
 | Procesos      | `CommandRunner` ([`shell.ts:118-120`](../rorqual/src/capabilities/shell.ts#L118-L120))                                   | `Deno.Command` ([`shell.ts:184-199`](../rorqual/src/capabilities/shell.ts#L184-L199)) | Sí                |
 | Procesos MCP  | `McpStdioPort` ([`mcp-transport.ts`](../rorqual/src/mcp-transport.ts))                                                   | `Deno.Command`/`child_process`/`Bun.spawn` en `platform-*`                            | Sí                |
 | Sesiones      | `SessionFileSystem` ([`sessions.ts:43-52`](../rorqual/src/sessions.ts#L43-L52))                                          | `Deno.*` ([`sessions.ts:670-701`](../rorqual/src/sessions.ts#L670-L701))              | Sí                |
-| Servidor HTTP | `ServeFn` ([`http.ts:26-30`](../rorqual/src/http.ts#L26-L30))                                                            | `Deno.serve` ([`http.ts:568`](../rorqual/src/http.ts#L568))                           | Sí                |
+| Servidor HTTP | `ServeFn` ([`http-carrier.ts`](../rorqual/src/http-carrier.ts))                                                          | `Deno.serve` ([`platform.ts`](../platforms/deno/src/platform.ts))                     | Sí                |
 | CLI           | `CliOptions.input` ([`cli.ts:5-8`](../rorqual/src/cli.ts#L5-L8))                                                         | `Deno.stdin` ([`cli.ts:253`](../rorqual/src/cli.ts#L253))                             | Sí                |
 | Plataforma    | constante de módulo `IS_WINDOWS` ([`paths.ts:35`](../rorqual/src/capabilities/paths.ts#L35))                             | `Deno.build.os`                                                                       | No hoy            |
 
@@ -227,7 +227,7 @@ La propuesta es separar el **harness puro** de los **defaults del host**:
   src/capabilities/shell.ts      # shellProvider exige CommandRunner
   src/capabilities/web.ts        # webProvider
   src/sessions.ts                # sessionStoreComponent exige SessionFileSystem
-  src/http.ts                    # httpComponent exige ServeFn (o serve: null)
+  src/http-carrier.ts            # carrierComponent exige ServeFn (o serve: null)
   src/cli.ts                     # cliComponent exige input
 
 @rorqual/platform-deno           # implementaciones Deno
@@ -268,7 +268,8 @@ import { denoFileSystem, denoServe } from "@rorqual/platform-deno"
 
 const fsBackend = localFileSystemBackend({ roots: ["."], fileSystem: denoFileSystem })
 ctx.use(fsProvider({ backend: fsBackend }))
-ctx.use(httpComponent({ serve: denoServe, authToken }))
+// La superficie monta wire, fence, identidad y acceso; el carrier corre el pipeline.
+ctx.use(carrierComponent({ serve: denoServe, pipeline: ["trust", "identity", "access"] }))
 ```
 
 Cada provider exige **solo los puertos que usa**, no un bundle: `fs` no puede pedir un runner ni
@@ -291,8 +292,8 @@ concepto del núcleo.
   hay dos fuentes de verdad. Un `pathStyle` desconocido falla cerrado en vez de caer en POSIX.
 - `cliComponent.input` pasó a `stdin`: una **fábrica** `(signal) => AsyncIterable<string>`, porque
   la entrada tiene que poder cerrarse con la invocación y cada `run()` necesita la suya.
-- `httpComponent.serve` y `sessionStoreComponent.fileSystem` son obligatorios; `serve: null` sigue
-  significando «sin bind, solo `httpServer.fetch`».
+- `carrierComponent.serve` y `sessionStoreComponent.fileSystem` son obligatorios; `serve: null`
+  sigue significando «sin bind, solo `http.read`».
 
 ### 4.5 Stroma también puede tener un `Platform`
 
@@ -505,14 +506,14 @@ sesiones): dos copias de `node:fs` solo darían dos sitios donde divergir.
   síncrono de Deno, bind inmediato de Bun, entorno) viven en
   `platforms/<runtime>/tests/platform.test.ts`.
 - **Bun se verifica con el mismo contrato.** `deno task test:platform:bun` (Bun 1.4.3) ejecuta las
-  mismas ocho comprobaciones que Deno y Node con `bun:test` nativo; el preludio de `bunfig.toml`
-  sigue siendo para la suite completa, no para los tests de plataforma. La suite completa bajo Bun
-  sigue pendiente: sus tests importan `@std/assert` (JSR) y Bun no lo resuelve sin publicar el
-  paquete.
+  mismas comprobaciones del contrato que Deno y Node con `bun:test` nativo; el preludio de
+  `bunfig.toml` sigue siendo para la suite completa, no para los tests de plataforma. La suite
+  completa bajo Bun sigue pendiente: sus tests importan `@std/assert` (JSR) y Bun no lo resuelve sin
+  publicar el paquete.
 - **Arranque por runtime (M15).** Cada runtime tiene su arnés en `hosts/<runtime>/` con los puertos,
-  el registro de modos y el driver; los modos `repl`, `serve` y `serve --ui` se ejecutan con
-  `deno task example:<runtime>:<modo>`. El árbol raíz lo monta el lanzador una sola vez, así que ya
-  no hay cuatro copias por plataforma. La forma de librería (`examples/agent.ts`,
+  el registro de modos y el driver; los modos `ask`, `profile`, `repl`, `serve` y `web` se ejecutan
+  con `deno task example:<runtime>:<modo>`. El árbol raíz lo monta el lanzador una sola vez, así que
+  ya no hay cuatro copias por plataforma. La forma de librería (`examples/agent.ts`,
   `examples/hello.ts`) sigue siendo host-free y se comparte; la portabilidad del arranque la
   demuestra `test:modes:<runtime>`, no los ejemplos.
 - **Sintaxis erasable (23 de octubre de 2026).** `FiberState` pasó de `enum` a objeto constante con
@@ -652,6 +653,6 @@ El código ya cumple la regla; lo que queda es **distribución y verificación**
 - [`rorqual/src/contracts.ts`](../rorqual/src/contracts.ts) — `FsBackend`.
 - [`rorqual/src/capabilities/shell.ts`](../rorqual/src/capabilities/shell.ts) — `CommandRunner`.
 - [`rorqual/src/sessions.ts`](../rorqual/src/sessions.ts) — `SessionFileSystem`.
-- [`rorqual/src/http.ts`](../rorqual/src/http.ts) — `ServeFn`.
+- [`rorqual/src/http-carrier.ts`](../rorqual/src/http-carrier.ts) — `ServeFn` y el carrier.
 - [`rorqual/src/cli.ts`](../rorqual/src/cli.ts) — `CliOptions.input`.
 - Análisis de workerd/celld — en `research/`, fuera del repo.

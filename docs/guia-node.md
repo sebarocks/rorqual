@@ -31,14 +31,21 @@ con los puertos que usan los ejemplos:
 import { Context } from "@stroma/core"
 import {
   agentComponent,
+  bearerIdentityComponent,
+  carrierComponent,
   eventsComponent,
-  httpComponent,
+  healthComponent,
+  jsonWireComponent,
+  limitsComponent,
   type Llm,
   llmProvider,
+  ownerAccessComponent,
   runManagerComponent,
+  sessionRoutesComponent,
   sessionStoreComponent,
   sseComponent,
   toolsProvider,
+  trustComponent,
 } from "@rorqual/harness"
 import { nodeServe, nodeSessionFileSystem } from "@rorqual/platform-node"
 
@@ -57,9 +64,26 @@ await ctx.use(sessionStoreComponent({
   composition: [agentComponent()],
 })).await()
 await ctx.use(runManagerComponent()).await()
-await ctx.use(httpComponent({ serve: nodeServe, authToken })).await()
+// Superficie HTTP: el carrier corre el pipeline que la composición declara, en ese orden.
+await ctx.use(jsonWireComponent()).await()
+await ctx.use(trustComponent({ trustedHosts: [] })).await()
+await ctx.use(bearerIdentityComponent({ token: authToken })).await()
+await ctx.use(ownerAccessComponent()).await()
+await ctx.use(limitsComponent()).await()
+await ctx.use(carrierComponent({
+  serve: nodeServe,
+  pipeline: ["trust", "identity", "access", "limits"],
+})).await()
+await ctx.use(healthComponent()).await()
+await ctx.use(sessionRoutesComponent()).await()
 await ctx.use(sseComponent()).await()
 ```
+
+Es el mismo catálogo de plugins que montan las composiciones `serve` y `web` del lanzador: la
+diferencia entre runtimes son los puertos (`nodeServe`, `nodeSessionFileSystem`). `web` cambia la
+identidad por `cookieIdentityComponent` más `authExchangeComponent` y añade `assetsUiComponent`; es
+un **primer corte provisional** que hereda el handler de assets y el cliente de `serve --ui` y se
+replantea (ver [`modo-serve.md`](modo-serve.md) §11).
 
 Para `shell` añade `shellProvider` con `nodeCommandRunner`, `nodePathPort` y `nodeEnvironment`; para
 `web`, `webProvider`. La CLI se monta con `cliComponent` y `nodeStdin`. El patrón completo está en
@@ -141,20 +165,22 @@ credencial se resuelve con `--token`, `RORQUAL_HTTP_TOKEN` o una generada que el
 
 ### 3.4 Cliente web
 
-El cliente (`web/`) es estático y sin build: `web` monta la API y el cliente en dos puertos.
+El cliente (`web/`) es estático y sin build: `web` monta la API y el cliente **en el mismo puerto y
+el mismo origen**, con identidad por cookie.
 
 ```bash
 node --env-file=.env \
   --import ./tools/node/examples.mjs \
   hosts/node/bin.ts web
 # -> Rorqual HTTP on http://127.0.0.1:8787
-# -> Rorqual UI on http://127.0.0.1:8788
 ```
 
-Node lee `web/` con `node:fs` en la primera petición. Abre `http://127.0.0.1:8788`, pon la API
-`http://127.0.0.1:8787` y el token de `.env`. El origen del cliente debe estar en
-`RORQUAL_HTTP_ORIGINS`; el `.env` del repo ya apunta a `http://127.0.0.1:8788`. `--ui-port 8790`
-cambia el puerto del cliente; el arnés imprime la línea de CORS que hay que actualizar.
+Node lee `web/` con `node:fs` en la primera petición. Abre `http://127.0.0.1:8787` y pega el token
+que imprime el bin en el cliente (o arranca con `--token`): lo canjea por la cookie en
+`POST /auth/exchange` y de ahí en adelante manda la cookie. `web` no hereda `RORQUAL_HTTP_TOKEN`. Al
+ser el mismo origen no hay CORS que configurar y no existe `--ui-port`. El flujo de URL de
+lanzamiento (el bin imprime una URL con el token y el canje redirige a `/`) está pendiente; hoy el
+bin imprime el token. Ver [`modo-serve.md`](modo-serve.md) §11.
 
 ---
 
@@ -166,8 +192,8 @@ node --test \
   ./platforms/node/tests/platform.test.ts
 ```
 
-Son **12 tests**: los 8 del contrato compartido y 4 propios de Node. No necesitan loader ni Deno: el
-contrato solo importa tipos del harness y la plataforma se carga por ruta relativa.
+Son **29 tests**: los 24 del contrato compartido y 5 propios de Node. No necesitan loader ni Deno:
+el contrato solo importa tipos del harness y la plataforma se carga por ruta relativa.
 
 Los tests propios cubren la traducción de `ENOENT`/`ENOTDIR`/`EACCES`/`EPERM`/`ELOOP` a los nombres
 que leen las capacidades, un `EACCES` real de `node:fs`, el entorno del proceso y `nodePathStyle`.
@@ -213,7 +239,7 @@ El contrato compartido está en
 | `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`      | Sintaxis TS que Node no puede borrar (enum, parameter properties): usa sintaxis erasable. |
 | `EADDRINUSE`                             | Cambia `--port` (o `RORQUAL_HTTP_PORT`).                                                  |
 | `401` en la API                          | Token incorrecto o falta `Authorization: Bearer`.                                         |
-| El navegador no conecta                  | CORS: el origen debe estar en `RORQUAL_HTTP_ORIGINS`.                                     |
+| El navegador no conecta                  | En `web`, comprueba el canje de la cookie; en `serve` desde otro origen, `--origins`.     |
 | Las variables de `.env` no llegan        | Node no carga `.env` solo: añade `--env-file=.env`.                                       |
 | Un error menciona `deno`                 | Estás usando el loader de la suite (`register.mjs`); para ejemplos usa `examples.mjs`.    |
 

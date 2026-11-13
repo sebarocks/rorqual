@@ -40,7 +40,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 909 tests (~7 s)
+deno task test                    # 925 tests (~8 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -48,7 +48,7 @@ deno task smoke:deployment        # despliegue: perfil → sesión → recarga
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 909 tests en Deno y en Node, el contrato de
+`deno task verify` ejecuta la matriz completa: 925 tests en Deno y en Node, el contrato de
 plataforma en Deno (28), Node (29) y Bun (28), y el contrato de modos de cada arnés (18 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
@@ -97,25 +97,46 @@ puertos; no hay detección por globals:
 
 ```ts
 import {
+  bearerIdentityComponent,
   carrierComponent,
   healthComponent,
   jsonWireComponent,
+  limitsComponent,
+  ownerAccessComponent,
   sessionRoutesComponent,
   sessionStoreComponent,
+  trustComponent,
 } from "@rorqual/harness"
 import { denoServe, denoSessionFileSystem } from "@rorqual/platform-deno"
 
 // Fragmento: la composición ya publicó `events`, `llm` y `tools`.
+const token = Deno.env.get("RORQUAL_HTTP_TOKEN")
+if (token === undefined) throw new Error("Set RORQUAL_HTTP_TOKEN")
 await ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
-  workspace: Deno.cwd(), // queda en la cabecera v5 y agrupa la sesión
+  workspace: Deno.cwd(), // queda en la cabecera v6 y agrupa la sesión
   fileSystem: denoSessionFileSystem,
 })).await()
+// Superficie: wire, fence, identidad y acceso se montan antes que el carrier, que corre el
+// pipeline en ese orden. Sin ellos el carrier no arranca (invariantes de modo-serve.md §7).
 await ctx.use(jsonWireComponent()).await()
-await ctx.use(carrierComponent({ serve: denoServe })).await()
+await ctx.use(trustComponent({ trustedHosts: [] })).await()
+await ctx.use(bearerIdentityComponent({ token })).await()
+await ctx.use(ownerAccessComponent()).await()
+await ctx.use(limitsComponent()).await()
+await ctx.use(carrierComponent({
+  serve: denoServe,
+  pipeline: ["trust", "identity", "access", "limits"],
+})).await()
 await ctx.use(healthComponent()).await()
 await ctx.use(sessionRoutesComponent()).await()
 ```
+
+`web` es la composición hermana: cambia `bearerIdentityComponent` por `cookieIdentityComponent` más
+`authExchangeComponent` y añade `assetsUiComponent` para servir el cliente en el mismo origen. Las
+dos viven en el lanzador y comparten el catálogo. Es un **primer corte provisional** —hereda el
+handler de assets y el cliente de `serve --ui` y su composición se replantea—; ver
+[`docs/modo-serve.md`](docs/modo-serve.md) §11.
 
 El mismo harness se monta con `@rorqual/platform-node` o `@rorqual/platform-bun` cambiando solo los
 puertos. Ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md).
@@ -148,12 +169,12 @@ node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
-Cambia `repl` por `serve` (API) o `web` (API y cliente en el mismo origen). `rorqual ask` abre un
-prompt de una sola pregunta y responde sin crear sesión ni usar tools; también acepta una línea por
-`stdin`: `printf '¿cómo veo los archivos ocultos?\n' | rorqual ask`. Para instalar un artefacto en
-un perfil existente, `--profile dev profile --install manifiesto.json` pide confirmación por
-terminal y no crea sesión. Hasta P10.6, Node y Bun usan el loader y el `tsconfig` del repo; cuando
-los paquetes se publiquen, el bin se instala y no necesita el repo.
+Cambia `repl` por `serve` (API) o `web` (API y cliente en el mismo origen; primer corte).
+`rorqual ask` abre un prompt de una sola pregunta y responde sin crear sesión ni usar tools; también
+acepta una línea por `stdin`: `printf '¿cómo veo los archivos ocultos?\n' | rorqual ask`. Para
+instalar un artefacto en un perfil existente, `--profile dev profile --install manifiesto.json` pide
+confirmación por terminal y no crea sesión. Hasta P10.6, Node y Bun usan el loader y el `tsconfig`
+del repo; cuando los paquetes se publiquen, el bin se instala y no necesita el repo.
 
 **Home y perfiles.** El estado durable —sesiones, extensiones y perfiles— vive en el **home**:
 `RORQUAL_HOME` o `~/.rorqual`. `--local` lo mueve a `<workspace>/.rorqual` (D119) y `--sessions`
@@ -187,29 +208,29 @@ la de M15.
 
 ## Comandos
 
-| Comando                           | Qué hace                                                            |
-| --------------------------------- | ------------------------------------------------------------------- |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (909).            |
-| `deno task test:node`             | La misma suite bajo Node (909).                                     |
-| `deno task test:platform:deno`    | Contrato de plataforma Deno (28).                                   |
-| `deno task test:platform:node`    | Contrato de plataforma Node (29).                                   |
-| `deno task test:platform:bun`     | Contrato de plataforma Bun (28).                                    |
-| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (18).                           |
-| `deno task test:modes:node`       | Contrato de modos del arnés de Node (18).                           |
-| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (18).                            |
-| `deno task verify`                | Todo lo anterior más `check` y `check:no-host`.                     |
-| `deno task check`                 | Type-check de entrypoints, arneses y ejemplos.                      |
-| `deno task check:no-host`         | Falla si el núcleo o el harness nombran un host.                    |
-| `deno task example:<host>:<modo>` | Atajo de desarrollo para `ask`, `repl`, `serve` y `ui` por runtime. |
-| `deno task smoke:<nombre>`        | Smokes contra sistemas reales: `store`, `http`, `web`, `mcp`, etc.  |
-| `deno lint` / `deno fmt --check`  | Lint y formato.                                                     |
+| Comando                           | Qué hace                                                                        |
+| --------------------------------- | ------------------------------------------------------------------------------- |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (925).                        |
+| `deno task test:node`             | La misma suite bajo Node (925).                                                 |
+| `deno task test:platform:deno`    | Contrato de plataforma Deno (28).                                               |
+| `deno task test:platform:node`    | Contrato de plataforma Node (29).                                               |
+| `deno task test:platform:bun`     | Contrato de plataforma Bun (28).                                                |
+| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (18).                                       |
+| `deno task test:modes:node`       | Contrato de modos del arnés de Node (18).                                       |
+| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (18).                                        |
+| `deno task verify`                | Todo lo anterior más `check` y `check:no-host`.                                 |
+| `deno task check`                 | Type-check de entrypoints, arneses y ejemplos.                                  |
+| `deno task check:no-host`         | Falla si el núcleo o el harness nombran un host.                                |
+| `deno task example:<host>:<modo>` | Atajo de desarrollo para `ask`, `repl`, `serve` y `web` (tarea `example:*:ui`). |
+| `deno task smoke:<nombre>`        | Smokes contra sistemas reales: `store`, `http`, `web`, `mcp`, etc.              |
+| `deno lint` / `deno fmt --check`  | Lint y formato.                                                                 |
 
 ## Plataformas
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 909 del harness + 28 de contrato                                                         |
-| Node                | ✅     | ✅         | 909 del harness + 29 de contrato                                                         |
+| Deno                | ✅     | ✅         | 925 del harness + 28 de contrato                                                         |
+| Node                | ✅     | ✅         | 925 del harness + 29 de contrato                                                         |
 | Bun                 | ✅     | ✅         | 28 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 

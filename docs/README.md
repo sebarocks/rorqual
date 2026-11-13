@@ -19,16 +19,16 @@ estado vigente o conserva historia.
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
 | [`mejoras-pendientes.md`](mejoras-pendientes.md)     | Backlog de mejoras (M) y deuda (P) derivado de comparar con DSH, pi, OpenCode y Codex.   |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D178): estado por fase, qué se decidió y qué se retiró.       |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D179): estado por fase, qué se decidió y qué se retiró.       |
 
 ## Planes
 
-| Documento                                            | Estado                                                                                                          |
-| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| [`modo-serve.md`](modo-serve.md)                     | **Diseño vigente:** `serve` y `web` como composiciones de plugins sobre un sustrato mínimo, sin runtime propio. |
-| [`serve-plugin-first.md`](serve-plugin-first.md)     | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                   |
-| [`cliente-web-borrador.md`](cliente-web-borrador.md) | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                   |
-| [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md)     | Idea no comprometida: capa de UI generativa con A2UI.                                                           |
+| Documento                                            | Estado                                                                                                                        |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| [`modo-serve.md`](modo-serve.md)                     | **Implementado (M18, D179):** `serve` y `web` como composiciones de plugins. El corte de `web` es provisional y se replantea. |
+| [`serve-plugin-first.md`](serve-plugin-first.md)     | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                 |
+| [`cliente-web-borrador.md`](cliente-web-borrador.md) | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                 |
+| [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md)     | Idea no comprometida: capa de UI generativa con A2UI.                                                                         |
 
 ## Histórico
 

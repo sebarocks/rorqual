@@ -50,18 +50,20 @@ Guárdalo en `.env` o expórtalo:
 export RORQUAL_HTTP_TOKEN="$(deno task token)"
 ```
 
-`httpComponent` **falla cerrado**: sin `authToken` (y sin `allowAnonymous`) el servidor no arranca.
-`allowAnonymous` existe solo para desarrollo y pruebas; la única ruta sin autenticación es
-`GET /health`.
+El carrier **falla cerrado**: sin `--token` (y sin `--anonymous`) el servidor no arranca. En `serve`
+el bin traduce `RORQUAL_HTTP_TOKEN` a `--token` si no se pasa; en `web` no, así que genera uno y lo
+imprime (o se fija con `--token`). `--anonymous` existe solo para desarrollo y exige loopback. Con
+`serve` la única ruta sin autenticación es `GET /health`; con `web` se añade `POST /auth/exchange`,
+que es la puerta de entrada a la cookie.
 
 ## Ejemplos
 
 ### Los modos, por runtime
 
-El arranque es un **modo** del lanzador (M15): `repl` para la CLI, `ask` para una consulta one-shot,
-`profile` para instalar un artefacto en un perfil, `serve` para la API HTTP/SSE y `serve --ui` para
-la API y el cliente. Cada runtime ejecuta el bin de su arnés (`hosts/<runtime>/bin.ts`); ninguno
-necesita a los otros:
+El arranque es un **modo** del lanzador (M15, M18): `repl` para la CLI, `ask` para una consulta
+one-shot, `profile` para instalar un artefacto en un perfil, `serve` para la API HTTP/SSE con bearer
+y `web` para la API y el cliente en el mismo origen con cookie. Cada runtime ejecuta el bin de su
+arnés (`hosts/<runtime>/bin.ts`); ninguno necesita a los otros:
 
 ```bash
 # Deno
@@ -75,9 +77,9 @@ node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
-Cambia `repl` por `ask`, `serve` o `serve --ui`. Las tareas `deno task example:<host>:<modo>` son
-atajos de desarrollo que envuelven estos comandos; `test:node` (la suite completa) sí necesita
-`deno` en `PATH`.
+Cambia `repl` por `ask`, `serve` o `web`. Las tareas `deno task example:<host>:<modo>` son atajos de
+desarrollo que envuelven estos comandos; `test:node` (la suite completa) sí necesita `deno` en
+`PATH`.
 
 El primer arranque siembra `profiles/dev/profile.json` en el home. `--profile dev` abre el repl con
 `read_file`, `write_file`, `edit_file` y `run_command` —la allowlist de `shell` del despliegue, con
@@ -228,30 +230,33 @@ Levanta el servidor en `127.0.0.1` con un puerto libre, un LLM falso y un filesy
 comprueba el flujo completo contra un socket real: `/health`, autenticación, alta de sesión, run,
 stream SSE y borrado. No necesita credenciales ni red externa.
 
-### Cliente web — `serve --ui`
+### Cliente web — `web`
 
 ```bash
 # Deno
 deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts serve --ui
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts web
 
 # Node
-node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve --ui
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web
 
 # Bun
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve --ui
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web
 # -> Rorqual HTTP on http://127.0.0.1:8787
-# -> Rorqual UI on http://127.0.0.1:8788
 ```
 
-`--ui` monta un segundo `serve` con el mapa de assets del arnés: Deno y Bun importan `web/` como
-texto (`with { type: "text" }`) y Node lo lee con `node:fs` en la primera petición. El cliente es
-estático y de **otro origen** que el harness; el arnés imprime la línea de CORS que hay que poner en
-`RORQUAL_HTTP_ORIGINS` (el `.env` del repo ya apunta a `http://127.0.0.1:8788`). `--ui-port` cambia
-el puerto y `--ui-port 0` pide uno libre. La autenticación sigue siendo `Bearer`: el token se pega
-en la página y se guarda en `sessionStorage`.
+`web` monta la API y el cliente **en el mismo puerto y el mismo origen**: el mapa de assets va al
+asiento fallback del carrier. Deno y Bun importan `web/` como texto (`with { type: "text" }`) y Node
+lo lee con `node:fs` en la primera petición. La identidad es una cookie `HttpOnly` que se obtiene
+canjeando el token en `POST /auth/exchange`; al ser el mismo origen no hay CORS del producto ni
+segundo puerto. Ya no existen `--ui` ni `--ui-port` (P21, D179). `web` no hereda
+`RORQUAL_HTTP_TOKEN`: imprime el token que genera, y se fija con `--token`.
 
-Atajo de desarrollo: `deno task example:<host>:ui`.
+Este modo es un **primer corte provisional**: reutiliza el handler de assets y el cliente de
+`serve --ui`, y su composición se replantea. Lo de arriba describe lo que hay hoy, no la forma
+comprometida; ver [`modo-serve.md`](modo-serve.md) §11.
+
+Atajo de desarrollo: `deno task example:<host>:ui` (la tarea conserva el nombre y ejecuta `web`).
 
 ### `web-smoke.ts` — smoke del cliente web
 
@@ -528,22 +533,24 @@ cabeceras CORS.
 
 ## Recorrido del cliente web
 
-El cliente (`web/`) es estático, sin build y **de otro origen** que el harness; `serve --ui` monta
-los dos en un proceso:
+El cliente (`web/`) es estático y sin build; el modo `web` lo sirve **en el mismo origen** que la
+API:
 
 ```bash
 deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts serve --ui
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts web
 ```
 
-Abre `http://127.0.0.1:8788`, pega la API (`http://127.0.0.1:8787`) y el token, y conecta. El
-cliente lista sesiones, crea y borra, muestra el historial y el ciclo de las tool calls, envía
-mensajes, cancela ejecuciones y sigue la sesión seleccionada con SSE. El token vive en
-`sessionStorage` y no aparece en ninguna URL: el stream se consume con `fetch` porque `EventSource`
-no permite la cabecera `Authorization`. Las solicitudes de approval de la sesión seleccionada
-aparecen sobre el transcript con sus botones **Permitir** y **Denegar**, y se retiran cuando se
-resuelven (por la UI, por otro cliente o por plazo); el badge del run muestra `approval` mientras
-espera.
+Abre `http://127.0.0.1:8787` y pega el token que imprime el bin (o arranca con `--token`): el
+cliente lo canjea por la cookie y de ahí en adelante la manda en cada petición. El cliente lista
+sesiones, crea y borra, muestra el historial y el ciclo de las tool calls, envía mensajes, cancela
+ejecuciones y sigue la sesión seleccionada con SSE. La cookie es `HttpOnly`, así que el cliente no
+la lee. El stream se consume con `fetch` porque el mismo cliente funciona contra `serve`, donde
+manda la cabecera `Authorization` y `EventSource` no permite cabeceras propias. El flujo de URL de
+lanzamiento está pendiente: hoy el bin imprime el token y el cliente lo pide en la página. Las
+solicitudes de approval de la sesión seleccionada aparecen sobre el transcript con sus botones
+**Permitir** y **Denegar**, y se retiran cuando se resuelven (por la UI, por otro cliente o por
+plazo); el badge del run muestra `approval` mientras espera.
 
 ## Permisos por ejemplo
 
@@ -560,7 +567,7 @@ entorno.
 | `session-store.ts`         | —           | —       | `.rorqual` (vía `smoke:store`)      |
 | `hosts/*/bin.ts` (`serve`) | sí          | sí      | `.rorqual/sessions`                 |
 | `http-smoke.ts`            | `127.0.0.1` | —       | —                                   |
-| `hosts/*/bin.ts` (`--ui`)  | `127.0.0.1` | sí      | lectura de `web/` (solo Node)       |
+| `hosts/*/bin.ts` (`web`)   | `127.0.0.1` | sí      | lectura de `web/` (solo Node)       |
 | `web-smoke.ts`             | `127.0.0.1` | —       | —                                   |
 | `shell-smoke.ts`           | —           | —       | lectura (vía `smoke:shell`)         |
 | `web-capability-smoke.ts`  | `127.0.0.1` | —       | —                                   |

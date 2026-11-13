@@ -13,11 +13,11 @@
 
 ## 1. Propósito
 
-Dar un nombre y un lugar a «arrancar Rorqual como X»: `repl`, `serve`, y mañana `tui` o `acp`. Hoy
-cada forma de uso es un archivo por plataforma que repite el mismo árbol raíz; añadir una forma
-significa escribir tres archivos y mantenerlos alineados. El lanzador concentra esa repetición, deja
-los modos como datos de un registro **en código** y deja la plataforma como lo único que cambia por
-host.
+Dar un nombre y un lugar a «arrancar Rorqual como X»: `ask`, `profile`, `repl`, `serve`, `web` y
+mañana `tui` o `acp`. Hoy cada forma de uso es un archivo por plataforma que repite el mismo árbol
+raíz; añadir una forma significa escribir tres archivos y mantenerlos alineados. El lanzador
+concentra esa repetición, deja los modos como datos de un registro **en código** y deja la
+plataforma como lo único que cambia por host.
 
 No es un rediseño del harness: no añade capacidades. Los puertos opcionales `write` —marcador de
 entrada de `repl`— y `output.write` —trozos del texto en vuelo, M17— son de superficie, no de
@@ -132,19 +132,19 @@ Reglas:
 
 **Nota de implementación (M15.1).** El código difiere del boceto en tres puntos, todos reflejados en
 [`fase-12-plan.md`](archive/fase-12-plan.md) §4: `Composition.components` es una función de las
-opciones (para que `--show` refleje `--no-sse` y `--ui`), `Composition.validate` permite que una
-combinación inválida falle como error de uso en `parse`, y `compose` recibe los `secrets` que
-`parse` separó de la selección. `Harness<P>` y `signalDriver` viven también en el lanzador (M15.2).
+opciones (para que `--show` refleje `--no-sse`), `Composition.validate` permite que una combinación
+inválida falle como error de uso en `parse`, y `compose` recibe los `secrets` que `parse` separó de
+la selección. `Harness<P>` y `signalDriver` viven también en el lanzador (M15.2).
 
 ## 6. Modos
 
-| Modo         | Componentes                                  | Bucle del modo               | Driver           | Puertos                                                                         |
-| ------------ | -------------------------------------------- | ---------------------------- | ---------------- | ------------------------------------------------------------------------------- |
-| `ask`        | ninguno                                      | `terminal.ask` + `llm`       | esperar la señal | `terminal`, `sessionFileSystem`                                                 |
-| `profile`    | ninguno                                      | `terminal.ask` + instalación | esperar la señal | `terminal`, `extensionStore`, `sessionFileSystem`                               |
-| `repl`       | `coreCommandsComponent` + `cliComponent`     | `ctx.cli.run()`              | esperar la señal | `stdin`, `write`, `output.write` y `terminal` (opcionales), `sessionFileSystem` |
-| `serve`      | `httpComponent` + `sseComponent`             | —                            | esperar la señal | `serve`, `sessionFileSystem`                                                    |
-| `serve --ui` | lo anterior + servidor de assets (entrega 3) | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`                                          |
+| Modo      | Componentes                                                        | Bucle del modo               | Driver           | Puertos                                                                         |
+| --------- | ------------------------------------------------------------------ | ---------------------------- | ---------------- | ------------------------------------------------------------------------------- |
+| `ask`     | ninguno                                                            | `terminal.ask` + `llm`       | esperar la señal | `terminal`, `sessionFileSystem`                                                 |
+| `profile` | ninguno                                                            | `terminal.ask` + instalación | esperar la señal | `terminal`, `extensionStore`, `sessionFileSystem`                               |
+| `repl`    | `coreCommandsComponent` + `cliComponent`                           | `ctx.cli.run()`              | esperar la señal | `stdin`, `write`, `output.write` y `terminal` (opcionales), `sessionFileSystem` |
+| `serve`   | carrier, superficies y admisión (M18)                              | —                            | esperar la señal | `serve`, `sessionFileSystem`                                                    |
+| `web`     | lo anterior + assets, canje e identidad cookie (corte provisional) | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`                                          |
 
 En `repl`, el puerto `write` es opcional: un host interactivo lo aporta para pintar el marcador de
 entrada sin salto de línea; con la entrada o la salida redirigidas no se pasa y la CLI no pinta
@@ -155,9 +155,16 @@ también: `interactive` decide el color ANSI y `columns` queda disponible para e
 sin terminal, o sin TTY, la presentación es texto plano (M17.3) y las tools conservan sus líneas de
 siempre (`Tool call:`/`Tool result:`) en lugar del formato por tool (M17.4, D178).
 
-`web` **no** es un modo. Servir el cliente es una opción de `serve`, por dos razones: en un host sin
-socket «web» no existe, y el cliente ya no vive en el mismo origen que la API. Reservar el nombre
-`web` para el cliente evita que un modo y un artefacto se llamen igual.
+`web` **sí** es un modo desde **D179** (M18): es la composición hermana de `serve` sobre el mismo
+catálogo de plugins. Revierte la decisión anterior —«servir el cliente es una opción de `serve`»—
+porque el cliente pasó a vivir en el mismo origen que la API: con `assetsUiComponent` en el asiento
+fallback desaparecen la opción `--ui`, el segundo puerto y la allowlist de orígenes del producto. El
+modo `web` monta identidad por cookie y el canje `POST /auth/exchange`; `serve` conserva el bearer.
+Ver [`modo-serve.md`](modo-serve.md) §8.
+
+Ese corte de `web` es **provisional**: hereda el handler de assets por host y el cliente de
+`serve --ui` y su composición se replantea ([`modo-serve.md`](modo-serve.md) §11). Lo que el
+lanzador fija es el modo y sus puertos, no la forma interna que hoy los cumple.
 
 `ask` es un modo **one-shot**: no declara flags, abre el prompt del puerto `terminal`, lee una
 línea, llama al LLM con `tools: []` y escribe la respuesta. No monta agente, prompt durable ni
@@ -190,7 +197,7 @@ rorqual --profile <nombre> profile --install <manifiesto.json>
 rorqual --profile <nombre> profile --remove <id>
 rorqual repl [--sessions <dir>] [--execution-mode <read-only|workspace-write|full>]
 rorqual serve [--port 8787] [--token <t>] [--anonymous] [--origins a,b] [--no-sse]
-              [--ui] [--ui-port 8788]
+rorqual web [--port 8787] [--token <t>] [--anonymous] [--origins a,b] [--no-sse]
 rorqual --list-modes
 rorqual --show serve
 rorqual --help | --version
@@ -205,16 +212,23 @@ namespace de subcomandos que crece sin control y un `--help` que no sabe de qué
 nada. Con la composición en código, es honesto: no promete el árbol de sesión, que es
 `SessionStoreOptions.composition` y se decide por sesión.
 
-## 8. Arranque de `serve` y `--ui`
+## 8. Arranque de `serve` y `web`
 
-- `httpComponent` **falla cerrado** sin `authToken`. Propuesta: `--token` si se pasa; si no, el
-  lanzador genera 32 bytes en hexadecimal y los imprime. `--anonymous` queda para desarrollo.
-- `--ui` levanta el servidor de assets en otro puerto, como hoy, e imprime la línea de CORS que el
-  cliente necesita en `RORQUAL_HTTP_ORIGINS`. **No** abre el navegador en la primera entrega.
-- Servir cliente y API en el **mismo origen** sería una capacidad nueva (una ruta de assets en el
-  servidor del harness) y cambia la postura de CORS; queda fuera.
-- El cliente web pide el token a mano y lo guarda en `sessionStorage`; leerlo desde la URL es un
-  cambio del cliente, no del harness. Queda fuera de esta entrega.
+- El carrier **falla cerrado** sin identidad: `serve` sin `--token` genera 32 bytes en hexadecimal y
+  los imprime; `web` hace lo mismo y el token se canjea por la cookie en `POST /auth/exchange`.
+  `--anonymous` queda para desarrollo y exige loopback; el fence se monta siempre. El bin traduce
+  `RORQUAL_HTTP_TOKEN`, `RORQUAL_HTTP_ORIGINS` y `RORQUAL_HTTP_PORT` a flags **solo en `serve`**; en
+  `web` no los lee, así que genera el token si falta `--token`.
+- La composición declara el `pipeline` (`trust`, `identity`, `access`, `limits`, `observe`) y monta
+  los interceptores antes que el carrier; un eslabón del pipeline sin interceptor montado no
+  arranca.
+- `web` sirve cliente y API en el **mismo origen** con `assetsUiComponent` en el asiento fallback,
+  así que no hay segundo puerto ni CORS del producto. La retirada de `--ui`/`--ui-port` cerró P21;
+  el asiento y los assets que hoy lo llenan son el corte provisional que se replantea.
+- El flujo de lanzamiento —el bin imprime una URL con el token, el canje lo cambia por la cookie y
+  redirige a `/`— sigue pendiente: hoy el bin imprime el token y el cliente lo pide a mano. No se
+  documenta como forma final porque entra en el replanteo de `web` ([`modo-serve.md`](modo-serve.md)
+  §11).
 
 ## 9. Costuras abiertas
 
@@ -232,12 +246,12 @@ desde el principio. Son las formas que se eligen hoy para que un host sin socket
 | `serve: null` como camino soportado             | ya existe y está probado                | cero        | no se puede montar el transporte sin bind                |
 | `check:no-host` cubre el lanzador               | una línea en la tarea                   | cero        | el núcleo deja de ser bundleable para hosts sin Node     |
 | El `bin` vive en `harness-*`, no en el lanzador | decisión de empaquetado                 | cero        | un host sin proceso hereda un bin inútil                 |
-| `--ui` como opción de `serve`                   | un flag                                 | cero        | colisión entre el modo y el cliente                      |
+| `web` como composición hermana de `serve`       | un modo más en el registro              | cero        | `--ui`, segundo puerto y CORS del producto (P21)         |
 | La selección no lleva `platform`                | no hacerlo                              | cero        | import dinámico de `platform-*`                          |
 
-El detalle que importa: `httpComponent({ serve: null })` desactiva el bind y deja solo
-`httpServer.fetch` ([`http.ts:74`](../rorqual/src/http.ts#L74)); un host por petición monta el mismo
-transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para eso.
+El detalle que importa: `carrierComponent({ serve: null })` desactiva el bind y deja solo
+`http.read` ([`http-carrier.ts`](../rorqual/src/http-carrier.ts)); un host por petición monta el
+mismo transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para eso.
 
 ## 10. Invariantes
 
@@ -261,9 +275,10 @@ transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para e
   con puertos falsos, incluido `ask` con un terminal guionizado. Es la prueba de portabilidad que
   hoy dan los ejemplos.
 - Un e2e por modo contra el arnés real: `repl` con `stdin` de un guion; `serve` con `/health` y un
-  run; `serve --ui` con un asset servido. `ask` se cubre en la suite del lanzador (pregunta,
-  respuesta, EOF, línea vacía y puerto ausente) y en el contrato de modos. `profile` se cubre con un
-  store falso: instala con `y`, la negativa no escribe y sin `--profile` falla con código de uso.
+  run; `web` con el cliente y el canje por cookie. `ask` se cubre en la suite del lanzador
+  (pregunta, respuesta, EOF, línea vacía y puerto ausente) y en el contrato de modos. `profile` se
+  cubre con un store falso: instala con `y`, la negativa no escribe y sin `--profile` falla con
+  código de uso.
 - Al retirar los ejemplos, la prueba de portabilidad **se muda**, no se pierde: el contrato del
   arnés por plataforma pasa a ser el que demuestra que el harness completo se compone.
 
@@ -293,8 +308,12 @@ transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para e
 2. **Arneses**: `@rorqual/harness-{deno,node,bun}` con `createXHarness()`, su registro y su bin;
    tareas `example:*` apuntando al bin; contrato por plataforma. Los comandos de Node conservan el
    loader del workspace (`tools/node/examples.mjs`).
-3. **`serve --ui`**: mapa de assets por host, token impreso, línea de CORS.
+3. **`serve --ui`**: mapa de assets por host, token impreso, línea de CORS. **Retirada por M18**
+   (D179): la sustituye la composición `web` con `assetsUiComponent` en el mismo origen. El handler
+   de assets y el cliente de esta entrega sobreviven dentro de `web` como corte provisional.
 4. **Fuente de archivo**: cuando M13 cierre, sin tocar el núcleo.
+5. **Superficie como plugins (M18)**: el carrier, las superficies, la admisión y las composiciones
+   `serve` y `web` sustituyen el runtime HTTP único; hecha (D179).
 
 Cada entrega es útil sola; la 2 espera al build npm de [`distribucion.md`](distribucion.md) §4 solo
 para el bin de Node.
@@ -315,7 +334,8 @@ para el bin de Node.
 - TUI, ACP, navegador, workerd, WinterJS o QuickJS.
 - Modos declarados por host y verificados por contrato: se deja la puerta abierta, no se construye.
 - Perfiles en archivo (M13).
-- Servir cliente y API en el mismo origen.
+- Servir cliente y API en el mismo origen. **Ya no es un no objetivo**: D179 lo adoptó como modo
+  `web`.
 - Detección de plataforma por globals.
 - Un bin en el lanzador.
 

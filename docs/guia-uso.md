@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 909 tests en verde y los seis smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 925 tests en verde y los ocho smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -42,8 +42,8 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 909 tests, ~7 s
-deno task test:platform:deno                    # 27 tests de la plataforma Deno
+deno task test                                  # 925 tests, ~8 s
+deno task test:platform:deno                    # 28 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts      # loader declarativo
@@ -299,8 +299,9 @@ Los errores usan un sobre común: `{"error":{"code":"conflict","message":"…"}}
 `permission_denied` (403), `timeout` (504), `unauthorized` (401), `rate_limited` (429), `internal`
 (500).
 
-El servidor **falla cerrado**: sin `authToken` (y sin `allowAnonymous`) no arranca. `allowAnonymous`
-es solo para desarrollo; la única ruta sin autenticación es `GET /health`.
+El servidor **falla cerrado**: sin `--token` (y sin `--anonymous`) no arranca; el bin traduce
+`RORQUAL_HTTP_TOKEN` a `--token` si no lo pasas. `--anonymous` es solo para desarrollo y exige
+loopback; la única ruta sin autenticación es `GET /health`.
 
 **Vista de sesión (M6, M8, M9).** `GET /sessions/:id` devuelve una proyección con `id`, `createdAt`,
 `workspace?`, `mode`, `status`, `messages`, `lastSeq`, `approvals`, `approvalScopes`,
@@ -343,6 +344,10 @@ El cliente (`web/`) es estático y **sin build**: el modo `web` monta la API y e
 puerto y mismo origen, con identidad por cookie (el token se canjea en `POST /auth/exchange`). El
 modo `serve` monta solo la API con identidad bearer.
 
+> El modo `web` es un **primer corte provisional**: hereda el handler de assets y el cliente de
+> `serve --ui` y su composición se replantea. Lo que sigue describe lo que hay hoy, no la forma
+> comprometida; ver [`modo-serve.md`](modo-serve.md) §11.
+
 ```bash
 # Deno
 deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
@@ -362,15 +367,19 @@ El servidor de assets de Deno y Bun importa `web/` como texto; el de Node lo lee
 primera petición, porque Node no soporta `with { type: "text" }`. El cliente vive en el mismo origen
 que la API, así que no hace falta allowlist CORS para uso local.
 
-Abre `http://127.0.0.1:8787`, pega el token de `.env`, y pulsa **Conectar**: el cliente lo canjea
-por cookie y de ahí en adelante manda la cookie en cada petición. Desde ahí: listar/crear/borrar
-sesiones, ver historial y tool calls, enviar mensajes, cancelar y seguir la sesión por SSE. El token
-vive en `sessionStorage` (nunca en una URL); el stream se consume con `fetch` porque `EventSource`
-no permite la cabecera `Authorization`. La lista lateral agrupa por workspace y el transcript pinta
-el texto en vuelo de `run.delta` hasta que llega el mensaje cerrado.
+Abre `http://127.0.0.1:8787`, pega el token que imprime el bin y pulsa **Conectar**: el cliente lo
+canjea por cookie y de ahí en adelante manda la cookie en cada petición. `web` no hereda
+`RORQUAL_HTTP_TOKEN` (el bin solo traduce el entorno a flags en `serve`), así que o usas el token
+impreso o arrancas con `--token`. Desde ahí: listar/crear/borrar sesiones, ver historial y tool
+calls, enviar mensajes, cancelar y seguir la sesión por SSE. El token vive en `sessionStorage`
+(nunca en una URL) mientras no exista el flujo de URL de lanzamiento
+([`modo-serve.md`](modo-serve.md) §11); el stream se consume con `fetch` porque `EventSource` no
+permite la cabecera `Authorization`. La lista lateral agrupa por workspace y el transcript pinta el
+texto en vuelo de `run.delta` hasta que llega el mensaje cerrado.
 
-Si el navegador no conecta, casi siempre es CORS: el origen del cliente no está en
-`RORQUAL_HTTP_ORIGINS` (solo necesario si el cliente se sirve desde otro origen).
+`web` sirve cliente y API en el mismo origen con identidad por cookie, así que no hay CORS que
+configurar. En `serve`, un cliente servido desde otro origen pasa por `--origins`
+(`RORQUAL_HTTP_ORIGINS` en el bin).
 
 ### 4.4 Como librería
 
@@ -897,7 +906,7 @@ session.service("containment") // { mode, enforcement, backend }
 - **Contención real:** hoy es el contenedor. La postura, la receta y lo que queda fuera están en
   [`confianza.md`](confianza.md); los backends nativos son **P9.3**.
 
-### Despliegue de extensiones (M16, en curso)
+### Despliegue de extensiones (M16, cerrada)
 
 La extensión es **despliegue de perfil**, no autoextensión de sesión (D156). La sesión monta el
 índice del perfil que eligió el lanzamiento y el agente no instala desde la sesión: instalar y
@@ -990,8 +999,8 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Requires read access to "examples/components/…"`             | `loader.ts` necesita `--allow-read=.`.                                                                                                                                       |
 | Las variables de `.env` no llegan al proceso                  | Deno no carga `.env` solo: usa `--env-file=.env` **y** `--allow-env`. Node tampoco: `--env-file=.env` o expórtalas. Bun lo carga solo.                                       |
-| El servidor no arranca y dice que falta el token              | `httpComponent` falla cerrado: define `RORQUAL_HTTP_TOKEN` (o `allowAnonymous` solo en desarrollo).                                                                          |
-| El navegador no conecta con la API                            | CORS: el origen del cliente debe estar en `RORQUAL_HTTP_ORIGINS` y coincidir con el `--ui-port`.                                                                             |
+| El servidor no arranca y dice que falta el token              | El carrier falla cerrado: pasa `--token`, define `RORQUAL_HTTP_TOKEN` o usa `--anonymous` solo en desarrollo.                                                                |
+| El navegador no conecta con la API                            | En `web` no hay CORS que configurar (mismo origen y cookie). En `serve`, un cliente de otro origen necesita `--origins`.                                                     |
 | `429` en vez de `401` al probar tokens                        | El límite por credencial se aplica **antes** de autenticar: los intentos inválidos se cobran a una cubeta compartida.                                                        |
 | Un `run_command` que debería funcionar da `permission_denied` | El binario no está en `commands`; además Deno exige `--allow-run`, y `--allow-read` para canonicalizar los `cwdRoots`.                                                       |
 | El stream termina con `stream_overflow`                       | Presupuesto de bytes en vuelo (1 MiB por defecto): el cliente no drena. Un frame que por sí solo excede el presupuesto se descarta y el hueco se ve en el `id` de secuencia. |

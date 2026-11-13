@@ -2,9 +2,9 @@
 
 | Campo       | Valor                                                                                                                                           |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado      | **Arquitectura.** El nivel 2 es el vigente (M14/M16); el nivel 3 es una dirección no comprometida (D163, P19).                                  |
+| Estado      | **Arquitectura.** El nivel 2 es el vigente (M14/M16 y M18 en el transporte); el nivel 3 es una dirección no comprometida (D163, P19).           |
 | Ámbito      | Modelo de pluginización de Rorqual: composición, perfiles, modos, despliegue de extensiones y cliente.                                          |
-| Decisiones  | D131 (plugin-first), D156–D173 (M16 y cierre de Fase 14), D163 (nivel 3 no comprometido).                                                       |
+| Decisiones  | D131 (plugin-first), D156–D173 (M16 y cierre de Fase 14), D163 (nivel 3 no comprometido), D179 (M18: `serve`/`web` como plugins).               |
 | Documentos  | [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`README.md`](README.md). |
 | Comparativa | [`research/comparativa-autoextension-modos-perfiles.md`](../research/comparativa-autoextension-modos-perfiles.md).                              |
 
@@ -49,8 +49,8 @@ punto de partida del documento:
 | **D158 — sin generación**                          | La cabecera v6 no lleva `generation` ni `profileDigest`; `profile` es metadata informativa. Se retiran snapshot, verificación y declaración archivada.                                                                                                                        |
 | **D162 — formato v6 sin compatibilidad**           | v4 y v5 se rechazan; el producto empieza en 1.0.0.                                                                                                                                                                                                                            |
 | **D173 — Fase 14 cerrada**                         | M16.5 (publicación) queda fuera de alcance. P19 (bundler real, multi-archivo, browser/workers, HMR, UI, recolección, nivel 3) y P20 (confirmación tipada) siguen abiertas.                                                                                                    |
-| **`serve` plugin-first**                           | Propone descomponer `serve` según D131 y abrir su superficie a artefactos de perfil con `mount: "profile"`; se queda en nivel 2 y propone P21.                                                                                                                                |
-| **Cliente web borrador**                           | Shell más regiones; los plugins aportan caras, no reemplazan el shell. Depende del plan de `serve`.                                                                                                                                                                           |
+| **`serve` plugin-first**                           | **Hecho en M18 (D179):** `serve` y `web` son composiciones de plugins sobre el carrier; P21 cerrada. Abrir la superficie a artefactos de perfil (`mount: "profile"`) no se hizo y no está comprometido.                                                                       |
+| **Cliente web borrador**                           | Shell más regiones; los plugins aportan caras, no reemplazan el shell. El plan de `serve` ya existe (M18); el diseño del cliente sigue abierto.                                                                                                                               |
 | **A2UI**                                           | UI declarativa como contrato; encaja con el nivel 3, pero no lo decide.                                                                                                                                                                                                       |
 
 La comparación también dejó una lección que sigue vigente: DSH pluginiza todo con Cordis y el agente
@@ -179,8 +179,8 @@ M16 cerró el ciclo funcional. No es una propuesta: está implementado y probado
 | **Formato v6**                             | `profile` como metadata; sin `generation` ni `profileDigest`; v4/v5 rechazados.                                                                                                | D158, D162            |
 
 La validación de M16.1 declaró 798 pruebas en Deno y Node, contratos 27/28/27 y modos 17/17/17; la
-suite vigente es 909. El smoke `smoke:deployment` recorre instalar en el perfil, montar, usar,
-reabrir, retirar y recargar.
+suite vigente es 925, con contratos 28/29/28 y modos 18/18/18. El smoke `smoke:deployment` recorre
+instalar en el perfil, montar, usar, reabrir, retirar y recargar.
 
 ---
 
@@ -198,18 +198,18 @@ lista de tareas comprometidas; es el catálogo de lo que el nivel 3 necesitaría
   despliegue no existe ahí.
 - **HMR de perfil.** El nivel 2 recarga la sesión; el nivel 3 necesita recomponer el grafo sin
   reiniciar.
-- **UI de extensiones.** El cliente actual se retira; el borrador de cliente propone shell más
-  regiones, no un plugin de UI completo.
+- **UI de extensiones.** El cliente actual sigue siendo el anterior a M18; el borrador propone shell
+  más regiones, no un plugin de UI completo.
 - **Recolección de módulos.** No hay poda de artefactos que ninguna sesión referencia.
 - **Modos, transporte y cliente como plugins.** Es el cambio de naturaleza: `ModeRegistry` y
   `Composition` dejan de ser el registro y pasan a ser plugins con contrato propio.
 - **Grafo en la aprobación.** La tarjeta actual muestra un artefacto; el nivel 3 tiene que mostrar
   un grafo y su diff.
 
-P20 (confirmación tipada en el transporte de aprobación) y P21 (descomposición de `serve`) son deuda
-del nivel 2 que también condiciona el 3: sin una aprobación que pueda pedir una confirmación tipada,
-la tarjeta del grafo no se puede cerrar bien; sin `serve` plugin-first, el transporte no se puede
-convertir en plugin.
+P20 (confirmación tipada en el transporte de aprobación) es deuda del nivel 2 que también condiciona
+el 3: sin una aprobación que pueda pedir una confirmación tipada, la tarjeta del grafo no se puede
+cerrar bien. P21 (descomposición de `serve`) quedó **cerrada** por M18 (D179): el transporte ya es
+un conjunto de plugins, que era la precondición que el nivel 3 necesitaba de este lado.
 
 ---
 

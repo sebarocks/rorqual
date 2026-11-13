@@ -803,10 +803,11 @@ el formato; la auditoría de aprobaciones es durable (M4a/M4b); y el contexto se
 servicio de prompt plugin-first (D127), uso de tokens por mensaje (D128), compactación con contrato
 (D129) y escritura con guarda de versión (D130) y **MCP** (M12, D133–D136): cliente stdio/HTTP,
 tools por sesión con aprobación por llamada y exposición diferida. La etapa 5 cerró también el
-arranque con **M15** (D137–D140): lanzador host-free, modos `repl`, `serve` y `serve --ui`, y un
-arnés por runtime con su bin; **D147** añadió después el modo `ask`, una consulta one-shot por
-terminal. **M13 cerró los perfiles** (D141–D146): el home del harness como dato, el perfil como
-fuente de selección con `Selection` v2 y composiciones registradas en código, incluida la rica
+arranque con **M15** (D137–D140): lanzador host-free, modos `repl` y `serve`, y un arnés por runtime
+con su bin; **D147** añadió después el modo `ask`, una consulta one-shot por terminal, y **M18**
+(D179) el modo `web`, la API y el cliente en el mismo origen (primer corte provisional de `web`).
+**M13 cerró los perfiles** (D141–D146): el home del harness como dato, el perfil como fuente de
+selección con `Selection` v2 y composiciones registradas en código, incluida la rica
 (`capabilities`: aprobación, `fs` escribible y extensiones). **M14 dejó el perfil como unidad de
 despliegue**: registro del índice (M14.1, D148), validación del `intent` (M14.2, D118),
 instanciación por sesión (M14.3, S1), instalación con aprobación durable (M14.6, D150), modo
@@ -858,26 +859,26 @@ cerrado si no se configura.
 
 ## Estado actual
 
-| Área                  | Estado                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------ |
-| `@stroma/core`        | Context, efectos, dependencias, lifecycle reactivo, loader y eventos.                      |
-| `@rorqual/harness`    | LLM, tools, sesiones, fs, web, shell, approval, extensiones y transportes.                 |
-| Plataformas           | Deno, Node y Bun comparten el contrato de plataforma.                                      |
-| Extensiones           | Despliegue de perfil (M14, M16): builder, Creator y recarga (M16.1–M16.4, D173).           |
-| Arranque              | Lanzador y arneses (M15): modos `ask`, `repl`, `serve` y `serve --ui`; un bin por runtime. |
-| Distribución          | Pendiente: publicación dual JSR + npm (**P10.6**); nueve paquetes y doce artefactos.       |
-| Mejoras de harness    | Backlog abierto: 15 mejoras, 15 preguntas (**M1–M15**, **Q1–Q15**).                        |
-| Aislamiento lógico    | No implementado (`isolate`); cada sesión usa un árbol propio (**P8.4**).                   |
-| Intercepción del core | No implementada (`intercept`); Rorqual resuelve la política en la capa de capacidades.     |
+| Área                  | Estado                                                                                              |
+| --------------------- | --------------------------------------------------------------------------------------------------- |
+| `@stroma/core`        | Context, efectos, dependencias, lifecycle reactivo, loader y eventos.                               |
+| `@rorqual/harness`    | LLM, tools, sesiones, fs, web, shell, approval, extensiones y transportes.                          |
+| Plataformas           | Deno, Node y Bun comparten el contrato de plataforma.                                               |
+| Extensiones           | Despliegue de perfil (M14, M16): builder, Creator y recarga (M16.1–M16.4, D173).                    |
+| Arranque              | Lanzador y arneses (M15, M18): modos `ask`, `profile`, `repl`, `serve` y `web`; un bin por runtime. |
+| Distribución          | Pendiente: publicación dual JSR + npm (**P10.6**); nueve paquetes y doce artefactos.                |
+| Mejoras de harness    | Backlog abierto: 15 mejoras, 15 preguntas (**M1–M15**, **Q1–Q15**).                                 |
+| Aislamiento lógico    | No implementado (`isolate`); cada sesión usa un árbol propio (**P8.4**).                            |
+| Intercepción del core | No implementada (`intercept`); Rorqual resuelve la política en la capa de capacidades.              |
 
 Verificación actual:
 
 ```bash
-deno task test              # 909 tests del harness, Stroma, lanzador y cliente web
+deno task test              # 925 tests del harness, Stroma, lanzador y cliente web
 deno task test:node         # la misma suite en Node
-deno task test:platform:deno  # 27 comprobaciones del contrato
-deno task test:platform:node  # 28 comprobaciones del contrato
-deno task test:platform:bun   # 27 comprobaciones del contrato
+deno task test:platform:deno  # 28 comprobaciones del contrato
+deno task test:platform:node  # 29 comprobaciones del contrato
+deno task test:platform:bun   # 28 comprobaciones del contrato
 deno task test:modes:deno     # 17 del contrato de modos (Node y Bun: 17 cada uno)
 deno task verify            # type-check + no-host + todas las suites
 ```

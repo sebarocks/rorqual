@@ -12,6 +12,10 @@
 | Evidencia    | Lectura del código actual y de DSH (`research/deepseek-harness`). Sin prototipo; las capacidades descritas son hipótesis. |
 | Deuda        | Propone **P21** (descomposición de `serve`), a registrar si se aprueba. P14 cubre `fs`, `shell` y `web` como capacidades. |
 
+> **Documento histórico.** Lo sustituye [`modo-serve.md`](modo-serve.md), que se implementó en M18
+> (D179). `httpComponent` y `rorqual/src/http.ts`, citados abajo, se retiraron: sus enlaces ya no
+> resuelven y se conservan para leer la propuesta en su contexto.
+
 ---
 
 ## 1. Qué se propone

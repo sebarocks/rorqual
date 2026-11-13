@@ -264,7 +264,7 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
   único feed SSE codificado una vez y una cola por conexión, e inbox durable para `steer`/`queue`.
   DSH usa proyecciones y remotes tipados. Codex sirve TUI, IDE y SDK desde un app-server JSON-RPC.
   En Rorqual la puerta está en [`contracts.ts:124`](../rorqual/src/contracts.ts#L124) y la usa
-  [`http.ts:247`](../rorqual/src/http.ts#L247).
+  [`http-sessions.ts`](../rorqual/src/http-sessions.ts).
 - **Propuesta.** Una vista de sesión explícita que el transporte consume: historial, estado del run,
   aprobaciones pendientes, cola de eventos y agrupación por workspace con el estado «sin agrupar».
   `service(key)` queda como escape interno.
@@ -278,7 +278,7 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 ### Replay de sesiones grabadas (M7)
 
-- **Estado.** Implementada (`02c7f38`); la suite está en 512 tests.
+- **Estado.** Implementada (`02c7f38`); al cerrarla la suite quedó en 512 tests.
 - **Problema.** No hay forma de reproducir una sesión real contra un modelo falso. Tocar prompt,
   loop o formato no tiene red de seguridad más allá de tests unitarios, y el comportamiento no
   determinista no se verifica nunca.
@@ -406,11 +406,12 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 ### Lanzador y modos de arranque (M15)
 
 - **Estado.** **Implementada y cerrada** (D137–D140): lanzador host-free en `launcher/`, arneses
-  `@rorqual/harness-{deno,node,bun}` con sus bins, modos `repl`, `serve` y `serve --ui`, contrato de
-  modos (11/11/11 al cerrar; hoy 17/17/17) y los ejemplos duplicados retirados. Después del cierre
-  se añadió el modo `ask` como extensión (D147), con el puerto `TerminalPort` en el harness y la
-  deuda **P18**. La deuda de arranque es **P16**. No viene de la comparación: viene del estado de
-  los entrypoints —tres formas por runtime, con el árbol raíz repetido en cada una.
+  `@rorqual/harness-{deno,node,bun}` con sus bins, modos `repl`, `serve` y `serve --ui` (este último
+  retirado por M18: hoy es `web`), contrato de modos (11/11/11 al cerrar; hoy 18/18/18) y los
+  ejemplos duplicados retirados. Después del cierre se añadió el modo `ask` como extensión (D147),
+  con el puerto `TerminalPort` en el harness y la deuda **P18**. La deuda de arranque es **P16**. No
+  viene de la comparación: viene del estado de los entrypoints —tres formas por runtime, con el
+  árbol raíz repetido en cada una.
 - **Problema.** El modo de arranque no tiene nombre ni lugar: es el archivo que se ejecuta. `repl`,
   `serve` y el servidor de assets se escriben una vez por plataforma, y añadir una TUI o ACP exige
   tres archivos nuevos.
@@ -422,7 +423,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   En Rorqual, antes de M15.2, `platforms/*/examples/` repetía el árbol raíz en cada forma; hoy lo
   monta el lanzador y cada host aporta su bin.
 - **Propuesta.** Un lanzador host-free con la selección como dato, la composición registrada en
-  código y el driver por host; `repl` y `serve` (con `--ui`) como modos; tres arneses
+  código y el driver por host; `repl` y `serve` (con `--ui`, hoy `web`) como modos; tres arneses
   `@rorqual/harness-*` con su registro y su bin. Ver [`lanzador.md`](lanzador.md) §5 y §9.
 - **Coste.** Pequeña el núcleo; mediana con los tres arneses y la migración de los ejemplos.
 - **Riesgos.** Que `--show` o el perfil prometan más de lo que el lanzador sabe; duplicación
@@ -634,6 +635,7 @@ encadenar versiones seguidas.
 | 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas. **Hecha.**      |
 | 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador, perfiles y artefactos (hechos); kit de autoría y subagentes. |
 | 6     | Superficie (M17)                           | Datos en el bus; seams hechos (M17.1), features en curso (M17.2–M17.4).                |
+| 7     | Transporte (M18)                           | `serve` y `web` como composiciones de plugins; hecha (D179). Camino 1 (roster `plugins.ui`) y camino 2 (superficie por perfil, S3-lite) quedan pendientes en §10. |
 
 **Estado.** Las etapas 0 a 4 están cerradas: M7 (replay), M2 (formato v3 con workspace y modo),
 D120–D123 (confianza), D125–D126 (streaming y vista de sesión) y D127–D129 (prompt, tokens y
@@ -641,8 +643,9 @@ compactación). La etapa 5 lleva hechos M10 (D130), M12 (D133–D136), M15 (D137
 (D141–D146), M14 (D148–D155), M16.1 (D156–D163, que retiró la autoextensión de sesión), M16.2
 (D164–D167, manifiesto y tools con aprobación por hash), M16.3 (D168–D170, builder y análisis) y
 M16.4 (D171–D172, Creator y recarga diferida). La Fase 14 se cerró con **D173** y M16.5 (publicación
-del paquete de autoría) quedó fuera de alcance. Queda el backlog: **M11 (subagentes)**, **M17 (REPL
-extensible, entrega (a) hecha)** y la deuda de cada ficha.
+del paquete de autoría) quedó fuera de alcance. La etapa 7 cerró **M18** (D179): `serve` y `web` son
+composiciones de plugins sobre el carrier y P21 quedó cerrada. Queda el backlog: **M11
+(subagentes)**, **M17 (REPL extensible, entregas (a) y parte de (b))** y la deuda de cada ficha.
 
 Por qué así y no de otra forma:
 
@@ -757,7 +760,25 @@ Lo que sigue, en el orden de la sección 8.
    tres estados.
 5. **M16.4 — Creator y documentación** (hecho). Composición `creator`, plantilla de perfil, recarga
    automática y cierre de la poda documental.
-6. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
+6. **M18 — `serve` y `web` como plugins** (hecho, Fase 17 cerrada). Carrier, superficies, admisión y
+   las dos composiciones; la deuda P21 de retirada quedó cerrada. Pendiente del hilo: el **replanteo
+   de la composición `web`**, que hoy es un primer corte con piezas heredadas de `serve --ui`
+   (handler de assets por host, cliente anterior, canje sin URL de lanzamiento y roster `plugins.ui`
+   ausente). Ver [`modo-serve.md`](modo-serve.md) §11.
+7. **Camino 1 — roster de cliente (`plugins.ui`).** Shell como producto con regiones extensibles y
+   roster por inyección de índice, según [`cliente-web-borrador.md`](cliente-web-borrador.md) y
+   [`modo-serve.md`](modo-serve.md) §5.1. Sin roster no hay plugin de cliente instalado por el perfil:
+   markdown, diffs, tarjetas de tool y aprobaciones quedan como built-ins de producto. Es nivel 2, no
+   nivel 3; el plugin ocupa una región, no reemplaza el shell.
+8. **Camino 2 — superficie por perfil (S3-lite).** Un artefacto con `mount: "profile"` corre una sola
+   vez por proceso en un contexto de perfil, hijo del proceso y hermano de las sesiones, y registra
+   rutas en el carrier. Requiere S3-lite: hoy todo artefacto corre en el árbol de cada sesión
+   ([`modelo-extensiones.md`](modelo-extensiones.md) §6.1 S3) y no alcanza la superficie. Sin S3-lite
+   el camino no existe; S3-full (sesiones hijas del contexto de perfil) queda fuera de alcance. Ver
+   [`serve-plugin-first.md`](serve-plugin-first.md) §5 y §6.2. El efecto llega en el siguiente
+   arranque, sin HMR, y el invariante 10 de [`modo-serve.md`](modo-serve.md) §7 ya exige que la ruta
+   declare `access` y entre en el manifiesto aprobado por hash.
+9. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
    de `fs` (**P14**), la publicación dual (**P10.6**), los perfiles (**P17**) y las extensiones
    (**P19** y la confirmación tipada **P20**) se siguen en las fichas de cada mejora. **M16.5**
    (publicación del paquete de autoría) queda fuera de alcance por **D173**; reabrirlo es una

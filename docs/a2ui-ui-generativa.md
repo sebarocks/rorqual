@@ -265,7 +265,7 @@ A2UI:
 Rorqual:
 
 - [`README.md`](../README.md) — el cliente web es estático y sin build.
-- [`docs/guia-uso.md`](guia-uso.md) — REST + SSE, `serve --ui` y token.
+- [`docs/guia-uso.md`](guia-uso.md) — REST + SSE, modos `serve` y `web`, y token.
 - [`docs/lanzador.md`](lanzador.md) — modos y puertos.
 - [`docs/modelo-extensiones.md`](modelo-extensiones.md) — artefactos, perfil y aprobación.
 - [`docs/plugin-first.md`](plugin-first.md) — qué es un plugin y qué queda en el núcleo.

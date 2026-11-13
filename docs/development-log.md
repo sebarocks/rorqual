@@ -32,16 +32,18 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | —                | Modo `ask` (D147)               | cerrada  | 780               |
 | 14               | Artefactos de perfil (M14)      | cerrada  | 825               |
 | 15               | Despliegue de extensiones (M16) | cerrada  | 832               |
-| 16               | REPL extensible (M17)           | en curso | 909 (b)           |
-| 17               | Serve y web como plugins (M18)  | cerrada  | —                 |
+| 16               | REPL extensible (M17)           | en curso | 925 (actual)      |
+| 17               | Serve y web como plugins (M18)  | cerrada  | 925               |
 
-La suite vigente es **909** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
+La suite vigente es **925** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
 el contrato de modos **18/18/18**; `deno task verify` está en 0. El formato de sesión vigente es
 **v6** (D162) y la extensión es despliegue de perfil (D156). **La Fase 14 está cerrada** (D173):
 M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y tools), M16.3 (builder y
 análisis) y M16.4 (Creator, recarga automática y e2e) están hechas; M16.5 (publicación del paquete
-de autoría) queda fuera de alcance por ahora. Lo que sigue del backlog es **M11 (subagentes)**, al
-final por coste, **M17 (REPL extensible)**, ya en curso con la entrega (a), y la deuda abierta.
+de autoría) queda fuera de alcance por ahora. **La Fase 17 está cerrada** (M18, D179): `serve` y
+`web` son composiciones de plugins sobre el carrier nuevo y la deuda P21 quedó cerrada. Lo que sigue
+del backlog es **M11 (subagentes)**, al final por coste, **M17 (REPL extensible)**, en curso con la
+entrega (a) y parte de la (b), y la deuda abierta.
 
 ## Convenciones
 
