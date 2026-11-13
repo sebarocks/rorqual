@@ -23,12 +23,14 @@ import {
   noneIdentityComponent,
   observeComponent,
   ownerAccessComponent,
+  profileExtensionHostComponent,
   sessionRoutesComponent,
   sseComponent,
   trustComponent,
 } from "@rorqual/harness"
 import type { Composition, FlagSpec, LauncherPorts, Secrets } from "../contracts.ts"
 import { missingPortError, usageError } from "../errors.ts"
+import { profileSurfaceComponents } from "../profile-surface.ts"
 import { createToken } from "../token.ts"
 
 const FLAGS: readonly FlagSpec[] = [
@@ -110,6 +112,7 @@ export const serveComposition: Composition<LauncherPorts> = {
       "sessions",
       "approvals",
       "rules",
+      "profile-extensions",
     ]
     if (options.noSse !== true) components.push("sse")
     return components
@@ -122,7 +125,7 @@ export const serveComposition: Composition<LauncherPorts> = {
       throw usageError("--anonymous requires a loopback --hostname")
     }
   },
-  mount: (_ctx, ports, options, secrets) => {
+  mount: (_ctx, ports, options, secrets, selection) => {
     if (ports.serve === undefined) throw missingPortError("serve", "serve")
     const hostname = String(options.hostname)
     const port = Number(options.port)
@@ -149,6 +152,9 @@ export const serveComposition: Composition<LauncherPorts> = {
       sessionRoutesComponent(),
       approvalRoutesComponent(),
       approvalRulesRoutesComponent(),
+      // Artefactos `mount: "profile"` del perfil seleccionado: una vez por proceso y sobre el
+      // carrier ya montado, que es lo que les da la superficie (M19, D182).
+      ...profileSurfaceComponents(ports, selection),
     ]
     if (options.noSse !== true) components.push(sseComponent())
     return components

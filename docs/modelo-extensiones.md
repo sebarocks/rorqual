@@ -52,7 +52,7 @@ instalación por sesión.
 | **Semilla**           | Valor que el store entrega al árbol al nacer, por copia.                                             |
 | **Puerto**            | Interfaz que el entrypoint provee al árbol. Vehículo de lo compartido.                               |
 | **Ámbito**            | Dónde se registra y se aprueba un artefacto. Hoy solo `profile`; `session` está reservado.           |
-| **Ámbito de montaje** | Dónde corre su fiber: hoy, el árbol de cada sesión; el contexto de perfil (S3) no está implementado. |
+| **Ámbito de montaje** | Dónde corre su fiber: el árbol de cada sesión (`session`) o el del proceso (`profile`, S3-lite). |
 | **Procedencia**       | Si un artefacto se escribió a mano o se construyó, y con qué insumos verificables.                   |
 
 ---
@@ -238,21 +238,28 @@ segundo, **dónde corre la fiber**.
 | Eje             | Valores                        | Decide                                                               |
 | --------------- | ------------------------------ | -------------------------------------------------------------------- |
 | **Declaración** | `profile`; `session` reservado | almacenamiento, aprobación y visibilidad                             |
-| **Montaje**     | árbol de sesión                | ámbito de los hooks, visibilidad de servicios y número de instancias |
+| **Montaje**     | `session` (por defecto) o `profile` (S3-lite) | ámbito de los hooks, visibilidad de servicios y número de instancias |
+
+`mount` se declara en el manifiesto y se guarda en el índice: `session` instancia una fiber por
+conversación (S1) y `profile` una sola por proceso, en el árbol del proceso y hermano de las
+sesiones (S3-lite). Omitido es `session`, así que los artefactos anteriores a M19 siguen valiendo.
 
 ### 6.1 Reglas
 
 | Regla | Enunciado                                                                                                                            |
 | ----- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| S1    | Un artefacto declarado en el perfil se instancia **en el árbol de cada sesión**.                                                     |
+| S1    | Un artefacto con `mount: "session"` se instancia **en el árbol de cada sesión**.                                                     |
 | S2    | Su `inject` se valida contra el árbol donde se monta. Si no resuelve, el registro se rechaza y el error nombra el servicio faltante. |
-| S3    | El montaje en el contexto de perfil para instancia única queda sin implementar: hoy todo artefacto corre en el árbol de la sesión.   |
+| S3    | Un artefacto con `mount: "profile"` corre **una vez por proceso**, en el árbol del proceso y hermano de las sesiones (S3-lite, D182). |
 | S4    | Los hooks son locales al ámbito donde se monta: observar `tools.*` exige una fiber dentro del árbol de la sesión.                    |
 | S5    | Reservada. Solo habría conflicto de `id` si volviera a existir una declaración de sesión.                                            |
 | S6    | El ámbito `session` está reservado: una línea del índice que lo declare es malformada (D156).                                        |
 
 S1 es la regla que hace útil el perfil: **declarado una vez, instanciado por conversación**. No hay
-estado compartido, la aprobación es única y cada sesión conserva su aislamiento.
+estado compartido, la aprobación es única y cada sesión conserva su aislamiento. S3-lite es la otra
+mitad: el artefacto que aporta superficie —una ruta HTTP— corre una sola vez y ve las keys del
+proceso, pero no comparte servicios con las sesiones ni llega a su árbol. Las dos formas son
+declaraciones del mismo perfil y la tarjeta de aprobación muestra cuál se aprueba.
 
 ### 6.2 Consecuencia de la regla de hooks
 
@@ -271,6 +278,12 @@ faltante, y en la restauración abre esa extensión en `failed`; el resto del á
 La alternativa —dejar la fiber en espera y activarla cuando el servicio aparece— se descarta porque
 hace que el conjunto de tools de una sesión dependa del orden de montaje, que es exactamente lo que
 la propiedad de determinismo (sección 3.2) niega.
+
+El host de superficie sigue la misma disciplina: `serve` y `web` lo declaran **después del carrier**,
+que es el proveedor de `http`. Un artefacto con `mount: "profile"` que inyecte una key que el proceso
+no publica no se monta y se reporta por la salida del modo; uno que inyecte solo `http` se activa y
+registra su ruta. En un modo sin carrier (`repl`) el host también se monta, pero no para un artefacto
+que necesite la superficie.
 
 ---
 

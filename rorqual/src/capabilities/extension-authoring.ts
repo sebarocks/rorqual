@@ -64,6 +64,7 @@ export function authoringTools(options: AuthoringToolOptions): Component {
             purpose: source.purpose,
             format: "bundle",
             scope: "profile",
+            mount: source.mount,
             entry: built.bundle,
             provides: source.provides,
             consumes: source.consumes,
@@ -112,6 +113,12 @@ const BUILD_SCHEMA = {
       description: "Capabilities the author declares; the analysis fills in what it observed.",
     },
     version: { type: "string", description: "Author's version label." },
+    mount: {
+      type: "string",
+      enum: ["session", "profile"],
+      description:
+        "Where the fiber runs: session (default) once per conversation; profile once per process on the HTTP surface.",
+    },
     target: { type: "string", enum: ["es2022", "esnext"], description: "Output language level." },
   },
   required: ["id", "purpose", "entry"],

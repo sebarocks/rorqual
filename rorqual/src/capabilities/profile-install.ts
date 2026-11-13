@@ -10,6 +10,7 @@ import type {
   CapabilityReport,
   CreateComponentInput,
   DeploymentApproval,
+  ExtensionMount,
   ExtensionStoreFactory,
   ProfileArtifactDescriptor,
 } from "../contracts.ts"
@@ -45,6 +46,8 @@ export interface ProfileInstallResult {
   readonly id: string
   readonly purpose: string
   readonly scope: "profile"
+  /** Dónde correrá la fiber: `session` por omisión, `profile` para la superficie (M19). */
+  readonly mount: ExtensionMount
   readonly version: string
   readonly createdAt: string
   /** Ruta legible del módulo en el store del perfil. */
@@ -65,6 +68,7 @@ export async function installProfileArtifact(
   options: ProfileInstallOptions,
 ): Promise<ProfileInstallResult> {
   const valid = readCreateInput(options.input)
+  const mount = valid.mount ?? "session"
   const version = await contentVersion(valid.source)
   if (options.descriptor !== undefined) {
     assertProfileDescriptor(options.descriptor, valid.id, version)
@@ -81,6 +85,7 @@ export async function installProfileArtifact(
     purpose: valid.purpose,
     version,
     scope: "profile",
+    mount,
     intent: { inject: [...valid.inject], provide: [...valid.provide] },
     createdAt,
   }))
@@ -89,6 +94,7 @@ export async function installProfileArtifact(
     hash: version,
     profile: options.profile,
     scope: "profile",
+    mount,
     capabilities: options.capabilities ?? unverifiedReport(),
     at: createdAt,
   }
@@ -97,6 +103,7 @@ export async function installProfileArtifact(
     id: valid.id,
     purpose: valid.purpose,
     scope: "profile",
+    mount,
     version,
     createdAt,
     path: artifact.path,

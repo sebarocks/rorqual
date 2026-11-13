@@ -383,6 +383,7 @@ Deno.test("install_extension escribe artefacto, índice, aprobación y rastro", 
       purpose: "Cuenta líneas del workspace",
       version: hash,
       scope: "profile",
+      mount: "session",
       intent: { inject: [], provide: [] },
       createdAt: store.approvals[0]?.at,
     }])

@@ -248,6 +248,10 @@ export {
   extensionHostComponent,
   type ExtensionHostOptions,
 } from "./src/capabilities/extensions.ts"
+export {
+  profileExtensionHostComponent,
+  type ProfileExtensionHostOptions,
+} from "./src/capabilities/profile-extension-host.ts"
 export { HARNESS_VERSION } from "./src/version.ts"
 export {
   installProfileArtifact,

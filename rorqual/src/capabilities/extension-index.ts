@@ -9,7 +9,7 @@
  * Una línea inválida no se interpreta: se reporta y se salta. Un índice roto no puede ocultar los
  * artefactos válidos ni hacer que el montaje adivine.
  */
-import type { ExtensionIntent, ExtensionScope } from "../contracts.ts"
+import type { ExtensionIntent, ExtensionMount, ExtensionScope } from "../contracts.ts"
 import { isVersion, readId } from "./extension-source.ts"
 
 /** Declaración vigente de un artefacto, sin el estado de fiber que solo el host conoce. */
@@ -18,6 +18,10 @@ export interface ExtensionIndexEntry {
   readonly purpose: string
   readonly version: string
   readonly scope: ExtensionScope
+  /**
+   * Dónde corre la fiber (M19, D182). Una línea sin `mount` es de antes de M19 y monta en sesión.
+   */
+  readonly mount: ExtensionMount
   readonly intent: ExtensionIntent
   readonly createdAt: string
 }
@@ -109,14 +113,27 @@ function readInstallRecord(value: Record<string, unknown>): ExtensionIndexEntry 
     const intent = value.intent === undefined ? readLegacyIntent(value) : readIntent(value.intent)
     const version = value.version
     const declared = value.scope === undefined ? PROFILE_SCOPE : readScope(value.scope)
+    const mount = readMountField(value.mount)
     const createdAt = value.createdAt
-    if (declared !== PROFILE_SCOPE) return undefined
+    if (declared !== PROFILE_SCOPE || mount === undefined) return undefined
     if (purpose.length === 0 || intent === undefined) return undefined
     if (!isVersion(version) || typeof createdAt !== "string") return undefined
-    return { id, purpose, version, scope: declared, intent, createdAt }
+    return { id, purpose, version, scope: declared, mount, intent, createdAt }
   } catch {
     return undefined
   }
+}
+
+/**
+ * Dónde corre la fiber: una línea sin `mount` es de antes de M19 y monta en sesión.
+ *
+ * Un valor desconocido se trata como línea malformada: adivinar el ámbito de montaje de un artefacto
+ * sería justo la decisión que la aprobación tiene que ver.
+ */
+function readMountField(value: unknown): ExtensionMount | undefined {
+  if (value === undefined) return "session"
+  if (value === "session" || value === "profile") return value
+  return undefined
 }
 
 /** Declaración de la forma actual: un objeto con `inject` y `provide`. */

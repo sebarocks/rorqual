@@ -25,6 +25,7 @@ import {
   EXTENSION_SOURCE_MAX_BYTES,
   isVersion,
   readId,
+  readMount,
   readPurpose,
   readSource,
 } from "./extension-source.ts"
@@ -104,12 +105,16 @@ export function readExtensionManifest(input: unknown): ExtensionManifest {
     throw invalid('a source artifact cannot declare provenance "built"; use format "bundle"')
   }
   const descriptor = input.descriptor === undefined ? undefined : readDescriptor(input.descriptor)
+  // `mount` es la única decisión de despliegue del manifiesto: dónde corre la fiber (M19, D182).
+  // Omitido es `session`, así que los manifiestos anteriores a M19 siguen valiendo.
+  const mount = readMount(input.mount) ?? "session"
   return Object.freeze({
     id,
     ...(version === undefined ? {} : { version }),
     purpose,
     format,
     scope,
+    mount,
     entry,
     provides,
     consumes,
@@ -133,6 +138,7 @@ export function manifestToCreateInput(manifest: ExtensionManifest): CreateCompon
     inject: [...manifest.consumes],
     provide: [...manifest.provides],
     source: manifest.entry,
+    mount: manifest.mount,
   }
 }
 

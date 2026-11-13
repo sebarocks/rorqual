@@ -715,6 +715,16 @@ export interface ExtensionArtifact {
 export type ExtensionScope = "session" | "profile"
 
 /**
+ * Dónde corre la fiber de un artefacto de perfil (M19, D182).
+ *
+ * `session` es el valor por defecto y el de los artefactos instalados antes de M19: se instancia en
+ * el árbol de cada sesión (S1). `profile` corre **una sola vez por proceso**, en el árbol del proceso
+ * y hermano de las sesiones (S3-lite): es la superficie, no la sesión. Lo que publica no llega a las
+ * sesiones y lo que registra —una ruta HTTP— vive lo que vive el proceso.
+ */
+export type ExtensionMount = "session" | "profile"
+
+/**
  * Lo que un artefacto consume y produce (D118, M14).
  *
  * Es la declaración que se valida contra el árbol donde se monta: un `inject` que no resuelve
@@ -857,6 +867,13 @@ export interface CreateComponentInput {
   readonly provide: readonly string[]
   /** Un único módulo en el MVP: `mod.js`. */
   readonly source: string
+  /**
+   * Dónde corre la fiber (M19, D182). Omitido es `session`, el comportamiento anterior a M19.
+   *
+   * `profile` corre una sola vez por proceso y es la forma en que un artefacto alcanza la superficie
+   * (`http`); `session` es una instancia por conversación.
+   */
+  readonly mount?: ExtensionMount
 }
 
 /** Certeza de una capacidad observada en un artefacto (D160). */
@@ -912,6 +929,13 @@ export interface ExtensionManifest {
   readonly format: ExtensionFormat
   /** `session` está reservado: el host lo rechaza con `unsupported_scope`. */
   readonly scope: "profile" | "session"
+  /**
+   * Dónde corre la fiber (M19, D182); por defecto `session`.
+   *
+   * No es el ámbito de la declaración: `scope` dice dónde se aprueba y se guarda, `mount` dónde se
+   * instancia. Un artefacto de superficie es `scope: "profile"` y `mount: "profile"`.
+   */
+  readonly mount: ExtensionMount
   /** Texto del módulo ESM (`mod.js`), o del bundle final cuando `format` es `bundle`. */
   readonly entry: string
   readonly provides: readonly string[]
@@ -942,6 +966,13 @@ export interface DeploymentApproval {
   readonly hash: string
   readonly profile: string
   readonly scope: "profile"
+  /**
+   * Dónde corre la fiber, tal como se mostró en la tarjeta (M19, D182).
+   *
+   * Es opcional para no invalidar las aprobaciones anteriores a M19, que son de sesión. El campo es
+   * auditoría: el montaje lo toma del índice, que es la declaración vigente.
+   */
+  readonly mount?: ExtensionMount
   readonly capabilities: CapabilityReport
   /** Marca temporal de la decisión, en ISO 8601. */
   readonly at: string

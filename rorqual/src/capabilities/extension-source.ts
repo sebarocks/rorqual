@@ -9,7 +9,7 @@
  * Se validan también la identidad y la forma del input, para que la instalación de perfil y el
  * despliegue compartan una sola definición de lo que es una entrada aceptable.
  */
-import type { CreateComponentInput } from "../contracts.ts"
+import type { CreateComponentInput, ExtensionMount } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 
 /** Tope del módulo generado: un componente pequeño, no un paquete. */
@@ -81,7 +81,29 @@ export function readCreateInput(input: unknown): CreateComponentInput {
   if (violations.length > 0) {
     throw invalid(`source is not portable: ${violations.join("; ")}`)
   }
-  return { id, purpose, inject, provide, source }
+  const mount = readMount(input.mount)
+  return {
+    id,
+    purpose,
+    inject,
+    provide,
+    source,
+    ...(mount === undefined ? {} : { mount }),
+  }
+}
+
+/**
+ * Dónde corre la fiber (M19, D182): `session` por defecto, `profile` para la superficie.
+ *
+ * Se lee en los dos caminos —la instalación de perfil y el manifiesto de despliegue— para que una
+ * entrada aceptada por uno no sea rechazada por el otro.
+ */
+export function readMount(value: unknown): ExtensionMount | undefined {
+  if (value === undefined) return undefined
+  if (value !== "session" && value !== "profile") {
+    throw invalid('mount must be "session" or "profile"')
+  }
+  return value
 }
 
 /** Identidad de un componente generado: minúsculas, sin rutas ni separadores. */

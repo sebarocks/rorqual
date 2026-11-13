@@ -154,7 +154,7 @@ export function runModesContract<P extends LauncherPorts>(
     assert(text.includes("modo: serve"), "the selection must name the mode")
     assert(
       text.includes(
-        "componentes: wire, trust, cors, identity, access, limits, observe, http, health, sessions, approvals, rules, sse",
+        "componentes: wire, trust, cors, identity, access, limits, observe, http, health, sessions, approvals, rules, profile-extensions, sse",
       ),
       "the show output must list the components",
     )

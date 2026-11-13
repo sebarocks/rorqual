@@ -184,6 +184,12 @@ export interface Composition<P extends LauncherPorts> {
     ports: P,
     options: Readonly<Record<string, unknown>>,
     secrets: Secrets,
+    /**
+     * Selección completa: un modo puede necesitar la procedencia para montar piezas que dependen de
+     * ella —el perfil cuyos artefactos de superficie se montan (M19, D182)— y las opciones solas no
+     * la llevan.
+     */
+    selection: Selection,
   ) => readonly Component[] | Promise<readonly Component[]>
   /**
    * Bucle del modo, si lo tiene. Recibe los puertos además de las opciones: un modo one-shot

@@ -375,6 +375,7 @@ Deno.test("serve: --no-sse no monta el stream", async () => {
     "sessions",
     "approvals",
     "rules",
+    "profile-extensions",
   ])
   const server = fakeServe()
   const handle = await compose(
@@ -461,6 +462,83 @@ Deno.test("web: --anonymous admite sin cookie y no imprime enlace de lanzamiento
   )
   assertEquals(created.status, 201)
   await handle.stop()
+})
+
+/**
+ * Módulo de superficie para el perfil: publica una key en el árbol del proceso (M19).
+ *
+ * Se sirve como `data:` URL para que el importador nativo del loader lo cargue sin tocar el disco:
+ * lo que se prueba es que el modo monte el artefacto y que su efecto llegue al proceso.
+ */
+const SURFACE_MODULE =
+  "export const component = { inject: [], provide: ['surface.key'], apply: async function* (ctx) { yield ctx.provide('surface.key', { ok: true }) } }\n"
+
+/** Store de un perfil con un artefacto de superficie ya declarado, listo para montar. */
+async function surfaceStore(source: string): Promise<ExtensionStoreFactory> {
+  const version = await contentVersion(source)
+  const index = JSON.stringify({
+    type: "install",
+    id: "surface",
+    purpose: "Surface",
+    version,
+    scope: "profile",
+    mount: "profile",
+    intent: { inject: [], provide: ["surface.key"] },
+    createdAt: "2026-01-01T00:00:00.000Z",
+  })
+  const url = `data:text/javascript,${encodeURIComponent(source)}`
+  const store: ExtensionStore = {
+    writeModule: (id, current) =>
+      Promise.resolve({ version: current, url, path: `/dev/${id}/${current}/mod.js` }),
+    removeModule: () => Promise.resolve(),
+    readModule: () => Promise.resolve(source),
+    readIndex: () => Promise.resolve(index),
+    appendIndex: () => Promise.resolve(),
+    removeAll: () => Promise.resolve(),
+  }
+  return {
+    forProfile: () => store,
+    recordProfileApproval: () => Promise.resolve(),
+    writeProfileDescriptor: () => Promise.resolve(),
+  }
+}
+
+Deno.test("serve: monta la superficie del perfil seleccionado (M19)", async () => {
+  const server = fakeServe()
+  const ports = basePorts({
+    serve: server.serve,
+    extensionStore: await surfaceStore(SURFACE_MODULE),
+  })
+  const selection: Selection = {
+    ...selectionFor(["serve", "--anonymous"]),
+    source: { kind: "profile", name: "dev", digest: "digest" },
+  }
+  const handle = await compose(registry, selection, ports, rootOptions())
+  try {
+    // El artefacto corrió en el árbol del proceso: su efecto está publicado aquí.
+    assert(handle.ctx.get("surface.key") !== undefined)
+  } finally {
+    await handle.stop()
+  }
+})
+
+Deno.test("serve: sin perfil no monta superficie de perfil", async () => {
+  const server = fakeServe()
+  const ports = basePorts({
+    serve: server.serve,
+    extensionStore: await surfaceStore(SURFACE_MODULE),
+  })
+  const handle = await compose(
+    registry,
+    selectionFor(["serve", "--anonymous"]),
+    ports,
+    rootOptions(),
+  )
+  try {
+    assertEquals(handle.ctx.get("surface.key"), undefined)
+  } finally {
+    await handle.stop()
+  }
 })
 
 function approvalTerminal(answer: string, prompts: string[] = []): TerminalPort {

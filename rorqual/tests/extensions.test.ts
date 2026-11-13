@@ -15,6 +15,7 @@ import { type Component, Context, type ModuleImporter } from "@stroma/core"
 import {
   agentComponent,
   approvalComponent,
+  carrierComponent,
   contentVersion,
   type CreateComponentInput,
   type DeploymentApproval,
@@ -28,11 +29,15 @@ import {
   HarnessError,
   type HarnessEvent,
   installProfileArtifact,
+  jsonWireComponent,
   type Llm,
   llmProvider,
   type ManagedSession,
   type ProfileArtifactDescriptor,
+  profileExtensionHostComponent,
   readCreateInput,
+  readExtensionIndex,
+  readExtensionManifest,
   removeProfileArtifact,
   sessionStoreComponent,
   toolsProvider,
@@ -300,6 +305,8 @@ async function seedInstall(
     readonly source: string
     readonly inject: readonly string[]
     readonly provide?: readonly string[]
+    /** Dónde corre la fiber (M19); omitido es sesión. */
+    readonly mount?: "session" | "profile"
   },
 ): Promise<string> {
   const version = await contentVersion(record.source)
@@ -310,6 +317,7 @@ async function seedInstall(
     purpose: record.purpose ?? `Purpose of ${record.id}`,
     version,
     scope: "profile",
+    ...(record.mount === undefined ? {} : { mount: record.mount }),
     intent: { inject: record.inject, provide: record.provide ?? [] },
     createdAt: "2026-01-01T00:00:00.000Z",
   }))
@@ -821,6 +829,7 @@ Deno.test("el instalador de perfil escribe módulo, índice y aprobación", asyn
     purpose: "Purpose of profile_tool",
     version: result.version,
     scope: "profile",
+    mount: "session",
     intent: { inject: ["tools"], provide: [] },
     createdAt: "2026-01-01T00:00:00.000Z",
   })
@@ -829,6 +838,7 @@ Deno.test("el instalador de perfil escribe módulo, índice y aprobación", asyn
     hash: result.version,
     profile: "dev",
     scope: "profile",
+    mount: "session",
     capabilities: unverifiedReport(),
     at: "2026-01-01T00:00:00.000Z",
   }])
@@ -1054,4 +1064,150 @@ Deno.test("la validación rechaza ids, imports y globals de host", () => {
   // Una propiedad `from` en un objeto exportado no es una re-exportación.
   const validSource = `export const config = { from: "x" }\n${SOURCE}`
   assertEquals(readCreateInput({ ...input("probe"), source: validSource }).source, validSource)
+})
+
+// -------------------------------------------------------------------------------------------------
+// Superficie del perfil (M19, D182)
+// -------------------------------------------------------------------------------------------------
+
+/** Módulo de superficie: registra una ruta en el carrier del proceso. */
+const SURFACE_SOURCE =
+  "export const component = { inject: ['http'], provide: [], apply: async function* (ctx) { yield ctx.http.register({ method: 'GET', path: '/surface/hello', access: 'public', handler: () => new Response('hola') }) } }\n"
+
+const EMPTY_SOURCE =
+  "export const component = { inject: [], provide: [], apply: async function* () {} }\n"
+
+function surfaceModule(): Component {
+  return {
+    inject: ["http"] as Component["inject"],
+    provide: [],
+    apply: async function* (ctx) {
+      yield ctx.http.register({
+        method: "GET",
+        path: "/surface/hello",
+        access: "public",
+        handler: () => Promise.resolve(new Response("hola")),
+      })
+    },
+  }
+}
+
+Deno.test("el manifiesto lee mount y por defecto es session", () => {
+  const base = {
+    id: "surface",
+    purpose: "Surface",
+    format: "source" as const,
+    scope: "profile" as const,
+    entry: EMPTY_SOURCE,
+  }
+  assertEquals(readExtensionManifest(base).mount, "session")
+  assertEquals(readExtensionManifest({ ...base, mount: "profile" }).mount, "profile")
+  assertThrows(() => readExtensionManifest({ ...base, mount: "host" }), HarnessError)
+})
+
+Deno.test("el índice lee mount y una línea sin él es de sesión", () => {
+  const line = (mount?: string): string =>
+    JSON.stringify({
+      type: "install",
+      id: "surface",
+      purpose: "Surface",
+      version: "abcdefabcdef",
+      scope: "profile",
+      ...(mount === undefined ? {} : { mount }),
+      intent: { inject: [], provide: [] },
+      createdAt: "2026-01-01T00:00:00.000Z",
+    })
+  assertEquals(readExtensionIndex(line()).entries[0]?.mount, "session")
+  assertEquals(readExtensionIndex(line("profile")).entries[0]?.mount, "profile")
+  const unknown = readExtensionIndex(line("host"))
+  assertEquals(unknown.entries, [])
+  assert(unknown.errors.length > 0)
+})
+
+Deno.test("instalar con mount profile lo persiste en el índice y la aprobación", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const result = await installProfileArtifact({
+    store,
+    profile: "dev",
+    input: { ...input("surface"), inject: ["http"], mount: "profile", source: SURFACE_SOURCE },
+  })
+  assertEquals(result.mount, "profile")
+  const record = JSON.parse(store.index("dev")?.trim() ?? "{}") as Record<string, unknown>
+  assertEquals(record.mount, "profile")
+  assertEquals(store.approvals[0]?.mount, "profile")
+})
+
+Deno.test("el host de sesión no monta los artefactos de superficie", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "surface",
+    source: SURFACE_SOURCE,
+    inject: ["http"],
+    mount: "profile",
+  })
+  const mounted = await mount({
+    store,
+    profile: "dev",
+    modules: new Map<string, Component | Error>([["surface", surfaceModule()]]),
+  })
+  try {
+    assertEquals(extensionsOf(mounted.session).list(), [])
+    assertEquals(eventsOf(mounted, "extension.installed"), [])
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el host de superficie monta el artefacto y su ruta responde", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "surface",
+    source: SURFACE_SOURCE,
+    inject: ["http"],
+    mount: "profile",
+  })
+  const ctx = Context.create()
+  try {
+    await ctx.use(eventsComponent()).await()
+    await ctx.use(jsonWireComponent()).await()
+    await ctx.use(carrierComponent({ serve: null })).await()
+    const lines: string[] = []
+    await ctx.use(profileExtensionHostComponent({
+      store,
+      profile: "dev",
+      importer: importerFor(new Map<string, Component | Error>([["surface", surfaceModule()]])),
+      logger: (line) => lines.push(line),
+    })).await()
+    const response = await ctx.http.read(new Request("http://harness.test/surface/hello"))
+    assertEquals(response.status, 200)
+    assertEquals(await response.text(), "hola")
+    assert(lines.some((line) => line.includes('mounted "surface"')))
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el host de superficie reporta un inject que el proceso no publica", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "surface",
+    source: SURFACE_SOURCE,
+    inject: ["http"],
+    mount: "profile",
+  })
+  const ctx = Context.create()
+  try {
+    await ctx.use(eventsComponent()).await()
+    await ctx.use(jsonWireComponent()).await()
+    const lines: string[] = []
+    await ctx.use(profileExtensionHostComponent({
+      store,
+      profile: "dev",
+      importer: importerFor(new Map<string, Component | Error>([["surface", surfaceModule()]])),
+      logger: (line) => lines.push(line),
+    })).await()
+    assert(lines.some((line) => line.includes('does not publish "http"')))
+  } finally {
+    await ctx.fiber.dispose()
+  }
 })

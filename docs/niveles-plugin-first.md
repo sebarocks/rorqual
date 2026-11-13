@@ -221,7 +221,8 @@ un conjunto de plugins, que era la precondición que el nivel 3 necesitaba de es
 [`serve-plugin-first.md`](serve-plugin-first.md) se queda explícitamente en el nivel 2: descompone
 `serve` según D131, abre su superficie a artefactos de perfil con `mount: "profile"` y propone
 S3-lite (un contexto de perfil, hermano de las sesiones). No implementa el nivel 3; el modo sigue
-siendo composición en código. Su relación con este documento es de complemento: el nivel 2 tiene una
+siendo composición en código. **S3-lite está implementado desde M20 (D182)**: el artefacto de
+superficie corre una vez por proceso y registra rutas, sin compartir servicios con las sesiones. Su relación con este documento es de complemento: el nivel 2 tiene una
 superficie extensible, pero el modo no es un plugin.
 
 ### 7.2 Cliente web

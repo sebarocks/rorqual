@@ -1705,3 +1705,49 @@ decisión futura, no un pendiente heredado. Siguen sin consumidor `policy` y `Pr
 mismo origen), la prueba de composición `web` reescrita al flujo de lanzamiento —cookie, redirección,
 un solo uso y ausencia del token del operador en la salida— y `smoke:web` con 36 comprobaciones,
 incluida la de imports contra catálogo. La suite queda en **930** pruebas y `deno task verify` en 0.
+
+### M20 — Superficie por perfil (S3-lite, D182)
+
+El camino 2 de D180: que un artefacto de perfil alcance la superficie del proceso. Lo que se
+implementa es el montaje, no un runtime nuevo: el artefacto sigue siendo un módulo de un archivo
+aprobado por hash y el carrier sigue siendo el de M18.
+
+**Qué cambia.**
+
+- **`mount` en el despliegue.** `mount: "session" | "profile"` en `CreateComponentInput` y en
+  `ExtensionManifest`, en la línea `install` del índice y en la aprobación durable. Omitido es
+  `session`, así que los artefactos y las aprobaciones anteriores a M20 siguen valiendo. Un valor
+  desconocido en el índice es una línea malformada: no se adivina el ámbito de montaje.
+- **Host de superficie.** `profileExtensionHostComponent` lee el índice del perfil, verifica el hash
+  del módulo, valida el `inject` contra el árbol del proceso y monta el artefacto con el `Loader`,
+  una sola vez por proceso. `http` es una dependencia opcional del host: en un modo sin carrier el
+  host arranca y reporta que el artefacto no puede activarse, en vez de que desaparezca en silencio.
+  Los avisos de montaje y los fallos salen por la salida del modo.
+- **Host de sesión.** Omite las entradas con `mount: "profile"`: una por conversación sería justo lo
+  que S3-lite evita. Las de `session` siguen igual (S1).
+- **Lanzador.** `Composition.mount` recibe la selección como quinto argumento; `serve` y `web`
+  montan la superficie del perfil seleccionado después del carrier y solo con `--profile`. `repl` y
+  `ask` no la montan: no tienen `http`, y un artefacto de superficie no corre en un modo sin
+  superficie. `--show` la lista como `profile-extensions`.
+- **Invariante 10.** Se aplica en ejecución, no en el validador estático: `carrier.register` rechaza
+  una ruta sin `access` (`assertSurfaceRoute`) y el host verifica el hash del módulo contra la
+  versión del índice antes de importarlo.
+- **Tools de despliegue.** `install_extension` y `build_extension` aceptan `mount` en el esquema y
+  lo devuelven en el resultado; la nota de la instalación distingue el artefacto de superficie —que
+  arranca en el siguiente `serve`/`web`— del de sesión, que se monta al recargar.
+
+**D182 · El montaje es una decisión del despliegue; el hash sigue siendo el código.** El `mount` se
+guarda en el índice y en la aprobación, no dentro del hash de contenido: el hash es la identidad del
+módulo y las aprobaciones existentes siguen siendo válidas con `session`. Editar el índice para
+mover un artefacto a la superficie exige la misma autoridad que instalar —el índice también declara
+`intent` y ya era la declaración vigente—, y la tarjeta muestra el `mount` que se aprueba. Se
+implementa **S3-lite**: el artefacto no comparte servicios con las sesiones; S3-full (sesiones hijas
+del contexto de perfil) queda fuera de alcance, igual que el HMR: el efecto llega en el siguiente
+arranque.
+
+**Validación.** 6 pruebas nuevas en `rorqual/tests/extensions.test.ts` —`mount` en manifiesto,
+índice y aprobación; el host de sesión no monta superficie; el host de superficie monta y su ruta
+responde; un `inject` que el proceso no publica se reporta—, 2 en `launcher/tests/modes.test.ts`
+—`serve` monta la superficie del perfil seleccionado y no la monta sin perfil— y `smoke:surface`
+con 5 comprobaciones contra un `serve` real. La suite queda en **938** pruebas y `deno task verify`
+en 0.

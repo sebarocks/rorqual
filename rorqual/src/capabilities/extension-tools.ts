@@ -121,17 +121,21 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
             profile: target,
             at,
           })
-          const activeInSession = target === sessionProfile
+          const activeInSession = target === sessionProfile && installed.mount === "session"
           return {
             id: installed.id,
             hash,
             profile: target,
             scope: installed.scope,
+            mount: installed.mount,
             format: manifest.format,
             purpose: installed.purpose,
             capabilities,
             activeInSession,
-            note: activeInSession
+            note: installed.mount === "profile"
+              ? "Installed as a profile-surface extension: it runs once per process in " +
+                "serve/web, so it starts on the next launch of those modes. Sessions do not mount it."
+              : activeInSession
               ? "Installed in the session's profile. The session reloads when this run finishes, " +
                 "so the extension mounts then; other sessions of the profile pick it up on reload."
               : `Installed in "${target}". Other sessions of that profile pick it up on reload.`,
@@ -244,9 +248,11 @@ export function listExtensionsTool(): Component {
 
 const INSTALL_DESCRIPTION =
   "Install an extension in a profile. The manifest is inert data: id, purpose, format, scope, " +
-  "entry (the module text), provides/consumes, effects, deps and capabilities. Every hash is " +
-  "approved with its own card, the deployment affects every session of the profile, and the " +
-  "current session only mounts it after a reload. Requires a session started with --profile."
+  "mount, entry (the module text), provides/consumes, effects, deps and capabilities. Every hash " +
+  "is approved with its own card, the deployment affects every session of the profile, and the " +
+  'current session only mounts it after a reload. mount "profile" runs once per process on the ' +
+  'surface (serve/web); mount "session" runs once per conversation. Requires a session started ' +
+  "with --profile."
 
 const INSTALL_SCHEMA = {
   type: "object",
@@ -259,6 +265,12 @@ const INSTALL_SCHEMA = {
       description: "source: one hand-written module. bundle: built output; requires builtWith.",
     },
     scope: { type: "string", enum: ["profile"], description: "Only profile is supported." },
+    mount: {
+      type: "string",
+      enum: ["session", "profile"],
+      description:
+        "Where the fiber runs: session (default) once per conversation; profile once per process on the HTTP surface (serve/web).",
+    },
     entry: {
       type: "string",
       description:
@@ -325,6 +337,7 @@ async function describeInstall(
       artifact: `${id}@${hash}`,
       format: typeof record.format === "string" ? record.format : "(invalid)",
       scope: "profile",
+      mount: typeof record.mount === "string" ? record.mount : "session",
       provides: stringList(record.provides),
       consumes: stringList(record.consumes),
       deps: stringList(record.deps),

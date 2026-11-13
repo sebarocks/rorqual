@@ -32,6 +32,7 @@ import {
 } from "@rorqual/harness"
 import type { Composition, FlagSpec, LauncherPorts, Secrets } from "../contracts.ts"
 import { missingPortError, usageError } from "../errors.ts"
+import { profileSurfaceComponents } from "../profile-surface.ts"
 import { createToken } from "../token.ts"
 
 const FLAGS: readonly FlagSpec[] = [
@@ -109,6 +110,7 @@ export const webComposition: Composition<LauncherPorts> = {
       "approvals",
       "rules",
       "ui",
+      "profile-extensions",
     ]
     if (options.noSse !== true) components.push("sse")
     return components
@@ -121,7 +123,7 @@ export const webComposition: Composition<LauncherPorts> = {
       throw usageError("--anonymous requires a loopback --hostname")
     }
   },
-  mount: (_ctx, ports, options, secrets) => {
+  mount: (_ctx, ports, options, secrets, selection) => {
     if (ports.serve === undefined) throw missingPortError("serve", "web")
     if (ports.assets === undefined) throw missingPortError("assets", "web")
     const hostname = String(options.hostname)
@@ -154,6 +156,9 @@ export const webComposition: Composition<LauncherPorts> = {
       sessionRoutesComponent(),
       approvalRoutesComponent(),
       approvalRulesRoutesComponent(),
+      // Artefactos `mount: "profile"` del perfil seleccionado, sobre el carrier ya montado
+      // (M19, D182). El asiento fallback queda después: una ruta del artefacto gana al shell.
+      ...profileSurfaceComponents(ports, selection),
       assetsUiComponent({ serve: assetsPort }),
     ]
     if (options.noSse !== true) components.push(sseComponent())

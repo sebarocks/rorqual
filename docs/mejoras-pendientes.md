@@ -10,7 +10,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                                                                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                                            |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1–M16.4 implementadas; M18 y M19 hechas (D179–D181); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M11 (subagentes), M17 (REPL extensible, en curso: entrega (a) y M17.2–M17.4 hechos) y el camino 2 (superficie por perfil) ([`fase-14-plan.md`](archive/fase-14-plan.md)) |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1–M16.4 implementadas; M18, M19 y M20 hechas (D179–D182); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M11 (subagentes) y M17 (REPL extensible, en curso: entrega (a) y M17.2–M17.4 hechos) ([`fase-14-plan.md`](archive/fase-14-plan.md)) |
 | Alcance    | Diecisiete mejoras (M1–M17; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md)) y diecisiete preguntas (Q1–Q17), varias ya respondidas                                                                                                                                                                |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/)               |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                     |
@@ -646,7 +646,8 @@ M16.4 (D171–D172, Creator y recarga diferida). La Fase 14 se cerró con **D173
 del paquete de autoría) quedó fuera de alcance. La etapa 7 cerró **M18** (D179): `serve` y `web` son
 composiciones de plugins sobre el carrier y P21 quedó cerrada. **M19** (D180–D181) cerró el corte
 provisional de `web` —enlace de lanzamiento, cliente básico, catálogo único de assets— y decidió el
-replanteo como bifurcación: se toma el camino 2 y el camino 1 no se compromete. Queda el backlog:
+replanteo como bifurcación: se toma el camino 2 y el camino 1 no se compromete. **M20** (D182)
+implementó ese camino: `mount: "profile"`, host de superficie e invariante 10. Queda el backlog:
 **M11 (subagentes)**, **M17 (REPL extensible, entregas (a) y parte de (b))** y la deuda de cada
 ficha.
 
@@ -775,14 +776,13 @@ Lo que sigue, en el orden de la sección 8.
    artefacto de navegador exigiría decidir un tipo de artefacto y un mecanismo de servicio que el
    catálogo actual no tiene (un archivo, `source`/`bundle`). Su borrador sigue en
    [`cliente-web-borrador.md`](cliente-web-borrador.md) como documento histórico.
-9. **Camino 2 — superficie por perfil (S3-lite), siguiente.** Un artefacto con `mount: "profile"`
-   corre una sola vez por proceso en un contexto de perfil, hijo del proceso y hermano de las
-   sesiones, y registra rutas en el carrier. Requiere S3-lite: hoy todo artefacto corre en el árbol
-   de cada sesión ([`modelo-extensiones.md`](modelo-extensiones.md) §6.1 S3) y no alcanza la
-   superficie. Sin S3-lite el camino no existe; S3-full (sesiones hijas del contexto de perfil)
-   queda fuera de alcance. El efecto llega en el siguiente arranque, sin HMR, y el invariante 10 de
-   [`modo-serve.md`](modo-serve.md) §7 ya exige que la ruta declare `access` y entre en el manifiesto
-   aprobado por hash.
+9. **Camino 2 — superficie por perfil (S3-lite)** (hecho, M20, D182). Un artefacto con
+   `mount: "profile"` corre una sola vez por proceso en el árbol del proceso y registra rutas en el
+   carrier; `serve` y `web` montan el host después del carrier y el host de sesión lo omite. El
+   `mount` se guarda en el índice y en la aprobación, y el invariante 10 se aplica en
+   `carrier.register` (toda ruta declara `access`) y en la verificación del hash antes de importar.
+   El efecto llega en el siguiente arranque, sin HMR. S3-full (sesiones hijas del contexto de perfil)
+   queda fuera de alcance, igual que el roster del cliente (camino 1).
 10. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
     de `fs` (**P14**), la publicación dual (**P10.6**), los perfiles (**P17**) y las extensiones
     (**P19** y la confirmación tipada **P20**) se siguen en las fichas de cada mejora. **M16.5**

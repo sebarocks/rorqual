@@ -235,7 +235,12 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
           // instalar algo que el montaje rechaza —o contar de menos y saltarse el tope—.
           const parsed = readExtensionIndex(index)
           errors.push(...parsed.errors)
-          for (const entry of parsed.entries) records.set(entry.id, toInstalled(entry))
+          for (const entry of parsed.entries) {
+            // Un artefacto de superficie corre una sola vez por proceso en el árbol del proceso
+            // (S3-lite, D182): la sesión no lo instancia, o correría una vez por conversación.
+            if (entry.mount === "profile") continue
+            records.set(entry.id, toInstalled(entry))
+          }
         }
       }
 

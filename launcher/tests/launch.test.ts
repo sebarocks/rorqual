@@ -37,7 +37,7 @@ Deno.test("launch: la ayuda de un modo muestra sus flags y componentes", async (
   assertEquals(text.includes("--no-sse"), true)
   assertEquals(
     text.includes(
-      "Componentes: wire, trust, cors, identity, access, limits, observe, http, health, sessions, approvals, rules, sse",
+      "Componentes: wire, trust, cors, identity, access, limits, observe, http, health, sessions, approvals, rules, profile-extensions, sse",
     ),
     true,
   )
@@ -90,7 +90,7 @@ Deno.test("launch: --show redacta secretos y no monta", async () => {
   assertEquals(text.includes("s3cr3t"), false)
   assertEquals(
     text.includes(
-      "componentes: wire, trust, cors, identity, access, limits, observe, http, health, sessions, approvals, rules, sse",
+      "componentes: wire, trust, cors, identity, access, limits, observe, http, health, sessions, approvals, rules, profile-extensions, sse",
     ),
     true,
   )

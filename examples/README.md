@@ -271,6 +271,18 @@ que usa el navegador contra un socket real: preflight, alta de sesión, run, str
 contesta con `respondApproval`) y borrado. Comprueba además que el servidor de desarrollo sirve
 todos los assets declarados. No necesita credenciales, red externa ni navegador.
 
+### `profile-surface-smoke.ts` — smoke de la superficie de perfil (M20)
+
+```bash
+deno task smoke:surface
+```
+
+Levanta `serve` con un socket real y un artefacto del perfil con `mount: "profile"`, sin escribir en
+el home: el artefacto se sirve como `data:` URL y el store es en memoria. Comprueba que la ruta que
+registra responde por el socket —con la admisión del modo delante—, que su respuesta viene del
+artefacto y que una ruta que nadie registró sigue siendo 404 con el sobre. Requiere
+`--allow-net=127.0.0.1` (la tarea lo declara).
+
 ### `shell-smoke.ts` — smoke del runner real de `shell`
 
 ```bash
@@ -570,6 +582,7 @@ entorno.
 | `http-smoke.ts`            | `127.0.0.1` | —       | —                                   |
 | `hosts/*/bin.ts` (`web`)   | `127.0.0.1` | sí      | lectura de `web/` (solo Node)       |
 | `web-smoke.ts`             | `127.0.0.1` | —       | —                                   |
+| `profile-surface-smoke.ts` | `127.0.0.1` | —       | —                                   |
 | `shell-smoke.ts`           | —           | —       | lectura (vía `smoke:shell`)         |
 | `web-capability-smoke.ts`  | `127.0.0.1` | —       | —                                   |
 | `deployment-smoke.ts`      | —           | —       | `.rorqual` (vía `smoke:deployment`) |

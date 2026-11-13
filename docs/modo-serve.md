@@ -308,6 +308,12 @@ nombra la key o el campo.
 10. Una ruta registrada desde un artefacto de perfil declara su `access`, y ese valor entra en el
     manifiesto que se aprueba por hash.
 
+El invariante 10 no vive en el validador de composición —las rutas de un artefacto no existen cuando
+la composición se valida— sino en dos puntos de ejecución: `carrier.register` rechaza una ruta sin
+`access` (`assertSurfaceRoute`), y el host de superficie verifica el hash del módulo contra la versión
+del índice antes de importarlo. El `mount` declarado en la tarjeta es el que corre; cambiarlo exige
+la misma autoridad que instalar, porque el índice es la declaración vigente.
+
 ## 8. Las dos composiciones
 
 `serve` deja de tener cliente. Hay dos composiciones hermanas sobre el mismo catálogo de plugins:
@@ -333,7 +339,7 @@ de assets triplicado por host y la allowlist de orígenes del producto.
 lanzamiento, el cliente es de dos paneles y de mismo origen —sin formulario de token ni base URL—, el
 catálogo de assets es uno solo para los tres arneses y la CSP ya no abre destinos externos. Queda
 fuera del producto, y **no comprometido**, el roster `plugins.ui`: es el camino 1 del replanteo, que
-no se tomó (D180). El camino 2 —superficie por perfil, S3-lite— es la línea siguiente.
+no se tomó (D180). El camino 2 —superficie por perfil, S3-lite— está implementado en M20 (D182).
 
 ## 9. Seguridad y confianza
 
@@ -418,6 +424,13 @@ base URL y sin `sessionStorage`—, catálogo único de assets para los tres arn
 y CORS fuera de `web`. La entrega se registró como **D181**. Al cerrar el catálogo apareció el fallo
 que dejaba la página en blanco: `app.js` importaba `lib/streaming.js` y ningún host lo servía; el
 smoke ahora comprueba cada import contra el catálogo.
+
+**Implementado (M20): superficie por perfil (S3-lite, D182).** Un artefacto con `mount: "profile"`
+corre una sola vez por proceso en el árbol del proceso y registra rutas en el carrier; `serve` y
+`web` montan el host después del carrier y el host de sesión lo omite. La aprobación muestra el
+`mount` y el índice lo guarda; el efecto llega en el siguiente arranque, sin HMR. La prueba va de
+punta a punta: `smoke:surface` levanta `serve` con un socket real, el artefacto montado responde su
+ruta y una ruta que nadie registró sigue siendo 404 con el sobre.
 
 **Decidido (D180): el replanteo es una bifurcación, y se toma el camino 2.** Los dos caminos no son
 etapas: son dos mecanismos de extensión distintos, y el roster no era prerrequisito del contexto de

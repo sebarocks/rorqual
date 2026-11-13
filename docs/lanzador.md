@@ -224,6 +224,9 @@ nada. Con la composición en código, es honesto: no promete el árbol de sesió
   arranca.
 - `web` sirve cliente y API en el **mismo origen** con `assetsUiComponent` en el asiento fallback,
   así que no hay segundo puerto ni CORS del producto. La retirada de `--ui`/`--ui-port` cerró P21.
+- Con `--profile`, `serve` y `web` montan además la **superficie del perfil** (M20, D182): el host
+  de los artefactos con `mount: "profile"`, después del carrier y una sola vez por proceso. Sin
+  perfil seleccionado no se monta y el modo arranca como antes.
 - El flujo de lanzamiento está implementado (M19): el bin imprime `http://<bind>:<puerto>/auth/launch?t=…`,
   la ruta deja la cookie `HttpOnly` y redirige a `/`; el enlace es de un solo uso y reiniciar emite
   otro. `POST /auth/exchange` sigue disponible para clientes de script.

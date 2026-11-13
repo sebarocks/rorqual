@@ -63,7 +63,15 @@ export async function compose<P extends LauncherPorts>(
     for (const component of rootComponents(selection, ports, root, layout, resolved)) {
       await ctx.use(component).await()
     }
-    for (const component of await composition.mount(ctx, ports, selection.options, secrets)) {
+    for (
+      const component of await composition.mount(
+        ctx,
+        ports,
+        selection.options,
+        secrets,
+        selection,
+      )
+    ) {
       await ctx.use(component).await()
     }
   } catch (error) {

@@ -74,6 +74,7 @@ sistemas reales y son la mejor prueba de que todo el stack funciona:
 | `deno task smoke:store`      | persistencia JSONL, cuarentena, tumbas, borrado                 | `.rorqual`                      |
 | `deno task smoke:http`       | servidor HTTP/SSE contra un socket real (17 comprobaciones)     | `127.0.0.1`                     |
 | `deno task smoke:web`        | las mismas `web/lib/*.js` del navegador, con approval y `since` | `127.0.0.1`                     |
+| `deno task smoke:surface`    | `serve` real con un artefacto `mount: "profile"` y su ruta      | `127.0.0.1`                     |
 | `deno task smoke:shell`      | `Deno.Command` real: salida, código, stderr, plazo, `cwd`, veto | `--allow-run`, `--allow-read=.` |
 | `deno task smoke:web-cap`    | `fetch` real: cabeceras, tope, plazo, allowlist                 | `127.0.0.1`                     |
 | `deno task smoke:deployment` | despliegue: perfil → sesión → tool → recarga tras retirar       | `.rorqual`                      |
@@ -505,10 +506,11 @@ Reglas que conviene conocer:
   ```
 
   El manifiesto es el **mismo** que usa el agente desde M16.2 (`id`, `purpose`, `format`, `scope`,
-  `entry`, `provides`, `consumes`, `effects`, `deps` y `capabilities`; ver
+  `mount`, `entry`, `provides`, `consumes`, `effects`, `deps` y `capabilities`; ver
   [`fase-14-plan.md`](archive/fase-14-plan.md) §4.1): una sola definición de lo que es un artefacto
-  aceptable, así que el camino humano puede instalar lo que el agente produjo. La forma corta
-  anterior (`id`, `purpose`, `inject`, `provide`, `source`) se sigue aceptando. Puede traer un
+  aceptable, así que el camino humano puede instalar lo que el agente produjo. `mount` es `session`
+  por omisión y `profile` para una extensión de superficie (M20). La forma corta anterior (`id`,
+  `purpose`, `inject`, `provide`, `source` y, desde M20, `mount`) se sigue aceptando. Puede traer un
   `descriptor` de publicación (`version` del autor, `format` `source`/`bundle`, `harness`,
   `bundleHash`, `sourceHash?`, `builtWith?` y `provenance`) que se valida contra la versión del
   núcleo antes de escribir (M14.8). El comando muestra `id@hash` y pide confirmación por el
@@ -979,6 +981,41 @@ export const component = {
 
 El servicio `extensions` es de **solo lectura** para la sesión: `list()` devuelve el estado, las
 tools publicadas y las dependencias sin resolver de lo que el perfil declaró.
+
+#### Superficie del perfil: `mount: "profile"` (M20, D182)
+
+Un artefacto puede aportar **superficie** en vez de tools. Con `mount: "profile"` corre una sola vez
+por proceso, en el árbol del proceso y hermano de las sesiones (S3-lite), y registra rutas en el
+carrier de `serve`/`web`. El manifiesto lo declara y el índice lo guarda; omitido es `session`, que
+es el comportamiento anterior.
+
+```js
+export const component = {
+  inject: ["http"],
+  provide: [],
+  apply: async function* (ctx) {
+    yield ctx.http.register({
+      method: "GET",
+      path: "/surface/hello",
+      access: "principal", // obligatorio: sin `access` la ruta no se registra
+      handler: () => new Response(JSON.stringify({ ok: true })),
+    })
+  },
+}
+```
+
+Se instala como cualquier artefacto, con `mount: "profile"` en el manifiesto:
+
+```json
+{ "id": "surface", "purpose": "Surface route", "format": "source", "scope": "profile",
+  "mount": "profile", "entry": "…", "provides": [], "consumes": ["http"] }
+```
+
+El efecto llega en el **siguiente arranque** de `serve`/`web` con `--profile`; no hay HMR, y las
+sesiones no lo montan. Una ruta registrada pasa por la misma admisión que las demás —fence,
+identidad, acceso y cuota— y una ruta que nadie registró sigue siendo 404 con el sobre. El arranque
+reporta cada artefacto de superficie montado y cada fallo por la salida del modo. El smoke
+`deno task smoke:surface` lo recorre de punta a punta contra un socket real.
 
 El smoke `deno task smoke:deployment` recorre instalar en el perfil → montar en la sesión → usar la
 tool → reabrir → retirar del perfil → recargar. Las pruebas unitarias están en
