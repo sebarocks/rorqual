@@ -32,6 +32,7 @@ import {
   installHttp,
   installStorage,
   MemorySessionFileSystem,
+  readApi,
   TEST_TOKEN,
 } from "./support/harness.ts"
 import { api, jsonApi } from "./support/harness.ts"
@@ -425,24 +426,25 @@ Deno.test("POST /sessions/:id/compact responde el desenlace y rechaza una sesió
   try {
     const created = await createSession(ctx)
     // Una sesión sin ejecución responde 200 aunque no haya nada que compactar.
-    const idle = await ctx.httpServer.fetch(
+    const idle = await readApi(
+      ctx,
       api(`/sessions/${created.id}/compact`, { method: "POST" }, TEST_TOKEN),
     )
     assertEquals(idle.status, 200)
     assertEquals((await idle.json() as { status: string }).status, "skipped")
 
     // Con un run vivo, compactar es conflicto: el contexto a medias no se corta.
-    await ctx.httpServer.fetch(
+    await readApi(
+      ctx,
       jsonApi(`/sessions/${created.id}/messages`, "POST", { message: "hola" }, TEST_TOKEN),
     )
     assertEquals(ctx.sessionRuns.status(created.id), "running")
-    const busy = await ctx.httpServer.fetch(
+    const busy = await readApi(
+      ctx,
       api(`/sessions/${created.id}/compact`, { method: "POST" }, TEST_TOKEN),
     )
     assertEquals(busy.status, 409)
-    await ctx.httpServer.fetch(
-      api(`/sessions/${created.id}/cancel`, { method: "POST" }, TEST_TOKEN),
-    )
+    await readApi(ctx, api(`/sessions/${created.id}/cancel`, { method: "POST" }, TEST_TOKEN))
   } finally {
     await ctx.fiber.dispose()
   }

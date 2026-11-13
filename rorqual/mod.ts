@@ -77,9 +77,21 @@ export type {
   HarnessHookMap,
   HookObserver,
   HookResult,
+  HttpAccess,
   HttpAddress,
-  HttpRoute,
-  HttpServer,
+  HttpAdmissionContext,
+  HttpAdmissionOutcome,
+  HttpCarrier,
+  HttpFacts,
+  HttpInterceptor,
+  HttpObservation,
+  HttpObserve,
+  HttpPipeline,
+  HttpRequestContext,
+  HttpResponder,
+  HttpSurfaceRoute,
+  HttpUpgradeHandler,
+  HttpWire,
   Llm,
   LlmModelInfo,
   LlmRequest,
@@ -95,6 +107,7 @@ export type {
   OperationMetadata,
   PlatformCapabilities,
   PlatformCapability,
+  Principal,
   ProfileArtifactDescriptor,
   PromptContribution,
   PromptSection,
@@ -373,12 +386,49 @@ export {
 } from "./src/prompt.ts"
 export { eventsComponent, type EventsOptions } from "./src/events.ts"
 export {
-  httpComponent,
-  type HttpOptions,
-  type RateLimitOptions,
+  carrierComponent,
+  type CarrierOptions,
   type ServeAddress,
   type ServeFn,
-} from "./src/http.ts"
+  type ServeHandle,
+  type ServeOptions,
+} from "./src/http-carrier.ts"
+export { healthComponent } from "./src/http-health.ts"
+export { trustComponent, type TrustOptions } from "./src/http-trust.ts"
+export {
+  AUTH_COOKIE,
+  bearerIdentityComponent,
+  cookieIdentityComponent,
+  cookieValue,
+  noneIdentityComponent,
+} from "./src/http-identity.ts"
+export { ownerAccessComponent } from "./src/http-access.ts"
+export { limitsComponent, type LimitsOptions } from "./src/http-limits.ts"
+export { corsComponent, type CorsOptions } from "./src/http-cors.ts"
+export { observeComponent, type ObserveOptions } from "./src/http-observe.ts"
+export { authExchangeComponent, type AuthExchangeOptions } from "./src/http-auth.ts"
+export { assetsUiComponent, type UiAssets } from "./src/http-assets.ts"
+export {
+  failureResponse,
+  httpWire,
+  jsonWireComponent,
+  statusForCode,
+  TRANSPORT_ERROR_CODES,
+} from "./src/http-wire.ts"
+export {
+  assertSurfaceRoute,
+  hasValidAccess,
+  isLoopbackHost,
+  isWildcardHost,
+  type SurfaceCompositionInput,
+  validateSurfaceComposition,
+} from "./src/http-validate.ts"
+export {
+  approvalRoutesComponent,
+  approvalRulesRoutesComponent,
+  sessionRoutesComponent,
+  type SessionRoutesOptions,
+} from "./src/http-sessions.ts"
 export {
   llmProvider,
   type MemorySessionOptions,

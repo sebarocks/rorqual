@@ -467,3 +467,40 @@ Deno.test("reduceStreaming ignora mensajes que no cierran el texto y un delta va
   }
   assertEquals(reduceStreaming("resto", {}), "resto")
 })
+
+Deno.test("createApi manda credentials include y canjea ante un 401", async () => {
+  const calls: Array<{ url: string; init: RequestInit | undefined }> = []
+  const fetchImpl = (input: string | URL | Request, init?: RequestInit) => {
+    calls.push({ url: String(input), init })
+    if (String(input).endsWith("/auth/exchange")) {
+      return Promise.resolve(new Response('{"ok":true}', { status: 200 }))
+    }
+    if (calls.filter((call) => call.url.endsWith("/sessions")).length === 1) {
+      return Promise.resolve(
+        new Response('{"error":{"code":"unauthorized","message":"Missing"}}', { status: 401 }),
+      )
+    }
+    return Promise.resolve(new Response('{"groups":[],"quarantined":[]}', { status: 200 }))
+  }
+  const api = createApi({ baseUrl: "http://harness.test", token: "tok", fetchImpl })
+  assertEquals(await api.listSessions(), { groups: [], quarantined: [] })
+  assertEquals(calls[0].init?.credentials, "include")
+  assertEquals(calls.some((call) => call.url.endsWith("/auth/exchange")), true)
+  assertEquals(calls.at(-1)?.init?.credentials, "include")
+})
+
+Deno.test("createApi conserva el 401 si el canje no existe", async () => {
+  const fetchImpl = (input: string | URL | Request) => {
+    if (String(input).endsWith("/auth/exchange")) {
+      return Promise.resolve(
+        new Response('{"error":{"code":"not_found","message":"No route"}}', { status: 404 }),
+      )
+    }
+    return Promise.resolve(
+      new Response('{"error":{"code":"unauthorized","message":"Missing"}}', { status: 401 }),
+    )
+  }
+  const api = createApi({ baseUrl: "http://harness.test", token: "tok", fetchImpl })
+  const error = await assertRejects(() => api.listSessions(), ApiError)
+  assertEquals(error.status, 401)
+})

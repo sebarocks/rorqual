@@ -142,10 +142,10 @@ credencial se resuelve con `--token`, `RORQUAL_HTTP_TOKEN` o una generada que el
 
 ### 3.4 Cliente web
 
-El cliente (`web/`) es estático y sin build: `serve --ui` monta la API y el cliente en dos puertos.
+El cliente (`web/`) es estático y sin build: `web` monta la API y el cliente en dos puertos.
 
 ```bash
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve --ui
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web
 # -> Rorqual HTTP on http://127.0.0.1:8787
 # -> Rorqual UI on http://127.0.0.1:8788
 ```
@@ -153,7 +153,7 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve --u
 Bun importa `web/` como texto (`with { type: "text" }`); no necesita bundler ni permisos de disco.
 Abre `http://127.0.0.1:8788`, pon la API `http://127.0.0.1:8787` y el token de `.env`. El origen del
 cliente debe estar en `RORQUAL_HTTP_ORIGINS`; el `.env` del repo ya apunta a
-`http://127.0.0.1:8788`. `--ui-port 8790` cambia el puerto del cliente; el arnés imprime la línea de
+`http://127.0.0.1:8788`. el cliente vive en el mismo puerto que la API; el arnés imprime la línea de
 CORS que hay que actualizar.
 
 ---
@@ -211,7 +211,7 @@ harness. Los tests de plataforma no lo necesitan: importan `bun:test` directamen
 | --------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `Cannot find module '@rorqual/platform-node'` | Falta `--tsconfig-override ./tools/bun/tsconfig.json`.                                        |
 | `Cannot find module '@rorqual/harness'`       | Falta el mismo override; ejecuta desde la raíz del repo.                                      |
-| `EADDRINUSE`                                  | Cambia `--port` o `--ui-port` (o `RORQUAL_HTTP_PORT`).                                        |
+| `EADDRINUSE`                                  | Cambia `--port` (o `RORQUAL_HTTP_PORT`).                                                      |
 | `401` en la API                               | Token incorrecto o falta `Authorization: Bearer`.                                             |
 | El navegador no conecta                       | CORS: el origen debe estar en `RORQUAL_HTTP_ORIGINS`.                                         |
 | Las variables de `.env` no llegan             | Bun las carga desde el directorio de trabajo; ejecuta desde la raíz.                          |

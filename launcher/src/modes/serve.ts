@@ -1,15 +1,34 @@
 /**
- * Modo `serve`: API HTTP y stream SSE sobre el harness.
+ * Modo `serve`: API HTTP y stream SSE sobre el harness (modo-serve.md, §6, §8; D179).
  *
- * `httpComponent` falla cerrado sin token: si el operador no pasa `--token` ni `--anonymous`, el
- * modo genera 32 bytes hex, los imprime y los usa como credencial. `--ui` añade el servidor de
- * assets del host en otro puerto (M15.3).
+ * Composición como valor: wire, fence, CORS, identidad `bearer`, acceso, cuota,
+ * observación, carrier, health, superficies de sesión y SSE. `serve` no monta
+ * cliente: para eso está la composición `web` (mismo origen, cookie).
+ *
+ * `httpComponent` fallaba cerrado sin token: si el operador no pasa `--token` ni
+ * `--anonymous`, el modo genera 32 bytes hex, los imprime y los usa como credencial
+ * Bearer. `--anonymous` monta `identity.none` y exige bind loopback.
  */
 import type { Component } from "@stroma/core"
-import { httpComponent, sseComponent } from "@rorqual/harness"
+import {
+  approvalRoutesComponent,
+  approvalRulesRoutesComponent,
+  bearerIdentityComponent,
+  carrierComponent,
+  corsComponent,
+  healthComponent,
+  isLoopbackHost,
+  jsonWireComponent,
+  limitsComponent,
+  noneIdentityComponent,
+  observeComponent,
+  ownerAccessComponent,
+  sessionRoutesComponent,
+  sseComponent,
+  trustComponent,
+} from "@rorqual/harness"
 import type { Composition, FlagSpec, LauncherPorts, Secrets } from "../contracts.ts"
 import { missingPortError, usageError } from "../errors.ts"
-import { assetsComponent } from "./assets.ts"
 import { createToken } from "../token.ts"
 
 const FLAGS: readonly FlagSpec[] = [
@@ -53,6 +72,13 @@ const FLAGS: readonly FlagSpec[] = [
     default: false,
   },
   {
+    name: "trusted-host",
+    kind: "list",
+    description:
+      "Autoridades aceptadas por el fence además del bind y loopback, separadas por comas",
+    default: [],
+  },
+  {
     name: "origins",
     kind: "list",
     description: "Orígenes autorizados para CORS, separados por comas",
@@ -64,23 +90,6 @@ const FLAGS: readonly FlagSpec[] = [
     description: "No monta el stream SSE",
     default: false,
   },
-  {
-    name: "ui",
-    kind: "boolean",
-    description: "Sirve el cliente web en otro puerto",
-    default: false,
-  },
-  {
-    name: "ui-port",
-    kind: "number",
-    description: "Puerto del cliente web cuando se usa --ui; 0 pide uno asignado por el sistema",
-    default: 8788,
-    validate: (value) => {
-      if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 65535) {
-        throw usageError("--ui-port must be an integer between 0 and 65535")
-      }
-    },
-  },
 ]
 
 export const serveComposition: Composition<LauncherPorts> = {
@@ -88,14 +97,29 @@ export const serveComposition: Composition<LauncherPorts> = {
   description: "API HTTP y stream SSE sobre el harness.",
   flags: FLAGS,
   components: (options) => {
-    const components = ["http"]
+    const components = [
+      "wire",
+      "trust",
+      "cors",
+      "identity",
+      "access",
+      "limits",
+      "observe",
+      "http",
+      "health",
+      "sessions",
+      "approvals",
+      "rules",
+    ]
     if (options.noSse !== true) components.push("sse")
-    if (options.ui === true) components.push("assets")
     return components
   },
   validate: (options, secrets) => {
     if (options.anonymous === true && secrets.token !== undefined) {
       throw usageError("--token and --anonymous are mutually exclusive")
+    }
+    if (options.anonymous === true && !isLoopbackHost(String(options.hostname))) {
+      throw usageError("--anonymous requires a loopback --hostname")
     }
   },
   mount: (_ctx, ports, options, secrets) => {
@@ -104,27 +128,36 @@ export const serveComposition: Composition<LauncherPorts> = {
     const port = Number(options.port)
     const anonymous = options.anonymous === true
     const components: Component[] = [
-      httpComponent({
+      jsonWireComponent(),
+      trustComponent({ trustedHosts: stringList(options.trustedHost) }),
+      anonymous
+        ? noneIdentityComponent()
+        : bearerIdentityComponent({ token: authTokenFor(ports, secrets) }),
+      corsComponent({ origins: stringList(options.origins) }),
+      ownerAccessComponent(),
+      limitsComponent(),
+      observeComponent(),
+      carrierComponent({
         serve: ports.serve,
         hostname,
         port,
-        allowedOrigins: origins(options.origins),
+        pipeline: ["trust", "cors", "identity", "access", "limits", "observe"],
         onListen: (address) =>
           ports.output(`Rorqual HTTP on http://${address.hostname}:${address.port}`),
-        ...(anonymous ? { allowAnonymous: true } : { authToken: authTokenFor(ports, secrets) }),
       }),
+      healthComponent(),
+      sessionRoutesComponent(),
+      approvalRoutesComponent(),
+      approvalRulesRoutesComponent(),
     ]
     if (options.noSse !== true) components.push(sseComponent())
-    if (options.ui === true) {
-      components.push(assetsComponent(ports, hostname, Number(options.uiPort)))
-    }
     return components
   },
 }
 
-function origins(value: unknown): readonly string[] {
+function stringList(value: unknown): readonly string[] {
   if (!Array.isArray(value)) return []
-  return value.map(String).filter((origin) => origin.length > 0)
+  return value.map(String).filter((entry) => entry.length > 0)
 }
 
 function authTokenFor(ports: LauncherPorts, secrets: Secrets): string {

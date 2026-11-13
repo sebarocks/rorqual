@@ -11,6 +11,7 @@ import {
   jsonApi,
   MemorySessionFileSystem,
   nextEvent,
+  readApi,
   TEST_TOKEN,
   withTimeout,
 } from "./support/harness.ts"
@@ -90,13 +91,14 @@ function parseFrame(raw: string): Frame | undefined {
 async function setup(sseOptions: SseOptions = { heartbeatMs: false }): Promise<Context> {
   const ctx = Context.create()
   await installInteractive(ctx, new MemorySessionFileSystem(), echoLlm())
-  await installHttp(ctx, { authToken: TEST_TOKEN, allowAnonymous: false }, sseOptions)
+  await installHttp(ctx, {}, sseOptions)
   return ctx
 }
 
 async function startRun(ctx: Context, sessionId: string, message: string): Promise<void> {
   const completed = nextEvent(ctx, "run.completed")
-  const response = await ctx.httpServer.fetch(
+  const response = await readApi(
+    ctx,
     jsonApi(`/sessions/${sessionId}/messages`, "POST", { message }, TEST_TOKEN),
   )
   assertEquals(response.status, 202)
@@ -106,15 +108,14 @@ async function startRun(ctx: Context, sessionId: string, message: string): Promi
 Deno.test("SSE entrega el ciclo del run con secuencia y tipos", async () => {
   const ctx = await setup()
   const session = await createSession(ctx)
-  const response = await ctx.httpServer.fetch(
-    api(`/sessions/${session.id}/events`, {}, TEST_TOKEN),
-  )
+  const response = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
   assertEquals(response.headers.get("content-type")?.startsWith("text/event-stream"), true)
   const reader = new SseReader(response.body!)
 
   assertEquals((await reader.next()).event, "ready")
   const completed = nextEvent(ctx, "run.completed")
-  await ctx.httpServer.fetch(
+  await readApi(
+    ctx,
     jsonApi(`/sessions/${session.id}/messages`, "POST", { message: "hola" }, TEST_TOKEN),
   )
   const frames: Frame[] = []
@@ -140,9 +141,7 @@ Deno.test("SSE filtra por sesión y reproduce el backlog con since=0", async () 
   await startRun(ctx, first.id, "alpha")
   await startRun(ctx, second.id, "beta")
 
-  const response = await ctx.httpServer.fetch(
-    api(`/sessions/${first.id}/events?since=0`, {}, TEST_TOKEN),
-  )
+  const response = await readApi(ctx, api(`/sessions/${first.id}/events?since=0`, {}, TEST_TOKEN))
   const reader = new SseReader(response.body!)
   const frames = await reader.collect(6)
 
@@ -171,7 +170,8 @@ Deno.test("SSE reanuda desde Last-Event-ID sin repetir lo ya leído", async () =
   // run.completed, 6 run.settled.
   assertEquals(ctx.events.lastSeq(), 6)
 
-  const response = await ctx.httpServer.fetch(
+  const response = await readApi(
+    ctx,
     api(`/sessions/${session.id}/events`, { headers: { "last-event-id": "3" } }, TEST_TOKEN),
   )
   const reader = new SseReader(response.body!)
@@ -187,13 +187,12 @@ Deno.test("SSE reanuda desde Last-Event-ID sin repetir lo ya leído", async () =
 Deno.test("el lease de lectura impide borrar la sesión mientras se transmite", async () => {
   const ctx = await setup()
   const session = await createSession(ctx)
-  const response = await ctx.httpServer.fetch(
-    api(`/sessions/${session.id}/events`, {}, TEST_TOKEN),
-  )
+  const response = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
   const reader = new SseReader(response.body!)
   assertEquals((await reader.next()).event, "ready")
 
-  const conflict = await ctx.httpServer.fetch(
+  const conflict = await readApi(
+    ctx,
     api(`/sessions/${session.id}`, { method: "DELETE" }, TEST_TOKEN),
   )
   assertEquals(conflict.status, 409)
@@ -203,7 +202,8 @@ Deno.test("el lease de lectura impide borrar la sesión mientras se transmite", 
   await reader.close()
   // El cierre del consumidor libera el lease en el mismo tick.
   await Promise.resolve()
-  const deleted = await ctx.httpServer.fetch(
+  const deleted = await readApi(
+    ctx,
     api(`/sessions/${session.id}`, { method: "DELETE" }, TEST_TOKEN),
   )
   assertEquals(deleted.status, 204)
@@ -214,15 +214,14 @@ Deno.test("el lease de lectura impide borrar la sesión mientras se transmite", 
 Deno.test("un consumidor SSE lento no bloquea al agent loop", async () => {
   const ctx = await setup()
   const session = await createSession(ctx)
-  const response = await ctx.httpServer.fetch(
-    api(`/sessions/${session.id}/events`, {}, TEST_TOKEN),
-  )
+  const response = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
   const reader = new SseReader(response.body!)
   assertEquals((await reader.next()).event, "ready")
 
   // Nadie lee el cuerpo mientras el run corre: la cola acotada del bus es la que absorbe.
   const completed = nextEvent(ctx, "run.completed")
-  const started = await ctx.httpServer.fetch(
+  const started = await readApi(
+    ctx,
     jsonApi(`/sessions/${session.id}/messages`, "POST", { message: "sin leer" }, TEST_TOKEN),
   )
   assertEquals(started.status, 202)
@@ -243,7 +242,7 @@ Deno.test("un consumidor SSE lento no bloquea al agent loop", async () => {
 
 Deno.test("SSE responde 404 para una sesión desconocida", async () => {
   const ctx = await setup()
-  const response = await ctx.httpServer.fetch(api("/sessions/unknown/events", {}, TEST_TOKEN))
+  const response = await readApi(ctx, api("/sessions/unknown/events", {}, TEST_TOKEN))
   assertEquals(response.status, 404)
   await ctx.fiber.dispose()
 })
@@ -253,7 +252,7 @@ Deno.test("la marca de la sesión une el historial con el stream sin perder even
   const session = await createSession(ctx)
   await startRun(ctx, session.id, "uno")
 
-  const detail = await (await ctx.httpServer.fetch(api(`/sessions/${session.id}`, {}, TEST_TOKEN)))
+  const detail = await (await readApi(ctx, api(`/sessions/${session.id}`, {}, TEST_TOKEN)))
     .json() as { lastSeq: number; messages: unknown[] }
   assertEquals(detail.messages.length, 2)
   assertEquals(detail.lastSeq, ctx.events.lastSeqFor(session.id))
@@ -262,7 +261,8 @@ Deno.test("la marca de la sesión une el historial con el stream sin perder even
   await startRun(ctx, session.id, "dos")
 
   // El cliente abre con la marca que leyó y recibe justo lo que pasó después.
-  const response = await ctx.httpServer.fetch(
+  const response = await readApi(
+    ctx,
     api(`/sessions/${session.id}/events?since=${detail.lastSeq}`, {}, TEST_TOKEN),
   )
   const reader = new SseReader(response.body!)
@@ -286,12 +286,13 @@ Deno.test("la marca de la sesión une el historial con el stream sin perder even
 Deno.test("el heartbeat no rompe los frames", async () => {
   const ctx = await setup({ heartbeatMs: 20 })
   const session = await createSession(ctx)
-  const response = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const response = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
   const reader = new SseReader(response.body!)
   assertEquals((await reader.next()).event, "ready")
 
   const completed = nextEvent(ctx, "run.completed")
-  await ctx.httpServer.fetch(
+  await readApi(
+    ctx,
     jsonApi(`/sessions/${session.id}/messages`, "POST", { message: "ping" }, TEST_TOKEN),
   )
   const frames: Frame[] = []
@@ -312,7 +313,7 @@ Deno.test("el heartbeat no rompe los frames", async () => {
 Deno.test("un cliente que no drena se cierra por desbordamiento y libera el lease", async () => {
   const ctx = await setup({ heartbeatMs: false, maxBufferedBytes: 256 })
   const session = await createSession(ctx)
-  const response = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const response = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
 
   // Nadie lee todavía: cada frame cabe por sí solo, pero el presupuesto no se repone y el primero
   // que no encuentra sitio cierra el stream en vez de acumular memoria.
@@ -336,7 +337,8 @@ Deno.test("un cliente que no drena se cierra por desbordamiento y libera el leas
   assertEquals((overflow.data as { code: string }).code, "stream_overflow")
 
   // El cierre libera el lease: la sesión vuelve a poder borrarse.
-  const deleted = await ctx.httpServer.fetch(
+  const deleted = await readApi(
+    ctx,
     api(`/sessions/${session.id}`, { method: "DELETE" }, TEST_TOKEN),
   )
   assertEquals(deleted.status, 204)
@@ -346,7 +348,7 @@ Deno.test("un cliente que no drena se cierra por desbordamiento y libera el leas
 Deno.test("un frame que por sí solo no cabe se descarta y el stream sigue", async () => {
   const ctx = await setup({ heartbeatMs: false, maxBufferedBytes: 256 })
   const session = await createSession(ctx)
-  const response = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const response = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
   const reader = new SseReader(response.body!)
   assertEquals((await reader.next()).event, "ready")
 
@@ -371,16 +373,16 @@ Deno.test("un frame que por sí solo no cabe se descarta y el stream sigue", asy
 Deno.test("el tope de streams por credencial responde 429 y se libera al cerrar", async () => {
   const ctx = await setup({ heartbeatMs: false, maxStreamsPerCredential: 1 })
   const session = await createSession(ctx)
-  const first = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const first = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
   assertEquals(first.status, 200)
 
-  const blocked = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const blocked = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
   assertEquals(blocked.status, 429)
   const body = await blocked.json() as { error: { code: string } }
   assertEquals(body.error.code, "too_many_streams")
 
   await first.body!.cancel()
-  const again = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const again = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
   assertEquals(again.status, 200)
   await again.body!.cancel()
 
@@ -390,7 +392,7 @@ Deno.test("el tope de streams por credencial responde 429 y se libera al cerrar"
 Deno.test("el teardown del servidor cierra los streams en vuelo", async () => {
   const ctx = await setup()
   const session = await createSession(ctx)
-  const response = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const response = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
   const reader = new SseReader(response.body!)
   assertEquals((await reader.next()).event, "ready")
 
@@ -403,7 +405,7 @@ Deno.test("el teardown del servidor cierra los streams en vuelo", async () => {
 Deno.test("un evento que no serializa se descarta sin cerrar el stream", async () => {
   const ctx = await setup()
   const session = await createSession(ctx)
-  const response = await ctx.httpServer.fetch(api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
+  const response = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
   const reader = new SseReader(response.body!)
   assertEquals((await reader.next()).event, "ready")
 
@@ -442,16 +444,15 @@ Deno.test("SSE entrega run.delta entre el mensaje de usuario y el assistant cerr
       yield { type: "done", response: { content: "Hola" } } as const
     },
   })
-  await installHttp(ctx, { authToken: TEST_TOKEN, allowAnonymous: false }, { heartbeatMs: false })
+  await installHttp(ctx, {}, { heartbeatMs: false })
   const session = await createSession(ctx)
-  const response = await ctx.httpServer.fetch(
-    api(`/sessions/${session.id}/events`, {}, TEST_TOKEN),
-  )
+  const response = await readApi(ctx, api(`/sessions/${session.id}/events`, {}, TEST_TOKEN))
   const reader = new SseReader(response.body!)
   assertEquals((await reader.next()).event, "ready")
 
   const completed = nextEvent(ctx, "run.completed")
-  await ctx.httpServer.fetch(
+  await readApi(
+    ctx,
     jsonApi(`/sessions/${session.id}/messages`, "POST", { message: "saluda" }, TEST_TOKEN),
   )
   const frames: Frame[] = []

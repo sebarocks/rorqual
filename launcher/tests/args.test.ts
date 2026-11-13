@@ -58,8 +58,7 @@ Deno.test("parse: serve arranca con sus defaults", () => {
     noSse: false,
     origins: [],
     port: 8787,
-    ui: false,
-    uiPort: 8788,
+    trustedHost: [],
   })
 })
 

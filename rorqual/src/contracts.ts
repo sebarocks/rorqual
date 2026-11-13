@@ -2,6 +2,7 @@
 
 import type { Services } from "@stroma/core"
 import type { Commands } from "./commands.ts"
+import type { HarnessErrorCode } from "./errors.ts"
 import type { Presenter } from "./presenter.ts"
 
 export interface Message {
@@ -1527,41 +1528,170 @@ export interface Cli {
   run(): Promise<void>
 }
 
-/**
- * Ruta HTTP registrada por un plugin.
- *
- * `path` admite segmentos `:param` (por ejemplo `/sessions/:id/events`). El `signal` combina la
- * cancelación del cliente con el cierre del servidor, para que un stream largo termine en el
- * teardown de la fiber.
- */
-export interface HttpRoute {
-  readonly method: string
-  readonly path: string
-  readonly handler: (
-    request: Request,
-    params: Readonly<Record<string, string>>,
-    signal: AbortSignal,
-  ) => Response | Promise<Response>
-}
-
-/**
- * Servidor HTTP como servicio componible.
- *
- * `register` devuelve el inverso que retira la ruta; dos rutas con el mismo método y patrón son un
- * error de composición. `fetch` es el despachador puro, para pruebas y para transportes que
- * necesiten atender una petición sin socket. `address` informa dónde escucha, que es lo que
- * necesita un ejemplo o un cliente para construir la URL.
- */
-export interface HttpServer {
-  register(route: HttpRoute): () => void
-  fetch(request: Request): Promise<Response>
-  address(): HttpAddress | undefined
-}
-
 /** Dirección de escucha del servidor HTTP. */
 export interface HttpAddress {
   readonly hostname: string
   readonly port: number
+}
+
+/**
+ * Contratos de la superficie HTTP como plugins (modo-serve.md, §4.2 y §4.3; D179).
+ *
+ * Son sustrato: tipos y reglas, sin runtime. El carrier es un plugin y lo que sigue es su
+ * contrato; la admisión es una lista ordenada de interceptores que la composición elige.
+ * Sustituyen sin shim a `HttpRoute`/`HttpServer` (ruptura directa, D179).
+ */
+
+/**
+ * Quién llama, ya admitido por `http.identity`.
+ *
+ * Provisional (D179, §11): `kind` nombra la credencial (`bearer`, `cookie`, `none`) y `id`
+ * es el identificador estable que `http.access` compara (owner) o sobre el que aplica
+ * roles y bindings (política). Los campos definitivos se fijan con la fase de admisión.
+ */
+export interface Principal {
+  readonly kind: string
+  readonly id: string
+  readonly roles?: readonly string[]
+}
+
+/** Hechos del listener que el carrier publica y la admisión consume. */
+export interface HttpFacts {
+  /** Literal del bind; el carrier rechaza wildcard. */
+  readonly host: string
+  readonly port: number
+}
+
+/**
+ * Quién puede llamar una ruta. Obligatorio: una ruta sin acceso no se registra.
+ *
+ * `public` no exige principal; `principal` exige cualquier principal admitido; el objeto
+ * nombra la política que `http.access` aplica.
+ */
+export type HttpAccess = "public" | "principal" | { readonly policy: string }
+
+/** Contexto que el carrier entrega al handler junto a la petición. */
+export interface HttpRequestContext {
+  readonly facts: HttpFacts
+  readonly params: Readonly<Record<string, string>>
+  readonly principal?: Principal
+  readonly signal: AbortSignal
+}
+
+/** Respuesta del asiento fallback (SPA estática) o de una ruta de upgrade. */
+export type HttpResponder = (
+  request: Request,
+  ctx: HttpRequestContext,
+) => Response | Promise<Response>
+
+/** Handler de upgrade (WebSocket) por path. */
+export type HttpUpgradeHandler = HttpResponder
+
+/**
+ * Ruta de la superficie nueva: declaración total, con `access` obligatorio.
+ *
+ * El handler recibe el contexto con `params`, `principal` (si la admisión lo aportó) y la
+ * `signal` combinada del cliente y del cierre del carrier. El contrato HTTP (paths y JSON)
+ * no cambia (§11).
+ */
+export interface HttpSurfaceRoute {
+  readonly method: string
+  readonly path: string
+  readonly access: HttpAccess
+  readonly handler: HttpResponder
+}
+
+/**
+ * El carrier es un plugin; esto es su contrato.
+ *
+ * `register` y `upgrade` devuelven el desregistro; hay un solo fallback y un upgrade por
+ * path. `read` devuelve en proceso la respuesta que la misma URL tendría por HTTP, para el
+ * principal que admite quien llama. `listen` ata el socket y `close` deja de aceptar,
+ * aborta las señales y espera a las conexiones.
+ */
+export interface HttpCarrier {
+  readonly facts: HttpFacts
+  register(route: HttpSurfaceRoute): () => void
+  upgrade(path: string, handler: HttpUpgradeHandler): () => void
+  fallback(responder: HttpResponder): () => void
+  read(request: Request, principal?: Principal): Promise<Response>
+  listen(): Promise<HttpAddress>
+  close(): Promise<void>
+}
+
+/**
+ * Veredicto de admisión. Un interceptor no escribe el cuerpo del error: devuelve el
+ * veredicto y `http.wire` lo pinta (§4.3, regla 4).
+ */
+export type HttpAdmissionOutcome =
+  | { readonly kind: "allow"; readonly principal?: Principal }
+  | { readonly kind: "deny"; readonly code: HarnessErrorCode; readonly message: string }
+  | { readonly kind: "response"; readonly response: Response }
+
+/**
+ * Contexto de admisión que el carrier hilo entre eslabones (§4.3, regla 2).
+ *
+ * `principal` es el admitido hasta ahora (de `http.identity` o de `read`); `access` es la
+ * declaración de la ruta que matched, o `principal` si no hubo match ni fallback
+ * (fallar cerrado). Los eslabones que no lo necesitan lo ignoran.
+ */
+export interface HttpAdmissionContext {
+  readonly principal?: Principal
+  readonly access: HttpAccess
+}
+
+/**
+ * Un eslabón de admisión. No conoce su posición: la fija `pipeline`, que escribe la
+ * composición. `before` corre en orden de `pipeline` (el primer `deny`/`response` corta) y
+ * `after` en inverso sobre la respuesta final, incluidos denies y errores.
+ */
+export interface HttpInterceptor {
+  readonly key: string
+  before?(
+    request: Request,
+    facts: HttpFacts,
+    admission: HttpAdmissionContext,
+  ): HttpAdmissionOutcome | Promise<HttpAdmissionOutcome>
+  after?(
+    request: Request,
+    response: Response,
+    admission: HttpAdmissionContext,
+  ): Response | Promise<Response>
+}
+
+/** Orden de admisión como valor: lo escribe la composición, ningún plugin elige su lugar. */
+export type HttpPipeline = readonly string[]
+
+/**
+ * Renderizador de la respuesta: sobre de error, mapa código→estado y content types.
+ *
+ * No es un interceptor: es lo que el carrier usa para todo veredicto y todo error. Es
+ * obligatorio en toda composición (§7, regla 5). Provisional (D179): la forma se completa
+ * con la fase de protocolo.
+ */
+export interface HttpWire {
+  error(
+    code: string,
+    message: string,
+    status?: number,
+    headers?: HeadersInit,
+  ): Response
+  json(status: number, body: unknown, headers?: HeadersInit): Response
+}
+
+/** Hecho de observación por petición atendida y por denegación. Provisional (D179). */
+export type HttpObservation = {
+  readonly kind: "request" | "denial"
+  readonly method: string
+  readonly path: string
+  readonly status: number
+  readonly requestId: string
+  readonly principal?: Principal
+}
+
+/** Consumidor de observaciones de `http.observe`. */
+export interface HttpObserve {
+  observe(event: HttpObservation): void
 }
 
 /** Metadata de una entrada del filesystem, ya resuelta por el backend. */
@@ -2353,7 +2483,14 @@ declare module "@stroma/core" {
     cli: Cli
     commands: Commands
     presenter: Presenter
-    httpServer: HttpServer
+    http: HttpCarrier
+    "http.trust": HttpInterceptor
+    "http.identity": HttpInterceptor
+    "http.access": HttpInterceptor
+    "http.limits": HttpInterceptor
+    "http.cors": HttpInterceptor
+    "http.wire": HttpWire
+    "http.observe": HttpObserve
     fs: FsService
     approval: ApprovalService
     approvalRules: ApprovalRuleStore

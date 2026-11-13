@@ -49,20 +49,22 @@ export function sseComponent(options: SseOptions = {}): Component {
   )
 
   return {
-    inject: ["httpServer", "events", "sessionRuns"],
+    inject: ["http", "events", "sessionRuns"],
     provide: [],
     apply: async function* (ctx) {
       /** Streams vivos por credencial; se comprueba antes de adquirir el lease. */
       const activeStreams = new Map<string, number>()
-      const unregister = ctx.httpServer.register({
+      const unregister = ctx.http.register({
         method: "GET",
         path: "/sessions/:id/events",
-        handler: (request, params, signal) => {
+        access: "principal",
+        handler: (request, { params, principal, signal }) => {
           const sessionId = params.id
           if (ctx.sessionRuns.status(sessionId) === "missing") {
             throw new HarnessError("not_found", `Unknown session: ${sessionId}`)
           }
-          const credential = request.headers.get("authorization") ?? "anonymous"
+          const credential = principal?.id ??
+            request.headers.get("authorization") ?? "anonymous"
           const open = activeStreams.get(credential) ?? 0
           if (maxStreams !== false && open >= maxStreams) {
             throw new HarnessError(

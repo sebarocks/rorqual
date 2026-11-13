@@ -141,12 +141,12 @@ credencial se resuelve con `--token`, `RORQUAL_HTTP_TOKEN` o una generada que el
 
 ### 3.4 Cliente web
 
-El cliente (`web/`) es estático y sin build: `serve --ui` monta la API y el cliente en dos puertos.
+El cliente (`web/`) es estático y sin build: `web` monta la API y el cliente en dos puertos.
 
 ```bash
 node --env-file=.env \
   --import ./tools/node/examples.mjs \
-  hosts/node/bin.ts serve --ui
+  hosts/node/bin.ts web
 # -> Rorqual HTTP on http://127.0.0.1:8787
 # -> Rorqual UI on http://127.0.0.1:8788
 ```
@@ -211,7 +211,7 @@ El contrato compartido está en
 | ---------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `ERR_MODULE_NOT_FOUND: @rorqual/harness` | Falta `--import ./tools/node/examples.mjs`.                                               |
 | `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`      | Sintaxis TS que Node no puede borrar (enum, parameter properties): usa sintaxis erasable. |
-| `EADDRINUSE`                             | Cambia `--port` o `--ui-port` (o `RORQUAL_HTTP_PORT`).                                    |
+| `EADDRINUSE`                             | Cambia `--port` (o `RORQUAL_HTTP_PORT`).                                                  |
 | `401` en la API                          | Token incorrecto o falta `Authorization: Bearer`.                                         |
 | El navegador no conecta                  | CORS: el origen debe estar en `RORQUAL_HTTP_ORIGINS`.                                     |
 | Las variables de `.env` no llegan        | Node no carga `.env` solo: añade `--env-file=.env`.                                       |

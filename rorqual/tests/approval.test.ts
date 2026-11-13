@@ -888,7 +888,7 @@ Deno.test("el store expone los servicios de la sesión y no inventa los ausentes
   const managed = await ctx.sessionStore.open(session.id)
   assertEquals(managed?.service("approval") !== undefined, true)
   assertEquals(managed?.service("llm") !== undefined, true)
-  assertEquals(managed?.service("httpServer"), undefined)
+  assertEquals(managed?.service("http"), undefined)
   // La composición no monta `fs`: pedirlo no lanza, devuelve `undefined`.
   assertEquals(managed?.service("fs"), undefined)
   await ctx.fiber.dispose()

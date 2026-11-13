@@ -4,6 +4,11 @@
  * Vive en el navegador y también en Deno: solo usa `fetch`, `Headers` y `AbortSignal`, así que
  * los tests y el smoke lo ejercitan sin DOM. El token es la credencial `Bearer` que el servidor
  * exige en todas las rutas salvo `/health`; el cliente nunca la pone en la URL.
+ *
+ * Frente a la composición `web` (identidad por cookie), el token se canjea por cookie en
+ * `POST /auth/exchange`: todas las peticiones llevan `credentials: "include"` y ante un 401
+ * el cliente canjea una vez y reintenta. Frente a `serve` (bearer) el canje no existe y el
+ * 401 original se conserva.
  */
 
 /** Error de la API con el código estable del sobre `{ error: { code, message } }`. */
@@ -40,16 +45,31 @@ export function createApi(options) {
    * @param {string} path
    * @param {{ method?: string, body?: unknown, signal?: AbortSignal }} [init]
    */
-  const request = async (path, init = {}) => {
+  const exchange = async (exchangeToken) => {
+    const response = await fetchImpl(`${baseUrl}/auth/exchange`, {
+      method: "POST",
+      credentials: "include",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: exchangeToken }),
+    })
+    await response.body?.cancel()
+    return response.ok
+  }
+
+  const request = async (path, init = {}, retried = false) => {
     const headers = new Headers()
     if (token) headers.set("authorization", `Bearer ${token}`)
     if (init.body !== undefined) headers.set("content-type", "application/json")
     const response = await fetchImpl(`${baseUrl}${path}`, {
       method: init.method ?? "GET",
+      credentials: "include",
       headers,
       body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: requestSignal(init.signal, timeoutMs),
     })
+    if (response.status === 401 && token && !retried) {
+      if (await exchange(token)) return request(path, init, true)
+    }
     if (response.status === 204) {
       await response.body?.cancel()
       return undefined
@@ -70,6 +90,8 @@ export function createApi(options) {
 
   return {
     baseUrl,
+    /** Canjea el token por la cookie de sesión (`POST /auth/exchange`). */
+    exchange: () => exchange(token),
     /**
      * `GET /sessions` — `{ groups, quarantined }`.
      *

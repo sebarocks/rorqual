@@ -110,7 +110,7 @@ Deno.test("compose: un plugin raíz puede sustituir el presenter (M17)", async (
   await handle.stop()
 })
 
-Deno.test("compose: monta serve con serve: null y atiende por httpServer.fetch", async () => {
+Deno.test("compose: monta serve con serve: null y atiende por http.read", async () => {
   const handle = await compose(
     registry,
     selectionFor(["serve"]),
@@ -118,7 +118,7 @@ Deno.test("compose: monta serve con serve: null y atiende por httpServer.fetch",
     rootOptions(),
   )
   assertEquals(handle.start, undefined)
-  const response = await handle.ctx.httpServer.fetch(new Request("http://rorqual.test/health"))
+  const response = await handle.ctx.http.read(new Request("http://rorqual.test/health"))
   assertEquals(response.status, 200)
   await handle.stop()
 })
@@ -250,7 +250,7 @@ Deno.test("compose: el serve falso atiende el puerto configurado", async () => {
     basePorts({ serve: server.serve }),
     rootOptions(),
   )
-  const response = await server.fetch(8787, new Request("http://rorqual.test/health"))
+  const response = await server.fetch(8787, new Request("http://127.0.0.1:8787/health"))
   assertEquals(response.status, 200)
   await handle.stop()
 })

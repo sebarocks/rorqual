@@ -29,7 +29,7 @@ import type {
  *
  * `sessionFileSystem`, `workspace` y `output` los necesita cualquier modo. `stdin`, `terminal`,
  * `serve` y `assets` son del modo: `repl` exige `stdin`, `ask` exige `terminal`, `serve` exige
- * `serve` y `serve --ui` exige `assets`. Un modo que no encuentra su puerto falla cerrado nombrando
+ * `serve` y `web` exige `serve` y `assets`. Un modo que no encuentra su puerto falla cerrado nombrando
  * el modo (M15-3).
  */
 export interface LauncherPorts {
@@ -70,9 +70,9 @@ export interface LauncherPorts {
    * presentación (color ANSI y, más adelante, formato por ancho). Ausente en un host sin terminal.
    */
   readonly terminal?: TerminalPort
-  /** Bind del servidor para `serve`; `null` desactiva el bind y deja solo `httpServer.fetch`. */
+  /** Bind del servidor para `serve`; `null` desactiva el bind y deja solo `http.read`. */
   readonly serve?: ServeFn | null
-  /** Respuesta de assets para `serve --ui` (M15.3). */
+  /** Respuesta de assets para `web` (fallback del carrier, mismo origen). */
   readonly assets?: (request: Request) => Promise<Response>
   /**
    * Store de extensiones por ámbito para el modo de mantenimiento `profile` (M14.6, D150).

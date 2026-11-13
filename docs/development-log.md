@@ -33,6 +33,7 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | 14               | Artefactos de perfil (M14)      | cerrada  | 825               |
 | 15               | Despliegue de extensiones (M16) | cerrada  | 832               |
 | 16               | REPL extensible (M17)           | en curso | 909 (b)           |
+| 17               | Serve y web como plugins (M18)  | cerrada  | —                 |
 
 La suite vigente es **909** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
 el contrato de modos **18/18/18**; `deno task verify` está en 0. El formato de sesión vigente es
@@ -1570,3 +1571,78 @@ terminal y paridad sin él). La suite queda en **909** y `deno task verify` est�
 **Lo que queda (entrega b).** Markdown incremental; `/export`, `/status` y `/approvals`; y cola de
 entrada cuando hay un run, con aviso de `/cancel`. `list_dir` y las tools que aporte un artefacto
 siguen con el formato anterior hasta que se les dé vista propia.
+
+## Etapa 7 — M18 (serve y web como plugins)
+
+### M18.0 — Registro de diseño (D179)
+
+El diseño vigente es [`modo-serve.md`](modo-serve.md), que sustituye a `serve-plugin-first.md` y a
+`cliente-web-borrador.md`. Esta entrada registra las decisiones cerradas en conversación y la deuda
+que abre el cambio; la implementación sigue el orden del documento: contratos primero, después un
+carrier mínimo con `health`, después superficies, admisión y cliente.
+
+**D179 · `serve` sin cliente, `web` hermana; contrato HTTP conservado; fence siempre; ruptura
+directa sin TLS.** Decisiones 1–5 y A de `modo-serve.md`: (1) `serve` no monta cliente y `web` es
+una composición hermana sobre el mismo catálogo; (2) cookie en `web`, bearer en `serve`, `none` solo
+explícito como plugin de desarrollo; (3) los paths y el JSON del contrato HTTP no cambian; (4) el
+fence `http.trust` se monta siempre, antes de la identidad; (5) el roster de `plugins.ui` entra por
+inyección de índice. Dos aclaraciones de implementación: la ruptura es directa —`httpComponent`,
+`HttpRuntime`, `HttpRoute`/`HttpServer` y la key `httpServer` se eliminan sin shim ni alias, y la
+implementación anterior de `serve` es totalmente descartable— y TLS no forma parte del diseño: el
+invariante 7 solo exige `trustedHosts` en bind no loopback, sin material de certificado ni
+terminación en el harness. Quedan provisionales los nombres de keys de §5, los campos de
+`Principal`, `Responder`, `UpgradeHandler` y `Address`, y el nombre del modo `web`; se fijan en la
+entrega de contratos. El diseño del cliente (shell, regiones, roster) se escribe contra el contrato,
+no antes.
+
+**Deuda P21 (nueva).** Retirada de la implementación anterior de `serve`: `httpComponent` y su
+`HttpRuntime`, el servidor de assets por host con su mapa triplicado, `--ui`, el segundo puerto y la
+allowlist de orígenes del producto. Se retira al migrar superficies y admisión al carrier nuevo;
+hasta entonces convive con los contratos nuevos sin alias entre ambos.
+
+### M18.1 — Implementación (fases 0–8)
+
+**Contratos y validación (fases 0–1).** `HttpCarrier`, `HttpSurfaceRoute`, `HttpFacts`,
+`HttpAccess`, `HttpRequestContext`, `Principal`, `HttpInterceptor`, `HttpPipeline`, `HttpWire`,
+`HttpObserve` en `rorqual/src/contracts.ts`; validador puro `validateSurfaceComposition` con los 9
+invariantes de §7 (`http-validate.ts`, 16 pruebas por invariante).
+
+**Carrier, wire y health (fase 2).** `jsonWireComponent` (`http-wire.ts`) con el sobre
+`{ error: { code, message } }`; `carrierComponent` (`http-carrier.ts`) con
+`register`/`upgrade`/`fallback`/`read`/`listen`/`close`, parámetros `:param` y pipeline `before` en
+orden / `after` en inverso; `healthComponent` (`http-health.ts`). Eliminados
+`httpComponent`/`HttpRuntime`/`HttpRoute`/`HttpServer`/`httpServer` sin shim (D179).
+
+**Superficies (fase 3).** `sessionRoutesComponent`, `approvalRoutesComponent`,
+`approvalRulesRoutesComponent` (`http-sessions.ts`) con `access: "principal"` y handlers
+`(request, { params, principal, signal })`, JSON por `wire.json`; SSE migrado a
+`inject: ["http", …]`.
+
+**Admisión (fase 4).** `trustComponent` (fence siempre: Host/Origin/`sec-fetch-site` contra bind y
+`trustedHosts`, validada al arrancar), `bearerIdentityComponent` y `noneIdentityComponent` (loopback
+o deniega), `ownerAccessComponent` y `limitsComponent` (cuota por credencial, 429). `read()` en
+proceso no corre el pipeline: quien llama ya admitió al principal. `serve` genera token si no se
+pasa `--token` y rechaza `--anonymous` con bind no loopback.
+
+**Protocolo y observación (fase 5).** `corsComponent` (preflight 204, cabeceras en peticiones
+reales) y `observeComponent` (sumidero + `x-request-id` en toda respuesta por socket). El `Origin`
+también pasa si está en `trustedHosts`.
+
+**Composiciones `serve`/`web` (fase 6).** `serve`: bearer, sin cliente, sin `--ui`. `web` (nueva,
+`launcher/src/modes/web.ts`): cookie + `POST /auth/exchange` (`http-auth.ts`,
+`Set-Cookie HttpOnly; SameSite=Strict`), fallback SPA (`assetsUiComponent`, `http-assets.ts`) sobre
+los assets del host en el mismo origen. Eliminado el servidor de assets por segundo puerto
+(`launcher/src/modes/assets.ts`).
+
+**Cliente (fase 7).** `web/lib/api.js`: `credentials: "include"` en todas las peticiones, canje
+transparente ante 401 (una vez) con `exchange()` expuesto; `web/lib/sse.js` con
+`credentials: "include"`. Frente a `serve` el canje no existe y el 401 se conserva.
+
+**Retirada (fase 8, cierre de P21).** Sin restos de la implementación anterior: ni `httpComponent`,
+ni `--ui`/`--ui-port`, ni segundo puerto de assets, ni key `httpServer`. Tareas `example:*:ui`
+apuntan a `web`; guías actualizadas (`guia-uso`, `guia-node`, `guia-bun`, README).
+
+**Verificación M18.** `deno task verify` en 0; suite **925** pruebas; `smoke:http` y `smoke:web` en
+verde contra socket real (con admisión y CORS). La deuda P21 queda cerrada. Provisionales de D179
+pendientes de uso real: `policy` (primer consumidor), `Principal` en `http.observe`, y el roster de
+plugins (`plugins.ui`).

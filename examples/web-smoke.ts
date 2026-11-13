@@ -14,27 +14,34 @@ import { Context } from "@stroma/core"
 import {
   agentComponent,
   approvalComponent,
+  approvalRoutesComponent,
+  approvalRulesRoutesComponent,
+  bearerIdentityComponent,
   calculateTool,
+  carrierComponent,
+  corsComponent,
   eventsComponent,
-  httpComponent,
+  healthComponent,
+  jsonWireComponent,
+  limitsComponent,
   llmProvider,
   type LlmResponse,
+  observeComponent,
+  ownerAccessComponent,
   runManagerComponent,
   type SessionFileSystem,
+  sessionRoutesComponent,
   sessionStoreComponent,
   sseComponent,
   type ToolDefinition,
   toolsProvider,
+  trustComponent,
 } from "@rorqual/harness"
 import { denoServe } from "@rorqual/platform-deno"
 import { ApiError, createApi } from "../web/lib/api.js"
 import { streamEvents } from "../web/lib/sse.js"
 import { deriveTranscript } from "../web/lib/transcript.js"
-import {
-  ASSET_PATHS,
-  assetBody,
-  createAssetHandler,
-} from "../platforms/deno/examples/web-assets.ts"
+import { createAssetHandler } from "../hosts/deno/src/assets.ts"
 
 const TOKEN = "smoke-token"
 const WEB_ORIGIN = "http://127.0.0.1:8788"
@@ -77,8 +84,8 @@ function memoryFileSystem(): SessionFileSystem {
 
 // El handler de assets es puro: se comprueba antes de tocar la red.
 const assets = createAssetHandler()
-const html = assetBody("/") ?? ""
-const appJs = assetBody("/app.js") ?? ""
+const html = await assets(new Request(`${WEB_ORIGIN}/`)).text()
+const appJs = await assets(new Request(`${WEB_ORIGIN}/app.js`)).text()
 check(
   "GET / sirve el shell en HTML",
   assets(new Request(`${WEB_ORIGIN}/`)).headers.get("content-type") === "text/html; charset=utf-8",
@@ -112,7 +119,18 @@ check(
 )
 check(
   "todas las rutas declaradas responden 200",
-  ASSET_PATHS.every((path) => assets(new Request(`${WEB_ORIGIN}${path}`)).status === 200),
+  [
+    "/",
+    "/index.html",
+    "/styles.css",
+    "/app.js",
+    "/lib/api.js",
+    "/lib/approval.js",
+    "/lib/confirm.js",
+    "/lib/sse.js",
+    "/lib/transcript.js",
+    "/lib/run-state.js",
+  ].every((path) => assets(new Request(`${WEB_ORIGIN}${path}`)).status === 200),
 )
 const missing = assets(new Request(`${WEB_ORIGIN}/no-existe.js`))
 check(
@@ -165,20 +183,30 @@ await ctx.use(sessionStoreComponent({
   composition: [approvalComponent(), agentComponent()],
 })).await()
 await ctx.use(runManagerComponent()).await()
-await ctx.use(httpComponent({
+await ctx.use(jsonWireComponent()).await()
+await ctx.use(trustComponent({ trustedHosts: [new URL(WEB_ORIGIN).host] })).await()
+await ctx.use(corsComponent({ origins: [WEB_ORIGIN] })).await()
+await ctx.use(bearerIdentityComponent({ token: TOKEN })).await()
+await ctx.use(ownerAccessComponent()).await()
+await ctx.use(limitsComponent()).await()
+await ctx.use(observeComponent()).await()
+await ctx.use(carrierComponent({
   serve: denoServe,
   port: 0,
-  authToken: TOKEN,
-  allowedOrigins: [WEB_ORIGIN],
+  pipeline: ["trust", "cors", "identity", "access", "limits", "observe"],
 })).await()
+await ctx.use(healthComponent()).await()
+await ctx.use(sessionRoutesComponent()).await()
+await ctx.use(approvalRoutesComponent()).await()
+await ctx.use(approvalRulesRoutesComponent()).await()
 await ctx.use(sseComponent({ heartbeatMs: false })).await()
 
-let address = ctx.httpServer.address()
-for (let attempt = 0; address === undefined && attempt < 100; attempt++) {
+let address = ctx.http.facts
+for (let attempt = 0; address.port === 0 && attempt < 100; attempt++) {
   await new Promise((resolve) => setTimeout(resolve, 10))
-  address = ctx.httpServer.address()
+  address = ctx.http.facts
 }
-check("el harness escucha en 127.0.0.1", address?.hostname === "127.0.0.1" && address.port > 0)
+check("el harness escucha en 127.0.0.1", address.host === "127.0.0.1" && address.port > 0)
 const base = `http://127.0.0.1:${address!.port}`
 
 try {
@@ -196,13 +224,11 @@ try {
   )
   const allowHeaders = (preflight.headers.get("access-control-allow-headers") ?? "").toLowerCase()
   check("el preflight anuncia la cabecera authorization", allowHeaders.includes("authorization"))
-  // La reconexión del stream manda `last-event-id`; el preflight tiene que permitirla o el
-  // navegador rechaza la reanudación (D80).
   check("el preflight permite last-event-id", allowHeaders.includes("last-event-id"))
   await preflight.body?.cancel()
 
   const unauthorized = await fetch(`${base}/sessions`, { headers: { origin: "http://evil.test" } })
-  check("sin credencial responde 401", unauthorized.status === 401)
+  check("un origen ajeno sin credencial responde 403 por el fence", unauthorized.status === 403)
   check(
     "un origen no autorizado no recibe cabeceras CORS",
     unauthorized.headers.get("access-control-allow-origin") === null,

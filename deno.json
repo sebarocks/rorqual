@@ -78,8 +78,8 @@
     "example:bun:repl": "PATH=\"$HOME/.bun/bin:$PATH\" bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl",
     "example:bun:serve": "PATH=\"$HOME/.bun/bin:$PATH\" bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve",
     "example:bun:ask": "PATH=\"$HOME/.bun/bin:$PATH\" bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts ask",
-    "example:deno:ui": "deno run --env-file=.env --allow-env --allow-net --allow-read=\"$HOME/.rorqual,.\" --allow-write=\"$HOME/.rorqual\" --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc hosts/deno/bin.ts serve --ui",
-    "example:node:ui": "node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve --ui",
-    "example:bun:ui": "PATH=\"$HOME/.bun/bin:$PATH\" bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve --ui"
+    "example:deno:ui": "deno run --env-file=.env --allow-env --allow-net --allow-read=\"$HOME/.rorqual,.\" --allow-write=\"$HOME/.rorqual\" --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc hosts/deno/bin.ts web",
+    "example:node:ui": "node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web",
+    "example:bun:ui": "PATH=\"$HOME/.bun/bin:$PATH\" bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web"
   }
 }

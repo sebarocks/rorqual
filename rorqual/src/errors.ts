@@ -2,9 +2,8 @@
  * Errores de dominio del harness.
  *
  * Expone un `code` estable para que el transporte HTTP pueda mapear a un status sin depender del
- * mensaje, y para que los tests no se acoplen a la redacción. Los errores de transporte
- * (`unauthorized`, `rate_limited`, `internal`) no viven aquí: son responsabilidad de `http.ts`, que
- * los produce directamente como respuestas.
+ * mensaje, y para que los tests no se acoplen a la redacción. Los códigos de transporte de la
+ * superficie (`rate_limited`, `internal`) no viven aquí: los produce `http-wire.ts`.
  */
 export const HarnessErrorCode = {
   /** La sesión (o el recurso) no existe. */
@@ -43,6 +42,10 @@ export const HarnessErrorCode = {
   UNSUPPORTED_FORMAT: "unsupported_format",
   /** El manifiesto pide un ámbito retirado o reservado; hoy solo vive `profile` (D156). */
   UNSUPPORTED_SCOPE: "unsupported_scope",
+  /** La credencial falta o no corresponde (401, veredicto de `http.identity`). */
+  UNAUTHORIZED: "unauthorized",
+  /** La cuota por credencial se agotó (429, veredicto de `http.limits`). */
+  RATE_LIMITED: "rate_limited",
 } as const
 
 export type HarnessErrorCode = (typeof HarnessErrorCode)[keyof typeof HarnessErrorCode]

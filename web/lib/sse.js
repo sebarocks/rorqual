@@ -160,7 +160,7 @@ export async function streamEvents(options) {
     if (lastEventId !== undefined) headers["last-event-id"] = String(lastEventId)
     const parser = new SseParser()
     try {
-      const response = await fetchImpl(target, { headers, signal })
+      const response = await fetchImpl(target, { credentials: "include", headers, signal })
       if (!response.ok || !response.body) {
         await response.body?.cancel()
         throw new ApiError(`Event stream failed with HTTP ${response.status}`, {

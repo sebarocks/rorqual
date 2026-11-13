@@ -339,40 +339,38 @@ cerrado; la CLI sigue imprimiendo el mensaje cerrado, porque su salida es por l�
 
 ### 4.3 Cliente web
 
-El cliente (`web/`) es estático y **sin build**: el modo `serve --ui` monta la API y el cliente en
-dos puertos, y el harness autoriza el origen del cliente (ya está en `.env` como
-`RORQUAL_HTTP_ORIGINS=http://127.0.0.1:8788`).
+El cliente (`web/`) es estático y **sin build**: el modo `web` monta la API y el cliente en el mismo
+puerto y mismo origen, con identidad por cookie (el token se canjea en `POST /auth/exchange`). El
+modo `serve` monta solo la API con identidad bearer.
 
 ```bash
 # Deno
 deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts serve --ui
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts web
 
 # Node
-node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve --ui
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web
 
 # Bun
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve --ui
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web
 # -> Rorqual HTTP on http://127.0.0.1:8787
-# -> Rorqual UI on http://127.0.0.1:8788
 ```
 
 Atajo de desarrollo: `deno task example:<host>:ui`.
 
 El servidor de assets de Deno y Bun importa `web/` como texto; el de Node lo lee con `node:fs` en la
-primera petición, porque Node no soporta `with { type: "text" }`. `--ui-port` cambia el puerto del
-cliente (`--ui-port 0` pide uno libre) y el arnés imprime la línea de CORS que hay que actualizar en
-`RORQUAL_HTTP_ORIGINS`.
+primera petición, porque Node no soporta `with { type: "text" }`. El cliente vive en el mismo origen
+que la API, así que no hace falta allowlist CORS para uso local.
 
-Abre `http://127.0.0.1:8788`, pega la API (`http://127.0.0.1:8787`) y el token de `.env`, y pulsa
-**Conectar**. Desde ahí: listar/crear/borrar sesiones, ver historial y tool calls, enviar mensajes,
-cancelar y seguir la sesión por SSE. El token vive en `sessionStorage` (nunca en una URL); el stream
-se consume con `fetch` porque `EventSource` no permite la cabecera `Authorization`. La lista lateral
-agrupa por workspace y el transcript pinta el texto en vuelo de `run.delta` hasta que llega el
-mensaje cerrado.
+Abre `http://127.0.0.1:8787`, pega el token de `.env`, y pulsa **Conectar**: el cliente lo canjea
+por cookie y de ahí en adelante manda la cookie en cada petición. Desde ahí: listar/crear/borrar
+sesiones, ver historial y tool calls, enviar mensajes, cancelar y seguir la sesión por SSE. El token
+vive en `sessionStorage` (nunca en una URL); el stream se consume con `fetch` porque `EventSource`
+no permite la cabecera `Authorization`. La lista lateral agrupa por workspace y el transcript pinta
+el texto en vuelo de `run.delta` hasta que llega el mensaje cerrado.
 
 Si el navegador no conecta, casi siempre es CORS: el origen del cliente no está en
-`RORQUAL_HTTP_ORIGINS`, o cambiaste el `--ui-port` y la allowlist apunta al puerto viejo.
+`RORQUAL_HTTP_ORIGINS` (solo necesario si el cliente se sirve desde otro origen).
 
 ### 4.4 Como librería
 

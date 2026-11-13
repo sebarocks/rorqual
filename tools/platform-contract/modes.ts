@@ -51,7 +51,7 @@ export function runModesContract<P extends LauncherPorts>(
   }
 
   register(
-    `${host}: el registro declara ask, profile, repl y serve y cada modo tiene componentes`,
+    `${host}: el registro declara ask, profile, repl, serve y web y cada modo tiene componentes`,
     () => {
       const ask = modes.get("ask")
       const profile = modes.get("profile")
@@ -124,13 +124,13 @@ export function runModesContract<P extends LauncherPorts>(
   })
 
   register(
-    `${host}: serve con serve: null no hace bind y atiende por httpServer.fetch`,
+    `${host}: serve con serve: null no hace bind y atiende por http.read`,
     async () => {
       const selection = selectionFor(["serve", "--anonymous"], modes)
       const ports = fakePorts(host)
       ports.serve = null
       const handle = await compose(modes, selection, ports as unknown as P, root)
-      const health = await handle.ctx.httpServer.fetch(new Request("http://rorqual.test/health"))
+      const health = await handle.ctx.http.read(new Request("http://rorqual.test/health"))
       assertEquals(health.status, 200)
       await handle.stop()
     },
@@ -152,7 +152,12 @@ export function runModesContract<P extends LauncherPorts>(
     assertEquals(code, 0)
     const text = lines.join("\n")
     assert(text.includes("modo: serve"), "the selection must name the mode")
-    assert(text.includes("componentes: http"), "the show output must list the components")
+    assert(
+      text.includes(
+        "componentes: wire, trust, cors, identity, access, limits, observe, http, health, sessions, approvals, rules, sse",
+      ),
+      "the show output must list the components",
+    )
   })
 
   register(`${host}: --show redacta el token`, async () => {
@@ -228,23 +233,6 @@ export function runModesContract<P extends LauncherPorts>(
     assert(text.includes(`${host}:`), "the composition error must name the host")
     assert(text.includes("repl"), "the composition error must name the mode")
     assert(text.includes("stdin"), "the composition error must name the port")
-
-    lines.length = 0
-    const withoutAssets = fakePorts(host)
-    withoutAssets.output = (line: string) => void lines.push(line)
-    assertEquals(
-      await launch({
-        host,
-        argv: ["serve", "--ui", "--anonymous"],
-        version: "0.1.0",
-        ports: withoutAssets as unknown as P,
-        root,
-        registry: modes,
-        driver,
-      }),
-      1,
-    )
-    assert(lines.join("\n").includes("assets"), "serve --ui must name the assets port")
 
     lines.length = 0
     const withoutTerminal = fakePorts(host)
@@ -402,6 +390,7 @@ function fakePorts(host: string): FakePorts {
     stdin: scriptedStdin([]),
     terminal: fakeTerminal(),
     serve: fakeServe(),
+    assets: () => Promise.resolve(new Response("<html>shell</html>")),
   }
 }
 

@@ -6,19 +6,25 @@
  */
 import type { Component, Context } from "@stroma/core"
 import {
+  approvalRoutesComponent,
   type ApprovalRule,
+  approvalRulesRoutesComponent,
   type ApprovalRuleStore,
+  carrierComponent,
   commandsComponent,
   coreCommandsComponent,
   eventsComponent,
   type HarnessEvent,
-  httpComponent,
-  type HttpOptions,
+  healthComponent,
+  jsonWireComponent,
   type Llm,
   llmProvider,
+  type Principal,
   runManagerComponent,
+  type ServeFn,
   type SessionConfig,
   type SessionFileSystem,
+  sessionRoutesComponent,
   sessionStoreComponent,
   type SessionStoreOptions,
   sseComponent,
@@ -87,20 +93,27 @@ export async function installCliCommands(ctx: Context): Promise<void> {
   await ctx.use(coreCommandsComponent()).await()
 }
 
-/** Transportes HTTP y SSE sin bind real: se ejercita `httpServer.fetch`. */
+/** Transportes HTTP y SSE sin bind real: se ejercita `http.read` en proceso. */
 export async function installHttp(
   ctx: Context,
-  options: Partial<HttpOptions> = {},
+  options: { serve?: ServeFn | null } = {},
   sseOptions: SseOptions = { heartbeatMs: false },
 ): Promise<void> {
-  const http = ctx.use(httpComponent({
-    allowAnonymous: true,
-    ...options,
-    serve: options.serve === undefined ? null : options.serve,
-  }))
-  await http.await()
-  const sse = ctx.use(sseComponent(sseOptions))
-  await sse.await()
+  await ctx.use(jsonWireComponent()).await()
+  await ctx.use(carrierComponent({ serve: options.serve ?? null })).await()
+  await ctx.use(healthComponent()).await()
+  await ctx.use(sessionRoutesComponent()).await()
+  await ctx.use(approvalRoutesComponent()).await()
+  await ctx.use(approvalRulesRoutesComponent()).await()
+  await ctx.use(sseComponent(sseOptions)).await()
+}
+
+/** Principal admitido por quien llama a `read`: la admisión llega en la fase siguiente. */
+export const TEST_PRINCIPAL: Principal = { kind: "bearer", id: "test-token" }
+
+/** Lee una petición en proceso, como la misma URL por HTTP. */
+export function readApi(ctx: Context, request: Request): Promise<Response> {
+  return ctx.http.read(request, TEST_PRINCIPAL)
 }
 
 /** Petición contra el despachador del servidor, sin socket. */
@@ -124,7 +137,7 @@ export const TEST_TOKEN = "test-token"
 
 /** Crea una sesión por HTTP y devuelve su metadata. */
 export async function createSession(ctx: Context): Promise<{ id: string; createdAt: string }> {
-  const response = await ctx.httpServer.fetch(api("/sessions", { method: "POST" }, TEST_TOKEN))
+  const response = await readApi(ctx, api("/sessions", { method: "POST" }, TEST_TOKEN))
   if (response.status !== 201) throw new Error(`Expected 201, got ${response.status}`)
   return await response.json() as { id: string; createdAt: string }
 }

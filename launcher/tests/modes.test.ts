@@ -1,5 +1,5 @@
 /** Modos `ask`, `profile`, `repl` y `serve` de extremo a extremo con puertos falsos (M15.1). */
-import { assert, assertEquals, assertRejects } from "@std/assert"
+import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
 import type { Component, Context } from "@stroma/core"
 import { contentVersion } from "@rorqual/harness"
 import type {
@@ -296,16 +296,16 @@ Deno.test("serve: genera un token cuando no se pasa --token", async () => {
   const token = printedToken(ports.lines)
   assertEquals(token?.length, 64)
 
-  const health = await server.fetch(8787, new Request("http://rorqual.test/health"))
+  const health = await server.fetch(8787, new Request("http://127.0.0.1:8787/health"))
   assertEquals(health.status, 200)
   const denied = await server.fetch(
     8787,
-    new Request("http://rorqual.test/sessions", { method: "POST" }),
+    new Request("http://127.0.0.1:8787/sessions", { method: "POST" }),
   )
   assertEquals(denied.status, 401)
   const created = await server.fetch(
     8787,
-    new Request("http://rorqual.test/sessions", {
+    new Request("http://127.0.0.1:8787/sessions", {
       method: "POST",
       headers: { authorization: `Bearer ${token}` },
     }),
@@ -323,7 +323,7 @@ Deno.test("serve: --token no se imprime y autentica", async () => {
   assertEquals(printedToken(ports.lines), undefined)
   const created = await server.fetch(
     8787,
-    new Request("http://rorqual.test/sessions", {
+    new Request("http://127.0.0.1:8787/sessions", {
       method: "POST",
       headers: { authorization: "Bearer secreto" },
     }),
@@ -332,7 +332,7 @@ Deno.test("serve: --token no se imprime y autentica", async () => {
   await handle.stop()
 })
 
-Deno.test("serve: --anonymous desactiva la autenticación", async () => {
+Deno.test("serve: --anonymous desactiva la autenticación en loopback", async () => {
   const server = fakeServe()
   const ports = basePorts({ serve: server.serve })
   const handle = await compose(
@@ -344,15 +344,38 @@ Deno.test("serve: --anonymous desactiva la autenticación", async () => {
   assertEquals(printedToken(ports.lines), undefined)
   const created = await server.fetch(
     8787,
-    new Request("http://rorqual.test/sessions", { method: "POST" }),
+    new Request("http://127.0.0.1:8787/sessions", { method: "POST" }),
   )
   assertEquals(created.status, 201)
   await handle.stop()
 })
 
+Deno.test("serve: --anonymous con bind no loopback no arranca", () => {
+  const error = launcherFailure(
+    assertThrows(
+      () => selectionFor(["serve", "--anonymous", "--hostname", "192.168.1.20"]),
+    ),
+  )
+  assertEquals(error.code, "usage")
+  assertEquals(error.message.includes("--anonymous"), true)
+})
+
 Deno.test("serve: --no-sse no monta el stream", async () => {
   const selection = selectionFor(["serve", "--no-sse", "--anonymous"])
-  assertEquals(serveComposition.components(selection.options), ["http"])
+  assertEquals(serveComposition.components(selection.options), [
+    "wire",
+    "trust",
+    "cors",
+    "identity",
+    "access",
+    "limits",
+    "observe",
+    "http",
+    "health",
+    "sessions",
+    "approvals",
+    "rules",
+  ])
   const server = fakeServe()
   const handle = await compose(
     registry,
@@ -360,40 +383,73 @@ Deno.test("serve: --no-sse no monta el stream", async () => {
     basePorts({ serve: server.serve }),
     rootOptions(),
   )
-  const health = await server.fetch(8787, new Request("http://rorqual.test/health"))
+  const health = await server.fetch(8787, new Request("http://127.0.0.1:8787/health"))
   assertEquals(health.status, 200)
   await handle.stop()
 })
 
-Deno.test("serve: --ui exige el puerto assets", async () => {
-  const error = launcherFailure(
-    await assertRejects(() =>
-      compose(
-        registry,
-        selectionFor(["serve", "--ui", "--anonymous"]),
-        basePorts({ serve: fakeServe().serve }),
-        rootOptions(),
-      )
-    ),
-  )
-  assertEquals(error.code, "missing_port")
-  assertEquals(error.message.includes("assets"), true)
-})
-
-Deno.test("serve: --ui sirve assets en su puerto", async () => {
+Deno.test("web: canjea el token por cookie y sirve el cliente en el mismo origen", async () => {
   const server = fakeServe()
   const ports = basePorts({
     serve: server.serve,
-    assets: () => Promise.resolve(new Response("asset")),
+    assets: () => Promise.resolve(new Response("<html>shell</html>")),
   })
-  const selection = selectionFor(["serve", "--ui", "--anonymous"])
-  assertEquals(serveComposition.components(selection.options), ["http", "sse", "assets"])
-  const handle = await compose(registry, selection, ports, rootOptions())
-  const asset = await server.fetch(8788, new Request("http://rorqual.test/"))
-  assertEquals(await asset.text(), "asset")
-  const health = await server.fetch(8787, new Request("http://rorqual.test/health"))
-  assertEquals(health.status, 200)
-  assertEquals(ports.lines.some((line) => line.includes("Rorqual UI on")), true)
+  const parsed = parse(["web", "--token", "secreto"], registry)
+  if (parsed.kind !== "selection") throw new Error("expected selection")
+  const handle = await compose(registry, parsed.selection, ports, rootOptions(), parsed.secrets)
+
+  const shell = await server.fetch(8787, new Request("http://127.0.0.1:8787/"))
+  assertEquals(shell.status, 200)
+  assert((await shell.text()).includes("<html>shell</html>"))
+
+  // Sin cookie ni bearer, la API deniega (la identidad es cookie).
+  const denied = await server.fetch(
+    8787,
+    new Request("http://127.0.0.1:8787/sessions", { method: "POST" }),
+  )
+  assertEquals(denied.status, 401)
+
+  const exchanged = await server.fetch(
+    8787,
+    new Request("http://127.0.0.1:8787/auth/exchange", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token: "secreto" }),
+    }),
+  )
+  assertEquals(exchanged.status, 200)
+  const cookie = exchanged.headers.get("set-cookie") ?? ""
+  assert(cookie.includes("rorqual_token=secreto"))
+  assert(cookie.includes("HttpOnly"))
+
+  const created = await server.fetch(
+    8787,
+    new Request("http://127.0.0.1:8787/sessions", {
+      method: "POST",
+      headers: { cookie: "rorqual_token=secreto" },
+    }),
+  )
+  assertEquals(created.status, 201)
+  await handle.stop()
+})
+
+Deno.test("web: --anonymous admite sin cookie", async () => {
+  const server = fakeServe()
+  const ports = basePorts({
+    serve: server.serve,
+    assets: () => Promise.resolve(new Response("<html>shell</html>")),
+  })
+  const handle = await compose(
+    registry,
+    selectionFor(["web", "--anonymous"]),
+    ports,
+    rootOptions(),
+  )
+  const created = await server.fetch(
+    8787,
+    new Request("http://127.0.0.1:8787/sessions", { method: "POST" }),
+  )
+  assertEquals(created.status, 201)
   await handle.stop()
 })
 

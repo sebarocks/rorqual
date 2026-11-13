@@ -7,27 +7,35 @@
  * externa ni credenciales— y recorre el flujo completo: health, sesión, run, stream SSE, ciclo de
  * approval (la tool exige autorización, el stream anuncia la solicitud y el cliente la contesta por
  * la ruta) y borrado. Al terminar, el teardown de la fiber cierra el servidor. Es el equivalente
- * para 5.2 de `deno task smoke:store`: complementa a los tests, que ejercitan `httpServer.fetch`
+ * para 5.2 de `deno task smoke:store`: complementa a los tests, que ejercitan `http.read`
  * sin sockets.
  */
 import { Context } from "@stroma/core"
 import {
   agentComponent,
   approvalComponent,
+  approvalRoutesComponent,
+  approvalRulesRoutesComponent,
+  bearerIdentityComponent,
   calculateTool,
+  carrierComponent,
   eventsComponent,
-  httpComponent,
+  healthComponent,
+  jsonWireComponent,
+  limitsComponent,
   llmProvider,
+  observeComponent,
+  ownerAccessComponent,
   runManagerComponent,
   type SessionFileSystem,
+  sessionRoutesComponent,
   sessionStoreComponent,
   sseComponent,
   type ToolDefinition,
   toolsProvider,
+  trustComponent,
 } from "@rorqual/harness"
 import { denoServe } from "@rorqual/platform-deno"
-
-const TOKEN = "smoke-token"
 
 function memoryFileSystem(): SessionFileSystem {
   const files = new Map<string, string>()
@@ -73,6 +81,8 @@ const runCommand: ToolDefinition = {
   execute: () => "ran",
 }
 
+const TOKEN = "smoke-token"
+
 const ctx = Context.create()
 await ctx.use(eventsComponent()).await()
 await ctx.use(llmProvider({
@@ -100,16 +110,30 @@ await ctx.use(sessionStoreComponent({
   composition: [approvalComponent(), agentComponent()],
 })).await()
 await ctx.use(runManagerComponent()).await()
-await ctx.use(httpComponent({ serve: denoServe, port: 0, authToken: TOKEN })).await()
+await ctx.use(jsonWireComponent()).await()
+await ctx.use(trustComponent()).await()
+await ctx.use(bearerIdentityComponent({ token: TOKEN })).await()
+await ctx.use(ownerAccessComponent()).await()
+await ctx.use(limitsComponent()).await()
+await ctx.use(observeComponent()).await()
+await ctx.use(carrierComponent({
+  serve: denoServe,
+  port: 0,
+  pipeline: ["trust", "identity", "access", "limits", "observe"],
+})).await()
+await ctx.use(healthComponent()).await()
+await ctx.use(sessionRoutesComponent()).await()
+await ctx.use(approvalRoutesComponent()).await()
+await ctx.use(approvalRulesRoutesComponent()).await()
 await ctx.use(sseComponent({ heartbeatMs: false })).await()
 
 // El puerto lo asigna el sistema; `onListen` puede llegar un tick después de activarse la fiber.
-let address = ctx.httpServer.address()
-for (let attempt = 0; address === undefined && attempt < 100; attempt++) {
+let address = ctx.http.facts
+for (let attempt = 0; address.port === 0 && attempt < 100; attempt++) {
   await new Promise((resolve) => setTimeout(resolve, 10))
-  address = ctx.httpServer.address()
+  address = ctx.http.facts
 }
-check("el servidor escucha en 127.0.0.1", address?.hostname === "127.0.0.1" && address.port > 0)
+check("el servidor escucha en 127.0.0.1", address.host === "127.0.0.1" && address.port > 0)
 
 const base = `http://127.0.0.1:${address!.port}`
 const headers = { authorization: `Bearer ${TOKEN}` }
@@ -156,7 +180,7 @@ try {
   check(
     "GET /sessions/:id devuelve el transcript y la marca de secuencia",
     body.messages.map((message) => message.content).join("|") === "hola|smoke answer" &&
-      body.lastSeq === 5,
+      body.lastSeq === 6,
   )
 
   // Ciclo de approval contra el socket real: la tool exige autorización, el stream anuncia la

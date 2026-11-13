@@ -96,17 +96,25 @@ Rorqual añade el harness. La composición elige la plataforma de forma explíci
 puertos; no hay detección por globals:
 
 ```ts
-import { httpComponent, sessionStoreComponent } from "@rorqual/harness"
+import {
+  carrierComponent,
+  healthComponent,
+  jsonWireComponent,
+  sessionRoutesComponent,
+  sessionStoreComponent,
+} from "@rorqual/harness"
 import { denoServe, denoSessionFileSystem } from "@rorqual/platform-deno"
 
 // Fragmento: la composición ya publicó `events`, `llm` y `tools`.
-// `authToken`: credencial Bearer que aporta el entrypoint; no vive en el harness.
 await ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
   workspace: Deno.cwd(), // queda en la cabecera v5 y agrupa la sesión
   fileSystem: denoSessionFileSystem,
 })).await()
-await ctx.use(httpComponent({ serve: denoServe, authToken })).await()
+await ctx.use(jsonWireComponent()).await()
+await ctx.use(carrierComponent({ serve: denoServe })).await()
+await ctx.use(healthComponent()).await()
+await ctx.use(sessionRoutesComponent()).await()
 ```
 
 El mismo harness se monta con `@rorqual/platform-node` o `@rorqual/platform-bun` cambiando solo los
@@ -140,12 +148,12 @@ node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
-Cambia `repl` por `serve` o `serve --ui`. `rorqual ask` abre un prompt de una sola pregunta y
-responde sin crear sesión ni usar tools; también acepta una línea por `stdin`:
-`printf '¿cómo veo los archivos ocultos?\n' | rorqual ask`. Para instalar un artefacto en un perfil
-existente, `--profile dev profile --install manifiesto.json` pide confirmación por terminal y no
-crea sesión. Hasta P10.6, Node y Bun usan el loader y el `tsconfig` del repo; cuando los paquetes se
-publiquen, el bin se instala y no necesita el repo.
+Cambia `repl` por `serve` (API) o `web` (API y cliente en el mismo origen). `rorqual ask` abre un
+prompt de una sola pregunta y responde sin crear sesión ni usar tools; también acepta una línea por
+`stdin`: `printf '¿cómo veo los archivos ocultos?\n' | rorqual ask`. Para instalar un artefacto en
+un perfil existente, `--profile dev profile --install manifiesto.json` pide confirmación por
+terminal y no crea sesión. Hasta P10.6, Node y Bun usan el loader y el `tsconfig` del repo; cuando
+los paquetes se publiquen, el bin se instala y no necesita el repo.
 
 **Home y perfiles.** El estado durable —sesiones, extensiones y perfiles— vive en el **home**:
 `RORQUAL_HOME` o `~/.rorqual`. `--local` lo mueve a `<workspace>/.rorqual` (D119) y `--sessions`

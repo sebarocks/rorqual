@@ -53,7 +53,7 @@ ninguna es comportamiento de `serve`.
 | 2 | Motor de composición                  | Activación, dependencias y retirada LIFO de Stroma        | Decide cuándo existe un plugin; si fuera reemplazable, el orden de existencia sería política | Que retirar un plugin revierta sus efectos       |
 | 3 | Regla de arranque                     | Grafo requerido; si falta una key, no arranca y la nombra | Convierte la ausencia en error, no en default                                                | Que no exista un modo «sin identidad por olvido» |
 | 4 | Contratos de superficie e interceptor | Tipos y reglas de §4.2 y §4.3                             | Son la gramática de la superficie: sin ellos no hay rutas ni admisión componibles            | Que ninguna ruta exista sin declarar su acceso   |
-| 5 | Puertos de plataforma                 | Socket y bind, reloj, filesystem                            | El sustrato no puede nombrar un host                                                         | Portabilidad                                     |
+| 5 | Puertos de plataforma                 | Socket y bind, reloj, filesystem                          | El sustrato no puede nombrar un host                                                         | Portabilidad                                     |
 
 Stroma ya da la pieza 1 y el motor de la 2. Lo nuevo son el contrato de superficie y el de
 interceptor: tipos y reglas, no runtime. Ese es todo el «núcleo» del diseño, y no ejecuta nada.
@@ -139,8 +139,8 @@ Reglas:
 
 1. **Declaración total.** Una ruta declara su `access`; no hay forma de registrarla sin declararlo,
    ni en el tipo ni en el arranque.
-2. **Hechos del listener.** El carrier publica `host` y `port`; sin ellos la admisión no
-   puede implementar el fence ni atar una cookie a la autoridad.
+2. **Hechos del listener.** El carrier publica `host` y `port`; sin ellos la admisión no puede
+   implementar el fence ni atar una cookie a la autoridad.
 3. **Registro con inverso y unicidad.** `register` devuelve el desregistro; dos rutas con el mismo
    `method` y `path` son un error de composición; hay un solo fallback y un upgrade por path.
 4. **Lectura en proceso.** `read` devuelve la respuesta que la misma URL tendría por HTTP, para un
@@ -195,17 +195,17 @@ diseño y no en una lista de deseos.
 
 ### 5.1 Superficie: qué responde
 
-| Key             | Qué aporta                                                                      | Si falta                            |
-| --------------- | ------------------------------------------------------------------------------- | ----------------------------------- |
-| `http`          | Carrier: bind, compresión, tabla de rutas, fallback, `read`, ciclo de vida     | No hay superficie: no arranca       |
-| `sessions.api`  | Las rutas del contrato de sesión                                                | Sin API de sesiones; el resto sigue |
-| `approvals.api` | Rutas de aprobación                                                             | Sin aprobación por HTTP             |
-| `rules.api`     | Rutas de reglas persistentes                                                    | Sin reglas                          |
-| `events.sse`    | Stream de eventos                                                               | Sin streaming                       |
-| `assets.ui`     | SPA estática en el asiento fallback                                             | Sin UI                              |
-| `plugins.ui`    | Roster por inyección de índice y ruta de bundles                                | Sin plugins de cliente              |
-| `health`        | Ruta de vida                                                                    | Sin ruta de vida                    |
-| `upgrade.ws`    | Rutas de upgrade (WebSocket)                                                    | Sin mux                             |
+| Key             | Qué aporta                                                                 | Si falta                            |
+| --------------- | -------------------------------------------------------------------------- | ----------------------------------- |
+| `http`          | Carrier: bind, compresión, tabla de rutas, fallback, `read`, ciclo de vida | No hay superficie: no arranca       |
+| `sessions.api`  | Las rutas del contrato de sesión                                           | Sin API de sesiones; el resto sigue |
+| `approvals.api` | Rutas de aprobación                                                        | Sin aprobación por HTTP             |
+| `rules.api`     | Rutas de reglas persistentes                                               | Sin reglas                          |
+| `events.sse`    | Stream de eventos                                                          | Sin streaming                       |
+| `assets.ui`     | SPA estática en el asiento fallback                                        | Sin UI                              |
+| `plugins.ui`    | Roster por inyección de índice y ruta de bundles                           | Sin plugins de cliente              |
+| `health`        | Ruta de vida                                                               | Sin ruta de vida                    |
+| `upgrade.ws`    | Rutas de upgrade (WebSocket)                                               | Sin mux                             |
 
 Cada una inyecta `http` y registra sus rutas en su `apply`, con la desinstalación como efecto. El
 contrato HTTP actual —paths y JSON— es independiente del diseño: cabe entero dentro de
@@ -333,12 +333,12 @@ de assets triplicado por host y la allowlist de orígenes del producto.
 
 La superficie separa cuatro ejes que antes vivían en un solo componente:
 
-| Eje        | Pregunta                     | Quién responde                           |
-| ---------- | ---------------------------- | ---------------------------------------- |
-| Exposición | ¿quién alcanza el socket?    | Config del carrier: literal y puerto   |
-| Fence      | ¿es un navegador confundido? | `http.trust`                             |
-| Identidad  | ¿quién llama?                | `http.identity`: bearer, cookie, `none`  |
-| Acceso     | ¿qué puede hacer?            | `http.access`: owner o política          |
+| Eje        | Pregunta                     | Quién responde                          |
+| ---------- | ---------------------------- | --------------------------------------- |
+| Exposición | ¿quién alcanza el socket?    | Config del carrier: literal y puerto    |
+| Fence      | ¿es un navegador confundido? | `http.trust`                            |
+| Identidad  | ¿quién llama?                | `http.identity`: bearer, cookie, `none` |
+| Acceso     | ¿qué puede hacer?            | `http.access`: owner o política         |
 
 ### 9.1 El fence
 
@@ -354,7 +354,7 @@ Se monta siempre y decide **antes** de la identidad. Comprueba cuatro cosas:
 | Página en otro origen (CSRF)         | Sí, vía loopback    | Fence (`Origin` ≠ `Host`), `SameSite=Strict` y CORS para leer |
 | DNS rebinding                        | Sí                  | Fence (`Host` no es loopback, ni el bind, ni `trustedHosts`)  |
 | Proceso local malicioso              | Sí                  | Nada del fence: forja cabeceras. Solo la identidad            |
-| Host en la red (bind no loopback)    | Sí                  | Identidad y red; el fence es necesario e insuficiente        |
+| Host en la red (bind no loopback)    | Sí                  | Identidad y red; el fence es necesario e insuficiente         |
 | Plugin de cliente malicioso en la UI | Sí, mismo origen    | No hay fence posible: controla la página                      |
 
 **El fence nunca establece identidad.** Cierra el camino del navegador, no el de quien habla HTTP a
