@@ -402,17 +402,19 @@ Un **perfil** es un archivo del home que elige una composición registrada en c�
 opciones que esa composición declara. No aporta módulos, rutas ni secretos: es un dato inerte que el
 lanzador valida antes de montar nada.
 
-Un hogar recién creado arranca con el perfil **`dev`** ya sembrado: elige `capabilities`
+Un hogar recién creado arranca con dos perfiles sembrados: **`dev`**, que elige `capabilities`
 —`read_file`, `list_dir`, `write_file` y `edit_file`, más `run_command` con la allowlist de `shell`
-del despliegue— y abre en `repl`. La siembra ocurre en el primer arranque que toca el hogar, es
-idempotente y no pisa una declaración existente. El perfil **no se aplica solo**: sin
-`--profile dev` el arranque sigue siendo `default`.
+del despliegue—, y **`creator`**, que elige la composición de autoría y despliegue. Ninguno se
+aplica solo: sin `--profile dev` o `--profile creator` el arranque sigue siendo `default`. La
+siembra ocurre en el primer arranque que toca el hogar, es idempotente y no pisa una declaración
+existente.
 
 ```text
 <home>/                       # RORQUAL_HOME o ~/.rorqual
   sessions/<id>.jsonl
   extensions/<id>/
-  profiles/dev/profile.json   # sembrado al primer arranque
+  profiles/dev/profile.json       # sembrado al primer arranque
+  profiles/creator/profile.json   # sembrado al primer arranque
   profiles/dev/extensions/index.jsonl
   profiles/dev/extensions/approvals.jsonl
   profiles/dev/declarations/<hash>.json
@@ -451,9 +453,10 @@ Reglas que conviene conocer:
 - **La composición por defecto sigue siendo `default`.** Un perfil es la forma de elegir
   `capabilities`, que monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay
   store.
-- **El perfil de fábrica se siembra, no se impone.** `profiles/dev/profile.json` se escribe solo si
-  falta; si ya existe no se toca, aunque no valide. En Deno, `run_command` necesita además el
-  permiso de ejecución con la allowlist del despliegue:
+- **Los perfiles de fábrica se siembran, no se imponen.** `profiles/dev/profile.json` y
+  `profiles/creator/profile.json` se escriben solo si faltan; si ya existen no se tocan, aunque no
+  validen. En Deno, `run_command` necesita además el permiso de ejecución con la allowlist del
+  despliegue:
 
   ```bash
   deno run --env-file=.env --allow-env --allow-net \
@@ -499,16 +502,16 @@ Reglas que conviene conocer:
 `creator` es una **composición registrada**, no un modo: se elige con un perfil (D161). Monta lo
 mismo que `capabilities` más el host de extensiones, las tools `build_extension`,
 `install_extension`, `remove_extension` y `list_extensions`, y el plugin de autoría con su builder.
+El perfil `creator` se siembra en el home al primer arranque, así que basta con elegirlo:
 
 ```bash
-mkdir -p "$HOME/.rorqual/profiles/creator"
-cat > "$HOME/.rorqual/profiles/creator/profile.json" <<'JSON'
-{ "v": 1, "composition": "creator", "mode": "repl" }
-JSON
-
 deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
   --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl --profile creator
 ```
+
+Si el home venía de una versión anterior, el perfil aparece en el siguiente arranque que toque el
+hogar; para declararlo a mano, el contenido es
+`{ "v": 1, "composition": "creator", "mode": "repl" }` en `profiles/creator/profile.json`.
 
 Con esa sesión abierta, el ciclo es: `build_extension` valida el módulo y devuelve el manifiesto con
 su hash y el informe de capacidades que el escaneo observó; `install_extension` muestra la tarjeta

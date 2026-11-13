@@ -106,8 +106,9 @@ autorización, el REPL espera `y` (permitir una vez), `n` (denegar) o `a` (recor
 `/quit` y Ctrl-C cancelan la solicitud pendiente.
 
 ```bash
-# El home siembra profiles/dev/profile.json en el primer arranque: no hace falta crearlo.
-# Elige `capabilities` (fs de lectura y escritura, shell) y el modo `repl`.
+# El home siembra profiles/dev y profiles/creator en el primer arranque: no hace falta crearlos.
+# `dev` elige `capabilities` (fs de lectura y escritura, shell) y el modo `repl`; `creator` elige
+# la composición de autoría y despliegue.
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts --profile dev repl
 
 # Sin montar: valida la selección y las capacidades.

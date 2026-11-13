@@ -118,8 +118,10 @@ lanzamiento con `extensionHostComponent({ store })` y el store lo aporta la plat
 terminal (`rorqual --profile dev profile --install manifiesto.json`) o desde el agente en la
 composición **`creator`**, que monta `build_extension`, `install_extension`, `remove_extension` y
 `list_extensions` con aprobación por `(perfil, id@hash)`. La composición ordinaria `capabilities`
-solo monta la lectura. Tras instalar en el perfil de la sesión, la sesión recarga al cerrar el turno
-y la tool queda disponible. La sesión no instala nada por su cuenta. Ver
+solo monta la lectura. El perfil `creator` se siembra en el home al primer arranque; montarlo exige
+elegirlo explícitamente (`--profile creator`) y cada instalación pasa por aprobación. Tras instalar
+en el perfil de la sesión, la sesión recarga al cerrar el turno y la tool queda disponible. La
+sesión no instala nada por su cuenta. Ver
 [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) y el plan
 [`docs/fase-14-plan.md`](docs/archive/fase-14-plan.md).
 

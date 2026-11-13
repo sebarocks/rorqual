@@ -33,9 +33,9 @@ export async function launch<P extends LauncherPorts>(
   config: LaunchConfig<P>,
 ): Promise<number> {
   const output = config.ports.output
-  // El home se siembra antes de leer ningún perfil, así que `--profile dev` funciona en un home
-  // recién creado. La siembra es idempotente y no pisa declaraciones; las presentaciones que no
-  // describen el home —ayuda, versión y lista de modos— no escriben nada.
+  // El home se siembra antes de leer ningún perfil, así que `--profile dev` y `--profile creator`
+  // funcionan en un home recién creado. La siembra es idempotente y no pisa declaraciones; las
+  // presentaciones que no describen el home —ayuda, versión y lista de modos— no escriben nada.
   if (!skipsHome(config.argv)) await seedHomeProfiles(config)
   let parsed: Parsed
   try {
@@ -148,12 +148,12 @@ function skipsHome(argv: readonly string[]): boolean {
 }
 
 /**
- * Siembra el home con el perfil de fábrica.
+ * Siembra el home con los perfiles de fábrica.
  *
- * Un home que no admite escritura no impide arrancar: sin perfil de fábrica se sigue con `default`,
- * que es el comportamiento anterior, así que el fallo no cambia el código de salida. Un `TypeError`
- * sí sube: es un defecto de la declaración sembrada (por ejemplo, un nombre inválido), no una
- * condición del entorno.
+ * Un home que no admite escritura no impide arrancar: sin perfiles de fábrica se sigue con
+ * `default`, que es el comportamiento anterior, así que el fallo no cambia el código de salida.
+ * Un `TypeError` sí sube: es un defecto de la declaración sembrada (por ejemplo, un nombre
+ * inválido), no una condición del entorno.
  */
 async function seedHomeProfiles<P extends LauncherPorts>(
   config: LaunchConfig<P>,

@@ -402,20 +402,49 @@ function memoryProfiles(
   }
 }
 
-Deno.test("launch: siembra el perfil de fábrica en un home nuevo", async () => {
+Deno.test("launch: siembra los perfiles de fábrica en un home nuevo", async () => {
   const ports = basePorts()
   assertEquals(
     await launch({ ...common, argv: ["--show", "repl"], ports, driver: unreachable }),
     0,
   )
-  const text = await ports.sessionFileSystem.readTextFile(
+  const dev = await ports.sessionFileSystem.readTextFile(
     `${ports.home}/profiles/dev/profile.json`,
   )
-  if (text === undefined) throw new Error("the shipped profile must be seeded")
-  const declaration = JSON.parse(text) as Record<string, unknown>
-  assertEquals(declaration.composition, "capabilities")
-  assertEquals(declaration.mode, "repl")
-  assertEquals(declaration.executionMode, undefined)
+  if (dev === undefined) throw new Error("the dev profile must be seeded")
+  const devDeclaration = JSON.parse(dev) as Record<string, unknown>
+  assertEquals(devDeclaration.composition, "capabilities")
+  assertEquals(devDeclaration.mode, "repl")
+  assertEquals(devDeclaration.executionMode, undefined)
+
+  const creator = await ports.sessionFileSystem.readTextFile(
+    `${ports.home}/profiles/creator/profile.json`,
+  )
+  if (creator === undefined) throw new Error("the creator profile must be seeded")
+  const creatorDeclaration = JSON.parse(creator) as Record<string, unknown>
+  assertEquals(creatorDeclaration.composition, "creator")
+  assertEquals(creatorDeclaration.mode, "repl")
+})
+
+Deno.test("launch: el perfil creator sembrado se puede usar con --profile", async () => {
+  const ports = basePorts()
+  const root = rootOptions({
+    sessionCompositions: [{ name: "creator", description: "prueba", build: () => [] }],
+  })
+  const code = await launch({
+    host: common.host,
+    version: common.version,
+    registry: common.registry,
+    root,
+    argv: ["--show", "repl", "--profile", "creator"],
+    ports,
+    profiles: memoryProfiles(ports),
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes("composición: creator"), true)
+  assertEquals(text.includes("origen: perfil creator@"), true)
 })
 
 Deno.test("launch: el perfil sembrado se puede usar con --profile", async () => {

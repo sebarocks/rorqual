@@ -277,10 +277,10 @@ transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para e
   contrario serializa una `Selection` y la pasa como dato: el lanzador ya la acepta.
 - **El home de D117 existe**: `LauncherPorts.home` es un puerto, `--local` es la excepción de D119 y
   las raíces se resuelven en `resolveLayout`. El lanzador no lee entorno.
-- **El perfil de fábrica se siembra al arrancar.** `launch` escribe `profiles/dev/profile.json` si
-  falta —idempotente y sin pisar una declaración existente— antes de leer `--profile`, para que
-  `--profile dev` funcione en un home recién creado. La declaración vive en
-  `launcher/src/shipped.ts` y un home que no admite escritura arranca igual, sin el perfil.
+- **Los perfiles de fábrica se siembran al arrancar.** `launch` escribe `profiles/dev/profile.json`
+  y `profiles/creator/profile.json` si faltan —idempotente y sin pisar una declaración existente—
+  antes de leer `--profile`, para que ambos funcionen en un home recién creado. Las declaraciones
+  viven en `launcher/src/shipped.ts` y un home que no admite escritura arranca igual, sin ellos.
 - **M14** no depende del lanzador: sus artefactos se montan en el árbol de sesión. El lanzador es
   donde el modo decide qué composición pasa al store, un solo lugar para las tres plataformas.
 
