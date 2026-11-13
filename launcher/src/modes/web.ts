@@ -1,11 +1,14 @@
 /**
  * Modo `web`: API HTTP, stream SSE y cliente web en el mismo origen (modo-serve.md,
- * §6, §8; D179).
+ * §6, §8; D179, M19).
  *
- * Composición hermana de `serve`: wire, fence, CORS, identidad `cookie`, acceso, cuota,
- * observación, carrier, health, superficies, SSE y el fallback con los assets. El token
- * se canjea por cookie en `POST /auth/exchange`; `--anonymous` monta `identity.none`
- * sin canje. Sin `--ui`: el cliente vive en el mismo carrier.
+ * Composición hermana de `serve`: wire, fence, identidad `cookie`, acceso, cuota, observación,
+ * carrier, health, superficies, SSE y el fallback con los assets. No monta CORS: el cliente y la API
+ * comparten origen, así que no hay preflight ni allowlist que mantener.
+ *
+ * La credencial no se pide en la página: el proceso imprime un enlace de lanzamiento de un solo uso
+ * (`GET /auth/launch?t=…`) que deja la cookie `HttpOnly` y redirige al cliente. `--anonymous` monta
+ * `identity.none` y no emite enlace. Sin `--ui`: el cliente vive en el mismo carrier.
  */
 import type { Component } from "@stroma/core"
 import {
@@ -13,9 +16,9 @@ import {
   approvalRulesRoutesComponent,
   assetsUiComponent,
   authExchangeComponent,
+  authLaunchComponent,
   carrierComponent,
   cookieIdentityComponent,
-  corsComponent,
   healthComponent,
   isLoopbackHost,
   jsonWireComponent,
@@ -57,7 +60,7 @@ const FLAGS: readonly FlagSpec[] = [
   {
     name: "token",
     kind: "string",
-    description: "Token del operador que se canjea por la cookie de sesión",
+    description: "Token del operador que lleva la cookie; sin él se genera uno por arranque",
     secret: true,
     validate: (value) => {
       if (typeof value !== "string" || value.length === 0) {
@@ -79,12 +82,6 @@ const FLAGS: readonly FlagSpec[] = [
     default: [],
   },
   {
-    name: "origins",
-    kind: "list",
-    description: "Orígenes autorizados para CORS, separados por comas",
-    default: [],
-  },
-  {
     name: "no-sse",
     kind: "boolean",
     description: "No monta el stream SSE",
@@ -100,9 +97,9 @@ export const webComposition: Composition<LauncherPorts> = {
     const components = [
       "wire",
       "trust",
-      "cors",
       "identity",
       "exchange",
+      "launch",
       "access",
       "limits",
       "observe",
@@ -124,31 +121,34 @@ export const webComposition: Composition<LauncherPorts> = {
       throw usageError("--anonymous requires a loopback --hostname")
     }
   },
-  mount: (ctx, ports, options, secrets) => {
+  mount: (_ctx, ports, options, secrets) => {
     if (ports.serve === undefined) throw missingPortError("serve", "web")
     if (ports.assets === undefined) throw missingPortError("assets", "web")
     const hostname = String(options.hostname)
     const port = Number(options.port)
     const anonymous = options.anonymous === true
-    const token = anonymous ? "" : authTokenFor(ports, secrets)
+    const token = anonymous ? "" : authTokenFor(secrets)
+    // El token de lanzamiento vive en memoria del proceso: reiniciar emite uno nuevo y deja muerto
+    // el enlace anterior. Es la única entrada del navegador cuando no se pasa `--token`.
+    const launchToken = anonymous ? undefined : createToken()
     const assetsPort = ports.assets
     const components: Component[] = [
       jsonWireComponent(),
       trustComponent({ trustedHosts: stringList(options.trustedHost) }),
-      corsComponent({ origins: stringList(options.origins) }),
       anonymous ? noneIdentityComponent() : cookieIdentityComponent({ token }),
       ...(anonymous ? [] : [authExchangeComponent({ token })]),
+      ...(launchToken === undefined ? [] : [authLaunchComponent({ token, launchToken })]),
       ownerAccessComponent(),
       limitsComponent(),
       observeComponent(),
-      // El carrier necesita el pipeline ya resuelto; los interceptores van antes.
+      // El carrier necesita el pipeline ya resuelto; los interceptores van antes. Sin `cors`: el
+      // cliente es de mismo origen y un preflight no tendría a quién autorizar.
       carrierComponent({
         serve: ports.serve,
         hostname,
         port,
-        pipeline: ["trust", "cors", "identity", "access", "limits", "observe"],
-        onListen: (address) =>
-          ports.output(`Rorqual HTTP on http://${address.hostname}:${address.port}`),
+        pipeline: ["trust", "identity", "access", "limits", "observe"],
+        onListen: (address) => announce(ports, address, launchToken),
       }),
       healthComponent(),
       sessionRoutesComponent(),
@@ -157,9 +157,28 @@ export const webComposition: Composition<LauncherPorts> = {
       assetsUiComponent({ serve: assetsPort }),
     ]
     if (options.noSse !== true) components.push(sseComponent())
-    void ctx
     return components
   },
+}
+
+/**
+ * Anuncia la dirección y, si hay autenticación, el enlace de lanzamiento.
+ *
+ * Se imprime en `onListen` y no al montar porque con `--port 0` el puerto real lo asigna el sistema.
+ */
+function announce(
+  ports: LauncherPorts,
+  address: { readonly hostname: string; readonly port: number },
+  launchToken: string | undefined,
+): void {
+  const origin = `http://${address.hostname}:${address.port}`
+  ports.output(`Rorqual web on ${origin}/`)
+  if (launchToken === undefined) {
+    ports.output("Autenticación desactivada (--anonymous): abre la URL directamente.")
+    return
+  }
+  ports.output(`Abre el cliente con el enlace de lanzamiento (un solo uso):`)
+  ports.output(`${origin}/auth/launch?t=${launchToken}`)
 }
 
 function stringList(value: unknown): readonly string[] {
@@ -167,11 +186,12 @@ function stringList(value: unknown): readonly string[] {
   return value.map(String).filter((entry) => entry.length > 0)
 }
 
-function authTokenFor(ports: LauncherPorts, secrets: Secrets): string {
-  const provided = secrets.token
-  if (provided !== undefined) return provided
-  const token = createToken()
-  ports.output(`Rorqual HTTP token: ${token}`)
-  ports.output("Canjéalo en POST /auth/exchange para obtener la cookie de sesión.")
-  return token
+/**
+ * Token del operador: el declarado con `--token` o uno nuevo por arranque.
+ *
+ * No se imprime: con `web` la entrada es el enlace de lanzamiento, y el token en la salida del
+ * proceso es una credencial que no hace falta mostrar. Un cliente de script puede pasar `--token`.
+ */
+function authTokenFor(secrets: Secrets): string {
+  return secrets.token ?? createToken()
 }

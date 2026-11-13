@@ -1,10 +1,13 @@
 /**
- * Shell del cliente web de Rorqual.
+ * Shell del cliente web de Rorqual (M19).
  *
- * Solo cablea DOM sobre la lógica pura de `lib/`: el cliente observa y opera el harness por HTTP y
- * SSE, pero no compone componentes ni ejecuta el agente. El token se guarda en `sessionStorage`
- * (se pierde al cerrar la pestaña) y el stream se consume con `fetch` porque `EventSource` no
- * permite la cabecera `Authorization`.
+ * Dos paneles: sesiones y conversación. Solo cablea DOM sobre la lógica pura de `lib/`: el cliente
+ * observa y opera el harness por HTTP y SSE, pero no compone componentes ni ejecuta el agente.
+ *
+ * Es de mismo origen: la cookie `HttpOnly` que deja el enlace de lanzamiento viaja sola en cada
+ * petición, así que aquí no hay token, ni base URL configurable, ni `sessionStorage`. El stream se
+ * consume con `fetch` y no con `EventSource` porque así el cliente conoce el estado HTTP —un 401
+ * significa que falta el enlace de lanzamiento— y elige el punto de reanudación (`lastSeq`).
  */
 import { ApiError, createApi } from "./lib/api.js"
 import { formatApprovalDetails } from "./lib/approval.js"
@@ -19,15 +22,9 @@ import { streamEvents } from "./lib/sse.js"
 import { reduceStreaming } from "./lib/streaming.js"
 import { deriveTranscript, hasPendingCalls } from "./lib/transcript.js"
 
-const BASE_KEY = "rorqual.baseUrl"
-const TOKEN_KEY = "rorqual.token"
-const DEFAULT_BASE_URL = "http://127.0.0.1:8787"
 const TERMINAL_RUN_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"])
 
 const els = {
-  form: document.querySelector("#connect-form"),
-  baseUrl: document.querySelector("#base-url"),
-  token: document.querySelector("#token"),
   connection: document.querySelector("#connection"),
   error: document.querySelector("#error"),
   sessions: document.querySelector("#sessions"),
@@ -47,7 +44,6 @@ const els = {
 const state = {
   /** @type {ReturnType<typeof createApi> | undefined} */
   api: undefined,
-  token: "",
   /**
    * Sesiones agrupadas por workspace (M6). El grupo `workspace: null` es «sin agrupar» y lo forman
    * las sesiones v0–v2 y las que el entrypoint no declaró.
@@ -80,9 +76,9 @@ const state = {
   approvalScopes: [],
   /** @type {AbortController | undefined} */
   stream: undefined,
-  connection: "desconectado",
+  connection: "conectando",
   /** @type {string} */
-  connectionKind: "idle",
+  connectionKind: "connecting",
 }
 
 /**
@@ -94,10 +90,6 @@ let streamGeneration = 0
 /** Confirmación de borrado en dos pasos; el estado no vive en el DOM porque se re-renderiza (F4). */
 const deleteConfirmations = createConfirmation({ onExpire: () => renderSessions() })
 
-els.form.addEventListener("submit", (event) => {
-  event.preventDefault()
-  connect()
-})
 els.refresh.addEventListener("click", () => void loadSessions())
 els.newSession.addEventListener("click", () => void createSession())
 els.cancel.addEventListener("click", () => void cancelRun())
@@ -113,41 +105,12 @@ els.input.addEventListener("keydown", (event) => {
 })
 globalThis.addEventListener("beforeunload", () => closeStream())
 
-els.baseUrl.value = localStorage.getItem(BASE_KEY) ?? DEFAULT_BASE_URL
-els.token.value = sessionStorage.getItem(TOKEN_KEY) ?? ""
+// Mismo origen (D179): la cookie viaja sola. Sin `--anonymous`, sin cookie no hay API y la página
+// lo dice; el enlace de lanzamiento es lo que se abre, no esta URL.
+state.api = createApi({ baseUrl: globalThis.location.origin })
 renderConnection()
 renderRun()
-if (els.token.value) connect()
-
-function connect() {
-  const baseUrl = els.baseUrl.value.trim()
-  const token = els.token.value.trim()
-  try {
-    state.api = createApi({ baseUrl, token })
-  } catch (error) {
-    showError(error)
-    return
-  }
-  state.token = token
-  // Un pegado con espacios o saltos de línea daría un 401 confuso: se normaliza en el campo.
-  els.token.value = token
-  localStorage.setItem(BASE_KEY, baseUrl)
-  sessionStorage.setItem(TOKEN_KEY, token)
-  clearError()
-  closeStream()
-  deleteConfirmations.clearAll()
-  state.selectedId = undefined
-  state.messages = []
-  state.approvals = []
-  state.approvalScopes = []
-  state.run = initialRunState()
-  state.streaming = ""
-  renderTitle()
-  renderApprovals()
-  renderTranscript()
-  renderRun()
-  void loadSessions()
-}
+void loadSessions()
 
 async function loadSessions() {
   if (!state.api) return
@@ -161,8 +124,11 @@ async function loadSessions() {
     state.sessions = state.groups.flatMap((group) => group.sessions)
     renderSessions()
     renderQuarantine(payload.quarantined ?? [])
+    clearError()
+    // La insignia describe el stream, no la lista: con uno abierto manda su estado (F5).
+    if (state.stream === undefined) setConnection("conectado", "open")
   } catch (error) {
-    showError(error)
+    noteError(error)
   }
 }
 
@@ -174,7 +140,7 @@ async function createSession() {
     await loadSessions()
     await selectSession(created.id)
   } catch (error) {
-    showError(error)
+    noteError(error)
   }
 }
 
@@ -209,7 +175,7 @@ async function deleteSession(id) {
     ) {
       openStream(id, state.run.lastSeq)
     }
-    showError(error)
+    noteError(error)
   }
 }
 
@@ -248,7 +214,7 @@ async function selectSession(id) {
     // publicados entre la lectura y la suscripción (D69).
     openStream(id, detail.lastSeq)
   } catch (error) {
-    showError(error)
+    noteError(error)
   }
 }
 
@@ -265,7 +231,7 @@ async function refreshDetail() {
     renderTranscript()
     renderRun()
   } catch (error) {
-    showError(error)
+    noteError(error)
   }
 }
 
@@ -278,7 +244,6 @@ function openStream(id, since) {
   setConnection("conectando", "connecting")
   void streamEvents({
     url: state.api.eventsUrl(id),
-    token: state.token,
     since,
     signal: controller.signal,
     onOpen: () => {
@@ -292,12 +257,10 @@ function openStream(id, since) {
     onError: (error) => {
       if (generation !== streamGeneration) return
       if (error instanceof ApiError && error.status === 401) {
+        // Sin cookie no se reintenta: el enlace de lanzamiento es la entrada.
         controller.abort()
-        state.token = ""
-        sessionStorage.removeItem(TOKEN_KEY)
-        els.token.value = ""
-        setConnection("credencial inválida", "error")
-        showError(error)
+        setConnection("sin credencial", "error")
+        noteError(error)
       } else if (error instanceof ApiError && error.status === 404) {
         controller.abort()
         state.selectedId = undefined
@@ -404,12 +367,14 @@ function handleFrame(frame) {
 async function sendMessage() {
   const text = els.input.value.trim()
   if (!state.api || !state.selectedId || !text) return
+  // El envío por Enter no pasa por el botón deshabilitado: el guardia es el estado del run.
+  if (state.run.status === "running") return
   try {
     await state.api.sendMessage(state.selectedId, text)
     els.input.value = ""
     if (!state.stream) openStream(state.selectedId, state.run.lastSeq)
   } catch (error) {
-    showError(error)
+    noteError(error)
   }
 }
 
@@ -418,7 +383,7 @@ async function cancelRun() {
   try {
     await state.api.cancelRun(state.selectedId)
   } catch (error) {
-    showError(error)
+    noteError(error)
   }
 }
 
@@ -443,7 +408,7 @@ async function resolveApproval(request, outcome, scope) {
     state.approvals = state.approvals.filter((pending) => pending.id !== request.id)
     renderApprovals()
   } catch (error) {
-    showError(error)
+    noteError(error)
   }
 }
 
@@ -676,9 +641,13 @@ function renderRun() {
           : `; compactado en ${state.compaction.tokensBefore} tokens`
       }`
   } else els.runStatus.removeAttribute("title")
-  els.cancel.disabled = !hasSession || state.run.status !== "running"
+  // Un run a la vez por sesión: el servidor rechaza el segundo con `conflict`, así que se deshabilita
+  // el envío mientras corre y se deja el compositor para escribir el siguiente mensaje.
+  const running = state.run.status === "running"
+  els.cancel.disabled = !hasSession || !running
   els.input.disabled = !hasSession
-  els.send.disabled = !hasSession
+  els.send.disabled = !hasSession || running
+  els.send.title = running ? "Espera a que termine el run o cancélalo" : ""
 }
 
 function renderTitle() {
@@ -707,6 +676,25 @@ function renderConnection() {
 function requestDelete(id) {
   if (deleteConfirmations.click(id)) void deleteSession(id)
   else renderSessions()
+}
+
+/**
+ * Muestra un error; un 401 no es un fallo cualquiera: falta la cookie de sesión.
+ *
+ * La entrada del navegador es el enlace de lanzamiento que imprime el proceso, así que el mensaje
+ * dice qué abrir en vez de dejar el `unauthorized` del sobre.
+ */
+function noteError(error) {
+  if (error instanceof ApiError && error.status === 401) {
+    setConnection("sin credencial", "error")
+    showError(
+      new Error(
+        "Sin cookie de sesión. Abre el enlace de lanzamiento que imprime el proceso «web».",
+      ),
+    )
+    return
+  }
+  showError(error)
 }
 
 function showError(error) {

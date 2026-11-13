@@ -144,7 +144,7 @@ la selección. `Harness<P>` y `signalDriver` viven también en el lanzador (M15.
 | `profile` | ninguno                                                            | `terminal.ask` + instalación | esperar la señal | `terminal`, `extensionStore`, `sessionFileSystem`                               |
 | `repl`    | `coreCommandsComponent` + `cliComponent`                           | `ctx.cli.run()`              | esperar la señal | `stdin`, `write`, `output.write` y `terminal` (opcionales), `sessionFileSystem` |
 | `serve`   | carrier, superficies y admisión (M18)                              | —                            | esperar la señal | `serve`, `sessionFileSystem`                                                    |
-| `web`     | lo anterior + assets, canje e identidad cookie (corte provisional) | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`                                          |
+| `web`     | lo anterior + assets, enlace de lanzamiento e identidad cookie      | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`                                          |
 
 En `repl`, el puerto `write` es opcional: un host interactivo lo aporta para pintar el marcador de
 entrada sin salto de línea; con la entrada o la salida redirigidas no se pasa y la CLI no pinta
@@ -159,12 +159,12 @@ siempre (`Tool call:`/`Tool result:`) en lugar del formato por tool (M17.4, D178
 catálogo de plugins. Revierte la decisión anterior —«servir el cliente es una opción de `serve`»—
 porque el cliente pasó a vivir en el mismo origen que la API: con `assetsUiComponent` en el asiento
 fallback desaparecen la opción `--ui`, el segundo puerto y la allowlist de orígenes del producto. El
-modo `web` monta identidad por cookie y el canje `POST /auth/exchange`; `serve` conserva el bearer.
-Ver [`modo-serve.md`](modo-serve.md) §8.
+modo `web` monta identidad por cookie y el enlace de lanzamiento `GET /auth/launch`; `serve` conserva
+el bearer. Ver [`modo-serve.md`](modo-serve.md) §8.
 
-Ese corte de `web` es **provisional**: hereda el handler de assets por host y el cliente de
-`serve --ui` y su composición se replantea ([`modo-serve.md`](modo-serve.md) §11). Lo que el
-lanzador fija es el modo y sus puertos, no la forma interna que hoy los cumple.
+El corte provisional de `web` se cerró en **M19** (D181): el cliente es de dos paneles y de mismo
+origen, el catálogo de assets es uno solo para los tres arneses y la CSP no abre destinos externos.
+Lo que el lanzador fija es el modo y sus puertos, no la forma interna que hoy los cumple.
 
 `ask` es un modo **one-shot**: no declara flags, abre el prompt del puerto `terminal`, lee una
 línea, llama al LLM con `tools: []` y escribe la respuesta. No monta agente, prompt durable ni
@@ -197,7 +197,7 @@ rorqual --profile <nombre> profile --install <manifiesto.json>
 rorqual --profile <nombre> profile --remove <id>
 rorqual repl [--sessions <dir>] [--execution-mode <read-only|workspace-write|full>]
 rorqual serve [--port 8787] [--token <t>] [--anonymous] [--origins a,b] [--no-sse]
-rorqual web [--port 8787] [--token <t>] [--anonymous] [--origins a,b] [--no-sse]
+rorqual web [--port 8787] [--token <t>] [--anonymous] [--no-sse]
 rorqual --list-modes
 rorqual --show serve
 rorqual --help | --version
@@ -215,20 +215,18 @@ nada. Con la composición en código, es honesto: no promete el árbol de sesió
 ## 8. Arranque de `serve` y `web`
 
 - El carrier **falla cerrado** sin identidad: `serve` sin `--token` genera 32 bytes en hexadecimal y
-  los imprime; `web` hace lo mismo y el token se canjea por la cookie en `POST /auth/exchange`.
-  `--anonymous` queda para desarrollo y exige loopback; el fence se monta siempre. El bin traduce
-  `RORQUAL_HTTP_TOKEN`, `RORQUAL_HTTP_ORIGINS` y `RORQUAL_HTTP_PORT` a flags **solo en `serve`**; en
-  `web` no los lee, así que genera el token si falta `--token`.
+  los imprime; `web` genera un token por arranque y **no lo imprime**: imprime un enlace de
+  lanzamiento de un solo uso. `--anonymous` queda para desarrollo y exige loopback; el fence se monta
+  siempre. El bin traduce `RORQUAL_HTTP_TOKEN`, `RORQUAL_HTTP_ORIGINS` y `RORQUAL_HTTP_PORT` a flags
+  **solo en `serve`**; en `web` no los lee, así que genera el token si falta `--token`.
 - La composición declara el `pipeline` (`trust`, `identity`, `access`, `limits`, `observe`) y monta
   los interceptores antes que el carrier; un eslabón del pipeline sin interceptor montado no
   arranca.
 - `web` sirve cliente y API en el **mismo origen** con `assetsUiComponent` en el asiento fallback,
-  así que no hay segundo puerto ni CORS del producto. La retirada de `--ui`/`--ui-port` cerró P21;
-  el asiento y los assets que hoy lo llenan son el corte provisional que se replantea.
-- El flujo de lanzamiento —el bin imprime una URL con el token, el canje lo cambia por la cookie y
-  redirige a `/`— sigue pendiente: hoy el bin imprime el token y el cliente lo pide a mano. No se
-  documenta como forma final porque entra en el replanteo de `web` ([`modo-serve.md`](modo-serve.md)
-  §11).
+  así que no hay segundo puerto ni CORS del producto. La retirada de `--ui`/`--ui-port` cerró P21.
+- El flujo de lanzamiento está implementado (M19): el bin imprime `http://<bind>:<puerto>/auth/launch?t=…`,
+  la ruta deja la cookie `HttpOnly` y redirige a `/`; el enlace es de un solo uso y reiniciar emite
+  otro. `POST /auth/exchange` sigue disponible para clientes de script.
 
 ## 9. Costuras abiertas
 
@@ -309,8 +307,8 @@ mismo transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo 
    tareas `example:*` apuntando al bin; contrato por plataforma. Los comandos de Node conservan el
    loader del workspace (`tools/node/examples.mjs`).
 3. **`serve --ui`**: mapa de assets por host, token impreso, línea de CORS. **Retirada por M18**
-   (D179): la sustituye la composición `web` con `assetsUiComponent` en el mismo origen. El handler
-   de assets y el cliente de esta entrega sobreviven dentro de `web` como corte provisional.
+   (D179): la sustituye la composición `web` con `assetsUiComponent` en el mismo origen. El mapa se
+   unificó en `hosts/shared/assets.ts` y el cliente se reescribió en **M19** (D181).
 4. **Fuente de archivo**: cuando M13 cierre, sin tocar el núcleo.
 5. **Superficie como plugins (M18)**: el carrier, las superficies, la admisión y las composiciones
    `serve` y `web` sustituyen el runtime HTTP único; hecha (D179).

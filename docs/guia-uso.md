@@ -1,7 +1,7 @@
 # Guía de uso de Rorqual
 
 Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 925 tests en verde y los ocho smokes en verde; las
+verificaron contra el árbol actual (Deno 2.9.7, 930 tests en verde y los ocho smokes en verde; las
 pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
@@ -341,12 +341,8 @@ cerrado; la CLI sigue imprimiendo el mensaje cerrado, porque su salida es por l�
 ### 4.3 Cliente web
 
 El cliente (`web/`) es estático y **sin build**: el modo `web` monta la API y el cliente en el mismo
-puerto y mismo origen, con identidad por cookie (el token se canjea en `POST /auth/exchange`). El
-modo `serve` monta solo la API con identidad bearer.
-
-> El modo `web` es un **primer corte provisional**: hereda el handler de assets y el cliente de
-> `serve --ui` y su composición se replantea. Lo que sigue describe lo que hay hoy, no la forma
-> comprometida; ver [`modo-serve.md`](modo-serve.md) §11.
+puerto y mismo origen, con identidad por cookie. El modo `serve` monta solo la API con identidad
+bearer.
 
 ```bash
 # Deno
@@ -358,28 +354,32 @@ node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web
 
 # Bun
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web
-# -> Rorqual HTTP on http://127.0.0.1:8787
+# -> Rorqual web on http://127.0.0.1:8787/
+# -> Abre el cliente con el enlace de lanzamiento (un solo uso):
+#    http://127.0.0.1:8787/auth/launch?t=…
 ```
 
 Atajo de desarrollo: `deno task example:<host>:ui`.
 
-El servidor de assets de Deno y Bun importa `web/` como texto; el de Node lo lee con `node:fs` en la
-primera petición, porque Node no soporta `with { type: "text" }`. El cliente vive en el mismo origen
-que la API, así que no hace falta allowlist CORS para uso local.
+Abre el **enlace de lanzamiento** que imprime el bin: deja la cookie `HttpOnly` y redirige al
+cliente. Es de un solo uso y vive en memoria del proceso, así que reiniciar emite uno nuevo; el token
+del operador nunca viaja en la URL ni lo lee la página. La entrada no es un formulario: no hay token
+en la página, ni base URL configurable, ni `sessionStorage`. `web` no hereda `RORQUAL_HTTP_TOKEN` (el
+bin solo traduce el entorno a flags en `serve`); si quieres una credencial estable entre reinicios,
+pasa `--token` y usa `POST /auth/exchange` desde un script.
 
-Abre `http://127.0.0.1:8787`, pega el token que imprime el bin y pulsa **Conectar**: el cliente lo
-canjea por cookie y de ahí en adelante manda la cookie en cada petición. `web` no hereda
-`RORQUAL_HTTP_TOKEN` (el bin solo traduce el entorno a flags en `serve`), así que o usas el token
-impreso o arrancas con `--token`. Desde ahí: listar/crear/borrar sesiones, ver historial y tool
-calls, enviar mensajes, cancelar y seguir la sesión por SSE. El token vive en `sessionStorage`
-(nunca en una URL) mientras no exista el flujo de URL de lanzamiento
-([`modo-serve.md`](modo-serve.md) §11); el stream se consume con `fetch` porque `EventSource` no
-permite la cabecera `Authorization`. La lista lateral agrupa por workspace y el transcript pinta el
-texto en vuelo de `run.delta` hasta que llega el mensaje cerrado.
+Desde el cliente: barra lateral de sesiones agrupadas por workspace (crear, seleccionar, borrar en
+dos pasos, cuarentena de archivos ilegibles), panel de conversación con historial, tool calls,
+aprobaciones con sus ámbitos, texto en vuelo de `run.delta`, envío y cancelación del run. El stream
+se consume con `fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en vez
+de reintentar.
 
-`web` sirve cliente y API en el mismo origen con identidad por cookie, así que no hay CORS que
-configurar. En `serve`, un cliente servido desde otro origen pasa por `--origins`
-(`RORQUAL_HTTP_ORIGINS` en el bin).
+El catálogo de assets es único para los tres arneses (`hosts/shared/assets.ts`): Deno y Bun importan
+`web/` como texto y Node lo lee con `node:fs`, pero las rutas, los tipos de contenido y la CSP viven
+en un solo sitio. La CSP es de mismo origen (`default-src 'self'`, `connect-src 'self'`).
+
+`web` no monta CORS: cliente y API comparten origen. En `serve`, un cliente servido desde otro origen
+pasa por `--origins` (`RORQUAL_HTTP_ORIGINS` en el bin).
 
 ### 4.4 Como librería
 
@@ -1000,7 +1000,7 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 | `Requires read access to "examples/components/…"`             | `loader.ts` necesita `--allow-read=.`.                                                                                                                                       |
 | Las variables de `.env` no llegan al proceso                  | Deno no carga `.env` solo: usa `--env-file=.env` **y** `--allow-env`. Node tampoco: `--env-file=.env` o expórtalas. Bun lo carga solo.                                       |
 | El servidor no arranca y dice que falta el token              | El carrier falla cerrado: pasa `--token`, define `RORQUAL_HTTP_TOKEN` o usa `--anonymous` solo en desarrollo.                                                                |
-| El navegador no conecta con la API                            | En `web` no hay CORS que configurar (mismo origen y cookie). En `serve`, un cliente de otro origen necesita `--origins`.                                                     |
+| El navegador no conecta con la API                            | En `web`, abre el enlace de lanzamiento que imprime el bin; no hay CORS que configurar (mismo origen y cookie). En `serve`, un cliente de otro origen necesita `--origins`.  |
 | `429` en vez de `401` al probar tokens                        | El límite por credencial se aplica **antes** de autenticar: los intentos inválidos se cobran a una cubeta compartida.                                                        |
 | Un `run_command` que debería funcionar da `permission_denied` | El binario no está en `commands`; además Deno exige `--allow-run`, y `--allow-read` para canonicalizar los `cwdRoots`.                                                       |
 | El stream termina con `stream_overflow`                       | Presupuesto de bytes en vuelo (1 MiB por defecto): el cliente no drena. Un frame que por sí solo excede el presupuesto se descarta y el hueco se ve en el `id` de secuencia. |

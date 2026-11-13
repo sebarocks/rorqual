@@ -25,7 +25,7 @@ estado vigente o conserva historia.
 
 | Documento                                            | Estado                                                                                                                        |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| [`modo-serve.md`](modo-serve.md)                     | **Implementado (M18, D179):** `serve` y `web` como composiciones de plugins. El corte de `web` es provisional y se replantea. |
+| [`modo-serve.md`](modo-serve.md)                     | **Implementado (M18, D179; `web` operable en M19, D181):** `serve` y `web` como composiciones de plugins. El roster `plugins.ui` no se compromete (D180); la superficie por perfil es la línea siguiente. |
 | [`serve-plugin-first.md`](serve-plugin-first.md)     | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                 |
 | [`cliente-web-borrador.md`](cliente-web-borrador.md) | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                 |
 | [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md)     | Idea no comprometida: capa de UI generativa con A2UI.                                                                         |

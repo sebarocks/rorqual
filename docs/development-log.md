@@ -1648,3 +1648,60 @@ apuntan a `web`; guías actualizadas (`guia-uso`, `guia-node`, `guia-bun`, READM
 verde contra socket real (con admisión y CORS). La deuda P21 queda cerrada. Provisionales de D179
 pendientes de uso real: `policy` (primer consumidor), `Principal` en `http.observe`, y el roster de
 plugins (`plugins.ui`).
+
+## Etapa 7 — M19 (`web` operable y decisión del replanteo)
+
+### M19.0 — El replanteo es una bifurcación (D180)
+
+El replanteo de `web` quedó registrado en `modo-serve.md` §11 como dos caminos: roster de cliente
+(`plugins.ui`) y superficie por perfil (S3-lite). La revisión concluyó que **no son etapas de un
+mismo trabajo**, y que la dependencia que sugería encadenarlos no existe.
+
+**D180 · Los caminos son una bifurcación, y se toma el camino 2.** Dos mecanismos distintos de
+extensión para el mismo hueco: uno extiende la superficie del proceso (rutas HTTP desde un artefacto
+de perfil) y el otro la página del cliente (regiones con plugins). El roster no necesita el contexto
+de perfil: necesita el índice inyectado, y el índice ya existe y se lee desde la composición (la
+propia decisión 5 de D179 lo dice así). La sinergia es real —un artefacto de perfil podría servir su
+bundle de cliente desde una ruta— pero no es un prerrequisito, y presentarla como orden fue un error
+de lectura.
+
+Se toma el **camino 2**: cierra S3 (hoy «sin implementar», `modelo-extensiones.md` §6.1), activa el
+invariante 10 de `modo-serve.md` §7 y es el único de los dos que se puede empezar sin abrir un
+contrato nuevo: `provides`/`consumes` ya están reservados (D163), `ctx.derive()` existe en Stroma y
+`register` es dinámico. El **camino 1 no se compromete**: el cliente es producto, no host de
+plugins, y un artefacto de navegador exigiría decidir un tipo de artefacto y un mecanismo de
+servicio que el catálogo actual (un archivo, formato `source`/`bundle`) no tiene.
+
+**Consecuencia de alcance.** El roster no se implementa ahora ni queda como deuda con fecha: es una
+decisión futura, no un pendiente heredado. Siguen sin consumidor `policy` y `Principal` en
+`http.observe`.
+
+### M19.1 — Enlace de lanzamiento, catálogo único y cliente básico (D181)
+
+**Qué cambia.**
+
+- **Enlace de lanzamiento.** `authLaunchComponent` registra `GET /auth/launch?t=…` como ruta
+  `public`: si el token de un solo uso coincide, deja la cookie `HttpOnly; SameSite=Strict` y
+  redirige a `/`; si no, sirve una página de enlace inválido con `401`. El token vive en memoria del
+  proceso y se imprime con el puerto real en `onListen`, así que el token del operador no aparece en
+  la barra de direcciones, ni en el historial, ni en `sessionStorage`. `POST /auth/exchange` se
+  conserva para clientes de script.
+- **Cliente básico.** `web/index.html` es de dos paneles —sesiones y conversación— sin formulario de
+  conexión ni base URL: `app.js` usa el origen de la página y la cookie viaja sola. Un `401` ya no
+  es un error genérico: el cliente dice que hay que abrir el enlace de lanzamiento. La lógica pura
+  de `web/lib/` no cambió.
+- **Catálogo único de assets.** `hosts/shared/assets.ts` es el único sitio donde viven rutas, tipos y
+  CSP. Deno y Bun aportan textos; Node lee del disco. La tabla falla al construirse si a un host le
+  falta un archivo del catálogo o si declara uno que no se sirve.
+- **CSP y CORS.** La CSP pasa a `default-src 'self'` con `connect-src 'self'`: sin destinos externos
+  no hay a dónde mandar la sesión. `web` deja de montar `http.cors` y pierde `--origins`; `serve`
+  conserva ambos.
+- **Fallo encontrado al cerrar el catálogo.** `app.js` importaba `./lib/streaming.js` y ningún host
+  servía esa ruta: el cliente quedaba en blanco con un `404` de módulo. El smoke comprobaba una lista
+  de rutas copiada a mano que tampoco lo incluía, así que nadie lo veía. Ahora el smoke deriva las
+  rutas del catálogo y comprueba **cada import de `app.js`** contra él.
+
+**Validación.** 5 pruebas del catálogo (rutas únicas, falta y sobra de archivos, 404/405/HEAD, CSP de
+mismo origen), la prueba de composición `web` reescrita al flujo de lanzamiento —cookie, redirección,
+un solo uso y ausencia del token del operador en la salida— y `smoke:web` con 36 comprobaciones,
+incluida la de imports contra catálogo. La suite queda en **930** pruebas y `deno task verify` en 0.

@@ -805,7 +805,7 @@ servicio de prompt plugin-first (D127), uso de tokens por mensaje (D128), compac
 tools por sesión con aprobación por llamada y exposición diferida. La etapa 5 cerró también el
 arranque con **M15** (D137–D140): lanzador host-free, modos `repl` y `serve`, y un arnés por runtime
 con su bin; **D147** añadió después el modo `ask`, una consulta one-shot por terminal, y **M18**
-(D179) el modo `web`, la API y el cliente en el mismo origen (primer corte provisional de `web`).
+(D179) el modo `web`, la API y el cliente en el mismo origen; **M19** (D180–D181) cerró su corte provisional con enlace de lanzamiento y cliente básico.
 **M13 cerró los perfiles** (D141–D146): el home del harness como dato, el perfil como fuente de
 selección con `Selection` v2 y composiciones registradas en código, incluida la rica
 (`capabilities`: aprobación, `fs` escribible y extensiones). **M14 dejó el perfil como unidad de

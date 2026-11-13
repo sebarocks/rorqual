@@ -198,8 +198,9 @@ lista de tareas comprometidas; es el catálogo de lo que el nivel 3 necesitaría
   despliegue no existe ahí.
 - **HMR de perfil.** El nivel 2 recarga la sesión; el nivel 3 necesita recomponer el grafo sin
   reiniciar.
-- **UI de extensiones.** El cliente actual sigue siendo el anterior a M18; el borrador propone shell
-  más regiones, no un plugin de UI completo.
+- **UI de extensiones.** El cliente es de producto y básico desde M19 (dos paneles, sin regiones); el
+  roster de plugins de cliente (camino 1) **no se compromete** por D180, y el borrador de shell con
+  regiones sigue como documento histórico.
 - **Recolección de módulos.** No hay poda de artefactos que ninguna sesión referencia.
 - **Modos, transporte y cliente como plugins.** Es el cambio de naturaleza: `ModeRegistry` y
   `Composition` dejan de ser el registro y pasan a ser plugins con contrato propio.

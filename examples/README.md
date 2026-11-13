@@ -51,10 +51,11 @@ export RORQUAL_HTTP_TOKEN="$(deno task token)"
 ```
 
 El carrier **falla cerrado**: sin `--token` (y sin `--anonymous`) el servidor no arranca. En `serve`
-el bin traduce `RORQUAL_HTTP_TOKEN` a `--token` si no se pasa; en `web` no, así que genera uno y lo
-imprime (o se fija con `--token`). `--anonymous` existe solo para desarrollo y exige loopback. Con
-`serve` la única ruta sin autenticación es `GET /health`; con `web` se añade `POST /auth/exchange`,
-que es la puerta de entrada a la cookie.
+el bin traduce `RORQUAL_HTTP_TOKEN` a `--token` si no se pasa y lo imprime; en `web` genera uno por
+arranque y **no lo imprime**: imprime un enlace de lanzamiento de un solo uso. `--anonymous` existe
+solo para desarrollo y exige loopback. Con `serve` la única ruta sin autenticación es `GET /health`;
+con `web` se añaden `GET /auth/launch` y `POST /auth/exchange`, las dos puertas de entrada a la
+cookie.
 
 ## Ejemplos
 
@@ -245,16 +246,16 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 
-`web` monta la API y el cliente **en el mismo puerto y el mismo origen**: el mapa de assets va al
-asiento fallback del carrier. Deno y Bun importan `web/` como texto (`with { type: "text" }`) y Node
-lo lee con `node:fs` en la primera petición. La identidad es una cookie `HttpOnly` que se obtiene
-canjeando el token en `POST /auth/exchange`; al ser el mismo origen no hay CORS del producto ni
-segundo puerto. Ya no existen `--ui` ni `--ui-port` (P21, D179). `web` no hereda
-`RORQUAL_HTTP_TOKEN`: imprime el token que genera, y se fija con `--token`.
+`web` monta la API y el cliente **en el mismo puerto y el mismo origen**: el catálogo de assets
+(`hosts/shared/assets.ts`) va al asiento fallback del carrier. Deno y Bun importan `web/` como texto
+(`with { type: "text" }`) y Node lo lee con `node:fs` en la primera petición, pero las rutas, los
+tipos y la CSP viven en un solo sitio. La identidad es una cookie `HttpOnly` que deja el **enlace de
+lanzamiento** que imprime el bin; al ser el mismo origen no hay CORS del producto ni segundo puerto.
+Ya no existen `--ui` ni `--ui-port` (P21, D179). `web` no hereda `RORQUAL_HTTP_TOKEN`: el token se
+genera por arranque y no se imprime, y se fija con `--token`.
 
-Este modo es un **primer corte provisional**: reutiliza el handler de assets y el cliente de
-`serve --ui`, y su composición se replantea. Lo de arriba describe lo que hay hoy, no la forma
-comprometida; ver [`modo-serve.md`](modo-serve.md) §11.
+El cliente es de dos paneles y sin build, con CSP de mismo origen; el enlace de lanzamiento es de un
+solo uso. Es la entrega M19 (D180–D181) y cierra el corte provisional de M18.
 
 Atajo de desarrollo: `deno task example:<host>:ui` (la tarea conserva el nombre y ejecuta `web`).
 

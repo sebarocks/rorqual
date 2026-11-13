@@ -2,7 +2,7 @@
 
 | Campo      | Valor                                                                                                                                                                                                                                                                               |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Implementado (M18.1, D179) con `web` provisional.** Decisiones 1–5 y A cerradas y registradas. `serve` y `web` son composiciones de plugins, pero el corte actual de `web` hereda piezas de `serve --ui` y se replantea (§11).                                                    |
+| Estado     | **Implementado (M18.1, D179; `web` operable en M19, D181).** Decisiones 1–5 y A cerradas y registradas. `serve` y `web` son composiciones de plugins; el corte provisional de `web` se cerró con enlace de lanzamiento, cliente básico y catálogo único. El roster `plugins.ui` no se compromete (D180). |
 | Ámbito     | La superficie HTTP del harness, el lanzador, los hosts y el cliente web.                                                                                                                                                                                                            |
 | Sujeto     | Reescribir `serve` como una composición de plugins sobre un sustrato mínimo, sin runtime privilegiado, y separar el cliente en una composición hermana `web`.                                                                                                                       |
 | No toca    | `@stroma/core`, el modelo de sesión, el formato `.jsonl`, los paths y el JSON del contrato HTTP, los puertos de plataforma y el nivel 3.                                                                                                                                            |
@@ -203,7 +203,7 @@ diseño y no en una lista de deseos.
 | `rules.api`     | Rutas de reglas persistentes                                               | Sin reglas                          |
 | `events.sse`    | Stream de eventos                                                          | Sin streaming                       |
 | `assets.ui`     | SPA estática en el asiento fallback                                        | Sin UI                              |
-| `plugins.ui`    | Roster por inyección de índice y ruta de bundles                           | Sin plugins de cliente              |
+| `plugins.ui`    | Roster por inyección de índice y ruta de bundles (no comprometido, D180)   | Sin plugins de cliente              |
 | `health`        | Ruta de vida                                                               | Sin ruta de vida                    |
 | `upgrade.ws`    | Rutas de upgrade (WebSocket)                                               | Sin mux                             |
 
@@ -314,29 +314,26 @@ nombra la key o el campo.
 
 |                     | `serve`                                                              | `web`                                   |
 | ------------------- | -------------------------------------------------------------------- | --------------------------------------- |
-| Superficie          | `sessions.api`, `approvals.api`, `rules.api`, `events.sse`, `health` | Lo mismo más `assets.ui` y `plugins.ui` |
+| Superficie          | `sessions.api`, `approvals.api`, `rules.api`, `events.sse`, `health` | Lo mismo más `assets.ui`                |
 | Identidad           | Bearer en `Authorization`                                            | Cookie de navegador                     |
 | Canje de credencial | No aplica                                                            | Token de lanzamiento → cookie, una vez  |
 | Origen              | Cliente de script, `curl`, SDK                                       | El de la API (mismo origen)             |
 | CORS                | No se monta                                                          | No se monta                             |
 | `--ui`              | No existe                                                            | No existe                               |
 
-El flujo previsto de `web` es el de un canje, no el de una credencial en la página: el host imprime
-una URL con un token de lanzamiento, la ruta de canje lo cambia por una cookie `HttpOnly` atada a la
-autoridad y redirige a `/`. En ese flujo el cliente nunca ve el token, nunca lo guarda y no hay
-`sessionStorage`. `serve` conserva el bearer para que `curl` y un SDK sigan siendo triviales.
+El flujo de `web` es el de un enlace, no el de una credencial en la página: el host imprime una URL
+con un token de lanzamiento de un solo uso, `GET /auth/launch` la cambia por una cookie `HttpOnly` y
+redirige a `/`. En ese flujo el cliente nunca ve el token, nunca lo guarda y no hay `sessionStorage`.
+`serve` conserva el bearer para que `curl` y un SDK sigan siendo triviales.
 
 Con `web` en el mismo origen, `http.cors` no se monta; con él desaparecen el segundo puerto, el mapa
 de assets triplicado por host y la allowlist de orígenes del producto.
 
-**Estado del corte implementado (M18.1, provisional).** Lo que existe hoy en `web` es el mínimo que
-conserva el contrato HTTP, armado adaptando el antiguo `serve` en vez de componiendo desde el
-catálogo: el handler de assets por host heredado de `serve --ui` —mapa fijo y triplicado, con su
-comentario de «otro origen» y la allowlist de D74—, el cliente anterior y el canje montado encima.
-No están ni la URL de lanzamiento ni el roster `plugins.ui`. **La composición `web` se replantea**:
-esta forma actual no es un compromiso de diseño. Lo cerrado en D179 sigue siendo la separación
-`serve`/`web`, la identidad (cookie en `web`, bearer en `serve`), el contrato HTTP, el fence siempre
-y el roster por inyección; no las piezas concretas que hoy los cumplen.
+**Estado implementado (M19).** El corte provisional de M18.1 quedó cerrado: `web` monta el enlace de
+lanzamiento, el cliente es de dos paneles y de mismo origen —sin formulario de token ni base URL—, el
+catálogo de assets es uno solo para los tres arneses y la CSP ya no abre destinos externos. Queda
+fuera del producto, y **no comprometido**, el roster `plugins.ui`: es el camino 1 del replanteo, que
+no se tomó (D180). El camino 2 —superficie por perfil, S3-lite— es la línea siguiente.
 
 ## 9. Seguridad y confianza
 
@@ -402,8 +399,8 @@ artefactos de perfil aprobados por hash.
 
 **Se retira.** El runtime HTTP como pieza única (`httpComponent` y su `HttpRuntime` de 895 líneas
 con rutas, auth, CORS, cuota y sobre de error), `--ui`, el segundo puerto y la allowlist de orígenes
-del producto. El servidor de assets por host con su mapa triplicado no llegó a retirarse: sobrevive
-dentro de `web` como pieza provisional (§8).
+del producto. El mapa de assets triplicado se retiró en M19: hay un solo catálogo compartido por los
+tres arneses (`hosts/shared/assets.ts`).
 
 **Se conserva.** Los paths y el JSON del contrato HTTP, el modelo de sesión y su formato, los
 puertos de plataforma, el REPL y la CLI. El paquete del harness deja de ser un runtime y pasa a ser
@@ -415,15 +412,16 @@ bearer/cookie/`none`, acceso y cuota); CORS y observación; las composiciones `s
 retirada completa de la implementación anterior (cierre de P21). La entrega se registró en
 [`development-log.md`](development-log.md) como **D179**.
 
-**Queda abierto — el replanteo de `web`.** No solo el cliente: la composición `web` se rediseña
-porque su primer corte se armó adaptando el antiguo `serve`, no componiendo desde el catálogo. Es
-heredado y provisional: el handler de assets por host (`hosts/*/src/assets.ts`, mapa fijo y
-triplicado, todavía documentado como `serve --ui` y con la allowlist de D74),
-[`web/app.js`](../web/app.js) como cliente anterior —pide base URL y token y lo guarda en
-`sessionStorage`—, el canje sin URL de lanzamiento y la ausencia del roster `plugins.ui`. Nada de
-eso es un compromiso: lo cerrado en D179 es la separación `serve`/`web`, la identidad (cookie en
-`web`, bearer en `serve`), el contrato HTTP, el fence siempre y el roster por inyección, no la forma
-que hoy los cumple. Siguen sin consumidor real `policy` y `Principal` en `http.observe`. Los nombres
-de las keys de §5 quedaron fijados en los contratos y el modo se llama `web`. El replanteo queda
-registrado como camino 1 (roster `plugins.ui`) y camino 2 (superficie por perfil, S3-lite) en
-[`mejoras-pendientes.md`](mejoras-pendientes.md) §10.
+**Cerrado (M19): `web` operable.** El corte provisional se terminó de pagar: enlace de lanzamiento de
+un solo uso (`GET /auth/launch`), cliente básico de dos paneles y de mismo origen —sin token, sin
+base URL y sin `sessionStorage`—, catálogo único de assets para los tres arneses, CSP de mismo origen
+y CORS fuera de `web`. La entrega se registró como **D181**. Al cerrar el catálogo apareció el fallo
+que dejaba la página en blanco: `app.js` importaba `lib/streaming.js` y ningún host lo servía; el
+smoke ahora comprueba cada import contra el catálogo.
+
+**Decidido (D180): el replanteo es una bifurcación, y se toma el camino 2.** Los dos caminos no son
+etapas: son dos mecanismos de extensión distintos, y el roster no era prerrequisito del contexto de
+perfil (el roster puede leer el índice desde la composición). Se toma la **superficie por perfil
+(S3-lite)**: un artefacto con `mount: "profile"` corre una vez por proceso y registra rutas en el
+carrier. El **camino 1 (roster `plugins.ui`) no se compromete**; el cliente es producto, no host de
+plugins. Siguen sin consumidor real `policy` y `Principal` en `http.observe`.

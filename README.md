@@ -133,10 +133,9 @@ await ctx.use(sessionRoutesComponent()).await()
 ```
 
 `web` es la composición hermana: cambia `bearerIdentityComponent` por `cookieIdentityComponent` más
-`authExchangeComponent` y añade `assetsUiComponent` para servir el cliente en el mismo origen. Las
-dos viven en el lanzador y comparten el catálogo. Es un **primer corte provisional** —hereda el
-handler de assets y el cliente de `serve --ui` y su composición se replantea—; ver
-[`docs/modo-serve.md`](docs/modo-serve.md) §11.
+`authLaunchComponent` y `authExchangeComponent`, y añade `assetsUiComponent` para servir el cliente
+en el mismo origen. Las dos viven en el lanzador y comparten el catálogo; el enlace de lanzamiento y
+el cliente básico son de M19 (D180–D181), y ver [`docs/modo-serve.md`](docs/modo-serve.md) §8.
 
 El mismo harness se monta con `@rorqual/platform-node` o `@rorqual/platform-bun` cambiando solo los
 puertos. Ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md).
@@ -169,7 +168,7 @@ node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
-Cambia `repl` por `serve` (API) o `web` (API y cliente en el mismo origen; primer corte).
+Cambia `repl` por `serve` (API) o `web` (API y cliente en el mismo origen; el bin imprime el enlace de lanzamiento).
 `rorqual ask` abre un prompt de una sola pregunta y responde sin crear sesión ni usar tools; también
 acepta una línea por `stdin`: `printf '¿cómo veo los archivos ocultos?\n' | rorqual ask`. Para
 instalar un artefacto en un perfil existente, `--profile dev profile --install manifiesto.json` pide

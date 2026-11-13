@@ -27,7 +27,7 @@ export function assetsUiComponent(assets: UiAssets): Component {
     inject: ["http", "http.wire"],
     provide: [],
     apply: async function* (ctx) {
-      ctx.http.fallback(async (request) => {
+      yield ctx.http.fallback(async (request) => {
         const path = new URL(request.url).pathname
         const response = await assets.serve(request)
         if (response.status !== 404) return response

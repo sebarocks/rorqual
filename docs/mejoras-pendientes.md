@@ -10,7 +10,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                                                                                                                                                                                                  |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                                            |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1–M16.4 implementadas; la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M11 (subagentes) y M17 (REPL extensible, en curso: entrega (a) y M17.2–M17.4 hechos) ([`fase-14-plan.md`](archive/fase-14-plan.md)) |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1–M16.4 implementadas; M18 y M19 hechas (D179–D181); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M11 (subagentes), M17 (REPL extensible, en curso: entrega (a) y M17.2–M17.4 hechos) y el camino 2 (superficie por perfil) ([`fase-14-plan.md`](archive/fase-14-plan.md)) |
 | Alcance    | Diecisiete mejoras (M1–M17; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md)) y diecisiete preguntas (Q1–Q17), varias ya respondidas                                                                                                                                                                |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/)               |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                     |
@@ -635,7 +635,7 @@ encadenar versiones seguidas.
 | 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas. **Hecha.**      |
 | 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador, perfiles y artefactos (hechos); kit de autoría y subagentes. |
 | 6     | Superficie (M17)                           | Datos en el bus; seams hechos (M17.1), features en curso (M17.2–M17.4).                |
-| 7     | Transporte (M18)                           | `serve` y `web` como composiciones de plugins; hecha (D179). Camino 1 (roster `plugins.ui`) y camino 2 (superficie por perfil, S3-lite) quedan pendientes en §10. |
+| 7     | Transporte (M18)                           | `serve` y `web` como composiciones de plugins; hecha (D179). El replanteo de `web` se cerró en M19 (D180–D181): el cliente es producto simple y el camino 1 no se compromete. |
 
 **Estado.** Las etapas 0 a 4 están cerradas: M7 (replay), M2 (formato v3 con workspace y modo),
 D120–D123 (confianza), D125–D126 (streaming y vista de sesión) y D127–D129 (prompt, tokens y
@@ -644,8 +644,11 @@ compactación). La etapa 5 lleva hechos M10 (D130), M12 (D133–D136), M15 (D137
 (D164–D167, manifiesto y tools con aprobación por hash), M16.3 (D168–D170, builder y análisis) y
 M16.4 (D171–D172, Creator y recarga diferida). La Fase 14 se cerró con **D173** y M16.5 (publicación
 del paquete de autoría) quedó fuera de alcance. La etapa 7 cerró **M18** (D179): `serve` y `web` son
-composiciones de plugins sobre el carrier y P21 quedó cerrada. Queda el backlog: **M11
-(subagentes)**, **M17 (REPL extensible, entregas (a) y parte de (b))** y la deuda de cada ficha.
+composiciones de plugins sobre el carrier y P21 quedó cerrada. **M19** (D180–D181) cerró el corte
+provisional de `web` —enlace de lanzamiento, cliente básico, catálogo único de assets— y decidió el
+replanteo como bifurcación: se toma el camino 2 y el camino 1 no se compromete. Queda el backlog:
+**M11 (subagentes)**, **M17 (REPL extensible, entregas (a) y parte de (b))** y la deuda de cada
+ficha.
 
 Por qué así y no de otra forma:
 
@@ -761,25 +764,27 @@ Lo que sigue, en el orden de la sección 8.
 5. **M16.4 — Creator y documentación** (hecho). Composición `creator`, plantilla de perfil, recarga
    automática y cierre de la poda documental.
 6. **M18 — `serve` y `web` como plugins** (hecho, Fase 17 cerrada). Carrier, superficies, admisión y
-   las dos composiciones; la deuda P21 de retirada quedó cerrada. Pendiente del hilo: el **replanteo
-   de la composición `web`**, que hoy es un primer corte con piezas heredadas de `serve --ui`
-   (handler de assets por host, cliente anterior, canje sin URL de lanzamiento y roster `plugins.ui`
-   ausente). Ver [`modo-serve.md`](modo-serve.md) §11.
-7. **Camino 1 — roster de cliente (`plugins.ui`).** Shell como producto con regiones extensibles y
-   roster por inyección de índice, según [`cliente-web-borrador.md`](cliente-web-borrador.md) y
-   [`modo-serve.md`](modo-serve.md) §5.1. Sin roster no hay plugin de cliente instalado por el perfil:
-   markdown, diffs, tarjetas de tool y aprobaciones quedan como built-ins de producto. Es nivel 2, no
-   nivel 3; el plugin ocupa una región, no reemplaza el shell.
-8. **Camino 2 — superficie por perfil (S3-lite).** Un artefacto con `mount: "profile"` corre una sola
-   vez por proceso en un contexto de perfil, hijo del proceso y hermano de las sesiones, y registra
-   rutas en el carrier. Requiere S3-lite: hoy todo artefacto corre en el árbol de cada sesión
-   ([`modelo-extensiones.md`](modelo-extensiones.md) §6.1 S3) y no alcanza la superficie. Sin S3-lite
-   el camino no existe; S3-full (sesiones hijas del contexto de perfil) queda fuera de alcance. Ver
-   [`serve-plugin-first.md`](serve-plugin-first.md) §5 y §6.2. El efecto llega en el siguiente
-   arranque, sin HMR, y el invariante 10 de [`modo-serve.md`](modo-serve.md) §7 ya exige que la ruta
-   declare `access` y entre en el manifiesto aprobado por hash.
-9. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
-   de `fs` (**P14**), la publicación dual (**P10.6**), los perfiles (**P17**) y las extensiones
-   (**P19** y la confirmación tipada **P20**) se siguen en las fichas de cada mejora. **M16.5**
-   (publicación del paquete de autoría) queda fuera de alcance por **D173**; reabrirlo es una
-   decisión nueva.
+   las dos composiciones; la deuda P21 de retirada quedó cerrada.
+7. **M19 — `web` operable** (hecho, D180–D181). Cerró el corte provisional: enlace de lanzamiento de
+   un solo uso, cliente básico de dos paneles y de mismo origen, catálogo único de assets para los
+   tres arneses, CSP de mismo origen y CORS fuera de `web`. Al cerrar el catálogo apareció el fallo
+   que dejaba la página en blanco (`lib/streaming.js` no se servía); el smoke ya lo impide. Ver
+   [`modo-serve.md`](modo-serve.md) §8 y §11.
+8. **El replanteo se decidió como bifurcación: gana el camino 2 (D180).** El **camino 1 — roster de
+   cliente (`plugins.ui`)** **no se compromete**: el cliente es producto, no host de plugins, y un
+   artefacto de navegador exigiría decidir un tipo de artefacto y un mecanismo de servicio que el
+   catálogo actual no tiene (un archivo, `source`/`bundle`). Su borrador sigue en
+   [`cliente-web-borrador.md`](cliente-web-borrador.md) como documento histórico.
+9. **Camino 2 — superficie por perfil (S3-lite), siguiente.** Un artefacto con `mount: "profile"`
+   corre una sola vez por proceso en un contexto de perfil, hijo del proceso y hermano de las
+   sesiones, y registra rutas en el carrier. Requiere S3-lite: hoy todo artefacto corre en el árbol
+   de cada sesión ([`modelo-extensiones.md`](modelo-extensiones.md) §6.1 S3) y no alcanza la
+   superficie. Sin S3-lite el camino no existe; S3-full (sesiones hijas del contexto de perfil)
+   queda fuera de alcance. El efecto llega en el siguiente arranque, sin HMR, y el invariante 10 de
+   [`modo-serve.md`](modo-serve.md) §7 ya exige que la ruta declare `access` y entre en el manifiesto
+   aprobado por hash.
+10. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
+    de `fs` (**P14**), la publicación dual (**P10.6**), los perfiles (**P17**) y las extensiones
+    (**P19** y la confirmación tipada **P20**) se siguen en las fichas de cada mejora. **M16.5**
+    (publicación del paquete de autoría) queda fuera de alcance por **D173**; reabrirlo es una
+    decisión nueva.

@@ -9,30 +9,7 @@
   <body>
     <header class="topbar">
       <h1>Rorqual</h1>
-      <form id="connect-form" class="connect">
-        <label>
-          API
-          <input
-            id="base-url"
-            type="url"
-            required
-            spellcheck="false"
-            placeholder="http://127.0.0.1:8787"
-          />
-        </label>
-        <label>
-          Token
-          <input
-            id="token"
-            type="password"
-            autocomplete="off"
-            spellcheck="false"
-            placeholder="RORQUAL_HTTP_TOKEN"
-          />
-        </label>
-        <button type="submit">Conectar</button>
-      </form>
-      <span id="connection" class="badge badge-idle">desconectado</span>
+      <span id="connection" class="badge badge-connecting">conectando</span>
     </header>
 
     <p id="error" class="banner" hidden></p>
@@ -57,10 +34,11 @@
           <button id="cancel" type="button" disabled>Cancelar</button>
         </header>
         <section id="approvals" class="approvals" hidden></section>
-        <div id="transcript" class="transcript">
+        <div id="transcript" class="transcript" aria-live="polite">
           <p class="empty">Crea una sesión o selecciona una para ver su historial.</p>
         </div>
         <form id="composer" class="composer">
+          <label class="sr-only" for="input">Mensaje</label>
           <textarea id="input" rows="2" placeholder="Escribe un mensaje…" disabled></textarea>
           <button id="send" type="submit" disabled>Enviar</button>
         </form>

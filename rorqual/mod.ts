@@ -406,7 +406,12 @@ export { ownerAccessComponent } from "./src/http-access.ts"
 export { limitsComponent, type LimitsOptions } from "./src/http-limits.ts"
 export { corsComponent, type CorsOptions } from "./src/http-cors.ts"
 export { observeComponent, type ObserveOptions } from "./src/http-observe.ts"
-export { authExchangeComponent, type AuthExchangeOptions } from "./src/http-auth.ts"
+export {
+  authExchangeComponent,
+  type AuthExchangeOptions,
+  authLaunchComponent,
+  type AuthLaunchOptions,
+} from "./src/http-auth.ts"
 export { assetsUiComponent, type UiAssets } from "./src/http-assets.ts"
 export {
   failureResponse,

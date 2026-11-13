@@ -388,7 +388,7 @@ Deno.test("serve: --no-sse no monta el stream", async () => {
   await handle.stop()
 })
 
-Deno.test("web: canjea el token por cookie y sirve el cliente en el mismo origen", async () => {
+Deno.test("web: el enlace de lanzamiento deja la cookie y sirve el cliente", async () => {
   const server = fakeServe()
   const ports = basePorts({
     serve: server.serve,
@@ -397,6 +397,14 @@ Deno.test("web: canjea el token por cookie y sirve el cliente en el mismo origen
   const parsed = parse(["web", "--token", "secreto"], registry)
   if (parsed.kind !== "selection") throw new Error("expected selection")
   const handle = await compose(registry, parsed.selection, ports, rootOptions(), parsed.secrets)
+
+  // El proceso imprime el enlace de lanzamiento con el puerto real, no el token del operador.
+  const launchLine = ports.lines.find((line) => line.includes("/auth/launch?t="))
+  assert(launchLine !== undefined)
+  const launchUrl = new URL(launchLine)
+  const launchToken = launchUrl.searchParams.get("t") ?? ""
+  assert(launchToken.length > 0)
+  assertEquals(ports.lines.some((line) => line.includes("secreto")), false)
 
   const shell = await server.fetch(8787, new Request("http://127.0.0.1:8787/"))
   assertEquals(shell.status, 200)
@@ -409,18 +417,19 @@ Deno.test("web: canjea el token por cookie y sirve el cliente en el mismo origen
   )
   assertEquals(denied.status, 401)
 
-  const exchanged = await server.fetch(
-    8787,
-    new Request("http://127.0.0.1:8787/auth/exchange", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ token: "secreto" }),
-    }),
-  )
-  assertEquals(exchanged.status, 200)
-  const cookie = exchanged.headers.get("set-cookie") ?? ""
+  // El enlace deja la cookie y redirige al cliente; el token del operador no viaja en la URL.
+  const launched = await server.fetch(8787, new Request(launchLine))
+  assertEquals(launched.status, 302)
+  assertEquals(launched.headers.get("location"), "/")
+  const cookie = launched.headers.get("set-cookie") ?? ""
   assert(cookie.includes("rorqual_token=secreto"))
   assert(cookie.includes("HttpOnly"))
+  assert(cookie.includes("SameSite=Strict"))
+
+  // Es de un solo uso: el mismo enlace ya no vale.
+  const reused = await server.fetch(8787, new Request(launchLine))
+  assertEquals(reused.status, 401)
+  assert((await reused.text()).includes("ya se usó"))
 
   const created = await server.fetch(
     8787,
@@ -433,7 +442,7 @@ Deno.test("web: canjea el token por cookie y sirve el cliente en el mismo origen
   await handle.stop()
 })
 
-Deno.test("web: --anonymous admite sin cookie", async () => {
+Deno.test("web: --anonymous admite sin cookie y no imprime enlace de lanzamiento", async () => {
   const server = fakeServe()
   const ports = basePorts({
     serve: server.serve,
@@ -445,6 +454,7 @@ Deno.test("web: --anonymous admite sin cookie", async () => {
     ports,
     rootOptions(),
   )
+  assertEquals(ports.lines.some((line) => line.includes("/auth/launch")), false)
   const created = await server.fetch(
     8787,
     new Request("http://127.0.0.1:8787/sessions", { method: "POST" }),

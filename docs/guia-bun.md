@@ -80,9 +80,9 @@ await ctx.use(sseComponent()).await()
 
 Es el mismo catálogo de plugins que montan las composiciones `serve` y `web` del lanzador: la
 diferencia entre runtimes son los puertos (`bunServe`, `bunSessionFileSystem`). `web` cambia la
-identidad por `cookieIdentityComponent` más `authExchangeComponent` y añade `assetsUiComponent`; es
-un **primer corte provisional** que hereda el handler de assets y el cliente de `serve --ui` y se
-replantea (ver [`modo-serve.md`](modo-serve.md) §11).
+identidad por `cookieIdentityComponent` más `authLaunchComponent` y `authExchangeComponent`, y añade
+`assetsUiComponent`; el catálogo de assets y la CSP viven en `hosts/shared/assets.ts`, compartido por
+los tres arneses (M19, D181).
 
 Para `shell` añade `shellProvider` con `bunCommandRunner`, `bunPathPort` y `bunEnvironment`; para
 `web`, `webProvider`. La CLI se monta con `cliComponent` y `bunStdin`. El patrón completo está en
@@ -175,11 +175,11 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web
 ```
 
 Bun importa `web/` como texto (`with { type: "text" }`); no necesita bundler ni permisos de disco.
-Abre `http://127.0.0.1:8787` y pega el token que imprime el bin en el cliente (o arranca con
-`--token`): lo canjea por la cookie en `POST /auth/exchange` y de ahí en adelante manda la cookie.
-`web` no hereda `RORQUAL_HTTP_TOKEN`. Al ser el mismo origen no hay CORS que configurar y no existe
-`--ui-port`. El flujo de URL de lanzamiento (el bin imprime una URL con el token y el canje redirige
-a `/`) está pendiente; hoy el bin imprime el token. Ver [`modo-serve.md`](modo-serve.md) §11.
+Abre el **enlace de lanzamiento** que imprime el bin (`http://127.0.0.1:8787/auth/launch?t=…`): deja
+la cookie `HttpOnly` y redirige al cliente. Es de un solo uso y no muestra el token del operador;
+reiniciar emite otro. `web` no hereda `RORQUAL_HTTP_TOKEN`; para una credencial estable entre
+reinicios, `--token` más `POST /auth/exchange`. Al ser el mismo origen no hay CORS que configurar y
+no existe `--ui-port`.
 
 ---
 
@@ -238,7 +238,7 @@ harness. Los tests de plataforma no lo necesitan: importan `bun:test` directamen
 | `Cannot find module '@rorqual/harness'`       | Falta el mismo override; ejecuta desde la raíz del repo.                                      |
 | `EADDRINUSE`                                  | Cambia `--port` (o `RORQUAL_HTTP_PORT`).                                                      |
 | `401` en la API                               | Token incorrecto o falta `Authorization: Bearer`.                                             |
-| El navegador no conecta                       | En `web`, comprueba el canje de la cookie; en `serve` desde otro origen, `--origins`.         |
+| El navegador no conecta                       | En `web`, abre el enlace de lanzamiento que imprime el bin; en `serve` desde otro origen, `--origins`. |
 | Las variables de `.env` no llegan             | Bun las carga desde el directorio de trabajo; ejecuta desde la raíz.                          |
 | `bun test` de la suite completa falla         | Es esperado: los tests del harness importan `@std/assert` (JSR). Usa los tests de plataforma. |
 | Un `run_command` no mata a los descendientes  | `Bun.spawn` no expone grupos de procesos (**P10.5**).                                         |

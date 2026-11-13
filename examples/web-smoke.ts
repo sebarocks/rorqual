@@ -1,14 +1,17 @@
 /**
- * Smoke opt-in del cliente web contra un socket real y cross-origin.
+ * Smoke opt-in del cliente web contra un socket real.
  *
  *   deno task smoke:web
  *
  * Levanta el harness en `127.0.0.1` con un puerto libre, un LLM de mentira y un filesystem en
- * memoria, y ejercita las **mismas** `web/lib/*.js` que usa el navegador: preflight CORS con la
- * allowlist, alta de sesión, run, stream SSE reanudado desde `lastSeq`, transcript derivado, ciclo
- * de approval —el stream anuncia la solicitud y el cliente la contesta con `respondApproval`— y
- * borrado. Comprueba además que el servidor de desarrollo sirve todos los assets declarados. No
- * necesita credenciales, red externa ni navegador.
+ * memoria, y ejercita las **mismas** `web/lib/*.js` que usa el navegador: alta de sesión, run,
+ * stream SSE reanudado desde `lastSeq`, transcript derivado, ciclo de approval —el stream anuncia la
+ * solicitud y el cliente la contesta con `respondApproval`— y borrado.
+ *
+ * La composición es de bearer y CORS porque Deno no tiene tarro de cookies: el flujo de lanzamiento
+ * y cookie del modo `web` se prueba en `launcher/tests/modes.test.ts`, con el servidor falso. Lo que
+ * sí comprueba este smoke es el cliente: que todos los assets del catálogo se sirvan y que cada
+ * módulo que importa `app.js` responda 200 (el fallo que dejó la página en blanco).
  */
 import { Context } from "@stroma/core"
 import {
@@ -42,6 +45,7 @@ import { ApiError, createApi } from "../web/lib/api.js"
 import { streamEvents } from "../web/lib/sse.js"
 import { deriveTranscript } from "../web/lib/transcript.js"
 import { createAssetHandler } from "../hosts/deno/src/assets.ts"
+import { ASSET_ENTRIES } from "../hosts/shared/assets.ts"
 
 const TOKEN = "smoke-token"
 const WEB_ORIGIN = "http://127.0.0.1:8788"
@@ -84,11 +88,12 @@ function memoryFileSystem(): SessionFileSystem {
 
 // El handler de assets es puro: se comprueba antes de tocar la red.
 const assets = createAssetHandler()
-const html = await assets(new Request(`${WEB_ORIGIN}/`)).text()
-const appJs = await assets(new Request(`${WEB_ORIGIN}/app.js`)).text()
+const shell = await assets(new Request(`${WEB_ORIGIN}/`))
+const html = await shell.text()
+const appJs = await (await assets(new Request(`${WEB_ORIGIN}/app.js`))).text()
 check(
   "GET / sirve el shell en HTML",
-  assets(new Request(`${WEB_ORIGIN}/`)).headers.get("content-type") === "text/html; charset=utf-8",
+  shell.headers.get("content-type") === "text/html; charset=utf-8",
 )
 check(
   "el shell carga app.js y styles.css",
@@ -100,16 +105,9 @@ check(
   appJs.includes("formatApprovalDetails") && appJs.includes("approval-details"),
 )
 check(
-  "app.js importa la lógica pura",
-  [
-    "./lib/api.js",
-    "./lib/approval.js",
-    "./lib/confirm.js",
-    "./lib/sse.js",
-    "./lib/streaming.js",
-    "./lib/transcript.js",
-    "./lib/run-state.js",
-  ].every((module) => appJs.includes(module)),
+  "el cliente es de mismo origen: sin formulario de conexión ni token en la página",
+  !html.includes("connect-form") && !html.includes("base-url") &&
+    !appJs.includes("sessionStorage."),
 )
 // Un renombrado de id en el shell rompería la página en silencio: el smoke lo convierte en fallo.
 const selectors = [...appJs.matchAll(/querySelector\("#([^"]+)"\)/g)].map((match) => match[1])
@@ -117,27 +115,35 @@ check(
   "cada selector de app.js existe en el shell",
   selectors.length > 0 && selectors.every((id) => html.includes(`id="${id}"`)),
 )
-check(
-  "todas las rutas declaradas responden 200",
-  [
-    "/",
-    "/index.html",
-    "/styles.css",
-    "/app.js",
-    "/lib/api.js",
-    "/lib/approval.js",
-    "/lib/confirm.js",
-    "/lib/sse.js",
-    "/lib/transcript.js",
-    "/lib/run-state.js",
-  ].every((path) => assets(new Request(`${WEB_ORIGIN}${path}`)).status === 200),
+const routeStatuses = await Promise.all(
+  ASSET_ENTRIES.map(async (entry) => ({
+    route: entry.route,
+    status: (await assets(new Request(`${WEB_ORIGIN}${entry.route}`))).status,
+  })),
 )
-const missing = assets(new Request(`${WEB_ORIGIN}/no-existe.js`))
 check(
-  "un asset inexistente responde 404 con CSP y nosniff",
+  "todas las rutas del catálogo responden 200",
+  routeStatuses.every((entry) => entry.status === 200),
+)
+// El fallo que dejó la página en blanco: `app.js` importa un módulo que ningún host servía. Se
+// comprueba contra el catálogo y no contra una lista copiada a mano.
+const imported = [...appJs.matchAll(/from "\.\/(lib\/[^"]+)"/g)].map((match) => `/${match[1]}`)
+check("app.js importa al menos un módulo de lib/", imported.length > 0)
+const importedStatuses = await Promise.all(
+  imported.map(async (path) => (await assets(new Request(`${WEB_ORIGIN}${path}`))).status),
+)
+check(
+  "cada módulo que importa app.js está en el catálogo y responde 200",
+  imported.every((path) => ASSET_ENTRIES.some((entry) => entry.route === path)) &&
+    importedStatuses.every((status) => status === 200),
+)
+const missing = await assets(new Request(`${WEB_ORIGIN}/no-existe.js`))
+check(
+  "un asset inexistente responde 404 con CSP de mismo origen y nosniff",
   missing.status === 404 &&
     missing.headers.get("x-content-type-options") === "nosniff" &&
-    (missing.headers.get("content-security-policy") ?? "").includes("connect-src"),
+    (missing.headers.get("content-security-policy") ?? "").includes("connect-src 'self'") &&
+    !(missing.headers.get("content-security-policy") ?? "").includes("*"),
 )
 
 /** Tool que exige autorización, para el ciclo de approval del cliente web. */

@@ -82,23 +82,17 @@ textarea:focus {
   letter-spacing: 0.02em;
 }
 
-.connect {
-  display: flex;
-  align-items: end;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-}
-
-.connect label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.15rem;
-  font-size: 0.72rem;
-  color: var(--muted);
-}
-
-.connect input {
-  min-width: 15rem;
+/* Etiqueta solo para lectores de pantalla: el compositor no necesita un rótulo visible. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .banner {
