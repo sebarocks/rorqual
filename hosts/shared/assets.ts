@@ -49,6 +49,7 @@ export const ASSET_ENTRIES: readonly AssetEntry[] = Object.freeze([
   { route: "/lib/run-state.js", file: "lib/run-state.js", contentType: JS },
   { route: "/lib/sse.js", file: "lib/sse.js", contentType: JS },
   { route: "/lib/streaming.js", file: "lib/streaming.js", contentType: JS },
+  { route: "/lib/tool-result.js", file: "lib/tool-result.js", contentType: JS },
   { route: "/lib/transcript.js", file: "lib/transcript.js", contentType: JS },
   // Tercero vendorizado (M22): solo se sirve. Su procedencia, versión y hash viven en
   // `web/lib/vendor/README.md`; no se edita ni se formatea.

@@ -1818,3 +1818,40 @@ queda fuera de riesgo por la opción 1, que no lo re-renderiza.
 **Queda.** El sellado por bloques (2b) y el resaltado de código (P0 #4) no son parte de M22 y siguen
 en el backlog. Las sesiones guardadas en el repo son de humo —19 mensajes de assistant, un fence y
 cero tablas—, así que la decisión no se apoya en la frecuencia real de GFM.
+
+### M22.4 — El resultado de una tool nace plegado (hecho)
+
+El cliente pintaba el resultado de cada tool como un `<pre>` completo dentro de la tarjeta
+([`app.js`](../web/app.js#L663)): `read_file` devuelve el archivo entero, `write_file` un sobre con
+`before` y `after` —el contenido anterior y el escrito— y `run_command` la salida del proceso. En
+una sesión real eso llena el transcript y esconde la conversación; la comparación ya lo marcaba como
+tarjeta genérica ([`comparativa-modo-web.md`](../research/comparativa-modo-web.md#L111)).
+
+**Qué cambia.** El cuerpo del resultado va en un `<details>` que nace cerrado y el `<summary>` lleva
+el resumen que produce [`web/lib/tool-result.js`](../web/lib/tool-result.js): líneas y bytes, el
+código de salida de `run_command`, la operación y el tamaño de una escritura, o el fallo —en rojo,
+porque esconder un error tras un clic sería lo peor que puede hacer el plegado—. El JSON de la
+llamada sigue a la vista, y el resultado huérfano de un `tool` sin llamada en la ventana usa el mismo
+bloque.
+
+**Por qué el estado no vive en el nodo.** El transcript se repinta entero con cada mensaje
+(`replaceChildren`), así que un `<details>` abierto se cerraría en el siguiente `run.message`:
+`expandedResults` guarda las claves desplegadas y se vacía al cambiar de sesión, como ya hace la
+confirmación de borrado (F4).
+
+**Reconocimiento de formas.** Las del sobre de las tools —`{"error": "…"}`, `{code, stdout, stderr}`
+y `{operation, bytes, after}`— se repiten aquí de [`tool-view.ts`](../rorqual/src/tool-view.ts), que
+sigue siendo la presentación de la CLI: el cliente se sirve sin build y no comparte código con el
+harness. Falla abierto como aquella: un resultado que no reconoce se resume con líneas y bytes y la
+tarjeta no se rompe. Un texto de más de 4096 bytes no se intenta leer como error, para no confundir
+un archivo leído con un fallo de la tool.
+
+**Validación.** 13 pruebas puras nuevas en
+[`web/tests/tool-result.test.ts`](../web/tests/tool-result.test.ts) —suite en **974**—, `smoke:web`
+en verde con el asset nuevo en el catálogo y en los hosts Deno, Node y Bun, y `deno check`,
+`deno fmt --check` y `deno lint` limpios. Sin pruebas de DOM: el `<details>` es del navegador y la
+suite no tiene navegador.
+
+**Queda.** El JSON de la llamada sigue visible entero —`write_file` lleva ahí el contenido que
+escribe—; plegarlo o darle formato por tool es el P0 #3 de
+[`comparativa-modo-web.md`](../research/comparativa-modo-web.md#L281).

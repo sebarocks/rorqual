@@ -402,6 +402,32 @@ textarea:focus {
 }
 
 /*
+ * Resultado de tool plegable (M22.4): el cuerpo no se pinta hasta que el lector lo pide. El
+ * `summary` lo escribe `web/lib/tool-result.js` —líneas, bytes, código de salida o el fallo—, así
+ * que cerrado no deja a ciegas; el marcador nativo da el gesto y el foco del teclado, y por eso no
+ * se sustituye por un botón.
+ */
+.tool-result {
+  margin-top: 0.35rem;
+}
+
+.tool-result > summary {
+  padding: 0.1rem 0;
+  cursor: pointer;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+
+.tool-result[open] > summary {
+  color: var(--text);
+}
+
+/* Un fallo se ve sin desplegar: esconderlo tras un clic sería lo peor que puede hacer el plegado. */
+.tool-result.failed > summary {
+  color: var(--danger);
+}
+
+/*
  * Markdown del transcript (M22): los bloques que produce `web/lib/markdown.js`. El contenedor
  * conserva `pre-wrap` para que un salto de línea simple se siga viendo como antes; los bloques de
  * código fijan `pre` y las tablas alinean por clase porque la CSP bloquea `style` en línea.

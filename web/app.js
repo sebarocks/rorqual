@@ -21,6 +21,7 @@ import {
 } from "./lib/run-state.js"
 import { streamEvents } from "./lib/sse.js"
 import { reduceStreaming } from "./lib/streaming.js"
+import { describeToolResult } from "./lib/tool-result.js"
 import { deriveTranscript, hasPendingCalls } from "./lib/transcript.js"
 
 const TERMINAL_RUN_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"])
@@ -99,6 +100,15 @@ let followTail = true
 /** Confirmación de borrado en dos pasos; el estado no vive en el DOM porque se re-renderiza (F4). */
 const deleteConfirmations = createConfirmation({ onExpire: () => renderSessions() })
 
+/**
+ * Resultados de tool que el lector dejó desplegados, por identidad dentro del transcript.
+ *
+ * El transcript se repinta entero con cada mensaje (`replaceChildren`), así que el `open` de un
+ * `<details>` no puede vivir en el nodo: se pierde en el siguiente repintado, y con el stream
+ * llegando eso es cada pocos segundos (F4). Se vacía al cambiar de sesión.
+ */
+const expandedResults = new Set()
+
 els.refresh.addEventListener("click", () => void loadSessions())
 els.newSession.addEventListener("click", () => void createSession())
 els.cancel.addEventListener("click", () => void cancelRun())
@@ -174,6 +184,7 @@ async function deleteSession(id) {
       state.approvalScopes = []
       state.run = initialRunState()
       state.streaming = ""
+      expandedResults.clear()
       renderTitle()
       renderApprovals()
       renderTranscript()
@@ -204,6 +215,7 @@ async function selectSession(id) {
   state.approvalScopes = []
   state.run = initialRunState()
   state.streaming = ""
+  expandedResults.clear()
   renderTitle()
   renderSessions()
   renderApprovals()
@@ -584,7 +596,7 @@ function renderTranscript() {
     renderRun()
     return
   }
-  for (const item of items) {
+  for (const [index, item] of items.entries()) {
     if (item.kind === "assistant") {
       const node = el("article", { class: "message message-assistant" }, [
         el("span", { class: "message-role", text: "assistant" }),
@@ -596,8 +608,10 @@ function renderTranscript() {
       els.transcript.append(
         el("article", { class: "message message-tool" }, [
           el("span", { class: "message-role", text: `tool${item.name ? `:${item.name}` : ""}` }),
-          // Un resultado huérfano no es markdown: va como texto preformateado.
-          el("pre", { class: "message-content", text: item.content }),
+          // Un resultado huérfano es el mismo contenido que el de una llamada —y puede ser enorme—
+          // y no es markdown: se pliega igual. El índice lo identifica mientras el historial solo
+          // crezca por el final.
+          toolResultNode(`tool-${index}`, item.name, item.content),
         ]),
       )
     } else {
@@ -657,8 +671,35 @@ function toolCallNode(call) {
     ]),
     el("pre", { text: JSON.stringify(call.input, null, 2) ?? String(call.input) }),
   ])
-  if (call.state === "done") node.append(el("pre", { text: call.result ?? "" }))
+  if (call.state === "done") node.append(toolResultNode(call.id, call.name, call.result ?? ""))
   return node
+}
+
+/**
+ * Resultado de una tool, plegado por defecto.
+ *
+ * `read_file` devuelve el archivo leído, `write_file` su confirmación con el contenido escrito y
+ * `run_command` la salida del proceso: cualquiera de los tres llena el transcript. El cuerpo va en
+ * un `<details>` que nace cerrado y el `summary` lleva el resumen de `lib/tool-result.js` —líneas,
+ * bytes, código de salida o el fallo—, así que lo plegado sigue diciendo lo que importa. El estado
+ * de apertura vive en `expandedResults` porque el transcript se repinta entero.
+ *
+ * @param {string} key Identidad del resultado dentro del transcript.
+ * @param {string | undefined} name Nombre de la tool que produjo el resultado.
+ * @param {string} content Resultado tal como lo ve el modelo.
+ */
+function toolResultNode(key, name, content) {
+  const { failed, summary } = describeToolResult(name, content)
+  const details = el("details", { class: failed ? "tool-result failed" : "tool-result" }, [
+    el("summary", { text: summary }),
+    el("pre", { text: content }),
+  ])
+  details.open = expandedResults.has(key)
+  details.addEventListener("toggle", () => {
+    if (details.open) expandedResults.add(key)
+    else expandedResults.delete(key)
+  })
+  return details
 }
 
 function renderRun() {

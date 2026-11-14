@@ -16,6 +16,7 @@ import markdownJs from "../../../web/lib/markdown.js" with { type: "text" }
 import runStateJs from "../../../web/lib/run-state.js" with { type: "text" }
 import sseJs from "../../../web/lib/sse.js" with { type: "text" }
 import streamingJs from "../../../web/lib/streaming.js" with { type: "text" }
+import toolResultJs from "../../../web/lib/tool-result.js" with { type: "text" }
 import transcriptJs from "../../../web/lib/transcript.js" with { type: "text" }
 import markedEsm from "../../../web/lib/vendor/marked.esm.js" with { type: "text" }
 import stylesCss from "../../../web/styles.css" with { type: "text" }
@@ -31,6 +32,7 @@ const TABLE: AssetTable = assetTableFromTexts({
   "lib/run-state.js": runStateJs,
   "lib/sse.js": sseJs,
   "lib/streaming.js": streamingJs,
+  "lib/tool-result.js": toolResultJs,
   "lib/transcript.js": transcriptJs,
   "lib/vendor/marked.esm.js": markedEsm,
 })
