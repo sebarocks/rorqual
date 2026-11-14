@@ -17,9 +17,21 @@
   box-sizing: border-box;
 }
 
+/*
+ * El shell ocupa exactamente la ventana y no scrollea: el único contenedor con scroll es el
+ * transcript. `100dvh` sigue al viewport dinámico (barra de URL y teclado en móvil) y `100vh`
+ * queda como respaldo para navegadores que no lo entienden.
+ */
+html {
+  height: 100%;
+}
+
 body {
   margin: 0;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
   background: var(--bg);
   color: var(--text);
   display: flex;
@@ -106,7 +118,9 @@ textarea:focus {
 
 .layout {
   display: grid;
-  grid-template-columns: minmax(15rem, 20rem) 1fr;
+  /* Un solo renglón que puede encogerse: sin `minmax(0, 1fr)` la fila crece con el transcript. */
+  grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
   min-height: 0;
 }
@@ -200,6 +214,7 @@ textarea:focus {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  min-width: 0;
 }
 
 .conversation-head {
@@ -209,6 +224,7 @@ textarea:focus {
   padding: 0.6rem 1rem;
   border-bottom: 1px solid var(--border);
   background: var(--panel);
+  flex: none;
 }
 
 .conversation-head h2 {
@@ -229,6 +245,15 @@ textarea:focus {
   padding: 0.6rem 1rem;
   border-bottom: 1px solid var(--warn);
   background: #2a2416;
+  /* Las aprobaciones no se comen el transcript: si hay muchas, scrollean ellas. */
+  flex: none;
+  max-height: 30dvh;
+  overflow-y: auto;
+}
+
+/* `.approvals` fija `display`, que gana al `hidden` del navegador: hay que retirarlo a mano. */
+.approvals[hidden] {
+  display: none;
 }
 
 .approval {
@@ -300,7 +325,11 @@ textarea:focus {
 
 .transcript {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  /* El scroll no se encadena al body ni mueve el compositor; el hueco de la barra no salta. */
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   padding: 1rem;
   display: flex;
   flex-direction: column;
@@ -372,24 +401,170 @@ textarea:focus {
   font-size: 0.78rem;
 }
 
+/*
+ * Markdown del transcript (M22): los bloques que produce `web/lib/markdown.js`. El contenedor
+ * conserva `pre-wrap` para que un salto de línea simple se siga viendo como antes; los bloques de
+ * código fijan `pre` y las tablas alinean por clase porque la CSP bloquea `style` en línea.
+ */
+.message-content p,
+.message-content ul,
+.message-content ol,
+.message-content blockquote,
+.message-content pre,
+.message-content .md-table {
+  margin: 0 0 0.5rem;
+}
+
+.message-content > :first-child {
+  margin-top: 0;
+}
+
+.message-content > :last-child {
+  margin-bottom: 0;
+}
+
+.message-content h1,
+.message-content h2,
+.message-content h3,
+.message-content h4,
+.message-content h5,
+.message-content h6 {
+  margin: 0.75rem 0 0.35rem;
+  line-height: 1.25;
+  font-size: 1rem;
+}
+
+.message-content h1 {
+  font-size: 1.2rem;
+}
+
+.message-content h2 {
+  font-size: 1.12rem;
+}
+
+.message-content h3 {
+  font-size: 1.04rem;
+}
+
+.message-content ul,
+.message-content ol {
+  padding-left: 1.35rem;
+}
+
+.message-content li + li {
+  margin-top: 0.15rem;
+}
+
+.message-content blockquote {
+  padding-left: 0.7rem;
+  border-left: 2px solid var(--border);
+  color: var(--muted);
+}
+
+.message-content hr {
+  margin: 0.75rem 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.message-content pre {
+  padding: 0.5rem 0.65rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow-x: auto;
+  font-size: 0.8rem;
+}
+
+.message-content pre code {
+  padding: 0;
+  background: none;
+  white-space: pre;
+}
+
+.message-content code {
+  font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+  font-size: 0.85em;
+}
+
+.message-content :not(pre) > code {
+  padding: 0.1rem 0.3rem;
+  background: var(--panel-2);
+  border-radius: 4px;
+}
+
+.message-content a {
+  color: var(--accent);
+}
+
+.message-content .md-table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.message-content table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.message-content th,
+.message-content td {
+  padding: 0.3rem 0.55rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.message-content th {
+  background: var(--panel-2);
+}
+
+.message-content .md-align-center {
+  text-align: center;
+}
+
+.message-content .md-align-right {
+  text-align: right;
+}
+
+.message-content .md-task {
+  margin-right: 0.35rem;
+  vertical-align: middle;
+}
+
+.message-content .md-image {
+  color: var(--muted);
+  font-style: italic;
+}
+
 .empty {
   color: var(--muted);
   font-size: 0.85rem;
   margin: auto;
 }
 
+/*
+ * El compositor es un hijo fijo de la columna, no un elemento `sticky`: al ser el transcript el
+ * único que scrollea, el cuadro queda siempre pegado al borde inferior sin `position` ni cálculos
+ * de alto. `flex: none` evita que se aplaste cuando el historial es largo.
+ */
 .composer {
   display: flex;
   gap: 0.5rem;
   padding: 0.6rem 1rem;
+  padding-bottom: max(0.6rem, env(safe-area-inset-bottom));
   border-top: 1px solid var(--border);
   background: var(--panel);
+  flex: none;
+  box-shadow: 0 -8px 24px rgb(0 0 0 / 0.28);
 }
 
 .composer textarea {
   flex: 1;
   resize: vertical;
   min-height: 2.4rem;
+  max-height: 40dvh;
 }
 
 .badge {
@@ -422,12 +597,16 @@ textarea:focus {
 
 @media (max-width: 720px) {
   .layout {
-    grid-template-columns: 1fr;
+    /* Una columna, dos renglones: la barra de sesiones arriba y la conversación con el resto. */
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
   }
 
   .sidebar {
     border-right: none;
     border-bottom: 1px solid var(--border);
+    /* La lista de sesiones scrollea dentro de su tope y no empuja el compositor fuera de vista. */
+    max-height: 32dvh;
   }
 }
 

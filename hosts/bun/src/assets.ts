@@ -12,10 +12,12 @@ import indexHtml from "../../../web/index.html" with { type: "text" }
 import apiJs from "../../../web/lib/api.js" with { type: "text" }
 import approvalJs from "../../../web/lib/approval.js" with { type: "text" }
 import confirmJs from "../../../web/lib/confirm.js" with { type: "text" }
+import markdownJs from "../../../web/lib/markdown.js" with { type: "text" }
 import runStateJs from "../../../web/lib/run-state.js" with { type: "text" }
 import sseJs from "../../../web/lib/sse.js" with { type: "text" }
 import streamingJs from "../../../web/lib/streaming.js" with { type: "text" }
 import transcriptJs from "../../../web/lib/transcript.js" with { type: "text" }
+import markedEsm from "../../../web/lib/vendor/marked.esm.js" with { type: "text" }
 import stylesCss from "../../../web/styles.css" with { type: "text" }
 
 const TABLE: AssetTable = assetTableFromTexts({
@@ -25,10 +27,12 @@ const TABLE: AssetTable = assetTableFromTexts({
   "lib/api.js": apiJs,
   "lib/approval.js": approvalJs,
   "lib/confirm.js": confirmJs,
+  "lib/markdown.js": markdownJs,
   "lib/run-state.js": runStateJs,
   "lib/sse.js": sseJs,
   "lib/streaming.js": streamingJs,
   "lib/transcript.js": transcriptJs,
+  "lib/vendor/marked.esm.js": markedEsm,
 })
 
 /** Handler puro de assets, sin socket: la tabla ya está en memoria. */

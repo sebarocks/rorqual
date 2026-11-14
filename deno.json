@@ -22,13 +22,15 @@
     "exclude": [
       "research/",
       ".scratch/",
-      ".zed"
+      ".zed",
+      "web/lib/vendor/"
     ]
   },
   "lint": {
     "exclude": [
       "research/",
-      ".scratch/"
+      ".scratch/",
+      "web/lib/vendor/"
     ],
     "rules": {
       "exclude": [

@@ -563,12 +563,80 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   M13/M14. No compite con P16: si llega una TUI, reutiliza el presenter y los comandos.
 - **Depende de.** M1 y M6, ambas hechas. Nada más.
 
+### ACP como transporte de editores (M21)
+
+- **Estado.** **Plan.** Propuesta en [`modo-acp.md`](modo-acp.md); no implementada y sin decisiones
+  registradas. Sale de «sin ficha todavía», donde estaba junto a `execpolicy`, la aprobación de red
+  por host, la ejecución de código del modelo y el PTY. La comparación ya la marcaba como carencia
+  frente a DSH y OpenCode, y el lanzador la anticipó como modo futuro
+  ([`lanzador.md`](lanzador.md#L17), §6).
+- **Problema.** Rorqual no puede ser el proceso hijo que arranca un editor: sus transportes son
+  HTTP/SSE (`serve`/`web`) y terminal (`repl`). Un editor no puede mostrar sesiones, streaming, tools
+  ni aprobaciones. No falta protocolo: falta el modo.
+- **Evidencia.** El harness ya es neutral al transporte —las superficies de `serve` viven en el
+  harness y hablan con `sessionStore`, `runManager`, `events` y el `approval` de cada sesión
+  ([`http-sessions.ts`](../rorqual/src/http-sessions.ts#L1), [`sse.ts`](../rorqual/src/sse.ts#L1))— y
+  el framing JSON-RPC por líneas ya existe para MCP
+  ([`mcp-jsonrpc.ts`](../rorqual/src/mcp-jsonrpc.ts#L146)). `StdinPort` y `OutputPort` ya son de
+  líneas, que es exactamente lo que pide ACP. DSH publica un servidor ACP con `session/new`,
+  `session/list`, `session/resume`, `session/close`, `prompt`, `cancel`, `update` y
+  `request_permission` ([`packages/acp/acp`](../research/deepseek-harness/packages/acp/acp/README.md)).
+- **Propuesta.** Un modo `acp` del lanzador (~100 líneas) y un plugin de transporte en el harness
+  (`rorqual/src/acp/`) que habla ACP v1 estable sobre `stdin`/`stdout`, sin HTTP y sin token. Cada
+  método mapea a un servicio existente; el plan fija el subconjunto, las seis invariantes del modo y
+  las entregas M21.0–M21.6. Fuera de v1: `loadSession`, MCP del cliente, `cwd` por sesión, `modes` y
+  `configOptions`. El Anexo A del plan evalúa, como hipótesis, empezar desde el nivel 3.
+- **Coste.** Mediana. 3–4 días para un hito usable (protocolo + permisos) y 6–10 días para la
+  superficie completa con tests. El modo es barato; el trabajo es la proyección de eventos y la
+  correlación de aprobaciones.
+- **Riesgos.** Que algo escriba en `stdout` y rompa el protocolo (mitigado con un puerto `diagnostics`
+  y una prueba de pureza); que el editor espere un `cwd` libre y el proceso solo tenga uno; que el
+  `tool_call` llegue al cerrar el paso y no al empezar la tool; y que la deriva del protocolo al
+  implementarlo a mano rompa la interoperabilidad.
+- **Preguntas.** Las seis de la §11 del plan (alcance, `cwd`, ubicación, SDK, forma de plugin y
+  `loadSession`); se registran como decisiones al cerrar M21.1–M21.3. No consumen numeración `Q`.
+- **Relación.** Aplica D179/D182 al `stdio`: el transporte es un plugin del harness y el modo es una
+  entrada del lanzador. Usa M6 (vista de sesión), M4 (aprobación y reglas) y M1 (deltas), todas
+  hechas. No compite con M17: ACP no monta `cli` ni presenter. No depende del nivel 3 y no lo
+  compromete (Anexo A).
+- **Depende de.** Nada. M21.6 opcional depende de decidir el replay de historial.
+
+### Markdown en los mensajes del cliente web (M22)
+
+- **Estado.** **Hecha (D183).** Plan en [`markdown-cliente-web.md`](markdown-cliente-web.md):
+  vendor con procedencia, mapper con 23 pruebas puras, enganche en `app.js` y estilos. El sellado
+  por bloques durante el streaming (2b) queda como incremento futuro, no como entrega.
+- **Problema.** El cliente pinta cada mensaje como texto literal —`text` va a `textContent` en
+  [`web/app.js`](../web/app.js#L591), `:598`, `:605` y `:621`—, así que no hay párrafos, listas,
+  énfasis ni bloques de código. La comparación lo marca como `Markdown ❌ textContent, texto
+  literal` ([`comparativa-modo-web.md`](../research/comparativa-modo-web.md#L106)) y como la primera
+  brecha visible de producto ([`comparativa-modo-web.md`](../research/comparativa-modo-web.md#L280)).
+  No es una decisión tomada: es lo que quedó del cliente básico de M19.1 (D181).
+- **Evidencia.** `marked@18.2.0` se verificó antes de decidir: su `lexer` entrega tokens anidados y
+  el módulo no usa DOM, `innerHTML` ni `eval` (50.508 B, MIT, sin dependencias); su `parse` **no
+  sanea** —`<img onerror>` y `href="javascript:"` pasan tal cual—, así que se descarta la vía
+  `parse` → `innerHTML`.
+- **Propuesta.** Vendorizar marked **solo por `lexer`**, con procedencia registrada (versión, sha256,
+  licencia) según [`modelo-extensiones.md`](modelo-extensiones.md) §7, y escribir el mapper a nodos
+  en `web/lib/markdown.js`. Render al cerrar el mensaje (opción 1); el sellado por bloques (opción
+  2b) queda como incremento posterior. Sin cambios de servidor ni de contrato.
+- **Coste.** ~1 día y +50 KB de cliente; nada en `package.json`.
+- **Riesgos.** Acoplamiento a la forma de tokens (mitigado con versión exacta y un fixture en las
+  pruebas del mapper); que el smoke no vea imports de segundo nivel (el mapper es un módulo único);
+  y el peso sin caché, irrelevante en loopback.
+- **Preguntas.** Ninguna abierta. Revertir a parser propio es una decisión nueva que solo cambia
+  `web/lib/markdown.js`: el resto del plan no se mueve.
+- **Relación.** Continúa D180/D181 (el cliente es producto, no roster de plugins) y el P0 #2 de la
+  comparación. No compite con M17: el markdown incremental del REPL es otro presenter y no comparte
+  código.
+- **Depende de.** Nada.
+
 ### Sin ficha todavía
 
 Estas aparecen en la comparación y no merecen ficha hasta que una mejora las desbloquee. No tienen
-código porque no están aprobadas: ACP como transporte de editores (DSH y OpenCode), `execpolicy`
-declarativo para comandos (Codex), aprobación de red por host (Codex), ejecución de código del
-modelo sobre las tools (los cuatro) y PTY persistente (DSH y Codex).
+código porque no están aprobadas: `execpolicy` declarativo para comandos (Codex), aprobación de red
+por host (Codex), ejecución de código del modelo sobre las tools (los cuatro) y PTY persistente (DSH
+y Codex).
 
 ---
 
@@ -636,6 +704,7 @@ encadenar versiones seguidas.
 | 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador, perfiles y artefactos (hechos); kit de autoría y subagentes. |
 | 6     | Superficie (M17)                           | Datos en el bus; seams hechos (M17.1), features en curso (M17.2–M17.4).                |
 | 7     | Transporte (M18)                           | `serve` y `web` como composiciones de plugins; hecha (D179). El replanteo de `web` se cerró en M19 (D180–D181): el cliente es producto simple y el camino 1 no se compromete. |
+| 8     | Editores (M21)                             | Un modo y un transporte más sobre servicios que ya existen; no añade capacidades ni infraestructura. **Plan.** |
 
 **Estado.** Las etapas 0 a 4 están cerradas: M7 (replay), M2 (formato v3 con workspace y modo),
 D120–D123 (confianza), D125–D126 (streaming y vista de sesión) y D127–D129 (prompt, tokens y
@@ -648,8 +717,8 @@ composiciones de plugins sobre el carrier y P21 quedó cerrada. **M19** (D180–
 provisional de `web` —enlace de lanzamiento, cliente básico, catálogo único de assets— y decidió el
 replanteo como bifurcación: se toma el camino 2 y el camino 1 no se compromete. **M20** (D182)
 implementó ese camino: `mount: "profile"`, host de superficie e invariante 10. Queda el backlog:
-**M11 (subagentes)**, **M17 (REPL extensible, entregas (a) y parte de (b))** y la deuda de cada
-ficha.
+**M11 (subagentes)**, **M17 (REPL extensible, entregas (a) y parte de (b))**, **M21 (ACP para
+editores, plan)** y la deuda de cada ficha.
 
 Por qué así y no de otra forma:
 
@@ -671,6 +740,9 @@ Por qué así y no de otra forma:
 - **M17 al final** porque no añade capacidades: ordena la superficie. Depende de que existan los
   datos que presenta (`run.delta`, vista de sesión, servicios por sesión) y de que las tools tengan
   dónde montarse (M10/M12/M14).
+- **M21 después de M18/M20** porque reutiliza la lección del transporte como plugin sin su coste: no
+  hay carrier, ni token, ni admisión que montar. Es el transporte más barato que queda y el que más
+  usuarios potenciales tiene fuera de la terminal.
 
 ---
 
@@ -783,7 +855,16 @@ Lo que sigue, en el orden de la sección 8.
    `carrier.register` (toda ruta declara `access`) y en la verificación del hash antes de importar.
    El efecto llega en el siguiente arranque, sin HMR. S3-full (sesiones hijas del contexto de perfil)
    queda fuera de alcance, igual que el roster del cliente (camino 1).
-10. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
+10. **M21 — ACP para editores** (plan, sin empezar). Modo `acp` y plugin de transporte sobre ACP v1
+    estable: `stdin`/`stdout`, sin HTTP ni token, con cada método mapeado a `sessionStore`,
+    `runManager`, `events` y el `approval` de la sesión. El plan está en
+    [`modo-acp.md`](modo-acp.md) y el Anexo A evalúa empezar desde el nivel 3. Entregas M21.1–M21.6;
+    el hito usable son M21.1 + M21.3.
+11. **M22 — markdown en los mensajes del cliente web** (hecha, D183). Vendor de `marked` solo por
+    `lexer` con procedencia registrada, mapper propio a nodos y render al cerrar el mensaje; el
+    sellado por bloques durante el streaming queda como incremento. Plan en
+    [`markdown-cliente-web.md`](markdown-cliente-web.md).
+12. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
     de `fs` (**P14**), la publicación dual (**P10.6**), los perfiles (**P17**) y las extensiones
     (**P19** y la confirmación tipada **P20**) se siguen en las fichas de cada mejora. **M16.5**
     (publicación del paquete de autoría) queda fuera de alcance por **D173**; reabrirlo es una

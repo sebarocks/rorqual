@@ -45,10 +45,14 @@ export const ASSET_ENTRIES: readonly AssetEntry[] = Object.freeze([
   { route: "/lib/api.js", file: "lib/api.js", contentType: JS },
   { route: "/lib/approval.js", file: "lib/approval.js", contentType: JS },
   { route: "/lib/confirm.js", file: "lib/confirm.js", contentType: JS },
+  { route: "/lib/markdown.js", file: "lib/markdown.js", contentType: JS },
   { route: "/lib/run-state.js", file: "lib/run-state.js", contentType: JS },
   { route: "/lib/sse.js", file: "lib/sse.js", contentType: JS },
   { route: "/lib/streaming.js", file: "lib/streaming.js", contentType: JS },
   { route: "/lib/transcript.js", file: "lib/transcript.js", contentType: JS },
+  // Tercero vendorizado (M22): solo se sirve. Su procedencia, versión y hash viven en
+  // `web/lib/vendor/README.md`; no se edita ni se formatea.
+  { route: "/lib/vendor/marked.esm.js", file: "lib/vendor/marked.esm.js", contentType: JS },
 ])
 
 /** Tabla lista para servir: ruta pública → cuerpo y tipo. */

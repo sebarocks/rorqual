@@ -11,7 +11,7 @@
  * La composición es de bearer y CORS porque Deno no tiene tarro de cookies: el flujo de lanzamiento
  * y cookie del modo `web` se prueba en `launcher/tests/modes.test.ts`, con el servidor falso. Lo que
  * sí comprueba este smoke es el cliente: que todos los assets del catálogo se sirvan y que cada
- * módulo que importa `app.js` responda 200 (el fallo que dejó la página en blanco).
+ * import relativo de cualquier módulo servido responda 200 (el fallo que dejó la página en blanco).
  */
 import { Context } from "@stroma/core"
 import {
@@ -54,6 +54,21 @@ const checks: string[] = []
 const check = (label: string, ok: boolean): void => {
   if (!ok) throw new Error(`smoke:web failed: ${label}`)
   checks.push(label)
+}
+
+/**
+ * Ruta pública de un import relativo a la ruta del módulo que lo hace. Un bare specifier no lo
+ * sirve ningún host, así que devuelve `undefined` y no se comprueba.
+ */
+function resolveModuleRoute(from: string, specifier: string): string | undefined {
+  if (!specifier.startsWith(".")) return undefined
+  const segments = from.slice(0, from.lastIndexOf("/") + 1).split("/").filter((part) => part !== "")
+  for (const part of specifier.split("/")) {
+    if (part === "" || part === ".") continue
+    if (part === "..") segments.pop()
+    else segments.push(part)
+  }
+  return `/${segments.join("/")}`
 }
 
 function memoryFileSystem(): SessionFileSystem {
@@ -125,17 +140,35 @@ check(
   "todas las rutas del catálogo responden 200",
   routeStatuses.every((entry) => entry.status === 200),
 )
-// El fallo que dejó la página en blanco: `app.js` importa un módulo que ningún host servía. Se
-// comprueba contra el catálogo y no contra una lista copiada a mano.
-const imported = [...appJs.matchAll(/from "\.\/(lib\/[^"]+)"/g)].map((match) => `/${match[1]}`)
-check("app.js importa al menos un módulo de lib/", imported.length > 0)
-const importedStatuses = await Promise.all(
-  imported.map(async (path) => (await assets(new Request(`${WEB_ORIGIN}${path}`))).status),
+// El fallo que dejó la página en blanco: un módulo importa otro que ningún host sirve. Se recorren
+// todos los JS del catálogo —app.js, sus módulos y el vendor— y cada import relativo se resuelve
+// contra el catálogo y contra el servidor, no contra una lista copiada a mano.
+const jsRoutes = ASSET_ENTRIES
+  .filter((entry) => entry.contentType.startsWith("text/javascript"))
+  .map((entry) => entry.route)
+const moduleImports: Array<{ from: string; path: string }> = []
+for (const route of jsRoutes) {
+  const body = route === "/app.js"
+    ? appJs
+    : await (await assets(new Request(`${WEB_ORIGIN}${route}`))).text()
+  for (const match of body.matchAll(/from\s+"([^"]+)"/g)) {
+    const path = resolveModuleRoute(route, match[1])
+    if (path !== undefined) moduleImports.push({ from: route, path })
+  }
+}
+check("app.js importa al menos un módulo", moduleImports.some((entry) => entry.from === "/app.js"))
+const importStatuses = await Promise.all(
+  moduleImports.map(async (entry) => ({
+    ...entry,
+    status: (await assets(new Request(`${WEB_ORIGIN}${entry.path}`))).status,
+  })),
 )
 check(
-  "cada módulo que importa app.js está en el catálogo y responde 200",
-  imported.every((path) => ASSET_ENTRIES.some((entry) => entry.route === path)) &&
-    importedStatuses.every((status) => status === 200),
+  "cada import relativo de un módulo servido está en el catálogo y responde 200",
+  importStatuses.length > 0 &&
+    importStatuses.every((entry) =>
+      entry.status === 200 && ASSET_ENTRIES.some((asset) => asset.route === entry.path)
+    ),
 )
 const missing = await assets(new Request(`${WEB_ORIGIN}/no-existe.js`))
 check(

@@ -1751,3 +1751,70 @@ responde; un `inject` que el proceso no publica se reporta—, 2 en `launcher/te
 —`serve` monta la superficie del perfil seleccionado y no la monta sin perfil— y `smoke:surface`
 con 5 comprobaciones contra un `serve` real. La suite queda en **938** pruebas y `deno task verify`
 en 0.
+
+## Etapa 8 — M22 (markdown en el cliente web)
+
+### M22.0 — El tokenizador se presta y el mapper es propio (D183)
+
+El cliente pinta los mensajes como texto literal en cuatro sitios de `web/app.js`
+([`app.js`](../web/app.js#L591), `:598`, `:605` y `:621`), y la comparación lo tenía por la primera
+brecha visible de producto (P0 #2 de [`comparativa-modo-web.md`](../research/comparativa-modo-web.md#L280)).
+El plan queda en [`markdown-cliente-web.md`](markdown-cliente-web.md), con las cuatro opciones de
+tokenizador y las cuatro de streaming con sus costes; esta entrada registra la decisión, no la
+implementación.
+
+**Qué cambia (cuando se implemente).** Un asset vendorizado —`marked@18.2.0`, 50.508 B, MIT,
+sha256 `162194ea902a9d6eca6011bb42b5732991ca650e017d0375b76f4204810c6c14`, sin dependencias, sin DOM
+ni `eval`— del que se usa **solo** `lexer`; un mapper propio de tokens a nodos en
+`web/lib/markdown.js`, con la fábrica de nodos inyectada para probarlo sin DOM; render al cerrar el
+mensaje (opción 1); estilos acotados a `.message-content`; y una entrada en el catálogo más los dos
+hosts que declaran cada archivo. Nada de servidor.
+
+**D183 · El tokenizador se presta y el render se escribe.** Se descarta `marked.parse()` → HTML
+porque marked **no sanea** —`<img src=x onerror=…>` y `href="javascript:"` pasan tal cual, verificado
+contra la versión pineada— y dejar la CSP como única barrera para HTML del modelo no es el trato que
+este cliente acepta; con `lexer` el HTML crudo llega como token y se neutraliza en el mapper. Se
+descarta el parser propio porque el mapper se escribe igual en los dos caminos y el riesgo real está
+en el tokenizador —precedencia de énfasis, listas anidadas—, no en el mapeo. Se descarta el
+incremental real (2c) porque su precio en DSH —360 líneas de incremental más 552 de test, con React
+y build— no se traslada a un cliente que no tiene ninguno de los dos: el sellado por bloques (2b)
+queda como incremento posterior. El vendor se registra con la disciplina de procedencia de
+[`modelo-extensiones.md`](modelo-extensiones.md) §7 —versión, hash y licencia— y no se llama
+«auditable». La decisión es barata de deshacer: revertir a parser propio solo cambia
+`web/lib/markdown.js`.
+
+**Hecho (M22.1).** `web/lib/vendor/marked.esm.js` —`18.2.0`, 50.508 B, sha256
+`162194ea902a9d6eca6011bb42b5732991ca650e017d0375b76f4204810c6c14`— y `marked.LICENSE`, con la
+procedencia y el procedimiento de actualización en `web/lib/vendor/README.md`. La ruta
+`/lib/vendor/marked.esm.js` se declara en el catálogo y en los hosts Deno y Bun —Node la lee del
+catálogo, como el resto— y `web/lib/vendor/` queda excluido de `fmt` y `lint` para que la
+herramienta no reescriba el dist. Los tres hosts responden 200 con `text/javascript` y 50.508 B, la
+tabla sigue fallando cerrada si un host no declara el archivo, la suite queda en **938** pruebas y
+`smoke:web` en verde.
+
+**Hecho (M22.2).** `web/lib/markdown.js` mapea los tokens de marked a nodos con la fábrica
+inyectada —`create(tag, props, children)` más `create.text(value)`, que es lo que `el()` no
+construye— y no toca el DOM: los `html` crudos salen como texto, los enlaces solo admiten `http:`,
+`https:`, `mailto:` y `#`, las imágenes quedan en su texto alternativo, el lenguaje de un fence se
+sanea antes de ir a la clase y la alineación de tabla va por clase porque la CSP bloquea `style` en
+línea. `web/tests/markdown.test.ts` añade **23 pruebas** puras, con un `create` falso, incluida una
+que fija el contrato de tokens de `marked@18.2.0` para que un bump que lo cambie falle ahí y no en
+el render.
+
+**Hecho (M22.3).** `app.js` gana `messageContent(text)` —un `<div class="message-content">` con los
+nodos del mapper— en assistant y user, y el resultado huérfano de tool pasa a `<pre>`; el texto en
+vuelo sigue literal hasta que el mensaje cierra (opción 1). `lib/markdown.js` entra en el catálogo y
+en los hosts Deno y Bun, y `styles.css` añade los bloques del markdown —párrafos, títulos, listas,
+cita, `hr`, `pre`/`code`, tabla con scroll y `md-align-*`/`md-task`/`md-image`—, con `pre-wrap` en el
+contenedor para conservar los saltos de línea simples que ya se veían.
+
+**Validación.** **961** pruebas (23 nuevas del mapper), `smoke:web` con 36 comprobaciones, `deno task
+verify` en 0, y `deno check` y `deno fmt --check` limpios sobre `app.js`. El smoke deja de mirar solo
+`app.js`: recorre los imports relativos de todos los JS servidos —el mapper y su vendor incluidos— y
+falla si alguno no está en el catálogo; se comprobó en negativo, rompiendo el import del vendor y
+viendo el smoke fallar. Sin pruebas de DOM: el navegador no entra en esta mejora y el nodo en vuelo
+queda fuera de riesgo por la opción 1, que no lo re-renderiza.
+
+**Queda.** El sellado por bloques (2b) y el resaltado de código (P0 #4) no son parte de M22 y siguen
+en el backlog. Las sesiones guardadas en el repo son de humo —19 mensajes de assistant, un fence y
+cero tablas—, así que la decisión no se apoya en la frecuencia real de GFM.

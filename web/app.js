@@ -12,6 +12,7 @@
 import { ApiError, createApi } from "./lib/api.js"
 import { formatApprovalDetails } from "./lib/approval.js"
 import { createConfirmation } from "./lib/confirm.js"
+import { markdownNodes } from "./lib/markdown.js"
 import {
   initialRunState,
   reduceRunState,
@@ -87,6 +88,14 @@ const state = {
  */
 let streamGeneration = 0
 
+/**
+ * Seguimiento del fondo del transcript. Mientras el lector está abajo, cada mensaje nuevo lo deja
+ * ahí; si scrollea hacia arriba a leer historial, el stream no lo devuelve al fondo a la fuerza.
+ * El margen de 32px absorbe el redondeo de `scrollTop` sin fingir que el lector se movió.
+ */
+const TAIL_SLACK = 32
+let followTail = true
+
 /** Confirmación de borrado en dos pasos; el estado no vive en el DOM porque se re-renderiza (F4). */
 const deleteConfirmations = createConfirmation({ onExpire: () => renderSessions() })
 
@@ -102,6 +111,10 @@ els.input.addEventListener("keydown", (event) => {
     event.preventDefault()
     void sendMessage()
   }
+})
+// Solo el gesto del lector mueve `followTail`: el scroll programático hacia el fondo lo reactiva.
+els.transcript.addEventListener("scroll", () => {
+  followTail = atTail()
 })
 globalThis.addEventListener("beforeunload", () => closeStream())
 
@@ -182,6 +195,9 @@ async function deleteSession(id) {
 async function selectSession(id) {
   if (!state.api) return
   closeStream()
+  // Cambiar de sesión siempre abre por el final del historial, aunque la anterior quedara a medio
+  // leer.
+  followTail = true
   state.selectedId = id
   state.messages = []
   state.approvals = []
@@ -530,7 +546,31 @@ function renderQuarantine(quarantined) {
     `${quarantined.length} archivo(s) en cuarentena: ${ids}. Revisa los .corrupt del directorio de sesiones.`
 }
 
+/** ¿El transcript está enseñando su última línea (con el margen de `TAIL_SLACK`)? */
+function atTail() {
+  const t = els.transcript
+  return t.scrollHeight - t.scrollTop - t.clientHeight <= TAIL_SLACK
+}
+
+/** Baja al último mensaje solo si el lector no se fue a mirar el historial. */
+function stickToTail() {
+  if (!followTail) return
+  els.transcript.scrollTop = els.transcript.scrollHeight
+}
+
+/**
+ * Deja el scroll donde corresponde tras repintar el transcript: al fondo si el lector lo seguía, o
+ * en su posición anterior —acotada al alto nuevo— si estaba leyendo historial.
+ */
+function settleScroll(previousTop) {
+  const bottom = els.transcript.scrollHeight - els.transcript.clientHeight
+  els.transcript.scrollTop = followTail ? bottom : Math.min(previousTop, bottom)
+}
+
 function renderTranscript() {
+  // `replaceChildren` reinicia el scroll: la posición del lector se mide antes de vaciar el nodo y
+  // se restaura después, porque el stream sigue llegando mientras alguien lee hacia arriba.
+  const previousTop = els.transcript.scrollTop
   els.transcript.replaceChildren()
   const items = deriveTranscript(state.messages)
   if (items.length === 0 && state.streaming === "") {
@@ -540,6 +580,7 @@ function renderTranscript() {
         text: state.selectedId ? "Sin mensajes." : "Selecciona una sesión.",
       }),
     )
+    settleScroll(previousTop)
     renderRun()
     return
   }
@@ -548,21 +589,22 @@ function renderTranscript() {
       const node = el("article", { class: "message message-assistant" }, [
         el("span", { class: "message-role", text: "assistant" }),
       ])
-      if (item.content) node.append(el("p", { class: "message-content", text: item.content }))
+      if (item.content) node.append(messageContent(item.content))
       for (const call of item.toolCalls) node.append(toolCallNode(call))
       els.transcript.append(node)
     } else if (item.kind === "tool") {
       els.transcript.append(
         el("article", { class: "message message-tool" }, [
           el("span", { class: "message-role", text: `tool${item.name ? `:${item.name}` : ""}` }),
-          el("p", { class: "message-content", text: item.content }),
+          // Un resultado huérfano no es markdown: va como texto preformateado.
+          el("pre", { class: "message-content", text: item.content }),
         ]),
       )
     } else {
       els.transcript.append(
         el("article", { class: "message message-user" }, [
           el("span", { class: "message-role", text: "user" }),
-          el("p", { class: "message-content", text: item.content }),
+          messageContent(item.content),
         ]),
       )
     }
@@ -570,7 +612,7 @@ function renderTranscript() {
   // Texto en vuelo (M1): se pinta como un assistant más, pero no forma parte de la lista de
   // mensajes. Al llegar el mensaje cerrado, el buffer se vacía y el nodo desaparece.
   if (state.streaming !== "") els.transcript.append(streamingNode())
-  els.transcript.scrollTop = els.transcript.scrollHeight
+  settleScroll(previousTop)
   renderRun()
 }
 
@@ -586,7 +628,8 @@ function streamingNode() {
  * Actualiza el texto en vuelo sin reconstruir el transcript.
  *
  * Si el buffer queda vacío, retira el nodo; si el nodo existe, cambia su texto; si no existe, lo
- * añade al final. Mantener el scroll al fondo es parte de la misma operación.
+ * añade al final. Mantener el scroll al fondo —cuando el lector lo sigue— es parte de la misma
+ * operación.
  */
 function updateStreaming() {
   const current = els.transcript.querySelector(".message-streaming")
@@ -600,7 +643,7 @@ function updateStreaming() {
   } else {
     els.transcript.append(streamingNode())
   }
-  els.transcript.scrollTop = els.transcript.scrollHeight
+  stickToTail()
 }
 
 function toolCallNode(call) {
@@ -726,4 +769,21 @@ function el(tag, props = {}, children = []) {
   }
   for (const child of children) node.append(child)
   return node
+}
+
+/**
+ * Fábrica para el mapper de markdown (M22): `el()` construye elementos y `create.text` los nodos de
+ * texto, que `el()` no sabe crear.
+ */
+function create(tag, props, children) {
+  return el(tag, props, children)
+}
+create.text = (value) => document.createTextNode(value)
+
+/**
+ * Contenido de un mensaje: markdown para el modelo (assistant y user) y texto literal para el
+ * resto. El escape es por construcción: el mapper solo produce nodos y atributos que él decide.
+ */
+function messageContent(text) {
+  return el("div", { class: "message-content" }, markdownNodes(text, create))
 }
