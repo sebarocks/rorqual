@@ -2,19 +2,18 @@
 
 | Campo             | Valor                                                                                                                                                                                                    |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado            | **Plan (propuesta).** No implementado; sin decisiones registradas. Promovido desde «sin ficha todavía» a la ficha M21 ([`mejoras-pendientes.md`](mejoras-pendientes.md#L566)).                                                       |
+| Estado            | **En curso.** M21.0 cerrado (decisiones D184–D186) y **M21.1–M21.3 implementados**: `acp.server`, el modo y los permisos, con `deno task verify` en 0. Quedan M21.4–M21.6. Promovido desde «sin ficha todavía» a la ficha M21 ([`mejoras-pendientes.md`](mejoras-pendientes.md#L566)). |
 | Ficha             | M21 de [`mejoras-pendientes.md`](mejoras-pendientes.md#L566).                                                                                                                                             |
 | Ámbito            | Un modo `acp` del lanzador y una superficie de transporte del harness; nada de `@stroma/core`.                                                                                                            |
-| Contratos nuevos | `AcpServer` (componente), `DiagnosticsPort` (puerto opcional del lanzador) y, si se aprueba, `toolCallId` en `ToolExecutionRequest`/`ApprovalRequest`.                                                   |
+| Contratos nuevos | `AcpServer` (componente), `diagnostics` (puerto opcional del lanzador) y, si se aprueba, `toolCallId` en `ToolExecutionRequest`/`ApprovalRequest`.                                                          |
 | No toca           | `@stroma/core`, el formato de sesión, el pipeline de tools y el catálogo de plugins de `serve`/`web`.                                                                                                     |
 | Documentos        | [`lanzador.md`](lanzador.md) (modos y costuras), [`plugin-first.md`](plugin-first.md) (D131), [`niveles-plugin-first.md`](niveles-plugin-first.md) (nivel 3, Anexo A), [`modo-serve.md`](modo-serve.md) (transporte como plugins). |
 | Verificación      | `deno task verify` en 0, contrato de modos extendido y un smoke que habla JSON-RPC crudo contra un `acp` real.                                                                                           |
 
-Este documento es un plan: fija el subconjunto del protocolo, el reparto entre harness y lanzador, las
-decisiones que hay que tomar y las entregas. **No se ha implementado nada.** Las decisiones se
-proponen con la numeración siguiente a D182 y se registran en [`development-log.md`](development-log.md)
-solo al cerrar cada entrega; las preguntas propias no consumen numeración `Q` hasta que la ficha se
-apruebe.
+Este documento es la ficha de M21: fija el subconjunto del protocolo, el reparto entre harness y
+lanzador, las decisiones tomadas y las entregas. Las seis preguntas de §11 están respondidas desde
+M21.0 y registradas en [`development-log.md`](development-log.md) como **D184–D186**; las preguntas
+propias no consumen numeración `Q`.
 
 ---
 
@@ -45,16 +44,23 @@ Rorqual no necesita.
 | `session/new`, `session/prompt`, `session/cancel`, `session/update` | Obligatorias de la base. |
 | `sessionCapabilities.list`                                | Sí (`sessionStore.groups()`).  |
 | `sessionCapabilities.resume`                              | Sí (`sessionStore.open`).      |
-| `sessionCapabilities.close`                               | Sí (`ManagedSession.dispose`). |
-| `sessionCapabilities.delete` / `fork`                     | Sí (`remove` / `fork`).        |
-| `sessionCapabilities.additionalDirectories`              | No: una raíz por proceso (§4.1). |
+| `sessionCapabilities.close`                               | Sí (`ManagedSession.dispose`); idempotente, como pide el protocolo. |
+| `sessionCapabilities.delete`                              | Sí (`sessionStore.remove`).    |
+| `sessionCapabilities.fork`                                | **No existe en ACP v1**: el protocolo no tiene `session/fork`. `fork` y `clone` del store siguen siendo de `repl`/`web`. |
+| `sessionCapabilities.additionalDirectories`               | No: una raíz por proceso (§4.1). |
+| `sessionCapabilities.systemPrompt`                        | No: un `systemPrompt` no nulo se rechaza con `invalid_params`. |
 | `loadSession`                                             | **No en v1**: exige replay de historial; entrega M21.6. |
 | `promptCapabilities.embeddedContext`                      | Sí: `resource_link` y recursos embebidos se aplanan a texto. |
 | `promptCapabilities.image` / `audio`                      | **No**: el mensaje es `content: string`. |
 | `mcpCapabilities`                                         | **No**: MCP se monta en la raíz, no por sesión (§4.2). |
 | `session/set_mode`                                        | No: el modo de ejecución es fijo al crear la sesión. |
 | `session/set_config_option`                               | No: no hay catálogo de modelos (la ruta del LLM la fija el arranque). |
-| `session/fork` de una sesión en ejecución                 | Rechazo `conflict`, como ya hace el store. |
+
+Las claves de `agentCapabilities` viajan como objetos —`{ close: {}, list: {}, resume: {}, delete: {} }`
+y `promptCapabilities: { image: false, audio: false, embeddedContext: true }`—, nunca como `true` ni
+como `false` en el caso de `sessionCapabilities`: la ausencia de la clave es «no soportado». Un
+método de un modo no anunciado —`session/fork`, `session/load`, `session/set_mode`— se rechaza con
+`-32601`, que es lo que el cliente espera de una capacidad ausente.
 
 Los métodos de cliente (`fs/read_text_file`, `fs/write_text_file`, `terminal/*`, `elicitation/create`)
 **no se llaman**: Rorqual tiene su propio `fs` y su propio `shell`, y delegarlos al editor cambiaría
@@ -76,10 +82,9 @@ anunciarlos; Rorqual no los usa.
 | `session/request_permission` | `approval.requested` → `ManagedSession.service("approval").resolve(id, decisión)` ([`approval.ts`](../rorqual/src/capabilities/approval.ts#L337)). |
 | `session/list`           | `sessionStore.groups()` y `view()`; el `workspace` grabado es el filtro `cwd` ([`sessions.ts`](../rorqual/src/sessions.ts#L812)). |
 | `session/resume`         | `sessionStore.open(id)`; el `cwd` se valida contra el `workspace` de la cabecera.                                          |
-| `session/close`          | `ManagedSession.dispose()` ([`contracts.ts`](../rorqual/src/contracts.ts#L597)).                                           |
+| `session/close`          | `ManagedSession.dispose()` ([`contracts.ts`](../rorqual/src/contracts.ts#L597)); sobre una sesión desconocida o ya cerrada responde `{}`, no error. |
 | `session/delete`         | `sessionStore.remove(id)`.                                                                                                 |
-| `session/fork`           | `sessionStore.fork(id, entryId)` o `clone(id)`.                                                                            |
-| `tool_call`              | `run.message` con `toolCalls: ToolCall[]` → un `tool_call` por llamada ([`contracts.ts`](../rorqual/src/contracts.ts#L35)). |
+| `tool_call`              | `run.message` con `toolCalls: ToolCall[]` → un `tool_call` por llamada, con `status: "in_progress"` y antes de que la tool corra ([`contracts.ts`](../rorqual/src/contracts.ts#L35)). |
 | `tool_call_update`       | Mensaje `role: "tool"` con `toolCallId` → `tool_call_update` con `status` y `content`/`diff`.                              |
 | `usage_update`           | `usage` del mensaje `assistant` y la medición del medidor de tokens.                                                       |
 | `available_commands_update` | Servicio `commands` (opcional, M21.6).                                                                                  |
@@ -98,7 +103,7 @@ composición ([`root.ts`](../hosts/deno/src/root.ts#L139)); `SessionCreateOption
 graba metadata para agrupar. `session/new { cwd }` puede por tanto pedir un directorio que el proceso
 no puede honrar.
 
-**Decisión propuesta.** `acp` = un proceso por workspace. En `session/new`, `session/resume` y
+**Decisión (D184).** `acp` = un proceso por workspace. En `session/new`, `session/resume` y
 `session/load`, un `cwd` que no coincida —resuelto con `realPath` y comparación canónica— se rechaza
 con `invalid_params` y un mensaje que dice cuál es el workspace del proceso. `additionalDirectories`
 se rechaza igual mientras no exista una composición por sesión.
@@ -116,23 +121,32 @@ Un editor pasa sus servidores MCP en `session/new`. En Rorqual MCP se monta en e
 un catálogo construido en código antes de que existan sesiones
 ([`mcp.ts`](../rorqual/src/capabilities/mcp.ts#L1)); no hay montaje por sesión.
 
-**Decisión propuesta.** `mcpCapabilities` en `false` y `invalid_params` si llega un `mcpServers` no
+**Decisión (D184).** `mcpCapabilities` en `false` y `invalid_params` si llega un `mcpServers` no
 vacío. La alternativa —montar MCP por sesión— es una capacidad, no un transporte, y no debe entrar
 por la puerta de ACP. El editor que quiera sus servidores tendrá que esperar a que el despliegue los
 declare, como hoy.
 
-### 4.3 Sin eventos de ciclo de vida de tools (dificultad media, degradación aceptada)
+### 4.3 Ciclo de vida de tools (dificultad baja: el orden ya sirve)
 
 El bus no tiene `tool.started`/`tool.finished`: el ciclo se deriva de los roles del transcript
-([`sse.ts`](../rorqual/src/sse.ts#L1) lo dice explícitamente). El mensaje `assistant` se apunta antes
-de ejecutar las tools ([`agent.ts`](../rorqual/src/agent.ts#L60)), así que el `tool_call` de ACP
-llega cuando terminó el paso, no cuando empieza la tool. Además `ToolExecutionRequest` y
-`ApprovalRequest` **no llevan el `toolCallId`** ([`contracts.ts`](../rorqual/src/contracts.ts#L1302)),
-así que la aprobación no se puede correlacionar con la llamada concreta.
+([`sse.ts`](../rorqual/src/sse.ts#L1) lo dice explícitamente). Lo que importa para ACP es **cuándo**
+llega cada rol, y el orden del loop ya es el bueno: `agent.ts` apunta el mensaje `assistant` —con sus
+`toolCalls`— **antes** de ejecutar las tools ([`agent.ts`](../rorqual/src/agent.ts#L68) frente a
+[`agent.ts`](../rorqual/src/agent.ts#L71)), y `session.append` avisa a sus oyentes de forma síncrona
+([`sessions.ts`](../rorqual/src/sessions.ts#L1219)), así que `run.message` sale antes de que la tool
+empiece. `tool_call` se emite por tanto al empezar la tool, con `status: "in_progress"`, y
+`tool_call_update` al cerrarla, con `completed` o `failed`. Un `status: "pending"` —el que ACP prevé
+mientras el input aún se streamea— no es alcanzable, porque `Llm.stream` ensambla los tool calls al
+cerrar y no hay deltas parciales: se pasa directo a `in_progress`, que el protocolo admite.
 
-**Decisión propuesta.** En v1 se deriva (las tools se ejecutan en secuencia, y `inputDigest`
-desambigua), y M21.6 añade `toolCallId` al seam: es una ampliación opcional del contrato, sin cambio
-de comportamiento, que además mejora el cliente web, que hoy hace la misma deducción. Dos eventos
+Queda una carencia real, y es pequeña: `ToolExecutionRequest` y `ApprovalRequest` **no llevan el
+`toolCallId`** ([`contracts.ts`](../rorqual/src/contracts.ts#L1302)), así que la solicitud de permiso
+se correlaciona por posición y `inputDigest`, no por id. Basta en v1 porque las tools se ejecutan en
+secuencia y el mensaje `assistant` fija el orden, pero depende de ese invariante.
+
+**Decisión (D184).** En v1 se deriva, con una llamada en vuelo por sesión como invariante declarada.
+M21.6 puede añadir `toolCallId` al seam —ampliación opcional del contrato, sin cambio de
+comportamiento, que además mejora el cliente web, que hoy hace la misma deducción—. Dos eventos
 nuevos en el bus (`tool.started`, `tool.finished`) quedan como entrega separada porque tocan el
 contrato de eventos y el replay.
 
@@ -142,18 +156,32 @@ contrato de eventos y el replay.
 puerto de diagnóstico; los procesos hijos no contaminan porque se capturan con `stdout: "piped"`
 ([`platform.ts`](../platforms/deno/src/platform.ts#L119)).
 
-**Decisión propuesta.** Un puerto opcional `diagnostics?: (line: string) => void` en
-`LauncherPorts`, que los tres arneses resuelven a `console.error`. `acp` no escribe líneas humanas:
-usa `output` para frames y `diagnostics` para avisos. Una prueba compara `stdout` exacto durante un
-turno completo con tools y aprobación, y falla si aparece un byte fuera de frame.
+El riesgo no está solo en el modo: **el lanzador también escribe texto humano en `output`** —la ayuda,
+`--show` y, sobre todo, todos los errores de arranque y de driver
+([`launch.ts`](../launcher/src/launch.ts#L52), [`launch.ts`](../launcher/src/launch.ts#L122)). Con un
+`diagnostics` que solo use el modo, un fallo de composición o un `--profile` ilegible se imprimiría
+en medio del protocolo antes de que exista una conexión.
+
+**Decisión (D185).** Un puerto opcional `diagnostics?: (line: string) => void` en `LauncherPorts`, que
+los tres arneses resuelven a `console.error`, y **es el canal de todo el lanzador**: `launch.ts` lo
+prefiere y cae en `output` cuando no está, así que `repl`, `serve` y `web` no cambian ni una línea. El
+modo `acp` aporta `diagnostics` y deja `output` para frames. `--help` y `--show` siguen por `output`
+en todos los modos: un editor no los pasa, y esconderlos rompería la CLI. Una prueba compara `stdout`
+exacto durante un turno completo con tools y aprobación, y falla si aparece una línea que no sea
+JSON-RPC válido.
 
 ### 4.5 Plazos de aprobación (dificultad baja)
 
 El default de la capacidad es cinco minutos ([`approval.ts`](../rorqual/src/capabilities/approval.ts#L83)).
-Un editor puede dejar el diálogo abierto. **Decisión propuesta.** `acp` exige un perfil con
-`approval.timeoutMs` alto (el perfil lo puede fijar hasta `MAX_TIMEOUT_MS`, 2³¹−1 ms; por encima la
-plataforma desborda el temporizador, [`approval.ts`](../rorqual/src/capabilities/approval.ts#L93)), y
-una cancelación del run abandona la petición saliente: la respuesta tardía del cliente se descarta.
+Un editor puede dejar el diálogo abierto, y no se le puede pedir al usuario que escriba un perfil para
+que su agente no se rinda a los cinco minutos.
+
+**Decisión (D185).** El puente sube el plazo él mismo al montar la sesión, con
+`ApprovalService.update({ timeoutMs })` ([`contracts.ts`](../rorqual/src/contracts.ts#L2204)), hasta
+`MAX_TIMEOUT_MS` (2³¹−1 ms, el techo de la plataforma). Es autoridad por sesión y no un global, así
+que no afecta a otra sesión ni a otro modo. Un perfil puede seguir fijando el plazo; el puente solo lo
+alarga si es menor. Una cancelación del run abandona la petición saliente y la respuesta tardía del
+cliente se descarta.
 
 ### 4.6 Menores
 
@@ -175,6 +203,27 @@ una cancelación del run abandona la petición saliente: la respuesta tardía de
   resumen textual, como el recorte de 12 líneas que ya hace [`tool-view.ts`](../rorqual/src/tool-view.ts#L42).
 - **`session/update` antes de la respuesta.** El `prompt` no puede responder antes de haber escrito
   los updates de su turno: hace falta una cadena de escritura por sesión y drenarla antes de cerrar.
+- **El mensaje final no se reenvía.** Con `run.delta` emitiendo `agent_message_chunk`, el mensaje
+  `assistant` de `run.message` solo aporta `usage`, las tool calls y el cierre: volver a emitirlo como
+  chunk duplicaría el texto en el cliente. Es la misma regla que el cliente web ya aplica desde
+  M17.2, y merece una prueba propia.
+- **Los mensajes `system` no se proyectan.** El prompt se persiste como parches de secciones en
+  mensajes `role: "system"` ([`prompt.ts`](../rorqual/src/capabilities/prompt.ts#L159)), que pasan por
+  `session.append` y por tanto por `run.message`. El puente los ignora: ACP solo conoce `user`,
+  `assistant` y `tool`.
+- **`usage_update` casi siempre se omite.** Lleva `used` y `size`, y `size` es la ventana del modelo,
+  que Rorqual no conoce (no hay catálogo de modelos). Se emite solo si `TokenMeasurement.limit` existe
+  —el medidor ya lo expone ([`contracts.ts`](../rorqual/src/contracts.ts#L64))—, como hace DSH.
+- **`session/close` es idempotente.** Sobre una sesión desconocida o ya cerrada responde `{}`; el
+  protocolo dice que el cliente debe tratar `-32002` como cierre correcto y no conviene hacerle
+  distinguir los dos casos.
+- **`systemPrompt` se rechaza.** `session/new`, `session/resume` y `session/load` pueden traerlo, pero
+  no se anuncia `sessionCapabilities.systemPrompt`: un valor no nulo se rechaza con `invalid_params`
+  en vez de ignorarlo, para no fingir que se aplicó.
+- **Tope de línea en la entrada.** `LineFramer` acota la línea antes de decodificar
+  ([`mcp-jsonrpc.ts`](../rorqual/src/mcp-jsonrpc.ts#L146)), pero `StdinPort` entrega líneas ya
+  partidas y sin tope. El puente impone un máximo por línea de mensaje entrante y una línea que lo
+  exceda cierra la conexión con `-32700`, en vez de acumularla en memoria.
 
 ---
 
@@ -203,16 +252,24 @@ Reutiliza lo que ya está probado: `LineFramer`, `readJsonRpcMessage` y `encodeJ
 `OutputPort` por líneas ([`presenter.ts`](../rorqual/src/presenter.ts#L33)). No hace falta ningún
 puerto nuevo para el canal.
 
+**`JsonRpcPeer` no se reutiliza**, aunque sea el vecino más cercano: está escrito del lado cliente y
+responde `-32601` a toda petición entrante ([`mcp-jsonrpc.ts`](../rorqual/src/mcp-jsonrpc.ts#L414)),
+que es justo lo que un servidor ACP tiene que atender. `connection.ts` comparte el framing y la
+correlación de ids, no la clase. Extraer un núcleo común para los dos peers es una refactorización
+razonable, pero no se hace por adelantado: el peer de MCP no la necesita y tocaría su suite.
+
 ### 5.2 El flujo de un turno
 
 1. `session/prompt` valida el contenido, crea o reutiliza el registro de la sesión y llama
    `runManager.start(id, texto)`. Un segundo prompt sobre la misma sesión se rechaza: el run manager
    lanza `conflict` al adquirir el lease ([`sessions.ts`](../rorqual/src/sessions.ts#L957)).
 2. `events.subscribe` —síncrono y sin descartes, a diferencia del stream acotado— alimenta la cola de
-   la sesión: `run.delta` → `agent_message_chunk`; `run.message` → `tool_call`/`tool_call_update` y
-   mensaje final; `run.completed` → drena y responde `{ stopReason: "end_turn" }`.
-3. `approval.requested` → `session/request_permission` con el `toolCall` reconstruido de `kind`,
-   `tool`, `summary` y `details`; la respuesta del cliente resuelve la aprobación y
+   la sesión: `run.delta` → `agent_message_chunk`; `run.message` con `toolCalls` → `tool_call`;
+   `run.message` con `role: "tool"` → `tool_call_update`; `run.message` `assistant` → solo `usage`;
+   `run.message` `system` → nada; `run.completed` → drena y responde `{ stopReason: "end_turn" }`.
+3. `approval.requested` → `session/request_permission` con el `toolCall` de la llamada en vuelo
+   —las tools corren en secuencia, así que es una por sesión—, `title`/`kind` de la llamada y
+   `summary`/`details` de la solicitud; la respuesta del cliente resuelve la aprobación y
    `approval.resolved` cierra el `tool_call_update`.
 4. `run.cancelled` → `{ stopReason: "cancelled" }` (obligatorio en ACP, aunque la cancelación venga de
    `session/cancel` o de `$/cancel_request`). `run.failed` → error JSON-RPC correlacionado con el
@@ -223,7 +280,9 @@ puerto nuevo para el canal.
 ### 5.3 Arranque
 
 `rorqual --profile dev acp`. El perfil `capabilities` es el que monta `approval`, `fs` y, si el
-despliegue los declara, `shell` y `web`; el perfil `default` no tiene nada que aprobar. El modo en sí
+despliegue los declara, `shell` y `web`; el perfil `default` no tiene nada que aprobar, así que el
+modo avisa por `diagnostics` cuando la composición de sesión no publica `approval`: es un despliegue
+sin permisos, no un fallo de ACP. El modo en sí
 no abre red ni procesos: necesita lectura y escritura sobre el home y el workspace, y hereda
 `--allow-run`/`--allow-net` solo si el perfil declara `shell` o `web`, como cualquier otro modo.
 
@@ -237,6 +296,9 @@ no abre red ni procesos: necesita lectura y escritura sobre el home y el workspa
    ([`compose.ts`](../launcher/src/compose.ts#L222)).
 5. **Quiescencia antes de responder.** Un `prompt` no cierra antes de haber escrito sus updates.
 6. **El cliente es el único principal.** No hay token, ni CORS, ni fence: el proceso es del editor.
+7. **Cada mensaje del transcript se proyecta una vez.** `run.delta` es la fuente de
+   `agent_message_chunk`; el mensaje `assistant` cerrado solo aporta `usage` y el cierre, y los
+   mensajes `system` no se proyectan. Un byte de más aquí se ve como texto duplicado en el editor.
 
 ---
 
@@ -246,7 +308,7 @@ El SDK oficial (`@agentclientprotocol/sdk`, Apache-2.0, ESM, sin `node:*` en el 
 pero arrastra validadores generados y rompe la regla del repo de cero dependencias de runtime
 ([`README.md`](../README.md#L36)). El subconjunto de §2 no requiere el esquema completo.
 
-**Decisión propuesta.** Tipos propios en `protocol.ts` (congelados contra el esquema v1) y un smoke
+**Decisión (D186).** Tipos propios en `protocol.ts` (congelados contra el esquema v1) y un smoke
 que hable JSON-RPC crudo, como ya hace el stub MCP ([`mcp-server-stub.ts`](../examples/mcp-server-stub.ts#L1)).
 Si se quiere verificar contra el SDK, que sea dependencia de un smoke opcional, nunca del harness.
 
@@ -258,16 +320,23 @@ El modo son cien líneas; el trabajo es la superficie. Cada entrega cierra con `
 
 | Entrega | Contenido                                                                                                  | Coste    |
 | ------- | ---------------------------------------------------------------------------------------------------------- | -------- |
-| M21.0   | Este plan, ficha y decisiones propuestas.                                                                  | 0,5 día  |
-| M21.1   | `connection.ts`, `protocol.ts`, `initialize`, `session/new`, `prompt` (texto), `cancel`, updates de mensajes y el modo `acp` con `--show`. | 2–3 días |
-| M21.2   | `list`, `resume`, `close`, `delete`, `fork`, `$/cancel_request`.                                            | 1–2 días |
-| M21.3   | Permisos: `request_permission`, las cuatro opciones (los `always` condicionados a `scopes()`), cancelación y plazos. | 1 día    |
+| M21.0   | Este plan, ficha y decisiones D184–D186. **Hecho.**                                                       | 0,5 día  |
+| M21.1   | `connection.ts`, `protocol.ts`, `initialize`, `session/new`, `prompt` (texto), `cancel`, updates de mensajes y el modo `acp` con `--show`. **Hecho**, con `diagnostics` (D185) y el smoke real. | 2–3 días |
+| M21.2   | `list`, `resume`, `close`, `delete`, `$/cancel_request`. **Hecho** junto a M21.1: comparten registro y transporte, y separarlos dejaba media API sin probar. | 1–2 días |
+| M21.3   | Permisos: `request_permission`, las cuatro opciones (los `always` condicionados a `scopes()`), cancelación y plazos. **Hecho.** | 1 día    |
 | M21.4   | Tools y diffs: `tool_call`/`tool_call_update`, `kind`/`title` por tool y `diff` desde el `before`/`after` que ya devuelve `fs` (el mismo dato que consume [`tool-view.ts`](../rorqual/src/tool-view.ts#L1)). | 1–2 días |
 | M21.5   | Endurecimiento: `diagnostics`, pureza de `stdout`, coalescer de deltas, límites de línea, smoke real.       | 1–2 días |
 | M21.6   | Opcional: `loadSession` con replay, `available_commands_update`, `toolCallId` en el seam.                   | 3–5 días |
 
-**Hito usable.** M21.1 + M21.3 (3–4 días) ya permite conversar con tools y aprobar dentro de un
-editor. Lo demás es fidelidad.
+**Hito usable.** M21.1 + M21.3 ya permite conversar con tools y aprobar dentro de un editor. Lo demás
+es fidelidad.
+
+Al cerrar M21.1–M21.3, el código es [`rorqual/src/acp/`](../rorqual/src/acp/) —`protocol.ts`,
+`connection.ts`, `content.ts`, `session.ts`, `server.ts`— y [`launcher/src/modes/acp.ts`](../launcher/src/modes/acp.ts),
+con 44 pruebas nuevas en [`rorqual/tests/acp-connection.test.ts`](../rorqual/tests/acp-connection.test.ts),
+[`acp-content.test.ts`](../rorqual/tests/acp-content.test.ts) y
+[`acp-server.test.ts`](../rorqual/tests/acp-server.test.ts), más el smoke
+[`examples/acp-smoke.ts`](../examples/acp-smoke.ts) en `deno task smoke:acp`.
 
 ---
 
@@ -277,12 +346,16 @@ editor. Lo demás es fidelidad.
    `stdout`; el LLM simulado de [`examples/agent.ts`](../examples/agent.ts) hace el resto
    determinista. Cubren negociación de versión, prompt, cancelación, orden de updates y errores.
 2. **Contrato de modos.** [`tools/platform-contract/modes.ts`](../tools/platform-contract/modes.ts#L53)
-   afirma hoy que hay cinco modos; gana `acp` y una prueba de fallo cerrado sin `stdin`.
+   enumera hoy cuatro modos en su aserción y cinco en su mensaje; gana `acp`, monta con los puertos
+   falsos —que ya traen `stdin`— y falla cerrado sin él.
 3. **Sesiones y permisos:** dos sesiones concurrentes en una conexión, prompt sobre sesión ocupada,
    aprobación `once` y `workspace`, cierre con prompt en vuelo.
-4. **Pureza de `stdout`:** un turno con tool y aprobación produce solo líneas JSON-RPC válidas.
+4. **Pureza de `stdout`:** un turno con tool y aprobación produce solo líneas JSON-RPC válidas, y un
+   error de arranque del lanzador sale por `diagnostics` y no por `output`.
 5. **Smoke** (`examples/acp-smoke.ts`): arranca el bin, hace `initialize`/`new`/`prompt` con un LLM
-   simulado o uno real por entorno, y comprueba la secuencia de updates.
+   simulado o uno real por entorno, y comprueba la secuencia de updates. **Hay que añadirlo a la
+   lista de archivos de `deno task check`**, que es explícita
+   ([`deno.json`](../deno.json#L38)); si no, el ejemplo no se verifica.
 
 Sin dependencias nuevas, salvo el cliente crudo del smoke, que se escribe en el mismo archivo.
 
@@ -292,9 +365,10 @@ Sin dependencias nuevas, salvo el cliente crudo del smoke, que se escribe en el 
 
 | Riesgo                                                     | Mitigación                                                              |
 | ---------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Algo escribe en `stdout` y rompe el protocolo              | Puerto `diagnostics` y prueba de pureza byte a byte.                    |
+| Algo escribe en `stdout` y rompe el protocolo              | Puerto `diagnostics` (lanzador incluido) y prueba de pureza línea a línea. |
 | El editor espera `cwd` libre y Rorqual lo rechaza          | Mensaje explícito y documentado; un proceso por workspace.              |
-| `tool_call` tardío y sin `in_progress`                     | Degradación aceptada en v1; `toolCallId` y eventos en M21.6.            |
+| El texto del turno se duplica en el cliente                | `run.delta` es la única fuente de `agent_message_chunk`; el mensaje final no se reenvía. |
+| La aprobación se ata a la tool equivocada                  | Una llamada en vuelo por sesión; `toolCallId` en el seam es M21.6.      |
 | Deriva del protocolo al implementarlo a mano               | Subconjunto congelado en `protocol.ts` y smoke contra el esquema.       |
 | Fatiga de aprobación en el editor                          | `summary` y `details` ya existen; no volcar el input completo.          |
 | Se cuela `mount: "profile"` en un modo sin superficie      | `acp` no monta `profileExtensionHostComponent`: no tiene carrier.       |
@@ -311,21 +385,25 @@ Sin dependencias nuevas, salvo el cliente crudo del smoke, que se escribe en el 
 
 ---
 
-## 11. Preguntas abiertas
+## 11. Preguntas, ya respondidas
 
-Sin numeración `Q` hasta que la ficha se apruebe; se registran como decisiones al cerrar M21.1–M21.3.
+Cerradas en M21.0. Se registran como `D` en [`development-log.md`](development-log.md) al cerrar
+M21.1–M21.3, y no consumen numeración `Q`.
 
-1. **Alcance de v1.** ¿Texto + permisos + `list`/`resume`/`close`, o también `fork` y `delete`?
-   Recomendación: lo primero.
-2. **`cwd`.** ¿Rechazo (recomendado) o composición por sesión desde el principio? La segunda arrastra
-   `SessionCompositionEntry.build` y con ella M13.3.
-3. **Dónde vive el código.** ¿Plugin del harness (recomendado, coherente con D179/D182) o paquete
-   aparte?
-4. **SDK o propio.** ¿Protocolo propio con smoke crudo (recomendado) o dependencia del SDK?
-5. **Forma de plugin.** ¿Se escribe el modo con la forma de un plugin de nivel 3 desde el principio
-   (Anexo A.5) o se acepta reescribirlo si el nivel 3 se decide?
-6. **`loadSession`.** ¿Replay de historial con compactación y tools históricas, o solo `resume`?
-   Recomendación: solo `resume` en v1.
+1. **Alcance de v1 (M21.1–M21.3).** Texto, permisos, `list`, `resume`, `close` y `delete`. `fork` no
+   entra porque ACP v1 no lo tiene; `loadSession` queda para M21.6.
+2. **`cwd` (D184).** Rechazo con `invalid_params`, un proceso por workspace. La composición por sesión
+   arrastra `SessionCompositionEntry.build` y con ella M13.3: es una entrega propia, no un detalle de
+   ACP.
+3. **Dónde vive el código (D184).** Plugin del harness (`rorqual/src/acp/`), coherente con D179/D182;
+   el modo, en el lanzador.
+4. **SDK o propio (D186).** Protocolo propio con smoke crudo. El SDK queda como dependencia opcional
+   de un smoke, nunca del harness.
+5. **Forma de plugin (D184).** Se escribe con la forma del Anexo A.5 desde el principio: puertos
+   declarados y fallo cerrado, conexión en el componente y no en el árbol de sesiones, sin montar
+   nada de perfil. Coste: ninguna línea extra.
+6. **`loadSession` (D186).** Solo `resume` en v1. El replay exige decidir qué se hace con la
+   compactación y con los `toolCalls` históricos; es M21.6.
 
 ---
 

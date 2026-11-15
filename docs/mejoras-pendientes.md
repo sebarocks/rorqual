@@ -565,10 +565,12 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### ACP como transporte de editores (M21)
 
-- **Estado.** **Plan.** Propuesta en [`modo-acp.md`](modo-acp.md); no implementada y sin decisiones
-  registradas. Sale de «sin ficha todavía», donde estaba junto a `execpolicy`, la aprobación de red
-  por host, la ejecución de código del modelo y el PTY. La comparación ya la marcaba como carencia
-  frente a DSH y OpenCode, y el lanzador la anticipó como modo futuro
+- **Estado.** **En curso: M21.1–M21.3 hechas (D184–D186).** El modo `acp` y el plugin de transporte
+  ya existen —`rorqual/src/acp/` y [`launcher/src/modes/acp.ts`](../launcher/src/modes/acp.ts)—, con
+  `deno task verify` en 0 y el smoke `deno task smoke:acp`; quedan M21.4–M21.6. Ficha y plan en
+  [`modo-acp.md`](modo-acp.md). Sale de «sin ficha todavía», donde estaba junto a `execpolicy`, la
+  aprobación de red por host, la ejecución de código del modelo y el PTY. La comparación ya la
+  marcaba como carencia frente a DSH y OpenCode, y el lanzador la anticipó como modo futuro
   ([`lanzador.md`](lanzador.md#L17), §6).
 - **Problema.** Rorqual no puede ser el proceso hijo que arranca un editor: sus transportes son
   HTTP/SSE (`serve`/`web`) y terminal (`repl`). Un editor no puede mostrar sesiones, streaming, tools
@@ -583,18 +585,21 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   `request_permission` ([`packages/acp/acp`](../research/deepseek-harness/packages/acp/acp/README.md)).
 - **Propuesta.** Un modo `acp` del lanzador (~100 líneas) y un plugin de transporte en el harness
   (`rorqual/src/acp/`) que habla ACP v1 estable sobre `stdin`/`stdout`, sin HTTP y sin token. Cada
-  método mapea a un servicio existente; el plan fija el subconjunto, las seis invariantes del modo y
-  las entregas M21.0–M21.6. Fuera de v1: `loadSession`, MCP del cliente, `cwd` por sesión, `modes` y
-  `configOptions`. El Anexo A del plan evalúa, como hipótesis, empezar desde el nivel 3.
+  método mapea a un servicio existente; el plan fija el subconjunto, las siete invariantes del modo y
+  las entregas M21.0–M21.6. Fuera de v1: `loadSession` (existe en el protocolo, pero exige reenviar el
+  historial), `fork` (no existe en ACP v1), `systemPrompt` (se rechaza con `invalid_params`), MCP del
+  cliente, `cwd` por sesión, `modes` y `configOptions`. El Anexo A del plan evalúa, como hipótesis,
+  empezar desde el nivel 3.
 - **Coste.** Mediana. 3–4 días para un hito usable (protocolo + permisos) y 6–10 días para la
   superficie completa con tests. El modo es barato; el trabajo es la proyección de eventos y la
   correlación de aprobaciones.
 - **Riesgos.** Que algo escriba en `stdout` y rompa el protocolo (mitigado con un puerto `diagnostics`
-  y una prueba de pureza); que el editor espere un `cwd` libre y el proceso solo tenga uno; que el
-  `tool_call` llegue al cerrar el paso y no al empezar la tool; y que la deriva del protocolo al
-  implementarlo a mano rompa la interoperabilidad.
-- **Preguntas.** Las seis de la §11 del plan (alcance, `cwd`, ubicación, SDK, forma de plugin y
-  `loadSession`); se registran como decisiones al cerrar M21.1–M21.3. No consumen numeración `Q`.
+  que cubre también al lanzador, y una prueba de pureza); que el editor espere un `cwd` libre y el
+  proceso solo tenga uno; que el texto del turno se duplique por emitir `run.delta` y el mensaje
+  final; y que la deriva del protocolo al implementarlo a mano rompa la interoperabilidad.
+- **Preguntas.** Las seis de la §11 del plan, respondidas en **D184** (`cwd`, ubicación y forma de
+  plugin), **D185** (`diagnostics` y plazo de aprobación) y **D186** (protocolo propio y `loadSession`
+  fuera de v1). No consumen numeración `Q`.
 - **Relación.** Aplica D179/D182 al `stdio`: el transporte es un plugin del harness y el modo es una
   entrada del lanzador. Usa M6 (vista de sesión), M4 (aprobación y reglas) y M1 (deltas), todas
   hechas. No compite con M17: ACP no monta `cli` ni presenter. No depende del nivel 3 y no lo
@@ -704,7 +709,7 @@ encadenar versiones seguidas.
 | 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador, perfiles y artefactos (hechos); kit de autoría y subagentes. |
 | 6     | Superficie (M17)                           | Datos en el bus; seams hechos (M17.1), features en curso (M17.2–M17.4).                |
 | 7     | Transporte (M18)                           | `serve` y `web` como composiciones de plugins; hecha (D179). El replanteo de `web` se cerró en M19 (D180–D181): el cliente es producto simple y el camino 1 no se compromete. |
-| 8     | Editores (M21)                             | Un modo y un transporte más sobre servicios que ya existen; no añade capacidades ni infraestructura. **Plan.** |
+| 8     | Editores (M21)                             | Un modo y un transporte más sobre servicios que ya existen; no añade capacidades ni infraestructura. **M21.1–M21.3 hechas.** |
 
 **Estado.** Las etapas 0 a 4 están cerradas: M7 (replay), M2 (formato v3 con workspace y modo),
 D120–D123 (confianza), D125–D126 (streaming y vista de sesión) y D127–D129 (prompt, tokens y
@@ -716,9 +721,10 @@ del paquete de autoría) quedó fuera de alcance. La etapa 7 cerró **M18** (D17
 composiciones de plugins sobre el carrier y P21 quedó cerrada. **M19** (D180–D181) cerró el corte
 provisional de `web` —enlace de lanzamiento, cliente básico, catálogo único de assets— y decidió el
 replanteo como bifurcación: se toma el camino 2 y el camino 1 no se compromete. **M20** (D182)
-implementó ese camino: `mount: "profile"`, host de superficie e invariante 10. Queda el backlog:
+implementó ese camino: `mount: "profile"`, host de superficie e invariante 10. **M21** (D184–D186)
+dejó el modo `acp` y los permisos en el harness con su smoke. Queda el backlog:
 **M11 (subagentes)**, **M17 (REPL extensible, entregas (a) y parte de (b))**, **M21 (ACP para
-editores, plan)** y la deuda de cada ficha.
+editores, M21.4–M21.6)** y la deuda de cada ficha.
 
 Por qué así y no de otra forma:
 
@@ -855,11 +861,11 @@ Lo que sigue, en el orden de la sección 8.
    `carrier.register` (toda ruta declara `access`) y en la verificación del hash antes de importar.
    El efecto llega en el siguiente arranque, sin HMR. S3-full (sesiones hijas del contexto de perfil)
    queda fuera de alcance, igual que el roster del cliente (camino 1).
-10. **M21 — ACP para editores** (plan, sin empezar). Modo `acp` y plugin de transporte sobre ACP v1
-    estable: `stdin`/`stdout`, sin HTTP ni token, con cada método mapeado a `sessionStore`,
-    `runManager`, `events` y el `approval` de la sesión. El plan está en
-    [`modo-acp.md`](modo-acp.md) y el Anexo A evalúa empezar desde el nivel 3. Entregas M21.1–M21.6;
-    el hito usable son M21.1 + M21.3.
+10. **M21 — ACP para editores** (en curso: M21.1–M21.3 hechas). Modo `acp` y plugin de transporte
+    sobre ACP v1 estable: `stdin`/`stdout`, sin HTTP ni token, con cada método mapeado a
+    `sessionStore`, `runManager`, `events` y el `approval` de la sesión. El plan está en
+    [`modo-acp.md`](modo-acp.md), las decisiones en **D184–D186** y el Anexo A evalúa empezar desde
+    el nivel 3. Quedan M21.4–M21.6.
 11. **M22 — markdown en los mensajes del cliente web** (hecha, D183). Vendor de `marked` solo por
     `lexer` con procedencia registrada, mapper propio a nodos y render al cerrar el mensaje; el
     sellado por bloques durante el streaming queda como incremento. Plan en

@@ -382,6 +382,55 @@ en un solo sitio. La CSP es de mismo origen (`default-src 'self'`, `connect-src 
 `web` no monta CORS: cliente y API comparten origen. En `serve`, un cliente servido desde otro origen
 pasa por `--origins` (`RORQUAL_HTTP_ORIGINS` en el bin).
 
+### 4.4 Agente en un editor (ACP)
+
+El modo `acp` hace que un editor arranque Rorqual como **proceso hijo** y converse con él por
+JSON-RPC sobre `stdin`/`stdout`, sin abrir una terminal. Habla ACP v1 estable: sesiones, streaming,
+llamadas de tools, diffs y aprobaciones (M21).
+
+```bash
+# Deno
+deno run --env-file=.env --allow-env --allow-net \
+  --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" hosts/deno/bin.ts acp
+
+# Node
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts acp
+
+# Bun
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts acp
+```
+
+En un editor se configura como agente externo, con el comando completo y `acp` como argumento. El
+modo **no** imprime nada humano: `stdout` es solo protocolo y los avisos van a `stderr`, así que un
+fallo de arranque lo muestra el editor sin romper la conexión.
+
+Tres cosas que conviene saber antes de configurarlo:
+
+- **Un proceso por workspace.** La raíz de `fs`, el `cwd` de `shell` y el `cwd` que pide el editor
+  tienen que coincidir. Un `session/new` con otro directorio se rechaza con `-32602` y un mensaje que
+  dice cuál es el workspace del proceso; no se finge. `additionalDirectories` tampoco se admite.
+- **Las aprobaciones necesitan una composición que las monte.** Con el perfil `default` no hay nada
+  que aprobar ni archivos que escribir; el agente avisa por `stderr`. Para trabajar de verdad, usa un
+  perfil cuya composición sea `capabilities`:
+
+  ```bash
+  rorqual --profile dev acp      # dev declara la composición capabilities
+  ```
+
+- **El plazo de la aprobación pasa al máximo.** En un editor la tarjeta la cierra una persona, y el
+  proceso no puede distinguir «no la ha mirado» de «no está»: la solicitud no caduca a los cinco
+  minutos.
+
+Lo que **no** hace: no carga servidores MCP del cliente (`mcpServers` se rechaza), no acepta un
+`cwd` ni un `systemPrompt` por sesión, no aplica modos de ACP y no reenvía el historial al reanudar
+(`session/resume` continúa sin repetir mensajes; `session/load` no está en v1).
+
+Para probarlo sin editor, el smoke habla JSON-RPC crudo contra el bin real:
+
+```bash
+deno task smoke:acp
+```
+
 ### 4.4 Como librería
 
 Todo el harness se compone en un `Context` de Stroma; el paquete público es

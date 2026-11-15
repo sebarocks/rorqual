@@ -68,10 +68,35 @@ Deno.test("launch: --show ask no exige una pregunta", async () => {
 Deno.test("launch: --list-modes ordena y describe", async () => {
   const ports = basePorts()
   assertEquals(await launch({ ...common, argv: ["--list-modes"], ports, driver: unreachable }), 0)
-  const text = ports.lines.join("\n")
-  assertEquals(text.startsWith("ask"), true)
-  assertEquals(text.includes("repl"), true)
-  assertEquals(text.includes("serve"), true)
+  // Una línea por modo, en orden alfabético y con la lista completa del registro.
+  const listed = ports.lines.join("\n").split("\n").map((line) => line.split(" ")[0] as string)
+  assertEquals(listed, [...registry.keys()].sort())
+  assertEquals(listed.includes("acp"), true)
+  assertEquals(listed.includes("repl"), true)
+  assertEquals(listed.includes("serve"), true)
+})
+
+Deno.test("launch: el diagnóstico va por su puerto y deja output para el modo", async () => {
+  const lines: string[] = []
+  const diagnostics: string[] = []
+  const ports = basePorts({
+    output: (line: string) => void lines.push(line),
+    diagnostics: (line: string) => void diagnostics.push(line),
+  })
+  // `--show` de un modo inexistente: es un problema, no una presentación pedida.
+  const code = await launch({ ...common, argv: ["--show", "nope"], ports, driver: unreachable })
+  assertEquals(code, 2)
+  assertEquals(lines, [])
+  // El aviso y la ayuda: un error de uso explica qué se puede pedir.
+  assertEquals(diagnostics.length, 2)
+  assertEquals(diagnostics[0]?.startsWith("test: "), true)
+})
+
+Deno.test("launch: sin puerto de diagnóstico los avisos siguen por output", async () => {
+  const ports = basePorts()
+  const code = await launch({ ...common, argv: ["--show", "nope"], ports, driver: unreachable })
+  assertEquals(code, 2)
+  assertEquals(ports.lines.length, 2)
 })
 
 Deno.test("launch: --show redacta secretos y no monta", async () => {

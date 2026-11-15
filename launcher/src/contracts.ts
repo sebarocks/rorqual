@@ -13,6 +13,7 @@ import type {
   Llm,
   ObserverSource,
   OutputPort,
+  PathPort,
   PathStyle,
   ProfileReader,
   SandboxBackend,
@@ -54,6 +55,17 @@ export interface LauncherPorts {
    */
   readonly write?: (text: string) => void
   /**
+   * Canal de diagnóstico: avisos y errores del lanzador, nunca salida de producto.
+   *
+   * Existe porque un modo puede reclamar `output` como canal exclusivo de protocolo —`acp` habla
+   * JSON-RPC por `stdout`— y entonces una línea humana en `output` no es ruido: rompe al cliente.
+   * El lanzador prefiere este canal para informar un fallo de uso, de composición o de driver y cae
+   * en `output` cuando no está, así que un host que no lo aporta se comporta como siempre. Las
+   * presentaciones que el usuario pidió —`--help`, `--version`, `--list-modes`, `--show`— siguen
+   * yendo por `output`: son el resultado, no un diagnóstico (M21).
+   */
+  readonly diagnostics?: (line: string) => void
+  /**
    * Home del harness resuelto por el arnés (D117), ya absoluto.
    *
    * Es opcional porque un host puede no ofrecer convención de home: entonces el lanzador no inventa
@@ -63,6 +75,15 @@ export interface LauncherPorts {
   readonly home?: string
   /** Semántica de rutas del host: el lanzador compone raíces y no puede adivinarla. */
   readonly pathStyle: PathStyle
+  /**
+   * Resolución canónica de rutas del host.
+   *
+   * `pathStyle` dice cómo se escriben las rutas; este puerto dice **dónde apuntan**. Lo necesita el
+   * modo `acp` para comprobar que el `cwd` que pide el editor es el workspace del proceso y no otro
+   * directorio que se resuelve al mismo sitio por un enlace simbólico. Sin él, el lanzador compara
+   * léxicamente y rechaza el enlace: es el lado seguro (M21).
+   */
+  readonly pathPort?: PathPort
   /** Entrada de líneas para `repl`; ausente en un host sin proceso. */
   readonly stdin?: StdinPort
   /**

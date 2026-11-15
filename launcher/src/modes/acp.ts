@@ -1,0 +1,38 @@
+/**
+ * Modo `acp`: Rorqual como agente de un editor (M21).
+ *
+ * Un editor —Zed y cualquier cliente ACP— arranca este proceso y habla JSON-RPC por `stdin`/`stdout`.
+ * El modo no monta árbol de sesión ni conoce el host: aporta los puertos del canal y el workspace, y
+ * monta el componente `acp.server`, que es donde vive el protocolo. Su `start` es el bucle de la
+ * conexión: termina cuando la entrada se cierra, que es el cierre limpio que espera un editor.
+ *
+ * `stdout` es exclusivamente protocolo. El modo reclama `diagnostics` y deja `output` para frames; un
+ * host sin `diagnostics` no pierde capacidad, solo avisos, porque un aviso en `output` rompería al
+ * cliente.
+ */
+import { acpServerComponent } from "@rorqual/harness"
+import type { Composition, LauncherPorts } from "../contracts.ts"
+import { missingPortError } from "../errors.ts"
+
+export const acpComposition: Composition<LauncherPorts> = {
+  name: "acp",
+  description: "Agente ACP v1 por stdin/stdout para un editor.",
+  flags: [],
+  components: () => ["acp-server"],
+  mount: (_ctx, ports) => {
+    if (ports.stdin === undefined) throw missingPortError("stdin", "acp")
+    return [
+      acpServerComponent({
+        stdin: ports.stdin,
+        output: ports.output,
+        // Sin canal de diagnóstico el modo sigue funcionando y no avisa: es preferible perder un
+        // aviso a escribirlo en el flujo del protocolo.
+        ...(ports.diagnostics === undefined ? {} : { diagnostics: ports.diagnostics }),
+        workspace: ports.workspace,
+        pathStyle: ports.pathStyle,
+        ...(ports.pathPort === undefined ? {} : { pathPort: ports.pathPort }),
+      }),
+    ]
+  },
+  start: (ctx) => ctx.acp.run(),
+}

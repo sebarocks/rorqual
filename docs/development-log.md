@@ -1855,3 +1855,74 @@ suite no tiene navegador.
 **Queda.** El JSON de la llamada sigue visible entero —`write_file` lleva ahí el contenido que
 escribe—; plegarlo o darle formato por tool es el P0 #3 de
 [`comparativa-modo-web.md`](../research/comparativa-modo-web.md#L281).
+
+## Etapa 8 — M21 (ACP para editores)
+
+### M21.0–M21.3 — El subconjunto de ACP y sus tres decisiones (D184–D186)
+
+Un editor —Zed y cualquier cliente ACP— arranca un agente como proceso hijo y habla JSON-RPC por
+`stdin`/`stdout`. Rorqual no podía ser ese hijo: sus transportes eran HTTP/SSE (`serve`/`web`) y
+terminal (`repl`). El plan queda en [`modo-acp.md`](modo-acp.md), con el subconjunto congelado contra
+el esquema v1 estable y el reparto entre harness y lanzador; estas tres decisiones lo cierran y
+M21.1 + M21.3 lo implementan.
+
+**D184 · Un proceso por workspace, y el protocolo vive en el harness.** La raíz de `fs` y el `cwd` de
+`shell` salen de `layout.workspace` al construir la composición, así que un `session/new { cwd }` con
+otro directorio pediría algo que el proceso no puede honrar: se rechaza con `-32602` y un mensaje que
+dice cuál es el workspace, y `additionalDirectories` se rechaza igual. La alternativa —composición por
+sesión— arrastra `SessionCompositionEntry.build(options, session)` y con ella M13.3, y no entra por la
+puerta de un transporte. El código vive en [`rorqual/src/acp/`](../rorqual/src/acp/) como plugin del
+harness (coherente con D179/D182) y el modo en
+[`launcher/src/modes/acp.ts`](../launcher/src/modes/acp.ts). Se escribe con la forma del Anexo A.5
+—puertos declarados, conexión en el componente y no en el árbol de sesiones, nada de perfil— porque
+no cuesta una línea más. El ciclo de una tool no necesita eventos nuevos: el loop apunta el mensaje
+`assistant` **antes** de ejecutar las tools y el append notifica de forma síncrona, así que
+`tool_call` sale con `status: "in_progress"` justo antes de que la tool corra; lo único que falta es
+`toolCallId` en el seam, y se suple porque las tools se ejecutan en secuencia (una llamada en vuelo
+por sesión, declarada como invariante). MCP del cliente y `systemPrompt` se rechazan con `-32602` en
+vez de ignorarse, y `session/fork` no se implementa porque **no existe en ACP v1**.
+
+**D185 · El diagnóstico es un canal del lanzador, y el plazo de aprobación es suyo.** `stdout` es el
+canal del protocolo y el riesgo no estaba solo en el modo: el lanzador imprimía ayuda y **todos los
+errores de arranque** en `output`. `LauncherPorts.diagnostics` es opcional, los tres arneses lo
+resuelven a `console.error` y `launch.ts` lo prefiere para los fallos y cae en `output` cuando no
+está, así que `repl`, `serve` y `web` no cambian; las presentaciones que el usuario pide (`--help`,
+`--show`) siguen por `output`. En el otro extremo, el plazo de aprobación por defecto (cinco minutos)
+se queda corto para una tarjeta que cierra una persona: el puente sube el plazo de **su** sesión a
+`MAX_TIMEOUT_MS` con `ApprovalService.update`, que es autoridad por sesión y no un global. La
+respuesta tardía de un cliente a una petición abandonada se descarta en la conexión en vez de
+convertirse en error de protocolo.
+
+**D186 · Protocolo propio y `loadSession` fuera de v1.** Se escriben los tipos del subconjunto en
+`protocol.ts`, congelados contra el esquema v1, y un smoke que habla JSON-RPC crudo: el SDK oficial
+arrastra validadores generados y rompe la regla de cero dependencias de runtime. `JsonRpcPeer` de MCP
+no se reutiliza —está escrito del lado cliente y responde `-32601` a toda petición entrante—; se
+comparte el framing, no la clase. `session/load` queda para M21.6: exige reenviar el historial y hay
+que decidir antes qué se hace con la compactación y con los `toolCalls` históricos. `session/resume`
+continúa sin repetir mensajes.
+
+**Qué entra en M21.1 + M21.3.** `initialize` (v1, `sessionCapabilities` como objetos y sin `fork`),
+`authenticate`, `session/new` con validación de `cwd`, `session/list`, `session/resume`,
+`session/close` (idempotente: una sesión desconocida responde `{}`), `session/delete`,
+`session/prompt` con streaming, `session/cancel` y `$/cancel_request`. Se implementa además M21.2
+—`list`/`resume`/`close`/`delete`— porque comparte registro y transporte con M21.1 y separarlo dejaba
+media API sin probar. Las actualizaciones son `agent_message_chunk` desde `run.delta` —el mensaje
+`assistant` cerrado **no** se reenvía, que es la invariante 7 y el fallo que produciría texto
+duplicado—, `tool_call`/`tool_call_update` desde los roles del transcript, `usage_update` solo si el
+despliegue declara la ventana del modelo, y los mensajes `system` no se proyectan. La aprobación
+mapea las cuatro opciones de ACP a la decisión y el ámbito de la capacidad —`allow_always` y
+`reject_always` solo se ofrecen si `scopes()` incluye `workspace`, y sin almacén de reglas no se
+finge que se recuerda—, y el `diff` se reconstruye del `before`/`after` que ya devuelve `fs`, con
+tope por lado y caída a texto.
+
+**Validación.** 44 pruebas nuevas en [`acp-content.test.ts`](../rorqual/tests/acp-content.test.ts)
+(13, puras), [`acp-connection.test.ts`](../rorqual/tests/acp-connection.test.ts) (9, framing, ids,
+cancelación y límites) y [`acp-server.test.ts`](../rorqual/tests/acp-server.test.ts) (20, extremo a
+extremo con el store real y un LLM simulado), más 2 del lanzador para el canal de diagnóstico. El smoke [`examples/acp-smoke.ts`](../examples/acp-smoke.ts)
+arranca el bin de Deno con tuberías y verifica que **todo** `stdout` es JSON-RPC, que un `cwd` ajeno
+se rechaza, que `session/close` es idempotente y que el proceso sale con 0 al cerrar la entrada;
+`deno task smoke:acp`. La suite pasa de **974 a 1018** pruebas y `deno task verify` queda en 0.
+
+**Queda.** M21.4 (diffs y `kind` por tool ya están; falta revisarlos contra un editor real), M21.5
+(coalescer de deltas y presupuesto de línea en la entrada) y M21.6 (`loadSession`,
+`available_commands_update`, `toolCallId` en el seam).

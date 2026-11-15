@@ -6,6 +6,7 @@ import {
   nodeEnvironment,
   nodeExtensionStore,
   nodePathStyle,
+  nodePathPort,
   nodeServe,
   nodeSessionFileSystem,
   nodeStdin,
@@ -22,6 +23,14 @@ export interface NodeHarnessOptions {
    * llamador aporta su propia salida, se respeta su `write` y se usa el del host si falta.
    */
   readonly output?: OutputPort
+  /**
+   * Canal de diagnóstico; por defecto, `console.error`.
+   *
+   * El lanzador lo usa para informar un problema y deja `output` para lo que el usuario pidió
+   * (`--help`, `--show`) o para el protocolo del modo (`acp`). Un host que no lo aporte se comporta
+   * como siempre: `output` recibe también los avisos.
+   */
+  readonly diagnostics?: (line: string) => void
   /** Workspace de las sesiones; por defecto, el `cwd` del proceso. */
   readonly workspace?: string
   /** Home del harness; por defecto, el que resuelve `resolveHome` sobre el entorno del host. */
@@ -63,8 +72,10 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
       sessionFileSystem: nodeSessionFileSystem,
       workspace,
       pathStyle: nodePathStyle,
+      pathPort: nodePathPort,
       ...(home === undefined ? {} : { home }),
       output,
+      diagnostics: options.diagnostics ?? ((line: string) => console.error(line)),
       ...(NODE_INTERACTIVE ? { write: chunk } : {}),
       stdin: nodeStdin,
       terminal: nodeTerminal,

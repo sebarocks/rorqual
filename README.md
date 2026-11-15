@@ -35,21 +35,39 @@ plataforma es explícita. Node y Bun son opcionales para trabajar en el núcleo.
 
 No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 
+## Características
+
+- Loop de agente con tool calls, streaming y cancelación por run.
+- Proveedor compatible con OpenAI (chat completions) con streaming; o un `Llm` propio.
+- Prompt por secciones, `environment`, `AGENTS.md`/`CLAUDE.md`, medidor de tokens y compactación.
+- `read_file`, `list_dir`, `write_file` y `edit_file` con aprobación y versión SHA-256.
+- `run_command` y `http_fetch` con allowlist, timeout y límites de salida o tamaño.
+- MCP por stdio y HTTP, con `tool_search` para exposición diferida.
+- Extensiones por perfil: `install_extension`, `remove_extension`, `list_extensions` y
+  `build_extension`.
+- Sesiones JSONL v6 con agrupación por workspace, `fork`, `clone`, cuarentena y recarga.
+- Aprobación `allow`/`deny`/`ask`, reglas por workspace y auditoría durable.
+- Contención `read-only`, `workspace-write` y `full` con reporte de enforcement.
+- Modos `acp` (agente para editores), `ask`, `repl`, `serve`, `web` y `profile`, con API HTTP+SSE.
+- Cliente web estático: sesiones, markdown, tool results plegados y aprobaciones.
+- Deno, Node y Bun con el mismo contrato de plataforma.
+
 ## Verificación rápida
 
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 925 tests (~8 s)
+deno task test                    # 1018 tests (~10 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
 deno task smoke:deployment        # despliegue: perfil → sesión → recarga
+deno task smoke:acp               # modo acp: JSON-RPC crudo contra el bin real
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 925 tests en Deno y en Node, el contrato de
-plataforma en Deno (28), Node (29) y Bun (28), y el contrato de modos de cada arnés (18 por host).
+`deno task verify` ejecuta la matriz completa: 1018 tests en Deno y en Node, el contrato de
+plataforma en Deno (28), Node (29) y Bun (28), y el contrato de modos de cada arnés (20 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
@@ -168,12 +186,13 @@ node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
-Cambia `repl` por `serve` (API) o `web` (API y cliente en el mismo origen; el bin imprime el enlace de lanzamiento).
-`rorqual ask` abre un prompt de una sola pregunta y responde sin crear sesión ni usar tools; también
-acepta una línea por `stdin`: `printf '¿cómo veo los archivos ocultos?\n' | rorqual ask`. Para
-instalar un artefacto en un perfil existente, `--profile dev profile --install manifiesto.json` pide
-confirmación por terminal y no crea sesión. Hasta P10.6, Node y Bun usan el loader y el `tsconfig`
-del repo; cuando los paquetes se publiquen, el bin se instala y no necesita el repo.
+Cambia `repl` por `serve` (API) o `web` (API y cliente en el mismo origen; el bin imprime el enlace
+de lanzamiento). `rorqual ask` abre un prompt de una sola pregunta y responde sin crear sesión ni
+usar tools; también acepta una línea por `stdin`:
+`printf '¿cómo veo los archivos ocultos?\n' | rorqual ask`. Para instalar un artefacto en un perfil
+existente, `--profile dev profile --install manifiesto.json` pide confirmación por terminal y no
+crea sesión. Hasta P10.6, Node y Bun usan el loader y el `tsconfig` del repo; cuando los paquetes se
+publiquen, el bin se instala y no necesita el repo.
 
 **Home y perfiles.** El estado durable —sesiones, extensiones y perfiles— vive en el **home**:
 `RORQUAL_HOME` o `~/.rorqual`. `--local` lo mueve a `<workspace>/.rorqual` (D119) y `--sessions`
@@ -209,14 +228,14 @@ la de M15.
 
 | Comando                           | Qué hace                                                                        |
 | --------------------------------- | ------------------------------------------------------------------------------- |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (925).                        |
-| `deno task test:node`             | La misma suite bajo Node (925).                                                 |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (1018).                       |
+| `deno task test:node`             | La misma suite bajo Node (1018).                                                |
 | `deno task test:platform:deno`    | Contrato de plataforma Deno (28).                                               |
 | `deno task test:platform:node`    | Contrato de plataforma Node (29).                                               |
 | `deno task test:platform:bun`     | Contrato de plataforma Bun (28).                                                |
-| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (18).                                       |
-| `deno task test:modes:node`       | Contrato de modos del arnés de Node (18).                                       |
-| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (18).                                        |
+| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (20).                                       |
+| `deno task test:modes:node`       | Contrato de modos del arnés de Node (20).                                       |
+| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (20).                                        |
 | `deno task verify`                | Todo lo anterior más `check` y `check:no-host`.                                 |
 | `deno task check`                 | Type-check de entrypoints, arneses y ejemplos.                                  |
 | `deno task check:no-host`         | Falla si el núcleo o el harness nombran un host.                                |
@@ -228,8 +247,8 @@ la de M15.
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 925 del harness + 28 de contrato                                                         |
-| Node                | ✅     | ✅         | 925 del harness + 29 de contrato                                                         |
+| Deno                | ✅     | ✅         | 1018 del harness + 28 de contrato                                                        |
+| Node                | ✅     | ✅         | 1018 del harness + 29 de contrato                                                        |
 | Bun                 | ✅     | ✅         | 28 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 

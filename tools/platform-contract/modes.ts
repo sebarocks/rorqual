@@ -51,21 +51,49 @@ export function runModesContract<P extends LauncherPorts>(
   }
 
   register(
-    `${host}: el registro declara ask, profile, repl, serve y web y cada modo tiene componentes`,
+    `${host}: el registro declara acp, ask, profile, repl, serve y web y cada modo tiene componentes`,
     () => {
+      const acp = modes.get("acp")
       const ask = modes.get("ask")
       const profile = modes.get("profile")
       const repl = modes.get("repl")
       const serve = modes.get("serve")
-      if (ask === undefined || profile === undefined || repl === undefined || serve === undefined) {
-        throw new Error("the registry must declare ask, profile, repl and serve")
+      const web = modes.get("web")
+      if (
+        acp === undefined || ask === undefined || profile === undefined || repl === undefined ||
+        serve === undefined || web === undefined
+      ) {
+        throw new Error("the registry must declare acp, ask, profile, repl, serve and web")
       }
+      assert(acp.components({}).length > 0, "acp must declare at least one component")
       assert(ask.components({}).length === 0, "ask must not mount components")
       assert(profile.components({}).length === 0, "profile must not mount components")
       assert(repl.components({}).length > 0, "repl must declare at least one component")
       assert(serve.components({}).length > 0, "serve must declare at least one component")
+      assert(web.components({}).length > 0, "web must declare at least one component")
     },
   )
+
+  register(`${host}: acp falla cerrado sin stdin`, async () => {
+    const ports = fakePorts(host)
+    // El modo vive de la entrada del editor: sin `stdin` no hay protocolo que hablar.
+    const withoutStdin = { ...ports, stdin: undefined }
+    let failure: unknown
+    try {
+      await compose(
+        modes,
+        selectionFor(["acp"], modes),
+        withoutStdin as unknown as P,
+        root,
+      )
+    } catch (error) {
+      failure = error
+    }
+    assert(
+      failure instanceof LauncherError && failure.code === "missing_port",
+      "acp must fail closed without the stdin port",
+    )
+  })
 
   register(`${host}: todos los modos montan con puertos falsos y stop es idempotente`, async () => {
     for (const name of modes.keys()) {

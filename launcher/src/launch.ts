@@ -33,6 +33,9 @@ export async function launch<P extends LauncherPorts>(
   config: LaunchConfig<P>,
 ): Promise<number> {
   const output = config.ports.output
+  // Un modo puede reclamar `output` como canal exclusivo de protocolo (`acp`): lo que informa de un
+  // problema va por `diagnostics`, y las presentaciones que el usuario pidió siguen por `output`.
+  const report = config.ports.diagnostics ?? output
   // El home se siembra antes de leer ningún perfil, así que `--profile dev` y `--profile creator`
   // funcionan en un home recién creado. La siembra es idempotente y no pisa declaraciones; las
   // presentaciones que no describen el home —ayuda, versión y lista de modos— no escriben nada.
@@ -49,9 +52,9 @@ export async function launch<P extends LauncherPorts>(
   } catch (error) {
     const failure = asLauncherError(error)
     if (!failure) throw error
-    output(`${config.host}: ${failure.message}`)
+    report(`${config.host}: ${failure.message}`)
     if (failure.code === "usage" || failure.code === "unknown_mode") {
-      output(renderHelp(config.registry))
+      report(renderHelp(config.registry))
     }
     return failure.exitCode
   }
@@ -76,14 +79,14 @@ export async function launch<P extends LauncherPorts>(
     } catch (error) {
       const failure = asLauncherError(error)
       if (!failure) throw error
-      output(`${config.host}: ${failure.message}`)
+      report(`${config.host}: ${failure.message}`)
       return failure.exitCode
     }
   }
   if (parsed.kind === "show") {
     const composition = config.registry.get(parsed.selection.mode)
     if (composition === undefined) {
-      output(`${config.host}: unknown mode "${parsed.selection.mode}"`)
+      report(`${config.host}: unknown mode "${parsed.selection.mode}"`)
       return 2
     }
     let layout: LaunchLayout
@@ -96,7 +99,7 @@ export async function launch<P extends LauncherPorts>(
     } catch (error) {
       const failure = asLauncherError(error)
       if (!failure) throw error
-      output(`${config.host}: ${failure.message}`)
+      report(`${config.host}: ${failure.message}`)
       return failure.exitCode
     }
     output(renderShow(composition, parsed.selection, parsed.secrets, layout, resolved.options))
@@ -119,7 +122,7 @@ export async function launch<P extends LauncherPorts>(
     // y cualquier otro error —una capacidad que no puede aplicarse, un puerto que revienta— sale
     // como código 1 con su mensaje, no como una traza del host.
     const failure = asLauncherError(error)
-    output(`${config.host}: ${failure === undefined ? describe(error) : failure.message}`)
+    report(`${config.host}: ${failure === undefined ? describe(error) : failure.message}`)
     return failure?.exitCode ?? 1
   }
 
@@ -129,7 +132,7 @@ export async function launch<P extends LauncherPorts>(
     await handle.stop()
     return 0
   } catch (error) {
-    output(`${config.host}: ${describe(error)}`)
+    report(`${config.host}: ${describe(error)}`)
     await handle.stop().catch(() => undefined)
     return 1
   }

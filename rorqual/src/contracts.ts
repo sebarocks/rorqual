@@ -1543,6 +1543,18 @@ export interface RunHandle {
   readonly done: Promise<RunResult>
 }
 
+/**
+ * Servidor ACP del proceso (M21).
+ *
+ * Su bucle lee la entrada de líneas hasta EOF y cierra la conexión: es lo que el modo `acp` ejecuta
+ * como `start`, y su desenlace es el final del proceso. No expone métodos de protocolo —esos los
+ * despacha la conexión— porque ningún otro componente debe poder hablar con el editor por su cuenta.
+ */
+export interface AcpServer {
+  /** Lee la entrada hasta el final del flujo y cierra la conexión. */
+  run(): Promise<void>
+}
+
 export interface RunManager {
   /**
    * Inicia una ejecución.
@@ -2512,6 +2524,7 @@ declare module "@stroma/core" {
     events: HarnessEvents
     runManager: RunManager
     cli: Cli
+    acp: AcpServer
     commands: Commands
     presenter: Presenter
     http: HttpCarrier

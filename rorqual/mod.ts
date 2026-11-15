@@ -322,6 +322,32 @@ export {
   type McpTransportConfig,
   type StdioTransportOptions,
 } from "./src/mcp-transport.ts"
+export {
+  acpServerComponent,
+  type AcpServerOptions,
+  agentCapabilities,
+} from "./src/acp/server.ts"
+export { AcpConnection, AcpError, type AcpDispatcher } from "./src/acp/connection.ts"
+export {
+  ACP_APPROVAL_TIMEOUT_MS,
+  AcpSessions,
+  type AcpSessionsOptions,
+  decisionOf,
+  lexically,
+  permissionOptions,
+  type SessionParams,
+  type SessionSummaryLine,
+  validateSessionParams,
+} from "./src/acp/session.ts"
+export {
+  ACP_PROTOCOL_VERSION,
+  type AgentCapabilities,
+  type ContentBlock as AcpContentBlock,
+  type SessionUpdate,
+  type StopReason,
+  type ToolCall as AcpToolCall,
+  type ToolCallUpdate as AcpToolCallUpdate,
+} from "./src/acp/protocol.ts"
 export { cliComponent, type CliOptions, type StdinPort } from "./src/cli.ts"
 export {
   type CliCommand,

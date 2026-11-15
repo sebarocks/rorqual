@@ -1,0 +1,672 @@
+/**
+ * Pruebas del servidor ACP de extremo a extremo (M21.1, M21.3).
+ *
+ * Montan el componente real sobre el store real con un filesystem en memoria y un LLM simulado, y
+ * hablan JSON-RPC crudo por líneas, que es lo que hace un editor. Cubren lo que rompe la integración:
+ * la forma de `initialize`, el `cwd` que el proceso no puede honrar, el orden y la no duplicación de
+ * las actualizaciones, el ciclo de una tool, la aprobación por las cuatro opciones, la cancelación y
+ * el cierre idempotente.
+ */
+import { assert, assertEquals } from "@std/assert"
+import { Context } from "@stroma/core"
+import {
+  acpServerComponent,
+  agentComponent,
+  approvalComponent,
+  eventsComponent,
+  type Llm,
+  llmProvider,
+  type LlmRequest,
+  type LlmResponse,
+  runManagerComponent,
+  sessionStoreComponent,
+  type ToolApproval,
+  type ToolDefinition,
+  toolsProvider,
+} from "../mod.ts"
+import "../src/contracts.ts"
+import type { ContentBlock } from "../src/acp/protocol.ts"
+import { MemoryRuleStore, MemorySessionFileSystem, withTimeout } from "./support/harness.ts"
+
+const WORKSPACE = "/project"
+
+/** Frame ya parseado del canal de salida. */
+interface Frame {
+  readonly id?: number | string | null
+  readonly result?: Record<string, unknown>
+  readonly error?: { readonly code: number; readonly message: string }
+  readonly method?: string
+  readonly params?: Record<string, unknown>
+}
+
+interface Harness {
+  readonly ctx: Context
+  /** Todas las líneas escritas en `stdout`, para la prueba de pureza. */
+  readonly lines: string[]
+  readonly executed: string[]
+  send(message: unknown): void
+  next(predicate?: (frame: Frame) => boolean): Promise<Frame>
+  request(id: number, method: string, params: unknown): void
+  initialize(): Promise<Frame>
+  newSession(cwd?: string): Promise<string>
+  /** Envía el prompt y devuelve su id y la marca de líneas desde la que hay que leer updates. */
+  prompt(sessionId: string, text: string): { readonly id: number; readonly from: number }
+  /** Actualizaciones emitidas desde una marca: el turno que se está probando. */
+  updatesFrom(from: number): Record<string, unknown>[]
+  dispose(): Promise<void>
+}
+
+/** Entrada controlable: el test empuja líneas cuando le conviene. */
+function controllableInput(): {
+  readonly lines: AsyncIterable<string>
+  push(line: string): void
+  end(): void
+} {
+  const queue: string[] = []
+  let wake: (() => void) | undefined
+  let done = false
+  const signal = (): void => {
+    const resolve = wake
+    wake = undefined
+    resolve?.()
+  }
+  const lines = (async function* () {
+    while (true) {
+      const line = queue.shift()
+      if (line !== undefined) {
+        yield line
+        continue
+      }
+      if (done) return
+      await new Promise<void>((resolve) => wake = resolve)
+    }
+  })()
+  return {
+    lines,
+    push: (line) => {
+      queue.push(line)
+      signal()
+    },
+    end: () => {
+      done = true
+      signal()
+    },
+  }
+}
+
+interface MountOptions {
+  readonly llm: Llm
+  readonly tools?: readonly ToolDefinition[]
+  readonly rules?: MemoryRuleStore
+}
+
+async function mount(options: MountOptions): Promise<Harness> {
+  const ctx = Context.create()
+  const input = controllableInput()
+  const lines: string[] = []
+  const executed: string[] = []
+  let cursor = 0
+  let wake: (() => void) | undefined
+  const signal = (): void => {
+    const resolve = wake
+    wake = undefined
+    resolve?.()
+  }
+
+  let nextId = 100
+  const tools = (options.tools ?? []).map((tool) => ({
+    ...tool,
+    execute: (value: unknown, abortSignal?: AbortSignal) => {
+      executed.push(tool.name)
+      return tool.execute(value, abortSignal)
+    },
+  }))
+
+  await ctx.use(eventsComponent()).await()
+  await ctx.use(llmProvider(options.llm)).await()
+  await ctx.use(toolsProvider(tools)).await()
+  await ctx.use(sessionStoreComponent({
+    directory: "sessions",
+    fileSystem: new MemorySessionFileSystem(),
+    workspace: WORKSPACE,
+    ...(options.rules === undefined ? {} : { approvalRules: options.rules }),
+    composition: [approvalComponent(), agentComponent()],
+  })).await()
+  await ctx.use(runManagerComponent()).await()
+  await ctx.use(acpServerComponent({
+    stdin: () => input.lines,
+    output: (line) => {
+      lines.push(line)
+      signal()
+    },
+    diagnostics: () => {},
+    workspace: WORKSPACE,
+    pathStyle: "posix",
+  })).await()
+
+  const running = ctx.acp.run()
+
+  const next = async (predicate?: (frame: Frame) => boolean): Promise<Frame> => {
+    while (true) {
+      for (; cursor < lines.length; cursor++) {
+        const frame = JSON.parse(lines[cursor] as string) as Frame
+        if (predicate === undefined || predicate(frame)) {
+          cursor += 1
+          return frame
+        }
+      }
+      await new Promise<void>((resolve) => {
+        wake = resolve
+        if (cursor < lines.length) signal()
+      })
+    }
+  }
+
+  const send = (message: unknown): void => {
+    input.push(JSON.stringify(message))
+  }
+
+  const harness: Harness = {
+    ctx,
+    lines,
+    executed,
+    send,
+    next: (predicate) => withTimeout(next(predicate)),
+    request: (id, method, params) => send({ jsonrpc: "2.0", id, method, params }),
+    async initialize() {
+      harness.request(1, "initialize", { protocolVersion: 1 })
+      return await harness.next((frame) => frame.id === 1)
+    },
+    async newSession(cwd: string = WORKSPACE) {
+      const id = nextId++
+      harness.request(id, "session/new", { cwd, mcpServers: [] })
+      const frame = await harness.next((candidate) => candidate.id === id)
+      const sessionId = frame.result?.sessionId
+      if (typeof sessionId !== "string") {
+        throw new Error(`session/new failed: ${JSON.stringify(frame.error ?? frame.result)}`)
+      }
+      return sessionId
+    },
+    prompt(sessionId, text) {
+      const id = nextId++
+      // La marca se toma antes de enviar: todo lo que llegue después pertenece a este turno.
+      const from = lines.length
+      harness.request(id, "session/prompt", { sessionId, prompt: [{ type: "text", text }] })
+      return { id, from }
+    },
+    updatesFrom(from) {
+      return lines.slice(from)
+        .map((line) => JSON.parse(line) as Frame)
+        .filter((frame) => frame.method === "session/update")
+        .map((frame) => frame.params?.update as Record<string, unknown>)
+    },
+    async dispose() {
+      input.end()
+      await running
+      await ctx.fiber.dispose()
+    },
+  }
+  return harness
+}
+
+/** LLM que streamea el texto por trozos y cierra con la respuesta agregada. */
+function streamingLlm(parts: readonly string[]): Llm {
+  return {
+    complete: () => Promise.resolve({ content: parts.join("") }),
+    async *stream() {
+      for (const part of parts) yield { type: "content" as const, text: part }
+      const response: LlmResponse = { content: parts.join("") }
+      yield { type: "done" as const, response }
+    },
+  }
+}
+
+/** LLM que responde entero, sin streaming: el texto solo existe en el mensaje cerrado. */
+function plainLlm(content: string): Llm {
+  return { complete: () => Promise.resolve({ content }) }
+}
+
+/** LLM con respuestas preparadas, una por paso. */
+function scriptedLlm(responses: readonly LlmResponse[]): Llm {
+  let index = 0
+  return {
+    complete: () => Promise.resolve(responses[Math.min(index++, responses.length - 1)]),
+  }
+}
+
+/** Tool que pide autorización, como `run_command` en el perfil de capacidades. */
+function guardedTool(approval: ToolApproval): ToolDefinition {
+  return {
+    name: "run_command",
+    description: "Ejecuta un comando permitido",
+    approval: () => approval,
+    execute: (input) => ({ command: (input as { command?: string }).command ?? "", ok: true }),
+  }
+}
+
+Deno.test("initialize anuncia ACP v1 sin fork y con las capacidades del subconjunto", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
+    const frame = await harness.initialize()
+    const result = frame.result as {
+      protocolVersion: number
+      agentInfo: { name: string; version: string }
+      agentCapabilities: Record<string, unknown>
+      authMethods: unknown[]
+    }
+    assertEquals(result.protocolVersion, 1)
+    assertEquals(result.agentInfo.name, "rorqual")
+    assertEquals(result.authMethods, [])
+    assertEquals(
+      result.agentCapabilities.sessionCapabilities,
+      { close: {}, list: {}, resume: {}, delete: {} },
+    )
+    assertEquals(
+      result.agentCapabilities.promptCapabilities,
+      { image: false, audio: false, embeddedContext: true },
+    )
+    assertEquals(result.agentCapabilities.loadSession, false)
+    assert(!("fork" in (result.agentCapabilities.sessionCapabilities as object)))
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("session/new rechaza un cwd que el proceso no puede honrar", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
+    harness.request(2, "session/new", { cwd: "/otro/proyecto", mcpServers: [] })
+    const frame = await harness.next((candidate) => candidate.id === 2)
+    assertEquals(frame.error?.code, -32602)
+    assert(frame.error?.message.includes(WORKSPACE))
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("session/new acepta el workspace con separador final y mcpServers vacío", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
+    harness.request(2, "session/new", { cwd: "/project/", mcpServers: [] })
+    const frame = await harness.next((candidate) => candidate.id === 2)
+    assert(typeof frame.result?.sessionId === "string")
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("session/new rechaza los mcpServers del cliente y el systemPrompt", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
+    harness.request(2, "session/new", {
+      cwd: WORKSPACE,
+      mcpServers: [{ name: "fs", command: "/bin/mcp" }],
+    })
+    const servers = await harness.next((candidate) => candidate.id === 2)
+    assertEquals(servers.error?.code, -32602)
+    assert(servers.error?.message.includes("mcpServers"))
+
+    harness.request(3, "session/new", {
+      cwd: WORKSPACE,
+      mcpServers: [],
+      systemPrompt: { mode: "append", content: [{ type: "text", text: "sé breve" }] },
+    })
+    const prompt = await harness.next((candidate) => candidate.id === 3)
+    assertEquals(prompt.error?.code, -32602)
+    assert(prompt.error?.message.includes("systemPrompt"))
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("un prompt con streaming emite un chunk por delta y responde end_turn", async () => {
+  const harness = await mount({ llm: streamingLlm(["ho", "la ", "mundo"]) })
+  try {
+    const sessionId = await harness.newSession()
+    const { id, from } = harness.prompt(sessionId, "saluda")
+    const answer = await harness.next((frame) => frame.id === id)
+    assertEquals(answer.result?.stopReason, "end_turn")
+    const chunks = harness.updatesFrom(from)
+    assertEquals(chunks.map((update) => update.sessionUpdate), [
+      "agent_message_chunk",
+      "agent_message_chunk",
+      "agent_message_chunk",
+    ])
+    assertEquals(
+      chunks.map((update) => (update.content as { text: string }).text).join(""),
+      "hola mundo",
+    )
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("un LLM sin streaming emite el texto una sola vez", async () => {
+  const harness = await mount({ llm: plainLlm("sin stream") })
+  try {
+    const sessionId = await harness.newSession()
+    const { id, from } = harness.prompt(sessionId, "hola")
+    await harness.next((frame) => frame.id === id)
+    const chunks = harness.updatesFrom(from).filter((update) =>
+      update.sessionUpdate === "agent_message_chunk"
+    )
+    assertEquals(chunks.length, 1)
+    assertEquals((chunks[0]?.content as { text: string }).text, "sin stream")
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("solo las líneas de stdout son JSON-RPC: la pureza del canal", async () => {
+  const harness = await mount({ llm: plainLlm("ok") })
+  try {
+    const sessionId = await harness.newSession()
+    const { id } = harness.prompt(sessionId, "hola")
+    await harness.next((frame) => frame.id === id)
+    assert(harness.lines.length > 0)
+    for (const line of harness.lines) {
+      const parsed = JSON.parse(line) as { jsonrpc?: string }
+      assertEquals(parsed.jsonrpc, "2.0")
+      assert(!line.includes("\n"))
+    }
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("una tool se anuncia antes de ejecutarse y se cierra como completed", async () => {
+  const harness = await mount({
+    llm: scriptedLlm([
+      { content: "", toolCalls: [{ id: "call-1", name: "run_command", input: { command: "ls" } }] },
+      { content: "listo" },
+    ]),
+    tools: [{
+      name: "run_command",
+      description: "Ejecuta un comando permitido",
+      execute: () => ({ stdout: "a.txt" }),
+    }],
+  })
+  try {
+    const sessionId = await harness.newSession()
+    const { id, from } = harness.prompt(sessionId, "lista")
+    await harness.next((frame) => frame.id === id)
+    const emitted = harness.updatesFrom(from)
+    const open = emitted.find((update) => update.sessionUpdate === "tool_call")
+    const close = emitted.find((update) => update.sessionUpdate === "tool_call_update")
+    assert(open !== undefined && close !== undefined)
+    assertEquals(open.toolCallId, "call-1")
+    assertEquals(open.status, "in_progress")
+    assertEquals(open.kind, "execute")
+    assertEquals(close.status, "completed")
+    assertEquals(harness.executed, ["run_command"])
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("la aprobación viaja como request_permission y allow_once ejecuta la tool", async () => {
+  const harness = await mount({
+    llm: scriptedLlm([
+      { content: "", toolCalls: [{ id: "call-1", name: "run_command", input: { command: "ls" } }] },
+      { content: "hecho" },
+    ]),
+    tools: [guardedTool({ kind: "shell", summary: "run ls" })],
+  })
+  try {
+    const sessionId = await harness.newSession()
+    const { id } = harness.prompt(sessionId, "lista")
+    const permission = await harness.next((frame) => frame.method === "session/request_permission")
+    const params = permission.params as {
+      sessionId: string
+      toolCall: { toolCallId: string }
+      options: { optionId: string; kind: string }[]
+    }
+    assertEquals(params.sessionId, sessionId)
+    assertEquals(params.toolCall.toolCallId, "call-1")
+    // Sin almacén de reglas montado, los `always` no se ofrecen.
+    assertEquals(params.options.map((option) => option.kind), ["allow_once", "reject_once"])
+    harness.send({
+      jsonrpc: "2.0",
+      id: permission.id,
+      result: { outcome: { outcome: "selected", optionId: "allow-once" } },
+    })
+    const answer = await harness.next((frame) => frame.id === id)
+    assertEquals(answer.result?.stopReason, "end_turn")
+    assertEquals(harness.executed, ["run_command"])
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("con almacén de reglas se ofrecen los cuatro ámbitos y allow_always lo usa", async () => {
+  const rules = new MemoryRuleStore()
+  const harness = await mount({
+    llm: scriptedLlm([
+      { content: "", toolCalls: [{ id: "call-1", name: "run_command", input: { command: "ls" } }] },
+      { content: "hecho" },
+    ]),
+    tools: [guardedTool({ kind: "shell", summary: "run ls" })],
+    rules,
+  })
+  try {
+    const sessionId = await harness.newSession()
+    const { id } = harness.prompt(sessionId, "lista")
+    const permission = await harness.next((frame) => frame.method === "session/request_permission")
+    const params = permission.params as { options: { optionId: string; kind: string }[] }
+    assertEquals(params.options.map((option) => option.kind), [
+      "allow_once",
+      "reject_once",
+      "allow_always",
+      "reject_always",
+    ])
+    harness.send({
+      jsonrpc: "2.0",
+      id: permission.id,
+      result: { outcome: { outcome: "selected", optionId: "allow-always" } },
+    })
+    await harness.next((frame) => frame.id === id)
+    assertEquals(rules.rules.size, 1)
+    const [rule] = [...rules.rules.values()]
+    assertEquals(rule?.decision, "allow")
+    assertEquals(harness.executed, ["run_command"])
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("rechazar la aprobación deja la tool como failed y no la ejecuta", async () => {
+  const harness = await mount({
+    llm: scriptedLlm([
+      { content: "", toolCalls: [{ id: "call-1", name: "run_command", input: { command: "rm" } }] },
+      { content: "no pude" },
+    ]),
+    tools: [guardedTool({ kind: "shell", summary: "run rm" })],
+  })
+  try {
+    const sessionId = await harness.newSession()
+    const { id, from } = harness.prompt(sessionId, "borra")
+    const permission = await harness.next((frame) => frame.method === "session/request_permission")
+    harness.send({
+      jsonrpc: "2.0",
+      id: permission.id,
+      result: { outcome: { outcome: "selected", optionId: "reject-once" } },
+    })
+    await harness.next((frame) => frame.id === id)
+    const close = harness.updatesFrom(from).find((update) =>
+      update.sessionUpdate === "tool_call_update"
+    )
+    assertEquals(close?.status, "failed")
+    assertEquals(harness.executed, [])
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("session/cancel responde cancelled", async () => {
+  const started = Promise.withResolvers<void>()
+  const harness = await mount({
+    llm: {
+      complete({ signal }: LlmRequest) {
+        started.resolve()
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+        })
+      },
+    },
+  })
+  try {
+    const sessionId = await harness.newSession()
+    const { id } = harness.prompt(sessionId, "espera")
+    await withTimeout(started.promise)
+    harness.send({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId } })
+    const answer = await harness.next((frame) => frame.id === id)
+    assertEquals(answer.result?.stopReason, "cancelled")
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("$ /cancel_request también cancela el turno", async () => {
+  const started = Promise.withResolvers<void>()
+  const harness = await mount({
+    llm: {
+      complete({ signal }: LlmRequest) {
+        started.resolve()
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+        })
+      },
+    },
+  })
+  try {
+    const sessionId = await harness.newSession()
+    const { id } = harness.prompt(sessionId, "espera")
+    await withTimeout(started.promise)
+    harness.send({ jsonrpc: "2.0", method: "$/cancel_request", params: { requestId: id } })
+    const answer = await harness.next((frame) => frame.id === id)
+    assertEquals(answer.result?.stopReason, "cancelled")
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("un segundo prompt sobre la misma sesión se rechaza mientras corre", async () => {
+  const started = Promise.withResolvers<void>()
+  const harness = await mount({
+    llm: {
+      complete({ signal }: LlmRequest) {
+        started.resolve()
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+        })
+      },
+    },
+  })
+  try {
+    const sessionId = await harness.newSession()
+    const first = harness.prompt(sessionId, "uno")
+    await withTimeout(started.promise)
+    const second = harness.prompt(sessionId, "dos")
+    const failure = await harness.next((frame) => frame.id === second.id)
+    assert(failure.error !== undefined)
+    assert(failure.error.message.includes("already running"))
+    harness.send({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId } })
+    await harness.next((frame) => frame.id === first.id)
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("session/close es idempotente y una sesión desconocida cierra sin error", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
+    const sessionId = await harness.newSession()
+    harness.request(20, "session/close", { sessionId })
+    assertEquals((await harness.next((frame) => frame.id === 20)).result, {})
+    harness.request(21, "session/close", { sessionId })
+    assertEquals((await harness.next((frame) => frame.id === 21)).result, {})
+    harness.request(22, "session/close", { sessionId: "sess_desconocida" })
+    assertEquals((await harness.next((frame) => frame.id === 22)).result, {})
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("session/list, session/resume y session/delete recorren el ciclo", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
+    const sessionId = await harness.newSession()
+    harness.request(30, "session/list", { cwd: WORKSPACE })
+    const listed = await harness.next((frame) => frame.id === 30)
+    const sessions = (listed.result?.sessions ?? []) as { sessionId: string; cwd: string }[]
+    assertEquals(sessions.map((session) => session.sessionId), [sessionId])
+    assertEquals(sessions[0]?.cwd, WORKSPACE)
+
+    harness.request(31, "session/close", { sessionId })
+    await harness.next((frame) => frame.id === 31)
+
+    harness.request(32, "session/resume", { sessionId, cwd: WORKSPACE, mcpServers: [] })
+    assertEquals((await harness.next((frame) => frame.id === 32)).result, {})
+
+    harness.request(33, "session/delete", { sessionId })
+    assertEquals((await harness.next((frame) => frame.id === 33)).result, {})
+
+    harness.request(34, "session/list", { cwd: WORKSPACE })
+    const empty = await harness.next((frame) => frame.id === 34)
+    assertEquals(empty.result?.sessions, [])
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("session/resume rechaza un cwd que no es el del proceso", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
+    const sessionId = await harness.newSession()
+    harness.request(30, "session/close", { sessionId })
+    await harness.next((frame) => frame.id === 30)
+    harness.request(31, "session/resume", { sessionId, cwd: "/otro", mcpServers: [] })
+    const failure = await harness.next((frame) => frame.id === 31)
+    assertEquals(failure.error?.code, -32602)
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("un método de un modo no anunciado responde -32601", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
+    harness.request(40, "session/fork", { sessionId: "x", cwd: WORKSPACE })
+    const failure = await harness.next((frame) => frame.id === 40)
+    assertEquals(failure.error?.code, -32601)
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("un prompt sin texto se rechaza con -32602", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
+    const sessionId = await harness.newSession()
+    harness.request(50, "session/prompt", { sessionId, prompt: [{ type: "text", text: "   " }] })
+    const failure = await harness.next((frame) => frame.id === 50)
+    assertEquals(failure.error?.code, -32602)
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("el bloque de imagen en el prompt se rechaza sin romper la conexión", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
+    const sessionId = await harness.newSession()
+    const prompt: ContentBlock[] = [{ type: "image", data: "AAAA", mimeType: "image/png" }]
+    harness.request(51, "session/prompt", { sessionId, prompt })
+    const failure = await harness.next((frame) => frame.id === 51)
+    assertEquals(failure.error?.code, -32602)
+    harness.request(52, "session/list", {})
+    assertEquals((await harness.next((frame) => frame.id === 52)).error, undefined)
+  } finally {
+    await harness.dispose()
+  }
+})

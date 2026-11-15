@@ -13,7 +13,7 @@
 
 ## 1. Propósito
 
-Dar un nombre y un lugar a «arrancar Rorqual como X»: `ask`, `profile`, `repl`, `serve`, `web` y
+Dar un nombre y un lugar a «arrancar Rorqual como X»: `acp`, `ask`, `profile`, `repl`, `serve`, `web` y
 mañana `tui` o `acp`. Hoy cada forma de uso es un archivo por plataforma que repite el mismo árbol
 raíz; añadir una forma significa escribir tres archivos y mantenerlos alineados. El lanzador
 concentra esa repetición, deja los modos como datos de un registro **en código** y deja la
@@ -140,11 +140,18 @@ la selección. `Harness<P>` y `signalDriver` viven también en el lanzador (M15.
 
 | Modo      | Componentes                                                        | Bucle del modo               | Driver           | Puertos                                                                         |
 | --------- | ------------------------------------------------------------------ | ---------------------------- | ---------------- | ------------------------------------------------------------------------------- |
+| `acp`     | `acp.server`                                                       | `ctx.acp.run()`              | esperar la señal | `stdin`, `output`, `diagnostics`, `pathPort` y `sessionFileSystem` (M21)        |
 | `ask`     | ninguno                                                            | `terminal.ask` + `llm`       | esperar la señal | `terminal`, `sessionFileSystem`                                                 |
 | `profile` | ninguno                                                            | `terminal.ask` + instalación | esperar la señal | `terminal`, `extensionStore`, `sessionFileSystem`                               |
 | `repl`    | `coreCommandsComponent` + `cliComponent`                           | `ctx.cli.run()`              | esperar la señal | `stdin`, `write`, `output.write` y `terminal` (opcionales), `sessionFileSystem` |
 | `serve`   | carrier, superficies y admisión (M18)                              | —                            | esperar la señal | `serve`, `sessionFileSystem`                                                    |
 | `web`     | lo anterior + assets, enlace de lanzamiento e identidad cookie      | —                            | esperar la señal | `serve`, `assets`, `sessionFileSystem`                                          |
+
+`acp` es el único modo que **reclama `output` de forma exclusiva**: `stdout` es el canal JSON-RPC del
+editor y cualquier línea humana lo rompería. Por eso el lanzador informa sus propios fallos por
+`diagnostics` —que cae en `output` cuando el host no lo aporta, así que los demás modos no cambian— y
+`acp` no monta `cli` ni `presenter`. Las presentaciones que el usuario pide (`--help`, `--show`)
+siguen por `output` en todos los modos. Ver [`modo-acp.md`](modo-acp.md) §4.4 y §5.
 
 En `repl`, el puerto `write` es opcional: un host interactivo lo aporta para pintar el marcador de
 entrada sin salto de línea; con la entrada o la salida redirigidas no se pasa y la CLI no pinta

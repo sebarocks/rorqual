@@ -6,6 +6,7 @@ import {
   bunEnvironment,
   bunExtensionStore,
   bunPathStyle,
+  bunPathPort,
   bunServe,
   bunSessionFileSystem,
   bunStdin,
@@ -22,6 +23,14 @@ export interface BunHarnessOptions {
    * llamador aporta su propia salida, se respeta su `write` y se usa el del host si falta.
    */
   readonly output?: OutputPort
+  /**
+   * Canal de diagnóstico; por defecto, `console.error`.
+   *
+   * El lanzador lo usa para informar un problema y deja `output` para lo que el usuario pidió
+   * (`--help`, `--show`) o para el protocolo del modo (`acp`). Un host que no lo aporte se comporta
+   * como siempre: `output` recibe también los avisos.
+   */
+  readonly diagnostics?: (line: string) => void
   /** Workspace de las sesiones; por defecto, el `cwd` del proceso. */
   readonly workspace?: string
   /** Home del harness; por defecto, el que resuelve `resolveHome` sobre el entorno del host. */
@@ -63,8 +72,10 @@ export function createBunHarness(options: BunHarnessOptions = {}): Harness<Launc
       sessionFileSystem: bunSessionFileSystem,
       workspace,
       pathStyle: bunPathStyle,
+      pathPort: bunPathPort,
       ...(home === undefined ? {} : { home }),
       output,
+      diagnostics: options.diagnostics ?? ((line: string) => console.error(line)),
       ...(BUN_INTERACTIVE ? { write: chunk } : {}),
       stdin: bunStdin,
       terminal: bunTerminal,

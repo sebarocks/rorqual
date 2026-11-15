@@ -46,7 +46,7 @@
   },
   "tasks": {
     "test": "deno test stroma/packages/core/tests rorqual/tests launcher/tests web/tests",
-    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts launcher/mod.ts hosts/deno/mod.ts hosts/deno/bin.ts hosts/node/mod.ts hosts/node/bin.ts hosts/bun/mod.ts hosts/bun/bin.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts examples/deployment-smoke.ts examples/profile-surface-smoke.ts",
+    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts launcher/mod.ts hosts/deno/mod.ts hosts/deno/bin.ts hosts/node/mod.ts hosts/node/bin.ts hosts/bun/mod.ts hosts/bun/bin.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts examples/deployment-smoke.ts examples/profile-surface-smoke.ts examples/acp-smoke.ts",
     "check:no-host": "sh -c '! grep -RInE \"(Deno|Bun|process)[[:space:]]*[.[]|(^|[^[:alnum:]_$])(node|bun|cloudflare):|require[[:space:]]*\\(|globalThis[[:space:]]*\\.[[:space:]]*(Deno|Bun|process)|typeof[[:space:]]+(Deno|Bun|process)\" stroma/packages/core/mod.ts stroma/packages/core/src rorqual/mod.ts rorqual/src launcher/mod.ts launcher/src --include=*.ts'",
     "check:no-deno": "deno task check:no-host",
     "test:node": "node --import ./tools/node/register.mjs ./tools/node/run.mjs",
@@ -58,6 +58,7 @@
     "smoke:surface": "deno run --allow-net=127.0.0.1 examples/profile-surface-smoke.ts",
     "smoke:mcp": "deno run --allow-run examples/mcp-stdio-smoke.ts",
     "smoke:mcp-http": "deno run --allow-net=127.0.0.1 examples/mcp-http-smoke.ts",
+    "smoke:acp": "deno run --allow-run --allow-read --allow-write --allow-env examples/acp-smoke.ts",
     "smoke:shell": "deno run --allow-run --allow-read=. examples/shell-smoke.ts",
     "smoke:web-cap": "deno run --allow-net=127.0.0.1 examples/web-capability-smoke.ts",
     "smoke:deployment": "deno run --allow-read=.rorqual --allow-write=.rorqual examples/deployment-smoke.ts",
