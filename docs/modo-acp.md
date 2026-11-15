@@ -333,7 +333,7 @@ es fidelidad.
 
 Al cerrar M21.1–M21.3, el código es [`rorqual/src/acp/`](../rorqual/src/acp/) —`protocol.ts`,
 `connection.ts`, `content.ts`, `session.ts`, `server.ts`— y [`launcher/src/modes/acp.ts`](../launcher/src/modes/acp.ts),
-con 44 pruebas nuevas en [`rorqual/tests/acp-connection.test.ts`](../rorqual/tests/acp-connection.test.ts),
+con 45 pruebas nuevas en [`rorqual/tests/acp-connection.test.ts`](../rorqual/tests/acp-connection.test.ts),
 [`acp-content.test.ts`](../rorqual/tests/acp-content.test.ts) y
 [`acp-server.test.ts`](../rorqual/tests/acp-server.test.ts), más el smoke
 [`examples/acp-smoke.ts`](../examples/acp-smoke.ts) en `deno task smoke:acp`.

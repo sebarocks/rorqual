@@ -152,6 +152,20 @@ Deno.test("una petición se responde con su id y su resultado", async () => {
   assertEquals(diagnostics, [])
 })
 
+Deno.test("un EOF con peticiones en vuelo no descarta sus respuestas", async () => {
+  const input = controllableInput()
+  const out = controllableOutput()
+  const { dispatcher } = recorder()
+  const connection = new AcpConnection({ output: out.output, dispatcher })
+  // Un editor que escribe dos peticiones y cierra la entrada: las dos tienen que contestarse.
+  input.push(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }))
+  input.push(JSON.stringify({ jsonrpc: "2.0", id: 2, method: "session/list", params: {} }))
+  input.end()
+  await connection.run(input.lines)
+  const ids = out.lines.map((line) => (JSON.parse(line) as Framework).id).sort()
+  assertEquals(ids, [1, 2])
+})
+
 Deno.test("un método no soportado responde -32601 y la conexión sigue viva", async () => {
   const input = controllableInput()
   const out = controllableOutput()

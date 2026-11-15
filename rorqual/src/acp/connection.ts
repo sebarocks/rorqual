@@ -99,6 +99,8 @@ export class AcpConnection {
   readonly #incoming = new Map<AcpRequestId, AbortController>()
   /** Peticiones salientes en vuelo, por id. */
   readonly #outgoing = new Map<AcpRequestId, PendingOutgoing>()
+  /** Respuestas en vuelo: el cierre espera a que se escriban. */
+  readonly #answers = new Set<Promise<void>>()
   /** Ids salientes ya abandonados: una respuesta tardía se descarta en vez de ser un error. */
   readonly #late = new Set<AcpRequestId>()
   #nextId = 1
@@ -130,7 +132,18 @@ export class AcpConnection {
         this.#accept(line)
       }
     } finally {
+      // Un cliente puede cerrar la entrada con una petición todavía en vuelo —un editor que sale a
+      // mitad de turno, o una prueba que escribe dos líneas y cierra—: la respuesta se escribe antes
+      // de cerrar, porque cerrar primero la descartaría sin dejar rastro.
+      await this.#drain()
       this.close()
+    }
+  }
+
+  /** Espera a que las respuestas en vuelo se hayan escrito. */
+  async #drain(): Promise<void> {
+    while (this.#answers.size > 0) {
+      await Promise.allSettled([...this.#answers])
     }
   }
 
@@ -252,7 +265,9 @@ export class AcpConnection {
     }
     const controller = new AbortController()
     this.#incoming.set(id, controller)
-    void this.#answer(id, method, params, controller.signal)
+    const answer = this.#answer(id, method, params, controller.signal)
+    this.#answers.add(answer)
+    void answer.finally(() => this.#answers.delete(answer))
   }
 
   async #answer(

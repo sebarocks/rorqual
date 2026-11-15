@@ -1915,13 +1915,13 @@ mapea las cuatro opciones de ACP a la decisión y el ámbito de la capacidad —
 finge que se recuerda—, y el `diff` se reconstruye del `before`/`after` que ya devuelve `fs`, con
 tope por lado y caída a texto.
 
-**Validación.** 44 pruebas nuevas en [`acp-content.test.ts`](../rorqual/tests/acp-content.test.ts)
-(13, puras), [`acp-connection.test.ts`](../rorqual/tests/acp-connection.test.ts) (9, framing, ids,
+**Validación.** 45 pruebas nuevas en [`acp-content.test.ts`](../rorqual/tests/acp-content.test.ts)
+(13, puras), [`acp-connection.test.ts`](../rorqual/tests/acp-connection.test.ts) (10, framing, ids,
 cancelación y límites) y [`acp-server.test.ts`](../rorqual/tests/acp-server.test.ts) (20, extremo a
 extremo con el store real y un LLM simulado), más 2 del lanzador para el canal de diagnóstico. El smoke [`examples/acp-smoke.ts`](../examples/acp-smoke.ts)
 arranca el bin de Deno con tuberías y verifica que **todo** `stdout` es JSON-RPC, que un `cwd` ajeno
 se rechaza, que `session/close` es idempotente y que el proceso sale con 0 al cerrar la entrada;
-`deno task smoke:acp`. La suite pasa de **974 a 1018** pruebas y `deno task verify` queda en 0.
+`deno task smoke:acp`. La suite pasa de **974 a 1019** pruebas y `deno task verify` queda en 0.
 
 **Queda.** M21.4 (diffs y `kind` por tool ya están; falta revisarlos contra un editor real), M21.5
 (coalescer de deltas y presupuesto de línea en la entrada) y M21.6 (`loadSession`,
