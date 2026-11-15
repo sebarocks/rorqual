@@ -44,6 +44,8 @@ interface Harness {
   /** Todas las líneas escritas en `stdout`, para la prueba de pureza. */
   readonly lines: string[]
   readonly executed: string[]
+  /** Avisos escritos por el canal de diagnóstico, que es `stderr` en el proceso real. */
+  readonly diagnostics: string[]
   send(message: unknown): void
   next(predicate?: (frame: Frame) => boolean): Promise<Frame>
   request(id: number, method: string, params: unknown): void
@@ -105,6 +107,7 @@ async function mount(options: MountOptions): Promise<Harness> {
   const input = controllableInput()
   const lines: string[] = []
   const executed: string[] = []
+  const diagnostics: string[] = []
   let cursor = 0
   let wake: (() => void) | undefined
   const signal = (): void => {
@@ -139,7 +142,7 @@ async function mount(options: MountOptions): Promise<Harness> {
       lines.push(line)
       signal()
     },
-    diagnostics: () => {},
+    diagnostics: (line) => void diagnostics.push(line),
     workspace: WORKSPACE,
     pathStyle: "posix",
   })).await()
@@ -170,6 +173,7 @@ async function mount(options: MountOptions): Promise<Harness> {
     ctx,
     lines,
     executed,
+    diagnostics,
     send,
     next: (predicate) => withTimeout(next(predicate)),
     request: (id, method, params) => send({ jsonrpc: "2.0", id, method, params }),
@@ -295,17 +299,31 @@ Deno.test("session/new acepta el workspace con separador final y mcpServers vac�
   }
 })
 
-Deno.test("session/new rechaza los mcpServers del cliente y el systemPrompt", async () => {
+Deno.test("los mcpServers del cliente se ignoran con aviso y la sesión nace igual", async () => {
   const harness = await mount({ llm: plainLlm("hola") })
   try {
+    // Zed reenvía sus servidores MCP sin mirar la capacidad: rechazarlos dejaría el alta rota.
     harness.request(2, "session/new", {
       cwd: WORKSPACE,
-      mcpServers: [{ name: "fs", command: "/bin/mcp" }],
+      mcpServers: [
+        { name: "fs", command: "/bin/mcp" },
+        { name: "otro", command: "/bin/otro" },
+      ],
     })
-    const servers = await harness.next((candidate) => candidate.id === 2)
-    assertEquals(servers.error?.code, -32602)
-    assert(servers.error?.message.includes("mcpServers"))
+    const created = await harness.next((candidate) => candidate.id === 2)
+    assert(typeof created.result?.sessionId === "string")
+    const warning = harness.diagnostics.find((line) => line.includes("MCP server"))
+    assert(warning !== undefined)
+    assert(warning.includes("2 MCP server(s)"))
+    assert(warning.includes("ignored"))
+  } finally {
+    await harness.dispose()
+  }
+})
 
+Deno.test("session/new rechaza el systemPrompt y los directorios adicionales", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
     harness.request(3, "session/new", {
       cwd: WORKSPACE,
       mcpServers: [],
@@ -314,6 +332,15 @@ Deno.test("session/new rechaza los mcpServers del cliente y el systemPrompt", as
     const prompt = await harness.next((candidate) => candidate.id === 3)
     assertEquals(prompt.error?.code, -32602)
     assert(prompt.error?.message.includes("systemPrompt"))
+
+    harness.request(4, "session/new", {
+      cwd: WORKSPACE,
+      mcpServers: [],
+      additionalDirectories: ["/otro"],
+    })
+    const directories = await harness.next((candidate) => candidate.id === 4)
+    assertEquals(directories.error?.code, -32602)
+    assert(directories.error?.message.includes("additionalDirectories"))
   } finally {
     await harness.dispose()
   }

@@ -421,9 +421,10 @@ Tres cosas que conviene saber antes de configurarlo:
   proceso no puede distinguir «no la ha mirado» de «no está»: la solicitud no caduca a los cinco
   minutos.
 
-Lo que **no** hace: no carga servidores MCP del cliente (`mcpServers` se rechaza), no acepta un
-`cwd` ni un `systemPrompt` por sesión, no aplica modos de ACP y no reenvía el historial al reanudar
-(`session/resume` continúa sin repetir mensajes; `session/load` no está en v1).
+Los servidores MCP del editor **no se montan**: un editor los reenvía siempre y Rorqual los ignora
+con un aviso por `stderr`, porque el despliegue es quien declara MCP. Tampoco acepta un `cwd` ni un
+`systemPrompt` por sesión —esos sí se rechazan con `-32602`—, no aplica modos de ACP y no reenvía el
+historial al reanudar (`session/resume` continúa sin repetir mensajes; `session/load` no está en v1).
 
 Para probarlo sin editor, el smoke habla JSON-RPC crudo contra el bin real:
 

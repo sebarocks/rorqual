@@ -1921,8 +1921,27 @@ cancelación y límites) y [`acp-server.test.ts`](../rorqual/tests/acp-server.te
 extremo con el store real y un LLM simulado), más 2 del lanzador para el canal de diagnóstico. El smoke [`examples/acp-smoke.ts`](../examples/acp-smoke.ts)
 arranca el bin de Deno con tuberías y verifica que **todo** `stdout` es JSON-RPC, que un `cwd` ajeno
 se rechaza, que `session/close` es idempotente y que el proceso sale con 0 al cerrar la entrada;
-`deno task smoke:acp`. La suite pasa de **974 a 1019** pruebas y `deno task verify` queda en 0.
+`deno task smoke:acp`. La suite pasa de **974 a 1020** pruebas y `deno task verify` queda en 0.
 
 **Queda.** M21.4 (diffs y `kind` por tool ya están; falta revisarlos contra un editor real), M21.5
 (coalescer de deltas y presupuesto de línea en la entrada) y M21.6 (`loadSession`,
 `available_commands_update`, `toolCallId` en el seam).
+
+### M21.3 (revisión) — Zed reenvía sus MCP y el rechazo rompía el alta (D187)
+
+La integración con Zed funcionó a la primera salvo un detalle que el plan no había previsto: Zed
+manda **siempre** los servidores MCP configurados en el proyecto dentro de `session/new`, sin mirar
+`mcpCapabilities`. Con un MCP cualquiera declarado en el editor, Rorqual respondía `-32602` y el hilo
+no se creaba, con un error que el usuario no podía arreglar desde el agente.
+
+**D187 · Los `mcpServers` del cliente se ignoran con aviso, no se rechazan.** El rechazo de D184
+protegía la invariante correcta —este proceso no ejecuta el servidor MCP del editor— pero la
+defendía rompiendo la interoperabilidad. Ignorar el campo mantiene la invariante y la hace visible
+por `diagnostics`, que es el canal que D185 dejó para los avisos. Montar MCP por sesión sigue siendo
+una capacidad y no un transporte: exige llevar los servidores a `SessionConfig` sin persistir sus
+credenciales, un cliente con ciclo de vida de sesión, una clase de aprobación propia (`mcp.mount`) y
+decidir el alcance de `stdio`/`http`. Las dos primeras son la costura de M13.3.
+
+**Validación.** Una prueba nueva verifica que el alta nace con dos servidores ofrecidos y que el
+aviso los nombra; el rechazo de `systemPrompt` y `additionalDirectories` se conserva con su prueba.
+La suite queda en **1020** y `deno task verify` en 0.

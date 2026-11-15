@@ -335,6 +335,7 @@ export {
   decisionOf,
   lexically,
   permissionOptions,
+  reportIgnoredServers,
   type SessionParams,
   type SessionSummaryLine,
   validateSessionParams,

@@ -123,6 +123,7 @@ export class AcpSessions {
   /** `session/new`: crea la sesión y la registra. */
   async create(params: SessionParams): Promise<string> {
     validateSessionParams(params)
+    reportIgnoredServers(params, this.#diagnostics)
     await this.#assertWorkspace(params.cwd)
     const managed = await this.#store.create({ workspace: this.#workspace })
     const record: SessionRecord = { id: managed.id, managed }
@@ -134,6 +135,7 @@ export class AcpSessions {
   /** `session/resume`: registra una sesión que ya estaba en disco. */
   async resume(params: ResumeSessionParams): Promise<void> {
     validateSessionParams(params)
+    reportIgnoredServers(params, this.#diagnostics)
     const view = this.#store.view(params.sessionId)
     if (view === undefined) {
       throw new AcpError(ACP_RESOURCE_NOT_FOUND, `Unknown session: ${params.sessionId}`)
@@ -511,19 +513,18 @@ export interface ResumeSessionParams extends SessionParams {
 }
 
 /**
- * Rechaza lo que este servidor no anuncia.
+ * Rechaza lo que este servidor no anuncia y no puede cumplir en silencio.
  *
- * Un cliente bien portado no envía `mcpServers` no vacío, ni directorios adicionales, ni
- * `systemPrompt` sin ver la capacidad en `initialize`. Ignorarlos dejaría al usuario creyendo que su
- * configuración se aplicó: se rechazan con `-32602` y el motivo.
+ * Un `systemPrompt` o unos `additionalDirectories` ignorados dejarían al usuario creyendo que su
+ * configuración se aplicó, así que se rechazan con `-32602` y el motivo.
+ *
+ * Los `mcpServers` son el caso contrario: el editor los manda **siempre** —Zed reenvía los suyos sin
+ * mirar `mcpCapabilities`— y rechazarlos deja el alta de sesión rota en cualquier instalación con un
+ * servidor MCP configurado. No se montan, pero la sesión nace y el aviso va por `diagnostics`
+ * (D187). Montarlos de verdad exige MCP por sesión, que es una capacidad y no un detalle de
+ * transporte.
  */
 export function validateSessionParams(params: SessionParams): void {
-  if (Array.isArray(params.mcpServers) && params.mcpServers.length > 0) {
-    throw new AcpError(
-      JSON_RPC_INVALID_PARAMS,
-      "mcpServers is not supported: MCP is mounted by the deployment, not by the session",
-    )
-  }
   if (Array.isArray(params.additionalDirectories) && params.additionalDirectories.length > 0) {
     throw new AcpError(
       JSON_RPC_INVALID_PARAMS,
@@ -536,6 +537,24 @@ export function validateSessionParams(params: SessionParams): void {
       "systemPrompt is not supported: the instructions come from the deployment",
     )
   }
+}
+
+/**
+ * Avisa de los servidores MCP que el cliente ofreció y no se montan.
+ *
+ * El aviso es explícito y por sesión —no un silencio—: quien mire `stderr` sabe que su configuración
+ * de MCP del editor no está en juego, en vez de descubrirlo porque una tool no aparece.
+ */
+export function reportIgnoredServers(
+  params: SessionParams,
+  diagnostics: (line: string) => void,
+): void {
+  const servers = Array.isArray(params.mcpServers) ? params.mcpServers.length : 0
+  if (servers === 0) return
+  diagnostics(
+    `acp: the client offered ${servers} MCP server(s); this deployment mounts MCP itself, so ` +
+      `they are ignored (see docs/modo-acp.md §4.2)`,
+  )
 }
 
 /** Opciones de permiso: las cuatro de ACP, con los `always` solo si hay almacén de reglas. */

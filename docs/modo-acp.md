@@ -52,7 +52,7 @@ Rorqual no necesita.
 | `loadSession`                                             | **No en v1**: exige replay de historial; entrega M21.6. |
 | `promptCapabilities.embeddedContext`                      | Sí: `resource_link` y recursos embebidos se aplanan a texto. |
 | `promptCapabilities.image` / `audio`                      | **No**: el mensaje es `content: string`. |
-| `mcpCapabilities`                                         | **No**: MCP se monta en la raíz, no por sesión (§4.2). |
+| `mcpCapabilities`                                         | **No**: MCP se monta en la raíz, no por sesión; los `mcpServers` del cliente se ignoran con aviso (§4.2, D187). |
 | `session/set_mode`                                        | No: el modo de ejecución es fijo al crear la sesión. |
 | `session/set_config_option`                               | No: no hay catálogo de modelos (la ruta del LLM la fija el arranque). |
 
@@ -115,16 +115,36 @@ el trabajo de soportar varias raíces no está en la política, está en la cost
 ([`composition.ts`](../rorqual/src/composition.ts#L83)). Cambiarla a
 `build(options, session)` es una entrega propia, no un detalle de ACP.
 
-### 4.2 `mcpServers` del cliente (dificultad alta, se rechaza en v1)
+### 4.2 `mcpServers` del cliente (dificultad alta: se ignoran con aviso)
 
 Un editor pasa sus servidores MCP en `session/new`. En Rorqual MCP se monta en el **árbol raíz** con
 un catálogo construido en código antes de que existan sesiones
-([`mcp.ts`](../rorqual/src/capabilities/mcp.ts#L1)); no hay montaje por sesión.
+([`mcp.ts`](../rorqual/src/capabilities/mcp.ts#L1)); no hay montaje por sesión. La conexión se abre
+una vez por proceso y lo que sí es por sesión son las tools
+([`mcp.ts`](../rorqual/src/capabilities/mcp.ts#L14)), que reciben un cliente ya construido.
 
-**Decisión (D184).** `mcpCapabilities` en `false` y `invalid_params` si llega un `mcpServers` no
-vacío. La alternativa —montar MCP por sesión— es una capacidad, no un transporte, y no debe entrar
-por la puerta de ACP. El editor que quiera sus servidores tendrá que esperar a que el despliegue los
-declare, como hoy.
+**Decisión (D187).** `mcpCapabilities` en `false` y los `mcpServers` del cliente **se ignoran con un
+aviso por `diagnostics`**, no con `-32602`. El motivo es de interoperabilidad, no de comodidad: un
+editor reenvía **siempre** sus servidores configurados —Zed lo hace sin mirar la capacidad—, así que
+rechazarlos deja el alta de sesión rota en cualquier instalación con un servidor MCP declarado, con
+un error que el usuario no puede arreglar desde Rorqual. Ignorar el campo mantiene la invariante que
+importa —este proceso no ejecuta el servidor MCP del editor— y la hace visible, que es lo que D184
+buscaba con el rechazo.
+
+**Montarlos de verdad es una capacidad, no un transporte**, y no entra por ACP. Lo que haría falta:
+
+1. **Llevar los servidores a la sesión**: un campo en `SessionCreateOptions` que viaje a
+   `SessionConfig`, sin persistirse nunca —`env` y `headers` son credenciales—.
+2. **Montar el cliente por sesión**: hoy el catálogo es del proceso; hace falta un cliente con ciclo
+   de vida de sesión o un multiplexor que abra y cierre conexiones por sesión.
+3. **Aprobarlo**: un servidor MCP del cliente es una operación nueva (`mcp.mount`, irreversible, con
+   el comando completo en la tarjeta), como `extension.install`; sin eso el editor se auto-concede
+   procesos.
+4. **Decidir alcance**: `stdio` obligatorio, `http` tras `mcpCapabilities.http`, y qué pasa si el
+   servidor no arranca (DSH retira la sesión no publicada).
+
+Las piezas 1 y 2 son la misma costura que bloquea el `cwd` por sesión y M13.3; la 3 es trabajo de
+aprobación. Hasta entonces, el despliegue sigue siendo quien declara MCP.
 
 ### 4.3 Ciclo de vida de tools (dificultad baja: el orden ya sirve)
 
@@ -333,7 +353,7 @@ es fidelidad.
 
 Al cerrar M21.1–M21.3, el código es [`rorqual/src/acp/`](../rorqual/src/acp/) —`protocol.ts`,
 `connection.ts`, `content.ts`, `session.ts`, `server.ts`— y [`launcher/src/modes/acp.ts`](../launcher/src/modes/acp.ts),
-con 45 pruebas nuevas en [`rorqual/tests/acp-connection.test.ts`](../rorqual/tests/acp-connection.test.ts),
+con 46 pruebas nuevas en [`rorqual/tests/acp-connection.test.ts`](../rorqual/tests/acp-connection.test.ts),
 [`acp-content.test.ts`](../rorqual/tests/acp-content.test.ts) y
 [`acp-server.test.ts`](../rorqual/tests/acp-server.test.ts), más el smoke
 [`examples/acp-smoke.ts`](../examples/acp-smoke.ts) en `deno task smoke:acp`.

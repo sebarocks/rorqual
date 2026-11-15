@@ -57,7 +57,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 1019 tests (~10 s)
+deno task test                    # 1020 tests (~10 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
@@ -66,7 +66,7 @@ deno task smoke:acp               # modo acp: JSON-RPC crudo contra el bin real
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 1019 tests en Deno y en Node, el contrato de
+`deno task verify` ejecuta la matriz completa: 1020 tests en Deno y en Node, el contrato de
 plataforma en Deno (28), Node (29) y Bun (28), y el contrato de modos de cada arnés (20 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
@@ -228,8 +228,8 @@ la de M15.
 
 | Comando                           | Qué hace                                                                        |
 | --------------------------------- | ------------------------------------------------------------------------------- |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (1019).                       |
-| `deno task test:node`             | La misma suite bajo Node (1019).                                                |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (1020).                       |
+| `deno task test:node`             | La misma suite bajo Node (1020).                                                |
 | `deno task test:platform:deno`    | Contrato de plataforma Deno (28).                                               |
 | `deno task test:platform:node`    | Contrato de plataforma Node (29).                                               |
 | `deno task test:platform:bun`     | Contrato de plataforma Bun (28).                                                |
@@ -247,8 +247,8 @@ la de M15.
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 1019 del harness + 28 de contrato                                                        |
-| Node                | ✅     | ✅         | 1019 del harness + 29 de contrato                                                        |
+| Deno                | ✅     | ✅         | 1020 del harness + 28 de contrato                                                        |
+| Node                | ✅     | ✅         | 1020 del harness + 29 de contrato                                                        |
 | Bun                 | ✅     | ✅         | 28 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 
