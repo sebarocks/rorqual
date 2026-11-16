@@ -4,7 +4,7 @@
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estado     | **Análisis y decisiones, no implementado.** Documento de trabajo de la rama `nivel-3`. El nivel 2 sigue siendo el vigente (D163, P19).                                            |
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
-| Decisiones | Vigentes: D131, D156–D173, D174, D179–D182, D194, D197. Propuestas aquí: **N3-1 a N3-8** (ya escritas en la documentación) y **N3-A1 a N3-A13** (añadidas por este documento).     |
+| Decisiones | Vigentes: D131, D156–D173, D174, D179–D182, D194, D197. Propuestas aquí: **N3-1 a N3-8** (ya escritas en la documentación) y **N3-A1 a N3-A14** (añadidas por este documento).     |
 | Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
 | Evidencia  | [`development-log.md`](development-log.md), [`mejoras-pendientes.md`](mejoras-pendientes.md), código de `rorqual/`, `launcher/`, `stroma/` y `hosts/`.                              |
 
@@ -127,6 +127,12 @@ Multi-archivo y `format: "package"`, rangos de dependencia —el parser de rango
 [`descriptor.ts`](../rorqual/src/descriptor.ts#L49-L117) se reutiliza—, resolución en arranque o
 lockfile, y un registro. Sin registro, el grafo solo contiene plugins locales escritos por el agente.
 
+Y una limitación que conviene mirar de frente: **un artefacto no puede importar nada**. El lint de
+portabilidad rechaza `import`, `import()`, re-exportaciones, `require`, los especificadores `node:` y
+`bun:` y los globals del host; las dependencias solo llegan por `inject`
+([`extension-source.ts`](../rorqual/src/capabilities/extension-source.ts#L34-L58)). Bundlear no
+cambia la regla: el módulo resultante tampoco puede importar. Es la decisión N3-A14.
+
 ### 3.7 Aprobación con grafo
 
 Un `plan` con nodos, hashes y scopes; tarjeta con resumen y expansión progresiva; diff contra lo
@@ -246,7 +252,7 @@ como hoy. Un ámbito libre convierte un dato aprobado en una ruta de ejecución.
 
 ---
 
-## 5. Decisiones que este documento añade (N3-A1 a N3-A13)
+## 5. Decisiones que este documento añade (N3-A1 a N3-A14)
 
 Son las que el análisis del código y de los documentos revela como **necesarias y no planteadas**. La
 tabla es el índice; cada decisión tiene su bloque con la recomendación y el motivo.
@@ -266,6 +272,7 @@ tabla es el índice; cada decisión tiene su bloque con la recomendación y el m
 | A11   | Modos actuales como plugins de primera parte              | incorporados, no externos                  | arranque     |
 | A12   | Frontera del nivel 3 (qué no entra)                       | cliente y browser fuera del cierre         | C4, C5       |
 | A13   | Caso de uso real de modo instalable                       | nombrarlo antes de empezar                 | C4           |
+| A14   | Dependencias externas y resolución de módulos             | bundler real; sin imports en el artefacto  | N3-5, A1, A2 |
 
 ### N3-A1 · Unidad del grafo: hash pinnado o rango semver
 
@@ -403,6 +410,44 @@ Candidatos a evaluar: un modo de integración con un servicio concreto (CI, mens
 distinto de ACP), un modo de mantenimiento del propio home, o un transporte alternativo al HTTP para
 un cliente existente.
 
+### N3-A14 · Dependencias externas y resolución de módulos
+
+**Pregunta.** ¿Un artefacto puede importar paquetes (npm, JSR) o todo va inlineado? Hoy el lint de
+portabilidad prohíbe **cualquier** `import`, `import()`, re-exportación, `require`, los
+especificadores `node:`/`bun:`/`cloudflare:` y los globals del host (`Deno`, `Bun`, `process`,
+`fetch`, `globalThis`, `document`, `window`, `localStorage`, `indexedDB`, `WebSocket`,
+[`extension-source.ts`](../rorqual/src/capabilities/extension-source.ts#L34-L58),
+[`extension-source.ts`](../rorqual/src/capabilities/extension-source.ts#L171-L185)). Las
+dependencias solo llegan por `inject` y se resuelven contra el árbol. DSH hace lo contrario: `name`
+se resuelve como paquete y el perfil ejecuta `pnpm` para instalarlo, incluidas dependencias
+`git:`/`github:` que se construyen con `prepare`.
+
+**Opciones.** (a) Bundler real detrás de `BuilderPort` que inlinea las dependencias en el módulo
+único; (b) resolución en el host —import map o loader hook— con el lockfile dentro del plan
+aprobado; (c) permitir `import` en el artefacto, como DSH.
+
+**Recomendación.** (a) ahora; (b) solo si el nivel 3 abre la Etapa C, y con el árbol de dependencias
+en la tarjeta; (c) no.
+
+**Por qué.** El hash es la identidad y el objeto de la aprobación: con resolución en runtime, el
+mismo `id@hash` deja de determinar qué código corre y la portabilidad Deno/Node/Bun deja de poder
+afirmarse. El modelo ya lo decidió como no objetivo —declarar la composición en YAML, instalar
+módulos por ruta arbitraria, resolver dependencias en tiempo de instalación, ejecutar scripts de
+instalación o de build dentro del harness y admitir addons nativos
+([`modelo-extensiones.md`](modelo-extensiones.md#L522-L529))—, y el apéndice A documenta el caso
+OpenCode/`effect` duplicado que se evita por construcción
+([`modelo-extensiones.md`](modelo-extensiones.md#L627-L630)). El coste del camino actual es real y
+hay que nombrarlo: sin bundler, inlinear es manual —el builder de referencia no empaqueta—
+([`extension-build.ts`](../rorqual/src/capabilities/extension-build.ts#L1-L16)); el tope es 64 KB de
+fuente y 256 KB de bundle ([`extension-source.ts`](../rorqual/src/capabilities/extension-source.ts#L16),
+[`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts#L34)); dos artefactos que
+usen la misma librería la duplican; no hay addons nativos; y cada actualización de una dependencia
+cambia el hash y exige aprobación nueva.
+
+**Coste.** (a) medio: determinismo del bundle, tamaño y un builder por plataforma o uno en JS puro;
+(b) alto: lockfile, resolución reproducible en tres runtimes y grafo de dependencias en la tarjeta;
+(c) no es un coste, es un cambio de modelo que rompe la identidad por hash.
+
 ---
 
 ## 6. Factibilidad por aspecto
@@ -421,6 +466,7 @@ Veredicto y motivo. Los importes son juicio del análisis, no cifras documentada
 | Cliente con roster (camino 1)                    | **Baja-media**    | catálogo y CSP existen                                                   | tipo de artefacto de navegador, servicio de assets, confianza; D180 |
 | Cliente declarativo (A2UI)                       | **Media**         | no ejecuta código de terceros                                            | catálogo y renderer; sin prototipo                 |
 | Empaquetado multi-archivo                        | **Baja**          | —                                                                        | store de un archivo, hash de contenido, descriptor |
+| Dependencias externas (npm, JSR) en un artefacto | **Baja** (runtime) / **Media** (bundler) | el lint de portabilidad es explícito y comprobable; un bundler entra por `BuilderPort` | cero imports por diseño; el builder de referencia no empaqueta; topes de 64/256 KB |
 | Aprobación con grafo                             | **Media**         | tarjeta y aprobación durable ya existen                                  | P20 y diseño anti-fatiga                           |
 | Recolección de módulos                           | **Media**         | el índice es la verdad; el refcount es calculable                        | política de vida de sesiones                       |
 | Sandbox y contención de artefactos               | **Baja**          | —                                                                        | P9.3; hoy todo corre in-process                    |
@@ -463,7 +509,7 @@ ser del loader.
 
 - **Puerta de salida.** Resolución reproducible en Deno, Node y Bun; el hash del plan es estable
   entre plataformas; las dependencias no resueltas fallan cerradas.
-- **Decisiones necesarias.** N3-A1, N3-A2 (revisada), N3-5.
+- **Decisiones necesarias.** N3-A1, N3-A2 (revisada), N3-A5, N3-A14.
 
 ### Fuera de secuencia
 
@@ -526,6 +572,7 @@ análisis propone una opción y el motivo está en su bloque.
 | N3-A11 | Modos actuales como plugins de primera parte           | **Recomendada** | Incorporados al arnés                        | este documento                      |
 | N3-A12 | Frontera del nivel 3                                   | **Recomendada** | Cliente y browser fuera del cierre           | este documento                      |
 | N3-A13 | Caso de uso real                                        | **Abierta**  | Nombrarlo antes de empezar                      | C4                                  |
+| N3-A14 | Dependencias externas y resolución de módulos            | **Recomendada** | Bundler real; ningún `import` en el artefacto | este documento                      |
 
 ### Bloqueos por decisión
 
@@ -534,6 +581,9 @@ análisis propone una opción y el motivo está en su bloque.
   de cierre honesto.
 - **N3-7/P20** bloquea la Etapa B si el plan instala modos.
 - **N3-5** bloquea la Etapa C y no antes.
+- **N3-A14** no bloquea el arranque del nivel 3, pero decide su tamaño: sin bundler real, cada plugin
+  con dependencias es trabajo manual y el ecosistema se queda en plugins sin librerías. Es la
+  limitación más grande que separa a Rorqual de DSH.
 
 ## 11. Preguntas residuales
 
