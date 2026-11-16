@@ -1,0 +1,576 @@
+# Nivel 3: análisis y registro de decisiones
+
+| Campo      | Valor                                                                                                                                                                             |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado     | **Análisis y decisiones, no implementado.** Documento de trabajo de la rama `nivel-3`. El nivel 2 sigue siendo el vigente (D163, P19).                                            |
+| Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
+| Decisiones | Vigentes: D131, D156–D173, D174, D179–D182, D194, D197. Propuestas aquí: **N3-1 a N3-8** (ya escritas en la documentación) y **N3-A1 a N3-A13** (añadidas por este documento).     |
+| Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
+| Evidencia  | [`development-log.md`](development-log.md), [`mejoras-pendientes.md`](mejoras-pendientes.md), código de `rorqual/`, `launcher/`, `stroma/` y `hosts/`.                              |
+
+Este documento reúne el análisis del salto al nivel 3 y, sobre todo, el **registro de decisiones**.
+No es un plan de fase: no compromete entregas ni fechas. Su utilidad es que las decisiones se puedan
+cerrar una a una, con su recomendación y su coste a la vista. El registro consolidado está en §10.
+
+Regla de trabajo: cuando una decisión de este documento se cierre, entra en
+[`development-log.md`](development-log.md) con su `D` nueva y, si genera trabajo, en
+[`mejoras-pendientes.md`](mejoras-pendientes.md) con su `P` (regla 3 de [`README.md`](README.md#L55-L61)).
+Mientras siga abierta, vive aquí con su identificador `N3-…`.
+
+---
+
+## 1. Qué se entiende por nivel 3
+
+Las definiciones están en [`niveles-plugin-first.md`](niveles-plugin-first.md#L113-L138). No es
+«nivel 2 con más plugins»: son **cuatro cambios de naturaleza** que se sostienen entre sí, más dos
+condiciones de ecosistema.
+
+| Eje                     | Nivel 2 (vigente)                             | Nivel 3                                             |
+| ----------------------- | --------------------------------------------- | --------------------------------------------------- |
+| **Perfil**              | selección de una composición registrada        | **define** la composición: lista con dependencias   |
+| **Composición**         | código (`SessionCompositionEntry.build`)       | dato resuelto por un loader                         |
+| **Alcance del plugin**  | sesión o superficie de proceso                 | además **modo**, transporte y cliente               |
+| **Aprobación**          | un artefacto `(perfil, id@hash)`               | un **plan/grafo** con su diff                       |
+| **Empaquetado**         | un módulo de un archivo, hash de contenido     | paquete multi-archivo, versiones, registro          |
+| **Ciclo de vida**       | recarga diferida al cierre del run             | recomposición del grafo                             |
+
+La consecuencia de diseño que el documento subraya: la inercia se conserva —leer no ejecuta—, pero
+**la fuente de verdad deja de ser el código y pasa a ser la lista**
+([`niveles-plugin-first.md`](niveles-plugin-first.md#L131-L138)).
+
+Y el matiz que evita simplificar de más: un modo no es una lista. Es un plugin que aporta el
+transporte y el bucle, más la lista de plugins que ese modo activa. `serve` no es una lista; es un
+plugin que monta HTTP/SSE y declara los puertos que necesita.
+
+### 1.1 Criterios de paso (rúbrica)
+
+El documento de niveles ya fijó cinco criterios
+([`niveles-plugin-first.md`](niveles-plugin-first.md#L263-L269)). Este documento los adopta como
+rúbrica de cierre y los numera para poder citarlos:
+
+1. **C1** — Un prototipo de «modo como plugin» funciona con los puertos del host y el contrato actual.
+2. **C2** — El grafo se puede mostrar en la tarjeta de aprobación de forma legible.
+3. **C3** — La recomposición no rompe sesiones en curso.
+4. **C4** — Hay un caso de uso real de modo instalable, no solo la simetría.
+5. **C5** — El coste de tests y documentación es asumible sin congelar el producto.
+
+## 2. Estado actual, con evidencia
+
+| Pieza                | Qué hay hoy                                                                                                                                                  | Qué falta para el nivel 3                                                 |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| **Perfil**           | esquema cerrado v1: `v`, `composition`, `mode`, `platform`, `executionMode`, `capabilities`, `approval` ([`profile.ts`](../launcher/src/profile.ts#L21-L59)); `v` debe ser 1 | lista de plugins con dependencias                                         |
+| **Composición**      | código: `SessionCompositionEntry.build()` devuelve componentes ([`composition.ts`](../rorqual/src/composition.ts#L87-L96))                                    | que la fuente sea el dato resuelto                                        |
+| **Loader**           | **existe**: entradas declarativas ([`configuration.ts`](../stroma/packages/core/src/loader/configuration.ts#L15-L29)) y `reconcile()` transaccional ([`loader.ts`](../stroma/packages/core/src/loader/loader.ts#L96-L212), [`reconcile.ts`](../stroma/packages/core/src/loader/reconcile.ts#L21-L57)) | usarlo para sesión, raíz y modo; hoy solo monta artefactos ([`extensions.ts`](../rorqual/src/capabilities/extensions.ts#L105), [`profile-extension-host.ts`](../rorqual/src/capabilities/profile-extension-host.ts#L73)) |
+| **Modos**            | contrato de valor `Composition` con `mount`/`start` ([`contracts.ts`](../launcher/src/contracts.ts#L195-L262)) y registro `ReadonlyMap` que inyecta el arnés ([`modes.ts`](../launcher/src/modes/modes.ts#L10-L20), [`contracts.ts`](../launcher/src/contracts.ts#L309)) | registro resoluble en runtime, `ports` declarados, `stop` explícito        |
+| **Transporte**       | carrier con contrato y `register` dinámico ([`contracts.ts`](../rorqual/src/contracts.ts#L1827-L1835), [`http-carrier.ts`](../rorqual/src/http-carrier.ts#L179-L192)); `serve`/`web` ya son composiciones (D179) | carrier y pipeline sustituibles por artefacto                             |
+| **Cliente**          | catálogo estático único, cliente de producto ([`assets.ts`](../hosts/shared/assets.ts#L40-L60))                                                               | tipo de artefacto de cliente y mecanismo de servicio                      |
+| **Empaquetado**      | un módulo por `(id, hash)`; `format: "package"` se rechaza ([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts#L146-L155)); `deps` son etiquetas libres, no rangos ([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts#L90-L91)) | grafo, verificación de dependencias, multi-archivo                        |
+| **Aprobación**       | tarjeta de un artefacto con su informe de capacidades ([`contracts.ts`](../rorqual/src/contracts.ts#L106-L121))                                                | plan con grafo y diff; P20 pendiente                                      |
+| **Estado del arte**  | suite 1063 y `deno task verify` en 0 en Deno, Node y Bun ([`development-log.md`](development-log.md#L2209-L2210))                                             | —                                                                         |
+
+Dos observaciones que cambian el cálculo de coste:
+
+1. **El sustrato de composición ya está construido.** Stroma tiene el loader declarativo con
+   reconciliación por lotes y reversión por entrada, y Rorqual ya lo usa en dos ámbitos (sesión y
+   superficie). El nivel 3 no exige escribir un loader: exige decidir **qué se compone con él y en
+   qué ámbito**. Esto es coherente con D194 y D197, que definieron la resolución como costura antes
+   de implementarla ([`contracts.ts`](../rorqual/src/contracts.ts#L271-L273),
+   [`development-log.md`](development-log.md#L2199-L2202)).
+2. **Hay una decisión previa que lo contradice.** D174 establece que un artefacto de perfil **no**
+   aporta comandos ni presentación y que la costura para extender la CLI es un componente raíz en
+   código ([`development-log.md`](development-log.md#L1466-L1471)), con remisión expresa a S3-lite.
+   D182 dejó S3-full y el HMR fuera ([`development-log.md`](development-log.md#L1740-L1747)). Un
+   «modo como plugin» reabre exactamente eso, y con más privilegio: el modo posee el bucle y el
+   socket. **No es una decisión de ingeniería: es una decisión de producto y de confianza.**
+
+## 3. Qué hay que hacer, por aspecto
+
+### 3.1 Perfil como grafo
+
+Subir el perfil a una declaración de composición: `plugins: [{ id, hash o rango, scope, disabled }]`,
+validada como dato inerte y resuelta a un orden topológico antes de montar nada. El digest canónico
+actual sirve para la declaración ([`profile.ts`](../launcher/src/profile.ts#L155-L162)); el plan
+resuelto necesita su propia huella, distinta del digest.
+
+### 3.2 Loader que compone
+
+Montar la composición de sesión y el árbol raíz como entradas del loader en lugar de listas de
+código, conservando el orden de §6.3 del modelo: host de extensiones después de todo proveedor
+inyectable, superficie después del carrier. La recomposición se apoya en `reconcile()`.
+
+### 3.3 Modos como plugins
+
+Extender el contrato `Composition` con `ports`, `depends` y un `stop` explícito, y resolver el modo
+desde el perfil y no desde el mapa del arnés. Esto obliga a cambiar el orden de arranque: hoy `parse`
+y `compose` resuelven el registro de forma síncrona antes de montar nada
+([`launch.ts`](../launcher/src/launch.ts#L44-L52), [`compose.ts`](../launcher/src/compose.ts#L48-L52)).
+
+### 3.4 Transporte como plugin
+
+Casi hecho a nivel de rutas: un artefacto `mount: "profile"` ya registra rutas en el carrier
+([`profile-extension-host.ts`](../rorqual/src/capabilities/profile-extension-host.ts#L93-L95)).
+Falta que el carrier y las piezas de política (`wire`, `trust`, `cors`, `identity`, `access`,
+`limits`, `observe`) sean sustituibles sin editar la composición
+([`serve.ts`](../launcher/src/modes/serve.ts#L105-L176)), y que el validador de las nueve
+invariantes de M18 se aplique a un carrier de terceros.
+
+### 3.5 Cliente como plugin
+
+Requiere un tipo de artefacto de navegador, un mecanismo de servicio distinto del catálogo estático
+—que falla al construirse si falta un archivo—, CSP y un modelo de confianza: hoy el código de página
+corre con el origen y la cookie. D180 eligió el camino 2 y **no comprometió** el roster
+([`development-log.md`](development-log.md#L1661-L1678)).
+
+### 3.6 Empaquetado y ecosistema
+
+Multi-archivo y `format: "package"`, rangos de dependencia —el parser de rangos de
+[`descriptor.ts`](../rorqual/src/descriptor.ts#L49-L117) se reutiliza—, resolución en arranque o
+lockfile, y un registro. Sin registro, el grafo solo contiene plugins locales escritos por el agente.
+
+### 3.7 Aprobación con grafo
+
+Un `plan` con nodos, hashes y scopes; tarjeta con resumen y expansión progresiva; diff contra lo
+instalado; aprobación durable atada a la huella del plan. P20 es precondición declarada
+([`niveles-plugin-first.md`](niveles-plugin-first.md#L210-L212)).
+
+### 3.8 Almacén y confianza (transversal)
+
+Recolección de módulos que ninguna sesión referencia —hoy no existe— y sandbox: los artefactos
+corren in-process y **no están sujetos al modo de ejecución**
+([`mejoras-pendientes.md`](mejoras-pendientes.md#L194-L197)). Un modo plugin hereda ese hueco
+ampliado.
+
+---
+
+## 4. Decisiones ya escritas (N3-1 a N3-8)
+
+Estas decisiones ya están planteadas en la documentación vigente. Aquí se recogen, se les da
+identificador estable y, donde el análisis lo permite, se añade opciones y recomendación. **Ninguna
+está cerrada.**
+
+### N3-1 · Contrato del modo como plugin
+
+**Pregunta.** ¿El contrato es el `Composition` actual con `ports` y `start`, o uno nuevo? ¿Cómo
+declara los puertos que consume?
+**Opciones.** (a) Extender `Composition` con `ports`, `depends` y `stop`; (b) un contrato nuevo
+`ModePlugin` separado del de valor; (c) mantener `Composition` y declarar los puertos por
+`inject`/`optional` del componente raíz.
+**Recomendación.** (a). `Composition` ya es un valor con ciclo de vida (`mount` devuelve componentes y
+`start` es el bucle); lo que falta es la declaración de puertos y el `stop` explícito, y hoy la
+ausencia de puerto se descubre dentro de `mount` con `missingPortError`. Un contrato nuevo duplicaría
+la superficie sin ganar nada.
+**Impacto si se cierra en falso.** Un contrato nuevo obliga a mantener dos formas de modo y a
+duplicar `--show`, `--list-modes` y el driver.
+**Fuente.** [`niveles-plugin-first.md`](niveles-plugin-first.md#L295-L296).
+
+### N3-2 · Qué muestra la tarjeta del grafo
+
+**Pregunta.** ¿La tarjeta muestra el grafo completo o el plugin raíz y sus dependencias directas?
+¿Cómo se evita la fatiga?
+**Opciones.** (a) Grafo completo con expansión; (b) raíz y dependencias directas, con el resto bajo
+demanda; (c) lista plana de nodos con su hash.
+**Recomendación.** (b) como presentación por defecto y (a) bajo demanda: el resumen que decide es
+«qué entra, qué scope tiene y qué hash», y el detalle es para auditar. La fatiga de aprobación ya está
+registrada como riesgo ([`niveles-plugin-first.md`](niveles-plugin-first.md#L251-L256)).
+**Impacto si se cierra en falso.** Una tarjeta que vuelca el grafo entrena a aprobar sin leer; una
+que oculta los nodos deja la aprobación sin sustancia.
+**Fuente.** [`niveles-plugin-first.md`](niveles-plugin-first.md#L297-L298).
+
+### N3-3 · Browser y workers
+
+**Pregunta.** ¿Es una etapa de P19 o un proyecto aparte? Sin store ni home, el despliegue no existe
+ahí.
+**Opciones.** (a) Etapa de P19; (b) proyecto aparte, fuera del criterio de cierre del nivel 3;
+(c) bloqueante del nivel 3.
+**Recomendación.** (b). Es un problema de plataforma (`FsBackend` sobre OPFS/R2, home, permisos), no
+de composición. Meterlo en el criterio de cierre haría que el nivel 3 no se pueda cerrar nunca por
+una razón que no es suya.
+**Fuente.** [`niveles-plugin-first.md`](niveles-plugin-first.md#L299-L300).
+
+### N3-4 · Destino del cliente
+
+**Pregunta.** ¿El shell con regiones es el destino del nivel 2, o se espera a un plugin de UI del
+nivel 3?
+**Opciones.** (a) Shell con regiones y roster de plugins (camino 1 de D180); (b) cliente de producto
+que evoluciona por versiones, sin roster; (c) UI declarativa (A2UI) como contrato de superficies.
+**Recomendación.** (b) como base y (c) como vía de extensión declarativa; (a) solo si aparece un caso
+de uso que lo exija. El cliente es producto por D180 y D181, y el roster no quedó como deuda con
+fecha sino como decisión futura.
+**Impacto si se cierra en falso.** Reabrir el roster sin caso de uso reintroduce el problema que D180
+resolvió: dos mecanismos de extensión para el mismo hueco.
+**Fuente.** [`niveles-plugin-first.md`](niveles-plugin-first.md#L301-L302),
+[`development-log.md`](development-log.md#L1661-L1678).
+
+### N3-5 · Publicación (M16.5)
+
+**Pregunta.** ¿Se reabre M16.5? D173 la dejó fuera de alcance.
+**Opciones.** (a) No reabrir; (b) reabrir como decisión nueva y con su propia fase.
+**Recomendación.** Solo si N3-A1 se cierra en la variante de rangos resueltos. Publicar sin resolución
+produce un paquete que nadie puede instalar de forma verificable; resolver sin publicar produce un
+grafo que solo contiene artefactos locales.
+**Fuente.** [`niveles-plugin-first.md`](niveles-plugin-first.md#L303),
+[`development-log.md`](development-log.md#L1420-L1424).
+
+### N3-6 · Papel de A2UI
+
+**Pregunta.** ¿Es una pieza del nivel 3 o una dirección paralela?
+**Opciones.** (a) Pieza del nivel 3; (b) dirección paralela que el nivel 3 no decide; (c) descartada.
+**Recomendación.** (b), con una salvedad: si el cliente se decide en la variante declarativa (N3-4c),
+A2UI pasa a ser el contrato de esa vía y deja de ser paralela. Encaja con el nivel 3 porque evita
+plugins de UI con código en la página, pero no lo decide.
+**Fuente.** [`niveles-plugin-first.md`](niveles-plugin-first.md#L235-L240),
+[`niveles-plugin-first.md`](niveles-plugin-first.md#L304).
+
+### N3-7 · Confirmación tipada en la aprobación (P20)
+
+**Pregunta.** ¿Se cierra P20 antes de la tarjeta del grafo?
+**Opciones.** (a) Antes: campo nuevo en `ApprovalDecision`, en la ruta HTTP y en el cliente;
+(b) después, aceptando la tarjeta `y/n/a` para el plan.
+**Recomendación.** (a) si el plan puede instalar un modo; (b) si el plan solo añade tools. La
+confirmación tipada existe para que aprobar un despliegue de otro perfil no sea un reflejo; aprobar
+un modo —que corre con el privilegio del proceso— es al menos tan grave.
+**Fuente.** [`niveles-plugin-first.md`](niveles-plugin-first.md#L210-L212),
+[`mejoras-pendientes.md`](mejoras-pendientes.md#L917-L920).
+
+### N3-8 · Alcance de `mount` y recarga
+
+**Pregunta.** ¿`mount: "profile"` es opt-in o implícito? ¿Un cambio en el perfil recarga el proceso
+o exige reinicio?
+**Opciones.** (a) Mantener `session|profile` y añadir `mode` como tercer valor; (b) sustituir el
+enum por un identificador de ámbito libre; (c) recarga en caliente de la superficie.
+**Recomendación.** (a) con enum cerrado y validación en el índice —un valor desconocido sigue siendo
+línea malformada, no se adivina—, y (sin c) reinicio para modos y recarga diferida para artefactos,
+como hoy. Un ámbito libre convierte un dato aprobado en una ruta de ejecución.
+**Fuente.** [`serve-plugin-first.md`](serve-plugin-first.md#L236-L241),
+[`extension-index.ts`](../rorqual/src/capabilities/extension-index.ts#L127-L137).
+
+---
+
+## 5. Decisiones que este documento añade (N3-A1 a N3-A13)
+
+Son las que el análisis del código y de los documentos revela como **necesarias y no planteadas**. La
+tabla es el índice; cada decisión tiene su bloque con la recomendación y el motivo.
+
+| ID    | Decisión                                                  | Recomendación                              | Bloquea a    |
+| ----- | --------------------------------------------------------- | ------------------------------------------ | ------------ |
+| A1    | Unidad del grafo: hash pinnado o rango semver             | hash pinnado primero                       | N3-5, A6     |
+| A2    | Unidad del plugin: un módulo o paquete multi-archivo      | un módulo por nodo                         | A1, A6       |
+| A3    | Dónde se resuelve el grafo                                | lanzador (datos) + loader (montaje)        | N3-1         |
+| A4    | Versionado del perfil y migración                         | perfil v2 explícito                        | N3-A5        |
+| A5    | Generalización de `mount`                                 | enum cerrado con su invariante por valor   | N3-8         |
+| A6    | Quién instala un modo y cuándo se activa                  | instalar sí, activar al siguiente arranque | N3-7, A8     |
+| A7    | Semántica de recomposición                                | sin HMR de modo en v1                      | C3           |
+| A8    | Modelo de confianza de los plugins de proceso             | decisión explícita, no implícita           | A6, A13      |
+| A9    | Aprobación: una tarjeta o una por nodo                    | una tarjeta por plan                       | N3-2, N3-7   |
+| A10   | Auditoría compensatoria                                   | `--show` con plan y hashes                 | C5           |
+| A11   | Modos actuales como plugins de primera parte              | incorporados, no externos                  | arranque     |
+| A12   | Frontera del nivel 3 (qué no entra)                       | cliente y browser fuera del cierre         | C4, C5       |
+| A13   | Caso de uso real de modo instalable                       | nombrarlo antes de empezar                 | C4           |
+
+### N3-A1 · Unidad del grafo: hash pinnado o rango semver
+
+**Pregunta.** ¿El grafo pide versiones (`^1.2.0`) y las resuelve, o fija hashes?
+**Recomendación.** Empezar con **hashes pinnados** (nivel 3a) y dejar los rangos para cuando exista
+registro.
+**Por qué.** Hoy la identidad es el hash de contenido y `deps` son etiquetas libres con tope de 64
+([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts#L90-L91),
+[`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts#L202-L231)). Resolver
+rangos exige un registro, un lockfile y una política de actualización: es otro producto, no otra capa.
+Pinnear da un grafo verificable y aprobable sin nada de eso.
+**Coste.** Bajo con hashes; alto con rangos.
+
+### N3-A2 · Unidad del plugin: un módulo o paquete multi-archivo
+
+**Pregunta.** ¿Un nodo del grafo es el módulo actual, o un paquete con varios archivos?
+**Recomendación.** **Un módulo por nodo**; el grafo aporta la composición entre nodos, no el
+empaquetado interno.
+**Por qué.** El store escribe un archivo por `(id, versión)`
+([`contracts.ts`](../rorqual/src/contracts.ts#L915-L937)), el índice guarda un hash y el descriptor
+declara `bundleHash`. Multi-archivo obliga a cambiar el store, el descriptor y el hash —a un árbol o
+Merkle— sin que el grafo lo necesite. El modelo ya lo había decidido como no objetivo
+([`modelo-extensiones.md`](modelo-extensiones.md#L303-L306)).
+
+### N3-A3 · Dónde se resuelve el grafo
+
+**Pregunta.** ¿Resuelve el lanzador, el harness o el loader?
+**Recomendación.** **Datos en el lanzador, montaje con el loader de Stroma.** El lanzador lee el
+perfil, resuelve el plan (orden, hashes, scopes) y lo valida; el montaje usa `reconcile()` por ámbito.
+El núcleo del harness no resuelve nada.
+**Por qué.** El lanzador es host-free y ya recibe el perfil como dato; el loader ya monta artefactos
+en dos ámbitos. D194 y D197 dejaron la resolución como costura justamente para este cambio
+([`contracts.ts`](../rorqual/src/contracts.ts#L271-L273),
+[`development-log.md`](development-log.md#L2199-L2202)). Poner la resolución en el núcleo rompería la
+regla de [`plugin-first.md`](plugin-first.md#L37-L58).
+
+### N3-A4 · Versionado del perfil y migración
+
+**Pregunta.** ¿Perfil v2 con `plugins`, o campo aditivo sobre v1?
+**Recomendación.** **v2 explícito**, con `composition` convertida en un plugin incorporado, migración
+declarada y digest sobre la declaración.
+**Por qué.** El esquema es cerrado y una clave desconocida es error
+([`profile.ts`](../launcher/src/profile.ts#L21-L29)); un campo aditivo dejaría dos formas de declarar
+composición conviviendo sin decir cuál gana. El digest debe cubrir la declaración, no el plan: el plan
+tiene su propia huella, que es la que se aprueba.
+**Coste.** Medio: toca validación, `--show`, `--list-profiles` y las pruebas de perfil.
+
+### N3-A5 · Generalización de `mount`
+
+**Pregunta.** ¿Cómo se declara el ámbito de un nodo cuando hay más de dos?
+**Recomendación.** **Enum cerrado** (`session`, `profile`, `mode`, y quizá `client` cuando exista) y
+que **cada valor nuevo traiga su propia aplicación del invariante 10**: no se adivina el ámbito.
+**Por qué.** El índice ya trata un `mount` desconocido como línea malformada
+([`extension-index.ts`](../rorqual/src/capabilities/extension-index.ts#L127-L137)). Un identificador
+libre convertiría un dato aprobado en una ruta de ejecución.
+
+### N3-A6 · Quién instala un modo y cuándo se activa
+
+**Pregunta.** ¿Puede el agente instalar un modo durante una sesión? ¿Se activa en ese run?
+**Recomendación.** **Instalarlo como dato, sí; activarlo, no.** El agente puede declararlo en el
+perfil (misma aprobación `(perfil, id@hash)`), pero la activación ocurre **solo en el siguiente
+arranque** y se anuncia. Dentro de un run no se sustituye el bucle.
+**Por qué.** Es la misma regla que ya rige para la superficie: el efecto llega en el siguiente
+arranque, sin HMR ([`mejoras-pendientes.md`](mejoras-pendientes.md#L901-L907)). Cambiar el bucle en
+caliente mientras hay runs vivos no tiene modelo de cancelación ni de auditoría.
+
+### N3-A7 · Semántica de recomposición
+
+**Pregunta.** ¿Qué significa «recomponer sin reiniciar»?
+**Recomendación.** **Artefactos: recarga diferida al cierre del run** (lo que ya hay). **Modos:
+reinicio.** **HMR de modo en v1: no.**
+**Por qué.** `reconcile()` reconcilia fibers, pero reemplazar la composición de una sesión viva
+cambia prompts y tools a mitad de conversación, y eso es un cambio de modelo, no una optimización. El
+criterio C3 se satisface no rompiendo sesiones, no necesariamente sin reiniciar el proceso.
+**Coste.** Bajo si se acepta el reinicio; alto si se exige caliente.
+
+### N3-A8 · Modelo de confianza de los plugins de proceso
+
+**Pregunta.** Un plugin de modo corre con el privilegio del proceso: abre sockets, lee todas las
+sesiones. ¿Se acepta, se contiene o se prohíbe?
+**Opciones.** (a) Aceptar «código aprobado por humano, sin sandbox» y declararlo; (b) exigir sandbox
+antes de habilitar modos de terceros; (c) limitar modos de terceros a componentes que no posean el
+bucle.
+**Recomendación.** **Decisión explícita y escrita**; la postura por defecto, si no se decide otra
+cosa, es (a) **solo para plugins de primera parte** y (b) para los de terceros —igual que hoy un
+artefacto de superficie ya corre in-process y sin sujeción al modo
+([`mejoras-pendientes.md`](mejoras-pendientes.md#L194-L197)).
+**Por qué.** Es la decisión que el documento de niveles no toma y sin la cual el nivel 3 promete un
+privilegio que hoy no puede contener. No es un detalle de implementación: cambia qué se puede vender
+del producto.
+
+### N3-A9 · Aprobación: una tarjeta por plan o una por nodo
+
+**Pregunta.** ¿Se aprueba el plan entero o cada nodo?
+**Recomendación.** **Una tarjeta por plan**, con huella que cubre todos los hashes y expansión
+progresiva; el diff contra lo instalado va en la misma tarjeta.
+**Por qué.** Aprobar nodo a nodo multiplica la fatiga que ya es un riesgo declarado
+([`niveles-plugin-first.md`](niveles-plugin-first.md#L251-L256)) y deja el grafo sin unidad de
+aprobación. La aprobación durable ya se ata a un valor —hoy `(perfil, id@hash)`—; el plan es el mismo
+patrón con una huella compuesta.
+
+### N3-A10 · Auditoría compensatoria
+
+**Pregunta.** El nivel 3 baja la auditabilidad de alta a media. ¿Se compensa?
+**Recomendación.** **Sí: `--show` imprime el plan resuelto con hashes y scopes, y hay una forma
+`--json`** para máquinas. Además, el rastro `extension.deploy` se extiende al plan.
+**Por qué.** La auditabilidad es la propiedad que el nivel 2 conserva y el nivel 3 pierde
+([`niveles-plugin-first.md`](niveles-plugin-first.md#L144-L157)). Si no se compensa, el salto no es
+solo técnico: cambia qué se puede afirmar de un despliegue.
+
+### N3-A11 · Modos actuales como plugins de primera parte
+
+**Pregunta.** Los seis modos (`repl`, `ask`, `serve`, `web`, `acp`, `profile`) ¿se externalizan?
+**Recomendación.** **Incorporados y registrados por el arnés**; el perfil puede además declarar
+plugins de terceros.
+**Por qué.** El arranque sin perfil tiene que seguir funcionando y `check:no-host` tiene que seguir
+pasando. Externalizarlos convierte cada arranque en una resolución de grafo, incluido `--help`.
+
+### N3-A12 · Frontera del nivel 3
+
+**Pregunta.** ¿Qué queda fuera del criterio de cierre?
+**Recomendación.** **Fuera: cliente con roster, browser/workers y publicación.** Dentro: perfil como
+grafo, loader, modos como plugins de primera parte y de terceros, transporte y tarjeta de plan.
+**Por qué.** Sin frontera, C5 no se puede evaluar: el coste deja de ser medible porque el alcance no
+tiene borde. El propio documento avisa de que el nivel 3 «si se cuela en una fase, la desborda»
+([`niveles-plugin-first.md`](niveles-plugin-first.md#L251-L261)).
+
+### N3-A13 · Caso de uso real (C4)
+
+**Pregunta.** ¿Qué modo instalable necesita alguien de verdad?
+**Recomendación.** **Nombrarlo antes de empezar.** Si no aparece, el nivel 3 es simetría y el nivel 2
+es el destino, como ya recomienda el documento.
+**Por qué.** C4 no es una formalidad: es el único criterio que no se puede satisfacer con ingeniería.
+Candidatos a evaluar: un modo de integración con un servicio concreto (CI, mensajería, un editor
+distinto de ACP), un modo de mantenimiento del propio home, o un transporte alternativo al HTTP para
+un cliente existente.
+
+---
+
+## 6. Factibilidad por aspecto
+
+Veredicto y motivo. Los importes son juicio del análisis, no cifras documentadas.
+
+| Aspecto                                          | Veredicto         | Qué lo hace posible                                                      | Qué lo bloquea                                     |
+| ------------------------------------------------ | ----------------- | ------------------------------------------------------------------------ | -------------------------------------------------- |
+| Perfil como grafo (esquema y resolución de datos) | **Alta**          | perfil inerte y esquema cerrado ya existen; el orden topológico es código | migración y semántica del digest (A4)              |
+| Resolución con rangos semver                     | **Baja-media**    | el parser de rangos se reutiliza                                         | sin registro ni lockfile; reabre M16.5 (N3-5)      |
+| Loader que compone sesión y raíz                  | **Alta**          | `reconcile()` transaccional ya probado en dos ámbitos                    | reordenar §6.3 sin romper invariantes              |
+| Recomposición en caliente                        | **Media**         | reconciliación por entrada                                               | sesiones vivas, prompts a mitad de run, HMR de modo |
+| Modo como plugin (contrato y registro)           | **Media-baja**    | `Composition` ya es un valor con `mount`/`start`                         | arranque síncrono, `ports` sin contrato, D174, confianza |
+| Transporte como plugin                           | **Alta** (rutas)  | carrier y `register` ya son contrato; artefactos ya registran rutas      | sustituir wire y pipeline; revalidar las 9 invariantes |
+| Transporte: carrier sustituible                  | **Media**         | contrato cerrado (`HttpCarrier`)                                         | quién garantiza admisión si el carrier es de terceros |
+| Cliente con roster (camino 1)                    | **Baja-media**    | catálogo y CSP existen                                                   | tipo de artefacto de navegador, servicio de assets, confianza; D180 |
+| Cliente declarativo (A2UI)                       | **Media**         | no ejecuta código de terceros                                            | catálogo y renderer; sin prototipo                 |
+| Empaquetado multi-archivo                        | **Baja**          | —                                                                        | store de un archivo, hash de contenido, descriptor |
+| Aprobación con grafo                             | **Media**         | tarjeta y aprobación durable ya existen                                  | P20 y diseño anti-fatiga                           |
+| Recolección de módulos                           | **Media**         | el índice es la verdad; el refcount es calculable                        | política de vida de sesiones                       |
+| Sandbox y contención de artefactos               | **Baja**          | —                                                                        | P9.3; hoy todo corre in-process                    |
+
+**Lectura de conjunto.** El cambio de naturaleza es **más barato de lo que suena en el perfil y en el
+loader** y **más caro de lo que suena en modos y confianza**. El punto crítico no es componer: es
+quién puede aportar el bucle del proceso y cómo se contiene. Coincide con la recomendación del
+documento de niveles, que sitúa el coste «no en el loader, sino en el resolvedor, la seguridad y la
+auditabilidad» ([`niveles-plugin-first.md`](niveles-plugin-first.md#L273-L289)).
+
+## 7. Camino propuesto
+
+No entregar «nivel 3» de una vez: es el riesgo que el documento nombra
+([`niveles-plugin-first.md`](niveles-plugin-first.md#L251-L261)). Tres etapas con puerta de salida.
+
+### Etapa A — Prototipo acotado (valida C1 y C3)
+
+Perfil v2 en lectura con lista de plugins **de primera parte** y hashes pinnados; `--show` imprime el
+plan resuelto; la composición de sesión se monta desde el plan con el loader. Sin artefactos de
+terceros, sin tarjeta de plan y sin confianza nueva.
+
+- **Puerta de salida.** El plan sustituye a la lista de código en `capabilities` y `default` sin
+  cambiar la superficie observable; `--show` y `--list-modes` siguen funcionando sin perfil; la suite
+  no pierde contratos ni modos.
+- **Decisiones necesarias antes de empezar.** N3-A2, N3-A3, N3-A4, N3-A11.
+
+### Etapa B — Modo de terceros y tarjeta de plan (valida C2 y C4)
+
+Un modo desde el store, activado solo en el siguiente arranque, con `stop` explícito, tarjeta de plan
+y diff. Requiere P20 si el plan instala modos.
+
+- **Puerta de salida.** Un caso de uso real (N3-A13) corre de punta a punta; la tarjeta se lee sin
+  volcar el grafo; un fallo de un nodo no tumba el proceso; el rastro queda en el log.
+- **Decisiones necesarias.** N3-1, N3-2, N3-7, N3-A5, N3-A6, N3-A8, N3-A9, N3-A10.
+
+### Etapa C — Graph con versiones y publicación
+
+Rangos, `format: "package"`, registro y publicación. Aquí se reabre M16.5 (N3-5) y el coste deja de
+ser del loader.
+
+- **Puerta de salida.** Resolución reproducible en Deno, Node y Bun; el hash del plan es estable
+  entre plataformas; las dependencias no resueltas fallan cerradas.
+- **Decisiones necesarias.** N3-A1, N3-A2 (revisada), N3-5.
+
+### Fuera de secuencia
+
+Cliente con roster (N3-4a), browser/workers (N3-3) y A2UI como contrato (N3-6c) se deciden por su
+propia vía y no bloquean el cierre del nivel 3.
+
+## 8. Riesgos
+
+| Riesgo                            | Qué lo mitiga                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------ |
+| **Fatiga de aprobación**          | Resumen y detalle progresivo; el plan no puede ser un volcado (N3-2, N3-A9).    |
+| **Privilegio sin contención**     | Decidir N3-A8 antes de habilitar modos de terceros; no prometer sandbox.        |
+| **Auditabilidad degradada**       | `--show` con plan y hashes; rastro del plan (N3-A10).                           |
+| **Determinismo del hash del plan** | Criterio de aceptación entre plataformas en la Etapa C.                        |
+| **Arranque circular**             | Los modos de primera parte se registran en el arnés (N3-A11).                   |
+| **Deriva documental**             | Ver §9: se corrige antes de abrir la Etapa A, no después.                       |
+| **Alcance sin borde**             | Frontera explícita (N3-A12) y rúbrica C1–C5.                                    |
+| **Simetría sin caso de uso**      | C4 y N3-A13: sin caso real, el nivel 2 es el destino.                           |
+
+## 9. Deriva documental detectada
+
+Parte de los documentos que describen el nivel 2 están desfasados. Si se abre el nivel 3, conviene
+corregirlos en la primera entrega.
+
+| Documento                                    | Dice                                                                 | Estado real                                                                                      |
+| -------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md#L181-L183) | suite 925, contratos 28/29/28, modos 18/18/18                        | suite 1063 y `verify` en 0 en Deno, Node y Bun ([`development-log.md`](development-log.md#L2209-L2210)) |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md#L5) | M18 y «M19 en el transporte»                                         | M19, M20, M21, M22, M23 y M11 están hechas; falta ACP M21.4–M21.6                                 |
+| [`development-log.md`](development-log.md#L38-L40) | tabla de estado hasta Fase 17                                        | faltan filas para M19–M23 y M11; sin recuento posterior de contratos ni modos                     |
+| [`development-log.md`](development-log.md#L22) | «D1–D183»                                                            | el log llega a D200                                                                              |
+| [`docs/README.md`](README.md#L22) | «Registro de decisiones (D1–D183)»                                   | ídem                                                                                             |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md#L52) | «Abrir la superficie a artefactos de perfil no se hizo»              | está hecho: M20/D182 (`mount: "profile"`)                                                         |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md#L219-L226) | S3-lite «implementado desde M20» (correcto) y `serve` «se queda en el nivel 2» (correcto) | coherente; solo la cabecera de estado está atrasada                                     |
+
+## 10. Registro consolidado de decisiones
+
+Panel de control del documento. **Ninguna decisión está tomada**; «recomendada» significa que este
+análisis propone una opción y el motivo está en su bloque.
+
+| ID    | Decisión                                                | Estado       | Recomendación                                   | Fuente                              |
+| ----- | ------------------------------------------------------- | ------------ | ----------------------------------------------- | ----------------------------------- |
+| N3-1  | Contrato del modo como plugin                           | **Abierta**  | Extender `Composition` con `ports`, `stop`      | niveles §10.1                       |
+| N3-2  | Contenido de la tarjeta del grafo                       | **Abierta**  | Raíz y deps directas, resto bajo demanda        | niveles §10.2                       |
+| N3-3  | Browser y workers                                       | **Abierta**  | Proyecto aparte, fuera del cierre               | niveles §10.3                       |
+| N3-4  | Destino del cliente                                     | **Abierta**  | Cliente de producto + A2UI como vía             | niveles §10.4                       |
+| N3-5  | Publicación (M16.5)                                     | **Abierta**  | Solo con resolución por rangos                  | niveles §10.5, D173                 |
+| N3-6  | Papel de A2UI                                           | **Abierta**  | Dirección paralela                              | niveles §10.6                       |
+| N3-7  | Confirmación tipada (P20)                               | **Abierta**  | Antes de instalar modos                         | niveles §6, P20                     |
+| N3-8  | `mount` y recarga                                       | **Abierta**  | Enum cerrado; reinicio para modos               | serve-plugin-first                  |
+| N3-A1 | Unidad del grafo                                        | **Recomendada** | Hashes pinnados primero                      | este documento                      |
+| N3-A2 | Unidad del plugin                                       | **Recomendada** | Un módulo por nodo                          | este documento                      |
+| N3-A3 | Dónde se resuelve                                       | **Recomendada** | Lanzador resuelve, loader monta             | este documento, D194/D197           |
+| N3-A4 | Versionado del perfil                                   | **Recomendada** | v2 explícito con migración                  | este documento                      |
+| N3-A5 | Generalización de `mount`                               | **Recomendada** | Enum cerrado, invariante por valor          | este documento                      |
+| N3-A6 | Instalar y activar un modo                              | **Recomendada** | Instalar sí, activar al siguiente arranque  | este documento                      |
+| N3-A7 | Recomposición                                           | **Recomendada** | Sin HMR de modo en v1                       | este documento                      |
+| N3-A8 | Confianza de plugins de proceso                         | **Abierta**  | Decisión explícita; sandbox para terceros       | **decisión de producto**            |
+| N3-A9 | Una tarjeta o una por nodo                              | **Recomendada** | Una tarjeta por plan                        | este documento                      |
+| N3-A10 | Auditoría compensatoria                                | **Recomendada** | `--show` con plan y hashes                   | este documento                      |
+| N3-A11 | Modos actuales como plugins de primera parte           | **Recomendada** | Incorporados al arnés                        | este documento                      |
+| N3-A12 | Frontera del nivel 3                                   | **Recomendada** | Cliente y browser fuera del cierre           | este documento                      |
+| N3-A13 | Caso de uso real                                        | **Abierta**  | Nombrarlo antes de empezar                      | C4                                  |
+
+### Bloqueos por decisión
+
+- **N3-A8** (confianza) y **N3-A13** (caso de uso) son las dos únicas que no puede cerrar el
+  análisis técnico: una es de producto y la otra de negocio. Sin ellas, el nivel 3 no tiene criterio
+  de cierre honesto.
+- **N3-7/P20** bloquea la Etapa B si el plan instala modos.
+- **N3-5** bloquea la Etapa C y no antes.
+
+## 11. Preguntas residuales
+
+Solo lo que ninguna decisión anterior cubre:
+
+1. **Orden de montaje con grafo.** Con un DAG, ¿el orden topológico sustituye al orden de §6.3 del
+   modelo, o §6.3 pasa a expresarse como dependencias declaradas en el grafo? La segunda opción es más
+   consistente pero toca el modelo de extensiones.
+2. **Plan y sesiones vivas.** ¿Cada sesión fija el plan con el que se abrió, o comparte el del
+   proceso? Fijarlo por sesión conserva la semántica de hoy; compartirlo es más simple y peor de
+   explicar.
+3. **Huella del plan.** ¿SHA-256 del plan canonicalizado, o una estructura que permita diff por nodo
+   sin recomputar todo? La primera es más simple; la segunda habilita la tarjeta de diff.
+4. **Qué es un nodo deshabilitado.** ¿`disabled: true` del loader basta como semántica pública, o hace
+   falta distinguir «instalado y no activo» de «declarado y no instalado»?
+
+## Apéndice. Evidencia de código
+
+| Pieza                              | Dónde                                                                                              |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Contrato de componente             | [`component.ts`](../stroma/packages/core/src/runtime/component.ts#L18-L26)                          |
+| Entradas y configuración del loader | [`configuration.ts`](../stroma/packages/core/src/loader/configuration.ts#L15-L29)                   |
+| Reconciliación transaccional       | [`loader.ts`](../stroma/packages/core/src/loader/loader.ts#L96-L212)                                |
+| Diff de entradas                   | [`reconcile.ts`](../stroma/packages/core/src/loader/reconcile.ts#L21-L57)                           |
+| Composición de sesión en código    | [`composition.ts`](../rorqual/src/composition.ts#L87-L96), [`composition.ts`](../rorqual/src/composition.ts#L315-L497) |
+| Resolución como costura            | [`contracts.ts`](../rorqual/src/contracts.ts#L271-L273)                                             |
+| Manifiesto y `format`              | [`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts#L83-L91), [`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts#L146-L155) |
+| Índice del perfil                  | [`extension-index.ts`](../rorqual/src/capabilities/extension-index.ts#L16-L27)                      |
+| Store de extensiones               | [`contracts.ts`](../rorqual/src/contracts.ts#L915-L937)                                             |
+| Host de sesión                     | [`extensions.ts`](../rorqual/src/capabilities/extensions.ts#L83-L105)                               |
+| Host de superficie                 | [`profile-extension-host.ts`](../rorqual/src/capabilities/profile-extension-host.ts#L52-L185)       |
+| Carrier HTTP                       | [`contracts.ts`](../rorqual/src/contracts.ts#L1827-L1835), [`http-carrier.ts`](../rorqual/src/http-carrier.ts#L179-L192) |
+| Descriptor y rangos                | [`descriptor.ts`](../rorqual/src/descriptor.ts#L49-L117)                                            |
+| Tarjeta de aprobación              | [`contracts.ts`](../rorqual/src/contracts.ts#L106-L121)                                             |
+| Selección y modos                  | [`contracts.ts`](../launcher/src/contracts.ts#L138-L146), [`contracts.ts`](../launcher/src/contracts.ts#L195-L262) |
+| Registro de modos                  | [`modes.ts`](../launcher/src/modes/modes.ts#L10-L20), [`contracts.ts`](../launcher/src/contracts.ts#L309) |
+| Arranque y modo                    | [`launch.ts`](../launcher/src/launch.ts#L44-L52), [`compose.ts`](../launcher/src/compose.ts#L48-L52) |
+| Esquema de perfil                  | [`profile.ts`](../launcher/src/profile.ts#L21-L59)                                                  |
+| Superficie del perfil en el modo   | [`profile-surface.ts`](../launcher/src/profile-surface.ts#L17-L29)                                  |
+| Catálogo del cliente               | [`assets.ts`](../hosts/shared/assets.ts#L40-L60)                                                    |

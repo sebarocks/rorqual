@@ -5,7 +5,7 @@
 | Estado      | **Arquitectura.** El nivel 2 es el vigente (M14/M16 y M18 en el transporte); el nivel 3 es una dirección no comprometida (D163, P19).           |
 | Ámbito      | Modelo de pluginización de Rorqual: composición, perfiles, modos, despliegue de extensiones y cliente.                                          |
 | Decisiones  | D131 (plugin-first), D156–D173 (M16 y cierre de Fase 14), D163 (nivel 3 no comprometido), D179 (M18: `serve`/`web` como plugins).               |
-| Documentos  | [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`README.md`](README.md). |
+| Documentos  | [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`nivel-3.md`](nivel-3.md), [`README.md`](README.md). |
 | Comparativa | [`research/comparativa-autoextension-modos-perfiles.md`](../research/comparativa-autoextension-modos-perfiles.md).                              |
 
 Este documento explica los tres niveles, los compara y fija cuál está vigente, cuál es histórico y

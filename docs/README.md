@@ -25,6 +25,7 @@ estado vigente o conserva historia.
 
 | Documento                                            | Estado                                                                                                                                                                                          |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`nivel-3.md`](nivel-3.md)                           | **Análisis y decisiones, no implementado:** paso del nivel 2 al nivel 3, estado actual con evidencia, decisiones escritas (N3-1–N3-8) y añadidas (N3-A1–N3-A13), factibilidad por aspecto y camino por etapas. |
 | [`modo-serve.md`](modo-serve.md)                     | **Implementado (M18–M20, D179–D182):** `serve` y `web` como composiciones de plugins, `web` operable y superficie por perfil (S3-lite). El roster `plugins.ui` no se compromete (D180).         |
 | [`modo-acp.md`](modo-acp.md)                         | **Plan (M21), no implementado:** modo `acp` como transporte para editores. Fija el subconjunto de ACP v1, el reparto harness/lanzador, las entregas y un anexo sobre empezar desde el nivel 3.  |
 | [`markdown-cliente-web.md`](markdown-cliente-web.md) | **Implementado (M22, D183):** markdown en los mensajes del cliente web con el `lexer` de marked vendorizado y mapper propio; opciones evaluadas, decisión y entregas M22.1–M22.3 cerradas.      |
