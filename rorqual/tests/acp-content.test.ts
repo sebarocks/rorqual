@@ -202,6 +202,24 @@ Deno.test("el reenvío del historial proyecta usuario, modelo y tools una vez", 
   assert(updates.every((update) => update.sessionUpdate !== "agent_thought_chunk"))
 })
 
+Deno.test("el reenvío ignora el contexto durable: no pinta el bloque de entorno", () => {
+  const updates = historyUpdates([
+    {
+      role: "user",
+      content: "<environment>\nWorkspace: /project\n</environment>",
+      source: "environment",
+    },
+    { role: "user", content: "Hola" },
+    { role: "assistant", content: "hola" },
+  ])
+  assertEquals(updates.map((update) => update.sessionUpdate), [
+    "user_message_chunk",
+    "agent_message_chunk",
+  ])
+  const first = updates[0] as { readonly content: { readonly text: string } }
+  assertEquals(first.content.text, "Hola")
+})
+
 Deno.test("sin ventana de modelo no hay usage_update", () => {
   assertEquals(usageUpdateFor({ contextTokens: 100 }, { input: 1, output: 2 }), undefined)
   assertEquals(usageUpdateFor(undefined, undefined), undefined)

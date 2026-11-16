@@ -267,6 +267,10 @@ export function historyUpdates(messages: readonly Message[]): readonly SessionUp
   const updates: SessionUpdate[] = []
   const calls = new Map<string, HarnessToolCall>()
   for (const message of messages) {
+    // El contexto durable —el bloque `<environment>` y cualquier plugin que use `prompt.context`—
+    // viaja como mensaje `user` con `source`. Es contexto del modelo, no conversación del editor:
+    // reenviarlo pinta etiquetas XML como si fueran lo que escribió la persona.
+    if (message.source !== undefined) continue
     if (message.role === "user") {
       if (message.content.length > 0) {
         updates.push({
