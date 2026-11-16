@@ -4,7 +4,7 @@
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estado     | **Análisis y decisiones, no implementado.** Documento de trabajo de la rama `nivel-3`. El nivel 2 sigue siendo el vigente (D163, P19).                                            |
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
-| Decisiones | Vigentes: D131, D156–D173, D174, D179–D182, D194, D197. Propuestas aquí: **N3-1 a N3-8** (ya escritas en la documentación) y **N3-A1 a N3-A14** (añadidas por este documento).     |
+| Decisiones | Vigentes: D131, D156–D173, D174, D179–D182, D194, D197. Propuestas aquí: **N3-1 a N3-8** (ya escritas en la documentación) y **N3-A1 a N3-A15** (añadidas por este documento).     |
 | Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
 | Evidencia  | [`development-log.md`](development-log.md), [`mejoras-pendientes.md`](mejoras-pendientes.md), código de `rorqual/`, `launcher/`, `stroma/` y `hosts/`.                              |
 
@@ -252,7 +252,7 @@ como hoy. Un ámbito libre convierte un dato aprobado en una ruta de ejecución.
 
 ---
 
-## 5. Decisiones que este documento añade (N3-A1 a N3-A14)
+## 5. Decisiones que este documento añade (N3-A1 a N3-A15)
 
 Son las que el análisis del código y de los documentos revela como **necesarias y no planteadas**. La
 tabla es el índice; cada decisión tiene su bloque con la recomendación y el motivo.
@@ -273,6 +273,7 @@ tabla es el índice; cada decisión tiene su bloque con la recomendación y el m
 | A12   | Frontera del nivel 3 (qué no entra)                       | cliente y browser fuera del cierre         | C4, C5       |
 | A13   | Caso de uso real de modo instalable                       | nombrarlo antes de empezar                 | C4           |
 | A14   | Dependencias externas y resolución de módulos             | bundler real; sin imports en el artefacto  | N3-5, A1, A2 |
+| A15   | Modos de enlace: inline o resuelto                        | `format` declara el modo; una identidad por plan | A14, A1, N3-7 |
 
 ### N3-A1 · Unidad del grafo: hash pinnado o rango semver
 
@@ -427,7 +428,7 @@ se resuelve como paquete y el perfil ejecuta `pnpm` para instalarlo, incluidas d
 aprobado; (c) permitir `import` en el artefacto, como DSH.
 
 **Recomendación.** (a) ahora; (b) solo si el nivel 3 abre la Etapa C, y con el árbol de dependencias
-en la tarjeta; (c) no.
+en la tarjeta; (c) no. La convivencia de las dos y lo que identifica a cada artefacto es N3-A15.
 
 **Por qué.** El hash es la identidad y el objeto de la aprobación: con resolución en runtime, el
 mismo `id@hash` deja de determinar qué código corre y la portabilidad Deno/Node/Bun deja de poder
@@ -448,6 +449,49 @@ cambia el hash y exige aprobación nueva.
 (b) alto: lockfile, resolución reproducible en tres runtimes y grafo de dependencias en la tarjeta;
 (c) no es un coste, es un cambio de modelo que rompe la identidad por hash.
 
+### N3-A15 · Modos de enlace: inline o resuelto
+
+**Pregunta.** ¿Pueden convivir (a) y (b) de N3-A14, o se excluyen? Y si conviven, ¿qué identifica a
+cada artefacto?
+
+**Respuesta.** **No se excluyen por arquitectura y sí chocan si conviven sin declararse.** Actúan en
+capas distintas —(a) al construir, (b) al cargar— y el loader monta igual las dos. El choque es de
+semántica: con (a) el hash determina todo el código; con (b) determina el módulo y lo demás depende
+de qué resuelva el host. Si la tarjeta no dice cuál es cuál, la aprobación miente en uno de los dos
+casos.
+
+**El híbrido que no funciona.** Reescribir los especificadores a rutas del store al instalar parece
+lo mejor de los dos y rompe las dos propiedades: una URL `file://<home>/…` hace que el texto del
+módulo dependa del home y **el hash cambie en cada máquina**; una ruta relativa deja de ser portable
+fuera del store y el loader tiene que resolver igual. Por eso los dos modos coherentes son inline o
+puerto de resolución, y no hay un tercero.
+
+**Recomendación.** **Declarar el modo por artefacto y una sola identidad por plan:**
+
+- `format: "bundle"` = **inline**: cero imports y el hash cubre todo el código.
+- `format: "package"` = **resuelto**: imports permitidos, el hash cubre el módulo y el plan cubre el
+  closure con su lockfile.
+- El **hash del plan** cubre nodo más closure en los dos casos, y es lo que se aprueba.
+- La **tarjeta muestra el modo**: un inlineado no enseña árbol, uno resuelto lo enseña.
+- El **lint deja de ser global**: prohíbe imports en inline y los admite en resuelto, como regla por
+  modo ([`extension-source.ts`](../rorqual/src/capabilities/extension-source.ts#L171-L185)).
+
+**Por qué.** Reutiliza un campo reservado en vez de añadir un enum nuevo: `format` ya distinguía
+`source`/`bundle`, y `package` estaba reservado justamente para un artefacto que nombra dependencias
+([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts#L146-L155)). Y evita el
+fallo más caro: que `id@hash` signifique dos cosas distintas sin que la tarjeta lo diga.
+
+**Secuencia.** (a) en la Etapa A/B; (b) en la Etapa C, junto con N3-A1 y N3-A2, porque un lockfile
+**es** un grafo pinnado. La excepción que invierte el orden: si el caso de uso real (N3-A13) depende
+de un paquete grande, nativo o con estado compartido —el caso `effect` de OpenCode—, (b) adelanta y
+(a) queda como camino por defecto para lo pequeño.
+
+**Coste.** Hacer las dos multiplica la **matriz**, no el diseño: tres runtimes por dos modos, dos
+rutas de build y dos formas de tarjeta. Mitigable si se comparte un único `deployPlan` —nodos,
+closure y hashes— y se añade una prueba de conformidad de que ambos modos producen el mismo
+comportamiento observable. Con eso es un producto y un modo de compatibilidad; sin eso, son dos
+productos.
+
 ---
 
 ## 6. Factibilidad por aspecto
@@ -467,6 +511,7 @@ Veredicto y motivo. Los importes son juicio del análisis, no cifras documentada
 | Cliente declarativo (A2UI)                       | **Media**         | no ejecuta código de terceros                                            | catálogo y renderer; sin prototipo                 |
 | Empaquetado multi-archivo                        | **Baja**          | —                                                                        | store de un archivo, hash de contenido, descriptor |
 | Dependencias externas (npm, JSR) en un artefacto | **Baja** (runtime) / **Media** (bundler) | el lint de portabilidad es explícito y comprobable; un bundler entra por `BuilderPort` | cero imports por diseño; el builder de referencia no empaqueta; topes de 64/256 KB |
+| Convivencia de inline y resuelto (A15)          | **Media**         | el plan puede llevar el modo y el closure; el loader no cambia            | dos matrices de build y dos tarjetas; sin lockfile, el modo resuelto no es verificable |
 | Aprobación con grafo                             | **Media**         | tarjeta y aprobación durable ya existen                                  | P20 y diseño anti-fatiga                           |
 | Recolección de módulos                           | **Media**         | el índice es la verdad; el refcount es calculable                        | política de vida de sesiones                       |
 | Sandbox y contención de artefactos               | **Baja**          | —                                                                        | P9.3; hoy todo corre in-process                    |
@@ -491,7 +536,8 @@ terceros, sin tarjeta de plan y sin confianza nueva.
 - **Puerta de salida.** El plan sustituye a la lista de código en `capabilities` y `default` sin
   cambiar la superficie observable; `--show` y `--list-modes` siguen funcionando sin perfil; la suite
   no pierde contratos ni modos.
-- **Decisiones necesarias antes de empezar.** N3-A2, N3-A3, N3-A4, N3-A11.
+- **Decisiones necesarias antes de empezar.** N3-A2, N3-A3, N3-A4, N3-A11 y la regla de N3-A15 (el
+  plan lleva el modo de enlace desde el primer día, aunque solo exista `inline`).
 
 ### Etapa B — Modo de terceros y tarjeta de plan (valida C2 y C4)
 
@@ -504,12 +550,12 @@ y diff. Requiere P20 si el plan instala modos.
 
 ### Etapa C — Graph con versiones y publicación
 
-Rangos, `format: "package"`, registro y publicación. Aquí se reabre M16.5 (N3-5) y el coste deja de
-ser del loader.
+Rangos, `format: "package"` —el modo resuelto de N3-A15—, registro y publicación. Aquí se reabre
+M16.5 (N3-5) y el coste deja de ser del loader.
 
 - **Puerta de salida.** Resolución reproducible en Deno, Node y Bun; el hash del plan es estable
   entre plataformas; las dependencias no resueltas fallan cerradas.
-- **Decisiones necesarias.** N3-A1, N3-A2 (revisada), N3-A5, N3-A14.
+- **Decisiones necesarias.** N3-A1, N3-A2 (revisada), N3-A5, N3-A14, N3-A15 (la variante resuelta).
 
 ### Fuera de secuencia
 
@@ -573,6 +619,7 @@ análisis propone una opción y el motivo está en su bloque.
 | N3-A12 | Frontera del nivel 3                                   | **Recomendada** | Cliente y browser fuera del cierre           | este documento                      |
 | N3-A13 | Caso de uso real                                        | **Abierta**  | Nombrarlo antes de empezar                      | C4                                  |
 | N3-A14 | Dependencias externas y resolución de módulos            | **Recomendada** | Bundler real; ningún `import` en el artefacto | este documento                      |
+| N3-A15 | Modos de enlace: inline o resuelto                       | **Recomendada** | `format` declara el modo; una identidad por plan | este documento                      |
 
 ### Bloqueos por decisión
 
@@ -584,6 +631,8 @@ análisis propone una opción y el motivo está en su bloque.
 - **N3-A14** no bloquea el arranque del nivel 3, pero decide su tamaño: sin bundler real, cada plugin
   con dependencias es trabajo manual y el ecosistema se queda en plugins sin librerías. Es la
   limitación más grande que separa a Rorqual de DSH.
+- **N3-A15** no bloquea: ordena. Su regla —modo de enlace declarado y closure dentro del hash del
+  plan— tiene que existir desde que hay plan, aunque el segundo modo llegue en la Etapa C.
 
 ## 11. Preguntas residuales
 
