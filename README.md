@@ -42,9 +42,12 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 - Prompt por secciones, `environment`, `AGENTS.md`/`CLAUDE.md`, medidor de tokens y compactación.
 - `read_file`, `list_dir`, `write_file` y `edit_file` con aprobación y versión SHA-256.
 - `run_command` y `http_fetch` con allowlist, timeout y límites de salida o tamaño.
-- MCP por stdio y HTTP, con `tool_search` para exposición diferida; por sesión, con el servidor que traiga el editor (`acp --client-mcp`).
+- MCP por stdio y HTTP, con `tool_search` para exposición diferida; por sesión, con el servidor que
+  traiga el editor (`acp --client-mcp`).
 - Extensiones por perfil: `install_extension`, `remove_extension`, `list_extensions` y
   `build_extension`.
+- Subagentes en proceso (M11): `subagent_explore` y `subagent_work` en la composición `delegating`,
+  con la autoridad del padre heredada y degradada y sin abrir solicitudes de aprobación.
 - Sesiones JSONL v6 con agrupación por workspace, `fork`, `clone`, cuarentena y recarga.
 - Aprobación `allow`/`deny`/`ask`, reglas por workspace y auditoría durable.
 - Contención `read-only`, `workspace-write` y `full` con reporte de enforcement.

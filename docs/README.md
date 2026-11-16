@@ -23,15 +23,15 @@ estado vigente o conserva historia.
 
 ## Planes
 
-| Documento                                            | Estado                                                                                                                                                                                         |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`modo-serve.md`](modo-serve.md)                     | **Implementado (M18–M20, D179–D182):** `serve` y `web` como composiciones de plugins, `web` operable y superficie por perfil (S3-lite). El roster `plugins.ui` no se compromete (D180).        |
-| [`modo-acp.md`](modo-acp.md)                         | **Plan (M21), no implementado:** modo `acp` como transporte para editores. Fija el subconjunto de ACP v1, el reparto harness/lanzador, las entregas y un anexo sobre empezar desde el nivel 3. |
-| [`markdown-cliente-web.md`](markdown-cliente-web.md) | **Implementado (M22, D183):** markdown en los mensajes del cliente web con el `lexer` de marked vendorizado y mapper propio; opciones evaluadas, decisión y entregas M22.1–M22.3 cerradas.     |
-| [`serve-plugin-first.md`](serve-plugin-first.md)     | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                  |
-| [`cliente-web-borrador.md`](cliente-web-borrador.md) | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                  |
-| [`subagentes.md`](subagentes.md)                     | **En implementación (M11.0–M11.5 hechas):** subagentes en proceso. Fija la autoridad heredada con techo, el resolvedor de composición como seam, las entregas M11.0–M11.6 y responde Q12.      |
-| [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md)     | Idea no comprometida: capa de UI generativa con A2UI.                                                                                                                                          |
+| Documento                                            | Estado                                                                                                                                                                                          |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`modo-serve.md`](modo-serve.md)                     | **Implementado (M18–M20, D179–D182):** `serve` y `web` como composiciones de plugins, `web` operable y superficie por perfil (S3-lite). El roster `plugins.ui` no se compromete (D180).         |
+| [`modo-acp.md`](modo-acp.md)                         | **Plan (M21), no implementado:** modo `acp` como transporte para editores. Fija el subconjunto de ACP v1, el reparto harness/lanzador, las entregas y un anexo sobre empezar desde el nivel 3.  |
+| [`markdown-cliente-web.md`](markdown-cliente-web.md) | **Implementado (M22, D183):** markdown en los mensajes del cliente web con el `lexer` de marked vendorizado y mapper propio; opciones evaluadas, decisión y entregas M22.1–M22.3 cerradas.      |
+| [`serve-plugin-first.md`](serve-plugin-first.md)     | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                   |
+| [`cliente-web-borrador.md`](cliente-web-borrador.md) | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                   |
+| [`subagentes.md`](subagentes.md)                     | **Implementado (M11.0–M11.6, D193–D200):** subagentes en proceso con autoridad heredada y degradada, resolvedor de composición como seam, entrada `delegating` y fan-out acotado. Responde Q12. |
+| [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md)     | Idea no comprometida: capa de UI generativa con A2UI.                                                                                                                                           |
 
 ## Histórico
 

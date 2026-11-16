@@ -41,9 +41,10 @@ el contrato de modos **18/18/18**; `deno task verify` está en 0. El formato de 
 M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y tools), M16.3 (builder y
 análisis) y M16.4 (Creator, recarga automática y e2e) están hechas; M16.5 (publicación del paquete
 de autoría) queda fuera de alcance por ahora. **La Fase 17 está cerrada** (M18, D179): `serve` y
-`web` son composiciones de plugins sobre el carrier nuevo y la deuda P21 quedó cerrada. Lo que sigue
-del backlog es **M11 (subagentes)**, al final por coste, **M17 (REPL extensible)**, en curso con la
-entrega (a) y parte de la (b), y la deuda abierta.
+`web` son composiciones de plugins sobre el carrier nuevo y la deuda P21 quedó cerrada. **M11
+(subagentes) está cerrada** (D193–D200), con la entrada `delegating` y el fan-out acotado. Lo que
+sigue del backlog es **M17 (REPL extensible)**, en curso con la entrega (a) y parte de la (b),
+**M21 (ACP para editores, M21.4–M21.6)** y la deuda abierta.
 
 ## Convenciones
 
@@ -2185,3 +2186,28 @@ La cola no puede bloquearse: un hijo no puede delegar (profundidad 1).
 **Validación.** 2 pruebas nuevas: el fan-out agrega en orden con la primera tarea más lenta, y más de
 cuatro tareas o mezclar `prompt` con `tasks` fallan cerrado; la prueba del cupo pasa a comprobar la
 cola. Suite en **1063** y `deno task verify` en 0.
+
+### M11.6 — Documentación y cierre (D197, D200)
+
+[`confianza.md`](confianza.md) declara que un subagente **no mueve la frontera**: corre en el mismo
+proceso, con el mismo `fs` y el mismo runner, hereda la contención del padre y su aprobación
+degradada, y las capacidades que autorizan en su propio servicio se montan en el árbol del hijo.
+También declara el hueco: sus operaciones no entran en la auditoría durable del padre, y el resultado
+de la tool es el único registro, con su uso. [`README.md`](../README.md) anuncia la capacidad y la
+entrada `delegating`, y [`subagentes.md`](subagentes.md) queda marcado como implementado.
+
+**D197 · El nivel 3 no se espera.** La resolución de composición se definió como seam antes de
+implementar porque el nivel 3 cambia su implementación y no su contrato. Esperarlo habría agregado
+retención de revisiones vivas, aprobación con grafo y recomposición en caliente a un problema que hoy
+no tiene ninguna de las tres. Un preset instalable por artefacto es P24.
+
+**D200 · Sin auditoría durable del hijo en v1.** Los hooks `capability.operation` y
+`approval.settled` del hijo viajan por su propio bus, que nadie persiste. Persistirlos exige
+atribución por agente en el formato de sesión; queda como P26.
+
+**Cierre de M11.** M11.0 a M11.6 están hechas: `runLoop`, el resolvedor con techo, el árbol hijo en
+dos fases, una tool por preset, la entrada `delegating` y el fan-out acotado. La suite pasa de 1035 a
+**1063** pruebas y `deno task verify` está en 0 en Deno, Node y Bun. Q12 queda respondida con
+profundidad fija en 1, y la deuda abierta es P22 (aprobación `ask` de un hijo), P23 (profundidad
+configurable), P24 (presets por artefacto), P25 (`shell`/`web`/extensiones en un preset), P26
+(auditoría del hijo) y P27 (modelo y `cwd` por invocación).

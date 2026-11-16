@@ -47,6 +47,13 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
   (el entorno se filtra, no se aísla) y uno HTTP corre en otro sitio. La postura es aprobación por
   llamada, `readOnlyTools` explícito y, en `read-only`, registrar solo esas tools. Un servidor MCP
   no es un sandbox ni una capacidad confiable por el hecho de estar configurado.
+- **Los subagentes (M11) no mueven la frontera.** Un hijo corre en el mismo proceso, con el mismo
+  `fs` y el mismo runner: no es un sandbox ni una sesión durable. Hereda la contención del padre y
+  su aprobación **degradada** —`allow` o `deny`, nunca `ask`—, evaluada en nombre de la sesión del
+  padre, así que no puede autorizar más que él. Las capacidades que autorizan en su propio servicio
+  (`fs`, `shell`, `web`, las de extensión) se montan en el árbol del hijo en vez de heredarse, para
+  que decidan con la política del hijo. Lo que no hay: sus operaciones **no** quedan en la auditoría
+  durable del padre (**P26**); el resultado de la tool es el único registro, con su uso.
 
 En Deno, Node y Bun no hay backend de sistema operativo: la declaración de plataforma
 (`sandbox: false`, M5) es honesta. Una sesión `full` reporta `enforcement: "none"`; una sesión

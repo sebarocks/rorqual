@@ -371,11 +371,11 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### Subagentes (M11)
 
-- **Estado.** **En implementación: M11.0–M11.5 hechas.** Diseño en [`subagentes.md`](subagentes.md):
-  entregas M11.0–M11.6, decisiones D193–D200 y Q12 respondida. Deuda nueva: **P22** (aprobación
-  `ask` de un hijo), **P23** (profundidad configurable), **P24** (presets instalables por
-  artefacto), **P25** (`shell`, `web` y extensiones en un preset), **P26** (auditoría durable del
-  hijo) y **P27** (modelo y `cwd` por invocación).
+- **Estado.** **Implementada y cerrada (M11.0–M11.6, D193–D200).** Diseño en
+  [`subagentes.md`](subagentes.md): entregas M11.0–M11.6, decisiones D193–D200 y Q12 respondida.
+  Deuda nueva: **P22** (aprobación `ask` de un hijo), **P23** (profundidad configurable), **P24**
+  (presets instalables por artefacto), **P25** (`shell`, `web` y extensiones en un preset), **P26**
+  (auditoría durable del hijo) y **P27** (modelo y `cwd` por invocación).
 - **Problema.** Todo el trabajo ocurre en un solo hilo: no hay delegación ni paralelismo real de
   investigación.
 - **Evidencia.** DSH tiene seis backends de subagente; OpenCode incluye un subagente general y
