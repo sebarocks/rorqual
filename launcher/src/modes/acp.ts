@@ -11,15 +11,31 @@
  * cliente.
  */
 import { acpServerComponent } from "@rorqual/harness"
-import type { Composition, LauncherPorts } from "../contracts.ts"
+import type { Composition, FlagSpec, LauncherPorts } from "../contracts.ts"
 import { missingPortError } from "../errors.ts"
 
+const FLAGS: readonly FlagSpec[] = [
+  {
+    name: "client-mcp",
+    kind: "boolean",
+    description: "Monta los servidores MCP que el editor asocie a cada sesión",
+    default: false,
+  },
+]
+
+/**
+ * Modo `acp`: Rorqual como agente de un editor (M21).
+ *
+ * `--client-mcp` decide si los servidores MCP que el editor manda en `session/new` se montan por
+ * sesión (M23). Sin el flag se ignoran con aviso: montar uno ejecuta un proceso con el entorno que
+ * el cliente elija, y eso lo autoriza el despliegue.
+ */
 export const acpComposition: Composition<LauncherPorts> = {
   name: "acp",
   description: "Agente ACP v1 por stdin/stdout para un editor.",
-  flags: [],
+  flags: FLAGS,
   components: () => ["acp-server"],
-  mount: (_ctx, ports) => {
+  mount: (_ctx, ports, options) => {
     if (ports.stdin === undefined) throw missingPortError("stdin", "acp")
     return [
       acpServerComponent({
@@ -31,6 +47,7 @@ export const acpComposition: Composition<LauncherPorts> = {
         workspace: ports.workspace,
         pathStyle: ports.pathStyle,
         ...(ports.pathPort === undefined ? {} : { pathPort: ports.pathPort }),
+        clientMcp: options.clientMcp === true,
       }),
     ]
   },

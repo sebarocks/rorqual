@@ -21,6 +21,8 @@ import type {
   SessionEntryInfo,
   SessionInfo,
   SessionLease,
+  SessionMcpServer,
+  SessionOpenOptions,
   SessionRuns,
   SessionStatus,
   SessionStore,
@@ -125,6 +127,13 @@ export interface SessionConfig {
    * diciendo con qué perfil nació.
    */
   readonly profile?: string
+  /**
+   * Servidores MCP de la sesión (M23).
+   *
+   * Los pone el store desde el alta o la apertura, y solo los consume una composición que monte la
+   * capacidad MCP por sesión. No se persisten: son credenciales y cambian por arranque.
+   */
+  readonly mcpServers?: readonly SessionMcpServer[]
 }
 
 export interface SessionFileSystem {
@@ -418,6 +427,13 @@ interface SessionEntry {
   mode?: ExecutionMode
   /** Perfil grabado en la cabecera v6 como metadata informativa; ausente sin perfil. */
   profile?: string
+  /**
+   * Servidores MCP de esta sesión, en memoria y nunca en el archivo (M23, D188).
+   *
+   * Se fijan en el alta y se refrescan en cada apertura que los declare: una sesión reabierta no
+   * recuerda los de la vez anterior, porque son credenciales y cambian por arranque.
+   */
+  mcpServers?: readonly SessionMcpServer[]
   /** Árbol validado pendiente de montar; se libera al abrir la sesión. */
   log?: readonly ChainedEntry[]
   managed?: ManagedSession
@@ -612,6 +628,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       // El perfil grabado en v6 es metadata informativa (D158): dice con qué perfil nació la
       // sesión, pero el montaje lo decide el lanzamiento.
       ...(this.#profile === undefined ? {} : { profile: this.#profile }),
+      ...(options.mcpServers === undefined ? {} : { mcpServers: options.mcpServers }),
       log: [],
       status: "idle",
       leases: 0,
@@ -644,10 +661,15 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
    *
    * Es la operación que materializa una sesión recuperada del disco; `list()` no la necesita.
    */
-  async open(id: string): Promise<ManagedSession | undefined> {
+  async open(id: string, options: SessionOpenOptions = {}): Promise<ManagedSession | undefined> {
     this.#assertLive()
     const entry = this.#sessions.get(id)
     if (!entry) return undefined
+    // Los servidores MCP son de la apertura, no del archivo: se refrescan antes de montar y no
+    // tocan una sesión ya montada, que conserva los que tenía (M23, D188).
+    if (entry.managed === undefined && options.mcpServers !== undefined) {
+      entry.mcpServers = options.mcpServers
+    }
     if (entry.managed) return entry.managed
     if (entry.opening) return await entry.opening
     if (entry.status !== "idle") return undefined
@@ -1235,6 +1257,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       containment,
       ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
       ...(profile === undefined ? {} : { profile }),
+      ...(entry.mcpServers === undefined ? {} : { mcpServers: entry.mcpServers }),
     }
     const sessionProvider: Component = {
       inject: [],

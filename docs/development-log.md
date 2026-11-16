@@ -1945,3 +1945,46 @@ decidir el alcance de `stdio`/`http`. Las dos primeras son la costura de M13.3.
 **Validación.** Una prueba nueva verifica que el alta nace con dos servidores ofrecidos y que el
 aviso los nombra; el rechazo de `systemPrompt` y `additionalDirectories` se conserva con su prueba.
 La suite queda en **1020** y `deno task verify` en 0.
+
+## Etapa 9 — M23 (MCP por sesión)
+
+### M23.1–M23.5 — El servidor MCP del cliente se monta en la sesión (D188–D190)
+
+Nace de integrar M21 con Zed: el editor reenvía sus servidores MCP en cada alta, y D187 los ignoraba
+con aviso porque la conexión MCP se montaba una vez por proceso. Esta entrega los convierte en
+estado de la sesión. El plan está en [`mcp-por-sesion.md`](mcp-por-sesion.md).
+
+**D188 · Los servidores MCP del cliente son de la sesión y no se persisten.** Viajan por
+`SessionCreateOptions.mcpServers` y `SessionOpenOptions.mcpServers`, y llegan a la composición como
+`SessionConfig.mcpServers`. El `.jsonl` no guarda `command`, `args` ni `env`: son credenciales y
+cambian por arranque, así que una sesión reabierta no recuerda los de la vez anterior —el cliente que
+la reanuda los vuelve a mandar—. Se separa el contrato de la capacidad con `SessionMcpServer`, la
+forma mínima y neutra (nombre, comando, argumentos, entorno); el catálogo MCP traduce. El despliegue
+lo habilita con `--client-mcp` en `acp`, o pasando la opción `mcp` a la composición.
+
+**D189 · El montaje es un efecto de la sesión y un servidor caído no la tumba.** `mcpSessionComponent`
+construye un catálogo propio con `optional: true`, lo arranca, registra sus tools por la puerta de
+siempre —`mcpToolsComponent`, con aprobación por llamada y contención intactas— y lo cierra al
+desmontar; un proceso que sobrevive a la sesión sería una fuga. Un servidor que no arranca se informa
+por diagnóstico y sus tools no aparecen: el usuario conserva el agente.
+
+**D190 · El montaje deja rastro sin secretos.** Cada servidor montado emite `capability.operation` con
+`service: "mcp"`, `operation: "mount:<serverName>"` e `irreversible`. El archivo dice que se montó un
+servidor con ese nombre, no con qué comando ni con qué entorno.
+
+**Qué entra.** La costura del store (alta y apertura, sin persistencia); `mcpSessionComponent` con
+validación del nombre, descarte con aviso de un comando vacío y auditoría; la opción `mcp` en la
+composición `capabilities` —y por tanto en `creator`— con el `McpStdioPort` que resuelven los tres
+arneses; y del lado ACP, `--client-mcp`, el mapeo `mcpServersFromAcp` —solo `stdio`, nombre saneado a
+`[A-Za-z0-9_-]{1,32}`, duplicado numerado, `http` y comando vacío descartados con aviso— y el mismo
+aviso de D187 cuando el flag no está.
+
+**Validación.** 6 pruebas en [`mcp-session.test.ts`](../rorqual/tests/mcp-session.test.ts) —los
+servidores llegan a la composición y no al `.jsonl`, el catálogo monta sus tools y el proceso muere
+con la sesión, un servidor que no arranca deja la sesión viva, un nombre inválido se descarta y una
+sesión sin servidores no monta catálogo— y 2 en
+[`acp-server.test.ts`](../rorqual/tests/acp-server.test.ts) para el flag y el mapeo. La suite queda
+en **1028** y `deno task verify` en 0.
+
+**Queda.** MCP por HTTP (cuando se anuncie `mcpCapabilities.http`), y comprobar `--client-mcp` dentro
+de Zed: el camino está cubierto por pruebas, pero no se ha ejercitado en un editor.

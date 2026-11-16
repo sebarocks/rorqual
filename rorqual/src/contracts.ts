@@ -597,6 +597,22 @@ export interface ManagedSession extends SessionInfo {
   dispose(): Promise<void>
 }
 
+/**
+ * Servidor MCP que un cliente asocia a una sesión (M23).
+ *
+ * Es la forma **mínima y neutra** del transporte: nombre local, comando, argumentos y entorno. La
+ * capacidad MCP la traduce a su `McpServerConfig` y monta un catálogo por sesión. No se persiste
+ * nunca —`env` es credencial y todo cambia por arranque—, así que una sesión cuyo cliente no los
+ * reenvíe simplemente no tiene MCP.
+ */
+export interface SessionMcpServer {
+  /** Identidad local del servidor; `[A-Za-z0-9_-]{1,32}`, como en el catálogo MCP. */
+  readonly name: string
+  readonly command: string
+  readonly args?: readonly string[]
+  readonly env?: Readonly<Record<string, string>>
+}
+
 /** Opciones del alta de una sesión (M3, M2 v3). */
 export interface SessionCreateOptions {
   /**
@@ -611,6 +627,24 @@ export interface SessionCreateOptions {
    * siguen planas bajo el directorio del store (D119).
    */
   readonly workspace?: string
+  /**
+   * Servidores MCP que el cliente asocia a esta sesión (M23).
+   *
+   * Solo los monta una composición que haya recibido el puerto `mcpStdio`; sin él se ignoran y la
+   * sesión nace igual. No viajan al `.jsonl`: son credenciales y cambian por arranque (D188).
+   */
+  readonly mcpServers?: readonly SessionMcpServer[]
+}
+
+/** Opciones de la apertura de una sesión (M23). */
+export interface SessionOpenOptions {
+  /**
+   * Servidores MCP de **esta** apertura.
+   *
+   * Una sesión reabierta no recuerda los de la vez anterior (D188): el cliente que la reanuda los
+   * vuelve a mandar, y uno que no lo hace obtiene la sesión sin MCP.
+   */
+  readonly mcpServers?: readonly SessionMcpServer[]
 }
 
 export interface SessionStore {
@@ -619,7 +653,7 @@ export interface SessionStore {
    * Materializa una sesión: monta su árbol la primera vez y devuelve la misma instancia después.
    * Devuelve `undefined` si la sesión no existe (o está en borrado).
    */
-  open(id: string): Promise<ManagedSession | undefined>
+  open(id: string, options?: SessionOpenOptions): Promise<ManagedSession | undefined>
   /**
    * Recarga el árbol de una sesión contra la generación vigente de su perfil (M14.13).
    *

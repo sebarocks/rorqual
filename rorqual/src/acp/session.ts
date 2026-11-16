@@ -18,6 +18,7 @@ import type {
   Message,
   RunHandle,
   RunManager,
+  SessionMcpServer,
   SessionStore,
   TokenUsage,
   ToolCall as HarnessToolCall,
@@ -56,6 +57,12 @@ export interface AcpSessionsOptions {
   readonly pathStyle: PathStyle
   /** Resolución canónica de rutas; sin él se compara léxicamente. */
   readonly pathPort?: PathPort
+  /**
+   * Montar los servidores MCP que el cliente asocie a cada sesión (M23).
+   *
+   * Es la decisión del operador: sin ella, un `mcpServers` no vacío se ignora con aviso (D187).
+   */
+  readonly clientMcp?: boolean
   readonly diagnostics: (line: string) => void
 }
 
@@ -91,6 +98,7 @@ export class AcpSessions {
   readonly #workspace: string
   readonly #pathStyle: PathStyle
   readonly #pathPort: PathPort | undefined
+  readonly #clientMcp: boolean
   readonly #diagnostics: (line: string) => void
   readonly #records = new Map<string, SessionRecord>()
   #unsubscribe: (() => void) | undefined
@@ -103,6 +111,7 @@ export class AcpSessions {
     this.#workspace = options.workspace
     this.#pathStyle = options.pathStyle
     this.#pathPort = options.pathPort
+    this.#clientMcp = options.clientMcp === true
     this.#diagnostics = options.diagnostics
   }
 
@@ -123,9 +132,12 @@ export class AcpSessions {
   /** `session/new`: crea la sesión y la registra. */
   async create(params: SessionParams): Promise<string> {
     validateSessionParams(params)
-    reportIgnoredServers(params, this.#diagnostics)
+    const servers = this.#serversFor(params)
     await this.#assertWorkspace(params.cwd)
-    const managed = await this.#store.create({ workspace: this.#workspace })
+    const managed = await this.#store.create({
+      workspace: this.#workspace,
+      ...(servers.length === 0 ? {} : { mcpServers: servers }),
+    })
     const record: SessionRecord = { id: managed.id, managed }
     this.#records.set(managed.id, record)
     this.#adopt(record)
@@ -135,7 +147,7 @@ export class AcpSessions {
   /** `session/resume`: registra una sesión que ya estaba en disco. */
   async resume(params: ResumeSessionParams): Promise<void> {
     validateSessionParams(params)
-    reportIgnoredServers(params, this.#diagnostics)
+    const servers = this.#serversFor(params)
     const view = this.#store.view(params.sessionId)
     if (view === undefined) {
       throw new AcpError(ACP_RESOURCE_NOT_FOUND, `Unknown session: ${params.sessionId}`)
@@ -144,7 +156,10 @@ export class AcpSessions {
     // `fs` es fija) y la cabecera no puede contradecir el `cwd` pedido.
     await this.#assertWorkspace(params.cwd)
     if (view.workspace !== undefined) await this.#assertSameDirectory(view.workspace, params.cwd)
-    const managed = await this.#store.open(params.sessionId)
+    const managed = await this.#store.open(
+      params.sessionId,
+      servers.length === 0 ? {} : { mcpServers: servers },
+    )
     if (managed === undefined) {
       throw new AcpError(
         JSON_RPC_INVALID_REQUEST,
@@ -446,6 +461,22 @@ export class AcpSessions {
     }
   }
 
+  /**
+   * Servidores MCP que esta sesión va a montar.
+   *
+   * Sin `clientMcp` se ignoran con aviso, que es el comportamiento de D187; con él se mapean a la
+   * forma del contrato y los monta la composición de la sesión (M23).
+   */
+  #serversFor(params: SessionParams): readonly SessionMcpServer[] {
+    const offered = Array.isArray(params.mcpServers) ? params.mcpServers : []
+    if (offered.length === 0) return []
+    if (!this.#clientMcp) {
+      reportIgnoredServers(params, this.#diagnostics)
+      return []
+    }
+    return mcpServersFromAcp(offered, this.#diagnostics)
+  }
+
   /** Valida el `cwd` contra el workspace del proceso. */
   async #assertWorkspace(cwd: unknown): Promise<void> {
     if (typeof cwd !== "string" || cwd.length === 0) {
@@ -574,6 +605,81 @@ export function permissionOptions(
     )
   }
   return options
+}
+
+/**
+ * Traduce los servidores MCP del cliente a la forma de la sesión (M23).
+ *
+ * Solo `stdio`: es el transporte que el protocolo exige a todo agente y el que usa un editor. Un
+ * servidor HTTP se descarta con aviso, porque `mcpCapabilities.http` no se anuncia. El nombre se
+ * sanea a `[A-Za-z0-9_-]{1,32}` —lo que exige el catálogo— y un duplicado se numera en vez de
+ * perderse: dos servidores distintos no pueden compartir identidad.
+ */
+export function mcpServersFromAcp(
+  offered: readonly unknown[],
+  diagnostics: (line: string) => void,
+): readonly SessionMcpServer[] {
+  const servers: SessionMcpServer[] = []
+  const used = new Set<string>()
+  for (const entry of offered) {
+    if (typeof entry !== "object" || entry === null) continue
+    const record = entry as Record<string, unknown>
+    const rawName = typeof record.name === "string" ? record.name : ""
+    if (record.type === "http" || typeof record.url === "string") {
+      diagnostics(
+        `acp: MCP server ${
+          rawName || "(unnamed)"
+        } uses HTTP, which this agent does not offer; ignored`,
+      )
+      continue
+    }
+    if (typeof record.command !== "string" || record.command.length === 0) {
+      diagnostics(`acp: MCP server ${rawName || "(unnamed)"} has no command; ignored`)
+      continue
+    }
+    const name = uniqueName(sanitizeName(rawName), used)
+    const args = Array.isArray(record.args) ? record.args.filter((v) => typeof v === "string") : []
+    const env: Record<string, string> = {}
+    if (Array.isArray(record.env)) {
+      for (const variable of record.env) {
+        if (typeof variable !== "object" || variable === null) continue
+        const pair = variable as Record<string, unknown>
+        if (typeof pair.name === "string" && typeof pair.value === "string") {
+          env[pair.name] = pair.value
+        }
+      }
+    }
+    servers.push({
+      name,
+      command: record.command,
+      ...(args.length === 0 ? {} : { args }),
+      ...(Object.keys(env).length === 0 ? {} : { env }),
+    })
+  }
+  return servers
+}
+
+/** Deja el nombre en la forma que acepta el catálogo MCP. */
+function sanitizeName(name: string): string {
+  const cleaned = name.replace(/[^A-Za-z0-9_-]/g, "-").replace(/-+/g, "-").slice(0, 32)
+  return cleaned.length === 0 ? "mcp" : cleaned
+}
+
+/** Un nombre repetido se numera: dos servidores distintos no pueden compartir identidad. */
+function uniqueName(name: string, used: Set<string>): string {
+  if (!used.has(name)) {
+    used.add(name)
+    return name
+  }
+  for (let index = 2; index < 100; index++) {
+    const candidate = `${name}-${index}`.slice(0, 32)
+    if (!used.has(candidate)) {
+      used.add(candidate)
+      return candidate
+    }
+  }
+  used.add(name)
+  return name
 }
 
 /** Frase corta de la operación, para el nombre de la opción. */

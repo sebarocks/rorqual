@@ -124,14 +124,16 @@ una vez por proceso y lo que sí es por sesión son las tools
 ([`mcp.ts`](../rorqual/src/capabilities/mcp.ts#L14)), que reciben un cliente ya construido.
 
 **Decisión (D187).** `mcpCapabilities` en `false` y los `mcpServers` del cliente **se ignoran con un
-aviso por `diagnostics`**, no con `-32602`. El motivo es de interoperabilidad, no de comodidad: un
+aviso por `diagnostics`**, no con `-32602` — salvo que el despliegue arranque con `--client-mcp`, que
+los monta por sesión como describe [`mcp-por-sesion.md`](mcp-por-sesion.md) (M23, D188–D190). El motivo es de interoperabilidad, no de comodidad: un
 editor reenvía **siempre** sus servidores configurados —Zed lo hace sin mirar la capacidad—, así que
 rechazarlos deja el alta de sesión rota en cualquier instalación con un servidor MCP declarado, con
 un error que el usuario no puede arreglar desde Rorqual. Ignorar el campo mantiene la invariante que
 importa —este proceso no ejecuta el servidor MCP del editor— y la hace visible, que es lo que D184
 buscaba con el rechazo.
 
-**Montarlos de verdad es una capacidad, no un transporte**, y no entra por ACP. Lo que haría falta:
+**Montarlos de verdad es una capacidad, no un transporte**: está en M23, fuera de este plan, y
+`--client-mcp` es la puerta. Lo que exigió:
 
 1. **Llevar los servidores a la sesión**: un campo en `SessionCreateOptions` que viaje a
    `SessionConfig`, sin persistirse nunca —`env` y `headers` son credenciales—.

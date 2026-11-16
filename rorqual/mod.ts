@@ -125,6 +125,8 @@ export type {
   SessionEntryInfo,
   SessionInfo,
   SessionLease,
+  SessionMcpServer,
+  SessionOpenOptions,
   SessionRuns,
   SessionStatus,
   SessionStore,
@@ -262,6 +264,7 @@ export {
   removeProfileArtifact,
 } from "./src/capabilities/profile-install.ts"
 export { mcpClientComponent } from "./src/capabilities/mcp.ts"
+export { mcpSessionComponent, type McpSessionOptions } from "./src/capabilities/mcp-session.ts"
 export {
   MCP_MAX_DETAILS_CHARS,
   MCP_MAX_RESULT_BYTES,

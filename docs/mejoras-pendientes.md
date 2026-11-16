@@ -636,6 +636,26 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   código.
 - **Depende de.** Nada.
 
+### MCP por sesión (M23)
+
+- **Estado.** **Implementada (D188–D190).** Plan en [`mcp-por-sesion.md`](mcp-por-sesion.md). Nace de
+  integrar M21 con un editor: Zed reenvía sus servidores MCP en cada alta y D187 los ignoraba.
+- **Problema.** La conexión MCP se monta una vez por proceso con una lista decidida en código, así
+  que un servidor que llega con la sesión no tenía dónde vivir: o se ignoraba, o rompía el alta.
+- **Evidencia.** DSH monta MCP por sesión y valida comando, argumentos y entorno antes de publicarla;
+  los clientes ACP reenvían sus servidores en `session/new`. En Rorqual el catálogo era del árbol
+  raíz ([`mcp.ts`](../rorqual/src/capabilities/mcp.ts#L14)) y las tools sí eran por sesión.
+- **Propuesta.** `SessionMcpServer` en el alta y la apertura, `SessionConfig` sin persistencia,
+  `mcpSessionComponent` con catálogo propio y `optional: true`, y `--client-mcp` como decisión del
+  despliegue en `acp`.
+- **Coste.** Mediana: store, composición, capacidad nueva, tres arneses y el mapeo de ACP.
+- **Riesgos.** Ejecutar un proceso que elige el cliente; por eso el flag es explícito y cada llamada
+  sigue pasando por aprobación. Sin persistencia, reabrir una sesión sin el cliente deja la sesión
+  sin MCP, que es el comportamiento correcto pero hay que documentarlo.
+- **Preguntas.** Ninguna abierta; las tres decisiones están en el log. Queda `http` cuando
+  `mcpCapabilities.http` se anuncie.
+- **Depende de.** M12 (cliente MCP) y M21 (ACP), ambas hechas.
+
 ### Sin ficha todavía
 
 Estas aparecen en la comparación y no merecen ficha hasta que una mejora las desbloquee. No tienen

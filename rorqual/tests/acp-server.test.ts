@@ -26,6 +26,7 @@ import {
 } from "../mod.ts"
 import "../src/contracts.ts"
 import type { ContentBlock } from "../src/acp/protocol.ts"
+import { mcpServersFromAcp } from "../src/acp/session.ts"
 import { MemoryRuleStore, MemorySessionFileSystem, withTimeout } from "./support/harness.ts"
 
 const WORKSPACE = "/project"
@@ -100,6 +101,8 @@ interface MountOptions {
   readonly llm: Llm
   readonly tools?: readonly ToolDefinition[]
   readonly rules?: MemoryRuleStore
+  /** Habilita el montaje de los servidores MCP del cliente (M23). */
+  readonly clientMcp?: boolean
 }
 
 async function mount(options: MountOptions): Promise<Harness> {
@@ -145,6 +148,7 @@ async function mount(options: MountOptions): Promise<Harness> {
     diagnostics: (line) => void diagnostics.push(line),
     workspace: WORKSPACE,
     pathStyle: "posix",
+    clientMcp: options.clientMcp === true,
   })).await()
 
   const running = ctx.acp.run()
@@ -319,6 +323,49 @@ Deno.test("los mcpServers del cliente se ignoran con aviso y la sesión nace igu
   } finally {
     await harness.dispose()
   }
+})
+
+Deno.test("con --client-mcp el alta no avisa de los servidores: se montan", async () => {
+  const harness = await mount({ llm: plainLlm("hola"), clientMcp: true })
+  try {
+    harness.request(2, "session/new", {
+      cwd: WORKSPACE,
+      mcpServers: [{ name: "zed-fs", command: "/bin/mcp", args: ["--stdio"], env: [] }],
+    })
+    const created = await harness.next((candidate) => candidate.id === 2)
+    assert(typeof created.result?.sessionId === "string")
+    assertEquals(harness.diagnostics.filter((line) => line.includes("MCP server")), [])
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("los servidores MCP del cliente se mapean a la forma de la sesión", () => {
+  const notes: string[] = []
+  const servers = mcpServersFromAcp([
+    {
+      name: "zed-fs",
+      command: "/bin/mcp",
+      args: ["--stdio"],
+      env: [{ name: "TOKEN", value: "secreto" }],
+    },
+    // HTTP no se anuncia: se descarta con aviso, no rompe el alta.
+    { type: "http", name: "remoto", url: "https://example.com/mcp", headers: [] },
+    // El nombre se sanea a lo que acepta el catálogo, y el repetido se numera.
+    { name: "con espacios", command: "/bin/otro" },
+    { name: "con-espacios", command: "/bin/tercero" },
+    // Un comando vacío no es un servidor.
+    { name: "vacio", command: "" },
+  ], (line) => notes.push(line))
+
+  assertEquals(servers, [
+    { name: "zed-fs", command: "/bin/mcp", args: ["--stdio"], env: { TOKEN: "secreto" } },
+    { name: "con-espacios", command: "/bin/otro" },
+    { name: "con-espacios-2", command: "/bin/tercero" },
+  ])
+  assertEquals(notes.length, 2)
+  assert(notes.some((line) => line.includes("HTTP")))
+  assert(notes.some((line) => line.includes("no command")))
 })
 
 Deno.test("session/new rechaza el systemPrompt y los directorios adicionales", async () => {

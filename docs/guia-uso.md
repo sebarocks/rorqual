@@ -421,8 +421,17 @@ Tres cosas que conviene saber antes de configurarlo:
   proceso no puede distinguir «no la ha mirado» de «no está»: la solicitud no caduca a los cinco
   minutos.
 
-Los servidores MCP del editor **no se montan**: un editor los reenvía siempre y Rorqual los ignora
-con un aviso por `stderr`, porque el despliegue es quien declara MCP. Tampoco acepta un `cwd` ni un
+Los servidores MCP del editor, por defecto, **no se montan**: un editor los reenvía siempre y
+Rorqual los ignora con un aviso por `stderr`, porque montarlos ejecuta un proceso con el entorno que
+elija el cliente. Con `--client-mcp` sí se montan, uno por sesión, con sus tools junto a las del
+agente:
+
+```bash
+rorqual --profile dev acp --client-mcp
+```
+
+Cada llamada a una tool MCP sigue pasando por aprobación, y el servidor se cierra con la sesión. Si
+no arranca, se informa y la sesión sigue viva sin sus tools. Tampoco acepta un `cwd` ni un
 `systemPrompt` por sesión —esos sí se rechazan con `-32602`—, no aplica modos de ACP y no reenvía el
 historial al reanudar (`session/resume` continúa sin repetir mensajes; `session/load` no está en v1).
 

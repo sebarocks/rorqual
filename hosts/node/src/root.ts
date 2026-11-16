@@ -17,6 +17,7 @@ import {
   nodeExtensionStore,
   nodeFileSystem,
   nodePathPort,
+  nodeMcpStdio,
   nodePathStyle,
   nodeSessionFileSystem,
 } from "@rorqual/platform-node"
@@ -133,6 +134,9 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
         pathPort: nodePathPort,
         instructions,
         ...SHELL_OPTIONS,
+        // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
+        // con el transporte del host y se cierran con la sesión.
+        mcp: { stdio: nodeMcpStdio, diagnostics: (line: string) => console.error(line) },
         ...(extensionStore === undefined ? {} : { extensionStore }),
       }),
       // El Creator es una composición registrada, no un modo: el perfil la elige por nombre

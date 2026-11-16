@@ -49,6 +49,13 @@ export interface AcpServerOptions {
   readonly version?: string
   /** Tope de una línea entrante, en bytes. Por defecto, 1 MiB. */
   readonly maxLineBytes?: number
+  /**
+   * Montar los servidores MCP que el editor asocie a cada sesión (M23).
+   *
+   * Por defecto, no: el despliegue lo habilita con `--client-mcp` y el aviso de que se ignoran ya no
+   * aparece (D187 → M23).
+   */
+  readonly clientMcp?: boolean
 }
 
 /** Capacidades anunciadas en `initialize`. La presencia es «soportado»; `fork` no existe en v1. */
@@ -91,6 +98,7 @@ export function acpServerComponent(options: AcpServerOptions): Component {
         workspace: options.workspace,
         pathStyle: options.pathStyle,
         ...(options.pathPort === undefined ? {} : { pathPort: options.pathPort }),
+        ...(options.clientMcp === undefined ? {} : { clientMcp: options.clientMcp }),
         diagnostics,
       })
       sessions.start()

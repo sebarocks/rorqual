@@ -24,6 +24,7 @@ import {
 } from "./capabilities/extension-tools.ts"
 import { fsProvider, fsTools, fsWriteTools } from "./capabilities/fs.ts"
 import { localFileSystemBackend, type LocalFileSystemPort } from "./capabilities/fs-local.ts"
+import { mcpSessionComponent, type McpSessionOptions } from "./capabilities/mcp-session.ts"
 import type { PathPort } from "./capabilities/paths.ts"
 import { type CommandRunner, shellProvider, shellTools } from "./capabilities/shell.ts"
 import { webProvider, webTools } from "./capabilities/web.ts"
@@ -121,6 +122,14 @@ export interface CapabilitiesCompositionOptions {
   /** Clases extra que producen las tools del despliegue. */
   readonly kinds?: readonly string[]
   readonly instructions?: InstructionsOptions | false
+  /**
+   * MCP por sesión (M23).
+   *
+   * Con este puerto, la composición monta los servidores que el cliente asocie a cada sesión; sin
+   * él, `SessionConfig.mcpServers` se ignora y la sesión nace igual. Es una decisión del
+   * despliegue: montar un servidor MCP ejecuta un proceso con el entorno que le pase el cliente.
+   */
+  readonly mcp?: McpSessionOptions
 }
 
 /** Claves de opción que el perfil puede fijar por capacidad. */
@@ -331,6 +340,11 @@ function sessionEntry(
           }),
           shellTools(),
         )
+      }
+      if (options.mcp !== undefined) {
+        // MCP por sesión (M23): el catálogo es de la sesión y sus tools entran por el registro de
+        // siempre, así que la aprobación por llamada y la contención no cambian.
+        components.push(mcpSessionComponent(options.mcp))
       }
       const instructions = settings.instructions ?? {}
       components.push(...defaultComposition({

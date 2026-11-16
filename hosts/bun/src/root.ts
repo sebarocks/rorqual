@@ -17,6 +17,7 @@ import {
   bunExtensionStore,
   bunFileSystem,
   bunPathPort,
+  bunMcpStdio,
   bunPathStyle,
   bunSessionFileSystem,
 } from "@rorqual/platform-bun"
@@ -133,6 +134,9 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
         pathPort: bunPathPort,
         instructions,
         ...SHELL_OPTIONS,
+        // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
+        // con el transporte del host y se cierran con la sesión.
+        mcp: { stdio: bunMcpStdio, diagnostics: (line: string) => console.error(line) },
         ...(extensionStore === undefined ? {} : { extensionStore }),
       }),
       // El Creator es una composición registrada, no un modo: el perfil la elige por nombre

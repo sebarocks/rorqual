@@ -17,6 +17,7 @@ import {
   denoExtensionStore,
   denoFileSystem,
   denoPathPort,
+  denoMcpStdio,
   denoPathStyle,
   denoSessionFileSystem,
 } from "@rorqual/platform-deno"
@@ -142,6 +143,9 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
         pathPort: denoPathPort,
         instructions,
         ...SHELL_OPTIONS,
+        // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
+        // con el transporte del host y se cierran con la sesión.
+        mcp: { stdio: denoMcpStdio, diagnostics: (line: string) => console.error(line) },
         ...(extensionStore === undefined ? {} : { extensionStore }),
       }),
       // El Creator es una composición registrada, no un modo: el perfil la elige por nombre
