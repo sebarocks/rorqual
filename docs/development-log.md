@@ -2012,3 +2012,35 @@ con sus reglas de `system` y de tool (`acp-content.test.ts`). Suite en **1032** 
 en 0.
 
 **Queda de M21.6.** `available_commands_update` y `toolCallId` en el seam.
+
+### M21.5–M21.6 (cierre) — Texto agrupado, id de llamada y ventana de contexto (D192)
+
+Tres cabos del plan, cerrados con la integración en uso.
+
+**D192 · El id de la llamada viaja por el seam, y la ventana la declara el despliegue.** El agent loop
+conoce el `ToolCall` del proveedor y ahora lo pasa a `ToolSet.execute(name, input, signal, callId)`;
+de ahí viaja en `ToolExecutionRequest`, `ApprovalOperation` y `ApprovalRequest`, y el puente de ACP lo
+usa para atar una solicitud de permiso a **esa** llamada en vez de deducirla por posición. La cola del
+turno queda como red para una operación que no nace de una tool. En paralelo se cierra `usage_update`:
+necesita `used` y `size`, y el segundo no se puede inventar, así que el host lee
+`RORQUAL_CONTEXT_WINDOW` y lo entrega al proveedor como `contextWindow`; de ahí lo toman el medidor y
+la compactación. Sin la variable todo sigue como antes: sin indicador y con el criterio conservador de
+la compactación. Un valor no entero se descarta con aviso, y **no se adivina**: declarar más ventana
+de la real retrasa la compactación y la petición al modelo acaba fallando.
+
+**El texto en vuelo se agrupa (M21.5).** `run.delta` llega por token y emitía un frame por token. El
+puente acumula y envía uno cada ~16 ms —configurable, y 0 en las pruebas—, con un tope de 4 KiB que
+fuerza el envío sin esperar la ventana, y **siempre** antes de cualquier otro evento del turno: el
+texto de un paso no puede aparecer después del mensaje que lo cierra ni después de la respuesta.
+
+**`available_commands_update` queda descartado.** Anunciar `/help` o `/compact` en el editor no basta:
+un editor manda el comando como **prompt**, así que sin interceptar `/` en `session/prompt` el texto
+viajaría al modelo. Se decide no anunciarlos; el modo `acp` no monta el servicio `commands`.
+
+**Validación.** 4 pruebas nuevas: el id de la llamada en la solicitud de aprobación
+([`tool-call-id.test.ts`](../rorqual/tests/tool-call-id.test.ts)), el texto agrupado en un frame y el
+delta lento que abre el suyo, y el `usage_update` con ventana declarada. Suite en **1035** y
+`deno task verify` en 0.
+
+**Valor de referencia.** `openai/gpt-6-luna` en OpenRouter declara **1 050 000** tokens de ventana
+(consultado en `/api/v1/models`), que es lo que conviene poner en `RORQUAL_CONTEXT_WINDOW`.

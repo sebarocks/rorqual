@@ -5,8 +5,8 @@ import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import {
   bunEnvironment,
   bunExtensionStore,
-  bunPathStyle,
   bunPathPort,
+  bunPathStyle,
   bunServe,
   bunSessionFileSystem,
   bunStdin,

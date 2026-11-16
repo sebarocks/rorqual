@@ -172,7 +172,19 @@ export interface ToolSet {
    * el registro de la sesión. Una tool `direct` ya es visible y también se devuelve.
    */
   expose(names: readonly string[]): readonly string[]
-  execute(name: string, input: unknown, signal?: AbortSignal): Promise<unknown>
+  /**
+   * Ejecuta una tool.
+   *
+   * `callId` es el identificador que el proveedor dio a la llamada en este turno (M21.6). Viaja al
+   * seam para que una aprobación se ate a **esa** llamada; es opcional porque una ejecución directa
+   * —una prueba, un comando— no tiene turno detrás.
+   */
+  execute(
+    name: string,
+    input: unknown,
+    signal?: AbortSignal,
+    callId?: string,
+  ): Promise<unknown>
 }
 
 /** Estado de una conexión MCP (M12). */
@@ -1337,6 +1349,14 @@ export interface ToolExecutionRequest {
   readonly sessionId: string
   readonly name: string
   readonly input: unknown
+  /**
+   * Identificador de la llamada en el turno del modelo (M21.6).
+   *
+   * Lo aporta el agent loop, que es quien tiene el `ToolCall` del proveedor. Un transporte lo usa
+   * para correlacionar una autorización con **la** llamada concreta en vez de deducirla por orden,
+   * que funcionaba solo porque las tools se ejecutan en secuencia.
+   */
+  readonly toolCallId?: string
   readonly approval: ToolApproval | undefined
   /**
    * Señal de la ejecución en curso.
@@ -2269,6 +2289,8 @@ export interface ApprovalRequest {
   readonly details?: unknown
   /** Huella del input para la auditoría; el input completo no viaja al cliente. */
   readonly inputDigest?: string
+  /** Llamada del turno que pidió la autorización, cuando la petición nace del seam de tools. */
+  readonly toolCallId?: string
   /** Artefacto al que se ata la aprobación, cuando la operación instala uno (P2 e I9). */
   readonly artifact?: ApprovalArtifact
 }
@@ -2386,6 +2408,8 @@ export interface ApprovalOperation {
   readonly input?: unknown
   readonly summary: string
   readonly details?: unknown
+  /** Llamada del turno que la pidió, cuando la operación nace del seam de tools (M21.6). */
+  readonly toolCallId?: string
   /** Artefacto al que se ata la aprobación, cuando la operación instala uno. */
   readonly artifact?: ApprovalArtifact
 }

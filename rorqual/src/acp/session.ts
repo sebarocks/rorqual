@@ -52,6 +52,12 @@ export const ACP_APPROVAL_TIMEOUT_MS = 2 ** 31 - 1
 /** Tope del texto de una solicitud de permiso; el `details` es del cliente, no del protocolo. */
 const MAX_PERMISSION_TEXT = 2048
 
+/** Ventana de agrupación por defecto: un frame por fotograma de pantalla. */
+const DEFAULT_FLUSH_MS = 16
+
+/** Tope del buffer en vuelo: por encima se envía sin esperar la ventana. */
+const MAX_PENDING_CHARS = 4096
+
 /** Servicios y puertos que el puente necesita del árbol raíz. */
 export interface AcpSessionsOptions {
   readonly store: SessionStore
@@ -69,6 +75,14 @@ export interface AcpSessionsOptions {
    * Es la decisión del operador: sin ella, un `mcpServers` no vacío se ignora con aviso (D187).
    */
   readonly clientMcp?: boolean
+  /**
+   * Ventana de agrupación del texto en vuelo, en milisegundos (M21.5).
+   *
+   * `run.delta` llega por token; emitir un frame por token inunda al cliente sin mejorar lo que ve.
+   * El texto se acumula y se envía en un frame cuando pasa la ventana, cuando el buffer crece, o
+   * cuando llega cualquier otro evento del turno. Por defecto, 16 ms — un frame por fotograma.
+   */
+  readonly flushMs?: number
   readonly diagnostics: (line: string) => void
 }
 
@@ -83,6 +97,10 @@ interface Turn {
   readonly controller: AbortController
   /** `true` cuando el paso actual ya emitió deltas de texto. */
   streamed: boolean
+  /** Texto en vuelo acumulado, pendiente de un `agent_message_chunk`. */
+  pending: string
+  /** Temporizador de la ventana de agrupación, si hay texto esperando. */
+  timer: ReturnType<typeof setTimeout> | undefined
   /** Desenlace del turno: `end_turn`, `cancelled` o el fallo del run. */
   readonly done: Promise<StopReason>
   resolve(stop: StopReason): void
@@ -105,6 +123,7 @@ export class AcpSessions {
   readonly #pathStyle: PathStyle
   readonly #pathPort: PathPort | undefined
   readonly #clientMcp: boolean
+  readonly #flushMs: number
   readonly #diagnostics: (line: string) => void
   readonly #records = new Map<string, SessionRecord>()
   #unsubscribe: (() => void) | undefined
@@ -118,6 +137,7 @@ export class AcpSessions {
     this.#pathStyle = options.pathStyle
     this.#pathPort = options.pathPort
     this.#clientMcp = options.clientMcp === true
+    this.#flushMs = options.flushMs ?? DEFAULT_FLUSH_MS
     this.#diagnostics = options.diagnostics
   }
 
@@ -303,10 +323,7 @@ export class AcpSessions {
       case "run.delta":
         if (event.text.length === 0) return
         turn.streamed = true
-        this.#update(record, {
-          sessionUpdate: "agent_message_chunk",
-          content: { type: "text", text: event.text },
-        })
+        this.#buffer(record, turn, event.text)
         return
       case "run.message":
         this.#message(record, turn, event.message)
@@ -327,8 +344,49 @@ export class AcpSessions {
     }
   }
 
+  /**
+   * Acumula texto en vuelo y lo envía cuando toca.
+   *
+   * Un buffer que crece se envía en el acto: esperar la ventana con un texto enorme no ahorra nada y
+   * retrasa lo que el usuario ve.
+   */
+  #buffer(record: SessionRecord, turn: Turn, text: string): void {
+    turn.pending += text
+    if (turn.pending.length >= MAX_PENDING_CHARS) {
+      this.#flush(record, turn)
+      return
+    }
+    if (turn.timer !== undefined) return
+    turn.timer = setTimeout(() => {
+      turn.timer = undefined
+      this.#flush(record, turn)
+    }, this.#flushMs)
+  }
+
+  /**
+   * Envía el texto acumulado.
+   *
+   * Se llama antes de cualquier otro evento del turno —un mensaje, el cierre, la cancelación— para
+   * que el cliente nunca vea el texto del modelo después del cierre del turno al que pertenece.
+   */
+  #flush(record: SessionRecord, turn: Turn): void {
+    if (turn.timer !== undefined) {
+      clearTimeout(turn.timer)
+      turn.timer = undefined
+    }
+    const text = turn.pending
+    if (text.length === 0) return
+    turn.pending = ""
+    this.#update(record, {
+      sessionUpdate: "agent_message_chunk",
+      content: { type: "text", text },
+    })
+  }
+
   /** Un mensaje del transcript. */
   #message(record: SessionRecord, turn: Turn, message: Message): void {
+    // El texto en vuelo pertenece al paso que acaba de cerrarse: sale antes que su mensaje.
+    this.#flush(record, turn)
     if (message.role === "assistant") {
       for (const call of message.toolCalls ?? []) {
         turn.toolCalls.push(call.id)
@@ -370,8 +428,9 @@ export class AcpSessions {
   /**
    * Puente de aprobación: `approval.requested` → `session/request_permission`.
    *
-   * La llamada en vuelo es la primera de la cola del turno: las tools se ejecutan en secuencia y su
-   * resultado llega en orden, así que no hace falta `toolCallId` en el seam (decisión D184).
+   * La llamada concreta llega en `request.toolCallId`, que el seam transporta desde el turno del
+   * modelo (M21.6, D184). Sin él —una operación que no nace de una tool, como `shell`— se usa la
+   * primera de la cola: las tools van en secuencia y su resultado llega en orden.
    */
   async #permission(record: SessionRecord, request: ApprovalRequest): Promise<void> {
     const service = record.managed?.service("approval")
@@ -386,7 +445,8 @@ export class AcpSessions {
       })
       return
     }
-    const toolCallId = turn.toolCalls[0]
+    // El id del seam gana; la cola es la red para una operación sin llamada detrás.
+    const toolCallId = request.toolCallId ?? turn.toolCalls[0]
     if (toolCallId === undefined) {
       this.#diagnostics(`acp: approval ${request.id} arrived with no tool call in flight`)
       service.resolve(request.id, { outcome: "denied", reason: "no tool call in flight" })
@@ -431,6 +491,7 @@ export class AcpSessions {
   /** Cierra el turno: sin esto, el registro seguiría aceptando eventos de un run terminado. */
   #finish(record: SessionRecord): void {
     const turn = record.turn
+    if (turn !== undefined) this.#flush(record, turn)
     record.turn = undefined
     if (turn === undefined) return
     turn.controller.abort()
@@ -800,6 +861,8 @@ function createTurn(requestId: AcpRequestId): Turn {
     calls: new Map(),
     controller: new AbortController(),
     streamed: false,
+    pending: "",
+    timer: undefined,
     done,
     resolve,
     reject,

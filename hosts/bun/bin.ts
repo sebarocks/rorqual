@@ -60,6 +60,7 @@ process.exitCode = await launch({
     rootOptions({
       apiKey: process.env.OPENAI_API_KEY,
       model: process.env.OPENAI_MODEL,
+      contextWindow: process.env.RORQUAL_CONTEXT_WINDOW,
       baseUrl: process.env.OPENAI_BASE_URL,
       layout,
     }),

@@ -5,8 +5,8 @@ import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import {
   denoEnvironment,
   denoExtensionStore,
-  denoPathStyle,
   denoPathPort,
+  denoPathStyle,
   denoServe,
   denoSessionFileSystem,
   denoStdin,

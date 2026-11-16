@@ -131,7 +131,7 @@ async function executeTool(
   signal?: AbortSignal,
 ): Promise<void> {
   try {
-    const result = await ctx.tools.execute(call.name, call.input, signal)
+    const result = await ctx.tools.execute(call.name, call.input, signal, call.id)
     await ctx.session.append({
       role: "tool",
       name: call.name,

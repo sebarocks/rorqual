@@ -106,6 +106,7 @@ Variables que entienden los ejemplos:
 | `OPENAI_API_KEY`       | Credencial del proveedor OpenAI-compatible.                    |
 | `OPENAI_MODEL`         | Modelo a invocar (aquí, `openai/gpt-6-luna` vía OpenRouter).   |
 | `OPENAI_BASE_URL`      | Endpoint alternativo; por defecto `https://api.openai.com/v1`. |
+| `RORQUAL_CONTEXT_WINDOW` | Ventana de contexto del modelo, en tokens (p. ej. `1050000`). Sin ella no hay medidor de contexto ni indicador de uso en el editor, y la compactación usa su criterio conservador. |
 | `RORQUAL_HTTP_TOKEN`   | Token `Bearer` que autentica a los clientes del servidor HTTP. |
 | `RORQUAL_HTTP_PORT`    | Puerto del servidor; por defecto `8787` (`0` pide uno libre).  |
 | `RORQUAL_HTTP_ORIGINS` | Orígenes CORS separados por comas; vacío = solo mismo origen.  |

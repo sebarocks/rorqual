@@ -75,6 +75,7 @@ Deno.exitCode = await launch({
     rootOptions({
       apiKey: env("OPENAI_API_KEY"),
       model: env("OPENAI_MODEL"),
+      contextWindow: env("RORQUAL_CONTEXT_WINDOW"),
       baseUrl: env("OPENAI_BASE_URL"),
       layout,
     }),

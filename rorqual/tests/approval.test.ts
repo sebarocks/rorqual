@@ -290,6 +290,8 @@ Deno.test("una decisión allowed resuelve la solicitud y ejecuta la tool", async
     tool: "run_command",
     summary: "Run run_command",
     details: { argument: "input" },
+    // El id de la llamada viaja desde el turno del modelo (M21.6).
+    toolCallId: "call-1",
   })
   // La huella es la del input de la llamada (`{}` por defecto), no la del detalle de la tool.
   assertEquals(typeof inputDigest === "string" && /^[0-9a-f]{64}$/.test(inputDigest), true)

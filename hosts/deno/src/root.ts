@@ -16,8 +16,8 @@ import {
   denoEnvironment,
   denoExtensionStore,
   denoFileSystem,
-  denoPathPort,
   denoMcpStdio,
+  denoPathPort,
   denoPathStyle,
   denoSessionFileSystem,
 } from "@rorqual/platform-deno"
@@ -82,6 +82,8 @@ export interface RootEnvironment {
   readonly apiKey?: string
   readonly model?: string
   readonly baseUrl?: string
+  /** Ventana de contexto del modelo, en tokens (M21.6): sin ella no hay indicador de uso. */
+  readonly contextWindow?: string
   /**
    * Layout resuelto por el lanzador.
    *
@@ -106,7 +108,8 @@ export interface RootEnvironment {
  * perfil elige por nombre; sin perfil rige `default`.
  */
 export function rootOptions(environment: RootEnvironment = {}): RootOptions {
-  const { apiKey, model, baseUrl, layout } = environment
+  const { apiKey, model, baseUrl, contextWindow, layout } = environment
+  const window = readContextWindow(contextWindow)
   const instructions: InstructionsOptions = {
     fileSystem: denoFileSystem,
     ...(layout?.home === undefined
@@ -130,6 +133,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
         apiKey,
         model,
         ...(baseUrl === undefined ? {} : { baseUrl }),
+        ...(window === undefined ? {} : { contextWindow: window }),
         onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
       })
       : missingLlm(),
@@ -163,6 +167,24 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     ],
     events: { onError: (error: unknown) => console.error("observer error:", error) },
   }
+}
+
+/**
+ * Ventana de contexto declarada por el despliegue (M21.6).
+ *
+ * El harness no tiene catálogo de modelos: la ventana es un dato del operador. Un valor que no sea
+ * un entero positivo se ignora —la sesión sigue sin indicador de uso— en vez de romper el arranque,
+ * y **no se adivina**: un número mayor que el real retrasa la compactación y la petición al modelo
+ * acaba fallando.
+ */
+function readContextWindow(raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined
+  const value = Number(raw)
+  if (!Number.isInteger(value) || value < 1) {
+    console.error(`llm: RORQUAL_CONTEXT_WINDOW must be a positive integer, got "${raw}"`)
+    return undefined
+  }
+  return value
 }
 
 function missingLlm(): Llm {

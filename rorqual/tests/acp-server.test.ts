@@ -20,6 +20,7 @@ import {
   type LlmResponse,
   runManagerComponent,
   sessionStoreComponent,
+  tokenMeterComponent,
   type ToolApproval,
   type ToolDefinition,
   toolsProvider,
@@ -103,6 +104,8 @@ interface MountOptions {
   readonly rules?: MemoryRuleStore
   /** Habilita el montaje de los servidores MCP del cliente (M23). */
   readonly clientMcp?: boolean
+  /** Ventana de agrupación del texto en vuelo (M21.5). */
+  readonly flushMs?: number
 }
 
 async function mount(options: MountOptions): Promise<Harness> {
@@ -136,7 +139,7 @@ async function mount(options: MountOptions): Promise<Harness> {
     fileSystem: new MemorySessionFileSystem(),
     workspace: WORKSPACE,
     ...(options.rules === undefined ? {} : { approvalRules: options.rules }),
-    composition: [approvalComponent(), agentComponent()],
+    composition: [approvalComponent(), tokenMeterComponent(), agentComponent()],
   })).await()
   await ctx.use(runManagerComponent()).await()
   await ctx.use(acpServerComponent({
@@ -149,6 +152,7 @@ async function mount(options: MountOptions): Promise<Harness> {
     workspace: WORKSPACE,
     pathStyle: "posix",
     clientMcp: options.clientMcp === true,
+    ...(options.flushMs === undefined ? {} : { flushMs: options.flushMs }),
   })).await()
 
   const running = ctx.acp.run()
@@ -393,23 +397,67 @@ Deno.test("session/new rechaza el systemPrompt y los directorios adicionales", a
   }
 })
 
-Deno.test("un prompt con streaming emite un chunk por delta y responde end_turn", async () => {
+Deno.test("el texto en vuelo se agrupa y llega antes de la respuesta", async () => {
   const harness = await mount({ llm: streamingLlm(["ho", "la ", "mundo"]) })
   try {
     const sessionId = await harness.newSession()
     const { id, from } = harness.prompt(sessionId, "saluda")
     const answer = await harness.next((frame) => frame.id === id)
     assertEquals(answer.result?.stopReason, "end_turn")
+    // Los tres deltas caben en una ventana: un solo frame, y antes de la respuesta.
     const chunks = harness.updatesFrom(from)
-    assertEquals(chunks.map((update) => update.sessionUpdate), [
-      "agent_message_chunk",
-      "agent_message_chunk",
-      "agent_message_chunk",
-    ])
-    assertEquals(
-      chunks.map((update) => (update.content as { text: string }).text).join(""),
-      "hola mundo",
+    assertEquals(chunks.map((update) => update.sessionUpdate), ["agent_message_chunk"])
+    assertEquals((chunks[0]?.content as { text: string }).text, "hola mundo")
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("un delta lento abre su propio frame al vencer la ventana", async () => {
+  const harness = await mount({
+    llm: {
+      complete: () => Promise.resolve({ content: "uno dos" }),
+      async *stream() {
+        yield { type: "content" as const, text: "uno " }
+        // Más que la ventana de agrupación: el primer trozo sale sin esperar al segundo.
+        await new Promise((resolve) => setTimeout(resolve, 25))
+        yield { type: "content" as const, text: "dos" }
+        yield { type: "done" as const, response: { content: "uno dos" } }
+      },
+    },
+    flushMs: 1,
+  })
+  try {
+    const sessionId = await harness.newSession()
+    const { id, from } = harness.prompt(sessionId, "cuenta")
+    await harness.next((frame) => frame.id === id)
+    const texts = harness.updatesFrom(from)
+      .filter((update) => update.sessionUpdate === "agent_message_chunk")
+      .map((update) => (update.content as { text: string }).text)
+    assertEquals(texts, ["uno ", "dos"])
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("con ventana declarada el turno emite usage_update", async () => {
+  const harness = await mount({
+    llm: {
+      // La ventana viene del proveedor, que es donde la pone el host con RORQUAL_CONTEXT_WINDOW.
+      model: { name: "gpt-6-luna", contextWindow: 1_050_000 },
+      complete: () => Promise.resolve({ content: "hola", usage: { input: 10, output: 5 } }),
+    },
+  })
+  try {
+    const sessionId = await harness.newSession()
+    const { id, from } = harness.prompt(sessionId, "hola")
+    await harness.next((frame) => frame.id === id)
+    const usage = harness.updatesFrom(from).find((update) =>
+      update.sessionUpdate === "usage_update"
     )
+    assert(usage !== undefined, "el turno debe anunciar el uso del contexto")
+    assertEquals(usage.size, 1_050_000)
+    assert(typeof usage.used === "number" && (usage.used as number) > 0)
   } finally {
     await harness.dispose()
   }

@@ -381,7 +381,7 @@ export function toolsProvider(
       }
       return visible
     },
-    async execute(name, input, signal) {
+    async execute(name, input, signal, callId) {
       // La resolución es contra el registro vivo: una tool registrada después de montar el
       // proveedor se ejecuta igual, y una retirada deja de encontrarse.
       const tool = registry.get(name)
@@ -400,6 +400,7 @@ export function toolsProvider(
           name,
           input,
           approval,
+          ...(callId === undefined ? {} : { toolCallId: callId }),
           ...(signal === undefined ? {} : { signal }),
         }
         await authorize(events, request)

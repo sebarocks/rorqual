@@ -86,7 +86,7 @@ anunciarlos; Rorqual no los usa.
 | `session/delete`         | `sessionStore.remove(id)`.                                                                                                 |
 | `tool_call`              | `run.message` con `toolCalls: ToolCall[]` → un `tool_call` por llamada, con `status: "in_progress"` y antes de que la tool corra ([`contracts.ts`](../rorqual/src/contracts.ts#L35)). |
 | `tool_call_update`       | Mensaje `role: "tool"` con `toolCallId` → `tool_call_update` con `status` y `content`/`diff`.                              |
-| `usage_update`           | `usage` del mensaje `assistant` y la medición del medidor de tokens.                                                       |
+| `usage_update`           | Medición del medidor de tokens; se emite solo si el despliegue declara la ventana (`RORQUAL_CONTEXT_WINDOW`), porque sin denominador no hay porcentaje. |
 | `available_commands_update` | Servicio `commands` (opcional, M21.6).                                                                                  |
 
 No hay que inventar almacenamiento, ni formato, ni auditoría: ACP es **otra vista** de lo que el
@@ -221,8 +221,9 @@ cliente se descarta.
   `completed` más su `tool_call_update` con el resultado y el diff. Los mensajes `system` —el prompt y
   la compactación— no se reenvían: son contexto del modelo, no conversación del editor. El reenvío
   ocurre **antes** de responder, que es lo que el cliente necesita para reconstruir el hilo en orden.
-- **Deltas.** `run.delta` llega por token; conviene coalescer (~16 ms o al cerrar línea) para no
-  emitir un frame por token.
+- **Deltas (hecho).** `run.delta` llega por token; el puente acumula y envía un frame cada ~16 ms,
+  antes de cualquier otro evento del turno y antes de la respuesta, con un tope de 4 KiB que fuerza
+  el envío sin esperar la ventana.
 - **Tamaño del diff.** El `diff` de ACP lleva `oldText`/`newText` completos y el resultado de
   escritura los trae hasta el límite de `fs` (1 MiB por defecto). Hace falta un tope: por encima, un
   resumen textual, como el recorte de 12 líneas que ya hace [`tool-view.ts`](../rorqual/src/tool-view.ts#L42).
@@ -350,8 +351,8 @@ El modo son cien líneas; el trabajo es la superficie. Cada entrega cierra con `
 | M21.2   | `list`, `resume`, `close`, `delete`, `$/cancel_request`. **Hecho** junto a M21.1: comparten registro y transporte, y separarlos dejaba media API sin probar. | 1–2 días |
 | M21.3   | Permisos: `request_permission`, las cuatro opciones (los `always` condicionados a `scopes()`), cancelación y plazos. **Hecho.** | 1 día    |
 | M21.4   | Tools y diffs: `tool_call`/`tool_call_update`, `kind`/`title` por tool y `diff` desde el `before`/`after` que ya devuelve `fs` (el mismo dato que consume [`tool-view.ts`](../rorqual/src/tool-view.ts#L1)). | 1–2 días |
-| M21.5   | Endurecimiento: `diagnostics`, pureza de `stdout`, coalescer de deltas, límites de línea, smoke real.       | 1–2 días |
-| M21.6   | `loadSession` con replay **hecho** (D191); quedan `available_commands_update` y `toolCallId` en el seam.     | 3–5 días |
+| M21.5   | Endurecimiento: `diagnostics`, pureza de `stdout`, coalescer de deltas y límites de línea **hechos**; el smoke real existe. | 1–2 días |
+| M21.6   | `loadSession` con replay **hecho** (D191) y `toolCallId` en el seam **hecho** (D192). `available_commands_update` queda **descartado**: sin interceptar `/comando` en el prompt, el texto iría al modelo. | 3–5 días |
 
 **Hito usable.** M21.1 + M21.3 ya permite conversar con tools y aprobar dentro de un editor. Lo demás
 es fidelidad.

@@ -5,8 +5,8 @@ import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import {
   nodeEnvironment,
   nodeExtensionStore,
-  nodePathStyle,
   nodePathPort,
+  nodePathStyle,
   nodeServe,
   nodeSessionFileSystem,
   nodeStdin,

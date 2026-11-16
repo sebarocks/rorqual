@@ -312,6 +312,7 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
             ...(operation.tool === undefined ? {} : { tool: operation.tool }),
             ...(operation.details === undefined ? {} : { details: operation.details }),
             ...(inputDigest === undefined ? {} : { inputDigest }),
+            ...(operation.toolCallId === undefined ? {} : { toolCallId: operation.toolCallId }),
             ...(operation.artifact === undefined ? {} : { artifact: operation.artifact }),
           }, signal)
         },
@@ -424,6 +425,7 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
           tool: request.name,
           input: request.input,
           summary: approval.summary,
+          ...(request.toolCallId === undefined ? {} : { toolCallId: request.toolCallId }),
           ...(approval.details === undefined ? {} : { details: approval.details }),
           ...(approval.artifact === undefined ? {} : { artifact: approval.artifact }),
         }, request.signal)
