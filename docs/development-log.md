@@ -2171,3 +2171,17 @@ es P23.
 **Validación.** 3 pruebas nuevas: la capacidad del preset autoriza con el `approval` del hijo y en
 nombre de la sesión del padre (denegar y permitir), la entrada monta la capacidad y las dos tools, y
 el cupo rechaza un segundo hijo vivo. Suite en **1061** y `deno task verify` en 0.
+
+### M11.5 — Fan-out acotado
+
+La tool acepta `tasks` (1 a 4) además de `prompt`, con exactamente una de las dos formas: mezclarlas
+es ambiguo y se rechaza. Las tareas corren en paralelo y el resultado se agrega **en orden de
+tarea**, con el uso sumado al final, aunque una tarea lenta termine la última.
+
+El cupo pasa de rechazo a **cola**: un hijo espera turno en vez de fallar, así un fan-out no pierde
+tareas porque otra llamada esté corriendo y el tope real de hijos vivos sigue siendo el declarado.
+La cola no puede bloquearse: un hijo no puede delegar (profundidad 1).
+
+**Validación.** 2 pruebas nuevas: el fan-out agrega en orden con la primera tarea más lenta, y más de
+cuatro tareas o mezclar `prompt` con `tasks` fallan cerrado; la prueba del cupo pasa a comprobar la
+cola. Suite en **1063** y `deno task verify` en 0.

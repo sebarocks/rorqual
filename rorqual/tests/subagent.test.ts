@@ -411,8 +411,9 @@ Deno.test("el esquema de la tool no expone preset, cupo ni profundidad", async (
     readonly properties?: Readonly<Record<string, unknown>>
     readonly required?: readonly string[]
   }
-  assertEquals(Object.keys(schema.properties ?? {}), ["prompt"])
-  assertEquals(schema.required, ["prompt"])
+  // Solo la tarea: ni preset, ni profundidad, ni cupo, ni política.
+  assertEquals(Object.keys(schema.properties ?? {}), ["prompt", "tasks"])
+  assertEquals(schema.required, undefined)
   await ctx.fiber.dispose()
 })
 
@@ -424,7 +425,7 @@ Deno.test("un prompt vacío en la tool falla cerrado", async () => {
   await assertRejects(
     () => ctx.tools.execute("subagent_explore", { prompt: "  " }, new AbortController().signal),
     HarnessError,
-    "non-empty prompt",
+    "non-empty task text",
   )
   await ctx.fiber.dispose()
 })
@@ -569,15 +570,21 @@ Deno.test("la entrada delegating monta la capacidad y las tools de sus presets",
   await ctx.fiber.dispose()
 })
 
-Deno.test("el cupo acota los hijos vivos por llamada", async () => {
-  let started!: () => void
-  const startedPromise = new Promise<void>((resolve) => started = resolve)
+Deno.test("el cupo pone en cola al segundo hijo", async () => {
+  const starts: string[] = []
+  let releaseFirst!: () => void
+  const firstStarted = new Promise<void>((resolve) => releaseFirst = resolve)
   const llm: Llm = {
-    complete({ signal }) {
-      started()
-      return new Promise((_resolve, reject) => {
-        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
-      })
+    complete({ messages, signal }) {
+      const prompt = messages.find((message) => message.role === "user")?.content ?? ""
+      starts.push(prompt)
+      if (prompt === "a") {
+        releaseFirst()
+        return new Promise((_resolve, reject) => {
+          signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+        })
+      }
+      return Promise.resolve({ content: "listo" })
     },
   }
   const ctx = await parentTree({ llm })
@@ -585,18 +592,71 @@ Deno.test("el cupo acota los hijos vivos por llamada", async () => {
   const controller = new AbortController()
 
   const first = ctx.subagent.run({ prompt: "a", preset: "explore", signal: controller.signal })
-  await startedPromise
-  await assertRejects(
-    () =>
-      ctx.subagent.run({
-        prompt: "b",
-        preset: "explore",
-        signal: new AbortController().signal,
-      }),
-    HarnessError,
-    "at most 1 subagents",
-  )
+  await firstStarted
+  // El segundo espera turno: no arranca su modelo mientras el primero está vivo.
+  const second = ctx.subagent.run({
+    prompt: "b",
+    preset: "explore",
+    signal: new AbortController().signal,
+  })
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assertEquals(starts, ["a"])
+
   controller.abort()
   assertEquals((await first).stopReason, "aborted")
+  assertEquals((await second).stopReason, "completed")
+  assertEquals(starts, ["a", "b"])
+  await ctx.fiber.dispose()
+})
+
+Deno.test("tasks reparte el fan-out y agrega en orden de tarea", async () => {
+  const llm: Llm = {
+    complete({ messages }) {
+      const prompt = messages.find((message) => message.role === "user")?.content ?? ""
+      // La primera tarea tarda más: la agregación no puede depender del orden de llegada.
+      return new Promise((resolve) => {
+        setTimeout(
+          () => resolve({ content: `hecho:${prompt}`, usage: { input: 1, output: 2 } }),
+          prompt === "uno" ? 15 : 0,
+        )
+      })
+    },
+  }
+  const ctx = await parentTree({ llm })
+  await ctx.use(subagentComponent({ presets: [preset()], kinds: [] })).await()
+  await ctx.use(subagentTool({ name: "subagent_explore", preset: "explore" })).await()
+
+  const result = await ctx.tools.execute(
+    "subagent_explore",
+    { tasks: ["uno", "dos", "tres"] },
+    new AbortController().signal,
+  ) as string
+
+  const first = result.indexOf("hecho:uno")
+  const second = result.indexOf("hecho:dos")
+  const third = result.indexOf("hecho:tres")
+  assertEquals(first >= 0 && first < second && second < third, true)
+  assertEquals(result.includes("## Task 1"), true)
+  // El uso se suma al final: tres tareas de 1 in / 2 out.
+  assertEquals(result.includes("[subagent_explore: 3 tasks · 3 in / 6 out]"), true)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el fan-out no pasa de cuatro tareas ni mezcla prompt con tasks", async () => {
+  const ctx = await parentTree({ llm: scriptedLlm([]) })
+  await ctx.use(subagentComponent({ presets: [preset()], kinds: [] })).await()
+  await ctx.use(subagentTool({ name: "subagent_explore", preset: "explore" })).await()
+  const signal = new AbortController().signal
+
+  await assertRejects(
+    () => ctx.tools.execute("subagent_explore", { tasks: ["1", "2", "3", "4", "5"] }, signal),
+    HarnessError,
+    "at most 4 tasks",
+  )
+  await assertRejects(
+    () => ctx.tools.execute("subagent_explore", { prompt: "a", tasks: ["b"] }, signal),
+    HarnessError,
+    "not both",
+  )
   await ctx.fiber.dispose()
 })

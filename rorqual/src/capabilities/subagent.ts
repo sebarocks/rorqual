@@ -179,6 +179,39 @@ function names(value: readonly string[], what: string): readonly string[] {
   return [...value]
 }
 
+/** Tareas que una llamada puede repartir: el fan-out acotado (M11.5). */
+const MAX_TASKS = 4
+
+/** Antesala del cupo: un hijo espera turno en vez de fallar, así el fan-out nunca pierde tareas. */
+interface Quota {
+  readonly acquire: () => Promise<void>
+  readonly release: () => void
+}
+
+function quotaOf(maxConcurrent: number): Quota {
+  let live = 0
+  const waiting: (() => void)[] = []
+  return {
+    acquire() {
+      if (live < maxConcurrent) {
+        live += 1
+        return Promise.resolve()
+      }
+      return new Promise<void>((resolve) => {
+        waiting.push(() => {
+          live += 1
+          resolve()
+        })
+      })
+    },
+    release() {
+      live -= 1
+      const next = waiting.shift()
+      if (next !== undefined) next()
+    },
+  }
+}
+
 export interface SubagentOptions {
   /** Presets que esta entrada declara; la tool registra una por preset (M11.3). */
   readonly presets: readonly SubagentPreset[]
@@ -232,7 +265,7 @@ export function subagentComponent(options: SubagentOptions): Component {
         presets: options.presets,
         definitions: () => ctx.tools.definitions(),
       })
-      let live = 0
+      const quota = quotaOf(maxConcurrent)
 
       const service: SubagentService = {
         presets: options.presets,
@@ -244,13 +277,9 @@ export function subagentComponent(options: SubagentOptions): Component {
             kinds,
             approval: authority,
           })
-          if (live >= maxConcurrent) {
-            throw new HarnessError(
-              "conflict",
-              `at most ${maxConcurrent} subagents can run at once`,
-            )
-          }
-          live += 1
+          // El cupo es una cola, no un error: el fan-out de una llamada no pierde tareas porque
+          // otra esté corriendo, y el tope real de hijos vivos sigue siendo el declarado.
+          await quota.acquire()
           const config: ChildConfig = {
             id: crypto.randomUUID(),
             createdAt: new Date().toISOString(),
@@ -294,7 +323,7 @@ export function subagentComponent(options: SubagentOptions): Component {
               await unmount()
             }
           } finally {
-            live -= 1
+            quota.release()
             await child.fiber.dispose()
           }
         },
@@ -441,20 +470,27 @@ export function subagentTool(options: SubagentToolOptions): Component {
           properties: {
             prompt: {
               type: "string",
-              description: "The task for the subagent, with all the context it needs.",
+              description: "One task for the subagent, with all the context it needs.",
+            },
+            tasks: {
+              type: "array",
+              items: { type: "string" },
+              minItems: 1,
+              maxItems: MAX_TASKS,
+              description:
+                `Up to ${MAX_TASKS} independent tasks, run in parallel; results come back in this order.`,
             },
           },
-          required: ["prompt"],
           additionalProperties: false,
         },
         async execute(input, signal) {
-          const prompt = readPrompt(input)
-          const result = await ctx.subagent.run({
-            prompt,
-            preset,
-            signal: signal ?? NEVER_ABORTED,
-          })
-          return renderSubagentResult(name, result)
+          const tasks = readTasks(input)
+          const results = await Promise.all(
+            tasks.map((prompt) =>
+              ctx.subagent.run({ prompt, preset, signal: signal ?? NEVER_ABORTED })
+            ),
+          )
+          return renderSubagentResults(name, results)
         },
       }
       yield ctx.tools.register(tool)
@@ -462,28 +498,72 @@ export function subagentTool(options: SubagentToolOptions): Component {
   }
 }
 
-/** Lee el prompt de la tool: es la tarea y no puede venir vacío. */
-function readPrompt(input: unknown): string {
+/**
+ * Lee la tarea o las tareas de la tool.
+ *
+ * Exactamente una de las dos formas: `prompt` para una y `tasks` para el fan-out, con un máximo de
+ * cuatro. Mezclarlas es ambiguo y se rechaza en vez de adivinar.
+ */
+function readTasks(input: unknown): readonly string[] {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
-    throw new HarnessError("invalid_input", "subagent requires an object with a prompt")
+    throw new HarnessError("invalid_input", "subagent requires an object with prompt or tasks")
   }
-  const prompt = (input as { readonly prompt?: unknown }).prompt
-  if (typeof prompt !== "string" || prompt.trim().length === 0) {
-    throw new HarnessError("invalid_input", "subagent requires a non-empty prompt")
+  const record = input as { readonly prompt?: unknown; readonly tasks?: unknown }
+  if (record.prompt !== undefined && record.tasks !== undefined) {
+    throw new HarnessError("invalid_input", "subagent requires prompt or tasks, not both")
   }
-  return prompt
+  if (record.prompt !== undefined) return [readTask(record.prompt)]
+  if (Array.isArray(record.tasks)) {
+    if (record.tasks.length === 0) {
+      throw new HarnessError("invalid_input", "subagent requires at least one task")
+    }
+    if (record.tasks.length > MAX_TASKS) {
+      throw new HarnessError("invalid_input", `subagent accepts at most ${MAX_TASKS} tasks`)
+    }
+    return record.tasks.map(readTask)
+  }
+  throw new HarnessError("invalid_input", "subagent requires a prompt or a list of tasks")
 }
 
-/** Rinde la salida del hijo con su motivo y su uso, que el transcript del padre no vería. */
-function renderSubagentResult(name: string, result: SubagentResult): string {
+/** Una tarea: texto no vacío. */
+function readTask(value: unknown): string {
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new HarnessError("invalid_input", "subagent requires non-empty task text")
+  }
+  return value
+}
+
+/** Rinde el fan-out en orden de tarea, con el uso sumado al final. */
+function renderSubagentResults(name: string, results: readonly SubagentResult[]): string {
+  if (results.length === 1) return renderSubagentResult(name, results[0])
+  const sections = results.map((result, index) => {
+    const output = result.output.trim()
+    return `## Task ${index + 1}\n\n${output.length === 0 ? "(no output)" : output}\n\n${
+      trailer(name, result)
+    }`
+  })
+  const input = results.reduce((total, result) => total + (result.usage?.input ?? 0), 0)
+  const output = results.reduce((total, result) => total + (result.usage?.output ?? 0), 0)
+  return [...sections, `[${name}: ${results.length} tasks · ${input} in / ${output} out]`].join(
+    "\n\n",
+  )
+}
+
+/** Pie de una ejecución: motivo, uso y diagnóstico. */
+function trailer(name: string, result: SubagentResult): string {
   const meta: string[] = [result.stopReason]
   if (result.usage !== undefined) {
     meta.push(`${result.usage.input} in / ${result.usage.output} out`)
   }
   if (result.diagnostic !== undefined) meta.push(result.diagnostic)
-  const trailer = `[${name}: ${meta.join(" · ")}]`
+  return `[${name}: ${meta.join(" · ")}]`
+}
+
+/** Rinde la salida del hijo con su motivo y su uso, que el transcript del padre no vería. */
+function renderSubagentResult(name: string, result: SubagentResult): string {
   const output = result.output.trim()
-  return output.length === 0 ? trailer : `${output}\n\n${trailer}`
+  const foot = trailer(name, result)
+  return output.length === 0 ? foot : `${output}\n\n${foot}`
 }
 
 /** Valida un nombre de la composición. */
