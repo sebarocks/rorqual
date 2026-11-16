@@ -20,12 +20,30 @@
  * trabajo de plataforma (**P9.3**); la postura de [`confianza.md`](../../docs/confianza.md) explica
  * que hoy la contención real es el contenedor.
  */
+import type { Component } from "@stroma/core"
 import type {
   ContainmentEnforcement,
   ContainmentService,
   ExecutionMode,
   SandboxBackend,
 } from "../contracts.ts"
+
+/**
+ * Publica un reporte de contención ya resuelto.
+ *
+ * El store lo monta en el árbol de cada sesión —el modo se validó antes de crear la sesión— y un
+ * árbol derivado monta el mismo valor para que su `fs` y su `shell` lean la frontera heredada
+ * (M11.2). No valida: la validación es de `resolveContainment`, en el alta.
+ */
+export function containmentProvider(containment: ContainmentService): Component {
+  return {
+    inject: [],
+    provide: ["containment"],
+    apply: async function* (ctx) {
+      yield ctx.provide("containment", containment)
+    },
+  }
+}
 
 /** Valida un modo de ejecución. Lo usan el store y el alta de sesión del transporte. */
 export function readExecutionMode(value: unknown): ExecutionMode {

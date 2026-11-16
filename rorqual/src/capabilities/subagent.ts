@@ -1,36 +1,53 @@
 /**
- * Capacidad `subagent` (M11.1): el resolvedor de composición con techo.
+ * Capacidad `subagent` (M11.1–M11.2): el resolvedor con techo y el árbol hijo.
  *
- * Resuelve un **preset** contra la autoridad del padre y devuelve un handle montable. Es el punto
- * donde se decide qué puede hacer un hijo, y por eso falla al resolver y no al ejecutar: un preset
- * que nombra una tool inexistente, una clase de operación que el padre no produce o una tool que
- * autoriza fuera del seam es un error de composición, no una sorpresa del primer turno.
+ * **Resolver.** Resuelve un preset contra la autoridad del padre y devuelve un handle montable. Es
+ * el punto donde se decide qué puede hacer un hijo, y por eso falla al resolver y no al ejecutar: un
+ * preset que nombra una tool inexistente, una clase de operación que el padre no produce o una tool
+ * que no se puede heredar es un error de composición, no una sorpresa del primer turno.
  *
- * **Las tres reglas de autoridad, todas aquí.**
+ * **Montar.** El hijo es un `Context.create()` propio en dos fases: la autoridad —`llm`,
+ * `containment`, `approval` degradado, `Session` efímero, bus propio y tools heredadas— y el árbol
+ * del preset, que corre en el hijo. Una capacidad que autoriza en su servicio, como `fs`, se monta
+ * ahí y lee el `approval` del hijo (D198). El árbol se retira entero en el `finally`: no deja fibers
+ * ni hooks, y la contención es el mismo servicio del padre porque sin sandbox el hijo no crea
+ * frontera nueva (D193).
+ *
+ * **Tres reglas de autoridad, todas aquí.**
  *
  * 1. `kinds`: el preset no puede introducir una clase de operación que el padre no produzca, porque
  *    la tabla de aprobación del perfil está acotada por ellos.
- * 2. Tools: solo se hereda lo que autoriza en el seam (`authority` distinto de `service`). Una tool
- *    que autoriza dentro de su servicio capturó el árbol que la montó, así que copiarla al hijo
- *    saltaría la política del hijo y le pediría la decisión al padre —una solicitud humana para un
- *    agente que no arrancó—. La capacidad que el preset necesita se monta en el árbol del hijo, y
- *    allí su `authorize` lee el `approval` del hijo (D198).
+ * 2. Tools: solo se hereda lo que el resolvedor acepta. Una tool marcada `authority: "service"`
+ *    autoriza o muta el estado del árbol que la registró, así que heredarla saltaría la política del
+ *    hijo; su capacidad se monta en el árbol del hijo.
  * 3. Aprobación: la política del hijo es la del padre **degradada** (`allow` o `deny`, nunca `ask`),
- *    y se evalúa en cada llamada, no al resolver, para que un `update` del padre también la alcance
- *    (D195).
- *
- * El resolvedor no monta la autoridad —el `approval` y la contención son de la fase 1, que monta la
- * capacidad—: solo entrega la política degradada y la fase 2 del preset. Esa separación es lo que
- * permite que el nivel 3 cambie la resolución por el loader sin tocar el montaje (D194).
+ *    evaluada en cada llamada y en nombre de la sesión del padre (D195).
  */
-import type { Context, Fiber } from "@stroma/core"
+import { Context } from "@stroma/core"
+import type { Component, Fiber } from "@stroma/core"
 import type {
   ApprovalPolicy,
+  ApprovalService,
   CompositionResolver,
+  ContainmentService,
+  HarnessEvents,
+  Llm,
+  ResolvedPreset,
   SubagentPreset,
+  SubagentService,
   ToolDefinition,
+  ToolSet,
 } from "../contracts.ts"
 import { HarnessError } from "../errors.ts"
+import { runLoop } from "../agent.ts"
+import { eventsComponent } from "../events.ts"
+import { llmProvider, memorySessionProvider, toolsProvider } from "../providers.ts"
+import { PROMPT_ORDERS } from "../prompt.ts"
+import { usageTotals } from "../tokens.ts"
+import { approvalComponent } from "./approval.ts"
+import { containmentProvider } from "./containment.ts"
+import { promptComponent } from "./prompt.ts"
+import { sessionIdOf } from "./session.ts"
 
 export interface CompositionResolverOptions {
   /** Presets que esta entrada de composición declara. Un nombre repetido es un error. */
@@ -77,6 +94,12 @@ export function compositionResolver(options: CompositionResolverOptions): Compos
         options.definitions().map((definition) => [definition.name, definition]),
       )
       for (const tool of tools) {
+        if (tool.startsWith("subagent")) {
+          throw new HarnessError(
+            "invalid_input",
+            `Subagent preset "${name}" names tool "${tool}": depth is fixed at 1`,
+          )
+        }
         const definition = definitions.get(tool)
         if (definition === undefined) {
           throw new HarnessError(
@@ -153,4 +176,196 @@ function names(value: readonly string[], what: string): readonly string[] {
     seen.add(name)
   }
   return [...value]
+}
+
+export interface SubagentOptions {
+  /** Presets que esta entrada declara; la tool registra una por preset (M11.3). */
+  readonly presets: readonly SubagentPreset[]
+  /** Clases de operación de la composición del padre: el techo de los presets. */
+  readonly kinds: readonly string[]
+  /** Turnos del hijo. Por defecto 20, el mismo que el agente. */
+  readonly maxTurns?: number
+}
+
+/** Publica `subagent` en el árbol de la sesión padre. */
+export function subagentComponent(options: SubagentOptions): Component {
+  const maxTurns = options.maxTurns ?? 20
+  if (!Number.isInteger(maxTurns) || maxTurns < 1) {
+    throw new RangeError("maxTurns must be a positive integer")
+  }
+  const kinds = [...options.kinds]
+
+  return {
+    inject: ["llm", "tools", "containment"],
+    // Sin `approval` no hay autoridad que heredar: toda operación guardada se deniega, igual que en
+    // el padre, que tampoco podría autorizarla.
+    optional: ["approval"],
+    provide: ["subagent"],
+    apply: async function* (ctx, rawConfig) {
+      const containment = ctx.containment
+      const parentId = sessionIdOf(rawConfig)
+      const workspace = workspaceOf(rawConfig)
+      const approval = ctx.get("approval") as ApprovalService | undefined
+      /**
+       * La autoridad del padre, ligada a su sesión.
+       *
+       * La política se lee con `policy()` en cada evaluación y se le pasa el `sessionId` del padre:
+       * una política que mire la sesión tiene que decidir sobre la sesión que delegó, no sobre el
+       * hijo, o la comparación «hijo ≤ padre» deja de significar algo (D195).
+       */
+      const authority: ApprovalPolicy = approval === undefined || parentId === undefined
+        ? () => "deny"
+        : (context) => approval.policy()({ ...context, sessionId: parentId })
+      const resolver = compositionResolver({
+        presets: options.presets,
+        definitions: () => ctx.tools.definitions(),
+      })
+
+      const service: SubagentService = {
+        presets: options.presets,
+        async run(request) {
+          // Resolver y montar son errores de composición y suben: si un preset no vale se sabe
+          // antes de que el hijo exista. Lo que falla al ejecutar se devuelve como resultado.
+          const resolved = resolver.resolve(request.preset, {
+            mode: containment.mode,
+            kinds,
+            approval: authority,
+          })
+          const config: ChildConfig = {
+            id: crypto.randomUUID(),
+            createdAt: new Date().toISOString(),
+            containment,
+            ...(workspace === undefined ? {} : { workspace }),
+          }
+          const child = Context.create()
+          const usage = () => usageTotals(child.session.messages())
+          try {
+            await mountChild(child, config, resolved, {
+              llm: ctx.llm,
+              tools: ctx.tools,
+              containment,
+            })
+            const unmount = await resolved.mount(child, config)
+            try {
+              assertDepth(child)
+              try {
+                const loop = await runLoop({
+                  llm: ctx.llm,
+                  tools: child.tools,
+                  session: child.session,
+                  input: request.prompt,
+                  maxTurns,
+                  prompt: child.prompt,
+                  signal: request.signal,
+                })
+                return { output: loop.output, usage: usage(), stopReason: loop.stopReason }
+              } catch (error) {
+                if (request.signal.aborted) {
+                  return { output: "", usage: usage(), stopReason: "aborted" }
+                }
+                return {
+                  output: "",
+                  usage: usage(),
+                  stopReason: "error",
+                  diagnostic: describeError(error),
+                }
+              }
+            } finally {
+              await unmount()
+            }
+          } finally {
+            await child.fiber.dispose()
+          }
+        },
+      }
+      yield ctx.provide("subagent", service)
+    },
+  }
+}
+
+/** Config con el que se monta el árbol del hijo: lo que un componente de la composición lee. */
+interface ChildConfig {
+  readonly id: string
+  readonly createdAt: string
+  readonly containment: ContainmentService
+  readonly workspace?: string
+}
+
+/** Lo que la fase 1 toma del padre. */
+interface ChildParents {
+  readonly llm: Llm
+  readonly tools: ToolSet
+  readonly containment: ContainmentService
+}
+
+/** Monta la autoridad y el andamiaje del hijo (fase 1). */
+async function mountChild(
+  child: Context,
+  config: ChildConfig,
+  resolved: ResolvedPreset,
+  parent: ChildParents,
+): Promise<void> {
+  // El hijo publica en su propio bus: ni el stream del padre ni su auditoría lo ven (D200).
+  await child.use(eventsComponent()).await()
+  const events = child.get("events") as HarnessEvents
+  const definitions = parent.tools.definitions().filter((tool) =>
+    resolved.tools.includes(tool.name)
+  )
+  const providers = [
+    llmProvider(parent.llm),
+    toolsProvider(definitions, { events, sessionId: config.id }),
+    memorySessionProvider(),
+    containmentProvider(parent.containment),
+    promptComponent(),
+    subagentScope(),
+    approvalComponent({ policy: resolved.approval }),
+  ]
+  for (const provider of providers) {
+    await child.use(provider, config).await()
+  }
+}
+
+/**
+ * Declara el ámbito en el prompt del hijo.
+ *
+ * Es una frase y evita la clase de fallo más cara: el hijo insistiendo en una operación denegada
+ * hasta agotar sus turnos.
+ */
+function subagentScope(): Component {
+  return {
+    inject: ["prompt"],
+    provide: [],
+    apply: async function* (ctx) {
+      yield ctx.prompt.section({
+        name: "subagent-scope",
+        order: PROMPT_ORDERS.RULES + 1,
+        text:
+          "<subagent_scope>\nThis run is a delegated subagent. Your permissions are fixed when " +
+          "you start and cannot be widened: they are the delegating session's, already degraded. " +
+          "When an operation is denied, do not retry it or work around it; state the limitation " +
+          "in your answer.\n</subagent_scope>",
+      })
+    },
+  }
+}
+
+/** La profundidad es 1: ningún árbol hijo registra una tool de subagente (D196). */
+function assertDepth(child: Context): void {
+  const nested = child.tools.definitions().find((tool) => tool.name.startsWith("subagent"))
+  if (nested !== undefined) {
+    throw new HarnessError(
+      "invalid_input",
+      `A subagent preset cannot mount "${nested.name}": depth is fixed at 1`,
+    )
+  }
+}
+
+/** Workspace de la sesión del config, para el contexto del hijo. */
+function workspaceOf(config: unknown): string | undefined {
+  const workspace = (config as { readonly workspace?: unknown } | undefined)?.workspace
+  return typeof workspace === "string" && workspace.length > 0 ? workspace : undefined
+}
+
+function describeError(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }

@@ -142,6 +142,9 @@ export type {
   ShellRunRequest,
   ShellService,
   SubagentPreset,
+  SubagentRequest,
+  SubagentResult,
+  SubagentService,
   TokenMeasurement,
   TokenMeter,
   TokenUsage,
@@ -212,6 +215,8 @@ export {
 export {
   compositionResolver,
   type CompositionResolverOptions,
+  subagentComponent,
+  type SubagentOptions,
 } from "./src/capabilities/subagent.ts"
 export {
   approvalRulesComponent,
@@ -258,7 +263,11 @@ export {
   listExtensionsTool,
   removeExtensionTool,
 } from "./src/capabilities/extension-tools.ts"
-export { readExecutionMode, resolveContainment } from "./src/capabilities/containment.ts"
+export {
+  containmentProvider,
+  readExecutionMode,
+  resolveContainment,
+} from "./src/capabilities/containment.ts"
 export {
   EXTENSION_MAX_PER_PROFILE,
   extensionHostComponent,

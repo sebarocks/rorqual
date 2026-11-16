@@ -431,6 +431,9 @@ export function fsWriteTools(): Component {
 function readFileTool(fs: FsService): ToolDefinition {
   return {
     name: "read_file",
+    // La lectura anota la versión observada en el árbol que la registró —es la guarda del `write_file`
+    // de esa sesión—, así que no se hereda: un preset monta su propio `fs` (M11, D198).
+    authority: "service",
     // La descripción se computa al leerla, no al registrar la tool: un `update` de `maxBytes` no
     // puede dejar al modelo con el límite anterior (6.5).
     get description() {
@@ -446,6 +449,8 @@ function readFileTool(fs: FsService): ToolDefinition {
 function listDirectoryTool(fs: FsService): ToolDefinition {
   return {
     name: "list_dir",
+    // Igual que `read_file`: el listado es del `fs` que la montó (M11).
+    authority: "service",
     get description() {
       return `List a directory through the filesystem backend; returns display paths. Fails when the directory exceeds ${fs.limits.maxEntries} entries.`
     },

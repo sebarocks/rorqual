@@ -167,6 +167,9 @@ export function removeExtensionTool(options: ExtensionDeployToolOptions): Compon
       const { sessionId, profile: sessionProfile } = readToolConfig(rawConfig, "remove_extension")
       const tool: ToolDefinition = {
         name: "remove_extension",
+        // El almacén de perfiles es compartido y la retirada afecta a todas sus sesiones: no se
+        // hereda a un subárbol (M11, D198).
+        authority: "service",
         description:
           "Remove an extension from a profile. The declaration takes effect when a session of that profile is reloaded; the module is kept until nothing references it.",
         inputSchema: {
@@ -236,6 +239,8 @@ export function listExtensionsTool(): Component {
       const { profile } = readToolConfig(rawConfig, "list_extensions")
       const tool: ToolDefinition = {
         name: "list_extensions",
+        // Lee el almacén de perfiles del árbol que la montó, no el del hijo (M11).
+        authority: "service",
         description:
           "List the extensions of the session's profile with their scope, state, published tools, unresolved dependencies and errors.",
         inputSchema: { type: "object", properties: {}, additionalProperties: false },

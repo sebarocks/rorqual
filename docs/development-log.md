@@ -2102,3 +2102,28 @@ nombres y el preset monta la capacidad que necesita en el árbol del hijo, donde
 **Validación.** 9 pruebas del resolvedor —degradación, política viva, presets y tools inválidos,
 montaje y retirada— y 1 de `policy()` en `approval.test.ts`. Suite en **1047** y `deno task verify`
 en 0.
+
+### M11.2 — El árbol hijo, en dos fases (D193)
+
+`subagentComponent` publica el servicio `subagent` y corre un preset en un `Context.create()` propio.
+La **fase 1** monta la autoridad y el andamiaje —bus propio, `llm` del padre, tools heredadas del
+seam, `Session` de memoria, `containment` heredado, `prompt` con la declaración de ámbito y
+`approval` con la política degradada—; la **fase 2** monta el árbol del preset. El hijo publica en su
+propio bus, así que ni el stream ni la auditoría del padre lo ven (P26).
+
+La autoridad del padre se evalúa **con el `sessionId` del padre**: una política que mire la sesión
+tiene que decidir sobre la sesión que delegó, no sobre el hijo. Sin `approval` montado en el padre la
+autoridad es `deny` para todo, que es lo mismo que el padre podría conceder. `run` devuelve salida,
+uso y motivo; abortar o fallar la ejecución son resultados, no excepciones, y el árbol se retira en
+el `finally`. La profundidad se guarda dos veces: el resolvedor rechaza un nombre `subagent*` y el
+montaje rechaza una tool `subagent*` registrada por el preset.
+
+**D193 · El subagente es un árbol derivado con composición elegida y autoridad heredada.** El hijo se
+monta en un `Context.create()` propio, con `Session` efímero y las tools que el resolvedor acepta. La
+composición decide capacidad; la herencia decide autoridad; las dos no se mezclan. La contención es
+el mismo servicio del padre —un valor, no un cálculo—: sin sandbox el hijo no crea frontera nueva.
+
+**Validación.** 7 pruebas nuevas: corrida con un LLM simulado (salida y uso, y el transcript del
+padre intacto), allowlist del preset, retirada del árbol, contención heredada, cancelación, ninguna
+solicitud de aprobación en el bus del padre y profundidad 1. Suite en **1054** y `deno task verify`
+en 0.

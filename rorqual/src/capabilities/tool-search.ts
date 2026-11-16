@@ -28,6 +28,9 @@ export function toolSearchComponent(options: ToolSearchOptions = {}): Component 
     apply: async function* (ctx) {
       const search: ToolDefinition = {
         name: "tool_search",
+        // Expone tools en el registro del árbol que la registró: heredarla dejaría al hijo cambiar
+        // la superficie del padre (M11, D198).
+        authority: "service",
         description:
           "Search tools that are not listed yet by keyword. Matches become available on the next turn; use it when the tool you need is not in the current list.",
         inputSchema: {

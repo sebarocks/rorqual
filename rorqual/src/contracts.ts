@@ -141,14 +141,14 @@ export interface ToolDefinition extends ToolSummary {
     input: unknown,
   ) => ToolApproval | undefined | Promise<ToolApproval | undefined>
   /**
-   * Dónde se decide la autorización de esta tool (M11).
+   * Dónde vive lo que la tool toca (M11).
    *
-   * `seam` —por defecto— es el waterfall `tools.pre_execute`: un árbol derivado que copia la
-   * definición hereda la decisión, así que puede degradarla. `service` significa que el cuerpo de la
-   * tool autoriza dentro de su propio servicio —`fs` al escribir, `shell`, `web` al mutar, la
-   * instalación—, capturado en el árbol que la registró: heredarla saltaría la política del
-   * subárbol, y por eso un preset de subagente no puede nombrarla (D198). Una capacidad que declara
-   * `service` se monta en el árbol del hijo en vez de heredarse.
+   * `seam` —por defecto—: la autorización viaja por el waterfall `tools.pre_execute` y el cuerpo es
+   * puro sobre su input, así que un árbol derivado puede heredar la definición y decidir con su
+   * propia política. `service`: el cuerpo autoriza o muta el estado del árbol que la registró —`fs`
+   * al escribir y al anotar una lectura, `shell`, `web` al mutar, la instalación y `tool_search`
+   * sobre el registro—, de modo que heredarla saltaría la política del subárbol. Un preset de
+   * subagente no puede nombrarla (D198): la capacidad se monta en el árbol del hijo.
    */
   readonly authority?: "seam" | "service"
   execute(input: unknown, signal?: AbortSignal): unknown | Promise<unknown>
@@ -270,6 +270,39 @@ export interface ResolvedPreset {
  */
 export interface CompositionResolver {
   resolve(name: string, ceiling: AuthorityCeiling): ResolvedPreset
+}
+
+/** Opciones de una invocación de subagente (M11.2). */
+export interface SubagentRequest {
+  readonly prompt: string
+  /** Preset que se monta; lo fija la tool que invoca, no el modelo (D199). */
+  readonly preset: string
+  readonly signal: AbortSignal
+}
+
+/**
+ * Resultado terminal del hijo (M11.2).
+ *
+ * `error` y `aborted` no lanzan: el padre necesita el uso y el motivo para decidir qué hacer, y un
+ * subagente que falla no puede tumbar el run que lo invocó.
+ */
+export interface SubagentResult {
+  readonly output: string
+  /** Totales del transcript del hijo, con la forma que devuelve `usageTotals`. */
+  readonly usage?: { readonly input: number; readonly output: number }
+  readonly stopReason: "completed" | "aborted" | "error" | "max-turns"
+  readonly diagnostic?: string
+}
+
+/**
+ * Servicio `subagent` (M11.2): corre un preset en un árbol hijo y devuelve su resultado.
+ *
+ * La tool lo consume; el modelo nunca ve los presets, el techo ni la política.
+ */
+export interface SubagentService {
+  /** Presets que la entrada de composición declara, en orden. */
+  readonly presets: readonly SubagentPreset[]
+  run(request: SubagentRequest): Promise<SubagentResult>
 }
 
 /** Estado de una conexión MCP (M12). */
@@ -2691,6 +2724,7 @@ declare module "@stroma/core" {
     approval: ApprovalService
     approvalRules: ApprovalRuleStore
     containment: ContainmentService
+    subagent: SubagentService
     shell: ShellService
     web: WebService
     extensions: Extensions

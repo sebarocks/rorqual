@@ -1,5 +1,5 @@
 /**
- * Pruebas de M11.1: el resolvedor de subagente y el techo de autoridad.
+ * Pruebas de M11.1–M11.2: el resolvedor de subagente, el techo de autoridad y el árbol hijo.
  *
  * El resolvedor es puro salvo por el registro de tools que consulta, así que se prueba con
  * definiciones fabricadas. El montaje se prueba contra un `Context` real: lo que importa es que la
@@ -8,12 +8,23 @@
 import { assertEquals, assertRejects, assertThrows } from "@std/assert"
 import { type Component, Context } from "@stroma/core"
 import {
+  approvalComponent,
   type ApprovalPolicyContext,
   type AuthorityCeiling,
   compositionResolver,
+  containmentProvider,
+  eventsComponent,
+  type ExecutionMode,
   HarnessError,
+  type Llm,
+  llmProvider,
+  type LlmRequest,
+  memorySessionProvider,
+  promptComponent,
+  subagentComponent,
   type SubagentPreset,
   type ToolDefinition,
+  toolsProvider,
 } from "../mod.ts"
 import "../src/contracts.ts"
 
@@ -147,4 +158,219 @@ Deno.test("un preset cuyo árbol no se puede construir falla al montar", async (
 
   await assertRejects(() => resolved.mount(target), Error, "no build")
   await target.fiber.dispose()
+})
+
+/** Árbol padre mínimo: lo que la capacidad `subagent` inyecta, más su composición. */
+async function parentTree(options: {
+  readonly llm: Llm
+  readonly tools?: readonly ToolDefinition[]
+  readonly approval?: boolean
+  readonly mode?: ExecutionMode
+}): Promise<Context> {
+  const ctx = Context.create()
+  const containment = {
+    mode: options.mode ?? "full",
+    enforcement: "none",
+    backend: "none",
+  } as const
+  await ctx.use(eventsComponent()).await()
+  await ctx.use(llmProvider(options.llm)).await()
+  await ctx.use(toolsProvider([...(options.tools ?? [])])).await()
+  await ctx.use(memorySessionProvider()).await()
+  await ctx.use(promptComponent()).await()
+  await ctx.use(containmentProvider(containment)).await()
+  if (options.approval !== false) await ctx.use(approvalComponent()).await()
+  return ctx
+}
+
+/** Modelo simulado que responde en un paso y anota cada petición. */
+function scriptedLlm(seen: LlmRequest[]): Llm {
+  return {
+    complete(request) {
+      seen.push(request)
+      return Promise.resolve({ content: "done", usage: { input: 7, output: 3 } })
+    },
+  }
+}
+
+Deno.test("un subagente corre con el llm del padre y devuelve salida y uso", async () => {
+  const requests: LlmRequest[] = []
+  const ctx = await parentTree({ llm: scriptedLlm(requests) })
+  await ctx.use(subagentComponent({ presets: [preset()], kinds: [] })).await()
+
+  const result = await ctx.subagent.run({
+    prompt: "resume el archivo",
+    preset: "explore",
+    signal: new AbortController().signal,
+  })
+
+  assertEquals(result, {
+    output: "done",
+    usage: { input: 7, output: 3 },
+    stopReason: "completed",
+  })
+  // El transcript del hijo es efímero: el del padre no se toca.
+  assertEquals(ctx.session.messages(), [])
+  // El prompt del hijo lleva la declaración de ámbito, no el transcript del padre.
+  const system = requests[0].messages.filter((message) => message.role === "system")
+  assertEquals(system.length > 0, true)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el hijo solo ve las tools que el preset hereda", async () => {
+  const requests: LlmRequest[] = []
+  const tools: ToolDefinition[] = [
+    { name: "alpha", execute: () => "a" },
+    { name: "beta", execute: () => "b" },
+  ]
+  const ctx = await parentTree({ llm: scriptedLlm(requests), tools })
+  await ctx.use(subagentComponent({ presets: [preset({ tools: ["alpha"] })], kinds: [] })).await()
+
+  await ctx.subagent.run({
+    prompt: "usa alpha",
+    preset: "explore",
+    signal: new AbortController().signal,
+  })
+
+  assertEquals(requests[0].tools.map((tool) => tool.name), ["alpha"])
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el árbol del hijo se retira al terminar", async () => {
+  let disposed = 0
+  const probe: Component = {
+    inject: [],
+    provide: [],
+    apply: async function* () {
+      yield () => {
+        disposed += 1
+      }
+    },
+  }
+  const ctx = await parentTree({ llm: scriptedLlm([]) })
+  await ctx.use(subagentComponent({ presets: [preset({ build: () => [probe] })], kinds: [] }))
+    .await()
+
+  await ctx.subagent.run({
+    prompt: "trabaja",
+    preset: "explore",
+    signal: new AbortController().signal,
+  })
+
+  assertEquals(disposed, 1)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el hijo hereda la contención del padre", async () => {
+  let mode: string | undefined
+  const probe: Component = {
+    inject: ["containment"],
+    provide: [],
+    apply: async function* (ctx) {
+      mode = ctx.containment.mode
+      // Sin efectos que retirar: cede un no-op para que la fiber quede activa de forma explícita.
+      yield () => {}
+    },
+  }
+  const ctx = await parentTree({ llm: scriptedLlm([]), mode: "workspace-write" })
+  await ctx.use(subagentComponent({ presets: [preset({ build: () => [probe] })], kinds: [] }))
+    .await()
+
+  await ctx.subagent.run({
+    prompt: "trabaja",
+    preset: "explore",
+    signal: new AbortController().signal,
+  })
+
+  assertEquals(mode, "workspace-write")
+  await ctx.fiber.dispose()
+})
+
+Deno.test("cancelar la señal del padre aborta al hijo", async () => {
+  let started!: () => void
+  const startedPromise = new Promise<void>((resolve) => started = resolve)
+  const llm: Llm = {
+    complete({ signal }) {
+      started()
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+      })
+    },
+  }
+  const ctx = await parentTree({ llm })
+  await ctx.use(subagentComponent({ presets: [preset()], kinds: [] })).await()
+  const controller = new AbortController()
+
+  const run = ctx.subagent.run({ prompt: "espera", preset: "explore", signal: controller.signal })
+  await startedPromise
+  controller.abort()
+
+  assertEquals((await run).stopReason, "aborted")
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el hijo no abre solicitudes de aprobación en el bus del padre", async () => {
+  const requests: LlmRequest[] = []
+  const guarded: ToolDefinition = {
+    name: "guarded",
+    approval: () => ({ kind: "fs.write", summary: "write" }),
+    execute: () => "wrote",
+  }
+  // Pide la tool guardada en el primer turno y responde en el segundo, ya con su resultado.
+  let turn = 0
+  const llm: Llm = {
+    complete(request) {
+      requests.push(request)
+      turn += 1
+      return Promise.resolve(
+        turn === 1
+          ? { content: "", toolCalls: [{ id: "call-1", name: "guarded", input: {} }] }
+          : { content: "done", usage: { input: 4, output: 2 } },
+      )
+    },
+  }
+  // La política del padre es `ask`; el hijo la degrada a `deny` y no pregunta.
+  const ctx = await parentTree({ llm, tools: [guarded] })
+  const seen: string[] = []
+  ctx.events.subscribe((event) => seen.push(event.type))
+  await ctx.use(subagentComponent({ presets: [preset({ tools: ["guarded"] })], kinds: [] })).await()
+
+  const result = await ctx.subagent.run({
+    prompt: "escribe",
+    preset: "explore",
+    signal: new AbortController().signal,
+  })
+
+  assertEquals(result.stopReason, "completed")
+  assertEquals(seen.includes("approval.requested"), false)
+  // La tool se denegó: el hijo recibe el error como resultado de tool, no una concesión.
+  const toolMessage = requests[1].messages.find((message) => message.role === "tool")
+  assertEquals(toolMessage?.content.includes("denied"), true)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("la profundidad es 1: un preset que registra un subagente falla", async () => {
+  const nested: Component = {
+    inject: ["tools"],
+    provide: [],
+    apply: async function* (ctx) {
+      yield ctx.tools.register({ name: "subagent_work", execute: () => "no" })
+    },
+  }
+  const ctx = await parentTree({ llm: scriptedLlm([]) })
+  await ctx.use(
+    subagentComponent({ presets: [preset({ build: () => [nested] })], kinds: [] }),
+  ).await()
+
+  await assertRejects(
+    () =>
+      ctx.subagent.run({
+        prompt: "delega",
+        preset: "explore",
+        signal: new AbortController().signal,
+      }),
+    HarnessError,
+    "depth is fixed at 1",
+  )
+  await ctx.fiber.dispose()
 })
