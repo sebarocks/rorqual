@@ -1126,3 +1126,24 @@ Deno.test("authorize recibe tool e input, y un veredicto inválido deniega en el
   assertEquals(ctx.approval.pending(), [])
   await ctx.fiber.dispose()
 })
+
+Deno.test("policy() devuelve la política viva, no una copia del montaje", async () => {
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  await ctx.use(approvalComponent()).await()
+  const context = {
+    kind: "fs.write",
+    sessionId: "s1",
+    tool: "write_file",
+    input: null,
+    summary: "write",
+  }
+
+  // Sin política, el montaje decide `ask`; un árbol derivado la lee para degradarla.
+  assertEquals(ctx.approval.policy()(context), "ask")
+  ctx.approval.update({ policy: () => "allow" })
+  assertEquals(ctx.approval.policy()(context), "allow")
+  ctx.approval.update({ policy: () => "deny" })
+  assertEquals(ctx.approval.policy()(context), "deny")
+  await ctx.fiber.dispose()
+})

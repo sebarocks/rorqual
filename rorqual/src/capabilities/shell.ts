@@ -368,6 +368,9 @@ export function shellTools(): Component {
 function runCommandTool(shell: ShellService): ToolDefinition {
   return {
     name: "run_command",
+    // Autoriza el servicio `shell`, así que heredar esta definición saltaría la política del
+    // subárbol y le pediría la decisión al padre (M11, D198).
+    authority: "service",
     // Se computa al leerla: un `update` de los límites no puede dejar al modelo con los anteriores.
     get description() {
       return `Run one of the allowed commands (${

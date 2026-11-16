@@ -1,6 +1,6 @@
 // deno-lint-ignore-file no-slow-types
 
-import type { Services } from "@stroma/core"
+import type { Component, Context, Services } from "@stroma/core"
 import type { Commands } from "./commands.ts"
 import type { HarnessErrorCode } from "./errors.ts"
 import type { Presenter } from "./presenter.ts"
@@ -140,6 +140,17 @@ export interface ToolDefinition extends ToolSummary {
   readonly approval?: (
     input: unknown,
   ) => ToolApproval | undefined | Promise<ToolApproval | undefined>
+  /**
+   * Dónde se decide la autorización de esta tool (M11).
+   *
+   * `seam` —por defecto— es el waterfall `tools.pre_execute`: un árbol derivado que copia la
+   * definición hereda la decisión, así que puede degradarla. `service` significa que el cuerpo de la
+   * tool autoriza dentro de su propio servicio —`fs` al escribir, `shell`, `web` al mutar, la
+   * instalación—, capturado en el árbol que la registró: heredarla saltaría la política del
+   * subárbol, y por eso un preset de subagente no puede nombrarla (D198). Una capacidad que declara
+   * `service` se monta en el árbol del hijo en vez de heredarse.
+   */
+  readonly authority?: "seam" | "service"
   execute(input: unknown, signal?: AbortSignal): unknown | Promise<unknown>
 }
 
@@ -185,6 +196,80 @@ export interface ToolSet {
     signal?: AbortSignal,
     callId?: string,
   ): Promise<unknown>
+}
+
+/**
+ * Un preset de subagente (M11).
+ *
+ * Declara la **capacidad** del hijo: las clases de operación que produce, las tools del padre que
+ * hereda y el árbol que monta en la fase 2 —el prompt y las capacidades que autorizan en su propio
+ * servicio, como `fs`—. La autoridad no se declara aquí: se hereda del padre (D193).
+ */
+export interface SubagentPreset {
+  readonly name: string
+  readonly description: string
+  /** Clases de operación del preset; deben ser subconjunto de las del padre. */
+  readonly kinds: readonly string[]
+  /**
+   * Nombres de tool del padre que el hijo hereda.
+   *
+   * Un nombre ausente del registro del padre, o una tool que autoriza en su propio servicio
+   * (`authority: "service"`), es un error al resolver: la allowlist no es una promesa, es una
+   * validación (D198).
+   */
+  readonly tools: readonly string[]
+  /**
+   * Árbol de la fase 2: se monta sobre el del hijo después de la autoridad.
+   *
+   * Lo que se monte aquí corre en el árbol del hijo, así que una capacidad que autoriza en su
+   * servicio —`fs`— lee el `approval` del hijo y no el del padre. Sin `build`, el hijo solo lleva la
+   * declaración de ámbito.
+   */
+  readonly build?: () => readonly Component[]
+}
+
+/**
+ * Techo que el resolvedor aplica y que la capacidad no puede relajar.
+ *
+ * `mode` nombra la contención heredada, `kinds` acota los del preset y `approval` es la política
+ * **efectiva** del padre, ya ligada a su sesión: el resolvedor la degrada y el hijo nunca pregunta
+ * (D195).
+ */
+export interface AuthorityCeiling {
+  readonly mode: ExecutionMode
+  readonly kinds: readonly string[]
+  readonly approval: ApprovalPolicy
+}
+
+/**
+ * Lo que devuelve el resolvedor: un handle montable, no un árbol de componentes (D194).
+ *
+ * `tools` son los nombres que el hijo hereda del padre —ya validados—; el resto de su superficie la
+ * registra `mount`.
+ */
+export interface ResolvedPreset {
+  readonly name: string
+  readonly kinds: readonly string[]
+  readonly tools: readonly string[]
+  /** Política del hijo: `allow` del padre o `deny`, nunca `ask` (D195). */
+  readonly approval: ApprovalPolicy
+  /**
+   * Monta la fase 2 sobre el árbol del hijo y devuelve su retirada.
+   *
+   * `config` es el `SessionConfig` del hijo: un componente montado aquí puede necesitar su
+   * identificador para autorizar, como `fs`.
+   */
+  mount(target: Context, config?: unknown): Promise<() => Promise<void>>
+}
+
+/**
+ * Resuelve un preset contra un techo (D194).
+ *
+ * Es la costura que el nivel 3 reimplementaría con el loader sin que la capacidad cambie: la
+ * capacidad nunca lee el registro de composiciones del proceso.
+ */
+export interface CompositionResolver {
+  resolve(name: string, ceiling: AuthorityCeiling): ResolvedPreset
 }
 
 /** Estado de una conexión MCP (M12). */
@@ -2446,6 +2531,15 @@ export interface ApprovalService {
    * solicitud que no se va a recordar.
    */
   scopes(): readonly ApprovalScope[]
+  /**
+   * La política viva de la sesión (M11).
+   *
+   * Es la lectura que necesita un árbol derivado para degradar la autoridad del padre: devuelve la
+   * política **actual** —no una copia del montaje—, de modo que un `update` posterior también
+   * alcanza a quien la consuma. No expone el plazo ni el desenlace por defecto, que no son
+   * autoridad.
+   */
+  policy(): ApprovalPolicy
   /**
    * Sustituye la política o los plazos vivos de esta sesión.
    *

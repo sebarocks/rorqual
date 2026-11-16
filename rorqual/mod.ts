@@ -26,6 +26,7 @@ export type {
   ApprovalRuleStore,
   ApprovalScope,
   ApprovalService,
+  AuthorityCeiling,
   CapabilityReport,
   CapabilityState,
   CapabilityValue,
@@ -37,6 +38,7 @@ export type {
   CompactionRequest,
   CompactionService,
   CompactionStatus,
+  CompositionResolver,
   ContainmentEnforcement,
   ContainmentService,
   CreateComponentInput,
@@ -114,6 +116,7 @@ export type {
   PromptService,
   PromptSnapshot,
   QuarantinedSession,
+  ResolvedPreset,
   Reversibility,
   RunHandle,
   RunManager,
@@ -138,6 +141,7 @@ export type {
   ShellResult,
   ShellRunRequest,
   ShellService,
+  SubagentPreset,
   TokenMeasurement,
   TokenMeter,
   TokenUsage,
@@ -205,6 +209,10 @@ export {
   type ApprovalOptions,
   MAX_TIMEOUT_MS,
 } from "./src/capabilities/approval.ts"
+export {
+  compositionResolver,
+  type CompositionResolverOptions,
+} from "./src/capabilities/subagent.ts"
 export {
   approvalRulesComponent,
   type ApprovalRulesOptions,

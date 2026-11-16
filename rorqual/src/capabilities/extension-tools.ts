@@ -68,6 +68,9 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
       const { sessionId, profile: sessionProfile } = readToolConfig(rawConfig, "install_extension")
       const tool: ToolDefinition = {
         name: "install_extension",
+        // Autoriza dos veces —el seam para la tarjeta y el servicio para un perfil ajeno—, y la
+        // segunda consulta iría al `approval` del árbol que la montó: no se hereda (M11, D198).
+        authority: "service",
         description: INSTALL_DESCRIPTION,
         inputSchema: INSTALL_SCHEMA,
         // La declaración se calcula sobre el input crudo: un manifiesto inválido se rechaza en

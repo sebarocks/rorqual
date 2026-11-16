@@ -459,6 +459,9 @@ function listDirectoryTool(fs: FsService): ToolDefinition {
 function writeFileTool(fs: FsService): ToolDefinition {
   return {
     name: "write_file",
+    // La escritura la autoriza el servicio, no el seam: un árbol derivado que copiara esta
+    // definición saltaría su propia política y le pediría la decisión al padre (M11, D198).
+    authority: "service",
     get description() {
       return `Write a complete UTF-8 text file through the filesystem backend (at most ${fs.limits.maxBytes} bytes). An existing file must have been read in this session and be unchanged since; a new file is created only if its directory exists. Every write needs an allowed authorization decision.`
     },
@@ -488,6 +491,8 @@ function writeFileTool(fs: FsService): ToolDefinition {
 function editFileTool(fs: FsService): ToolDefinition {
   return {
     name: "edit_file",
+    // Igual que `write_file`: autoriza el servicio, así que no se hereda a un subárbol (M11).
+    authority: "service",
     get description() {
       return `Replace exact text in a file through the filesystem backend. The file must have been read in this session and be unchanged since. Without replace_all the old text must appear exactly once; the file keeps its path and every edit needs an allowed authorization decision.`
     },

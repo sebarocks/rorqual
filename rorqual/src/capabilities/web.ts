@@ -510,6 +510,8 @@ export function webTools(): Component {
 function httpFetchTool(web: WebService): ToolDefinition {
   return {
     name: "http_fetch",
+    // Las mutaciones las autoriza el servicio `web`, no el seam: no se hereda a un subárbol (M11).
+    authority: "service",
     // Se computa al leerla: un `update` de los límites no puede dejar al modelo con los anteriores.
     get description() {
       return `Fetch one URL from an allowed host (${

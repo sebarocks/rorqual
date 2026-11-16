@@ -2073,3 +2073,32 @@ resultado terminal.
 **Validación.** 2 pruebas nuevas: el ciclo corre con un `ToolSet` y un `Session` inyectados sin
 publicar `agent`, y agotar los turnos devuelve la salida parcial en vez de lanzarla. Suite en
 **1037** y `deno task verify` en 0.
+
+### M11.1 — El resolvedor de composición con techo (D194, D195, D198)
+
+`compositionResolver` resuelve un preset contra el `AuthorityCeiling` del padre y devuelve
+`{ name, kinds, tools, approval, mount }`. Todo lo que puede fallar falla **al resolver**: preset
+desconocido, `kind` que el padre no produce, tool ausente del registro del padre, tool marcada con
+`authority: "service"` y preset duplicado. La política del hijo no se copia: se degrada en cada
+llamada, y `mount` monta la fase 2 en orden de declaración y devuelve su retirada.
+
+**D194 · El resolvedor es un seam con techo.** `resolve(name, ceiling)` devuelve un handle montable
+opaco —no un árbol de componentes—, así que el nivel 3 puede cambiar el registro por el loader sin
+tocar la capacidad. La capacidad nunca lee `sessionCompositions`.
+
+**D195 · La aprobación del hijo es la del padre degradada, leída viva.** `ApprovalService.policy()`
+expone la política actual; el resolvedor la envuelve en `allow` o `deny`, de modo que un `update` del
+padre posterior al montaje también alcanza al hijo. `ask` no se propaga: un hijo no tiene canal
+humano y falla cerrado. Un veredicto que el tipo no admite también cae en `deny`.
+
+**D198 · La autoridad sigue al árbol donde corre la tool.** El `fs` escribe autorizando en su
+servicio, no en el seam (`fs.ts:281`), así que heredar `write_file` habría dejado la decisión en el
+`approval` del padre y, con la política por defecto, una solicitud humana para un agente que no
+arrancó. `ToolDefinition` gana `authority?: "seam" | "service"` —`write_file`, `edit_file`,
+`run_command`, `http_fetch` e `install_extension` se marcan `service`—, el resolvedor rechaza esos
+nombres y el preset monta la capacidad que necesita en el árbol del hijo, donde `authorize` lee el
+`approval` del hijo. v1 monta `fs`; `shell`, `web` y el host de extensiones quedan como P25.
+
+**Validación.** 9 pruebas del resolvedor —degradación, política viva, presets y tools inválidos,
+montaje y retirada— y 1 de `policy()` en `approval.test.ts`. Suite en **1047** y `deno task verify`
+en 0.

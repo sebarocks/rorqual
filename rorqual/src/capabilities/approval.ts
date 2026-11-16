@@ -37,7 +37,8 @@
  * para todas las sesiones— y `authorize`/`request` lo leen en cada llamada, así que el cambio aplica
  * a la operación siguiente sin recargar la fiber. `createId` no es política: cambiarlo exige
  * recomponer. `approval` no emite `capability.operation`: sus transiciones ya viajan como
- * `approval.requested`/`approval.resolved`.
+ * `approval.requested`/`approval.resolved`. Desde M11 `policy()` la expone para que un árbol
+ * derivado —un subagente— la degrade en cada llamada sin copiarla.
  *
  * **Auditoría durable (M4a).** Al cerrar una solicitud —por decisión, plazo, cancelación o
  * desmontaje— la capacidad despacha el hook `approval.settled` con un `ApprovalAudit`: el store lo
@@ -373,6 +374,9 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
         },
         pending: () => [...pending.values()].map((entry) => entry.request),
         scopes: () => scopes,
+        // Lectura de la autoridad viva (M11): devuelve la función actual y no una copia, así que un
+        // árbol derivado que la degrade ve los `update` posteriores.
+        policy: () => policy,
         update(patch) {
           // El parche se lee contra la lista de claves de política: `createId` —identidad del
           // provider— no está y un intento de cambiarla falla en vez de fingir una actualización.
