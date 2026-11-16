@@ -2044,3 +2044,15 @@ delta lento que abre el suyo, y el `usage_update` con ventana declarada. Suite e
 
 **Valor de referencia.** `openai/gpt-6-luna` en OpenRouter declara **1 050 000** tokens de ventana
 (consultado en `/api/v1/models`), que es lo que conviene poner en `RORQUAL_CONTEXT_WINDOW`.
+
+### Corrección — Los comandos de ejemplo conceden escritura en el workspace
+
+Al usar ACP desde un editor apareció que `write_file` y `edit_file` fallaban con `NotCapable`: las
+tareas `example:deno:*` y los comandos de la guía concedían `--allow-write` solo al home. El permiso
+del runtime y la contención del harness son capas distintas: el primero acota el **proceso** y las
+raíces de `fs` acotan al **agente**; un agente que edita necesita las dos. Se añade `.` —el
+directorio de trabajo, que el lanzador usa como workspace— a `repl`, `serve`, `web`, `acp` y a los
+ejemplos con perfil `dev`/`creator`. `ask` y el modo de mantenimiento `profile` lo dejan como estaba:
+no montan tools ni escriben en el workspace. La receta de contenedor de
+[`confianza.md`](confianza.md) §4 tampoco cambia: ahí el workspace es autoridad de solo lectura y el
+estado vive en el home. La distinción queda escrita en §5 del mismo documento.

@@ -139,7 +139,7 @@ desarrollo** que envuelven exactamente estos comandos; no son la forma de ejecut
 ```bash
 # Deno
 deno run --env-file=.env --allow-env --allow-net \
-  --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl
+  --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual,." hosts/deno/bin.ts repl
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
@@ -239,7 +239,7 @@ modelo**.
 ```bash
 # Deno
 deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts serve
+  --allow-write="$HOME/.rorqual,." hosts/deno/bin.ts serve
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve
@@ -349,7 +349,7 @@ bearer.
 ```bash
 # Deno
 deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts web
+  --allow-write="$HOME/.rorqual,." hosts/deno/bin.ts web
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web
@@ -392,7 +392,8 @@ llamadas de tools, diffs y aprobaciones (M21).
 ```bash
 # Deno
 deno run --env-file=.env --allow-env --allow-net \
-  --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" hosts/deno/bin.ts acp
+  --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual,." \
+  --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc hosts/deno/bin.ts acp
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts acp
@@ -550,7 +551,7 @@ Reglas que conviene conocer:
   ```bash
   deno run --env-file=.env --allow-env --allow-net \
     --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
-    --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" \
+    --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual,." \
     hosts/deno/bin.ts --profile dev repl
   ```
 
@@ -596,7 +597,7 @@ El perfil `creator` se siembra en el home al primer arranque, así que basta con
 
 ```bash
 deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl --profile creator
+  --allow-write="$HOME/.rorqual,." hosts/deno/bin.ts repl --profile creator
 ```
 
 Si el home venía de una versión anterior, el perfil aparece en el siguiente arranque que toque el

@@ -142,6 +142,14 @@ Qué cubre y qué no:
   están contenidos. El modo se registra en la cabecera v6 (D124) y se revalida al abrir; un modo sin
   backend falla cerrado, pero eso no lo convierte en una jaula.
 
+**Dos capas que no son la misma.** El permiso del runtime (`--allow-read`, `--allow-write`,
+`--allow-run`) acota el **proceso**; las raíces de `fs`, el `cwd` de `shell` y la aprobación por
+llamada acotan al **agente**. Un agente que edita archivos necesita escritura del workspace en las
+dos: sin ella, `write_file` falla con `NotCapable` aunque la raíz de `fs` lo permita. Por eso las
+tareas `example:deno:*` y la guía conceden `--allow-write="$HOME/.rorqual,."`, mientras que la
+receta de contenedor de §4 la deja fuera a propósito: ahí el workspace se monta como autoridad de
+solo lectura y el estado vive en el home.
+
 ## 6. Recomendaciones
 
 - **Trabajo local de confianza:** `full` con `approval` y reglas exactas; el reporte dice `none`, y
