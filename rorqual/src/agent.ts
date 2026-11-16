@@ -7,13 +7,106 @@ import type {
   LlmResponse,
   Message,
   PromptService,
+  Session,
   ToolCall,
+  ToolSet,
 } from "./contracts.ts"
 
 export interface AgentOptions {
   readonly maxTurns?: number
 }
 
+/**
+ * Dependencias del ciclo del agente (M11.0).
+ *
+ * El ciclo pide lo que usa y no el árbol que lo contiene: un subagente lo corre con su propio
+ * `Session`, sus tools filtradas y su `maxTurns`, sin publicar la key `agent` en ningún sitio.
+ */
+export interface AgentLoopOptions {
+  readonly llm: Llm
+  readonly tools: ToolSet
+  readonly session: Session
+  /** Mensaje inicial del turno: la petición del usuario o la tarea delegada. */
+  readonly input: string
+  readonly maxTurns: number
+  readonly prompt?: PromptService
+  readonly compaction?: CompactionService
+  readonly onTextDelta?: (text: string) => void
+  readonly signal?: AbortSignal
+}
+
+/**
+ * Resultado terminal del ciclo.
+ *
+ * `max-turns` no es un fallo del bucle: el subagente necesita la salida parcial para devolverla como
+ * resultado. `agentComponent` la convierte en el error de siempre, así que el camino del agente no
+ * cambia de comportamiento.
+ */
+export interface AgentLoopResult {
+  readonly output: string
+  readonly stopReason: "completed" | "max-turns"
+}
+
+/**
+ * Un turno de conversación completo: pide, apunta, ejecuta tools y repite hasta que el modelo
+ * responde sin llamadas o se agotan los turnos.
+ */
+export async function runLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
+  const { llm, tools, session, prompt, compaction, signal, onTextDelta } = options
+  const maxTurns = options.maxTurns
+  if (!Number.isInteger(maxTurns) || maxTurns < 1) {
+    throw new RangeError("maxTurns must be a positive integer")
+  }
+
+  signal?.throwIfAborted()
+  // El prompt se confirma **antes** del input del usuario: así el primer commit del
+  // `system prompt` queda primero en el `.jsonl` y los refrescos de contexto posteriores
+  // aparecen donde tocó. `prepare()` es idempotente: sin cambios no escribe.
+  await prompt?.prepare()
+  signal?.throwIfAborted()
+  await session.append({ role: "user", content: options.input })
+
+  let output = ""
+  for (let turn = 0; turn < maxTurns; turn++) {
+    signal?.throwIfAborted()
+    await prompt?.prepare()
+    // El umbral se comprueba antes de pedir: si el contexto ya no cabe, se corta y la
+    // petición de este turno usa el contexto compactado.
+    await compaction?.maybeCompact()
+    signal?.throwIfAborted()
+    const response = await completeTurn(
+      llm,
+      {
+        messages: session.context?.() ?? session.messages(),
+        tools: tools.list(),
+        signal,
+      },
+      onTextDelta,
+      signal,
+    )
+    signal?.throwIfAborted()
+    const assistantMessage: Message = {
+      role: "assistant",
+      content: response.content ?? "",
+      ...(response.toolCalls ? { toolCalls: response.toolCalls } : {}),
+      // El uso del proveedor queda en el mensaje: es la contabilidad durable del paso y
+      // el replay la congela con el resto del transcript.
+      ...(response.usage === undefined ? {} : { usage: response.usage }),
+    }
+    await session.append(assistantMessage)
+
+    output = response.content ?? ""
+    if (!response.toolCalls?.length) return { output, stopReason: "completed" }
+    for (const call of response.toolCalls) {
+      signal?.throwIfAborted()
+      await executeTool(tools, session, call, signal)
+    }
+  }
+
+  return { output, stopReason: "max-turns" }
+}
+
+/** Adaptador del ciclo al servicio `agent`: mismo comportamiento y mismo error de `max-turns`. */
 export function agentComponent(options: AgentOptions = {}): Component {
   const maxTurns = options.maxTurns ?? 20
   if (!Number.isInteger(maxTurns) || maxTurns < 1) {
@@ -31,50 +124,21 @@ export function agentComponent(options: AgentOptions = {}): Component {
       const compaction = ctx.get("compaction") as CompactionService | undefined
       const agent: Agent = {
         async run(input, { signal, onTextDelta } = {}) {
-          signal?.throwIfAborted()
-          // El prompt se confirma **antes** del input del usuario: así el primer commit del
-          // `system prompt` queda primero en el `.jsonl` y los refrescos de contexto posteriores
-          // aparecen donde tocó. `prepare()` es idempotente: sin cambios no escribe.
-          await prompt?.prepare()
-          signal?.throwIfAborted()
-          await ctx.session.append({ role: "user", content: input })
-
-          for (let turn = 0; turn < maxTurns; turn++) {
-            signal?.throwIfAborted()
-            await prompt?.prepare()
-            // El umbral se comprueba antes de pedir: si el contexto ya no cabe, se corta y la
-            // petición de este turno usa el contexto compactado.
-            await compaction?.maybeCompact()
-            signal?.throwIfAborted()
-            const response = await completeTurn(
-              ctx.llm,
-              {
-                messages: ctx.session.context?.() ?? ctx.session.messages(),
-                tools: ctx.tools.list(),
-                signal,
-              },
-              onTextDelta,
-              signal,
-            )
-            signal?.throwIfAborted()
-            const assistantMessage: Message = {
-              role: "assistant",
-              content: response.content ?? "",
-              ...(response.toolCalls ? { toolCalls: response.toolCalls } : {}),
-              // El uso del proveedor queda en el mensaje: es la contabilidad durable del paso y
-              // el replay la congela con el resto del transcript.
-              ...(response.usage === undefined ? {} : { usage: response.usage }),
-            }
-            await ctx.session.append(assistantMessage)
-
-            if (!response.toolCalls?.length) return response.content ?? ""
-            for (const call of response.toolCalls) {
-              signal?.throwIfAborted()
-              await executeTool(ctx, call, signal)
-            }
+          const result = await runLoop({
+            llm: ctx.llm,
+            tools: ctx.tools,
+            session: ctx.session,
+            input,
+            maxTurns,
+            ...(prompt === undefined ? {} : { prompt }),
+            ...(compaction === undefined ? {} : { compaction }),
+            ...(signal === undefined ? {} : { signal }),
+            ...(onTextDelta === undefined ? {} : { onTextDelta }),
+          })
+          if (result.stopReason === "max-turns") {
+            throw new Error(`Agent exceeded the maximum of ${maxTurns} turns`)
           }
-
-          throw new Error(`Agent exceeded the maximum of ${maxTurns} turns`)
+          return result.output
         },
       }
       yield ctx.provide("agent", agent)
@@ -126,13 +190,14 @@ async function completeTurn(
 }
 
 async function executeTool(
-  ctx: Parameters<NonNullable<Component["apply"]>>[0],
+  tools: ToolSet,
+  session: Session,
   call: ToolCall,
   signal?: AbortSignal,
 ): Promise<void> {
   try {
-    const result = await ctx.tools.execute(call.name, call.input, signal, call.id)
-    await ctx.session.append({
+    const result = await tools.execute(call.name, call.input, signal, call.id)
+    await session.append({
       role: "tool",
       name: call.name,
       toolCallId: call.id,
@@ -140,7 +205,7 @@ async function executeTool(
     })
   } catch (error) {
     if (signal?.aborted) throw error
-    await ctx.session.append({
+    await session.append({
       role: "tool",
       name: call.name,
       toolCallId: call.id,

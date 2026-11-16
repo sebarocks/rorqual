@@ -2056,3 +2056,20 @@ ejemplos con perfil `dev`/`creator`. `ask` y el modo de mantenimiento `profile` 
 no montan tools ni escriben en el workspace. La receta de contenedor de
 [`confianza.md`](confianza.md) §4 tampoco cambia: ahí el workspace es autoridad de solo lectura y el
 estado vive en el home. La distinción queda escrita en §5 del mismo documento.
+
+## Etapa 10 — M11 (subagentes)
+
+### M11.0 — El ciclo del agente se pide sin montarlo (hecho)
+
+`runLoop(options)` es ahora la unidad del ciclo: recibe `llm`, `tools`, `session`, `input`,
+`maxTurns`, `prompt?`, `compaction?`, `signal?` y `onTextDelta?`, y devuelve `{ output, stopReason }`.
+`agentComponent` queda como adaptador: conserva el `RangeError` de `maxTurns` al construir y convierte
+`max-turns` en el mismo error de antes, así que el camino del agente no cambia de comportamiento. El
+motivo no es la clave `agent` —un árbol derivado tiene registro propio y no colisiona—: el ciclo solo
+existía como servicio montado y devolvía un `string`, y el subagente necesita además la salida parcial
+y el uso. La salida parcial se conserva porque agotar los turnos no es un fallo del bucle sino un
+resultado terminal.
+
+**Validación.** 2 pruebas nuevas: el ciclo corre con un `ToolSet` y un `Session` inyectados sin
+publicar `agent`, y agotar los turnos devuelve la salida parcial en vez de lanzarla. Suite en
+**1037** y `deno task verify` en 0.

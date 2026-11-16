@@ -6,6 +6,7 @@ import {
   type LlmStreamEvent,
   memorySessionProvider,
   type Message,
+  runLoop,
   toolsProvider,
 } from "../mod.ts"
 import "../src/contracts.ts"
@@ -311,5 +312,77 @@ Deno.test("agent propaga la cancelación a mitad de stream", async () => {
   })
   await assertRejects(() => run)
   assertEquals(ctx.session.messages(), [{ role: "user", content: "espera" }])
+  await ctx.fiber.dispose()
+})
+
+Deno.test("runLoop corre el ciclo sin publicar la key agent", async () => {
+  const ctx = Context.create()
+  let completion = 0
+  const llm = {
+    complete() {
+      completion++
+      return Promise.resolve(
+        completion === 1
+          ? { content: "", toolCalls: [{ id: "call-1", name: "add", input: { a: 2, b: 3 } }] }
+          : { content: "5" },
+      )
+    },
+  }
+  const providers = [
+    ctx.use(llmProvider(llm)),
+    ctx.use(toolsProvider([{
+      name: "add",
+      execute: (input) => {
+        const { a, b } = input as { a: number; b: number }
+        return a + b
+      },
+    }])),
+    ctx.use(memorySessionProvider()),
+  ]
+  await Promise.all(providers.map((fiber) => fiber.await()))
+
+  // Sin `agentComponent` no hay servicio `agent`: el ciclo se pide a `runLoop` con las piezas.
+  assertEquals(ctx.get("agent"), undefined)
+  const result = await runLoop({
+    llm,
+    tools: ctx.tools,
+    session: ctx.session,
+    input: "sum 2 and 3",
+    maxTurns: 5,
+  })
+
+  assertEquals(result, { output: "5", stopReason: "completed" })
+  assertEquals(ctx.session.messages().at(-1), { role: "assistant", content: "5" })
+  await ctx.fiber.dispose()
+})
+
+Deno.test("runLoop devuelve la salida parcial al agotar los turnos", async () => {
+  const ctx = Context.create()
+  const llm = {
+    complete() {
+      return Promise.resolve({
+        content: "a medias",
+        toolCalls: [{ id: "call-1", name: "noop", input: {} }],
+      })
+    },
+  }
+  const providers = [
+    ctx.use(llmProvider(llm)),
+    ctx.use(toolsProvider([{ name: "noop", execute: () => "ok" }])),
+    ctx.use(memorySessionProvider()),
+  ]
+  await Promise.all(providers.map((fiber) => fiber.await()))
+
+  const result = await runLoop({
+    llm,
+    tools: ctx.tools,
+    session: ctx.session,
+    input: "trabaja",
+    maxTurns: 1,
+  })
+
+  // El adaptador `agentComponent` convierte este resultado en el error de siempre; el subagente se
+  // queda con la salida parcial en vez de perderla.
+  assertEquals(result, { output: "a medias", stopReason: "max-turns" })
   await ctx.fiber.dispose()
 })

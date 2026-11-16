@@ -159,7 +159,13 @@ export type {
   WebService,
   WorkspaceGroup,
 } from "./src/contracts.ts"
-export { agentComponent, type AgentOptions } from "./src/agent.ts"
+export {
+  agentComponent,
+  type AgentLoopOptions,
+  type AgentLoopResult,
+  type AgentOptions,
+  runLoop,
+} from "./src/agent.ts"
 export { promptComponent, type PromptOptions } from "./src/capabilities/prompt.ts"
 export {
   environmentContextComponent,
@@ -325,12 +331,8 @@ export {
   type McpTransportConfig,
   type StdioTransportOptions,
 } from "./src/mcp-transport.ts"
-export {
-  acpServerComponent,
-  type AcpServerOptions,
-  agentCapabilities,
-} from "./src/acp/server.ts"
-export { AcpConnection, AcpError, type AcpDispatcher } from "./src/acp/connection.ts"
+export { acpServerComponent, type AcpServerOptions, agentCapabilities } from "./src/acp/server.ts"
+export { AcpConnection, type AcpDispatcher, AcpError } from "./src/acp/connection.ts"
 export {
   ACP_APPROVAL_TIMEOUT_MS,
   AcpSessions,
