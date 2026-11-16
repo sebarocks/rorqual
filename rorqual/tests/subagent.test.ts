@@ -23,6 +23,7 @@ import {
   promptComponent,
   subagentComponent,
   type SubagentPreset,
+  subagentTool,
   type ToolDefinition,
   toolsProvider,
 } from "../mod.ts"
@@ -371,6 +372,72 @@ Deno.test("la profundidad es 1: un preset que registra un subagente falla", asyn
       }),
     HarnessError,
     "depth is fixed at 1",
+  )
+  await ctx.fiber.dispose()
+})
+
+Deno.test("la tool de subagente delega en el servicio y rinde motivo y uso", async () => {
+  const requests: LlmRequest[] = []
+  const ctx = await parentTree({ llm: scriptedLlm(requests) })
+  await ctx.use(subagentComponent({ presets: [preset()], kinds: [] })).await()
+  await ctx.use(subagentTool({ name: "subagent_explore", preset: "explore" })).await()
+
+  const result = await ctx.tools.execute(
+    "subagent_explore",
+    { prompt: "busca el archivo" },
+    new AbortController().signal,
+  ) as string
+
+  assertEquals(result.includes("done"), true)
+  // El padre ve por qué terminó el hijo y cuánto costó, aunque su transcript sea efímero.
+  assertEquals(result.includes("[subagent_explore: completed · 7 in / 3 out]"), true)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el esquema de la tool no expone preset, cupo ni profundidad", async () => {
+  const ctx = await parentTree({ llm: scriptedLlm([]) })
+  await ctx.use(subagentComponent({ presets: [preset()], kinds: [] })).await()
+  await ctx.use(subagentTool({ name: "subagent_explore", preset: "explore" })).await()
+
+  const summary = ctx.tools.list().find((tool) => tool.name === "subagent_explore")
+  const schema = summary?.inputSchema as {
+    readonly properties?: Readonly<Record<string, unknown>>
+    readonly required?: readonly string[]
+  }
+  assertEquals(Object.keys(schema.properties ?? {}), ["prompt"])
+  assertEquals(schema.required, ["prompt"])
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un prompt vacío en la tool falla cerrado", async () => {
+  const ctx = await parentTree({ llm: scriptedLlm([]) })
+  await ctx.use(subagentComponent({ presets: [preset()], kinds: [] })).await()
+  await ctx.use(subagentTool({ name: "subagent_explore", preset: "explore" })).await()
+
+  await assertRejects(
+    () => ctx.tools.execute("subagent_explore", { prompt: "  " }, new AbortController().signal),
+    HarnessError,
+    "non-empty prompt",
+  )
+  await ctx.fiber.dispose()
+})
+
+Deno.test("un preset que monta la capacidad de subagente viola la profundidad 1", async () => {
+  const ctx = await parentTree({ llm: scriptedLlm([]) })
+  const nested = subagentComponent({ presets: [], kinds: [] })
+  await ctx.use(
+    subagentComponent({ presets: [preset({ build: () => [nested] })], kinds: [] }),
+  ).await()
+
+  await assertRejects(
+    () =>
+      ctx.subagent.run({
+        prompt: "delega",
+        preset: "explore",
+        signal: new AbortController().signal,
+      }),
+    HarnessError,
+    "cannot mount the subagent capability",
   )
   await ctx.fiber.dispose()
 })

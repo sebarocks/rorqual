@@ -2127,3 +2127,25 @@ el mismo servicio del padre —un valor, no un cálculo—: sin sandbox el hijo 
 padre intacto), allowlist del preset, retirada del árbol, contención heredada, cancelación, ninguna
 solicitud de aprobación en el bus del padre y profundidad 1. Suite en **1054** y `deno task verify`
 en 0.
+
+### M11.3 — Una tool por preset (D199)
+
+`subagentTool({ name, preset, description? })` registra la tool que delega y el servicio hace el
+resto. El `inputSchema` expone **solo** `prompt`: el preset lo fija la herramienta, y profundidad,
+cupo, política, modelo y `cwd` no son decisiones del modelo. La tool no declara `approval` —no
+ejecuta nada por sí misma y lo que el hijo haga pasa por su política degradada, más estricta que la
+del padre—, así que delegar no abre una solicitud humana. El resultado se rinde con un pie de motivo
+y uso (`[subagent_explore: completed · 7 in / 3 out]`) para que el padre vea por qué terminó el hijo
+y cuánto costó, aunque el transcript del hijo sea efímero.
+
+La profundidad se guarda también aquí: el resolvedor rechaza un nombre `subagent*` en la allowlist y
+el montaje rechaza tanto una tool `subagent*` registrada por el preset como la propia capacidad
+montada en el árbol hijo.
+
+**D199 · Una tool por preset; ni preset, ni modelo, ni `cwd` en el esquema.** El modelo elige la
+tool, no un identificador de preset. `model` y `cwd` piden cambios de contrato que v1 no necesita
+—`LlmRequest` no lleva modelo y `fs` no tiene `cwd`— y quedan como P27.
+
+**Validación.** 4 pruebas nuevas: la tool delega y rinde motivo y uso, el esquema solo declara
+`prompt`, un prompt vacío falla cerrado y un preset que monta la capacidad viola la profundidad 1.
+Suite en **1058** y `deno task verify` en 0.

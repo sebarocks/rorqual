@@ -217,6 +217,8 @@ export {
   type CompositionResolverOptions,
   subagentComponent,
   type SubagentOptions,
+  subagentTool,
+  type SubagentToolOptions,
 } from "./src/capabilities/subagent.ts"
 export {
   approvalRulesComponent,

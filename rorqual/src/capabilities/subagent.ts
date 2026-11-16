@@ -34,6 +34,7 @@ import type {
   Llm,
   ResolvedPreset,
   SubagentPreset,
+  SubagentResult,
   SubagentService,
   ToolDefinition,
   ToolSet,
@@ -358,6 +359,14 @@ function assertDepth(child: Context): void {
       `A subagent preset cannot mount "${nested.name}": depth is fixed at 1`,
     )
   }
+  // La tool no es la única puerta: un preset que montara la capacidad tendría el servicio y podría
+  // correr un nieto sin registrar ninguna tool.
+  if (child.get("subagent") !== undefined) {
+    throw new HarnessError(
+      "invalid_input",
+      "A subagent preset cannot mount the subagent capability: depth is fixed at 1",
+    )
+  }
 }
 
 /** Workspace de la sesión del config, para el contexto del hijo. */
@@ -368,4 +377,99 @@ function workspaceOf(config: unknown): string | undefined {
 
 function describeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+export interface SubagentToolOptions {
+  /** Nombre que ve el modelo: uno por preset (`subagent_explore`, `subagent_work`) (D199). */
+  readonly name: string
+  /** Preset que esta tool monta. */
+  readonly preset: string
+  /** Descripción propia; por defecto nombra el preset y pide un prompt autosuficiente. */
+  readonly description?: string
+}
+
+/** Señal que no aborta: una ejecución directa de la tool no trae una. */
+const NEVER_ABORTED = new AbortController().signal
+
+/**
+ * Registra una tool que delega en un preset (M11.3).
+ *
+ * La tool no declara `approval`: no ejecuta nada por sí misma. Lo que el hijo haga pasa por su
+ * política degradada, que ya es más estricta que la del padre, así que pedir además una decisión
+ * humana por delegar no añade frontera.
+ *
+ * El resultado se rinde como texto con un pie de motivo y uso: el padre ve por qué terminó el hijo
+ * y cuánto costó, aunque el transcript del hijo sea efímero y su auditoría no llegue al `.jsonl`
+ * (P26).
+ */
+export function subagentTool(options: SubagentToolOptions): Component {
+  const name = readName(options.name, "subagent tool name")
+  const preset = readName(options.preset, "subagent preset")
+  const description = options.description ??
+    `Delegate a self-contained task to the "${preset}" subagent and return its final answer. ` +
+      "The subagent has its own context and cannot ask questions: put everything it needs in the prompt."
+
+  return {
+    inject: ["tools", "subagent"],
+    provide: [],
+    apply: async function* (ctx) {
+      const tool: ToolDefinition = {
+        name,
+        description,
+        inputSchema: {
+          type: "object",
+          properties: {
+            prompt: {
+              type: "string",
+              description: "The task for the subagent, with all the context it needs.",
+            },
+          },
+          required: ["prompt"],
+          additionalProperties: false,
+        },
+        async execute(input, signal) {
+          const prompt = readPrompt(input)
+          const result = await ctx.subagent.run({
+            prompt,
+            preset,
+            signal: signal ?? NEVER_ABORTED,
+          })
+          return renderSubagentResult(name, result)
+        },
+      }
+      yield ctx.tools.register(tool)
+    },
+  }
+}
+
+/** Lee el prompt de la tool: es la tarea y no puede venir vacío. */
+function readPrompt(input: unknown): string {
+  if (typeof input !== "object" || input === null || Array.isArray(input)) {
+    throw new HarnessError("invalid_input", "subagent requires an object with a prompt")
+  }
+  const prompt = (input as { readonly prompt?: unknown }).prompt
+  if (typeof prompt !== "string" || prompt.trim().length === 0) {
+    throw new HarnessError("invalid_input", "subagent requires a non-empty prompt")
+  }
+  return prompt
+}
+
+/** Rinde la salida del hijo con su motivo y su uso, que el transcript del padre no vería. */
+function renderSubagentResult(name: string, result: SubagentResult): string {
+  const meta: string[] = [result.stopReason]
+  if (result.usage !== undefined) {
+    meta.push(`${result.usage.input} in / ${result.usage.output} out`)
+  }
+  if (result.diagnostic !== undefined) meta.push(result.diagnostic)
+  const trailer = `[${name}: ${meta.join(" · ")}]`
+  const output = result.output.trim()
+  return output.length === 0 ? trailer : `${output}\n\n${trailer}`
+}
+
+/** Valida un nombre de la composición. */
+function readName(value: unknown, what: string): string {
+  if (typeof value !== "string" || value.length === 0) {
+    throw new TypeError(`${what} must be a non-empty string`)
+  }
+  return value
 }
