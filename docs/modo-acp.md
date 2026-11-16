@@ -49,7 +49,7 @@ Rorqual no necesita.
 | `sessionCapabilities.fork`                                | **No existe en ACP v1**: el protocolo no tiene `session/fork`. `fork` y `clone` del store siguen siendo de `repl`/`web`. |
 | `sessionCapabilities.additionalDirectories`               | No: una raíz por proceso (§4.1). |
 | `sessionCapabilities.systemPrompt`                        | No: un `systemPrompt` no nulo se rechaza con `invalid_params`. |
-| `loadSession`                                             | **No en v1**: exige replay de historial; entrega M21.6. |
+| `loadSession`                                             | Sí: `session/load` monta la sesión y **reenvía** el historial como actualizaciones antes de responder (M21.6, D191). |
 | `promptCapabilities.embeddedContext`                      | Sí: `resource_link` y recursos embebidos se aplanan a texto. |
 | `promptCapabilities.image` / `audio`                      | **No**: el mensaje es `content: string`. |
 | `mcpCapabilities`                                         | **No**: MCP se monta en la raíz, no por sesión; los `mcpServers` del cliente se ignoran con aviso (§4.2, D187). |
@@ -215,9 +215,12 @@ cliente se descarta.
   rechaza en vez de fingir que se recuerda. El almacén ya admite reglas `allow` y `deny` y
   `authorize` consulta las dos, así que no hace falta capacidad nueva. Un `cancelled` del cliente
   resuelve como `cancelled` y no crea regla.
-- **`loadSession` y replay.** `session/load` exige reenviar la conversación como updates. Rorqual
-  tiene `history(id)` y `entries(id)`, así que es posible, pero hay que decidir qué se hace con la
-  compactación (un resumen es un mensaje `system`) y con los `toolCalls` históricos. Fuera de v1.
+- **`loadSession` y replay (hecho, D191).** `session/load` reenvía el camino de la hoja con las mismas
+  reglas que el vivo: el mensaje `user` como `user_message_chunk`, el `assistant` como
+  `agent_message_chunk` (el mensaje cerrado, no sus deltas), y cada tool como `tool_call` ya
+  `completed` más su `tool_call_update` con el resultado y el diff. Los mensajes `system` —el prompt y
+  la compactación— no se reenvían: son contexto del modelo, no conversación del editor. El reenvío
+  ocurre **antes** de responder, que es lo que el cliente necesita para reconstruir el hilo en orden.
 - **Deltas.** `run.delta` llega por token; conviene coalescer (~16 ms o al cerrar línea) para no
   emitir un frame por token.
 - **Tamaño del diff.** El `diff` de ACP lleva `oldText`/`newText` completos y el resultado de
@@ -348,7 +351,7 @@ El modo son cien líneas; el trabajo es la superficie. Cada entrega cierra con `
 | M21.3   | Permisos: `request_permission`, las cuatro opciones (los `always` condicionados a `scopes()`), cancelación y plazos. **Hecho.** | 1 día    |
 | M21.4   | Tools y diffs: `tool_call`/`tool_call_update`, `kind`/`title` por tool y `diff` desde el `before`/`after` que ya devuelve `fs` (el mismo dato que consume [`tool-view.ts`](../rorqual/src/tool-view.ts#L1)). | 1–2 días |
 | M21.5   | Endurecimiento: `diagnostics`, pureza de `stdout`, coalescer de deltas, límites de línea, smoke real.       | 1–2 días |
-| M21.6   | Opcional: `loadSession` con replay, `available_commands_update`, `toolCallId` en el seam.                   | 3–5 días |
+| M21.6   | `loadSession` con replay **hecho** (D191); quedan `available_commands_update` y `toolCallId` en el seam.     | 3–5 días |
 
 **Hito usable.** M21.1 + M21.3 ya permite conversar con tools y aprobar dentro de un editor. Lo demás
 es fidelidad.
@@ -424,8 +427,8 @@ M21.1–M21.3, y no consumen numeración `Q`.
 5. **Forma de plugin (D184).** Se escribe con la forma del Anexo A.5 desde el principio: puertos
    declarados y fallo cerrado, conexión en el componente y no en el árbol de sesiones, sin montar
    nada de perfil. Coste: ninguna línea extra.
-6. **`loadSession` (D186).** Solo `resume` en v1. El replay exige decidir qué se hace con la
-   compactación y con los `toolCalls` históricos; es M21.6.
+6. **`loadSession` (D186, ampliada por D191).** En v1 solo `resume`; M21.6 añadió `session/load` con
+   el historial reenviado, sin la compactación —un resumen es contexto del modelo, no conversación—.
 
 ---
 

@@ -21,6 +21,7 @@ import { JSON_RPC_INVALID_PARAMS } from "./protocol.ts"
 import { AcpError } from "./connection.ts"
 import type {
   ContentBlock,
+  SessionUpdate,
   ToolCall,
   ToolCallContent,
   ToolCallUpdate,
@@ -251,6 +252,49 @@ function targetOf(input: unknown): string | undefined {
 function shorten(text: string): string {
   const max = 64
   return text.length <= max ? text : `${text.slice(0, max - 1)}…`
+}
+
+/**
+ * Reenvío del historial para `session/load` (M21.6).
+ *
+ * Recorre el transcript en orden y devuelve las actualizaciones equivalentes: el mensaje del usuario,
+ * el del modelo, y el ciclo de cada tool —apertura cerrada más su resultado—. Las mismas reglas que
+ * en vivo: los mensajes `system` no se proyectan y el resultado de una tool sale una sola vez.
+ *
+ * Una llamada histórica se anuncia ya `completed`: el editor reconstruye el hilo, no lo reproduce.
+ */
+export function historyUpdates(messages: readonly Message[]): readonly SessionUpdate[] {
+  const updates: SessionUpdate[] = []
+  const calls = new Map<string, HarnessToolCall>()
+  for (const message of messages) {
+    if (message.role === "user") {
+      if (message.content.length > 0) {
+        updates.push({
+          sessionUpdate: "user_message_chunk",
+          content: { type: "text", text: message.content },
+        })
+      }
+      continue
+    }
+    if (message.role === "assistant") {
+      for (const call of message.toolCalls ?? []) {
+        calls.set(call.id, call)
+        updates.push({ ...toolCallFor(call), status: "completed" })
+      }
+      if (message.content.length > 0) {
+        updates.push({
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: message.content },
+        })
+      }
+      continue
+    }
+    if (message.role === "tool" && message.toolCallId !== undefined) {
+      updates.push(toolCallUpdateFor(message, calls.get(message.toolCallId)))
+    }
+    // `system` es el prompt: no forma parte de la conversación del editor.
+  }
+  return updates
 }
 
 /**

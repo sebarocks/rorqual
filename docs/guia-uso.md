@@ -432,8 +432,9 @@ rorqual --profile dev acp --client-mcp
 
 Cada llamada a una tool MCP sigue pasando por aprobación, y el servidor se cierra con la sesión. Si
 no arranca, se informa y la sesión sigue viva sin sus tools. Tampoco acepta un `cwd` ni un
-`systemPrompt` por sesión —esos sí se rechazan con `-32602`—, no aplica modos de ACP y no reenvía el
-historial al reanudar (`session/resume` continúa sin repetir mensajes; `session/load` no está en v1).
+`systemPrompt` por sesión —esos sí se rechazan con `-32602`—, y no aplica modos de ACP. Al reabrir un hilo, `session/load`
+reenvía la conversación para que el editor la pinte, y `session/resume` continúa sin repetir
+mensajes.
 
 Para probarlo sin editor, el smoke habla JSON-RPC crudo contra el bin real:
 

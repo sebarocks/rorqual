@@ -273,7 +273,7 @@ Deno.test("initialize anuncia ACP v1 sin fork y con las capacidades del subconju
       result.agentCapabilities.promptCapabilities,
       { image: false, audio: false, embeddedContext: true },
     )
-    assertEquals(result.agentCapabilities.loadSession, false)
+    assertEquals(result.agentCapabilities.loadSession, true)
     assert(!("fork" in (result.agentCapabilities.sessionCapabilities as object)))
   } finally {
     await harness.dispose()
@@ -661,6 +661,51 @@ Deno.test("session/close es idempotente y una sesión desconocida cierra sin err
     assertEquals((await harness.next((frame) => frame.id === 21)).result, {})
     harness.request(22, "session/close", { sessionId: "sess_desconocida" })
     assertEquals((await harness.next((frame) => frame.id === 22)).result, {})
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("session/load reenvía la conversación antes de responder", async () => {
+  const harness = await mount({ llm: streamingLlm(["ho", "la"]) })
+  try {
+    const sessionId = await harness.newSession()
+    const { id } = harness.prompt(sessionId, "saluda")
+    await harness.next((frame) => frame.id === id)
+    harness.request(30, "session/close", { sessionId })
+    await harness.next((frame) => frame.id === 30)
+
+    const from = harness.lines.length
+    harness.request(31, "session/load", { sessionId, cwd: WORKSPACE, mcpServers: [] })
+    const loaded = await harness.next((frame) => frame.id === 31)
+    assertEquals(loaded.result, {})
+
+    // El historial se escribe antes de la respuesta y en orden: usuario y luego el modelo.
+    const replayed = harness.updatesFrom(from)
+    // El transcript guarda el mensaje cerrado, así que el modelo se reenvía una sola vez aunque en
+    // vivo haya llegado por deltas.
+    assertEquals(replayed.map((update) => update.sessionUpdate), [
+      "user_message_chunk",
+      "agent_message_chunk",
+    ])
+    assertEquals((replayed[0]?.content as { text: string }).text, "saluda")
+    assertEquals((replayed[1]?.content as { text: string }).text, "hola")
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("session/load rechaza una sesión desconocida y un cwd ajeno", async () => {
+  const harness = await mount({ llm: plainLlm("hola") })
+  try {
+    harness.request(40, "session/load", { sessionId: "nope", cwd: WORKSPACE, mcpServers: [] })
+    const unknown = await harness.next((frame) => frame.id === 40)
+    assertEquals(unknown.error?.code, -32002)
+
+    const sessionId = await harness.newSession()
+    harness.request(41, "session/load", { sessionId, cwd: "/otro", mcpServers: [] })
+    const wrongCwd = await harness.next((frame) => frame.id === 41)
+    assertEquals(wrongCwd.error?.code, -32602)
   } finally {
     await harness.dispose()
   }

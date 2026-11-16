@@ -101,6 +101,13 @@ export interface AuthMethod {
   readonly description?: string
 }
 
+/** Trozo de un mensaje del usuario, al reenviar el historial (`session/load`). */
+export interface UserMessageChunk {
+  readonly sessionUpdate: "user_message_chunk"
+  readonly messageId?: string | null
+  readonly content: ContentBlock
+}
+
 /** Bloque de contenido de un prompt. */
 export type ContentBlock =
   | { readonly type: "text"; readonly text: string }
@@ -152,6 +159,14 @@ export interface NewSessionRequest {
 export interface NewSessionResponse {
   readonly sessionId: string
 }
+
+/**
+ * Parámetros de `session/load`.
+ *
+ * Es `session/resume` más la obligación de **reenviar** la conversación: el cliente reconstruye el
+ * hilo con las actualizaciones que llegan antes de la respuesta.
+ */
+export interface LoadSessionRequest extends ResumeSessionRequest {}
 
 export interface ResumeSessionRequest {
   readonly sessionId: string
@@ -259,6 +274,7 @@ export interface SessionNotification {
  * esquema y no se emiten porque no se anuncian.
  */
 export type SessionUpdate =
+  | UserMessageChunk
   | AgentMessageChunk
   | AgentThoughtChunk
   | ToolCall

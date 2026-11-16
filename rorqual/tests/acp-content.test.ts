@@ -8,6 +8,7 @@
 import { assert, assertEquals } from "@std/assert"
 import { AcpError } from "../src/acp/connection.ts"
 import {
+  historyUpdates,
   MAX_TOOL_TEXT_BYTES,
   promptText,
   toolCallFor,
@@ -166,6 +167,39 @@ Deno.test("un resultado enorme se recorta en vez de copiarse al frame", () => {
   assert(first.type === "content" && first.content.type === "text")
   assert(first.content.text.length < big.length)
   assert(first.content.text.includes("characters omitted"))
+})
+
+Deno.test("el reenvío del historial proyecta usuario, modelo y tools una vez", () => {
+  const updates = historyUpdates([
+    { role: "system", content: "", sections: { base: "eres útil" } },
+    { role: "user", content: "lista los archivos" },
+    {
+      role: "assistant",
+      content: "voy",
+      toolCalls: [{ id: "call-1", name: "run_command", input: { command: "ls" } }],
+    },
+    {
+      role: "tool",
+      name: "run_command",
+      toolCallId: "call-1",
+      content: JSON.stringify({ stdout: "a.txt", code: 0 }),
+    },
+    { role: "assistant", content: "listo" },
+  ])
+  assertEquals(updates.map((update) => update.sessionUpdate), [
+    "user_message_chunk",
+    "tool_call",
+    "agent_message_chunk",
+    "tool_call_update",
+    "agent_message_chunk",
+  ])
+  const open = updates[1] as { readonly status?: string; readonly kind?: string }
+  assertEquals(open.status, "completed")
+  assertEquals(open.kind, "execute")
+  const close = updates[3] as { readonly status?: string }
+  assertEquals(close.status, "completed")
+  // El mensaje `system` es el prompt: no forma parte de la conversación del editor.
+  assert(updates.every((update) => update.sessionUpdate !== "agent_thought_chunk"))
 })
 
 Deno.test("sin ventana de modelo no hay usage_update", () => {

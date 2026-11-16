@@ -61,7 +61,7 @@ export interface AcpServerOptions {
 /** Capacidades anunciadas en `initialize`. La presencia es «soportado»; `fork` no existe en v1. */
 export function agentCapabilities(): AgentCapabilities {
   return {
-    loadSession: false,
+    loadSession: true,
     promptCapabilities: { image: false, audio: false, embeddedContext: true },
     mcpCapabilities: { http: false, sse: false },
     sessionCapabilities: { close: {}, list: {}, resume: {}, delete: {} },
@@ -124,6 +124,17 @@ export function acpServerComponent(options: AcpServerOptions): Component {
           case "session/list": {
             const sessions_ = await sessions.list(readOptionalString(params.cwd))
             return { sessions: sessions_ } satisfies ListSessionsResponse
+          }
+          case "session/load": {
+            const sessionId = readString(params.sessionId, "sessionId")
+            await sessions.load({
+              sessionId,
+              cwd: params.cwd,
+              mcpServers: params.mcpServers,
+              additionalDirectories: params.additionalDirectories,
+              systemPrompt: params.systemPrompt,
+            })
+            return {}
           }
           case "session/resume": {
             const sessionId = readString(params.sessionId, "sessionId")

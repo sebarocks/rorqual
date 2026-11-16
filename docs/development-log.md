@@ -1988,3 +1988,25 @@ en **1028** y `deno task verify` en 0.
 
 **Queda.** MCP por HTTP (cuando se anuncie `mcpCapabilities.http`), y comprobar `--client-mcp` dentro
 de Zed: el camino está cubierto por pruebas, pero no se ha ejercitado en un editor.
+
+### M21.6 (parte) — Reabrir un hilo reenvía la conversación (D191)
+
+Al usar ACP desde un editor apareció el síntoma de D186: al reabrir un hilo, el editor avisaba «este
+agente no puede ver mensajes anteriores». La sesión continuaba donde estaba —`session/resume` ya
+montaba el árbol—, pero el panel no tenía nada que pintar porque `loadSession` estaba fuera de v1.
+
+**D191 · `session/load` reenvía el camino de la hoja con las reglas del vivo.** Se anuncia
+`loadSession: true` y `session/load` monta la sesión (con los servidores MCP del cliente si el
+despliegue los permite) y emite las actualizaciones **antes** de responder: `user_message_chunk` por
+el mensaje del usuario, `agent_message_chunk` por el del modelo —el mensaje cerrado, no sus deltas,
+que es lo que el transcript guarda—, y por cada tool un `tool_call` ya `completed` seguido de su
+`tool_call_update` con el resultado y el diff. Los mensajes `system` no se reenvían: el prompt y la
+compactación son contexto del modelo, no conversación del editor. La proyección es pura
+(`historyUpdates`) y se prueba con mensajes fabricados.
+
+**Validación.** 3 pruebas: el reenvío en orden con usuario, modelo y tools en el extremo a extremo
+(`acp-server.test.ts`), el rechazo de una sesión desconocida y de un `cwd` ajeno, y la proyección pura
+con sus reglas de `system` y de tool (`acp-content.test.ts`). Suite en **1031** y `deno task verify`
+en 0.
+
+**Queda de M21.6.** `available_commands_update` y `toolCallId` en el seam.

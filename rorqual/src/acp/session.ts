@@ -25,7 +25,13 @@ import type {
 } from "../contracts.ts"
 import type { PathPort, PathStyle } from "../capabilities/paths.ts"
 import { type AcpConnection, AcpError } from "./connection.ts"
-import { promptText, toolCallFor, toolCallUpdateFor, usageUpdateFor } from "./content.ts"
+import {
+  historyUpdates,
+  promptText,
+  toolCallFor,
+  toolCallUpdateFor,
+  usageUpdateFor,
+} from "./content.ts"
 import {
   ACP_RESOURCE_NOT_FOUND,
   type AcpRequestId,
@@ -175,6 +181,21 @@ export class AcpSessions {
     const record: SessionRecord = { id: managed.id, managed }
     this.#records.set(managed.id, record)
     this.#adopt(record)
+  }
+
+  /**
+   * `session/load`: monta la sesión y **reenvía** su conversación.
+   *
+   * Es `resume` más el historial. Las actualizaciones se escriben antes de que el método responda
+   * —el despacho espera a este `await`—, que es lo que el protocolo exige para que el cliente
+   * reconstruya el hilo en orden.
+   */
+  async load(params: ResumeSessionParams): Promise<void> {
+    await this.resume(params)
+    const messages = this.#store.history(params.sessionId) ?? []
+    const record = this.#records.get(params.sessionId)
+    if (record === undefined) return
+    for (const update of historyUpdates(messages)) this.#update(record, update)
   }
 
   /** `session/list`: las sesiones del store, opcionalmente filtradas por `cwd`. */
