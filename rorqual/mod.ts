@@ -205,6 +205,7 @@ export {
   defaultComposition,
   defaultCompositionEntry,
   type DefaultCompositionOptions,
+  delegatingComposition,
   type SessionCompositionEntry,
 } from "./src/composition.ts"
 export {

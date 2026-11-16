@@ -101,15 +101,15 @@ deno run --env-file=.env --allow-env --allow-net examples/openai-agent.ts
 
 Variables que entienden los ejemplos:
 
-| Variable               | Para qué sirve                                                 |
-| ---------------------- | -------------------------------------------------------------- |
-| `OPENAI_API_KEY`       | Credencial del proveedor OpenAI-compatible.                    |
-| `OPENAI_MODEL`         | Modelo a invocar (aquí, `openai/gpt-6-luna` vía OpenRouter).   |
-| `OPENAI_BASE_URL`      | Endpoint alternativo; por defecto `https://api.openai.com/v1`. |
+| Variable                 | Para qué sirve                                                                                                                                                                     |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OPENAI_API_KEY`         | Credencial del proveedor OpenAI-compatible.                                                                                                                                        |
+| `OPENAI_MODEL`           | Modelo a invocar (aquí, `openai/gpt-6-luna` vía OpenRouter).                                                                                                                       |
+| `OPENAI_BASE_URL`        | Endpoint alternativo; por defecto `https://api.openai.com/v1`.                                                                                                                     |
 | `RORQUAL_CONTEXT_WINDOW` | Ventana de contexto del modelo, en tokens (p. ej. `1050000`). Sin ella no hay medidor de contexto ni indicador de uso en el editor, y la compactación usa su criterio conservador. |
-| `RORQUAL_HTTP_TOKEN`   | Token `Bearer` que autentica a los clientes del servidor HTTP. |
-| `RORQUAL_HTTP_PORT`    | Puerto del servidor; por defecto `8787` (`0` pide uno libre).  |
-| `RORQUAL_HTTP_ORIGINS` | Orígenes CORS separados por comas; vacío = solo mismo origen.  |
+| `RORQUAL_HTTP_TOKEN`     | Token `Bearer` que autentica a los clientes del servidor HTTP.                                                                                                                     |
+| `RORQUAL_HTTP_PORT`      | Puerto del servidor; por defecto `8787` (`0` pide uno libre).                                                                                                                      |
+| `RORQUAL_HTTP_ORIGINS`   | Orígenes CORS separados por comas; vacío = solo mismo origen.                                                                                                                      |
 
 Si necesitas un token nuevo (es una cadena opaca, no se firma ni se deriva de nada):
 
@@ -364,24 +364,24 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web
 Atajo de desarrollo: `deno task example:<host>:ui`.
 
 Abre el **enlace de lanzamiento** que imprime el bin: deja la cookie `HttpOnly` y redirige al
-cliente. Es de un solo uso y vive en memoria del proceso, así que reiniciar emite uno nuevo; el token
-del operador nunca viaja en la URL ni lo lee la página. La entrada no es un formulario: no hay token
-en la página, ni base URL configurable, ni `sessionStorage`. `web` no hereda `RORQUAL_HTTP_TOKEN` (el
-bin solo traduce el entorno a flags en `serve`); si quieres una credencial estable entre reinicios,
-pasa `--token` y usa `POST /auth/exchange` desde un script.
+cliente. Es de un solo uso y vive en memoria del proceso, así que reiniciar emite uno nuevo; el
+token del operador nunca viaja en la URL ni lo lee la página. La entrada no es un formulario: no hay
+token en la página, ni base URL configurable, ni `sessionStorage`. `web` no hereda
+`RORQUAL_HTTP_TOKEN` (el bin solo traduce el entorno a flags en `serve`); si quieres una credencial
+estable entre reinicios, pasa `--token` y usa `POST /auth/exchange` desde un script.
 
 Desde el cliente: barra lateral de sesiones agrupadas por workspace (crear, seleccionar, borrar en
 dos pasos, cuarentena de archivos ilegibles), panel de conversación con historial, tool calls,
 aprobaciones con sus ámbitos, texto en vuelo de `run.delta`, envío y cancelación del run. El stream
-se consume con `fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en vez
-de reintentar.
+se consume con `fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en
+vez de reintentar.
 
 El catálogo de assets es único para los tres arneses (`hosts/shared/assets.ts`): Deno y Bun importan
 `web/` como texto y Node lo lee con `node:fs`, pero las rutas, los tipos de contenido y la CSP viven
 en un solo sitio. La CSP es de mismo origen (`default-src 'self'`, `connect-src 'self'`).
 
-`web` no monta CORS: cliente y API comparten origen. En `serve`, un cliente servido desde otro origen
-pasa por `--origins` (`RORQUAL_HTTP_ORIGINS` en el bin).
+`web` no monta CORS: cliente y API comparten origen. En `serve`, un cliente servido desde otro
+origen pasa por `--origins` (`RORQUAL_HTTP_ORIGINS` en el bin).
 
 ### 4.4 Agente en un editor (ACP)
 
@@ -409,11 +409,11 @@ fallo de arranque lo muestra el editor sin romper la conexión.
 Tres cosas que conviene saber antes de configurarlo:
 
 - **Un proceso por workspace.** La raíz de `fs`, el `cwd` de `shell` y el `cwd` que pide el editor
-  tienen que coincidir. Un `session/new` con otro directorio se rechaza con `-32602` y un mensaje que
-  dice cuál es el workspace del proceso; no se finge. `additionalDirectories` tampoco se admite.
+  tienen que coincidir. Un `session/new` con otro directorio se rechaza con `-32602` y un mensaje
+  que dice cuál es el workspace del proceso; no se finge. `additionalDirectories` tampoco se admite.
 - **Las aprobaciones necesitan una composición que las monte.** Con el perfil `default` no hay nada
-  que aprobar ni archivos que escribir; el agente avisa por `stderr`. Para trabajar de verdad, usa un
-  perfil cuya composición sea `capabilities`:
+  que aprobar ni archivos que escribir; el agente avisa por `stderr`. Para trabajar de verdad, usa
+  un perfil cuya composición sea `capabilities`:
 
   ```bash
   rorqual --profile dev acp      # dev declara la composición capabilities
@@ -434,9 +434,9 @@ rorqual --profile dev acp --client-mcp
 
 Cada llamada a una tool MCP sigue pasando por aprobación, y el servidor se cierra con la sesión. Si
 no arranca, se informa y la sesión sigue viva sin sus tools. Tampoco acepta un `cwd` ni un
-`systemPrompt` por sesión —esos sí se rechazan con `-32602`—, y no aplica modos de ACP. Al reabrir un hilo, `session/load`
-reenvía la conversación para que el editor la pinte, y `session/resume` continúa sin repetir
-mensajes.
+`systemPrompt` por sesión —esos sí se rechazan con `-32602`—, y no aplica modos de ACP. Al reabrir
+un hilo, `session/load` reenvía la conversación para que el editor la pinte, y `session/resume`
+continúa sin repetir mensajes.
 
 Para probarlo sin editor, el smoke habla JSON-RPC crudo contra el bin real:
 
@@ -542,7 +542,9 @@ Reglas que conviene conocer:
   primero y las reglas persistentes solo afinan el `ask`.
 - **La composición por defecto sigue siendo `default`.** Un perfil es la forma de elegir
   `capabilities`, que monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay
-  store.
+  store. `delegating` es la misma composición más subagentes (M11): registra `subagent_explore`
+  —solo lectura— y `subagent_work` —escribe con la política degradada del hijo— y no cambia la
+  superficie de quien no la elige.
 - **Los perfiles de fábrica se siembran, no se imponen.** `profiles/dev/profile.json` y
   `profiles/creator/profile.json` se escriben solo si faltan; si ya existen no se tocan, aunque no
   validen. En Deno, `run_command` necesita además el permiso de ejecución con la allowlist del
@@ -1069,8 +1071,16 @@ export const component = {
 Se instala como cualquier artefacto, con `mount: "profile"` en el manifiesto:
 
 ```json
-{ "id": "surface", "purpose": "Surface route", "format": "source", "scope": "profile",
-  "mount": "profile", "entry": "…", "provides": [], "consumes": ["http"] }
+{
+  "id": "surface",
+  "purpose": "Surface route",
+  "format": "source",
+  "scope": "profile",
+  "mount": "profile",
+  "entry": "…",
+  "provides": [],
+  "consumes": ["http"]
+}
 ```
 
 El efecto llega en el **siguiente arranque** de `serve`/`web` con `--profile`; no hay HMR, y las

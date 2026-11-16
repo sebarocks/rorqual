@@ -30,7 +30,7 @@ estado vigente o conserva historia.
 | [`markdown-cliente-web.md`](markdown-cliente-web.md) | **Implementado (M22, D183):** markdown en los mensajes del cliente web con el `lexer` de marked vendorizado y mapper propio; opciones evaluadas, decisión y entregas M22.1–M22.3 cerradas.     |
 | [`serve-plugin-first.md`](serve-plugin-first.md)     | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                  |
 | [`cliente-web-borrador.md`](cliente-web-borrador.md) | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                  |
-| [`subagentes.md`](subagentes.md)                     | **En implementación (M11.0–M11.3 hechas):** subagentes en proceso. Fija la autoridad heredada con techo, el resolvedor de composición como seam, las entregas M11.0–M11.6 y responde Q12.      |
+| [`subagentes.md`](subagentes.md)                     | **En implementación (M11.0–M11.4 hechas):** subagentes en proceso. Fija la autoridad heredada con techo, el resolvedor de composición como seam, las entregas M11.0–M11.6 y responde Q12.      |
 | [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md)     | Idea no comprometida: capa de UI generativa con A2UI.                                                                                                                                          |
 
 ## Histórico

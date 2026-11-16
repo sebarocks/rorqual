@@ -4,6 +4,7 @@ import {
   capabilitiesComposition,
   creatorComposition,
   defaultCompositionEntry,
+  delegatingComposition,
   homeLayout,
   type InstructionsOptions,
   jsonlApprovalRuleStore,
@@ -140,6 +141,15 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
         ...SHELL_OPTIONS,
         // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
         // con el transporte del host y se cierran con la sesión.
+        mcp: { stdio: nodeMcpStdio, diagnostics: (line: string) => console.error(line) },
+        ...(extensionStore === undefined ? {} : { extensionStore }),
+      }),
+      delegatingComposition({
+        workspace: layout.workspace,
+        fileSystem: nodeFileSystem,
+        pathPort: nodePathPort,
+        instructions,
+        ...SHELL_OPTIONS,
         mcp: { stdio: nodeMcpStdio, diagnostics: (line: string) => console.error(line) },
         ...(extensionStore === undefined ? {} : { extensionStore }),
       }),

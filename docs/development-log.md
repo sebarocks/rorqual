@@ -2149,3 +2149,25 @@ tool, no un identificador de preset. `model` y `cwd` piden cambios de contrato q
 **Validación.** 4 pruebas nuevas: la tool delega y rinde motivo y uso, el esquema solo declara
 `prompt`, un prompt vacío falla cerrado y un preset que monta la capacidad viola la profundidad 1.
 Suite en **1058** y `deno task verify` en 0.
+
+### M11.4 — La entrada `delegating` (D196)
+
+`delegatingComposition` es `capabilities` con la capacidad `subagent` montada y una tool por preset:
+`subagent_explore` (lectura) y `subagent_work` (escritura). Los tres hosts la registran junto a
+`capabilities` y `creator`, así que un perfil la elige por nombre y ningún perfil existente cambia de
+superficie. Los presets montan su propio `fs` con los puertos del despliegue y la misma raíz: la
+capacidad corre en el árbol del hijo, de modo que su `authorize` lee el `approval` del hijo, delega
+en `fsTools`/`fsWriteTools` y no hereda nada marcado `service`. Cada preset añade su sección de rol y
+las instrucciones del proyecto si la composición las monta.
+
+El tope vive en la entrada: `maxTurns: 20` y `maxConcurrent: 4` para los hijos, porque la profundidad
+es fija en 1 y el cupo es la palanca de coste.
+
+**D196 · Profundidad fija en 1; el cupo es la palanca de coste, y la capacidad vive en una entrada
+nueva.** El tope vive en la entrada de composición, no en un ajuste de usuario. `delegating` es
+opt-in: `capabilities` no gana la tool y ningún perfil existente cambia. La profundidad configurable
+es P23.
+
+**Validación.** 3 pruebas nuevas: la capacidad del preset autoriza con el `approval` del hijo y en
+nombre de la sesión del padre (denegar y permitir), la entrada monta la capacidad y las dos tools, y
+el cupo rechaza un segundo hijo vivo. Suite en **1061** y `deno task verify` en 0.

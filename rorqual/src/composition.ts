@@ -27,16 +27,19 @@ import { localFileSystemBackend, type LocalFileSystemPort } from "./capabilities
 import { mcpSessionComponent, type McpSessionOptions } from "./capabilities/mcp-session.ts"
 import type { PathPort } from "./capabilities/paths.ts"
 import { type CommandRunner, shellProvider, shellTools } from "./capabilities/shell.ts"
+import { subagentComponent, subagentTool } from "./capabilities/subagent.ts"
 import { webProvider, webTools } from "./capabilities/web.ts"
 import { instructionsComponent, type InstructionsOptions } from "./capabilities/instructions.ts"
 import { tokenMeterComponent, type TokenMeterOptions } from "./capabilities/meter.ts"
 import { compactionComponent, type CompactionOptions } from "./capabilities/compaction.ts"
 import { promptComponent, type PromptOptions } from "./capabilities/prompt.ts"
+import { PROMPT_ORDERS } from "./prompt.ts"
 import type {
   ApprovalOutcome,
   ApprovalPolicy,
   BuilderPort,
   ExtensionStoreFactory,
+  SubagentPreset,
 } from "./contracts.ts"
 
 export interface DefaultCompositionOptions {
@@ -178,6 +181,117 @@ export function capabilitiesComposition(
  * El builder es el de referencia salvo que el despliegue inyecte otro: el contrato es el mismo y el
  * Creator no necesita saber cuál es (D168).
  */
+/**
+ * Composición `delegating`: el agente de trabajo más el subagente (M11.4).
+ *
+ * Es `capabilities` con la capacidad `subagent` montada y una tool por preset: `subagent_explore`
+ * (lectura) y `subagent_work` (escritura). Cada preset monta su propio `fs` en el árbol del hijo
+ * con los puertos de este despliegue, así que la escritura del hijo autoriza contra la política del
+ * hijo y no contra la del padre (D198). Es una entrada **opt-in**: un perfil la elige por nombre y
+ * `capabilities` no cambia su superficie (D196).
+ */
+export function delegatingComposition(
+  options: CapabilitiesCompositionOptions,
+): SessionCompositionEntry {
+  const base = capabilitiesComposition(options)
+  return {
+    name: "delegating",
+    description:
+      "Agente de trabajo con subagentes: exploración de solo lectura y trabajo sobre el workspace.",
+    kinds: base.kinds ?? [],
+    options: base.options,
+    build(settings) {
+      const tree = asComponents(base.build(settings))
+      const presets = delegatingPresets(options)
+      return [
+        ...tree,
+        // Turnos y cupo del hijo: la entrada de composición es donde vive el tope (D196).
+        subagentComponent({ presets, kinds: base.kinds ?? [], maxTurns: 20, maxConcurrent: 4 }),
+        ...presets.map((preset) =>
+          subagentTool({ name: `subagent_${preset.name}`, preset: preset.name })
+        ),
+      ]
+    },
+  }
+}
+
+/** Normaliza el árbol que devuelve una entrada registrada. */
+function asComponents(tree: Component | readonly Component[]): readonly Component[] {
+  return Array.isArray(tree) ? tree : [tree as Component]
+}
+
+const EXPLORE_ROLE =
+  "You are the exploration subagent. You can read the workspace and nothing else: you cannot " +
+  "write files or run commands. Find what the task asks for, quote the paths you used, and answer " +
+  "with what you found; if something is not there, say so instead of guessing."
+
+const WORK_ROLE =
+  "You are the work subagent. You can read, write and edit files inside the workspace and nothing " +
+  "else: you cannot run commands. Make the change the task asks for, verify it by reading the " +
+  "result, and answer with exactly what you changed."
+
+/**
+ * Los dos presets de v1.
+ *
+ * Montan `fs` con los puertos del despliegue y la misma raíz: la capacidad corre en el árbol del
+ * hijo, así que su `authorize` lee el `approval` del hijo. `explore` no declara `kinds` porque no
+ * produce ninguna operación guardada; `work` declara `fs.write`, que el resolvedor comprueba contra
+ * los del padre.
+ */
+function delegatingPresets(
+  options: CapabilitiesCompositionOptions,
+): readonly SubagentPreset[] {
+  const backend = () =>
+    localFileSystemBackend({ roots: [options.workspace], fileSystem: options.fileSystem })
+  const shared = (): readonly Component[] => [
+    environmentContextComponent(),
+    ...(options.instructions === false ? [] : [
+      instructionsComponent({
+        ...(options.instructions ?? {}),
+        fileSystem: options.fileSystem,
+      }),
+    ]),
+  ]
+  return [
+    {
+      name: "explore",
+      description: "Exploración de solo lectura del workspace.",
+      kinds: [],
+      tools: [],
+      build: () => [
+        presetPrompt(EXPLORE_ROLE),
+        ...shared(),
+        fsProvider({ backend: backend(), writable: false }),
+        fsTools(),
+      ],
+    },
+    {
+      name: "work",
+      description: "Trabajo sobre el workspace: leer, escribir y editar archivos.",
+      kinds: ["fs.write"],
+      tools: [],
+      build: () => [
+        presetPrompt(WORK_ROLE),
+        ...shared(),
+        fsProvider({ backend: backend(), writable: true }),
+        fsTools(),
+        fsWriteTools(),
+      ],
+    },
+  ]
+}
+
+/** Sección de rol del preset; el ámbito y la degradación los añade la capacidad. */
+function presetPrompt(text: string): Component {
+  return {
+    inject: ["prompt"],
+    provide: [],
+    apply: async function* (ctx) {
+      yield ctx.prompt.section({ name: "subagent-role", order: PROMPT_ORDERS.RULES, text })
+    },
+  }
+}
+
 export function creatorComposition(
   options: CapabilitiesCompositionOptions & { readonly builder?: BuilderPort },
 ): SessionCompositionEntry {

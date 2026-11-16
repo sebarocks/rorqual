@@ -9,16 +9,19 @@ import { assertEquals, assertRejects, assertThrows } from "@std/assert"
 import { type Component, Context } from "@stroma/core"
 import {
   approvalComponent,
+  type ApprovalPolicy,
   type ApprovalPolicyContext,
   type AuthorityCeiling,
   compositionResolver,
   containmentProvider,
+  delegatingComposition,
   eventsComponent,
   type ExecutionMode,
   HarnessError,
   type Llm,
   llmProvider,
   type LlmRequest,
+  type LocalFileSystemPort,
   memorySessionProvider,
   promptComponent,
   subagentComponent,
@@ -167,6 +170,7 @@ async function parentTree(options: {
   readonly tools?: readonly ToolDefinition[]
   readonly approval?: boolean
   readonly mode?: ExecutionMode
+  readonly policy?: ApprovalPolicy
 }): Promise<Context> {
   const ctx = Context.create()
   const containment = {
@@ -180,7 +184,10 @@ async function parentTree(options: {
   await ctx.use(memorySessionProvider()).await()
   await ctx.use(promptComponent()).await()
   await ctx.use(containmentProvider(containment)).await()
-  if (options.approval !== false) await ctx.use(approvalComponent()).await()
+  if (options.approval !== false) {
+    await ctx.use(approvalComponent(options.policy === undefined ? {} : { policy: options.policy }))
+      .await()
+  }
   return ctx
 }
 
@@ -439,5 +446,157 @@ Deno.test("un preset que monta la capacidad de subagente viola la profundidad 1"
     HarnessError,
     "cannot mount the subagent capability",
   )
+  await ctx.fiber.dispose()
+})
+
+/** Config de la sesión padre, como la entrega el store a cada componente de la composición. */
+function parentConfig(id = "parent-1") {
+  return {
+    id,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    containment: { mode: "full", enforcement: "none", backend: "none" } as const,
+    workspace: "/workspace",
+  }
+}
+
+/** Capacidad que autoriza en su servicio, como `fs`: la monta el preset en el árbol del hijo. */
+function serviceAuthorizedTool(): Component {
+  return {
+    inject: ["approval", "tools"],
+    provide: [],
+    apply: async function* (ctx) {
+      const tool: ToolDefinition = {
+        name: "custom_write",
+        // No se hereda: el preset la monta donde corre.
+        authority: "service",
+        execute: async () => {
+          const decision = await ctx.approval.authorize({
+            sessionId: "child",
+            kind: "fs.write",
+            tool: "custom_write",
+            input: null,
+            summary: "write",
+          })
+          return decision.outcome
+        },
+      }
+      yield ctx.tools.register(tool)
+    },
+  }
+}
+
+Deno.test("la capacidad del preset autoriza con el approval del hijo, en nombre del padre", async () => {
+  const run = async (verdict: "allow" | "deny") => {
+    const calls: { kind: string; sessionId: string }[] = []
+    const policy: ApprovalPolicy = (context) => {
+      calls.push({ kind: context.kind, sessionId: context.sessionId })
+      return context.kind === "fs.write" ? verdict : "ask"
+    }
+    let turn = 0
+    const llm: Llm = {
+      complete() {
+        turn += 1
+        return Promise.resolve(
+          turn === 1
+            ? { content: "", toolCalls: [{ id: "call-1", name: "custom_write", input: {} }] }
+            : { content: "listo" },
+        )
+      },
+    }
+    const ctx = await parentTree({ llm, policy })
+    await ctx.use(
+      subagentComponent({
+        presets: [preset({ kinds: ["fs.write"], build: () => [serviceAuthorizedTool()] })],
+        kinds: ["fs.write"],
+      }),
+      parentConfig(),
+    ).await()
+
+    const result = await ctx.subagent.run({
+      prompt: "escribe",
+      preset: "explore",
+      signal: new AbortController().signal,
+    })
+    await ctx.fiber.dispose()
+    return { result, calls }
+  }
+
+  // El padre deniega: el hijo deniega. El padre permite: el hijo permite. La decisión se consulta
+  // siempre en nombre de la sesión del padre, aunque la capacidad corra en el árbol del hijo.
+  const denied = await run("deny")
+  assertEquals(denied.result.stopReason, "completed")
+  assertEquals(denied.calls, [{ kind: "fs.write", sessionId: "parent-1" }])
+  assertEquals(denied.result.output, "listo")
+
+  const allowed = await run("allow")
+  assertEquals(allowed.calls, [{ kind: "fs.write", sessionId: "parent-1" }])
+  assertEquals(allowed.result.output, "listo")
+})
+
+Deno.test("la entrada delegating monta la capacidad y las tools de sus presets", async () => {
+  const disk: LocalFileSystemPort = {
+    pathStyle: "posix",
+    realPath: (path) => Promise.resolve(path),
+    stat: () => Promise.reject(new Error("the tree is only mounted")),
+    readFile: () => Promise.reject(new Error("the tree is only mounted")),
+    readDir: () => Promise.reject(new Error("the tree is only mounted")),
+    // `writable: true` en el preset `work` exige un puerto que sepa escribir; no se llama aquí.
+    writeFile: () => Promise.reject(new Error("the tree is only mounted")),
+  }
+  const entry = delegatingComposition({
+    workspace: "/workspace",
+    fileSystem: disk,
+    pathPort: disk,
+    instructions: false,
+  })
+  const ctx = Context.create()
+  const config = parentConfig()
+  await ctx.use(eventsComponent(), config).await()
+  await ctx.use(llmProvider(scriptedLlm([])), config).await()
+  await ctx.use(toolsProvider([]), config).await()
+  await ctx.use(memorySessionProvider(), config).await()
+  await ctx.use(promptComponent(), config).await()
+  await ctx.use(containmentProvider(config.containment), config).await()
+  const tree = entry.build({})
+  for (const component of Array.isArray(tree) ? tree : [tree]) {
+    await ctx.use(component, config).await()
+  }
+
+  const names = ctx.tools.list().map((tool) => tool.name)
+  assertEquals(names.includes("subagent_explore"), true)
+  assertEquals(names.includes("subagent_work"), true)
+  assertEquals(ctx.get("subagent") !== undefined, true)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el cupo acota los hijos vivos por llamada", async () => {
+  let started!: () => void
+  const startedPromise = new Promise<void>((resolve) => started = resolve)
+  const llm: Llm = {
+    complete({ signal }) {
+      started()
+      return new Promise((_resolve, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true })
+      })
+    },
+  }
+  const ctx = await parentTree({ llm })
+  await ctx.use(subagentComponent({ presets: [preset()], kinds: [], maxConcurrent: 1 })).await()
+  const controller = new AbortController()
+
+  const first = ctx.subagent.run({ prompt: "a", preset: "explore", signal: controller.signal })
+  await startedPromise
+  await assertRejects(
+    () =>
+      ctx.subagent.run({
+        prompt: "b",
+        preset: "explore",
+        signal: new AbortController().signal,
+      }),
+    HarnessError,
+    "at most 1 subagents",
+  )
+  controller.abort()
+  assertEquals((await first).stopReason, "aborted")
   await ctx.fiber.dispose()
 })

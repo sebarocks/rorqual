@@ -186,6 +186,13 @@ export interface SubagentOptions {
   readonly kinds: readonly string[]
   /** Turnos del hijo. Por defecto 20, el mismo que el agente. */
   readonly maxTurns?: number
+  /**
+   * Hijos vivos a la vez. Por defecto 4.
+   *
+   * Es la palanca real de coste (D196): la profundidad está fija en 1, así que lo que se acota es
+   * cuántos corren en paralelo.
+   */
+  readonly maxConcurrent?: number
 }
 
 /** Publica `subagent` en el árbol de la sesión padre. */
@@ -195,6 +202,10 @@ export function subagentComponent(options: SubagentOptions): Component {
     throw new RangeError("maxTurns must be a positive integer")
   }
   const kinds = [...options.kinds]
+  const maxConcurrent = options.maxConcurrent ?? 4
+  if (!Number.isInteger(maxConcurrent) || maxConcurrent < 1) {
+    throw new RangeError("maxConcurrent must be a positive integer")
+  }
 
   return {
     inject: ["llm", "tools", "containment"],
@@ -221,6 +232,7 @@ export function subagentComponent(options: SubagentOptions): Component {
         presets: options.presets,
         definitions: () => ctx.tools.definitions(),
       })
+      let live = 0
 
       const service: SubagentService = {
         presets: options.presets,
@@ -232,6 +244,13 @@ export function subagentComponent(options: SubagentOptions): Component {
             kinds,
             approval: authority,
           })
+          if (live >= maxConcurrent) {
+            throw new HarnessError(
+              "conflict",
+              `at most ${maxConcurrent} subagents can run at once`,
+            )
+          }
+          live += 1
           const config: ChildConfig = {
             id: crypto.randomUUID(),
             createdAt: new Date().toISOString(),
@@ -275,6 +294,7 @@ export function subagentComponent(options: SubagentOptions): Component {
               await unmount()
             }
           } finally {
+            live -= 1
             await child.fiber.dispose()
           }
         },
