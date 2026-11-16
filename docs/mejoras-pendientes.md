@@ -374,7 +374,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Estado.** **Plan escrito, no implementado.** Diseño en [`subagentes.md`](subagentes.md):
   entregas M11.0–M11.6, decisiones propuestas D193–D200 y Q12 respondida. Deuda nueva: **P22**
   (aprobación `ask` de un hijo), **P23** (profundidad configurable), **P24** (presets instalables
-  por artefacto), **P25** (tools con autoridad en su propio servicio), **P26** (auditoría durable
+  por artefacto), **P25** (`shell`, `web` y extensiones en un preset), **P26** (auditoría durable
   del hijo) y **P27** (modelo y `cwd` por invocación).
 - **Problema.** Todo el trabajo ocurre en un solo hilo: no hay delegación ni paralelismo real de
   investigación.
@@ -386,8 +386,9 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   amplía autoridad** (contención y aprobación se heredan, con techo y leyendo la política viva),
   **no hay sandboxing** en esta entrega, porque un hijo en proceso no crea frontera nueva, la
   capacidad vive en una entrada **opt-in** para no cambiar la superficie de los perfiles existentes,
-  y las tools que autorizan en su propio servicio quedan fuera (**P25**), igual que su auditoría
-  (**P26**).
+  y cada preset monta en el árbol del hijo las capacidades que autorizan en su propio servicio —v1:
+  `fs`— para que decidan con `approval` del hijo; `shell`, `web` y extensiones quedan como **P25**,
+  igual que la auditoría (**P26**).
 - **Coste.** Grande.
 - **Riesgos.** Coste de tokens y sesiones huérfanas; el modelo puede delegar en bucle; que el hijo
   escale privilegio por composición, que es lo que el techo del resolvedor impide; y que una tool

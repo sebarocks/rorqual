@@ -3,9 +3,9 @@
 | Campo        | Valor                                                                                                                                                                                                                                                     |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estado       | **Plan, no implementado.** Ficha M11 de [`mejoras-pendientes.md`](mejoras-pendientes.md); responde Q12.                                                                                                                                                   |
-| Ámbito       | `agent`, `sessions`, `composition`, `providers`, una capacidad nueva `capabilities/subagent` y el registro de composiciones. No toca `@stroma/core`.                                                                                                      |
+| Ámbito       | `agent`, `sessions`, `composition`, `contracts`, `providers`, una capacidad nueva `capabilities/subagent` y el registro de composiciones. No toca `@stroma/core`.                                                                                         |
 | Decisiones   | D193–D200, propuestas; se registran en [`development-log.md`](development-log.md) al cerrar cada entrega.                                                                                                                                                 |
-| Deuda        | **P22** aprobación `ask` de un hijo, **P23** profundidad configurable, **P24** presets instalables por artefacto (nivel 3), **P25** tools con autoridad en su propio servicio, **P26** auditoría durable del hijo, **P27** modelo y `cwd` por invocación. |
+| Deuda        | **P22** aprobación `ask` de un hijo, **P23** profundidad configurable, **P24** presets instalables por artefacto (nivel 3), **P25** `shell`, `web` y extensiones en un preset, **P26** auditoría durable del hijo, **P27** modelo y `cwd` por invocación. |
 | Verificación | `deno task verify` en 0, prueba de la regla de autoridad (un hijo no puede más que el padre) y e2e de la tool con un LLM simulado.                                                                                                                        |
 
 ## 1. Problema
@@ -49,12 +49,14 @@ Lo que falta:
   `resolve`, `pending`, `scopes` y `update`, pero no la política viva
   ([`contracts.ts:2426-2458`](../rorqual/src/contracts.ts#L2426-L2458)). Heredar y degradar la tabla
   del padre exige esa lectura: es el contrato que añade M11.1.
-- **Tres capacidades autorizan fuera del seam de tools.** `run_command`, `http_fetch` mutante y las
-  tools de instalación autorizan dentro de su servicio, contra el `approval` de la sesión que las
-  montó ([`shell.ts:412-442`](../rorqual/src/capabilities/shell.ts#L412-L442),
+- **Cuatro capacidades autorizan fuera del seam de tools.** `fs` (en la escritura), `shell`, `web`
+  mutante y la instalación autorizan dentro de su servicio, contra el `approval` del árbol que las
+  montó ([`fs.ts:281`](../rorqual/src/capabilities/fs.ts#L281),
+  [`shell.ts:412-442`](../rorqual/src/capabilities/shell.ts#L412-L442),
   [`web.ts:631`](../rorqual/src/capabilities/web.ts#L631),
   [`extension-tools.ts:89`](../rorqual/src/capabilities/extension-tools.ts#L89)). Heredar su
-  definición deja la decisión en el padre, así que esas tools quedan fuera de v1 (D198).
+  definición dejaría la decisión en el padre, así que un preset monta esas capacidades **en el árbol
+  del hijo** y no hereda sus tools (D198).
 - **La composición es del proceso, no de la sesión.** `composition` es opción del store, resuelta
   una vez al lanzar y reutilizada por todas las sesiones
   ([`sessions.ts:112`](../rorqual/src/sessions.ts#L112),
@@ -103,16 +105,17 @@ respuesta de la tool
 
 ### 4.1 Qué hereda y qué elige el hijo
 
-| Eje        | Herencia                                        | Elección                                           |
-| ---------- | ----------------------------------------------- | -------------------------------------------------- |
-| Contención | `min(modo del padre)`                           | —                                                  |
-| Aprobación | Política viva del padre, degradada              | —                                                  |
-| `kinds`    | Subconjunto de los del padre                    | El preset declara los suyos, acotados por el techo |
-| Tools      | Definiciones del padre que autorizan en el seam | Allowlist del preset                               |
-| Prompt     | —                                               | Secciones del preset, más la declaración de ámbito |
-| Modelo     | El del padre                                    | — (P27)                                            |
-| `cwd`      | El del padre                                    | — (P27)                                            |
-| Transcript | —                                               | Efímero, propio del hijo                           |
+| Eje         | Herencia                                        | Elección                                                             |
+| ----------- | ----------------------------------------------- | -------------------------------------------------------------------- |
+| Contención  | `min(modo del padre)`                           | —                                                                    |
+| Aprobación  | Política viva del padre, degradada              | —                                                                    |
+| `kinds`     | Subconjunto de los del padre                    | El preset declara los suyos, acotados por el techo                   |
+| Tools       | Definiciones del padre que autorizan en el seam | Allowlist del preset                                                 |
+| Capacidades | —                                               | El preset monta `fs` en el árbol del hijo, con los puertos del padre |
+| Prompt      | —                                               | Secciones del preset, más la declaración de ámbito                   |
+| Modelo      | El del padre                                    | — (P27)                                                              |
+| `cwd`       | El del padre                                    | — (P27)                                                              |
+| Transcript  | —                                               | Efímero, propio del hijo                                             |
 
 El hijo **no** hereda el transcript del padre. Si la tarea necesita contexto, el prompt lo lleva.
 Eso es lo que hace barato el montaje y lo que separa al subagente de un `fork`.
@@ -151,14 +154,19 @@ nombre cae en `deny`, nunca en `ask`: `policyFromTable` cae en `ask` por defecto
 ([`composition.ts:394-411`](../rorqual/src/composition.ts#L394-L411)), y esa es la trampa que la
 degradación tiene que evitar.
 
-**Qué tools se pueden heredar.** El hijo ejecuta el cuerpo de la definición del padre, y tres
-capacidades autorizan dentro de su propio servicio, contra el `approval` de la sesión que las montó
-([`shell.ts:412-442`](../rorqual/src/capabilities/shell.ts#L412-L442),
+**Qué tools se pueden heredar.** El hijo ejecuta el cuerpo de la definición que hereda, y cuatro
+capacidades autorizan dentro de su propio servicio, contra el `approval` del árbol que las montó
+([`fs.ts:281`](../rorqual/src/capabilities/fs.ts#L281),
+[`shell.ts:412-442`](../rorqual/src/capabilities/shell.ts#L412-L442),
 [`web.ts:631`](../rorqual/src/capabilities/web.ts#L631),
-[`extension-tools.ts:89`](../rorqual/src/capabilities/extension-tools.ts#L89)). Heredarlas saltaría
-la tabla degradada y podría abrir una solicitud en la sesión del padre, así que el resolvedor
-rechaza un nombre que no autorice en el seam (D198). Cubrir el caso con servicios propios del hijo
-es **P25**.
+[`extension-tools.ts:89`](../rorqual/src/capabilities/extension-tools.ts#L89)). Heredar esas
+definiciones saltaría la política degradada y podría abrir una solicitud en la sesión del padre.
+
+Por eso la autoridad sigue al **árbol donde corre la tool**, no al prompt del hijo: la definición
+declara dónde autoriza (`authority: "service"`) y el resolvedor rechaza esos nombres; la capacidad
+que el preset necesita la monta el propio preset en el árbol del hijo, con los puertos del padre, de
+modo que su `authorize` lee el `approval` del hijo. En v1 eso cubre `fs` —lectura y escritura—, que
+es lo que hace útil a `subagent_work`; montar `shell`, `web` o el host de extensiones es **P25**.
 
 ### 4.3 Profundidad y cupo
 
@@ -196,10 +204,13 @@ nivel 3 cambia su implementación y no su contrato. Esperar lo encarece: agrega 
 revisiones vivas, aprobación con grafo y recomposición en caliente a un problema que hoy no tiene
 ninguna de las tres. Un preset de subagente instalable por artefacto es **P24**.
 
-**D198 · Solo se heredan las tools que autorizan en el seam.** `run_command`, `http_fetch` mutante y
-las tools de instalación quedan fuera de v1: su autoridad vive en su servicio y el hijo no puede
-degradarla. Un preset que las nombre falla al resolver, no al ejecutar. Darle al hijo servicios
-propios es **P25**.
+**D198 · La autoridad sigue al árbol donde corre la tool: se hereda solo lo que autoriza en el seam,
+y el preset monta sus capacidades.** Cuatro capacidades —`fs` en la escritura, `shell`, `web`
+mutante e instalación— autorizan en su servicio contra el `approval` del árbol que las montó, así
+que heredar su definición saltaría la política degradada. El resolvedor rechaza esas tools y el
+preset monta la capacidad que necesita en el árbol del hijo, con los puertos del padre: allí
+`authorize` lee el `approval` del hijo y no el del padre. En v1 el preset monta `fs`; `shell`, `web`
+y el host de extensiones son **P25**.
 
 **D199 · Una tool por preset; ni preset, ni modelo, ni `cwd` en el esquema.** El modelo elige la
 tool (`subagent_explore`, `subagent_work`), no un identificador de preset. `model` y `cwd` piden
@@ -219,14 +230,20 @@ export interface SubagentPreset {
   readonly description: string
   /** Clases de operación del preset; deben ser subconjunto de las del padre. */
   readonly kinds: readonly string[]
-  /** Nombres de tool del padre que el hijo puede montar. Un nombre ausente es un error. */
+  /**
+   * Nombres de tool del padre que el hijo hereda. Un nombre ausente del registro del padre, o una
+   * tool que autoriza en su propio servicio, es un error al resolver.
+   */
   readonly tools: readonly string[]
+  /** Árbol de la fase 2: prompt y capacidades que corre el hijo, como `fs`. */
+  readonly build?: () => readonly Component[]
 }
 
 /** Techo que el resolvedor aplica y que la capacidad no puede relajar. */
 export interface AuthorityCeiling {
   readonly mode: ExecutionMode
   readonly kinds: readonly string[]
+  /** Política efectiva del padre, ya ligada a su sesión; el resolvedor la degrada. */
   readonly approval: ApprovalPolicy
 }
 
@@ -235,7 +252,15 @@ export interface ResolvedPreset {
   readonly name: string
   readonly kinds: readonly string[]
   readonly tools: readonly string[]
-  mount(target: Context): Promise<() => Promise<void>>
+  /** Política del hijo: `allow` del padre o `deny`, nunca `ask` (D195). */
+  readonly approval: ApprovalPolicy
+  /** Monta la fase 2 sobre el árbol del hijo y devuelve su retirada. */
+  mount(target: Context, config?: unknown): Promise<() => Promise<void>>
+}
+
+/** Resuelve un preset contra un techo. Es la costura que el nivel 3 reimplementaría. */
+export interface CompositionResolver {
+  resolve(name: string, ceiling: AuthorityCeiling): ResolvedPreset
 }
 
 /** Opciones de una invocación. El prompt es la tarea; el resto lo fija la tool. */
@@ -261,19 +286,21 @@ preset, profundidad, cupo, política, modelo ni `cwd`: el preset lo fija la tool
 decisiones del modelo (D199). Abrirlos es una pregunta de entregas posteriores (§11).
 
 `ApprovalService` gana `policy(): ApprovalPolicy`, la lectura de la autoridad viva que el resolvedor
-degrada. No cambia ningún otro método: `authorize` sigue siendo la única puerta de decisión.
+degrada. No cambia ningún otro método: `authorize` sigue siendo la única puerta de decisión. Y
+`ToolDefinition` gana `authority?: "seam" | "service"` —por defecto `seam`—, la marca que permite al
+resolvedor rechazar una tool heredable sin inspeccionar su cuerpo.
 
 ## 7. Entregas
 
-| Entrega | Contenido                                                                                                                                                                                                           | Depende de |
-| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| M11.0   | `runLoop(deps)` extraído de [`agent.ts`](../rorqual/src/agent.ts) con resultado `{ output, stopReason }`; `agentComponent` queda como adaptador que conserva el error de `max-turns`. Sin cambio de comportamiento. | —          |
-| M11.1   | `compositionResolver` y `AuthorityCeiling`: `policy()` en la aprobación, `kinds` subconjunto, degradación perezosa con `deny` de reserva, allowlist limitada al seam y validación al resolver.                      | M11.0      |
-| M11.2   | `subagentComponent`: montaje del árbol hijo en dos fases, contención heredada como servicio, `approval` con la política degradada, `Session` efímero, dispose en `finally`.                                         | M11.1      |
-| M11.3   | La tool `subagent` como fábrica sobre un preset: contrato, `inputSchema` con `prompt`, profundidad 1, cancelación compuesta y resultado con uso.                                                                    | M11.2      |
-| M11.4   | Entrada `delegating`: `subagent_explore` (solo lectura) y `subagent_work` (tools del seam del padre), con presets, cupo y `maxTurns`.                                                                               | M11.3      |
-| M11.5   | Fan-out acotado: `tasks` de 1 a 4, cupo por llamada y agregación de resultados en orden.                                                                                                                            | M11.3      |
-| M11.6   | Documentación —[`confianza.md`](confianza.md) (sin frontera nueva y sin auditoría del hijo), [`README.md`](README.md), este plan— y `deno task verify` en 0.                                                        | M11.4      |
+| Entrega | Contenido                                                                                                                                                                                                                            | Depende de |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- |
+| M11.0   | `runLoop(deps)` extraído de [`agent.ts`](../rorqual/src/agent.ts) con resultado `{ output, stopReason }`; `agentComponent` queda como adaptador que conserva el error de `max-turns`. Sin cambio de comportamiento.                  | —          |
+| M11.1   | `compositionResolver` y `AuthorityCeiling`: `policy()` en la aprobación, `authority` en la definición de tool, `kinds` subconjunto, degradación perezosa con `deny` de reserva, allowlist limitada al seam y validación al resolver. | M11.0      |
+| M11.2   | `subagentComponent`: montaje del árbol hijo en dos fases, contención heredada como servicio, `approval` con la política degradada, `Session` efímero, dispose en `finally`.                                                          | M11.1      |
+| M11.3   | La tool `subagent` como fábrica sobre un preset: contrato, `inputSchema` con `prompt`, profundidad 1, cancelación compuesta y resultado con uso.                                                                                     | M11.2      |
+| M11.4   | Entrada `delegating`: `subagent_explore` (fs de solo lectura) y `subagent_work` (fs escribible), cada preset con su árbol montado desde los puertos del padre, cupo y `maxTurns`.                                                    | M11.3      |
+| M11.5   | Fan-out acotado: `tasks` de 1 a 4, cupo por llamada y agregación de resultados en orden.                                                                                                                                             | M11.3      |
+| M11.6   | Documentación —[`confianza.md`](confianza.md) (sin frontera nueva y sin auditoría del hijo), [`README.md`](README.md), este plan— y `deno task verify` en 0.                                                                         | M11.4      |
 
 El orden no es negociable en los cuatro primeros: el resolvedor con techo antes del montaje, y el
 montaje antes de la tool. M11.5 y M11.6 se pueden intercambiar.
@@ -290,6 +317,8 @@ montaje antes de la tool. M11.5 y M11.6 se pueden intercambiar.
   es un error de composición; un nombre que autoriza en su propio servicio (`run_command`,
   `http_fetch`, instalación) es un error de composición; el hijo no ve ninguna tool `subagent*`.
 - **Sin solicitudes.** La corrida de un hijo no publica `approval.requested` en el bus del padre.
+- **Capacidad del preset.** Un preset que monta `fs` escribe con la política del hijo y no con la
+  del padre: si la política degradada deniega, la escritura se deniega aunque el padre la permita.
 - **Ciclo de vida.** El resultado espera al dispose del subárbol; cancelar la señal del padre aborta
   al hijo; ningún fiber del hijo sobrevive a la llamada; dos llamadas concurrentes no comparten
   estado.
@@ -311,9 +340,9 @@ montaje antes de la tool. M11.5 y M11.6 se pueden intercambiar.
   aparato de notificaciones, reanudación y sesiones huérfanas es lo que DSH necesitó para su modo
   background y no se justifica antes de tener demanda.
 - **Mensajes entre agentes.** `send_message` entre padre e hijo es otra capacidad.
-- **Tools que autorizan en su propio servicio.** `run_command`, `http_fetch` mutante y la
-  instalación de artefactos quedan fuera hasta que el hijo monte servicios propios o la autorización
-  se mueva al seam (**P25**). Un `subagent_work` sin `shell` es el precio de no filtrar autoridad.
+- **`shell`, `web` y extensiones en un preset.** v1 monta solo `fs` en el árbol del hijo. Las demás
+  capacidades que autorizan en su servicio piden sus puertos, sus límites y su política, y quedan
+  como **P25**.
 - **Auditoría durable del hijo.** Sus operaciones no llegan al `.jsonl` del padre: exigiría
   atribución por agente en el formato (**P26**).
 - **Modelo y `cwd` por invocación.** Piden ampliar `LlmRequest` y darle un `cwd` al `fs` (**P27**).
@@ -321,15 +350,15 @@ montaje antes de la tool. M11.5 y M11.6 se pueden intercambiar.
 
 ## 10. Riesgos
 
-| Riesgo                                              | Mitigación                                                                                              |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| El hijo escala privilegio por composición           | El techo se valida al resolver; las tres reglas de §4.2 se prueban por separado                         |
-| Fuga de fibers y hooks del subárbol                 | `Context.create()` no cuelga del padre: el dispose va en `finally`, y un test lo comprueba              |
-| Coste de tokens por delegación en bucle             | Profundidad 1, cupo por llamada y `maxTurns` del hijo; el resultado lleva `usage` para atribuirlo       |
-| El hijo aparece como actividad del padre            | El árbol hijo publica con su propia identidad; la tool devuelve el resultado en vez de emitir `run.*`   |
-| El hijo hereda una tool que autoriza en su servicio | El resolvedor rechaza esos nombres (D198) y una prueba comprueba que no se publica `approval.requested` |
-| El nivel 3 fuerza a rehacer el resolvedor           | El seam devuelve un handle montable opaco, no componentes; cambiar registro por loader queda detrás     |
-| Duplicar `approval` y que la política diverja       | El hijo no monta una política propia: degrada la viva del padre en cada llamada, y no escribe reglas    |
+| Riesgo                                              | Mitigación                                                                                            |
+| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| El hijo escala privilegio por composición           | El techo se valida al resolver; las tres reglas de §4.2 se prueban por separado                       |
+| Fuga de fibers y hooks del subárbol                 | `Context.create()` no cuelga del padre: el dispose va en `finally`, y un test lo comprueba            |
+| Coste de tokens por delegación en bucle             | Profundidad 1, cupo por llamada y `maxTurns` del hijo; el resultado lleva `usage` para atribuirlo     |
+| El hijo aparece como actividad del padre            | El árbol hijo publica con su propia identidad; la tool devuelve el resultado en vez de emitir `run.*` |
+| El hijo hereda una tool que autoriza en su servicio | El resolvedor rechaza esos nombres y el preset monta la capacidad en el árbol del hijo (D198)         |
+| El nivel 3 fuerza a rehacer el resolvedor           | El seam devuelve un handle montable opaco, no componentes; cambiar registro por loader queda detrás   |
+| Duplicar `approval` y que la política diverja       | El hijo no monta una política propia: degrada la viva del padre en cada llamada, y no escribe reglas  |
 
 ## 11. Preguntas abiertas
 
