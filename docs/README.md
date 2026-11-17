@@ -19,13 +19,13 @@ estado vigente o conserva historia.
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
 | [`mejoras-pendientes.md`](mejoras-pendientes.md)     | Backlog de mejoras (M) y deuda (P) derivado de comparar con DSH, pi, OpenCode y Codex.   |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D183): estado por fase, qué se decidió y qué se retiró.       |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D225): estado por fase, qué se decidió y qué se retiró.       |
 
 ## Planes
 
 | Documento                                            | Estado                                                                                                                                                                                          |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`nivel-3.md`](nivel-3.md)                           | **Análisis y decisiones, no implementado:** paso del nivel 2 al nivel 3, estado actual con evidencia, decisiones escritas (N3-1–N3-8) y añadidas (N3-A1–N3-A13), factibilidad por aspecto y camino por etapas. |
+| [`nivel-3.md`](nivel-3.md)                           | **Decisiones cerradas (D201–D225), no implementado:** paso del nivel 2 al nivel 3, estado actual con evidencia, las 24 decisiones con su `D`, factibilidad y un camino de dos etapas; la Etapa C salió del plan (D205). |
 | [`modo-serve.md`](modo-serve.md)                     | **Implementado (M18–M20, D179–D182):** `serve` y `web` como composiciones de plugins, `web` operable y superficie por perfil (S3-lite). El roster `plugins.ui` no se compromete (D180).         |
 | [`modo-acp.md`](modo-acp.md)                         | **Plan (M21), no implementado:** modo `acp` como transporte para editores. Fija el subconjunto de ACP v1, el reparto harness/lanzador, las entregas y un anexo sobre empezar desde el nivel 3.  |
 | [`markdown-cliente-web.md`](markdown-cliente-web.md) | **Implementado (M22, D183):** markdown en los mensajes del cliente web con el `lexer` de marked vendorizado y mapper propio; opciones evaluadas, decisión y entregas M22.1–M22.3 cerradas.      |

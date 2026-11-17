@@ -2,9 +2,9 @@
 
 | Campo      | Valor                                                                                                                                                                             |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Análisis y decisiones, no implementado.** Documento de trabajo de la rama `nivel-3`. El nivel 2 sigue siendo el vigente (D163, P19).                                            |
+| Estado     | **Decisiones cerradas, no implementado.** Documento de trabajo de la rama `nivel-3`. El nivel 2 sigue siendo el vigente (D163, P19).                                            |
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
-| Decisiones | Vigentes: D131, D156–D173, D174, D179–D182, D194, D197. Propuestas aquí: **N3-1 a N3-8** (ya escritas en la documentación) y **N3-A1 a N3-A15** (añadidas por este documento).     |
+| Decisiones | Cerradas todas en **D201–D225**: **N3-1 a N3-8**, **N3-A1 a N3-A15** y la **N3-A16** que abrió esta revisión, más las cuatro preguntas residuales de §11 (§10).     |
 | Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
 | Evidencia  | [`development-log.md`](development-log.md), [`mejoras-pendientes.md`](mejoras-pendientes.md), código de `rorqual/`, `launcher/`, `stroma/` y `hosts/`.                              |
 
@@ -14,8 +14,9 @@ cerrar una a una, con su recomendación y su coste a la vista. El registro conso
 
 Regla de trabajo: cuando una decisión de este documento se cierre, entra en
 [`development-log.md`](development-log.md) con su `D` nueva y, si genera trabajo, en
-[`mejoras-pendientes.md`](mejoras-pendientes.md) con su `P` (regla 3 de [`README.md`](README.md#L55-L61)).
-Mientras siga abierta, vive aquí con su identificador `N3-…`.
+[`mejoras-pendientes.md`](mejoras-pendientes.md) con su `P` (regla 3 de [`README.md`](README.md#L62)).
+Ninguna queda abierta: cada bloque conserva la pregunta y las opciones tal como se plantearon, y el
+panel de §10 registra la decisión tomada con su `D`.
 
 ---
 
@@ -151,8 +152,9 @@ ampliado.
 ## 4. Decisiones ya escritas (N3-1 a N3-8)
 
 Estas decisiones ya están planteadas en la documentación vigente. Aquí se recogen, se les da
-identificador estable y, donde el análisis lo permite, se añade opciones y recomendación. **Ninguna
-está cerrada.**
+identificador estable y, donde el análisis lo permite, se añade opciones y recomendación. **Todas
+cerradas** en esta revisión: cada bloque conserva la pregunta y las opciones, y la decisión tomada con
+su `D` está en §10.
 
 ### N3-1 · Contrato del modo como plugin
 
@@ -274,6 +276,7 @@ tabla es el índice; cada decisión tiene su bloque con la recomendación y el m
 | A13   | Caso de uso real de modo instalable                       | nombrarlo antes de empezar                 | C4           |
 | A14   | Dependencias externas y resolución de módulos             | bundler real; sin imports en el artefacto  | N3-5, A1, A2 |
 | A15   | Modos de enlace: inline o resuelto                        | `format` declara el modo; una identidad por plan | A14, A1, N3-7 |
+| A16   | Store global, recolección y re-verificación del cierre    | las tres, con raíces que incluyen sesiones vivas | A1, A2       |
 
 ### N3-A1 · Unidad del grafo: hash pinnado o rango semver
 
@@ -492,6 +495,23 @@ closure y hashes— y se añade una prueba de conformidad de que ambos modos pro
 comportamiento observable. Con eso es un producto y un modo de compatibilidad; sin eso, son dos
 productos.
 
+### N3-A16 · Store global, recolección y re-verificación del cierre
+
+**Pregunta.** ¿El store es por perfil como hoy, cuándo se recolecta lo que ninguna sesión referencia, y
+se comprueba al montar que lo que corre es el cierre aprobado?
+**Recomendación.** Las tres piezas juntas: **store global content-addressed** —con el hash como nombre
+de archivo, el dedup entre perfiles es automático y las aprobaciones siguen por perfil, porque son
+decisiones y no contenido—, **recolección con raíces** que incluyen el índice de cada perfil **y los
+cierres de las sesiones vivas**, y **re-verificación de la forma del cierre al montar**.
+**Por qué.** Hoy `forProfile(name)` duplica cada artefacto una vez por perfil. Con store global la
+recolección deja de ser opcional, y barrer por «ningún perfil lo declara» sin mirar sesiones vivas
+rompería sesiones en curso, contra C3. La re-verificación no protege el contenido —eso ya lo hace el
+hash al leer—: protege que lo montado sea el conjunto aprobado, que es lo que hace creíble `--show` y
+lo que cierra la brecha con Nix, donde una referencia no puede mentir porque es física.
+**Coste.** Medio: store, índice y el cálculo de raíces. La re-verificación es barata y no depende de
+las otras dos.
+**Fuente.** Esta revisión; abre la deuda P29.
+
 ---
 
 ## 6. Factibilidad por aspecto
@@ -525,42 +545,45 @@ auditabilidad» ([`niveles-plugin-first.md`](niveles-plugin-first.md#L273-L289))
 ## 7. Camino propuesto
 
 No entregar «nivel 3» de una vez: es el riesgo que el documento nombra
-([`niveles-plugin-first.md`](niveles-plugin-first.md#L251-L261)). Tres etapas con puerta de salida.
+([`niveles-plugin-first.md`](niveles-plugin-first.md#L251-L261)). **Dos etapas con puerta de salida**,
+no tres: la Etapa C salió al cerrar la publicación (D205).
 
 ### Etapa A — Prototipo acotado (valida C1 y C3)
 
-Perfil v2 en lectura con lista de plugins **de primera parte** y hashes pinnados; `--show` imprime el
-plan resuelto; la composición de sesión se monta desde el plan con el loader. Sin artefactos de
+Perfil v2 en lectura con lista de plugins: el perfil declara qué y si está activo, el manifiesto dice
+dónde corre (D212). El nodo es un árbol con hash canónico (D210) y la identidad es `id@hash`
+(D209). `--show` imprime el cierre resuelto; la composición de sesión se monta desde el cierre con el
+loader y se ordena desde el grafo (D225); el cierre se re-verifica al montar (D224). Sin artefactos de
 terceros, sin tarjeta de plan y sin confianza nueva.
 
-- **Puerta de salida.** El plan sustituye a la lista de código en `capabilities` y `default` sin
+- **Puerta de salida.** El cierre sustituye a la lista de código en `capabilities` y `default` sin
   cambiar la superficie observable; `--show` y `--list-modes` siguen funcionando sin perfil; la suite
-  no pierde contratos ni modos.
-- **Decisiones necesarias antes de empezar.** N3-A2, N3-A3, N3-A4, N3-A11 y la regla de N3-A15 (el
-  plan lleva el modo de enlace desde el primer día, aunque solo exista `inline`).
+  no pierde contratos ni modos; un `consumes` no satisfecho y un ciclo fallan como error del plan.
+- **Decisiones necesarias antes de empezar.** N3-A2, N3-A3, N3-A4, N3-A11, la regla de N3-A15 (el
+  cierre lleva el modo de enlace desde el primer día, aunque solo exista `inline`) y N3-A16.
 
 ### Etapa B — Modo de terceros y tarjeta de plan (valida C2 y C4)
 
-Un modo desde el store, activado solo en el siguiente arranque, con `stop` explícito, tarjeta de plan
-y diff. Requiere P20 si el plan instala modos.
+Un modo desde el store, activado solo en el siguiente arranque (D214), con `stop` explícito (D201),
+tarjeta de plan y diff. **No requiere P20**: el plan se aprueba con `y/n/a` (D207), y esa decisión se
+sostiene solo porque instalar no activa.
 
-- **Puerta de salida.** Un caso de uso real (N3-A13) corre de punta a punta; la tarjeta se lee sin
-  volcar el grafo; un fallo de un nodo no tumba el proceso; el rastro queda en el log.
+- **Puerta de salida.** El caso de uso real (D221) corre de punta a punta; la tarjeta se lee sin volcar
+  el cierre y no esconde ningún nodo con poder (D202); un fallo de un nodo no tumba el proceso; el
+  rastro queda en el log.
 - **Decisiones necesarias.** N3-1, N3-2, N3-7, N3-A5, N3-A6, N3-A8, N3-A9, N3-A10.
 
-### Etapa C — Graph con versiones y publicación
+### Etapa C — fuera del plan
 
-Rangos, `format: "package"` —el modo resuelto de N3-A15—, registro y publicación. Aquí se reabre
-M16.5 (N3-5) y el coste deja de ser del loader.
-
-- **Puerta de salida.** Resolución reproducible en Deno, Node y Bun; el hash del plan es estable
-  entre plataformas; las dependencias no resueltas fallan cerradas.
-- **Decisiones necesarias.** N3-A1, N3-A2 (revisada), N3-A5, N3-A14, N3-A15 (la variante resuelta).
+Rangos, `format: "package"` —el modo resuelto de N3-A15—, registro y publicación. **Sale del plan**:
+sin registro los rangos no son verificables, así que es un proyecto posterior con las versiones y no
+una etapa pendiente (D205, D222). El descriptor y su parser de rangos se conservan como costura.
 
 ### Fuera de secuencia
 
-Cliente con roster (N3-4a), browser/workers (N3-3) y A2UI como contrato (N3-6c) se deciden por su
-propia vía y no bloquean el cierre del nivel 3.
+Cliente con roster, browser/workers y A2UI como contrato quedan fuera del plan y sin fecha (D203,
+D204, D206); se deciden por su propia vía y no bloquean el cierre del nivel 3. La contención WASM
+tampoco entra (D216, P28).
 
 ## 8. Riesgos
 
@@ -586,68 +609,82 @@ corregirlos en la primera entrega.
 | [`niveles-plugin-first.md`](niveles-plugin-first.md#L5) | M18 y «M19 en el transporte»                                         | M19, M20, M21, M22, M23 y M11 están hechas; falta ACP M21.4–M21.6                                 |
 | [`development-log.md`](development-log.md#L38-L40) | tabla de estado hasta Fase 17                                        | faltan filas para M19–M23 y M11; sin recuento posterior de contratos ni modos                     |
 | [`development-log.md`](development-log.md#L22) | «D1–D183»                                                            | el log llega a D200                                                                              |
-| [`docs/README.md`](README.md#L22) | «Registro de decisiones (D1–D183)»                                   | ídem                                                                                             |
+| [`docs/README.md`](README.md#L22) | «Registro de decisiones (D1–D183)»                                   | **corregido**: dice D1–D225, y la entrada de este documento ya refleja el cierre                |
+| [`docs/README.md`](README.md#L28) | la entrada de `nivel-3.md` decía «decisiones escritas (N3-1–N3-8 y N3-A1–N3-A13)» | **corregido**: refleja las 24 decisiones cerradas y la Etapa C fuera del plan     |
 | [`niveles-plugin-first.md`](niveles-plugin-first.md#L52) | «Abrir la superficie a artefactos de perfil no se hizo»              | está hecho: M20/D182 (`mount: "profile"`)                                                         |
 | [`niveles-plugin-first.md`](niveles-plugin-first.md#L219-L226) | S3-lite «implementado desde M20» (correcto) y `serve` «se queda en el nivel 2» (correcto) | coherente; solo la cabecera de estado está atrasada                                     |
 
 ## 10. Registro consolidado de decisiones
 
-Panel de control del documento. **Ninguna decisión está tomada**; «recomendada» significa que este
-análisis propone una opción y el motivo está en su bloque.
+Panel de control del documento. Las 24 decisiones están cerradas en **D201–D225**
+([`development-log.md`](development-log.md)); la tabla registra la decisión tomada y su `D`. Donde la
+decisión se apartó de la recomendación del bloque, la columna lo dice.
 
-| ID    | Decisión                                                | Estado       | Recomendación                                   | Fuente                              |
-| ----- | ------------------------------------------------------- | ------------ | ----------------------------------------------- | ----------------------------------- |
-| N3-1  | Contrato del modo como plugin                           | **Abierta**  | Extender `Composition` con `ports`, `stop`      | niveles §10.1                       |
-| N3-2  | Contenido de la tarjeta del grafo                       | **Abierta**  | Raíz y deps directas, resto bajo demanda        | niveles §10.2                       |
-| N3-3  | Browser y workers                                       | **Abierta**  | Proyecto aparte, fuera del cierre               | niveles §10.3                       |
-| N3-4  | Destino del cliente                                     | **Abierta**  | Cliente de producto + A2UI como vía             | niveles §10.4                       |
-| N3-5  | Publicación (M16.5)                                     | **Abierta**  | Solo con resolución por rangos                  | niveles §10.5, D173                 |
-| N3-6  | Papel de A2UI                                           | **Abierta**  | Dirección paralela                              | niveles §10.6                       |
-| N3-7  | Confirmación tipada (P20)                               | **Abierta**  | Antes de instalar modos                         | niveles §6, P20                     |
-| N3-8  | `mount` y recarga                                       | **Abierta**  | Enum cerrado; reinicio para modos               | serve-plugin-first                  |
-| N3-A1 | Unidad del grafo                                        | **Recomendada** | Hashes pinnados primero                      | este documento                      |
-| N3-A2 | Unidad del plugin                                       | **Recomendada** | Un módulo por nodo                          | este documento                      |
-| N3-A3 | Dónde se resuelve                                       | **Recomendada** | Lanzador resuelve, loader monta             | este documento, D194/D197           |
-| N3-A4 | Versionado del perfil                                   | **Recomendada** | v2 explícito con migración                  | este documento                      |
-| N3-A5 | Generalización de `mount`                               | **Recomendada** | Enum cerrado, invariante por valor          | este documento                      |
-| N3-A6 | Instalar y activar un modo                              | **Recomendada** | Instalar sí, activar al siguiente arranque  | este documento                      |
-| N3-A7 | Recomposición                                           | **Recomendada** | Sin HMR de modo en v1                       | este documento                      |
-| N3-A8 | Confianza de plugins de proceso                         | **Abierta**  | Decisión explícita; sandbox para terceros       | **decisión de producto**            |
-| N3-A9 | Una tarjeta o una por nodo                              | **Recomendada** | Una tarjeta por plan                        | este documento                      |
-| N3-A10 | Auditoría compensatoria                                | **Recomendada** | `--show` con plan y hashes                   | este documento                      |
-| N3-A11 | Modos actuales como plugins de primera parte           | **Recomendada** | Incorporados al arnés                        | este documento                      |
-| N3-A12 | Frontera del nivel 3                                   | **Recomendada** | Cliente y browser fuera del cierre           | este documento                      |
-| N3-A13 | Caso de uso real                                        | **Abierta**  | Nombrarlo antes de empezar                      | C4                                  |
-| N3-A14 | Dependencias externas y resolución de módulos            | **Recomendada** | Bundler real; ningún `import` en el artefacto | este documento                      |
-| N3-A15 | Modos de enlace: inline o resuelto                       | **Recomendada** | `format` declara el modo; una identidad por plan | este documento                      |
+| ID     | Decisión                                      | Decisión tomada                                                                                        | D    |
+| ------ | --------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ---- |
+| N3-1   | Contrato del modo como plugin                 | `ports` + `stop` en `Composition`; sin `depends`, que vive en el manifiesto y el cierre. No toca Stroma | D201 |
+| N3-2   | Contenido de la tarjeta del grafo             | El objeto lleva el cierre completo; el REPL muestra raíz y deps directas y **nunca esconde un nodo con poder** | D202 |
+| N3-3   | Browser y workers                             | Proyecto aparte, fuera del cierre y sin bloquearlo                                                     | D203 |
+| N3-4   | Destino del cliente                           | Fuera del plan: el estático queda como cliente mínimo; roster y A2UI sin fecha                         | D204 |
+| N3-5   | Publicación (M16.5)                           | No se reabre, y **la Etapa C sale del plan**                                                           | D205 |
+| N3-6   | Papel de A2UI                                 | Fuera y sin fecha, de la misma clase que el roster                                                     | D206 |
+| N3-7   | Confirmación tipada (P20)                     | **El plan se aprueba con `y/n/a`**; P20 sigue abierto                                                  | D207 |
+| N3-8   | `mount` y recarga                             | Enum cerrado `session`, `profile` y `mode`; la recarga sigue el árbol, no el artefacto                 | D208 |
+| N3-A1  | Unidad del grafo                              | `id@hash`, aristas de `provides`/`consumes` y **regla de completitud del cierre**                      | D209 |
+| N3-A2  | Unidad del plugin                             | **Árbol Merkle**, con `format` y `link` separados                                                      | D210 |
+| N3-A3  | Dónde se resuelve                             | Lanzador resuelve el cierre, loader de Stroma monta                                                    | D211 |
+| N3-A4  | Versionado del perfil                         | v2 con `composition` como plugin incorporado                                                           | D212 |
+| N3-A5  | Generalización de `mount`                     | Enum cerrado con `mode`, cuyo valor entra en la huella del cierre                                      | D213 |
+| N3-A6  | Instalar y activar un modo                    | Instalar sí, activar en el arranque siguiente y anunciarlo                                             | D214 |
+| N3-A7  | Recomposición                                 | Sin HMR de modo en v1                                                                                  | D215 |
+| N3-A8  | Confianza de plugins de proceso               | **El privilegio se acepta y se declara en la tarjeta**; no se promete sandbox                          | D216 |
+| N3-A9  | Una tarjeta o una por nodo                    | Una tarjeta por plan                                                                                   | D217 |
+| N3-A10 | Auditoría compensatoria                       | `--show` con el cierre y `--json`                                                                      | D218 |
+| N3-A11 | Modos actuales como plugins de primera parte  | De primera parte, registrados por el arnés                                                             | D219 |
+| N3-A12 | Frontera del nivel 3                          | Cliente, A2UI, browser, publicación y WASM fuera                                                       | D220 |
+| N3-A13 | Caso de uso real                              | **Un modo de mensajería**                                                                              | D221 |
+| N3-A14 | Dependencias externas y resolución de módulos | Bundler real; el modo resuelto se diseña y queda fuera                                                 | D222 |
+| N3-A15 | Modos de enlace: inline o resuelto            | `format` (empaquetado) + `link` (enlace), con el anti-híbrido                                          | D223 |
+| N3-A16 | Store global, recolección y re-verificación   | Store global content-addressed, GC con raíces que incluyen sesiones vivas y re-verificación del cierre | D224 |
 
-### Bloqueos por decisión
+### Lo que cada decisión arrastra
 
-- **N3-A8** (confianza) y **N3-A13** (caso de uso) son las dos únicas que no puede cerrar el
-  análisis técnico: una es de producto y la otra de negocio. Sin ellas, el nivel 3 no tiene criterio
-  de cierre honesto.
-- **N3-7/P20** bloquea la Etapa B si el plan instala modos.
-- **N3-5** bloquea la Etapa C y no antes.
-- **N3-A14** no bloquea el arranque del nivel 3, pero decide su tamaño: sin bundler real, cada plugin
-  con dependencias es trabajo manual y el ecosistema se queda en plugins sin librerías. Es la
-  limitación más grande que separa a Rorqual de DSH.
-- **N3-A15** no bloquea: ordena. Su regla —modo de enlace declarado y closure dentro del hash del
-  plan— tiene que existir desde que hay plan, aunque el segundo modo llegue en la Etapa C.
+Cuatro dependencias que hay que respetar al implementar, y que no se ven en la tabla:
+
+- **D207 depende de D214.** Aprobar un plan que instala un modo con `y/n/a` solo es defendible porque
+  instalar no activa. Si alguna vez se adopta la activación en el mismo run, P20 vuelve a la mesa.
+- **D205 cambia el plan de §7.** Las etapas quedan en A y B; la Etapa C pasa a proyecto posterior con
+  las versiones, y no debe quedar en la lista como etapa pendiente.
+- **D210 arrastra store, descriptor e índice**, y obliga a re-firmar las aprobaciones existentes. No es
+  un cambio de formato: es un cambio de identidad.
+- **D209 y D224 son la misma propiedad.** La completitud del cierre se comprueba al construir el plan;
+  la re-verificación, al montarlo. Sin las dos, el cierre lo garantiza el resolvedor y puede mentir.
+
+Las dos decisiones que el análisis técnico no podía cerrar —N3-A8, de producto, y N3-A13, de
+negocio— se cerraron las dos, y la primera es la que sostiene el resto: sin privilegio aceptado y
+escrito, la tarjeta no podría ser honesta.
 
 ## 11. Preguntas residuales
 
-Solo lo que ninguna decisión anterior cubre:
+Solo lo que ninguna decisión anterior cubría. **Las cuatro quedaron resueltas en D225**; se conserva el
+planteamiento y se añade la resolución.
 
-1. **Orden de montaje con grafo.** Con un DAG, ¿el orden topológico sustituye al orden de §6.3 del
-   modelo, o §6.3 pasa a expresarse como dependencias declaradas en el grafo? La segunda opción es más
-   consistente pero toca el modelo de extensiones.
-2. **Plan y sesiones vivas.** ¿Cada sesión fija el plan con el que se abrió, o comparte el del
-   proceso? Fijarlo por sesión conserva la semántica de hoy; compartirlo es más simple y peor de
-   explicar.
-3. **Huella del plan.** ¿SHA-256 del plan canonicalizado, o una estructura que permita diff por nodo
-   sin recomputar todo? La primera es más simple; la segunda habilita la tarjeta de diff.
-4. **Qué es un nodo deshabilitado.** ¿`disabled: true` del loader basta como semántica pública, o hace
-   falta distinguir «instalado y no activo» de «declarado y no instalado»?
+1. **Orden de montaje con grafo.** El orden de §6.3 se expresa entero como claves —la superficie consume
+   `http`, que da el carrier—, así que el orden topológico **sustituye** a la lista y §6.3 queda como
+   documentación de lo que producen las claves; una restricción de orden que no quepa en una clave se
+   arregla **añadiendo la clave**. Con dos precisiones: el loader no ordena —monta entrada a entrada y
+   una que inyecta una clave no publicada se abre en `failed`—, así que el lanzador entrega la lista ya
+   ordenada y **un ciclo es error del plan**.
+2. **Plan y sesiones vivas.** Lo fija el **proceso**, porque la activación ocurre al arrancar (D214), y
+   cada sesión **registra la huella con la que se abrió**. Se conserva la semántica de hoy sin que el
+   plan cambie por debajo.
+3. **Huella del plan.** Las dos opciones son **el mismo objeto**: el registro canónico de nodos —con
+   `id`, `hash`, `scope` y `link`, más el cierre— es a la vez lo que se hashea y lo que permite el diff
+   por nodo. Se hashea la estructura; el diff compara dos de esas estructuras.
+4. **Qué es un nodo deshabilitado.** Los dos estados se distinguen **por dónde falla**:
+   `disabled: true` es **instalado y no activo**, con la semántica que el loader ya le da —no se activa,
+   y deshabilitar gana sobre cambiar `url` o `config`—; **declarado y no instalado** no es
+   «deshabilitado», es **error del plan**, por la regla de completitud (D209).
 
 ## Apéndice. Evidencia de código
 

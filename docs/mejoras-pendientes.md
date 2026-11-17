@@ -675,6 +675,47 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   `mcpCapabilities.http` se anuncie.
 - **Depende de.** M12 (cliente MCP) y M21 (ACP), ambas hechas.
 
+### Deuda que abre el cierre de decisiones del nivel 3 (P28–P30)
+
+[`nivel-3.md`](nivel-3.md) cerró sus 24 decisiones y sus cuatro preguntas residuales en **D201–D225**.
+Tres deudas salen de ahí; las tres están **fuera del plan del nivel 3** y ninguna lo bloquea.
+
+**P28 — Contención de artefactos por WASM.**
+- **Problema.** Un artefacto corre in-process con el poder del proceso, y D216 aceptó ese privilegio y
+  lo declaró en la tarjeta en lugar de prometer contención. No hay backend de contención (P9.3).
+- **Propuesta.** Un nodo `format: "wasm"` que el **host** instancia, con el objeto de imports como
+  superficie de capacidades declarada: el artefacto solo usa las puertas que el host le abre. Es la
+  única contención real disponible sin sandbox nativo, y la que haría tratable un modo de terceros con
+  privilegio.
+- **Coste.** Grande: cada servicio que un modo usa —sesiones, eventos, presenter, store, socket— hay
+  que exponerlo como import, y un nodo WASM no es un `Component` de Stroma sin adaptador.
+- **Riesgos.** Vender más de lo que da: la contención la da el host, no el formato. Un artefacto que
+  instancie su propio WASM sigue corriendo in-process. `WebAssembly` no está en la lista de globals
+  prohibidos (`extension-source.ts`), así que hoy la puerta está entreabierta sin decidir.
+- **Depende de.** D210 (nodo como árbol, que es donde cabe el `.wasm`).
+
+**P29 — Store global con recolección de raíces (D224).**
+- **Problema.** `forProfile(name)` duplica cada artefacto una vez por perfil, y no hay recolección: hoy
+  no existe forma de retirar un módulo que ninguna sesión referencia.
+- **Propuesta.** Store content-addressed único —el hash ya es el nombre, así que el dedup es
+  automático— con raíces por perfil **más los cierres de las sesiones vivas**, y escritura del cierre
+  aprobado para re-verificarlo al montar.
+- **Coste.** Mediana: store, índice, cálculo de raíces y el registro del cierre por sesión.
+- **Riesgos.** Recolectar bajo una sesión viva si las raíces se limitan a los índices: es lo que C3
+  prohíbe. Y desde D210 el nodo es un árbol, así que el store guarda árboles y no archivos.
+- **Depende de.** D210 y D224.
+
+**P30 — Modo de mensajería, el caso de uso de C4 (D221).**
+- **Problema.** El nivel 3 se justifica por C4 —un caso de uso real de modo instalable— y hoy no
+  existe; sin él el ejercicio es simetría.
+- **Propuesta.** Un modo que atiende una plataforma de mensajería: escucha permanente, una sesión por
+  conversación y `stop` que cierra el listener. Es el primer consumidor real de `ports`, `stop`, de la
+  activación al arrancar, del plan y de la tarjeta con privilegio escrito.
+- **Coste.** Grande: transporte de la plataforma, mapeo de conversación a sesión y despliegue propio.
+- **Riesgos.** Es el caso que más abusa del privilegio aceptado en D216: si la tarjeta no dice con
+  claridad que corre con acceso al proceso, el producto miente en el único sitio donde importa.
+- **Depende de.** Etapa B del nivel 3.
+
 ### Sin ficha todavía
 
 Estas aparecen en la comparación y no merecen ficha hasta que una mejora las desbloquee. No tienen
@@ -919,3 +960,9 @@ Lo que sigue, en el orden de la sección 8.
     (**P19** y la confirmación tipada **P20**) se siguen en las fichas de cada mejora. **M16.5**
     (publicación del paquete de autoría) queda fuera de alcance por **D173**; reabrirlo es una
     decisión nueva.
+13. **Nivel 3: decisiones cerradas, implementación pendiente.** [`nivel-3.md`](nivel-3.md) cerró sus
+    24 decisiones y sus cuatro preguntas residuales en **D201–D225**. El plan queda en dos etapas —A,
+    perfil como cierre y loader; B, modo de terceros y tarjeta—: la Etapa C (rangos, registro y
+    publicación) salió por **D205**. La deuda que abre es **P28** (contención WASM), **P29** (store
+    global y recolección) y **P30** (modo de mensajería, el caso de uso de C4). **P20** sigue abierto y
+    pasa a ser la condición de D207 si alguna vez se adopta la activación en el mismo run.

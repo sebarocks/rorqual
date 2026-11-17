@@ -2211,3 +2211,208 @@ dos fases, una tool por preset, la entrada `delegating` y el fan-out acotado. La
 profundidad fija en 1, y la deuda abierta es P22 (aprobación `ask` de un hijo), P23 (profundidad
 configurable), P24 (presets por artefacto), P25 (`shell`/`web`/extensiones en un preset), P26
 (auditoría del hijo) y P27 (modelo y `cwd` por invocación).
+
+---
+
+## Etapa 11 — Cierre de las decisiones del nivel 3 (D201–D225)
+
+[`nivel-3.md`](nivel-3.md) planteó 23 decisiones con identificador y cuatro preguntas residuales sin
+cerrar ninguna. Esta etapa las cierra una a una, con el código como evidencia y no con el documento.
+El nivel 3 **sigue sin implementarse**: lo que cambia es que su diseño deja de ser una propuesta.
+
+El efecto de conjunto no es el que el documento anticipaba. Tres etapas se reducen a dos: la Etapa C
+—rangos, registro y publicación— **sale del plan** porque sin registro los rangos no son verificables
+(D205). Y el eje que ordena casi todo lo demás resulta no ser el loader sino la **identidad**: el
+cierre de artefactos con hash es lo que hace verificable la composición, y es lo que separa a Rorqual
+de DSH, que resuelve por rangos porque tiene npm detrás.
+
+**D201 · El modo se declara con `ports` y `stop`, no con un contrato nuevo.** `Composition`
+(`launcher/src/contracts.ts`) gana `ports?: readonly string[]` —claves de `LauncherPorts` que el modo
+exige, validadas antes de montar el árbol raíz— y `stop?: () => Promise<void>`, invocado al volver el
+driver y antes de `ctx.fiber.dispose()`. No lleva `depends`: con D211 las aristas viven en el
+manifiesto y en el cierre del plan, y duplicarlas en el contrato de valor crearía una segunda fuente
+de verdad. Un contrato `ModePlugin` aparte obligaría a una unión en `ModeRegistry` y a dos caminos de
+`--help`, `--show` y `--list-modes`. Declarar los puertos por `inject` no encaja: los del modo son
+argumentos posicionales de `mount`, no inyecciones del `ctx`. **No toca Stroma**: `Composition` es un
+tipo del lanzador (cero ocurrencias en `stroma/`) y el teardown de componentes ya lo da el
+`EffectIterator`.
+
+**D202 · La tarjeta del grafo es una vista, no el límite de la información.** El objeto tarjeta lleva
+el cierre completo —nodos con `id`, `hash`, `scope`, aristas, diff contra lo instalado, modo de enlace
+y capacidades—; la presentación del REPL muestra raíz y dependencias directas, resume el resto en un
+recuento y **enseña siempre todo nodo con poder sobre el proceso, a cualquier profundidad**. Es la
+forma que el código ya tiene: `approval.requested` transporta `summary` y `details` entero y es
+`presenter.ts` quien decide cómo pintarlo. El dilema que planteaba el documento —«ocultar nodos deja la
+aprobación sin sustancia»— se disuelve: la sustancia es la huella del plan (D217), no la pantalla. La
+expansión progresiva de la opción (a) no es implementable aquí porque el prompt es modal y de una
+línea.
+
+**D203 · Browser y workers quedan fuera del cierre.** `PathStyle` es `"posix" | "win32"`
+(`paths.ts`), el store trabaja con rutas y `rename`, y OPFS trabaja con handles: es un puerto nuevo,
+no un backend distinto. En `rorqual/src` y `launcher/src`, `window`, `navigator` y `OPFS` aparecen
+cero veces e `indexedDB` solo para rechazarlo en el lint. No se confunde con el cliente web: `web` ya
+sirve un navegador, que es otro problema (D204). Un cuarto entorno en `verify` haría C5 inmedible.
+
+**D204 · El cliente queda fuera del plan del nivel 3, y el estático es el mínimo.** El catálogo
+cerrado de `hosts/shared/assets.ts` se queda tal cual como cliente web inicial. Roster y A2UI no se
+comprometen: se aplazan sin fecha y pueden convivir o compartir plugins cuando lleguen. Reabrir el
+roster sin caso de uso reintroduce el problema que D180 resolvió —dos mecanismos de extensión para el
+mismo hueco—, y el de la página ejecuta código con el origen y la cookie de la sesión.
+
+**D205 · La publicación no se reabre y la Etapa C sale del plan.** Se mantiene D173: lo que falta es
+un registro, no una capa. La consecuencia se asume en voz alta: sin registro los rangos no son
+verificables, así que la Etapa C —«rangos, `format: package`, registro y publicación»— deja de ser una
+etapa pendiente y pasa a proyecto posterior junto con las versiones. Dejarla en la lista sería el
+alcance sin borde que la propia frontera (D220) quiere evitar. El descriptor y su parser de rangos
+(`descriptor.ts`) se conservan como costura: publicar después no exige rediseñar.
+
+**D206 · A2UI queda fuera y sin fecha.** La salvedad del documento —si el cliente se decidía en la
+variante declarativa, A2UI pasaba a ser su contrato— no se activa porque D204 no eligió esa variante.
+A2UI es de la misma clase que el roster: camino de cliente no comprometido. Lo que sobrevive dentro
+del nivel 3 no necesita su nombre: el patrón dato más vista que comparten D202 y D204.
+
+**D207 · El plan se aprueba con `y/n/a`; P20 sigue abierto.** Se construye la tarjeta del plan sin
+confirmación tipada, aceptando que un plan que instala un modo se aprueba con la misma forma que
+cualquier otra operación. La razón por la que esto es defendible es **D214**: instalar no activa, así
+que un clic de reflejo deja un artefacto instalado y no un modo corriendo. Eso convierte a D214 en
+estructural: si la activación llegara a ocurrir en el mismo run, esta decisión habría que rehacerla.
+El coste que se evita hoy es real: la confirmación tipada no es un campo sino un cambio de modo del
+prompt —`approval-answers.ts` responde con una tecla y pedir un nombre exige lectura de línea—.
+
+**D208 · `mount` es un enum cerrado y la recarga sigue el árbol, no el artefacto.**
+`session | profile | mode`, con validación en el índice; un valor desconocido sigue siendo línea
+malformada, como ya hace `readMountField`. Un identificador libre convertiría un dato aprobado en una
+ruta de ejecución. La regla de recarga no es «modos frente a artefactos» sino **árbol del proceso
+frente a árbol de sesión**: lo que cambia el árbol del proceso exige reinicio —modo, carrier,
+superficie—; lo que cambia un árbol de sesión recarga diferido al cerrar el run, como hoy. Añadir
+`mode` toca 11 comparaciones y el compilador las enumera por su cuenta: es la ventaja de que la unión
+sea cerrada.
+
+**D209 · La identidad del grafo es `id@hash` y las aristas son `provides`/`consumes`.** Sin registro
+(D205) un rango no resuelve a nada verificable, así que el hash pinnado no es una preferencia sino la
+única opción en pie. Y las aristas no hay que inventarlas: `provides`/`consumes` ya se validan y ya se
+traducen a `inject`/`provide` del componente (`extension-manifest.ts:138-139`), cuyo contrato dice que
+la ausencia de una clave impide la activación. `deps` sigue siendo etiqueta libre e informativa, como
+el `inject` del manifiesto de cliente de DSH: puede expresar un nombre de paquete, no un `id@hash`. Se
+añade la **regla de completitud**: un nodo cuyo `consumes` no esté satisfecho por el cierre es **error
+del plan**, no error de montaje. Es el «no hay referencia colgante» de Nix aplicado al construir el
+plan; sin ella el cierre lo calcula el resolvedor y, si se equivoca, miente.
+
+**D210 · Un nodo del grafo es un árbol Merkle, y `format` y `link` son dos ejes.** El nodo deja de ser
+un archivo: la identidad es el hash canónico del árbol. Tres razones, y los assets no son la primera:
+conecta el hash de derivación —guardar `source/` junto a `dist/` y que la identidad cubra los dos; hoy
+`sourceHash` existe y no está conectado a nada—, es el sustrato natural de un nodo WASM y, de paso,
+permite llevar bytes que no son JavaScript. Exige hash canónico del árbol (la misma pieza que la
+huella del plan), servicio de claves tipo `ctx.artifact("logo.svg")` —nunca rutas, que atarían el
+texto del módulo al home y harían cambiar el hash por máquina—, y store, descriptor e índice
+reescritos. Las aprobaciones existentes se re-firman: en desarrollo no hay nada que preservar. El
+nombre `tree` queda reservado; `package` **no** puede significar dos cosas, porque D223 lo usa para el
+modo resuelto. Un árbol sin servicio de claves sería almacenamiento sin lector y no se acepta.
+
+**D211 · El lanzador resuelve el cierre y el loader de Stroma monta.** El lanzador lee el perfil,
+calcula orden, hashes y scopes, y lo valida; el montaje usa `reconcile()` por ámbito; el núcleo del
+harness no resuelve nada. No es una preferencia nueva: es el patrón que D194 ya fijó para los presets
+—«la capacidad nunca lee el registro de composiciones del proceso»— aplicado al perfil.
+
+**D212 · El perfil es v2 y la composición pasa a ser un plugin incorporado.** El esquema es cerrado y
+una clave desconocida es error, así que un campo aditivo dejaría dos formas de declarar composición
+sin decir cuál gana. En v2, `plugins: [{ id, hash, disabled? }]` y `composition` desaparece como
+campo. La entrada **no lleva `scope`**: el ámbito de montaje vive en el manifiesto (`mount`, D208) y el
+de declaración de un artefacto de perfil es siempre `profile`; repetirlo en el perfil sería la segunda
+fuente de verdad que D201 descartó para `depends`. El perfil dice qué y si está activo; el manifiesto
+dice dónde corre. El digest cubre la declaración; el plan tiene su propia huella.
+
+**D213 · `mount: "mode"` hereda el invariante 10 con más exigencia.** El valor entra en la huella del
+cierre, cambiarlo exige autoridad de instalación y solo puede activarse al construir el árbol del
+proceso. La razón no es simetría: un artefacto de superficie cambia rutas, un modo **es** el proceso.
+
+**D214 · Un modo se instala como dato y se activa en el arranque siguiente.** No es política de
+producto: el árbol del proceso se construye una vez, así que un modo instalado a mitad de run no tiene
+dónde montarse. Dentro de un run no se sustituye el bucle. Para que «se activa en el siguiente
+arranque» no sea una sorpresa, el arranque anuncia cuándo el cierre cambió respecto al anterior y
+nombra el modo activo.
+
+**D215 · Sin HMR de modo en v1.** `reconcile()` permitiría hacerlo —opera sobre un loader vivo, diff
+mínimo por `id`, importa antes de tocar el runtime, retira antes de crear y revierte por entrada—, así
+que lo que falta no es mecanismo sino política: un disparador, un drenaje, un re-ate del puerto y una
+re-huella con su re-aprobación para que `--show` no mienta. Reemplazar la composición de una sesión
+viva cambia prompts y tools a mitad de conversación, y eso es un cambio de modelo, no una
+optimización. El criterio C3 se satisface no rompiendo sesiones, no necesariamente sin reiniciar.
+
+**D216 · El privilegio de proceso se acepta y se declara en la tarjeta.** Un artefacto in-process
+corre con el poder del proceso y no hay backend de contención; la decisión es no prometer sandbox para
+JavaScript, escribirlo en la tarjeta y asumirlo como producto. P9.3 sigue siendo la deuda de
+contención. Consecuencia inmediata: la tarjeta necesita un campo de privilegio explícito y ese campo
+entra en la aprobación durable, porque es auditoría y no adorno. WASM sigue siendo la única contención
+real y queda como P28, no como promesa.
+
+**D217 · Una tarjeta por plan.** Aprobar nodo a nodo multiplicaría la fatiga que ya es un riesgo
+declarado y dejaría el cierre sin unidad de aprobación. Es coherente con D202 —la tarjeta es una vista
+del plan— y con D207 —se aprueba una vez—.
+
+**D218 · `--show` imprime el cierre y admite `--json`.** Es la otra mitad de D202: si el REPL resume,
+el dato completo tiene que ser accesible sin montar nada, que es lo que `--show` ya hace. Es el
+`--requisites` de un cierre pinnado.
+
+**D219 · Los seis modos son de primera parte y los registra el arnés.** Externalizarlos contradiría
+D216 —los nuestros son JavaScript y son el producto— y convertiría cada arranque, incluido `--help`,
+en una resolución de grafo. Un perfil puede además declarar plugins de terceros.
+
+**D220 · Frontera del nivel 3.** Dentro: el perfil como cierre, el loader componiendo, los modos como
+plugins —primera parte registrada, terceros declarados con privilegio escrito—, el transporte y la
+tarjeta de plan. Fuera: cliente con roster, A2UI como contrato, browser y workers, publicación y
+contención WASM. Sin frontera, C5 no se puede evaluar.
+
+**D221 · El caso de uso real de C4 es un modo de mensajería.** Un modo que atiende una plataforma de
+mensajería: escucha permanente, una sesión por conversación, de terceros por naturaleza. Es el único
+candidato del documento que cumple las tres condiciones —bucle distinto, de fuera del producto y que
+justifica el plan y su tarjeta—. CI cabe en `ask`; un editor alternativo a ACP es especulativo; el
+mantenimiento del home no posee socket; un transporte alternativo es carrier, no modo. Que el
+candidato elegido sea el que más abusa del privilegio aceptado en D216 no es una objeción: es la
+prueba de que la tarjeta con privilegio escrito sirve para algo.
+
+**D222 · Las dependencias externas entran por un bundler real; el modo resuelto se diseña y queda
+fuera.** El bundler vive detrás de `BuilderPort` y su trabajo es que el artefacto no tenga
+especificadores sin resolver. El árbol de D210 abarata la resolución en carga de una forma que el
+documento no previó —el árbol **es** el lockfile, porque la lista de archivos con sus hashes es el
+cierre resuelto—, pero no abarata el otro coste: un esquema propio resuelto tres veces con mecanismos
+distintos (import map en Deno, `module.registerHooks` en Node, `Bun.plugin` en Bun). Eso era Etapa C y
+la Etapa C salió (D205). `externals` de `BuildInput` queda restringido al contrato del harness o
+convertido en la semilla del modo resuelto: hoy es un campo declarado sin consumidor que significa
+«resuélvelo en runtime», que es la puerta del híbrido.
+
+**D223 · `format` declara el empaquetado y `link` el modo de enlace.** `format`: `source | bundle |
+tree | wasm`; `link`: `inline | resolved`. La huella del cierre cubre nodo y closure en los dos modos
+y es lo que se aprueba; la tarjeta muestra el modo —un inlineado no enseña árbol, uno resuelto sí—; el
+lint deja de ser global y pasa a ser por modo. Sigue en pie el anti-híbrido: **nunca reescribir
+especificadores a rutas del store**, porque el texto del módulo pasaría a depender del home y el hash
+cambiaría por máquina.
+
+**D224 · Store global content-addressed, recolección con raíces y re-verificación del cierre.** Hoy
+`forProfile(name)` duplica cada artefacto una vez por perfil; con el hash como nombre de archivo el
+dedup es automático y las aprobaciones siguen por perfil, porque son decisiones y no contenido. Con
+store global la recolección deja de ser opcional: raíces son el índice de cada perfil **y los cierres
+de las sesiones vivas** —barrer por «ningún perfil lo declara» rompería sesiones en curso, contra
+C3—. La re-verificación del cierre al montar no protege el contenido, que ya se protege al leer: lo
+que protege es la **forma del cierre**, que lo montado sea el conjunto aprobado. Es lo que hace que
+`--show` se pueda creer y lo que cierra la brecha con Nix, donde una referencia no puede mentir porque
+es física.
+
+**D225 · La composición de sesión se ordena desde el grafo, no desde una lista.** El orden de §6.3 del
+modelo se expresa entero como claves —la superficie consume `http`, que da el carrier—, así que el
+orden topológico sustituye a la lista y §6.3 queda como documentación de lo que producen las claves.
+Si aparece una restricción de orden que no se puede escribir como clave, el arreglo es **añadir la
+clave**, no una excepción en el código. Dos precisiones: el loader no ordena —monta entrada a entrada
+y una que inyecta una clave aún no publicada se abre en `failed`—, así que el lanzador entrega la
+lista ya ordenada y **un ciclo es error del plan**; y el plan lo fija el proceso, con cada sesión
+registrando la huella con la que se abrió, para conservar la auditoría sin que el plan cambie por
+debajo. La huella y el diff son el mismo objeto: se hashea el registro canónico de nodos y comparar
+dos de esos registros es el diff por nodo. `disabled` significa **instalado y no activo** —el loader
+ya le da semántica y deshabilitar gana sobre cambiar `url` o `config`—; un nodo declarado y no
+instalado no está deshabilitado: es error del plan, por la regla de completitud de D209.
+
+**Cierre de la etapa.** Las 24 decisiones con identificador y las cuatro preguntas residuales quedan
+cerradas. El nivel 3 queda en dos etapas —A y B— en lugar de tres, y su coste se concentra en la
+identidad y el cierre, no en el loader. La deuda que la etapa abre es P28 (contención WASM), P29
+(store global y recolección) y P30 (modo de mensajería); P19 y P20 siguen abiertas, y P20 pasa a ser
+la condición de D207 si alguna vez se adopta la activación en el mismo run.
