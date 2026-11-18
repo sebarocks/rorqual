@@ -240,6 +240,22 @@ export {
   readCreateInput,
 } from "./src/capabilities/extension-source.ts"
 export {
+  ARTIFACT_ENTRY,
+  ARTIFACT_MAX_FILES,
+  ARTIFACT_MAX_FILE_BYTES,
+  ARTIFACT_MAX_PATH_LENGTH,
+  ARTIFACT_MAX_TREE_BYTES,
+  type ArtifactFile,
+  type ArtifactFileRecord,
+  artifactEntry,
+  artifactTreeBytes,
+  type ArtifactTree,
+  artifactTreeHash,
+  artifactTreeRecords,
+  readArtifactFile,
+  readArtifactTree,
+} from "./src/capabilities/artifact-tree.ts"
+export {
   analyzeSource,
   capabilityReportFor,
   mergeCapabilityReports,
