@@ -94,6 +94,7 @@ export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<Lau
       assets: (request) => Promise.resolve(handler(request)),
       ...(extensionStore === undefined ? {} : { extensionStore }),
       importer: (url: string) => import(url),
+      fetch: globalThis.fetch.bind(globalThis),
     },
     modes: defaultModes(),
     driver: signalDriver,

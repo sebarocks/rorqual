@@ -1231,6 +1231,14 @@ export interface DeploymentApproval {
   readonly format?: ExtensionFormat
   readonly link?: ExtensionLink
   readonly capabilities: CapabilityReport
+  /**
+   * Privilegio con el que corre el nodo, tal como lo mostró la tarjeta (D216, B.3).
+   *
+   * `process` es un modo o una superficie: corre en el proceso con su poder y no hay sandbox;
+   * `session` corre en el árbol de cada conversación. Opcional para no invalidar aprobaciones
+   * anteriores a B.3.
+   */
+  readonly privilege?: "process" | "session"
   /** Marca temporal de la decisión, en ISO 8601. */
   readonly at: string
 }
@@ -2556,6 +2564,13 @@ export interface ApprovalArtifact {
   readonly id: string
   readonly hash: string
   readonly scope: ExtensionScope
+  /**
+   * Huella del plan que cubre la instalación (D217, B.3).
+   *
+   * La aprobación por artefacto sigue atada a `id@hash`; esta huella dice **qué conjunto** se
+   * aprobó con la misma tarjeta, para que la auditoría no dependa de leer el perfil después.
+   */
+  readonly plan?: string
 }
 
 /**

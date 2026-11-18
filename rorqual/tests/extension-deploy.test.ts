@@ -22,9 +22,11 @@ import {
   type ArtifactTree,
   artifactTreeHash,
   authoringTools,
+  type Closure,
   type DeploymentApproval,
   eventsComponent,
   extensionHostComponent,
+  type ExtensionMount,
   type ExtensionStore,
   type ExtensionStoreFactory,
   HarnessError,
@@ -240,6 +242,10 @@ interface MountOptions {
   readonly maxExtensions?: number
   /** Monta el plugin de autoría, como hace el Creator (M16.4). */
   readonly authoring?: boolean
+  /** Plan del proceso para el host y para la tarjeta (A2.2/B.3). */
+  readonly plan?: Closure
+  /** Claves base del plan, para la tarjeta aunque el host no monte plan. */
+  readonly planAvailable?: Readonly<Partial<Record<ExtensionMount, readonly string[]>>>
 }
 
 interface Mounted {
@@ -279,6 +285,8 @@ async function mount(options: MountOptions, reuse?: Mounted): Promise<Mounted> {
     fileSystem,
     createId: () => "session-1",
     ...(options.profile === undefined ? {} : { profile: options.profile }),
+    ...(options.plan === undefined ? {} : { plan: options.plan }),
+    ...(options.planAvailable === undefined ? {} : { planAvailable: options.planAvailable }),
     composition,
   })).await()
   const session = reuse === undefined
@@ -490,6 +498,112 @@ Deno.test("la tarjeta de instalación ata id@hash y nombra el perfil", async () 
     // La tarjeta muestra lo que el escaneo observó, no solo lo que el autor declaró.
     assertEquals(details.capabilities, analyzeSource(SOURCE))
     assert(String(details.effect).includes("live sessions do not change"))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la tarjeta de instalación muestra el plan, su diff y el privilegio (B.3)", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  store.declarations.set(
+    "dev",
+    `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`,
+  )
+  const mounted = await mount({
+    store,
+    profile: "dev",
+    planAvailable: { session: ["tools"], profile: [], mode: [] },
+  })
+  try {
+    const tool = mounted.session.tools.definitions().find((entry) =>
+      entry.name === "install_extension"
+    )
+    assert(tool?.approval !== undefined)
+    const input = manifest({ consumes: ["tools"] })
+    const card = await tool.approval(input)
+    assert(card !== undefined)
+    const details = card.details as Record<string, unknown>
+    const plan = details.plan as Record<string, unknown>
+    assert(typeof plan.fingerprint === "string")
+    assertEquals(details.privilege, "session")
+    assertEquals((details.diff as Record<string, unknown>).added, ["line_count"])
+    const nodes = plan.nodes as readonly Record<string, unknown>[]
+    assertEquals(nodes.map((node) => node.id), ["line_count"])
+    assertEquals(card.artifact?.plan, plan.fingerprint)
+
+    // El execute re-verifica el mismo plan y sella el cierre con esa huella.
+    await mounted.session.tools.execute("install_extension", input)
+    const closure = store.closures.get("dev")
+    assert(closure !== undefined)
+    assertEquals(closure.includes(String(plan.fingerprint)), true)
+    assertEquals(store.approvals[0]?.privilege, "session")
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el execute no instala un plan distinto del que mostró la tarjeta (B.3)", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  store.declarations.set(
+    "dev",
+    `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`,
+  )
+  const mounted = await mount({
+    store,
+    profile: "dev",
+    planAvailable: { session: ["tools"], profile: [], mode: [] },
+  })
+  try {
+    const tool = mounted.session.tools.definitions().find((entry) =>
+      entry.name === "install_extension"
+    )
+    assert(tool?.approval !== undefined)
+    const input = manifest({ consumes: ["tools"] })
+    await tool.approval(input)
+    // Otro artefacto entra en el perfil entre la tarjeta y la escritura: el plan cambia.
+    const other = "e".repeat(16)
+    store.declarations.set(
+      "dev",
+      `${
+        JSON.stringify({
+          v: 2,
+          plugins: [{ id: "capabilities" }, { id: "other", hash: other }],
+        })
+      }\n`,
+    )
+    store.indexes.set(
+      "dev",
+      `${
+        JSON.stringify({
+          type: "install",
+          id: "other",
+          purpose: "Other",
+          hash: other,
+          format: "source",
+          link: "inline",
+          scope: "profile",
+          mount: "session",
+          intent: { inject: [], provide: [] },
+          createdAt: "2026-01-01T00:00:00.000Z",
+        })
+      }\n`,
+    )
+    const error = await assertRejects(
+      async () => {
+        await tool.execute!(input)
+      },
+      HarnessError,
+    ) as HarnessError
+    assertEquals(error.code, "conflict")
+    assertEquals(error.message.includes("plan changed"), true)
+    // No se instaló el artefacto ni se selló un cierre con el plan viejo.
+    assertEquals(store.index("dev").includes("line_count"), false)
+    assertEquals(store.closures.get("dev"), undefined)
+    assertEquals(error.code, "conflict")
+    assertEquals(error.message.includes("plan changed"), true)
+    // No se instaló el artefacto ni se selló un cierre con el plan viejo.
+    assertEquals(store.index("dev").includes("line_count"), false)
+    assertEquals(store.closures.get("dev"), undefined)
   } finally {
     await mounted.ctx.fiber.dispose()
   }

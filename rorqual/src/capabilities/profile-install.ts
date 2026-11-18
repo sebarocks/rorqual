@@ -58,6 +58,8 @@ export interface ProfileInstallResult {
   readonly hash: string
   readonly format: ExtensionFormat
   readonly link: ExtensionLink
+  /** `process` para modo/superficie; `session` para el árbol de cada conversación (D216). */
+  readonly privilege: "process" | "session"
   readonly createdAt: string
   /** Ruta legible del objeto en el store global. */
   readonly path: string
@@ -93,6 +95,7 @@ export async function installProfileArtifact(
     }
   }
   const createdAt = (options.now ?? (() => new Date()))().toISOString()
+  const privilege = mount === "session" ? "session" : "process"
   const store = options.store.forProfile(options.profile)
   const artifact = await options.store.objects.putTree(tree, hash)
   if (options.descriptor !== undefined) {
@@ -126,6 +129,7 @@ export async function installProfileArtifact(
     format,
     link,
     capabilities: options.capabilities ?? unverifiedReport(),
+    privilege,
     at: createdAt,
   }
   await options.store.recordProfileApproval(options.profile, approval)
@@ -137,6 +141,7 @@ export async function installProfileArtifact(
     hash,
     format,
     link,
+    privilege,
     createdAt,
     path: artifact.path,
     entryUrl: artifact.entryUrl,

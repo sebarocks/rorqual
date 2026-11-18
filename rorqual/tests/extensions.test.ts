@@ -1102,6 +1102,7 @@ Deno.test("el instalador de perfil escribe módulo, índice y aprobación", asyn
     format: "source",
     link: "inline",
     capabilities: unverifiedReport(),
+    privilege: "session",
     at: "2026-01-01T00:00:00.000Z",
   }])
 })

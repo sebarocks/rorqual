@@ -195,7 +195,10 @@ export function linePresenter(options: LinePresenterOptions): Presenter {
         output(
           `${approvalLabel} ${event.request.id} (${event.request.kind}) for session ${event.sessionId}: ${event.request.summary}`,
         )
-        if (event.request.details !== undefined) {
+        const plan = planCardLines(event.request.details)
+        if (plan !== undefined) {
+          for (const line of plan) output(`  ${ink.dim(line)}`)
+        } else if (event.request.details !== undefined) {
           output(`  ${ink.dim(`details: ${truncate(formatDetails(event.request.details))}`)}`)
         }
         output(ink.yellow(APPROVAL_PROMPT))
@@ -236,6 +239,55 @@ export function formatMessage(message: Message): string {
   const calls = message.toolCalls?.map((call) => `${call.name}(${JSON.stringify(call.input)})`)
     .join(", ")
   return `[${role}] ${message.content}${calls ? ` | ${calls}` : ""}`
+}
+
+/**
+ * La tarjeta de un plan de despliegue (B.3, D202).
+ *
+ * Muestra la huella, el diff y **todos** los nodos con poder sobre el proceso; los de sesión se
+ * resumen en un recuento. El cierre completo sigue en `details`, que es lo que guarda la auditoría
+ * y lo que `--show --json` puede volcar; la tarjeta no lo imprime.
+ */
+function planCardLines(details: unknown): readonly string[] | undefined {
+  if (!isRecord(details) || !isRecord(details.plan)) return undefined
+  const plan = details.plan
+  const fingerprint = typeof plan.fingerprint === "string" ? plan.fingerprint : "(sin huella)"
+  const nodes = Array.isArray(plan.nodes) ? plan.nodes.filter(isRecord) : []
+  const lines = [`plan ${fingerprint} (${nodes.length} nodos)`]
+  if (typeof details.before === "string") lines.push(`antes: ${details.before}`)
+  if (isRecord(details.diff)) {
+    const added = stringList(details.diff.added)
+    const removed = stringList(details.diff.removed)
+    const changed = stringList(details.diff.changed)
+    const parts: string[] = []
+    if (added.length > 0) parts.push(`+${added.join(",")}`)
+    if (removed.length > 0) parts.push(`-${removed.join(",")}`)
+    if (changed.length > 0) parts.push(`~${changed.join(",")}`)
+    if (parts.length > 0) lines.push(`diff: ${parts.join(" ")}`)
+  }
+  const power = nodes.filter((node) => node.mount !== "session")
+  for (const node of power) {
+    const id = typeof node.id === "string" ? node.id : "?"
+    const mount = typeof node.mount === "string" ? node.mount : "?"
+    const hash = typeof node.hash === "string" ? `@${node.hash}` : ""
+    lines.push(`poder: ${id}${hash} (${mount})`)
+  }
+  const session = nodes.length - power.length
+  if (session > 0) lines.push(`${session} nodo(s) de sesión`)
+  if (typeof details.privilege === "string") lines.push(`privilegio: ${details.privilege}`)
+  if (typeof details.planError === "string") lines.push(`plan no resoluble: ${details.planError}`)
+  if (typeof details.effect === "string") lines.push(`efecto: ${details.effect}`)
+  return lines
+}
+
+function stringList(value: unknown): readonly string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : []
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
 /** Detalle de una solicitud en una línea; la CLI no es un visor de datos. */

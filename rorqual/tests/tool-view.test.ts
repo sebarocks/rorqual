@@ -237,6 +237,39 @@ Deno.test("el diff respeta el presupuesto del tramo cambiado", () => {
   assertEquals(diffLines("a".repeat(200), "b", budget), undefined)
 })
 
+Deno.test("presenter: la tarjeta de plan muestra huella, diff y nodos con poder (B.3)", () => {
+  const { lines, presenter } = presenterHarness()
+  presenter.event({
+    type: "approval.requested",
+    sessionId: "s1",
+    request: {
+      id: "a1",
+      sessionId: "s1",
+      kind: "extension.install",
+      summary: 'Install extension "telegram" in profile "dev": Telegram',
+      details: {
+        plan: {
+          fingerprint: "c".repeat(64),
+          nodes: [
+            { id: "notes", hash: "aaaaaaaaaaaaaaaa", mount: "session" },
+            { id: "telegram", hash: "bbbbbbbbbbbbbbbb", mount: "mode" },
+          ],
+        },
+        diff: { added: ["telegram"], removed: [], changed: [] },
+        privilege: "process",
+        effect: "runs in the process tree",
+      },
+    },
+  })
+  const text = lines.join("\n")
+  assertEquals(text.includes(`plan ${"c".repeat(64)} (2 nodos)`), true)
+  assertEquals(text.includes("diff: +telegram"), true)
+  assertEquals(text.includes("poder: telegram@bbbbbbbbbbbbbbbb (mode)"), true)
+  assertEquals(text.includes("1 nodo(s) de sesión"), true)
+  assertEquals(text.includes("privilegio: process"), true)
+  assertEquals(text.includes("efecto: runs in the process tree"), true)
+})
+
 Deno.test("sanitizeText quita ANSI y controles y conserva el texto", () => {
   assertEquals(sanitizeText("a\u001b[2Jb"), "ab")
   assertEquals(sanitizeText("\u001b[31mrojo\u001b[0m"), "rojo")

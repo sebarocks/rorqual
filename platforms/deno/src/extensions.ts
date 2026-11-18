@@ -358,6 +358,11 @@ function isProfileApproval(value: DeploymentApproval): boolean {
     return false
   }
   if (typeof value.capabilities !== "object" || value.capabilities === null) return false
+  if (
+    value.privilege !== undefined && value.privilege !== "process" && value.privilege !== "session"
+  ) {
+    return false
+  }
   return typeof value.at === "string" && value.at.length > 0
 }
 

@@ -48,8 +48,10 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 17         | A2.3: recolección y registro del plan  | cerrada  | 1121              |
 | Etapa 18         | B.1: puertos y stop del modo          | cerrada  | 1124              |
 | Etapa 19         | B.2: el modo desde el store           | cerrada  | 1129              |
+| Etapa 20         | B.3: la tarjeta de plan               | cerrada  | 1135              |
+| Etapa 21         | B.4: el modo de mensajería            | cerrada  | 1137              |
 
-La suite vigente es **1129** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+La suite vigente es **1137** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
 contrato de plataforma es **26/27/26** y el contrato de modos **20/20/20** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
@@ -2777,3 +2779,79 @@ describen el modo como artefacto (`mount: "mode"`), la activación al arrancar y
 privilegio; [`nivel-3.md`](nivel-3.md) marca B.2 hecha.
 
 **Siguiente.** B.3 (tarjeta de plan con diff y privilegio) y B.4 (modo de mensajería con Telegram).
+
+## Etapa 20 — B.3. La tarjeta de plan (D202, D217, D216)
+
+Tercera entrega de B: la aprobación deja de ser «un archivo» y pasa a ser «un plan». La tarjeta
+enseña el cierre resultante, su diff y el privilegio, y el `execute` no instala si el plan cambió
+desde que se mostró. **No incluye** el modo de mensajería (B.4).
+
+**Antes, después y diff.** `rorqual/src/capabilities/install-plan.ts` lee el estado durable —la
+declaración y el índice—, resuelve el cierre vigente, le añade el nodo que se va a instalar, resuelve
+el cierre resultante y calcula `diffClosures`. La tarjeta lleva `plan` (huella, nodos, claves y
+ámbitos), `diff`, `privilege` y `effect`; el `ApprovalArtifact` gana `plan` para que la auditoría ate
+la decisión a la huella sin releer el perfil. Sin declaración o sin claves base no se inventa un
+grafo: la tarjeta conserva su forma por artefacto.
+
+**El privilegio entra en la decisión.** `DeploymentApproval.privilege` es `process` para un modo o
+una superficie y `session` para el árbol de cada conversación (D216). La tarjeta lo muestra y la
+aprobación durable lo guarda; el contrato de plataforma valida el campo opcional.
+
+**El plan aprobado es el que se instala.** La tarjeta recuerda la huella por input; el `execute`
+vuelve a resolver el plan antes de escribir y, si no coincide, falla con `conflict` **sin instalar**.
+El sellado (`sealProfilePlan`) acepta la huella esperada y no escribe un cierre distinto: si el
+perfil cambió entre la decisión y la escritura, el arranque siguiente falla cerrado. Es la mitad
+durable de D217/D224.
+
+**La tarjeta se lee.** El presentador del REPL pinta huella, diff y **todos** los nodos con poder
+(`mount !== "session"`); los de sesión se cuentan. El cliente web hace lo mismo en
+`web/lib/approval.js`; el cierre completo sigue en `details` para la auditoría y `--show --json`. La
+aprobación sigue siendo `y/n/a`: no se añade confirmación tipada (P20).
+
+**Validación.** Seis pruebas nuevas: la tarjeta con plan, diff y privilegio; el `execute` que se
+niega a instalar otro plan; el formato del plan en el presentador y en el cliente web; la aprobación
+durable con `privilege`. La suite pasa de 1129 a **1135** y `deno task verify` está en 0 en Deno,
+Node y Bun; contratos 26/27/26 y modos 20/20/20.
+
+**Documentación.** [`nivel-3.md`](nivel-3.md) marca B.3 hecha; [`modelo-extensiones.md`](modelo-extensiones.md)
+y [`guia-uso.md`](guia-uso.md) describen la tarjeta de plan y la re-verificación.
+
+**Siguiente.** B.4: el modo de mensajería con Telegram por long polling, el puerto de red y el
+`stop` del listener.
+
+## Etapa 21 — B.4. El modo de mensajería (D215, D216, D225)
+
+Cierra B y el nivel 3: un modo de terceros puede hablar por red y convertir mensajes en turnos. El
+modo de referencia vive en [`examples/modes/telegram.ts`](../examples/modes/telegram.ts) y usa
+Telegram por **long polling**, sin webhook ni puerto público.
+
+**El puerto de red es del host.** `LauncherPorts.fetch` es el `fetch` nativo; el lanzador sigue
+host-free y los hosts lo inyectan. No sustituye al puerto de la capacidad `web` —que conserva su
+allowlist—: un modo corre in-process con el privilegio del proceso (D216), y la decisión de a quién
+llama es suya. La tarjeta de plan y el anuncio del arranque lo dicen.
+
+**El modo de referencia.** Es un módulo sin imports que exporta una `Composition`: flags `chat`
+(allowlist), `token` (secreto), `timeout` y `api`; `ports: ["fetch"]`; un componente que inyecta
+`sessionStore` y `runManager`. El bucle llama a `getUpdates` con `timeout` (long polling), ignora
+los chats que no son el autorizado, crea **una sesión por chat** la primera vez, arranca un run con
+el texto y envía la respuesta con `sendMessage`. El `stop` del handle aborta el poll: no queda un
+listener vivo. No hay webhook, no hay puerto de escucha y el token no entra en `Selection` ni en
+`--show`.
+
+**Los errores del modo se reportan, no revientan.** El registro envuelve `validate`, `mount`,
+`start`, `stop` y `components` de un modo de terceros: un `--token` ausente o un `mount` que falla
+salen como `usage`/`invalid_plan` con el id del artefacto, no como una traza del lanzador.
+
+**Validación.** Dos pruebas nuevas del modo: un mensaje del chat autorizado se convierte en un turno
+y la respuesta vuelve al chat con el token correcto; un chat ajeno no crea sesión ni contesta.
+`examples/modes/telegram.ts` entra en `deno task check`. La suite pasa de 1135 a **1137** y
+`deno task verify` está en 0 en Deno, Node y Bun; contratos 26/27/26 y modos 20/20/20.
+
+**Documentación.** [`guia-uso.md`](guia-uso.md) y [`modelo-extensiones.md`](modelo-extensiones.md)
+documentan el ejemplo, el puerto de red, el long polling y la allowlist de chat; [`nivel-3.md`](nivel-3.md)
+marca B.4 y el nivel 3 completos.
+
+**Cierre del nivel.** A (identidad y plan), A2 (recolección y registro) y B (modo de terceros,
+tarjeta de plan y mensajería) están hechos. Queda deuda menor anotada en
+[`mejoras-pendientes.md`](mejoras-pendientes.md): P20 (confirmación tipada), la recolección entre
+procesos y el kit de autoría.

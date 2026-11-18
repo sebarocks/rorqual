@@ -2271,5 +2271,8 @@ function isApprovalArtifact(value: unknown): boolean {
   if (!isRecord(value)) return false
   if (typeof value.id !== "string" || value.id.length === 0) return false
   if (typeof value.hash !== "string" || value.hash.length === 0) return false
+  if (value.plan !== undefined && (typeof value.plan !== "string" || value.plan.length === 0)) {
+    return false
+  }
   return value.scope === "session" || value.scope === "profile"
 }

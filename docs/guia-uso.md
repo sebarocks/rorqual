@@ -1036,6 +1036,18 @@ arranque** `--list-modes --profile <perfil>` lo muestra y `rorqual <modo>` lo ej
 in-process con el privilegio del proceso y sin sandbox (D216), así que el arranque lo anuncia. Un
 modo que pisa un built-in es error del plan; uno cuyo cierre no está aprobado no se activa.
 
+### Mensajería de referencia: Telegram (B.4)
+
+[`examples/modes/telegram.ts`](../examples/modes/telegram.ts) es un modo de terceros completo: se
+instala como cualquier artefacto (`mount: "mode"`) y se ejecuta con
+`rorqual --profile dev telegram --chat 42 --token $TOKEN`. Usa **long polling** de Telegram
+(`getUpdates` con `timeout`), no webhooks: no abre puerto ni necesita URL pública. El `--chat` es la
+allowlist; los demás chats se ignoran. Cada chat tiene **su** sesión: el primer mensaje la crea, los
+siguientes la reutilizan, y la respuesta del run vuelve al chat con `sendMessage`. El token es un
+flag secreto: no entra en `Selection` ni en `--show`. La red es el puerto `fetch` del host; el modo
+corre in-process con el privilegio del proceso (D216) y el arranque lo anuncia. `Ctrl+D`/stop del
+handle aborta el poll y no queda listener vivo.
+
 El montaje con perfil usa el **plan del perfil** (A2.2): el lanzador cruza los `plugins` declarados
 con el índice instalado, ordena por ámbito y verifica el cierre aprobado en
 `<perfil>/extensions/closure.json`. Un artefacto declarado y no instalado es error del plan; uno

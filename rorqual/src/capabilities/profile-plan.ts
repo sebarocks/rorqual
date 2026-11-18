@@ -104,8 +104,18 @@ export async function resolveStoredProfilePlan(
 export async function sealProfilePlan(
   store: ExtensionStore,
   available: Readonly<Partial<Record<ExtensionMount, readonly string[]>>>,
+  expected?: string,
 ): Promise<Closure> {
   const plan = await resolveStoredProfilePlan(store, available)
+  if (expected !== undefined && plan.fingerprint !== expected) {
+    // No se escribe un cierre que no es el que la persona aprobó: el siguiente arranque falla
+    // cerrado y el plan se re-aprueba.
+    throw new HarnessError(
+      HarnessErrorCode.CONFLICT,
+      `the plan changed while installing (approved ${expected}, sealed ${plan.fingerprint}); ` +
+        "the closure was not written",
+    )
+  }
   await store.writeClosure(serializeClosure(plan))
   return plan
 }

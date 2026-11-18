@@ -22,6 +22,7 @@ import type {
   ToolApproval,
   ToolDefinition,
 } from "../contracts.ts"
+import { canonicalJson } from "./approval-audit.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { isProfileName } from "../profiles.ts"
 import { artifactTreeHash } from "./artifact-tree.ts"
@@ -35,6 +36,8 @@ import {
 } from "./extension-manifest.ts"
 import { contentVersion } from "./extension-source.ts"
 import { EXTENSION_MAX_PER_PROFILE } from "./extensions.ts"
+import type { Closure } from "./closure.ts"
+import { planChangedError, resolveInstallPlan } from "./install-plan.ts"
 import { installProfileArtifact, removeProfileArtifact } from "./profile-install.ts"
 import { sealProfilePlan } from "./profile-plan.ts"
 
@@ -64,6 +67,8 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
   const store = requireStore(options.store, "installExtensionTool")
   const maxExtensions = options.maxExtensions ?? EXTENSION_MAX_PER_PROFILE
   const now = options.now ?? (() => new Date())
+  /** Huella del plan que mostró la última tarjeta de cada input, para no instalar otro plan. */
+  const cards = new Map<string, string>()
   return {
     inject: ["tools", "events", "approval"],
     provide: [],
@@ -81,7 +86,15 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
         inputSchema: INSTALL_SCHEMA,
         // La declaración se calcula sobre el input crudo: un manifiesto inválido se rechaza en
         // `execute` con `invalid_input`, no como un fallo del clasificador.
-        approval: (input) => describeInstall(input, sessionProfile, now),
+        approval: async (input) => {
+          const card = await describeInstall(input, sessionProfile, now, {
+            store,
+            ...(planAvailable === undefined ? {} : { planAvailable }),
+          })
+          const fingerprint = planFingerprintOf(card)
+          if (fingerprint !== undefined) cards.set(digestOf(input), fingerprint)
+          return card
+        },
         execute: async (input) => {
           const record = requireRecord(input, "install_extension")
           const manifest = readExtensionManifest(record)
@@ -114,6 +127,22 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
               )
             }
           }
+          const expected = cards.get(digestOf(record))
+          if (target === sessionProfile && planAvailable !== undefined) {
+            const view = await resolveInstallPlan({
+              store,
+              profile: target,
+              manifest,
+              available: planAvailable,
+              now,
+            }).catch(() => undefined)
+            if (
+              view?.fingerprint !== undefined && expected !== undefined &&
+              view.fingerprint !== expected
+            ) {
+              throw planChangedError(expected, view.fingerprint)
+            }
+          }
           const at = now().toISOString()
           const installed = await installProfileArtifact({
             store,
@@ -126,7 +155,7 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
           // El plan del proceso es fijo (D225): el cierre solo se sella si el despliegue es al
           // perfil de esta sesión, porque las claves de base del otro perfil no se conocen aquí.
           const sealed = target === sessionProfile && planAvailable !== undefined
-            ? await sealProfilePlan(profileStore, planAvailable)
+            ? await sealProfilePlan(profileStore, planAvailable, expected)
             : undefined
           await ctx.events.serial("extension.deployed", {
             sessionId,
@@ -374,6 +403,10 @@ async function describeInstall(
   input: unknown,
   sessionProfile: string | undefined,
   now: () => Date,
+  options: {
+    readonly store: ExtensionStoreFactory
+    readonly planAvailable?: Readonly<Partial<Record<string, readonly string[]>>>
+  },
 ): Promise<ToolApproval> {
   const record = isRecord(input) ? input : {}
   const id = typeof record.id === "string" ? record.id : "(invalid)"
@@ -384,6 +417,20 @@ async function describeInstall(
   const declared = declaredCapabilities(record.capabilities)
   const capabilities = capabilityReportFor(entry, declared)
   const card = await describeTree(record)
+  // La tarjeta de grafo solo se calcula para el perfil de esta sesión: las claves base del otro
+  // perfil no se conocen aquí, y una tarjeta de plan inventada sería peor que ninguna.
+  const manifest = readManifestForCard(record)
+  const planView = manifest !== undefined && target !== undefined && target === sessionProfile &&
+      options.planAvailable !== undefined
+    ? await resolveInstallPlan({
+      store: options.store,
+      profile: target,
+      manifest,
+      available: options.planAvailable,
+      now,
+    }).catch(() => undefined)
+    : undefined
+  const plan = planView?.after === undefined ? undefined : summarizePlan(planView.after)
   return {
     kind: EXTENSION_INSTALL_KIND,
     summary: target === undefined
@@ -407,8 +454,73 @@ async function describeInstall(
       provenance: describeProvenance(record),
       at: now().toISOString(),
       effect: effectOf(card.mount),
+      ...(planView === undefined ? {} : {
+        ...(planView.error === undefined ? {} : { planError: planView.error }),
+        ...(plan === undefined ? {} : {
+          plan,
+          privilege: planView.privilege,
+          ...(planView.before === undefined ? {} : { before: planView.before.fingerprint }),
+          ...(planView.diff === undefined ? {} : { diff: planView.diff }),
+        }),
+      }),
     },
-    ...(id === "(invalid)" ? {} : { artifact: { id, hash: card.hash, scope: "profile" as const } }),
+    ...(id === "(invalid)" ? {} : {
+      artifact: {
+        id,
+        hash: card.hash,
+        scope: "profile" as const,
+        ...(planView?.after === undefined ? {} : { plan: planView.after.fingerprint }),
+      },
+    }),
+  }
+}
+
+/** Manifiesto para la tarjeta: un input inválido no impide mostrarla, solo la deja sin plan. */
+function readManifestForCard(record: Record<string, unknown>):
+  | ReturnType<
+    typeof readExtensionManifest
+  >
+  | undefined {
+  try {
+    return readExtensionManifest({ ...record, scope: "profile" })
+  } catch {
+    return undefined
+  }
+}
+
+/** Resumen serializable del plan para la tarjeta; el objeto completo viaja en `details`. */
+function summarizePlan(plan: Closure): Record<string, unknown> {
+  return {
+    fingerprint: plan.fingerprint,
+    keys: plan.keys,
+    scopeKeys: plan.scopeKeys,
+    nodes: [...plan.nodes, ...plan.inactive].map((node) => ({
+      id: node.id,
+      ...(node.hash === undefined ? {} : { hash: node.hash }),
+      mount: node.mount,
+      ...(node.format === undefined ? {} : { format: node.format }),
+      link: node.link,
+      provides: [...node.provides],
+      consumes: [...node.consumes],
+      disabled: node.disabled,
+      power: node.mount !== "session",
+    })),
+  }
+}
+
+/** La huella del plan que muestra una tarjeta, si la tiene. */
+function planFingerprintOf(card: ToolApproval): string | undefined {
+  const details = card.details
+  if (!isRecord(details) || !isRecord(details.plan)) return undefined
+  return typeof details.plan.fingerprint === "string" ? details.plan.fingerprint : undefined
+}
+
+/** Huella estable del input para recordar la tarjeta que se mostró. */
+function digestOf(input: unknown): string {
+  try {
+    return canonicalJson(input) ?? JSON.stringify(input) ?? String(input)
+  } catch {
+    return String(input)
   }
 }
 

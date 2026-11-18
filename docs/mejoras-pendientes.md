@@ -718,8 +718,9 @@ Tres deudas salen de ahí; las tres están **fuera del plan del nivel 3** y ning
 - **Coste.** Grande: transporte de la plataforma, mapeo de conversación a sesión y despliegue propio.
 - **Riesgos.** Es el caso que más abusa del privilegio aceptado en D216: si la tarjeta no dice con
   claridad que corre con acceso al proceso, el producto miente en el único sitio donde importa.
-- **Plan.** B.4, con Telegram por long polling y transporte inyectable para las pruebas; depende de
-  B.1 (`ports` y `stop`), B.2 (modo desde el store) y B.3 (tarjeta con privilegio).
+- **Plan.** B.4 (**hecha**): Telegram por long polling y transporte inyectable para las pruebas, como
+  modo de referencia en [`examples/modes/telegram.ts`](examples/modes/telegram.ts); dependía de B.1
+  (`ports` y `stop`), B.2 (modo desde el store) y B.3 (tarjeta con privilegio).
 - **Depende de.** Etapa B del nivel 3.
 
 ### Sin ficha todavía

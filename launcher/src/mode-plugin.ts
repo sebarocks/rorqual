@@ -27,7 +27,7 @@ import {
   type ProfilePlugin,
 } from "@rorqual/harness"
 import type { Composition, FlagSpec, LauncherPorts } from "./contracts.ts"
-import { planError } from "./errors.ts"
+import { LauncherError, planError } from "./errors.ts"
 
 /** Registro con los modos de primera parte más los del perfil, y cuáles son de terceros. */
 export interface ModeResolution<P extends LauncherPorts> {
@@ -187,7 +187,56 @@ function readComposition<P extends LauncherPorts>(id: string, module: unknown): 
   }
   if (candidate.ports !== undefined) readKeyList(id, "ports", candidate.ports)
   if (candidate.provides !== undefined) readKeyList(id, "provides", candidate.provides)
-  return candidate as unknown as Composition<P>
+  // Los errores del módulo son datos, no fallos del lanzador: se envuelven para que `launch` los
+  // reporte como un plan o un uso inválido en vez de terminar con una traza.
+  const base = candidate as unknown as Composition<P>
+  return {
+    ...base,
+    components: (options) => {
+      try {
+        return base.components(options)
+      } catch (error) {
+        throw planError(`the mode "${id}" failed to list its components: ${describe(error)}`)
+      }
+    },
+    mount: (ctx, ports, options, secrets, selection, plan) => {
+      try {
+        const result = base.mount(ctx, ports, options, secrets, selection, plan)
+        return Promise.resolve(result).catch((error) => {
+          throw planError(`the mode "${id}" failed to mount: ${describe(error)}`)
+        })
+      } catch (error) {
+        throw planError(`the mode "${id}" failed to mount: ${describe(error)}`)
+      }
+    },
+    ...(base.validate === undefined ? {} : {
+      validate: (options: Readonly<Record<string, unknown>>, secrets: Record<string, string>) => {
+        try {
+          base.validate!(options, secrets)
+        } catch (error) {
+          throw new LauncherError("usage", `the mode "${id}": ${describe(error)}`)
+        }
+      },
+    }),
+    ...(base.start === undefined ? {} : {
+      start: async (...args: Parameters<NonNullable<Composition<P>["start"]>>) => {
+        try {
+          await base.start!(...args)
+        } catch (error) {
+          throw planError(`the mode "${id}" failed to run: ${describe(error)}`)
+        }
+      },
+    }),
+    ...(base.stop === undefined ? {} : {
+      stop: async () => {
+        try {
+          await base.stop!()
+        } catch (error) {
+          throw planError(`the mode "${id}" failed to stop: ${describe(error)}`)
+        }
+      },
+    }),
+  }
 }
 
 /** Valida un flag del modo: nombre, tipo, descripción y validador opcional. */

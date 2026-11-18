@@ -80,6 +80,7 @@ export function createBunHarness(options: BunHarnessOptions = {}): Harness<Launc
       assets: (request) => Promise.resolve(handler(request)),
       ...(extensionStore === undefined ? {} : { extensionStore }),
       importer: (url: string) => import(url),
+      fetch: globalThis.fetch.bind(globalThis),
     },
     modes: defaultModes(),
     driver: signalDriver,

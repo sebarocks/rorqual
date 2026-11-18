@@ -111,6 +111,14 @@ export interface LauncherPorts {
    * registra. Sin él, un perfil que declara un modo falla cerrado.
    */
   readonly importer?: ModuleImporter
+  /**
+   * Red del host para un modo de mensajería (B.4).
+   *
+   * Es el `fetch` nativo, sin política: un modo es código que corre con el privilegio del proceso y
+   * la decisión de a qué llama es suya. La capacidad `web` sigue teniendo su propio puerto con
+   * allowlist; este no la sustituye.
+   */
+  readonly fetch?: typeof globalThis.fetch
 }
 
 /** Opciones del árbol raíz: las comparten todos los modos. */

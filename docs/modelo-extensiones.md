@@ -252,6 +252,13 @@ parte. Se activa en el arranque siguiente (D214), `--list-modes` lo incluye con 
 sesión anuncia que corre in-process con el privilegio del proceso (D216). Un modo cuyo plan no está
 aprobado no se activa (D224).
 
+**Mensajería (B.4).** Un modo puede hablar por red con `LauncherPorts.fetch` (el `fetch` nativo del
+host, sin la allowlist de la capacidad `web`): corre in-process y su privilegio es el del proceso. El
+modo de referencia [`examples/modes/telegram.ts`](../examples/modes/telegram.ts) usa long polling de
+Telegram, convierte cada mensaje del chat autorizado en un turno de una sesión propia del chat y
+devuelve la respuesta con `sendMessage`; no usa webhooks. El token es secreto y el cierre del handle
+aborta el poll.
+
 **Implementado en M14.9 y M16.1.** `removeProfileArtifact` anexa el `remove` y no borra el módulo:
 la recolección sigue pendiente (P19). El modo `profile --remove` confirma por terminal y no pide la
 aprobación de instalación porque retirar reduce privilegios. La recarga
