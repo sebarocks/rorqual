@@ -12,14 +12,16 @@
  * `fs.write`, `shell` o `web.mutate` que haga después pasa por su costura en la sesión (D150).
  */
 import {
+  ARTIFACT_ENTRY,
+  artifactTreeHash,
   type CapabilityReport,
   capabilityReportFor,
-  contentVersion,
   type CreateComponentInput,
   installProfileArtifact,
   isProfileName,
   manifestToCreateInput,
   type ProfileArtifactDescriptor,
+  readArtifactTree,
   readCreateInput,
   readExtensionManifest,
   removeProfileArtifact,
@@ -110,10 +112,13 @@ export const profileComposition: Composition<LauncherPorts> = {
         throw usageError(`the manifest is not valid JSON: ${path}`)
       }
       const { input, descriptor, capabilities } = readManifest(manifest)
-      const version = await contentVersion(input.source)
+      const tree = readArtifactTree({
+        files: [{ path: ARTIFACT_ENTRY, content: input.source }, ...(input.files ?? [])],
+      })
+      const hash = await artifactTreeHash(tree)
 
       const answer = await terminal.ask(
-        `Install "${input.id}" (${version}) in profile "${name}"? [y/N] `,
+        `Install "${input.id}" (${hash}) in profile "${name}"? [y/N] `,
         controller.signal,
       )
       if (answer === undefined || !/^y(es)?$/i.test(answer.trim())) {
@@ -127,7 +132,7 @@ export const profileComposition: Composition<LauncherPorts> = {
         ...(descriptor === undefined ? {} : { descriptor }),
         ...(capabilities === undefined ? {} : { capabilities }),
       })
-      ports.output(`Installed ${result.id}@${result.version} in profile "${name}".`)
+      ports.output(`Installed ${result.id}@${result.hash} in profile "${name}".`)
     } finally {
       stop()
     }

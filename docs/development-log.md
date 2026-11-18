@@ -42,9 +42,11 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 11         | Decisiones del nivel 3 (D201–D225)     | cerrada  | 1063              |
 | Etapa 12         | A1: perfil v2 y cierre como dato       | cerrada  | 1081              |
 | Etapa 13         | A1: cierre en --show y montaje         | cerrada  | 1086              |
+| Etapa 14         | A2.0: plan de A2 y B                   | cerrada  | 1086              |
+| Etapa 15         | A2.1: identidad del árbol              | cerrada  | 1099              |
 
-La suite vigente es **1086** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
-contrato de plataforma es **28/29/28** y el contrato de modos **20/20/20** en los tres hosts. El
+La suite vigente es **1099** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+contrato de plataforma es **26/27/26** y el contrato de modos **20/20/20** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
 `(perfil, hash)` y tools), M16.3 (builder y análisis) y M16.4 (Creator, recarga automática y e2e)
@@ -2534,7 +2536,7 @@ A2.2 (plan del perfil, escritura de la declaración, `--show`, `closure.json` y 
 el store), B.3 (tarjeta de plan y diff) y B.4 (mensajería). El orden no cambia §7; lo hace medible.
 Las precisiones que el código exige —plan declarado + instalado, dos cierres, completitud por ámbito,
 el árbol canónico, los reservados, la re-verificación, el orden de escritura y los límites del GC—
-están en §11.2 de [`nivel-3.md`](nivel-3.md#L798).
+están en §11.2 de [`nivel-3.md`](nivel-3.md#L800).
 
 **Documentación.** [`nivel-3.md`](nivel-3.md) gana §7.1 y §11.2, corrige §2 —seguía describiendo el
 perfil v1 y los artefactos montados desde el índice— y actualiza la suite a **1086**; el índice de
@@ -2542,3 +2544,65 @@ perfil v1 y los artefactos montados desde el índice— y actualiza la suite a *
 
 **Estado.** Sin código todavía: esta etapa solo fija el plan. La suite sigue en **1086** y el árbol de
 trabajo queda limpio para empezar A2.1.
+
+## Etapa 15 — A2.1. La identidad del árbol (D210, D223)
+
+Primera entrega de A2: el nodo deja de ser un módulo y pasa a ser un **árbol** content-addressed, el
+store pasa a ser global y el artefacto lee sus archivos por `ctx.artifact`. **No incluye** el plan del
+perfil, la escritura de `profile.json`, el cierre aprobado, la re-verificación ni la recolección: eso
+es A2.2 y A2.3.
+
+**El árbol es la identidad.** `rorqual/src/capabilities/artifact-tree.ts` valida rutas relativas con
+`/` (sin `..`, sin `\`, sin rutas absolutas y sin colisión al pasar a minúsculas), contenidos de
+texto y topes; ordena los archivos y calcula la raíz como los 16 hex de SHA-256 del manifiesto
+canónico `{ v: 1, files: [{ path, hash }] }`. El orden de los archivos no cambia la raíz y dos
+artefactos que comparten un archivo comparten su hash de archivo. `contentVersion` se movió a
+`content-hash.ts` para que el árbol no dependa del lint de portabilidad entero.
+
+**El store es global.** `ExtensionStoreFactory.objects` guarda los árboles en
+`<home>/extensions/objects/<raíz>/`; `forProfile(name)` conserva índice, aprobaciones, descriptores,
+declaración y cierre en `<home>/profiles/<name>/extensions/`. Dos perfiles que declaran el mismo
+artefacto comparten un objeto y un hash. La raíz se calcula en el harness y el store la usa como
+nombre: no pisa un objeto con otro contenido y el harness la vuelve a comprobar al leer. Deno y Node
+implementan el puerto; Bun reutiliza Node. **No hay migración**: una línea de índice sin `hash` es
+malformada y se reporta, como fija §11.1.3.
+
+**Índice, manifiesto, descriptor y aprobación.** La línea `install` lleva `hash`, `format` y `link`;
+`format` es `source | bundle | tree | wasm`, `link` es `inline | resolved`, `package` deja de ser un
+formato y su error remite a `link: "resolved"`, y `tree`/`wasm`/`resolved` se rechazan como
+reservados. El manifiesto gana `files` (los assets del árbol), `link` y `mount: "mode"`;
+`manifestTree` construye el árbol y la instalación lo hashea. El descriptor cambia `bundleHash` por
+`treeHash` e `entryHash`, y la aprobación guarda `format`/`link` además de la raíz. `ExtensionInfo`
+expone `hash`, `format`, `link` y `mount` en lugar de `version`.
+
+**`ctx.artifact` no es una key del registro.** El primer diseño publicaba `artifact` con `provide` y
+fallaba al montar el segundo artefacto: `provide` está confinado a las keys declaradas y el registro
+del árbol es compartido, así que dos artefactos chocaban con `key is already provided`. La entrega
+resuelve el problema con un **contexto por artefacto**: `withArtifactKey` envuelve el componente y le
+pasa un proxy que resuelve `artifact` a su lector y delega el resto en el contexto real. Cada nodo
+tiene su espacio de rutas sin tocar el registro, y una clave ausente falla cerrado nombrando la ruta.
+El importador del loader asocia cada URL de entrada con su árbol; los hosts leen el árbol, verifican
+la raíz, exigen `mod.js` y montan desde él.
+
+**El builder.** `staticBuilder` acepta assets: valida el árbol, normaliza el bundle, calcula la raíz,
+`entryHash` y `sourceHash`, y devuelve los archivos. `externals` se rechaza con `link: "inline"`: no
+hay nada que resolver en runtime (D222).
+
+**Lo que no cambia.** El plan del perfil sigue sin gobernar el montaje (A2.2), no hay `closure.json`
+ni re-verificación, no hay recolección (A2.3), `Composition` no gana `ports`/`stop` (B.1) y un modo
+instalado no se activa (B.2). El cierre de componentes de sesión de A1 sigue siendo el árbol de la
+sesión.
+
+**Validación.** La suite pasa de 1086 a **1099** —12 pruebas del árbol y una de `ctx.artifact`, que
+cubre el lector y la clave ausente—; el contrato de plataforma queda **26/27/26** en Deno, Node y Bun
+(el store global, el dedup entre perfiles, la declaración/cierre y la escritura atómica) y los modos
+siguen **20/20/20**. `deno task verify` está en 0 en los tres runtimes. Los tests de extensión,
+despliegue, composición, modos y el smoke de superficie migran al árbol y al store global.
+
+**Documentación.** [`nivel-3.md`](nivel-3.md) marca A2.1 hecha y corrige §11.2 sobre `artifact`;
+[`modelo-extensiones.md`](modelo-extensiones.md) y [`guia-uso.md`](guia-uso.md) describen el árbol, el
+store global, `files` y `ctx.artifact`; [`README.md`](README.md) actualiza el estado del plan.
+
+**Deuda.** P29 queda a medias: el store global y la identidad están, pero la recolección y la
+re-verificación del cierre son A2.3/A2.2. A2.2 debe escribir `profile.json`, resolver el plan
+declarado + instalado y re-firmar; el árbol ya tiene el servicio de claves que el plan necesita.

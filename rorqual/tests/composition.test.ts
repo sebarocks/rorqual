@@ -8,12 +8,15 @@
 import { assert, assertEquals, assertThrows } from "@std/assert"
 import { type Component, Context } from "@stroma/core"
 import {
+  type ArtifactStore,
   capabilitiesComposition,
   type CapabilitiesCompositionOptions,
   creatorComposition,
   defaultComposition,
   defaultCompositionEntry,
   eventsComponent,
+  type ExtensionStore,
+  type ExtensionStoreFactory,
   llmProvider,
   type LocalFileSystemPort,
   runManagerComponent,
@@ -31,6 +34,33 @@ const fileSystem: LocalFileSystemPort = {
   readDir: () => Promise.resolve([]),
   readFile: () => Promise.resolve(new Uint8Array()),
   writeFile: () => Promise.resolve(),
+}
+
+/** Store vacío para las composiciones que solo comprueban qué montan. */
+function emptyExtensionStore(): ExtensionStoreFactory {
+  const profile: ExtensionStore = {
+    readIndex: () => Promise.resolve(undefined),
+    appendIndex: () => Promise.resolve(),
+    readClosure: () => Promise.resolve(undefined),
+    writeClosure: () => Promise.resolve(),
+    readDeclaration: () => Promise.resolve(undefined),
+    writeDeclaration: () => Promise.resolve(),
+    removeAll: () => Promise.resolve(),
+  }
+  const objects: ArtifactStore = {
+    putTree: () => Promise.reject(new Error("unused")),
+    readTree: () => Promise.resolve(undefined),
+    entryUrl: () => "mem://unused/mod.js",
+    list: () => Promise.resolve([]),
+    removeTree: () => Promise.resolve(),
+  }
+  return {
+    forProfile: () => profile,
+    objects,
+    profiles: () => Promise.resolve([]),
+    recordProfileApproval: () => Promise.resolve(),
+    writeProfileDescriptor: () => Promise.resolve(),
+  }
 }
 
 function entry(overrides: Partial<CapabilitiesCompositionOptions> = {}): SessionCompositionEntry {
@@ -93,14 +123,7 @@ Deno.test("composición: el árbol es una lista de nodos con id y el agente va a
 })
 
 Deno.test("composición: las extensiones se montan con store y aparecen en kinds", () => {
-  const store = {
-    forProfile: () => {
-      throw new Error("unused")
-    },
-    recordProfileApproval: () => Promise.resolve(),
-    writeProfileDescriptor: () => Promise.resolve(),
-  }
-  const rich = entry({ extensionStore: store as never })
+  const rich = entry({ extensionStore: emptyExtensionStore() })
   assertEquals(rich.kinds?.includes("extension.install"), true)
   assertEquals(provided(componentsOf(rich)).includes("extensions"), true)
   assertEquals(rich.options?.({ extensions: { maxExtensions: 2 } }), {
@@ -224,19 +247,7 @@ Deno.test("composición: el árbol rico registra las tools de lectura y escritur
 })
 
 Deno.test("composición: el Creator monta despliegue y autoría; sin store falla", async () => {
-  const emptyStore = {
-    writeModule: () => Promise.reject(new Error("unused")),
-    removeModule: () => Promise.resolve(),
-    readModule: () => Promise.resolve(undefined),
-    readIndex: () => Promise.resolve(undefined),
-    appendIndex: () => Promise.resolve(),
-    removeAll: () => Promise.resolve(),
-  }
-  const store = {
-    forProfile: () => emptyStore,
-    recordProfileApproval: () => Promise.resolve(),
-    writeProfileDescriptor: () => Promise.resolve(),
-  }
+  const store = emptyExtensionStore()
   const entry = creatorComposition({
     workspace: "/workspace",
     fileSystem,
@@ -278,19 +289,7 @@ Deno.test("composición: el Creator monta despliegue y autoría; sin store falla
 })
 
 Deno.test("composición: con store se monta el host de extensiones sin tools de sesión", async () => {
-  const emptyStore = {
-    writeModule: () => Promise.reject(new Error("unused")),
-    removeModule: () => Promise.resolve(),
-    readModule: () => Promise.resolve(undefined),
-    readIndex: () => Promise.resolve(undefined),
-    appendIndex: () => Promise.resolve(),
-    removeAll: () => Promise.resolve(),
-  }
-  const store = {
-    forProfile: () => emptyStore,
-    recordProfileApproval: () => Promise.resolve(),
-    writeProfileDescriptor: () => Promise.resolve(),
-  }
+  const store = emptyExtensionStore()
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
   await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "ok" }) })).await()

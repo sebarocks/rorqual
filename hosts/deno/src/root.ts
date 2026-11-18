@@ -117,8 +117,8 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       ? {}
       : { globalFile: homeLayout(layout.home, denoPathStyle).instructions }),
   }
-  const extensionStore = layout?.profiles === undefined ? undefined : denoExtensionStore({
-    profiles: layout.profiles,
+  const extensionStore = layout?.home === undefined ? undefined : denoExtensionStore({
+    home: layout.home,
   })
   // Reglas persistentes del workspace (M4b): viven en el home o, con `--local`, en
   // `<workspace>/.rorqual`; `layout.rules` ya resolvió esa raíz. Sin ella no se ofrece el

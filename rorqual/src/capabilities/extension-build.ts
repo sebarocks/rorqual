@@ -27,6 +27,7 @@ import type {
   CapabilityValue,
 } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
+import { ARTIFACT_ENTRY, artifactTreeHash, readArtifactTree } from "./artifact-tree.ts"
 import {
   checkSource,
   contentVersion,
@@ -126,19 +127,20 @@ export function capabilityReportFor(
 }
 
 /**
- * Builder de referencia: valida, normaliza y calcula la identidad del bundle.
+ * Builder de referencia: valida, normaliza y calcula la identidad del árbol.
  *
  * No empaqueta porque no hay nada que empaquetar: el lint prohíbe imports, así que un artefacto es
- * un módulo autocontenido. `files` está reservado y se rechaza con `not_implemented` en vez de
- * ignorarse: aceptar archivos y construir solo el primero produciría un bundle que no es el
- * artefacto que el autor escribió (P19).
+ * un módulo autocontenido. Los `files` del autor son los demás archivos del árbol y se validan con
+ * el mismo lector que la instalación: el builder no acepta un asset que el montaje rechazaría. Con
+ * `link: "inline"` no hay especificadores que resolver, así que `externals` se rechaza en vez de
+ * ignorarse (D222).
  */
 export const staticBuilder: BuilderPort = {
   async build(input: BuildInput): Promise<BuildOutput> {
-    if (input.files !== undefined && input.files.length > 0) {
+    if (input.externals !== undefined && input.externals.length > 0) {
       throw new HarnessError(
-        HarnessErrorCode.NOT_IMPLEMENTED,
-        "multi-file authoring is not implemented (P19): build one entry",
+        HarnessErrorCode.INVALID_INPUT,
+        'externals are not supported with link "inline" (D222): the artifact cannot import',
       )
     }
     // El builder no inventa un externo que no puede resolver: el artefacto no importa nada.
@@ -151,13 +153,19 @@ export const staticBuilder: BuilderPort = {
       )
     }
     const bundle = normalize(entry)
-    const [hash, sourceHash] = await Promise.all([
+    const tree = readArtifactTree({
+      files: [{ path: ARTIFACT_ENTRY, content: bundle }, ...(input.files ?? [])],
+    })
+    const [hash, entryHash, sourceHash] = await Promise.all([
+      artifactTreeHash(tree),
       contentVersion(bundle),
       contentVersion(entry),
     ])
     return Object.freeze({
       bundle,
+      files: Object.freeze(tree.files.filter((file) => file.path !== ARTIFACT_ENTRY)),
       hash,
+      entryHash,
       sourceHash,
       builtWith: STATIC_BUILDER,
       capabilities: analyzeSource(bundle),

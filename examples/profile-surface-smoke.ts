@@ -8,13 +8,15 @@
  * ruta responde por el socket real, con la admisión del modo delante. El artefacto se sirve como
  * `data:` URL para no escribir en el home del usuario; el store es en memoria.
  */
-import { contentVersion } from "@rorqual/harness"
-import type {
-  ExtensionArtifact,
-  ExtensionStore,
-  ExtensionStoreFactory,
-  Llm,
-  SessionFileSystem,
+import {
+  type ArtifactStore,
+  type ArtifactTree,
+  artifactTreeHash,
+  type ExtensionStore,
+  type ExtensionStoreFactory,
+  type Llm,
+  readArtifactTree,
+  type SessionFileSystem,
 } from "@rorqual/harness"
 import { compose, defaultModes, type LauncherPorts, type Selection } from "@rorqual/launcher"
 import { denoServe } from "@rorqual/platform-deno"
@@ -60,29 +62,43 @@ function memoryFileSystem(): SessionFileSystem {
 
 /** Store de un perfil con el artefacto de superficie ya declarado. */
 async function surfaceStore(): Promise<ExtensionStoreFactory> {
-  const version = await contentVersion(MODULE)
+  const tree: ArtifactTree = readArtifactTree({
+    files: [{ path: "mod.js", content: MODULE }],
+  })
+  const hash = await artifactTreeHash(tree)
+  const url = `data:text/javascript,${encodeURIComponent(MODULE)}`
   const index = JSON.stringify({
     type: "install",
     id: "surface",
     purpose: "Smoke surface",
-    version,
+    hash,
+    format: "source",
+    link: "inline",
     scope: "profile",
     mount: "profile",
     intent: { inject: ["http"], provide: [] },
     createdAt: new Date().toISOString(),
   })
-  const url = `data:text/javascript,${encodeURIComponent(MODULE)}`
-  const store: ExtensionStore = {
-    writeModule: (id, current): Promise<ExtensionArtifact> =>
-      Promise.resolve({ version: current, url, path: `/${PROFILE}/${id}/${current}/mod.js` }),
-    removeModule: () => Promise.resolve(),
-    readModule: () => Promise.resolve(MODULE),
+  const profileStore: ExtensionStore = {
     readIndex: () => Promise.resolve(index),
     appendIndex: () => Promise.resolve(),
+    readClosure: () => Promise.resolve(undefined),
+    writeClosure: () => Promise.resolve(),
+    readDeclaration: () => Promise.resolve(undefined),
+    writeDeclaration: () => Promise.resolve(),
     removeAll: () => Promise.resolve(),
   }
+  const objects: ArtifactStore = {
+    putTree: () => Promise.resolve({ hash, path: "/objects", entryUrl: url }),
+    readTree: (requested) => Promise.resolve(requested === hash ? tree : undefined),
+    entryUrl: () => url,
+    list: () => Promise.resolve([hash]),
+    removeTree: () => Promise.resolve(),
+  }
   return {
-    forProfile: () => store,
+    forProfile: () => profileStore,
+    objects,
+    profiles: () => Promise.resolve([PROFILE]),
     recordProfileApproval: () => Promise.resolve(),
     writeProfileDescriptor: () => Promise.resolve(),
   }

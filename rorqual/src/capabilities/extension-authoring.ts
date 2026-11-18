@@ -54,6 +54,7 @@ export function authoringTools(options: AuthoringToolOptions): Component {
           const source = readExtensionManifest({ ...record, format: "source", scope: "profile" })
           const built = await builder.build({
             entry: source.entry,
+            files: source.files,
             ...(record.target === "es2022" || record.target === "esnext"
               ? { target: record.target }
               : {}),
@@ -63,9 +64,11 @@ export function authoringTools(options: AuthoringToolOptions): Component {
             ...(source.version === undefined ? {} : { version: source.version }),
             purpose: source.purpose,
             format: "bundle",
+            link: "inline",
             scope: "profile",
             mount: source.mount,
             entry: built.bundle,
+            files: [...built.files],
             provides: source.provides,
             consumes: source.consumes,
             effects: source.effects,
@@ -81,6 +84,7 @@ export function authoringTools(options: AuthoringToolOptions): Component {
           return {
             manifest: ready,
             hash: built.hash,
+            entryHash: built.entryHash,
             builtWith: built.builtWith,
             capabilities: ready.capabilities,
             note: "Pass this manifest to install_extension to deploy it.",
@@ -94,8 +98,8 @@ export function authoringTools(options: AuthoringToolOptions): Component {
 
 const BUILD_DESCRIPTION =
   "Build the deployment manifest of an extension from its module text: validates it, bundles it, " +
-  "computes its content hash and reports the capabilities the static analysis observed. Building " +
-  "has no side effects and needs no approval; installing does. Returns a manifest ready for " +
+  "computes the tree root and reports the capabilities the static analysis observed. Building has " +
+  "no side effects and needs no approval; installing does. Returns a manifest ready for " +
   "install_extension."
 
 const BUILD_SCHEMA = {
@@ -104,6 +108,19 @@ const BUILD_SCHEMA = {
     id: { type: "string", description: "Lowercase identifier: ^[a-z][a-z0-9_-]{0,63}$." },
     purpose: { type: "string", description: "What the extension is for (at most 200 chars)." },
     entry: { type: "string", description: "The JavaScript module text (mod.js)." },
+    files: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "Relative path inside the tree." },
+          content: { type: "string", description: "Text of the file." },
+        },
+        required: ["path", "content"],
+        additionalProperties: false,
+      },
+      description: "Other files of the tree, read by the artifact through ctx.artifact(path).",
+    },
     provides: { type: "array", items: { type: "string" }, description: "Services it publishes." },
     consumes: { type: "array", items: { type: "string" }, description: "Services it injects." },
     effects: { type: "array", items: { type: "string" }, description: "Observed effects." },

@@ -24,10 +24,12 @@ import type {
 } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { isProfileName } from "../profiles.ts"
+import { artifactTreeHash } from "./artifact-tree.ts"
 import { capabilityReportFor } from "./extension-build.ts"
 import { readExtensionIndex } from "./extension-index.ts"
 import {
   manifestToCreateInput,
+  manifestTree,
   readCapabilityReport,
   readExtensionManifest,
 } from "./extension-manifest.ts"
@@ -80,7 +82,8 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
           const record = requireRecord(input, "install_extension")
           const manifest = readExtensionManifest(record)
           const target = targetProfile(record.profile, sessionProfile)
-          const hash = await contentVersion(manifest.entry)
+          const tree = manifestTree(manifest)
+          const hash = await artifactTreeHash(tree)
           // Lo que el escaneo observó se suma a lo que el autor declaró: la aprobación guarda el
           // informe que la tarjeta mostró, no una promesa del artefacto (D160).
           const capabilities = capabilityReportFor(manifest.entry, manifest.capabilities)
@@ -120,22 +123,26 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
             sessionId,
             action: "install",
             id: installed.id,
-            hash,
+            hash: installed.hash,
             profile: target,
             at,
           })
           const activeInSession = target === sessionProfile && installed.mount === "session"
           return {
             id: installed.id,
-            hash,
+            hash: installed.hash,
             profile: target,
             scope: installed.scope,
             mount: installed.mount,
-            format: manifest.format,
+            format: installed.format,
+            link: installed.link,
             purpose: installed.purpose,
             capabilities,
             activeInSession,
-            note: installed.mount === "profile"
+            note: installed.mount === "mode"
+              ? "Installed as a mode: it activates on the next process launch. The current " +
+                "session does not change and no run is restarted."
+              : installed.mount === "profile"
               ? "Installed as a profile-surface extension: it runs once per process in " +
                 "serve/web, so it starts on the next launch of those modes. Sessions do not mount it."
               : activeInSession
@@ -255,12 +262,13 @@ export function listExtensionsTool(): Component {
 }
 
 const INSTALL_DESCRIPTION =
-  "Install an extension in a profile. The manifest is inert data: id, purpose, format, scope, " +
-  "mount, entry (the module text), provides/consumes, effects, deps and capabilities. Every hash " +
-  "is approved with its own card, the deployment affects every session of the profile, and the " +
-  'current session only mounts it after a reload. mount "profile" runs once per process on the ' +
-  'surface (serve/web); mount "session" runs once per conversation. Requires a session started ' +
-  "with --profile."
+  "Install an extension in a profile. The manifest is inert data: id, purpose, format, link, " +
+  "scope, mount, entry (the module text), files (the other files of the tree), " +
+  "provides/consumes, effects, deps and capabilities. Every tree root is approved with its own " +
+  "card. The deployment affects every session of the profile; the current session only mounts it " +
+  'after a reload. mount "profile" runs once per process on the surface (serve/web); mount ' +
+  '"session" runs once per conversation; mount "mode" activates on the next process launch. ' +
+  "Requires a session started with --profile."
 
 const INSTALL_SCHEMA = {
   type: "object",
@@ -272,17 +280,36 @@ const INSTALL_SCHEMA = {
       enum: ["source", "bundle"],
       description: "source: one hand-written module. bundle: built output; requires builtWith.",
     },
+    link: {
+      type: "string",
+      enum: ["inline"],
+      description: "Link mode. Only inline is mounted until Etapa C.",
+    },
     scope: { type: "string", enum: ["profile"], description: "Only profile is supported." },
     mount: {
       type: "string",
-      enum: ["session", "profile"],
+      enum: ["session", "profile", "mode"],
       description:
-        "Where the fiber runs: session (default) once per conversation; profile once per process on the HTTP surface (serve/web).",
+        "Where the fiber runs: session (default) once per conversation; profile once per process on the HTTP surface (serve/web); mode owns the process loop and activates on the next launch.",
     },
     entry: {
       type: "string",
       description:
         "The JavaScript module text (mod.js), or the final bundle when format is bundle.",
+    },
+    files: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "Relative path inside the tree." },
+          content: { type: "string", description: "Text of the file." },
+        },
+        required: ["path", "content"],
+        additionalProperties: false,
+      },
+      description:
+        "Other files of the tree, read by the artifact through ctx.artifact(path). The entry is mod.js and cannot be repeated here.",
     },
     provides: { type: "array", items: { type: "string" }, description: "Services it publishes." },
     consumes: { type: "array", items: { type: "string" }, description: "Services it injects." },
@@ -301,7 +328,10 @@ const INSTALL_SCHEMA = {
       description:
         "Declared capability report; omit it and every capability stays unverified instead of pretending none was seen.",
     },
-    version: { type: "string", description: "Author's version label; the identity is the hash." },
+    version: {
+      type: "string",
+      description: "Author's version label; the identity is the tree root.",
+    },
     builtWith: { type: "string", description: "Builder and version; required for bundles." },
     profile: {
       type: "string",
@@ -329,11 +359,11 @@ async function describeInstall(
   const id = typeof record.id === "string" ? record.id : "(invalid)"
   const purpose = typeof record.purpose === "string" ? record.purpose : "(no purpose)"
   const entry = typeof record.entry === "string" ? record.entry : ""
-  const hash = await contentVersion(entry)
   const target = typeof record.profile === "string" ? record.profile : sessionProfile
   const profileName = target ?? "(none)"
   const declared = declaredCapabilities(record.capabilities)
   const capabilities = capabilityReportFor(entry, declared)
+  const card = await describeTree(record)
   return {
     kind: EXTENSION_INSTALL_KIND,
     summary: target === undefined
@@ -342,10 +372,13 @@ async function describeInstall(
     details: {
       action: "install",
       profile: profileName,
-      artifact: `${id}@${hash}`,
-      format: typeof record.format === "string" ? record.format : "(invalid)",
+      artifact: `${id}@${card.hash}`,
+      format: card.format,
+      link: card.link,
       scope: "profile",
-      mount: typeof record.mount === "string" ? record.mount : "session",
+      mount: card.mount,
+      files: card.files,
+      ...(card.entryHash === undefined ? {} : { entryHash: card.entryHash }),
       provides: stringList(record.provides),
       consumes: stringList(record.consumes),
       deps: stringList(record.deps),
@@ -353,11 +386,65 @@ async function describeInstall(
       capabilities,
       provenance: describeProvenance(record),
       at: now().toISOString(),
-      effect:
-        "Affects every session of this profile; live sessions do not change until they are reloaded.",
+      effect: effectOf(card.mount),
     },
-    ...(id === "(invalid)" ? {} : { artifact: { id, hash, scope: "profile" as const } }),
+    ...(id === "(invalid)" ? {} : { artifact: { id, hash: card.hash, scope: "profile" as const } }),
   }
+}
+
+/** Lo que la tarjeta puede decir del árbol antes de que el manifiesto se acepte. */
+interface CardTree {
+  readonly hash: string
+  readonly format: string
+  readonly link: string
+  readonly mount: string
+  readonly files: readonly string[]
+  readonly entryHash?: string
+}
+
+/**
+ * Identidad del árbol para la tarjeta, sin fallar por un campo que `execute` rechazará.
+ *
+ * Con un manifiesto válido la huella es la que se aprobará; con uno inválido se cae al hash del
+ * módulo y la tarjeta sigue siendo decidible. La tarjeta no es un validador: su trabajo es que la
+ * persona vea lo que se va a aprobar, no adivinar.
+ */
+async function describeTree(record: Record<string, unknown>): Promise<CardTree> {
+  const entry = typeof record.entry === "string" ? record.entry : ""
+  try {
+    const manifest = readExtensionManifest({ ...record, scope: "profile" })
+    return {
+      hash: await artifactTreeHash(manifestTree(manifest)),
+      format: manifest.format,
+      link: manifest.link,
+      mount: manifest.mount,
+      files: manifest.files.map((file) => file.path),
+      entryHash: await contentVersion(manifest.entry),
+    }
+  } catch {
+    return {
+      hash: await contentVersion(entry),
+      format: typeof record.format === "string" ? record.format : "(invalid)",
+      link: typeof record.link === "string" ? record.link : "inline",
+      mount: typeof record.mount === "string" ? record.mount : "session",
+      files: Array.isArray(record.files)
+        ? record.files
+          .map((file) => isRecord(file) ? file.path : undefined)
+          .filter((path): path is string => typeof path === "string")
+        : [],
+    }
+  }
+}
+
+/** Efecto del nodo según dónde corre; la tarjeta no promete una activación que no ocurre. */
+function effectOf(mount: string): string {
+  if (mount === "mode") {
+    return "Installing a mode does not change this run: no run is restarted; it starts on the next launch."
+  }
+  if (mount === "profile") {
+    return "Runs once per process in serve/web; the current run does not change until it is restarted."
+  }
+  return "Affects every session of this profile; live sessions do not change until they are reloaded."
 }
 
 /** Informe declarado en la tarjeta: una forma inválida no se muestra como si fuera un informe. */

@@ -19,9 +19,10 @@
  *   arranca sin ese artefacto.
  */
 import { type Component, FiberState, Loader, type ModuleImporter } from "@stroma/core"
-import type { ExtensionStore, ExtensionStoreFactory } from "../contracts.ts"
+import type { ArtifactTree, ExtensionStore, ExtensionStoreFactory } from "../contracts.ts"
+import { ARTIFACT_ENTRY, artifactEntry, artifactTreeHash } from "./artifact-tree.ts"
+import { artifactImporter } from "./artifact-mount.ts"
 import { readExtensionIndex } from "./extension-index.ts"
-import { contentVersion } from "./extension-source.ts"
 import { EXTENSION_MAX_PER_PROFILE } from "./extensions.ts"
 
 export interface ProfileExtensionHostOptions {
@@ -70,7 +71,9 @@ export function profileExtensionHostComponent(options: ProfileExtensionHostOptio
     optional: ["http"],
     provide: [],
     apply: async function* (ctx) {
-      const loader = new Loader(ctx, importer === undefined ? {} : { importer })
+      /** Árbol de cada URL de entrada: el importador lo usa para publicar `ctx.artifact`. */
+      const trees = new Map<string, ArtifactTree>()
+      const loader = new Loader(ctx, { importer: artifactImporter(trees, importer) })
       const report = (line: string): void => logger(`profile "${profile}": ${line}`)
 
       let store: ExtensionStore | undefined
@@ -101,23 +104,25 @@ export function profileExtensionHostComponent(options: ProfileExtensionHostOptio
               )
               continue
             }
-            let source: string | undefined
-            try {
-              source = await store.readModule(entry.id, entry.version)
-            } catch (error) {
-              report(`"${entry.id}": the module could not be read: ${describeError(error)}`)
+            const objects = storeFactory.objects
+            const tree = await objects.readTree(entry.hash).catch((error) => {
+              report(`"${entry.id}": the artifact tree could not be read: ${describeError(error)}`)
+              return undefined
+            })
+            if (tree === undefined) {
+              report(`"${entry.id}": the artifact tree "${entry.hash}" is missing`)
               continue
             }
-            if (source === undefined) {
-              report(`"${entry.id}": the module for version "${entry.version}" is missing`)
-              continue
-            }
-            const actual = await contentVersion(source)
-            if (actual !== entry.version) {
+            const actual = await artifactTreeHash(tree)
+            if (actual !== entry.hash) {
               report(
-                `"${entry.id}": the module content does not match version "${entry.version}" ` +
+                `"${entry.id}": the artifact tree does not match its root "${entry.hash}" ` +
                   `(got "${actual}")`,
               )
+              continue
+            }
+            if (artifactEntry(tree) === undefined) {
+              report(`"${entry.id}": the artifact tree has no "${ARTIFACT_ENTRY}" entry`)
               continue
             }
             const missing = entry.intent.inject.filter((key) => ctx.get(key) === undefined)
@@ -129,20 +134,14 @@ export function profileExtensionHostComponent(options: ProfileExtensionHostOptio
               )
               continue
             }
-            let url: string
-            try {
-              const artifact = await store.writeModule(entry.id, entry.version, source)
-              url = artifact.url
-            } catch (error) {
-              report(`"${entry.id}": the module could not be prepared: ${describeError(error)}`)
-              continue
-            }
+            const url = objects.entryUrl(entry.hash)
+            trees.set(url, tree)
             const nextEntries = [
               ...loader.entries.filter((candidate) => candidate.id !== entry.id),
               {
                 id: entry.id,
                 url,
-                config: { extension: entry.id, version: entry.version },
+                config: { extension: entry.id, hash: entry.hash },
               },
             ]
             let failure: unknown
@@ -170,7 +169,7 @@ export function profileExtensionHostComponent(options: ProfileExtensionHostOptio
               continue
             }
             mounted++
-            report(`mounted "${entry.id}"@${entry.version} in the profile surface`)
+            report(`mounted "${entry.id}"@${entry.hash} in the profile surface`)
           }
         }
       }

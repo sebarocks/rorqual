@@ -138,15 +138,17 @@ export function satisfiesHarnessRange(range: string, version: string): boolean {
 }
 
 /**
- * Valida un descriptor contra el artefacto que se está registrando.
+ * Valida un descriptor contra el árbol que se está registrando (M14.8; D210, D223).
  *
- * El `id` y el `bundleHash` deben coincidir con la entrada; el rango debe incluir la versión del
- * núcleo. Lanza `HarnessError` de entrada inválida antes de que el instalador escriba nada.
+ * El `id`, `treeHash` y, si se declara, `entryHash` deben coincidir con el árbol; `format` y `link`
+ * tienen que ser los que el host monta hoy; el rango debe incluir la versión del núcleo. Lanza
+ * `HarnessError` de entrada inválida antes de que el instalador escriba nada.
  */
 export function assertProfileDescriptor(
   descriptor: ProfileArtifactDescriptor,
   id: string,
-  bundleHash: string,
+  treeHash: string,
+  entryHash?: string,
   harnessVersion: string = HARNESS_VERSION,
 ): void {
   if (typeof descriptor !== "object" || descriptor === null) {
@@ -161,8 +163,19 @@ export function assertProfileDescriptor(
   if (descriptor.format !== "source" && descriptor.format !== "bundle") {
     throw invalid('the descriptor format must be "source" or "bundle"')
   }
-  if (typeof descriptor.bundleHash !== "string" || descriptor.bundleHash !== bundleHash) {
-    throw invalid("the descriptor bundleHash does not match the artifact content")
+  if (descriptor.link !== "inline") {
+    throw invalid('the descriptor link must be "inline": "resolved" is reserved by D223')
+  }
+  if (typeof descriptor.treeHash !== "string" || descriptor.treeHash !== treeHash) {
+    throw invalid("the descriptor treeHash does not match the artifact tree")
+  }
+  if (descriptor.entryHash !== undefined) {
+    if (typeof descriptor.entryHash !== "string" || !CONTENT_HASH.test(descriptor.entryHash)) {
+      throw invalid("the descriptor entryHash must be a content hash")
+    }
+    if (entryHash !== undefined && descriptor.entryHash !== entryHash) {
+      throw invalid("the descriptor entryHash does not match mod.js")
+    }
   }
   if (typeof descriptor.harness !== "string" || !isHarnessRange(descriptor.harness)) {
     throw invalid(`invalid harness range: "${String(descriptor.harness)}"`)

@@ -30,7 +30,6 @@ import {
 import { denoExtensionStore, denoSessionFileSystem } from "@rorqual/platform-deno"
 
 const root = ".rorqual/smoke-deployment"
-const profiles = `${root}/profiles`
 const sessions = `${root}/sessions`
 const profile = "dev"
 
@@ -69,7 +68,7 @@ const input: CreateComponentInput = {
   source,
 }
 
-const store = denoExtensionStore({ profiles })
+const store = denoExtensionStore({ home: root })
 
 /** LLM guionizado: usa la tool del perfil en el primer turno y responde. */
 function scriptedLlm(seen: string[][]): Llm {

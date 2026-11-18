@@ -17,11 +17,13 @@ import {
   approvalComponent,
   type ApprovalPolicy,
   type ApprovalService,
+  type ArtifactObject,
+  type ArtifactStore,
+  type ArtifactTree,
+  artifactTreeHash,
   authoringTools,
-  contentVersion,
   type DeploymentApproval,
   eventsComponent,
-  type ExtensionArtifact,
   extensionHostComponent,
   type ExtensionStore,
   type ExtensionStoreFactory,
@@ -33,6 +35,7 @@ import {
   llmProvider,
   type ManagedSession,
   type ProfileArtifactDescriptor,
+  readArtifactTree,
   readExtensionManifest,
   removeExtensionTool,
   runManagerComponent,
@@ -48,11 +51,47 @@ import { echoLlm, MemorySessionFileSystem, nextEvent, withTimeout } from "./supp
 // Store en memoria y utilidades
 // -------------------------------------------------------------------------------------------------
 
+class MemoryArtifactStore implements ArtifactStore {
+  /** Árboles por raíz. */
+  readonly trees = new Map<string, ArtifactTree>()
+  /** Raíz → id, para que el importador falso resuelva el componente de la prueba. */
+  readonly owners = new Map<string, string>()
+
+  putTree(tree: ArtifactTree, hash: string): Promise<ArtifactObject> {
+    this.trees.set(hash, tree)
+    return Promise.resolve({
+      hash,
+      path: `mem://objects/${hash}`,
+      entryUrl: `mem://objects/${hash}/mod.js`,
+    })
+  }
+
+  readTree(hash: string): Promise<ArtifactTree | undefined> {
+    return Promise.resolve(this.trees.get(hash))
+  }
+
+  entryUrl(hash: string): string {
+    return `mem://objects/${hash}/mod.js`
+  }
+
+  list(): Promise<readonly string[]> {
+    return Promise.resolve([...this.trees.keys()])
+  }
+
+  removeTree(hash: string): Promise<void> {
+    this.trees.delete(hash)
+    return Promise.resolve()
+  }
+}
+
 class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
-  /** Clave: `<perfil>/<id>/<versión>`. */
-  readonly files = new Map<string, string>()
+  readonly objects = new MemoryArtifactStore()
   /** Índice por nombre de perfil. */
   readonly indexes = new Map<string, string>()
+  /** Cierre aprobado por perfil. */
+  readonly closures = new Map<string, string>()
+  /** Declaración por perfil. */
+  readonly declarations = new Map<string, string>()
   /** Aprobaciones durables registradas. */
   readonly approvals: DeploymentApproval[] = []
   /** Descriptores escritos. */
@@ -60,6 +99,10 @@ class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
 
   forProfile(name: string): ExtensionStore {
     return new MemoryExtensionStore(this, name)
+  }
+
+  profiles(): Promise<readonly string[]> {
+    return Promise.resolve([...new Set([...this.indexes.keys(), ...this.closures.keys()])].sort())
   }
 
   recordProfileApproval(name: string, approval: DeploymentApproval): Promise<void> {
@@ -91,26 +134,6 @@ class MemoryExtensionStore implements ExtensionStore {
     this.#profile = profile
   }
 
-  writeModule(id: string, version: string, source: string): Promise<ExtensionArtifact> {
-    this.#factory.files.set(`${this.#profile}/${id}/${version}`, source)
-    return Promise.resolve({
-      version,
-      url: `mem://${this.#profile}/${id}/${version}`,
-      path: `${this.#profile}/${id}/${version}/mod.js`,
-    })
-  }
-
-  removeModule(id: string): Promise<void> {
-    for (const key of [...this.#factory.files.keys()]) {
-      if (key.startsWith(`${this.#profile}/${id}/`)) this.#factory.files.delete(key)
-    }
-    return Promise.resolve()
-  }
-
-  readModule(id: string, version: string): Promise<string | undefined> {
-    return Promise.resolve(this.#factory.files.get(`${this.#profile}/${id}/${version}`))
-  }
-
   readIndex(): Promise<string | undefined> {
     const text = this.#factory.indexes.get(this.#profile)
     return Promise.resolve(text === undefined || text.length === 0 ? undefined : text)
@@ -122,20 +145,42 @@ class MemoryExtensionStore implements ExtensionStore {
     return Promise.resolve()
   }
 
+  readClosure(): Promise<string | undefined> {
+    return Promise.resolve(this.#factory.closures.get(this.#profile))
+  }
+
+  writeClosure(text: string): Promise<void> {
+    this.#factory.closures.set(this.#profile, text)
+    return Promise.resolve()
+  }
+
+  readDeclaration(): Promise<string | undefined> {
+    return Promise.resolve(this.#factory.declarations.get(this.#profile))
+  }
+
+  writeDeclaration(text: string): Promise<void> {
+    this.#factory.declarations.set(this.#profile, text)
+    return Promise.resolve()
+  }
+
   removeAll(): Promise<void> {
-    for (const key of [...this.#factory.files.keys()]) {
-      if (key.startsWith(`${this.#profile}/`)) this.#factory.files.delete(key)
-    }
     this.#factory.indexes.delete(this.#profile)
+    this.#factory.closures.delete(this.#profile)
     return Promise.resolve()
   }
 }
 
-/** Importador que resuelve `mem://<perfil>/<id>/<versión>` contra un mapa por id. */
-function importerFor(modules: Map<string, Component>): ModuleImporter {
+/** Importador que resuelve `mem://objects/<raíz>/mod.js` contra un mapa por id. */
+function importerFor(
+  modules: Map<string, Component>,
+  store: MemoryExtensionStoreFactory,
+): ModuleImporter {
   return (url) => {
-    const id = /^mem:\/\/[^/]+\/([^/]+)\//.exec(url)?.[1]
-    const entry = id === undefined ? undefined : modules.get(id)
+    const hash = /^mem:\/\/objects\/([^/]+)\//.exec(url)?.[1]
+    const id = hash === undefined ? undefined : store.objects.owners.get(hash)
+    // Con un solo módulo en el mapa, la prueba no necesita registrar el dueño de cada raíz.
+    const fallback = modules.size === 1 ? [...modules.keys()][0] : undefined
+    const entry = modules.get(id ?? fallback ?? "")
     if (entry === undefined) return Promise.reject(new Error(`no module registered for ${url}`))
     return Promise.resolve({ component: entry })
   }
@@ -158,6 +203,13 @@ function toolModule(name: string): Component {
 
 const SOURCE =
   "export const component = { inject: [], provide: [], apply: async function* () {} }\n"
+
+/** Raíz del árbol de un módulo de una sola entrada. */
+async function treeHashOf(source: string): Promise<string> {
+  return await artifactTreeHash(
+    readArtifactTree({ files: [{ path: "mod.js", content: source }] }),
+  )
+}
 
 /** Manifiesto mínimo válido de un fuente. */
 function manifest(overrides: Record<string, unknown> = {}): Record<string, unknown> {
@@ -211,7 +263,7 @@ async function mount(options: MountOptions, reuse?: Mounted): Promise<Mounted> {
     approvalComponent({ policy: options.policy ?? (() => "allow") }),
     extensionHostComponent({
       store: options.store,
-      importer: importerFor(options.modules ?? new Map()),
+      importer: importerFor(options.modules ?? new Map(), options.store),
     }),
     installExtensionTool({
       store: options.store,
@@ -275,7 +327,7 @@ Deno.test("el manifiesto acepta un fuente y deja unverified lo no declarado", ()
 Deno.test("el manifiesto rechaza format package con su código", () => {
   const error = assertThrowsHarness(() => readExtensionManifest(manifest({ format: "package" })))
   assertEquals(error.code, "unsupported_format")
-  assert(error.message.includes("D163"))
+  assert(error.message.includes("D223"))
 })
 
 Deno.test("el manifiesto rechaza scope session con su código", () => {
@@ -368,20 +420,25 @@ Deno.test("install_extension escribe artefacto, índice, aprobación y rastro", 
       readonly profile: string
       readonly activeInSession: boolean
     }
-    const hash = await contentVersion(SOURCE)
+    const hash = await treeHashOf(SOURCE)
     assertEquals(result.id, "line_count")
     assertEquals(result.hash, hash)
     assertEquals(result.profile, "dev")
     assertEquals(result.activeInSession, true)
 
-    // El artefacto quedó escrito con la versión de contenido.
-    assertEquals(store.files.get(`dev/line_count/${hash}`), SOURCE)
+    // El artefacto quedó escrito en el store global con la raíz de su árbol.
+    assertEquals(
+      store.objects.trees.get(hash)?.files.find((file) => file.path === "mod.js")?.content,
+      SOURCE,
+    )
     // El índice declara el intent con los nombres del contrato de Stroma.
     assertEquals(store.recordLines("dev"), [{
       type: "install",
       id: "line_count",
       purpose: "Cuenta líneas del workspace",
-      version: hash,
+      hash,
+      format: "source",
+      link: "inline",
       scope: "profile",
       mount: "session",
       intent: { inject: [], provide: [] },
@@ -422,7 +479,7 @@ Deno.test("la tarjeta de instalación ata id@hash y nombra el perfil", async () 
     assert(tool?.approval !== undefined)
     const card = await tool.approval(manifest({ consumes: ["tools"], deps: ["esbuild"] }))
     assert(card !== undefined)
-    const hash = await contentVersion(SOURCE)
+    const hash = await treeHashOf(SOURCE)
     assertEquals(card.kind, "extension.install")
     assertEquals(card.artifact, { id: "line_count", hash, scope: "profile" })
     assert(card.summary.includes('profile "dev"'))
@@ -464,7 +521,7 @@ Deno.test("sin aprobación de la tarjeta no se escribe nada", async () => {
       () => mounted.session.tools.execute("install_extension", manifest()),
       HarnessError,
     )
-    assertEquals(store.files.size, 0)
+    assertEquals(store.objects.trees.size, 0)
     assertEquals(store.index("dev"), "")
     assertEquals(store.approvals, [])
     assertEquals(recordsOf(mounted).some((record) => record.type === "extension.deploy"), false)
@@ -535,7 +592,7 @@ Deno.test("el tope del perfil acota las instalaciones nuevas", async () => {
       "install_extension",
       manifest({ entry: `${SOURCE}// v2\n` }),
     ) as { readonly hash: string }
-    const secondHash = await contentVersion(`${SOURCE}// v2\n`)
+    const secondHash = await treeHashOf(`${SOURCE}// v2\n`)
     assertEquals(updated.hash, secondHash)
     assertEquals(store.recordLines("dev").length, 2)
   } finally {
@@ -614,7 +671,7 @@ Deno.test("el manifiesto inválido no toca el perfil", async () => {
       HarnessError,
     )
     assertEquals(error.code, "unsupported_format")
-    assertEquals(store.files.size, 0)
+    assertEquals(store.objects.trees.size, 0)
     assertEquals(store.approvals, [])
   } finally {
     await mounted.ctx.fiber.dispose()
@@ -781,10 +838,12 @@ Deno.test("build_extension devuelve un manifiesto que install_extension acepta",
     ) as { readonly hash: string; readonly format: string }
     assertEquals(installed.hash, built.hash)
     assertEquals(installed.format, "bundle")
-    // El artefacto escrito es el bundle y el índice lo declara con su hash.
-    const written = store.files.get(`dev/line_count/${built.hash}`)
+    // El artefacto escrito es el bundle y el índice lo declara con la raíz de su árbol.
+    const written = store.objects.trees.get(built.hash)?.files.find((file) =>
+      file.path === "mod.js"
+    )?.content
     assertEquals(written, built.manifest.entry)
-    assertEquals(store.recordLines("dev")[0]?.version, built.hash)
+    assertEquals(store.recordLines("dev")[0]?.hash, built.hash)
     // La aprobación durable guarda el informe que el escaneo observó.
     assertEquals(store.approvals[0]?.hash, built.hash)
     assertEquals(store.approvals[0]?.capabilities.network.state, "verified")
@@ -807,7 +866,7 @@ Deno.test("build_extension rechaza un fuente que no es portable", async () => {
       HarnessError,
     )
     assertEquals(error.code, "invalid_input")
-    assertEquals(store.files.size, 0)
+    assertEquals(store.objects.trees.size, 0)
   } finally {
     await mounted.ctx.fiber.dispose()
   }

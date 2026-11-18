@@ -9,8 +9,17 @@
  * Se validan también la identidad y la forma del input, para que la instalación de perfil y el
  * despliegue compartan una sola definición de lo que es una entrada aceptable.
  */
-import type { CreateComponentInput, ExtensionMount } from "../contracts.ts"
+import type {
+  ArtifactFile,
+  CreateComponentInput,
+  ExtensionFormat,
+  ExtensionLink,
+  ExtensionMount,
+} from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
+import { contentVersion } from "./content-hash.ts"
+
+export { contentVersion }
 
 /** Tope del módulo generado: un componente pequeño, no un paquete. */
 export const EXTENSION_SOURCE_MAX_BYTES = 64 * 1024
@@ -81,6 +90,9 @@ export function readCreateInput(input: unknown): CreateComponentInput {
   if (violations.length > 0) {
     throw invalid(`source is not portable: ${violations.join("; ")}`)
   }
+  const files = readFiles(input.files)
+  const link = readLink(input.link)
+  const format = readFormat(input.format)
   const mount = readMount(input.mount)
   return {
     id,
@@ -88,22 +100,84 @@ export function readCreateInput(input: unknown): CreateComponentInput {
     inject,
     provide,
     source,
+    ...(files === undefined ? {} : { files }),
+    ...(link === undefined ? {} : { link }),
+    ...(format === undefined ? {} : { format }),
     ...(mount === undefined ? {} : { mount }),
   }
 }
 
 /**
- * Dónde corre la fiber (M19, D182): `session` por defecto, `profile` para la superficie.
+ * Dónde corre la fiber (M19, D182; D208): `session` por defecto, `profile` para la superficie y
+ * `mode` para el bucle del proceso.
  *
  * Se lee en los dos caminos —la instalación de perfil y el manifiesto de despliegue— para que una
  * entrada aceptada por uno no sea rechazada por el otro.
  */
 export function readMount(value: unknown): ExtensionMount | undefined {
   if (value === undefined) return undefined
-  if (value !== "session" && value !== "profile") {
-    throw invalid('mount must be "session" or "profile"')
+  if (value === "session" || value === "profile" || value === "mode") return value
+  throw invalid('mount must be "session", "profile" or "mode"')
+}
+
+/**
+ * Modo de enlace (D223): solo `inline` hasta la Etapa C.
+ *
+ * `resolved` se rechaza con el código que lo declara reservado, no como un valor desconocido: el
+ * modo existe en el diseño y no se implementa todavía.
+ */
+export function readLink(value: unknown): ExtensionLink | undefined {
+  if (value === undefined) return undefined
+  if (value === "inline") return value
+  if (value === "resolved") {
+    throw new HarnessError(
+      HarnessErrorCode.UNSUPPORTED_LINK,
+      'link "resolved" is reserved by D223 for the resolved mode of Etapa C: ' +
+        'an artifact is "inline" today',
+    )
   }
-  return value
+  throw invalid('link must be "inline" or "resolved"')
+}
+
+/**
+ * Empaquetado de la entrada (D223): `source` y `bundle` se montan; `tree` y `wasm` se reservan.
+ *
+ * `package` deja de ser un formato: su error remite a `link: "resolved"`, que es el eje que lo
+ * sustituye.
+ */
+export function readFormat(value: unknown): ExtensionFormat | undefined {
+  if (value === undefined) return undefined
+  if (value === "source" || value === "bundle") return value
+  if (value === "tree" || value === "wasm") {
+    throw new HarnessError(
+      HarnessErrorCode.UNSUPPORTED_FORMAT,
+      `format "${value}" is reserved by D223 and is not mounted today`,
+    )
+  }
+  if (value === "package") {
+    throw new HarnessError(
+      HarnessErrorCode.UNSUPPORTED_FORMAT,
+      'format "package" is not a format: the resolved mode is link "resolved" (D223)',
+    )
+  }
+  throw invalid('format must be "source", "bundle", "tree" or "wasm"')
+}
+
+/**
+ * Archivos del árbol que no son el módulo.
+ *
+ * Valida la forma para que el mensaje nombre el archivo; las rutas, los topes y las colisiones los
+ * comprueba `readArtifactTree` cuando la instalación construye el árbol.
+ */
+export function readFiles(value: unknown): readonly ArtifactFile[] | undefined {
+  if (value === undefined) return undefined
+  if (!Array.isArray(value)) throw invalid("files must be an array of { path, content }")
+  return value.map((entry, index) => {
+    if (!isRecord(entry) || typeof entry.path !== "string" || typeof entry.content !== "string") {
+      throw invalid(`files[${index}] must be an object with path and content`)
+    }
+    return { path: entry.path, content: entry.content }
+  })
 }
 
 /** Identidad de un componente generado: minúsculas, sin rutas ni separadores. */
@@ -235,18 +309,6 @@ export function maskNonCode(source: string): string {
     index++
   }
   return masked
-}
-
-/**
- * Hash de contenido con el que se versiona una instalación (D113).
- *
- * Son los primeros 8 bytes de SHA-256 en hexadecimal: suficiente para separar versiones y estable
- * entre los tres runtimes, que ofrecen Web Crypto.
- */
-export async function contentVersion(source: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", UTF8.encode(source))
-  const bytes = new Uint8Array(digest).subarray(0, 8)
-  return [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
 function invalid(message: string): HarnessError {

@@ -154,16 +154,21 @@ El perfil declara artefactos; no registra el conjunto que montó una sesión (se
 
 ```text
 <home>/                            # ~/.rorqual, o RORQUAL_HOME
+  extensions/objects/<raíz>/       # árbol de cada artefacto, content-addressed (A2.1)
+    mod.js                         # módulo de entrada
+    assets/…                       # archivos que el artefacto lee con ctx.artifact
   profiles/<name>/
     profile.json                   # declaración (sección 4.2)
     extensions/
-      index.jsonl                  # índice de perfil (sección 5)
+      index.jsonl                  # índice de perfil (sección 5); cada install lleva hash/format/link
       approvals.jsonl              # aprobaciones durables por (perfil, id@hash) (D150, D157)
-      <id>/<version>/mod.js        # artefactos de perfil
       meta/<id>.json               # descriptores de publicación (sección 7.2)
 
   sessions/<id>.jsonl              # log; la cabecera v6 lleva workspace, modo y profile
 ```
+
+El objeto es **global**: dos perfiles que declaran el mismo artefacto comparten un archivo y una raíz.
+El cierre aprobado (`closure.json`) y la recolección llegan en A2.2 y A2.3.
 
 El modo local —excepción declarada, no default— sustituye la rama de la sesión por la del propio
 directorio, y deja el perfil donde estaba:
@@ -211,24 +216,25 @@ Reglas del índice:
 
 ### 5.1 Instalación persistente
 
-1. Se escribe el artefacto y se calcula el hash de su contenido.
-2. Se guarda en `<id>/<version>/mod.js`. Una versión existente no se pisa.
-3. Se registra en el índice: `type`, `id`, `purpose`, `version` (el hash), `scope`, `intent`,
-   `createdAt`.
-4. Se aprueba `id@hash` en el ámbito declarado (sección 9).
+1. Se materializa el árbol y se calcula su raíz (16 hex del manifiesto canónico de archivos).
+2. Se guarda en `<home>/extensions/objects/<raíz>/`: `mod.js` y sus assets. Una raíz existente no se
+   pisa con otro contenido.
+3. Se registra en el índice: `type`, `id`, `purpose`, `hash` (la raíz), `format`, `link`, `scope`,
+   `mount`, `intent`, `createdAt`.
+4. Se aprueba `id@hash` —la raíz del árbol— en el ámbito declarado (sección 9).
 5. Las sesiones nuevas instancian el artefacto al nacer; las ya montadas no cambian (I8).
 6. La recarga es explícita y solo procede en una sesión sin ejecución en curso.
 
 ### 5.2 Retirada y recolección
 
 - Retirar es un registro `remove`; el último registro de cada `id` gana.
-- El `remove` no borra el módulo: la recolección espera a que ninguna sesión abierta lo tenga
+- El `remove` no borra el árbol: la recolección espera a que ninguna sesión abierta lo tenga
   montado.
 - Una sesión cuyo perfil declara un artefacto ausente se abre con esa extensión en `failed`; el
   resto del árbol queda intacto.
 - Una sesión cuya composición ya no publica un servicio que una extensión declara en su `intent` se
   abre con esa extensión en `failed` y el servicio faltante en el error (D118).
-- Reinstalar el mismo contenido reproduce el mismo hash y, por tanto, la misma identidad.
+- Reinstalar el mismo árbol reproduce la misma raíz y, por tanto, la misma identidad.
 - Reinstalar es la vía de vuelta: se instala de nuevo y se recarga; no hay historial de conjuntos.
 
 **Implementado en M14.9 y M16.1.** `removeProfileArtifact` anexa el `remove` y no borra el módulo:
@@ -327,9 +333,11 @@ Metadata externa al artefacto. Es dato: nunca se importa ni se ejecuta.
 | ------------ | ------------------------------------------------------------------- |
 | `id`         | Identificador estable.                                              |
 | `version`    | Versión legible del autor.                                          |
-| `format`     | `source` o `bundle` (sección 7.1).                                  |
+| `format`     | `source` o `bundle`; `tree` y `wasm` reservados (D223).             |
+| `link`       | `inline`; `resolved` reservado para la Etapa C (D223).              |
 | `harness`    | Rango de compatibilidad con el harness. Se valida al registrar.     |
-| `bundleHash` | Hash del archivo registrado.                                        |
+| `treeHash`   | Raíz del árbol registrado; la identidad `id@hash`.                  |
+| `entryHash`  | Hash de `mod.js`, si el descriptor lo declara.                      |
 | `sourceHash` | Hash de las fuentes, si existen.                                    |
 | `builtWith`  | Herramienta y versión de construcción, si es `bundle`.              |
 | `provenance` | `authored` o `built`, con los insumos verificables que se conozcan. |
@@ -339,8 +347,8 @@ El descriptor es opcional para artefactos locales y del agente; es obligatorio p
 **Implementado en M14.8.** `ProfileArtifactDescriptor` vive en el contrato y se escribe en
 `profiles/<name>/extensions/meta/<id>.json`; `assertProfileDescriptor` lo valida al registrar contra
 `HARNESS_VERSION`. El rango admite el subconjunto exacto, `>=`, `>`, `<=`, `<`, `=`, `^`, `~` y `*`
-separados por espacios; sin `||` ni pre-releases. `version` es la etiqueta del autor y `bundleHash`
-la identidad (el mismo valor que el índice llama `version`, D148).
+separados por espacios; sin `||` ni pre-releases. `version` es la etiqueta del autor y `treeHash`
+la identidad (el mismo valor que el índice llama `hash`, D148, D210).
 
 ### 7.3 Procedencia y auditabilidad
 

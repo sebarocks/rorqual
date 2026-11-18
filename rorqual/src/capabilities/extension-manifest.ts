@@ -1,15 +1,18 @@
 /**
- * Lectura y validación del manifiesto de despliegue (M16.2, D157, D163).
+ * Lectura y validación del manifiesto de despliegue (M16.2; D210, D223).
  *
  * El manifiesto es dato inerte: se valida campo a campo y se traduce a lo que el índice del perfil
  * guarda. No se importa, no se evalúa y no nombra rutas del host, así que el mismo documento vale en
  * cualquier runtime que monte la plataforma.
  *
- * Las dos reglas que el esquema nombra y esta fase no ejecuta se rechazan con un código estable y un
- * mensaje que dice qué falta: `format: "package"` (`unsupported_format`) y `scope: "session"`
- * (`unsupported_scope`). No son huecos accidentales; son reservas de D163 y D156.
+ * Desde A2 el nodo es un **árbol**: `entry` es el texto de `mod.js` y `files` los demás archivos que
+ * el artefacto lee por `ctx.artifact(ruta)`. `format` y `link` son dos ejes distintos (D223):
+ * `source`/`bundle` se montan, `tree`/`wasm` se reservan, y `link: "resolved"` queda para la Etapa C.
+ * Las reglas que el esquema nombra y esta fase no ejecuta se rechazan con un código estable y un
+ * mensaje que dice qué falta.
  */
 import type {
+  ArtifactTree,
   CapabilityReport,
   CapabilityState,
   CapabilityValue,
@@ -19,12 +22,16 @@ import type {
   ExtensionProvenance,
 } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
+import { ARTIFACT_ENTRY, readArtifactTree } from "./artifact-tree.ts"
 import {
   checkSource,
   EXTENSION_MAX_KEYS,
   EXTENSION_SOURCE_MAX_BYTES,
   isVersion,
+  readFiles,
+  readFormat,
   readId,
+  readLink,
   readMount,
   readPurpose,
   readSource,
@@ -65,7 +72,7 @@ export function unverifiedReport(): CapabilityReport {
  *
  * Lanza `HarnessError` con código estable: el mensaje dice qué regla falló para que el modelo
  * corrija la llamada sin adivinar, y el código permite al transporte distinguir un manifiesto
- * inválido de un formato o un ámbito que esta fase no admite.
+ * inválido de un formato o un enlace que esta fase no admite.
  */
 export function readExtensionManifest(input: unknown): ExtensionManifest {
   if (!isRecord(input)) {
@@ -74,12 +81,19 @@ export function readExtensionManifest(input: unknown): ExtensionManifest {
   const id = readId(input.id)
   const purpose = readPurpose(input.purpose)
   const format = readFormat(input.format)
+  if (format === undefined) throw invalid('format is required and must be "source" or "bundle"')
+  const link = readLink(input.link) ?? "inline"
   const scope = readScope(input.scope)
+  const mount = readMount(input.mount) ?? "session"
   const entry = readEntry(input.entry, format)
+  const files = readFiles(input.files) ?? []
   const violations = checkSource(entry)
   if (violations.length > 0) {
     throw invalid(`entry is not portable: ${violations.join("; ")}`)
   }
+  // El árbol se valida aquí, antes de que la instalación escriba nada: rutas, topes, colisiones y
+  // tamaño total. `files` no puede repetir `mod.js`: el módulo de entrada es `entry`.
+  readArtifactTree({ files: [{ path: ARTIFACT_ENTRY, content: entry }, ...files] })
   const provides = readKeys(input.provides, "provides")
   const consumes = readKeys(input.consumes, "consumes")
   for (const key of provides) {
@@ -105,17 +119,16 @@ export function readExtensionManifest(input: unknown): ExtensionManifest {
     throw invalid('a source artifact cannot declare provenance "built"; use format "bundle"')
   }
   const descriptor = input.descriptor === undefined ? undefined : readDescriptor(input.descriptor)
-  // `mount` es la única decisión de despliegue del manifiesto: dónde corre la fiber (M19, D182).
-  // Omitido es `session`, así que los manifiestos anteriores a M19 siguen valiendo.
-  const mount = readMount(input.mount) ?? "session"
   return Object.freeze({
     id,
     ...(version === undefined ? {} : { version }),
     purpose,
     format,
+    link,
     scope,
     mount,
     entry,
+    files: Object.freeze([...files]),
     provides,
     consumes,
     effects,
@@ -138,20 +151,23 @@ export function manifestToCreateInput(manifest: ExtensionManifest): CreateCompon
     inject: [...manifest.consumes],
     provide: [...manifest.provides],
     source: manifest.entry,
+    files: [...manifest.files],
+    link: manifest.link,
+    format: manifest.format,
     mount: manifest.mount,
   }
 }
 
-/** Formato del artefacto; `package` está reservado y no se ejecuta (D163). */
-function readFormat(value: unknown): ExtensionFormat {
-  if (value === "source" || value === "bundle") return value
-  if (value === "package") {
-    throw new HarnessError(
-      HarnessErrorCode.UNSUPPORTED_FORMAT,
-      'format "package" is reserved by D163: a manifest names one module (source or bundle)',
-    )
-  }
-  throw invalid('format must be "source", "bundle" or "package"')
+/**
+ * Árbol del manifiesto: `mod.js` más los assets declarados.
+ *
+ * Es la pieza que la instalación hashea y escribe. La validación es la misma de arriba; una llamada
+ * con un `files` inválido falla antes de tocar el store.
+ */
+export function manifestTree(manifest: ExtensionManifest): ArtifactTree {
+  return readArtifactTree({
+    files: [{ path: ARTIFACT_ENTRY, content: manifest.entry }, ...manifest.files],
+  })
 }
 
 /** Ámbito de la declaración; solo vive `profile` (D156). */
@@ -168,6 +184,12 @@ function readScope(value: unknown): "profile" | "session" {
 
 /** Texto del módulo, con el tope que corresponde a su formato. */
 function readEntry(value: unknown, format: ExtensionFormat): string {
+  if (format === "tree" || format === "wasm") {
+    throw new HarnessError(
+      HarnessErrorCode.UNSUPPORTED_FORMAT,
+      `format "${format}" has no single module entry and is not mounted today (D223)`,
+    )
+  }
   const maxBytes = format === "bundle" ? EXTENSION_BUNDLE_MAX_BYTES : EXTENSION_SOURCE_MAX_BYTES
   try {
     return readSource(value, maxBytes)
@@ -230,7 +252,7 @@ function readLabel(value: unknown, field: string, maxLength: number): string {
   return label
 }
 
-/** Etiqueta de versión del autor: no es la identidad; la identidad es el hash. */
+/** Etiqueta de versión del autor: no es la identidad; la identidad es la raíz del árbol. */
 function readVersionLabel(value: unknown): string {
   return readLabel(value, "version", VERSION_LABEL_MAX)
 }
@@ -270,7 +292,7 @@ function readSourceHash(value: unknown): string {
   return value
 }
 
-/** Descriptor de publicación: se valida contra el artefacto al instalarlo (M14.8). */
+/** Descriptor de publicación: se valida contra el árbol al instalarlo (M14.8). */
 function readDescriptor(value: unknown): ExtensionManifest["descriptor"] {
   if (!isRecord(value)) throw invalid("descriptor must be an object")
   return value as unknown as NonNullable<ExtensionManifest["descriptor"]>

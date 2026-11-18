@@ -1,65 +1,90 @@
 /**
- * Store de extensiones de Deno: un puerto real sobre `Deno.*` (M14, M16).
+ * Store de extensiones de Deno: el puerto real sobre `Deno.*` (M14, M16; D210, D224).
  *
- * Vive en la plataforma, no en el harness: el host solo conoce `ExtensionStoreFactory`. Desde M16
- * la extensión es despliegue de perfil (D156), así que el único ámbito es
- * `profiles/<nombre>/extensions`; la ruta de un módulo es `<perfil>/extensions/<componente>/<versión>/mod.js`
- * y la versión es el hash de contenido, así que una fuente nueva produce una URL nueva y el
- * importador nativo no reutiliza la versión anterior (D113).
+ * El contenido vive en un store **global content-addressed** bajo `<home>/extensions/objects/<raíz>`:
+ * dos perfiles que declaran el mismo artefacto comparten un archivo y un hash. El estado de cada
+ * perfil —índice, cierre, aprobaciones, descriptores y la declaración— sigue en
+ * `<home>/profiles/<nombre>/`. El harness calcula la raíz del árbol y la vuelve a comprobar al leer;
+ * el store solo la usa como nombre y no pisa un objeto con otro contenido.
  *
- * La escritura es atómica (temporal + `rename`) y una versión existente no se pisa. `readModule`
- * devuelve `undefined` si el archivo no está, que es lo que el montaje interpreta como artefacto
- * perdido. El índice es texto JSONL: el store no lo interpreta.
+ * La escritura es atómica (temporal + `rename`) y una ruta del árbol que escapa del objeto se
+ * rechaza antes de escribir. El índice, el cierre y la declaración son texto: el store no los
+ * interpreta.
  */
 import type {
+  ArtifactObject,
+  ArtifactStore,
+  ArtifactTree,
   DeploymentApproval,
-  ExtensionArtifact,
   ExtensionStore,
   ExtensionStoreFactory,
   ProfileArtifactDescriptor,
 } from "@rorqual/harness"
 
 const PROFILE_NAME = /^[a-z][a-z0-9_-]{0,63}$/
-/** Subdirectorio de artefactos dentro del perfil (modelo de extensiones, §4.3). */
-const PROFILE_EXTENSIONS = "extensions"
-// La forma se valida aquí y no importando valores del harness: el test de plataforma corre
-// sin el loader de Deno. El contrato compartido fija la misma forma en los tres runtimes.
-const COMPONENT_ID = /^[a-z][a-z0-9_-]{0,63}$/
+/** Raíz del árbol: la misma forma de 16 hex que el índice y la aprobación. */
+const HASH = /^[0-9a-f]{16}$/
 const VERSION = /^[0-9a-f]{12,64}$/
+const SEGMENT = /^[A-Za-z0-9._-]+$/
 const SEPARATOR = Deno.build.os === "windows" ? "\\" : "/"
-const MODULE = "mod.js"
+const PROFILES = "profiles"
+const EXTENSIONS = "extensions"
+const OBJECTS = "objects"
+const DECLARATION = "profile.json"
 const INDEX = "index.jsonl"
+const CLOSURE = "closure.json"
 const APPROVALS = "approvals.jsonl"
 const META = "meta"
+const ENTRY = "mod.js"
 
 export interface DenoExtensionStoreOptions {
   /**
-   * Base de los perfiles (`<home>/profiles`). Sin ella, `forProfile` falla cerrado: el store no
-   * inventa una raíz de perfil dentro del workspace (D117).
+   * Home del harness. El store deriva `profiles/` y `extensions/objects/`; sin él, `forProfile`
+   * falla cerrado en vez de inventar una raíz dentro del workspace (D117).
    */
-  readonly profiles?: string
+  readonly home?: string
 }
 
 /** Crea el factory que el host pide una vez por sesión montada. */
 export function denoExtensionStore(
   options: DenoExtensionStoreOptions = {},
 ): ExtensionStoreFactory {
-  const profiles = options.profiles === undefined ? undefined : normalizeDirectory(options.profiles)
-  const profileDirectory = (name: string): string => {
-    if (profiles === undefined) {
-      throw new TypeError("The extension store has no profiles root")
-    }
-    if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
-      throw new TypeError(`Invalid extension profile name: ${String(name)}`)
-    }
-    return join(profiles, name, PROFILE_EXTENSIONS)
+  const home = options.home === undefined ? undefined : normalizeDirectory(options.home)
+  const requireHome = (): string => {
+    if (home === undefined) throw new TypeError("The extension store has no home")
+    return home
   }
+  const profileDirectory = (name: string): string => {
+    requireProfileName(name)
+    return join(requireHome(), PROFILES, name)
+  }
+  const extensionsDirectory = (name: string): string => join(profileDirectory(name), EXTENSIONS)
+  const objectsRoot = (): string => join(requireHome(), EXTENSIONS, OBJECTS)
+
   return {
     forProfile(name) {
-      return createStore(profileDirectory(name))
+      return createProfileStore(
+        extensionsDirectory(name),
+        join(profileDirectory(name), DECLARATION),
+      )
+    },
+    objects: createObjectStore(objectsRoot),
+    async profiles() {
+      if (home === undefined) return []
+      const root = join(requireHome(), PROFILES)
+      const names: string[] = []
+      try {
+        for await (const entry of Deno.readDir(root)) {
+          if (entry.isDirectory && PROFILE_NAME.test(entry.name)) names.push(entry.name)
+        }
+      } catch (error) {
+        if (error instanceof Deno.errors.NotFound) return []
+        throw error
+      }
+      return names.sort()
     },
     async recordProfileApproval(name, approval) {
-      const directory = profileDirectory(name)
+      const directory = extensionsDirectory(name)
       if (!isProfileApproval(approval)) {
         throw new TypeError("Invalid profile artifact approval")
       }
@@ -73,60 +98,24 @@ export function denoExtensionStore(
       await Deno.writeTextFile(join(directory, APPROVALS), line, { append: true, create: true })
     },
     async writeProfileDescriptor(name, descriptor) {
-      const directory = join(profileDirectory(name), META)
+      const directory = join(extensionsDirectory(name), META)
       if (!isProfileDescriptor(descriptor)) {
         throw new TypeError("Invalid profile artifact descriptor")
       }
       await Deno.mkdir(directory, { recursive: true })
-      const target = join(directory, `${descriptor.id}.json`)
-      const temporary = `${target}.${crypto.randomUUID()}.tmp`
-      await Deno.writeTextFile(temporary, `${JSON.stringify(descriptor, null, 2)}\n`)
-      await Deno.rename(temporary, target)
+      await writeAtomic(
+        join(directory, `${descriptor.id}.json`),
+        `${JSON.stringify(descriptor, null, 2)}\n`,
+      )
     },
   }
 }
 
-function createStore(directory: string): ExtensionStore {
+/** Store del perfil: índice, cierre y declaración. */
+function createProfileStore(directory: string, declaration: string): ExtensionStore {
   const indexPath = join(directory, INDEX)
-  const modulePath = (id: string, version: string): string => join(directory, id, version, MODULE)
-
+  const closurePath = join(directory, CLOSURE)
   return {
-    async writeModule(id, version, source): Promise<ExtensionArtifact> {
-      requireId(id)
-      requireVersion(version)
-      const path = modulePath(id, version)
-      const existing = await readText(path)
-      if (existing !== undefined) {
-        // El hash identifica el contenido: dos contenidos distintos no pueden compartir versión.
-        if (existing === source) return { version, url: toFileUrl(path), path }
-        throw new Error(`Extension version already exists with different content: ${id}@${version}`)
-      }
-      const directory = parentOf(path)
-      await Deno.mkdir(directory, { recursive: true })
-      const temporary = `${path}.tmp-${crypto.randomUUID()}`
-      try {
-        await Deno.writeTextFile(temporary, source)
-        await Deno.rename(temporary, path)
-      } catch (error) {
-        // Un fallo a mitad no deja el temporal: el `mod.js` definitivo solo aparece tras el rename.
-        await Deno.remove(temporary).catch(() => undefined)
-        throw error
-      }
-      return { version, url: toFileUrl(path), path }
-    },
-    async removeModule(id) {
-      requireId(id)
-      try {
-        await Deno.remove(join(directory, id), { recursive: true })
-      } catch (error) {
-        if (!(error instanceof Deno.errors.NotFound)) throw error
-      }
-    },
-    async readModule(id, version) {
-      requireId(id)
-      requireVersion(version)
-      return await readText(modulePath(id, version))
-    },
     readIndex: () => readText(indexPath),
     async appendIndex(line) {
       await Deno.mkdir(directory, { recursive: true })
@@ -135,6 +124,16 @@ function createStore(directory: string): ExtensionStore {
         create: true,
       })
     },
+    readClosure: () => readText(closurePath),
+    async writeClosure(text) {
+      await Deno.mkdir(directory, { recursive: true })
+      await writeAtomic(closurePath, text)
+    },
+    readDeclaration: () => readText(declaration),
+    async writeDeclaration(text) {
+      await Deno.mkdir(parentOf(declaration), { recursive: true })
+      await writeAtomic(declaration, text)
+    },
     async removeAll() {
       try {
         await Deno.remove(directory, { recursive: true })
@@ -142,6 +141,169 @@ function createStore(directory: string): ExtensionStore {
         if (!(error instanceof Deno.errors.NotFound)) throw error
       }
     },
+  }
+}
+
+/** Store global de árboles: la raíz es el nombre y el contenido no se pisa. */
+function createObjectStore(root: () => string): ArtifactStore {
+  return {
+    async putTree(tree, hash): Promise<ArtifactObject> {
+      requireHash(hash)
+      const files = validateTree(tree)
+      const directory = join(root(), hash)
+      const existing = await readTreeAt(directory)
+      if (existing !== undefined) {
+        if (!sameTree(existing, files)) {
+          throw new Error(`The artifact tree "${hash}" already exists with different content`)
+        }
+        return objectOf(hash, directory)
+      }
+      const temporary = join(root(), `.tmp-${crypto.randomUUID()}`)
+      try {
+        for (const file of files) {
+          const target = join(temporary, ...file.path.split("/"))
+          await Deno.mkdir(parentOf(target), { recursive: true })
+          await Deno.writeTextFile(target, file.content)
+        }
+        await Deno.rename(temporary, directory)
+      } catch (error) {
+        await Deno.remove(temporary, { recursive: true }).catch(() => undefined)
+        // Otra escritura pudo crear el mismo objeto entre la lectura y el rename: si el contenido
+        // coincide, el resultado es el mismo objeto y no un error.
+        const raced = await readTreeAt(directory)
+        if (raced !== undefined && sameTree(raced, files)) return objectOf(hash, directory)
+        throw error
+      }
+      return objectOf(hash, directory)
+    },
+    async readTree(hash) {
+      requireHash(hash)
+      return await readTreeAt(join(root(), hash))
+    },
+    entryUrl(hash) {
+      requireHash(hash)
+      return toFileUrl(join(root(), hash, ENTRY))
+    },
+    async list() {
+      const directory = root()
+      const hashes: string[] = []
+      try {
+        for await (const entry of Deno.readDir(directory)) {
+          if (entry.isDirectory && HASH.test(entry.name)) hashes.push(entry.name)
+        }
+      } catch (error) {
+        if (error instanceof Deno.errors.NotFound) return []
+        throw error
+      }
+      return hashes.sort()
+    },
+    async removeTree(hash) {
+      requireHash(hash)
+      try {
+        await Deno.remove(join(root(), hash), { recursive: true })
+      } catch (error) {
+        if (!(error instanceof Deno.errors.NotFound)) throw error
+      }
+    },
+  }
+}
+
+function objectOf(hash: string, directory: string): ArtifactObject {
+  return { hash, path: directory, entryUrl: toFileUrl(join(directory, ENTRY)) }
+}
+
+/** Lee un objeto completo; `undefined` si no existe. Un symlink se rechaza, no se sigue. */
+async function readTreeAt(
+  directory: string,
+): Promise<ArtifactTree | undefined> {
+  const files: Array<{ path: string; content: string }> = []
+  try {
+    await walk(directory, "", files)
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return undefined
+    throw error
+  }
+  files.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
+  return { files }
+}
+
+async function walk(
+  directory: string,
+  prefix: string,
+  files: Array<{ path: string; content: string }>,
+): Promise<void> {
+  for await (const entry of Deno.readDir(directory)) {
+    const path = prefix.length === 0 ? entry.name : `${prefix}/${entry.name}`
+    if (entry.isSymlink) {
+      throw new TypeError(`The artifact tree cannot contain symlinks: ${path}`)
+    }
+    if (entry.isDirectory) {
+      await walk(join(directory, entry.name), path, files)
+      continue
+    }
+    if (!entry.isFile) throw new TypeError(`The artifact tree cannot contain ${path}`)
+    const content = await Deno.readTextFile(join(directory, entry.name))
+    files.push({ path, content })
+  }
+}
+
+/** Forma defensiva del árbol: el harness ya lo validó, pero el store no confía en el llamador. */
+function validateTree(
+  tree: ArtifactTree,
+): readonly { readonly path: string; readonly content: string }[] {
+  if (typeof tree !== "object" || tree === null || !Array.isArray(tree.files)) {
+    throw new TypeError("The artifact tree must have a files array")
+  }
+  if (tree.files.length === 0) throw new TypeError("The artifact tree cannot be empty")
+  const seen = new Set<string>()
+  const folded = new Set<string>()
+  const files = tree.files.map((file) => {
+    if (typeof file?.path !== "string" || typeof file.content !== "string") {
+      throw new TypeError("Every artifact file must have path and content")
+    }
+    requireTreePath(file.path)
+    if (seen.has(file.path)) throw new TypeError(`Duplicated artifact path: ${file.path}`)
+    const key = file.path.toLowerCase()
+    if (folded.has(key)) {
+      throw new TypeError(`Artifact paths collide on a case-insensitive host: ${file.path}`)
+    }
+    seen.add(file.path)
+    folded.add(key)
+    return { path: file.path, content: file.content }
+  })
+  return files.sort((left, right) => left.path < right.path ? -1 : left.path > right.path ? 1 : 0)
+}
+
+function requireTreePath(path: string): void {
+  if (path.length === 0 || path.length > 200 || path.startsWith("/") || path.includes("\\")) {
+    throw new TypeError(`Invalid artifact path: ${path}`)
+  }
+  for (const segment of path.split("/")) {
+    if (segment.length === 0 || segment === "." || segment === ".." || !SEGMENT.test(segment)) {
+      throw new TypeError(`Invalid artifact path: ${path}`)
+    }
+  }
+}
+
+function sameTree(
+  left: ArtifactTree,
+  right: readonly { readonly path: string; readonly content: string }[],
+): boolean {
+  if (left.files.length !== right.length) return false
+  const sorted = [...left.files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
+  return sorted.every((file, index) =>
+    file.path === right[index]?.path && file.content === right[index]?.content
+  )
+}
+
+async function writeAtomic(path: string, text: string): Promise<void> {
+  const temporary = `${path}.${crypto.randomUUID()}.tmp`
+  try {
+    await Deno.writeTextFile(temporary, text)
+    await Deno.rename(temporary, path)
+  } catch (error) {
+    await Deno.remove(temporary).catch(() => undefined)
+    throw error
   }
 }
 
@@ -156,11 +318,15 @@ async function readText(path: string): Promise<string | undefined> {
 
 function isProfileDescriptor(value: ProfileArtifactDescriptor): boolean {
   if (typeof value !== "object" || value === null) return false
-  if (typeof value.id !== "string" || !COMPONENT_ID.test(value.id)) return false
+  if (typeof value.id !== "string" || !PROFILE_NAME.test(value.id)) return false
   if (typeof value.version !== "string" || value.version.trim() === "") return false
   if (value.format !== "source" && value.format !== "bundle") return false
+  if (value.link !== "inline") return false
   if (typeof value.harness !== "string" || value.harness.trim() === "") return false
-  if (typeof value.bundleHash !== "string" || !VERSION.test(value.bundleHash)) return false
+  if (typeof value.treeHash !== "string" || !HASH.test(value.treeHash)) return false
+  if (value.entryHash !== undefined) {
+    if (typeof value.entryHash !== "string" || !VERSION.test(value.entryHash)) return false
+  }
   if (
     value.sourceHash !== undefined &&
     (typeof value.sourceHash !== "string" || !VERSION.test(value.sourceHash))
@@ -177,30 +343,40 @@ function isProfileDescriptor(value: ProfileArtifactDescriptor): boolean {
 
 function isProfileApproval(value: DeploymentApproval): boolean {
   if (typeof value !== "object" || value === null) return false
-  if (typeof value.id !== "string" || !COMPONENT_ID.test(value.id)) return false
-  if (typeof value.hash !== "string" || !VERSION.test(value.hash)) return false
+  if (typeof value.id !== "string" || !PROFILE_NAME.test(value.id)) return false
+  if (typeof value.hash !== "string" || !HASH.test(value.hash)) return false
   if (typeof value.profile !== "string" || !PROFILE_NAME.test(value.profile)) return false
   if (value.scope !== "profile") return false
+  if (
+    value.format !== undefined &&
+    value.format !== "source" && value.format !== "bundle" && value.format !== "tree" &&
+    value.format !== "wasm"
+  ) {
+    return false
+  }
+  if (value.link !== undefined && value.link !== "inline" && value.link !== "resolved") {
+    return false
+  }
   if (typeof value.capabilities !== "object" || value.capabilities === null) return false
   return typeof value.at === "string" && value.at.length > 0
 }
 
-function requireId(id: string): void {
-  if (typeof id !== "string" || !COMPONENT_ID.test(id)) {
-    throw new TypeError(`Invalid extension id: ${String(id)}`)
+function requireProfileName(name: string): void {
+  if (typeof name !== "string" || !PROFILE_NAME.test(name)) {
+    throw new TypeError(`Invalid extension profile name: ${String(name)}`)
   }
 }
 
-function requireVersion(version: string): void {
-  if (typeof version !== "string" || !VERSION.test(version)) {
-    throw new TypeError(`Invalid extension version: ${String(version)}`)
+function requireHash(hash: string): void {
+  if (typeof hash !== "string" || !HASH.test(hash)) {
+    throw new TypeError(`Invalid artifact tree hash: ${String(hash)}`)
   }
 }
 
 /** Normaliza la base una sola vez; conserva la raíz de un volumen de Windows. */
 function normalizeDirectory(directory: string): string {
   if (directory.length === 0) {
-    throw new TypeError("The extension store directory cannot be empty")
+    throw new TypeError("The extension store home cannot be empty")
   }
   const trimmed = directory.replace(/[\\/]+$/, "")
   if (trimmed.length === 0) return directory.startsWith("/") ? "/" : directory

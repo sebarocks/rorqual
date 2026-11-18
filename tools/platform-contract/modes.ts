@@ -500,16 +500,24 @@ function memoryFileSystem(): SessionFileSystem {
 /** Store falso para que el modo `profile` monte: el contrato no escribe en el home. */
 function fakeExtensionStore(): ExtensionStoreFactory {
   const store: ExtensionStore = {
-    writeModule: (id, version) =>
-      Promise.resolve({ version, url: `mem://${id}/${version}`, path: `/${id}/${version}` }),
-    removeModule: () => Promise.resolve(),
-    readModule: () => Promise.resolve(undefined),
     readIndex: () => Promise.resolve(undefined),
     appendIndex: () => Promise.resolve(),
+    readClosure: () => Promise.resolve(undefined),
+    writeClosure: () => Promise.resolve(),
+    readDeclaration: () => Promise.resolve(undefined),
+    writeDeclaration: () => Promise.resolve(),
     removeAll: () => Promise.resolve(),
   }
   return {
     forProfile: () => store,
+    objects: {
+      putTree: () => Promise.reject(new Error("unused")),
+      readTree: () => Promise.resolve(undefined),
+      entryUrl: () => "mem://unused/mod.js",
+      list: () => Promise.resolve([]),
+      removeTree: () => Promise.resolve(),
+    },
+    profiles: () => Promise.resolve([]),
     recordProfileApproval: () => Promise.resolve(),
     writeProfileDescriptor: () => Promise.resolve(),
   }

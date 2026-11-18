@@ -1,25 +1,39 @@
 /**
- * Lectura tolerante del índice append-only de un perfil (M14.1, M16.2).
+ * Lectura tolerante del índice append-only de un perfil (M14.1, M16.2; D210).
  *
  * El índice es la declaración vigente: una línea `install` añade un artefacto y una `remove` lo
  * retira. Se lee de una sola forma porque lo consumen dos caminos que tienen que coincidir —el host
  * que monta la sesión y la tool que despliega—: si divergieran, la tool podría instalar algo que el
  * montaje rechaza, o contar de menos y saltarse el tope.
  *
- * Una línea inválida no se interpreta: se reporta y se salta. Un índice roto no puede ocultar los
- * artefactos válidos ni hacer que el montaje adivine.
+ * Desde A2 la línea nombra la **raíz del árbol** (`hash`) y los dos ejes de D223 (`format` y
+ * `link`). Una línea sin `hash` es **malformada**: es de la identidad anterior a A2 y el montaje no
+ * la reinterpreta. Una línea inválida no se interpreta: se reporta y se salta. Un índice roto no
+ * puede ocultar los artefactos válidos ni hacer que el montaje adivine.
  */
-import type { ExtensionIntent, ExtensionMount, ExtensionScope } from "../contracts.ts"
-import { isVersion, readId } from "./extension-source.ts"
+import type {
+  ExtensionFormat,
+  ExtensionIntent,
+  ExtensionLink,
+  ExtensionMount,
+  ExtensionScope,
+} from "../contracts.ts"
+import { readId } from "./extension-source.ts"
 
 /** Declaración vigente de un artefacto, sin el estado de fiber que solo el host conoce. */
 export interface ExtensionIndexEntry {
   readonly id: string
   readonly purpose: string
-  readonly version: string
+  /** Raíz del árbol en el store global. */
+  readonly hash: string
+  /** Empaquetado de la entrada (D223). */
+  readonly format: ExtensionFormat
+  /** Modo de enlace (D223); solo `inline`. */
+  readonly link: ExtensionLink
   readonly scope: ExtensionScope
   /**
-   * Dónde corre la fiber (M19, D182). Una línea sin `mount` es de antes de M19 y monta en sesión.
+   * Dónde corre la fiber (M19, D182; D208). Una línea sin `mount` es de antes de M19 y monta en
+   * sesión; `mode` es el bucle del proceso.
    */
   readonly mount: ExtensionMount
   readonly intent: ExtensionIntent
@@ -34,6 +48,9 @@ export interface ExtensionIndex {
 
 /** Ámbito de los artefactos que declara el perfil (S1, M14.3). Es el único ámbito vivo (M16). */
 export const PROFILE_SCOPE: ExtensionScope = "profile"
+
+/** Raíz del árbol: la misma forma de 16 hex que el hash del perfil y de la aprobación. */
+const TREE_HASH = /^[0-9a-f]{16}$/
 
 /**
  * Reconstruye el índice del perfil con tolerancia: una línea inválida se reporta y se salta.
@@ -100,28 +117,45 @@ function isValidId(value: string): boolean {
 /**
  * Valida un registro `install` del índice sin confiar en el disco.
  *
- * Acepta las dos formas: la actual (`scope` + `intent`) y la anterior a M14.1 (`inject`/`provide` en
- * la raíz, sin ámbito). Un registro sin `scope` toma el ámbito del índice; una línea que declare otro
- * ámbito, o uno desconocido, se descarta como malformada.
+ * La línea tiene que nombrar la raíz del árbol, el empaquetado y el enlace: sin `hash` es de la
+ * identidad anterior a A2 y no se adivina. `format` debe ser un valor que hoy se monte y `link` solo
+ * puede ser `inline`; `tree`, `wasm` y `resolved` son líneas reservadas y se tratan como
+ * malformadas, no como datos que el montaje tenga que interpretar.
  */
 function readInstallRecord(value: Record<string, unknown>): ExtensionIndexEntry | undefined {
   try {
     const id = readId(value.id)
     const purpose = typeof value.purpose === "string" ? value.purpose : ""
-    // La forma actual usa `intent`; solo un registro sin él es de la forma anterior a M14.1, donde
-    // las listas vivían en la raíz. Un `intent` presente pero malformado no se reinterpreta.
-    const intent = value.intent === undefined ? readLegacyIntent(value) : readIntent(value.intent)
-    const version = value.version
+    const hash = readHash(value.hash)
+    const format = readFormat(value.format)
+    const link = readLink(value.link)
+    const intent = readIntent(value.intent)
     const declared = value.scope === undefined ? PROFILE_SCOPE : readScope(value.scope)
     const mount = readMountField(value.mount)
     const createdAt = value.createdAt
     if (declared !== PROFILE_SCOPE || mount === undefined) return undefined
     if (purpose.length === 0 || intent === undefined) return undefined
-    if (!isVersion(version) || typeof createdAt !== "string") return undefined
-    return { id, purpose, version, scope: declared, mount, intent, createdAt }
+    if (hash === undefined || format === undefined || link === undefined) return undefined
+    if (typeof createdAt !== "string") return undefined
+    return { id, purpose, hash, format, link, scope: declared, mount, intent, createdAt }
   } catch {
     return undefined
   }
+}
+
+/** Raíz del árbol, o `undefined` si la línea no la nombra. */
+function readHash(value: unknown): string | undefined {
+  return typeof value === "string" && TREE_HASH.test(value) ? value : undefined
+}
+
+/** Empaquetado montable: `source` o `bundle`; el resto son valores reservados. */
+function readFormat(value: unknown): ExtensionFormat | undefined {
+  return value === "source" || value === "bundle" ? value : undefined
+}
+
+/** Modo de enlace: solo `inline` hasta la Etapa C. */
+function readLink(value: unknown): ExtensionLink | undefined {
+  return value === "inline" ? value : undefined
 }
 
 /**
@@ -132,21 +166,13 @@ function readInstallRecord(value: Record<string, unknown>): ExtensionIndexEntry 
  */
 function readMountField(value: unknown): ExtensionMount | undefined {
   if (value === undefined) return "session"
-  if (value === "session" || value === "profile") return value
+  if (value === "session" || value === "profile" || value === "mode") return value
   return undefined
 }
 
 /** Declaración de la forma actual: un objeto con `inject` y `provide`. */
 function readIntent(value: unknown): ExtensionIntent | undefined {
   if (!isRecord(value)) return undefined
-  const inject = readStringList(value.inject)
-  const provide = readStringList(value.provide)
-  if (inject === undefined || provide === undefined) return undefined
-  return { inject, provide }
-}
-
-/** Declaración de un registro anterior a M14.1: las listas viven en la raíz del registro. */
-function readLegacyIntent(value: Record<string, unknown>): ExtensionIntent | undefined {
   const inject = readStringList(value.inject)
   const provide = readStringList(value.provide)
   if (inject === undefined || provide === undefined) return undefined

@@ -22,9 +22,9 @@ runPlatformContract({
   mcpStdio: platform.bunMcpStdio,
   serve: platform.bunServe,
   posixShell: process.platform === "win32" ? undefined : "/bin/sh",
-  createExtensionStore: (profiles) =>
+  createExtensionStore: (home) =>
     platform.bunExtensionStore({
-      ...(profiles === undefined ? {} : { profiles }),
+      ...(home === undefined ? {} : { home }),
     }),
   createTempDirectory: (prefix) => mkdtemp(join(tmpdir(), prefix)),
   removeDirectory: async (path) => {

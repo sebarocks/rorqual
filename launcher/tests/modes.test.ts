@@ -1,8 +1,11 @@
 /** Modos `ask`, `profile`, `repl` y `serve` de extremo a extremo con puertos falsos (M15.1). */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
 import type { Component, Context } from "@stroma/core"
-import { contentVersion } from "@rorqual/harness"
+import { artifactTreeHash, readArtifactTree } from "@rorqual/harness"
 import type {
+  ArtifactObject,
+  ArtifactStore,
+  ArtifactTree,
   DeploymentApproval,
   ExtensionStore,
   ExtensionStoreFactory,
@@ -475,12 +478,15 @@ const SURFACE_MODULE =
 
 /** Store de un perfil con un artefacto de superficie ya declarado, listo para montar. */
 async function surfaceStore(source: string): Promise<ExtensionStoreFactory> {
-  const version = await contentVersion(source)
+  const tree: ArtifactTree = readArtifactTree({ files: [{ path: "mod.js", content: source }] })
+  const hash = await artifactTreeHash(tree)
   const index = JSON.stringify({
     type: "install",
     id: "surface",
     purpose: "Surface",
-    version,
+    hash,
+    format: "source",
+    link: "inline",
     scope: "profile",
     mount: "profile",
     intent: { inject: [], provide: ["surface.key"] },
@@ -488,16 +494,25 @@ async function surfaceStore(source: string): Promise<ExtensionStoreFactory> {
   })
   const url = `data:text/javascript,${encodeURIComponent(source)}`
   const store: ExtensionStore = {
-    writeModule: (id, current) =>
-      Promise.resolve({ version: current, url, path: `/dev/${id}/${current}/mod.js` }),
-    removeModule: () => Promise.resolve(),
-    readModule: () => Promise.resolve(source),
     readIndex: () => Promise.resolve(index),
     appendIndex: () => Promise.resolve(),
+    readClosure: () => Promise.resolve(undefined),
+    writeClosure: () => Promise.resolve(),
+    readDeclaration: () => Promise.resolve(undefined),
+    writeDeclaration: () => Promise.resolve(),
     removeAll: () => Promise.resolve(),
+  }
+  const objects: ArtifactStore = {
+    putTree: () => Promise.resolve({ hash, path: "mem://objects", entryUrl: url }),
+    readTree: (requested) => Promise.resolve(requested === hash ? tree : undefined),
+    entryUrl: () => url,
+    list: () => Promise.resolve([hash]),
+    removeTree: () => Promise.resolve(),
   }
   return {
     forProfile: () => store,
+    objects,
+    profiles: () => Promise.resolve(["dev"]),
     recordProfileApproval: () => Promise.resolve(),
     writeProfileDescriptor: () => Promise.resolve(),
   }
@@ -558,20 +573,40 @@ function profileStore(
   approvals: DeploymentApproval[],
   descriptors: ProfileArtifactDescriptor[] = [],
 ): ExtensionStoreFactory {
+  const trees = new Map<string, ArtifactTree>()
   const store: ExtensionStore = {
-    writeModule: (id, version) =>
-      Promise.resolve({ version, url: `mem://${id}/${version}`, path: `/${id}/${version}` }),
-    removeModule: () => Promise.resolve(),
-    readModule: () => Promise.resolve(undefined),
-    readIndex: () => Promise.resolve(undefined),
+    readIndex: () => Promise.resolve(indexes.length === 0 ? undefined : indexes.join("\n")),
     appendIndex: (line) => {
       indexes.push(line)
       return Promise.resolve()
     },
+    readClosure: () => Promise.resolve(undefined),
+    writeClosure: () => Promise.resolve(),
+    readDeclaration: () => Promise.resolve(undefined),
+    writeDeclaration: () => Promise.resolve(),
     removeAll: () => Promise.resolve(),
+  }
+  const objects: ArtifactStore = {
+    putTree: (tree: ArtifactTree, hash: string): Promise<ArtifactObject> => {
+      trees.set(hash, tree)
+      return Promise.resolve({
+        hash,
+        path: `mem://objects/${hash}`,
+        entryUrl: `mem://objects/${hash}/mod.js`,
+      })
+    },
+    readTree: (hash) => Promise.resolve(trees.get(hash)),
+    entryUrl: (hash) => `mem://objects/${hash}/mod.js`,
+    list: () => Promise.resolve([...trees.keys()]),
+    removeTree: (hash) => {
+      trees.delete(hash)
+      return Promise.resolve()
+    },
   }
   return {
     forProfile: () => store,
+    objects,
+    profiles: () => Promise.resolve(["dev"]),
     recordProfileApproval: (_name, approval) => {
       approvals.push(approval)
       return Promise.resolve()
@@ -614,7 +649,10 @@ Deno.test("profile: instala un artefacto con aprobación y sin sesión", async (
       version: "1.0.0",
       format: "source",
       harness: ">=0.1.0 <0.2.0",
-      bundleHash: await contentVersion(source),
+      treeHash: await artifactTreeHash(
+        readArtifactTree({ files: [{ path: "mod.js", content: source }] }),
+      ),
+      link: "inline",
       provenance: { kind: "authored" },
     },
   })
@@ -680,7 +718,7 @@ Deno.test("profile: instala el manifiesto de despliegue de M16.2", async () => {
     // La aprobación durable guarda el informe que la tarjeta mostró: lo que el escaneo observó.
     assertEquals(approvals.length, 1)
     assertEquals(approvals[0]?.profile, "dev")
-    assertEquals(approvals[0]?.hash, record.version)
+    assertEquals(approvals[0]?.hash, record.hash)
     assertEquals(approvals[0]?.capabilities.network, { value: "none", state: "verified" })
     assertEquals(prompts[0]?.includes("lines"), true)
   } finally {

@@ -8,10 +8,12 @@
 import { assertEquals, assertRejects } from "@std/assert"
 import {
   analyzeSource,
+  artifactTreeHash,
   type CapabilityReport,
   contentVersion,
   HarnessError,
   mergeCapabilityReports,
+  readArtifactTree,
   STATIC_BUILDER,
   staticBuilder,
   unverifiedReport,
@@ -107,14 +109,23 @@ Deno.test("el builder normaliza el salto final y es determinista", async () => {
   assertEquals(withoutNewline.sourceHash, await contentVersion(SOURCE.trimEnd()))
 })
 
-Deno.test("el hash del builder es la regla de contenido", async () => {
+Deno.test("el builder da la raíz del árbol y el hash de la entrada", async () => {
   const output = await staticBuilder.build({ entry: SOURCE })
-  assertEquals(output.hash, "5588153b5803ee30")
-  assertEquals(output.hash, await contentVersion(SOURCE))
+  // La entrada sigue siendo el bundle: `entryHash` es su hash de contenido.
+  assertEquals(output.entryHash, "5588153b5803ee30")
+  assertEquals(output.entryHash, await contentVersion(SOURCE))
   assertEquals(output.sourceHash, await contentVersion(SOURCE))
+  // La identidad del artefacto es la raíz del árbol, no el hash del módulo.
+  assertEquals(
+    output.hash,
+    await artifactTreeHash(readArtifactTree({
+      files: [{ path: "mod.js", content: output.bundle }],
+    })),
+  )
+  assertEquals(output.files, [])
 })
 
-Deno.test("el builder rechaza lo no portable y el multi-archivo", async () => {
+Deno.test("el builder rechaza lo no portable y los externals", async () => {
   const notPortable = await assertRejects(
     () => staticBuilder.build({ entry: "const fs = await import('node:fs')\n" }),
     HarnessError,
@@ -122,12 +133,32 @@ Deno.test("el builder rechaza lo no portable y el multi-archivo", async () => {
   assertEquals(notPortable.code, "invalid_input")
   assertEquals(notPortable.message.includes("not portable"), true)
 
-  const multiFile = await assertRejects(
-    () => staticBuilder.build({ entry: SOURCE, files: ["src/other.ts"] }),
+  const external = await assertRejects(
+    () => staticBuilder.build({ entry: SOURCE, externals: ["react"] }),
     HarnessError,
   )
-  assertEquals(multiFile.code, "not_implemented")
-  assertEquals(multiFile.message.includes("P19"), true)
+  assertEquals(external.code, "invalid_input")
+  assertEquals(external.message.includes("externals"), true)
+})
+
+Deno.test("el builder incluye los archivos del árbol en la identidad", async () => {
+  const withAsset = await staticBuilder.build({
+    entry: SOURCE,
+    files: [{ path: "assets/logo.svg", content: "<svg/>\n" }],
+  })
+  const withoutAsset = await staticBuilder.build({ entry: SOURCE })
+  assertEquals(withAsset.files.map((file) => file.path), ["assets/logo.svg"])
+  assertEquals(withAsset.hash === withoutAsset.hash, false)
+  // Un asset que el lector del árbol rechazaría no se construye.
+  const bad = await assertRejects(
+    () =>
+      staticBuilder.build({
+        entry: SOURCE,
+        files: [{ path: "../escape.svg", content: "x" }],
+      }),
+    HarnessError,
+  )
+  assertEquals(bad.code, "invalid_input")
 })
 
 Deno.test("la fusión respeta lo observado y marca lo declarado", () => {

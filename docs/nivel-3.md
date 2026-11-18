@@ -2,7 +2,7 @@
 
 | Campo      | Valor                                                                                                                                                                             |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Decisiones cerradas; A1 hecha y A2/B con plan confirmado.** Documento de trabajo de la rama `nivel-3`. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; A2 (identidad, plan y recolección) y B (modo de terceros, tarjeta y mensajería) tienen el plan de §7.1. |
+| Estado     | **Decisiones cerradas; A1 y A2.1 hechas, A2.2/A2.3 y B con plan confirmado.** Documento de trabajo de la rama `nivel-3`. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; A2 (identidad, plan y recolección) y B (modo de terceros, tarjeta y mensajería) tienen el plan de §7.1. |
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
 | Decisiones | Cerradas todas en **D201–D225**: **N3-1 a N3-8**, **N3-A1 a N3-A15** y la **N3-A16** que abrió esta revisión, más las cuatro preguntas residuales de §11 (§10).     |
 | Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
@@ -65,9 +65,9 @@ rúbrica de cierre y los numera para poder citarlos:
 | **Modos**            | contrato de valor `Composition` con `mount`/`start` ([`contracts.ts`](../launcher/src/contracts.ts#L195-L262)) y registro `ReadonlyMap` que inyecta el arnés ([`modes.ts`](../launcher/src/modes/modes.ts#L10-L20), [`contracts.ts`](../launcher/src/contracts.ts#L309)) | registro resoluble en runtime, `ports` declarados, `stop` explícito        |
 | **Transporte**       | carrier con contrato y `register` dinámico ([`contracts.ts`](../rorqual/src/contracts.ts#L1827-L1835), [`http-carrier.ts`](../rorqual/src/http-carrier.ts#L179-L192)); `serve`/`web` ya son composiciones (D179) | carrier y pipeline sustituibles por artefacto                             |
 | **Cliente**          | catálogo estático único, cliente de producto ([`assets.ts`](../hosts/shared/assets.ts#L40-L60))                                                               | tipo de artefacto de cliente y mecanismo de servicio                      |
-| **Empaquetado**      | un módulo por `(id, hash)`; `format: "package"` se rechaza ([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts#L146-L155)); `deps` son etiquetas libres, no rangos ([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts#L90-L91)) | grafo, verificación de dependencias, multi-archivo                        |
+| **Empaquetado**      | árbol con raíz de 16 hex y store global content-addressed (A2.1, [`artifact-tree.ts`](../rorqual/src/capabilities/artifact-tree.ts)); `format`/`link` en el manifiesto y el índice, y `deps` como etiquetas libres ([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts)) | plan, re-verificación y recolección (A2.2/A2.3)                            |
 | **Aprobación**       | tarjeta de un artefacto con su informe de capacidades ([`contracts.ts`](../rorqual/src/contracts.ts#L106-L121))                                                | plan con grafo y diff; P20 pendiente                                      |
-| **Estado del arte**  | suite 1086 y `deno task verify` en 0 en Deno, Node y Bun ([`development-log.md`](development-log.md#L2511))                                             | —                                                                         |
+| **Estado del arte**  | suite 1099 y `deno task verify` en 0 en Deno, Node y Bun ([`development-log.md`](development-log.md#L2548))                                             | —                                                                         |
 
 Dos observaciones que cambian el cálculo de coste:
 
@@ -596,6 +596,8 @@ el incorporado: sus `plugins` gobiernan el montaje y la instalación los escribe
 - **Por qué va después.** A2 no aporta composición: es la mitad del coste de la Etapa A original
   —identidad, store y recolección— y no valida C1 ni C3. Su sitio es después de tener el cierre
   funcionando, cuando ya se puede re-firmar algo que existe y medir el dedup con dos perfiles reales.
+- **Estado.** **A2.1 hecha**: el árbol es la identidad, el store es global y `ctx.artifact` monta.
+  A2.2 (plan del perfil y re-verificación) y A2.3 (recolección) siguen pendientes.
 
 ### Etapa B — Modo de terceros y tarjeta de plan (valida C1, C2 y C4)
 
@@ -653,7 +655,7 @@ exige están en §11.2.
 | **B.4**   | Caso de uso real: modo de mensajería con Telegram por long polling, `stop` que cierra el listener y smoke con transporte falso          | **C4**: corre de punta a punta; un fallo de nodo no tumba el proceso; el rastro queda en el log                              |
 
 El orden no cambia §7; lo hace medible. Cada sub-etapa cierra con `deno task verify` y su sección en
-[`development-log.md`](development-log.md).
+[`development-log.md`](development-log.md). **Estado:** A2.1 hecha; A2.2, A2.3 y B.1–B.4 pendientes.
 
 ## 8. Riesgos
 
@@ -815,8 +817,8 @@ primera línea de A2. No abren `D` por la misma regla que §11.1.
    El orden topológico solo ordena dentro del ámbito; la huella cubre el conjunto. Para que el ámbito
    `profile` sea comprobable de forma estática, el modo declara las claves que publica
    (`Composition.provides`, añadido en B.1); hasta entonces la comprobación de ese ámbito es la del
-   montaje. `artifact` es una clave ambiente que el envoltorio del nodo publica, no una clave que el
-   plan tenga que satisfacer.
+   montaje. `artifact` es una propiedad del contexto que el envoltorio entrega al artefacto, no una
+   clave del registro: dos nodos del mismo árbol pueden tenerla sin chocar.
 4. **El árbol y su hash.** Archivos con ruta relativa y separador `/`: sin `..`, sin `\`, sin rutas
    absolutas y sin dos rutas que colisionen al pasar a minúsculas. Contenido de texto UTF-8 sin NUL,
    con topes por archivo y por árbol. La raíz es de **16 hex**: SHA-256 de
@@ -850,9 +852,10 @@ primera línea de A2. No abren `D` por la misma regla que §11.1.
     los nodos con los que se montó. El lector lo salta como `operation` y `approval`; un binario
     anterior lo pone en cuarentena, no lo pierde.
 11. **`ctx.artifact(key)`.** Devuelve el texto del archivo del árbol y falla cerrado si la clave no
-    existe, nombrando la clave y sin rutas del home. El envoltorio que lo publica es por artefacto, así
-    que dos nodos no comparten el espacio de claves. `WebAssembly` entra en el lint de portabilidad
-    mientras `wasm` esté reservado (P28).
+    existe, nombrando la clave y sin rutas del home. El envoltorio entrega a cada artefacto un contexto
+    con su lector —no publica una key en el registro compartido—, así que dos nodos no comparten el
+    espacio de claves. `WebAssembly` entra en el lint de portabilidad mientras `wasm` esté reservado
+    (P28).
 
 ## Apéndice. Evidencia de código
 

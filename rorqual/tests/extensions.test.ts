@@ -15,12 +15,14 @@ import { type Component, Context, type ModuleImporter } from "@stroma/core"
 import {
   agentComponent,
   approvalComponent,
+  type ArtifactObject,
+  type ArtifactStore,
+  type ArtifactTree,
+  artifactTreeHash,
   carrierComponent,
-  contentVersion,
   type CreateComponentInput,
   type DeploymentApproval,
   eventsComponent,
-  type ExtensionArtifact,
   extensionHostComponent,
   type Extensions,
   type ExtensionStore,
@@ -35,6 +37,7 @@ import {
   type ManagedSession,
   type ProfileArtifactDescriptor,
   profileExtensionHostComponent,
+  readArtifactTree,
   readCreateInput,
   readExtensionIndex,
   readExtensionManifest,
@@ -49,11 +52,51 @@ import { echoLlm, MemorySessionFileSystem, nextEvent } from "./support/harness.t
 // Store en memoria (solo ámbito de perfil)
 // -------------------------------------------------------------------------------------------------
 
+class MemoryArtifactStore implements ArtifactStore {
+  /** Árboles por raíz. */
+  readonly trees = new Map<string, ArtifactTree>()
+  /** Raíz → id, para que el importador falso resuelva el componente de la prueba. */
+  readonly owners = new Map<string, string>()
+
+  putTree(tree: ArtifactTree, hash: string): Promise<ArtifactObject> {
+    const existing = this.trees.get(hash)
+    if (existing !== undefined && JSON.stringify(existing) !== JSON.stringify(tree)) {
+      return Promise.reject(new Error(`tree ${hash} already exists with another content`))
+    }
+    this.trees.set(hash, tree)
+    return Promise.resolve({
+      hash,
+      path: `mem://objects/${hash}`,
+      entryUrl: `mem://objects/${hash}/mod.js`,
+    })
+  }
+
+  readTree(hash: string): Promise<ArtifactTree | undefined> {
+    return Promise.resolve(this.trees.get(hash))
+  }
+
+  entryUrl(hash: string): string {
+    return `mem://objects/${hash}/mod.js`
+  }
+
+  list(): Promise<readonly string[]> {
+    return Promise.resolve([...this.trees.keys()])
+  }
+
+  removeTree(hash: string): Promise<void> {
+    this.trees.delete(hash)
+    return Promise.resolve()
+  }
+}
+
 class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
-  /** Clave: `<perfil>/<id>/<versión>`. */
-  readonly files = new Map<string, string>()
+  readonly objects = new MemoryArtifactStore()
   /** Índice por nombre de perfil. */
   readonly indexes = new Map<string, string>()
+  /** Cierre aprobado por perfil. */
+  readonly closures = new Map<string, string>()
+  /** Declaración por perfil. */
+  readonly declarations = new Map<string, string>()
   /** Aprobaciones de perfil registradas (M14.6). */
   readonly approvals: DeploymentApproval[] = []
   /** Descriptores de publicación escritos (M14.8). */
@@ -63,6 +106,15 @@ class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
 
   forProfile(name: string): ExtensionStore {
     return new MemoryExtensionStore(this, name)
+  }
+
+  profiles(): Promise<readonly string[]> {
+    const names = new Set([
+      ...this.indexes.keys(),
+      ...this.closures.keys(),
+      ...this.declarations.keys(),
+    ])
+    return Promise.resolve([...names].sort())
   }
 
   recordProfileApproval(_name: string, approval: DeploymentApproval): Promise<void> {
@@ -79,9 +131,15 @@ class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
     return this.indexes.get(profile)
   }
 
-  /** Sustituye el contenido de una versión para simular un archivo alterado. */
-  tamper(profile: string, id: string, version: string, source: string): void {
-    this.files.set(`${profile}/${id}/${version}`, source)
+  /** Sustituye `mod.js` de un árbol para simular un archivo alterado. */
+  tamper(hash: string, source: string): void {
+    const tree = this.objects.trees.get(hash)
+    if (tree === undefined) throw new Error(`no tree ${hash}`)
+    this.objects.trees.set(hash, {
+      files: tree.files.map((file) =>
+        file.path === "mod.js" ? { path: file.path, content: source } : file
+      ),
+    })
   }
 }
 
@@ -92,32 +150,6 @@ class MemoryExtensionStore implements ExtensionStore {
   constructor(factory: MemoryExtensionStoreFactory, profile: string) {
     this.#factory = factory
     this.#profile = profile
-  }
-
-  writeModule(id: string, version: string, source: string): Promise<ExtensionArtifact> {
-    const key = `${this.#profile}/${id}/${version}`
-    const existing = this.#factory.files.get(key)
-    if (existing !== undefined && existing !== source) {
-      return Promise.reject(new Error(`version ${version} already exists with another content`))
-    }
-    this.#factory.files.set(key, source)
-    return Promise.resolve({
-      version,
-      url: `mem://${this.#profile}/${id}/${version}`,
-      path: `${this.#profile}/${id}/${version}/mod.js`,
-    })
-  }
-
-  removeModule(id: string): Promise<void> {
-    const prefix = `${this.#profile}/${id}/`
-    for (const key of [...this.#factory.files.keys()]) {
-      if (key.startsWith(prefix)) this.#factory.files.delete(key)
-    }
-    return Promise.resolve()
-  }
-
-  readModule(id: string, version: string): Promise<string | undefined> {
-    return Promise.resolve(this.#factory.files.get(`${this.#profile}/${id}/${version}`))
   }
 
   readIndex(): Promise<string | undefined> {
@@ -133,12 +165,27 @@ class MemoryExtensionStore implements ExtensionStore {
     return Promise.resolve()
   }
 
+  readClosure(): Promise<string | undefined> {
+    return Promise.resolve(this.#factory.closures.get(this.#profile))
+  }
+
+  writeClosure(text: string): Promise<void> {
+    this.#factory.closures.set(this.#profile, text)
+    return Promise.resolve()
+  }
+
+  readDeclaration(): Promise<string | undefined> {
+    return Promise.resolve(this.#factory.declarations.get(this.#profile))
+  }
+
+  writeDeclaration(text: string): Promise<void> {
+    this.#factory.declarations.set(this.#profile, text)
+    return Promise.resolve()
+  }
+
   removeAll(): Promise<void> {
-    const prefix = `${this.#profile}/`
-    for (const key of [...this.#factory.files.keys()]) {
-      if (key.startsWith(prefix)) this.#factory.files.delete(key)
-    }
     this.#factory.indexes.delete(this.#profile)
+    this.#factory.closures.delete(this.#profile)
     return Promise.resolve()
   }
 }
@@ -152,6 +199,13 @@ const SOURCE =
 
 function moduleSource(label: string): string {
   return `${SOURCE}// ${label}\n`
+}
+
+/** Raíz del árbol de un módulo de una sola entrada. */
+async function treeHashOf(source: string): Promise<string> {
+  return await artifactTreeHash(
+    readArtifactTree({ files: [{ path: "mod.js", content: source }] }),
+  )
 }
 
 function input(
@@ -184,6 +238,22 @@ function toolModule(name: string): Component {
   }
 }
 
+/** Componente que lee un asset de su árbol por `ctx.artifact`. */
+function artifactModule(name: string, key: string): Component {
+  return {
+    inject: ["tools"],
+    provide: [],
+    apply: async function* (ctx) {
+      const content = ctx.artifact(key)
+      yield ctx.tools.register({
+        name,
+        description: `${name} tool`,
+        execute: () => content,
+      })
+    },
+  }
+}
+
 /** Componente que publica un servicio con una key arbitraria. */
 function providerModule(key: string): Component {
   return {
@@ -195,10 +265,14 @@ function providerModule(key: string): Component {
   }
 }
 
-/** Importador que resuelve `mem://<perfil>/<id>/<versión>` contra un mapa por id. */
-function importerFor(modules: Map<string, Component | Error>): ModuleImporter {
+/** Importador que resuelve `mem://objects/<raíz>/mod.js` contra un mapa por id. */
+function importerFor(
+  modules: Map<string, Component | Error>,
+  store: MemoryExtensionStoreFactory,
+): ModuleImporter {
   return (url) => {
-    const id = /^mem:\/\/[^/]+\/([^/]+)\//.exec(url)?.[1]
+    const hash = /^mem:\/\/objects\/([^/]+)\//.exec(url)?.[1]
+    const id = hash === undefined ? undefined : store.objects.owners.get(hash)
     const entry = id === undefined ? undefined : modules.get(id)
     if (entry === undefined) return Promise.reject(new Error(`no module registered for ${url}`))
     if (entry instanceof Error) return Promise.reject(entry)
@@ -249,7 +323,7 @@ async function mount(
     ...(options.beforeHost ?? []),
     extensionHostComponent({
       store: options.store,
-      importer: importerFor(options.modules),
+      importer: importerFor(options.modules, options.store),
       ...(options.maxExtensions === undefined ? {} : { maxExtensions: options.maxExtensions }),
     }),
     agentComponent(),
@@ -305,23 +379,35 @@ async function seedInstall(
     readonly source: string
     readonly inject: readonly string[]
     readonly provide?: readonly string[]
+    /** Assets del árbol; el artefacto los lee por `ctx.artifact`. */
+    readonly files?: readonly { readonly path: string; readonly content: string }[]
     /** Dónde corre la fiber (M19); omitido es sesión. */
-    readonly mount?: "session" | "profile"
+    readonly mount?: "session" | "profile" | "mode"
   },
 ): Promise<string> {
-  const version = await contentVersion(record.source)
-  await store.forProfile(profile).writeModule(record.id, version, record.source)
+  // El fuente lleva el perfil y el id: dos artefactos de prueba con el mismo cuerpo tienen que
+  // ser árboles distintos, o el store content-addressed los deduplica y el importador falso no
+  // puede atribuir el módulo a cada uno.
+  const source = `${record.source}// ${profile}/${record.id}\n`
+  const tree = readArtifactTree({
+    files: [{ path: "mod.js", content: source }, ...(record.files ?? [])],
+  })
+  const hash = await artifactTreeHash(tree)
+  await store.objects.putTree(tree, hash)
+  store.objects.owners.set(hash, record.id)
   await store.forProfile(profile).appendIndex(JSON.stringify({
     type: "install",
     id: record.id,
     purpose: record.purpose ?? `Purpose of ${record.id}`,
-    version,
+    hash,
+    format: "source",
+    link: "inline",
     scope: "profile",
     ...(record.mount === undefined ? {} : { mount: record.mount }),
     intent: { inject: record.inject, provide: record.provide ?? [] },
     createdAt: "2026-01-01T00:00:00.000Z",
   }))
-  return version
+  return hash
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -394,18 +480,18 @@ Deno.test("un artefacto con un inject que no resuelve queda failed", async () =>
 
 Deno.test("un artefacto alterado no se monta y se reporta failed", async () => {
   const store = new MemoryExtensionStoreFactory()
-  const version = await seedInstall(store, "dev", {
+  const hash = await seedInstall(store, "dev", {
     id: "line_count",
     source: moduleSource("v1"),
     inject: ["tools"],
   })
-  store.tamper("dev", "line_count", version, "export const component = {}\n")
+  store.tamper(hash, "export const component = {}\n")
   const modules = new Map<string, Component | Error>([["line_count", toolModule("line_count")]])
   const mounted = await setup({ store, modules, profile: "dev" })
   try {
     const [info] = extensionsOf(mounted.session).list()
     assertEquals(info?.state, "failed")
-    assert(info?.errors.some((error) => error.includes("does not match version")) === true)
+    assert(info?.errors.some((error) => error.includes("does not match its root")) === true)
   } finally {
     await mounted.ctx.fiber.dispose()
   }
@@ -417,7 +503,9 @@ Deno.test("un artefacto sin módulo queda failed", async () => {
     type: "install",
     id: "line_count",
     purpose: "Count lines",
-    version: "0123456789abcdef",
+    hash: "0123456789abcdef",
+    format: "source",
+    link: "inline",
     scope: "profile",
     intent: { inject: ["tools"], provide: [] },
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -511,7 +599,7 @@ Deno.test("un índice con líneas corruptas se salta lo inválido y monta lo vá
 
 Deno.test("una línea con scope session es malformada para el índice del perfil", async () => {
   const store = new MemoryExtensionStoreFactory()
-  const version = await seedInstall(store, "dev", {
+  const hash = await seedInstall(store, "dev", {
     id: "line_count",
     source: moduleSource("v1"),
     inject: ["tools"],
@@ -521,7 +609,9 @@ Deno.test("una línea con scope session es malformada para el índice del perfil
     type: "install",
     id: "legacy",
     purpose: "Legacy",
-    version,
+    hash,
+    format: "source",
+    link: "inline",
     scope: "session",
     intent: { inject: ["tools"], provide: [] },
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -584,6 +674,45 @@ Deno.test("el tope de artefactos no monta el exceso y lo reporta", async () => {
   }
 })
 
+Deno.test("ctx.artifact lee el árbol del artefacto y falla cerrado si la clave no existe", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  await seedInstall(store, "dev", {
+    id: "logo",
+    source: moduleSource("v1"),
+    inject: ["tools"],
+    files: [{ path: "assets/logo.svg", content: "<svg/>\n" }],
+  })
+  const mounted = await setup({
+    store,
+    modules: new Map([["logo", artifactModule("logo", "assets/logo.svg")]]),
+    profile: "dev",
+  })
+  try {
+    assertEquals(await mounted.session.tools.execute("logo", {}), "<svg/>\n")
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+
+  const missingStore = new MemoryExtensionStoreFactory()
+  await seedInstall(missingStore, "dev", {
+    id: "missing",
+    source: moduleSource("v1"),
+    inject: ["tools"],
+  })
+  const failed = await setup({
+    store: missingStore,
+    modules: new Map([["missing", artifactModule("missing", "assets/nope.svg")]]),
+    profile: "dev",
+  })
+  try {
+    const [info] = extensionsOf(failed.session).list()
+    assertEquals(info?.state, "failed")
+    assert(info?.errors.some((error) => error.includes("assets/nope.svg")) === true)
+  } finally {
+    await failed.ctx.fiber.dispose()
+  }
+})
+
 Deno.test("un proveedor del perfil satisface la dependencia de otro artefacto", async () => {
   const store = new MemoryExtensionStoreFactory()
   await seedInstall(store, "dev", {
@@ -605,8 +734,19 @@ Deno.test("un proveedor del perfil satisface la dependencia de otro artefacto", 
   try {
     const listed = extensionsOf(mounted.session).list()
     assertEquals(listed.map((info) => info.id), ["dependent", "provider"])
-    assertEquals(listed.every((info) => info.state === "active"), true)
-    assert(mounted.session.tools.list().some((tool) => tool.name === "dependent"))
+    assertEquals(
+      listed.every((info) => info.state === "active"),
+      true,
+      JSON.stringify(
+        listed.map((i) => ({ id: i.id, state: i.state, tools: i.tools, errors: i.errors })),
+      ),
+    )
+    assert(
+      mounted.session.tools.list().some((tool) => tool.name === "dependent"),
+      JSON.stringify(
+        listed.map((i) => ({ id: i.id, state: i.state, tools: i.tools, errors: i.errors })),
+      ),
+    )
   } finally {
     await mounted.ctx.fiber.dispose()
   }
@@ -820,14 +960,16 @@ Deno.test("el instalador de perfil escribe módulo, índice y aprobación", asyn
   })
 
   assertEquals(result.scope, "profile")
-  assertEquals(result.version, await contentVersion(moduleSource("profile")))
+  assertEquals(result.hash, await treeHashOf(moduleSource("profile")))
   const line = store.index("dev")?.trim()
   assert(line !== undefined)
   assertEquals(JSON.parse(line), {
     type: "install",
     id: "profile_tool",
     purpose: "Purpose of profile_tool",
-    version: result.version,
+    hash: result.hash,
+    format: "source",
+    link: "inline",
     scope: "profile",
     mount: "session",
     intent: { inject: ["tools"], provide: [] },
@@ -835,10 +977,12 @@ Deno.test("el instalador de perfil escribe módulo, índice y aprobación", asyn
   })
   assertEquals(store.approvals, [{
     id: "profile_tool",
-    hash: result.version,
+    hash: result.hash,
     profile: "dev",
     scope: "profile",
     mount: "session",
+    format: "source",
+    link: "inline",
     capabilities: unverifiedReport(),
     at: "2026-01-01T00:00:00.000Z",
   }])
@@ -846,13 +990,14 @@ Deno.test("el instalador de perfil escribe módulo, índice y aprobación", asyn
 
 Deno.test("el instalador escribe el descriptor validado", async () => {
   const store = new MemoryExtensionStoreFactory()
-  const version = await contentVersion(moduleSource("profile"))
+  const hash = await treeHashOf(moduleSource("profile"))
   const descriptor: ProfileArtifactDescriptor = {
     id: "profile_tool",
     version: "1.0.0",
     format: "source",
+    link: "inline",
     harness: ">=0.1.0 <0.2.0",
-    bundleHash: version,
+    treeHash: hash,
     provenance: { kind: "authored" },
   }
   await installProfileArtifact({
@@ -866,20 +1011,21 @@ Deno.test("el instalador escribe el descriptor validado", async () => {
 
 Deno.test("el instalador acepta un bundle con procedencia construida", async () => {
   const store = new MemoryExtensionStoreFactory()
-  const version = await contentVersion(moduleSource("profile"))
+  const hash = await treeHashOf(moduleSource("profile"))
   const descriptor: ProfileArtifactDescriptor = {
     id: "profile_tool",
     version: "1.0.0",
     format: "bundle",
+    link: "inline",
     harness: ">=0.1.0 <0.2.0",
-    bundleHash: version,
+    treeHash: hash,
     builtWith: "esbuild 0.25",
     provenance: { kind: "built", inputs: ["src/index.ts"] },
   }
   await installProfileArtifact({
     store,
     profile: "dev",
-    input: input("profile_tool", "profile"),
+    input: input("profile_tool", "profile", { format: "bundle" }),
     descriptor,
   })
   assertEquals(store.descriptors, [{ name: "dev", descriptor }])
@@ -887,13 +1033,14 @@ Deno.test("el instalador acepta un bundle con procedencia construida", async () 
 
 Deno.test("un bundle exige builtWith y procedencia construida", async () => {
   const store = new MemoryExtensionStoreFactory()
-  const version = await contentVersion(moduleSource("profile"))
+  const hash = await treeHashOf(moduleSource("profile"))
   const base: ProfileArtifactDescriptor = {
     id: "profile_tool",
     version: "1.0.0",
     format: "bundle",
+    link: "inline",
     harness: ">=0.1.0 <0.2.0",
-    bundleHash: version,
+    treeHash: hash,
     builtWith: "esbuild 0.25",
     provenance: { kind: "built", inputs: ["src/index.ts"] },
   }
@@ -901,7 +1048,7 @@ Deno.test("un bundle exige builtWith y procedencia construida", async () => {
     installProfileArtifact({
       store,
       profile: "dev",
-      input: input("profile_tool", "profile"),
+      input: input("profile_tool", "profile", { format: "bundle" }),
       descriptor: { ...base, provenance: { kind: "authored" } },
     })
   )
@@ -909,7 +1056,7 @@ Deno.test("un bundle exige builtWith y procedencia construida", async () => {
     installProfileArtifact({
       store,
       profile: "dev",
-      input: input("profile_tool", "profile"),
+      input: input("profile_tool", "profile", { format: "bundle" }),
       descriptor: { ...base, builtWith: undefined },
     })
   )
@@ -917,7 +1064,7 @@ Deno.test("un bundle exige builtWith y procedencia construida", async () => {
     installProfileArtifact({
       store,
       profile: "dev",
-      input: input("profile_tool", "profile"),
+      input: input("profile_tool", "profile", { format: "bundle" }),
       descriptor: { ...base, format: "source" },
     })
   )
@@ -926,13 +1073,14 @@ Deno.test("un bundle exige builtWith y procedencia construida", async () => {
 
 Deno.test("el instalador rechaza un descriptor que no coincide con el contenido", async () => {
   const store = new MemoryExtensionStoreFactory()
-  const version = await contentVersion(moduleSource("profile"))
+  const hash = await treeHashOf(moduleSource("profile"))
   const descriptor: ProfileArtifactDescriptor = {
     id: "profile_tool",
     version: "1.0.0",
     format: "source",
+    link: "inline",
     harness: ">=0.1.0 <0.2.0",
-    bundleHash: version,
+    treeHash: hash,
     provenance: { kind: "authored" },
   }
   const error = await assertRejects(() =>
@@ -940,11 +1088,11 @@ Deno.test("el instalador rechaza un descriptor que no coincide con el contenido"
       store,
       profile: "dev",
       input: input("profile_tool", "profile"),
-      descriptor: { ...descriptor, bundleHash: "0".repeat(16) },
+      descriptor: { ...descriptor, treeHash: "0".repeat(16) },
     })
   )
   assertEquals(error instanceof HarnessError, true)
-  assertEquals(store.files.size, 0)
+  assertEquals(store.objects.trees.size, 0)
   assertEquals(store.indexes.size, 0)
   assertEquals(store.approvals, [])
   assertEquals(store.descriptors, [])
@@ -952,13 +1100,14 @@ Deno.test("el instalador rechaza un descriptor que no coincide con el contenido"
 
 Deno.test("el instalador rechaza un rango de harness incompatible", async () => {
   const store = new MemoryExtensionStoreFactory()
-  const version = await contentVersion(moduleSource("profile"))
+  const hash = await treeHashOf(moduleSource("profile"))
   const descriptor: ProfileArtifactDescriptor = {
     id: "profile_tool",
     version: "1.0.0",
     format: "source",
+    link: "inline",
     harness: ">=9.0.0",
-    bundleHash: version,
+    treeHash: hash,
     provenance: { kind: "authored" },
   }
   await assertRejects(() =>
@@ -969,7 +1118,7 @@ Deno.test("el instalador rechaza un rango de harness incompatible", async () => 
       descriptor,
     })
   )
-  assertEquals(store.files.size, 0)
+  assertEquals(store.objects.trees.size, 0)
 })
 
 Deno.test("la versión del núcleo tiene forma semver", () => {
@@ -997,11 +1146,8 @@ Deno.test("retirar un artefacto anexa un remove y conserva el módulo", async ()
     id: "profile_tool",
     createdAt: "2026-01-02T00:00:00.000Z",
   })
-  // La retirada es una declaración; el módulo sigue para quien lo tenga declarado.
-  assertEquals(
-    [...store.files.keys()].some((key) => key.startsWith("dev/profile_tool/")),
-    true,
-  )
+  // La retirada es una declaración; el árbol sigue para quien lo tenga declarado.
+  assertEquals(store.objects.trees.size, 1)
 
   const modules = new Map<string, Component | Error>([["profile_tool", toolModule("profile_tool")]])
   const mounted = await setup({ store, modules, profile: "dev" })
@@ -1027,7 +1173,7 @@ Deno.test("el instalador rechaza una fuente no portable sin escribir", async () 
       input: input("bad", "v1", { source: "import x from './y.js'\n" }),
     })
   )
-  assertEquals(store.files.size, 0)
+  assertEquals(store.objects.trees.size, 0)
   assertEquals(store.indexes.size, 0)
   assertEquals(store.approvals, [])
 })
@@ -1111,7 +1257,9 @@ Deno.test("el índice lee mount y una línea sin él es de sesión", () => {
       type: "install",
       id: "surface",
       purpose: "Surface",
-      version: "abcdefabcdef",
+      hash: "0123456789abcdef",
+      format: "source",
+      link: "inline",
       scope: "profile",
       ...(mount === undefined ? {} : { mount }),
       intent: { inject: [], provide: [] },
@@ -1175,7 +1323,10 @@ Deno.test("el host de superficie monta el artefacto y su ruta responde", async (
     await ctx.use(profileExtensionHostComponent({
       store,
       profile: "dev",
-      importer: importerFor(new Map<string, Component | Error>([["surface", surfaceModule()]])),
+      importer: importerFor(
+        new Map<string, Component | Error>([["surface", surfaceModule()]]),
+        store,
+      ),
       logger: (line) => lines.push(line),
     })).await()
     const response = await ctx.http.read(new Request("http://harness.test/surface/hello"))
@@ -1203,7 +1354,10 @@ Deno.test("el host de superficie reporta un inject que el proceso no publica", a
     await ctx.use(profileExtensionHostComponent({
       store,
       profile: "dev",
-      importer: importerFor(new Map<string, Component | Error>([["surface", surfaceModule()]])),
+      importer: importerFor(
+        new Map<string, Component | Error>([["surface", surfaceModule()]]),
+        store,
+      ),
       logger: (line) => lines.push(line),
     })).await()
     assert(lines.some((line) => line.includes('does not publish "http"')))

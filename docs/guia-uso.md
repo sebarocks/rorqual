@@ -570,16 +570,17 @@ Reglas que conviene conocer:
     hosts/deno/bin.ts --profile dev profile --install ./manifiesto.json
   ```
 
-  El manifiesto es el **mismo** que usa el agente desde M16.2 (`id`, `purpose`, `format`, `scope`,
-  `mount`, `entry`, `provides`, `consumes`, `effects`, `deps` y `capabilities`; ver
+  El manifiesto es el **mismo** que usa el agente desde M16.2 (`id`, `purpose`, `format`, `link`,
+  `scope`, `mount`, `entry`, `files`, `provides`, `consumes`, `effects`, `deps` y `capabilities`; ver
   [`fase-14-plan.md`](archive/fase-14-plan.md) §4.1): una sola definición de lo que es un artefacto
   aceptable, así que el camino humano puede instalar lo que el agente produjo. `mount` es `session`
-  por omisión y `profile` para una extensión de superficie (M20). La forma corta anterior (`id`,
-  `purpose`, `inject`, `provide`, `source` y, desde M20, `mount`) se sigue aceptando. Puede traer un
-  `descriptor` de publicación (`version` del autor, `format` `source`/`bundle`, `harness`,
-  `bundleHash`, `sourceHash?`, `builtWith?` y `provenance`) que se valida contra la versión del
-  núcleo antes de escribir (M14.8). El comando muestra `id@hash` y pide confirmación por el
-  terminal; una negativa no escribe nada. Para retirarlo:
+  por omisión, `profile` para una extensión de superficie (M20) y `mode` para un modo (B). La forma
+  corta anterior (`id`, `purpose`, `inject`, `provide`, `source`, `files` y, desde M20, `mount`) se
+  sigue aceptando. Puede traer un `descriptor` de publicación (`version` del autor, `format` y
+  `link`, `harness`, `treeHash`, `entryHash?`, `sourceHash?`, `builtWith?` y `provenance`) que se
+  valida contra la versión del núcleo y contra el árbol antes de escribir (M14.8, D210). El comando
+  muestra `id@hash` —la raíz del árbol— y pide confirmación por el terminal; una negativa no escribe
+  nada. Para retirarlo:
 
   ```bash
   deno run --env-file=.env --allow-env --allow-net \
@@ -587,7 +588,7 @@ Reglas que conviene conocer:
     hosts/deno/bin.ts --profile dev profile --remove line_count
   ```
 
-  La retirada anexa un `remove` al índice y pide confirmación; no borra el módulo, que se conserva
+  La retirada anexa un `remove` al índice y pide confirmación; no borra el árbol, que se conserva
   hasta que ninguna sesión abierta lo monte (M14.9). La aprobación queda en `approvals.jsonl`
   (M14.6, M14.7).
 
@@ -986,8 +987,9 @@ composición `creator`; la ordinaria monta solo la lectura. La Fase 14 está cer
 import { agentComponent, extensionHostComponent, sessionStoreComponent } from "@rorqual/harness"
 import { denoExtensionStore, denoSessionFileSystem } from "@rorqual/platform-deno"
 
-// `profiles` es la raíz del home; sin perfil, la sesión monta el árbol base.
-const extensions = denoExtensionStore({ profiles: "~/.rorqual/profiles" })
+// `home` es la raíz del harness: el store deriva profiles/ y extensions/objects/. Sin perfil, la
+// sesión monta el árbol base y el store no se usa.
+const extensions = denoExtensionStore({ home: "~/.rorqual" })
 
 sessionStoreComponent({
   fileSystem: denoSessionFileSystem,
@@ -1005,20 +1007,27 @@ Instalar en el perfil desde la terminal (camino humano/CI, sin abrir sesión):
 rorqual --profile dev profile --install manifiesto.json
 ```
 
-El artefacto es un `mod.js` versionado por contenido (SHA-256 corto), nunca por query string:
+El artefacto es un **árbol** cuya raíz es la identidad (16 hex del manifiesto canónico de archivos),
+nunca un query string. El store es global y content-addressed:
 
 ```text
-<home>/profiles/<perfil>/extensions/<componentId>/<hash>/mod.js
+<home>/extensions/objects/<raíz>/mod.js     # entrada
+<home>/extensions/objects/<raíz>/assets/…   # archivos para ctx.artifact(ruta)
 ```
 
+Dos perfiles que declaran el mismo artefacto comparten el objeto. `ctx.artifact(ruta)` lee un archivo
+del árbol sin nombrar rutas del home; una clave ausente falla cerrado.
+
 El índice del perfil (`index.jsonl`) es append-only y cada `install` declara su ámbito —siempre
-`profile`; `session` está reservado y se rechaza— y su `intent` (qué inyecta y qué provee). Un
+`profile`; `session` está reservado y se rechaza—, su `hash` (la raíz), `format`, `link` y su
+`intent` (qué inyecta y qué provee). Un
 `inject` que el árbol no publica deja el artefacto en `failed` con el servicio nombrado (D118): no
 hay espera silenciosa. Sin generación ni snapshot (D158), la cabecera v6 graba `profile` como
 metadata informativa y `POST /sessions/:id/reload` vuelve a montar el índice vigente del perfil sin
 tocar el transcript; los formatos v4 y v5 se rechazan sin migración (D162).
 
-El validador exige un archivo UTF-8 de como máximo 64 KiB, sin imports ni globals de host (`Deno`,
+El validador exige un árbol de texto: `mod.js` de como máximo 64 KiB (256 KiB si es bundle) y assets
+de hasta 256 KiB, con topes por árbol; sin imports ni globals de host (`Deno`,
 `process`, `Bun`, `require`, especificadores de runtime, `eval`, `new Function`, `fetch`,
 `globalThis`, `import()` dinámico), y listas `inject`/`provide` disjuntas de hasta 16 keys. Un
 artefacto que registra una tool debe inyectar `tools` y ceder la retirada como etapa del efecto:

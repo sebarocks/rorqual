@@ -1,23 +1,28 @@
 /**
- * Instalación de un artefacto en el ámbito de un perfil (M14.6, D150; M16.2).
+ * Instalación de un artefacto en el ámbito de un perfil (M14.6, D150; M16.2; D210).
  *
  * La decisión de instalar se toma **fuera** de una sesión y la aporta quien llama; esta función no
- * pregunta ni monta nada: valida la entrada, escribe el módulo, anota el `install` en el índice del
- * perfil y registra la aprobación durable por `(perfil, id, hash)`. La validación del `intent` contra
- * un árbol no ocurre aquí: la declaración no monta (I11) y S2 se aplica al abrir una sesión (D118).
+ * pregunta ni monta nada: valida la entrada, materializa el árbol, anota el `install` en el índice
+ * del perfil y registra la aprobación durable por `(perfil, id, hash)`. La validación del `intent`
+ * contra un árbol no ocurre aquí: la declaración no monta (I11) y S2 se aplica al abrir una sesión
+ * (D118).
  */
 import type {
+  ArtifactTree,
   CapabilityReport,
   CreateComponentInput,
   DeploymentApproval,
+  ExtensionFormat,
+  ExtensionLink,
   ExtensionMount,
   ExtensionStoreFactory,
   ProfileArtifactDescriptor,
 } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { assertProfileDescriptor } from "../descriptor.ts"
-import { unverifiedReport } from "./extension-manifest.ts"
+import { ARTIFACT_ENTRY, artifactTreeHash, readArtifactTree } from "./artifact-tree.ts"
 import { contentVersion, readCreateInput } from "./extension-source.ts"
+import { unverifiedReport } from "./extension-manifest.ts"
 
 const COMPONENT_ID = /^[a-z][a-z0-9_-]{0,63}$/
 
@@ -26,9 +31,9 @@ export interface ProfileInstallOptions {
   readonly store: ExtensionStoreFactory
   /** Nombre del perfil, ya validado por el lector del entrypoint. */
   readonly profile: string
-  /** Manifiesto de instalación: id, purpose, inject, provide y source. */
+  /** Manifiesto de instalación: id, purpose, inject, provide, source y, desde D210, files. */
   readonly input: CreateComponentInput
-  /** Descriptor de publicación opcional; se valida antes de escribir nada (M14.8). */
+  /** Descriptor de publicación opcional; se valida contra la raíz del árbol antes de escribir. */
   readonly descriptor?: ProfileArtifactDescriptor
   /**
    * Informe de capacidades que se mostró en la tarjeta (D160). Por defecto todo `unverified`.
@@ -48,20 +53,23 @@ export interface ProfileInstallResult {
   readonly scope: "profile"
   /** Dónde correrá la fiber: `session` por omisión, `profile` para la superficie (M19). */
   readonly mount: ExtensionMount
-  readonly version: string
+  /** Raíz del árbol: la identidad `id@hash` que se aprobó. */
+  readonly hash: string
+  readonly format: ExtensionFormat
+  readonly link: ExtensionLink
   readonly createdAt: string
-  /** Ruta legible del módulo en el store del perfil. */
+  /** Ruta legible del objeto en el store global. */
   readonly path: string
-  /** URL que el loader importará cuando una sesión monte el perfil. */
-  readonly url: string
+  /** URL del módulo de entrada que el loader importará. */
+  readonly entryUrl: string
 }
 
 /**
  * Persiste un artefacto de perfil aprobado.
  *
- * El orden es el de la declaración: módulo, descriptor (si hay), índice y aprobación. Un descriptor
+ * El orden es el de la declaración: árbol, descriptor (si hay), índice y aprobación. Un descriptor
  * inválido se rechaza antes de escribir nada. Si el índice no se puede escribir, la instalación no
- * está declarada aunque el módulo exista; si falla solo la aprobación, la declaración queda en pie y
+ * está declarada aunque el árbol exista; si falla solo la aprobación, la declaración queda en pie y
  * el error se propaga para que quien llama lo reporte.
  */
 export async function installProfileArtifact(
@@ -69,13 +77,23 @@ export async function installProfileArtifact(
 ): Promise<ProfileInstallResult> {
   const valid = readCreateInput(options.input)
   const mount = valid.mount ?? "session"
-  const version = await contentVersion(valid.source)
+  const format = valid.format ?? "source"
+  const link = valid.link ?? "inline"
+  const tree = readTreeOf(valid)
+  const hash = await artifactTreeHash(tree)
+  const entryHash = await contentVersion(valid.source)
   if (options.descriptor !== undefined) {
-    assertProfileDescriptor(options.descriptor, valid.id, version)
+    assertProfileDescriptor(options.descriptor, valid.id, hash, entryHash)
+    if (options.descriptor.format !== format || options.descriptor.link !== link) {
+      throw new HarnessError(
+        HarnessErrorCode.INVALID_INPUT,
+        "the descriptor format and link must match the artifact",
+      )
+    }
   }
   const createdAt = (options.now ?? (() => new Date()))().toISOString()
   const store = options.store.forProfile(options.profile)
-  const artifact = await store.writeModule(valid.id, version, valid.source)
+  const artifact = await options.store.objects.putTree(tree, hash)
   if (options.descriptor !== undefined) {
     await options.store.writeProfileDescriptor(options.profile, options.descriptor)
   }
@@ -83,7 +101,9 @@ export async function installProfileArtifact(
     type: "install",
     id: valid.id,
     purpose: valid.purpose,
-    version,
+    hash,
+    format,
+    link,
     scope: "profile",
     mount,
     intent: { inject: [...valid.inject], provide: [...valid.provide] },
@@ -91,10 +111,12 @@ export async function installProfileArtifact(
   }))
   const approval: DeploymentApproval = {
     id: valid.id,
-    hash: version,
+    hash,
     profile: options.profile,
     scope: "profile",
     mount,
+    format,
+    link,
     capabilities: options.capabilities ?? unverifiedReport(),
     at: createdAt,
   }
@@ -104,11 +126,20 @@ export async function installProfileArtifact(
     purpose: valid.purpose,
     scope: "profile",
     mount,
-    version,
+    hash,
+    format,
+    link,
     createdAt,
     path: artifact.path,
-    url: artifact.url,
+    entryUrl: artifact.entryUrl,
   }
+}
+
+/** Árbol del input: el módulo de entrada más sus assets. */
+function readTreeOf(input: CreateComponentInput): ArtifactTree {
+  return readArtifactTree({
+    files: [{ path: ARTIFACT_ENTRY, content: input.source }, ...(input.files ?? [])],
+  })
 }
 
 export interface ProfileRemoveOptions {
@@ -132,10 +163,10 @@ export interface ProfileRemoveResult {
  * Retira un artefacto del perfil anexando un `remove` al índice (M14.9, §5.2).
  *
  * Solo se anexa la retirada: la declaración es la que manda y una sesión que reabra después no
- * monta el artefacto, pero el módulo **no se borra** en el acto. La recolección espera a que ninguna
- * generación viva lo referencie (§5.2); borrarlo ahora rompería la reproducción de esas sesiones.
- * Quitar reduce privilegios y no concede ninguno, así que no lleva la aprobación de instalación
- * (P1/P2); la confirmación es del canal.
+ * monta el artefacto, pero el árbol **no se borra** en el acto. La recolección espera a que ninguna
+ * generación viva lo referencie (§5.2, D224); borrarlo ahora rompería la reproducción de esas
+ * sesiones. Quitar reduce privilegios y no concede ninguno, así que no lleva la aprobación de
+ * instalación (P1/P2); la confirmación es del canal.
  */
 export async function removeProfileArtifact(
   options: ProfileRemoveOptions,

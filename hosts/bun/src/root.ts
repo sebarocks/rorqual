@@ -108,8 +108,8 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       ? {}
       : { globalFile: homeLayout(layout.home, bunPathStyle).instructions }),
   }
-  const extensionStore = layout?.profiles === undefined ? undefined : bunExtensionStore({
-    profiles: layout.profiles,
+  const extensionStore = layout?.home === undefined ? undefined : bunExtensionStore({
+    home: layout.home,
   })
   // Reglas persistentes del workspace (M4b): viven en el home o, con `--local`, en
   // `<workspace>/.rorqual`; `layout.rules` ya resolvió esa raíz. Sin ella no se ofrece el

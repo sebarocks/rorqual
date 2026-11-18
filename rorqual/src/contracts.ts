@@ -852,17 +852,33 @@ export interface SessionStore {
 }
 
 /**
- * Versión escrita de un componente generado.
+ * Archivo del árbol de un artefacto (D210).
  *
- * La identifica un hash de contenido y se materializa en una ruta propia, así que cambiar la fuente
- * cambia la URL que el loader importa (D113). `path` es la ruta legible para el approval, el log y
- * la inspección humana; `url` la que el loader importa.
+ * La ruta es relativa, usa `/` y no puede escapar del objeto del store. El contenido es texto
+ * UTF-8: el nodo `wasm` y los bytes arbitrarios quedan para P28.
  */
-export interface ExtensionArtifact {
-  readonly version: string
-  /** URL absoluta que el loader importa. */
-  readonly url: string
-  /** Ruta legible para el approval, el log y la inspección humana. */
+export interface ArtifactFile {
+  readonly path: string
+  readonly content: string
+}
+
+/** Árbol de un artefacto, con los archivos ordenados por ruta (D210). */
+export interface ArtifactTree {
+  readonly files: readonly ArtifactFile[]
+}
+
+/**
+ * Árbol materializado en el store global content-addressed (D210, D224).
+ *
+ * `hash` es la raíz del árbol y el nombre del objeto; `path` es la ruta legible para el approval, el
+ * log y la inspección humana, y `entryUrl` la URL que el loader importa para `mod.js`. Un árbol sin
+ * `mod.js` es válido como dato, pero no es montable: el host lo reporta antes de importar.
+ */
+export interface ArtifactObject {
+  readonly hash: string
+  /** URL absoluta del módulo de entrada (`mod.js`). */
+  readonly entryUrl: string
+  /** Ruta legible del objeto en el store. */
   readonly path: string
 }
 
@@ -879,14 +895,16 @@ export interface ExtensionArtifact {
 export type ExtensionScope = "session" | "profile"
 
 /**
- * Dónde corre la fiber de un artefacto de perfil (M19, D182).
+ * Dónde corre la fiber de un artefacto de perfil (M19, D182; D208).
  *
  * `session` es el valor por defecto y el de los artefactos instalados antes de M19: se instancia en
  * el árbol de cada sesión (S1). `profile` corre **una sola vez por proceso**, en el árbol del proceso
  * y hermano de las sesiones (S3-lite): es la superficie, no la sesión. Lo que publica no llega a las
- * sesiones y lo que registra —una ruta HTTP— vive lo que vive el proceso.
+ * sesiones y lo que registra —una ruta HTTP— vive lo que vive el proceso. `mode` es el propio bucle
+ * del proceso: entra en la huella del cierre y solo puede activarse al construir el árbol del
+ * proceso (D213, D214).
  */
-export type ExtensionMount = "session" | "profile"
+export type ExtensionMount = "session" | "profile" | "mode"
 
 /**
  * Lo que un artefacto consume y produce (D118, M14).
@@ -901,29 +919,54 @@ export interface ExtensionIntent {
 }
 
 /**
- * Almacenamiento de las extensiones de **un ámbito** (D110, D117).
+ * Store **global** de árboles, content-addressed (D210, D224).
  *
- * Es un puerto: la plataforma lo implementa sobre su filesystem y el harness no conoce rutas ni
- * APIs del host. Cada método opera sobre el ámbito con el que se creó la instancia —una sesión o un
- * perfil—; no hay estado global que dos ámbitos puedan leer o pisar entre sí. El ámbito es del
- * registro, no del artefacto: la misma versión instalada en dos ámbitos son dos entradas.
+ * La raíz del árbol es el nombre del objeto: dos perfiles que declaran el mismo artefacto comparten
+ * un archivo y un hash. `putTree` recibe la raíz ya calculada por el harness —que es la autoridad de
+ * la identidad—, valida la forma y no pisa un objeto con otro contenido; el harness vuelve a
+ * calcular la raíz al leer y falla cerrado si no coincide. `entryUrl` es la URL de `mod.js`; un árbol
+ * sin entrada sigue siendo un objeto válido.
  *
- * `writeModule` valida `id` y `version`, no pisa una versión existente y escribe de forma atómica
- * (temporal + `rename`). `readIndex`/`appendIndex` mueven texto JSONL sin interpretarlo: el host es
- * quien serializa, valida y reproduce los registros.
+ * `list`/`removeTree` son primitivas de la recolección: la política de raíces vive en el harness.
+ */
+export interface ArtifactStore {
+  /** Materializa `tree` bajo la raíz `hash` y devuelve su objeto. */
+  putTree(tree: ArtifactTree, hash: string): Promise<ArtifactObject>
+  /** Lee un objeto, o `undefined` si no existe. */
+  readTree(hash: string): Promise<ArtifactTree | undefined>
+  /** URL absoluta de `mod.js` dentro del objeto. */
+  entryUrl(hash: string): string
+  /** Raíces de todos los objetos presentes. */
+  list(): Promise<readonly string[]>
+  /** Retira un objeto. Idempotente si no existe. */
+  removeTree(hash: string): Promise<void>
+}
+
+/**
+ * Estado durable de **un perfil** (D110, D117, D224).
+ *
+ * El contenido de los artefactos vive en el store global (`ExtensionStoreFactory.objects`); aquí
+ * quedan la declaración vigente, las aprobaciones, los descriptores y el cierre aprobado. Es un
+ * puerto: la plataforma implementa el filesystem y el harness no conoce rutas.
+ *
+ * `readIndex`/`appendIndex` mueven texto JSONL sin interpretarlo. `readClosure`/`writeClosure` hacen
+ * lo mismo con el cierre aprobado y `readDeclaration`/`writeDeclaration` con `profile.json`: el
+ * harness valida antes de escribir y la plataforma escribe de forma atómica.
  */
 export interface ExtensionStore {
-  /** Escribe `source` como una versión nueva y devuelve su URL y su ruta. */
-  writeModule(id: string, version: string, source: string): Promise<ExtensionArtifact>
-  /** Retira todas las versiones de un componente. Best-effort si alguna está importada. */
-  removeModule(id: string): Promise<void>
-  /** Lee una versión concreta para verificar su hash antes de restaurarla. */
-  readModule(id: string, version: string): Promise<string | undefined>
-  /** Texto del índice append-only, o `undefined` si el ámbito no tiene extensiones. */
+  /** Texto del índice append-only, o `undefined` si el perfil no tiene extensiones. */
   readIndex(): Promise<string | undefined>
   /** Añade una línea al índice. */
   appendIndex(line: string): Promise<void>
-  /** Borra todo el estado del ámbito. */
+  /** Cierre aprobado (`closure.json`), o `undefined` si el perfil no tiene ninguno. */
+  readClosure(): Promise<string | undefined>
+  /** Escribe el cierre aprobado de forma atómica. */
+  writeClosure(text: string): Promise<void>
+  /** Texto de `profile.json`, o `undefined` si la declaración no existe. */
+  readDeclaration(): Promise<string | undefined>
+  /** Escribe la declaración de perfil de forma atómica. */
+  writeDeclaration(text: string): Promise<void>
+  /** Borra el estado del perfil —índice, cierre y metadatos—, no los objetos compartidos. */
   removeAll(): Promise<void>
 }
 
@@ -933,9 +976,15 @@ export interface ExtensionStore {
  * `forProfile` es la raíz de la declaración de perfil (D117): vive fuera del workspace y su
  * aprobación no viaja con el repositorio. Una plataforma que no conozca el home puede no ofrecerla,
  * y entonces `forProfile` falla cerrado con un `TypeError` en vez de escribir en otro ámbito.
+ * `objects` es el store global content-addressed; `profiles` lista los nombres de perfil, que es lo
+ * que necesita la recolección para calcular sus raíces.
  */
 export interface ExtensionStoreFactory {
   forProfile(name: string): ExtensionStore
+  /** Store global de árboles; el dedup entre perfiles es automático. */
+  readonly objects: ArtifactStore
+  /** Nombres de perfil presentes en el home, ordenados. */
+  profiles(): Promise<readonly string[]>
   /**
    * Registra la aprobación durable de un despliegue de perfil (P2/I9, D150, D157).
    *
@@ -954,22 +1003,27 @@ export interface ExtensionStoreFactory {
 }
 
 /**
- * Descriptor de publicación de un artefacto de perfil (§7.2, M14.8).
+ * Descriptor de publicación de un artefacto de perfil (§7.2, M14.8; D210).
  *
- * `version` es la versión **legible del autor**, no la identidad del artefacto: esa es `bundleHash`,
- * el mismo hash de contenido que el índice guarda como `version` (D148). `harness` es un rango
- * semver que se valida al registrar contra la versión del núcleo (`HARNESS_VERSION`).
+ * `version` es la versión **legible del autor**, no la identidad del artefacto: esa es `treeHash`, la
+ * raíz del árbol que el índice guarda como `hash`. `format` y `link` describen la entrada y el modo
+ * de enlace (D223); `entryHash` es el hash de `mod.js` y `sourceHash` el de las fuentes del bundle.
+ * `harness` es un rango semver que se valida al registrar contra la versión del núcleo.
  */
 export interface ProfileArtifactDescriptor {
   readonly id: string
   /** Versión legible del autor; no es el hash de contenido. */
   readonly version: string
-  /** Formato del archivo: `source` escrito a mano o `bundle` construido (§7.1). */
-  readonly format: "source" | "bundle"
+  /** Empaquetado de la entrada: `source`, `bundle`, `tree` o `wasm` (D223). */
+  readonly format: ExtensionFormat
+  /** Modo de enlace: solo `inline` hasta la Etapa C (D223). */
+  readonly link: ExtensionLink
   /** Rango de compatibilidad con el harness, p. ej. `>=0.1.0 <0.2.0`. */
   readonly harness: string
-  /** Hash de contenido del artefacto registrado; coincide con el `version` del índice. */
-  readonly bundleHash: string
+  /** Raíz del árbol registrado; coincide con el `hash` del índice. */
+  readonly treeHash: string
+  /** Hash de contenido de `mod.js`, si el descriptor lo declara. */
+  readonly entryHash?: string
   /** Hash de las fuentes, si se publicaron. */
   readonly sourceHash?: string
   /** Herramienta y versión con la que se construyó, si es un bundle. */
@@ -981,23 +1035,27 @@ export interface ProfileArtifactDescriptor {
 }
 
 /**
- * Registro del índice append-only de un perfil (D110, M14.1).
+ * Registro del índice append-only de un perfil (D110, M14.1; D210).
  *
- * `version` es el hash SHA-256 del contenido (D113) y la identidad `id@hash` de la aprobación (P2 e
- * I9). `scope` dice dónde se declaró el artefacto e `intent` qué consume y produce. Desde M16 el
- * único índice vivo es el del perfil; una línea con `scope: "session"` se rechaza como malformada.
+ * `hash` es la raíz del árbol (D210) y la identidad `id@hash` de la aprobación (P2 e I9); `format` y
+ * `link` describen la entrada y el modo de enlace (D223). `mount` dice dónde corre la fiber y
+ * `scope` dónde se declaró: desde M16 el único índice vivo es el del perfil y una línea con
+ * `scope: "session"` se rechaza como malformada.
  *
- * Compatibilidad: un registro anterior a M14.1 —sin `scope` ni `intent` y con `inject`/`provide` en
- * la raíz— se lee como ámbito del índice y su declaración se interpreta como `intent`. El índice es
- * append-only, así que las líneas antiguas no se reescriben; solo las nuevas llevan la forma actual.
+ * Una línea sin `hash` es **malformada**: es de la identidad anterior a A2 y el montaje no la
+ * reinterpreta (precisión §11.1.3 de [`nivel-3.md`](../../docs/nivel-3.md)).
  */
 export type ExtensionRecord =
   | {
     readonly type: "install"
     readonly id: string
     readonly purpose: string
-    readonly version: string
+    /** Raíz del árbol que el store global materializa. */
+    readonly hash: string
+    readonly format: ExtensionFormat
+    readonly link: ExtensionLink
     readonly scope: ExtensionScope
+    readonly mount: ExtensionMount
     readonly intent: ExtensionIntent
     readonly createdAt: string
   }
@@ -1006,7 +1064,7 @@ export type ExtensionRecord =
 /** Estado de una extensión, derivado del lifecycle de su fiber. */
 export type ExtensionState = "inactive" | "pending" | "loading" | "active" | "failed"
 
-/** Vista de una extensión para el modelo y para los transportes (M14.1). */
+/** Vista de una extensión para el modelo y para los transportes (M14.1; D210). */
 export interface ExtensionInfo {
   readonly id: string
   readonly purpose: string
@@ -1014,7 +1072,11 @@ export interface ExtensionInfo {
   readonly scope: ExtensionScope
   readonly inject: readonly string[]
   readonly provide: readonly string[]
-  readonly version?: string
+  /** Raíz del árbol montado. */
+  readonly hash?: string
+  readonly format?: ExtensionFormat
+  readonly link?: ExtensionLink
+  readonly mount: ExtensionMount
   readonly state: ExtensionState
   /** Keys de `inject` que la sesión no publica; es el diagnóstico del fallo (D118). */
   readonly unresolved: readonly string[]
@@ -1023,19 +1085,25 @@ export interface ExtensionInfo {
   readonly errors: readonly string[]
 }
 
-/** Entrada de un artefacto: un único módulo ESM en el MVP (D109). */
+/** Entrada de un artefacto: un módulo ESM y, desde D210, los assets de su árbol. */
 export interface CreateComponentInput {
   readonly id: string
   readonly purpose: string
   readonly inject: readonly string[]
   readonly provide: readonly string[]
-  /** Un único módulo en el MVP: `mod.js`. */
+  /** Módulo de entrada (`mod.js`). */
   readonly source: string
+  /** Archivos del árbol que no son el módulo; se publican por `ctx.artifact(ruta)`. */
+  readonly files?: readonly ArtifactFile[]
+  /** Modo de enlace; omitido es `inline`, el único que existe hasta la Etapa C. */
+  readonly link?: ExtensionLink
+  /** Empaquetado de la entrada; omitido es `source`. */
+  readonly format?: ExtensionFormat
   /**
-   * Dónde corre la fiber (M19, D182). Omitido es `session`, el comportamiento anterior a M19.
+   * Dónde corre la fiber (M19, D182; D208). Omitido es `session`, el comportamiento anterior a M19.
    *
    * `profile` corre una sola vez por proceso y es la forma en que un artefacto alcanza la superficie
-   * (`http`); `session` es una instancia por conversación.
+   * (`http`); `mode` es el bucle del proceso; `session` es una instancia por conversación.
    */
   readonly mount?: ExtensionMount
 }
@@ -1065,8 +1133,23 @@ export interface CapabilityReport {
   readonly globals: CapabilityValue<readonly string[]>
 }
 
-/** Formato del artefacto; `package` está reservado y el host lo rechaza (M16.2, D163). */
-export type ExtensionFormat = "source" | "bundle" | "package"
+/**
+ * Empaquetado de la entrada de un nodo (D223).
+ *
+ * `source` y `bundle` son un módulo con su árbol; `tree` es un árbol sin entrada de módulo única y
+ * `wasm` una entrada WASM. `package` **no** es un formato: el modo resuelto se declara con
+ * `link: "resolved"` y queda para la Etapa C (D205, D223).
+ */
+export type ExtensionFormat = "source" | "bundle" | "tree" | "wasm"
+
+/**
+ * Modo de enlace de un nodo (D223).
+ *
+ * `inline` no importa nada y la raíz del árbol cubre todo el código; `resolved` deja especificadores
+ * sin resolver y el plan cubre su closure con un lockfile. Solo existe `inline` hasta la Etapa C;
+ * `resolved` se rechaza con el error que lo declara reservado.
+ */
+export type ExtensionLink = "inline" | "resolved"
 
 /** Procedencia del artefacto: escrito a mano o construido con sus entradas (D159). */
 export type ExtensionProvenance =
@@ -1074,34 +1157,40 @@ export type ExtensionProvenance =
   | { readonly kind: "built"; readonly inputs: readonly string[] }
 
 /**
- * Manifiesto de despliegue de una extensión (M16.2).
+ * Manifiesto de despliegue de una extensión (M16.2; D210, D223).
  *
- * Es **dato inerte**: el host lo valida y lo traduce a la entrada del store; nunca se importa ni se
- * interpreta como código. El manifiesto ya tiene la forma del grafo aunque el nivel 2 tenga un solo
- * nodo: `provides`, `consumes`, `effects` y `deps` existen desde el principio (D163).
+ * Es **dato inerte**: el host lo valida y lo traduce al árbol del store; nunca se importa ni se
+ * interpreta como código. El manifiesto ya tiene la forma del grafo: `provides`, `consumes`,
+ * `effects` y `deps` existen desde el principio (D163).
  *
- * `entry` es el texto del módulo —el único archivo de esta fase—, no una ruta: el manifiesto no
- * nombra archivos del host y así el mismo documento vale en cualquier runtime.
+ * `entry` es el texto del módulo —el archivo `mod.js` del árbol—, no una ruta: el manifiesto no
+ * nombra archivos del host y así el mismo documento vale en cualquier runtime. `files` son los
+ * demás archivos del árbol, que el artefacto lee por `ctx.artifact(ruta)` (D210).
  */
 export interface ExtensionManifest {
   readonly id: string
-  /** Etiqueta legible del autor; la identidad del artefacto es su hash. */
+  /** Etiqueta legible del autor; la identidad del artefacto es la raíz de su árbol. */
   readonly version?: string
   /** Para qué sirve el artefacto: lo que la tarjeta de aprobación muestra al humano. */
   readonly purpose: string
-  /** `package` está reservado: el host lo rechaza con `unsupported_format`. */
+  /** Empaquetado de la entrada (D223); `tree` y `wasm` se reservan y el host los rechaza. */
   readonly format: ExtensionFormat
+  /** Modo de enlace (D223); solo `inline` hasta la Etapa C. */
+  readonly link: ExtensionLink
   /** `session` está reservado: el host lo rechaza con `unsupported_scope`. */
   readonly scope: "profile" | "session"
   /**
-   * Dónde corre la fiber (M19, D182); por defecto `session`.
+   * Dónde corre la fiber (M19, D182; D208); por defecto `session`.
    *
    * No es el ámbito de la declaración: `scope` dice dónde se aprueba y se guarda, `mount` dónde se
-   * instancia. Un artefacto de superficie es `scope: "profile"` y `mount: "profile"`.
+   * instancia. Un artefacto de superficie es `scope: "profile"` y `mount: "profile"`; un modo es
+   * `mount: "mode"` (D213).
    */
   readonly mount: ExtensionMount
   /** Texto del módulo ESM (`mod.js`), o del bundle final cuando `format` es `bundle`. */
   readonly entry: string
+  /** Archivos del árbol que no son el módulo; se leen por `ctx.artifact(ruta)` (D210). */
+  readonly files: readonly ArtifactFile[]
   readonly provides: readonly string[]
   readonly consumes: readonly string[]
   readonly effects: readonly string[]
@@ -1118,25 +1207,29 @@ export interface ExtensionManifest {
 }
 
 /**
- * Aprobación durable de un despliegue de perfil (M16.2, D157).
+ * Aprobación durable de un despliegue de perfil (M16.2, D157; D210).
  *
  * Una línea por `(perfil, id, hash)` en `profiles/<name>/extensions/approvals.jsonl`: cada hash se
- * aprueba y la aprobación de un perfil no autoriza otro. `capabilities` es el informe que se mostró
- * en la tarjeta, para que la auditoría no dependa de lo que el artefacto declare después.
+ * aprueba y la aprobación de un perfil no autoriza otro. Desde A2 `hash` es la **raíz del árbol**,
+ * no el hash de un módulo. `capabilities` es el informe que se mostró en la tarjeta, para que la
+ * auditoría no dependa de lo que el artefacto declare después.
  */
 export interface DeploymentApproval {
   readonly id: string
-  /** Hash de contenido del artefacto: la identidad que se aprobó. */
+  /** Raíz del árbol aprobada: la identidad `id@hash`. */
   readonly hash: string
   readonly profile: string
   readonly scope: "profile"
   /**
-   * Dónde corre la fiber, tal como se mostró en la tarjeta (M19, D182).
+   * Dónde corre la fiber, tal como se mostró en la tarjeta (M19, D182; D208).
    *
    * Es opcional para no invalidar las aprobaciones anteriores a M19, que son de sesión. El campo es
    * auditoría: el montaje lo toma del índice, que es la declaración vigente.
    */
   readonly mount?: ExtensionMount
+  /** Empaquetado y enlace que se mostraron (D223); opcionales en las aprobaciones anteriores a A2. */
+  readonly format?: ExtensionFormat
+  readonly link?: ExtensionLink
   readonly capabilities: CapabilityReport
   /** Marca temporal de la decisión, en ISO 8601. */
   readonly at: string
@@ -1167,20 +1260,29 @@ export interface ExtensionDeployment extends ExtensionDeployInfo {
 export interface BuildInput {
   /** Texto del módulo de entrada. */
   readonly entry: string
-  /** Archivos adicionales de la autoría. Reservado: esta fase solo construye un módulo (P19). */
-  readonly files?: readonly string[]
-  /** Especificadores que el bundle no inlinea; se resuelven en runtime. */
+  /** Archivos del árbol que no son el módulo; se publican por `ctx.artifact(ruta)` (D210). */
+  readonly files?: readonly ArtifactFile[]
+  /**
+   * Especificadores que el bundle no inlinea; se resuelven en runtime.
+   *
+   * Con `link: "inline"` el builder de referencia los rechaza: no hay nada que resolver después de
+   * construir (D222). El campo queda como semilla del modo resuelto de la Etapa C.
+   */
   readonly externals?: readonly string[]
   /** Nivel de lenguaje de salida. Por defecto `es2022`. */
   readonly target?: "es2022" | "esnext"
 }
 
-/** Lo que el builder devuelve: el artefacto con su identidad y lo que observó (M16.3). */
+/** Lo que el builder devuelve: el árbol con su identidad y lo que observó (M16.3; D210). */
 export interface BuildOutput {
-  /** Bundle final; es lo que el manifiesto lleva como `entry` y el host escribe en el store. */
+  /** Bundle final; es el `mod.js` del árbol y lo que el manifiesto lleva como `entry`. */
   readonly bundle: string
-  /** Hash de contenido del bundle: la identidad `id@hash` que se aprueba (D113). */
+  /** Archivos del árbol que no son el módulo. */
+  readonly files: readonly ArtifactFile[]
+  /** Raíz del árbol: la identidad `id@hash` que se aprueba (D210). */
   readonly hash: string
+  /** Hash de contenido de `mod.js`. */
+  readonly entryHash: string
   /** Hash de las fuentes que lo produjeron, si el builder las conoce. */
   readonly sourceHash?: string
   /** Herramienta y versión del builder; entra en el descriptor y en el manifiesto. */
@@ -1212,6 +1314,14 @@ export interface BuilderPort {
 export interface Extensions {
   list(): readonly ExtensionInfo[]
 }
+
+/**
+ * Lectura de los archivos del árbol del artefacto (D210).
+ *
+ * La clave es la ruta relativa del árbol, nunca una ruta del home: el texto del módulo no puede
+ * depender de dónde se materializó el objeto. Falla cerrado si la clave no existe.
+ */
+export type ArtifactReader = (key: string) => string
 
 export type SessionStatus = "missing" | "idle" | "running" | "removing"
 
@@ -2728,6 +2838,8 @@ declare module "@stroma/core" {
     shell: ShellService
     web: WebService
     extensions: Extensions
+    /** Archivos del árbol del artefacto que corre en esta fiber (D210). */
+    artifact: ArtifactReader
   }
 }
 

@@ -18,20 +18,12 @@
  * quedan para el nodo `wasm` de P28; el `format: "tree"` sin entrada de módulo se reserva para
  * entonces. Un árbol sin `mod.js` es válido como dato, pero no es montable y el host lo reporta.
  */
+import type { ArtifactFile, ArtifactTree } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { canonicalJson } from "./approval-audit.ts"
-import { contentVersion } from "./extension-source.ts"
+import { contentVersion } from "./content-hash.ts"
 
-/** Archivo del árbol: ruta relativa con `/` y contenido de texto. */
-export interface ArtifactFile {
-  readonly path: string
-  readonly content: string
-}
-
-/** Árbol de un artefacto, con los archivos ordenados por ruta. */
-export interface ArtifactTree {
-  readonly files: readonly ArtifactFile[]
-}
+export type { ArtifactFile, ArtifactTree }
 
 /** Archivo que el loader importa: el módulo de entrada del nodo. */
 export const ARTIFACT_ENTRY = "mod.js"

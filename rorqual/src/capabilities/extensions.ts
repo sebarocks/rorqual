@@ -27,8 +27,12 @@ import {
   type ModuleImporter,
 } from "@stroma/core"
 import type {
+  ArtifactTree,
+  ExtensionFormat,
   ExtensionInfo,
   ExtensionIntent,
+  ExtensionLink,
+  ExtensionMount,
   Extensions,
   ExtensionScope,
   ExtensionState,
@@ -36,15 +40,16 @@ import type {
   ExtensionStoreFactory,
   HarnessEvent,
 } from "../contracts.ts"
+import { ARTIFACT_ENTRY, artifactEntry, artifactTreeHash } from "./artifact-tree.ts"
+import { artifactImporter } from "./artifact-mount.ts"
 import { type ExtensionIndexEntry, readExtensionIndex } from "./extension-index.ts"
-import { contentVersion } from "./extension-source.ts"
 
 /**
  * Tope de artefactos que una sesión monta de un perfil.
  *
  * Mitiga el crecimiento de la caché de módulos. El perfil puede bajar el tope con
  * `extensions.maxExtensions`; el exceso no se monta y se reporta, en vez de desaparecer en silencio.
- * La misma cifra acotará las instalaciones cuando exista `install_extension` (M16.2).
+ * La misma cifra acota las instalaciones (M16.2).
  */
 export const EXTENSION_MAX_PER_PROFILE = 16
 
@@ -52,7 +57,10 @@ export const EXTENSION_MAX_PER_PROFILE = 16
 interface Installed {
   readonly id: string
   readonly purpose: string
-  readonly version: string
+  readonly hash: string
+  readonly format: ExtensionFormat
+  readonly link: ExtensionLink
+  readonly mount: ExtensionMount
   readonly scope: ExtensionScope
   readonly intent: ExtensionIntent
   path: string
@@ -102,7 +110,9 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
     provide: ["extensions"],
     apply: async function* (ctx, config) {
       const { sessionId, profile } = readHostConfig(config)
-      const loader = new Loader(ctx, importer === undefined ? {} : { importer })
+      /** Árbol de cada URL de entrada: el importador lo usa para publicar `ctx.artifact`. */
+      const trees = new Map<string, ArtifactTree>()
+      const loader = new Loader(ctx, { importer: artifactImporter(trees, importer) })
       /** Artefactos declarados por el perfil, en el orden del índice. */
       const records = new Map<string, Installed>()
       /** Tool publicada → artefacto que la registró. */
@@ -163,7 +173,10 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
         scope: record.scope,
         inject: [...record.intent.inject],
         provide: [...record.intent.provide],
-        version: record.version,
+        hash: record.hash,
+        format: record.format,
+        link: record.link,
+        mount: record.mount,
         state: stateOf(record),
         unresolved: unresolvedOf(record),
         tools: toolsOf(record.id),
@@ -258,36 +271,43 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
         }
         declared++
         if (store === undefined) continue
-        const source = await store.readModule(record.id, record.version).catch((error) => {
+        const objects = storeFactory.objects
+        const tree = await objects.readTree(record.hash).catch((error) => {
           record.failed = true
-          record.errors.push(`the module could not be read: ${describeError(error)}`)
+          record.errors.push(`the artifact tree could not be read: ${describeError(error)}`)
           return undefined
         })
-        if (source === undefined) {
+        if (tree === undefined) {
           if (!record.failed) {
             record.failed = true
-            record.errors.push(`the module for version "${record.version}" is missing`)
+            record.errors.push(`the artifact tree "${record.hash}" is missing from the store`)
           }
           continue
         }
-        const actual = await contentVersion(source)
-        if (actual !== record.version) {
+        const actual = await artifactTreeHash(tree)
+        if (actual !== record.hash) {
           record.failed = true
           record.errors.push(
-            `the module content does not match version "${record.version}" (got "${actual}")`,
+            `the artifact tree does not match its root "${record.hash}" (got "${actual}")`,
           )
           continue
         }
+        if (artifactEntry(tree) === undefined) {
+          record.failed = true
+          record.errors.push(`the artifact tree has no "${ARTIFACT_ENTRY}" entry`)
+          continue
+        }
         try {
-          const artifact = await store.writeModule(record.id, record.version, source)
-          record.path = artifact.path
-          record.url = artifact.url
+          const url = objects.entryUrl(record.hash)
+          trees.set(url, tree)
+          record.path = url
+          record.url = url
           committed.push({
             record,
             entry: {
               id: record.id,
-              url: artifact.url,
-              config: { extension: record.id, version: record.version },
+              url,
+              config: { extension: record.id, hash: record.hash },
             },
           })
         } catch (error) {
@@ -364,7 +384,10 @@ function toInstalled(entry: ExtensionIndexEntry): Installed {
   return {
     id: entry.id,
     purpose: entry.purpose,
-    version: entry.version,
+    hash: entry.hash,
+    format: entry.format,
+    link: entry.link,
+    mount: entry.mount,
     scope: entry.scope,
     intent: entry.intent,
     path: "",

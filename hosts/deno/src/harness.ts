@@ -1,5 +1,5 @@
 /** Arnés de Deno: puertos del host, modos por defecto y driver por señal (M15.2). */
-import { homeLayout, type OutputPort, profileReader, resolveHome } from "@rorqual/harness"
+import { type OutputPort, profileReader, resolveHome } from "@rorqual/harness"
 import { defaultModes, signalDriver } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import {
@@ -70,10 +70,7 @@ export function createDenoHarness(options: DenoHarnessOptions = {}): Harness<Lau
     : profileReader({ fileSystem: denoSessionFileSystem, home, pathStyle: denoPathStyle })
   // El modo `profile` instala artefactos en el perfil sin montar sesión; el store se resuelve
   // sobre el home (el perfil nunca se mueve con `--local`, D119) y no sobre el layout del lanzador.
-  const layout = home === undefined ? undefined : homeLayout(home, denoPathStyle)
-  const extensionStore = layout === undefined
-    ? undefined
-    : denoExtensionStore({ profiles: layout.profiles })
+  const extensionStore = home === undefined ? undefined : denoExtensionStore({ home })
   const base: OutputPort = options.output ?? ((line: string) => console.log(line))
   const chunk = base.write ?? writeChunk
   // Un terminal pinta trozos; una tubería solo líneas, así que no adjunta `write`.
