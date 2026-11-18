@@ -492,9 +492,10 @@ Un **perfil** es un archivo del home que elige una composición registrada en c�
 opciones que esa composición declara. No aporta módulos, rutas ni secretos: es un dato inerte que el
 lanzador valida antes de montar nada.
 
-Un hogar recién creado arranca con dos perfiles sembrados: **`dev`**, que elige `capabilities`
-—`read_file`, `list_dir`, `write_file` y `edit_file`, más `run_command` con la allowlist de `shell`
-del despliegue—, y **`creator`**, que elige la composición de autoría y despliegue. Ninguno se
+Un hogar recién creado arranca con dos perfiles sembrados: **`dev`**, que declara el plugin
+incorporado `capabilities` —`read_file`, `list_dir`, `write_file` y `edit_file`, más `run_command`
+con la allowlist de `shell` del despliegue—, y **`creator`**, que declara la composición de autoría y
+despliegue. Ninguno se
 aplica solo: sin `--profile dev` o `--profile creator` el arranque sigue siendo `default`. La
 siembra ocurre en el primer arranque que toca el hogar, es idempotente y no pisa una declaración
 existente.
@@ -512,8 +513,8 @@ existente.
 
 ```json
 {
-  "v": 1,
-  "composition": "capabilities",
+  "v": 2,
+  "plugins": [{ "id": "capabilities" }],
   "mode": "repl",
   "executionMode": "full",
   "capabilities": { "fs": { "maxBytes": 1048576 }, "approval": { "policy": { "fs.write": "ask" } } }
@@ -604,7 +605,8 @@ deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,."
 
 Si el home venía de una versión anterior, el perfil aparece en el siguiente arranque que toque el
 hogar; para declararlo a mano, el contenido es
-`{ "v": 1, "composition": "creator", "mode": "repl" }` en `profiles/creator/profile.json`.
+`{ "v": 2, "plugins": [{ "id": "creator" }], "mode": "repl" }` en `profiles/creator/profile.json`.
+Un perfil escrito con `"v": 1` no se migra: se rechaza, y el mensaje trae la declaración equivalente.
 
 Con esa sesión abierta, el ciclo es: `build_extension` valida el módulo y devuelve el manifiesto con
 su hash y el informe de capacidades que el escaneo observó; `install_extension` muestra la tarjeta

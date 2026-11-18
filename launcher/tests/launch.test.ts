@@ -164,7 +164,7 @@ Deno.test("launch: --show con perfil registra el origen y la composición", asyn
     ...common,
     argv: ["--show", "repl", "--profile", "dev"],
     ports,
-    profiles: fakeProfiles({ dev: '{"v":1,"composition":"default"}' }),
+    profiles: fakeProfiles({ dev: '{"v":2,"plugins":[{"id":"default"}]}' }),
     driver: unreachable,
   })
   assertEquals(code, 0)
@@ -189,7 +189,7 @@ Deno.test("launch: --show valida las capacidades contra el registro sin montar",
     argv: ["--show", "repl", "--profile", "dev"],
     ports,
     profiles: fakeProfiles({
-      dev: '{"v":1,"composition":"capabilities","capabilities":{"fs":{"maxBytes":1024}}}',
+      dev: '{"v":2,"plugins":[{"id":"capabilities"}],"capabilities":{"fs":{"maxBytes":1024}}}',
     }),
     driver: unreachable,
   })
@@ -216,7 +216,7 @@ Deno.test("launch: --show con una capacidad que la composición no monta devuelv
     argv: ["--show", "repl", "--profile", "dev"],
     ports,
     profiles: fakeProfiles({
-      dev: '{"v":1,"composition":"capabilities","capabilities":{"shell":{"timeoutMs":1}}}',
+      dev: '{"v":2,"plugins":[{"id":"capabilities"}],"capabilities":{"shell":{"timeoutMs":1}}}',
     }),
     driver: unreachable,
   })
@@ -231,7 +231,7 @@ Deno.test("launch: el perfil aporta el modo cuando la CLI no lo da", async () =>
     argv: ["--profile", "dev"],
     ports,
     profiles: fakeProfiles({
-      dev: JSON.stringify({ v: 1, composition: "default", mode: "repl" }),
+      dev: JSON.stringify({ v: 2, plugins: [{ id: "default" }], mode: "repl" }),
     }),
     driver: async (handle) => {
       await handle.start?.()
@@ -248,7 +248,7 @@ Deno.test("launch: --list-profiles lista nombre, composición y plataforma", asy
     argv: ["--list-profiles"],
     ports,
     profiles: fakeProfiles({
-      dev: '{"v":1,"composition":"default","platform":"inherit"}',
+      dev: '{"v":2,"plugins":[{"id":"default"}],"platform":"inherit"}',
       roto: "{",
     }),
     driver: unreachable,
@@ -280,7 +280,7 @@ Deno.test("launch: un perfil ausente o de otra plataforma devuelve 2", async () 
     ...common,
     argv: ["repl", "--profile", "nope"],
     ports,
-    profiles: fakeProfiles({ dev: '{"v":1,"composition":"default"}' }),
+    profiles: fakeProfiles({ dev: '{"v":2,"plugins":[{"id":"default"}]}' }),
     driver: unreachable,
   })
   assertEquals(missing, 2)
@@ -292,7 +292,7 @@ Deno.test("launch: un perfil ausente o de otra plataforma devuelve 2", async () 
     argv: ["repl", "--profile", "dev"],
     ports,
     profiles: fakeProfiles({
-      dev: '{"v":1,"composition":"default","platform":"node"}',
+      dev: '{"v":2,"plugins":[{"id":"default"}],"platform":"node"}',
     }),
     driver: unreachable,
   })
@@ -448,7 +448,7 @@ Deno.test("launch: siembra los perfiles de fábrica en un home nuevo", async () 
   )
   if (dev === undefined) throw new Error("the dev profile must be seeded")
   const devDeclaration = JSON.parse(dev) as Record<string, unknown>
-  assertEquals(devDeclaration.composition, "capabilities")
+  assertEquals(devDeclaration.plugins, [{ id: "capabilities" }])
   assertEquals(devDeclaration.mode, "repl")
   assertEquals(devDeclaration.executionMode, undefined)
 
@@ -457,7 +457,7 @@ Deno.test("launch: siembra los perfiles de fábrica en un home nuevo", async () 
   )
   if (creator === undefined) throw new Error("the creator profile must be seeded")
   const creatorDeclaration = JSON.parse(creator) as Record<string, unknown>
-  assertEquals(creatorDeclaration.composition, "creator")
+  assertEquals(creatorDeclaration.plugins, [{ id: "creator" }])
   assertEquals(creatorDeclaration.mode, "repl")
 })
 
@@ -506,13 +506,13 @@ Deno.test("launch: el perfil sembrado se puede usar con --profile", async () => 
 Deno.test("launch: la siembra no pisa un perfil existente ni se repite", async () => {
   const ports = basePorts()
   const file = `${ports.home}/profiles/dev/profile.json`
-  await ports.sessionFileSystem.appendTextFile(file, '{"v":1,"composition":"default"}\n')
+  await ports.sessionFileSystem.appendTextFile(file, '{"v":2,"plugins":[{"id":"default"}]}\n')
   const seed = () => launch({ ...common, argv: ["--show", "repl"], ports, driver: unreachable })
   assertEquals(await seed(), 0)
   assertEquals(await seed(), 0)
   assertEquals(
     await ports.sessionFileSystem.readTextFile(file),
-    '{"v":1,"composition":"default"}\n',
+    '{"v":2,"plugins":[{"id":"default"}]}\n',
   )
 })
 

@@ -101,15 +101,17 @@ cualquier otra dependencia.
 
 ## 4. Unidad de declaración: el perfil
 
-El perfil es un dato inerte que el árbol consume al nacer. **No es la composición**: la composición
-vive en código y el perfil la selecciona.
+El perfil es un dato inerte que el árbol consume al nacer. **No es la composición**: desde v2 (D212)
+la **declara** —el plugin incorporado y los artefactos, cada uno con su hash— y no aporta código ni
+rutas. El incorporado es el nodo que conserva la función de antes: elegir una composición registrada
+en código, por su nombre.
 
 ### 4.1 Reglas
 
 | Regla | Enunciado                                                                                                  |
 | ----- | ---------------------------------------------------------------------------------------------------------- |
-| R1    | El perfil **selecciona** una composición registrada en código; no la define.                               |
-| R2    | El perfil **no contiene rutas ejecutables** ni módulos arbitrarios. Un nombre de composición es una clave. |
+| R1    | El perfil **declara** los plugins del cierre; exactamente uno, el incorporado, omite el `hash`.              |
+| R2    | El perfil **no contiene rutas ejecutables** ni módulos arbitrarios. Un id de plugin es una clave.           |
 | R3    | El perfil es inerte: leerlo no monta, no importa y no ejecuta.                                             |
 | R4    | Toda opción del perfil se valida con el mismo validador que usaría el montaje de la capacidad.             |
 | R5    | El perfil no guarda estado de ejecución, ni resultados, ni decisiones ya tomadas.                          |
@@ -121,13 +123,20 @@ El esquema se implementó en M13.2 (D142) y es cerrado: una clave desconocida es
 
 | Campo           | Significado                                                                |
 | --------------- | -------------------------------------------------------------------------- |
-| `v`             | Versión del esquema; hoy `1`.                                              |
-| `composition`   | Clave de una composición registrada en código. Obligatoria.                |
+| `v`             | Versión del esquema; hoy `2`. Un archivo v1 se rechaza y el mensaje dice cómo se reescribe (D212). |
+| `plugins`       | Lista de plugins que componen la sesión. Obligatoria. Exactamente uno omite `hash`: el incorporado. |
+| `plugins[].id`  | Clave del nodo: el nombre del incorporado o el id de un artefacto.          |
+| `plugins[].hash`| Hash de contenido del artefacto (16 hex). Declararlo pide un artefacto instalado. |
+| `plugins[].disabled` | Instalado y no activo: el nodo se conserva en el cierre y no se monta. |
 | `mode`          | Modo de arranque por defecto (`repl`, `serve`); la línea de comandos gana. |
 | `platform`      | Plataforma que debe ejecutarlo, o `inherit`; el binario la **verifica**.   |
 | `executionMode` | Modo de ejecución por defecto de las sesiones nuevas; la CLI gana.         |
 | `capabilities`  | Opciones por capacidad, validadas por la composición elegida.              |
 | `approval`      | Ámbito y política con los que se autorizan instalaciones de perfil (M14).  |
+
+Un artefacto declarado fija su `hash` y tiene que estar instalado: el cierre lo comprueba y un nodo
+declarado y no instalado es **error del plan**, no un nodo deshabilitado (D209, D225). `disabled`
+significa instalado y no activo, y deshabilitar gana sobre cambiar `url` o `config`.
 
 El nombre del perfil es el de su directorio (`profiles/<name>/`); el archivo no lo repite y su
 nombre se valida con `^[a-z][a-z0-9_-]{0,63}$`. Los `roots`, los `hosts` y el `cwd` **no** están

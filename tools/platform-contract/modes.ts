@@ -319,7 +319,7 @@ export function runModesContract<P extends LauncherPorts>(
         registry: modes,
         driver,
         profiles: fakeProfiles({
-          rich: '{"v":1,"composition":"capabilities"}',
+          rich: '{"v":2,"plugins":[{"id":"capabilities"}]}',
         }),
       }),
       2,
@@ -425,7 +425,7 @@ function fakePorts(host: string): FakePorts {
 /** Lector de perfiles falso: el contrato no toca el home del host. */
 function fakeProfiles(extra: Readonly<Record<string, string>> = {}): ProfileReader {
   const files = new Map<string, string>([
-    ["dev", '{"v":1,"composition":"default"}'],
+    ["dev", '{"v":2,"plugins":[{"id":"default"}]}'],
     ...Object.entries(extra),
   ])
   return {

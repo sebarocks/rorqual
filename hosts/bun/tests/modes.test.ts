@@ -87,7 +87,7 @@ test("bun: un perfil con la composición rica monta fs, aprobación y extensione
     await mkdir(join(home, "profiles", "rich"), { recursive: true })
     await writeFile(
       join(home, "profiles", "rich", "profile.json"),
-      JSON.stringify({ v: 1, composition: "capabilities", mode: "repl" }),
+      JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }], mode: "repl" }),
     )
     const harness = createBunHarness({ home, workspace, output: () => {} })
     const code = await launch({
@@ -125,7 +125,7 @@ test("bun: un perfil creator monta el despliegue y la autoría", async () => {
     await mkdir(join(home, "profiles", "creator"), { recursive: true })
     await writeFile(
       join(home, "profiles", "creator", "profile.json"),
-      JSON.stringify({ v: 1, composition: "creator", mode: "repl" }),
+      JSON.stringify({ v: 2, plugins: [{ id: "creator" }], mode: "repl" }),
     )
     const harness = createBunHarness({ home, workspace, output: () => {} })
     const code = await launch({

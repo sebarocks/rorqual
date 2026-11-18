@@ -35,14 +35,30 @@ export {
   ROOT_FLAGS,
   validateRegistry,
 } from "./src/args.ts"
+export {
+  type Closure,
+  type ClosureDiff,
+  ClosureError,
+  type ClosureErrorCode,
+  type ClosureInput,
+  type ClosureNode,
+  type DeclaredNode,
+  diffClosures,
+  type InstalledNode,
+  type NodeLink,
+  type NodeMount,
+  resolveClosure,
+} from "./src/closure.ts"
 export { compose, readSelection, resolveComposition } from "./src/compose.ts"
 export { resolveLayout } from "./src/layout.ts"
 export { signalDriver } from "./src/driver.ts"
 export { launch } from "./src/launch.ts"
 export {
+  builtinComposition,
   loadProfile,
   type Profile,
   type ProfileApproval,
+  type ProfilePlugin,
   seedFromProfile,
   type ValidatedProfile,
   validateProfile,

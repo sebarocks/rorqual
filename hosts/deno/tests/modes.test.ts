@@ -92,7 +92,7 @@ Deno.test("deno: un perfil con la composición rica monta fs, aprobación y exte
     await Deno.mkdir(`${home}/profiles/rich`, { recursive: true })
     await Deno.writeTextFile(
       `${home}/profiles/rich/profile.json`,
-      JSON.stringify({ v: 1, composition: "capabilities", mode: "repl" }),
+      JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }], mode: "repl" }),
     )
     const harness = createDenoHarness({ home, workspace, output: () => {} })
     const code = await launch({
@@ -127,7 +127,7 @@ Deno.test("deno: un perfil creator monta el despliegue y la autoría", async () 
     await Deno.mkdir(`${home}/profiles/creator`, { recursive: true })
     await Deno.writeTextFile(
       `${home}/profiles/creator/profile.json`,
-      JSON.stringify({ v: 1, composition: "creator", mode: "repl" }),
+      JSON.stringify({ v: 2, plugins: [{ id: "creator" }], mode: "repl" }),
     )
     const harness = createDenoHarness({ home, workspace, output: () => {} })
     const code = await launch({

@@ -2,7 +2,7 @@
 
 | Campo      | Valor                                                                                                                                                                             |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Decisiones cerradas, no implementado.** Documento de trabajo de la rama `nivel-3`. El nivel 2 sigue siendo el vigente (D163, P19).                                            |
+| Estado     | **Decisiones cerradas; A1 en curso.** Documento de trabajo de la rama `nivel-3`. El perfil v2 y el cierre como dato están hechos; falta montar desde el cierre. |
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
 | Decisiones | Cerradas todas en **D201–D225**: **N3-1 a N3-8**, **N3-A1 a N3-A15** y la **N3-A16** que abrió esta revisión, más las cuatro preguntas residuales de §11 (§10).     |
 | Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
@@ -568,6 +568,9 @@ de plan y sin confianza nueva.
 - **Decisiones necesarias antes de empezar.** N3-A3, N3-A4, N3-A10, N3-A11, la regla de N3-A15 (el
   cierre lleva el modo de enlace desde el primer día, aunque solo exista `inline`), la mitad de
   identidad de N3-A1 (`id@hash`, D209) y las tres precisiones de §11.1.
+- **Estado.** Hecho: el perfil v2 con `plugins` y el cierre resuelto como dato —identidad,
+  completitud, orden, huella y diff— ([`development-log.md`](development-log.md)). Falta: `--show`
+  con el cierre y su `--json`, y montar la composición de sesión desde el cierre.
 
 ### Etapa A2 — La identidad (valida D210 y D224)
 

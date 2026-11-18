@@ -1,13 +1,15 @@
 /**
- * La declaración de perfil: esquema, validación y digest (M13.2).
+ * La declaración de perfil: esquema, validación y digest (M13.2; v2 por D212).
  *
- * El perfil es **dato inerte**: leerlo no monta, no importa y no ejecuta (R3). El archivo elige una
- * composición registrada en código, un modo por defecto y opciones que esa composición declara; no
- * contiene rutas, módulos ni secretos (R1, R2).
+ * El perfil es **dato inerte**: leerlo no monta, no importa y no ejecuta (R3). Declara **qué
+ * compone** la sesión —el plugin incorporado y los artefactos, cada uno con su hash— y si está
+ * activo; **dónde corre** cada uno lo dice su manifiesto, no el perfil. No contiene rutas, módulos
+ * ni secretos (R1, R2).
  *
  * El esquema es cerrado: una clave desconocida es un error de uso que la nombra. Es el precio de
  * que un perfil no prometa de más, y el motivo de que `--show` y el digest sean útiles para
- * comparar declaraciones.
+ * comparar declaraciones. v1 se rechaza en vez de migrarse: auto-migrar escribiría en un archivo
+ * del usuario sin que lo pida.
  */
 import { canonicalJson, isProfileName, type ProfileReader } from "@rorqual/harness"
 import type { ExecutionMode } from "@rorqual/harness"
@@ -17,16 +19,22 @@ import { invalidProfileError, LauncherError, platformMismatchError } from "./err
 /** Nombre de una clave: composición, modo o capacidad. */
 const KEY = /^[a-z][a-z0-9-]{0,63}$/
 
+/** Hash de contenido de un artefacto: 8 bytes de SHA-256, como el store. */
+const CONTENT_HASH = /^[0-9a-f]{16}$/
+
 /** Claves admitidas en el archivo. Cualquier otra es un error. */
 const PROFILE_KEYS = new Set([
   "v",
-  "composition",
+  "plugins",
   "mode",
   "platform",
   "executionMode",
   "capabilities",
   "approval",
 ])
+
+/** Claves admitidas en una entrada de `plugins`. */
+const PLUGIN_KEYS = new Set(["id", "hash", "disabled"])
 
 const APPROVAL_KEYS = new Set(["scope", "policy", "timeoutMs", "defaultOutcome"])
 const EXECUTION_MODES: readonly ExecutionMode[] = ["read-only", "workspace-write", "full"]
@@ -41,11 +49,26 @@ export interface ProfileApproval {
   readonly defaultOutcome?: "denied" | "cancelled"
 }
 
+/** Un plugin declarado por el perfil: qué es, qué hash lo fija y si está activo (D212). */
+export interface ProfilePlugin {
+  /** Identidad del nodo: el nombre registrado del incorporado o el id de un artefacto. */
+  readonly id: string
+  /**
+   * Hash de contenido del artefacto.
+   *
+   * Ausente en el **nodo incorporado**: su identidad es el binario, y fijar un hash en el perfil lo
+   * dejaría obsoleto en cada actualización del producto. Declarar uno pide un artefacto instalado.
+   */
+  readonly hash?: string
+  /** Instalado y no activo: se conserva en el cierre y no se monta. */
+  readonly disabled?: boolean
+}
+
 /** La declaración tal como vive en `profiles/<name>/profile.json`. */
 export interface Profile {
-  readonly v: 1
-  /** Composición de sesión registrada en código. Obligatoria. */
-  readonly composition: string
+  readonly v: 2
+  /** El incorporado (sin `hash`) y los artefactos declarados. Nunca vacío. */
+  readonly plugins: readonly ProfilePlugin[]
   /** Modo de arranque por defecto cuando la línea de comandos no da uno. */
   readonly mode?: string
   /** Host que debe ejecutarlo; `inherit` acepta cualquiera. */
@@ -69,8 +92,9 @@ export interface ValidatedProfile {
 /**
  * Valida el texto de una declaración y calcula su digest.
  *
- * Lanza `invalid_profile` con el campo o la clave que no sirve. No comprueba la composición, el
- * modo ni las capacidades contra el registro: eso lo hace el lanzador, que es quien lo conoce.
+ * Lanza `invalid_profile` con el campo o la clave que no sirve. No comprueba el modo ni las
+ * capacidades contra el registro —eso lo hace el lanzador— ni que los artefactos estén instalados:
+ * eso lo resuelve el cierre, que es quien conoce el catálogo.
  */
 export async function validateProfile(
   text: string,
@@ -88,13 +112,18 @@ export async function validateProfile(
     )
   }
   const record = plainObject(raw, `profile "${name}"`)
-  rejectUnknownKeys(record, PROFILE_KEYS, `profile "${name}"`)
-  if (record.v !== 1) {
-    throw invalidProfileError(`profile "${name}": "v" must be 1, got ${String(record.v)}`)
+  // La versión se comprueba antes que las claves: un archivo v1 se rechaza con su reescritura, no
+  // con la lista de claves que v2 no admite.
+  if (record.v === 1) throw invalidProfileError(migrateV1(name, record))
+  if (record.v !== 2) {
+    throw invalidProfileError(`profile "${name}": "v" must be 2, got ${String(record.v)}`)
   }
+  rejectUnknownKeys(record, PROFILE_KEYS, `profile "${name}"`)
+  const plugins = readPlugins(record.plugins, `profile "${name}"`)
+  builtinComposition(plugins, name)
   const profile: Profile = {
-    v: 1,
-    composition: readKey(record.composition, `profile "${name}".composition`),
+    v: 2,
+    plugins,
     ...readOptionalKey(record.mode, `profile "${name}".mode`, "mode"),
     ...readOptionalKey(record.platform, `profile "${name}".platform`, "platform"),
     ...readExecutionMode(record.executionMode, `profile "${name}"`),
@@ -102,6 +131,38 @@ export async function validateProfile(
     ...readApproval(record.approval, `profile "${name}"`),
   }
   return { name, profile, digest: await digestOf(profile, name) }
+}
+
+/**
+ * El nodo incorporado de un perfil: el único plugin sin `hash`.
+ *
+ * Es la regla que separa las dos clases de nodo sin duplicar el ámbito en el perfil (D212): un
+ * artefacto siempre fija su hash, y el incorporado nunca, porque su identidad es el binario. Un
+ * perfil sin incorporado no tiene sesión que componer; con dos, no se sabe cuál manda.
+ */
+export function builtinComposition(
+  plugins: readonly ProfilePlugin[],
+  name: string,
+): string {
+  const builtin = plugins.filter((plugin) => plugin.hash === undefined)
+  const declared = builtin.map((plugin) => plugin.id)
+  if (declared.length === 0) {
+    throw invalidProfileError(
+      `profile "${name}" declares no builtin composition: exactly one plugin must omit "hash"`,
+    )
+  }
+  if (declared.length > 1) {
+    throw invalidProfileError(
+      `profile "${name}" declares more than one builtin composition: ${declared.join(", ")}`,
+    )
+  }
+  const only = builtin[0]!
+  if (only.disabled === true) {
+    throw invalidProfileError(
+      `profile "${name}": the builtin composition "${only.id}" cannot be disabled`,
+    )
+  }
+  return only.id
 }
 
 /** Semilla de gramática que produce un perfil validado. */
@@ -112,7 +173,7 @@ export function seedFromProfile(validated: ValidatedProfile): SelectionSeed {
     ...(profile.executionMode === undefined
       ? {}
       : { root: { executionMode: profile.executionMode } }),
-    composition: profile.composition,
+    composition: builtinComposition(profile.plugins, name),
     ...(profile.capabilities === undefined ? {} : { capabilities: profile.capabilities }),
     source: { kind: "profile", name, digest },
   }
@@ -194,6 +255,66 @@ function readOptionalKey(
 ): Partial<Pick<Profile, "mode" | "platform">> {
   if (value === undefined) return {}
   return { [key]: readKey(value, field) }
+}
+
+/** Mensaje de una declaración v1: dice cómo se escribe la misma declaración en v2 (D212). */
+function migrateV1(name: string, record: Record<string, unknown>): string {
+  const previous = typeof record.composition === "string" && KEY.test(record.composition)
+    ? record.composition
+    : undefined
+  const example = previous === undefined
+    ? '{"v": 2, "plugins": [{"id": "<composition>"}]}'
+    : `{"v": 2, "plugins": [{"id": "${previous}"}]}`
+  return `profile "${name}": v1 is no longer read (D212); rewrite it as ${example}`
+}
+
+/** Lee la lista de plugins: no vacía, sin ids repetidos y con una sola entrada sin `hash`. */
+function readPlugins(value: unknown, field: string): readonly ProfilePlugin[] {
+  if (value === undefined) {
+    throw invalidProfileError(`${field}: "plugins" is required`)
+  }
+  if (!Array.isArray(value)) {
+    throw invalidProfileError(`${field}.plugins must be an array`)
+  }
+  if (value.length === 0) {
+    throw invalidProfileError(`${field}.plugins must declare at least one plugin`)
+  }
+  const seen = new Set<string>()
+  return value.map((entry, index) => {
+    const where = `${field}.plugins[${index}]`
+    const record = plainObject(entry, where)
+    rejectUnknownKeys(record, PLUGIN_KEYS, where)
+    const id = readKey(record.id, `${where}.id`)
+    if (seen.has(id)) {
+      throw invalidProfileError(`${field}.plugins declares "${id}" twice`)
+    }
+    seen.add(id)
+    const hash = readHash(record.hash, `${where}.hash`)
+    const disabled = readDisabled(record.disabled, `${where}.disabled`)
+    return {
+      id,
+      ...(hash === undefined ? {} : { hash }),
+      ...(disabled === undefined ? {} : { disabled }),
+    }
+  })
+}
+
+function readHash(value: unknown, field: string): string | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== "string" || !CONTENT_HASH.test(value)) {
+    throw invalidProfileError(
+      `${field} must be a content hash (16 lowercase hex digits), got ${show(value)}`,
+    )
+  }
+  return value
+}
+
+function readDisabled(value: unknown, field: string): boolean | undefined {
+  if (value === undefined) return undefined
+  if (typeof value !== "boolean") {
+    throw invalidProfileError(`${field} must be a boolean`)
+  }
+  return value
 }
 
 function readExecutionMode(value: unknown, field: string): Partial<Pick<Profile, "executionMode">> {

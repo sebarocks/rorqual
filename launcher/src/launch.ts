@@ -8,7 +8,7 @@ import { isPresentation, parse, readProfileRequest } from "./args.ts"
 import { compose, resolveComposition } from "./compose.ts"
 import { LauncherError } from "./errors.ts"
 import { resolveLayout } from "./layout.ts"
-import { loadProfile, seedFromProfile, validateProfile } from "./profile.ts"
+import { builtinComposition, loadProfile, seedFromProfile, validateProfile } from "./profile.ts"
 import { seedShippedProfiles } from "./shipped.ts"
 import {
   type ProfileLine,
@@ -203,7 +203,7 @@ async function renderProfileList<P extends LauncherPorts>(
       const { profile } = await validateProfile(text, name)
       lines.push({
         name,
-        composition: profile.composition,
+        composition: builtinComposition(profile.plugins, name),
         ...(profile.platform === undefined ? {} : { platform: profile.platform }),
       })
     } catch (error) {

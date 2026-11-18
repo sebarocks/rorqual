@@ -40,8 +40,9 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 9 — M23    | MCP por sesión                         | cerrada  | 1020              |
 | Etapa 10 — M11   | Subagentes                             | cerrada  | 1063              |
 | Etapa 11         | Decisiones del nivel 3 (D201–D225)     | cerrada  | 1063              |
+| Etapa 12         | A1: perfil v2 y cierre como dato       | en curso | 1081              |
 
-La suite vigente es **1063** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+La suite vigente es **1081** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
 contrato de plataforma es **28/29/28** y el contrato de modos **20/20/20** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
@@ -51,8 +52,8 @@ están hechas; M16.5 (publicación del paquete de autoría) queda fuera de alcan
 carrier nuevo y la deuda P21 quedó cerrada. **M11 (subagentes) está cerrada** (D193–D200), con la
 entrada `delegating` y el fan-out acotado. Lo que sigue del backlog es **M17 (REPL extensible)**,
 en curso con la entrega (a) y parte de la (b), **M21 (ACP para editores, M21.4–M21.6)** y la deuda
-abierta. **El nivel 3 tiene las 24 decisiones cerradas** (D201–D225) y ninguna implementada: se
-reparte en A1, A2 y B ([`nivel-3.md`](nivel-3.md)).
+abierta. **El nivel 3 tiene las 24 decisiones cerradas** (D201–D225) y su Etapa A1 en curso: el
+perfil v2 y el cierre como dato están hechos, y falta montar desde el cierre ([`nivel-3.md`](nivel-3.md)).
 
 ## Convenciones
 
@@ -2431,3 +2432,44 @@ la identidad de hoy— y A2 —árbol, store global y recolección—, y §11.1 
 [`nivel-3.md`](nivel-3.md) fija tres precisiones de implementación: el perfil v1 se rechaza en vez
 de migrarse, `format` describe la entrada del árbol y la línea del índice nombra el hash del árbol.
 No cambia ninguna decisión; cambia el orden y se cierra un hueco de lectura.
+
+## Etapa 12 — A1. El perfil v2 y el cierre como dato (D209, D212, D225)
+
+Primera entrega de la Etapa A1: el perfil deja de elegir una composición por nombre y pasa a
+declarar plugins, y el lanzador gana el cierre como dato resuelto antes de montar. **No monta desde
+el cierre todavía**: `--show` con el cierre, su `--json` y la composición de sesión montada como
+entradas del loader son la entrega siguiente.
+
+**El perfil es v2 y v1 se rechaza.** `plugins: [{ id, hash?, disabled? }]` sustituye a `composition`
+(`launcher/src/profile.ts`). Tres reglas nuevas: la lista no puede estar vacía ni repetir un id;
+exactamente un plugin omite `hash` —el incorporado, cuya identidad es el binario, y que por eso no se
+deshabilita—; y un `hash` es de 16 hex, el del store. El mensaje de v1 nombra la reescritura con la
+composición que la declaración usaba, porque un home sembrado por M13 se queda con su archivo viejo y
+la siembra no pisa declaraciones. La siembra (`launcher/src/shipped.ts`) escribe v2 y
+`seedFromProfile` deriva la composición del incorporado. Es la precisión §11.1.1 de
+[`nivel-3.md`](nivel-3.md) aplicada: se rechaza, no se migra.
+
+**El cierre es un módulo propio.** `launcher/src/closure.ts` resuelve `declared + installed +
+available` a nodos ordenados con huella. Traduce a código lo que las decisiones dicen: un nodo
+declarado y no instalado es error del plan y no un deshabilitado (D225); un `hash` declarado tiene
+que ser el instalado (D209); un `consumes` que el cierre no satisface es error del plan, y el mensaje
+distingue si la clave la publica un nodo deshabilitado, uno instalado que el perfil no declara, o
+nadie (D209); el orden es topológico con desempate por id y un ciclo es error que nombra sus nodos
+(D225). La huella y el diff son el mismo objeto —el registro canónico de nodos, con los nodos
+ordenados por id—, así que el orden de la declaración no cambia la huella y comparar dos registros es
+el diff.
+
+**Lo que no cambia.** La selección, los modos, `--show` y el montaje siguen como estaban: el cierre
+todavía no los alimenta. `Composition` no gana `ports` ni `stop` —eso es la Etapa B (D201)— y el
+store, el descriptor y el índice no se tocan —eso es A2 (D210, D224)—. La identidad sigue siendo el
+hash de contenido de un módulo, como fija A1.
+
+**Documentación.** [`guia-uso.md`](guia-uso.md) y [`modelo-extensiones.md`](modelo-extensiones.md)
+describen el perfil v2 y sus tres reglas; el modelo deja de decir que el perfil elige una composición
+por nombre, que es justo el cambio del nivel 3.
+
+**Validación.** 18 pruebas nuevas: 13 del cierre —orden, desempate, completitud con proveedor
+deshabilitado y con proveedor no declarado, ciclo, hash, duplicados, huella y diff— y 5 del perfil
+—v1 rechazado, lista vacía o repetida, dos incorporados, incorporado deshabilitado, hash mal formado
+y claves de más en la entrada—. La suite pasa de 1063 a **1081** y `deno task verify` está en 0 en
+Deno, Node y Bun. Los tests de host y el contrato de plataforma migran sus perfiles a v2.
