@@ -2,7 +2,7 @@
 
 | Campo      | Valor                                                                                                                                                                             |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Decisiones cerradas; A1 en curso.** Documento de trabajo de la rama `nivel-3`. El perfil v2 y el cierre como dato están hechos; falta montar desde el cierre. |
+| Estado     | **Decisiones cerradas; A1 hecha.** Documento de trabajo de la rama `nivel-3`. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; falta A2 (identidad) y B (modo de terceros). |
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
 | Decisiones | Cerradas todas en **D201–D225**: **N3-1 a N3-8**, **N3-A1 a N3-A15** y la **N3-A16** que abrió esta revisión, más las cuatro preguntas residuales de §11 (§10).     |
 | Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
@@ -60,7 +60,7 @@ rúbrica de cierre y los numera para poder citarlos:
 | Pieza                | Qué hay hoy                                                                                                                                                  | Qué falta para el nivel 3                                                 |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | **Perfil**           | esquema cerrado v1: `v`, `composition`, `mode`, `platform`, `executionMode`, `capabilities`, `approval` ([`profile.ts`](../launcher/src/profile.ts#L21-L59)); `v` debe ser 1 | lista de plugins con sus aristas `provides`/`consumes` (D209)            |
-| **Composición**      | código: `SessionCompositionEntry.build()` devuelve componentes ([`composition.ts`](../rorqual/src/composition.ts#L87-L96))                                    | que la fuente sea el dato resuelto                                        |
+| **Composición**      | código: `SessionCompositionEntry.build()` devuelve **nodos** con id y el cierre los ordena (A1, [`composition.ts`](../rorqual/src/composition.ts#L87-L110))    | que el nodo sea un árbol y la identidad, el árbol (A2)                    |
 | **Loader**           | **existe**: entradas declarativas ([`configuration.ts`](../stroma/packages/core/src/loader/configuration.ts#L15-L29)) y `reconcile()` transaccional ([`loader.ts`](../stroma/packages/core/src/loader/loader.ts#L96-L212), [`reconcile.ts`](../stroma/packages/core/src/loader/reconcile.ts#L21-L57)) | usarlo para sesión, raíz y modo; hoy solo monta artefactos ([`extensions.ts`](../rorqual/src/capabilities/extensions.ts#L105), [`profile-extension-host.ts`](../rorqual/src/capabilities/profile-extension-host.ts#L73)) |
 | **Modos**            | contrato de valor `Composition` con `mount`/`start` ([`contracts.ts`](../launcher/src/contracts.ts#L195-L262)) y registro `ReadonlyMap` que inyecta el arnés ([`modes.ts`](../launcher/src/modes/modes.ts#L10-L20), [`contracts.ts`](../launcher/src/contracts.ts#L309)) | registro resoluble en runtime, `ports` declarados, `stop` explícito        |
 | **Transporte**       | carrier con contrato y `register` dinámico ([`contracts.ts`](../rorqual/src/contracts.ts#L1827-L1835), [`http-carrier.ts`](../rorqual/src/http-carrier.ts#L179-L192)); `serve`/`web` ya son composiciones (D179) | carrier y pipeline sustituibles por artefacto                             |
@@ -98,6 +98,11 @@ resuelto necesita su propia huella, distinta del digest.
 Montar la composición de sesión y el árbol raíz como entradas del loader en lugar de listas de
 código, conservando el orden de §6.3 del modelo: host de extensiones después de todo proveedor
 inyectable, superficie después del carrier. La recomposición se apoya en `reconcile()`.
+
+**Hecho en A1 con una precisión:** el cierre ordena el árbol de sesión y el lanzador lo monta en ese
+orden, así que la lista de código deja de decidir el orden (§6.3 se cumple por claves, no por
+posición). Las **entradas del loader** siguen siendo las de los artefactos: convertirlas en nodos del
+cierre es A2, cuando el nodo sea un árbol.
 
 ### 3.3 Modos como plugins
 
@@ -568,9 +573,11 @@ de plan y sin confianza nueva.
 - **Decisiones necesarias antes de empezar.** N3-A3, N3-A4, N3-A10, N3-A11, la regla de N3-A15 (el
   cierre lleva el modo de enlace desde el primer día, aunque solo exista `inline`), la mitad de
   identidad de N3-A1 (`id@hash`, D209) y las tres precisiones de §11.1.
-- **Estado.** Hecho: el perfil v2 con `plugins` y el cierre resuelto como dato —identidad,
-  completitud, orden, huella y diff— ([`development-log.md`](development-log.md)). Falta: `--show`
-  con el cierre y su `--json`, y montar la composición de sesión desde el cierre.
+- **Estado.** **Hecha.** El perfil v2 con `plugins`, el cierre resuelto como dato —identidad,
+  completitud, orden, huella y diff—, `--show` con el cierre y su `--json`, y la composición de
+  sesión montada en el orden del cierre ([`development-log.md`](development-log.md)). La puerta se
+  cumple: la superficie no cambió, `--show` y `--list-modes` siguen sin perfil, la suite no perdió
+  contratos ni modos, y un `consumes` insatisfecho o un ciclo devuelven `invalid_plan` sin montar.
 
 ### Etapa A2 — La identidad (valida D210 y D224)
 

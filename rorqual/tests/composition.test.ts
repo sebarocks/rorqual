@@ -42,6 +42,11 @@ function entry(overrides: Partial<CapabilitiesCompositionOptions> = {}): Session
   })
 }
 
+/** Componentes de una entrada registrada: lo que se monta, ya en orden de declaración. */
+function componentsOf(entry: SessionCompositionEntry): readonly Component[] {
+  return entry.build({}).map((node) => node.component)
+}
+
 function provided(tree: Component | readonly Component[]): readonly string[] {
   const list = Array.isArray(tree) ? tree : [tree as Component]
   return list.flatMap((component) => [...(component.provide ?? [])])
@@ -58,13 +63,13 @@ Deno.test("composición: la entrada default se llama default y no acepta opcione
   const base = defaultCompositionEntry({ agent: false })
   assertEquals(base.name, "default")
   assertEquals(base.options, undefined)
-  assertEquals(provided(base.build({})).includes("agent"), false)
+  assertEquals(provided(componentsOf(base)).includes("agent"), false)
 })
 
 Deno.test("composición: capabilities monta fs, approval y el agente al final", () => {
   const rich = entry()
-  const tree = rich.build({})
-  const keys = provided(tree)
+  const built = componentsOf(rich)
+  const keys = provided(built)
   assertEquals(rich.name, "capabilities")
   assertEquals(keys.includes("fs"), true)
   assertEquals(keys.includes("approval"), true)
@@ -73,8 +78,18 @@ Deno.test("composición: capabilities monta fs, approval y el agente al final", 
   assertEquals(keys.includes("shell"), false)
   assertEquals(keys.includes("web"), false)
   // El agente va al final para que el host de extensiones quede antes que él (D118).
-  const list = tree as readonly Component[]
+  const list = built
   assertEquals(list.at(-1)?.provide?.includes("agent"), true)
+})
+
+Deno.test("composición: el árbol es una lista de nodos con id y el agente va al final", () => {
+  const nodes = entry().build({})
+  const ids = nodes.map((node) => node.id)
+  assertEquals(ids.includes("approval"), true)
+  assertEquals(ids.includes("fs"), true)
+  assertEquals(ids.includes("prompt"), true)
+  assertEquals(ids.at(-1), "agent")
+  assertEquals(new Set(ids).size, ids.length)
 })
 
 Deno.test("composición: las extensiones se montan con store y aparecen en kinds", () => {
@@ -87,7 +102,7 @@ Deno.test("composición: las extensiones se montan con store y aparecen en kinds
   }
   const rich = entry({ extensionStore: store as never })
   assertEquals(rich.kinds?.includes("extension.install"), true)
-  assertEquals(provided(rich.build({})).includes("extensions"), true)
+  assertEquals(provided(componentsOf(rich)).includes("extensions"), true)
   assertEquals(rich.options?.({ extensions: { maxExtensions: 2 } }), {
     extensions: { maxExtensions: 2 },
   })
@@ -100,7 +115,7 @@ Deno.test("composición: web y shell solo se montan con allowlist", () => {
     },
   } as never
   const rich = entry({ webHosts: ["example.test"], shellCommands: ["deno"], runner })
-  const keys = provided(rich.build({}))
+  const keys = provided(componentsOf(rich))
   assertEquals(keys.includes("web"), true)
   assertEquals(keys.includes("shell"), true)
   assertEquals(rich.kinds?.includes("web.mutate"), true)
@@ -189,7 +204,7 @@ Deno.test("composición: el árbol rico registra las tools de lectura y escritur
     directory: "/sessions",
     workspace: "/workspace",
     fileSystem: new MemorySessionFileSystem(),
-    composition: entry().build({}),
+    composition: componentsOf(entry()),
   })).await()
   await ctx.use(runManagerComponent()).await()
   try {
@@ -239,7 +254,7 @@ Deno.test("composición: el Creator monta despliegue y autoría; sin store falla
     directory: "/sessions",
     workspace: "/workspace",
     fileSystem: new MemorySessionFileSystem(),
-    composition: entry.build({}),
+    composition: entry.build({}).map((node) => node.component),
   })).await()
   await ctx.use(runManagerComponent()).await()
   try {
@@ -284,7 +299,7 @@ Deno.test("composición: con store se monta el host de extensiones sin tools de 
     directory: "/sessions",
     workspace: "/workspace",
     fileSystem: new MemorySessionFileSystem(),
-    composition: entry({ extensionStore: store }).build({}),
+    composition: entry({ extensionStore: store }).build({}).map((node) => node.component),
   })).await()
   await ctx.use(runManagerComponent()).await()
   try {

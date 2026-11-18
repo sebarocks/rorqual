@@ -64,13 +64,24 @@ export interface DefaultCompositionOptions {
 export function defaultComposition(
   options: DefaultCompositionOptions = {},
 ): readonly Component[] {
+  return defaultNodes(options).map((node) => node.component)
+}
+
+/** Los mismos componentes de `defaultComposition`, cada uno con su id para el cierre. */
+export function defaultNodes(
+  options: DefaultCompositionOptions = {},
+): readonly SessionNode[] {
   return [
-    promptComponent(options.prompt ?? {}),
-    environmentContextComponent(options.environment ?? {}),
-    ...(options.instructions === false ? [] : [instructionsComponent(options.instructions ?? {})]),
-    tokenMeterComponent(options.meter ?? {}),
-    ...(options.compaction === false ? [] : [compactionComponent(options.compaction ?? {})]),
-    ...(options.agent === false ? [] : [agentComponent(options.agent ?? {})]),
+    sessionNode("prompt", promptComponent(options.prompt ?? {})),
+    sessionNode("environment", environmentContextComponent(options.environment ?? {})),
+    ...(options.instructions === false
+      ? []
+      : [sessionNode("instructions", instructionsComponent(options.instructions ?? {}))]),
+    sessionNode("meter", tokenMeterComponent(options.meter ?? {})),
+    ...(options.compaction === false
+      ? []
+      : [sessionNode("compaction", compactionComponent(options.compaction ?? {}))]),
+    ...(options.agent === false ? [] : [sessionNode("agent", agentComponent(options.agent ?? {}))]),
   ]
 }
 
@@ -78,7 +89,34 @@ export function defaultComposition(
 export type CapabilityOptions = Readonly<Record<string, Readonly<Record<string, unknown>>>>
 
 /**
- * Una composición de sesión **registrada en código** (M13.3).
+ * Un nodo del árbol de sesión (A1, D211).
+ *
+ * El id es la identidad del nodo en el cierre y lo que `--show` imprime; las claves que ordenan son
+ * las del componente —`inject`/`provide`—, no una segunda declaración. El lanzador resuelve el
+ * cierre y monta en ese orden, así que el orden deja de ser una lista escrita a mano.
+ */
+export interface SessionNode {
+  readonly id: string
+  readonly component: Component
+}
+
+/** Un nodo con su id. */
+export function sessionNode(id: string, component: Component): SessionNode {
+  return { id, component }
+}
+
+/**
+ * Claves que el store publica en el contexto de cada sesión antes de montar su árbol.
+ *
+ * No salen de los componentes raíz: las publica el store por sesión. El cierre del lanzador las
+ * cuenta como disponibles para no declarar como error del plan algo que el store entrega. `rules` y
+ * `containment` quedan fuera a propósito: el store solo las publica si el despliegue las aporta, y
+ * un componente que las inyecte tiene que exigirlas de verdad.
+ */
+export const SESSION_STORE_KEYS: readonly string[] = Object.freeze(["session", "audit"])
+
+/**
+ * Una composición de sesión **registrada en código** (M13.3; nodos por A1, D211).
  *
  * El perfil elige una entrada por nombre y fija las opciones que esa entrada declara; no aporta
  * módulos ni rutas (R1, R2). `kinds` son las clases de operación que puede producir —`shell`,
@@ -91,8 +129,13 @@ export interface SessionCompositionEntry {
   readonly kinds?: readonly string[]
   /** Valida y normaliza las opciones del perfil; una clave que no monta es un error. */
   readonly options?: (raw: CapabilityOptions) => CapabilityOptions
-  /** Árbol de sesión. Se construye con las opciones ya validadas. */
-  readonly build: (options: CapabilityOptions) => Component | readonly Component[]
+  /**
+   * Árbol de sesión, con las opciones ya validadas y en orden de declaración.
+   *
+   * Devuelve nodos y no componentes: el id es lo que el cierre ordena y lo que `--show` imprime.
+   * El orden de la lista solo decide el desempate entre nodos sin arista.
+   */
+  readonly build: (options: CapabilityOptions) => readonly SessionNode[]
 }
 
 /** Entrada `default`: el contexto del entrypoint, sin opciones por capacidad. */
@@ -101,7 +144,7 @@ export function defaultCompositionEntry(
   description =
     "Contexto de sesión: prompt, entorno, instrucciones, medidor, compactación y agente.",
 ): SessionCompositionEntry {
-  return { name: "default", description, build: () => defaultComposition(options) }
+  return { name: "default", description, build: () => defaultNodes(options) }
 }
 
 /** Lo que el despliegue aporta a la composición de capacidades. */
@@ -201,23 +244,29 @@ export function delegatingComposition(
     kinds: base.kinds ?? [],
     options: base.options,
     build(settings) {
-      const tree = asComponents(base.build(settings))
       const presets = delegatingPresets(options)
       return [
-        ...tree,
+        ...base.build(settings),
         // Turnos y cupo del hijo: la entrada de composición es donde vive el tope (D196).
-        subagentComponent({ presets, kinds: base.kinds ?? [], maxTurns: 20, maxConcurrent: 4 }),
+        sessionNode(
+          "subagent",
+          subagentComponent({ presets, kinds: base.kinds ?? [], maxTurns: 20, maxConcurrent: 4 }),
+        ),
         ...presets.map((preset) =>
-          subagentTool({ name: `subagent_${preset.name}`, preset: preset.name })
+          sessionNode(
+            `subagent-${preset.name}`,
+            subagentTool({ name: `subagent_${preset.name}`, preset: preset.name }),
+          )
         ),
       ]
     },
   }
 }
 
-/** Normaliza el árbol que devuelve una entrada registrada. */
-function asComponents(tree: Component | readonly Component[]): readonly Component[] {
-  return Array.isArray(tree) ? tree : [tree as Component]
+/** Envuelve un árbol suelto con ids, para el azúcar `sessionComposition` del despliegue. */
+export function sessionNodes(tree: Component | readonly Component[]): readonly SessionNode[] {
+  const components = Array.isArray(tree) ? tree : [tree as Component]
+  return components.map((component, index) => sessionNode(`node-${index + 1}`, component))
 }
 
 const EXPLORE_ROLE =
@@ -402,66 +451,84 @@ function sessionEntry(
       const policy = approval.policy === undefined
         ? undefined
         : policyFromTable(policyTable(approval.policy), kinds)
-      const components: Component[] = [
-        approvalComponent({
-          ...(policy === undefined ? {} : { policy }),
-          ...(approval.timeoutMs === undefined ? {} : { timeoutMs: approval.timeoutMs as number }),
-          ...(approval.defaultOutcome === undefined ? {} : {
-            defaultOutcome: approval.defaultOutcome as Extract<
-              ApprovalOutcome,
-              "denied" | "cancelled"
-            >,
+      const nodes: SessionNode[] = [
+        sessionNode(
+          "approval",
+          approvalComponent({
+            ...(policy === undefined ? {} : { policy }),
+            ...(approval.timeoutMs === undefined
+              ? {}
+              : { timeoutMs: approval.timeoutMs as number }),
+            ...(approval.defaultOutcome === undefined ? {} : {
+              defaultOutcome: approval.defaultOutcome as Extract<
+                ApprovalOutcome,
+                "denied" | "cancelled"
+              >,
+            }),
           }),
-        }),
-        fsProvider({
-          backend: localFileSystemBackend({ roots: [workspace], fileSystem: options.fileSystem }),
-          writable: true,
-          ...(fs.maxBytes === undefined ? {} : { maxBytes: fs.maxBytes as number }),
-          ...(fs.maxEntries === undefined ? {} : { maxEntries: fs.maxEntries as number }),
-        }),
-        fsTools(),
-        fsWriteTools(),
+        ),
+        sessionNode(
+          "fs",
+          fsProvider({
+            backend: localFileSystemBackend({ roots: [workspace], fileSystem: options.fileSystem }),
+            writable: true,
+            ...(fs.maxBytes === undefined ? {} : { maxBytes: fs.maxBytes as number }),
+            ...(fs.maxEntries === undefined ? {} : { maxEntries: fs.maxEntries as number }),
+          }),
+        ),
+        sessionNode("fs-tools", fsTools()),
+        sessionNode("fs-write-tools", fsWriteTools()),
       ]
       if (webHosts.length > 0) {
         const web = settings.web ?? {}
-        components.push(
-          webProvider({
-            hosts: webHosts,
-            ...(web.methods === undefined ? {} : { methods: web.methods as readonly string[] }),
-            ...(web.timeoutMs === undefined ? {} : { timeoutMs: web.timeoutMs as number }),
-            ...(web.maxBytes === undefined ? {} : { maxBytes: web.maxBytes as number }),
-            ...(web.maxBodyBytes === undefined ? {} : { maxBodyBytes: web.maxBodyBytes as number }),
-            ...(web.maxRedirects === undefined ? {} : { maxRedirects: web.maxRedirects as number }),
-          }),
-          webTools(),
+        nodes.push(
+          sessionNode(
+            "web",
+            webProvider({
+              hosts: webHosts,
+              ...(web.methods === undefined ? {} : { methods: web.methods as readonly string[] }),
+              ...(web.timeoutMs === undefined ? {} : { timeoutMs: web.timeoutMs as number }),
+              ...(web.maxBytes === undefined ? {} : { maxBytes: web.maxBytes as number }),
+              ...(web.maxBodyBytes === undefined
+                ? {}
+                : { maxBodyBytes: web.maxBodyBytes as number }),
+              ...(web.maxRedirects === undefined
+                ? {}
+                : { maxRedirects: web.maxRedirects as number }),
+            }),
+          ),
+          sessionNode("web-tools", webTools()),
         )
       }
       if (shellCommands.length > 0 && runner !== undefined) {
         const shell = settings.shell ?? {}
-        components.push(
-          shellProvider({
-            commands: shellCommands,
-            cwdRoots: [workspace],
-            runner,
-            fileSystem: options.pathPort,
-            ...(shell.timeoutMs === undefined ? {} : { timeoutMs: shell.timeoutMs as number }),
-            ...(shell.maxOutputBytes === undefined
-              ? {}
-              : { maxOutputBytes: shell.maxOutputBytes as number }),
-            ...(envAllowlist.length === 0
-              ? {}
-              : { envAllowlist, environment: options.environment }),
-          }),
-          shellTools(),
+        nodes.push(
+          sessionNode(
+            "shell",
+            shellProvider({
+              commands: shellCommands,
+              cwdRoots: [workspace],
+              runner,
+              fileSystem: options.pathPort,
+              ...(shell.timeoutMs === undefined ? {} : { timeoutMs: shell.timeoutMs as number }),
+              ...(shell.maxOutputBytes === undefined
+                ? {}
+                : { maxOutputBytes: shell.maxOutputBytes as number }),
+              ...(envAllowlist.length === 0
+                ? {}
+                : { envAllowlist, environment: options.environment }),
+            }),
+          ),
+          sessionNode("shell-tools", shellTools()),
         )
       }
       if (options.mcp !== undefined) {
         // MCP por sesión (M23): el catálogo es de la sesión y sus tools entran por el registro de
         // siempre, así que la aprobación por llamada y la contención no cambian.
-        components.push(mcpSessionComponent(options.mcp))
+        nodes.push(sessionNode("mcp", mcpSessionComponent(options.mcp)))
       }
       const instructions = settings.instructions ?? {}
-      components.push(...defaultComposition({
+      nodes.push(...defaultNodes({
         ...(options.instructions === false
           ? { instructions: false }
           : { instructions: { ...(options.instructions ?? {}), ...instructions } }),
@@ -473,25 +540,34 @@ function sessionEntry(
       }))
       if (options.extensionStore !== undefined) {
         const extensions = settings.extensions ?? {}
-        components.push(
-          extensionHostComponent({
-            store: options.extensionStore,
-            ...(extensions.maxExtensions === undefined
-              ? {}
-              : { maxExtensions: extensions.maxExtensions as number }),
-          }),
+        nodes.push(
+          sessionNode(
+            "extensions",
+            extensionHostComponent({
+              store: options.extensionStore,
+              ...(extensions.maxExtensions === undefined
+                ? {}
+                : { maxExtensions: extensions.maxExtensions as number }),
+            }),
+          ),
           // Consultar no concede privilegios: `list_extensions` va también en la composición
           // ordinaria (Q3 del plan de M16). Instalar, retirar y construir son del Creator (M16.4).
-          listExtensionsTool(),
+          sessionNode("list-extensions", listExtensionsTool()),
           ...(extra.authoring === undefined ? [] : [
-            installExtensionTool({ store: options.extensionStore }),
-            removeExtensionTool({ store: options.extensionStore }),
-            authoringTools({ builder: extra.authoring }),
+            sessionNode(
+              "install-extension",
+              installExtensionTool({ store: options.extensionStore }),
+            ),
+            sessionNode(
+              "remove-extension",
+              removeExtensionTool({ store: options.extensionStore }),
+            ),
+            sessionNode("authoring", authoringTools({ builder: extra.authoring })),
           ]),
         )
       }
-      components.push(agentComponent())
-      return components
+      nodes.push(sessionNode("agent", agentComponent()))
+      return nodes
     },
   }
 }

@@ -1,5 +1,6 @@
 /** Presentación de la ayuda, las listas y la selección validada. */
 import type { CapabilityOptions } from "@rorqual/harness"
+import type { Closure, ClosureNode } from "./closure.ts"
 import type { FlagSpec, LaunchLayout, Secrets, Selection } from "./contracts.ts"
 import { flagKey, modeNames, ROOT_FLAGS } from "./args.ts"
 
@@ -71,11 +72,87 @@ export function renderModes(registry: ReadonlyMap<string, Described>): string {
     .join("\n")
 }
 
+/** Lo que imprime `--show`: la selección validada y el cierre, sin montar nada. */
+interface ShowData {
+  readonly mode: string
+  readonly origin: string
+  readonly composition: string
+  readonly root: Readonly<Record<string, unknown>>
+  readonly options: Readonly<Record<string, string>>
+  readonly secrets: Readonly<Record<string, string>>
+  readonly capabilities: readonly string[]
+  readonly layout: Readonly<Record<string, string | null>>
+  readonly components: readonly string[]
+  readonly closure: Closure
+}
+
 /**
- * Selección validada y componentes del modo, sin montar nada.
+ * Reúne lo que `--show` presenta.
  *
  * Los secretos se redactan: `--show` se puede registrar o pegar en un informe. No se imprime el
- * árbol de sesión, que lo decide `SessionStoreOptions.composition`.
+ * árbol de sesión —lo decide la composición— sino sus nodos, que son el cierre.
+ */
+function showData(
+  composition: Showable,
+  selection: Selection,
+  secrets: Secrets,
+  layout: LaunchLayout,
+  capabilities: CapabilityOptions,
+  closure: Closure,
+): ShowData {
+  const flags = [...ROOT_FLAGS, ...composition.flags]
+    .filter((spec) => !ROOT_FLAGS.includes(spec))
+    .sort((left, right) => left.name.localeCompare(right.name))
+  const options: Record<string, string> = {}
+  const redacted: Record<string, string> = {}
+  for (const spec of flags) {
+    const key = flagKey(spec.name)
+    if (spec.secret) {
+      redacted[spec.name] = secrets[key] === undefined ? "<sin definir>" : "<redactado>"
+      continue
+    }
+    const value = selection.options[key]
+    options[spec.name] = value === undefined ? "<sin definir>" : formatValue(value)
+  }
+  return {
+    mode: selection.mode,
+    origin: selection.source.kind === "argv"
+      ? "argv"
+      : `perfil ${selection.source.name}@${selection.source.digest}`,
+    composition: selection.composition,
+    root: {
+      executionMode: selection.root.executionMode,
+      local: selection.root.local === true,
+    },
+    options,
+    secrets: redacted,
+    capabilities: Object.keys(capabilities).sort(),
+    layout: {
+      home: layout.home ?? null,
+      sessions: layout.sessions,
+      extensions: layout.extensions ?? null,
+    },
+    components: composition.components(selection.options),
+    closure,
+  }
+}
+
+/** Una línea del cierre: el id y, si los tiene, sus aristas y su identidad. */
+function closureLine(entry: ClosureNode, width: number): string {
+  const parts: string[] = []
+  if (entry.consumes.length > 0) parts.push(`consume=${entry.consumes.join(",")}`)
+  if (entry.provides.length > 0) parts.push(`proporciona=${entry.provides.join(",")}`)
+  if (entry.hash !== undefined) parts.push(`hash=${entry.hash}`)
+  if (entry.link === "resolved") parts.push("enlace=resolved")
+  if (entry.disabled) parts.push("deshabilitado")
+  return `  ${entry.id.padEnd(width)}${parts.length === 0 ? "" : `  ${parts.join(" ")}`}`
+}
+
+/**
+ * Selección validada y cierre del plan, sin montar nada (D218).
+ *
+ * El cierre se imprime entero porque es lo que audita un despliegue; `--json` da la misma
+ * información a una máquina.
  */
 export function renderShow(
   composition: Showable,
@@ -83,35 +160,74 @@ export function renderShow(
   secrets: Secrets,
   layout: LaunchLayout,
   capabilities: CapabilityOptions,
+  closure: Closure,
 ): string {
-  const flags = [...ROOT_FLAGS, ...composition.flags]
-    .filter((spec) => !ROOT_FLAGS.includes(spec))
-    .sort((left, right) => left.name.localeCompare(right.name))
-  const options = flags.map((spec) => {
-    const key = flagKey(spec.name)
-    if (spec.secret) {
-      return `${spec.name}=${secrets[key] === undefined ? "<sin definir>" : "<redactado>"}`
-    }
-    const value = selection.options[key]
-    return `${spec.name}=${value === undefined ? "<sin definir>" : formatValue(value)}`
-  })
-  const extensions = layout.extensions === undefined ? "" : ` extensions=${layout.extensions}`
-  const origin = selection.source.kind === "argv"
-    ? "argv"
-    : `perfil ${selection.source.name}@${selection.source.digest}`
-  const mounted = Object.keys(capabilities).sort()
-  const components = composition.components(selection.options)
+  const data = showData(composition, selection, secrets, layout, capabilities, closure)
+  const options = [
+    ...Object.entries(data.options).map(([name, value]) => `${name}=${value}`),
+    ...Object.entries(data.secrets).map(([name, value]) => `${name}=${value}`),
+  ]
+  const extensions = data.layout.extensions === null ? "" : ` extensions=${data.layout.extensions}`
+  const width = Math.max(0, ...closure.nodes.map((node) => node.id.length))
   return [
     "selección v2",
-    `modo: ${selection.mode}`,
-    `origen: ${origin}`,
-    `composición: ${selection.composition}`,
-    `raíz: execution-mode=${selection.root.executionMode} local=${selection.root.local === true}`,
+    `modo: ${data.mode}`,
+    `origen: ${data.origin}`,
+    `composición: ${data.composition}`,
+    `raíz: execution-mode=${data.root.executionMode} local=${data.root.local === true}`,
     `opciones: ${options.join(" ")}`,
-    `capacidades: ${mounted.length === 0 ? "ninguna" : mounted.join(", ")}`,
-    `resuelto: home=${layout.home ?? "<sin home>"} sessions=${layout.sessions}${extensions}`,
-    `componentes: ${components.length === 0 ? "ninguno" : components.join(", ")}`,
+    `capacidades: ${data.capabilities.length === 0 ? "ninguna" : data.capabilities.join(", ")}`,
+    `resuelto: home=${
+      data.layout.home ?? "<sin home>"
+    } sessions=${data.layout.sessions}${extensions}`,
+    `componentes: ${data.components.length === 0 ? "ninguno" : data.components.join(", ")}`,
+    `cierre: ${closure.fingerprint} (${
+      closure.nodes.length === 0 ? "sin nodos" : `${closure.nodes.length} nodos`
+    })`,
+    ...closure.nodes.map((node) => closureLine(node, width)),
   ].join("\n")
+}
+
+/** El mismo `--show`, como JSON para una máquina (D218). */
+export function renderShowJson(
+  composition: Showable,
+  selection: Selection,
+  secrets: Secrets,
+  layout: LaunchLayout,
+  capabilities: CapabilityOptions,
+  closure: Closure,
+): string {
+  const data = showData(composition, selection, secrets, layout, capabilities, closure)
+  return JSON.stringify(
+    {
+      v: 2,
+      mode: data.mode,
+      origin: data.origin,
+      composition: data.composition,
+      root: data.root,
+      options: data.options,
+      secrets: data.secrets,
+      capabilities: data.capabilities,
+      layout: data.layout,
+      components: data.components,
+      closure: {
+        fingerprint: closure.fingerprint,
+        keys: closure.keys,
+        nodes: [...closure.nodes, ...closure.inactive].map((node) => ({
+          id: node.id,
+          mount: node.mount,
+          link: node.link,
+          ...(node.hash === undefined ? {} : { hash: node.hash }),
+          ...(node.format === undefined ? {} : { format: node.format }),
+          provides: node.provides,
+          consumes: node.consumes,
+          disabled: node.disabled,
+        })),
+      },
+    },
+    null,
+    2,
+  )
 }
 
 /** Una línea de `--list-profiles`: la declaración legible, o el motivo de que no lo sea. */

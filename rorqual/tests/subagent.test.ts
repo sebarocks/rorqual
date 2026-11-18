@@ -558,9 +558,8 @@ Deno.test("la entrada delegating monta la capacidad y las tools de sus presets",
   await ctx.use(memorySessionProvider(), config).await()
   await ctx.use(promptComponent(), config).await()
   await ctx.use(containmentProvider(config.containment), config).await()
-  const tree = entry.build({})
-  for (const component of Array.isArray(tree) ? tree : [tree]) {
-    await ctx.use(component, config).await()
+  for (const node of entry.build({})) {
+    await ctx.use(node.component, config).await()
   }
 
   const names = ctx.tools.list().map((tool) => tool.name)

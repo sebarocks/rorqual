@@ -318,7 +318,13 @@ export type Parsed =
   | { readonly kind: "version" }
   | { readonly kind: "list-modes" }
   | { readonly kind: "list-profiles" }
-  | { readonly kind: "show"; readonly selection: Selection; readonly secrets: Secrets }
+  | {
+    readonly kind: "show"
+    readonly selection: Selection
+    readonly secrets: Secrets
+    /** Imprime el cierre como JSON en vez de la vista legible (D218). */
+    readonly json: boolean
+  }
 
 /** Todo lo que `launch` necesita de un host. */
 export interface LaunchConfig<P extends LauncherPorts> {

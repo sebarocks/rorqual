@@ -525,7 +525,7 @@ existente.
 | ---------------------------------- | ----------------------------------------------------------------- |
 | `--profile <nombre>`               | Lee `profiles/<nombre>/profile.json` y lo usa como defaults.      |
 | `--list-profiles`                  | Lista nombre, composición y plataforma; marca el perfil ilegible. |
-| `--show <modo> --profile <nombre>` | Valida la selección y las capacidades **sin montar**.             |
+| `--show <modo> --profile <nombre>` | Valida la selección y el cierre **sin montar**; `--json` lo da como dato. |
 | `--local`                          | Mueve sesiones, extensiones y reglas a `<workspace>/.rorqual`.    |
 | `--sessions <dir>`                 | Fija la raíz de sesiones; gana al perfil y al home.               |
 

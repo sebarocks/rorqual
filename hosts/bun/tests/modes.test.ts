@@ -179,8 +179,7 @@ test("bun: capabilities monta shell con la allowlist del despliegue", () => {
   const capabilities = options.sessionCompositions?.find((entry) => entry.name === "capabilities")
   if (capabilities === undefined) throw new Error("capabilities must be registered with a layout")
   assertEquals(capabilities.kinds?.includes("shell"), true)
-  const tree = capabilities.build({})
-  const list = Array.isArray(tree) ? tree : [tree]
+  const list = capabilities.build({}).map((node) => node.component)
   assert(
     list.some((component) => component.provide?.includes("shell")),
     "the deployment must mount the shell capability",

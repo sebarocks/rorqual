@@ -15,10 +15,14 @@ import {
   isJsonSerializable,
   llmProvider,
   runManagerComponent,
+  SESSION_STORE_KEYS,
   type SessionCompositionEntry,
+  type SessionNode,
+  sessionNodes,
   sessionStoreComponent,
   toolsProvider,
 } from "@rorqual/harness"
+import { type Closure, ClosureError, resolveClosure } from "./closure.ts"
 import {
   EMPTY_SECRETS,
   type Handle,
@@ -33,6 +37,7 @@ import {
   invalidSelectionError,
   LauncherError,
   missingPortError,
+  planError,
   unknownCompositionError,
   unknownModeError,
 } from "./errors.ts"
@@ -57,7 +62,7 @@ export async function compose<P extends LauncherPorts>(
   readPorts(ports, selection.mode)
   const layout = resolveLayout(selection, ports)
 
-  const resolved = resolveComposition(root, selection)
+  const resolved = await resolveComposition(root, selection, ports, layout)
   const ctx = Context.create()
   try {
     for (const component of rootComponents(selection, ports, root, layout, resolved)) {
@@ -164,14 +169,23 @@ function readPorts(ports: LauncherPorts, mode: string): void {
  * Las opciones se validan aquí, antes de construir nada: una capacidad que la entrada no monta o
  * una opción que no declara es `invalid_selection` con el mensaje del validador.
  */
-export function resolveComposition(
-  root: RootOptions,
-  selection: Selection,
-): {
+export interface ResolvedComposition {
   readonly name: string
   readonly options: CapabilityOptions
-  readonly tree: Component | readonly Component[]
-} {
+  /** Nodos en orden de declaración, antes de ordenar por claves. */
+  readonly nodes: readonly SessionNode[]
+  /** El cierre resuelto: es lo que `--show` imprime y lo que se hashea. */
+  readonly closure: Closure
+  /** Componentes ya ordenados por el cierre: lo que se monta. */
+  readonly tree: readonly Component[]
+}
+
+export async function resolveComposition<P extends LauncherPorts>(
+  root: RootOptions,
+  selection: Selection,
+  ports: P,
+  layout: LaunchLayout,
+): Promise<ResolvedComposition> {
   const entries = compositionEntries(root)
   const entry = entries.find((candidate) => candidate.name === selection.composition)
   if (entry === undefined) {
@@ -181,19 +195,65 @@ export function resolveComposition(
     )
   }
   const capabilities = selection.capabilities
+  let options: CapabilityOptions = {}
   if (entry.options === undefined) {
     if (capabilities !== undefined && Object.keys(capabilities).length > 0) {
       throw invalidSelectionError(`composition "${entry.name}" declares no capability options`)
     }
-    return { name: entry.name, options: {}, tree: entry.build({}) }
+  } else {
+    try {
+      options = entry.options(capabilities ?? {})
+    } catch (error) {
+      throw invalidSelectionError(`${entry.name}: ${describe(error)}`)
+    }
   }
-  let options: CapabilityOptions
+  const nodes = entry.build(options)
+  const byId = new Map(nodes.map((node) => [node.id, node.component]))
+  let closure: Closure
   try {
-    options = entry.options(capabilities ?? {})
+    closure = await resolveClosure({
+      declared: nodes.map((node) => ({ id: node.id })),
+      installed: nodes.map((node) => ({
+        id: node.id,
+        mount: "session",
+        provides: node.component.provide,
+        consumes: node.component.inject,
+      })),
+      available: availableKeys(selection, ports, root, layout),
+    })
   } catch (error) {
-    throw invalidSelectionError(`${entry.name}: ${describe(error)}`)
+    // Un cierre que no se resuelve es un fallo de composición: se informa con su causa y no se
+    // monta nada.
+    if (error instanceof ClosureError) throw planError(error.message)
+    throw error
   }
-  return { name: entry.name, options, tree: entry.build(options) }
+  return {
+    name: entry.name,
+    options,
+    nodes,
+    closure,
+    tree: closure.nodes.map((node) => byId.get(node.id)!),
+  }
+}
+
+/**
+ * Claves que el árbol raíz publica antes de montar la composición de sesión.
+ *
+ * Incluye las del store por sesión (`SESSION_STORE_KEYS`): se publican al abrir cada sesión, así que
+ * el cierre las cuenta como disponibles. Se calcula con un árbol de sesión vacío porque las claves
+ * del árbol raíz no dependen de él.
+ */
+function availableKeys<P extends LauncherPorts>(
+  selection: Selection,
+  ports: P,
+  root: RootOptions,
+  layout: LaunchLayout,
+): readonly string[] {
+  const keys = new Set<string>(SESSION_STORE_KEYS)
+  for (const component of rootComponents(selection, ports, root, layout, { tree: [] })) {
+    for (const key of component.provide) keys.add(key)
+  }
+  return [...keys]
 }
 
 /** Entradas del despliegue, con el azúcar de `sessionComposition` como `default`. */
@@ -211,7 +271,7 @@ function sugarEntry(tree: Component | readonly Component[]): SessionCompositionE
   return {
     name: "default",
     description: "Composición del entrypoint.",
-    build: () => tree,
+    build: () => sessionNodes(tree),
   }
 }
 
@@ -224,7 +284,7 @@ function rootComponents<P extends LauncherPorts>(
   ports: P,
   root: RootOptions,
   layout: LaunchLayout,
-  resolved: { readonly tree: Component | readonly Component[] },
+  resolved: { readonly tree: readonly Component[] },
 ): readonly Component[] {
   if (root === undefined || root === null || root.llm === undefined) {
     throw new LauncherError("unavailable", "RootOptions.llm is required to mount the harness")

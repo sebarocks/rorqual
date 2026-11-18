@@ -17,6 +17,7 @@ import {
   renderModes,
   renderProfiles,
   renderShow,
+  renderShowJson,
 } from "./render.ts"
 import type {
   Handle,
@@ -90,19 +91,34 @@ export async function launch<P extends LauncherPorts>(
       return 2
     }
     let layout: LaunchLayout
-    let resolved: ReturnType<typeof resolveComposition>
+    let resolved: Awaited<ReturnType<typeof resolveComposition>>
     try {
       layout = resolveLayout(parsed.selection, config.ports)
-      // `--show` valida la composición y las capacidades sin montar nada: el registro y los
-      // validadores se ejercitan, pero no se crea una sesión ni se toca el transporte.
-      resolved = resolveComposition(resolveRoot(config.root, layout), parsed.selection)
+      // `--show` valida la composición, las capacidades y el cierre sin montar nada: el registro y
+      // los validadores se ejercitan, pero no se crea una sesión ni se toca el transporte.
+      resolved = await resolveComposition(
+        resolveRoot(config.root, layout),
+        parsed.selection,
+        config.ports,
+        layout,
+      )
     } catch (error) {
       const failure = asLauncherError(error)
       if (!failure) throw error
       report(`${config.host}: ${failure.message}`)
       return failure.exitCode
     }
-    output(renderShow(composition, parsed.selection, parsed.secrets, layout, resolved.options))
+    const render = parsed.json ? renderShowJson : renderShow
+    output(
+      render(
+        composition,
+        parsed.selection,
+        parsed.secrets,
+        layout,
+        resolved.options,
+        resolved.closure,
+      ),
+    )
     return 0
   }
 

@@ -40,9 +40,10 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 9 — M23    | MCP por sesión                         | cerrada  | 1020              |
 | Etapa 10 — M11   | Subagentes                             | cerrada  | 1063              |
 | Etapa 11         | Decisiones del nivel 3 (D201–D225)     | cerrada  | 1063              |
-| Etapa 12         | A1: perfil v2 y cierre como dato       | en curso | 1081              |
+| Etapa 12         | A1: perfil v2 y cierre como dato       | cerrada  | 1081              |
+| Etapa 13         | A1: cierre en --show y montaje         | cerrada  | 1086              |
 
-La suite vigente es **1081** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+La suite vigente es **1086** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
 contrato de plataforma es **28/29/28** y el contrato de modos **20/20/20** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
@@ -52,8 +53,9 @@ están hechas; M16.5 (publicación del paquete de autoría) queda fuera de alcan
 carrier nuevo y la deuda P21 quedó cerrada. **M11 (subagentes) está cerrada** (D193–D200), con la
 entrada `delegating` y el fan-out acotado. Lo que sigue del backlog es **M17 (REPL extensible)**,
 en curso con la entrega (a) y parte de la (b), **M21 (ACP para editores, M21.4–M21.6)** y la deuda
-abierta. **El nivel 3 tiene las 24 decisiones cerradas** (D201–D225) y su Etapa A1 en curso: el
-perfil v2 y el cierre como dato están hechos, y falta montar desde el cierre ([`nivel-3.md`](nivel-3.md)).
+abierta. **El nivel 3 tiene las 24 decisiones cerradas** (D201–D225) y su **Etapa A1 hecha**: perfil
+v2, cierre como dato, `--show` con el cierre y montaje desde él. Faltan A2 (identidad) y B (modo de
+terceros) ([`nivel-3.md`](nivel-3.md)).
 
 ## Convenciones
 
@@ -2473,3 +2475,39 @@ deshabilitado y con proveedor no declarado, ciclo, hash, duplicados, huella y di
 —v1 rechazado, lista vacía o repetida, dos incorporados, incorporado deshabilitado, hash mal formado
 y claves de más en la entrada—. La suite pasa de 1063 a **1081** y `deno task verify` está en 0 en
 Deno, Node y Bun. Los tests de host y el contrato de plataforma migran sus perfiles a v2.
+
+## Etapa 13 — A1. El cierre en `--show` y el montaje desde el cierre (D209, D211, D218, D225)
+
+Cierra la Etapa A1: el árbol de sesión deja de ser una lista de componentes y pasa a ser un cierre
+de nodos con claves, y `--show` imprime ese cierre.
+
+**El árbol de sesión son nodos.** `SessionCompositionEntry.build()` devuelve `SessionNode[]` —id más
+componente— en vez de componentes (`rorqual/src/composition.ts`). Las claves que ordenan son las del
+componente, `inject`/`provide`, no una segunda declaración: el nodo no repite nada. Las tres entradas
+registradas, `default`, `capabilities`, `creator` y `delegating`, dan id a cada nodo —`approval`,
+`fs`, `fs-tools`, `prompt`, `compaction`, `extensions`, `agent`, …—, y el azúcar
+`RootOptions.sessionComposition` envuelve un árbol suelto con ids `node-N`.
+
+**El lanzador resuelve y monta en el orden del cierre.** `resolveComposition(root, selection, ports,
+layout)` construye los nodos, resuelve el cierre contra las claves del árbol raíz más
+`SESSION_STORE_KEYS` —las que el store publica por sesión: `session`, `audit`— y devuelve los
+componentes ya ordenados. `compose` monta esos. El desempate del orden topológico es el **orden de
+declaración**, no el id: así el orden que el árbol escribía a mano se conserva cuando ya es válido y
+el cierre solo mueve un nodo cuando una clave lo exige. Un `consumes` que el cierre no satisface o
+un ciclo salen como `invalid_plan` (código 1) antes de montar nada.
+
+**`--show` imprime el cierre y `--json` lo da como dato.** `--show` añade la huella del plan y una
+línea por nodo con sus claves, y `--json` devuelve el mismo objeto —selección, layout, componentes del
+modo, cierre con `fingerprint`, `keys` y nodos— serializado. `--json` solo vale con `--show`: en un
+modo es error de uso. Los secretos siguen redactados en las dos formas.
+
+**Lo que no cambia.** El orden de montaje observable, porque el desempate conserva la declaración; la
+selección, los modos y el contrato de `Composition`; y el store, el descriptor y el índice, que son
+A2. Las entradas del loader siguen siendo las de los artefactos: convertirlas en nodos del cierre
+espera a que el nodo sea un árbol.
+
+**Validación.** Cuatro pruebas nuevas: `--show` imprime huella y nodos y respeta el orden por claves,
+`--json` devuelve el cierre como dato, un cierre irresoluble devuelve 1 sin montar, y `--json` sin
+`--show` es error de uso. La suite pasa de 1081 a **1086** y `deno task verify` está en 0 en Deno,
+Node y Bun; contratos 28/29/28 y modos 20/20/20 en los tres hosts. Los tests de host migran al árbol
+de nodos.

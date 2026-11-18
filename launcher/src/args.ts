@@ -50,6 +50,12 @@ export const ROOT_FLAGS: readonly FlagSpec[] = [
     description: "Sesiones, extensiones y reglas bajo <workspace>/.rorqual (D119)",
     default: false,
   },
+  {
+    name: "json",
+    kind: "boolean",
+    description: "Imprime el cierre de --show como JSON (solo con --show)",
+    default: false,
+  },
 ]
 
 /** Convierte el nombre de un flag a la clave de `Selection.options` (`no-sse` → `noSse`). */
@@ -125,8 +131,12 @@ export function parse<P extends LauncherPorts>(
       if (!composition) throw unknownModeError(mode, known)
       const rest = argv.slice(index + 2)
       if (rest.includes("--help")) return { kind: "help", mode }
-      const { selection, secrets } = parseModeFlags(composition, rest, seed)
-      return { kind: "show", selection, secrets }
+      // `--json` es presentación: se aparta antes de las flags del modo para que no entre en la
+      // selección, que es dato y no lleva la forma en que se imprime.
+      const json = rest.includes("--json")
+      const flags = rest.filter((token) => token !== "--json")
+      const { selection, secrets } = parseModeFlags(composition, flags, seed)
+      return { kind: "show", selection, secrets, json }
     }
     throw usageError(`unknown option: ${token}`)
   }
@@ -144,6 +154,7 @@ function parseMode<P extends LauncherPorts>(
   seed?: SelectionSeed,
 ): Parsed {
   if (tokens.includes("--help")) return { kind: "help", mode: composition.name }
+  if (tokens.includes("--json")) throw usageError("--json is only valid with --show")
   const { selection, secrets } = parseModeFlags(composition, tokens, seed)
   return { kind: "selection", selection, secrets }
 }

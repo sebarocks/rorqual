@@ -8,12 +8,14 @@ export type LauncherErrorCode =
   | "invalid_profile"
   | "unknown_composition"
   | "platform_mismatch"
+  | "invalid_plan"
 
 /**
  * Falla del lanzador.
  *
  * `usage` y `unknown_mode` son errores de línea de comandos (código 2): el host imprime el mensaje,
- * la ayuda y no monta nada. `missing_port` y `unavailable` son fallos de composición (código 1).
+ * la ayuda y no monta nada. `missing_port`, `invalid_plan` y `unavailable` son fallos de composición
+ * (código 1): la línea de comandos era correcta y lo que no se puede resolver es el plan.
  */
 export class LauncherError extends Error {
   readonly code: LauncherErrorCode
@@ -70,6 +72,14 @@ export function unknownCompositionError(
     "unknown_composition",
     `unknown composition "${name}"; known compositions: ${list}`,
   )
+}
+
+/**
+ * El cierre no se puede resolver: una clave sin proveedor, un ciclo o un nodo declarado que no está
+ * instalado (D209, D225). Es un error del plan y no del montaje: no se monta nada.
+ */
+export function planError(message: string): LauncherError {
+  return new LauncherError("invalid_plan", message)
 }
 
 /** Un perfil declarado para otro host. */

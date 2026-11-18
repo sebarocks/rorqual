@@ -41,7 +41,7 @@ Deno.test("closure: un proveedor se monta antes que su consumidor", async () => 
   assertEquals(closure.nodes.map((entry) => entry.id), ["carrier", "surface"])
 })
 
-Deno.test("closure: sin aristas el orden es por id y no depende de la declaración", async () => {
+Deno.test("closure: sin aristas el orden es el de declaración y la huella no cambia", async () => {
   const first = await resolveClosure({
     declared: [declared("b"), declared("a"), declared("c")],
     installed: [node("a"), node("b"), node("c")],
@@ -50,7 +50,10 @@ Deno.test("closure: sin aristas el orden es por id y no depende de la declaraci�
     declared: [declared("c"), declared("a"), declared("b")],
     installed: [node("c"), node("b"), node("a")],
   })
-  assertEquals(first.nodes.map((entry) => entry.id), ["a", "b", "c"])
+  // El desempate es la declaración: el orden escrito a mano se conserva si ya es válido.
+  assertEquals(first.nodes.map((entry) => entry.id), ["b", "a", "c"])
+  assertEquals(reordered.nodes.map((entry) => entry.id), ["c", "a", "b"])
+  // La huella no depende del orden: es el mismo conjunto.
   assertEquals(first.fingerprint, reordered.fingerprint)
 })
 

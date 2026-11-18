@@ -205,8 +205,13 @@ export {
   defaultComposition,
   defaultCompositionEntry,
   type DefaultCompositionOptions,
+  defaultNodes,
   delegatingComposition,
+  SESSION_STORE_KEYS,
   type SessionCompositionEntry,
+  type SessionNode,
+  sessionNode,
+  sessionNodes,
 } from "./src/composition.ts"
 export {
   approvalComponent,

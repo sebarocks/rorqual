@@ -180,8 +180,22 @@ Deno.test("parse: rechaza un registro incoherente", () => {
   )
 })
 
+Deno.test("parse: --json se acepta con --show y se rechaza en un modo", () => {
+  const show = parse(["--show", "repl", "--json"], registry)
+  assertEquals(show.kind, "show")
+  if (show.kind === "show") assertEquals(show.json, true)
+  const plain = parse(["--show", "repl"], registry)
+  if (plain.kind === "show") assertEquals(plain.json, false)
+  assertThrows(() => parse(["repl", "--json"], registry), LauncherError)
+})
+
 Deno.test("parse: los flags del lanzador son estables", () => {
-  assertEquals(ROOT_FLAGS.map((flag) => flag.name), ["sessions", "execution-mode", "local"])
+  assertEquals(ROOT_FLAGS.map((flag) => flag.name), [
+    "sessions",
+    "execution-mode",
+    "local",
+    "json",
+  ])
 })
 
 Deno.test("parse: una selección de otra versión no se produce", () => {

@@ -241,8 +241,10 @@ function checkCompleteness(
 /**
  * Orden topológico de montaje: un proveedor va antes que su consumidor.
  *
- * El desempate es por id, para que dos resoluciones del mismo conjunto produzcan el mismo orden. Un
- * ciclo se informa con los nodos que no llegaron a ordenarse, que son exactamente los del ciclo.
+ * El desempate es el orden de declaración, no el id: así el orden que hoy escribe a mano el árbol de
+ * sesión se conserva tal cual cuando ya es un orden válido, y el cierre solo mueve un nodo cuando una
+ * clave lo exige. Es determinista porque la declaración lo es. Un ciclo se informa con los nodos que
+ * no llegaron a ordenarse, que son exactamente los del ciclo.
  */
 function orderNodes(nodes: readonly ClosureNode[]): readonly ClosureNode[] {
   const byId = new Map(nodes.map((node) => [node.id, node]))
@@ -264,8 +266,8 @@ function orderNodes(nodes: readonly ClosureNode[]): readonly ClosureNode[] {
     pending.set(node.id, before.size)
     for (const provider of before) dependents.get(provider)!.push(node.id)
   }
+  const position = new Map(nodes.map((node, index) => [node.id, index]))
   const ready = nodes.map((node) => node.id).filter((id) => pending.get(id) === 0)
-    .sort(compareIds)
   const ordered: ClosureNode[] = []
   while (ready.length > 0) {
     const id = ready.shift()!
@@ -275,7 +277,7 @@ function orderNodes(nodes: readonly ClosureNode[]): readonly ClosureNode[] {
       pending.set(dependent, left)
       if (left === 0) {
         ready.push(dependent)
-        ready.sort(compareIds)
+        ready.sort((left, right) => position.get(left)! - position.get(right)!)
       }
     }
   }

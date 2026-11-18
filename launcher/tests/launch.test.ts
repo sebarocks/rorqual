@@ -1,5 +1,6 @@
 /** Ciclo de `launch`: presentación, códigos de salida y entrega al driver (M15.1). */
 import { assertEquals } from "@std/assert"
+import type { Component } from "@stroma/core"
 import { launch } from "../src/launch.ts"
 import { defaultModes } from "../src/modes/modes.ts"
 import { basePorts, fakeProfiles, rootOptions, scriptedStdin } from "./support/fakes.ts"
@@ -9,6 +10,11 @@ const common = { host: "test", version: "0.1.0", registry, root: rootOptions() }
 
 const unreachable = () => {
   throw new Error("the driver must not run")
+}
+
+/** Un componente con las claves dadas, para probar el orden y la completitud del cierre. */
+function keyed(inject: Component["inject"], provide: Component["provide"]): Component {
+  return { inject, provide, apply: async function* () {} }
 }
 
 Deno.test("launch: --version imprime host y versión", async () => {
@@ -172,6 +178,73 @@ Deno.test("launch: --show con perfil registra el origen y la composición", asyn
   assertEquals(text.includes("origen: perfil dev@"), true)
   assertEquals(text.includes("composición: default"), true)
   assertEquals(text.includes("capacidades: ninguna"), true)
+})
+
+Deno.test("launch: --show imprime el cierre con su huella y sus nodos", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    root: rootOptions({
+      sessionCompositions: [{
+        name: "default",
+        description: "base",
+        build: () => [
+          { id: "consumidor", component: keyed(["fs"], []) },
+          { id: "proveedor", component: keyed([], ["fs"]) },
+        ],
+      }],
+    }),
+    argv: ["--show", "repl"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  const text = ports.lines.join("\n")
+  assertEquals(/cierre: [0-9a-f]{64} \(2 nodos\)/.test(text), true)
+  // El proveedor se monta antes que su consumidor aunque se declaren al revés.
+  const lines = text.split("\n")
+  const provider = lines.findIndex((line) => line.includes("proveedor"))
+  const consumer = lines.findIndex((line) => line.includes("consumidor"))
+  assertEquals(provider > 0 && consumer > provider, true)
+})
+
+Deno.test("launch: --json imprime el cierre como dato", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    argv: ["--show", "repl", "--json"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  const view = JSON.parse(ports.lines.join("\n"))
+  assertEquals(view.v, 2)
+  assertEquals(view.mode, "repl")
+  assertEquals(/^[0-9a-f]{64}$/.test(view.closure.fingerprint), true)
+  // Sin registro, el árbol es el azúcar del entrypoint: ids `node-N`, con el agente al final.
+  assertEquals(/^node-\d+$/.test(view.closure.nodes.at(-1).id), true)
+  assertEquals(view.closure.nodes.at(-1).provides.includes("agent"), true)
+})
+
+Deno.test("launch: un cierre que no se resuelve devuelve 1 y no monta", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    root: rootOptions({
+      sessionCompositions: [{
+        name: "default",
+        description: "base",
+        build: () => [{ id: "solo", component: keyed(["compaction"], []) }],
+      }],
+    }),
+    argv: ["--show", "repl"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 1)
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes("compaction"), true)
+  assertEquals(text.includes("does not satisfy"), true)
 })
 
 Deno.test("launch: --show valida las capacidades contra el registro sin montar", async () => {

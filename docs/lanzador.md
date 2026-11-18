@@ -215,9 +215,10 @@ modo, que imprime su propio `--help`. Es la regla de DSH
 ([`apps/cli/src/args.ts`](../research/deepseek-harness/apps/cli/src/args.ts)) y evita dos males: un
 namespace de subcomandos que crece sin control y un `--help` que no sabe de qué modo habla.
 
-`--show <modo>` imprime la selección validada y la lista de componentes que montaría, sin montar
-nada. Con la composición en código, es honesto: no promete el árbol de sesión, que es
-`SessionStoreOptions.composition` y se decide por sesión.
+`--show <modo>` imprime la selección validada y el **cierre** que montaría, sin montar nada: los
+nodos del árbol de sesión en orden de montaje, con sus claves, y la huella del plan (D218). `--json`
+da lo mismo como dato para una máquina. Con la composición en nodos (A1) deja de ser una promesa
+parcial: lo que imprime es el árbol que se monta, ni más ni menos.
 
 ## 8. Arranque de `serve` y `web`
 
@@ -332,8 +333,8 @@ para el bin de Node.
   ejemplos en la misma entrega en que el contrato del arnés los sustituya.
 - **El nombre.** `entrypoint` y «lanzador» son dos palabras para cosas distintas; usarlas mal
   convierte el documento en el problema que evita.
-- **`--show` como promesa.** Si imprime solo los componentes del modo, hay que decirlo; no es un
-  dump del árbol de sesión.
+- **`--show` como promesa.** Imprime el cierre del árbol de sesión y la huella del plan; si algún
+  día deja de cubrir lo que se monta, hay que decirlo.
 - **Tres bins.** Tres manifiestos, tres tareas y tres formas de arrancar; es el precio de tener tres
   runtimes, no del lanzador.
 
