@@ -46,8 +46,9 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 15         | A2.1: identidad del árbol              | cerrada  | 1099              |
 | Etapa 16         | A2.2: plan del perfil y cierre         | cerrada  | 1115              |
 | Etapa 17         | A2.3: recolección y registro del plan  | cerrada  | 1121              |
+| Etapa 18         | B.1: puertos y stop del modo          | cerrada  | 1124              |
 
-La suite vigente es **1121** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+La suite vigente es **1124** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
 contrato de plataforma es **26/27/26** y el contrato de modos **20/20/20** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
@@ -2706,3 +2707,30 @@ transcript.
 
 **Siguiente.** B.1 (`ports` y `stop`), B.2 (modo desde el store), B.3 (tarjeta de plan con diff y
 privilegio) y B.4 (modo de mensajería con Telegram).
+
+## Etapa 18 — B.1. Puertos y stop del modo (D201)
+
+Primera entrega de B: el contrato de modo gana las dos piezas que un modo de terceros necesita para
+declararse de forma honesta. **No incluye** el modo desde el store, la tarjeta de plan ni el caso de
+uso de mensajería; eso es B.2, B.3 y B.4.
+
+**Los puertos se validan antes de montar.** `Composition.ports` es una lista de claves de
+`LauncherPorts`; `compose` la recorre antes de resolver el layout y montar el árbol raíz. Un modo que
+necesita `stdin` falla cerrado nombrando el puerto y el modo, no a mitad del montaje. Los seis modos
+de primera parte declaran los suyos (`acp`/`repl` `stdin`, `ask` `terminal`, `profile`
+`extensionStore`, `serve` `serve`, `web` `serve` y `assets`); `profile` deja `terminal` a la
+operación porque `--gc` no lo necesita. `--show` y la ayuda del modo imprimen `puertos`.
+
+**`stop` corre antes de `dispose` y una sola vez.** `Composition.stop` es el cierre de lo que vive
+fuera del árbol de fibers —un listener, un socket—. El `Handle.stop` es idempotente, invoca `stop`,
+revierte el contexto y solo después propaga el error de `stop`: un cierre que falla no deja fibers
+vivas. Los modos de primera parte no lo necesitan (el carrier y los bucles ya cierran por el
+contexto); B.4 lo usará para el listener de Telegram.
+
+**Validación.** Tres pruebas nuevas: `stop` antes de `dispose` y una sola vez, un `stop` que falla
+no impide `dispose` y propaga, y un puerto declarado se valida antes de montar. La suite pasa de
+1121 a **1124** y `deno task verify` está en 0 en Deno, Node y Bun; contratos 26/27/26 y modos
+20/20/20.
+
+**Documentación.** [`nivel-3.md`](nivel-3.md) marca B.1 hecha y el estado de B; el resto de B sigue
+en §7.1.

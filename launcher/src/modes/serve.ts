@@ -100,6 +100,7 @@ export const serveComposition: Composition<LauncherPorts> = {
   // El carrier publica `http`; el plan del perfil lo cuenta como disponible del ámbito `profile`
   // para que una superficie que lo inyecta se resuelva (A2.2).
   provides: ["http"],
+  ports: ["serve"],
   components: (options) => {
     const components = [
       "wire",

@@ -15,6 +15,7 @@ export const replComposition: Composition<LauncherPorts> = {
   description: "Sesión interactiva por entrada estándar.",
   flags: [],
   components: () => ["core-commands", "cli"],
+  ports: ["stdin"],
   mount: (_ctx, ports) => {
     if (ports.stdin === undefined) throw missingPortError("stdin", "repl")
     // Los built-ins son de la CLI, no del árbol raíz: `serve` no los monta.

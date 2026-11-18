@@ -225,6 +225,15 @@ export interface Composition<P extends LauncherPorts> {
    * plan.
    */
   readonly provides?: readonly string[]
+  /**
+   * Puertos del host que el modo **exige**, por clave de `LauncherPorts` (D201).
+   *
+   * `compose` los valida antes de montar el árbol raíz: un modo que necesita `stdin` falla cerrado
+   * nombrando el puerto y el modo, en vez de descubrirlo a mitad del montaje. Los puertos opcionales
+   * de una operación concreta —el `terminal` de `profile --install`— siguen comprobándose en el
+   * modo.
+   */
+  readonly ports?: readonly (keyof P & string)[]
   /** Nombres de los componentes que el modo monta; es lo que imprime `--show`. */
   readonly components: (options: Readonly<Record<string, unknown>>) => readonly string[]
   /** Valida la combinación de opciones; lanza un error de uso desde `parse`. */
@@ -257,6 +266,14 @@ export interface Composition<P extends LauncherPorts> {
     /** Plan del perfil y claves de base; ausente sin perfil (A2.2). */
     plan?: LaunchPlan,
   ) => Promise<void>
+  /**
+   * Cierre propio del modo (D201): se invoca al volver el driver y **antes** de `ctx.fiber.dispose()`.
+   *
+   * Es para lo que vive fuera del árbol de fibers —un listener, un socket, un proceso— y debe
+   * cerrarse aunque el modo haya fallado. Si lanza, el contexto se revierte igual y el error se
+   * propaga después.
+   */
+  readonly stop?: () => Promise<void> | void
 }
 
 /** Handle de una composición montada: contexto, selección, bucle y cierre idempotente. */

@@ -21,6 +21,7 @@ export const askComposition: Composition<LauncherPorts> = {
   description: "Abre un prompt de terminal y responde una consulta breve.",
   flags: [],
   components: () => [],
+  ports: ["terminal"],
   mount: (_ctx, ports) => {
     if (ports.terminal === undefined) throw missingPortError("terminal", "ask")
     return []

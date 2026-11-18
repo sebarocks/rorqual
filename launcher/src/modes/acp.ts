@@ -35,6 +35,7 @@ export const acpComposition: Composition<LauncherPorts> = {
   description: "Agente ACP v1 por stdin/stdout para un editor.",
   flags: FLAGS,
   components: () => ["acp-server"],
+  ports: ["stdin"],
   mount: (_ctx, ports, options) => {
     if (ports.stdin === undefined) throw missingPortError("stdin", "acp")
     return [

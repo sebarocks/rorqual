@@ -12,6 +12,7 @@ type Described = {
 
 type Showable = Described & {
   readonly flags: readonly FlagSpec[]
+  readonly ports?: readonly string[]
   readonly components: (options: Readonly<Record<string, unknown>>) => readonly string[]
 }
 
@@ -59,6 +60,9 @@ export function renderModeHelp(composition: Showable): string {
     ...flagLines([...ROOT_FLAGS, ...composition.flags], "  "),
     "",
     `Componentes: ${components.length === 0 ? "ninguno" : components.join(", ")}`,
+    ...(composition.ports === undefined || composition.ports.length === 0
+      ? []
+      : [`Puertos: ${composition.ports.join(", ")}`]),
   ]
   return lines.join("\n")
 }
@@ -83,6 +87,7 @@ interface ShowData {
   readonly capabilities: readonly string[]
   readonly layout: Readonly<Record<string, string | null>>
   readonly components: readonly string[]
+  readonly ports: readonly string[]
   readonly closure: Closure
   readonly plan?: LaunchPlan
 }
@@ -135,6 +140,7 @@ function showData(
       extensions: layout.extensions ?? null,
     },
     components: composition.components(selection.options),
+    ports: [...(composition.ports ?? [])],
     closure,
     ...(plan === undefined ? {} : { plan }),
   }
@@ -197,6 +203,7 @@ export function renderShow(
       data.layout.home ?? "<sin home>"
     } sessions=${data.layout.sessions}${extensions}`,
     `componentes: ${data.components.length === 0 ? "ninguno" : data.components.join(", ")}`,
+    `puertos: ${data.ports.length === 0 ? "ninguno" : data.ports.join(", ")}`,
     `cierre: ${closure.fingerprint} (${
       closure.nodes.length === 0 ? "sin nodos" : `${closure.nodes.length} nodos`
     })`,
@@ -248,6 +255,7 @@ export function renderShowJson(
       capabilities: data.capabilities,
       layout: data.layout,
       components: data.components,
+      ports: data.ports,
       closure: {
         fingerprint: closure.fingerprint,
         keys: closure.keys,

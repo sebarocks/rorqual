@@ -69,6 +69,13 @@ export async function compose<P extends LauncherPorts>(
   const composition = registry.get(selection.mode)
   if (!composition) throw unknownModeError(selection.mode, known)
   readPorts(ports, selection.mode)
+  // Los puertos que el modo declara se validan antes de montar nada (D201): un fallo aquí no deja
+  // un árbol raíz a medio montar.
+  for (const key of composition.ports ?? []) {
+    if ((ports as unknown as Record<string, unknown>)[key] === undefined) {
+      throw missingPortError(key, selection.mode)
+    }
+  }
   const layout = resolveLayout(selection, ports)
 
   const resolved = await resolveComposition(root, selection, ports, layout)
@@ -98,6 +105,7 @@ export async function compose<P extends LauncherPorts>(
   }
 
   const start = composition.start
+  const modeStop = composition.stop
   let stopping: Promise<void> | undefined
   return {
     ctx,
@@ -106,7 +114,18 @@ export async function compose<P extends LauncherPorts>(
       start: () => start(ctx, selection.options, ports, selection, plan),
     }),
     stop(): Promise<void> {
-      stopping ??= ctx.fiber.dispose()
+      stopping ??= (async () => {
+        let failure: unknown
+        if (modeStop !== undefined) {
+          try {
+            await modeStop()
+          } catch (error) {
+            failure = error
+          }
+        }
+        await ctx.fiber.dispose()
+        if (failure !== undefined) throw failure
+      })()
       return stopping
     },
   }

@@ -65,6 +65,7 @@ export const profileComposition: Composition<LauncherPorts> = {
   description: "Instala o retira un artefacto en un perfil, con confirmación por terminal.",
   flags: FLAGS,
   components: () => [],
+  ports: ["extensionStore"],
   mount: (_ctx, ports, options) => {
     if (ports.extensionStore === undefined) throw missingPortError("extensionStore", "profile")
     if (options.gc !== true && ports.terminal === undefined) {

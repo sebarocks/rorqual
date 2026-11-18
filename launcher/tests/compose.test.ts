@@ -56,6 +56,79 @@ Deno.test("compose: monta el árbol raíz y el modo repl", async () => {
   await handle.stop()
 })
 
+/** Modo mínimo con `stop` y un componente cuyo inverso deja rastro. */
+function stopMode(events: string[], stopFails = false): Composition<LauncherPorts> {
+  return {
+    name: "stopper",
+    description: "Modo de prueba con stop",
+    flags: [],
+    components: () => ["marker"],
+    mount: () => [
+      {
+        inject: [],
+        provide: [],
+        apply: async function* () {
+          yield () => {
+            events.push("dispose")
+          }
+        },
+      },
+    ],
+    stop: () => {
+      events.push("stop")
+      if (stopFails) throw new Error("boom")
+    },
+  }
+}
+
+function stopperSelection(): Selection {
+  return {
+    v: 2,
+    mode: "stopper",
+    root: {},
+    options: {},
+    source: { kind: "argv" },
+    composition: "default",
+  }
+}
+
+Deno.test("compose: stop del modo corre antes de dispose y una sola vez (D201)", async () => {
+  const events: string[] = []
+  const modes = new Map([["stopper", stopMode(events)]])
+  const handle = await compose(modes, stopperSelection(), basePorts(), rootOptions())
+  await handle.stop()
+  assertEquals(events, ["stop", "dispose"])
+  await handle.stop()
+  assertEquals(events, ["stop", "dispose"])
+})
+
+Deno.test("compose: un stop que falla no impide dispose y propaga el error (D201)", async () => {
+  const events: string[] = []
+  const modes = new Map([["stopper", stopMode(events, true)]])
+  const handle = await compose(modes, stopperSelection(), basePorts(), rootOptions())
+  await assertRejects(() => handle.stop(), Error, "boom")
+  assertEquals(events, ["stop", "dispose"])
+})
+
+Deno.test("compose: un puerto que el modo declara se valida antes de montar (D201)", async () => {
+  let mounted = false
+  const mode: Composition<LauncherPorts> = {
+    ...stopMode([]),
+    ports: ["stdin"],
+    mount: () => {
+      mounted = true
+      return []
+    },
+  }
+  const modes = new Map([["stopper", mode]])
+  const error = await launcherFailureOf(() =>
+    compose(modes, stopperSelection(), basePorts(), rootOptions())
+  )
+  assertEquals(error.code, "missing_port")
+  assertEquals(error.message.includes("stdin"), true)
+  assertEquals(mounted, false)
+})
+
 Deno.test("compose: un plugin raíz añade un comando a la CLI (M17)", async () => {
   const plugin: Component = {
     inject: ["commands"],
