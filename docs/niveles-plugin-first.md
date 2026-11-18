@@ -2,9 +2,9 @@
 
 | Campo       | Valor                                                                                                                                           |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado      | **Arquitectura.** El nivel 2 es el vigente (M14/M16 y M18 en el transporte); el nivel 3 es una dirección no comprometida (D163, P19).           |
+| Estado      | **Arquitectura.** El nivel 2 es el vigente; el nivel 3 tiene las 24 decisiones cerradas (D201–D225) y se implementa en A1, A2 y B ([`nivel-3.md`](nivel-3.md)). |
 | Ámbito      | Modelo de pluginización de Rorqual: composición, perfiles, modos, despliegue de extensiones y cliente.                                          |
-| Decisiones  | D131 (plugin-first), D156–D173 (M16 y cierre de Fase 14), D163 (nivel 3 no comprometido), D179 (M18: `serve`/`web` como plugins).               |
+| Decisiones  | D131 (plugin-first), D156–D173 (M16 y cierre de Fase 14), D179 (M18: `serve`/`web` como plugins) y D201–D225 (nivel 3).                      |
 | Documentos  | [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`nivel-3.md`](nivel-3.md), [`README.md`](README.md). |
 | Comparativa | [`research/comparativa-autoextension-modos-perfiles.md`](../research/comparativa-autoextension-modos-perfiles.md).                              |
 
@@ -49,7 +49,7 @@ punto de partida del documento:
 | **D158 — sin generación**                          | La cabecera v6 no lleva `generation` ni `profileDigest`; `profile` es metadata informativa. Se retiran snapshot, verificación y declaración archivada.                                                                                                                        |
 | **D162 — formato v6 sin compatibilidad**           | v4 y v5 se rechazan; el producto empieza en 1.0.0.                                                                                                                                                                                                                            |
 | **D173 — Fase 14 cerrada**                         | M16.5 (publicación) queda fuera de alcance. P19 (bundler real, multi-archivo, browser/workers, HMR, UI, recolección, nivel 3) y P20 (confirmación tipada) siguen abiertas.                                                                                                    |
-| **`serve` plugin-first**                           | **Hecho en M18 (D179):** `serve` y `web` son composiciones de plugins sobre el carrier; P21 cerrada. Abrir la superficie a artefactos de perfil (`mount: "profile"`) no se hizo y no está comprometido.                                                                       |
+| **`serve` plugin-first**                           | **Hecho en M18 (D179):** `serve` y `web` son composiciones de plugins sobre el carrier; P21 cerrada. Abrir la superficie a artefactos de perfil (`mount: "profile"`) **está hecho desde M20 (D182)**: corre una vez por proceso y registra rutas.                                                                       |
 | **Cliente web borrador**                           | Shell más regiones; los plugins aportan caras, no reemplazan el shell. El plan de `serve` ya existe (M18); el diseño del cliente sigue abierto.                                                                                                                               |
 | **A2UI**                                           | UI declarativa como contrato; encaja con el nivel 3, pero no lo decide.                                                                                                                                                                                                       |
 
@@ -178,9 +178,10 @@ M16 cerró el ciclo funcional. No es una propuesta: está implementado y probado
 | **Recarga**                                | Diferida al cierre del run si el perfil es el de la sesión; si falla, la extensión queda `failed` y el perfil conserva la instalación.                                         | D172                  |
 | **Formato v6**                             | `profile` como metadata; sin `generation` ni `profileDigest`; v4/v5 rechazados.                                                                                                | D158, D162            |
 
-La validación de M16.1 declaró 798 pruebas en Deno y Node, contratos 27/28/27 y modos 17/17/17; la
-suite vigente es 925, con contratos 28/29/28 y modos 18/18/18. El smoke `smoke:deployment` recorre
-instalar en el perfil, montar, usar, reabrir, retirar y recargar.
+La validación de M16.1 declaró 798 pruebas en Deno y Node, contratos 27/28/27 y modos 17/17/17. La
+suite vigente es **1063** pruebas en Deno, con contratos **28/29/28** y modos **20/20/20**, y
+`deno task verify` está en 0 en Deno, Node y Bun. El smoke `smoke:deployment` recorre instalar en el
+perfil, montar, usar, reabrir, retirar y recargar.
 
 ---
 
@@ -206,6 +207,10 @@ lista de tareas comprometidas; es el catálogo de lo que el nivel 3 necesitaría
   `Composition` dejan de ser el registro y pasan a ser plugins con contrato propio.
 - **Grafo en la aprobación.** La tarjeta actual muestra un artefacto; el nivel 3 tiene que mostrar
   un grafo y su diff.
+
+**Estado desde la Etapa 11.** Este inventario ya está decidido: D201–D225 cierran cada punto y D220
+fija la frontera —D215 descarta el HMR de modo y D205 saca la publicación—, así que lo que queda es
+implementarlo en A1, A2 y B ([`nivel-3.md`](nivel-3.md)), no volver a decidirlo.
 
 P20 (confirmación tipada en el transporte de aprobación) es deuda del nivel 2 que también condiciona
 el 3: sin una aprobación que pueda pedir una confirmación tipada, la tarjeta del grafo no se puede
@@ -274,6 +279,10 @@ Criterios para pasar del nivel 2 al 3, si alguna vez se decide:
 
 **Mantener el nivel 2. No comprometer el nivel 3.**
 
+> **Superada por D201–D225.** Este apartado recomendaba no comprometer el nivel 3; el nivel 3 está
+> comprometido y repartido en A1, A2 y B ([`nivel-3.md`](nivel-3.md)). Se conserva porque explica por
+> qué era la recomendación correcta hasta que se decidió lo contrario.
+
 El nivel 2 ya resolvió el problema que abrió la comparación: el agente despliega en el perfil con
 aprobación humana, sin autoextensión de sesión y sin generación, con builder determinista y recarga
 diferida. Es un producto coherente y cerrado. El nivel 3 es una dirección que puede dar una ventaja
@@ -291,6 +300,10 @@ nivel 2 es el destino, no una estación.
 ---
 
 ## 10. Preguntas abiertas
+
+**Cerradas en D201–D225.** Cada pregunta tiene su `D` en
+[`nivel-3.md`](nivel-3.md#L645-L676): 1 → D201 y D211, 2 → D202, 3 → D203, 4 → D204, 5 → D205,
+6 → D206. La lista se conserva como registro de lo que estaba abierto.
 
 1. **Modo como plugin.** ¿El contrato es el `Composition` actual con `ports` y `start`, o uno nuevo?
    ¿Cómo declara los puertos que consume?

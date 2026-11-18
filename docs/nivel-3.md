@@ -59,7 +59,7 @@ rúbrica de cierre y los numera para poder citarlos:
 
 | Pieza                | Qué hay hoy                                                                                                                                                  | Qué falta para el nivel 3                                                 |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| **Perfil**           | esquema cerrado v1: `v`, `composition`, `mode`, `platform`, `executionMode`, `capabilities`, `approval` ([`profile.ts`](../launcher/src/profile.ts#L21-L59)); `v` debe ser 1 | lista de plugins con dependencias                                         |
+| **Perfil**           | esquema cerrado v1: `v`, `composition`, `mode`, `platform`, `executionMode`, `capabilities`, `approval` ([`profile.ts`](../launcher/src/profile.ts#L21-L59)); `v` debe ser 1 | lista de plugins con sus aristas `provides`/`consumes` (D209)            |
 | **Composición**      | código: `SessionCompositionEntry.build()` devuelve componentes ([`composition.ts`](../rorqual/src/composition.ts#L87-L96))                                    | que la fuente sea el dato resuelto                                        |
 | **Loader**           | **existe**: entradas declarativas ([`configuration.ts`](../stroma/packages/core/src/loader/configuration.ts#L15-L29)) y `reconcile()` transaccional ([`loader.ts`](../stroma/packages/core/src/loader/loader.ts#L96-L212), [`reconcile.ts`](../stroma/packages/core/src/loader/reconcile.ts#L21-L57)) | usarlo para sesión, raíz y modo; hoy solo monta artefactos ([`extensions.ts`](../rorqual/src/capabilities/extensions.ts#L105), [`profile-extension-host.ts`](../rorqual/src/capabilities/profile-extension-host.ts#L73)) |
 | **Modos**            | contrato de valor `Composition` con `mount`/`start` ([`contracts.ts`](../launcher/src/contracts.ts#L195-L262)) y registro `ReadonlyMap` que inyecta el arnés ([`modes.ts`](../launcher/src/modes/modes.ts#L10-L20), [`contracts.ts`](../launcher/src/contracts.ts#L309)) | registro resoluble en runtime, `ports` declarados, `stop` explícito        |
@@ -88,8 +88,8 @@ Dos observaciones que cambian el cálculo de coste:
 
 ### 3.1 Perfil como grafo
 
-Subir el perfil a una declaración de composición: `plugins: [{ id, hash o rango, scope, disabled }]`,
-validada como dato inerte y resuelta a un orden topológico antes de montar nada. El digest canónico
+Subir el perfil a una declaración de composición: `plugins: [{ id, hash o rango, scope, disabled }]`
+—D212 quitó `scope`: el ámbito de montaje vive en el manifiesto—, validada como dato inerte y resuelta a un orden topológico antes de montar nada. El digest canónico
 actual sirve para la declaración ([`profile.ts`](../launcher/src/profile.ts#L155-L162)); el plan
 resuelto necesita su propia huella, distinta del digest.
 
@@ -101,7 +101,8 @@ inyectable, superficie después del carrier. La recomposición se apoya en `reco
 
 ### 3.3 Modos como plugins
 
-Extender el contrato `Composition` con `ports`, `depends` y un `stop` explícito, y resolver el modo
+Extender el contrato `Composition` con `ports`, `depends` y un `stop` explícito —D201 dejó fuera
+`depends`: las aristas viven en el manifiesto y en el cierre—, y resolver el modo
 desde el perfil y no desde el mapa del arnés. Esto obliga a cambiar el orden de arranque: hoy `parse`
 y `compose` resuelven el registro de forma síncrona antes de montar nada
 ([`launch.ts`](../launcher/src/launch.ts#L44-L52), [`compose.ts`](../launcher/src/compose.ts#L48-L52)).
@@ -254,7 +255,7 @@ como hoy. Un ámbito libre convierte un dato aprobado en una ruta de ejecución.
 
 ---
 
-## 5. Decisiones que este documento añade (N3-A1 a N3-A15)
+## 5. Decisiones que este documento añade (N3-A1 a N3-A16)
 
 Son las que el análisis del código y de los documentos revela como **necesarias y no planteadas**. La
 tabla es el índice; cada decisión tiene su bloque con la recomendación y el motivo.
@@ -545,24 +546,46 @@ auditabilidad» ([`niveles-plugin-first.md`](niveles-plugin-first.md#L273-L289))
 ## 7. Camino propuesto
 
 No entregar «nivel 3» de una vez: es el riesgo que el documento nombra
-([`niveles-plugin-first.md`](niveles-plugin-first.md#L251-L261)). **Dos etapas con puerta de salida**,
-no tres: la Etapa C salió al cerrar la publicación (D205).
+([`niveles-plugin-first.md`](niveles-plugin-first.md#L251-L261)). **Tres entregas con puerta de
+salida** —A1, A2 y B—, no dos: la Etapa A se parte para que la composición se valide sin arrastrar el
+cambio de identidad, y la Etapa C salió al cerrar la publicación (D205). La partición tiene una
+consecuencia que conviene decir: **C1 no se valida en A**, porque el contrato del modo —`ports` y
+`stop` (D201)— entra en B; C3 sí, porque lo que A1 demuestra es componer sin romper sesiones en curso.
 
-### Etapa A — Prototipo acotado (valida C1 y C3)
+### Etapa A1 — El cierre compone (valida C3)
 
-Perfil v2 en lectura con lista de plugins: el perfil declara qué y si está activo, el manifiesto dice
-dónde corre (D212). El nodo es un árbol con hash canónico (D210) y la identidad es `id@hash`
-(D209). `--show` imprime el cierre resuelto; la composición de sesión se monta desde el cierre con el
-loader y se ordena desde el grafo (D225); el cierre se re-verifica al montar (D224). Sin artefactos de
-terceros, sin tarjeta de plan y sin confianza nueva.
+Perfil v2 en lectura con lista de plugins: el perfil declara qué y si está activo y el manifiesto dice
+dónde corre (D212). Las aristas son `provides`/`consumes` (D209); el lanzador resuelve el cierre y el
+loader lo monta (D211); el orden es topológico, y un ciclo o un `consumes` insatisfecho son error del
+plan (D225). `--show` imprime el cierre resuelto y admite `--json` (D218). La composición de sesión se
+monta desde el cierre, no desde la lista de código. **La identidad es la de hoy** —el hash de contenido
+del módulo—: A1 no toca el store, el descriptor ni el índice. Sin artefactos de terceros, sin tarjeta
+de plan y sin confianza nueva.
 
 - **Puerta de salida.** El cierre sustituye a la lista de código en `capabilities` y `default` sin
   cambiar la superficie observable; `--show` y `--list-modes` siguen funcionando sin perfil; la suite
   no pierde contratos ni modos; un `consumes` no satisfecho y un ciclo fallan como error del plan.
-- **Decisiones necesarias antes de empezar.** N3-A2, N3-A3, N3-A4, N3-A11, la regla de N3-A15 (el
-  cierre lleva el modo de enlace desde el primer día, aunque solo exista `inline`) y N3-A16.
+- **Decisiones necesarias antes de empezar.** N3-A3, N3-A4, N3-A10, N3-A11, la regla de N3-A15 (el
+  cierre lleva el modo de enlace desde el primer día, aunque solo exista `inline`), la mitad de
+  identidad de N3-A1 (`id@hash`, D209) y las tres precisiones de §11.1.
 
-### Etapa B — Modo de terceros y tarjeta de plan (valida C2 y C4)
+### Etapa A2 — La identidad (valida D210 y D224)
+
+El nodo pasa a ser un árbol con hash canónico (D210): store, descriptor e índice reescritos, servicio
+de claves del tipo `ctx.artifact(...)` y `format`/`link` separados (D223). Store global
+content-addressed con dedup entre perfiles, recolección con raíces que incluyen los cierres de las
+sesiones vivas y re-verificación de la forma del cierre al montar (D224). Las aprobaciones existentes
+se re-firman.
+
+- **Puerta de salida.** Dos perfiles que declaran el mismo artefacto comparten un archivo y un hash; el
+  recolector no retira nada que una sesión viva tenga en su cierre; montar un cierre modificado en
+  disco falla cerrado; toda aprobación anterior a A2 deja de valer y se pide de nuevo.
+- **Decisiones necesarias.** N3-A1 entera, N3-A2, N3-A16 y las tres precisiones de §11.1.
+- **Por qué va después.** A2 no aporta composición: es la mitad del coste de la Etapa A original
+  —identidad, store y recolección— y no valida C1 ni C3. Su sitio es después de tener el cierre
+  funcionando, cuando ya se puede re-firmar algo que existe y medir el dedup con dos perfiles reales.
+
+### Etapa B — Modo de terceros y tarjeta de plan (valida C1, C2 y C4)
 
 Un modo desde el store, activado solo en el siguiente arranque (D214), con `stop` explícito (D201),
 tarjeta de plan y diff. **No requiere P20**: el plan se aprueba con `y/n/a` (D207), y esa decisión se
@@ -575,9 +598,10 @@ sostiene solo porque instalar no activa.
 
 ### Etapa C — fuera del plan
 
-Rangos, `format: "package"` —el modo resuelto de N3-A15—, registro y publicación. **Sale del plan**:
-sin registro los rangos no son verificables, así que es un proyecto posterior con las versiones y no
-una etapa pendiente (D205, D222). El descriptor y su parser de rangos se conservan como costura.
+Rangos, `link: "resolved"` —el modo resuelto de N3-A15, que antes se llamaba `format: "package"`—,
+registro y publicación. **Sale del plan**: sin registro los rangos no son verificables, así que es un
+proyecto posterior con las versiones y no una etapa pendiente (D205, D222). El descriptor y su parser
+de rangos se conservan como costura.
 
 ### Fuera de secuencia
 
@@ -594,25 +618,30 @@ tampoco entra (D216, P28).
 | **Auditabilidad degradada**       | `--show` con plan y hashes; rastro del plan (N3-A10).                           |
 | **Determinismo del hash del plan** | Criterio de aceptación entre plataformas en la Etapa C.                        |
 | **Arranque circular**             | Los modos de primera parte se registran en el arnés (N3-A11).                   |
-| **Deriva documental**             | Ver §9: se corrige antes de abrir la Etapa A, no después.                       |
+| **Deriva documental**             | Ver §9: se corrigió antes de abrir A1, no después.                              |
 | **Alcance sin borde**             | Frontera explícita (N3-A12) y rúbrica C1–C5.                                    |
 | **Simetría sin caso de uso**      | C4 y N3-A13: sin caso real, el nivel 2 es el destino.                           |
+| **Etapa A demasiado grande**      | Partición en A1 (cierre) y A2 (identidad), cada una con su puerta (§7).         |
 
 ## 9. Deriva documental detectada
 
-Parte de los documentos que describen el nivel 2 están desfasados. Si se abre el nivel 3, conviene
-corregirlos en la primera entrega.
+Parte de los documentos que describen el nivel 2 estaban desfasados. Se corrigieron al abrir la Etapa
+A1, no después; la tabla se conserva como registro de lo que decía cada uno.
 
-| Documento                                    | Dice                                                                 | Estado real                                                                                      |
-| -------------------------------------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| [`niveles-plugin-first.md`](niveles-plugin-first.md#L181-L183) | suite 925, contratos 28/29/28, modos 18/18/18                        | suite 1063 y `verify` en 0 en Deno, Node y Bun ([`development-log.md`](development-log.md#L2209-L2210)) |
-| [`niveles-plugin-first.md`](niveles-plugin-first.md#L5) | M18 y «M19 en el transporte»                                         | M19, M20, M21, M22, M23 y M11 están hechas; falta ACP M21.4–M21.6                                 |
-| [`development-log.md`](development-log.md#L38-L40) | tabla de estado hasta Fase 17                                        | faltan filas para M19–M23 y M11; sin recuento posterior de contratos ni modos                     |
-| [`development-log.md`](development-log.md#L22) | «D1–D183»                                                            | el log llega a D200                                                                              |
-| [`docs/README.md`](README.md#L22) | «Registro de decisiones (D1–D183)»                                   | **corregido**: dice D1–D225, y la entrada de este documento ya refleja el cierre                |
-| [`docs/README.md`](README.md#L28) | la entrada de `nivel-3.md` decía «decisiones escritas (N3-1–N3-8 y N3-A1–N3-A13)» | **corregido**: refleja las 24 decisiones cerradas y la Etapa C fuera del plan     |
-| [`niveles-plugin-first.md`](niveles-plugin-first.md#L52) | «Abrir la superficie a artefactos de perfil no se hizo»              | está hecho: M20/D182 (`mount: "profile"`)                                                         |
-| [`niveles-plugin-first.md`](niveles-plugin-first.md#L219-L226) | S3-lite «implementado desde M20» (correcto) y `serve` «se queda en el nivel 2» (correcto) | coherente; solo la cabecera de estado está atrasada                                     |
+| Documento                                                       | Dice                                                                     | Estado real                                                                                     |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md#L181-L184)   | suite 925, contratos 28/29/28, modos 18/18/18                            | **corregido**: la suite es 1063 y `verify` está en 0 en Deno, Node y Bun                       |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md#L5)          | cabecera: «nivel 3 no comprometido» (D163, P19)                         | **corregido**: M19, M20, M21, M22, M23 y M11 están hechas; el nivel 3 tiene decisiones cerradas |
+| [`development-log.md`](development-log.md#L10-L52)               | tabla de estado hasta Fase 17 y suite 925                                | **corregido**: filas para M19–M23 y M11, y el recuento vigente                                 |
+| [`development-log.md`](development-log.md)                       | «D1–D183»                                                                | **corregido**: ya no queda esa mención; el log llega a D225                                    |
+| [`docs/README.md`](README.md#L22)                                | «Registro de decisiones (D1–D183)»                                       | **corregido**: dice D1–D225                                                                    |
+| [`docs/README.md`](README.md#L28)                                | la entrada decía «decisiones escritas (N3-1–N3-8 y N3-A1–N3-A13)»        | **corregido**: refleja las 24 decisiones cerradas y la Etapa C fuera del plan                  |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md#L52)         | «Abrir la superficie a artefactos de perfil no se hizo»                  | **corregido**: está hecho, M20/D182 (`mount: "profile"`)                                       |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md#L227-L230)   | S3-lite «implementado desde M20» y `serve` «se queda en el nivel 2»      | coherente; solo la cabecera de estado estaba atrasada                                          |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md#L278-L313)   | recomendaba «no comprometer el nivel 3» y listaba seis preguntas abiertas | **no registrada hasta ahora**: D201–D225 las cierra; corregido con remisión a este documento  |
+
+Con estas correcciones la deriva queda cerrada. La tabla no se borra: dice qué estaba mal y quién lo
+decía, que es la mitad del registro.
 
 ## 10. Registro consolidado de decisiones
 
@@ -653,12 +682,16 @@ Cuatro dependencias que hay que respetar al implementar, y que no se ven en la t
 
 - **D207 depende de D214.** Aprobar un plan que instala un modo con `y/n/a` solo es defendible porque
   instalar no activa. Si alguna vez se adopta la activación en el mismo run, P20 vuelve a la mesa.
-- **D205 cambia el plan de §7.** Las etapas quedan en A y B; la Etapa C pasa a proyecto posterior con
-  las versiones, y no debe quedar en la lista como etapa pendiente.
+- **D205 cambia el plan de §7.** Las etapas quedan en A1, A2 y B; la Etapa C pasa a proyecto
+  posterior con las versiones, y no debe quedar en la lista como etapa pendiente.
 - **D210 arrastra store, descriptor e índice**, y obliga a re-firmar las aprobaciones existentes. No es
   un cambio de formato: es un cambio de identidad.
 - **D209 y D224 son la misma propiedad.** La completitud del cierre se comprueba al construir el plan;
   la re-verificación, al montarlo. Sin las dos, el cierre lo garantiza el resolvedor y puede mentir.
+
+**Una consecuencia de secuencia, no de decisión.** D210 y D224 se implementan en A2, después del
+cierre (A1): no aportan composición y su coste es el cambio de identidad. Ninguna decisión cambia;
+cambia el orden, y las aprobaciones se re-firman una sola vez, al final.
 
 Las dos decisiones que el análisis técnico no podía cerrar —N3-A8, de producto, y N3-A13, de
 negocio— se cerraron las dos, y la primera es la que sostiene el resto: sin privilegio aceptado y
@@ -667,7 +700,8 @@ escrito, la tarjeta no podría ser honesta.
 ## 11. Preguntas residuales
 
 Solo lo que ninguna decisión anterior cubría. **Las cuatro quedaron resueltas en D225**; se conserva el
-planteamiento y se añade la resolución.
+planteamiento y se añade la resolución. Cerradas las cuatro, quedan tres **precisiones de
+implementación** que no son preguntas abiertas (§11.1): el código las exige en cuanto se empieza.
 
 1. **Orden de montaje con grafo.** El orden de §6.3 se expresa entero como claves —la superficie consume
    `http`, que da el carrier—, así que el orden topológico **sustituye** a la lista y §6.3 queda como
@@ -685,6 +719,33 @@ planteamiento y se añade la resolución.
    `disabled: true` es **instalado y no activo**, con la semántica que el loader ya le da —no se activa,
    y deshabilitar gana sobre cambiar `url` o `config`—; **declarado y no instalado** no es
    «deshabilitado», es **error del plan**, por la regla de completitud (D209).
+
+### 11.1 Precisiones de implementación
+
+Tres detalles que las decisiones no escriben y que el código exige en cuanto se empieza. No abren `D`:
+no eligen entre opciones de producto, fijan cómo se leen tres campos ya decididos.
+
+1. **El perfil v1 se rechaza, no se migra.** D212 cierra el v2 pero no dice qué pasa con un archivo
+   `v: 1`. Se rechaza con `invalid_profile`, que nombra la versión y pide `v: 2`, como D162 hizo con el
+   formato de sesión: hay dos declaraciones sembradas en código
+   ([`shipped.ts`](../launcher/src/shipped.ts#L26-L50)) y cualquier home sembrado por M13 ya tiene v1,
+   así que auto-migrar escribiría en un archivo del usuario sin que lo pida. La siembra pasa a v2 y
+   la composición registrada se declara como el nodo incorporado del cierre, con el nombre que tenía.
+2. **El árbol es la identidad; `format` describe la entrada.** Con D210 todo nodo es un árbol, así que
+   `format` no puede responder «árbol sí o no»: enumera la pieza que el nodo nombra como entrada. La
+   lectura de los cuatro valores de D223 queda: `source` = árbol con un archivo de fuente, `bundle` =
+   árbol con un bundle, `tree` = varios archivos sin una entrada de módulo única, `wasm` = entrada WASM
+   (P28, no se implementa). `link` aplica al nodo y solo existe `inline` hasta la Etapa C: un
+   `link: "resolved"` se rechaza con el error que lo declara reservado, igual que hoy `package`.
+3. **La línea del índice nombra el hash del árbol.** Hoy el índice no guarda hash —vive en el
+   descriptor— y monta por nombre de archivo
+   ([`extension-index.ts`](../rorqual/src/capabilities/extension-index.ts#L104-L133)); con D210 el
+   montaje necesita la raíz del árbol en la línea, así que la línea `install` gana `hash`, `format` y
+   `link`, y una línea sin `hash` es **malformada**: el artefacto no se monta y se reporta, en vez de
+   interpretarse con la identidad vieja. El lector ya es tolerante por línea, así que el cambio no exige
+   un `v` de índice. Además se retira el rechazo de `format: "package"` que cita D163
+   ([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts#L146-L155)): con D223
+   `package` deja de ser un formato y pasa a ser `link: "resolved"`.
 
 ## Apéndice. Evidencia de código
 

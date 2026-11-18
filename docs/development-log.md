@@ -9,42 +9,50 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 
 ## Estado
 
-| Fase / etapa     | Alcance                         | Estado   | Pruebas al cierre |
-| ---------------- | ------------------------------- | -------- | ----------------- |
-| 1                | Context y efectos revertibles   | cerrada  | 19                |
-| 2                | Dependencias y componentes      | cerrada  | 50                |
-| 3                | Lifecycle reactivo              | cerrada  | 74                |
-| 4                | Loader declarativo              | cerrada  | 100               |
-| 5                | Agent harness mínimo            | cerrada  | 110               |
-| 5.1              | Harness interactivo local       | cerrada  | 129               |
-| 5.2              | API interactiva HTTP/SSE        | cerrada  | 160               |
-| 5.3              | Cliente Web mínimo              | cerrada  | 183               |
-| 6.0–6.5          | Capacidades externas            | cerrada  | 401               |
-| Portabilidad 0–3 | Plataformas Deno, Node y Bun    | cerrada  | 408 + contrato    |
-| 7                | Autoextensión de sesión         | retirada | —                 |
-| 8                | Confianza (M5, M4 y M3)         | cerrada  | 489               |
-| —                | Conversación (M2 v3, M1, M6)    | cerrada  | 512               |
-| 9                | Contexto (M8 y M9)              | cerrada  | 553               |
-| 10               | Escritura (M10 y M10b)          | cerrada  | 587               |
-| 11               | Cliente MCP (M12)               | cerrada  | 650               |
-| 12               | Lanzador (M15)                  | cerrada  | 702               |
-| 13               | Perfiles (M13)                  | cerrada  | 775               |
-| —                | Modo `ask` (D147)               | cerrada  | 780               |
-| 14               | Artefactos de perfil (M14)      | cerrada  | 825               |
-| 15               | Despliegue de extensiones (M16) | cerrada  | 832               |
-| 16               | REPL extensible (M17)           | en curso | 925 (actual)      |
-| 17               | Serve y web como plugins (M18)  | cerrada  | 925               |
+| Fase / etapa     | Alcance                                | Estado   | Pruebas al cierre |
+| ---------------- | -------------------------------------- | -------- | ----------------- |
+| 1                | Context y efectos revertibles          | cerrada  | 19                |
+| 2                | Dependencias y componentes             | cerrada  | 50                |
+| 3                | Lifecycle reactivo                     | cerrada  | 74                |
+| 4                | Loader declarativo                     | cerrada  | 100               |
+| 5                | Agent harness mínimo                   | cerrada  | 110               |
+| 5.1              | Harness interactivo local              | cerrada  | 129               |
+| 5.2              | API interactiva HTTP/SSE               | cerrada  | 160               |
+| 5.3              | Cliente Web mínimo                     | cerrada  | 183               |
+| 6.0–6.5          | Capacidades externas                   | cerrada  | 401               |
+| Portabilidad 0–3 | Plataformas Deno, Node y Bun           | cerrada  | 408 + contrato    |
+| 7                | Autoextensión de sesión                | retirada | —                 |
+| 8                | Confianza (M5, M4 y M3)                | cerrada  | 489               |
+| —                | Conversación (M2 v3, M1, M6)           | cerrada  | 512               |
+| 9                | Contexto (M8 y M9)                     | cerrada  | 553               |
+| 10               | Escritura (M10 y M10b)                 | cerrada  | 587               |
+| 11               | Cliente MCP (M12)                      | cerrada  | 650               |
+| 12               | Lanzador (M15)                         | cerrada  | 702               |
+| 13               | Perfiles (M13)                         | cerrada  | 775               |
+| —                | Modo `ask` (D147)                      | cerrada  | 780               |
+| 14               | Artefactos de perfil (M14)             | cerrada  | 825               |
+| 15               | Despliegue de extensiones (M16)        | cerrada  | 832               |
+| 16               | REPL extensible (M17)                  | en curso | 909               |
+| 17               | Serve y web como plugins (M18)         | cerrada  | 925               |
+| Etapa 7 — M19    | `web` operable y superficie por perfil | cerrada  | 938               |
+| Etapa 8 — M22    | Markdown en el cliente web             | cerrada  | 974               |
+| Etapa 8 — M21    | ACP para editores                      | en curso | 1020              |
+| Etapa 9 — M23    | MCP por sesión                         | cerrada  | 1020              |
+| Etapa 10 — M11   | Subagentes                             | cerrada  | 1063              |
+| Etapa 11         | Decisiones del nivel 3 (D201–D225)     | cerrada  | 1063              |
 
-La suite vigente es **925** pruebas en Deno y en Node, el contrato de plataforma es **28/29/28** y
-el contrato de modos **18/18/18**; `deno task verify` está en 0. El formato de sesión vigente es
-**v6** (D162) y la extensión es despliegue de perfil (D156). **La Fase 14 está cerrada** (D173):
-M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y tools), M16.3 (builder y
-análisis) y M16.4 (Creator, recarga automática y e2e) están hechas; M16.5 (publicación del paquete
-de autoría) queda fuera de alcance por ahora. **La Fase 17 está cerrada** (M18, D179): `serve` y
-`web` son composiciones de plugins sobre el carrier nuevo y la deuda P21 quedó cerrada. **M11
-(subagentes) está cerrada** (D193–D200), con la entrada `delegating` y el fan-out acotado. Lo que
-sigue del backlog es **M17 (REPL extensible)**, en curso con la entrega (a) y parte de la (b),
-**M21 (ACP para editores, M21.4–M21.6)** y la deuda abierta.
+La suite vigente es **1063** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+contrato de plataforma es **28/29/28** y el contrato de modos **20/20/20** en los tres hosts. El
+formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
+**La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
+`(perfil, hash)` y tools), M16.3 (builder y análisis) y M16.4 (Creator, recarga automática y e2e)
+están hechas; M16.5 (publicación del paquete de autoría) queda fuera de alcance por ahora.
+**La Fase 17 está cerrada** (M18, D179): `serve` y `web` son composiciones de plugins sobre el
+carrier nuevo y la deuda P21 quedó cerrada. **M11 (subagentes) está cerrada** (D193–D200), con la
+entrada `delegating` y el fan-out acotado. Lo que sigue del backlog es **M17 (REPL extensible)**,
+en curso con la entrega (a) y parte de la (b), **M21 (ACP para editores, M21.4–M21.6)** y la deuda
+abierta. **El nivel 3 tiene las 24 decisiones cerradas** (D201–D225) y ninguna implementada: se
+reparte en A1, A2 y B ([`nivel-3.md`](nivel-3.md)).
 
 ## Convenciones
 
@@ -2216,8 +2224,9 @@ configurable), P24 (presets por artefacto), P25 (`shell`/`web`/extensiones en un
 
 ## Etapa 11 — Cierre de las decisiones del nivel 3 (D201–D225)
 
-[`nivel-3.md`](nivel-3.md) planteó 23 decisiones con identificador y cuatro preguntas residuales sin
-cerrar ninguna. Esta etapa las cierra una a una, con el código como evidencia y no con el documento.
+[`nivel-3.md`](nivel-3.md) planteó 23 decisiones con identificador —más la N3-A16 que abrió la
+revisión, 24 en total— y cuatro preguntas residuales, sin cerrar ninguna. Esta etapa las cierra una a
+una, con el código como evidencia y no con el documento.
 El nivel 3 **sigue sin implementarse**: lo que cambia es que su diseño deja de ser una propuesta.
 
 El efecto de conjunto no es el que el documento anticipaba. Tres etapas se reducen a dos: la Etapa C
@@ -2416,3 +2425,9 @@ cerradas. El nivel 3 queda en dos etapas —A y B— en lugar de tres, y su cost
 identidad y el cierre, no en el loader. La deuda que la etapa abre es P28 (contención WASM), P29
 (store global y recolección) y P30 (modo de mensajería); P19 y P20 siguen abiertas, y P20 pasa a ser
 la condición de D207 si alguna vez se adopta la activación en el mismo run.
+
+**Revisión del plan, sin `D`.** Al abrir el trabajo, la Etapa A se parte en A1 —el cierre compone con
+la identidad de hoy— y A2 —árbol, store global y recolección—, y §11.1 de
+[`nivel-3.md`](nivel-3.md) fija tres precisiones de implementación: el perfil v1 se rechaza en vez
+de migrarse, `format` describe la entrada del árbol y la línea del índice nombra el hash del árbol.
+No cambia ninguna decisión; cambia el orden y se cierra un hueco de lectura.
