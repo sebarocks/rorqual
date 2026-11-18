@@ -19,8 +19,18 @@
  *   arranca sin ese artefacto.
  */
 import { type Component, FiberState, Loader, type ModuleImporter } from "@stroma/core"
-import type { ArtifactTree, ExtensionStore, ExtensionStoreFactory } from "../contracts.ts"
+import type {
+  ArtifactTree,
+  ExtensionFormat,
+  ExtensionIntent,
+  ExtensionLink,
+  ExtensionMount,
+  ExtensionStore,
+  ExtensionStoreFactory,
+} from "../contracts.ts"
 import { ARTIFACT_ENTRY, artifactEntry, artifactTreeHash } from "./artifact-tree.ts"
+import type { Closure } from "./closure.ts"
+import { verifyApprovedClosure } from "./profile-plan.ts"
 import { artifactImporter } from "./artifact-mount.ts"
 import { readExtensionIndex } from "./extension-index.ts"
 import { EXTENSION_MAX_PER_PROFILE } from "./extensions.ts"
@@ -41,6 +51,23 @@ export interface ProfileExtensionHostOptions {
   readonly importer?: ModuleImporter
   /** Destino de los avisos de montaje y de los fallos. Por defecto, se descartan. */
   readonly logger?: (line: string) => void
+  /**
+   * Plan del perfil resuelto por el lanzador (A2.2). Con plan se monta el cierre aprobado y se
+   * verifica su huella; sin plan, el host conserva el camino del índice de A2.1 (pruebas y hosts
+   * montados a mano).
+   */
+  readonly plan?: Closure
+}
+
+/** Entrada de montaje común al índice y al plan. */
+interface SurfaceEntry {
+  readonly id: string
+  readonly hash: string
+  readonly mount: ExtensionMount
+  readonly format: ExtensionFormat
+  readonly link: ExtensionLink
+  readonly intent: ExtensionIntent
+  readonly purpose?: string
 }
 
 /**
@@ -83,7 +110,37 @@ export function profileExtensionHostComponent(options: ProfileExtensionHostOptio
         report(`the store is not available: ${describeError(error)}`)
       }
 
-      if (store !== undefined) {
+      const plan = options.plan
+      let entries: readonly SurfaceEntry[] | undefined
+      if (plan !== undefined) {
+        let blocked: string | undefined
+        if (store === undefined) {
+          blocked = "the store is not available to verify the closure"
+        } else if (plan.nodes.length + plan.inactive.length > 0) {
+          let text: string | undefined
+          try {
+            text = await store.readClosure()
+          } catch (error) {
+            blocked = `the approved closure could not be read: ${describeError(error)}`
+          }
+          if (blocked === undefined) blocked = verifyApprovedClosure(plan, text)
+        }
+        if (blocked !== undefined) {
+          report(blocked)
+        } else {
+          entries = plan.nodes
+            .filter((node) => node.mount === "profile" && node.hash !== undefined)
+            .map((node) => ({
+              id: node.id,
+              hash: node.hash!,
+              mount: node.mount,
+              format: node.format ?? "source",
+              link: node.link,
+              intent: { inject: [...node.consumes], provide: [...node.provides] },
+              purpose: node.purpose,
+            }))
+        }
+      } else if (store !== undefined) {
         let text: string | undefined
         try {
           text = await store.readIndex()
@@ -93,84 +150,86 @@ export function profileExtensionHostComponent(options: ProfileExtensionHostOptio
         if (text !== undefined) {
           const parsed = readExtensionIndex(text)
           for (const error of parsed.errors) report(error)
-          // Solo los de superficie: los de sesión los monta cada conversación (S1).
-          const entries = parsed.entries.filter((entry) => entry.mount === "profile")
-          let mounted = 0
-          for (const entry of entries) {
-            if (mounted >= maxExtensions) {
-              report(
-                `the profile declares more than ${maxExtensions} surface extensions; ` +
-                  `"${entry.id}" was not mounted`,
-              )
-              continue
-            }
-            const objects = storeFactory.objects
-            const tree = await objects.readTree(entry.hash).catch((error) => {
-              report(`"${entry.id}": the artifact tree could not be read: ${describeError(error)}`)
-              return undefined
-            })
-            if (tree === undefined) {
-              report(`"${entry.id}": the artifact tree "${entry.hash}" is missing`)
-              continue
-            }
-            const actual = await artifactTreeHash(tree)
-            if (actual !== entry.hash) {
-              report(
-                `"${entry.id}": the artifact tree does not match its root "${entry.hash}" ` +
-                  `(got "${actual}")`,
-              )
-              continue
-            }
-            if (artifactEntry(tree) === undefined) {
-              report(`"${entry.id}": the artifact tree has no "${ARTIFACT_ENTRY}" entry`)
-              continue
-            }
-            const missing = entry.intent.inject.filter((key) => ctx.get(key) === undefined)
-            if (missing.length > 0) {
-              report(
-                `"${entry.id}" was not mounted: the process does not publish ${
-                  missing.map((key) => `"${key}"`).join(", ")
-                }`,
-              )
-              continue
-            }
-            const url = objects.entryUrl(entry.hash)
-            trees.set(url, tree)
-            const nextEntries = [
-              ...loader.entries.filter((candidate) => candidate.id !== entry.id),
-              {
-                id: entry.id,
-                url,
-                config: { extension: entry.id, hash: entry.hash },
-              },
-            ]
-            let failure: unknown
-            try {
-              const result = await loader.reconcile(nextEntries)
-              failure = result.failed.find((item) => item.id === entry.id)?.error
-            } catch (error) {
-              failure = error
-            }
-            // Una fiber `pending` es una diferencia entre el `inject` declarado y el del módulo: se
-            // revierte para no dejar un artefacto esperando en silencio (§6.3, D118).
-            if (failure === undefined && loader.fiber(entry.id)?.state === FiberState.PENDING) {
-              const unresolved = [...(loader.fiber(entry.id)?.unresolved ?? [])]
-              await loader.reconcile(
-                loader.entries.filter((candidate) => candidate.id !== entry.id),
-              ).catch(() => undefined)
-              failure = new Error(
-                unresolved.length > 0
-                  ? `the process does not publish ${unresolved.map((key) => `"${key}"`).join(", ")}`
-                  : "the component did not reach a consistent state",
-              )
-            }
-            if (failure !== undefined) {
-              report(`"${entry.id}" failed: ${describeError(failure)}`)
-              continue
-            }
-            mounted++
-            report(`mounted "${entry.id}"@${entry.hash} in the profile surface`)
+          entries = parsed.entries.filter((entry) => entry.mount === "profile")
+        }
+      }
+
+      if (entries !== undefined) {
+        let mounted = 0
+        for (const entry of entries) {
+          if (mounted >= maxExtensions) {
+            report(
+              `the profile declares more than ${maxExtensions} surface extensions; ` +
+                `"${entry.id}" was not mounted`,
+            )
+            continue
           }
+          const objects = storeFactory.objects
+          const tree = await objects.readTree(entry.hash).catch((error) => {
+            report(`"${entry.id}": the artifact tree could not be read: ${describeError(error)}`)
+            return undefined
+          })
+          if (tree === undefined) {
+            report(`"${entry.id}": the artifact tree "${entry.hash}" is missing`)
+            continue
+          }
+          const actual = await artifactTreeHash(tree)
+          if (actual !== entry.hash) {
+            report(
+              `"${entry.id}": the artifact tree does not match its root "${entry.hash}" ` +
+                `(got "${actual}")`,
+            )
+            continue
+          }
+          if (artifactEntry(tree) === undefined) {
+            report(`"${entry.id}": the artifact tree has no "${ARTIFACT_ENTRY}" entry`)
+            continue
+          }
+          const missing = entry.intent.inject.filter((key) => ctx.get(key) === undefined)
+          if (missing.length > 0) {
+            report(
+              `"${entry.id}" was not mounted: the process does not publish ${
+                missing.map((key) => `"${key}"`).join(", ")
+              }`,
+            )
+            continue
+          }
+          const url = objects.entryUrl(entry.hash)
+          trees.set(url, tree)
+          const nextEntries = [
+            ...loader.entries.filter((candidate) => candidate.id !== entry.id),
+            {
+              id: entry.id,
+              url,
+              config: { extension: entry.id, hash: entry.hash },
+            },
+          ]
+          let failure: unknown
+          try {
+            const result = await loader.reconcile(nextEntries)
+            failure = result.failed.find((item) => item.id === entry.id)?.error
+          } catch (error) {
+            failure = error
+          }
+          // Una fiber `pending` es una diferencia entre el `inject` declarado y el del módulo: se
+          // revierte para no dejar un artefacto esperando en silencio (§6.3, D118).
+          if (failure === undefined && loader.fiber(entry.id)?.state === FiberState.PENDING) {
+            const unresolved = [...(loader.fiber(entry.id)?.unresolved ?? [])]
+            await loader.reconcile(
+              loader.entries.filter((candidate) => candidate.id !== entry.id),
+            ).catch(() => undefined)
+            failure = new Error(
+              unresolved.length > 0
+                ? `the process does not publish ${unresolved.map((key) => `"${key}"`).join(", ")}`
+                : "the component did not reach a consistent state",
+            )
+          }
+          if (failure !== undefined) {
+            report(`"${entry.id}" failed: ${describeError(failure)}`)
+            continue
+          }
+          mounted++
+          report(`mounted "${entry.id}"@${entry.hash} in the profile surface`)
         }
       }
 

@@ -5,10 +5,16 @@
  * imprimen la ayuda, y los de composición nombran el host.
  */
 import { isPresentation, parse, readProfileRequest } from "./args.ts"
-import { compose, resolveComposition } from "./compose.ts"
+import { compose, resolveComposition, resolveLaunchPlan } from "./compose.ts"
 import { LauncherError } from "./errors.ts"
 import { resolveLayout } from "./layout.ts"
-import { builtinComposition, loadProfile, seedFromProfile, validateProfile } from "./profile.ts"
+import {
+  builtinComposition,
+  loadProfile,
+  seedFromProfile,
+  type ValidatedProfile,
+  validateProfile,
+} from "./profile.ts"
 import { seedShippedProfiles } from "./shipped.ts"
 import {
   type ProfileLine,
@@ -42,13 +48,15 @@ export async function launch<P extends LauncherPorts>(
   // presentaciones que no describen el home —ayuda, versión y lista de modos— no escriben nada.
   if (!skipsHome(config.argv)) await seedHomeProfiles(config)
   let parsed: Parsed
+  let loaded: ValidatedProfile | undefined
   try {
     // El perfil se lee solo si la línea de comandos lo pide y no es una presentación: `--help`
     // funciona aunque la declaración falte o esté rota.
     const request = readProfileRequest(config.argv)
-    const seed = request === undefined || isPresentation(config.argv)
-      ? undefined
-      : seedFromProfile(await loadProfile(request.name, config.profiles, config.host))
+    if (request !== undefined && !isPresentation(config.argv)) {
+      loaded = await loadProfile(request.name, config.profiles, config.host)
+    }
+    const seed = loaded === undefined ? undefined : seedFromProfile(loaded)
     parsed = parse(request?.argv ?? config.argv, config.registry, seed)
   } catch (error) {
     const failure = asLauncherError(error)
@@ -92,16 +100,22 @@ export async function launch<P extends LauncherPorts>(
     }
     let layout: LaunchLayout
     let resolved: Awaited<ReturnType<typeof resolveComposition>>
+    let plan: Awaited<ReturnType<typeof resolveLaunchPlan>>
     try {
       layout = resolveLayout(parsed.selection, config.ports)
+      const root = resolveRoot(config.root, layout)
       // `--show` valida la composición, las capacidades y el cierre sin montar nada: el registro y
       // los validadores se ejercitan, pero no se crea una sesión ni se toca el transporte.
-      resolved = await resolveComposition(
-        resolveRoot(config.root, layout),
-        parsed.selection,
-        config.ports,
+      resolved = await resolveComposition(root, parsed.selection, config.ports, layout)
+      plan = loaded === undefined ? undefined : await resolveLaunchPlan({
+        profile: loaded,
+        selection: parsed.selection,
+        ports: config.ports,
+        root,
         layout,
-      )
+        resolved,
+        composition,
+      })
     } catch (error) {
       const failure = asLauncherError(error)
       if (!failure) throw error
@@ -117,6 +131,7 @@ export async function launch<P extends LauncherPorts>(
         layout,
         resolved.options,
         resolved.closure,
+        plan,
       ),
     )
     return 0
@@ -132,6 +147,7 @@ export async function launch<P extends LauncherPorts>(
       config.ports,
       root,
       parsed.secrets,
+      loaded,
     )
   } catch (error) {
     // Un fallo de composición se informa igual que uno del driver: `LaunchError` decide el código

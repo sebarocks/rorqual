@@ -9,6 +9,7 @@ import type {
   ExecutionMode,
   ExtensionDeployInfo,
   ExtensionDeployment,
+  ExtensionMount,
   HarnessEvents,
   ManagedSession,
   Message,
@@ -34,6 +35,7 @@ import type {
   WorkspaceGroup,
 } from "./contracts.ts"
 import { agentComponent } from "./agent.ts"
+import type { Closure } from "./capabilities/closure.ts"
 import { readExecutionMode, resolveContainment } from "./capabilities/containment.ts"
 import { HarnessError } from "./errors.ts"
 import { isSectionName, renderPrompt, replayPrompt } from "./prompt.ts"
@@ -96,6 +98,18 @@ export interface SessionStoreOptions {
    */
   readonly profile?: string
   /**
+   * Plan del perfil resuelto por el lanzador (A2.2).
+   *
+   * Viaja al `SessionConfig` para que el host de extensiones monte el cierre aprobado y no vuelva a
+   * leer el índice. Ausente sin perfil o sin store.
+   */
+  readonly plan?: Closure
+  /**
+   * Claves de base de cada ámbito del plan, para que el despliegue resuelva el plan siguiente
+   * (A2.2). Las publica el lanzador; el store solo las transporta.
+   */
+  readonly planAvailable?: Readonly<Partial<Record<ExtensionMount, readonly string[]>>>
+  /**
    * Backend que declara qué modos de contención aplica (M3). Opcional: sin él, solo `full`/`none`.
    *
    * El backend declara; el entrypoint pasa además los puertos que aplican la contención (un
@@ -127,6 +141,10 @@ export interface SessionConfig {
    * diciendo con qué perfil nació.
    */
   readonly profile?: string
+  /** Plan del perfil resuelto por el lanzador (A2.2); ausente sin perfil. */
+  readonly plan?: Closure
+  /** Claves de base de cada ámbito, para que el despliegue resuelva el plan siguiente (A2.2). */
+  readonly planAvailable?: Readonly<Partial<Record<ExtensionMount, readonly string[]>>>
   /**
    * Servidores MCP de la sesión (M23).
    *
@@ -364,6 +382,8 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
   const sandbox = options.containment
   const defaultWorkspace = readOptionalName(options.workspace, "workspace")
   const defaultProfile = readOptionalName(options.profile, "profile")
+  const plan = options.plan
+  const planAvailable = options.planAvailable
   const defaultContainment = resolveContainment(options.mode ?? "full", sandbox)
   // D88: la composición falla donde se declara, no en la primera ejecución.
   if (defaultContainment === undefined) {
@@ -392,6 +412,8 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
         sandbox,
         defaultWorkspace,
         defaultProfile,
+        plan,
+        planAvailable,
       )
       await store.restore()
       // `run.settled` es el primer momento en que la sesión vuelve a estar `idle`: ahí se aplica la
@@ -465,6 +487,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
    * Es el perfil que selecciona el lanzamiento: manda sobre el nombre grabado en la cabecera.
    */
   readonly #profile: string | undefined
+  readonly #plan: Closure | undefined
+  readonly #planAvailable: Readonly<Partial<Record<ExtensionMount, readonly string[]>>> | undefined
   readonly #sessions = new Map<string, SessionEntry>()
   readonly #quarantined = new Map<string, QuarantinedSession>()
   /**
@@ -491,6 +515,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     sandbox: SandboxBackend | undefined,
     defaultWorkspace: string | undefined,
     profile: string | undefined,
+    plan: Closure | undefined,
+    planAvailable: Readonly<Partial<Record<ExtensionMount, readonly string[]>>> | undefined,
   ) {
     const normalized = directory.replace(/\/{2,}/g, "/").replace(/\/+$/, "")
     this.#directory = normalized || (directory.startsWith("/") ? "/" : ".")
@@ -507,6 +533,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#sandbox = sandbox
     this.#defaultWorkspace = defaultWorkspace
     this.#profile = profile
+    this.#plan = plan
+    this.#planAvailable = planAvailable
   }
 
   /**
@@ -1248,6 +1276,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     // Desde v6 el perfil grabado es informativo (D158): el que se monta es el del lanzamiento. Sin
     // `--profile`, la sesión abre con la composición por defecto aunque su cabecera nombre un perfil.
     const profile = this.#profile
+    const plan = this.#plan
+    const planAvailable = this.#planAvailable
     // Capturados para los observadores del árbol: el `apply` de un componente no es una flecha y
     // `this` no es el store.
     const pendingReload = this.#pendingReload
@@ -1257,6 +1287,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       containment,
       ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
       ...(profile === undefined ? {} : { profile }),
+      ...(plan === undefined ? {} : { plan }),
+      ...(planAvailable === undefined ? {} : { planAvailable }),
       ...(entry.mcpServers === undefined ? {} : { mcpServers: entry.mcpServers }),
     }
     const sessionProvider: Component = {

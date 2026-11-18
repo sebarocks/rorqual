@@ -11,16 +11,20 @@
  * comparar declaraciones. v1 se rechaza en vez de migrarse: auto-migrar escribiría en un archivo
  * del usuario sin que lo pida.
  */
-import { canonicalJson, isProfileName, type ProfileReader } from "@rorqual/harness"
+import {
+  canonicalJson,
+  HarnessError,
+  isProfileName,
+  type ProfilePlugin,
+  type ProfileReader,
+  readProfilePlugins,
+} from "@rorqual/harness"
 import type { ExecutionMode } from "@rorqual/harness"
 import type { SelectionSeed } from "./contracts.ts"
 import { invalidProfileError, LauncherError, platformMismatchError } from "./errors.ts"
 
 /** Nombre de una clave: composición, modo o capacidad. */
 const KEY = /^[a-z][a-z0-9-]{0,63}$/
-
-/** Hash de contenido de un artefacto: 8 bytes de SHA-256, como el store. */
-const CONTENT_HASH = /^[0-9a-f]{16}$/
 
 /** Claves admitidas en el archivo. Cualquier otra es un error. */
 const PROFILE_KEYS = new Set([
@@ -32,9 +36,6 @@ const PROFILE_KEYS = new Set([
   "capabilities",
   "approval",
 ])
-
-/** Claves admitidas en una entrada de `plugins`. */
-const PLUGIN_KEYS = new Set(["id", "hash", "disabled"])
 
 const APPROVAL_KEYS = new Set(["scope", "policy", "timeoutMs", "defaultOutcome"])
 const EXECUTION_MODES: readonly ExecutionMode[] = ["read-only", "workspace-write", "full"]
@@ -49,20 +50,7 @@ export interface ProfileApproval {
   readonly defaultOutcome?: "denied" | "cancelled"
 }
 
-/** Un plugin declarado por el perfil: qué es, qué hash lo fija y si está activo (D212). */
-export interface ProfilePlugin {
-  /** Identidad del nodo: el nombre registrado del incorporado o el id de un artefacto. */
-  readonly id: string
-  /**
-   * Hash de contenido del artefacto.
-   *
-   * Ausente en el **nodo incorporado**: su identidad es el binario, y fijar un hash en el perfil lo
-   * dejaría obsoleto en cada actualización del producto. Declarar uno pide un artefacto instalado.
-   */
-  readonly hash?: string
-  /** Instalado y no activo: se conserva en el cierre y no se monta. */
-  readonly disabled?: boolean
-}
+export type { ProfilePlugin }
 
 /** La declaración tal como vive en `profiles/<name>/profile.json`. */
 export interface Profile {
@@ -268,53 +256,19 @@ function migrateV1(name: string, record: Record<string, unknown>): string {
   return `profile "${name}": v1 is no longer read (D212); rewrite it as ${example}`
 }
 
-/** Lee la lista de plugins: no vacía, sin ids repetidos y con una sola entrada sin `hash`. */
+/**
+ * Lee la lista de plugins con el lector compartido con el harness (A2.2).
+ *
+ * El esquema vive en el harness para que la instalación pueda editar la misma lista que el lanzador
+ * valida; aquí solo se traduce el código de error al del perfil.
+ */
 function readPlugins(value: unknown, field: string): readonly ProfilePlugin[] {
-  if (value === undefined) {
-    throw invalidProfileError(`${field}: "plugins" is required`)
+  try {
+    return readProfilePlugins(value, field)
+  } catch (error) {
+    if (error instanceof HarnessError) throw invalidProfileError(error.message)
+    throw error
   }
-  if (!Array.isArray(value)) {
-    throw invalidProfileError(`${field}.plugins must be an array`)
-  }
-  if (value.length === 0) {
-    throw invalidProfileError(`${field}.plugins must declare at least one plugin`)
-  }
-  const seen = new Set<string>()
-  return value.map((entry, index) => {
-    const where = `${field}.plugins[${index}]`
-    const record = plainObject(entry, where)
-    rejectUnknownKeys(record, PLUGIN_KEYS, where)
-    const id = readKey(record.id, `${where}.id`)
-    if (seen.has(id)) {
-      throw invalidProfileError(`${field}.plugins declares "${id}" twice`)
-    }
-    seen.add(id)
-    const hash = readHash(record.hash, `${where}.hash`)
-    const disabled = readDisabled(record.disabled, `${where}.disabled`)
-    return {
-      id,
-      ...(hash === undefined ? {} : { hash }),
-      ...(disabled === undefined ? {} : { disabled }),
-    }
-  })
-}
-
-function readHash(value: unknown, field: string): string | undefined {
-  if (value === undefined) return undefined
-  if (typeof value !== "string" || !CONTENT_HASH.test(value)) {
-    throw invalidProfileError(
-      `${field} must be a content hash (16 lowercase hex digits), got ${show(value)}`,
-    )
-  }
-  return value
-}
-
-function readDisabled(value: unknown, field: string): boolean | undefined {
-  if (value === undefined) return undefined
-  if (typeof value !== "boolean") {
-    throw invalidProfileError(`${field} must be a boolean`)
-  }
-  return value
 }
 
 function readExecutionMode(value: unknown, field: string): Partial<Pick<Profile, "executionMode">> {

@@ -58,6 +58,7 @@ export type {
   ExtensionIntent,
   ExtensionLink,
   ExtensionManifest,
+  ExtensionMount,
   ExtensionProvenance,
   ExtensionRecord,
   Extensions,
@@ -267,6 +268,16 @@ export {
   artifactReader,
   withArtifactKey,
 } from "./src/capabilities/artifact-mount.ts"
+export {
+  type ApprovedClosure,
+  type ProfilePlanInput,
+  readApprovedClosure,
+  resolveProfilePlan,
+  resolveStoredProfilePlan,
+  sealProfilePlan,
+  serializeClosure,
+  verifyApprovedClosure,
+} from "./src/capabilities/profile-plan.ts"
 export {
   type Closure,
   type ClosureDiff,
@@ -557,6 +568,13 @@ export {
   localLayout,
   resolveHome,
 } from "./src/home.ts"
+export {
+  addProfilePlugin,
+  builtinPluginId,
+  type ProfilePlugin,
+  readProfilePlugins,
+  removeProfilePlugin,
+} from "./src/profile-plugins.ts"
 export {
   isProfileName,
   PROFILE_NAME,

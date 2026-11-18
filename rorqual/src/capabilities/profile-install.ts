@@ -20,6 +20,7 @@ import type {
 } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { assertProfileDescriptor } from "../descriptor.ts"
+import { addProfilePlugin, removeProfilePlugin } from "../profile-plugins.ts"
 import { ARTIFACT_ENTRY, artifactTreeHash, readArtifactTree } from "./artifact-tree.ts"
 import { contentVersion, readCreateInput } from "./extension-source.ts"
 import { unverifiedReport } from "./extension-manifest.ts"
@@ -109,6 +110,13 @@ export async function installProfileArtifact(
     intent: { inject: [...valid.inject], provide: [...valid.provide] },
     createdAt,
   }))
+  // El perfil declara lo instalado (D212, A6). El índice lo deja disponible; la declaración lo
+  // activa en el siguiente arranque. Si el perfil no tiene declaración —un store de prueba o un
+  // home a medio sembrar—, el artefacto queda instalado y no declarado: inactivo y recuperable.
+  const declaration = await store.readDeclaration()
+  if (declaration !== undefined) {
+    await store.writeDeclaration(addProfilePlugin(declaration, { id: valid.id, hash }))
+  }
   const approval: DeploymentApproval = {
     id: valid.id,
     hash,
@@ -177,6 +185,13 @@ export async function removeProfileArtifact(
   }
   const createdAt = (options.now ?? (() => new Date()))().toISOString()
   const store = options.store.forProfile(options.profile)
+  // La declaración se retira antes que el índice: si el índice falla, el artefacto queda instalado
+  // y no declarado —inactivo—, que es recuperable; el orden inverso declararía algo no instalado,
+  // que es error del plan.
+  const declaration = await store.readDeclaration()
+  if (declaration !== undefined) {
+    await store.writeDeclaration(removeProfilePlugin(declaration, id))
+  }
   await store.appendIndex(JSON.stringify({ type: "remove", id, createdAt }))
   return { id, scope: "profile", createdAt }
 }

@@ -20,6 +20,7 @@ import {
   type ArtifactTree,
   artifactTreeHash,
   carrierComponent,
+  type Closure,
   type CreateComponentInput,
   type DeploymentApproval,
   eventsComponent,
@@ -42,6 +43,8 @@ import {
   readExtensionIndex,
   readExtensionManifest,
   removeProfileArtifact,
+  resolveProfilePlan,
+  serializeClosure,
   sessionStoreComponent,
   toolsProvider,
   unverifiedReport,
@@ -293,6 +296,8 @@ interface SetupOptions {
   readonly profile?: string
   /** Componentes montados **antes** del host (D118): proveedores que un artefacto puede inyectar. */
   readonly beforeHost?: readonly Component[]
+  /** Plan del perfil (A2.2): con él el host monta el cierre y no lee el índice. */
+  readonly plan?: Closure
 }
 
 interface Mounted {
@@ -337,6 +342,7 @@ async function mount(
     fileSystem,
     createId: () => sessionId,
     ...(options.profile === undefined ? {} : { profile: options.profile }),
+    ...(options.plan === undefined ? {} : { plan: options.plan }),
     composition,
   })).await()
   const session = open === undefined
@@ -713,6 +719,85 @@ Deno.test("ctx.artifact lee el árbol del artefacto y falla cerrado si la clave 
   }
 })
 
+Deno.test("el host de sesión monta el cierre aprobado y no lee el índice", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const first = await seedInstall(store, "dev", {
+    id: "in_plan",
+    source: moduleSource("v1"),
+    inject: ["tools"],
+  })
+  await seedInstall(store, "dev", {
+    id: "not_in_plan",
+    source: moduleSource("v1"),
+    inject: ["tools"],
+  })
+  const plan = await resolveProfilePlan({
+    plugins: [{ id: "capabilities" }, { id: "in_plan", hash: first }],
+    index: readExtensionIndex(store.index("dev")!).entries,
+    available: { session: ["tools"], profile: [], mode: [] },
+  })
+  store.closures.set("dev", serializeClosure(plan))
+  const mounted = await setup({
+    store,
+    modules: new Map([
+      ["in_plan", toolModule("in_plan")],
+      ["not_in_plan", toolModule("not_in_plan")],
+    ]),
+    profile: "dev",
+    plan,
+  })
+  try {
+    assertEquals(extensionsOf(mounted.session).list().map((info) => info.id), ["in_plan"])
+    assert(mounted.session.tools.list().some((tool) => tool.name === "in_plan"))
+    assert(!mounted.session.tools.list().some((tool) => tool.name === "not_in_plan"))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el host de sesión falla cerrado si el cierre no está aprobado o no coincide", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const hash = await seedInstall(store, "dev", {
+    id: "line_count",
+    source: moduleSource("v1"),
+    inject: ["tools"],
+  })
+  const plan = await resolveProfilePlan({
+    plugins: [{ id: "capabilities" }, { id: "line_count", hash }],
+    index: readExtensionIndex(store.index("dev")!).entries,
+    available: { session: ["tools"], profile: [], mode: [] },
+  })
+  const modules = new Map<string, Component | Error>([["line_count", toolModule("line_count")]])
+
+  const missing = await setup({ store, modules, profile: "dev", plan })
+  try {
+    assertEquals(extensionsOf(missing.session).list(), [])
+    const errors = eventsOf(missing, "extension.failed").flatMap((event) =>
+      event.type === "extension.failed" ? event.errors : []
+    )
+    assert(errors.some((error) => error.includes("no approved closure")))
+  } finally {
+    await missing.ctx.fiber.dispose()
+  }
+
+  store.closures.set(
+    "dev",
+    serializeClosure(plan).replace(plan.fingerprint, "0".repeat(64)),
+  )
+  const modified = await setup({ store, modules, profile: "dev", plan })
+  try {
+    assertEquals(extensionsOf(modified.session).list(), [])
+    const errors = eventsOf(modified, "extension.failed").flatMap((event) =>
+      event.type === "extension.failed" ? event.errors : []
+    )
+    assert(errors.some((error) => error.includes("does not match the resolved plan")))
+    // La sesión arranca: el fallo es del montaje, no del proceso.
+    assertEquals(modified.session.tools.list().some((tool) => tool.name === "line_count"), false)
+  } finally {
+    await modified.ctx.fiber.dispose()
+  }
+})
+
 Deno.test("un proveedor del perfil satisface la dependencia de otro artefacto", async () => {
   const store = new MemoryExtensionStoreFactory()
   await seedInstall(store, "dev", {
@@ -986,6 +1071,27 @@ Deno.test("el instalador de perfil escribe módulo, índice y aprobación", asyn
     capabilities: unverifiedReport(),
     at: "2026-01-01T00:00:00.000Z",
   }])
+})
+
+Deno.test("el instalador declara el artefacto en el perfil y retirarlo lo quita", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  store.declarations.set(
+    "dev",
+    `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`,
+  )
+  const installed = await installProfileArtifact({
+    store,
+    profile: "dev",
+    input: input("profile_tool", "profile"),
+  })
+  const declared = JSON.parse(store.declarations.get("dev")!)
+  assertEquals(declared.plugins, [
+    { id: "capabilities" },
+    { id: "profile_tool", hash: installed.hash },
+  ])
+
+  await removeProfileArtifact({ store, profile: "dev", id: "profile_tool" })
+  assertEquals(JSON.parse(store.declarations.get("dev")!).plugins, [{ id: "capabilities" }])
 })
 
 Deno.test("el instalador escribe el descriptor validado", async () => {

@@ -49,6 +49,8 @@ export interface InstalledNode {
   readonly consumes: readonly string[]
   /** Empaquetado del nodo (D223). Ausente en el incorporado, que no es un archivo. */
   readonly format?: ExtensionFormat
+  /** Para qué sirve, para la vista y la tarjeta. No entra en la huella: es presentación. */
+  readonly purpose?: string
 }
 
 /** Un nodo del cierre: lo instalado con el estado que el perfil le da. */

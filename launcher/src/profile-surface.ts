@@ -11,12 +11,13 @@
  */
 import type { Component } from "@stroma/core"
 import { profileExtensionHostComponent } from "@rorqual/harness"
-import type { LauncherPorts, Selection } from "./contracts.ts"
+import type { LauncherPorts, LaunchPlan, Selection } from "./contracts.ts"
 
 /** Componentes de superficie del perfil seleccionado, listos para montar tras el carrier. */
 export function profileSurfaceComponents(
   ports: LauncherPorts,
   selection: Selection,
+  plan?: LaunchPlan,
 ): readonly Component[] {
   if (selection.source.kind !== "profile" || ports.extensionStore === undefined) return []
   return [
@@ -24,6 +25,7 @@ export function profileSurfaceComponents(
       store: ports.extensionStore,
       profile: selection.source.name,
       logger: (line) => ports.output(line),
+      ...(plan === undefined ? {} : { plan: plan.closure }),
     }),
   ]
 }

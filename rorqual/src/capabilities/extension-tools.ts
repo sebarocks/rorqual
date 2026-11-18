@@ -36,6 +36,7 @@ import {
 import { contentVersion } from "./extension-source.ts"
 import { EXTENSION_MAX_PER_PROFILE } from "./extensions.ts"
 import { installProfileArtifact, removeProfileArtifact } from "./profile-install.ts"
+import { sealProfilePlan } from "./profile-plan.ts"
 
 /** Clase de aprobación del despliegue: la composición la declara y la política puede acotarla. */
 export const EXTENSION_INSTALL_KIND = "extension.install"
@@ -67,7 +68,10 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
     inject: ["tools", "events", "approval"],
     provide: [],
     apply: async function* (ctx, rawConfig) {
-      const { sessionId, profile: sessionProfile } = readToolConfig(rawConfig, "install_extension")
+      const { sessionId, profile: sessionProfile, planAvailable } = readToolConfig(
+        rawConfig,
+        "install_extension",
+      )
       const tool: ToolDefinition = {
         name: "install_extension",
         // Autoriza dos veces —el seam para la tarjeta y el servicio para un perfil ajeno—, y la
@@ -119,12 +123,18 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
             ...(manifest.descriptor === undefined ? {} : { descriptor: manifest.descriptor }),
             now: () => new Date(at),
           })
+          // El plan del proceso es fijo (D225): el cierre solo se sella si el despliegue es al
+          // perfil de esta sesión, porque las claves de base del otro perfil no se conocen aquí.
+          const sealed = target === sessionProfile && planAvailable !== undefined
+            ? await sealProfilePlan(profileStore, planAvailable)
+            : undefined
           await ctx.events.serial("extension.deployed", {
             sessionId,
             action: "install",
             id: installed.id,
             hash: installed.hash,
             profile: target,
+            ...(sealed === undefined ? {} : { plan: sealed.fingerprint }),
             at,
           })
           const activeInSession = target === sessionProfile && installed.mount === "session"
@@ -138,6 +148,7 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
             link: installed.link,
             purpose: installed.purpose,
             capabilities,
+            ...(sealed === undefined ? {} : { plan: sealed.fingerprint }),
             activeInSession,
             note: installed.mount === "mode"
               ? "Installed as a mode: it activates on the next process launch. The current " +
@@ -146,9 +157,9 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
               ? "Installed as a profile-surface extension: it runs once per process in " +
                 "serve/web, so it starts on the next launch of those modes. Sessions do not mount it."
               : activeInSession
-              ? "Installed in the session's profile. The session reloads when this run finishes, " +
-                "so the extension mounts then; other sessions of the profile pick it up on reload."
-              : `Installed in "${target}". Other sessions of that profile pick it up on reload.`,
+              ? "Installed in the session's profile. The process's plan is fixed, so it mounts " +
+                "on the next launch; other sessions of the profile pick it up then."
+              : `Installed in "${target}". Its sessions pick it up on the next launch.`,
           }
         },
       }
@@ -171,7 +182,10 @@ export function removeExtensionTool(options: ExtensionDeployToolOptions): Compon
     inject: ["tools", "events"],
     provide: [],
     apply: async function* (ctx, rawConfig) {
-      const { sessionId, profile: sessionProfile } = readToolConfig(rawConfig, "remove_extension")
+      const { sessionId, profile: sessionProfile, planAvailable } = readToolConfig(
+        rawConfig,
+        "remove_extension",
+      )
       const tool: ToolDefinition = {
         name: "remove_extension",
         // El almacén de perfiles es compartido y la retirada afecta a todas sus sesiones: no se
@@ -209,11 +223,15 @@ export function removeExtensionTool(options: ExtensionDeployToolOptions): Compon
             id,
             now: () => new Date(at),
           })
+          const sealed = target === sessionProfile && planAvailable !== undefined
+            ? await sealProfilePlan(store.forProfile(target), planAvailable)
+            : undefined
           await ctx.events.serial("extension.deployed", {
             sessionId,
             action: "remove",
             id: removed.id,
             profile: target,
+            ...(sealed === undefined ? {} : { plan: sealed.fingerprint }),
             at,
           })
           return {
@@ -221,9 +239,11 @@ export function removeExtensionTool(options: ExtensionDeployToolOptions): Compon
             profile: target,
             scope: removed.scope,
             activeInSession: target === sessionProfile,
+            ...(sealed === undefined ? {} : { plan: sealed.fingerprint }),
             note: target === sessionProfile
-              ? "Removed from the session's profile. Reload the session to unmount it."
-              : `Removed from "${target}". Other sessions of that profile drop it on reload.`,
+              ? "Removed from the session's profile. The process's plan is fixed, so it stays " +
+                "mounted until the next launch."
+              : `Removed from "${target}". Its sessions drop it on the next launch.`,
           }
         },
       }
@@ -542,7 +562,11 @@ function targetProfile(value: unknown, sessionProfile: string | undefined): stri
 function readToolConfig(
   config: unknown,
   tool: string,
-): { readonly sessionId: string; readonly profile?: string } {
+): {
+  readonly sessionId: string
+  readonly profile?: string
+  readonly planAvailable?: Readonly<Partial<Record<string, readonly string[]>>>
+} {
   if (!isRecord(config) || typeof config.id !== "string" || config.id.length === 0) {
     throw new TypeError(`${tool} requires a session config with an id`)
   }
@@ -555,6 +579,11 @@ function readToolConfig(
   return {
     sessionId: config.id,
     ...(config.profile === undefined ? {} : { profile: config.profile }),
+    ...(isRecord(config.planAvailable)
+      ? {
+        planAvailable: config.planAvailable as Readonly<Partial<Record<string, readonly string[]>>>,
+      }
+      : {}),
   }
 }
 

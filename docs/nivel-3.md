@@ -2,7 +2,7 @@
 
 | Campo      | Valor                                                                                                                                                                             |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Decisiones cerradas; A1 y A2.1 hechas, A2.2/A2.3 y B con plan confirmado.** Documento de trabajo de la rama `nivel-3`. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; A2 (identidad, plan y recolección) y B (modo de terceros, tarjeta y mensajería) tienen el plan de §7.1. |
+| Estado     | **Decisiones cerradas; A1, A2.1 y A2.2 hechas; A2.3 y B con plan confirmado.** Documento de trabajo de la rama `nivel-3`. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; A2 (identidad, plan y recolección) y B (modo de terceros, tarjeta y mensajería) tienen el plan de §7.1. |
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
 | Decisiones | Cerradas todas en **D201–D225**: **N3-1 a N3-8**, **N3-A1 a N3-A15** y la **N3-A16** que abrió esta revisión, más las cuatro preguntas residuales de §11 (§10).     |
 | Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
@@ -59,15 +59,15 @@ rúbrica de cierre y los numera para poder citarlos:
 
 | Pieza                | Qué hay hoy                                                                                                                                                  | Qué falta para el nivel 3                                                 |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| **Perfil**           | esquema cerrado **v2**: `v`, `plugins`, `mode`, `platform`, `executionMode`, `capabilities`, `approval` ([`profile.ts`](../launcher/src/profile.ts#L21-L59)); v1 se rechaza (D212) | resolver los plugins declarados contra el índice: plan, orden y completitud (A2) |
+| **Perfil**           | esquema cerrado **v2**: `v`, `plugins`, `mode`, `platform`, `executionMode`, `capabilities`, `approval` ([`profile.ts`](../launcher/src/profile.ts#L21-L59)); v1 se rechaza (D212); el plan resuelve los plugins contra el índice (A2.2) | recolección y registro del plan por sesión (A2.3) |
 | **Composición**      | código: `SessionCompositionEntry.build()` devuelve **nodos** con id y el cierre de sesión los ordena (A1, [`composition.ts`](../rorqual/src/composition.ts#L87-L110)); los artefactos se siguen montando del índice | que el artefacto sea un árbol y que el plan del perfil gobierne el montaje (A2) |
 | **Loader**           | **existe**: entradas declarativas ([`configuration.ts`](../stroma/packages/core/src/loader/configuration.ts#L15-L29)) y `reconcile()` transaccional ([`loader.ts`](../stroma/packages/core/src/loader/loader.ts#L96-L212), [`reconcile.ts`](../stroma/packages/core/src/loader/reconcile.ts#L21-L57)) | usarlo para sesión, raíz y modo; hoy solo monta artefactos ([`extensions.ts`](../rorqual/src/capabilities/extensions.ts#L105), [`profile-extension-host.ts`](../rorqual/src/capabilities/profile-extension-host.ts#L73)) |
 | **Modos**            | contrato de valor `Composition` con `mount`/`start` ([`contracts.ts`](../launcher/src/contracts.ts#L195-L262)) y registro `ReadonlyMap` que inyecta el arnés ([`modes.ts`](../launcher/src/modes/modes.ts#L10-L20), [`contracts.ts`](../launcher/src/contracts.ts#L309)) | registro resoluble en runtime, `ports` declarados, `stop` explícito        |
 | **Transporte**       | carrier con contrato y `register` dinámico ([`contracts.ts`](../rorqual/src/contracts.ts#L1827-L1835), [`http-carrier.ts`](../rorqual/src/http-carrier.ts#L179-L192)); `serve`/`web` ya son composiciones (D179) | carrier y pipeline sustituibles por artefacto                             |
 | **Cliente**          | catálogo estático único, cliente de producto ([`assets.ts`](../hosts/shared/assets.ts#L40-L60))                                                               | tipo de artefacto de cliente y mecanismo de servicio                      |
-| **Empaquetado**      | árbol con raíz de 16 hex y store global content-addressed (A2.1, [`artifact-tree.ts`](../rorqual/src/capabilities/artifact-tree.ts)); `format`/`link` en el manifiesto y el índice, y `deps` como etiquetas libres ([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts)) | plan, re-verificación y recolección (A2.2/A2.3)                            |
-| **Aprobación**       | tarjeta de un artefacto con su informe de capacidades ([`contracts.ts`](../rorqual/src/contracts.ts#L106-L121))                                                | plan con grafo y diff; P20 pendiente                                      |
-| **Estado del arte**  | suite 1099 y `deno task verify` en 0 en Deno, Node y Bun ([`development-log.md`](development-log.md#L2548))                                             | —                                                                         |
+| **Empaquetado**      | árbol con raíz de 16 hex y store global content-addressed (A2.1, [`artifact-tree.ts`](../rorqual/src/capabilities/artifact-tree.ts)); `format`/`link` en el manifiesto y el índice, y `deps` como etiquetas libres ([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts)) | recolección (A2.3)                            |
+| **Aprobación**       | plan resuelto y re-verificado contra `closure.json` (A2.2); la tarjeta sigue siendo por artefacto con su informe ([`contracts.ts`](../rorqual/src/contracts.ts#L106-L121)) | tarjeta de plan con diff y privilegio (B.3); P20 pendiente                    |
+| **Estado del arte**  | suite 1115 y `deno task verify` en 0 en Deno, Node y Bun ([`development-log.md`](development-log.md#L2611))                                             | —                                                                         |
 
 Dos observaciones que cambian el cálculo de coste:
 
@@ -596,8 +596,9 @@ el incorporado: sus `plugins` gobiernan el montaje y la instalación los escribe
 - **Por qué va después.** A2 no aporta composición: es la mitad del coste de la Etapa A original
   —identidad, store y recolección— y no valida C1 ni C3. Su sitio es después de tener el cierre
   funcionando, cuando ya se puede re-firmar algo que existe y medir el dedup con dos perfiles reales.
-- **Estado.** **A2.1 hecha**: el árbol es la identidad, el store es global y `ctx.artifact` monta.
-  A2.2 (plan del perfil y re-verificación) y A2.3 (recolección) siguen pendientes.
+- **Estado.** **A2.1 y A2.2 hechas**: el árbol es la identidad, el store es global, `ctx.artifact`
+  monta y el plan del perfil gobierna el montaje con su cierre aprobado. A2.3 (recolección y registro
+  de sesión) sigue pendiente.
 
 ### Etapa B — Modo de terceros y tarjeta de plan (valida C1, C2 y C4)
 
@@ -655,7 +656,7 @@ exige están en §11.2.
 | **B.4**   | Caso de uso real: modo de mensajería con Telegram por long polling, `stop` que cierra el listener y smoke con transporte falso          | **C4**: corre de punta a punta; un fallo de nodo no tumba el proceso; el rastro queda en el log                              |
 
 El orden no cambia §7; lo hace medible. Cada sub-etapa cierra con `deno task verify` y su sección en
-[`development-log.md`](development-log.md). **Estado:** A2.1 hecha; A2.2, A2.3 y B.1–B.4 pendientes.
+[`development-log.md`](development-log.md). **Estado:** A2.1 y A2.2 hechas; A2.3 y B.1–B.4 pendientes.
 
 ## 8. Riesgos
 
@@ -810,15 +811,15 @@ primera línea de A2. No abren `D` por la misma regla que §11.1.
    del índice.
 2. **Dos cierres.** El **plan de artefactos** es lo que se aprueba y lo que la tarjeta muestra; el
    **cierre de componentes de sesión** de A1 sigue siendo el árbol que monta cada conversación.
-   `--show` imprime los dos con huellas separadas y `--json` los da como dato. El plan no repite los
-   componentes de la composición incorporada: la declara como su nodo raíz sin hash.
+   `--show` imprime los dos con huellas separadas y `--json` los da como dato. El plan no incluye la
+   composición incorporada: sus claves son las disponibles del ámbito de sesión.
 3. **Completitud por ámbito.** Un nodo `session` consume las claves del árbol raíz,
    `SESSION_STORE_KEYS` y las de la composición de sesión; uno `profile` o `mode`, las del proceso.
    El orden topológico solo ordena dentro del ámbito; la huella cubre el conjunto. Para que el ámbito
    `profile` sea comprobable de forma estática, el modo declara las claves que publica
-   (`Composition.provides`, añadido en B.1); hasta entonces la comprobación de ese ámbito es la del
-   montaje. `artifact` es una propiedad del contexto que el envoltorio entrega al artefacto, no una
-   clave del registro: dos nodos del mismo árbol pueden tenerla sin chocar.
+   (`Composition.provides`, añadido en A2.2). `artifact` es una propiedad del contexto que el
+   envoltorio entrega al artefacto, no una clave del registro: dos nodos del mismo árbol pueden
+   tenerla sin chocar.
 4. **El árbol y su hash.** Archivos con ruta relativa y separador `/`: sin `..`, sin `\`, sin rutas
    absolutas y sin dos rutas que colisionen al pasar a minúsculas. Contenido de texto UTF-8 sin NUL,
    con topes por archivo y por árbol. La raíz es de **16 hex**: SHA-256 de
@@ -843,7 +844,7 @@ primera línea de A2. No abren `D` por la misma regla que §11.1.
    declaración, validan la lista resultante y escriben de forma atómica. El orden es árbol, índice,
    perfil, cierre y aprobaciones: si el perfil falla después del índice, el artefacto queda instalado
    y no declarado, que es inactivo y recuperable; el orden inverso declararía algo no instalado, que
-   es error del plan.
+   es error del plan. Retirar invierte los dos primeros —perfil y luego índice— por la misma razón.
 9. **Recolección.** Raíces: el índice y el cierre aprobado de cada perfil, más el plan de cada sesión
    viva. Se ejecuta con `profile --gc` y, cuando hay sesiones vivas en el proceso, tras un despliegue;
    nunca borra un objeto que una raíz nombre. Otro proceso con sesiones vivas no es una raíz conocida:

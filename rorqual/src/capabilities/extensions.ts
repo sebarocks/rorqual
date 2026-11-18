@@ -41,6 +41,8 @@ import type {
   HarnessEvent,
 } from "../contracts.ts"
 import { ARTIFACT_ENTRY, artifactEntry, artifactTreeHash } from "./artifact-tree.ts"
+import type { Closure, ClosureNode } from "./closure.ts"
+import { verifyApprovedClosure } from "./profile-plan.ts"
 import { artifactImporter } from "./artifact-mount.ts"
 import { type ExtensionIndexEntry, readExtensionIndex } from "./extension-index.ts"
 
@@ -109,7 +111,7 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
     inject: ["events", "tools"],
     provide: ["extensions"],
     apply: async function* (ctx, config) {
-      const { sessionId, profile } = readHostConfig(config)
+      const { sessionId, profile, plan } = readHostConfig(config)
       /** Árbol de cada URL de entrada: el importador lo usa para publicar `ctx.artifact`. */
       const trees = new Map<string, ArtifactTree>()
       const loader = new Loader(ctx, { importer: artifactImporter(trees, importer) })
@@ -236,7 +238,34 @@ export function extensionHostComponent(options: ExtensionHostOptions): Component
           errors.push(`the profile "${profile}" store is not available: ${describeError(error)}`)
         }
       }
-      if (store !== undefined) {
+      // Con plan, el montaje es el cierre aprobado: se verifica su forma y no se lee el índice.
+      // Sin plan —un host montado a mano o una prueba— se conserva el camino del índice de A2.1.
+      let blocked: string | undefined
+      if (plan !== undefined) {
+        if (store === undefined) {
+          blocked = "the profile store is not available to verify the closure"
+          errors.push(blocked)
+        } else if (plan.nodes.length + plan.inactive.length > 0) {
+          let text: string | undefined
+          try {
+            text = await store.readClosure()
+          } catch (error) {
+            blocked = `the approved closure could not be read: ${describeError(error)}`
+            errors.push(blocked)
+          }
+          if (blocked === undefined) {
+            blocked = verifyApprovedClosure(plan, text)
+            if (blocked !== undefined) errors.push(blocked)
+          }
+        }
+        if (blocked === undefined) {
+          for (const node of plan.nodes) {
+            // Un artefacto de superficie o un modo no se instancia en la sesión (S1, D208).
+            if (node.mount !== "session" || node.hash === undefined) continue
+            records.set(node.id, toInstalledFromPlan(node))
+          }
+        }
+      } else if (store !== undefined) {
         let index: string | undefined
         try {
           index = await store.readIndex()
@@ -397,10 +426,32 @@ function toInstalled(entry: ExtensionIndexEntry): Installed {
   }
 }
 
-/** Normaliza el input de `apply`: la sesión y el perfil cuyos artefactos se montan (S1). */
+/** Nodo del plan aprobado → estado vivo del host, sin tocar el disco. */
+function toInstalledFromPlan(entry: ClosureNode): Installed {
+  return {
+    id: entry.id,
+    purpose: entry.purpose ?? "",
+    hash: entry.hash!,
+    format: entry.format ?? "source",
+    link: entry.link,
+    mount: entry.mount,
+    scope: "profile",
+    intent: { inject: [...entry.consumes], provide: [...entry.provides] },
+    path: "",
+    url: "",
+    failed: false,
+    errors: [],
+  }
+}
+
+/** Normaliza el input de `apply`: la sesión, el perfil y el plan con el que se monta (S1, A2.2). */
 function readHostConfig(
   config: unknown,
-): { readonly sessionId: string; readonly profile?: string } {
+): {
+  readonly sessionId: string
+  readonly profile?: string
+  readonly plan?: Closure
+} {
   if (!isRecord(config) || typeof config.id !== "string" || config.id.length === 0) {
     throw new TypeError("extensionHostComponent requires a session config with an id")
   }
@@ -410,10 +461,20 @@ function readHostConfig(
   ) {
     throw new TypeError("extensionHostComponent requires config.profile to be a non-empty string")
   }
+  if (config.plan !== undefined && !isClosure(config.plan)) {
+    throw new TypeError("extensionHostComponent requires config.plan to be a resolved closure")
+  }
   return {
     sessionId: config.id,
     ...(config.profile === undefined ? {} : { profile: config.profile }),
+    ...(config.plan === undefined ? {} : { plan: config.plan }),
   }
+}
+
+/** Forma mínima de un plan: nodos, inactivos y huella. El lanzador lo construye completo. */
+function isClosure(value: unknown): value is Closure {
+  return isRecord(value) && Array.isArray(value.nodes) && Array.isArray(value.inactive) &&
+    typeof value.fingerprint === "string"
 }
 
 function readPositiveInteger(value: number, field: string): number {

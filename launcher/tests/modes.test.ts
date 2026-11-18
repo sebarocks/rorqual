@@ -17,6 +17,7 @@ import type {
   TerminalPort,
 } from "@rorqual/harness"
 import { parse } from "../src/args.ts"
+import { validateProfile } from "../src/profile.ts"
 import { compose } from "../src/compose.ts"
 import { LauncherError } from "../src/errors.ts"
 import { defaultModes } from "../src/modes/modes.ts"
@@ -572,18 +573,27 @@ function profileStore(
   indexes: string[],
   approvals: DeploymentApproval[],
   descriptors: ProfileArtifactDescriptor[] = [],
+  declaration?: string,
+  closures = new Map<string, string>(),
 ): ExtensionStoreFactory {
   const trees = new Map<string, ArtifactTree>()
+  let current = declaration
   const store: ExtensionStore = {
     readIndex: () => Promise.resolve(indexes.length === 0 ? undefined : indexes.join("\n")),
     appendIndex: (line) => {
       indexes.push(line)
       return Promise.resolve()
     },
-    readClosure: () => Promise.resolve(undefined),
-    writeClosure: () => Promise.resolve(),
-    readDeclaration: () => Promise.resolve(undefined),
-    writeDeclaration: () => Promise.resolve(),
+    readClosure: () => Promise.resolve(closures.get("dev")),
+    writeClosure: (text) => {
+      closures.set("dev", text)
+      return Promise.resolve()
+    },
+    readDeclaration: () => Promise.resolve(current),
+    writeDeclaration: (text) => {
+      current = text
+      return Promise.resolve()
+    },
     removeAll: () => Promise.resolve(),
   }
   const objects: ArtifactStore = {
@@ -675,6 +685,46 @@ Deno.test("profile: instala un artefacto con aprobación y sin sesión", async (
     assertEquals(prompts[0]?.includes("line_count"), true)
     assertEquals(prompts[0]?.includes("dev"), true)
     assertEquals(ports.lines.some((line) => line.includes("Installed")), true)
+  } finally {
+    await handle.stop()
+  }
+})
+
+Deno.test("profile: instalar sella el cierre del perfil con el plan del lanzador", async () => {
+  const declaration = `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`
+  const indexes: string[] = []
+  const closures = new Map<string, string>()
+  const store = profileStore(indexes, [], [], declaration, closures)
+  const validated = await validateProfile(declaration, "dev")
+  const ports = basePorts({
+    terminal: approvalTerminal("y"),
+    extensionStore: store,
+  })
+  const manifest = JSON.stringify({
+    id: "line_count",
+    purpose: "Count lines",
+    inject: ["tools"],
+    provide: [],
+    source:
+      "export const component = { inject: ['tools'], provide: [], apply: async function* (ctx) {} }\n",
+  })
+  await ports.sessionFileSystem.appendTextFile("manifest.json", manifest)
+  const selection: Selection = {
+    ...selectionFor(["profile", "--install", "manifest.json"]),
+    source: { kind: "profile", name: "dev", digest: validated.digest },
+  }
+  const handle = await compose(registry, selection, ports, rootOptions(), {}, validated)
+  try {
+    await handle.start?.()
+    const closure = closures.get("dev")
+    assert(closure !== undefined, "the plan must be sealed after installing")
+    const plan = JSON.parse(closure) as { readonly nodes: readonly { readonly id: string }[] }
+    assertEquals(plan.nodes.map((node) => node.id), ["line_count"])
+    // La declaración se actualizó en la misma operación.
+    const written = JSON.parse(
+      await store.forProfile("dev").readDeclaration() ?? "{}",
+    ) as { readonly plugins: readonly { readonly id: string }[] }
+    assertEquals(written.plugins.map((plugin) => plugin.id), ["capabilities", "line_count"])
   } finally {
     await handle.stop()
   }

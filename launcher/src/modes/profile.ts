@@ -25,6 +25,7 @@ import {
   readCreateInput,
   readExtensionManifest,
   removeProfileArtifact,
+  sealProfilePlan,
 } from "@rorqual/harness"
 import type { Composition, FlagSpec, LauncherPorts } from "../contracts.ts"
 import { missingPortError, usageError } from "../errors.ts"
@@ -62,7 +63,7 @@ export const profileComposition: Composition<LauncherPorts> = {
     if (ports.terminal === undefined) throw missingPortError("terminal", "profile")
     return []
   },
-  start: async (ctx, options, ports, selection) => {
+  start: async (ctx, options, ports, selection, plan) => {
     const store = ports.extensionStore
     if (store === undefined) throw missingPortError("extensionStore", "profile")
     const terminal = ports.terminal
@@ -95,7 +96,11 @@ export const profileComposition: Composition<LauncherPorts> = {
           return
         }
         const result = await removeProfileArtifact({ store, profile: name, id: remove })
+        const sealed = plan === undefined
+          ? undefined
+          : await sealProfilePlan(store.forProfile(name), plan.available)
         ports.output(`Removed ${result.id} from profile "${name}".`)
+        if (sealed !== undefined) ports.output(`Cierre aprobado: ${sealed.fingerprint}`)
         return
       }
 
@@ -132,7 +137,11 @@ export const profileComposition: Composition<LauncherPorts> = {
         ...(descriptor === undefined ? {} : { descriptor }),
         ...(capabilities === undefined ? {} : { capabilities }),
       })
+      const sealed = plan === undefined
+        ? undefined
+        : await sealProfilePlan(store.forProfile(name), plan.available)
       ports.output(`Installed ${result.id}@${result.hash} in profile "${name}".`)
+      if (sealed !== undefined) ports.output(`Cierre aprobado: ${sealed.fingerprint}`)
     } finally {
       stop()
     }

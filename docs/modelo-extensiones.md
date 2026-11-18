@@ -237,6 +237,13 @@ Reglas del índice:
 - Reinstalar el mismo árbol reproduce la misma raíz y, por tanto, la misma identidad.
 - Reinstalar es la vía de vuelta: se instala de nuevo y se recarga; no hay historial de conjuntos.
 
+**El plan del perfil (A2.2).** El perfil declara `plugins` y el índice dice qué está instalado; el
+lanzador cruza los dos y resuelve el **plan** antes de montar. Un declarado no instalado es error del
+plan; un instalado no declarado queda disponible y no activo; `disabled` es instalado e inactivo. El
+plan se guarda en `<perfil>/extensions/closure.json` con su huella y se re-verifica al montar: si
+falta o no coincide, no se monta ningún artefacto. El plan lo fija el proceso (D225), así que
+instalar durante un run se ve en el siguiente arranque, no en la recarga.
+
 **Implementado en M14.9 y M16.1.** `removeProfileArtifact` anexa el `remove` y no borra el módulo:
 la recolección sigue pendiente (P19). El modo `profile --remove` confirma por terminal y no pide la
 aprobación de instalación porque retirar reduce privilegios. La recarga

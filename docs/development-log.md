@@ -44,8 +44,9 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 13         | A1: cierre en --show y montaje         | cerrada  | 1086              |
 | Etapa 14         | A2.0: plan de A2 y B                   | cerrada  | 1086              |
 | Etapa 15         | A2.1: identidad del árbol              | cerrada  | 1099              |
+| Etapa 16         | A2.2: plan del perfil y cierre         | cerrada  | 1115              |
 
-La suite vigente es **1099** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+La suite vigente es **1115** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
 contrato de plataforma es **26/27/26** y el contrato de modos **20/20/20** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
@@ -2606,3 +2607,61 @@ store global, `files` y `ctx.artifact`; [`README.md`](README.md) actualiza el es
 **Deuda.** P29 queda a medias: el store global y la identidad están, pero la recolección y la
 re-verificación del cierre son A2.3/A2.2. A2.2 debe escribir `profile.json`, resolver el plan
 declarado + instalado y re-firmar; el árbol ya tiene el servicio de claves que el plan necesita.
+
+## Etapa 16 — A2.2. El plan del perfil y su cierre (D209, D212, D214, D224, D225)
+
+Cierra el hueco funcional que A1 dejó abierto: el perfil deja de ser una declaración que solo elige
+el incorporado y pasa a **gobernar el montaje**. El plan es el cruce de los `plugins` declarados con
+el índice instalado; el cierre aprobado es su forma durable y el montaje se verifica contra él.
+A2.3 (recolección y registro del plan por sesión) queda pendiente.
+
+**El esquema de los plugins es compartido.** `rorqual/src/profile-plugins.ts` lee y valida la lista
+—un solo incorporado sin `hash`, hashes de 16 hex, sin duplicados— y edita la declaración
+conservando el resto de claves. El lanzador lo usa en `validateProfile`; la instalación lo usa para
+escribir `profile.json`. El id de un plugin admite `_`, como el del componente: el lector anterior
+lo rechazaba y ningún artefacto con guion bajo podía declararse.
+
+**Instalar y retirar escriben el perfil.** `installProfileArtifact` añade el plugin después del
+índice; `removeProfileArtifact` lo retira antes del índice. La asimetría es deliberada: si falla la
+segunda escritura, el artefacto queda instalado y no declarado —inactivo y recuperable—, no
+declarado y no instalado, que sería error del plan. Una declaración ausente no impide instalar en un
+store de prueba o en un home a medio sembrar: el artefacto queda instalado y no declarado.
+
+**El plan es dato.** `rorqual/src/capabilities/profile-plan.ts` resuelve los plugins declarados
+contra las líneas válidas del índice con el cierre de A2.1. El plan distingue ámbitos: un nodo
+`session` ve las claves del árbol raíz, la sesión y `SESSION_STORE_KEYS`; uno `profile` o `mode`, las
+del proceso más las que el modo declara en `Composition.provides`. Un declarado no instalado es
+`invalid_plan`; un instalado no declarado no entra; `disabled` queda inactivo. El plan se serializa
+en `<perfil>/extensions/closure.json` y `verifyApprovedClosure` compara su huella al montar.
+
+**El lanzador resuelve el plan y lo imprime.** `LaunchPlan` lleva el cierre, las claves de base de
+cada ámbito y el motivo de una aprobación pendiente. `resolveLaunchPlan` lee el índice, calcula las
+claves y verifica el cierre; `--show` imprime el plan con su huella, sus nodos por ámbito y el
+estado de aprobación, y `--json` lo da como dato. El modo `profile` arranca aunque el plan no cierre
+—si no, no habría forma de arreglar un perfil desde la CLI— y conserva las claves de base para sellar
+después de instalar o retirar.
+
+**Los hosts montan el cierre.** La sesión recibe el plan en su `SessionConfig`; el host de sesión y
+el de superficie lo verifican contra `closure.json` y montan solo sus nodos, en el orden del plan.
+Si el cierre falta o no coincide, no montan ningún artefacto, lo reportan y la sesión sigue: el fallo
+es del montaje, no del proceso. Sin plan —un host montado a mano o una prueba— se conserva el camino
+del índice de A2.1.
+
+**Consecuencia de ciclo de vida.** El plan lo fija el proceso (D225): un artefacto instalado durante
+un run no entra en el plan de ese run y monta en el siguiente arranque, no en la recarga de M16.4. El
+`install_extension` lo dice así; la recarga y su `pendingReload` quedan inertes para el plan y se
+retiran cuando B toque la activación. Las aprobaciones anteriores a A2.2 no valen: el perfil tiene
+que sellarse con el plan nuevo (instalar de nuevo o `profile --approve`, que entra con la tarjeta de
+B.3).
+
+**Validación.** La suite pasa de 1099 a **1115**: 6 del plan y de los plugins, 2 del montaje por plan
+y de la re-verificación, 1 de la declaración del instalador, 3 del plan del lanzador y 1 del sellado
+en el modo `profile`. El contrato de plataforma sigue **26/27/26** y los modos **20/20/20**;
+`deno task verify` está en 0 en Deno, Node y Bun.
+
+**Documentación.** [`nivel-3.md`](nivel-3.md) marca A2.2 hecha y corrige §11.2 sobre el plan sin el
+incorporado y sobre `Composition.provides`; [`modelo-extensiones.md`](modelo-extensiones.md) y
+[`guia-uso.md`](guia-uso.md) describen el plan, el cierre y la re-verificación.
+
+**Deuda.** A2.3: la recolección con raíces y el registro `plan` de la sesión. B: `ports`/`stop`, el
+modo desde el store, la tarjeta de plan con diff y privilegio, y el modo de mensajería.

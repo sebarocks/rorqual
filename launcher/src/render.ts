@@ -1,7 +1,7 @@
 /** Presentación de la ayuda, las listas y la selección validada. */
 import type { CapabilityOptions } from "@rorqual/harness"
 import type { Closure, ClosureNode } from "@rorqual/harness"
-import type { FlagSpec, LaunchLayout, Secrets, Selection } from "./contracts.ts"
+import type { FlagSpec, LaunchLayout, LaunchPlan, Secrets, Selection } from "./contracts.ts"
 import { flagKey, modeNames, ROOT_FLAGS } from "./args.ts"
 
 /** Lo que la presentación necesita de un modo: no monta ni conoce sus puertos. */
@@ -84,6 +84,7 @@ interface ShowData {
   readonly layout: Readonly<Record<string, string | null>>
   readonly components: readonly string[]
   readonly closure: Closure
+  readonly plan?: LaunchPlan
 }
 
 /**
@@ -99,6 +100,7 @@ function showData(
   layout: LaunchLayout,
   capabilities: CapabilityOptions,
   closure: Closure,
+  plan?: LaunchPlan,
 ): ShowData {
   const flags = [...ROOT_FLAGS, ...composition.flags]
     .filter((spec) => !ROOT_FLAGS.includes(spec))
@@ -134,10 +136,23 @@ function showData(
     },
     components: composition.components(selection.options),
     closure,
+    ...(plan === undefined ? {} : { plan }),
   }
 }
 
 /** Una línea del cierre: el id y, si los tiene, sus aristas y su identidad. */
+/** Una línea del plan: el ámbito, la identidad y el estado del nodo. */
+function planLine(entry: ClosureNode, width: number): string {
+  const parts: string[] = [`ámbito=${entry.mount}`]
+  if (entry.hash !== undefined) parts.push(`hash=${entry.hash}`)
+  if (entry.format !== undefined) parts.push(`formato=${entry.format}`)
+  if (entry.link === "resolved") parts.push("enlace=resolved")
+  if (entry.consumes.length > 0) parts.push(`consume=${entry.consumes.join(",")}`)
+  if (entry.provides.length > 0) parts.push(`proporciona=${entry.provides.join(",")}`)
+  if (entry.disabled) parts.push("deshabilitado")
+  return `  ${entry.id.padEnd(width)}${"  "}${parts.join(" ")}`
+}
+
 function closureLine(entry: ClosureNode, width: number): string {
   const parts: string[] = []
   if (entry.consumes.length > 0) parts.push(`consume=${entry.consumes.join(",")}`)
@@ -161,8 +176,9 @@ export function renderShow(
   layout: LaunchLayout,
   capabilities: CapabilityOptions,
   closure: Closure,
+  plan?: LaunchPlan,
 ): string {
-  const data = showData(composition, selection, secrets, layout, capabilities, closure)
+  const data = showData(composition, selection, secrets, layout, capabilities, closure, plan)
   const options = [
     ...Object.entries(data.options).map(([name, value]) => `${name}=${value}`),
     ...Object.entries(data.secrets).map(([name, value]) => `${name}=${value}`),
@@ -185,7 +201,28 @@ export function renderShow(
       closure.nodes.length === 0 ? "sin nodos" : `${closure.nodes.length} nodos`
     })`,
     ...closure.nodes.map((node) => closureLine(node, width)),
+    ...planLines(data.plan),
   ].join("\n")
+}
+
+/** El plan del perfil y su estado de aprobación; sin perfil, una línea que lo dice. */
+function planLines(plan: LaunchPlan | undefined): readonly string[] {
+  if (plan === undefined) return ["plan: sin perfil"]
+  const closure = plan.closure
+  if (closure === undefined) {
+    return [
+      `plan: no resoluble (${plan.approval ?? "sin cierre"})`,
+      ...(plan.errors.length === 0 ? [] : [`índice: ${plan.errors.length} línea(s) malformada(s)`]),
+    ]
+  }
+  const nodes = [...closure.nodes, ...closure.inactive]
+  const width = Math.max(0, ...nodes.map((node) => node.id.length))
+  return [
+    `plan: ${closure.fingerprint} (${closure.nodes.length} activos, ${closure.inactive.length} inactivos)`,
+    `aprobación: ${plan.approval === undefined ? "aprobada" : `pendiente (${plan.approval})`}`,
+    ...(plan.errors.length === 0 ? [] : [`índice: ${plan.errors.length} línea(s) malformada(s)`]),
+    ...nodes.map((node) => planLine(node, width)),
+  ]
 }
 
 /** El mismo `--show`, como JSON para una máquina (D218). */
@@ -196,8 +233,9 @@ export function renderShowJson(
   layout: LaunchLayout,
   capabilities: CapabilityOptions,
   closure: Closure,
+  plan?: LaunchPlan,
 ): string {
-  const data = showData(composition, selection, secrets, layout, capabilities, closure)
+  const data = showData(composition, selection, secrets, layout, capabilities, closure, plan)
   return JSON.stringify(
     {
       v: 2,
@@ -224,6 +262,33 @@ export function renderShowJson(
           disabled: node.disabled,
         })),
       },
+      ...(data.plan === undefined ? {} : {
+        plan: data.plan.closure === undefined
+          ? {
+            resolved: false,
+            ...(data.plan.approval === undefined ? {} : { approval: data.plan.approval }),
+            available: data.plan.available,
+            errors: data.plan.errors,
+          }
+          : {
+            resolved: true,
+            fingerprint: data.plan.closure.fingerprint,
+            approved: data.plan.approval === undefined,
+            ...(data.plan.approval === undefined ? {} : { approval: data.plan.approval }),
+            available: data.plan.available,
+            errors: data.plan.errors,
+            nodes: [...data.plan.closure.nodes, ...data.plan.closure.inactive].map((node) => ({
+              id: node.id,
+              mount: node.mount,
+              link: node.link,
+              ...(node.hash === undefined ? {} : { hash: node.hash }),
+              ...(node.format === undefined ? {} : { format: node.format }),
+              provides: node.provides,
+              consumes: node.consumes,
+              disabled: node.disabled,
+            })),
+          },
+      }),
     },
     null,
     2,

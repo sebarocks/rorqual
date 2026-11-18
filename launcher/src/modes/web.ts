@@ -94,6 +94,9 @@ export const webComposition: Composition<LauncherPorts> = {
   name: "web",
   description: "API HTTP, stream SSE y cliente web en el mismo origen.",
   flags: FLAGS,
+  // El carrier publica `http`; el plan del perfil lo cuenta como disponible del ámbito `profile`
+  // para que una superficie que lo inyecta se resuelva (A2.2).
+  provides: ["http"],
   components: (options) => {
     const components = [
       "wire",
@@ -123,7 +126,7 @@ export const webComposition: Composition<LauncherPorts> = {
       throw usageError("--anonymous requires a loopback --hostname")
     }
   },
-  mount: (_ctx, ports, options, secrets, selection) => {
+  mount: (_ctx, ports, options, secrets, selection, plan) => {
     if (ports.serve === undefined) throw missingPortError("serve", "web")
     if (ports.assets === undefined) throw missingPortError("assets", "web")
     const hostname = String(options.hostname)
@@ -158,7 +161,7 @@ export const webComposition: Composition<LauncherPorts> = {
       approvalRulesRoutesComponent(),
       // Artefactos `mount: "profile"` del perfil seleccionado, sobre el carrier ya montado
       // (M19, D182). El asiento fallback queda después: una ruta del artefacto gana al shell.
-      ...profileSurfaceComponents(ports, selection),
+      ...profileSurfaceComponents(ports, selection, plan),
       assetsUiComponent({ serve: assetsPort }),
     ]
     if (options.noSse !== true) components.push(sseComponent())

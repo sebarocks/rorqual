@@ -16,7 +16,9 @@ import {
   eventsComponent,
   isJsonSerializable,
   llmProvider,
+  readExtensionIndex,
   resolveClosure,
+  resolveProfilePlan,
   runManagerComponent,
   SESSION_STORE_KEYS,
   type SessionCompositionEntry,
@@ -24,12 +26,15 @@ import {
   sessionNodes,
   sessionStoreComponent,
   toolsProvider,
+  verifyApprovedClosure,
 } from "@rorqual/harness"
 import {
+  type Composition,
   EMPTY_SECRETS,
   type Handle,
   type LauncherPorts,
   type LaunchLayout,
+  type LaunchPlan,
   type ModeRegistry,
   type RootOptions,
   type Secrets,
@@ -44,6 +49,7 @@ import {
   unknownModeError,
 } from "./errors.ts"
 import { resolveLayout } from "./layout.ts"
+import type { ValidatedProfile } from "./profile.ts"
 
 /**
  * Monta el árbol raíz, monta el modo y devuelve el `Handle`.
@@ -56,6 +62,7 @@ export async function compose<P extends LauncherPorts>(
   ports: P,
   root: RootOptions,
   secrets: Secrets = EMPTY_SECRETS,
+  profile?: ValidatedProfile,
 ): Promise<Handle> {
   readSelection(selection)
   const known = [...registry.keys()].sort()
@@ -65,9 +72,12 @@ export async function compose<P extends LauncherPorts>(
   const layout = resolveLayout(selection, ports)
 
   const resolved = await resolveComposition(root, selection, ports, layout)
+  const plan = profile === undefined
+    ? undefined
+    : await resolveLaunchPlan({ profile, selection, ports, root, layout, resolved, composition })
   const ctx = Context.create()
   try {
-    for (const component of rootComponents(selection, ports, root, layout, resolved)) {
+    for (const component of rootComponents(selection, ports, root, layout, resolved, plan)) {
       await ctx.use(component).await()
     }
     for (
@@ -77,6 +87,7 @@ export async function compose<P extends LauncherPorts>(
         selection.options,
         secrets,
         selection,
+        plan,
       )
     ) {
       await ctx.use(component).await()
@@ -92,7 +103,7 @@ export async function compose<P extends LauncherPorts>(
     ctx,
     selection,
     ...(start === undefined ? {} : {
-      start: () => start(ctx, selection.options, ports, selection),
+      start: () => start(ctx, selection.options, ports, selection, plan),
     }),
     stop(): Promise<void> {
       stopping ??= ctx.fiber.dispose()
@@ -281,12 +292,98 @@ function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/** Claves que el árbol del proceso publica antes de montar un plan (A2.2). */
+function rootProvides<P extends LauncherPorts>(
+  selection: Selection,
+  ports: P,
+  root: RootOptions,
+  layout: LaunchLayout,
+): readonly string[] {
+  const keys = new Set<string>()
+  for (const component of rootComponents(selection, ports, root, layout, { tree: [] })) {
+    for (const key of component.provide) keys.add(key)
+  }
+  return [...keys].sort()
+}
+
+/**
+ * Resuelve el plan del perfil y comprueba si su cierre está aprobado (A2.2).
+ *
+ * Devuelve `undefined` sin store: un host sin home no tiene perfil que montar. Un plan irresoluble
+ * es `invalid_plan` y no se monta nada; que el cierre no esté aprobado no impide arrancar: los hosts
+ * no montan artefactos y `--show` lo dice.
+ */
+export async function resolveLaunchPlan<P extends LauncherPorts>(options: {
+  readonly profile: ValidatedProfile
+  readonly selection: Selection
+  readonly ports: P
+  readonly root: RootOptions
+  readonly layout: LaunchLayout
+  readonly resolved: ResolvedComposition
+  readonly composition: Composition<P>
+}): Promise<LaunchPlan | undefined> {
+  const store = options.ports.extensionStore?.forProfile(options.profile.name)
+  if (store === undefined) return undefined
+  let text: string | undefined
+  try {
+    text = await store.readIndex()
+  } catch {
+    text = undefined
+  }
+  const parsed = text === undefined ? { entries: [], errors: [] } : readExtensionIndex(text)
+  const processKeys = new Set(rootProvides(
+    options.selection,
+    options.ports,
+    options.root,
+    options.layout,
+  ))
+  for (const key of options.composition.provides ?? []) processKeys.add(key)
+  const available = {
+    session: options.resolved.closure.keys,
+    profile: [...processKeys].sort(),
+    mode: [...processKeys].sort(),
+  }
+  let closure: Closure
+  try {
+    closure = await resolveProfilePlan({
+      plugins: options.profile.profile.plugins,
+      index: parsed.entries,
+      available,
+    })
+  } catch (error) {
+    if (error instanceof ClosureError) {
+      // El modo `profile` existe para instalar y retirar: un plan irresoluble no puede impedir que
+      // arranque, o no habría forma de arreglar el perfil desde la CLI.
+      if (options.composition.name === "profile") {
+        return { available, errors: parsed.errors, approval: error.message }
+      }
+      throw planError(error.message)
+    }
+    throw error
+  }
+  let approval: string | undefined
+  if (closure.nodes.length + closure.inactive.length > 0) {
+    try {
+      approval = verifyApprovedClosure(closure, await store.readClosure())
+    } catch (error) {
+      approval = `the approved closure could not be read: ${describe(error)}`
+    }
+  }
+  return {
+    closure,
+    available,
+    errors: parsed.errors,
+    ...(approval === undefined ? {} : { approval }),
+  }
+}
+
 function rootComponents<P extends LauncherPorts>(
   selection: Selection,
   ports: P,
   root: RootOptions,
   layout: LaunchLayout,
   resolved: { readonly tree: readonly Component[] },
+  plan?: LaunchPlan,
 ): readonly Component[] {
   if (root === undefined || root === null || root.llm === undefined) {
     throw new LauncherError("unavailable", "RootOptions.llm is required to mount the harness")
@@ -311,6 +408,7 @@ function rootComponents<P extends LauncherPorts>(
       // no lo interpreta: el lanzador solo reenvía el nombre que ya validó su lector. El digest no
       // viaja al store: no hay generación que calcular (M16).
       ...(selection.source.kind === "profile" ? { profile: selection.source.name } : {}),
+      ...(plan?.closure === undefined ? {} : { plan: plan.closure, planAvailable: plan.available }),
       composition: resolved.tree,
     }),
     runManagerComponent(),

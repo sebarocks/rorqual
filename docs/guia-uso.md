@@ -324,11 +324,12 @@ está ejecutando responde `409` (cortar el contexto de una ejecución en vuelo d
 petición a medias) y una composición sin compactación responde `501`. Tras compactar se publica
 `session.compacted` con `{firstKeptEntryId, tokensBefore}`; el cliente recarga la vista.
 
-**Recarga de artefactos (M14.13, M16.1).** `POST /sessions/:id/reload` desmonta y vuelve a montar el
+**Recarga de artefactos (M14.13, M16.1; A2.2).** `POST /sessions/:id/reload` desmonta y vuelve a montar el
 árbol contra el **índice vigente** del perfil; el transcript no cambia. Responde `{id, profile?}` y
 publica `session.reloaded`. Exige una sesión sin ejecución en curso (`409`) y un lanzamiento con el
 mismo perfil (`400` si no); una sesión sin perfil no se recarga. Sin generación (D158), recargar es
-volver a montar el conjunto vigente. La recarga es la forma de aplicar un `profile --install` o
+volver a montar el **plan del proceso** (D225): un artefacto instalado durante el run no entra en ese
+plan y monta en el siguiente arranque, no en la recarga.
 `--remove` a una sesión ya creada; editar `profile.json` exige reiniciar el proceso. No hay un
 cargador de desarrollo aparte: instalar y recargar es el ciclo completo, y el kit de conformidad de
 autoría no forma parte del plan (D155).
@@ -611,17 +612,18 @@ Un perfil escrito con `"v": 1` no se migra: se rechaza, y el mensaje trae la dec
 
 Con esa sesión abierta, el ciclo es: `build_extension` valida el módulo y devuelve el manifiesto con
 su hash y el informe de capacidades que el escaneo observó; `install_extension` muestra la tarjeta
-por `(perfil, id@hash)` y, con aprobación, escribe el artefacto en el perfil; al cerrar el turno la
-sesión **recarga** y la tool del artefacto queda disponible. Instalar en **otro** perfil pide una
-segunda confirmación y no recarga la sesión. Quitar reduce privilegios: `remove_extension` confirma
+por `(perfil, id@hash)` y, con aprobación, escribe el artefacto en el perfil; el plan del proceso es
+fijo, así que la tool queda disponible en el **siguiente arranque**, no en la recarga. Instalar en
+**otro** perfil pide una segunda confirmación y no sella su cierre: su plan se resuelve en su próximo
+arranque. Quitar reduce privilegios: `remove_extension` confirma
 por el canal y no pide la aprobación de instalación.
 
 La cabecera v6 graba `profile` como metadata informativa (D158): el montaje lo decide el
 lanzamiento, así que abrir sin `--profile` usa la composición por defecto. Para aplicar una
-instalación o una retirada a una sesión ya creada, recárgala con `POST /sessions/:id/reload`
-(M14.13); la recarga exige el mismo `--profile` en el lanzamiento y una sesión sin ejecución en
+instalación o una retirada a una sesión ya creada, reinicia el proceso (el plan es del proceso,
+D225); la recarga remonta el mismo plan y exige el mismo `--profile` y una sesión sin ejecución en
 curso. Editar `profile.json` no basta: su digest se lee al arrancar. No hay cargador de desarrollo
-separado ni kit de autoría (D155): instalar y recargar es el ciclo.
+separado ni kit de autoría (D155): instalar y reiniciar es el ciclo.
 
 ### 4.6 Consulta rápida: `ask`
 
@@ -1023,8 +1025,16 @@ El índice del perfil (`index.jsonl`) es append-only y cada `install` declara su
 `intent` (qué inyecta y qué provee). Un
 `inject` que el árbol no publica deja el artefacto en `failed` con el servicio nombrado (D118): no
 hay espera silenciosa. Sin generación ni snapshot (D158), la cabecera v6 graba `profile` como
-metadata informativa y `POST /sessions/:id/reload` vuelve a montar el índice vigente del perfil sin
-tocar el transcript; los formatos v4 y v5 se rechazan sin migración (D162).
+metadata informativa y `POST /sessions/:id/reload` vuelve a montar el plan del proceso sin tocar el
+transcript; el índice solo se lee al resolver el plan de un arranque nuevo. Los formatos v4 y v5 se
+rechazan sin migración (D162).
+
+El montaje con perfil usa el **plan del perfil** (A2.2): el lanzador cruza los `plugins` declarados
+con el índice instalado, ordena por ámbito y verifica el cierre aprobado en
+`<perfil>/extensions/closure.json`. Un artefacto declarado y no instalado es error del plan; uno
+instalado y no declarado no se monta; `disabled` queda inactivo. Si el cierre falta o no coincide con
+el plan, no se monta ningún artefacto y se reporta: la sesión arranca sin ellos. `--show` imprime el
+plan, su huella y si está aprobado; `--show --json` lo da como dato.
 
 El validador exige un árbol de texto: `mod.js` de como máximo 64 KiB (256 KiB si es bundle) y assets
 de hasta 256 KiB, con topes por árbol; sin imports ni globals de host (`Deno`,

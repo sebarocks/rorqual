@@ -6,6 +6,7 @@
  * los puertos y los datos de despliegue entran desde el arnés.
  */
 import type { Component, Context } from "@stroma/core"
+import type { Closure, ExtensionMount } from "@rorqual/harness"
 import type {
   ApprovalRuleStore,
   ExecutionMode,
@@ -192,10 +193,38 @@ export interface FlagSpec {
  * `mount` no bloquea: devuelve los componentes del modo, que `compose` monta uno a uno. `start` es
  * el bucle del modo (`repl`); el driver decide cuándo ejecutarlo.
  */
+/**
+ * El plan del perfil resuelto por el lanzador y las claves de base de cada ámbito (A2.2).
+ *
+ * `closure` es lo que la tarjeta aprueba y lo que los hosts montan; `available` son las claves que
+ * cada ámbito publica antes de montar el plan. `errors` son las líneas malformadas del índice: se
+ * reportan, no bloquean el plan.
+ */
+export interface LaunchPlan {
+  /**
+   * Cierre resuelto. Ausente solo en el modo `profile` cuando el plan no es resoluble: el modo
+   * tiene que poder arrancar para arreglar el perfil, y conserva `available` para sellar el plan.
+   */
+  readonly closure?: Closure
+  readonly available: Readonly<Partial<Record<ExtensionMount, readonly string[]>>>
+  readonly errors: readonly string[]
+  /** Motivo por el que el cierre no está aprobado; ausente si lo está o no hay artefactos. */
+  readonly approval?: string
+}
+
 export interface Composition<P extends LauncherPorts> {
   readonly name: string
   readonly description: string
   readonly flags: readonly FlagSpec[]
+  /**
+   * Claves que los componentes del modo publican en el árbol del proceso.
+   *
+   * El plan las cuenta como disponibles del ámbito `profile`/`mode`: una superficie que inyecta
+   * `http` no puede resolverse contra el plan si el modo no declara que lo publica. Es el hermano
+   * estático de `ports`: `ports` es lo que el modo consume del host, `provides` lo que ofrece al
+   * plan.
+   */
+  readonly provides?: readonly string[]
   /** Nombres de los componentes que el modo monta; es lo que imprime `--show`. */
   readonly components: (options: Readonly<Record<string, unknown>>) => readonly string[]
   /** Valida la combinación de opciones; lanza un error de uso desde `parse`. */
@@ -211,6 +240,8 @@ export interface Composition<P extends LauncherPorts> {
      * la llevan.
      */
     selection: Selection,
+    /** Plan del perfil y claves de base; ausente sin perfil (A2.2). */
+    plan?: LaunchPlan,
   ) => readonly Component[] | Promise<readonly Component[]>
   /**
    * Bucle del modo, si lo tiene. Recibe los puertos además de las opciones: un modo one-shot
@@ -223,6 +254,8 @@ export interface Composition<P extends LauncherPorts> {
     options: Readonly<Record<string, unknown>>,
     ports: P,
     selection: Selection,
+    /** Plan del perfil y claves de base; ausente sin perfil (A2.2). */
+    plan?: LaunchPlan,
   ) => Promise<void>
 }
 

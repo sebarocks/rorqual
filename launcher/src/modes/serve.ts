@@ -23,7 +23,6 @@ import {
   noneIdentityComponent,
   observeComponent,
   ownerAccessComponent,
-  profileExtensionHostComponent,
   sessionRoutesComponent,
   sseComponent,
   trustComponent,
@@ -98,6 +97,9 @@ export const serveComposition: Composition<LauncherPorts> = {
   name: "serve",
   description: "API HTTP y stream SSE sobre el harness.",
   flags: FLAGS,
+  // El carrier publica `http`; el plan del perfil lo cuenta como disponible del ámbito `profile`
+  // para que una superficie que lo inyecta se resuelva (A2.2).
+  provides: ["http"],
   components: (options) => {
     const components = [
       "wire",
@@ -125,7 +127,7 @@ export const serveComposition: Composition<LauncherPorts> = {
       throw usageError("--anonymous requires a loopback --hostname")
     }
   },
-  mount: (_ctx, ports, options, secrets, selection) => {
+  mount: (_ctx, ports, options, secrets, selection, plan) => {
     if (ports.serve === undefined) throw missingPortError("serve", "serve")
     const hostname = String(options.hostname)
     const port = Number(options.port)
@@ -154,7 +156,7 @@ export const serveComposition: Composition<LauncherPorts> = {
       approvalRulesRoutesComponent(),
       // Artefactos `mount: "profile"` del perfil seleccionado: una vez por proceso y sobre el
       // carrier ya montado, que es lo que les da la superficie (M19, D182).
-      ...profileSurfaceComponents(ports, selection),
+      ...profileSurfaceComponents(ports, selection, plan),
     ]
     if (options.noSse !== true) components.push(sseComponent())
     return components
