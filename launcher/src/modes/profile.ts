@@ -16,6 +16,7 @@ import {
   artifactTreeHash,
   type CapabilityReport,
   capabilityReportFor,
+  collectArtifacts,
   type CreateComponentInput,
   installProfileArtifact,
   isProfileName,
@@ -51,6 +52,12 @@ const FLAGS: readonly FlagSpec[] = [
       }
     },
   },
+  {
+    name: "gc",
+    kind: "boolean",
+    description: "Recolecta los árboles que ninguna raíz del store referencia",
+    default: false,
+  },
 ]
 
 export const profileComposition: Composition<LauncherPorts> = {
@@ -58,15 +65,31 @@ export const profileComposition: Composition<LauncherPorts> = {
   description: "Instala o retira un artefacto en un perfil, con confirmación por terminal.",
   flags: FLAGS,
   components: () => [],
-  mount: (_ctx, ports) => {
+  mount: (_ctx, ports, options) => {
     if (ports.extensionStore === undefined) throw missingPortError("extensionStore", "profile")
-    if (ports.terminal === undefined) throw missingPortError("terminal", "profile")
+    if (options.gc !== true && ports.terminal === undefined) {
+      throw missingPortError("terminal", "profile")
+    }
     return []
   },
   start: async (ctx, options, ports, selection, plan) => {
     const store = ports.extensionStore
     if (store === undefined) throw missingPortError("extensionStore", "profile")
     const terminal = ports.terminal
+    if (options.gc === true) {
+      if (options.install !== undefined || options.remove !== undefined) {
+        throw usageError("--gc cannot be combined with --install or --remove")
+      }
+      const collected = await collectArtifacts({ store })
+      ports.output(
+        `Recolectados ${collected.removed.length} objeto(s); conservados ${collected.kept.length}.`,
+      )
+      for (const hash of collected.removed) ports.output(`  retirado ${hash}`)
+      ports.output(
+        "La recolección solo conoce los perfiles de este proceso: una sesión viva en otro proceso no es una raíz.",
+      )
+      return
+    }
     if (terminal === undefined) throw missingPortError("terminal", "profile")
     if (selection.source.kind !== "profile") {
       throw usageError("profile mode requires --profile <name> to choose the target profile")
@@ -77,7 +100,7 @@ export const profileComposition: Composition<LauncherPorts> = {
     const install = options.install
     const remove = options.remove
     if ((install === undefined) === (remove === undefined)) {
-      throw usageError("profile mode requires exactly one of --install or --remove")
+      throw usageError("profile mode requires exactly one of --install, --remove or --gc")
     }
 
     const controller = new AbortController()

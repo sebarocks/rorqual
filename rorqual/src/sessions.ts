@@ -319,6 +319,35 @@ interface ExtensionDeployRecord {
   readonly deployment: ExtensionDeployInfo
 }
 
+/** Nodo del plan que la sesión registra al abrirse (A2.3, D225). */
+interface PlanNodeRecord {
+  readonly id: string
+  readonly hash?: string
+  readonly mount: "session" | "profile" | "mode"
+  readonly format?: string
+  readonly link: "inline" | "resolved"
+  readonly provides: readonly string[]
+  readonly consumes: readonly string[]
+  readonly disabled: boolean
+}
+
+/**
+ * Plan con el que se abrió la sesión (A2.3, D225).
+ *
+ * No es transcript: el lector lo acepta y `entries()` lo salta, así que los mensajes se releen
+ * igual. Es auditoría —la huella y los nodos que el proceso montó— y la raíz que una sesión viva
+ * aporta a la recolección. No sube la versión del formato: un binario anterior lo pone en
+ * cuarentena, no lo pierde.
+ */
+interface PlanRecord {
+  readonly type: "plan"
+  readonly id?: string
+  readonly parentId?: string | null
+  readonly fingerprint: string
+  readonly nodes: readonly PlanNodeRecord[]
+  readonly at: string
+}
+
 /** Todo lo que puede aparecer en el `.jsonl` de una sesión. */
 type SessionLogRecord =
   | SessionRecord
@@ -327,6 +356,7 @@ type SessionLogRecord =
   | ApprovalRecord
   | CompactionRecord
   | ExtensionDeployRecord
+  | PlanRecord
 
 /** Registros que ocupan un lugar en el árbol de la sesión. */
 type LogEntryRecord =
@@ -335,6 +365,7 @@ type LogEntryRecord =
   | ApprovalRecord
   | CompactionRecord
   | ExtensionDeployRecord
+  | PlanRecord
 
 /**
  * Registro leído y su lugar en el árbol.
@@ -662,8 +693,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       leases: 0,
       readers: 0,
     }
-    const managed = await this.#build(entry, containment)
+    let managed: ManagedSession | undefined
     try {
+      // La cabecera va primero: el plan que la sesión anexa al montarse tiene que quedar detrás de
+      // ella en el archivo. Si el montaje falla, el archivo se retira.
       await appendRecord(this.#fileSystem, this.#path(id), {
         type: "session",
         v: SESSION_FORMAT_VERSION,
@@ -673,8 +706,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         mode: containment.mode,
         ...(entry.profile === undefined ? {} : { profile: entry.profile }),
       })
+      managed = await this.#build(entry, containment)
     } catch (error) {
-      await managed.dispose()
+      if (managed !== undefined) await managed.dispose().catch(() => undefined)
+      await this.#fileSystem.remove(this.#path(id)).catch(() => undefined)
       throw error
     }
     entry.managed = managed
@@ -751,7 +786,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       // El archivo es la fuente de verdad del transcript: se relee para no reconstruir el árbol
       // desde una copia en memoria que puede haber quedado libre al abrir.
       entry.log = parsed.entries
-      const managed = await this.#build(entry, this.#containmentFor(entry))
+      const managed = await this.#build(entry, this.#containmentFor(entry), false)
       entry.managed = managed
       entry.log = undefined
       this.#events.publish({ type: "session.reloaded", sessionId: id })
@@ -954,14 +989,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         leases: 0,
         readers: 0,
       }
-      let managed: ManagedSession
+      let managed: ManagedSession | undefined
       try {
-        managed = await this.#build(entry, this.#containmentFor(entry))
-      } catch (error) {
-        await this.#fileSystem.remove(this.#path(newId)).catch(() => undefined)
-        throw error
-      }
-      try {
+        // La cabecera y el prefijo van antes del montaje: el plan que la bifurcación anexa queda
+        // detrás del prefijo, y un fallo retira el archivo a medio escribir.
         await this.#writeSession(
           newId,
           createdAt,
@@ -970,8 +1001,9 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
           mode,
           entry.profile,
         )
+        managed = await this.#build(entry, this.#containmentFor(entry))
       } catch (error) {
-        await managed.dispose().catch(() => undefined)
+        if (managed !== undefined) await managed.dispose().catch(() => undefined)
         await this.#fileSystem.remove(this.#path(newId)).catch(() => undefined)
         throw error
       }
@@ -1173,6 +1205,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   async #build(
     entry: SessionEntry,
     containment: ContainmentService = this.#defaultContainment,
+    recordPlan = true,
   ): Promise<ManagedSession> {
     const { id, createdAt, version } = entry
     const ctx = Context.create()
@@ -1264,7 +1297,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       // El contexto del modelo se deriva del árbol: system prompt replegado por el proveedor,
       // última contribución de cada contexto durable y, desde E4.4, el corte de la compactación.
       context: () => contextOf(log),
-      entries: () => log.map(toEntryInfo),
+      entries: () => log.filter((entry) => entry.record.type !== "plan").map(toEntryInfo),
       compaction: () => latestCompaction(log),
       append: async (message) => {
         await write({ type: "message", message })
@@ -1435,6 +1468,16 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       }
       const agent = ctx.get("agent") as Agent | undefined
       if (!agent) throw new Error(`Session composition did not provide 'agent': ${id}`)
+      // El plan con el que se abre queda en el archivo como auditoría (A2.3, D225): el lector lo
+      // salta y no cambia el transcript. La recarga remonta el mismo plan y no anexa otro.
+      if (recordPlan && this.#plan !== undefined) {
+        await write({
+          type: "plan",
+          fingerprint: this.#plan.fingerprint,
+          nodes: planNodeRecords(this.#plan),
+          at: this.#now().toISOString(),
+        })
+      }
       return {
         id,
         createdAt,
@@ -1450,7 +1493,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
           messageListeners.add(listener)
           return () => messageListeners.delete(listener)
         },
-        entries: () => log.map(toEntryInfo),
+        entries: () => log.filter((entry) => entry.record.type !== "plan").map(toEntryInfo),
         service: <K extends keyof Services & string>(key: K): Services[K] | undefined =>
           ctx.get(key) as Services[K] | undefined,
         async dispose() {
@@ -1722,6 +1765,11 @@ function readEntry(
       deployment: record.deployment,
     })
   }
+  if (record.type === "plan") {
+    const plan = readPlanRecord(record)
+    if (plan === undefined) throw new Error(`Invalid session record in ${path}`)
+    return entryFields(record, version, path, index, plan)
+  }
   throw new Error(`Invalid session record in ${path}`)
 }
 
@@ -1932,6 +1980,9 @@ function toEntryInfo(entry: ChainedEntry): SessionEntryInfo {
       },
     }
   }
+  if (entry.record.type === "plan") {
+    throw new Error("a plan record is not a transcript entry")
+  }
   return {
     id: entry.id,
     parentId: entry.parentId,
@@ -1976,6 +2027,16 @@ function wireRecord(
   if (record.type === "extension.deploy") {
     return { type: "extension.deploy", id, parentId, deployment: record.deployment }
   }
+  if (record.type === "plan") {
+    return {
+      type: "plan",
+      id,
+      parentId,
+      fingerprint: record.fingerprint,
+      nodes: record.nodes,
+      at: record.at,
+    }
+  }
   return {
     type: "operation",
     id,
@@ -1984,6 +2045,56 @@ function wireRecord(
     operation: record.operation,
     reversibility: record.reversibility,
   }
+}
+
+/** Valida un registro `plan` leído del archivo; `undefined` si no tiene la forma. */
+function readPlanRecord(record: Record<string, unknown>): PlanRecord | undefined {
+  if (typeof record.fingerprint !== "string" || record.fingerprint.length === 0) return undefined
+  if (typeof record.at !== "string" || record.at.length === 0) return undefined
+  if (!Array.isArray(record.nodes)) return undefined
+  const nodes: PlanNodeRecord[] = []
+  for (const node of record.nodes) {
+    if (typeof node !== "object" || node === null || Array.isArray(node)) return undefined
+    const value = node as Record<string, unknown>
+    if (typeof value.id !== "string" || value.id.length === 0) return undefined
+    if (value.mount !== "session" && value.mount !== "profile" && value.mount !== "mode") {
+      return undefined
+    }
+    if (value.link !== "inline" && value.link !== "resolved") return undefined
+    if (!isStringArray(value.provides) || !isStringArray(value.consumes)) return undefined
+    if (typeof value.disabled !== "boolean") return undefined
+    if (value.hash !== undefined && typeof value.hash !== "string") return undefined
+    if (value.format !== undefined && typeof value.format !== "string") return undefined
+    nodes.push({
+      id: value.id,
+      ...(value.hash === undefined ? {} : { hash: value.hash as string }),
+      mount: value.mount,
+      ...(value.format === undefined ? {} : { format: value.format as string }),
+      link: value.link,
+      provides: [...value.provides],
+      consumes: [...value.consumes],
+      disabled: value.disabled,
+    })
+  }
+  return { type: "plan", fingerprint: record.fingerprint, nodes, at: record.at }
+}
+
+function isStringArray(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string")
+}
+
+/** Nodos del plan para el registro durable (sin `purpose`: es presentación, no auditoría). */
+function planNodeRecords(plan: Closure): readonly PlanNodeRecord[] {
+  return [...plan.nodes, ...plan.inactive].map((node) => ({
+    id: node.id,
+    ...(node.hash === undefined ? {} : { hash: node.hash }),
+    mount: node.mount,
+    ...(node.format === undefined ? {} : { format: node.format }),
+    link: node.link,
+    provides: [...node.provides],
+    consumes: [...node.consumes],
+    disabled: node.disabled,
+  }))
 }
 
 /**

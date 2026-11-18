@@ -157,6 +157,32 @@ export function readApprovedClosure(text: string): ApprovedClosure | undefined {
 }
 
 /**
+ * Raíces de un cierre aprobado: los hashes de sus nodos.
+ *
+ * Es lo que necesita la recolección para no borrar un árbol que el cierre todavía referencia. Un
+ * archivo malformado no aporta raíces: la recolección falla cerrada si no puede leer todos los
+ * cierres, en vez de borrar a ciegas.
+ */
+export function readApprovedClosureHashes(text: string): readonly string[] {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return []
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return []
+  const nodes = (value as Record<string, unknown>).nodes
+  if (!Array.isArray(nodes)) return []
+  const hashes: string[] = []
+  for (const node of nodes) {
+    if (typeof node !== "object" || node === null || Array.isArray(node)) continue
+    const hash = (node as Record<string, unknown>).hash
+    if (typeof hash === "string" && /^[0-9a-f]{16}$/.test(hash)) hashes.push(hash)
+  }
+  return hashes
+}
+
+/**
  * Comprueba que el plan resuelto es el que se aprobó.
  *
  * Devuelve el motivo del fallo o `undefined` si coincide. No protege el contenido —lo hace el hash

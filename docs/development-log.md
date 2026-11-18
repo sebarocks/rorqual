@@ -45,8 +45,9 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 14         | A2.0: plan de A2 y B                   | cerrada  | 1086              |
 | Etapa 15         | A2.1: identidad del árbol              | cerrada  | 1099              |
 | Etapa 16         | A2.2: plan del perfil y cierre         | cerrada  | 1115              |
+| Etapa 17         | A2.3: recolección y registro del plan  | cerrada  | 1121              |
 
-La suite vigente es **1115** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+La suite vigente es **1121** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
 contrato de plataforma es **26/27/26** y el contrato de modos **20/20/20** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
@@ -2665,3 +2666,43 @@ incorporado y sobre `Composition.provides`; [`modelo-extensiones.md`](modelo-ext
 
 **Deuda.** A2.3: la recolección con raíces y el registro `plan` de la sesión. B: `ports`/`stop`, el
 modo desde el store, la tarjeta de plan con diff y privilegio, y el modo de mensajería.
+
+## Etapa 17 — A2.3. Recolección y registro del plan (D224, D225)
+
+Cierra A2. El store global ya no puede crecer sin límite: la recolección borra lo que ninguna raíz
+nombra, y la sesión deja en su archivo el plan con el que se abrió. Con esto, A2 queda hecha y B es
+lo único que falta.
+
+**La recolección tiene raíces explícitas.** `rorqual/src/capabilities/artifact-gc.ts` reúne el
+índice y el cierre aprobado de cada perfil y los planes de las sesiones vivas del proceso; borra los
+objetos que ninguna raíz nombra. Si una raíz no se puede leer, **aborta sin borrar nada**: una
+recolección con raíces incompletas rompería una sesión viva (C3). La primitiva `objects.list`/
+`removeTree` ya estaba en el store; la política vive en el harness. `profile --gc` la ejecuta y avisa
+de su límite: otro proceso con sesiones vivas no es una raíz conocida desde aquí; por eso no hay
+recolección automática tras un despliegue.
+
+**El plan se registra en la sesión.** `PlanRecord` es un registro nuevo del `.jsonl`, con la huella y
+los nodos del plan. Se escribe al crear o abrir la sesión, detrás de la cabecera; la recarga no
+anexa otro porque remonta el mismo plan. El lector lo acepta y lo salta: `entries()` filtra los
+registros `plan`, `messagesOf` solo lee mensajes y el transcript no cambia. El registro es auditoría
+y, sobre todo, la raíz que una sesión viva aporta cuando la recolección corre en su proceso. No sube
+la versión del formato: un binario anterior lo pone en cuarentena, no lo pierde.
+
+**El orden de escritura cambia para que el plan quede detrás de la cabecera.** `create` y `fork`
+escriben la cabecera (y el prefijo) **antes** de montar el árbol; si el montaje falla, el archivo a
+medio escribir se retira. Antes la cabecera se escribía después del montaje, así que un registro del
+montaje habría quedado delante de ella. La carga de la sesión no cambia: el plan es un registro más
+del árbol.
+
+**Validación.** La suite pasa de 1115 a **1121**: 4 de la recolección —índice, cierre, plan vivo,
+raíz ilegible—, 1 del registro `plan` en la sesión y 1 de `profile --gc`. El contrato de plataforma
+sigue **26/27/26** y los modos **20/20/20**; `deno task verify` está en 0 en Deno, Node y Bun. Las
+pruebas del formato de sesión y del replay siguen pasando: el registro nuevo no entra en el
+transcript.
+
+**Documentación.** [`nivel-3.md`](nivel-3.md) marca A2 hecha y ajusta la recolección de §11.2;
+[`modelo-extensiones.md`](modelo-extensiones.md) y [`guia-uso.md`](guia-uso.md) documentan las raíces,
+`profile --gc` y el registro `plan`.
+
+**Siguiente.** B.1 (`ports` y `stop`), B.2 (modo desde el store), B.3 (tarjeta de plan con diff y
+privilegio) y B.4 (modo de mensajería con Telegram).

@@ -704,8 +704,9 @@ Tres deudas salen de ahí; las tres están **fuera del plan del nivel 3** y ning
 - **Riesgos.** Recolectar bajo una sesión viva si las raíces se limitan a los índices: es lo que C3
   prohíbe. Y desde D210 el nodo es un árbol, así que el store guarda árboles y no archivos.
 - **Plan.** A2.1 (hecha) construye el store global y la identidad del árbol (raíz de 16 hex); A2.2
-  (hecha) escribe el cierre aprobado y lo re-verifica al montar; A2.3 añade la recolección con raíces
-  y el registro del plan por sesión.
+  (hecha) escribe el cierre aprobado y lo re-verifica al montar; A2.3 (hecha) añade la recolección con
+  raíces y el registro del plan por sesión. Límite: otro proceso con sesiones vivas no es una raíz
+  conocida; `profile --gc` lo avisa.
 - **Depende de.** D210 y D224.
 
 **P30 — Modo de mensajería, el caso de uso de C4 (D221).**

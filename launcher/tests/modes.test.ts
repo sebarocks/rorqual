@@ -637,6 +637,40 @@ const PROFILE_MANIFEST = JSON.stringify({
     "export const component = { inject: ['tools'], provide: [], apply: async function* (ctx) {} }\n",
 })
 
+Deno.test("profile: --gc recolecta los árboles que ninguna raíz referencia", async () => {
+  const indexes = [JSON.stringify({
+    type: "install",
+    id: "kept",
+    purpose: "Kept",
+    hash: "aaaaaaaaaaaaaaaa",
+    format: "source",
+    link: "inline",
+    scope: "profile",
+    mount: "session",
+    intent: { inject: [], provide: [] },
+    createdAt: "2026-01-01T00:00:00.000Z",
+  })]
+  const store = profileStore(indexes, [])
+  await store.objects.putTree(
+    { files: [{ path: "mod.js", content: "export const component = {}\n" }] },
+    "aaaaaaaaaaaaaaaa",
+  )
+  await store.objects.putTree(
+    { files: [{ path: "mod.js", content: "export const other = {}\n" }] },
+    "bbbbbbbbbbbbbbbb",
+  )
+  const ports = basePorts({ extensionStore: store })
+  const handle = await compose(registry, selectionFor(["profile", "--gc"]), ports, rootOptions())
+  try {
+    await handle.start?.()
+    assertEquals(ports.lines.some((line) => line.includes("Recolectados 1")), true)
+    assertEquals((await store.objects.list()).includes("aaaaaaaaaaaaaaaa"), true)
+    assertEquals((await store.objects.list()).includes("bbbbbbbbbbbbbbbb"), false)
+  } finally {
+    await handle.stop()
+  }
+})
+
 Deno.test("profile: instala un artefacto con aprobación y sin sesión", async () => {
   const prompts: string[] = []
   const indexes: string[] = []

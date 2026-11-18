@@ -2,7 +2,7 @@
 
 | Campo      | Valor                                                                                                                                                                             |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Decisiones cerradas; A1, A2.1 y A2.2 hechas; A2.3 y B con plan confirmado.** Documento de trabajo de la rama `nivel-3`. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; A2 (identidad, plan y recolección) y B (modo de terceros, tarjeta y mensajería) tienen el plan de §7.1. |
+| Estado     | **Decisiones cerradas; A1 y A2 (A2.1–A2.3) hechas; B con plan confirmado.** Documento de trabajo de la rama `nivel-3`. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; A2 (identidad, plan y recolección) y B (modo de terceros, tarjeta y mensajería) tienen el plan de §7.1. |
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
 | Decisiones | Cerradas todas en **D201–D225**: **N3-1 a N3-8**, **N3-A1 a N3-A15** y la **N3-A16** que abrió esta revisión, más las cuatro preguntas residuales de §11 (§10).     |
 | Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
@@ -67,7 +67,7 @@ rúbrica de cierre y los numera para poder citarlos:
 | **Cliente**          | catálogo estático único, cliente de producto ([`assets.ts`](../hosts/shared/assets.ts#L40-L60))                                                               | tipo de artefacto de cliente y mecanismo de servicio                      |
 | **Empaquetado**      | árbol con raíz de 16 hex y store global content-addressed (A2.1, [`artifact-tree.ts`](../rorqual/src/capabilities/artifact-tree.ts)); `format`/`link` en el manifiesto y el índice, y `deps` como etiquetas libres ([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts)) | recolección (A2.3)                            |
 | **Aprobación**       | plan resuelto y re-verificado contra `closure.json` (A2.2); la tarjeta sigue siendo por artefacto con su informe ([`contracts.ts`](../rorqual/src/contracts.ts#L106-L121)) | tarjeta de plan con diff y privilegio (B.3); P20 pendiente                    |
-| **Estado del arte**  | suite 1115 y `deno task verify` en 0 en Deno, Node y Bun ([`development-log.md`](development-log.md#L2611))                                             | —                                                                         |
+| **Estado del arte**  | suite 1121 y `deno task verify` en 0 en Deno, Node y Bun ([`development-log.md`](development-log.md#L2670))                                             | —                                                                         |
 
 Dos observaciones que cambian el cálculo de coste:
 
@@ -596,9 +596,9 @@ el incorporado: sus `plugins` gobiernan el montaje y la instalación los escribe
 - **Por qué va después.** A2 no aporta composición: es la mitad del coste de la Etapa A original
   —identidad, store y recolección— y no valida C1 ni C3. Su sitio es después de tener el cierre
   funcionando, cuando ya se puede re-firmar algo que existe y medir el dedup con dos perfiles reales.
-- **Estado.** **A2.1 y A2.2 hechas**: el árbol es la identidad, el store es global, `ctx.artifact`
-  monta y el plan del perfil gobierna el montaje con su cierre aprobado. A2.3 (recolección y registro
-  de sesión) sigue pendiente.
+- **Estado.** **A2 hecha**: el árbol es la identidad, el store es global, `ctx.artifact` monta, el
+  plan del perfil gobierna el montaje con su cierre aprobado, la recolección tiene raíces y la sesión
+  registra el plan con el que abrió. B queda por delante.
 
 ### Etapa B — Modo de terceros y tarjeta de plan (valida C1, C2 y C4)
 
@@ -656,7 +656,7 @@ exige están en §11.2.
 | **B.4**   | Caso de uso real: modo de mensajería con Telegram por long polling, `stop` que cierra el listener y smoke con transporte falso          | **C4**: corre de punta a punta; un fallo de nodo no tumba el proceso; el rastro queda en el log                              |
 
 El orden no cambia §7; lo hace medible. Cada sub-etapa cierra con `deno task verify` y su sección en
-[`development-log.md`](development-log.md). **Estado:** A2.1 y A2.2 hechas; A2.3 y B.1–B.4 pendientes.
+[`development-log.md`](development-log.md). **Estado:** A2 (A2.1–A2.3) hecha; B.1–B.4 pendientes.
 
 ## 8. Riesgos
 
@@ -846,9 +846,10 @@ primera línea de A2. No abren `D` por la misma regla que §11.1.
    y no declarado, que es inactivo y recuperable; el orden inverso declararía algo no instalado, que
    es error del plan. Retirar invierte los dos primeros —perfil y luego índice— por la misma razón.
 9. **Recolección.** Raíces: el índice y el cierre aprobado de cada perfil, más el plan de cada sesión
-   viva. Se ejecuta con `profile --gc` y, cuando hay sesiones vivas en el proceso, tras un despliegue;
-   nunca borra un objeto que una raíz nombre. Otro proceso con sesiones vivas no es una raíz conocida:
-   es el límite que D224 no resuelve y se documenta como tal.
+   viva. Se ejecuta con `profile --gc`; no hay recolección automática mientras otro proceso con
+   sesiones vivas no sea una raíz conocida. Nunca borra un objeto que una raíz nombre, y si una raíz
+   no se puede leer aborta sin borrar nada. El límite entre procesos es el que D224 no resuelve y se
+   documenta como tal.
 10. **La sesión registra el plan.** Al abrir una sesión se anexa un registro `plan` con la huella y
     los nodos con los que se montó. El lector lo salta como `operation` y `approval`; un binario
     anterior lo pone en cuarentena, no lo pierde.

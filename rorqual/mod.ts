@@ -268,10 +268,12 @@ export {
   artifactReader,
   withArtifactKey,
 } from "./src/capabilities/artifact-mount.ts"
+export { collectArtifacts, type GcOptions, type GcResult } from "./src/capabilities/artifact-gc.ts"
 export {
   type ApprovedClosure,
   type ProfilePlanInput,
   readApprovedClosure,
+  readApprovedClosureHashes,
   resolveProfilePlan,
   resolveStoredProfilePlan,
   sealProfilePlan,

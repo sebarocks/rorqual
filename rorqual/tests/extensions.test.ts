@@ -755,6 +755,39 @@ Deno.test("el host de sesión monta el cierre aprobado y no lee el índice", asy
   }
 })
 
+Deno.test("la sesión registra el plan con el que se abrió, detrás de la cabecera", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const hash = await seedInstall(store, "dev", {
+    id: "line_count",
+    source: moduleSource("v1"),
+    inject: ["tools"],
+  })
+  const plan = await resolveProfilePlan({
+    plugins: [{ id: "capabilities" }, { id: "line_count", hash }],
+    index: readExtensionIndex(store.index("dev")!).entries,
+    available: { session: ["tools"], profile: [], mode: [] },
+  })
+  store.closures.set("dev", serializeClosure(plan))
+  const mounted = await setup({
+    store,
+    modules: new Map([["line_count", toolModule("line_count")]]),
+    profile: "dev",
+    plan,
+  })
+  try {
+    const text = await mounted.fileSystem.readTextFile("sessions/session-1.jsonl")
+    assert(text !== undefined)
+    const lines = text.trim().split("\n").map((line) => JSON.parse(line))
+    assertEquals(lines[0]?.type, "session")
+    assertEquals(lines[1]?.type, "plan")
+    assertEquals(lines[1]?.fingerprint, plan.fingerprint)
+    // El plan es auditoría, no transcript: `entries()` no lo expone.
+    assert(mounted.session.entries().every((entry) => !("plan" in entry)))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
 Deno.test("el host de sesión falla cerrado si el cierre no está aprobado o no coincide", async () => {
   const store = new MemoryExtensionStoreFactory()
   const hash = await seedInstall(store, "dev", {
