@@ -79,6 +79,7 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
       serve: nodeServe,
       assets: (request) => handler(request),
       ...(extensionStore === undefined ? {} : { extensionStore }),
+      importer: (url: string) => import(url),
     },
     modes: defaultModes(),
     driver: signalDriver,

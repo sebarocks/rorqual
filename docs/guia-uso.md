@@ -1029,6 +1029,13 @@ metadata informativa y `POST /sessions/:id/reload` vuelve a montar el plan del p
 transcript; el índice solo se lee al resolver el plan de un arranque nuevo. Los formatos v4 y v5 se
 rechazan sin migración (D162).
 
+Un **modo** es un artefacto con `mount: "mode"` cuyo `mod.js` exporta una `Composition` (nombre,
+flags, componentes, `mount`, `start`, `stop`, `ports` y `provides`). Se instala igual que cualquier
+artefacto; el perfil lo declara y el índice lo guarda con `mount: "mode"`. En el **siguiente
+arranque** `--list-modes --profile <perfil>` lo muestra y `rorqual <modo>` lo ejecuta: corre
+in-process con el privilegio del proceso y sin sandbox (D216), así que el arranque lo anuncia. Un
+modo que pisa un built-in es error del plan; uno cuyo cierre no está aprobado no se activa.
+
 El montaje con perfil usa el **plan del perfil** (A2.2): el lanzador cruza los `plugins` declarados
 con el índice instalado, ordena por ámbito y verifica el cierre aprobado en
 `<perfil>/extensions/closure.json`. Un artefacto declarado y no instalado es error del plan; uno

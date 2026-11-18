@@ -2,7 +2,7 @@
 
 | Campo      | Valor                                                                                                                                                                             |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Decisiones cerradas; A1, A2 y B.1 hechas; B.2–B.4 con plan confirmado.** Documento de trabajo de la rama `nivel-3`. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; A2 (identidad, plan y recolección) y B (modo de terceros, tarjeta y mensajería) tienen el plan de §7.1. |
+| Estado     | **Decisiones cerradas; A1, A2 y B.1–B.2 hechas; B.3–B.4 con plan confirmado.** Documento de trabajo de la rama `nivel-3`. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; A2 (identidad, plan y recolección) y B (modo de terceros, tarjeta y mensajería) tienen el plan de §7.1. |
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
 | Decisiones | Cerradas todas en **D201–D225**: **N3-1 a N3-8**, **N3-A1 a N3-A15** y la **N3-A16** que abrió esta revisión, más las cuatro preguntas residuales de §11 (§10).     |
 | Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
@@ -67,7 +67,7 @@ rúbrica de cierre y los numera para poder citarlos:
 | **Cliente**          | catálogo estático único, cliente de producto ([`assets.ts`](../hosts/shared/assets.ts#L40-L60))                                                               | tipo de artefacto de cliente y mecanismo de servicio                      |
 | **Empaquetado**      | árbol con raíz de 16 hex y store global content-addressed (A2.1, [`artifact-tree.ts`](../rorqual/src/capabilities/artifact-tree.ts)); `format`/`link` en el manifiesto y el índice, y `deps` como etiquetas libres ([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts)) | recolección (A2.3)                            |
 | **Aprobación**       | plan resuelto y re-verificado contra `closure.json` (A2.2); la tarjeta sigue siendo por artefacto con su informe ([`contracts.ts`](../rorqual/src/contracts.ts#L106-L121)) | tarjeta de plan con diff y privilegio (B.3); P20 pendiente                    |
-| **Estado del arte**  | suite 1124 y `deno task verify` en 0 en Deno, Node y Bun ([`development-log.md`](development-log.md#L2711))                                             | —                                                                         |
+| **Estado del arte**  | suite 1129 y `deno task verify` en 0 en Deno, Node y Bun ([`development-log.md`](development-log.md#L2739))                                             | —                                                                         |
 
 Dos observaciones que cambian el cálculo de coste:
 
@@ -611,8 +611,10 @@ con Telegram por long polling y transporte inyectable para las pruebas; ver §7.
   el cierre y no esconde ningún nodo con poder (D202); un fallo de un nodo no tumba el proceso; el
   rastro queda en el log.
 - **Decisiones necesarias.** N3-1, N3-2, N3-7, N3-A5, N3-A6, N3-A8, N3-A9, N3-A10.
-- **Estado.** **B.1 hecha**: `Composition.ports` valida los puertos antes de montar y `stop` corre
-  antes de `dispose`. B.2 (modo desde el store), B.3 (tarjeta de plan) y B.4 (mensajería) pendientes.
+- **Estado.** **B.1 y B.2 hechas**: `Composition.ports` valida los puertos antes de montar, `stop`
+  corre antes de `dispose`, y un modo declarado e instalado se importa del store, se valida y se
+  superpone al registro con su anuncio de privilegio. B.3 (tarjeta de plan) y B.4 (mensajería)
+  pendientes.
 
 ### Etapa C — fuera del plan
 
@@ -658,7 +660,7 @@ exige están en §11.2.
 | **B.4**   | Caso de uso real: modo de mensajería con Telegram por long polling, `stop` que cierra el listener y smoke con transporte falso          | **C4**: corre de punta a punta; un fallo de nodo no tumba el proceso; el rastro queda en el log                              |
 
 El orden no cambia §7; lo hace medible. Cada sub-etapa cierra con `deno task verify` y su sección en
-[`development-log.md`](development-log.md). **Estado:** A2 y B.1 hechas; B.2–B.4 pendientes.
+[`development-log.md`](development-log.md). **Estado:** A2, B.1 y B.2 hechas; B.3–B.4 pendientes.
 
 ## 8. Riesgos
 

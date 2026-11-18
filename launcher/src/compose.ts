@@ -82,6 +82,14 @@ export async function compose<P extends LauncherPorts>(
   const plan = profile === undefined
     ? undefined
     : await resolveLaunchPlan({ profile, selection, ports, root, layout, resolved, composition })
+  // Un modo de terceros solo corre con su cierre aprobado: activarlo al arrancar es la única cosa
+  // que la aprobación del plan puede impedir antes de montar (D224, D214).
+  if (
+    plan?.approval !== undefined && plan.closure !== undefined &&
+    plan.closure.nodes.some((node) => node.mount === "mode" && node.id === selection.mode)
+  ) {
+    throw planError(`the mode "${selection.mode}" is not approved: ${plan.approval}`)
+  }
   const ctx = Context.create()
   try {
     for (const component of rootComponents(selection, ports, root, layout, resolved, plan)) {
@@ -357,6 +365,12 @@ export async function resolveLaunchPlan<P extends LauncherPorts>(options: {
     options.layout,
   ))
   for (const key of options.composition.provides ?? []) processKeys.add(key)
+  // Un modo de terceros no está en `composition.provides` hasta que se importa; sus claves las
+  // declara el manifiesto, y el plan las cuenta como disponibles del proceso (D209).
+  for (const entry of parsed.entries) {
+    if (entry.mount !== "mode" || entry.id !== options.selection.mode) continue
+    for (const key of entry.intent.provide) processKeys.add(key)
+  }
   const available = {
     session: options.resolved.closure.keys,
     profile: [...processKeys].sort(),

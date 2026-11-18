@@ -5,7 +5,9 @@
  * imprimen la ayuda, y los de composición nombran el host.
  */
 import { isPresentation, parse, readProfileRequest } from "./args.ts"
+import { resolveModeRegistry } from "./mode-plugin.ts"
 import { compose, resolveComposition, resolveLaunchPlan } from "./compose.ts"
+import { readExtensionIndex } from "@rorqual/harness"
 import { LauncherError } from "./errors.ts"
 import { resolveLayout } from "./layout.ts"
 import {
@@ -49,28 +51,54 @@ export async function launch<P extends LauncherPorts>(
   if (!skipsHome(config.argv)) await seedHomeProfiles(config)
   let parsed: Parsed
   let loaded: ValidatedProfile | undefined
+  let registry = config.registry
+  let thirdParty: readonly string[] = []
   try {
-    // El perfil se lee solo si la línea de comandos lo pide y no es una presentación: `--help`
-    // funciona aunque la declaración falte o esté rota.
+    // El perfil se lee si la línea de comandos lo pide y no es una presentación, o si la
+    // presentación necesita el registro de modos (`--list-modes` y `--help <modo>`): un modo de
+    // terceros aporta sus flags y su ayuda.
     const request = readProfileRequest(config.argv)
-    if (request !== undefined && !isPresentation(config.argv)) {
+    if (
+      request !== undefined &&
+      (!isPresentation(config.argv) || presentationUsesModes(config.argv))
+    ) {
       loaded = await loadProfile(request.name, config.profiles, config.host)
     }
+    if (loaded !== undefined) {
+      let index: string | undefined
+      try {
+        index = await config.ports.extensionStore?.forProfile(loaded.name).readIndex()
+      } catch {
+        index = undefined
+      }
+      const entries = index === undefined ? [] : readExtensionIndex(index).entries
+      const resolved = await resolveModeRegistry({
+        registry: config.registry,
+        plugins: loaded.profile.plugins,
+        index: entries,
+        ...(config.ports.extensionStore === undefined
+          ? {}
+          : { store: config.ports.extensionStore }),
+        ...(config.ports.importer === undefined ? {} : { importer: config.ports.importer }),
+      })
+      registry = resolved.registry
+      thirdParty = resolved.active
+    }
     const seed = loaded === undefined ? undefined : seedFromProfile(loaded)
-    parsed = parse(request?.argv ?? config.argv, config.registry, seed)
+    parsed = parse(request?.argv ?? config.argv, registry, seed)
   } catch (error) {
     const failure = asLauncherError(error)
     if (!failure) throw error
     report(`${config.host}: ${failure.message}`)
     if (failure.code === "usage" || failure.code === "unknown_mode") {
-      report(renderHelp(config.registry))
+      report(renderHelp(registry))
     }
     return failure.exitCode
   }
 
   if (parsed.kind === "help") {
-    const composition = parsed.mode === undefined ? undefined : config.registry.get(parsed.mode)
-    output(composition === undefined ? renderHelp(config.registry) : renderModeHelp(composition))
+    const composition = parsed.mode === undefined ? undefined : registry.get(parsed.mode)
+    output(composition === undefined ? renderHelp(registry) : renderModeHelp(composition))
     return 0
   }
   if (parsed.kind === "version") {
@@ -78,7 +106,7 @@ export async function launch<P extends LauncherPorts>(
     return 0
   }
   if (parsed.kind === "list-modes") {
-    output(renderModes(config.registry))
+    output(renderModes(registry))
     return 0
   }
   if (parsed.kind === "list-profiles") {
@@ -93,7 +121,7 @@ export async function launch<P extends LauncherPorts>(
     }
   }
   if (parsed.kind === "show") {
-    const composition = config.registry.get(parsed.selection.mode)
+    const composition = registry.get(parsed.selection.mode)
     if (composition === undefined) {
       report(`${config.host}: unknown mode "${parsed.selection.mode}"`)
       return 2
@@ -137,12 +165,18 @@ export async function launch<P extends LauncherPorts>(
     return 0
   }
 
+  if (thirdParty.includes(parsed.selection.mode)) {
+    report(
+      `${config.host}: the mode "${parsed.selection.mode}" is third-party and runs ` +
+        "in-process with the process's privileges; there is no sandbox.",
+    )
+  }
   let handle: Handle
   try {
     const layout = resolveLayout(parsed.selection, config.ports)
     const root = resolveRoot(config.root, layout)
     handle = await compose(
-      config.registry,
+      registry,
       parsed.selection,
       config.ports,
       root,
@@ -176,6 +210,15 @@ export async function launch<P extends LauncherPorts>(
  * `--help`, `--version` y `--list-modes` no describen el home ni arrancan nada, así que no lo
  * siembran: son consultas puras. `--list-profiles` sí lo describe y por eso lo siembra.
  */
+/** ¿La presentación necesita el registro de modos del perfil? */
+function presentationUsesModes(argv: readonly string[]): boolean {
+  if (argv.includes("--list-modes")) return true
+  const help = argv.indexOf("--help")
+  if (help === -1) return false
+  const next = argv[help + 1]
+  return next !== undefined && !next.startsWith("-")
+}
+
 function skipsHome(argv: readonly string[]): boolean {
   return argv.some((token) =>
     token === "--help" || token === "--version" || token === "--list-modes"

@@ -5,7 +5,7 @@
  * del modo, y devuelve un `Handle`. No conoce el host, no lee globals y no importa una plataforma:
  * los puertos y los datos de despliegue entran desde el arnés.
  */
-import type { Component, Context } from "@stroma/core"
+import type { Component, Context, ModuleImporter } from "@stroma/core"
 import type { Closure, ExtensionMount } from "@rorqual/harness"
 import type {
   ApprovalRuleStore,
@@ -103,6 +103,14 @@ export interface LauncherPorts {
    * un host sin home o sin store, y el modo falla cerrado nombrando el puerto.
    */
   readonly extensionStore?: ExtensionStoreFactory
+  /**
+   * Importador de módulos del host (B.2).
+   *
+   * El lanzador es host-free: no usa `import()` por su cuenta. Un modo de terceros es un módulo que
+   * exporta una `Composition`; el host aporta el importador nativo y el lanzador lo valida y lo
+   * registra. Sin él, un perfil que declara un modo falla cerrado.
+   */
+  readonly importer?: ModuleImporter
 }
 
 /** Opciones del árbol raíz: las comparten todos los modos. */

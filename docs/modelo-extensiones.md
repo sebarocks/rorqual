@@ -244,6 +244,14 @@ plan se guarda en `<perfil>/extensions/closure.json` con su huella y se re-verif
 falta o no coincide, no se monta ningún artefacto. El plan lo fija el proceso (D225), así que
 instalar durante un run se ve en el siguiente arranque, no en la recarga.
 
+**Modos (B.2).** Un artefacto con `mount: "mode"` cuyo `mod.js` exporta una `Composition` es un
+modo: el lanzador lo importa con el importador del host, valida nombre, flags, componentes, `mount`,
+`start`, `stop`, `ports` y `provides`, y lo superpone al registro. Solo se registra si el perfil lo
+declara, el índice lo tiene instalado y no está deshabilitado; no puede pisar un modo de primera
+parte. Se activa en el arranque siguiente (D214), `--list-modes` lo incluye con `--profile` y la
+sesión anuncia que corre in-process con el privilegio del proceso (D216). Un modo cuyo plan no está
+aprobado no se activa (D224).
+
 **Implementado en M14.9 y M16.1.** `removeProfileArtifact` anexa el `remove` y no borra el módulo:
 la recolección sigue pendiente (P19). El modo `profile --remove` confirma por terminal y no pide la
 aprobación de instalación porque retirar reduce privilegios. La recarga

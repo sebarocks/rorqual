@@ -79,6 +79,7 @@ export function createBunHarness(options: BunHarnessOptions = {}): Harness<Launc
       serve: bunServe,
       assets: (request) => Promise.resolve(handler(request)),
       ...(extensionStore === undefined ? {} : { extensionStore }),
+      importer: (url: string) => import(url),
     },
     modes: defaultModes(),
     driver: signalDriver,

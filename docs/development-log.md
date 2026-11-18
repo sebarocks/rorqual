@@ -47,8 +47,9 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 16         | A2.2: plan del perfil y cierre         | cerrada  | 1115              |
 | Etapa 17         | A2.3: recolección y registro del plan  | cerrada  | 1121              |
 | Etapa 18         | B.1: puertos y stop del modo          | cerrada  | 1124              |
+| Etapa 19         | B.2: el modo desde el store           | cerrada  | 1129              |
 
-La suite vigente es **1124** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+La suite vigente es **1129** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
 contrato de plataforma es **26/27/26** y el contrato de modos **20/20/20** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
@@ -2734,3 +2735,45 @@ no impide `dispose` y propaga, y un puerto declarado se valida antes de montar. 
 
 **Documentación.** [`nivel-3.md`](nivel-3.md) marca B.1 hecha y el estado de B; el resto de B sigue
 en §7.1.
+
+## Etapa 19 — B.2. El modo desde el store (D208, D213, D214, D219)
+
+Segunda entrega de B: un modo instalado en el perfil se importa del store y se superpone al registro
+del arnés. **No incluye** la tarjeta de plan (B.3) ni el modo de mensajería (B.4); el contrato que
+los dos necesitan —`ports`, `stop`, registro y plan— ya está.
+
+**El modo es un módulo que exporta una `Composition`.** `launcher/src/mode-plugin.ts` lee el árbol
+del modo, verifica su raíz, importa el módulo con el **importador del host** y valida la forma:
+nombre igual al id, descripción, flags legibles, `components`/`mount` funciones, `start`/`stop`/
+`validate` opcionales, `ports`/`provides` listas. `default`, `composition` o el namespace son las
+tres formas admitidas. El importador es un puerto (`LauncherPorts.importer`): el lanzador no usa
+`import()` por su cuenta, y sin él un modo declarado falla cerrado.
+
+**El perfil manda.** Solo se registra un modo declarado en `plugins`, instalado en el índice con
+`mount: "mode"` y no deshabilitado. Un modo instalado y no declarado no está activo. Un artefacto
+que se llame como un modo de primera parte es error del plan (D219): los seis modos del arnés son el
+producto. Lo que la composición dice que publica tiene que estar en el manifiesto (`intent.provide`):
+el plan ordena y comprueba con esa lista (D209).
+
+**La línea de comandos conoce el modo antes de interpretarla.** `launch` carga el perfil y resuelve
+el registro antes de `parse`, porque los flags del modo son parte de la gramática. `--list-modes` y
+`--help <modo>` cargan el perfil cuando hay `--profile`; sin perfil siguen listando y ayudando a los
+built-ins. El modo seleccionado se anuncia por `diagnostics`: «third-party and runs in-process with
+the process's privileges; there is no sandbox» (D216). La activación es la del arranque siguiente
+(D214): instalar no cambia el proceso vivo.
+
+**El cierre aprobado es la puerta.** `compose` rechaza un modo `mount: "mode"` cuyo plan tenga la
+aprobación pendiente: importar el módulo no basta; el cierre aprobado es lo que lo activa (D224). El
+plan del modo cuenta las claves que su manifiesto publica como disponibles del proceso, para que una
+superficie del perfil que las inyecte se resuelva.
+
+**Validación.** Cinco pruebas nuevas del registro: importación y superposición, no registrar sin
+instalar/declarar/deshabilitado, no pisar un built-in, nombre/mount/raíz/provides inválidos, y sin
+importador o sin store. La suite pasa de 1124 a **1129** y `deno task verify` está en 0 en Deno, Node
+y Bun; contratos 26/27/26 y modos 20/20/20.
+
+**Documentación.** [`modelo-extensiones.md`](modelo-extensiones.md) y [`guia-uso.md`](guia-uso.md)
+describen el modo como artefacto (`mount: "mode"`), la activación al arrancar y el anuncio de
+privilegio; [`nivel-3.md`](nivel-3.md) marca B.2 hecha.
+
+**Siguiente.** B.3 (tarjeta de plan con diff y privilegio) y B.4 (modo de mensajería con Telegram).
