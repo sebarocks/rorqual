@@ -7,7 +7,7 @@ import {
   diffClosures,
   type InstalledNode,
   resolveClosure,
-} from "../src/closure.ts"
+} from "../src/capabilities/closure.ts"
 
 const HASH = "0123456789abcdef"
 const OTHER = "fedcba9876543210"
@@ -35,10 +35,38 @@ Deno.test("closure: un proveedor se monta antes que su consumidor", async () => 
     declared: [declared("surface"), declared("carrier")],
     installed: [
       node("surface", { mount: "profile", consumes: ["http"] }),
-      node("carrier", { provides: ["http"] }),
+      node("carrier", { mount: "profile", provides: ["http"] }),
     ],
   })
   assertEquals(closure.nodes.map((entry) => entry.id), ["carrier", "surface"])
+})
+
+Deno.test("closure: un proveedor de otro ámbito no satisface", async () => {
+  const error = await failureOf({
+    declared: [declared("surface"), declared("carrier")],
+    installed: [
+      node("surface", { mount: "profile", consumes: ["http"] }),
+      node("carrier", { mount: "session", provides: ["http"] }),
+    ],
+  })
+  assertEquals(error.code, "unmet_consumes")
+  assertEquals(error.message.includes("another mount scope"), true)
+  assertEquals(error.message.includes("carrier"), true)
+})
+
+Deno.test("closure: availableByMount satisface cada ámbito por separado", async () => {
+  const closure = await resolveClosure({
+    declared: [declared("session-node"), declared("surface")],
+    installed: [
+      node("session-node", { mount: "session", consumes: ["session"] }),
+      node("surface", { mount: "profile", consumes: ["http"] }),
+    ],
+    availableByMount: { session: ["session"], profile: ["http"] },
+  })
+  assertEquals(closure.nodes.map((entry) => entry.id), ["session-node", "surface"])
+  assertEquals(closure.scopeKeys.session, ["session"])
+  assertEquals(closure.scopeKeys.profile, ["http"])
+  assertEquals(closure.keys, ["http", "session"])
 })
 
 Deno.test("closure: sin aristas el orden es el de declaración y la huella no cambia", async () => {

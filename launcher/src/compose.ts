@@ -9,11 +9,14 @@ import { type Component, Context } from "@stroma/core"
 import {
   approvalRulesComponent,
   type CapabilityOptions,
+  type Closure,
+  ClosureError,
   commandsComponent,
   defaultComposition,
   eventsComponent,
   isJsonSerializable,
   llmProvider,
+  resolveClosure,
   runManagerComponent,
   SESSION_STORE_KEYS,
   type SessionCompositionEntry,
@@ -22,7 +25,6 @@ import {
   sessionStoreComponent,
   toolsProvider,
 } from "@rorqual/harness"
-import { type Closure, ClosureError, resolveClosure } from "./closure.ts"
 import {
   EMPTY_SECRETS,
   type Handle,

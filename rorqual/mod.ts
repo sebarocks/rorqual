@@ -268,6 +268,20 @@ export {
   withArtifactKey,
 } from "./src/capabilities/artifact-mount.ts"
 export {
+  type Closure,
+  type ClosureDiff,
+  ClosureError,
+  type ClosureErrorCode,
+  type ClosureInput,
+  type ClosureNode,
+  type DeclaredNode,
+  diffClosures,
+  type InstalledNode,
+  type NodeLink,
+  type NodeMount,
+  resolveClosure,
+} from "./src/capabilities/closure.ts"
+export {
   analyzeSource,
   capabilityReportFor,
   mergeCapabilityReports,

@@ -48,7 +48,7 @@ export {
   type NodeLink,
   type NodeMount,
   resolveClosure,
-} from "./src/closure.ts"
+} from "@rorqual/harness"
 export { compose, readSelection, resolveComposition } from "./src/compose.ts"
 export { resolveLayout } from "./src/layout.ts"
 export { signalDriver } from "./src/driver.ts"

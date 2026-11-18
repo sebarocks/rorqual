@@ -2,13 +2,13 @@
  * El cierre de un perfil: los nodos declarados, sus aristas y su orden (D209, D211, D225).
  *
  * El cierre es **dato resuelto**: el lanzador lo calcula antes de montar nada, a partir de lo que el
- * perfil declara, de lo que el catálogo tiene instalado y de las claves que el árbol raíz ya
- * publica. El loader no ordena —monta entrada a entrada y una que inyecta una clave aún no
- * publicada se abre en `failed`—, así que el orden se calcula aquí y **un ciclo es error del plan**.
+ * perfil declara, de lo que el catálogo tiene instalado y de las claves que cada ámbito publica. El
+ * loader no ordena —monta entrada a entrada y una que inyecta una clave aún no publicada se abre en
+ * `failed`—, así que el orden se calcula aquí y **un ciclo es error del plan**.
  *
  * Tres reglas que el cierre hace cumplir y que el manifiesto por sí solo no puede:
  *
- * - **Completitud.** Un nodo cuyo `consumes` no esté satisfecho por el cierre es error del plan, no
+ * - **Completitud.** Un nodo cuyo `consumes` no esté satisfecho por su ámbito es error del plan, no
  *   error de montaje (D209). El caso que más importa es el proveedor deshabilitado: la clave existe
  *   en el catálogo y no en el cierre, y el error lo dice con esas palabras.
  * - **Identidad.** Un nodo declarado se resuelve por `id` y, si fija `hash`, el hash tiene que ser
@@ -17,14 +17,19 @@
  * - **Unidad.** El cierre se hashea entero: la huella del plan y el diff por nodo son el mismo
  *   objeto, el registro canónico de nodos (D225). Se hashea la estructura, no el orden, así que dos
  *   declaraciones del mismo conjunto tienen la misma huella.
+ *
+ * Desde A2.2 el cierre distingue **ámbitos** (`session`, `profile`, `mode`): un nodo solo ve las
+ * claves de su ámbito y las que ese ámbito publica, no las de otro. El orden topológico y la
+ * completitud se calculan por ámbito; la huella cubre el conjunto.
  */
-import { canonicalJson } from "@rorqual/harness"
+import type { ExtensionFormat, ExtensionLink, ExtensionMount } from "../contracts.ts"
+import { canonicalJson } from "./approval-audit.ts"
 
-/** Dónde corre un nodo: enum cerrado, cada valor con su propia aplicación del invariante (D208). */
-export type NodeMount = "session" | "profile" | "mode"
+/** Dónde corre un nodo: el enum cerrado de D208 (mismo tipo que `ExtensionMount`). */
+export type NodeMount = ExtensionMount
 
 /** Modo de enlace del nodo: `inline` no importa y `resolved` sí (D223; solo existe `inline`). */
-export type NodeLink = "inline" | "resolved"
+export type NodeLink = ExtensionLink
 
 /** Lo que un perfil declara de un nodo. */
 export interface DeclaredNode {
@@ -43,7 +48,7 @@ export interface InstalledNode {
   readonly provides: readonly string[]
   readonly consumes: readonly string[]
   /** Empaquetado del nodo (D223). Ausente en el incorporado, que no es un archivo. */
-  readonly format?: string
+  readonly format?: ExtensionFormat
 }
 
 /** Un nodo del cierre: lo instalado con el estado que el perfil le da. */
@@ -58,8 +63,13 @@ export interface Closure {
   readonly nodes: readonly ClosureNode[]
   /** Nodos declarados y no activos, en el orden de la declaración. */
   readonly inactive: readonly ClosureNode[]
-  /** Claves que el cierre satisface: las del árbol más las que publican los nodos activos. */
+  /** Claves que el cierre satisface: la unión de las de todos los ámbitos. */
   readonly keys: readonly string[]
+  /**
+   * Claves que satisface cada ámbito: las que estaban disponibles más las que publican sus nodos
+   * activos. Un nodo de un ámbito no ve las de otro (precisión §11.2.3).
+   */
+  readonly scopeKeys: Readonly<Partial<Record<NodeMount, readonly string[]>>>
   /** SHA-256 del registro canónico de nodos: la huella del plan y lo que se aprueba. */
   readonly fingerprint: string
 }
@@ -70,8 +80,15 @@ export interface ClosureInput {
   readonly declared: readonly DeclaredNode[]
   /** Lo que el catálogo puede montar: incorporados y artefactos instalados. */
   readonly installed: readonly InstalledNode[]
-  /** Claves que el árbol raíz ya publica antes de montar cualquier nodo. */
+  /**
+   * Claves que el árbol raíz ya publica antes de montar cualquier nodo.
+   *
+   * Sin `availableByMount`, vale para todos los ámbitos. Con él, cada ámbito usa las suyas y este
+   * campo queda como respaldo.
+   */
   readonly available?: readonly string[]
+  /** Claves disponibles por ámbito, antes de montar cualquier nodo del plan. */
+  readonly availableByMount?: Readonly<Partial<Record<NodeMount, readonly string[]>>>
   /** Modo de enlace de todos los nodos; por defecto `inline`, el único que existe hoy. */
   readonly link?: NodeLink
 }
@@ -128,12 +145,13 @@ export async function resolveClosure(input: ClosureInput): Promise<Closure> {
     if (resolved.disabled) inactive.push(resolved)
     else nodes.push(resolved)
   }
-  const keys = satisfiedKeys(nodes, input.available ?? [])
-  checkCompleteness(nodes, inactive, [...installed.values()], keys)
+  const scopes = scopeKeys(nodes, input)
+  checkCompleteness(nodes, inactive, [...installed.values()], scopes)
   return {
     nodes: orderNodes(nodes),
     inactive,
-    keys: [...keys].sort(),
+    keys: unionOf(scopes),
+    scopeKeys: scopes,
     fingerprint: await fingerprintOf([...nodes, ...inactive]),
   }
 }
@@ -186,47 +204,81 @@ function indexDeclared(declared: readonly DeclaredNode[]): readonly DeclaredNode
   return declared
 }
 
-/** Claves que el cierre satisface: las del árbol y las que publican los nodos activos. */
-function satisfiedKeys(
+/** Claves por ámbito: las disponibles más las que publican los nodos activos de ese ámbito. */
+function scopeKeys(
   nodes: readonly ClosureNode[],
-  available: readonly string[],
-): ReadonlySet<string> {
-  const keys = new Set(available)
-  for (const node of nodes) for (const key of node.provides) keys.add(key)
-  return keys
+  input: ClosureInput,
+): Readonly<Partial<Record<NodeMount, readonly string[]>>> {
+  const mounts: readonly NodeMount[] = ["session", "profile", "mode"]
+  const scopes: Partial<Record<NodeMount, readonly string[]>> = {}
+  for (const mount of mounts) {
+    const keys = new Set(input.availableByMount?.[mount] ?? input.available ?? [])
+    for (const node of nodes) {
+      if (node.mount !== mount) continue
+      for (const key of node.provides) keys.add(key)
+    }
+    scopes[mount] = [...keys].sort()
+  }
+  return scopes
+}
+
+/** Unión de las claves de todos los ámbitos, para la lectura plana del cierre. */
+function unionOf(
+  scopes: Readonly<Partial<Record<NodeMount, readonly string[]>>>,
+): readonly string[] {
+  const keys = new Set<string>()
+  for (const values of Object.values(scopes)) {
+    for (const key of values ?? []) keys.add(key)
+  }
+  return [...keys].sort()
 }
 
 /**
- * Completitud del cierre: ningún nodo activo puede consumir una clave que el cierre no satisfaga.
+ * Completitud del cierre: ningún nodo activo puede consumir una clave que su ámbito no satisfaga.
  *
- * El mensaje distingue los tres motivos, porque solo uno se arregla instalando: la clave la publica
- * un nodo declarado y deshabilitado, la publica un nodo instalado que el perfil no declara, o no la
- * publica nadie.
+ * El mensaje distingue los motivos, porque solo uno se arregla instalando: la clave la publica un
+ * nodo declarado y deshabilitado del mismo ámbito, la publica un nodo instalado que el perfil no
+ * declara, la publica un nodo de otro ámbito —que no es visible donde el consumidor se monta— o no
+ * la publica nadie.
  */
 function checkCompleteness(
   nodes: readonly ClosureNode[],
   inactive: readonly ClosureNode[],
   catalog: readonly InstalledNode[],
-  keys: ReadonlySet<string>,
+  scopes: Readonly<Partial<Record<NodeMount, readonly string[]>>>,
 ): void {
   const disabledIds = new Set(inactive.map((node) => node.id))
   const declaredIds = new Set([...nodes, ...inactive].map((node) => node.id))
   for (const node of nodes) {
+    const keys = new Set(scopes[node.mount] ?? [])
     const missing = node.consumes.filter((key) => !keys.has(key))
     if (missing.length === 0) continue
     const detail = missing
       .map((key) => {
+        const sameScope = (candidate: InstalledNode): boolean => candidate.mount === node.mount
         const disabled = catalog
-          .filter((candidate) => disabledIds.has(candidate.id) && candidate.provides.includes(key))
+          .filter((candidate) =>
+            sameScope(candidate) && disabledIds.has(candidate.id) &&
+            candidate.provides.includes(key)
+          )
           .map((candidate) => candidate.id)
         if (disabled.length > 0) return `"${key}" (provided by the disabled ${disabled.join(", ")})`
         const undeclared = catalog
-          .filter((candidate) => !declaredIds.has(candidate.id) && candidate.provides.includes(key))
+          .filter((candidate) =>
+            sameScope(candidate) && !declaredIds.has(candidate.id) &&
+            candidate.provides.includes(key)
+          )
           .map((candidate) => candidate.id)
         if (undeclared.length > 0) {
           return `"${key}" (provided by ${
             undeclared.join(", ")
           }, which the profile does not declare)`
+        }
+        const otherScope = catalog
+          .filter((candidate) => !sameScope(candidate) && candidate.provides.includes(key))
+          .map((candidate) => `${candidate.id} (${candidate.mount})`)
+        if (otherScope.length > 0) {
+          return `"${key}" (provided in another mount scope by ${otherScope.join(", ")})`
         }
         return `"${key}"`
       })
@@ -239,7 +291,7 @@ function checkCompleteness(
 }
 
 /**
- * Orden topológico de montaje: un proveedor va antes que su consumidor.
+ * Orden topológico de montaje: un proveedor del **mismo ámbito** va antes que su consumidor.
  *
  * El desempate es el orden de declaración, no el id: así el orden que hoy escribe a mano el árbol de
  * sesión se conserva tal cual cuando ya es un orden válido, y el cierre solo mueve un nodo cuando una
@@ -251,7 +303,9 @@ function orderNodes(nodes: readonly ClosureNode[]): readonly ClosureNode[] {
   const providers = new Map<string, string[]>()
   for (const node of nodes) {
     for (const key of node.provides) {
-      providers.set(key, [...(providers.get(key) ?? []), node.id])
+      // La clave se identifica por ámbito: una arista no cruza de una sesión al proceso.
+      const scoped = `${node.mount}:${key}`
+      providers.set(scoped, [...(providers.get(scoped) ?? []), node.id])
     }
   }
   const dependents = new Map<string, string[]>(nodes.map((node) => [node.id, []]))
@@ -259,7 +313,7 @@ function orderNodes(nodes: readonly ClosureNode[]): readonly ClosureNode[] {
   for (const node of nodes) {
     const before = new Set<string>()
     for (const key of node.consumes) {
-      for (const provider of providers.get(key) ?? []) {
+      for (const provider of providers.get(`${node.mount}:${key}`) ?? []) {
         if (provider !== node.id) before.add(provider)
       }
     }

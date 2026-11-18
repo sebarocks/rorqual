@@ -1,6 +1,6 @@
 /** Presentación de la ayuda, las listas y la selección validada. */
 import type { CapabilityOptions } from "@rorqual/harness"
-import type { Closure, ClosureNode } from "./closure.ts"
+import type { Closure, ClosureNode } from "@rorqual/harness"
 import type { FlagSpec, LaunchLayout, Secrets, Selection } from "./contracts.ts"
 import { flagKey, modeNames, ROOT_FLAGS } from "./args.ts"
 
