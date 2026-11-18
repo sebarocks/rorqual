@@ -2511,3 +2511,34 @@ espera a que el nodo sea un árbol.
 `--show` es error de uso. La suite pasa de 1081 a **1086** y `deno task verify` está en 0 en Deno,
 Node y Bun; contratos 28/29/28 y modos 20/20/20 en los tres hosts. Los tests de host migran al árbol
 de nodos.
+
+## Etapa 14 — A2.0. El plan de A2 y B, confirmado (D210, D214, D221, D224, D225)
+
+Abrir A2 exigió revisar el código contra §7 y no contra el documento. La revisión confirma que A1
+cerró su puerta y deja a la vista el hueco que A2 hereda: el perfil declara `plugins`, pero solo se
+usa la entrada incorporada; los artefactos se siguen montando leyendo el índice, y la instalación no
+escribe `profile.json`. Con D212, D214 y A6, el plan lo gobiernan los `plugins` y el agente declara en
+el perfil; sin esa escritura, lo instalado no entra en la composición. Es el trabajo funcional más
+grande de A2, más que el store.
+
+**Cuatro elecciones de implementación, no decisiones nuevas.** El perfil manda y se escribe: instalar
+o retirar escribe perfil, índice y cierre en la misma aprobación. La identidad del árbol va primero y
+con raíz de **16 hex**, el mismo ancho que la identidad actual, para re-firmar una sola vez. La sesión
+registra el plan con el que abre como un registro `plan`, sin subir la versión del formato. Y B
+incluye el caso de uso real: el modo de mensajería de D221 con Telegram por long polling y transporte
+inyectable para las pruebas.
+
+**El plan.** A2 se trabaja en A2.1 (árbol, store global, `format`/`link`, `ctx.artifact` y montaje),
+A2.2 (plan del perfil, escritura de la declaración, `--show`, `closure.json` y re-verificación) y A2.3
+(recolección con raíces y registro de sesión). B se trabaja en B.1 (`ports` y `stop`), B.2 (modo desde
+el store), B.3 (tarjeta de plan y diff) y B.4 (mensajería). El orden no cambia §7; lo hace medible.
+Las precisiones que el código exige —plan declarado + instalado, dos cierres, completitud por ámbito,
+el árbol canónico, los reservados, la re-verificación, el orden de escritura y los límites del GC—
+están en §11.2 de [`nivel-3.md`](nivel-3.md#L798).
+
+**Documentación.** [`nivel-3.md`](nivel-3.md) gana §7.1 y §11.2, corrige §2 —seguía describiendo el
+perfil v1 y los artefactos montados desde el índice— y actualiza la suite a **1086**; el índice de
+[`README.md`](README.md) refleja el plan.
+
+**Estado.** Sin código todavía: esta etapa solo fija el plan. La suite sigue en **1086** y el árbol de
+trabajo queda limpio para empezar A2.1.

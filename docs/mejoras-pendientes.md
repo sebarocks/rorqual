@@ -703,6 +703,9 @@ Tres deudas salen de ahí; las tres están **fuera del plan del nivel 3** y ning
 - **Coste.** Mediana: store, índice, cálculo de raíces y el registro del cierre por sesión.
 - **Riesgos.** Recolectar bajo una sesión viva si las raíces se limitan a los índices: es lo que C3
   prohíbe. Y desde D210 el nodo es un árbol, así que el store guarda árboles y no archivos.
+- **Plan.** A2.1 construye el store global y la identidad del árbol (raíz de 16 hex); A2.3 añade la
+  recolección con raíces y el registro del plan por sesión; A2.2 escribe el cierre aprobado y lo
+  re-verifica al montar.
 - **Depende de.** D210 y D224.
 
 **P30 — Modo de mensajería, el caso de uso de C4 (D221).**
@@ -714,6 +717,8 @@ Tres deudas salen de ahí; las tres están **fuera del plan del nivel 3** y ning
 - **Coste.** Grande: transporte de la plataforma, mapeo de conversación a sesión y despliegue propio.
 - **Riesgos.** Es el caso que más abusa del privilegio aceptado en D216: si la tarjeta no dice con
   claridad que corre con acceso al proceso, el producto miente en el único sitio donde importa.
+- **Plan.** B.4, con Telegram por long polling y transporte inyectable para las pruebas; depende de
+  B.1 (`ports` y `stop`), B.2 (modo desde el store) y B.3 (tarjeta con privilegio).
 - **Depende de.** Etapa B del nivel 3.
 
 ### Sin ficha todavía
