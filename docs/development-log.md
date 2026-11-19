@@ -36,7 +36,7 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | 17               | Serve y web como plugins (M18)         | cerrada  | 925               |
 | Etapa 7 — M19    | `web` operable y superficie por perfil | cerrada  | 938               |
 | Etapa 8 — M22    | Markdown en el cliente web             | cerrada  | 974               |
-| Etapa 8 — M21    | ACP para editores                      | en curso | 1020              |
+| Etapa 8 — M21    | ACP para editores                      | cerrada  | 1137              |
 | Etapa 9 — M23    | MCP por sesión                         | cerrada  | 1020              |
 | Etapa 10 — M11   | Subagentes                             | cerrada  | 1063              |
 | Etapa 11         | Decisiones del nivel 3 (D201–D225)     | cerrada  | 1063              |
@@ -60,10 +60,10 @@ están hechas; M16.5 (publicación del paquete de autoría) queda fuera de alcan
 **La Fase 17 está cerrada** (M18, D179): `serve` y `web` son composiciones de plugins sobre el
 carrier nuevo y la deuda P21 quedó cerrada. **M11 (subagentes) está cerrada** (D193–D200), con la
 entrada `delegating` y el fan-out acotado. Lo que sigue del backlog es **M17 (REPL extensible)**,
-en curso con la entrega (a) y parte de la (b), **M21 (ACP para editores, M21.4–M21.6)** y la deuda
-abierta. **El nivel 3 tiene las 24 decisiones cerradas** (D201–D225) y su **Etapa A1 hecha**: perfil
-v2, cierre como dato, `--show` con el cierre y montaje desde él. Faltan A2 (identidad) y B (modo de
-terceros) ([`nivel-3.md`](nivel-3.md)).
+en curso con la entrega (a) y parte de la (b), y la deuda abierta. **M21 (ACP para editores) está
+cerrada** (M21.1–M21.6, D184–D192): tools y diffs se validaron contra un editor real. **El nivel 3
+está cerrado**: 24 decisiones (D201–D225) y las etapas A1, A2 y B hechas
+([`nivel-3.md`](nivel-3.md)).
 
 ## Convenciones
 
@@ -2855,3 +2855,19 @@ marca B.4 y el nivel 3 completos.
 tarjeta de plan y mensajería) están hechos. Queda deuda menor anotada en
 [`mejoras-pendientes.md`](mejoras-pendientes.md): P20 (confirmación tipada), la recolección entre
 procesos y el kit de autoría.
+
+## Cierre de M21 y respuestas a Q2 y Q8
+
+M21.4 se validó contra un editor real: `tool_call`/`tool_call_update`, `kind`/`title` por tool y el
+`diff` reconstruido desde el `before`/`after` de `fs`. Con eso **M21 queda cerrada** (M21.1–M21.6,
+D184–D192); `available_commands_update` sigue descartado por D186.
+
+- **D226 · La migración ocurre al abrir, en memoria, y el archivo no se reescribe (Q2).** Cada
+  sesión conserva la versión con la que nació y sus registros nuevos siguen siendo válidos para esa
+  versión; leer una sesión vieja no la reescribe y una bifurcación nace en la versión actual. El
+  árbol entró en su propia versión (v2) y no en la de v1: añadir ids y cambiar la cabecera son dos
+  cambios de formato distintos.
+- **D227 · El golden del replay es el `.jsonl` completo normalizado (Q8).** El fixture es guion del
+  modelo y golden a la vez; antes de comparar se sustituyen ids de sesión, fechas e ids de tool call
+  por marcas estables. Comparar solo los mensajes derivados dejaría invisibles el orden de los
+  registros y la auditoría, que es justo lo que M7 protege.

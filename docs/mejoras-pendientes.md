@@ -7,13 +7,13 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 
 ## Metadatos
 
-| Campo      | Valor                                                                                                                                                                                                                                                                                                                                     |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026)                                                                                                                                                                                                                                                                               |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M12, M15, M13, M14 y M16.1–M16.4 implementadas; M18, M19 y M20 hechas (D179–D182); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. M11 (subagentes) quedó cerrada (D193–D200) y M22 y M23 están hechas (D183, D188–D190); quedan M17 (REPL extensible, en curso: entrega (a) y M17.2–M17.4 hechos) y M21.4–M21.6 ([`fase-14-plan.md`](archive/fase-14-plan.md)) |
-| Alcance    | Diecisiete mejoras (M1–M17; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md)) y diecisiete preguntas (Q1–Q17), varias ya respondidas                                                                                                                                                                                                   |
-| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/)                                                  |
-| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                                                        |
+| Campo      | Valor                                                                                                                                                                                                                                                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026), contrastada con el código en noviembre de 2026                                                                                                                                                                                                                                 |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22 y M23 implementadas (D120–D200); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos) y la deuda P1–P30 |
+| Alcance    | Veintitrés mejoras (M1–M23; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md)) y diecisiete preguntas (Q1–Q17), varias ya respondidas                                                                                                                                                                                                     |
+| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/)                                                    |
+| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                                                          |
 
 ---
 
@@ -35,7 +35,7 @@ Depende de  Otras mejoras que la bloquean.
 
 ### Los códigos que usa el documento
 
-- **M** = mejora. `M1` … `M17` son identificadores estables para citarlas sin repetir el título. No
+- **M** = mejora. `M1` … `M23` son identificadores estables para citarlas sin repetir el título. No
   significan prioridad: el orden está en la sección 8.
 - **Q** = pregunta abierta. `Q1` … `Q17` son decisiones que hay que tomar antes de implementar, no
   durante. Se responden y se registran con su decisión en el log de desarrollo.
@@ -69,48 +69,51 @@ No hay siglas de tamaño. Cada ficha dice una de estas tres palabras:
 
 ## 2. Qué dice la comparación
 
-Antes de las fichas, el patrón que justifica casi todas. De las cuatro herramientas comparadas,
-entre dos y cuatro coinciden en cada fila. Rorqual ya coincide en streaming, sesión versionada,
-prompt, compactación y aprobaciones; sigue fuera en escritura, MCP, skills, ejecución de código,
-SDK, subagentes, sandbox, reglas persistentes y descubrimiento de tools, y su superficie principal
-es un REPL de líneas donde los otros tres tienen una TUI.
+Antes de las fichas, el patrón que justifica casi todas. La tabla refleja el estado del código en
+noviembre de 2026: M1–M15, M16.1–M16.4, M18–M21, M22 y M23 están implementadas y M17 en curso,
+así que la columna de Rorqual cambió respecto de la primera versión de este documento. Se mantienen
+los cuatro harness de la comparación original. De las cuatro herramientas comparadas, entre dos y
+cuatro coinciden en cada fila; donde Rorqual sigue fuera es en skills, ejecución de código del
+modelo, SDK publicado y sandbox de sistema operativo, y su superficie principal sigue siendo un REPL
+de líneas donde los otros tres tienen una TUI.
 
-| Capacidad                         | DSH    | pi | OpenCode | Codex | Rorqual |
-| --------------------------------- | ------ | -- | -------- | ----- | ------- |
-| Streaming de la respuesta         | ✅     | ✅ | ✅       | ✅    | ✅      |
-| Compactación de contexto          | ✅     | ✅ | ✅       | ✅    | ✅      |
-| Sesión con formato versionado     | ✅     | ✅ | ✅       | ✅    | ✅      |
-| System prompt y AGENTS.md         | ✅     | ✅ | ✅       | ✅    | ✅      |
-| Escritura y edición de archivos   | ✅     | ✅ | ✅       | ✅    | ❌      |
-| MCP                               | ✅     | ✅ | ✅       | ✅    | ❌      |
-| Skills                            | ✅     | ✅ | ✅       | ✅    | ❌      |
-| Ejecución de código del modelo    | ✅     | ✅ | ✅       | ✅    | ❌      |
-| SDK o RPC para integrar           | ✅     | ✅ | ✅       | ✅    | ❌      |
-| Subagentes                        | ✅     | ❌ | ✅       | ✅    | ❌      |
-| Aprobaciones por llamada          | ✅     | ❌ | ✅       | ✅    | ✅      |
-| Sandbox de sistema operativo      | ✅     | ❌ | ❌       | ✅    | ❌      |
-| Reglas de permiso persistentes    | ❌     | ❌ | ✅       | ✅    | ❌      |
-| Descubrimiento de tools           | ❌     | ✅ | ❌       | ✅    | ❌      |
-| ACP (integración con editores)    | ✅     | ❌ | ✅       | ❌    | ❌      |
-| Superficie interactiva (terminal) | ⚠️ web | ✅ | ✅       | ✅    | ⚠️ REPL |
+| Capacidad                         | DSH    | pi | OpenCode | Codex | Rorqual    |
+| --------------------------------- | ------ | -- | -------- | ----- | ---------- |
+| Streaming de la respuesta         | ✅     | ✅ | ✅       | ✅    | ✅          |
+| Compactación de contexto          | ✅     | ✅ | ✅       | ✅    | ✅          |
+| Sesión con formato versionado     | ✅     | ✅ | ✅       | ✅    | ✅          |
+| System prompt y AGENTS.md         | ✅     | ✅ | ✅       | ✅    | ✅          |
+| Escritura y edición de archivos   | ✅     | ✅ | ✅       | ✅    | ✅          |
+| MCP                               | ✅     | ✅ | ✅       | ✅    | ✅          |
+| Skills                            | ✅     | ✅ | ✅       | ✅    | ❌          |
+| Ejecución de código del modelo    | ✅     | ✅ | ✅       | ✅    | ❌          |
+| SDK o RPC para integrar           | ✅     | ✅ | ✅       | ✅    | ⚠️ sin SDK |
+| Subagentes                        | ✅     | ❌ | ✅       | ✅    | ✅          |
+| Aprobaciones por llamada          | ✅     | ❌ | ✅       | ✅    | ✅          |
+| Sandbox de sistema operativo      | ✅     | ❌ | ❌       | ✅    | ⚠️ P9.3    |
+| Reglas de permiso persistentes    | ❌     | ❌ | ✅       | ✅    | ✅          |
+| Descubrimiento de tools           | ❌     | ✅ | ❌       | ✅    | ✅          |
+| ACP (integración con editores)    | ✅     | ❌ | ✅       | ❌    | ✅ v1      |
+| Superficie interactiva (terminal) | ⚠️ web | ✅ | ✅       | ✅    | ⚠️ REPL    |
 
 Cuatro lecturas:
 
-1. **Hay un mínimo de categoría que Rorqual no alcanza.** Streaming, compactación, sesión
-   versionada, prompt, escritura de archivos, MCP y ejecución de código son condiciones de uso
-   diario, no extras.
+1. **El mínimo de categoría ya se alcanza, con tres huecos.** Escritura, MCP, subagentes, reglas
+   persistentes y descubrimiento de tools entraron con M10, M12, M11, M4b y M12.3. Siguen fuera
+   skills, ejecución de código del modelo y un SDK publicado; ACP ya cubre su subconjunto v1 (M21).
 2. **La confianza tiene cuatro respuestas legítimas** y ninguna gratis: sandbox del sistema
    operativo (Codex), sandbox más aprobación (DSH), permisos con reglas guardadas (OpenCode), o
    confiar en el contenedor y no preguntar (pi). Rorqual tiene la política más explícita y la
-   contención más débil.
+   contención más débil: el contrato de modos existe y falla cerrado, pero sin backend la contención
+   real sigue siendo el contenedor (**P9.3**).
 3. **El tamaño no es el problema de Rorqual; el orden sí.** pi demuestra que un harness "mínimo"
-   tiene 182 000 líneas: el minimalismo se paga en infraestructura, no en features. La pregunta útil
-   no es cuántas capacidades copiar sino cuáles van primero.
-4. **La superficie de terminal también converge, y Rorqual es la excepción.** Codex, OpenCode y pi
-   ofrecen una TUI con comandos declarados en tabla, streaming, diffs y aprobación en pantalla; DSH
-   apostó por la web y eliminó la suya. Rorqual tiene los datos en el bus (`run.delta`, vista de
-   sesión) pero no los seams para extender el REPL: por eso M17 no pide una TUI, pide separar
-   comandos y presentación del bucle.
+   supera las 400 000 líneas rastreadas: el minimalismo se paga en infraestructura, no en features.
+   La pregunta útil no es cuántas capacidades copiar sino cuáles van primero.
+4. **La superficie de terminal converge, y Rorqual es la excepción.** Codex, OpenCode y pi ofrecen
+   una TUI con comandos declarados en tabla, streaming, diffs y aprobación en pantalla; DSH apostó
+   por la web y eliminó la suya. Rorqual ya separó comandos y presentación del bucle (M17.1) y
+   añadió streaming, color y formato por tool (M17.2–M17.4), pero sigue sin TUI y sin cola de
+   entrada: M17 pide los seams, no una TUI; la TUI sigue en **P16**.
 
 ---
 
@@ -421,7 +424,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 - **Estado.** **Implementada y cerrada** (D137–D140): lanzador host-free en `launcher/`, arneses
   `@rorqual/harness-{deno,node,bun}` con sus bins, modos `repl`, `serve` y `serve --ui` (este último
-  retirado por M18: hoy es `web`), contrato de modos (11/11/11 al cerrar; hoy 18/18/18) y los
+  retirado por M18: hoy es `web`), contrato de modos (11/11/11 al cerrar; hoy 20/20/20) y los
   ejemplos duplicados retirados. Después del cierre se añadió el modo `ask` como extensión (D147),
   con el puerto `TerminalPort` en el harness y la deuda **P18**. La deuda de arranque es **P16**. No
   viene de la comparación: viene del estado de los entrypoints —tres formas por runtime, con el
@@ -579,9 +582,10 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### ACP como transporte de editores (M21)
 
-- **Estado.** **En curso: M21.1–M21.3 hechas (D184–D186).** El modo `acp` y el plugin de transporte
-  ya existen —`rorqual/src/acp/` y [`launcher/src/modes/acp.ts`](../launcher/src/modes/acp.ts)—, con
-  `deno task verify` en 0 y el smoke `deno task smoke:acp`; quedan M21.4–M21.6. Ficha y plan en
+- **Estado.** **Cerrada.** M21.1–M21.6 hechas (D184–D192): el modo `acp` y el plugin de transporte
+  —`rorqual/src/acp/` y [`launcher/src/modes/acp.ts`](../launcher/src/modes/acp.ts)—, con
+  `deno task verify` en 0 y el smoke `deno task smoke:acp`. Tools y diffs (M21.4) se validaron contra
+  un editor real; `available_commands_update` quedó descartado. Ficha y plan en
   [`modo-acp.md`](modo-acp.md). Sale de «sin ficha todavía», donde estaba junto a `execpolicy`, la
   aprobación de red por host, la ejecución de código del modelo y el PTY. La comparación ya la
   marcaba como carencia frente a DSH y OpenCode, y el lanzador la anticipó como modo futuro
@@ -793,10 +797,11 @@ encadenar versiones seguidas.
 | 2     | Confianza (M3, M4, M5)                     | Antes de escribir archivos: qué se permite, qué se pregunta y qué se recuerda.                                                                                                |
 | 3     | Conversación (M1, M6)                      | Streaming y vista de sesión, con el transporte ya desacoplado. **Hecha.**                                                                                                     |
 | 4     | Contexto (M8, M9)                          | Prompt, instrucciones y compactación; sin esto no hay sesiones largas. **Hecha.**                                                                                             |
-| 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador, perfiles y artefactos (hechos); kit de autoría y subagentes.                                                                                        |
-| 6     | Superficie (M17)                           | Datos en el bus; seams hechos (M17.1), features en curso (M17.2–M17.4).                                                                                                       |
+| 5     | Capacidades (M10, M12, M11, M15, M13, M14) | Escritura, MCP, lanzador, perfiles, artefactos y subagentes (hechos); el kit de autoría quedó fuera de alcance (M16.5).                                                       |
+| 6     | Superficie (M17)                           | Datos en el bus; seams hechos (M17.1) y features M17.2–M17.4 (streaming, color, formato por tool); quedan comandos y cola de entrada.                                         |
 | 7     | Transporte (M18)                           | `serve` y `web` como composiciones de plugins; hecha (D179). El replanteo de `web` se cerró en M19 (D180–D181): el cliente es producto simple y el camino 1 no se compromete. |
-| 8     | Editores (M21)                             | Un modo y un transporte más sobre servicios que ya existen; no añade capacidades ni infraestructura. **M21.1–M21.3 hechas.**                                                  |
+| 8     | Editores (M21)                             | Un modo y un transporte más sobre servicios que ya existen; no añade capacidades ni infraestructura. **Cerrada** (M21.1–M21.6).                                                  |
+| 9     | Cliente y MCP por sesión (M22, M23)        | Cierran lo que M19 y M21 dejaron abierto: markdown en el cliente y servidores MCP que llegan con el editor. **Hechas** (D183, D188–D190).                                     |
 
 **Estado.** Las etapas 0 a 4 están cerradas: M7 (replay), M2 (formato v3 con workspace y modo),
 D120–D123 (confianza), D125–D126 (streaming y vista de sesión) y D127–D129 (prompt, tokens y
@@ -808,10 +813,11 @@ del paquete de autoría) quedó fuera de alcance. La etapa 7 cerró **M18** (D17
 composiciones de plugins sobre el carrier y P21 quedó cerrada. **M19** (D180–D181) cerró el corte
 provisional de `web` —enlace de lanzamiento, cliente básico, catálogo único de assets— y decidió el
 replanteo como bifurcación: se toma el camino 2 y el camino 1 no se compromete. **M20** (D182)
-implementó ese camino: `mount: "profile"`, host de superficie e invariante 10. **M21** (D184–D186)
-dejó el modo `acp` y los permisos en el harness con su smoke. Queda el backlog: **M11
-(subagentes)**, **M17 (REPL extensible, entregas (a) y parte de (b))**, **M21 (ACP para editores,
-M21.4–M21.6)** y la deuda de cada ficha.
+implementó ese camino: `mount: "profile"`, host de superficie e invariante 10. **M21** (D184–D192)
+dejó el modo `acp`, los permisos, las tools y los diffs, con su smoke. Queda el backlog: **M17 (REPL
+extensible, entrega (b))** y la deuda de cada ficha (**P9.3**, **P10.6**, **P14**, **P16**, **P17**,
+**P19**, **P20** y **P22–P30**). **M11** cerró los subagentes (D193–D200), **M22** el markdown del
+cliente (D183) y **M23** el MCP por sesión (D188–D190).
 
 Por qué así y no de otra forma:
 
@@ -867,6 +873,12 @@ es pregunta, no prioridad.
 Q1 queda respondida por **D125**: los deltas son solo de transporte, no se persisten y el mensaje
 final sigue siendo el único contenido del transcript.
 
+Q2 queda respondida por **D226**: la migración ocurre **al abrir, en memoria**, y el archivo no se
+reescribe nunca: cada sesión conserva la versión con la que nació y sus registros nuevos siguen
+siendo válidos para esa versión. El árbol entró en su **propia versión (v2)**, no en la de v1:
+añadir ids y cambiar el contenido de la cabecera son dos cambios de formato distintos. Una sesión
+v0/v1 sigue escribiendo sin ids y una bifurcación nace en la versión actual.
+
 Q7 queda respondida por **D126**: la vista es una **proyección** de lo que el store ya sabe, no un
 segundo almacén ni un contrato de eventos nuevo; `service(key)` queda como escape interno y la
 agrupación por workspace es parte de la vista, con «sin agrupar» como estado.
@@ -882,6 +894,11 @@ Q6 queda respondida por **D120**: la primera capacidad nueva que estrena la regl
 M3**; `extensions` —un runtime que no puede importar archivos no exporta el store— es el precedente
 ya existente.
 
+Q8 queda respondida por **D227**: el golden es el **`.jsonl` completo normalizado**, no los mensajes
+derivados. El fixture es guion del modelo y golden a la vez; antes de comparar se sustituyen ids de
+sesión, fechas e ids de tool call por marcas estables. Comparar solo los mensajes derivados dejaría
+invisibles el orden de los registros y la auditoría.
+
 Q9 queda respondida por **D127**: el prompt se persiste como **parches de secciones por nombre** en
 mensajes `system`, no como bloque; el primer commit declara todas las secciones y los siguientes
 solo lo que cambia, con `null` para retirar. Las partes volátiles (fecha, entorno) no reescriben el
@@ -896,7 +913,7 @@ no la fecha de modificación, y la observación la registra la capacidad —no e
 lectura correcta. Un archivo existente que no se leyó en la sesión, o que cambió desde entonces,
 falla con `conflict`; uno nuevo se crea sin guarda.
 
-Q12 queda respondida por [`subagentes.md`](subagentes.md) §11 y se registrará como **D196** al
+Q12 quedó respondida por [`subagentes.md`](subagentes.md) §11 y registrada como **D196** al
 implementar: profundidad **fija en 1**, no configurable, con el tope en la entrada de composición y
 el cupo de concurrencia como palanca de coste. Ninguno de los harnesses comparados encontró valor en
 más profundidad sin una capa de orquestación encima. Configurarla queda como **P23**.
@@ -921,8 +938,9 @@ salvo que cambien una ficha. Hoy tocan M4 (§15.3 y §15.9) y la recarga de M14 
 
 Lo que sigue, en el orden de la sección 8.
 
-1. **M11 — subagentes.** La mejora más cara y la que menos valor da con un solo hilo de trabajo; va
-   al final por coste. Sin empezar.
+1. **M11 — subagentes.** Hecha y cerrada (M11.0–M11.6, D193–D200): `subagent_explore` y
+   `subagent_work` en la composición `delegating`, autoridad heredada y degradada, profundidad fija
+   en 1. La deuda (**P22–P27**) está en [`subagentes.md`](subagentes.md).
 2. **M17 — REPL extensible (plugin-first).** Entrega (a) hecha (M17.1, D174–D175): comandos y
    presentación fuera del bucle, `/help` derivado y `RootOptions.plugins`. De (b) están hechos el
    streaming (M17.2), el color (M17.3) y el formato por tool (M17.4, D176–D178). Pendiente:
@@ -953,23 +971,25 @@ Lo que sigue, en el orden de la sección 8.
    `carrier.register` (toda ruta declara `access`) y en la verificación del hash antes de importar.
    El efecto llega en el siguiente arranque, sin HMR. S3-full (sesiones hijas del contexto de
    perfil) queda fuera de alcance, igual que el roster del cliente (camino 1).
-10. **M21 — ACP para editores** (en curso: M21.1–M21.3 hechas). Modo `acp` y plugin de transporte
+10. **M21 — ACP para editores** (cerrada: M21.1–M21.6, D184–D192). Modo `acp` y plugin de transporte
     sobre ACP v1 estable: `stdin`/`stdout`, sin HTTP ni token, con cada método mapeado a
     `sessionStore`, `runManager`, `events` y el `approval` de la sesión. El plan está en
-    [`modo-acp.md`](modo-acp.md), las decisiones en **D184–D186** y el Anexo A evalúa empezar desde
-    el nivel 3. Quedan M21.4–M21.6.
+    [`modo-acp.md`](modo-acp.md) y las decisiones en **D184–D192**. M21.4 (tools y diffs) se validó
+    contra un editor real; `available_commands_update` quedó descartado.
 11. **M22 — markdown en los mensajes del cliente web** (hecha, D183). Vendor de `marked` solo por
     `lexer` con procedencia registrada, mapper propio a nodos y render al cerrar el mensaje; el
     sellado por bloques durante el streaming queda como incremento. Plan en
     [`markdown-cliente-web.md`](markdown-cliente-web.md).
 12. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
-    de `fs` (**P14**), la publicación dual (**P10.6**), los perfiles (**P17**) y las extensiones
-    (**P19** y la confirmación tipada **P20**) se siguen en las fichas de cada mejora. **M16.5**
+    de `fs` (**P14**), la publicación dual (**P10.6**), los perfiles (**P17**), las extensiones
+    (**P19** y la confirmación tipada **P20**) y la deuda de subagentes (**P22–P27**) se siguen en
+    las fichas de cada mejora. **M16.5**
     (publicación del paquete de autoría) queda fuera de alcance por **D173**; reabrirlo es una
     decisión nueva.
-13. **Nivel 3: decisiones cerradas, implementación pendiente.** [`nivel-3.md`](nivel-3.md) cerró sus
-    24 decisiones y sus cuatro preguntas residuales en **D201–D225**. El plan queda en dos etapas —A,
-    perfil como cierre y loader; B, modo de terceros y tarjeta—: la Etapa C (rangos, registro y
-    publicación) salió por **D205**. La deuda que abre es **P28** (contención WASM), **P29** (store
-    global y recolección) y **P30** (modo de mensajería, el caso de uso de C4). **P20** sigue abierto y
-    pasa a ser la condición de D207 si alguna vez se adopta la activación en el mismo run.
+13. **Nivel 3: cerrado.** [`nivel-3.md`](nivel-3.md) cerró sus
+    24 decisiones y sus cuatro preguntas residuales en **D201–D225**. Las etapas **A1** (perfil v2 y
+    cierre como dato), **A2** (identidad, plan y recolección) y **B** (modo de terceros, tarjeta y
+    mensajería) están hechas; la Etapa C (rangos, registro y publicación) salió por **D205**. Quedan
+    **P28** (contención WASM) y la recolección del store entre procesos; **P30** quedó cerrada con el
+    modo de referencia de Telegram. **P20** sigue abierto y pasa a ser la condición de D207 si alguna
+    vez se adopta la activación en el mismo run.

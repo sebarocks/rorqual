@@ -42,8 +42,8 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 925 tests, ~8 s
-deno task test:platform:deno                    # 28 tests de la plataforma Deno
+deno task test                                  # 1137 tests, ~11 s
+deno task test:platform:deno                    # 26 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts      # loader declarativo

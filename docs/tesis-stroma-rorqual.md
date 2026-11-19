@@ -867,19 +867,19 @@ cerrado si no se configura.
 | Extensiones           | Despliegue de perfil (M14, M16): builder, Creator y recarga (M16.1–M16.4, D173).                    |
 | Arranque              | Lanzador y arneses (M15, M18): modos `ask`, `profile`, `repl`, `serve` y `web`; un bin por runtime. |
 | Distribución          | Pendiente: publicación dual JSR + npm (**P10.6**); nueve paquetes y doce artefactos.                |
-| Mejoras de harness    | Backlog abierto: 15 mejoras, 15 preguntas (**M1–M15**, **Q1–Q15**).                                 |
+| Mejoras de harness    | M1–M23 y Q1–Q17; queda M17 (entrega (b)) y la deuda `P`.                                            |
 | Aislamiento lógico    | No implementado (`isolate`); cada sesión usa un árbol propio (**P8.4**).                            |
 | Intercepción del core | No implementada (`intercept`); Rorqual resuelve la política en la capa de capacidades.              |
 
 Verificación actual:
 
 ```bash
-deno task test              # 925 tests del harness, Stroma, lanzador y cliente web
+deno task test              # 1137 tests del harness, Stroma, lanzador y cliente web
 deno task test:node         # la misma suite en Node
-deno task test:platform:deno  # 28 comprobaciones del contrato
-deno task test:platform:node  # 29 comprobaciones del contrato
-deno task test:platform:bun   # 28 comprobaciones del contrato
-deno task test:modes:deno     # 17 del contrato de modos (Node y Bun: 17 cada uno)
+deno task test:platform:deno  # 26 comprobaciones del contrato
+deno task test:platform:node  # 27 comprobaciones del contrato
+deno task test:platform:bun   # 26 comprobaciones del contrato
+deno task test:modes:deno     # 20 del contrato de modos (Node y Bun: 20 cada uno)
 deno task verify            # type-check + no-host + todas las suites
 ```
 
@@ -919,8 +919,9 @@ El orden detallado y las preguntas abiertas están en
 | 2     | Confianza (M3, M4, M5)                     | Modos de ejecución, auditoría durable y reglas persistentes.                 |
 | 3     | Conversación (M1, M6)                      | Streaming y una vista de sesión para los transportes. Hecha.                 |
 | 4     | Contexto (M8, M9)                          | System prompt, instrucciones, tokens y compactación. Hecha.                  |
-| 5     | Capacidades (M10, M12, M15, M13, M14, M11) | Escritura, MCP, arranque, perfiles y artefactos (hechos); subagentes.        |
+| 5     | Capacidades (M10, M12, M15, M13, M14, M11) | Escritura, MCP, arranque, perfiles, artefactos y subagentes (hechos).        |
 | 6     | Superficie (M17)                           | Comandos y presentación fuera del bucle; entrega (b) en curso (M17.2–M17.4). |
+| 7     | Editores (M21)                             | ACP v1 sobre `stdin`/`stdout`, con tools, diffs y permisos. Hecha.           |
 
 Las etapas 2, 3 y 4 están cerradas (D120–D129): replay, sesión versionada, auditoría durable, reglas
 persistentes, contrato de modos, streaming, vista de sesión y contexto plugin-first (prompt, tokens
@@ -934,8 +935,8 @@ reproducir. El cierre (M14.14, D155) descartó el kit de conformidad y el cargad
 ciclo real es instalar con `profile --install` o desde el agente y recargar; el lazo completo
 —builder, tarjeta por hash, instalación, recarga y uso— quedó cerrado en M16.4 y la Fase 14 se cerró
 con D173 y **M17.1** extrajo los comandos y la presentación del bucle (D174–D175), con la entrega
-(b) en curso (M17.2–M17.4). Quedan los subagentes (M11, al final por coste) y la deuda de cada
-ficha. La contención nativa sigue en **P9.3** y la postura de hoy está en
+(b) en curso (M17.2–M17.4). M11 (subagentes) y M21 (ACP) están cerradas; quedan M17 y la deuda de
+cada ficha. La contención nativa sigue en **P9.3** y la postura de hoy está en
 [`confianza.md`](confianza.md). Un perfil es **despliegue**, no una capacidad: elige entre
 composiciones que el código registra y fija opciones que ellas declaran.
 

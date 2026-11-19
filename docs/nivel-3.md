@@ -681,7 +681,7 @@ etapas A1 y A2, no después; la tabla se conserva como registro de lo que decía
 
 | Documento                                                       | Dice                                                                     | Estado real                                                                                     |
 | --------------------------------------------------------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| [`niveles-plugin-first.md`](niveles-plugin-first.md#L181-L184)   | suite 925, contratos 28/29/28, modos 18/18/18                            | **corregido**: la suite es 1063 y `verify` está en 0 en Deno, Node y Bun                       |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md#L181-L184)   | suite 925, contratos 28/29/28, modos 18/18/18                            | **corregido**: la suite es 1137 y `verify` está en 0 en Deno, Node y Bun                       |
 | [`niveles-plugin-first.md`](niveles-plugin-first.md#L5)          | cabecera: «nivel 3 no comprometido» (D163, P19)                         | **corregido**: M19, M20, M21, M22, M23 y M11 están hechas; el nivel 3 tiene decisiones cerradas |
 | [`development-log.md`](development-log.md#L10-L52)               | tabla de estado hasta Fase 17 y suite 925                                | **corregido**: filas para M19–M23 y M11, y el recuento vigente                                 |
 | [`development-log.md`](development-log.md)                       | «D1–D183»                                                                | **corregido**: ya no queda esa mención; el log llega a D225                                    |

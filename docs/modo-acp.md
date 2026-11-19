@@ -2,7 +2,7 @@
 
 | Campo             | Valor                                                                                                                                                                                                    |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado            | **En curso.** M21.0 cerrado (decisiones D184–D186) y **M21.1–M21.3 implementados**: `acp.server`, el modo y los permisos, con `deno task verify` en 0. Quedan M21.4–M21.6. Promovido desde «sin ficha todavía» a la ficha M21 ([`mejoras-pendientes.md`](mejoras-pendientes.md#L566)). |
+| Estado            | **Cerrada.** M21.0–M21.6 hechos (D184–D192): `acp.server`, el modo, los permisos, **tools y diffs** (M21.4, validado contra un editor real), endurecimiento (M21.5) y `session/load` (M21.6). `available_commands_update` queda descartado. Ficha M21 en [`mejoras-pendientes.md`](mejoras-pendientes.md). |
 | Ficha             | M21 de [`mejoras-pendientes.md`](mejoras-pendientes.md#L566).                                                                                                                                             |
 | Ámbito            | Un modo `acp` del lanzador y una superficie de transporte del harness; nada de `@stroma/core`.                                                                                                            |
 | Contratos nuevos | `AcpServer` (componente), `diagnostics` (puerto opcional del lanzador) y, si se aprueba, `toolCallId` en `ToolExecutionRequest`/`ApprovalRequest`.                                                          |
@@ -350,7 +350,7 @@ El modo son cien líneas; el trabajo es la superficie. Cada entrega cierra con `
 | M21.1   | `connection.ts`, `protocol.ts`, `initialize`, `session/new`, `prompt` (texto), `cancel`, updates de mensajes y el modo `acp` con `--show`. **Hecho**, con `diagnostics` (D185) y el smoke real. | 2–3 días |
 | M21.2   | `list`, `resume`, `close`, `delete`, `$/cancel_request`. **Hecho** junto a M21.1: comparten registro y transporte, y separarlos dejaba media API sin probar. | 1–2 días |
 | M21.3   | Permisos: `request_permission`, las cuatro opciones (los `always` condicionados a `scopes()`), cancelación y plazos. **Hecho.** | 1 día    |
-| M21.4   | Tools y diffs: `tool_call`/`tool_call_update`, `kind`/`title` por tool y `diff` desde el `before`/`after` que ya devuelve `fs` (el mismo dato que consume [`tool-view.ts`](../rorqual/src/tool-view.ts#L1)). | 1–2 días |
+| M21.4   | Tools y diffs: `tool_call`/`tool_call_update`, `kind`/`title` por tool y `diff` desde el `before`/`after` que ya devuelve `fs` (el mismo dato que consume [`tool-view.ts`](../rorqual/src/tool-view.ts#L1)). **Hecho y validado contra un editor real.** | 1–2 días |
 | M21.5   | Endurecimiento: `diagnostics`, pureza de `stdout`, coalescer de deltas y límites de línea **hechos**; el smoke real existe. | 1–2 días |
 | M21.6   | `loadSession` con replay **hecho** (D191) y `toolCallId` en el seam **hecho** (D192). `available_commands_update` queda **descartado**: sin interceptar `/comando` en el prompt, el texto iría al modelo. | 3–5 días |
 
