@@ -147,6 +147,10 @@ export type {
   ShellResult,
   ShellRunRequest,
   ShellService,
+  SkillDefinition,
+  SkillDiagnostic,
+  SkillsService,
+  SkillSummary,
   SubagentPreset,
   SubagentRequest,
   SubagentResult,
@@ -185,6 +189,17 @@ export {
   type EnvironmentOptions,
 } from "./src/capabilities/environment.ts"
 export { instructionsComponent, type InstructionsOptions } from "./src/capabilities/instructions.ts"
+export { SKILL_FILE, skillsComponent, type SkillsOptions } from "./src/capabilities/skills.ts"
+export {
+  parseSkillFile,
+  SKILL_MAX_COMPATIBILITY,
+  SKILL_MAX_DESCRIPTION,
+  SKILL_MAX_NAME,
+  SKILL_NAME_PATTERN,
+  type SkillFrontmatter,
+  type SkillParseDiagnostic,
+  type SkillParseResult,
+} from "./src/capabilities/skills-frontmatter.ts"
 export { tokenMeterComponent, type TokenMeterOptions } from "./src/capabilities/meter.ts"
 export {
   compactionComponent,
@@ -575,6 +590,9 @@ export {
   type LocalLayout,
   localLayout,
   resolveHome,
+  resolveUserDirectory,
+  type UserDirectoryOptions,
+  userSkillsRoots,
 } from "./src/home.ts"
 export {
   addProfilePlugin,

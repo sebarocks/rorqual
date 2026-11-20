@@ -40,6 +40,8 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 - Loop de agente con tool calls, streaming y cancelación por run.
 - Proveedor compatible con OpenAI (chat completions) con streaming; o un `Llm` propio.
 - Prompt por secciones, `environment`, `AGENTS.md`/`CLAUDE.md`, medidor de tokens y compactación.
+- Skills conforme a Agent Skills (M24): catálogo `name`+`description` en el prompt y `load_skill`
+  para traer el cuerpo y los recursos bajo demanda, desde `.rorqual/skills` y `.agents/skills`.
 - `read_file`, `list_dir`, `write_file` y `edit_file` con aprobación y versión SHA-256.
 - `run_command` y `http_fetch` con allowlist, timeout y límites de salida o tamaño.
 - MCP por stdio y HTTP, con `tool_search` para exposición diferida; por sesión, con el servidor que

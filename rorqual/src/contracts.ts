@@ -2818,6 +2818,63 @@ export interface ContainmentService {
   readonly backend: string
 }
 
+/**
+ * Skill descubierta y anunciable (M24).
+ *
+ * El **nombre es el del directorio** y es la clave de direccionamiento: el `name` del frontmatter se
+ * valida pero no manda, para que el catálogo, la tool y la ruta relativa coincidan sin una tabla de
+ * alias que el replay no reconstruye.
+ */
+export interface SkillSummary {
+  /** Id de la skill: el nombre de su directorio. */
+  readonly name: string
+  /** Descripción del frontmatter: es lo único que se anuncia, junto al nombre. */
+  readonly description: string
+  /** Directorio raíz de la skill; es lo que resuelve las rutas relativas del cuerpo. */
+  readonly directory: string
+  /**
+   * `allowed-tools` tal como se declaró.
+   *
+   * Es información para la persona: **no** exime de aprobación ni amplía la política (D230).
+   */
+  readonly allowedTools?: readonly string[]
+}
+
+/** Skill activada: el resumen más el cuerpo leído del disco y sus recursos. */
+export interface SkillDefinition extends SkillSummary {
+  /** Cuerpo Markdown sin frontmatter, tal como se entrega al modelo. */
+  readonly body: string
+  /** Archivos de la skill, relativos a su raíz. Se listan, no se leen. */
+  readonly resources: readonly string[]
+  /** Recursos que quedaron fuera del tope del listado, si lo hubo. */
+  readonly omittedResources?: number
+}
+
+/** Aviso del descubrimiento: una skill omitida, una colisión o un recorte. */
+export interface SkillDiagnostic {
+  readonly level: "warn" | "info"
+  /** Ruta del archivo o directorio que originó el aviso. */
+  readonly path: string
+  readonly message: string
+}
+
+/**
+ * Servicio de solo lectura que publica `skillsComponent` (M24).
+ *
+ * Es una foto del montaje o de la última recarga explícita: no promete frescura, porque no hay
+ * watcher (P31).
+ */
+export interface SkillsService {
+  /** Catálogo vigente, en orden de precedencia y acotado por `maxSkills`. */
+  list(): readonly SkillSummary[]
+  /** Cuerpo y recursos de una skill, releídos del disco; `undefined` si ya no está. */
+  get(name: string): Promise<SkillDefinition | undefined>
+  /** Diagnósticos de la última observación. */
+  diagnostics(): readonly SkillDiagnostic[]
+  /** Vuelve a descubrir sin reiniciar la sesión y devuelve el catálogo nuevo. */
+  reload(): Promise<readonly SkillSummary[]>
+}
+
 // La ampliación es el mecanismo previsto por Stroma para que la app tipifique sus service keys.
 // deno-lint-ignore no-slow-types
 declare module "@stroma/core" {
@@ -2849,6 +2906,7 @@ declare module "@stroma/core" {
     approval: ApprovalService
     approvalRules: ApprovalRuleStore
     containment: ContainmentService
+    skills: SkillsService
     subagent: SubagentService
     shell: ShellService
     web: WebService

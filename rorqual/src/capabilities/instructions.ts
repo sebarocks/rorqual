@@ -14,11 +14,10 @@ import type { PromptService } from "../contracts.ts"
 import { PROMPT_ORDERS } from "../prompt.ts"
 import type { SessionConfig } from "../sessions.ts"
 import type { LocalFileSystemPort } from "./fs-local.ts"
-import type { PathStyle } from "./paths.ts"
+import { ancestorDirectories, type PathStyle } from "./paths.ts"
 
 const DEFAULT_FILES = ["AGENTS.md", "CLAUDE.md"]
 const DEFAULT_MAX_BYTES = 32 * 1024
-const MAX_DEPTH = 64
 const STRICT = new TextDecoder("utf-8", { fatal: true })
 const LENIENT = new TextDecoder("utf-8", { fatal: false })
 const ENCODER = new TextEncoder()
@@ -93,7 +92,7 @@ async function loadInstructions(
   const candidates: string[] = []
   if (options.globalFile !== undefined) candidates.push(options.globalFile)
   if (workspace !== undefined) {
-    for (const directory of ancestorDirectories(workspace, port.pathStyle)) {
+    for (const directory of [...ancestorDirectories(workspace, port.pathStyle)].reverse()) {
       for (const name of fileNames) {
         const path = joinPath(directory, name, port.pathStyle)
         if (await exists(port, path)) {
@@ -143,36 +142,6 @@ async function readText(port: LocalFileSystemPort, path: string): Promise<string
     // Un archivo binario o ilegible se omite: no puede impedir que la sesión arranque.
     return undefined
   }
-}
-
-/** Directorios desde la raíz hasta `start`, ambos incluidos. */
-function ancestorDirectories(start: string, style: PathStyle): readonly string[] {
-  const directories: string[] = []
-  let current = start.replace(/[\\/]+$/, "")
-  if (current.length === 0) current = style === "posix" ? "/" : start
-  for (let depth = 0; depth < MAX_DEPTH; depth++) {
-    directories.unshift(current)
-    const parent = parentPath(current, style)
-    if (parent === undefined || parent === current) break
-    current = parent
-  }
-  return directories
-}
-
-/** Directorio padre con la semántica del host; `undefined` en una raíz. */
-function parentPath(path: string, style: PathStyle): string | undefined {
-  if (style === "posix") {
-    if (path === "/") return undefined
-    const index = path.lastIndexOf("/")
-    return index <= 0 ? "/" : path.slice(0, index)
-  }
-  const normalized = path.replace(/\//g, "\\")
-  if (/^[A-Za-z]:\\?$/.test(normalized)) return undefined
-  const trimmed = normalized.replace(/\\+$/, "")
-  const index = trimmed.lastIndexOf("\\")
-  if (index === -1) return undefined
-  if (/^[A-Za-z]:\\/.test(normalized) && index <= 2) return normalized.slice(0, 3)
-  return index === 0 ? "\\" : trimmed.slice(0, index)
 }
 
 /** Une un directorio y un nombre con el separador del host. */

@@ -31,6 +31,8 @@ export const PROMPT_ORDERS = Object.freeze({
   RULES: -800,
   /** Instrucciones del proyecto (AGENTS.md/CLAUDE.md). */
   INSTRUCTIONS: 100,
+  /** Catálogo de skills disponibles (M24): nombre y descripción, nunca el cuerpo. */
+  SKILLS: 200,
   /** Contenido de extensiones y secciones de usuario. */
   EXTENSION: 1000,
 })

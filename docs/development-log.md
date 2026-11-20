@@ -50,8 +50,9 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 19         | B.2: el modo desde el store           | cerrada  | 1129              |
 | Etapa 20         | B.3: la tarjeta de plan               | cerrada  | 1135              |
 | Etapa 21         | B.4: el modo de mensajería            | cerrada  | 1137              |
+| Etapa 22         | M24.1: núcleo de skills               | cerrada  | 1185              |
 
-La suite vigente es **1137** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+La suite vigente es **1185** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
 contrato de plataforma es **26/27/26** y el contrato de modos **20/20/20** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
@@ -2871,3 +2872,51 @@ D184–D192); `available_commands_update` sigue descartado por D186.
   modelo y golden a la vez; antes de comparar se sustituyen ids de sesión, fechas e ids de tool call
   por marcas estables. Comparar solo los mensajes derivados dejaría invisibles el orden de los
   registros y la auditoría, que es justo lo que M7 protege.
+
+## Etapa 22 — M24.1. Núcleo de skills conforme a Agent Skills
+
+Rorqual ya descubre, anuncia y activa skills con el formato del estándar. Una skill es un directorio
+`<nombre>/SKILL.md` con frontmatter YAML y cuerpo Markdown; el componente lee por
+`LocalFileSystemPort`, así que no aparece ningún host en el núcleo y sin puerto la composición sigue
+siendo válida.
+
+**El contrato es el estándar, y se cumple con indulgencia.** `skills-frontmatter.ts` es un
+subconjunto documentado sin dependencias: BOM y CRLF, escalares sin comillas o entre comillas, bloques
+`|` y `>`, `metadata` anidado y —lo que rompe a los parsers estrictos— la **primera** aparición de `:`
+separa clave y valor, de modo que `description: Use this when: the user asks about PDFs` se conserva
+entera. Un archivo sin delimitadores o con YAML que el subconjunto no puede representar se **omite**
+con diagnóstico; un valor fuera de las longitudes del estándar se **recorta** con aviso y la skill
+sigue viva. Las claves desconocidas se ignoran: el frontmatter abierto queda del lado del archivo.
+
+**Raíces y precedencia (D229).** Proyecto `.rorqual/skills` y `.agents/skills` desde el workspace
+hacia arriba, con frontera en el primer ancestro que contiene `.git` —archivo o directorio, porque los
+worktrees usan archivo—; **sin `.git` se escanea sólo el workspace**, que es la diferencia deliberada
+con `instructions`: subir a `/` descubre skills ajenas al proyecto. Después, las raíces de usuario.
+Gana el proyecto sobre el usuario, el directorio cercano sobre el ancestro y `.rorqual` sobre
+`.agents`; la colisión deja un diagnóstico y no se resuelve por alias. El id de la skill es **el
+nombre del directorio** (kebab, `^[a-z0-9]+(?:-[a-z0-9]+)*$`); el `name` del frontmatter se valida
+pero no direcciona, y una discrepancia sólo avisa.
+
+**Catálogo y activación (D230).** La sección `skills` (orden 200, entre instrucciones y extensiones)
+lleva un párrafo de comportamiento y `<available_skills>` con `name` y `description` escapados, sin
+cuerpos y sin rutas del host; se recorta por `maxSkills`, por bytes y por caracteres, con una línea
+que dice cuántas quedaron fuera. `load_skill` es `seam`, `direct`, sin aprobación y relee el archivo
+en cada llamada: el resultado envuelve el cuerpo en `<skill_instructions>` y añade el directorio base
+y los recursos listados —no leídos— en `<skill_resources>`. Un nombre desconocido falla con `not_found`
+y la lista acotada de los disponibles.
+
+**Desviaciones respecto del plan, registradas antes de corregirlo.** (1) `contracts.ts` gana
+`skills: SkillsService` en `Services`: `/skills` corre en el árbol raíz y necesita leer el servicio
+por sesión, cosa que el plan no listaba en §5.2. (2) El servicio publica `reload()`, que el boceto de
+§4.2 no tenía y que M24.2 usa. (3) La tool y el servicio se montan aunque el catálogo esté vacío; sólo
+la sección se omite, para que una recarga pueda pasar de cero a algo. (4) `SkillDefinition` añade
+`omittedResources`. (5) `paths.ts` centraliza `ancestorDirectories` y `parentPath`, compartidos por
+instrucciones y skills, en vez de duplicarlos.
+
+**Validación.** 48 pruebas nuevas: 19 del parser (delimitadores, comillas y escapes, bloques,
+`metadata`, dos puntos sin comillas, BOM/CRLF, recortes y omisiones) y 29 del componente
+(descubrimiento con las cuatro raíces y su precedencia, frontera en `.git`, layout por categorías,
+colisión y omisiones con diagnóstico, catálogo y su escapado, presupuesto, activación con recursos,
+`not_found`/`invalid_input`/`too_large`, edición del cuerpo sin recargar, montaje en composiciones y
+perfil). La suite pasa de 1137 a **1185** y `deno task verify` está en 0 en Deno, Node y Bun;
+contratos 26/27/26 y modos 20/20/20 sin cambios y `check:no-host` en verde.

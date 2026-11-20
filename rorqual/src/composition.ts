@@ -30,6 +30,7 @@ import { type CommandRunner, shellProvider, shellTools } from "./capabilities/sh
 import { subagentComponent, subagentTool } from "./capabilities/subagent.ts"
 import { webProvider, webTools } from "./capabilities/web.ts"
 import { instructionsComponent, type InstructionsOptions } from "./capabilities/instructions.ts"
+import { skillsComponent, type SkillsOptions } from "./capabilities/skills.ts"
 import { tokenMeterComponent, type TokenMeterOptions } from "./capabilities/meter.ts"
 import { compactionComponent, type CompactionOptions } from "./capabilities/compaction.ts"
 import { promptComponent, type PromptOptions } from "./capabilities/prompt.ts"
@@ -47,6 +48,8 @@ export interface DefaultCompositionOptions {
   readonly environment?: EnvironmentOptions
   /** Instrucciones del proyecto; `false` las omite. Sin `fileSystem` no aportan sección. */
   readonly instructions?: InstructionsOptions | false
+  /** Skills conforme a Agent Skills; `false` las omite. Sin `fileSystem` no hay catálogo. */
+  readonly skills?: SkillsOptions | false
   /** Medidor de tokens; sin ventana declarada mide pero no compara con un límite. */
   readonly meter?: TokenMeterOptions
   /** Compactación; `false` la omite y `/compact` queda sin servicio. */
@@ -77,6 +80,9 @@ export function defaultNodes(
     ...(options.instructions === false
       ? []
       : [sessionNode("instructions", instructionsComponent(options.instructions ?? {}))]),
+    ...(options.skills === false
+      ? []
+      : [sessionNode("skills", skillsComponent(options.skills ?? {}))]),
     sessionNode("meter", tokenMeterComponent(options.meter ?? {})),
     ...(options.compaction === false
       ? []
@@ -168,6 +174,8 @@ export interface CapabilitiesCompositionOptions {
   /** Clases extra que producen las tools del despliegue. */
   readonly kinds?: readonly string[]
   readonly instructions?: InstructionsOptions | false
+  /** Skills del proyecto y del usuario; sin puerto, el componente es inerte (M24). */
+  readonly skills?: SkillsOptions | false
   /**
    * MCP por sesión (M23).
    *
@@ -188,6 +196,7 @@ const CAPABILITY_KEYS: Readonly<Record<string, readonly string[]>> = Object.free
   compaction: ["reserveTokens", "keepRecentTokens", "contextWindowTokens", "charsPerToken"],
   meter: ["contextWindowTokens", "charsPerToken"],
   instructions: ["fileNames", "maxBytes"],
+  skills: ["maxSkills", "descriptionChars", "maxBytes", "maxFileBytes"],
 })
 
 /**
@@ -398,6 +407,7 @@ function sessionEntry(
     "compaction",
     "meter",
     "instructions",
+    "skills",
     ...(webHosts.length === 0 ? [] : ["web"]),
     ...(shellCommands.length === 0 ? [] : ["shell"]),
     ...(options.extensionStore === undefined ? [] : ["extensions"]),
@@ -528,10 +538,14 @@ function sessionEntry(
         nodes.push(sessionNode("mcp", mcpSessionComponent(options.mcp)))
       }
       const instructions = settings.instructions ?? {}
+      const skills = settings.skills ?? {}
       nodes.push(...defaultNodes({
         ...(options.instructions === false
           ? { instructions: false }
           : { instructions: { ...(options.instructions ?? {}), ...instructions } }),
+        ...(options.skills === false
+          ? { skills: false }
+          : { skills: { ...(options.skills ?? {}), ...skills } }),
         ...(settings.compaction === undefined
           ? {}
           : { compaction: settings.compaction as CompactionOptions }),

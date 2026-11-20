@@ -83,8 +83,8 @@ function provided(tree: Component | readonly Component[]): readonly string[] {
 }
 
 Deno.test("composición: el contexto por defecto puede montarse sin agente", () => {
-  assertEquals(defaultComposition().length, 6)
-  assertEquals(defaultComposition({ agent: false }).length, 5)
+  assertEquals(defaultComposition().length, 7)
+  assertEquals(defaultComposition({ agent: false }).length, 6)
   assertEquals(provided(defaultComposition()).includes("agent"), true)
   assertEquals(provided(defaultComposition({ agent: false })).includes("agent"), false)
 })

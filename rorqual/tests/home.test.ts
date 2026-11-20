@@ -87,7 +87,7 @@ Deno.test("home: la raíz de un volumen de Windows se conserva", () => {
   )
 })
 
-Deno.test("home: homeLayout compone las seis raíces", () => {
+Deno.test("home: homeLayout compone las siete raíces", () => {
   assertEquals(homeLayout("/home/ana/.rorqual"), {
     root: "/home/ana/.rorqual",
     sessions: "/home/ana/.rorqual/sessions",
@@ -95,6 +95,7 @@ Deno.test("home: homeLayout compone las seis raíces", () => {
     rules: "/home/ana/.rorqual/rules",
     profiles: "/home/ana/.rorqual/profiles",
     instructions: "/home/ana/.rorqual/AGENTS.md",
+    skills: "/home/ana/.rorqual/skills",
   })
 })
 
@@ -106,6 +107,7 @@ Deno.test("home: homeLayout respeta el estilo del host", () => {
     rules: "C:\\Users\\ana\\.rorqual\\rules",
     profiles: "C:\\Users\\ana\\.rorqual\\profiles",
     instructions: "C:\\Users\\ana\\.rorqual\\AGENTS.md",
+    skills: "C:\\Users\\ana\\.rorqual\\skills",
   })
 })
 
@@ -119,6 +121,7 @@ Deno.test("home: localLayout cuelga del workspace y no mueve el perfil", () => {
   const local = localLayout("/workspace") as Record<string, unknown>
   assertEquals(Object.hasOwn(local, "profiles"), false)
   assertEquals(Object.hasOwn(local, "instructions"), false)
+  assertEquals(Object.hasOwn(local, "skills"), false)
 })
 
 Deno.test("home: un estilo de rutas desconocido falla cerrado", () => {

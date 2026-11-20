@@ -392,6 +392,44 @@ function isMissing(error: unknown): boolean {
   return name === "NotFound" || name === "NotADirectory"
 }
 
+/** Profundidad máxima del recorrido de ancestros; un filesystem patológico no cuelga el arranque. */
+const MAX_ANCESTOR_DEPTH = 64
+
+/**
+ * Directorios desde `start` hasta su raíz, ambos incluidos, con el más cercano primero.
+ *
+ * Es el recorrido que comparten las instrucciones del proyecto (M8) y las skills (M24): quien
+ * decide dónde parar —una frontera de proyecto, un presupuesto— es el consumidor.
+ */
+export function ancestorDirectories(start: string, style: PathStyle): readonly string[] {
+  const directories: string[] = []
+  let current = start.replace(/[\\/]+$/, "")
+  if (current.length === 0) current = style === "posix" ? "/" : start
+  for (let depth = 0; depth < MAX_ANCESTOR_DEPTH; depth++) {
+    directories.push(current)
+    const parent = parentPath(current, style)
+    if (parent === undefined || parent === current) break
+    current = parent
+  }
+  return directories
+}
+
+/** Directorio padre con la semántica del host; `undefined` en una raíz. */
+export function parentPath(path: string, style: PathStyle): string | undefined {
+  if (style === "posix") {
+    if (path === "/") return undefined
+    const index = path.lastIndexOf("/")
+    return index <= 0 ? "/" : path.slice(0, index)
+  }
+  const normalized = path.replace(/\//g, "\\")
+  if (/^[A-Za-z]:\\?$/.test(normalized)) return undefined
+  const trimmed = normalized.replace(/\\+$/, "")
+  const index = trimmed.lastIndexOf("\\")
+  if (index === -1) return undefined
+  if (/^[A-Za-z]:\\/.test(normalized) && index <= 2) return normalized.slice(0, 3)
+  return index === 0 ? "\\" : trimmed.slice(0, index)
+}
+
 /** Traduce los errores conocidos del puerto a errores del harness; el resto pasa tal cual. */
 export function mapPortError(error: unknown, path: string): unknown {
   const name = errorName(error)

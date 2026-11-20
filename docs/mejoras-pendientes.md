@@ -10,7 +10,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                                                                                                                                                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026), contrastada con el código en noviembre de 2026                                                                                                                                                                                                                                 |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22 y M23 implementadas (D120–D200); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos) y la deuda P1–P30 |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22 y M23 implementadas (D120–D200); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos), M24 (skills, M24.1 hecha) y la deuda P1–P30 |
 | Alcance    | Veintitrés mejoras (M1–M23; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md)) y diecisiete preguntas (Q1–Q17), varias ya respondidas                                                                                                                                                                                                     |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/)                                                    |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                                                          |
@@ -73,9 +73,9 @@ Antes de las fichas, el patrón que justifica casi todas. La tabla refleja el es
 noviembre de 2026: M1–M15, M16.1–M16.4, M18–M21, M22 y M23 están implementadas y M17 en curso,
 así que la columna de Rorqual cambió respecto de la primera versión de este documento. Se mantienen
 los cuatro harness de la comparación original. De las cuatro herramientas comparadas, entre dos y
-cuatro coinciden en cada fila; donde Rorqual sigue fuera es en skills, ejecución de código del
-modelo, SDK publicado y sandbox de sistema operativo, y su superficie principal sigue siendo un REPL
-de líneas donde los otros tres tienen una TUI.
+cuatro coinciden en cada fila; donde Rorqual sigue fuera es en ejecución de código del modelo, SDK
+publicado y sandbox de sistema operativo —skills está en curso con M24—, y su superficie principal
+sigue siendo un REPL de líneas donde los otros tres tienen una TUI.
 
 | Capacidad                         | DSH    | pi | OpenCode | Codex | Rorqual    |
 | --------------------------------- | ------ | -- | -------- | ----- | ---------- |
@@ -85,7 +85,7 @@ de líneas donde los otros tres tienen una TUI.
 | System prompt y AGENTS.md         | ✅     | ✅ | ✅       | ✅    | ✅          |
 | Escritura y edición de archivos   | ✅     | ✅ | ✅       | ✅    | ✅          |
 | MCP                               | ✅     | ✅ | ✅       | ✅    | ✅          |
-| Skills                            | ✅     | ✅ | ✅       | ✅    | ❌          |
+| Skills                            | ✅     | ✅ | ✅       | ✅    | ⚠️ M24     |
 | Ejecución de código del modelo    | ✅     | ✅ | ✅       | ✅    | ❌          |
 | SDK o RPC para integrar           | ✅     | ✅ | ✅       | ✅    | ⚠️ sin SDK |
 | Subagentes                        | ✅     | ❌ | ✅       | ✅    | ✅          |
@@ -98,9 +98,10 @@ de líneas donde los otros tres tienen una TUI.
 
 Cuatro lecturas:
 
-1. **El mínimo de categoría ya se alcanza, con tres huecos.** Escritura, MCP, subagentes, reglas
-   persistentes y descubrimiento de tools entraron con M10, M12, M11, M4b y M12.3. Siguen fuera
-   skills, ejecución de código del modelo y un SDK publicado; ACP ya cubre su subconjunto v1 (M21).
+1. **El mínimo de categoría ya se alcanza, con dos huecos.** Escritura, MCP, subagentes, reglas
+   persistentes y descubrimiento de tools entraron con M10, M12, M11, M4b y M12.3; skills entró con
+   M24, abierta en M24.1. Siguen fuera la ejecución de código del modelo y un SDK publicado; ACP ya
+   cubre su subconjunto v1 (M21).
 2. **La confianza tiene cuatro respuestas legítimas** y ninguna gratis: sandbox del sistema
    operativo (Codex), sandbox más aprobación (DSH), permisos con reglas guardadas (OpenCode), o
    confiar en el contenedor y no preguntar (pi). Rorqual tiene la política más explícita y la

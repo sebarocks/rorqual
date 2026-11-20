@@ -10,6 +10,9 @@ import {
   jsonlApprovalRuleStore,
   type Llm,
   openAiCompatibleLlm,
+  resolveUserDirectory,
+  type SkillsOptions,
+  userSkillsRoots,
 } from "@rorqual/harness"
 import type { LaunchLayout, RootOptions } from "@rorqual/launcher"
 import {
@@ -117,6 +120,19 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       ? {}
       : { globalFile: homeLayout(layout.home, denoPathStyle).instructions }),
   }
+  // Skills (M24): el catálogo del proyecto sale del workspace; las raíces de usuario son dato del
+  // despliegue y el harness no inventa rutas del host (D117).
+  const skills: SkillsOptions = {
+    fileSystem: denoFileSystem,
+    userRoots: userSkillsRoots({
+      ...(layout?.home === undefined ? {} : { home: layout.home }),
+      userDirectory: resolveUserDirectory({
+        environment: shellEnvironment(),
+        pathStyle: denoPathStyle,
+      }),
+      pathStyle: denoPathStyle,
+    }),
+  }
   const extensionStore = layout?.home === undefined ? undefined : denoExtensionStore({
     home: layout.home,
   })
@@ -128,6 +144,8 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     workspace: layout.workspace,
     fileSystem: denoSessionFileSystem,
   })
+  // La entrada `default` se comparte por las dos ramas: sólo una se usa.
+  const defaultEntry = defaultCompositionEntry({ instructions, skills })
   return {
     llm: apiKey !== undefined && model !== undefined
       ? openAiCompatibleLlm({
@@ -140,13 +158,14 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       : missingLlm(),
     tools: [calculateTool()],
     ...(approvalRules === undefined ? {} : { approvalRules }),
-    sessionCompositions: layout === undefined ? [defaultCompositionEntry({ instructions })] : [
-      defaultCompositionEntry({ instructions }),
+    sessionCompositions: layout === undefined ? [defaultEntry] : [
+      defaultEntry,
       capabilitiesComposition({
         workspace: layout.workspace,
         fileSystem: denoFileSystem,
         pathPort: denoPathPort,
         instructions,
+        skills,
         ...SHELL_OPTIONS,
         // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
         // con el transporte del host y se cierran con la sesión.
@@ -158,6 +177,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
         fileSystem: denoFileSystem,
         pathPort: denoPathPort,
         instructions,
+        skills,
         ...SHELL_OPTIONS,
         mcp: { stdio: denoMcpStdio, diagnostics: (line: string) => console.error(line) },
         ...(extensionStore === undefined ? {} : { extensionStore }),
@@ -170,6 +190,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
           fileSystem: denoFileSystem,
           pathPort: denoPathPort,
           instructions,
+          skills,
           ...SHELL_OPTIONS,
           extensionStore,
         }),

@@ -37,10 +37,17 @@ export interface HomeLayout {
   readonly profiles: string
   /** Archivo global de instrucciones que se lee antes que la cadena del proyecto. */
   readonly instructions: string
+  /** Raíz de skills del usuario (M24); el proyecto las busca en el workspace. */
+  readonly skills: string
 }
 
-/** Raíces del modo local (D119): lo declarado por la persona sigue en el home. */
-export type LocalLayout = Omit<HomeLayout, "profiles" | "instructions">
+/**
+ * Raíces del modo local (D119): lo declarado por la persona sigue en el home.
+ *
+ * `skills` tampoco se hereda: en modo local la raíz de proyecto ya es `<workspace>/.rorqual/skills`,
+ * y publicarla otra vez como raíz de usuario sería el mismo directorio leído dos veces.
+ */
+export type LocalLayout = Omit<HomeLayout, "profiles" | "instructions" | "skills">
 
 /**
  * Resuelve el home del harness.
@@ -63,6 +70,48 @@ export function resolveHome(options: HomeOptions): string | undefined {
   return childPath(trimSeparators(user), HOME_DIRECTORY, style)
 }
 
+/** Entrada de la resolución del directorio del usuario: solo el entorno. */
+export interface UserDirectoryOptions {
+  readonly environment: Readonly<Record<string, string | undefined>>
+  readonly pathStyle?: PathStyle
+}
+
+/**
+ * Directorio del usuario, que es la base de la convención cross-client `<user>/.agents/skills`.
+ *
+ * No es el home del harness: con `RORQUAL_HOME` apuntando a otro sitio, `~/.agents` sigue siendo el
+ * del usuario. Un host sin `HOME` ni `USERPROFILE` devuelve `undefined` en vez de inventar la ruta.
+ */
+export function resolveUserDirectory(options: UserDirectoryOptions): string | undefined {
+  const user = readEnvironment(options.environment, "HOME") ??
+    readEnvironment(options.environment, "USERPROFILE")
+  if (user === undefined) return undefined
+  return trimSeparators(user)
+}
+
+/**
+ * Raíces de skills del usuario, en orden de precedencia (M24).
+ *
+ * Son dato del despliegue: el harness no inventa rutas del host (D117). El primer elemento es el
+ * home del harness y el segundo la convención cross-client de `.agents`.
+ */
+export function userSkillsRoots(options: {
+  readonly home?: string
+  readonly userDirectory?: string
+  readonly pathStyle?: PathStyle
+}): readonly string[] {
+  const style = options.pathStyle ?? "posix"
+  const roots: string[] = []
+  if (options.home !== undefined && options.home.length > 0) {
+    roots.push(homeLayout(options.home, style).skills)
+  }
+  if (options.userDirectory !== undefined && options.userDirectory.length > 0) {
+    const agents = childPath(trimSeparators(options.userDirectory), ".agents", style)
+    roots.push(childPath(agents, "skills", style))
+  }
+  return roots
+}
+
 /** Compone las raíces del home a partir de su directorio. */
 export function homeLayout(root: string, pathStyle: PathStyle = "posix"): HomeLayout {
   const base = trimSeparators(root)
@@ -73,6 +122,7 @@ export function homeLayout(root: string, pathStyle: PathStyle = "posix"): HomeLa
     rules: childPath(base, "rules", pathStyle),
     profiles: childPath(base, "profiles", pathStyle),
     instructions: childPath(base, "AGENTS.md", pathStyle),
+    skills: childPath(base, "skills", pathStyle),
   }
 }
 
