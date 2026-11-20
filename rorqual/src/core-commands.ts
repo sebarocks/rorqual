@@ -238,6 +238,48 @@ const TOOLS: CliCommand = {
   },
 }
 
+const SKILLS: CliCommand = {
+  name: "/skills",
+  usage: "/skills [reload]",
+  description: "List the skills of the selected session",
+  requires: ["sessionStore"],
+  run: async (ctx, invocation, surface) => {
+    const argument = invocation.args[0]
+    if (argument !== undefined && argument !== "reload") {
+      return surface.line("Usage: /skills [reload]")
+    }
+    const selected = surface.selected
+    const session = selected === undefined ? undefined : await ctx.sessionStore.open(selected)
+    if (session === undefined) return surface.line("No active session. Use /new or send a message.")
+    const skills = session.service("skills")
+    if (skills === undefined) return surface.line("This composition has no skills service.")
+    if (argument === "reload") {
+      const reloaded = await skills.reload()
+      surface.line(`Reloaded ${reloaded.length} ${reloaded.length === 1 ? "skill" : "skills"}.`)
+    }
+    const catalog = skills.list()
+    if (catalog.length === 0) surface.line("No skills discovered.")
+    for (const skill of catalog) {
+      surface.line(`${skill.name}: ${preview(skill.description, 160)}`)
+      if (skill.allowedTools !== undefined) {
+        // Informativo: `allowed-tools` no exime de aprobación ni cambia la política (D230).
+        surface.line(
+          `  allowed-tools: ${
+            skill.allowedTools.join(", ")
+          } (informational; the session policy does not change)`,
+        )
+      }
+    }
+    const diagnostics = skills.diagnostics()
+    if (diagnostics.length > 0) {
+      surface.line("Diagnostics:")
+      for (const diagnostic of diagnostics) {
+        surface.line(`  ${diagnostic.level} ${diagnostic.path}: ${diagnostic.message}`)
+      }
+    }
+  },
+}
+
 const APPROVE: CliCommand = {
   name: "/approve",
   usage: "/approve [once|workspace] [reason]",
@@ -378,6 +420,7 @@ const CORE_COMMANDS: readonly CliCommand[] = [
   CLONE,
   CANCEL,
   TOOLS,
+  SKILLS,
   CONTAINMENT,
   USAGE,
   COMPACT,

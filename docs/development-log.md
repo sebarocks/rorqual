@@ -51,8 +51,9 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 20         | B.3: la tarjeta de plan               | cerrada  | 1135              |
 | Etapa 21         | B.4: el modo de mensajería            | cerrada  | 1137              |
 | Etapa 22         | M24.1: núcleo de skills               | cerrada  | 1185              |
+| Etapa 23         | M24.2: superficie `/skills`           | cerrada  | 1190              |
 
-La suite vigente es **1185** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+La suite vigente es **1190** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
 contrato de plataforma es **26/27/26** y el contrato de modos **20/20/20** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
@@ -2920,3 +2921,30 @@ colisión y omisiones con diagnóstico, catálogo y su escapado, presupuesto, ac
 `not_found`/`invalid_input`/`too_large`, edición del cuerpo sin recargar, montaje en composiciones y
 perfil). La suite pasa de 1137 a **1185** y `deno task verify` está en 0 en Deno, Node y Bun;
 contratos 26/27/26 y modos 20/20/20 sin cambios y `check:no-host` en verde.
+
+## Etapa 23 — M24.2. La superficie `/skills` y la recarga visible
+
+**`/skills` es una lectura del servicio de la sesión.** El comando inyecta `sessionStore` y resuelve
+`session.service("skills")`, así que no monta nada: si la composición no trae el componente, contesta
+que no hay servicio en vez de fallar. Lista el catálogo con la descripción recortada a 160 caracteres,
+añade una línea informativa por `allowed-tools` —con la nota de que no cambia la política (D230)— y
+termina con los diagnósticos del descubrimiento, que no entran en el prompt porque el modelo no puede
+arreglarlos. Sin sesión seleccionada o con un argumento que no es `reload`, el comando dice la forma
+de uso.
+
+**`/skills reload` vuelve a mirar el disco.** El catálogo, la sección y la tool viven de la misma
+foto; recargar reemplaza la foto y el siguiente `prepare()` reescribe la sección porque el texto es
+una función. Aquí apareció un hueco de M24.1: si el catálogo estaba vacío al montar, la sección no se
+había registrado y una skill nueva no podía anunciarse. `reload()` ahora la registra cuando el
+catálogo pasa de vacío a no vacío; la retirada no se atribuye a la fiber —`apply` ya terminó— y la
+sección vive lo que vive el servicio de prompt de la sesión.
+
+**Reparto de entregas, corregido.** Raíces de usuario, `resolveUserDirectory` y el listado de
+recursos entraron con M24.1 por dependencia técnica: descubrir y activar sin ellos habría dejado el
+catálogo a medias y obligado a rehacer las pruebas. M24.2 queda en la superficie de la CLI y la
+recarga, que es donde estaba el valor que faltaba.
+
+**Validación.** Cinco pruebas nuevas: `/skills` lista catálogo, `allowed-tools` y diagnósticos; sin
+servicio lo dice; sin sesión y con argumento desconocido imprime el uso; `/help` lo anuncia; y
+`/skills reload` sobre un catálogo vacío anuncia la skill nueva en el turno siguiente. La suite pasa
+de 1185 a **1190** en Deno y Node.

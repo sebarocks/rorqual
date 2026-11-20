@@ -110,12 +110,26 @@ export function skillsComponent(options: SkillsOptions = {}): Component {
     apply: async function* (ctx, config) {
       const workspace = (config as SessionConfig).workspace
       let snapshot = await observe(settings, workspace)
+      let announced = false
+      // La sección se registra al montar sólo si hay algo que anunciar, y otra vez desde `reload()`
+      // si el catálogo pasó de vacío a no vacío: `apply` ya no puede ceder el efecto, así que la
+      // retirada no se atribuye a la fiber y la sección vive lo que vive el servicio de prompt.
+      const announce = (): (() => void) | undefined => {
+        if (announced) return undefined
+        announced = true
+        return ctx.prompt.section({
+          name: SECTION,
+          order: PROMPT_ORDERS.SKILLS,
+          text: () => renderCatalog(snapshot.catalog, settings),
+        })
+      }
       const list = (): readonly SkillSummary[] => snapshot.catalog.slice(0, settings.maxSkills)
       const service: SkillsService = {
         list,
         diagnostics: () => snapshot.diagnostics,
         async reload() {
           snapshot = await observe(settings, workspace)
+          announce()
           return list()
         },
         async get(name) {
@@ -129,11 +143,8 @@ export function skillsComponent(options: SkillsOptions = {}): Component {
       // después, y una tool que aparece y desaparece sería peor que una que responde `not_found`.
       yield ctx.tools.register(skillTool(service))
       if (snapshot.catalog.length === 0) return
-      yield ctx.prompt.section({
-        name: SECTION,
-        order: PROMPT_ORDERS.SKILLS,
-        text: () => renderCatalog(snapshot.catalog, settings),
-      })
+      const undo = announce()
+      if (undo !== undefined) yield undo
     },
   }
 }

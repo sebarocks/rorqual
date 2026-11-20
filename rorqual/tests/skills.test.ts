@@ -12,6 +12,7 @@ import { type Component, Context } from "@stroma/core"
 import {
   agentComponent,
   capabilitiesComposition,
+  type CommandSurface,
   defaultNodes,
   HarnessError,
   HarnessErrorCode,
@@ -25,7 +26,13 @@ import {
   type ToolDefinition,
 } from "../mod.ts"
 import "../src/contracts.ts"
-import { echoLlm, installBase, installStorage, MemorySessionFileSystem } from "./support/harness.ts"
+import {
+  echoLlm,
+  installBase,
+  installCliCommands,
+  installStorage,
+  MemorySessionFileSystem,
+} from "./support/harness.ts"
 
 const ENCODER = new TextEncoder()
 
@@ -634,5 +641,117 @@ Deno.test("skills: el perfil acepta maxSkills y rechaza las raíces del desplieg
       threw = true
     }
     assertEquals(threw, true, `expected skills ${JSON.stringify(settings)} to be rejected`)
+  }
+})
+
+// ---------------------------------------------------------------------------
+// /skills
+// ---------------------------------------------------------------------------
+
+/** Superficie mínima de comando: captura las líneas y fija la sesión seleccionada. */
+function commandSurface(lines: string[], selected: string | undefined): CommandSurface {
+  return {
+    selected,
+    select: () => {},
+    line: (text) => lines.push(text),
+    stop: () => {},
+    requester: () => undefined,
+    latestApproval: () => undefined,
+    forgetApproval: () => {},
+  }
+}
+
+async function run(ctx: Context, line: string, selected: string | undefined): Promise<string[]> {
+  const lines: string[] = []
+  const found = ctx.commands.resolve(line)
+  if (found.kind !== "found") throw new Error(`expected ${line} to resolve, got ${found.kind}`)
+  await found.command.run(ctx, found.invocation, commandSurface(lines, selected))
+  return lines
+}
+
+Deno.test("skills: /skills lista el catálogo, los allowed-tools y los diagnósticos", async () => {
+  const port = new MemoryPort()
+  port.add(
+    "/ws/.agents/skills/pdf/SKILL.md",
+    "---\nname: pdf\ndescription: Extract PDF text\nallowed-tools: Read Bash\n---\nBody.",
+  )
+  port.add("/ws/.agents/skills/Bad_Name/SKILL.md", manifest("Bad_Name", "not routable"))
+  const { ctx, session } = await open(port)
+  try {
+    await installCliCommands(ctx)
+    const lines = await run(ctx, "/skills", session.id)
+    assert(lines.some((line) => line.startsWith("pdf: Extract PDF text")))
+    assert(lines.some((line) => line.includes("allowed-tools: Read, Bash")))
+    assert(lines.some((line) => line.includes("informational")))
+    assert(lines.some((line) => line === "Diagnostics:"))
+    assert(lines.some((line) => line.includes("skipped")))
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("skills: /skills reload anuncia una skill nueva en el turno siguiente", async () => {
+  const port = new MemoryPort()
+  const { ctx, session } = await open(port)
+  try {
+    await installCliCommands(ctx)
+    await session.agent.run("hola")
+    assertEquals(sectionText(session), "")
+    port.add("/ws/.agents/skills/nueva/SKILL.md", manifest("nueva", "added later"))
+    const lines = await run(ctx, "/skills reload", session.id)
+    assert(lines.some((line) => line === "Reloaded 1 skill."))
+    await session.agent.run("otra")
+    assertStringIncludes(sectionText(session), "<name>nueva</name>")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("skills: /skills sin servicio lo dice en vez de fallar", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  await installBase(ctx, echoLlm())
+  await installStorage(ctx, fileSystem, {
+    composition: [
+      promptComponent({ identity: "Base." }),
+      skillsComponent(),
+      agentComponent(),
+    ],
+    workspace: "/ws",
+  })
+  try {
+    const session = await ctx.sessionStore.create()
+    await installCliCommands(ctx)
+    const lines = await run(ctx, "/skills", session.id)
+    assertEquals(lines, ["This composition has no skills service."])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("skills: /skills sin sesión y con un argumento desconocido", async () => {
+  const port = new MemoryPort()
+  const { ctx } = await open(port)
+  try {
+    await installCliCommands(ctx)
+    assertEquals(await run(ctx, "/skills", undefined), [
+      "No active session. Use /new or send a message.",
+    ])
+    const usage = await run(ctx, "/skills reset", "session-x")
+    assertEquals(usage, ["Usage: /skills [reload]"])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("skills: /help anuncia /skills", async () => {
+  const port = new MemoryPort()
+  const { ctx } = await open(port)
+  try {
+    await installCliCommands(ctx)
+    const lines = await run(ctx, "/help", undefined)
+    assert(lines.some((line) => line.includes("/skills")))
+  } finally {
+    await ctx.fiber.dispose()
   }
 })
