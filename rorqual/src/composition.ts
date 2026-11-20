@@ -301,6 +301,9 @@ function delegatingPresets(
 ): readonly SubagentPreset[] {
   const backend = () =>
     localFileSystemBackend({ roots: [options.workspace], fileSystem: options.fileSystem })
+  // El hijo descubre con el mismo workspace y las mismas raíces que el padre: trabaja con el mismo
+  // material, y `load_skill` es `seam`, así que también hereda la tool sin saltarse política (M24.3).
+  const skills = options.skills === false ? undefined : options.skills ?? {}
   const shared = (): readonly Component[] => [
     environmentContextComponent(),
     ...(options.instructions === false ? [] : [
@@ -309,6 +312,9 @@ function delegatingPresets(
         fileSystem: options.fileSystem,
       }),
     ]),
+    ...(skills === undefined
+      ? []
+      : [skillsComponent({ ...skills, fileSystem: options.fileSystem })]),
   ]
   return [
     {

@@ -485,7 +485,7 @@ function skillTool(service: SkillsService): ToolDefinition {
           `Unknown skill: "${name}"${describeAvailable(available)}`,
         )
       }
-      return renderSkillContent(definition)
+      return renderSkillActivation(definition)
     },
   }
 }
@@ -512,8 +512,13 @@ function describeAvailable(available: readonly string[]): string {
   return `; available: ${shown.join(", ")}${tail}`
 }
 
-/** Envoltura del resultado: el contrato de §3.6, no estilo. */
-function renderSkillContent(definition: SkillDefinition): string {
+/**
+ * Envoltura de activación de una skill: el contrato de §3.6, no estilo.
+ *
+ * La comparten la tool `load_skill` y `/skill`, para que una activación pedida por la persona llegue
+ * al modelo con la misma forma —cuerpo, directorio base y recursos— que una pedida por el modelo.
+ */
+export function renderSkillActivation(definition: SkillDefinition): string {
   const lines = [
     `<skill_content name="${escapeAttribute(definition.name)}">`,
     "<skill_resources>",

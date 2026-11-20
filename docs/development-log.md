@@ -52,8 +52,9 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 21         | B.4: el modo de mensajería            | cerrada  | 1137              |
 | Etapa 22         | M24.1: núcleo de skills               | cerrada  | 1185              |
 | Etapa 23         | M24.2: superficie `/skills`           | cerrada  | 1190              |
+| Etapa 24         | M24.3: `/skill` y subagentes          | cerrada  | 1195              |
 
-La suite vigente es **1190** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+La suite vigente es **1195** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
 contrato de plataforma es **26/27/26** y el contrato de modos **20/20/20** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
@@ -2948,3 +2949,28 @@ recarga, que es donde estaba el valor que faltaba.
 servicio lo dice; sin sesión y con argumento desconocido imprime el uso; `/help` lo anuncia; y
 `/skills reload` sobre un catálogo vacío anuncia la skill nueva en el turno siguiente. La suite pasa
 de 1185 a **1190** en Deno y Node.
+
+## Etapa 24 — M24.3. `/skill`, subagentes y el alcance de web y ACP
+
+**`/skill <nombre> [instrucciones]` activa desde la persona.** Lee el cuerpo con el mismo envoltorio
+que la tool —cuerpo, directorio base y recursos— y arranca un turno con las instrucciones al final,
+bajo el mismo chequeo de sesión inactiva que `/compact`. Un nombre desconocido lista los disponibles
+y, sin servicio de skills, el comando lo dice en vez de fallar.
+
+**El cuerpo entra como texto de usuario.** Un `tool` result sin su `assistant.tool_calls` previo
+rompe a los proveedores que exigen `tool_call_id`, así que `/skill` no finge una llamada: compone el
+mismo bloque que la tool y añade `<user_instructions>` al final. Es una diferencia deliberada con la
+activación del modelo y se documenta junto al comando.
+
+**Los subagentes trabajan con el mismo material.** `shared()` de los presets `explore` y `work` monta
+`skillsComponent` con el puerto y las opciones del despliegue, así que el hijo descubre con el mismo
+workspace y las mismas raíces de usuario que el padre y hereda `load_skill` —que es `seam`, por eso
+puede ejecutarla sin saltarse política—. La prueba monta los presets **reales** de `delegating` y
+comprueba que el hijo ve la tool, la ejecuta y recibe el cuerpo.
+
+**Web y ACP no ganan nada.** D232 se sostiene: el cliente web no tiene comandos y en un editor el
+modelo carga con la tool, que es el camino que importa. No se añade `available_commands_update`.
+
+**Validación.** Cinco pruebas nuevas: `/skill` con y sin instrucciones, nombre desconocido, uso y
+sesión en ejecución, y el subagente de punta a punta. La suite pasa de 1190 a **1195** en Deno y Node
+y `deno task verify` está en 0; contratos 26/27/26 y modos 20/20/20 sin cambios.

@@ -11,22 +11,32 @@ import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/
 import { type Component, Context } from "@stroma/core"
 import {
   agentComponent,
+  approvalComponent,
   capabilitiesComposition,
   type CommandSurface,
+  containmentProvider,
   defaultNodes,
+  delegatingComposition,
+  eventsComponent,
   HarnessError,
   HarnessErrorCode,
+  type Llm,
+  llmProvider,
+  type LlmRequest,
   type LocalFileSystemPort,
   type ManagedSession,
+  memorySessionProvider,
   promptComponent,
   replayPrompt,
   skillsComponent,
   type SkillsOptions,
   type SkillSummary,
   type ToolDefinition,
+  toolsProvider,
 } from "../mod.ts"
 import "../src/contracts.ts"
 import {
+  blockingLlm,
   echoLlm,
   installBase,
   installCliCommands,
@@ -95,6 +105,11 @@ class MemoryPort implements LocalFileSystemPort {
     return Promise.resolve([...names].sort())
   }
 
+  writeFile(path: string, bytes: Uint8Array): Promise<void> {
+    this.add(path, new TextDecoder("utf-8").decode(bytes))
+    return Promise.resolve()
+  }
+
   #parents(path: string): void {
     const parts = path.split("/").filter((part) => part.length > 0)
     let current = ""
@@ -135,10 +150,11 @@ async function open(
   options: SkillsOptions = {},
   extra: readonly Component[] = [],
   workspace = "/ws",
+  llm: Llm = echoLlm(),
 ): Promise<Opened> {
   const fileSystem = new MemorySessionFileSystem()
   const ctx = Context.create()
-  await installBase(ctx, echoLlm())
+  await installBase(ctx, llm)
   await installStorage(ctx, fileSystem, {
     composition: [
       promptComponent({ identity: "Base." }),
@@ -751,6 +767,159 @@ Deno.test("skills: /help anuncia /skills", async () => {
     await installCliCommands(ctx)
     const lines = await run(ctx, "/help", undefined)
     assert(lines.some((line) => line.includes("/skills")))
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+/** Espera activa a que se cumpla una condición de una ejecución en segundo plano. */
+async function until(predicate: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (predicate()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error("the condition was not met in time")
+}
+
+Deno.test("skills: /skill carga el cuerpo y arranca un turno", async () => {
+  const port = new MemoryPort()
+  port.add(
+    "/ws/.agents/skills/pdf/SKILL.md",
+    manifest("pdf", "Extract text", "Follow these steps carefully."),
+  )
+  port.add("/ws/.agents/skills/pdf/scripts/extract.py", "print('hi')")
+  let started = false
+  const { ctx, session } = await open(
+    port,
+    {},
+    [],
+    "/ws",
+    blockingLlm(() => {
+      started = true
+    }),
+  )
+  try {
+    await installCliCommands(ctx)
+    const lines = await run(ctx, "/skill pdf", session.id)
+    assertEquals(lines, [])
+    await until(() => started)
+    const input = session.session.messages().find((message) => message.role === "user")?.content ??
+      ""
+    assertStringIncludes(input, '<skill_content name="pdf">')
+    assertStringIncludes(input, "Follow these steps carefully.")
+    assertStringIncludes(input, "<file>")
+    assertEquals(input.includes("<user_instructions>"), false)
+  } finally {
+    ctx.runManager.cancel(session.id)
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("skills: /skill deja las instrucciones de la persona al final", async () => {
+  const port = new MemoryPort()
+  port.add("/ws/.agents/skills/pdf/SKILL.md", manifest("pdf", "Extract text", "Body first."))
+  let started = false
+  const { ctx, session } = await open(
+    port,
+    {},
+    [],
+    "/ws",
+    blockingLlm(() => {
+      started = true
+    }),
+  )
+  try {
+    await installCliCommands(ctx)
+    await run(ctx, "/skill pdf resume el PDF adjunto", session.id)
+    await until(() => started)
+    const input = session.session.messages().find((message) => message.role === "user")?.content ??
+      ""
+    const bodyIndex = input.indexOf("Body first.")
+    const instructionsIndex = input.indexOf("resume el PDF adjunto")
+    assert(bodyIndex >= 0)
+    assert(instructionsIndex > bodyIndex)
+    assertStringIncludes(input, "<user_instructions>")
+  } finally {
+    ctx.runManager.cancel(session.id)
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("skills: /skill con un nombre desconocido lista los disponibles", async () => {
+  const port = new MemoryPort()
+  port.add("/ws/.agents/skills/pdf/SKILL.md", manifest("pdf", "a skill"))
+  const { ctx, session } = await open(port)
+  try {
+    await installCliCommands(ctx)
+    assertEquals(await run(ctx, "/skill nope", session.id), [
+      "Unknown skill: nope. Available: pdf.",
+    ])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("skills: /skill sin argumento y con la sesión en ejecución", async () => {
+  const port = new MemoryPort()
+  port.add("/ws/.agents/skills/pdf/SKILL.md", manifest("pdf", "a skill"))
+  const { ctx, session } = await open(port, {}, [], "/ws", blockingLlm(() => {}))
+  try {
+    await installCliCommands(ctx)
+    assertEquals(await run(ctx, "/skill", session.id), ["Usage: /skill <name> [instructions]"])
+    await ctx.runManager.start(session.id, "hola")
+    assertEquals(await run(ctx, "/skill pdf", session.id), [
+      "Cannot load a skill while the session is running. Use /cancel first.",
+    ])
+  } finally {
+    ctx.runManager.cancel(session.id)
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("skills: el subagente monta skills y ejecuta load_skill con su autoridad seam", async () => {
+  const port = new MemoryPort()
+  port.add("/ws/.agents/skills/pdf/SKILL.md", manifest("pdf", "a skill", "Subagent body."))
+  const requests: LlmRequest[] = []
+  const llm: Llm = {
+    complete(request) {
+      requests.push(request)
+      return Promise.resolve(
+        requests.length === 1
+          ? {
+            content: "",
+            toolCalls: [{ id: "call-1", name: "load_skill", input: { name: "pdf" } }],
+          }
+          : { content: "done" },
+      )
+    },
+  }
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  await ctx.use(llmProvider(llm)).await()
+  await ctx.use(toolsProvider([])).await()
+  await ctx.use(memorySessionProvider()).await()
+  await ctx.use(promptComponent()).await()
+  await ctx.use(containmentProvider({ mode: "full", enforcement: "none", backend: "none" })).await()
+  await ctx.use(approvalComponent({})).await()
+  // Los presets reales de `delegating`: `shared()` monta skills en el árbol del hijo.
+  const entry = delegatingComposition({ workspace: "/ws", fileSystem: port, pathPort: port })
+  const nodes = entry.build({})
+  const subagent = nodes.find((node) => node.id === "subagent")
+  const tool = nodes.find((node) => node.id === "subagent-explore")
+  assert(subagent !== undefined && tool !== undefined)
+  // El hijo hereda el workspace del config del padre; sin él no hay raíces de proyecto que mirar.
+  await ctx.use(subagent.component, { workspace: "/ws" }).await()
+  await ctx.use(tool.component).await()
+  try {
+    await ctx.subagent.run({
+      prompt: "usa la skill",
+      preset: "explore",
+      signal: new AbortController().signal,
+    })
+    assert(requests.length >= 2)
+    assert(requests[0]?.tools.some((definition) => definition.name === "load_skill") === true)
+    const result = requests[1]?.messages.find((message) => message.role === "tool")
+    assertStringIncludes(result?.content ?? "", "Subagent body.")
   } finally {
     await ctx.fiber.dispose()
   }

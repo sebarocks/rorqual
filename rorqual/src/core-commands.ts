@@ -10,6 +10,7 @@ import type { Component, Context } from "@stroma/core"
 import type { ApprovalRuleStore, ApprovalScope } from "./contracts.ts"
 import type { CliCommand, CommandInvocation, CommandSurface } from "./commands.ts"
 import { type ApprovalVerdict, resolveApproval } from "./approval-answers.ts"
+import { renderSkillActivation } from "./capabilities/skills.ts"
 import { formatMessage, preview } from "./presenter.ts"
 
 /** `true` si el componente puede ofrecer todos los servicios que el comando declara. */
@@ -280,6 +281,48 @@ const SKILLS: CliCommand = {
   },
 }
 
+const SKILL: CliCommand = {
+  name: "/skill",
+  usage: "/skill <name> [instructions]",
+  description: "Load a skill and start a turn with it",
+  requires: ["sessionStore", "runManager"],
+  run: async (ctx, invocation, surface) => {
+    const [name, ...rest] = invocation.args
+    if (name === undefined) return surface.line("Usage: /skill <name> [instructions]")
+    const selected = surface.selected
+    if (selected === undefined || ctx.sessionStore.view(selected) === undefined) {
+      return surface.line("No active session. Use /new or send a message.")
+    }
+    // Mismo chequeo que `/compact`: un turno a medias no admite otro encima.
+    if (ctx.runManager.active(selected) !== undefined) {
+      return surface.line("Cannot load a skill while the session is running. Use /cancel first.")
+    }
+    const session = await ctx.sessionStore.open(selected)
+    const skills = session?.service("skills")
+    if (session === undefined || skills === undefined) {
+      return surface.line("This composition has no skills service.")
+    }
+    const definition = await skills.get(name)
+    if (definition === undefined) {
+      const available = skills.list().map((skill) => skill.name)
+      return surface.line(
+        available.length === 0
+          ? `Unknown skill: ${name}. No skills are available.`
+          : `Unknown skill: ${name}. Available: ${available.join(", ")}.`,
+      )
+    }
+    // El cuerpo entra como texto de usuario, con la misma envoltura que la tool; las instrucciones
+    // de la persona van al final para que el modelo sepa qué hacer con la skill recién cargada.
+    const instructions = rest.join(" ").trim()
+    const input = instructions.length === 0
+      ? renderSkillActivation(definition)
+      : `${
+        renderSkillActivation(definition)
+      }\n\n<user_instructions>\n${instructions}\n</user_instructions>`
+    await ctx.runManager.start(selected, input)
+  },
+}
+
 const APPROVE: CliCommand = {
   name: "/approve",
   usage: "/approve [once|workspace] [reason]",
@@ -421,6 +464,7 @@ const CORE_COMMANDS: readonly CliCommand[] = [
   CANCEL,
   TOOLS,
   SKILLS,
+  SKILL,
   CONTAINMENT,
   USAGE,
   COMPACT,
