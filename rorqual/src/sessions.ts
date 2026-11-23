@@ -36,7 +36,11 @@ import type {
 } from "./contracts.ts"
 import { agentComponent } from "./agent.ts"
 import type { Closure } from "./capabilities/closure.ts"
-import { readExecutionMode, resolveContainment } from "./capabilities/containment.ts"
+import {
+  containmentReport,
+  readExecutionMode,
+  resolveContainment,
+} from "./capabilities/containment.ts"
 import { HarnessError } from "./errors.ts"
 import { isSectionName, renderPrompt, replayPrompt } from "./prompt.ts"
 import { sessionUsage } from "./tokens.ts"
@@ -110,11 +114,12 @@ export interface SessionStoreOptions {
    */
   readonly planAvailable?: Readonly<Partial<Record<ExtensionMount, readonly string[]>>>
   /**
-   * Backend que declara qué modos de contención aplica (M3). Opcional: sin él, solo `full`/`none`.
+   * Backend que declara qué modos de contención aplica y envuelve sus procesos (M3, Fase 16).
+   * Opcional: sin él, solo `full`/`none`.
    *
-   * El backend declara; el entrypoint pasa además los puertos que aplican la contención (un
-   * `CommandRunner` que envuelve el comando, un filesystem acotado). Un backend que declara
-   * `full`/`partial` sin esos puertos sería una promesa vacía.
+   * El backend no ejecuta: el store publica su `confine` en el servicio de la sesión y el `shell`
+   * envuelve el `argv` ya autorizado; el filesystem acotado lo aporta el entrypoint. Un backend que
+   * declara `full`/`partial` y no sabe envolver no cuenta como backend y el alta falla cerrada.
    */
   readonly containment?: SandboxBackend
   /**
@@ -889,7 +894,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       lastSeq: this.#events.lastSeqFor(id),
       approvals: approval?.pending() ?? [],
       approvalScopes: approval?.scopes() ?? [],
-      ...(containment === undefined ? {} : { containment }),
+      ...(containment === undefined ? {} : { containment: containmentReport(containment) }),
     }
   }
 

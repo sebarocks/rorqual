@@ -44,7 +44,9 @@ export type {
   CompactionService,
   CompactionStatus,
   CompositionResolver,
+  ConfinedCommand,
   ContainmentEnforcement,
+  ContainmentReport,
   ContainmentService,
   CreateComponentInput,
   DeploymentApproval,
@@ -128,6 +130,10 @@ export type {
   RunManager,
   RunResult,
   SandboxBackend,
+  SandboxCommand,
+  SandboxPolicy,
+  SandboxRequest,
+  SandboxVerdict,
   SequencedEvent,
   Session,
   SessionCreateOptions,
@@ -350,6 +356,7 @@ export {
 } from "./src/capabilities/extension-tools.ts"
 export {
   containmentProvider,
+  containmentReport,
   readExecutionMode,
   resolveContainment,
 } from "./src/capabilities/containment.ts"

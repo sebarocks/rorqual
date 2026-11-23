@@ -54,9 +54,10 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 23         | M24.2: superficie `/skills`           | cerrada  | 1190              |
 | Etapa 24         | M24.3: `/skill` y subagentes          | cerrada  | 1195              |
 | Etapa 25         | M24.4: conformidad y cierre           | cerrada  | 1195              |
+| Etapa 26         | Fase 16: contención de procesos (P9.3) | cerrada  | 1235              |
 
-La suite vigente es **1195** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
-contrato de plataforma es **26/27/26** y el contrato de modos **20/20/20** en los tres hosts. El
+La suite vigente es **1235** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
+contrato de plataforma es **26/27/26** y el contrato de modos **21/21/21** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
 `(perfil, hash)` y tools), M16.3 (builder y análisis) y M16.4 (Creator, recarga automática y e2e)
@@ -69,7 +70,9 @@ cerrada** (M21.1–M21.6, D184–D192): tools y diffs se validaron contra un edi
 está cerrado**: 24 decisiones (D201–D225) y las etapas A1, A2 y B hechas
 ([`nivel-3.md`](nivel-3.md)). **M24 (skills) está cerrada** (M24.1–M24.4, D228–D232): el formato
 Agent Skills se descubre, se anuncia en el prompt y se activa con `load_skill`, desde la CLI con
-`/skills` y `/skill`; deja la deuda **P31–P34**.
+`/skills` y `/skill`; deja la deuda **P31–P34**. **La Fase 16 está cerrada** (D233–D238): el sandbox
+de procesos contiene los efectos de archivo de `shell` en Linux con `bwrap`; macOS queda en **P39**,
+Windows en **P37**, y la red y las lecturas en **P35** y **P36**.
 
 ## Convenciones
 
@@ -3037,3 +3040,92 @@ nuevas y el núcleo sigue sin hosts.
 **Deuda que abre la fase.** P31 (recarga en caliente), P32 (confianza de proyecto y activación
 aprobada), P33 (protección del cuerpo en la compactación) y P34 (providers remotos, empaquetados y
 scripts). Ninguna bloquea el uso actual y todas están anotadas con su palanca concreta.
+
+## Etapa 26 — Fase 16. Contención de procesos (P9.3)
+
+**El contrato separa reporte y enforcement.** `ContainmentService` publica `confine` y las firmas de
+denegación; `ContainmentReport` queda como la parte serializable que viajan la vista, el HTTP y la
+CLI, así que un transporte no recibe funciones. `resolveContainment` valida el backend donde se
+declara —nombre, `confine`, firmas no vacías— y normaliza `full` a `none` sin consultar al plugin: el
+modo histórico no se puede romper desde un backend. El `shell` envuelve **después** de autorizar,
+sobre el comando original, y solo clasifica una denegación con código distinto de cero. Sin backend,
+`read-only` y `workspace-write` siguen sin montarse.
+
+**El backend es un plugin, no un puerto.** `@rorqual/sandbox` es TypeScript puro con tipos del
+harness, y el contrato lo deja fuera de `PlatformCapabilities`: `sandbox: false` sigue siendo
+honesto porque la disponibilidad la publica el probe del host. `bwrapBackend` monta `/` en solo
+lectura, un bind por raíz del `shell`, `/tmp` privado y namespaces de usuario y de PID con
+`--die-with-parent` y `--cap-drop ALL`; fija `LC_ALL` porque el dialecto de denegación es el texto de
+`EROFS` y el sistema lo traduce. `full` no se envuelve; `read-only` tiene perfil sin escrituras,
+aunque el `shell` no lanza procesos en ese modo.
+
+**El probe decide y se publica.** `probeSandbox` aplica el perfil real con el runner del host, prueba
+el endurecimiento con `--disable-userns` y lo activa solo si ese segundo probe pasa. La fuente de
+`RootOptions` puede ser asíncrona, así que el probe corre solo cuando el arranque necesita el árbol:
+`--help`, `--version` y `--list-modes` no lo pagan. `--show` publica `contención: …` con grado,
+backend y motivo, usando el mismo `resolveContainment` que el alta. Si el modo pedido no se puede
+montar, el arranque falla cerrado con la acción (`bubblewrap`, `RORQUAL_BWRAP` o
+`--execution-mode full`). El sandbox se suma a `distribucion.md` como paquete dual y los tres arneses
+dependen de él.
+
+**Seatbelt queda como deuda.** El backend de macOS está escrito en `sandbox/src/seatbelt.ts` con el
+mismo contrato y un perfil `(deny default)`, pero **no se verificó en un Mac real y ningún host lo
+monta**: prometerlo sería el reporte falso que D236 prohíbe. El probe del host devuelve el veredicto
+cerrado con el motivo y `workspace-write` sigue fallando cerrado. La verificación, el ajuste de
+`sysctl`/`mach-lookup`, el locale de las firmas, el wire en los hosts y el smoke de macOS pasan a
+**P39**; Windows sigue en **P37**.
+
+**Validación.** La suite pasa de 1195 a **1235** (40 nuevas: 7 del contrato, 17 del backend `bwrap`
+—16 de `argv` y una de la puerta de código de la denegación— y 16 del probe y el lanzador), y el
+contrato de modos pasa de 20 a **21** por host. `deno task verify` está en 0 en Deno, Node y Bun, y
+`deno task smoke:containment` cruza el kernel con `bwrap` 0.12: escribe dentro, deniega fuera con
+`[sandbox: bwrap]`, `read-only` no lanza procesos y el plazo mata el árbol; sin `bwrap` se omite con
+el motivo, y el camino de omisión está probado con `RORQUAL_BWRAP` inexistente. El formato de sesión
+no cambió (sigue v6) y no hay dependencias nuevas.
+
+**La documentación refleja el estado.** [`confianza.md`](confianza.md) con lo que contiene y lo que
+no, [`guia-uso.md`](guia-uso.md) con instalación, `--show` y el mensaje de denegación,
+[`lanzador.md`](lanzador.md) con la línea de `--show` y la fuente asíncrona,
+[`mejoras-pendientes.md`](mejoras-pendientes.md) con P9.3 cerrada y **P35–P39** abiertas,
+[`nivel-3.md`](nivel-3.md) y [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md) sin la deuda
+genérica, y el plan movido a [`archive/fase-16-plan.md`](archive/fase-16-plan.md) con su banner.
+
+## Cierre de la Fase 16: D233–D238
+
+La fase queda **cerrada** con E16.1–E16.3 implementadas y verificadas, y E16.4 entregada como código
+básico sin verificar. El formato de sesión no cambió (v6) y el núcleo sigue sin hosts.
+
+- **D233 · El sandbox es un backend plugin detrás de `containment.confine`, no un puerto de host.** El
+  núcleo conserva el contrato, el punto de enforcement y el fallo cerrado; el backend vive en
+  `@rorqual/sandbox`, sin APIs de host, y el host lo monta. El `CommandRunner` sigue siendo el puerto
+  de ejecución: el backend transforma el spec y no lo ejecuta. Un backend que no pueda envolver no
+  cuenta como backend, y `PlatformCapabilities.sandbox` no cambia.
+- **D234 · bwrap en Linux; binarios del sistema, sin instalación ni bundle.** El probe es funcional,
+  corre una vez al arrancar y cachea el veredicto en la fuente de `RootOptions`; sin binario o sin
+  namespaces de usuario, los modos fallan cerrado. `RORQUAL_BWRAP` apunta a un binario fuera del
+  `PATH` y `--disable-userns` se activa solo si su propio probe pasa. Empaquetar el binario y el
+  fallback Landlock quedan en **P38**.
+- **D235 · La red queda fuera.** El sandbox no bloquea ni permite por host y el perfil no lleva
+  `--unshare-net`: el proceso conserva la red del host. La allowlist de `web` sigue siendo el canal
+  allowlisted del modelo, no una contención de procesos. **P35**.
+- **D236 · El reporte cubre efectos de archivo del harness y de los procesos hijos; no promete
+  in-process ni red.** `full` significa que lo que el modo promete sobre archivos se aplica a `fs` y a
+  cada proceso lanzado; `partial` queda para un backend que no cubra esa promesa; `none` sigue siendo
+  el único grado de `full`, y el núcleo lo impone sin consultar al plugin. La documentación dice que
+  artefactos in-process (D216) y red (**P35**) quedan fuera.
+- **D237 · Sin escalado por aprobación.** Una denegación del sandbox es terminal: no hay reintento más
+  ancho autorizado por `approval`. Cambiar de modo exige una sesión nueva o el modo del store.
+- **D238 · Sin helpers nativos.** No hay launcher Landlock ni ACL de Windows: ambos exigen un binario
+  por plataforma y un release que JSR no publica. Seatbelt usa el `sandbox-exec` del sistema y su
+  verificación es **P39**; el contrato no cambia si llegan los helpers.
+
+**Q2 y Q3 quedan respondidas en el contrato.** `.git` es escribible con el resto de la raíz
+`workspace-write` porque el backend es puro y no puede saber si existe; se documenta y el carveout
+queda para una decisión posterior. `/tmp` es un `tmpfs` privado por proceso: las herramientas que
+escriben temporales funcionan y lo que dejan no se ve en el host. **Q1** se mantiene como la matriz:
+`read-only` necesita backend aunque no lance procesos.
+
+**Deuda que abre la fase.** **P35** (red), **P36** (lecturas), **P37** (Windows), **P38**
+(empaquetado y Landlock) y **P39** (Seatbelt funcional en macOS: perfil verificado, wire en los
+hosts, smoke manual y Q4 sobre descendientes). La red y las lecturas siguen siendo la frontera del
+contenedor para trabajo hostil.

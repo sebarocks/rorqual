@@ -1,21 +1,22 @@
-#!/usr/bin/env -S deno run --allow-env --allow-net --allow-read --allow-write --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc
+#!/usr/bin/env -S deno run --allow-env --allow-net --allow-read --allow-write --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc
 /**
  * Bin de Rorqual para Deno.
  *
  *   deno run --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,RORQUAL_HOME,HOME,USERPROFILE \
  *     --allow-net --allow-read="$HOME/.rorqual" --allow-write="$HOME/.rorqual" \
- *     --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+ *     --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
  *     hosts/deno/bin.ts serve
  *
  * Las sesiones y las extensiones viven en el home (D117): `RORQUAL_HOME` o `~/.rorqual`. `--local`
  * las mueve a `<workspace>/.rorqual` y `--sessions` fija la raíz de sesiones. `--allow-run` solo
- * hace falta para el perfil `dev`, que monta `run_command` con la allowlist del despliegue.
+ * hace falta para el perfil `dev`, que monta `run_command` con la allowlist del despliegue, y
+ * `bwrap` para el probe y los procesos del sandbox (Fase 16).
  *
  * El arnés aporta los puertos, el registro y el driver; el bin solo construye las `RootOptions` y
  * entrega la línea de comandos al lanzador.
  */
 import { launch } from "@rorqual/launcher"
-import { createDenoHarness, rootOptions, VERSION } from "./mod.ts"
+import { containmentProbe, createDenoHarness, rootOptions, VERSION } from "./mod.ts"
 
 function env(name: string): string | undefined {
   try {
@@ -71,13 +72,19 @@ Deno.exitCode = await launch({
   ports: harness.ports,
   // El root se construye con el layout resuelto: `--local` y `--sessions` deciden dónde
   // caen las sesiones, las extensiones y las instrucciones globales.
-  root: (layout) =>
+  // El probe de contención corre aquí y no en el arranque: `--help`, `--version` y `--list-modes`
+  // no resuelven el root, así que no pagan la prueba del sandbox.
+  root: async (layout) =>
     rootOptions({
       apiKey: env("OPENAI_API_KEY"),
       model: env("OPENAI_MODEL"),
       contextWindow: env("RORQUAL_CONTEXT_WINDOW"),
       baseUrl: env("OPENAI_BASE_URL"),
       layout,
+      containment: await containmentProbe({
+        binary: env("RORQUAL_BWRAP"),
+        cwd: layout.workspace,
+      }),
     }),
   registry: harness.modes,
   driver: harness.driver,

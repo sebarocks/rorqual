@@ -1,32 +1,33 @@
 # Distribución de Stroma y Rorqual
 
 **Estado.** Decidida; implementación pendiente. Cierra **P10.6** cuando el primer release publique
-los doce artefactos y la instalación limpia en Deno, Node y Bun pase. Desde M15 la familia incluye
-el lanzador y los tres arneses; el build npm y la declaración `bin` de los arneses siguen
-pendientes.
+los catorce artefactos y la instalación limpia en Deno, Node y Bun pase. Desde M15 la familia
+incluye el lanzador y los tres arneses; desde la Fase 16, el paquete de sandbox. El build npm y la
+declaración `bin` de los arneses siguen pendientes.
 
 ## 1. Decisión
 
 Todo paquete se publica en **JSR y en npm**, en la **misma versión**, desde el **mismo tag** y en la
 **misma operación de release**. Nunca uno sin el otro.
 
-Son nueve paquetes y **doce publicaciones**:
+Son diez paquetes y **catorce publicaciones**:
 
-| Paquete                  | JSR | npm | Depende de                                                        |
-| ------------------------ | --- | --- | ----------------------------------------------------------------- |
-| `@stroma/core`           | sí  | sí  | —                                                                 |
-| `@rorqual/harness`       | sí  | sí  | `@stroma/core`                                                    |
-| `@rorqual/launcher`      | sí  | sí  | `@rorqual/harness`                                                |
-| `@rorqual/platform-deno` | sí  | no  | `@rorqual/harness` (tipos)                                        |
-| `@rorqual/platform-node` | no  | sí  | `@rorqual/harness` (tipos)                                        |
-| `@rorqual/platform-bun`  | no  | sí  | `@rorqual/platform-node` (runtime), `@rorqual/harness`            |
-| `@rorqual/harness-deno`  | sí  | no  | `@rorqual/launcher`, `@rorqual/harness`, `@rorqual/platform-deno` |
-| `@rorqual/harness-node`  | no  | sí  | `@rorqual/launcher`, `@rorqual/harness`, `@rorqual/platform-node` |
-| `@rorqual/harness-bun`   | no  | sí  | `@rorqual/launcher`, `@rorqual/harness`, `@rorqual/platform-bun`  |
+| Paquete                  | JSR | npm | Depende de                                                                            |
+| ------------------------ | --- | --- | ------------------------------------------------------------------------------------- |
+| `@stroma/core`           | sí  | sí  | —                                                                                     |
+| `@rorqual/harness`       | sí  | sí  | `@stroma/core`                                                                        |
+| `@rorqual/sandbox`       | sí  | sí  | `@rorqual/harness` (tipos)                                                            |
+| `@rorqual/launcher`      | sí  | sí  | `@rorqual/harness`                                                                    |
+| `@rorqual/platform-deno` | sí  | no  | `@rorqual/harness` (tipos)                                                            |
+| `@rorqual/platform-node` | no  | sí  | `@rorqual/harness` (tipos)                                                            |
+| `@rorqual/platform-bun`  | no  | sí  | `@rorqual/platform-node` (runtime), `@rorqual/harness`                                |
+| `@rorqual/harness-deno`  | sí  | no  | `@rorqual/launcher`, `@rorqual/harness`, `@rorqual/platform-deno`, `@rorqual/sandbox` |
+| `@rorqual/harness-node`  | no  | sí  | `@rorqual/launcher`, `@rorqual/harness`, `@rorqual/platform-node`, `@rorqual/sandbox` |
+| `@rorqual/harness-bun`   | no  | sí  | `@rorqual/launcher`, `@rorqual/harness`, `@rorqual/platform-bun`, `@rorqual/sandbox`  |
 
-Los tres paquetes compartidos van a ambos registros. Cada plataforma y cada arnés van a su registro
+Los paquetes compartidos van a ambos registros. Cada plataforma y cada arnés van a su registro
 natural: el arnés de Node importa `node:*` y el de Deno `Deno.*`, así que cruzar registros agregaría
-un build sin comprador. Las cuatro ausencias son deliberadas y se explican en §5.
+un build sin comprador. Las ausencias son deliberadas y se explican en §5.
 
 ## 2. Por qué ambos
 
@@ -94,17 +95,18 @@ stroma/packages/core/
 compartir registro. Publicarlo en JSR obligaría a publicar también `platform-node` allí.
 
 Los arneses siguen la misma regla que las plataformas: `harness-deno` solo en JSR y `harness-node`/
-`harness-bun` solo en npm. Publicar los nueve en los dos registros es posible, pero agrega cinco
-artefactos sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el consumidor, se
-añade.
+`harness-bun` solo en npm. Publicar en los dos registros los que hoy van a uno solo es posible, pero
+agrega artefactos sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el
+consumidor, se añade.
 
 ## 6. Invariantes
 
-1. **Misma versión** en los doce artefactos. El script de release falla si un manifiesto no
+1. **Misma versión** en los catorce artefactos. El script de release falla si un manifiesto no
    coincide.
 2. **Mismo tag y mismo commit** para JSR y npm.
-3. **Orden de dependencias**: `core` → `harness` → `launcher`; `platform-node` → `platform-bun` →
-   `harness-node` → `harness-bun`; `platform-deno` y `harness-deno` después del lanzador.
+3. **Orden de dependencias**: `core` → `harness` → `launcher` y `sandbox`; `platform-node` →
+   `platform-bun` → `harness-node` → `harness-bun`; `platform-deno` y `harness-deno` después del
+   lanzador.
 4. **Ningún paquete en un registro sin sus dependencias de runtime** en ese registro.
 5. **Un solo release script**. Nunca `npm publish` o `deno publish` a mano.
 6. **El artefacto se prueba**, no solo el fuente: al menos un smoke contra `dist/` y una instalación
@@ -118,7 +120,7 @@ añade.
 ## 7. Procedimiento de release
 
 1. Partir de un árbol limpio y un tag anotado `vX.Y.Z`.
-2. Comprobar que los nueve manifiestos declaran `X.Y.Z`.
+2. Comprobar que los diez manifiestos declaran `X.Y.Z`.
 3. Construir los artefactos npm.
 4. `deno publish --dry-run` y `npm publish --dry-run` por paquete.
 5. Publicar en JSR en orden de dependencias.

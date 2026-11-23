@@ -9,7 +9,7 @@
  */
 import process from "node:process"
 import { launch } from "@rorqual/launcher"
-import { createNodeHarness, rootOptions, VERSION } from "./mod.ts"
+import { containmentProbe, createNodeHarness, rootOptions, VERSION } from "./mod.ts"
 
 /**
  * El entorno del host completa `serve` como en los ejemplos anteriores: `RORQUAL_HTTP_TOKEN`,
@@ -56,13 +56,19 @@ process.exitCode = await launch({
   ports: harness.ports,
   // El root se construye con el layout resuelto: `--local` y `--sessions` deciden dónde
   // caen las sesiones, las extensiones y las instrucciones globales.
-  root: (layout) =>
+  // El probe de contención corre aquí y no en el arranque: `--help`, `--version` y `--list-modes`
+  // no resuelven el root, así que no pagan la prueba del sandbox.
+  root: async (layout) =>
     rootOptions({
       apiKey: process.env.OPENAI_API_KEY,
       model: process.env.OPENAI_MODEL,
       contextWindow: process.env.RORQUAL_CONTEXT_WINDOW,
       baseUrl: process.env.OPENAI_BASE_URL,
       layout,
+      containment: await containmentProbe({
+        binary: process.env.RORQUAL_BWRAP,
+        cwd: layout.workspace,
+      }),
     }),
   registry: harness.modes,
   driver: harness.driver,

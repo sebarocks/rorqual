@@ -15,6 +15,7 @@ import {
   userSkillsRoots,
 } from "@rorqual/harness"
 import type { LaunchLayout, RootOptions } from "@rorqual/launcher"
+import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
 import {
   nodeCommandRunner,
   nodeEnvironment,
@@ -88,6 +89,12 @@ export interface RootEnvironment {
    * siendo válidas.
    */
   readonly layout?: LaunchLayout
+  /**
+   * Contención ya probada por el host (Fase 16): el bin la resuelve con `containmentProbe` antes de
+   * construir las `RootOptions`. Sin ella el lanzador no tiene backend y `workspace-write` falla
+   * cerrado.
+   */
+  readonly containment?: SandboxSetup
 }
 
 /**
@@ -103,7 +110,7 @@ export interface RootEnvironment {
  * perfil elige por nombre; sin perfil rige `default`.
  */
 export function rootOptions(environment: RootEnvironment = {}): RootOptions {
-  const { apiKey, model, baseUrl, contextWindow, layout } = environment
+  const { apiKey, model, baseUrl, contextWindow, layout, containment } = environment
   const window = readContextWindow(contextWindow)
   const instructions: InstructionsOptions = {
     fileSystem: nodeFileSystem,
@@ -148,6 +155,8 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       })
       : missingLlm(),
     tools: [calculateTool()],
+    ...(containment?.backend === undefined ? {} : { containment: containment.backend }),
+    ...(containment === undefined ? {} : { containmentVerdict: containment.verdict }),
     ...(approvalRules === undefined ? {} : { approvalRules }),
     sessionCompositions: layout === undefined ? [defaultEntry] : [
       defaultEntry,
@@ -189,6 +198,33 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     ],
     events: { onError: (error: unknown) => console.error("observer error:", error) },
   }
+}
+
+/** Lo que el bin aporta al probe de contención. */
+export interface ContainmentProbeOptions {
+  /** Binario de `bwrap`; el bin resuelve `RORQUAL_BWRAP`. */
+  readonly binary?: string
+  /** Directorio de trabajo del probe: el workspace del host. */
+  readonly cwd: string
+  /** Plazo del probe; el paquete usa 5 s por defecto. */
+  readonly timeoutMs?: number
+}
+
+/**
+ * Probe del sandbox con el runner y el SO de este host (Fase 16).
+ *
+ * Lo llama el bin como parte de la fuente de `RootOptions`: así el probe corre solo cuando el
+ * arranque necesita el árbol —`--show` o montar— y no en `--help`, `--version` o `--list-modes`. El
+ * binario entra por `binary` (el bin resuelve `RORQUAL_BWRAP`); sin él se usa `bwrap` del `PATH`.
+ */
+export function containmentProbe(options: ContainmentProbeOptions): Promise<SandboxSetup> {
+  return probeSandbox({
+    runner: nodeCommandRunner,
+    platform: process.platform,
+    binary: options.binary,
+    cwd: options.cwd,
+    timeoutMs: options.timeoutMs,
+  })
 }
 
 /**

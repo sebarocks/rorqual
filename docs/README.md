@@ -19,7 +19,16 @@ estado vigente o conserva historia.
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
 | [`mejoras-pendientes.md`](mejoras-pendientes.md)     | Backlog de mejoras (M) y deuda (P) derivado de comparar con DSH, pi, OpenCode y Codex.   |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D232): estado por fase, qué se decidió y qué se retiró.       |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D238): estado por fase, qué se decidió y qué se retiró.       |
+
+## Estudios
+
+Análisis de deuda que **no** son planes: no comprometen decisiones, entregas ni orden.
+
+| Estudio                                      | Qué analiza                                                                                           |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| [`mejoras/contexto.md`](mejoras/contexto.md) | Piezas de **P12**: prompt, medición de tokens, compactación, recuperación y memoria.                  |
+| [`mejoras/mcp.md`](mejoras/mcp.md)           | Piezas de **P15**: transporte, sesión, contenido del servidor, autenticación y observabilidad de MCP. |
 
 ## Planes
 
@@ -46,6 +55,8 @@ lo declara. Se mantienen como registro de diseño; no describen el estado vigent
   alcance.
 - `fase-15-plan`: Skills conforme a Agent Skills (M24), **cerrada por D228–D232**; deja la deuda
   P31–P34.
+- `fase-16-plan`: contención de procesos (P9.3), **cerrada por D233–D238**; Linux con `bwrap`
+  verificado y macOS en P39. Deja la deuda P35–P39.
 
 ## Fuera de `docs/`
 

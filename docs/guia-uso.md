@@ -42,7 +42,7 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 1195 tests, ~11 s
+deno task test                                  # 1235 tests, ~11 s
 deno task test:platform:deno                    # 26 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
@@ -133,6 +133,21 @@ Deno: Deno ejecuta su bin, Node el suyo y Bun el suyo, y ninguno necesita a los 
 Mientras los paquetes no se publiquen (P10.6), Node necesita el loader estático del repo y Bun su
 `tsconfig`; Deno solo permisos. Las tareas `deno task example:<host>:<modo>` son **atajos de
 desarrollo** que envuelven exactamente estos comandos; no son la forma de ejecutar otro runtime.
+
+En Deno el camino corto es la tarea **`rorqual`**: envuelve el bin con los permisos del despliegue,
+carga `.env` y entrega al lanzador el modo y los flags tal como los escribas, sin una tarea por
+modo. Además corre con `--no-prompt`, así que un permiso faltante falla en el acto en vez de
+preguntar a mitad de la ejecución:
+
+```bash
+deno task rorqual repl                 # CLI interactiva
+deno task rorqual serve --port 0       # API HTTP/SSE en un puerto libre
+deno task rorqual --profile dev repl   # con el perfil dev
+deno task rorqual --show serve         # selección validada, sin montar
+```
+
+Los comandos `deno run` de las secciones siguientes siguen siendo la vía cuando hace falta ajustar
+los permisos a mano.
 
 ### 4.1 CLI interactiva
 
@@ -324,15 +339,15 @@ está ejecutando responde `409` (cortar el contexto de una ejecución en vuelo d
 petición a medias) y una composición sin compactación responde `501`. Tras compactar se publica
 `session.compacted` con `{firstKeptEntryId, tokensBefore}`; el cliente recarga la vista.
 
-**Recarga de artefactos (M14.13, M16.1; A2.2).** `POST /sessions/:id/reload` desmonta y vuelve a montar el
-árbol contra el **índice vigente** del perfil; el transcript no cambia. Responde `{id, profile?}` y
-publica `session.reloaded`. Exige una sesión sin ejecución en curso (`409`) y un lanzamiento con el
-mismo perfil (`400` si no); una sesión sin perfil no se recarga. Sin generación (D158), recargar es
-volver a montar el **plan del proceso** (D225): un artefacto instalado durante el run no entra en ese
-plan y monta en el siguiente arranque, no en la recarga.
-`--remove` a una sesión ya creada; editar `profile.json` exige reiniciar el proceso. No hay un
-cargador de desarrollo aparte: instalar y recargar es el ciclo completo, y el kit de conformidad de
-autoría no forma parte del plan (D155).
+**Recarga de artefactos (M14.13, M16.1; A2.2).** `POST /sessions/:id/reload` desmonta y vuelve a
+montar el árbol contra el **índice vigente** del perfil; el transcript no cambia. Responde
+`{id, profile?}` y publica `session.reloaded`. Exige una sesión sin ejecución en curso (`409`) y un
+lanzamiento con el mismo perfil (`400` si no); una sesión sin perfil no se recarga. Sin generación
+(D158), recargar es volver a montar el **plan del proceso** (D225): un artefacto instalado durante
+el run no entra en ese plan y monta en el siguiente arranque, no en la recarga. `--remove` a una
+sesión ya creada; editar `profile.json` exige reiniciar el proceso. No hay un cargador de desarrollo
+aparte: instalar y recargar es el ciclo completo, y el kit de conformidad de autoría no forma parte
+del plan (D155).
 
 **Streaming (M1).** El stream publica `run.delta` con el texto del modelo mientras llega. Su carga
 es `{type, sessionId, runId, text}`. Es un evento de proceso: **no se persiste** y no sustituye a
@@ -495,11 +510,10 @@ lanzador valida antes de montar nada.
 
 Un hogar recién creado arranca con dos perfiles sembrados: **`dev`**, que declara el plugin
 incorporado `capabilities` —`read_file`, `list_dir`, `write_file` y `edit_file`, más `run_command`
-con la allowlist de `shell` del despliegue—, y **`creator`**, que declara la composición de autoría y
-despliegue. Ninguno se
-aplica solo: sin `--profile dev` o `--profile creator` el arranque sigue siendo `default`. La
-siembra ocurre en el primer arranque que toca el hogar, es idempotente y no pisa una declaración
-existente.
+con la allowlist de `shell` del despliegue—, y **`creator`**, que declara la composición de autoría
+y despliegue. Ninguno se aplica solo: sin `--profile dev` o `--profile creator` el arranque sigue
+siendo `default`. La siembra ocurre en el primer arranque que toca el hogar, es idempotente y no
+pisa una declaración existente.
 
 ```text
 <home>/                       # RORQUAL_HOME o ~/.rorqual
@@ -522,13 +536,13 @@ existente.
 }
 ```
 
-| Flag                               | Qué hace                                                          |
-| ---------------------------------- | ----------------------------------------------------------------- |
-| `--profile <nombre>`               | Lee `profiles/<nombre>/profile.json` y lo usa como defaults.      |
-| `--list-profiles`                  | Lista nombre, composición y plataforma; marca el perfil ilegible. |
+| Flag                               | Qué hace                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------- |
+| `--profile <nombre>`               | Lee `profiles/<nombre>/profile.json` y lo usa como defaults.              |
+| `--list-profiles`                  | Lista nombre, composición y plataforma; marca el perfil ilegible.         |
 | `--show <modo> --profile <nombre>` | Valida la selección y el cierre **sin montar**; `--json` lo da como dato. |
-| `--local`                          | Mueve sesiones, extensiones y reglas a `<workspace>/.rorqual`.    |
-| `--sessions <dir>`                 | Fija la raíz de sesiones; gana al perfil y al home.               |
+| `--local`                          | Mueve sesiones, extensiones y reglas a `<workspace>/.rorqual`.            |
+| `--sessions <dir>`                 | Fija la raíz de sesiones; gana al perfil y al home.                       |
 
 Reglas que conviene conocer:
 
@@ -572,16 +586,16 @@ Reglas que conviene conocer:
   ```
 
   El manifiesto es el **mismo** que usa el agente desde M16.2 (`id`, `purpose`, `format`, `link`,
-  `scope`, `mount`, `entry`, `files`, `provides`, `consumes`, `effects`, `deps` y `capabilities`; ver
-  [`fase-14-plan.md`](archive/fase-14-plan.md) §4.1): una sola definición de lo que es un artefacto
-  aceptable, así que el camino humano puede instalar lo que el agente produjo. `mount` es `session`
-  por omisión, `profile` para una extensión de superficie (M20) y `mode` para un modo (B). La forma
-  corta anterior (`id`, `purpose`, `inject`, `provide`, `source`, `files` y, desde M20, `mount`) se
-  sigue aceptando. Puede traer un `descriptor` de publicación (`version` del autor, `format` y
-  `link`, `harness`, `treeHash`, `entryHash?`, `sourceHash?`, `builtWith?` y `provenance`) que se
-  valida contra la versión del núcleo y contra el árbol antes de escribir (M14.8, D210). El comando
-  muestra `id@hash` —la raíz del árbol— y pide confirmación por el terminal; una negativa no escribe
-  nada. Para retirarlo:
+  `scope`, `mount`, `entry`, `files`, `provides`, `consumes`, `effects`, `deps` y `capabilities`;
+  ver [`fase-14-plan.md`](archive/fase-14-plan.md) §4.1): una sola definición de lo que es un
+  artefacto aceptable, así que el camino humano puede instalar lo que el agente produjo. `mount` es
+  `session` por omisión, `profile` para una extensión de superficie (M20) y `mode` para un modo (B).
+  La forma corta anterior (`id`, `purpose`, `inject`, `provide`, `source`, `files` y, desde M20,
+  `mount`) se sigue aceptando. Puede traer un `descriptor` de publicación (`version` del autor,
+  `format` y `link`, `harness`, `treeHash`, `entryHash?`, `sourceHash?`, `builtWith?` y
+  `provenance`) que se valida contra la versión del núcleo y contra el árbol antes de escribir
+  (M14.8, D210). El comando muestra `id@hash` —la raíz del árbol— y pide confirmación por el
+  terminal; una negativa no escribe nada. Para retirarlo:
 
   ```bash
   deno run --env-file=.env --allow-env --allow-net \
@@ -608,15 +622,16 @@ deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,."
 Si el home venía de una versión anterior, el perfil aparece en el siguiente arranque que toque el
 hogar; para declararlo a mano, el contenido es
 `{ "v": 2, "plugins": [{ "id": "creator" }], "mode": "repl" }` en `profiles/creator/profile.json`.
-Un perfil escrito con `"v": 1` no se migra: se rechaza, y el mensaje trae la declaración equivalente.
+Un perfil escrito con `"v": 1` no se migra: se rechaza, y el mensaje trae la declaración
+equivalente.
 
 Con esa sesión abierta, el ciclo es: `build_extension` valida el módulo y devuelve el manifiesto con
 su hash y el informe de capacidades que el escaneo observó; `install_extension` muestra la tarjeta
 por `(perfil, id@hash)` y, con aprobación, escribe el artefacto en el perfil; el plan del proceso es
 fijo, así que la tool queda disponible en el **siguiente arranque**, no en la recarga. Instalar en
-**otro** perfil pide una segunda confirmación y no sella su cierre: su plan se resuelve en su próximo
-arranque. Quitar reduce privilegios: `remove_extension` confirma
-por el canal y no pide la aprobación de instalación.
+**otro** perfil pide una segunda confirmación y no sella su cierre: su plan se resuelve en su
+próximo arranque. Quitar reduce privilegios: `remove_extension` confirma por el canal y no pide la
+aprobación de instalación.
 
 La cabecera v6 graba `profile` como metadata informativa (D158): el montaje lo decide el
 lanzamiento, así que abrir sin `--profile` usa la composición por defecto. Para aplicar una
@@ -737,12 +752,13 @@ Read the commits with `git log --no-merges <base>..HEAD`, group them and follow
 El componente es `skillsComponent({ fileSystem, userRoots })`; `defaultComposition` ya lo monta y
 `skills: false` lo omite. Sin puerto de filesystem es inerte: ni sección, ni servicio, ni tool.
 
-**Raíces y precedencia.** Del workspace hacia arriba se prueban `.rorqual/skills` y `.agents/skills`,
-parando en el primer ancestro con `.git`; **sin `.git` se escanea sólo el workspace**, para no
-descubrir skills ajenas al proyecto. Después las raíces de usuario: `<home>/skills` y
-`<usuario>/.agents/skills`, que el despliegue pasa en `userRoots` (`userSkillsRoots()` y
-`resolveUserDirectory()` las resuelven desde el entorno). Gana el proyecto sobre el usuario, el
-directorio cercano sobre el ancestro y `.rorqual` sobre `.agents`; una colisión deja un diagnóstico.
+**Raíces y precedencia.** Del workspace hacia arriba se prueban `.rorqual/skills` y
+`.agents/skills`, parando en el primer ancestro con `.git`; **sin `.git` se escanea sólo el
+workspace**, para no descubrir skills ajenas al proyecto. Después las raíces de usuario:
+`<home>/skills` y `<usuario>/.agents/skills`, que el despliegue pasa en `userRoots`
+(`userSkillsRoots()` y `resolveUserDirectory()` las resuelven desde el entorno). Gana el proyecto
+sobre el usuario, el directorio cercano sobre el ancestro y `.rorqual` sobre `.agents`; una colisión
+deja un diagnóstico.
 
 **El catálogo.** La sección `skills` del prompt anuncia sólo `name` y `description` —escapados y
 recortados— y se acota por `maxSkills` (64), bytes (16 KiB) y `descriptionChars` (500). El cuerpo no
@@ -752,11 +768,11 @@ están en la conversación, el modelo las vuelve a cargar.
 
 **Comandos de la CLI.**
 
-| Comando                    | Qué hace                                                                       |
-| -------------------------- | ------------------------------------------------------------------------------ |
-| `/skills`                  | Lista el catálogo, los `allowed-tools` declarados y los diagnósticos.          |
-| `/skills reload`           | Vuelve a descubrir sin reiniciar la sesión; el cambio entra en el turno siguiente. |
-| `/skill <nombre> [texto]`  | Carga el cuerpo y arranca un turno con el texto de la persona al final.         |
+| Comando                   | Qué hace                                                                           |
+| ------------------------- | ---------------------------------------------------------------------------------- |
+| `/skills`                 | Lista el catálogo, los `allowed-tools` declarados y los diagnósticos.              |
+| `/skills reload`          | Vuelve a descubrir sin reiniciar la sesión; el cambio entra en el turno siguiente. |
+| `/skill <nombre> [texto]` | Carga el cuerpo y arranca un turno con el texto de la persona al final.            |
 
 **Límites que conviene conocer.**
 
@@ -769,14 +785,16 @@ están en la conversación, el modelo las vuelve a cargar.
 - No hay watcher (P31): una skill nueva aparece con `/skills reload` o al abrir otra sesión. El
   cuerpo, en cambio, se relee en cada activación.
 - El parser es un subconjunto documentado: admite BOM, CRLF, escalares, comillas, bloques `|` y `>`,
-  `metadata` anidado y dos puntos sin comillas en la descripción; no admite anclas, alias, etiquetas,
-  JSON inline ni listas de primer nivel. Lo que no puede leer se omite con un diagnóstico.
+  `metadata` anidado y dos puntos sin comillas en la descripción; no admite anclas, alias,
+  etiquetas, JSON inline ni listas de primer nivel. Lo que no puede leer se omite con un
+  diagnóstico.
 
 **Conformidad.** Se cumplen los requisitos del estándar con tres matices declarados: el `name` del
-frontmatter no direcciona (manda el nombre del directorio, que es el id), `allowed-tools` no exime de
-aprobación, y los recursos de una skill de usuario no son legibles desde `fs` hasta P34. La skill de
-ejemplo vive en [`examples/skills/release-notes`](../examples/skills/release-notes/SKILL.md) y pasa
-`skills-ref validate`; `deno task smoke:skills` la descubre, la anuncia y la carga con el puerto real.
+frontmatter no direcciona (manda el nombre del directorio, que es el id), `allowed-tools` no exime
+de aprobación, y los recursos de una skill de usuario no son legibles desde `fs` hasta P34. La skill
+de ejemplo vive en [`examples/skills/release-notes`](../examples/skills/release-notes/SKILL.md) y
+pasa `skills-ref validate`; `deno task smoke:skills` la descubre, la anuncia y la carga con el
+puerto real.
 
 ### Escritura y edición de archivos (M10/M10b)
 
@@ -1034,7 +1052,7 @@ session.service("containment") // { mode, enforcement, backend }
 
 - **Modos:** `read-only` no lanza procesos (`shell` falla con `permission_denied`);
   `workspace-write` y `full` mantienen la allowlist, los roots y la aprobación. La contención
-  adicional es del backend y de los puertos que lo aplican; el harness no la finge.
+  adicional la aplica el backend (`confine`) sobre el `argv` ya autorizado; el harness no la finge.
 - **Reporte:** `full`/`partial`/`none` en `GET /sessions/:id`, en el alta (`POST /sessions` acepta
   `{ mode }`) y en la CLI (`/containment`). Sin backend, `full` reporta `none`.
 - **Fallo cerrado:** `mode: "read-only"` sin backend falla al construir el store; `create({ mode })`
@@ -1042,8 +1060,59 @@ session.service("containment") // { mode, enforcement, backend }
 - **Registro durable:** la cabecera v6 guarda el modo efectivo (D124) y abrir una sesión lo
   revalida; un modo que este binario no aplica falla cerrado (`not_implemented`) en vez de
   degradarse al default. Una sesión v0–v2 no tiene modo en la cabecera y usa el del store.
-- **Contención real:** hoy es el contenedor. La postura, la receta y lo que queda fuera están en
-  [`confianza.md`](confianza.md); los backends nativos son **P9.3**.
+- **Contención real:** en Linux, el sandbox de procesos con `bwrap` (siguiente sección); para todo
+  lo demás, el contenedor. La postura, la receta y lo que queda fuera están en
+  [`confianza.md`](confianza.md).
+
+### Sandbox de procesos con `bwrap` (Linux, Fase 16)
+
+Una sesión `workspace-write` envuelve cada proceso de `shell` en `bubblewrap`: el workspace es la
+única escritura, `/` está en solo lectura, `/tmp` es privado y el proceso arranca en sus propios
+namespaces de usuario y de PID con `--die-with-parent`. El backend lo aporta el host
+(`@rorqual/sandbox`) y el lanzador lo prueba al arrancar; sin él, el modo no se monta.
+
+**Requisitos.** `bubblewrap` instalado y namespaces de usuario habilitados. En Deno el bin necesita
+`bwrap` en `--allow-run` (las tareas `deno task rorqual` y `example:deno:*` ya lo incluyen).
+`RORQUAL_BWRAP` apunta a un binario fuera del `PATH`, y en ese caso esa ruta también entra en
+`--allow-run`.
+
+```bash
+sudo apt install bubblewrap    # Debian/Ubuntu
+sudo dnf install bubblewrap    # Fedora
+sudo pacman -S bubblewrap      # Arch
+deno task smoke:containment    # prueba la frontera real; se omite sin bwrap, con el motivo
+```
+
+**Comprobar antes de montar.** `--show` publica el veredicto del probe en la línea `contención`:
+
+```text
+$ deno task rorqual --show repl --execution-mode workspace-write
+...
+contención: workspace-write (full, backend bwrap)
+```
+
+Sin backend, `--show` dice `no disponible` con el motivo, y el arranque falla cerrado con la acción:
+
+```text
+deno: execution mode "workspace-write" is not available: the bwrap probe failed (exit 1): bwrap:
+setting up uid map: Permission denied. Install bubblewrap and check that the kernel allows user
+namespaces, or point RORQUAL_BWRAP at the binary. Start with --execution-mode full to run without
+containment.
+```
+
+**Una denegación no es un fallo del comando.** Cuando el sandbox bloquea una escritura, la tool
+devuelve `permission_denied` con la marca `[sandbox: bwrap]` y el texto del sistema
+(`Read-only file system`). No hay reintento más ancho autorizado por aprobación (D237): para seguir,
+escribe dentro del workspace o abre una sesión `full`; el modo no se cambia en caliente.
+
+**Qué no cubre.** La red (el proceso conserva la del host, **P35**), las lecturas (**P36**), los
+artefactos in-process (D216), macOS (**P39**) y Windows (**P37**). `.git` queda escribible con el
+workspace (Q2) y `/tmp` es privado por proceso (Q3): un socket del host en `/tmp` no se ve desde la
+sesión.
+
+Un host que quiera montarlo aporta el probe: `probeSandbox({ runner, platform, cwd })` de
+`@rorqual/sandbox` devuelve el veredicto y el backend, y el host los pasa como `containment` y
+`containmentVerdict` en sus `RootOptions` (la fuente puede ser asíncrona).
 
 ### Despliegue de extensiones (M16, cerrada)
 
@@ -1085,17 +1154,16 @@ nunca un query string. El store es global y content-addressed:
 <home>/extensions/objects/<raíz>/assets/…   # archivos para ctx.artifact(ruta)
 ```
 
-Dos perfiles que declaran el mismo artefacto comparten el objeto. `ctx.artifact(ruta)` lee un archivo
-del árbol sin nombrar rutas del home; una clave ausente falla cerrado.
+Dos perfiles que declaran el mismo artefacto comparten el objeto. `ctx.artifact(ruta)` lee un
+archivo del árbol sin nombrar rutas del home; una clave ausente falla cerrado.
 
 El índice del perfil (`index.jsonl`) es append-only y cada `install` declara su ámbito —siempre
 `profile`; `session` está reservado y se rechaza—, su `hash` (la raíz), `format`, `link` y su
-`intent` (qué inyecta y qué provee). Un
-`inject` que el árbol no publica deja el artefacto en `failed` con el servicio nombrado (D118): no
-hay espera silenciosa. Sin generación ni snapshot (D158), la cabecera v6 graba `profile` como
-metadata informativa y `POST /sessions/:id/reload` vuelve a montar el plan del proceso sin tocar el
-transcript; el índice solo se lee al resolver el plan de un arranque nuevo. Los formatos v4 y v5 se
-rechazan sin migración (D162).
+`intent` (qué inyecta y qué provee). Un `inject` que el árbol no publica deja el artefacto en
+`failed` con el servicio nombrado (D118): no hay espera silenciosa. Sin generación ni snapshot
+(D158), la cabecera v6 graba `profile` como metadata informativa y `POST /sessions/:id/reload`
+vuelve a montar el plan del proceso sin tocar el transcript; el índice solo se lee al resolver el
+plan de un arranque nuevo. Los formatos v4 y v5 se rechazan sin migración (D162).
 
 Un **modo** es un artefacto con `mount: "mode"` cuyo `mod.js` exporta una `Composition` (nombre,
 flags, componentes, `mount`, `start`, `stop`, `ports` y `provides`). Se instala igual que cualquier
@@ -1119,15 +1187,15 @@ handle aborta el poll y no queda listener vivo.
 El montaje con perfil usa el **plan del perfil** (A2.2): el lanzador cruza los `plugins` declarados
 con el índice instalado, ordena por ámbito y verifica el cierre aprobado en
 `<perfil>/extensions/closure.json`. Un artefacto declarado y no instalado es error del plan; uno
-instalado y no declarado no se monta; `disabled` queda inactivo. Si el cierre falta o no coincide con
-el plan, no se monta ningún artefacto y se reporta: la sesión arranca sin ellos. `--show` imprime el
-plan, su huella y si está aprobado; `--show --json` lo da como dato.
+instalado y no declarado no se monta; `disabled` queda inactivo. Si el cierre falta o no coincide
+con el plan, no se monta ningún artefacto y se reporta: la sesión arranca sin ellos. `--show`
+imprime el plan, su huella y si está aprobado; `--show --json` lo da como dato.
 
 El validador exige un árbol de texto: `mod.js` de como máximo 64 KiB (256 KiB si es bundle) y assets
-de hasta 256 KiB, con topes por árbol; sin imports ni globals de host (`Deno`,
-`process`, `Bun`, `require`, especificadores de runtime, `eval`, `new Function`, `fetch`,
-`globalThis`, `import()` dinámico), y listas `inject`/`provide` disjuntas de hasta 16 keys. Un
-artefacto que registra una tool debe inyectar `tools` y ceder la retirada como etapa del efecto:
+de hasta 256 KiB, con topes por árbol; sin imports ni globals de host (`Deno`, `process`, `Bun`,
+`require`, especificadores de runtime, `eval`, `new Function`, `fetch`, `globalThis`, `import()`
+dinámico), y listas `inject`/`provide` disjuntas de hasta 16 keys. Un artefacto que registra una
+tool debe inyectar `tools` y ceder la retirada como etapa del efecto:
 
 ```js
 export const component = {

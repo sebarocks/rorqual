@@ -18,6 +18,7 @@ import type {
   PathStyle,
   ProfileReader,
   SandboxBackend,
+  SandboxVerdict,
   ServeFn,
   SessionCompositionEntry,
   SessionFileSystem,
@@ -345,6 +346,14 @@ export interface RootOptions {
    */
   readonly plugins?: readonly Component[]
   readonly containment?: SandboxBackend
+  /**
+   * Veredicto del probe de contención del host (Fase 16).
+   *
+   * El backend de `containment` se construye con este veredicto; aquí viaja además para que
+   * `--show` publique si el sandbox está disponible y, cuando no lo está, el motivo. Sin veredicto,
+   * el lanzador solo puede decir que el host no aporta backend.
+   */
+  readonly containmentVerdict?: SandboxVerdict
   readonly approvalRules?: ApprovalRuleStore
 }
 
@@ -354,8 +363,14 @@ export interface RootOptions {
  * La segunda forma existe para lo que depende de dónde viven los datos —el store de extensiones o
  * las instrucciones globales—, que el arnés no puede saber antes de que el lanzador interprete la
  * línea de comandos. Es la costura que hace que `--local` mueva también las extensiones.
+ *
+ * Puede ser **asíncrona** (Fase 16): el probe de contención del host es I/O y solo se resuelve
+ * cuando el arranque necesita el árbol —`--show` o montar—, nunca para `--help` o `--version`. El
+ * lanzador la espera, así que el veredicto que publica `--show` es el mismo que decide el montaje.
  */
-export type RootOptionsSource = RootOptions | ((layout: LaunchLayout) => RootOptions)
+export type RootOptionsSource =
+  | RootOptions
+  | ((layout: LaunchLayout) => RootOptions | Promise<RootOptions>)
 
 /**
  * Un arnés: puertos del host, registro de modos y driver.

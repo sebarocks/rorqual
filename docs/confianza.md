@@ -1,8 +1,9 @@
 # Confianza: qué contiene Rorqual y qué no
 
-Este documento es la **postura de confianza** de Rorqual. No describe una capacidad futura: describe
-lo que el harness hace hoy, lo que promete el contrato de modos (M3) y cuál es la única contención
-real disponible mientras no existan backends de sistema operativo (**P9.3**).
+Este documento es la **postura de confianza** de Rorqual. Describe lo que el harness hace hoy, lo
+que promete el contrato de modos (M3) y dónde está la contención real: el sandbox de procesos de la
+Fase 16 —`workspace-write` con `bwrap` en Linux— y, por encima de él, el contenedor. La red, las
+lecturas, la ejecución in-process y Windows quedan fuera (**P35**, **P36**, **P37**).
 
 ## 1. Dos cosas distintas
 
@@ -59,9 +60,19 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
   que decidan con la política del hijo. Lo que no hay: sus operaciones **no** quedan en la auditoría
   durable del padre (**P26**); el resultado de la tool es el único registro, con su uso.
 
-En Deno, Node y Bun no hay backend de sistema operativo: la declaración de plataforma
-(`sandbox: false`, M5) es honesta. Una sesión `full` reporta `enforcement: "none"`; una sesión
-`read-only` o `workspace-write` **no se crea** si ningún backend la aplica.
+- **Los procesos de `shell` se contienen en Linux desde la Fase 16.** `workspace-write` envuelve
+  cada proceso en `bwrap` (`@rorqual/sandbox`): `/` en solo lectura, un bind por raíz del `shell`
+  (el workspace), `/tmp` privado, namespaces de usuario y de PID, `--die-with-parent` y
+  `--cap-drop ALL`. El host prueba el sandbox al arrancar y, sin probe, el modo **no se monta**. Una
+  denegación no es un comando que falla: llega como `permission_denied` con la marca
+  `[sandbox: bwrap]` y es terminal (D237). Lo que **no** contiene: la red (el proceso conserva la
+  del host, **P35**), las lecturas (**P36**), los artefactos in-process (D216) y macOS/Windows
+  (**P39**) y Windows (**P37**).
+
+En los tres runtimes la declaración de plataforma sigue diciendo `sandbox: false` a propósito
+(D233): el backend lo aporta el host y no es un puerto de plataforma. Una sesión `full` reporta
+`enforcement: "none"`; una sesión `read-only` o `workspace-write` **no se crea** si ningún backend
+la aplica, y el arranque falla con el motivo del probe.
 
 ## 3. Las cuatro respuestas legítimas
 
@@ -72,16 +83,17 @@ La comparación con DSH, pi, OpenCode y Codex deja cuatro formas de responder a 
 3. **Reglas de permiso persistentes** (OpenCode): se confía en el proceso y se decide por política.
 4. **Confiar en el contenedor** (pi): la frontera es el contenedor, no el harness.
 
-Rorqual tiene hoy la política más explícita (allowlist, roots, aprobación por llamada, auditoría
-durable, reglas exactas) y la contención más débil. M3 no disimula esa asimetría: la declara y deja
-el contrato listo para que un backend de plataforma la cierre.
+Rorqual tiene la política más explícita (allowlist, roots, aprobación por llamada, auditoría
+durable, reglas exactas) y, desde la Fase 16, contención de efectos de archivo de procesos en Linux.
+La red, las lecturas y la ejecución in-process siguen sin contención nativa; M3 no disimula la
+asimetría: la declara y deja el contrato listo para el backend que la cierre del todo.
 
 ## 4. El contenedor como opción de primera clase
 
-Mientras no exista un backend nativo, la contención real es **ejecutar el harness dentro de un
-contenedor**. No es un backend del contrato (Q4): el contenedor no lo aplica el harness, lo aplica
-el runtime de contenedores. Dentro, la sesión sigue reportando `full`/`none`; la garantía es
-externa.
+Para lo que el sandbox de procesos no cubre —la red, las lecturas, los artefactos in-process— la
+contención real sigue siendo **ejecutar el harness dentro de un contenedor**. No es un backend del
+contrato (Q4): el contenedor no lo aplica el harness, lo aplica el runtime de contenedores. Dentro,
+la sesión reporta lo que su backend aplique; la garantía del contenedor es externa.
 
 Receta mínima:
 
@@ -142,31 +154,38 @@ Qué cubre y qué no:
 - Un reporte visible en `GET /sessions/:id`, en el alta y en la CLI.
 - `read-only` sin procesos en `shell` y sin escritura en `fs`: la interpretación conservadora de un
   modo que no se puede aplicar.
+- Un sandbox de procesos en Linux (`bwrap`) para `workspace-write`: el host lo prueba al arrancar,
+  falla cerrado sin backend y publica el veredicto en `--show`.
 - La postura escrita y la receta de contenedor.
 
 **No hace:**
 
-- Seatbelt, bubblewrap/landlock, sandbox de Windows ni un backend Docker (P9.3).
-- Contención de red por host o destino.
-- Contención de artefactos in-process.
-- Aplicar el modo fuera de `shell` y `fs`: la red, los artefactos in-process y los servidores MCP no
-  están contenidos. El modo se registra en la cabecera v6 (D124) y se revalida al abrir; un modo sin
-  backend falla cerrado, pero eso no lo convierte en una jaula.
+- Seatbelt (macOS, **P39**), Landlock (**P38**), sandbox de Windows (**P37**) ni un backend Docker
+  (Q4).
+- Contención de red por host o destino (**P35**).
+- Contención de artefactos in-process (D216).
+- Aplicar el modo a la red, los artefactos in-process o los servidores MCP: el modo lo aplican `fs`
+  y —en Linux— el sandbox de `shell`. El modo se registra en la cabecera v6 (D124) y se revalida al
+  abrir; un modo sin backend falla cerrado, pero eso no lo convierte en una jaula.
 
 **Dos capas que no son la misma.** El permiso del runtime (`--allow-read`, `--allow-write`,
-`--allow-run`) acota el **proceso**; las raíces de `fs`, el `cwd` de `shell` y la aprobación por
-llamada acotan al **agente**. Un agente que edita archivos necesita escritura del workspace en las
-dos: sin ella, `write_file` falla con `NotCapable` aunque la raíz de `fs` lo permita. Por eso las
-tareas `example:deno:*` y la guía conceden `--allow-write="$HOME/.rorqual,."`, mientras que la
-receta de contenedor de §4 la deja fuera a propósito: ahí el workspace se monta como autoridad de
-solo lectura y el estado vive en el home.
+`--allow-run`) acota el **proceso del harness**; las raíces de `fs`, el `cwd` de `shell` y la
+aprobación por llamada acotan al **agente**. Un agente que edita archivos necesita escritura del
+workspace en las dos: sin ella, `write_file` falla con `NotCapable` aunque la raíz de `fs` lo
+permita. Por eso las tareas `example:deno:*` y la guía conceden `--allow-write="$HOME/.rorqual,."`,
+mientras que la receta de contenedor de §4 la deja fuera a propósito: ahí el workspace se monta como
+autoridad de solo lectura y el estado vive en el home.
 
 ## 6. Recomendaciones
 
 - **Trabajo local de confianza:** `full` con `approval` y reglas exactas; el reporte dice `none`, y
   es verdad.
+- **Trabajo que escribe en Linux:** `workspace-write` con `bwrap` instalado. Confirma con `--show`
+  que el reporte dice `full` y con `deno task smoke:containment` que la frontera existe en ese host.
+  Deno necesita `bwrap` en `--allow-run`.
 - **Código o artefactos que no controlas:** contenedor con el workspace montado y el home en un
-  volumen; no confíes en la aprobación como aislamiento.
+  volumen; no confíes en la aprobación como aislamiento, ni en el sandbox de procesos para la red o
+  las lecturas.
 - **CI:** contenedor, `RORQUAL_HOME` cuando exista, red de salida restringida y el workspace como
   única escritura.
 - **Nunca** trates `workspace-write` como una jaula si el reporte dice `none` o si no hay backend:

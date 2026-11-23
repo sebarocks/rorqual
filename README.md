@@ -52,7 +52,8 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
   con la autoridad del padre heredada y degradada y sin abrir solicitudes de aprobación.
 - Sesiones JSONL v6 con agrupación por workspace, `fork`, `clone`, cuarentena y recarga.
 - Aprobación `allow`/`deny`/`ask`, reglas por workspace y auditoría durable.
-- Contención `read-only`, `workspace-write` y `full` con reporte de enforcement.
+- Contención `read-only`, `workspace-write` y `full` con reporte de enforcement; en Linux,
+  `workspace-write` envuelve los procesos de `shell` en `bwrap`.
 - Modos `acp` (agente para editores), `ask`, `repl`, `serve`, `web` y `profile`, con API HTTP+SSE.
 - Cliente web estático: sesiones, markdown, tool results plegados y aprobaciones.
 - Deno, Node y Bun con el mismo contrato de plataforma.
@@ -62,18 +63,19 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 Desde la raíz del repo:
 
 ```bash
-deno task test                    # 1195 tests (~11 s)
+deno task test                    # 1235 tests (~11 s)
 deno run examples/hello.ts        # Stroma puro, sin host ni red
 deno run examples/agent.ts        # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts   # loader declarativo
 deno task smoke:deployment        # despliegue: perfil → sesión → recarga
 deno task smoke:acp               # modo acp: JSON-RPC crudo contra el bin real
 deno task smoke:skills            # skills: catálogo, load_skill y recursos
+deno task smoke:containment       # sandbox real con bwrap: dentro, fuera y plazo
 deno task verify                  # type-check + arneses + suites
 ```
 
-`deno task verify` ejecuta la matriz completa: 1195 tests en Deno y en Node, el contrato de
-plataforma en Deno (26), Node (27) y Bun (26), y el contrato de modos de cada arnés (20 por host).
+`deno task verify` ejecuta la matriz completa: 1235 tests en Deno y en Node, el contrato de
+plataforma en Deno (26), Node (27) y Bun (26), y el contrato de modos de cada arnés (21 por host).
 La suite completa bajo Bun sigue pendiente por `@std/assert`; su contrato sí corre con `bun:test`.
 
 ## Uso
@@ -186,11 +188,27 @@ un atajo de desarrollo. Los comandos directos, las cuatro formas de uso y los at
 [`examples/README.md`](examples/README.md) y [`docs/guia-uso.md`](docs/guia-uso.md):
 
 ```bash
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual,." hosts/deno/bin.ts repl
+deno task rorqual repl
+deno task rorqual serve --port 0
+deno task rorqual --profile dev repl
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
+
+En Deno, la tarea `rorqual` reúne los permisos del despliegue, `.env` y `--no-prompt` en un solo
+comando, y deja pasar cualquier modo y sus flags tal cual (`deno task rorqual <modo> [flags]`). Como
+no fija el modo, no hay una tarea por modo que recordar; y `--no-prompt` hace que un permiso
+faltante falle al instante en vez de preguntar a mitad de la ejecución. Los comandos `deno run`
+directos siguen disponibles para el control fino de permisos:
+
+```bash
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+  --allow-write="$HOME/.rorqual,." --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm \
+  hosts/deno/bin.ts repl
+```
+
+`bwrap` en `--allow-run` es lo que habilita el sandbox de procesos: sin ese permiso, el probe del
+host falla, `workspace-write` no se monta y el arranque lo dice con la acción a mano.
 
 Cambia `repl` por `serve` (API) o `web` (API y cliente en el mismo origen; el bin imprime el enlace
 de lanzamiento). `rorqual ask` abre un prompt de una sola pregunta y responde sin crear sesión ni
@@ -227,34 +245,36 @@ cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Lo
 declaran ya `shell` con una allowlist de desarrollo (`cat`, `cp`, `find`, `git`, `grep`, `head`,
 `ls`, `mkdir`, `mv`, `rg`, `rm`, `sed`, `tail`, `wc`), así que `--profile dev` da `read_file`,
 `write_file`, `edit_file` y `run_command` con aprobación por llamada; `web` sigue sin declararse. En
-Deno, ese perfil necesita además `--allow-run` con la misma lista. Sin perfil rige `default`, que es
+Deno, ese perfil necesita además `--allow-run` con la misma lista y `bwrap` para el sandbox de
+procesos. Sin perfil rige `default`, que es
 la de M15.
 
 ## Comandos
 
 | Comando                           | Qué hace                                                                        |
 | --------------------------------- | ------------------------------------------------------------------------------- |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (1195).                       |
-| `deno task test:node`             | La misma suite bajo Node (1195).                                                |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (1235).                       |
+| `deno task test:node`             | La misma suite bajo Node (1235).                                                |
 | `deno task test:platform:deno`    | Contrato de plataforma Deno (26).                                               |
 | `deno task test:platform:node`    | Contrato de plataforma Node (27).                                               |
 | `deno task test:platform:bun`     | Contrato de plataforma Bun (26).                                                |
-| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (20).                                       |
-| `deno task test:modes:node`       | Contrato de modos del arnés de Node (20).                                       |
-| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (20).                                        |
+| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (21).                                       |
+| `deno task test:modes:node`       | Contrato de modos del arnés de Node (21).                                       |
+| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (21).                                        |
 | `deno task verify`                | Todo lo anterior más `check` y `check:no-host`.                                 |
 | `deno task check`                 | Type-check de entrypoints, arneses y ejemplos.                                  |
 | `deno task check:no-host`         | Falla si el núcleo o el harness nombran un host.                                |
+| `deno task rorqual <modo>`        | Arranca el bin de Deno con permisos, `.env` y `--no-prompt`.                    |
 | `deno task example:<host>:<modo>` | Atajo de desarrollo para `ask`, `repl`, `serve` y `web` (tarea `example:*:ui`). |
-| `deno task smoke:<nombre>`        | Smokes contra sistemas reales: `store`, `http`, `web`, `mcp`, etc.              |
+| `deno task smoke:<nombre>`        | Smokes contra sistemas reales: `store`, `http`, `web`, `mcp`, `containment`, etc. |
 | `deno lint` / `deno fmt --check`  | Lint y formato.                                                                 |
 
 ## Plataformas
 
 | Runtime             | Núcleo | Plataforma | Verificación                                                                             |
 | ------------------- | ------ | ---------- | ---------------------------------------------------------------------------------------- |
-| Deno                | ✅     | ✅         | 1195 del harness + 26 de contrato                                                        |
-| Node                | ✅     | ✅         | 1195 del harness + 27 de contrato                                                        |
+| Deno                | ✅     | ✅         | 1235 del harness + 26 de contrato                                                        |
+| Node                | ✅     | ✅         | 1235 del harness + 27 de contrato                                                        |
 | Bun                 | ✅     | ✅         | 26 de contrato; suite completa pendiente                                                 |
 | Workers / navegador | ✅     | —          | Núcleo sí; `fs` con contrato `FsBackend`, backend R2/OPFS no implementado; MCP solo HTTP |
 

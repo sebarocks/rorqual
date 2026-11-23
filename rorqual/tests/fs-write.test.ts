@@ -11,6 +11,7 @@ import {
   approvalComponent,
   type ApprovalPolicy,
   type ApprovalRequest,
+  type ContainmentService,
   eventsComponent,
   type ExecutionMode,
   type FileSystemStat,
@@ -163,7 +164,16 @@ function containmentProvider(mode: ExecutionMode): Component {
     apply: async function* (ctx) {
       // Un reporte `none` no sería válido para un modo con contención, pero aquí solo se ejerce la
       // puerta de la capacidad: el contrato de modos tiene sus propias pruebas (M3).
-      yield ctx.provide("containment", { mode, enforcement: "none", backend: "fake" })
+      yield ctx.provide(
+        "containment",
+        {
+          mode,
+          enforcement: "none",
+          backend: "fake",
+          denialSignatures: [],
+          confine: (spec, _roots) => ({ command: spec.command, args: spec.args }),
+        } satisfies ContainmentService,
+      )
     },
   }
 }

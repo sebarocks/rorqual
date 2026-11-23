@@ -697,7 +697,7 @@ mecanismos especiales del núcleo.
 | `compaction` | Contrato con backend, entrada `compaction` y hooks before/after.                  | Poda y compactación nativa (P12).    |
 | `fs`         | Lectura y escritura acotadas por roots; guarda por contenido y aprobación.        | `apply_patch` y atómicos (P13).      |
 | `web`        | Allowlist de hosts, redirects revalidados.                                        | Aprobación por host.                 |
-| `shell`      | Allowlist, roots de `cwd`, plazo, tope, aprobación y modo de ejecución.           | Backend nativo de contención (P9.3). |
+| `shell`      | Allowlist, roots de `cwd`, plazo, tope, aprobación y modo de ejecución.           | Red y lecturas (P35, P36).           |
 | `approval`   | Política, auditoría durable y reglas persistentes por operación exacta.           | Ámbito `session` y UI de reglas.     |
 | `subagent`   | No implementado.                                                                  | Subagentes (M11).                    |
 | `mcp`        | Cliente stdio/HTTP, tools por sesión, aprobación y exposición.                    | Reconexión y recursos (P15).         |
@@ -866,7 +866,8 @@ cerrado si no se configura.
 | Plataformas           | Deno, Node y Bun comparten el contrato de plataforma.                                               |
 | Extensiones           | Despliegue de perfil (M14, M16): builder, Creator y recarga (M16.1–M16.4, D173).                    |
 | Arranque              | Lanzador y arneses (M15, M18): modos `ask`, `profile`, `repl`, `serve` y `web`; un bin por runtime. |
-| Distribución          | Pendiente: publicación dual JSR + npm (**P10.6**); nueve paquetes y doce artefactos.                |
+| Contención            | Sandbox de procesos con `bwrap` en Linux (Fase 16, D233–D238); macOS en **P39** y Windows en **P37**. |
+| Distribución          | Pendiente: publicación dual JSR + npm (**P10.6**); diez paquetes y catorce artefactos.              |
 | Mejoras de harness    | M1–M23 y Q1–Q17; queda M17 (entrega (b)) y la deuda `P`.                                            |
 | Aislamiento lógico    | No implementado (`isolate`); cada sesión usa un árbol propio (**P8.4**).                            |
 | Intercepción del core | No implementada (`intercept`); Rorqual resuelve la política en la capa de capacidades.              |
@@ -936,8 +937,8 @@ ciclo real es instalar con `profile --install` o desde el agente y recargar; el 
 —builder, tarjeta por hash, instalación, recarga y uso— quedó cerrado en M16.4 y la Fase 14 se cerró
 con D173 y **M17.1** extrajo los comandos y la presentación del bucle (D174–D175), con la entrega
 (b) en curso (M17.2–M17.4). M11 (subagentes) y M21 (ACP) están cerradas; quedan M17 y la deuda de
-cada ficha. La contención nativa sigue en **P9.3** y la postura de hoy está en
-[`confianza.md`](confianza.md). Un perfil es **despliegue**, no una capacidad: elige entre
+cada ficha. La contención de procesos está **cerrada para Linux** (Fase 16, D233–D238); macOS sigue
+en **P39** y Windows en **P37**, y la postura de hoy está en [`confianza.md`](confianza.md). Un perfil es **despliegue**, no una capacidad: elige entre
 composiciones que el código registra y fija opciones que ellas declaran.
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir

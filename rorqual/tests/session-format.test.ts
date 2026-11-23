@@ -12,6 +12,7 @@ import { assert, assertEquals, assertRejects } from "@std/assert"
 import { Context } from "@stroma/core"
 import {
   type ContainmentEnforcement,
+  containmentReport,
   type ExecutionMode,
   HarnessError,
   type SandboxBackend,
@@ -48,8 +49,11 @@ async function openStore(
 /** Backend falso que aplica `read-only` con contención parcial. */
 const READ_ONLY_BACKEND: SandboxBackend = {
   name: "fake",
+  probeCommand: () => ({ command: "fake-probe", args: [] }),
   enforcement: (mode: ExecutionMode): ContainmentEnforcement | undefined =>
     mode === "read-only" ? "partial" : mode === "full" ? "full" : undefined,
+  denialSignatures: [],
+  confine: (spec) => ({ command: spec.command, args: spec.args }),
 }
 
 Deno.test("una sesión nueva declara la versión del formato en la cabecera", async () => {
@@ -385,7 +389,7 @@ Deno.test("el modo registrado se revalida al abrir y falla cerrado sin backend",
     const session = await first.sessionStore.create({ mode: "read-only" })
     id = session.id
     createdAt = session.createdAt
-    assertEquals(session.service("containment"), {
+    assertEquals(containmentReport(session.service("containment")!), {
       mode: "read-only",
       enforcement: "partial",
       backend: "fake",

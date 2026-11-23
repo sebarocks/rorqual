@@ -540,7 +540,7 @@ Veredicto y motivo. Los importes son juicio del análisis, no cifras documentada
 | Convivencia de inline y resuelto (A15)          | **Media**         | el plan puede llevar el modo y el closure; el loader no cambia            | dos matrices de build y dos tarjetas; sin lockfile, el modo resuelto no es verificable |
 | Aprobación con grafo                             | **Media**         | tarjeta y aprobación durable ya existen                                  | P20 y diseño anti-fatiga                           |
 | Recolección de módulos                           | **Media**         | el índice es la verdad; el refcount es calculable                        | política de vida de sesiones                       |
-| Sandbox y contención de artefactos               | **Baja**          | —                                                                        | P9.3; hoy todo corre in-process                    |
+| Sandbox y contención de artefactos               | **Baja**          | —                                                                        | P9.3 cerrada en Linux (Fase 16); artefactos in-process (D216); macOS en P39 |
 
 **Lectura de conjunto.** El cambio de naturaleza es **más barato de lo que suena en el perfil y en el
 loader** y **más caro de lo que suena en modos y confianza**. El punto crítico no es componer: es

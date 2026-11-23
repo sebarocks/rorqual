@@ -899,7 +899,13 @@ Deno.test("skills: el subagente monta skills y ejecuta load_skill con su autorid
   await ctx.use(toolsProvider([])).await()
   await ctx.use(memorySessionProvider()).await()
   await ctx.use(promptComponent()).await()
-  await ctx.use(containmentProvider({ mode: "full", enforcement: "none", backend: "none" })).await()
+  await ctx.use(containmentProvider({
+    mode: "full",
+    enforcement: "none",
+    backend: "none",
+    denialSignatures: [],
+    confine: (spec) => ({ command: spec.command, args: spec.args }),
+  })).await()
   await ctx.use(approvalComponent({})).await()
   // Los presets reales de `delegating`: `shared()` monta skills en el árbol del hijo.
   const entry = delegatingComposition({ workspace: "/ws", fileSystem: port, pathPort: port })

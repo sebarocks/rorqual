@@ -22,7 +22,7 @@ import {
   UNSERIALIZABLE,
 } from "./contracts.ts"
 import { HarnessError } from "./errors.ts"
-import { readExecutionMode } from "./capabilities/containment.ts"
+import { containmentReport, readExecutionMode } from "./capabilities/containment.ts"
 
 export interface SessionRoutesOptions {
   /** Tamaño máximo del cuerpo de una petición. Por defecto, 64 KiB. */
@@ -76,12 +76,14 @@ export function sessionRoutesComponent(options: SessionRoutesOptions = {}): Comp
                 await readJsonBody(request, body.maxBodyBytes, body.bodyTimeoutMs),
               ),
             )
+            // El reporte viaja proyectado: el servicio del árbol lleva `confine` y firmas, que no
+            // son serializables ni forman parte del contrato del transporte.
             const containment = session.service("containment")
             return wire.json(201, {
               id: session.id,
               createdAt: session.createdAt,
               ...(session.workspace === undefined ? {} : { workspace: session.workspace }),
-              ...(containment === undefined ? {} : { containment }),
+              ...(containment === undefined ? {} : { containment: containmentReport(containment) }),
             })
           },
         },

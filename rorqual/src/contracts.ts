@@ -652,9 +652,10 @@ export interface SessionView extends SessionInfo {
   readonly approvalScopes: readonly ApprovalScope[]
   /**
    * Reporte de contención del modo registrado. Se omite si este binario no tiene backend para ese
-   * modo: la sesión se lista, pero abrirla falla cerrado.
+   * modo: la sesión se lista, pero abrirla falla cerrado. Es el reporte serializable, no el
+   * servicio del árbol: la vía de un transporte no lleva funciones.
    */
-  readonly containment?: ContainmentService
+  readonly containment?: ContainmentReport
   /** Uso de tokens proyectado del historial y del contexto actual (M8). */
   readonly usage?: SessionUsage
   /** Última compactación del camino de la hoja (M9), si la hay. */
@@ -2719,10 +2720,11 @@ export interface ApprovalService {
  * composición que la necesite falla cerrado al no recibir su puerto, y la capacidad no inventa un
  * default.
  *
- * `sandbox` es la primera capacidad opcional: se declara `false` en los tres runtimes hasta que M3
- * defina el contrato de modos y una plataforma implemente un backend. Las capacidades que no son
- * puertos del contrato —`web` (fetch estándar) y `cli` (stdin)— no están aquí y se documentan en la
- * matriz de portabilidad.
+ * `sandbox` es la primera capacidad opcional y sigue en `false` a propósito (D233): la contención de
+ * procesos es un backend que aporta el host (`@rorqual/sandbox`) y no un puerto de plataforma.
+ * Declararla disponible sin puerto sería fingir una frontera que la plataforma no entrega. Las
+ * capacidades que no son puertos del contrato —`web` (fetch estándar) y `cli` (stdin)— no están aquí
+ * y se documentan en la matriz de portabilidad.
  */
 export type PlatformCapability =
   | "fs"
@@ -2797,25 +2799,112 @@ export type ExecutionMode = "read-only" | "workspace-write" | "full"
 export type ContainmentEnforcement = "full" | "partial" | "none"
 
 /**
- * Backend de contención (M3).
+ * Política que el backend aplica a un proceso (Fase 16).
  *
- * Declara qué modos puede aplicar y con qué grado. El backend **no** es el que envuelve el proceso:
- * eso lo hace el entrypoint al pasar los puertos que aplican la contención (por ejemplo, un
- * `CommandRunner` que envuelve el comando). Un backend que declara `full`/`partial` debe venir
- * acompañado de esos puertos; si no, el modo no se monta. Sin backend, solo `full`/`none` existe.
+ * Viaja en cada llamada y no en el constructor del backend porque las raíces escribibles son de la
+ * sesión: las resuelve el `shell`, que es quien conoce sus roots canónicos, y el backend no las ve
+ * al montarse.
+ */
+export interface SandboxPolicy {
+  readonly mode: ExecutionMode
+  /** Raíces canónicas donde el modo permite escribir. Nunca vacío para `workspace-write`. */
+  readonly writableRoots: readonly string[]
+}
+
+/** `argv` de un comando: lo único que un backend puede reescribir. */
+export interface SandboxCommand {
+  readonly command: string
+  readonly args: readonly string[]
+}
+
+/**
+ * Orden que el `shell` entrega a `confine`: el `argv` ya autorizado y su `cwd` canónico.
+ *
+ * El `cwd` viaja porque el perfil del sandbox tiene que mover el proceso al mismo directorio y no al
+ * del harness; no forma parte de lo que el backend devuelve, así que envolver no lo cambia.
+ */
+export interface SandboxRequest extends SandboxCommand {
+  readonly cwd: string
+}
+
+/** `argv` que el `shell` entrega al runner después de envolverlo. */
+export type ConfinedCommand = SandboxCommand
+
+/**
+ * Veredicto del probe de un backend (Fase 16).
+ *
+ * Lo resuelve el **host** —ejecuta `probeCommand` con su runner— y se lo entrega al backend al
+ * construirlo; el store no prueba nada. `enforcement` es el grado declarado por modo y el backend lo
+ * refleja en `enforcement(mode)`: un modo que no figure con `full`/`partial` no se monta.
+ */
+export interface SandboxVerdict {
+  readonly available: boolean
+  /** Nombre del backend probado, el mismo que reporta la sesión. */
+  readonly backend: string
+  /** Grados por modo; `full` siempre `none`. */
+  readonly enforcement: Readonly<Record<ExecutionMode, ContainmentEnforcement>>
+  /** Motivo del probe fallido, para el mensaje accionable del host. */
+  readonly reason?: string
+}
+
+/**
+ * Backend de contención (M3, Fase 16).
+ *
+ * Declara qué modos puede aplicar, con qué grado, y **envuelve** el `argv` de cada proceso. No
+ * ejecuta: el `CommandRunner` sigue siendo el puerto de ejecución, y el backend solo transforma el
+ * spec. Un backend que declara `full`/`partial` y no puede envolver no cuenta como backend: el alta
+ * falla cerrado. Sin backend, solo `full`/`none` existe.
+ *
+ * El núcleo no conoce plataformas: `probeCommand` es un `argv` puro que el host ejecuta, y qué
+ * binario hay en cada SO lo decide el paquete del backend (D233/D234).
  */
 export interface SandboxBackend {
   readonly name: string
-  /** Grado que aplica a `mode`; `undefined` si no puede aplicarlo. */
+  /** Comando de prueba, puro; lo ejecuta y lo interpreta el host. */
+  probeCommand(): SandboxCommand
+  /**
+   * Grado que aplica a `mode`; `undefined` si no puede aplicarlo.
+   *
+   * Para `full` el núcleo no lo consulta: el modo histórico reporta siempre `none` y no se envuelve.
+   */
   enforcement(mode: ExecutionMode): ContainmentEnforcement | undefined
+  /** Envuelve el `argv` ya autorizado; el `cwd`, el entorno, el plazo y el tope no se tocan. */
+  confine(spec: SandboxRequest, policy: SandboxPolicy): ConfinedCommand
+  /**
+   * Firmas de `stderr` que delatan una denegación del propio backend, no un fallo del comando.
+   *
+   * Deben ser específicas del envoltorio (`bwrap: `, por ejemplo): una firma genérica como
+   * «Permission denied» convertiría la salida normal de un comando en una denegación del sandbox.
+   */
+  readonly denialSignatures: readonly string[]
 }
 
-/** Reporte de contención de una sesión, publicado por `containmentComponent` (M3). */
-export interface ContainmentService {
+/**
+ * Reporte de contención de una sesión (M3): lo que publican la vista, el HTTP, la CLI y `--show`.
+ *
+ * Es la parte **serializable** y no lleva el punto de enforcement: un transporte que recibe la
+ * vista por JSON no puede creer que el objeto tiene un `confine` que no viajó.
+ */
+export interface ContainmentReport {
   readonly mode: ExecutionMode
   readonly enforcement: ContainmentEnforcement
   /** Nombre del backend, o `"none"` cuando la sesión corre con el comportamiento histórico. */
   readonly backend: string
+}
+
+/**
+ * Reporte de contención **y** punto de enforcement de una sesión, publicado por
+ * `containmentProvider` (M3, Fase 16).
+ *
+ * El `shell` envuelve con `confine` solo si el grado no es `none`, y clasifica la denegación con
+ * `denialSignatures`. Sin backend, `confine` es la identidad y no hay firmas, así que el
+ * comportamiento histórico no cambia.
+ */
+export interface ContainmentService extends ContainmentReport {
+  /** Firmas de denegación del backend; vacío cuando no hay contención que aplicar. */
+  readonly denialSignatures: readonly string[]
+  /** `argv` envuelto por el backend, o el mismo `argv` cuando no hay contención. */
+  confine(spec: SandboxRequest, writableRoots: readonly string[]): ConfinedCommand
 }
 
 /**

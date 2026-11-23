@@ -6,6 +6,7 @@ import {
   approvalComponent,
   approvalRulesComponent,
   cliComponent,
+  containmentReport,
   eventsComponent,
   HarnessError,
   type HarnessEvent,
@@ -593,11 +594,16 @@ Deno.test("la composición es configurable y el arranque no monta árboles", asy
     ctx.sessionStore.open(created.id),
     ctx.sessionStore.open(created.id),
   ])
-  assertEquals(built, [{
-    id: created.id,
-    createdAt: created.createdAt,
-    containment: { mode: "full", enforcement: "none", backend: "none" },
-  }])
+  assertEquals(built.length, 1)
+  // El árbol recibe el config de la sesión; el `containment` es el servicio del árbol —con
+  // `confine`— y no el reporte serializable, así que se compara por su proyección.
+  const { containment, ...config } = built[0]
+  assertEquals(config, { id: created.id, createdAt: created.createdAt })
+  assertEquals(containmentReport(containment), {
+    mode: "full",
+    enforcement: "none",
+    backend: "none",
+  })
   assertEquals(first === second, true)
   assertEquals(await ctx.sessionStore.open(created.id) === first, true)
   assertEquals(first?.session.messages().map(({ content }) => content), ["hola"])

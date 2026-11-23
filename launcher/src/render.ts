@@ -1,7 +1,15 @@
 /** Presentación de la ayuda, las listas y la selección validada. */
+import { resolveContainment } from "@rorqual/harness"
 import type { CapabilityOptions } from "@rorqual/harness"
-import type { Closure, ClosureNode } from "@rorqual/harness"
-import type { FlagSpec, LaunchLayout, LaunchPlan, Secrets, Selection } from "./contracts.ts"
+import type { Closure, ClosureNode, ContainmentEnforcement, ExecutionMode } from "@rorqual/harness"
+import type {
+  FlagSpec,
+  LaunchLayout,
+  LaunchPlan,
+  RootOptions,
+  Secrets,
+  Selection,
+} from "./contracts.ts"
 import { flagKey, modeNames, ROOT_FLAGS } from "./args.ts"
 
 /** Lo que la presentación necesita de un modo: no monta ni conoce sus puertos. */
@@ -89,7 +97,17 @@ interface ShowData {
   readonly components: readonly string[]
   readonly ports: readonly string[]
   readonly closure: Closure
+  readonly containment: ContainmentView
   readonly plan?: LaunchPlan
+}
+
+/** Lo que `--show` publica de la contención del modo seleccionado. */
+interface ContainmentView {
+  readonly mode: ExecutionMode
+  readonly available: boolean
+  readonly enforcement?: ContainmentEnforcement
+  readonly backend?: string
+  readonly reason?: string
 }
 
 /**
@@ -105,6 +123,7 @@ function showData(
   layout: LaunchLayout,
   capabilities: CapabilityOptions,
   closure: Closure,
+  root: RootOptions,
   plan?: LaunchPlan,
 ): ShowData {
   const flags = [...ROOT_FLAGS, ...composition.flags]
@@ -142,8 +161,40 @@ function showData(
     components: composition.components(selection.options),
     ports: [...(composition.ports ?? [])],
     closure,
+    containment: containmentOf(root, selection.root.executionMode ?? "full"),
     ...(plan === undefined ? {} : { plan }),
   }
+}
+
+/**
+ * Reporte de contención del modo que se va a montar.
+ *
+ * Usa el mismo `resolveContainment` que el alta de sesión, así que `--show` no puede prometer un
+ * grado que el store rechazaría. El motivo solo aparece cuando el probe del host falló: un
+ * `workspace-write` disponible no necesita explicación.
+ */
+function containmentOf(root: RootOptions, mode: ExecutionMode): ContainmentView {
+  const report = resolveContainment(mode, root.containment)
+  const verdict = root.containmentVerdict
+  const reason = verdict !== undefined && verdict.available === false
+    ? verdict.reason ?? "the sandbox probe did not pass"
+    : report === undefined
+    ? "this host provides no sandbox backend"
+    : undefined
+  return {
+    mode,
+    available: report !== undefined,
+    ...(report === undefined ? {} : { enforcement: report.enforcement, backend: report.backend }),
+    ...(reason === undefined ? {} : { reason }),
+  }
+}
+
+/** Una línea legible del reporte de contención. */
+function containmentLine(view: ContainmentView): string {
+  const head = view.enforcement === undefined
+    ? `contención: ${view.mode} no disponible`
+    : `contención: ${view.mode} (${view.enforcement}, backend ${view.backend})`
+  return view.reason === undefined ? head : `${head} · ${view.reason}`
 }
 
 /** Una línea del cierre: el id y, si los tiene, sus aristas y su identidad. */
@@ -182,9 +233,10 @@ export function renderShow(
   layout: LaunchLayout,
   capabilities: CapabilityOptions,
   closure: Closure,
+  root: RootOptions,
   plan?: LaunchPlan,
 ): string {
-  const data = showData(composition, selection, secrets, layout, capabilities, closure, plan)
+  const data = showData(composition, selection, secrets, layout, capabilities, closure, root, plan)
   const options = [
     ...Object.entries(data.options).map(([name, value]) => `${name}=${value}`),
     ...Object.entries(data.secrets).map(([name, value]) => `${name}=${value}`),
@@ -197,6 +249,7 @@ export function renderShow(
     `origen: ${data.origin}`,
     `composición: ${data.composition}`,
     `raíz: execution-mode=${data.root.executionMode} local=${data.root.local === true}`,
+    containmentLine(data.containment),
     `opciones: ${options.join(" ")}`,
     `capacidades: ${data.capabilities.length === 0 ? "ninguna" : data.capabilities.join(", ")}`,
     `resuelto: home=${
@@ -240,9 +293,10 @@ export function renderShowJson(
   layout: LaunchLayout,
   capabilities: CapabilityOptions,
   closure: Closure,
+  root: RootOptions,
   plan?: LaunchPlan,
 ): string {
-  const data = showData(composition, selection, secrets, layout, capabilities, closure, plan)
+  const data = showData(composition, selection, secrets, layout, capabilities, closure, root, plan)
   return JSON.stringify(
     {
       v: 2,
@@ -250,6 +304,7 @@ export function renderShowJson(
       origin: data.origin,
       composition: data.composition,
       root: data.root,
+      containment: data.containment,
       options: data.options,
       secrets: data.secrets,
       capabilities: data.capabilities,

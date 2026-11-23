@@ -7,6 +7,9 @@
       "@rorqual/harness": [
         "../../rorqual/mod.ts"
       ],
+      "@rorqual/sandbox": [
+        "../../sandbox/mod.ts"
+      ],
       "@rorqual/platform-deno": [
         "../../platforms/deno/mod.ts"
       ],

@@ -3,6 +3,7 @@ import { test } from "bun:test"
 import { assert, assertEquals } from "../../../tools/platform-contract/assert.ts"
 import { compose, launch, type LaunchLayout, parse } from "@rorqual/launcher"
 import { runModesContract } from "../../../tools/platform-contract/modes.ts"
+import { bwrapBackend, readBwrapVerdict } from "@rorqual/sandbox"
 import { createBunHarness, rootOptions, VERSION } from "../mod.ts"
 
 runModesContract({ host: "bun", harness: createBunHarness({ output: () => {} }) }, test)
@@ -173,6 +174,18 @@ async function tempDirectory(): Promise<string> {
   const { join } = await import("node:path")
   return await mkdtemp(join(tmpdir(), "rorqual-bun-"))
 }
+
+test("bun: rootOptions publica el backend y el veredicto de contención", () => {
+  const verdict = readBwrapVerdict({ code: 0 })
+  const backend = bwrapBackend({ verdict })
+  const options = rootOptions({ layout: testLayout(), containment: { verdict, backend } })
+  assertEquals(options.containment, backend)
+  assertEquals(options.containmentVerdict, verdict)
+  // Sin probe no hay backend: el store falla cerrado para `workspace-write`.
+  const plain = rootOptions({ layout: testLayout() })
+  assertEquals(plain.containment, undefined)
+  assertEquals(plain.containmentVerdict, undefined)
+})
 
 test("bun: capabilities monta shell con la allowlist del despliegue", () => {
   const options = rootOptions({ layout: testLayout() })

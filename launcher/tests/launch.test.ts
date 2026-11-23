@@ -1,6 +1,7 @@
 /** Ciclo de `launch`: presentación, códigos de salida y entrega al driver (M15.1). */
 import { assertEquals } from "@std/assert"
 import type { Component } from "@stroma/core"
+import type { SandboxBackend, SandboxVerdict } from "@rorqual/harness"
 import { launch } from "../src/launch.ts"
 import { defaultModes } from "../src/modes/modes.ts"
 import { basePorts, fakeProfiles, rootOptions, scriptedStdin } from "./support/fakes.ts"
@@ -611,4 +612,154 @@ Deno.test("launch: un home de solo lectura no impide arrancar", async () => {
     0,
   )
   assertEquals(ports.lines.join("\n").includes("composición: default"), true)
+})
+
+/** Backend de contención falso: aplica los modos y no envuelve. */
+function fakeBackend(name = "fake"): SandboxBackend {
+  return {
+    name,
+    probeCommand: () => ({ command: "fake-probe", args: [] }),
+    enforcement: (mode) => (mode === "full" ? "none" : "full"),
+    denialSignatures: [],
+    confine: (spec) => ({ command: spec.command, args: spec.args }),
+  }
+}
+
+/** Veredicto de un probe que pasó. */
+const AVAILABLE_VERDICT: SandboxVerdict = {
+  available: true,
+  backend: "fake",
+  enforcement: { "read-only": "full", "workspace-write": "full", full: "none" },
+}
+
+/** Veredicto cerrado con el motivo que publica el host. */
+function closedVerdict(reason: string): SandboxVerdict {
+  return {
+    available: false,
+    backend: "none",
+    enforcement: { "read-only": "none", "workspace-write": "none", full: "none" },
+    reason,
+  }
+}
+
+Deno.test("launch: --show publica el reporte de contención del modo pedido", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    root: rootOptions({
+      containment: fakeBackend(),
+      containmentVerdict: AVAILABLE_VERDICT,
+    }),
+    argv: ["--show", "repl", "--execution-mode", "workspace-write"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes("contención: workspace-write (full, backend fake)"), true)
+  assertEquals(text.includes("no disponible"), false)
+})
+
+Deno.test("launch: --show informa por qué el sandbox no está disponible", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    root: rootOptions({ containmentVerdict: closedVerdict("bwrap is not installed") }),
+    argv: ["--show", "repl", "--execution-mode", "workspace-write"],
+    ports,
+    driver: unreachable,
+  })
+  // `--show` describe el modo pedido aunque no se pueda montar: el motivo es parte del reporte.
+  assertEquals(code, 0)
+  const text = ports.lines.join("\n")
+  assertEquals(
+    text.includes("contención: workspace-write no disponible · bwrap is not installed"),
+    true,
+  )
+})
+
+Deno.test("launch: --json incluye el reporte de contención", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    root: rootOptions({
+      containment: fakeBackend(),
+      containmentVerdict: AVAILABLE_VERDICT,
+    }),
+    argv: ["--show", "repl", "--execution-mode", "workspace-write", "--json"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  const view = JSON.parse(ports.lines.join("\n"))
+  assertEquals(view.containment, {
+    mode: "workspace-write",
+    available: true,
+    enforcement: "full",
+    backend: "fake",
+  })
+})
+
+Deno.test("launch: un modo sin backend falla cerrado con la acción", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    argv: ["repl", "--execution-mode", "workspace-write"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 1)
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes('execution mode "workspace-write" is not available'), true)
+  assertEquals(text.includes("--execution-mode full"), true)
+})
+
+Deno.test("launch: el motivo del probe viaja al arranque", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    root: rootOptions({ containmentVerdict: closedVerdict("bwrap: no namespaces") }),
+    argv: ["repl", "--execution-mode", "workspace-write"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 1)
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes("bwrap: no namespaces"), true)
+  assertEquals(text.includes("--execution-mode full"), true)
+})
+
+Deno.test("launch: la fuente de RootOptions puede ser asíncrona", async () => {
+  const ports = basePorts({ stdin: scriptedStdin(["/quit"]) })
+  const code = await launch({
+    ...common,
+    argv: ["repl"],
+    ports,
+    root: async () => {
+      await Promise.resolve()
+      return rootOptions({ containment: fakeBackend(), containmentVerdict: AVAILABLE_VERDICT })
+    },
+    driver: async (handle) => {
+      await handle.start?.()
+    },
+  })
+  assertEquals(code, 0)
+  assertEquals(ports.lines.join("\n").includes("Rorqual CLI"), true)
+})
+
+Deno.test("launch: --help no resuelve la fuente de RootOptions", async () => {
+  let calls = 0
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    argv: ["--help"],
+    ports,
+    root: async () => {
+      calls += 1
+      return rootOptions()
+    },
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  assertEquals(calls, 0)
 })

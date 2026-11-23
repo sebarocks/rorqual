@@ -9,8 +9,9 @@
  * también bajo `node --test` sin el loader del workspace, así que un paquete de plataforma no puede
  * depender de código del harness en runtime. La forma la comprueba el contrato.
  *
- * `sandbox` se declara no disponible hasta que M3 defina el contrato de modos y una plataforma
- * implemente un backend. Declararla disponible sin puerto sería fingir una contención que no existe.
+ * `sandbox` se declara no disponible a propósito (D233): el sandbox de procesos lo aporta el host
+ * como backend (`@rorqual/sandbox`), no esta plataforma como puerto. Declararla disponible sin
+ * puerto sería fingir una frontera que este paquete no entrega.
  */
 import type { PlatformCapabilities } from "@rorqual/harness"
 

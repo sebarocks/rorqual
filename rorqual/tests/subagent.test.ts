@@ -14,6 +14,7 @@ import {
   type AuthorityCeiling,
   compositionResolver,
   containmentProvider,
+  type ContainmentService,
   delegatingComposition,
   eventsComponent,
   type ExecutionMode,
@@ -24,6 +25,7 @@ import {
   type LocalFileSystemPort,
   memorySessionProvider,
   promptComponent,
+  type SessionConfig,
   subagentComponent,
   type SubagentPreset,
   subagentTool,
@@ -173,11 +175,13 @@ async function parentTree(options: {
   readonly policy?: ApprovalPolicy
 }): Promise<Context> {
   const ctx = Context.create()
-  const containment = {
+  const containment: ContainmentService = {
     mode: options.mode ?? "full",
     enforcement: "none",
     backend: "none",
-  } as const
+    denialSignatures: [],
+    confine: (spec) => ({ command: spec.command, args: spec.args }),
+  }
   await ctx.use(eventsComponent()).await()
   await ctx.use(llmProvider(options.llm)).await()
   await ctx.use(toolsProvider([...(options.tools ?? [])])).await()
@@ -270,17 +274,18 @@ Deno.test("el árbol del hijo se retira al terminar", async () => {
 })
 
 Deno.test("el hijo hereda la contención del padre", async () => {
-  let mode: string | undefined
+  let inherited: ContainmentService | undefined
   const probe: Component = {
     inject: ["containment"],
     provide: [],
     apply: async function* (ctx) {
-      mode = ctx.containment.mode
+      inherited = ctx.containment
       // Sin efectos que retirar: cede un no-op para que la fiber quede activa de forma explícita.
       yield () => {}
     },
   }
   const ctx = await parentTree({ llm: scriptedLlm([]), mode: "workspace-write" })
+  const parent = ctx.get("containment") as ContainmentService
   await ctx.use(subagentComponent({ presets: [preset({ build: () => [probe] })], kinds: [] }))
     .await()
 
@@ -290,7 +295,11 @@ Deno.test("el hijo hereda la contención del padre", async () => {
     signal: new AbortController().signal,
   })
 
-  assertEquals(mode, "workspace-write")
+  // El hijo monta el servicio del padre, no una copia: hereda el modo **y** el punto de
+  // enforcement, así que su `shell` envuelve con el mismo backend.
+  assertEquals(inherited === parent, true)
+  assertEquals(inherited?.mode, "workspace-write")
+  assertEquals(typeof inherited?.confine, "function")
   await ctx.fiber.dispose()
 })
 
@@ -451,11 +460,18 @@ Deno.test("un preset que monta la capacidad de subagente viola la profundidad 1"
 })
 
 /** Config de la sesión padre, como la entrega el store a cada componente de la composición. */
-function parentConfig(id = "parent-1") {
+function parentConfig(id = "parent-1"): SessionConfig {
+  const containment: ContainmentService = {
+    mode: "full",
+    enforcement: "none",
+    backend: "none",
+    denialSignatures: [],
+    confine: (spec) => ({ command: spec.command, args: spec.args }),
+  }
   return {
     id,
     createdAt: "2026-01-01T00:00:00.000Z",
-    containment: { mode: "full", enforcement: "none", backend: "none" } as const,
+    containment,
     workspace: "/workspace",
   }
 }

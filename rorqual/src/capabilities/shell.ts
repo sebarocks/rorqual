@@ -10,7 +10,7 @@
  * 0. **Modo de ejecución (M3).** Una sesión `read-only` no lanza procesos: sin un sandbox no se
  *    puede saber si un comando solo lee, así que la interpretación conservadora es no ejecutarlo.
  *    En `workspace-write` y `full` rige la política de abajo; la contención adicional, si existe, la
- *    aplica el backend que el entrypoint pasa al `shell`.
+ *    aplica `containment.confine` después de autorizar y sobre el `argv` original (Fase 16).
  * 1. **Entrada validada.** Argumentos estructurados, nunca una cadena de shell: `command` y `args`
  *    viajan como argv, así que un espacio o un `;` dentro de un argumento es un carácter, no una
  *    frontera. Se rechazan bytes NUL en cualquier campo —un runtime los corta o los confunde con
@@ -33,6 +33,13 @@
  * 5. **Límites.** El plazo y el tope de salida son del provider; una llamada puede acortarlos,
  *    nunca ampliarlos. Al vencer el plazo o al abortarse el run se aborta la señal del runner, que
  *    debe matar el proceso.
+ *
+ * La contención de procesos (Fase 16) no cambia la puerta: la allowlist y `approval` deciden sobre
+ * el comando **original**, y solo después el backend envuelve el `argv`. Si el proceso termina con
+ * código distinto de cero y su `stderr` trae una firma de denegación del backend, el desenlace no es
+ * un resultado fallido sino `permission_denied` con la marca `[sandbox: …]`; un fallo del propio
+ * envoltorio (por ejemplo, el binario del sandbox ausente) sigue siendo el error del puerto, no una
+ * denegación.
  *
  * La salida se decodifica en UTF-8 **con reemplazo**, al contrario que el texto de `fs`: la salida
  * de un proceso es arbitraria, y un byte inválido no puede convertir un comando que terminó bien en
@@ -82,6 +89,13 @@ const SUMMARY_LIMIT = 200
 const ARGS_PREVIEW_CHARS = 4096
 /** Marcador que sustituye a un resumen recortado. */
 const ELLIPSIS = "\u2026"
+/**
+ * Caracteres de `stderr` que el mensaje de una denegación del sandbox reproduce.
+ *
+ * El mensaje viaja al contexto del modelo como error de la tool: la línea que identifica la
+ * denegación basta para actuar, y volcar el flujo completo gastaría el presupuesto de la llamada.
+ */
+const DENIAL_DETAIL_LIMIT = 300
 /** Decodificador tolerante: la salida de un proceso es arbitraria y no puede fallar la llamada. */
 const UTF8 = new TextDecoder("utf-8")
 
@@ -316,16 +330,37 @@ export function shellProvider(options: ShellProviderOptions): Component {
           // Entre la autorización y el lanzamiento pudo abortarse el run: un permiso concedido a
           // destiempo no puede arrancar un proceso.
           signal?.throwIfAborted()
+          // Envoltura del backend (Fase 16). Va **después** de autorizar: el backend no ve un
+          // comando que la allowlist o `approval` no aceptaron, y la allowlist sigue comparando el
+          // comando original, no el `bwrap`/`sandbox-exec` que lo envuelve. Las raíces escribibles
+          // son los roots del `shell` ya canonicalizados, que es la misma frontera que acota el
+          // `cwd`.
+          const confinedBy = containment !== undefined && containment.enforcement !== "none"
+            ? containment
+            : undefined
+          let command = parsed.command
+          let argv = args
+          if (confinedBy !== undefined) {
+            const confined = confinedBy.confine({ command, args, cwd }, await roots())
+            command = confined.command
+            argv = confined.args
+          }
           // Auditoría antes del efecto: el proceso se registra como irreversible antes de existir, y
           // una llamada denegada por la allowlist o por la autorización no llega hasta aquí.
           await report("run", "irreversible")
           return await spawn(runner, {
-            command: parsed.command,
-            args,
+            command,
+            args: argv,
             cwd,
             env,
             timeoutMs: Math.min(parsed.timeoutMs ?? timeoutMs, timeoutMs),
             maxOutputBytes: Math.min(parsed.maxOutputBytes ?? maxOutputBytes, maxOutputBytes),
+            ...(confinedBy === undefined ? {} : {
+              sandbox: {
+                backend: confinedBy.backend,
+                denialSignatures: confinedBy.denialSignatures,
+              },
+            }),
             ...(signal === undefined ? {} : { signal }),
           })
         },
@@ -463,10 +498,21 @@ async function spawn(
     readonly env: Readonly<Record<string, string>>
     readonly timeoutMs: number
     readonly maxOutputBytes: number
+    /**
+     * Envoltorio aplicado al comando (Fase 16): el backend que lo puso y sus firmas de denegación.
+     *
+     * Ausente cuando la sesión no tiene contención que aplicar: no hay backend al que atribuir una
+     * denegación ni firma que buscar.
+     */
+    readonly sandbox?: {
+      readonly backend: string
+      readonly denialSignatures: readonly string[]
+    }
     readonly signal?: AbortSignal
   },
 ): Promise<ShellResult> {
   const { command, args, cwd, env, timeoutMs, maxOutputBytes, signal } = options
+  const sandbox = options.sandbox
   // La señal que ve el runner combina la cancelación del run con el plazo de la capacidad: una sola
   // señal que mata el proceso, con el motivo distinguido por la bandera.
   const controller = new AbortController()
@@ -496,6 +542,14 @@ async function spawn(
   // presentarlo como éxito.
   signal?.throwIfAborted()
   if (timedOut) throw timedOutError(command, timeoutMs)
+  // La denegación del sandbox no es un fallo del comando: el proceso sí arrancó y el backend le
+  // negó un efecto. Solo se clasifica con un código distinto de cero —un comando que imprime el
+  // texto del dialecto y termina bien está informando, no denegando— y sobre el `stderr` completo,
+  // no sobre el recortado, para que una firma al final de un flujo largo no se pierda.
+  if (sandbox !== undefined && output.code !== 0) {
+    const denial = denialDetail(output.stderr, sandbox.denialSignatures)
+    if (denial !== undefined) throw sandboxDeniedError(sandbox.backend, denial)
+  }
 
   const stdout = truncate(output.stdout, maxOutputBytes)
   const stderr = truncate(output.stderr, maxOutputBytes)
@@ -505,6 +559,41 @@ async function spawn(
     stderr: decode(stderr.bytes),
     truncated: stdout.cut || stderr.cut,
   }
+}
+
+/**
+ * Línea del `stderr` que contiene una firma de denegación del sandbox.
+ *
+ * Se busca **por línea** y no en el flujo entero para que el mensaje lleve la línea útil y no el
+ * volcado completo, y se recorta porque el `stderr` ya está acotado pero un solo mensaje puede ser
+ * enorme y acabaría en el contexto del modelo. Las firmas son del envoltorio, no del comando: una
+ * firma genérica convertiría la salida normal en una denegación.
+ */
+function denialDetail(stderr: Uint8Array, signatures: readonly string[]): string | undefined {
+  if (signatures.length === 0) return undefined
+  for (const line of decode(stderr).split(/\r?\n/)) {
+    const detail = line.trim()
+    if (detail.length === 0) continue
+    if (!signatures.some((signature) => detail.includes(signature))) continue
+    return detail.length > DENIAL_DETAIL_LIMIT
+      ? `${detail.slice(0, DENIAL_DETAIL_LIMIT)}${ELLIPSIS}`
+      : detail
+  }
+  return undefined
+}
+
+/**
+ * Error estable de una denegación del sandbox.
+ *
+ * La marca `[sandbox: …]` es la parte que no se puede perder: distingue «el backend negó el efecto»
+ * de «el comando falló», y es lo que la guía enseña a leer. El código es `permission_denied` porque
+ * la operación no se autorizó, no porque el proceso estuviera mal escrito.
+ */
+function sandboxDeniedError(backend: string, detail: string): HarnessError {
+  return new HarnessError(
+    HarnessErrorCode.PERMISSION_DENIED,
+    `Sandbox denied the command [sandbox: ${backend}]: ${detail}`,
+  )
 }
 
 /** Error estable de un proceso que no terminó dentro del plazo. */

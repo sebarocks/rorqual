@@ -82,6 +82,17 @@ Cambia `repl` por `ask`, `serve` o `web`. Las tareas `deno task example:<host>:<
 desarrollo que envuelven estos comandos; `test:node` (la suite completa) sí necesita `deno` en
 `PATH`.
 
+En Deno, `deno task rorqual <modo> [flags]` reúne los permisos del despliegue, `.env` y
+`--no-prompt` sin fijar el modo, así que los flags se escriben tal cual:
+
+```bash
+deno task rorqual repl
+deno task rorqual serve --port 0
+deno task rorqual --profile dev web
+```
+
+Los `deno run …` de arriba siguen disponibles para ajustar los permisos a mano.
+
 El primer arranque siembra `profiles/dev/profile.json` en el home. `--profile dev` abre el repl con
 `read_file`, `write_file`, `edit_file` y `run_command` —la allowlist de `shell` del despliegue, con
 aprobación por llamada—; sin el flag rige la composición `default`. En Deno ese perfil necesita el
@@ -295,6 +306,20 @@ cubre ese hueco con los puertos por defecto y el comando permitido `Deno.execPat
 proceso, el `cwd` resuelto contra el root real y el ciclo de autorización completo —la solicitud se
 publica, el smoke la resuelve y solo entonces arranca el proceso; una denegada no arranca nada—.
 Requiere `--allow-run` (la tarea lo declara) y `--allow-read=.` para canonicalizar los roots.
+
+### `containment-smoke.ts` — smoke de la contención real con `bwrap` (Fase 16)
+
+```bash
+deno task smoke:containment
+```
+
+Los tests del backend prueban el `argv` con un runner falso; este smoke cruza el kernel. Monta una
+sesión `workspace-write` con el backend `bwrap` y los puertos de Deno: escribe dentro del workspace y
+la escritura fuera se deniega y se clasifica con la marca `[sandbox: bwrap]`, `read-only` no lanza
+procesos y el plazo mata el árbol del sandbox. Sin `bwrap` —o con namespaces de usuario
+deshabilitados— se omite con el motivo del probe, no finge una contención que no se aplicó. Requiere
+`--allow-run` (lanza `bwrap`), `--allow-read=.` y `--allow-write=.` para el workspace y las sesiones
+bajo `.scratch/`, y `--allow-env=RORQUAL_BWRAP` para apuntar a otro binario.
 
 ### `web-capability-smoke.ts` — smoke del puerto real de red de `web`
 
@@ -606,6 +631,7 @@ entorno.
 | `web-smoke.ts`             | `127.0.0.1` | —       | —                                   |
 | `profile-surface-smoke.ts` | `127.0.0.1` | —       | —                                   |
 | `shell-smoke.ts`           | —           | —       | lectura (vía `smoke:shell`)         |
+| `containment-smoke.ts`     | —           | sí      | `.scratch` (smoke:containment)      |
 | `web-capability-smoke.ts`  | `127.0.0.1` | —       | —                                   |
 | `deployment-smoke.ts`      | —           | —       | `.rorqual` (vía `smoke:deployment`) |
 | `skills-smoke.ts`          | —           | —       | lectura de `examples/skills`        |

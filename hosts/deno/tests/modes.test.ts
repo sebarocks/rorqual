@@ -2,6 +2,7 @@
 import { assert, assertEquals } from "@std/assert"
 import { compose, launch, type LaunchLayout, parse, resolveLayout } from "@rorqual/launcher"
 import { runModesContract } from "../../../tools/platform-contract/modes.ts"
+import { bwrapBackend, readBwrapVerdict } from "@rorqual/sandbox"
 import { createDenoHarness, rootOptions, VERSION } from "../mod.ts"
 
 runModesContract(
@@ -182,6 +183,18 @@ Deno.test("deno: capabilities monta shell con la allowlist del despliegue", () =
     list.some((component) => component.provide?.includes("fs")),
     "the deployment must mount the fs capability",
   )
+})
+
+Deno.test("deno: rootOptions publica el backend y el veredicto de contención", () => {
+  const verdict = readBwrapVerdict({ code: 0 })
+  const backend = bwrapBackend({ verdict })
+  const options = rootOptions({ layout: testLayout(), containment: { verdict, backend } })
+  assertEquals(options.containment, backend)
+  assertEquals(options.containmentVerdict, verdict)
+  // Sin probe no hay backend: el store falla cerrado para `workspace-write`.
+  const plain = rootOptions({ layout: testLayout() })
+  assertEquals(plain.containment, undefined)
+  assertEquals(plain.containmentVerdict, undefined)
 })
 
 Deno.test("deno: las reglas persistentes caen en el home y --local las deja en el workspace", async () => {

@@ -10,7 +10,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                                                                                                                                                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026), contrastada con el código en noviembre de 2026                                                                                                                                                                                                                                 |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22, M23 y M24 implementadas (D120–D232); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos) y la deuda P1–P34 |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22, M23 y M24 implementadas (D120–D232); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos) y la deuda P1–P39. **La Fase 16 (contención de procesos) está cerrada** (E16.1–E16.5, D233–D238): sandbox de procesos en Linux con `bwrap`; macOS queda en **P39** y Windows en **P37** |
 | Alcance    | Veinticuatro mejoras (M1–M24; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md) y M24 en [`fase-15-plan.md`](archive/fase-15-plan.md)) y veintiuna preguntas (Q1–Q21), varias ya respondidas                                                                                                                                                                                                     |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/)                                                    |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                                                          |
@@ -90,7 +90,7 @@ otros tres tienen una TUI.
 | SDK o RPC para integrar           | ✅     | ✅ | ✅       | ✅    | ⚠️ sin SDK |
 | Subagentes                        | ✅     | ❌ | ✅       | ✅    | ✅          |
 | Aprobaciones por llamada          | ✅     | ❌ | ✅       | ✅    | ✅          |
-| Sandbox de sistema operativo      | ✅     | ❌ | ❌       | ✅    | ⚠️ P9.3    |
+| Sandbox de sistema operativo      | ✅     | ❌ | ❌       | ✅    | ✅ Linux   |
 | Reglas de permiso persistentes    | ❌     | ❌ | ✅       | ✅    | ✅          |
 | Descubrimiento de tools           | ❌     | ✅ | ❌       | ✅    | ✅          |
 | ACP (integración con editores)    | ✅     | ❌ | ✅       | ❌    | ✅ v1      |
@@ -104,9 +104,10 @@ Cuatro lecturas:
    subconjunto v1 (M21).
 2. **La confianza tiene cuatro respuestas legítimas** y ninguna gratis: sandbox del sistema
    operativo (Codex), sandbox más aprobación (DSH), permisos con reglas guardadas (OpenCode), o
-   confiar en el contenedor y no preguntar (pi). Rorqual tiene la política más explícita y la
-   contención más débil: el contrato de modos existe y falla cerrado, pero sin backend la contención
-   real sigue siendo el contenedor (**P9.3**).
+   confiar en el contenedor y no preguntar (pi). Rorqual tiene la política más explícita y, desde la
+   Fase 16, un sandbox de procesos en Linux; la red (**P35**), las lecturas (**P36**) y la ejecución
+   in-process (D216) siguen sin contención nativa, así que para trabajo hostil la frontera sigue
+   siendo el contenedor.
 3. **El tamaño no es el problema de Rorqual; el orden sí.** pi demuestra que un harness "mínimo"
    supera las 400 000 líneas rastreadas: el minimalismo se paga en infraestructura, no en features.
    La pregunta útil no es cuántas capacidades copiar sino cuáles van primero.
@@ -176,8 +177,8 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 - **Estado.** Implementada (D123): contrato de modos por sesión, validación y reporte en el store,
   `shell` sin procesos en `read-only`, postura en [`confianza.md`](confianza.md) y plan en
-  [`fase-8-plan.md`](archive/fase-8-plan.md). Los backends nativos quedan en **P9.3**; la contención
-  real de hoy es el contenedor.
+  [`fase-8-plan.md`](archive/fase-8-plan.md). La Fase 16 cerró **P9.3** en Linux con `bwrap`
+  (D233–D238); macOS queda en **P39**.
 
 - **Problema.** El confinamiento de hoy es política (allowlist, roots), no contención. Si la
   allowlist incluye `git` o `node`, el agente escribe dentro del mismo mundo que el harness; no hay
@@ -739,6 +740,51 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Qué falta.** Raíces por URL, skills empaquetadas como assets del despliegue y un runtime para los
   scripts. `SkillsService` ya tiene la forma para admitirlos sin tocar al consumidor.
 
+### Deuda que abre la Fase 16 (P35–P39)
+
+La Fase 16 cierra **P9.3** para Linux: el sandbox de procesos contiene los efectos de archivo de
+`shell` con `bwrap`, el host lo prueba al arrancar y sin backend el modo falla cerrado. Lo que queda
+fuera se abre como deuda con decisión propia, no como una rama del backend.
+
+**P35 — Contención de red.**
+- **Problema.** El proceso conserva la red del host: un comando puede hablar con cualquier destino y
+  exfiltrar lo que leyó. D235 dejó la red fuera de la v1 a propósito.
+- **Opciones.** `--unshare-net` (aislado total, rompe el proveedor del modelo y cualquier descarga),
+  allowlist por proxy autenticado (Kilo) o contenedor con política de red (pi). Cada una tiene coste
+  de producto y un agujero distinto.
+- **Qué falta.** Decidir el caso de uso antes de construir: el proxy con SNI y DNS del lado
+  confiable no es una tarde de trabajo.
+
+**P36 — Contención de lecturas.**
+- **Problema.** `shell` sigue leyendo todo el sistema y `fs` acota por roots; si el objetivo es la
+  exfiltración, el eje que falta es un perfil de lecturas o reglas de `deny-read`.
+- **Qué falta.** Un perfil que monte solo lo necesario (raíces del `fs` más lo que el comando
+  declare) o reglas de lectura del backend. Cambia la compatibilidad de las herramientas.
+
+**P37 — Backend de Windows.**
+- **Problema.** No hay jaula: AppContainer, token restringido o Job Object exigen un helper nativo
+  que JSR no publica. El probe del host declara la ausencia y `workspace-write` falla cerrado.
+- **Qué falta.** El helper, su build por arquitectura y el empaquetado de **P38**.
+
+**P38 — Empaquetado de binarios y fallback Landlock.**
+- **Problema.** Hoy `bwrap` es un binario del sistema: un host que no lo tenga —o que no permita
+  namespaces de usuario— no tiene sandbox. Landlock no necesita privilegios y sería el fallback
+  natural.
+- **Qué falta.** Bundle con hash por plataforma o un launcher Landlock; los dos son binarios nativos
+  y un release que el registro no publica hoy.
+
+**P39 — Seatbelt funcional en macOS.**
+- **Problema.** `sandbox/src/seatbelt.ts` existe con el contrato, el perfil `(deny default)` y el
+  probe, pero **no se verificó en un Mac real y ningún host lo monta**. `probeSandbox` devuelve el
+  veredicto cerrado en darwin y `workspace-write` falla cerrado con el motivo.
+- **Hoy.** El arnés de macOS sigue sin sandbox; `full` funciona como siempre y el arranque con
+  `workspace-write` dice qué falta.
+- **Qué falta.** Verificar el perfil en macOS (escritura dentro y fuera, herramientas reales),
+  ajustar `mach-lookup` y `sysctl`, fijar el locale de las firmas de denegación —no hay `--setenv`—,
+  conectar `probeSandbox` al backend y correr `smoke:containment` en darwin (manual, sin CI).
+  **Q4** también se decide aquí: sin Job Object, el *reaping* de descendientes es más débil; si el
+  perfil no cubre el árbol, el grado baja a `partial` y se documenta.
+
 ### Deuda que abre el cierre de decisiones del nivel 3 (P28–P30)
 
 [`nivel-3.md`](nivel-3.md) cerró sus 24 decisiones y sus cuatro preguntas residuales en **D201–D225**.
@@ -746,7 +792,8 @@ Tres deudas salen de ahí; las tres están **fuera del plan del nivel 3** y ning
 
 **P28 — Contención de artefactos por WASM.**
 - **Problema.** Un artefacto corre in-process con el poder del proceso, y D216 aceptó ese privilegio y
-  lo declaró en la tarjeta en lugar de prometer contención. No hay backend de contención (P9.3).
+  lo declaró en la tarjeta en lugar de prometer contención. El sandbox de procesos de la Fase 16 no
+  cubre artefactos in-process (D216).
 - **Propuesta.** Un nodo `format: "wasm"` que el **host** instancia, con el objeto de imports como
   superficie de capacidades declarada: el artefacto solo usa las puertas que el host le abre. Es la
   única contención real disponible sin sandbox nativo, y la que haría tratable un modo de terceros con
@@ -875,9 +922,9 @@ provisional de `web` —enlace de lanzamiento, cliente básico, catálogo único
 replanteo como bifurcación: se toma el camino 2 y el camino 1 no se compromete. **M20** (D182)
 implementó ese camino: `mount: "profile"`, host de superficie e invariante 10. **M21** (D184–D192)
 dejó el modo `acp`, los permisos, las tools y los diffs, con su smoke. Queda el backlog: **M17 (REPL
-extensible, entrega (b))** y la deuda de cada ficha (**P9.3**, **P10.6**, **P14**, **P16**, **P17**,
-**P19**, **P20** y **P22–P30**). **M11** cerró los subagentes (D193–D200), **M22** el markdown del
-cliente (D183) y **M23** el MCP por sesión (D188–D190).
+extensible, entrega (b))** y la deuda de cada ficha (**P10.6**, **P14**, **P16**, **P17**,
+**P19**, **P20**, **P22–P30** y **P35–P39**). **M11** cerró los subagentes (D193–D200), **M22** el
+markdown del cliente (D183) y **M23** el MCP por sesión (D188–D190).
 
 Por qué así y no de otra forma:
 
@@ -1055,10 +1102,11 @@ Lo que sigue, en el orden de la sección 8.
     `lexer` con procedencia registrada, mapper propio a nodos y render al cerrar el mensaje; el
     sellado por bloques durante el streaming queda como incremento. Plan en
     [`markdown-cliente-web.md`](markdown-cliente-web.md).
-12. **Deuda abierta.** Los backends nativos de contención (**P9.3**), la descomposición plugin-first
-    de `fs` (**P14**), la publicación dual (**P10.6**), los perfiles (**P17**), las extensiones
-    (**P19** y la confirmación tipada **P20**) y la deuda de subagentes (**P22–P27**) se siguen en
-    las fichas de cada mejora. **M16.5**
+12. **Deuda abierta.** La contención nativa (**P9.3** cerrada para Linux con `bwrap`; macOS en
+    **P39** y Windows en **P37**), la red y las lecturas (**P35**, **P36**), el empaquetado de
+    binarios (**P38**), la descomposición plugin-first de `fs` (**P14**), la publicación dual
+    (**P10.6**), los perfiles (**P17**), las extensiones (**P19** y la confirmación tipada **P20**) y
+    la deuda de subagentes (**P22–P27**) se siguen en las fichas de cada mejora. **M16.5**
     (publicación del paquete de autoría) queda fuera de alcance por **D173**; reabrirlo es una
     decisión nueva.
 13. **Nivel 3: cerrado.** [`nivel-3.md`](nivel-3.md) cerró sus

@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert"
 import { type Component, Context, FiberState } from "@stroma/core"
 import {
   approvalComponent,
+  type ContainmentService,
   eventsComponent,
   type ExecutionMode,
   HarnessError,
@@ -95,7 +96,16 @@ function containmentProvider(mode: ExecutionMode): Component {
     inject: [],
     provide: ["containment"],
     apply: async function* (ctx) {
-      yield ctx.provide("containment", { mode, enforcement: "none", backend: "test" })
+      yield ctx.provide(
+        "containment",
+        {
+          mode,
+          enforcement: "none",
+          backend: "test",
+          denialSignatures: [],
+          confine: (spec, _roots) => ({ command: spec.command, args: spec.args }),
+        } satisfies ContainmentService,
+      )
     },
   }
 }

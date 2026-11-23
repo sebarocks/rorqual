@@ -7,7 +7,8 @@
 import { isPresentation, parse, readProfileRequest } from "./args.ts"
 import { resolveModeRegistry } from "./mode-plugin.ts"
 import { compose, resolveComposition, resolveLaunchPlan } from "./compose.ts"
-import { readExtensionIndex } from "@rorqual/harness"
+import { readExtensionIndex, resolveContainment } from "@rorqual/harness"
+import type { ExecutionMode } from "@rorqual/harness"
 import { LauncherError } from "./errors.ts"
 import { resolveLayout } from "./layout.ts"
 import {
@@ -127,14 +128,27 @@ export async function launch<P extends LauncherPorts>(
       return 2
     }
     let layout: LaunchLayout
+    let root: RootOptions
     let resolved: Awaited<ReturnType<typeof resolveComposition>>
     let plan: Awaited<ReturnType<typeof resolveLaunchPlan>>
     try {
       layout = resolveLayout(parsed.selection, config.ports)
-      const root = resolveRoot(config.root, layout)
+      root = await resolveRoot(config.root, layout)
       // `--show` valida la composición, las capacidades y el cierre sin montar nada: el registro y
       // los validadores se ejercitan, pero no se crea una sesión ni se toca el transporte.
-      resolved = await resolveComposition(root, parsed.selection, config.ports, layout)
+      //
+      // Un modo que el host no puede aplicar no impide describir la composición: el store no se
+      // monta con ese modo, así que la validación —que solo mira claves— se hace con `full`. El
+      // reporte de contención ya dice que el modo no está disponible y por qué; fallar aquí
+      // escondería justo lo que `--show` viene a contar.
+      const mode = parsed.selection.root.executionMode ?? "full"
+      const showSelection = resolveContainment(mode, root.containment) === undefined
+        ? {
+          ...parsed.selection,
+          root: { ...parsed.selection.root, executionMode: "full" as const },
+        }
+        : parsed.selection
+      resolved = await resolveComposition(root, showSelection, config.ports, layout)
       plan = loaded === undefined ? undefined : await resolveLaunchPlan({
         profile: loaded,
         selection: parsed.selection,
@@ -159,6 +173,7 @@ export async function launch<P extends LauncherPorts>(
         layout,
         resolved.options,
         resolved.closure,
+        root,
         plan,
       ),
     )
@@ -174,7 +189,10 @@ export async function launch<P extends LauncherPorts>(
   let handle: Handle
   try {
     const layout = resolveLayout(parsed.selection, config.ports)
-    const root = resolveRoot(config.root, layout)
+    const root = await resolveRoot(config.root, layout)
+    // El modo pedido se comprueba con el veredicto del host **antes** de componer: el store también
+    // falla cerrado, pero aquí el mensaje puede decir qué instalar y cómo arrancar sin contención.
+    assertContainmentAvailable(root, parsed.selection.root.executionMode ?? "full")
     handle = await compose(
       registry,
       parsed.selection,
@@ -288,8 +306,33 @@ async function renderProfileList<P extends LauncherPorts>(
   return renderProfiles(lines)
 }
 
-function resolveRoot(source: RootOptionsSource, layout: LaunchLayout): RootOptions {
-  return typeof source === "function" ? source(layout) : source
+/**
+ * Resuelve los datos de despliegue.
+ *
+ * Una fuente puede ser asíncrona (Fase 16): el probe de contención es I/O y se espera solo cuando
+ * el arranque necesita el árbol. `--show` y el montaje consumen así el mismo veredicto.
+ */
+async function resolveRoot(
+  source: RootOptionsSource,
+  layout: LaunchLayout,
+): Promise<RootOptions> {
+  return typeof source === "function" ? await source(layout) : source
+}
+
+/**
+ * Falla cerrado si el modo pedido no tiene backend, con la acción a mano.
+ *
+ * El store también rechaza el alta, pero su mensaje no sabe de plataformas ni de flags: aquí el
+ * motivo del probe viaja tal cual y la salida sin contención se nombra explícitamente (D234, D237).
+ */
+function assertContainmentAvailable(root: RootOptions, mode: ExecutionMode): void {
+  if (resolveContainment(mode, root.containment) !== undefined) return
+  const reason = root.containmentVerdict?.reason ?? "this host provides no sandbox backend"
+  throw new LauncherError(
+    "unavailable",
+    `execution mode "${mode}" is not available: ${reason}. ` +
+      "Start with --execution-mode full to run without containment.",
+  )
 }
 
 function asLauncherError(error: unknown): LauncherError | undefined {

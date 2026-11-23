@@ -220,6 +220,18 @@ nodos del árbol de sesión en orden de montaje, con sus claves, y la huella del
 da lo mismo como dato para una máquina. Con la composición en nodos (A1) deja de ser una promesa
 parcial: lo que imprime es el árbol que se monta, ni más ni menos.
 
+La línea `contención:` publica el veredicto del probe del host para el modo pedido:
+`contención: workspace-write (full, backend bwrap)` cuando el sandbox se puede aplicar, y
+`contención: workspace-write no disponible · <motivo>` cuando no. Usa el mismo `resolveContainment`
+que el alta de sesión, así que no promete un grado que el store rechazaría; si el modo no está
+disponible, `--show` lo describe igual y el arranque falla cerrado con la acción
+(`--execution-mode full`).
+
+Los datos de despliegue (`RootOptionsSource`) pueden ser una función **asíncrona** del layout: el
+probe de contención es I/O y se resuelve solo cuando el arranque necesita el árbol —`--show` o
+montar—, nunca en `--help`, `--version` o `--list-modes`. Los hosts de la Fase 16 lo usan para
+aportar `containment` y `containmentVerdict`.
+
 ## 8. Arranque de `serve` y `web`
 
 - El carrier **falla cerrado** sin identidad: `serve` sin `--token` genera 32 bytes en hexadecimal y
