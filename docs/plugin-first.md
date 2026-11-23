@@ -2,13 +2,13 @@
 
 ## Metadatos
 
-| Campo        | Valor                                                                                                                                                  |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Estado       | **Vigente (D131).** Norma de arquitectura para capacidades nuevas y para la revisión de las existentes                                                 |
-| Origen       | Estrategia de la etapa 4 (D127–D129), contraste con DSH (`research/deepseek-harness/packages/fs`) y requisito del despliegue de extensiones (M14, M16) |
-| Ámbito       | `@rorqual/harness`, plataformas, ejemplos y composiciones                                                                                              |
-| Verificación | Checklist de §7 en la revisión de cada entrega                                                                                                         |
-| Deuda        | **P14**: descomposición plugin-first de `fs` (M10) y revisión de `shell` y `web`, que hoy tienen la misma forma de capacidad concentrada               |
+| Campo        | Valor                                                                                                                                                              |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Estado       | **Vigente (D131).** Norma de arquitectura para capacidades nuevas y para la revisión de las existentes                                                             |
+| Origen       | Estrategia de la etapa 4 (D127–D129), contraste con DSH (`research/deepseek-harness/packages/fs`) y requisito del despliegue de extensiones (M14, M16)             |
+| Ámbito       | `@rorqual/harness`, plataformas, ejemplos y composiciones                                                                                                          |
+| Verificación | Checklist de §7 en la revisión de cada entrega                                                                                                                     |
+| Deuda        | **P14**: descomposición plugin-first de `fs` (M10) y revisión de `shell` y `web`. Planificada en [`fase-17-plan.md`](fase-17-plan.md) con las decisiones D240–D254 |
 
 ## 1. Por qué
 
@@ -220,6 +220,13 @@ provider mínimo sobre un puerto con lock y escritura atómica; plugin de observ
 eventos; política de autorización; contención por llamada compartida con `shell`; tools y
 presentación separadas; composición por defecto con la política segura. Revisar después `shell` y
 `web`.
+
+La fase está planificada en [`fase-17-plan.md`](fase-17-plan.md) junto con **P13**. Las decisiones
+D240–D254 fijan el alcance: la autorización se queda en `approval` (D244), la contención por llamada
+es del backend y pasa a **P43** (D245), y la revisión de `shell`/`web` se dictamina sin cambios de
+código (D249). Además, el `FsBackend` pasa a inyectarse en la composición y declara sus features
+(D251–D252): un backend sin filesystem local (R2/OPFS) monta solo las tools que puede ofrecer, y los
+backends reales quedan en **P47**/**P48**. Esta sección se actualiza al cerrar la fase.
 
 ## 10. No objetivos
 
