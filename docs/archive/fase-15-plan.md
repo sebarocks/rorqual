@@ -1,17 +1,22 @@
 # Plan de la Fase 15 — Skills conforme a Agent Skills (M24)
 
-> **Plan abierto, no implementado.** Este documento vive en `docs/mejoras/` mientras la fase está
-> abierta; al cerrarla se mueve a [`../archive/`](../archive/) con el banner de histórico, como los
-> planes de las fases 6 a 14. Hasta entonces es la fuente de verdad del alcance, las decisiones y
-> las pruebas de M24. Las fichas de otras mejoras siguen en
-> [`../mejoras-pendientes.md`](../mejoras-pendientes.md): este documento no las reemplaza.
+> **Histórico.** Fase cerrada: M24.1–M24.4 implementadas con **D228–D232** registradas en
+> [`../development-log.md`](../development-log.md). Se conserva como registro de diseño y de las
+> decisiones; el estado vigente está en el log, la forma de uso en
+> [`../guia-uso.md`](../guia-uso.md#skills-instrucciones-bajo-demanda-m24) y la ficha de la mejora en
+> [`../mejoras-pendientes.md`](../mejoras-pendientes.md). La deuda que abre la fase es **P31–P34**.
+
+> **Nota de cierre.** El reparto aprobado se movió por dependencia técnica: raíces de usuario,
+> `resolveUserDirectory`, el listado de recursos y la recarga entraron con M24.1–M24.2, y M24.3
+> añadió `/skill` y los subagentes. Las desviaciones están registradas en el log antes de corregir
+> este documento, que se conserva tal como se aprobó.
 
 ## Metadatos
 
 | Campo        | Valor                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen       | Comparación con DSH, pi, OpenCode, Kilo, Codex, Hermes y Autolith (`research/`, `comparativa-harnesses.md`), la especificación [Agent Skills](https://agentskills.io/specification.md) y la [guía de implementación de cliente](https://agentskills.io/client-implementation/adding-skills-support.md). La tabla de [`mejoras-pendientes.md`](../mejoras-pendientes.md#L88) ya marcaba ❌ en Skills desde octubre de 2026. |
-| Estado       | **Plan. Nada implementado.** La suite declara **1137 tests** y `deno task verify` está en 0; no hay ninguna aparición de «skill» en `rorqual/`, `hosts/`, `launcher/` ni `web/`.                                                                                                                                                                                                                                           |
+| Estado       | **Histórico: implementada (M24.1–M24.4).** El plan se aprobó con 1137 tests y `verify` en 0; al cerrar, la suite tiene **1195** y `verify` sigue en 0.                                                                                                                                                                                                                                           |
 | Decisión     | **Adoptar el estándar Agent Skills como contrato**, no inventar un formato propio. Rorqual ofrece el formato como cliente: descubre, divulga y activa skills de otros clientes sin conversión.                                                                                                                                                                                                                             |
 | Decisiones   | **D228–D232** se registran al aprobar el plan; **P31–P34** como deuda nueva. Nada entra en `development-log.md` hasta la primera entrega.                                                                                                                                                                                                                                                                                  |
 | Estrategia   | **Núcleo conforme primero, superficies después.** Descubrimiento, frontmatter, catálogo y tool de carga en M24.1; raíces de usuario y recursos en M24.2; superficies y subagentes en M24.3; conformidad y cierre en M24.4.                                                                                                                                                                                                 |

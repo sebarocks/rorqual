@@ -15,6 +15,13 @@
 > las tools del agente, el builder con su análisis y la composición Creator con la recarga diferida
 > están hechos (M16.2–M16.4): ver [`fase-14-plan.md`](archive/fase-14-plan.md).
 
+> **Una skill no es un artefacto de perfil (M24).** Las skills conformes a Agent Skills son datos
+> —texto y recursos en disco—, no módulos ESM que se despliegan y se aprueban por hash. Se descubren
+> en `.rorqual/skills` y `.agents/skills` del proyecto y en las raíces del usuario, y su
+> [guía de uso](guia-uso.md#skills-instrucciones-bajo-demanda-m24) describe el formato y los límites.
+> Envolver una skill en una extensión obligaría a escribir código por cada skill y a aprobarla por
+> hash, que es justo lo que no hace falta para un archivo de texto.
+
 Este documento fija el modelo. No describe implementación ni historial de decisiones; el §8 se
 conserva solo para explicar qué se retiró y por qué.
 

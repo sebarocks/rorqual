@@ -35,6 +35,10 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
 - Los **artefactos de extensión corren in-process** y no están sujetos al modo (§14 del modelo). Una
   extensión maliciosa tiene los permisos del proceso; la aprobación es la barrera y es una barrera
   de decisión, no de ejecución.
+- **Las skills son texto inerte** (M24): descubrir una skill no ejecuta nada y cargarla sólo lee un
+  archivo. No se aprueban al descubrirlas —igual que `AGENTS.md`— y `allowed-tools` no exime de
+  aprobación: los efectos que una skill ordene pasan por las puertas de siempre. Lo que sí puede
+  hacer una skill es **dirigir** al modelo, y eso es una superficie de prompt, no de ejecución.
 - **La composición `capabilities` (M13)** monta `approval` con política `ask`, `fs` **escribible**
   con sus tools y el host de extensiones cuando hay store. Las puertas de la escritura siguen siendo
   el modo de la sesión y la aprobación por llamada, pero la composición decide que la capacidad

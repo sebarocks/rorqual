@@ -343,6 +343,28 @@ a montar y `removeProfileArtifact` + recarga la desmontan. El artefacto vive en
 `.rorqual/smoke-deployment/profiles/dev/extensions/<componente>/<hash>/mod.js`; la tarea declara
 `--allow-read=.rorqual` y `--allow-write=.rorqual`.
 
+### `skills/release-notes/` — skill de ejemplo y `skills-smoke.ts` (M24)
+
+Una skill completa en el formato Agent Skills: frontmatter con `license`, `compatibility`, `metadata`
+y `allowed-tools`, cuerpo Markdown y dos recursos (`references/format.md`, `scripts/collect.sh`). Su
+`description` es la que el modelo ve en el catálogo; el cuerpo sólo viaja cuando hace falta.
+
+```bash
+deno task smoke:skills
+```
+
+El smoke monta `skillsComponent` con el puerto real de Deno y `projectDirs: ["examples/skills"]`,
+comprueba que el catálogo anuncia `release-notes` sin filtrar el cuerpo, y activa la skill con
+`load_skill`: el resultado trae el cuerpo, el directorio base y los recursos listados. No usa red ni
+credenciales.
+
+La skill se valida con la herramienta de referencia del estándar (requiere `uv`; el comando se ejecuta
+a mano, no forma parte de `deno task verify`):
+
+```bash
+uvx --from skills-ref agentskills validate examples/skills/release-notes
+```
+
 ### Política viva y auditoría (Fase 6.5)
 
 Cada capacidad publica un servicio cuyo `update(patch)` cambia su **política viva** sin recargar la
@@ -586,3 +608,4 @@ entorno.
 | `shell-smoke.ts`           | —           | —       | lectura (vía `smoke:shell`)         |
 | `web-capability-smoke.ts`  | `127.0.0.1` | —       | —                                   |
 | `deployment-smoke.ts`      | —           | —       | `.rorqual` (vía `smoke:deployment`) |
+| `skills-smoke.ts`          | —           | —       | lectura de `examples/skills`        |

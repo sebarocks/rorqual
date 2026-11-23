@@ -10,8 +10,8 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                                                                                                                                                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026), contrastada con el código en noviembre de 2026                                                                                                                                                                                                                                 |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22 y M23 implementadas (D120–D200); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos), M24 (skills, M24.1 hecha) y la deuda P1–P30 |
-| Alcance    | Veintitrés mejoras (M1–M23; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md)) y diecisiete preguntas (Q1–Q17), varias ya respondidas                                                                                                                                                                                                     |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22, M23 y M24 implementadas (D120–D232); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos) y la deuda P1–P34 |
+| Alcance    | Veinticuatro mejoras (M1–M24; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md) y M24 en [`fase-15-plan.md`](archive/fase-15-plan.md)) y veintiuna preguntas (Q1–Q21), varias ya respondidas                                                                                                                                                                                                     |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/)                                                    |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                                                          |
 
@@ -70,12 +70,12 @@ No hay siglas de tamaño. Cada ficha dice una de estas tres palabras:
 ## 2. Qué dice la comparación
 
 Antes de las fichas, el patrón que justifica casi todas. La tabla refleja el estado del código en
-noviembre de 2026: M1–M15, M16.1–M16.4, M18–M21, M22 y M23 están implementadas y M17 en curso,
-así que la columna de Rorqual cambió respecto de la primera versión de este documento. Se mantienen
-los cuatro harness de la comparación original. De las cuatro herramientas comparadas, entre dos y
-cuatro coinciden en cada fila; donde Rorqual sigue fuera es en ejecución de código del modelo, SDK
-publicado y sandbox de sistema operativo —skills está en curso con M24—, y su superficie principal
-sigue siendo un REPL de líneas donde los otros tres tienen una TUI.
+noviembre de 2026: M1–M15, M16.1–M16.4, M18–M24 están implementadas y M17 en curso, así que la
+columna de Rorqual cambió respecto de la primera versión de este documento. Se mantienen los cuatro
+harness de la comparación original. De las cuatro herramientas comparadas, entre dos y cuatro
+coinciden en cada fila; donde Rorqual sigue fuera es en ejecución de código del modelo, SDK publicado
+y sandbox de sistema operativo, y su superficie principal sigue siendo un REPL de líneas donde los
+otros tres tienen una TUI.
 
 | Capacidad                         | DSH    | pi | OpenCode | Codex | Rorqual    |
 | --------------------------------- | ------ | -- | -------- | ----- | ---------- |
@@ -85,7 +85,7 @@ sigue siendo un REPL de líneas donde los otros tres tienen una TUI.
 | System prompt y AGENTS.md         | ✅     | ✅ | ✅       | ✅    | ✅          |
 | Escritura y edición de archivos   | ✅     | ✅ | ✅       | ✅    | ✅          |
 | MCP                               | ✅     | ✅ | ✅       | ✅    | ✅          |
-| Skills                            | ✅     | ✅ | ✅       | ✅    | ⚠️ M24     |
+| Skills                            | ✅     | ✅ | ✅       | ✅    | ✅ M24     |
 | Ejecución de código del modelo    | ✅     | ✅ | ✅       | ✅    | ❌          |
 | SDK o RPC para integrar           | ✅     | ✅ | ✅       | ✅    | ⚠️ sin SDK |
 | Subagentes                        | ✅     | ❌ | ✅       | ✅    | ✅          |
@@ -100,8 +100,8 @@ Cuatro lecturas:
 
 1. **El mínimo de categoría ya se alcanza, con dos huecos.** Escritura, MCP, subagentes, reglas
    persistentes y descubrimiento de tools entraron con M10, M12, M11, M4b y M12.3; skills entró con
-   M24, abierta en M24.1. Siguen fuera la ejecución de código del modelo y un SDK publicado; ACP ya
-   cubre su subconjunto v1 (M21).
+   M24. Siguen fuera la ejecución de código del modelo y un SDK publicado; ACP ya cubre su
+   subconjunto v1 (M21).
 2. **La confianza tiene cuatro respuestas legítimas** y ninguna gratis: sandbox del sistema
    operativo (Codex), sandbox más aprobación (DSH), permisos con reglas guardadas (OpenCode), o
    confiar en el contenedor y no preguntar (pi). Rorqual tiene la política más explícita y la
@@ -680,6 +680,65 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   `mcpCapabilities.http` se anuncie.
 - **Depende de.** M12 (cliente MCP) y M21 (ACP), ambas hechas.
 
+### Skills conforme a Agent Skills (M24)
+
+- **Estado.** **Implementada (D228–D232).** Plan en
+  [`fase-15-plan.md`](archive/fase-15-plan.md), entregas M24.1–M24.4. Rorqual consume el estándar
+  como **cliente**: descubre, anuncia y activa las skills de otros clientes sin conversión, y no
+  publica skills ni un registro.
+- **Problema.** M8 implementó las instrucciones (`AGENTS.md`/`CLAUDE.md`) y M12.3 la exposición
+  diferida de tools; skills quedó fuera de las dos. Era uno de los tres huecos que comparten los
+  cuatro harnesses de referencia, y la tabla de §2 lo marcaba en rojo desde octubre de 2026.
+- **Evidencia.** DSH, pi, OpenCode y Codex tienen skills; pi exige confianza para las del proyecto,
+  OpenCode pide permiso al activar, Codex mantiene deshabilitada una capa de proyecto y DSH y Hermes
+  no gatean. La convención cross-client es `.agents/skills`, y el formato es el de la especificación
+  [Agent Skills](https://agentskills.io/specification).
+- **Decisión.** Capacidad de **contexto** con puerto opcional —no artefacto de perfil: una skill es
+  dato, no código—; raíces de proyecto con frontera en `.git` más raíces de usuario, con precedencia
+  explícita; id = nombre del directorio; catálogo de `name` y `description` en la sección 200 del
+  prompt; activación con `load_skill` (`seam`, sin aprobación); `allowed-tools` se conserva y **no**
+  se aplica; compactación con marcador de recarga en el resumen.
+- **Coste.** Pequeña: ~1.200 líneas de producción y ~840 de pruebas, sin dependencias nuevas.
+- **Riesgos.** El parser es el riesgo mayor (subconjunto documentado, con diagnóstico en cada
+  omisión); inyección en el catálogo (escapado XML y efectos bajo aprobación); crecimiento del
+  contexto (`maxSkills`, bytes y recorte); barrido de rutas (frontera `.git`); symlinks (aceptado, la
+  contención es del backend); catálogo obsoleto sin watcher (P31); scripts de skill (P34).
+- **Preguntas.** Q18–Q21, respondidas en §9.
+- **Relación.** Abre **P31–P34**. Se apoya en D127 (secciones del prompt) y en la contención de `fs`.
+- **Depende de.** Nada.
+
+### Deuda que abre M24 (P31–P34)
+
+**P31 — Recarga en caliente de skills.**
+- **Problema.** Sin watcher, una skill nueva no aparece hasta `/skills reload` o hasta abrir otra
+  sesión; el catálogo es una foto del montaje o de la última recarga explícita.
+- **Hoy.** `reload()` y el comando existen; el cuerpo se relee en cada activación, así que una
+  edición del cuerpo sí se ve. La sección se refresca en el turno siguiente.
+- **Qué falta.** Observar las raíces con un puerto que no existe —`readDir` no notifica— y refrescar
+  sin intervención. El estándar lo recomienda y ningún harness del corpus lo resuelve igual.
+
+**P32 — Confianza de proyecto y activación aprobada.**
+- **Problema.** Rorqual no tiene noción de «workspace confiable»: descubrir una skill no ejecuta
+  nada, así que no hay gate, igual que con `AGENTS.md`. Codex deshabilita la capa de proyecto y pi
+  pide confianza; OpenCode pide permiso al activar.
+- **Qué falta.** Un `skills.requireTrust` de composición y/o un `kind: "skill.load"` en la tabla de
+  política, para cuando exista una noción de confianza. La invariante de D230 no cambia.
+
+**P33 — Protección del cuerpo en la compactación.**
+- **Problema.** El catálogo sobrevive porque es una sección `system`, pero el cuerpo es un tool result
+  normal y puede quedar resumido a mitad de tarea.
+- **Hoy.** La sección incluye la instrucción de recargar y el resumen gana `## Loaded Skills` con los
+  nombres activados; recargar es barato e idempotente.
+- **Qué falta.** Una exención por nombre de tool en el corte, al estilo de Kilo, si la evidencia
+  muestra degradación real.
+
+**P34 — Providers remotos, empaquetados y scripts.**
+- **Problema.** Una skill de usuario con `scripts/` no puede ejecutarlos: `run_command` exige `cwd`
+  dentro de `cwdRoots`, y sus recursos tampoco son legibles con `read_file`.
+- **Hoy.** `compatibility` es el sitio donde la skill lo declara y la guía lo explica.
+- **Qué falta.** Raíces por URL, skills empaquetadas como assets del despliegue y un runtime para los
+  scripts. `SkillsService` ya tiene la forma para admitirlos sin tocar al consumidor.
+
 ### Deuda que abre el cierre de decisiones del nivel 3 (P28–P30)
 
 [`nivel-3.md`](nivel-3.md) cerró sus 24 decisiones y sus cuatro preguntas residuales en **D201–D225**.
@@ -870,6 +929,10 @@ es pregunta, no prioridad.
 | Q15    | ¿El perfil es un documento (entrada de build) o un archivo (fuente de selección en el home)?      | M13    |
 | Q16    | ¿Los comandos viven en la raíz o en la sesión? ¿Un artefacto puede aportar comandos o solo tools? | M17    |
 | Q17    | ¿El presenter es de la raíz o de la sesión? ¿Puede reemplazarlo un artefacto?                     | M17    |
+| Q18    | ¿`metadata` anidado entra en v1?                                                                  | M24    |
+| Q19    | ¿El catálogo incluye `<location>`?                                                                | M24    |
+| Q20    | ¿Se aceptan archivos planos `<nombre>.md` en la raíz?                                             | M24    |
+| Q21    | ¿La sintaxis es `/skill <nombre>` o `/skill:<nombre>`?                                            | M24    |
 
 Q1 queda respondida por **D125**: los deltas son solo de transporte, no se persisten y el mensaje
 final sigue siendo el único contenido del transcript.
@@ -929,6 +992,17 @@ perfil selecciona y fija opciones, no añade ni retira capacidades (D144, D145).
 Q15 queda respondida por **D142** y por [`fase-13-plan.md`](archive/fase-13-plan.md) §3: el perfil
 es un **archivo** de selección en el home, no un documento de entrada de build. Un despliegue que
 necesite lo contrario serializa una `Selection` y la pasa como dato.
+
+Q18–Q21 quedan respondidas en el plan de M24 y registradas en el log al cerrar la fase:
+
+- **Q18 — sí.** `metadata` anidado entra en v1: el ejemplo del estándar lo usa y cuesta unas 40
+  líneas. Un mapa de string a string; números y booleanos se convierten.
+- **Q19 — no.** El catálogo no lleva `<location>`: el directorio base viaja en el resultado del tool
+  y así el prompt no carga rutas del home.
+- **Q20 — no en v1.** Los archivos planos `<nombre>.md` no son el formato del estándar; DSH y
+  OpenCode los aceptan por legado y amplían la superficie de escaneo.
+- **Q21 — con espacio.** `/skill <nombre>` es lo que el resolvedor de comandos ya entiende sin
+  tocarlo; los dos puntos son una necesidad de las consolas que resuelven por prefijo.
 
 Las cuestiones de la §15 del modelo no son `Q` y no se duplican aquí: se quedan en su documento
 salvo que cambien una ficha. Hoy tocan M4 (§15.3 y §15.9) y la recarga de M14 (§15.4 y §15.7).

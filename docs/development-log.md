@@ -53,6 +53,7 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 22         | M24.1: núcleo de skills               | cerrada  | 1185              |
 | Etapa 23         | M24.2: superficie `/skills`           | cerrada  | 1190              |
 | Etapa 24         | M24.3: `/skill` y subagentes          | cerrada  | 1195              |
+| Etapa 25         | M24.4: conformidad y cierre           | cerrada  | 1195              |
 
 La suite vigente es **1195** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
 contrato de plataforma es **26/27/26** y el contrato de modos **20/20/20** en los tres hosts. El
@@ -66,7 +67,9 @@ entrada `delegating` y el fan-out acotado. Lo que sigue del backlog es **M17 (RE
 en curso con la entrega (a) y parte de la (b), y la deuda abierta. **M21 (ACP para editores) está
 cerrada** (M21.1–M21.6, D184–D192): tools y diffs se validaron contra un editor real. **El nivel 3
 está cerrado**: 24 decisiones (D201–D225) y las etapas A1, A2 y B hechas
-([`nivel-3.md`](nivel-3.md)).
+([`nivel-3.md`](nivel-3.md)). **M24 (skills) está cerrada** (M24.1–M24.4, D228–D232): el formato
+Agent Skills se descubre, se anuncia en el prompt y se activa con `load_skill`, desde la CLI con
+`/skills` y `/skill`; deja la deuda **P31–P34**.
 
 ## Convenciones
 
@@ -2974,3 +2977,63 @@ modelo carga con la tool, que es el camino que importa. No se añade `available_
 **Validación.** Cinco pruebas nuevas: `/skill` con y sin instrucciones, nombre desconocido, uso y
 sesión en ejecución, y el subagente de punta a punta. La suite pasa de 1190 a **1195** en Deno y Node
 y `deno task verify` está en 0; contratos 26/27/26 y modos 20/20/20 sin cambios.
+
+## Etapa 25 — M24.4. Conformidad, ejemplo y cierre
+
+**Una skill de ejemplo que se valida y se carga.** `examples/skills/release-notes/` es una skill
+completa —frontmatter con `license`, `compatibility`, `metadata` y `allowed-tools`, cuerpo Markdown y
+dos recursos: `references/format.md` y `scripts/collect.sh`— que pasa la herramienta de referencia
+del estándar, `skills-ref validate` (paquete `skills-ref` de PyPI; el binario se llama `agentskills`).
+La validación es manual a propósito: meter Python en `deno task verify` rompería la invariante de cero
+dependencias y de un solo runtime para la suite.
+
+**El smoke cruza el puerto real.** `deno task smoke:skills` monta `skillsComponent` con
+`denoFileSystem` y `projectDirs: ["examples/skills"]`, comprueba que el catálogo anuncia la skill sin
+filtrar el cuerpo y la activa con `load_skill`: el resultado trae el cuerpo, el directorio base y los
+recursos listados, sin `SKILL.md` entre ellos. Entra en `deno task check`.
+
+**Un ajuste del despliegue que salió al probarlo.** Las tareas `example:deno:*` no daban permiso de
+lectura a `~/.agents`, así que la raíz cross-client se leía como «no se pudo listar» y dejaba un
+aviso en cada sesión. Se añade `$HOME/.agents` a `--allow-read` en `repl`, `serve`, `ask` y `ui`: la
+raíz la declara el despliegue, y el despliegue tiene que poder leerla. Con eso, una skill instalada en
+`.rorqual/skills` o en `~/.agents/skills` aparece en `/skills` sin ruido, y una skill rota deja su
+diagnóstico sin impedir que las demás carguen.
+
+**La documentación refleja el estado.** Sección «Skills» en [`guia-uso.md`](guia-uso.md) con ejemplo,
+raíces, comandos, límites y el anexo de conformidad; una línea de texto inerte en
+[`confianza.md`](confianza.md) §2; la nota de que una skill **no** es un artefacto de perfil en
+[`modelo-extensiones.md`](modelo-extensiones.md); la ficha M24 con Q18–Q21 respondidas y la deuda
+P31–P34 en [`mejoras-pendientes.md`](mejoras-pendientes.md); el plan movido a
+[`archive/fase-15-plan.md`](archive/fase-15-plan.md) con su banner; y el índice de
+[`docs/README.md`](README.md) al día (D1–D232).
+
+## Cierre de M24 y respuestas a Q18–Q21
+
+M24 queda **cerrada** con las cuatro entregas hechas (M24.1–M24.4), 48 pruebas nuevas y `deno task
+verify` en 0 en Deno, Node y Bun. El formato de sesión no cambió (sigue v6), no hay dependencias
+nuevas y el núcleo sigue sin hosts.
+
+- **D228 · Skills es una capacidad del núcleo conforme a Agent Skills.** Componente con puerto
+  opcional, como `instructions`; el formato es el del estándar y no se extiende. No es un artefacto
+  de perfil: una skill es dato, no código, y se lee sin aprobación por hash.
+- **D229 · Raíces y precedencia.** `.rorqual/skills` y `.agents/skills` desde el workspace hasta la
+  raíz del proyecto (`.git`, archivo o directorio), y sólo el workspace sin marcador; después
+  `<home>/skills` y `<usuario>/.agents/skills`. Proyecto gana a usuario, cercano a ancestro, y gana
+  el primero con diagnóstico.
+- **D230 · Activación y permisos.** Catálogo en la sección `skills` (orden 200) y tool `load_skill`
+  `seam`, sin aprobación. El id es el nombre del directorio. `allowed-tools` se conserva y **se
+  ignora como autoridad**: ninguna skill amplía la política de la sesión.
+- **D231 · Compactación.** El catálogo sobrevive por ser una sección `system`; el cuerpo es un tool
+  result y la plantilla de resumen gana `## Loaded Skills` con la instrucción de recargar. No se
+  protege el cuerpo ni se deduplica la activación; P33 queda por si la evidencia muestra degradación.
+- **D232 · Superficies.** `/skills`, `/skills reload` y `/skill <nombre> [instrucciones]` en la CLI;
+  web y ACP fuera de alcance porque el modelo ya carga con la tool y el transporte no gana nada.
+
+**Q18 — sí.** `metadata` anidado entra: el ejemplo del estándar lo usa y cuesta unas 40 líneas.
+**Q19 — no.** El catálogo no lleva `<location>`: el directorio base viaja en el resultado del tool.
+**Q20 — no en v1.** Los archivos planos no son el formato del estándar y amplían el escaneo.
+**Q21 — con espacio.** `/skill <nombre>` es lo que el resolvedor ya entiende sin tocarlo.
+
+**Deuda que abre la fase.** P31 (recarga en caliente), P32 (confianza de proyecto y activación
+aprobada), P33 (protección del cuerpo en la compactación) y P34 (providers remotos, empaquetados y
+scripts). Ninguna bloquea el uso actual y todas están anotadas con su palanca concreta.

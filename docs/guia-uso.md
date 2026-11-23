@@ -42,7 +42,7 @@ servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 1137 tests, ~11 s
+deno task test                                  # 1195 tests, ~11 s
 deno task test:platform:deno                    # 26 tests de la plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
@@ -680,8 +680,8 @@ sessionStoreComponent({
 `defaultComposition(options)` agrupa la composición de contexto recomendada: `promptComponent`,
 `environmentContextComponent`, `instructionsComponent`, `tokenMeterComponent`, `compactionComponent`
 y `agentComponent`. Es el «bundle en código»: los entrypoints y el futuro lanzador lo usan, y un
-despliegue puede pasar opciones, omitir piezas (`instructions: false`, `compaction: false`) o
-componer a mano.
+despliegue puede pasar opciones, omitir piezas (`instructions: false`, `skills: false`,
+`compaction: false`) o componer a mano.
 
 ```ts
 sessionStoreComponent({
@@ -709,6 +709,74 @@ sessionStoreComponent({
   (`contextWindowTokens`).
 - Los tres servicios (`prompt`, `tokenMeter`, `compaction`) están en `Services`: una extensión o un
   despliegue los reemplaza montando otro componente con la misma key.
+
+### Skills: instrucciones bajo demanda (M24)
+
+Una **skill** es un directorio `<nombre>/SKILL.md` con frontmatter YAML y cuerpo Markdown, en el
+formato [Agent Skills](https://agentskills.io/specification). Rorqual lo consume como cliente: no
+publica skills ni un registro, y no añade campos propios. Una skill es **dato**: texto que entra en
+el prompt y en un tool result, nunca código que el harness ejecute.
+
+```md
+---
+name: release-notes
+description: Turn the git history since the last tag into release notes. Use when the user asks for release notes or a changelog.
+license: MIT
+compatibility: Needs git through run_command.
+metadata:
+  author: ana
+allowed-tools: run_command read_file
+---
+
+# Release notes
+
+Read the commits with `git log --no-merges <base>..HEAD`, group them and follow
+[references/format.md](references/format.md).
+```
+
+El componente es `skillsComponent({ fileSystem, userRoots })`; `defaultComposition` ya lo monta y
+`skills: false` lo omite. Sin puerto de filesystem es inerte: ni sección, ni servicio, ni tool.
+
+**Raíces y precedencia.** Del workspace hacia arriba se prueban `.rorqual/skills` y `.agents/skills`,
+parando en el primer ancestro con `.git`; **sin `.git` se escanea sólo el workspace**, para no
+descubrir skills ajenas al proyecto. Después las raíces de usuario: `<home>/skills` y
+`<usuario>/.agents/skills`, que el despliegue pasa en `userRoots` (`userSkillsRoots()` y
+`resolveUserDirectory()` las resuelven desde el entorno). Gana el proyecto sobre el usuario, el
+directorio cercano sobre el ancestro y `.rorqual` sobre `.agents`; una colisión deja un diagnóstico.
+
+**El catálogo.** La sección `skills` del prompt anuncia sólo `name` y `description` —escapados y
+recortados— y se acota por `maxSkills` (64), bytes (16 KiB) y `descriptionChars` (500). El cuerpo no
+viaja hasta que el modelo llama a `load_skill`, que devuelve el cuerpo, el **directorio base** para
+resolver rutas relativas y la lista de recursos (hasta 32, sin leerlos). Si las instrucciones ya no
+están en la conversación, el modelo las vuelve a cargar.
+
+**Comandos de la CLI.**
+
+| Comando                    | Qué hace                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------ |
+| `/skills`                  | Lista el catálogo, los `allowed-tools` declarados y los diagnósticos.          |
+| `/skills reload`           | Vuelve a descubrir sin reiniciar la sesión; el cambio entra en el turno siguiente. |
+| `/skill <nombre> [texto]`  | Carga el cuerpo y arranca un turno con el texto de la persona al final.         |
+
+**Límites que conviene conocer.**
+
+- `allowed-tools` se acepta y **se ignora como autoridad**: ninguna skill amplía la política de la
+  sesión, y sus efectos pasan por la aprobación de siempre. Se muestra en `/skills` como dato.
+- Los scripts de una skill se ejecutan con `run_command`, que exige `cwd` dentro de `cwdRoots` y una
+  allowlist de nombres. Una skill del workspace con un intérprete permitido funciona; una skill de
+  usuario con scripts no, porque su `cwd` queda fuera de las raíces. Decláralo en `compatibility`.
+- Los recursos de una skill de usuario tampoco son legibles con `read_file` por la misma contención.
+- No hay watcher (P31): una skill nueva aparece con `/skills reload` o al abrir otra sesión. El
+  cuerpo, en cambio, se relee en cada activación.
+- El parser es un subconjunto documentado: admite BOM, CRLF, escalares, comillas, bloques `|` y `>`,
+  `metadata` anidado y dos puntos sin comillas en la descripción; no admite anclas, alias, etiquetas,
+  JSON inline ni listas de primer nivel. Lo que no puede leer se omite con un diagnóstico.
+
+**Conformidad.** Se cumplen los requisitos del estándar con tres matices declarados: el `name` del
+frontmatter no direcciona (manda el nombre del directorio, que es el id), `allowed-tools` no exime de
+aprobación, y los recursos de una skill de usuario no son legibles desde `fs` hasta P34. La skill de
+ejemplo vive en [`examples/skills/release-notes`](../examples/skills/release-notes/SKILL.md) y pasa
+`skills-ref validate`; `deno task smoke:skills` la descubre, la anuncia y la carga con el puerto real.
 
 ### Escritura y edición de archivos (M10/M10b)
 

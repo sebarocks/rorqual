@@ -19,13 +19,12 @@ estado vigente o conserva historia.
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
 | [`mejoras-pendientes.md`](mejoras-pendientes.md)     | Backlog de mejoras (M) y deuda (P) derivado de comparar con DSH, pi, OpenCode y Codex.   |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D227): estado por fase, qué se decidió y qué se retiró.       |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D232): estado por fase, qué se decidió y qué se retiró.       |
 
 ## Planes
 
 | Documento                                            | Estado                                                                                                                                                                                                                  |
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`mejoras/fase-15-plan.md`](mejoras/fase-15-plan.md) | **Plan abierto (M24), no implementado:** Skills conforme a Agent Skills. Al cerrar la fase se mueve a [`archive/`](archive/).                                                                                           |
 | [`nivel-3.md`](nivel-3.md)                           | **Decisiones cerradas; A1, A2 y B (B.1–B.4) hechas: nivel 3 completo:** paso del nivel 2 al nivel 3, las 24 decisiones con su `D` y el plan de trabajo de §7.1 —A2.1–A2.3 y B.1–B.4—. La Etapa C salió del plan (D205). |
 | [`modo-serve.md`](modo-serve.md)                     | **Implementado (M18–M20, D179–D182):** `serve` y `web` como composiciones de plugins, `web` operable y superficie por perfil (S3-lite). El roster `plugins.ui` no se compromete (D180).                                 |
 | [`modo-acp.md`](modo-acp.md)                         | **Plan (M21), no implementado:** modo `acp` como transporte para editores. Fija el subconjunto de ACP v1, el reparto harness/lanzador, las entregas y un anexo sobre empezar desde el nivel 3.                          |
@@ -45,6 +44,8 @@ lo declara. Se mantienen como registro de diseño; no describen el estado vigent
 - `fase-8-plan` a `fase-13-plan`: confianza, contexto, escritura, MCP, lanzador y perfiles.
 - `fase-14-plan`: despliegue de extensiones (M16), **cerrada por D173**; M16.5 queda fuera de
   alcance.
+- `fase-15-plan`: Skills conforme a Agent Skills (M24), **cerrada por D228–D232**; deja la deuda
+  P31–P34.
 
 ## Fuera de `docs/`
 
