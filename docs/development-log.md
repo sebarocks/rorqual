@@ -88,7 +88,7 @@ Windows en **P37**, la red y las lecturas en **P35** y **P36**, y el backend de 
   implementación se desvía, primero se registra aquí la desviación y el plan se corrige después, por
   separado.
 - Lo que se decide no resolver todavía se registra en **Deuda diferida** con un identificador
-  (`P8.1`, `P9.2`, …) y se sigue en [`mejoras-pendientes.md`](mejoras-pendientes.md).
+  (`P8.1`, `P9.2`, …) y se sigue en [`mejoras-pendientes.md`](archive/mejoras-pendientes.md).
 
 ---
 
@@ -1453,7 +1453,7 @@ ello. Lo que sí queda abierto es la deuda **P19** (bundler real, multi-archivo,
 de perfil, UI de extensiones y recolección) y **P20** (confirmación tipada).
 
 **Lo que sigue.** **M11 (subagentes)**, la mejora más cara y la última del backlog por coste, y la
-deuda de cada ficha en [`mejoras-pendientes.md`](mejoras-pendientes.md). Con la Fase 14 cerrada, el
+deuda de cada ficha en [`mejoras-pendientes.md`](archive/mejoras-pendientes.md). Con la Fase 14 cerrada, el
 proyecto no tiene fases abiertas: lo que queda son mejoras del backlog que se gradúan en su momento.
 
 ---
@@ -2863,7 +2863,7 @@ marca B.4 y el nivel 3 completos.
 
 **Cierre del nivel.** A (identidad y plan), A2 (recolección y registro) y B (modo de terceros,
 tarjeta de plan y mensajería) están hechos. Queda deuda menor anotada en
-[`mejoras-pendientes.md`](mejoras-pendientes.md): P20 (confirmación tipada), la recolección entre
+[`mejoras-pendientes.md`](archive/mejoras-pendientes.md): P20 (confirmación tipada), la recolección entre
 procesos y el kit de autoría.
 
 ## Cierre de M21 y respuestas a Q2 y Q8
@@ -3007,7 +3007,7 @@ diagnóstico sin impedir que las demás carguen.
 raíces, comandos, límites y el anexo de conformidad; una línea de texto inerte en
 [`confianza.md`](confianza.md) §2; la nota de que una skill **no** es un artefacto de perfil en
 [`modelo-extensiones.md`](modelo-extensiones.md); la ficha M24 con Q18–Q21 respondidas y la deuda
-P31–P34 en [`mejoras-pendientes.md`](mejoras-pendientes.md); el plan movido a
+P31–P34 en [`mejoras-pendientes.md`](archive/mejoras-pendientes.md); el plan movido a
 [`archive/fase-15-plan.md`](archive/fase-15-plan.md) con su banner; y el índice de
 [`docs/README.md`](README.md) al día (D1–D232).
 
@@ -3087,7 +3087,7 @@ no cambió (sigue v6) y no hay dependencias nuevas.
 **La documentación refleja el estado.** [`confianza.md`](confianza.md) con lo que contiene y lo que
 no, [`guia-uso.md`](guia-uso.md) con instalación, `--show` y el mensaje de denegación,
 [`lanzador.md`](lanzador.md) con la línea de `--show` y la fuente asíncrona,
-[`mejoras-pendientes.md`](mejoras-pendientes.md) con P9.3 cerrada y **P35–P40** abiertas,
+[`mejoras-pendientes.md`](archive/mejoras-pendientes.md) con P9.3 cerrada y **P35–P40** abiertas,
 [`nivel-3.md`](nivel-3.md) y [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md) sin la deuda
 genérica, y el plan movido a [`archive/fase-16-plan.md`](archive/fase-16-plan.md) con su banner.
 
@@ -3131,3 +3131,66 @@ escriben temporales funcionan y lo que dejan no se ve en el host. **Q1** se mant
 hosts, smoke manual y Q4 sobre descendientes). **P39** (backend de contenedor) queda fuera de la
 fase, con su estudio en [`mejoras/contenedores.md`](mejoras/contenedores.md). La red y las lecturas
 siguen siendo la frontera del contenedor para trabajo hostil.
+
+## Cierre documental — archivo del backlog (D239)
+
+**El backlog dejó de ser un documento vivo.** `mejoras-pendientes.md` mezclaba tres cosas con
+ciclos distintos: la comparación con otros harnesses, que es evidencia histórica; el estado de
+M1–M24, que ya está en D120–D238; y la deuda P1–P40, que se reparte por frentes. El documento se
+movió a [`archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md) con un banner y una
+sección §0 de correcciones. No se actualiza más. El estado vigente es este log; el trabajo abierto
+vive en notas separadas para no mezclar frentes.
+
+**Tres frentes separados.**
+
+- [`ptc.md`](ptc.md) — nota de diseño del modo código/PTC. No hay decisión ni entrega; cinco
+  preguntas abiertas (**Q22–Q26**): intérprete y lenguaje, binding de tools, unidad de aprobación,
+  auditoría y replay, y contención. La nota no compite con las otras dos: se discute ya, se
+  implementa después.
+- [`sdk.md`](sdk.md) — nota del SDK de integración, atada a [`distribucion.md`](distribucion.md) y
+  **P10.6**. No añade paquete hasta que la publicación se apruebe; cinco preguntas **SDK-1–SDK-5**.
+- [`superficie-terminal.md`](superficie-terminal.md) — **submejora de M17**, no una `M` nueva.
+  Ordena la entrega (b): cola de entrada, `/status`, `/approvals`, `/export`,
+  edición/historial/multilínea y markdown; la TUI sigue en **P16**.
+
+El orden de implementación es **superficie (S1–S4) → SDK/P10.6 → PTC**. Las tres notas se pueden
+discutir en paralelo, pero no comparten entregas: la primera es pequeña y cierra uso diario; la
+segunda es distribución; la tercera es una fase grande que se decide después.
+
+**Correcciones de deriva aplicadas.** La tabla y §2 del backlog se conservan como se escribieron,
+pero §0 anota las diferencias: `Sandbox de sistema operativo` es Linux (macOS **P40**, Windows
+**P37**); `SDK o RPC` mezcla SDK y RPC; `Ejecución de código` mezcla `run_command` con PTC; y el
+recuento de comandos era 19 en M17.1, hoy son 22. En los documentos vivos se corrigieron los enlaces
+al backlog, el estado de `modo-acp.md` en el índice —estaba como «plan, no implementado» y está
+cerrado— y la versión del log en `README.md`, que aún decía D1–D173.
+
+**Validación.** Solo documentación: no cambia código, contratos, formato de sesión ni tests. No se
+ejecuta `deno task verify` porque no hay cambio de código; se comprueba que no quedan enlaces al
+backlog en su ruta antigua y que `git diff --check` está limpio.
+
+**Deuda viva: dónde vive ahora.** La definición histórica está en el backlog archivado; la viva, en
+este log y en la nota o fase que la abre. Esta tabla es solo navegación.
+
+| Grupo    | Dónde se sigue                                                                                          |
+| -------- | ------------------------------------------------------------------------------------------------------- |
+| P10.6    | [`distribucion.md`](distribucion.md) y [`sdk.md`](sdk.md)                                                |
+| P12      | [`mejoras/contexto.md`](mejoras/contexto.md) y D129                                                      |
+| P13      | [`archive/fase-10b-plan.md`](archive/fase-10b-plan.md) y este log                                        |
+| P14      | [`plugin-first.md`](plugin-first.md) y D131                                                              |
+| P15      | [`mejoras/mcp.md`](mejoras/mcp.md) y [`archive/fase-11-plan.md`](archive/fase-11-plan.md)                |
+| P16      | [`superficie-terminal.md`](superficie-terminal.md) para la TUI; [`distribucion.md`](distribucion.md) para los bins; el resto, cerrado o fuera de alcance |
+| P17      | [`modelo-extensiones.md`](modelo-extensiones.md) y [`archive/fase-13-plan.md`](archive/fase-13-plan.md)  |
+| P18      | [`archive/fase-12-plan.md`](archive/fase-12-plan.md) y este log                                          |
+| P19–P20  | [`modelo-extensiones.md`](modelo-extensiones.md) y este log                                              |
+| P22–P27  | [`subagentes.md`](subagentes.md)                                                                         |
+| P28–P30  | [`nivel-3.md`](nivel-3.md) y este log                                                                    |
+| P31–P34  | [`archive/fase-15-plan.md`](archive/fase-15-plan.md) y este log                                          |
+| P35–P40  | [`confianza.md`](confianza.md), [`mejoras/contenedores.md`](mejoras/contenedores.md) y [`archive/fase-16-plan.md`](archive/fase-16-plan.md) |
+
+**D239 · El backlog se archiva y se reparte por frentes.** La comparación con otros harnesses queda
+como evidencia histórica en `archive/`; el estado de cada mejora vive en este log; la deuda se
+define en el plan o la nota que la abre y se registra con su `P`. Ninguna mejora nueva entra sin
+ficha o nota de diseño, y ninguna deuda se sigue solo en un documento de trabajo que también
+acumula historia. Las preguntas `Q` siguen la serie: Q1–Q21 están respondidas en el backlog
+archivado y en este log; Q22–Q26 son las de PTC. Las preguntas del SDK usan `SDK-1`–`SDK-5` para no
+confundirse con la serie `Q`; las de terminal, `T1`–`T5`.

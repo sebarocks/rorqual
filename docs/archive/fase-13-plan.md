@@ -9,7 +9,7 @@
 
 | Campo        | Valor                                                                                                                                                                                                                                                                      |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Etapa 5 de [`mejoras-pendientes.md`](../mejoras-pendientes.md): **M13** (perfiles de despliegue). Diseño en [`modelo-extensiones.md`](../modelo-extensiones.md) §4; el huésped es el lanzador ([`lanzador.md`](../lanzador.md#L226))                                       |
+| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M13** (perfiles de despliegue). Diseño en [`modelo-extensiones.md`](../modelo-extensiones.md) §4; el huésped es el lanzador ([`lanzador.md`](../lanzador.md#L226))                                       |
 | Estado       | **Cerrada (M13.0–M13.4).** El home, la fuente de selección y las composiciones registradas —con la composición rica— tienen código, pruebas y documentación; la suite está en 775, los contratos en 24/25/24 y los modos en 16/16/16                                       |
 | Decisiones   | **Q15** y las cuestiones §15.2 y §15.3 del modelo se responden aquí; las estructurales se registran como **D141–D146**; la deuda nueva es **P17**                                                                                                                          |
 | Estrategia   | **El perfil es una fuente de selección, no una composición.** Primero el home de D117 como dato del entrypoint; después el perfil como archivo inerte que se valida y se convierte en `Selection`; la composición sigue siendo código registrado                           |
@@ -20,7 +20,7 @@
 
 La etapa 5 sigue abierta después de M15. Están cerradas M10 (D130), M10b (D132), M12 (D133–D136) y
 M15 (D137–D140); lo que queda del orden propuesto es **M13**, M14 y, al final, M11
-([`mejoras-pendientes.md`](../mejoras-pendientes.md#L649)). M15 dejó explícita la costura: el perfil
+([`mejoras-pendientes.md`](mejoras-pendientes.md#L649)). M15 dejó explícita la costura: el perfil
 de M13 es **una fuente de selección más** del lanzador, y el lanzador no cambia
 ([`lanzador.md`](../lanzador.md#L226)).
 
@@ -539,7 +539,7 @@ política» signifique algo, `approval.policy` es una **tabla por clase de opera
 5. **M13.4 — Documentación y cierre.** ✅ Guías, README, tesis, portabilidad, distribución,
    [`confianza.md`](../confianza.md), [`lanzador.md`](../lanzador.md),
    [`modelo-extensiones.md`](../modelo-extensiones.md) y
-   [`mejoras-pendientes.md`](../mejoras-pendientes.md) actualizados; **D141–D146** y **P17** en el
+   [`mejoras-pendientes.md`](mejoras-pendientes.md) actualizados; **D141–D146** y **P17** en el
    log; `deno task verify` limpio y el recuento fijado en **775** (Deno y Node), **24/25/24** de
    plataforma y **16/16/16** de modos.
 
@@ -685,7 +685,7 @@ la edición a mano no alcanza; y la poda de perfiles huérfanos cuando M14 exist
    §16 que M13 cierra.
 6. [`docs/modelo-extensiones.md`](../modelo-extensiones.md): §4.2 con `mode` y `root`, §4.3 con el
    lector, §15.2 y §15.3 con su decisión y §15.8/§15.9 marcadas como M14.
-7. [`docs/mejoras-pendientes.md`](../mejoras-pendientes.md): M13 implementada, Q15 respondida, §8 y
+7. [`mejoras-pendientes.md`](mejoras-pendientes.md): M13 implementada, Q15 respondida, §8 y
    §10 actualizados y este plan enlazado como el de M13.
 8. [`docs/tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md): estado de la etapa 5 y tabla de
    capacidades; el perfil es despliegue, no capacidad.

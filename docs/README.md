@@ -18,8 +18,22 @@ estado vigente o conserva historia.
 | [`confianza.md`](confianza.md)                       | Postura de confianza: qué contiene el harness, qué no, y la receta de contenedor.        |
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
-| [`mejoras-pendientes.md`](mejoras-pendientes.md)     | Backlog de mejoras (M) y deuda (P) derivado de comparar con DSH, pi, OpenCode y Codex.   |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D238): estado por fase, qué se decidió y qué se retiró.       |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D239): estado por fase, qué se decidió y qué se retiró.       |
+
+## Notas de diseño
+
+Documentos de trabajo que **no** son planes ni compromisos: separan un frente, fijan las preguntas
+abiertas y esperan decisión. No añaden entregas por sí solos.
+
+| Nota                                               | Qué discute                                                                                                                            |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| [`ptc.md`](ptc.md)                                 | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención. Cinco preguntas abiertas, Q22–Q26.                  |
+| [`sdk.md`](sdk.md)                                 | SDK de integración: cliente HTTP+SSE, tipos, fachada y publicación. Se discute junto con P10.6 y [`distribucion.md`](distribucion.md). |
+| [`superficie-terminal.md`](superficie-terminal.md) | Submejora de M17: cola de entrada, edición/historial, comandos y markdown; la TUI sigue en P16.                                        |
+
+El orden de trabajo es **superficie → SDK/P10.6 → PTC**. Las notas se discuten en paralelo, pero no
+comparten entregas: la submejora es pequeña y cierra uso diario; el SDK es distribución; PTC es una
+fase grande que se decide después.
 
 ## Estudios
 
@@ -37,7 +51,7 @@ Análisis de deuda que **no** son planes: no comprometen decisiones, entregas ni
 | ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`nivel-3.md`](nivel-3.md)                           | **Decisiones cerradas; A1, A2 y B (B.1–B.4) hechas: nivel 3 completo:** paso del nivel 2 al nivel 3, las 24 decisiones con su `D` y el plan de trabajo de §7.1 —A2.1–A2.3 y B.1–B.4—. La Etapa C salió del plan (D205). |
 | [`modo-serve.md`](modo-serve.md)                     | **Implementado (M18–M20, D179–D182):** `serve` y `web` como composiciones de plugins, `web` operable y superficie por perfil (S3-lite). El roster `plugins.ui` no se compromete (D180).                                 |
-| [`modo-acp.md`](modo-acp.md)                         | **Plan (M21), no implementado:** modo `acp` como transporte para editores. Fija el subconjunto de ACP v1, el reparto harness/lanzador, las entregas y un anexo sobre empezar desde el nivel 3.                          |
+| [`modo-acp.md`](modo-acp.md)                         | **Implementado (M21.0–M21.6, D184–D192):** modo `acp` como transporte para editores, con permisos, tools, diffs y `session/load`; `available_commands_update` descartado. |
 | [`markdown-cliente-web.md`](markdown-cliente-web.md) | **Implementado (M22, D183):** markdown en los mensajes del cliente web con el `lexer` de marked vendorizado y mapper propio; opciones evaluadas, decisión y entregas M22.1–M22.3 cerradas.                              |
 | [`serve-plugin-first.md`](serve-plugin-first.md)     | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                                           |
 | [`cliente-web-borrador.md`](cliente-web-borrador.md) | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                                           |
@@ -46,8 +60,9 @@ Análisis de deuda que **no** son planes: no comprometen decisiones, entregas ni
 
 ## Histórico
 
-[`archive/`](archive/) conserva los planes y las revisiones de las fases cerradas, con un banner que
-lo declara. Se mantienen como registro de diseño; no describen el estado vigente.
+[`archive/`](archive/) conserva los planes y las revisiones de las fases cerradas, y el backlog
+archivado, con un banner que lo declara. Se mantienen como registro de diseño; no describen el
+estado vigente.
 
 - `fase-5.1` a `fase-6.5`: planes y revisiones de las capacidades interactivas y externas.
 - `fase-7-plan` y `fase-7-revision`: la autoextensión de sesión, **retirada por M16.1** (D156).
@@ -58,6 +73,9 @@ lo declara. Se mantienen como registro de diseño; no describen el estado vigent
   P31–P34.
 - `fase-16-plan`: contención de procesos (P9.3), **cerrada por D233–D238**; Linux con `bwrap`
   verificado y macOS en P40. Deja la deuda P35–P40.
+- [`archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md): el backlog M1–M24 y la deuda
+  P1–P40, **archivado por D239**. Se conserva como registro de la comparación y de las fichas; no
+  describe el estado vigente ni se actualiza.
 
 ## Fuera de `docs/`
 
@@ -73,4 +91,6 @@ lo declara. Se mantienen como registro de diseño; no describen el estado vigent
    y con su entrega (`M16.2`, …); lo retirado se menciona solo para explicar por qué no está.
 2. El detalle de una fase cerrada no se reescribe: su plan vive en `archive/` y su resultado y sus
    decisiones en [`development-log.md`](development-log.md).
-3. Cada decisión nueva entra en el log con su `D` y, si genera trabajo, en el backlog con su `P`.
+3. Cada decisión nueva entra en el log con su `D` y, si genera trabajo, en la nota o fase que lo
+   abre y en su deuda `P`. El backlog no es un documento vivo: cada frente abierto tiene su nota
+   (`ptc.md`, `sdk.md`, `superficie-terminal.md`) y el log es la fuente de verdad de lo decidido.

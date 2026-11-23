@@ -4,7 +4,7 @@
 > registradas en [`../development-log.md`](../development-log.md). El sandbox de procesos contiene
 > los efectos de archivo de `shell` en Linux con `bwrap`; el estado vigente está en el log, la
 > postura en [`../confianza.md`](../confianza.md), el uso en [`../guia-uso.md`](../guia-uso.md) y la
-> deuda en [`../mejoras-pendientes.md`](../mejoras-pendientes.md). La deuda que abre la fase es
+> deuda en [`mejoras-pendientes.md`](mejoras-pendientes.md). La deuda que abre la fase es
 > **P35–P40**.
 
 > **Nota de cierre.** E16.4 se entregó como **código básico sin verificar**: `seatbelt.ts` existe
@@ -19,7 +19,7 @@
 
 | Campo        | Valor                                                                                                                                                                                                                                                                                     |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Deuda **P9.3** de la Fase 6 («sandbox de procesos y red»), la comparación con DSH, Kilo, Codex y Autolith (`research/`), y la directriz [`plugin-first.md`](../plugin-first.md). La tabla de [`mejoras-pendientes.md`](../mejoras-pendientes.md#L93) marca el sandbox de SO como ⚠️ P9.3. |
+| Origen       | Deuda **P9.3** de la Fase 6 («sandbox de procesos y red»), la comparación con DSH, Kilo, Codex y Autolith (`research/`), y la directriz [`plugin-first.md`](../plugin-first.md). La tabla de [`mejoras-pendientes.md`](mejoras-pendientes.md#L93) marca el sandbox de SO como ⚠️ P9.3. |
 | Estado       | **Histórico: implementada (E16.1–E16.5).** El plan se aprobó sin código; al cerrar, E16.1–E16.3 están verificadas y E16.4 quedó como código básico sin verificar (**P40**). Decisiones **D233–D238** aplicadas; deuda **P35–P40**.                                                        |
 | Decisión     | El sandbox es un **backend plugin** detrás de `containment.confine`; **bwrap** en Linux y **sandbox-exec** en macOS; binarios del sistema, sin instalación ni bundle; la red y las lecturas quedan fuera de la v1.                                                                        |
 | Alcance      | Contención de **efectos de archivo** de los procesos que lanza `shell`, con reporte honesto y fallo cerrado.                                                                                                                                                                              |
@@ -272,7 +272,7 @@ no fuera; el smoke pasa y el reporte dice `full`.
 - Documentación: [`confianza.md`](../confianza.md) (qué contiene y qué no, requisitos por SO),
   [`guia-uso.md`](../guia-uso.md) (modos, instalación de `bwrap`, mensajes),
   [`lanzador.md`](../lanzador.md) (`--execution-mode` y `--show`),
-  [`mejoras-pendientes.md`](../mejoras-pendientes.md) (P9.3 y P35–P39),
+  [`mejoras-pendientes.md`](mejoras-pendientes.md) (P9.3 y P35–P39),
   [`nivel-3.md`](../nivel-3.md#L543) (fila de contención) y el README.
 
 **Aceptación.** `--show` distingue backend disponible, ausente y motivo; un host sin `bwrap` monta
@@ -352,7 +352,7 @@ puede fingir: si `bwrap` falta, lo dice y se omite; no hay backend falso en el e
   Landlock para hosts sin _user namespaces_.
 - **P39 · Backend de contenedor.** Docker/Podman (y `nerdctl` si aparece consumidor) como backend
   opt-in: cierra red y lecturas para `shell` de paso, a cambio de imagen, latencia y limpieza del
-  contenedor. Spike medido; la ficha está en [`mejoras-pendientes.md`](../mejoras-pendientes.md) y
+  contenedor. Spike medido; la ficha está en [`mejoras-pendientes.md`](mejoras-pendientes.md) y
   el estudio —granularidad, números y experimentos pendientes— en
   [`mejoras/contenedores.md`](../mejoras/contenedores.md). Queda **fuera** de esta fase.
 

@@ -4,7 +4,7 @@
 > [`../development-log.md`](../development-log.md). Se conserva como registro de diseño y de las
 > decisiones; el estado vigente está en el log, la forma de uso en
 > [`../guia-uso.md`](../guia-uso.md#skills-instrucciones-bajo-demanda-m24) y la ficha de la mejora en
-> [`../mejoras-pendientes.md`](../mejoras-pendientes.md). La deuda que abre la fase es **P31–P34**.
+> [`mejoras-pendientes.md`](mejoras-pendientes.md). La deuda que abre la fase es **P31–P34**.
 
 > **Nota de cierre.** El reparto aprobado se movió por dependencia técnica: raíces de usuario,
 > `resolveUserDirectory`, el listado de recursos y la recarga entraron con M24.1–M24.2, y M24.3
@@ -15,7 +15,7 @@
 
 | Campo        | Valor                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Comparación con DSH, pi, OpenCode, Kilo, Codex, Hermes y Autolith (`research/`, `comparativa-harnesses.md`), la especificación [Agent Skills](https://agentskills.io/specification.md) y la [guía de implementación de cliente](https://agentskills.io/client-implementation/adding-skills-support.md). La tabla de [`mejoras-pendientes.md`](../mejoras-pendientes.md#L88) ya marcaba ❌ en Skills desde octubre de 2026. |
+| Origen       | Comparación con DSH, pi, OpenCode, Kilo, Codex, Hermes y Autolith (`research/`, `comparativa-harnesses.md`), la especificación [Agent Skills](https://agentskills.io/specification.md) y la [guía de implementación de cliente](https://agentskills.io/client-implementation/adding-skills-support.md). La tabla de [`mejoras-pendientes.md`](mejoras-pendientes.md#L88) ya marcaba ❌ en Skills desde octubre de 2026. |
 | Estado       | **Histórico: implementada (M24.1–M24.4).** El plan se aprobó con 1137 tests y `verify` en 0; al cerrar, la suite tiene **1195** y `verify` sigue en 0.                                                                                                                                                                                                                                           |
 | Decisión     | **Adoptar el estándar Agent Skills como contrato**, no inventar un formato propio. Rorqual ofrece el formato como cliente: descubre, divulga y activa skills de otros clientes sin conversión.                                                                                                                                                                                                                             |
 | Decisiones   | **D228–D232** se registran al aprobar el plan; **P31–P34** como deuda nueva. Nada entra en `development-log.md` hasta la primera entrega.                                                                                                                                                                                                                                                                                  |
@@ -29,7 +29,7 @@ Rorqual no tiene Skills. Tampoco es un hueco accidental: M8 implementó instrucc
 (`AGENTS.md`/`CLAUDE.md`) y M12.3 implementó exposición diferida de tools, y Skills quedó fuera de
 las dos. La comparación lo registra como uno de los tres huecos que comparten los cuatro harnesses
 de referencia —skills, ejecución de código del modelo y SDK publicado— y que Rorqual no cubre
-([`mejoras-pendientes.md`](../mejoras-pendientes.md#L88), [§2](../mejoras-pendientes.md#L103)), pero
+([`mejoras-pendientes.md`](mejoras-pendientes.md#L88), [§2](mejoras-pendientes.md#L103)), pero
 no tiene ficha `M`, ni preguntas `Q`, ni deuda `P`: el diagnóstico existe y la decisión no.
 
 Lo que **sí** existe y este plan reutiliza:
@@ -457,7 +457,7 @@ La poda documental es parte de las entregas, no un «después»:
 | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`README.md`](../../README.md)                      | Un bullet en Características y la mención del smoke de skills; el conteo de tests se actualiza al cerrar                                                                        |
 | [`guia-uso.md`](../guia-uso.md)                     | Sección «Skills» tras «Contexto: prompt, instrucciones, tokens y compactación» (L678): ejemplo de `SKILL.md`, raíces, `/skills`, `/skill`, límites de scripts y `allowed-tools` |
-| [`mejoras-pendientes.md`](../mejoras-pendientes.md) | Fila de la tabla de ❌ a «M24 en curso»; ficha M24 con Q18–Q21 y las respuestas; P31–P34 en la deuda; corregir el párrafo de §2 que dice que Rorqual sigue fuera en skills      |
+| [`mejoras-pendientes.md`](mejoras-pendientes.md) | Fila de la tabla de ❌ a «M24 en curso»; ficha M24 con Q18–Q21 y las respuestas; P31–P34 en la deuda; corregir el párrafo de §2 que dice que Rorqual sigue fuera en skills      |
 | [`development-log.md`](../development-log.md)       | Entrada por entrega y D228–D232 al cerrar la fase                                                                                                                               |
 | [`docs/README.md`](../README.md)                    | La fila del plan mientras está en `mejoras/`, y su paso a la lista de históricos al archivar; rango de `D` al día                                                               |
 | [`confianza.md`](../confianza.md)                   | Una línea en §2: una skill es texto inerte, no se aprueba al descubrirla, y sus efectos pasan por la aprobación de siempre                                                      |

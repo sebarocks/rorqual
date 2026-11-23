@@ -3,7 +3,7 @@
 | Campo             | Valor                                                                                                                                                                                          |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estado            | **Hecha (D183).** M22.1–M22.3 cerradas; validación en la bitácora.                                                                                                                            |
-| Ficha             | M22 de [`mejoras-pendientes.md`](mejoras-pendientes.md#L604).                                                                                                                                   |
+| Ficha             | M22 de [`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L604).                                                                                                                                   |
 | Ámbito            | Presentación del cliente `web/`: un asset vendorizado, `web/lib/markdown.js`, tres puntos de [`web/app.js`](../web/app.js), estilos y el catálogo de assets.                                     |
 | Contratos nuevos  | Ninguno. Ni harness, ni transporte, ni formato de sesión.                                                                                                                                      |
 | No toca           | Servidor, SSE, CSP, formato de sesión y catálogo de plugins de `serve`/`web`.                                                                                                                   |
@@ -38,7 +38,7 @@ producto, el ítem P0 #2 del backlog propuesto: «Markdown mínimo… con escape
 
 Dos aclaraciones para no confundir fichas:
 
-- El «markdown incremental» pendiente de **M17** ([`mejoras-pendientes.md`](mejoras-pendientes.md#L546))
+- El «markdown incremental» pendiente de **M17** ([`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L546))
   es del presenter del **REPL**, no de este cliente. No hay código compartido entre los dos.
 - La ausencia de markdown no viene de una decisión: es lo que quedó del cliente básico de M19.1
   (D181), que se escribió para demostrar transporte, no presentación.

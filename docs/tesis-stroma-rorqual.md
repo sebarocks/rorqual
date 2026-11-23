@@ -9,10 +9,11 @@ paquete aparte.
 
 > **Revisión de octubre de 2026.** Esta versión sustituye el plan histórico de fases por un
 > documento de tesis y estado. El detalle de lo construido vive en
-> [`docs/development-log.md`](development-log.md); el backlog de mejoras, en
-> [`docs/mejoras-pendientes.md`](mejoras-pendientes.md). Deno deja de ser el runtime de referencia:
-> es una plataforma más y, por ahora, la herramienta con la que se ejecutan las tareas del
-> repositorio.
+> [`docs/development-log.md`](development-log.md); el backlog histórico, en
+> [`docs/archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md); el trabajo abierto, en
+> [`ptc.md`](ptc.md), [`sdk.md`](sdk.md) y [`superficie-terminal.md`](superficie-terminal.md). Deno
+> deja de ser el runtime de referencia: es una plataforma más y, por ahora, la herramienta con la
+> que se ejecutan las tareas del repositorio.
 
 ## Resumen
 
@@ -819,11 +820,11 @@ desde la sesión: la tool escribe en el perfil. **M17.1** sacó los comandos y l
 bucle de la CLI (D174–D175): `commands` y `presenter` son servicios de raíz, `/help` se deriva de la
 tabla y `RootOptions.plugins` admite componentes raíz; de su entrega (b), el streaming del texto en
 vuelo (M17.2, D176), el color ANSI (M17.3, D177) y el formato por tool (M17.4, D178) están hechos, y
-quedan el markdown y tres comandos. Sigue M11 (subagentes) y la deuda declarada como P12, P13, P14
-(descomposición plugin-first de `fs`), P15 (reconexión, recursos y OAuth), P16 (arranque: TUI/ACP,
-mismo origen, driver sin proceso), P17 (perfiles: allowlists, publicación y barrido), P18 (modo
-`ask`: listado de archivos y salida ANSI) y P19 (extensiones: paquetes en runtime, builder, Creator
-y recolección).
+quedan la cola de entrada, el markdown del REPL y tres comandos, ordenados en
+[`superficie-terminal.md`](superficie-terminal.md). M11 (subagentes), M22 (markdown del cliente web)
+y M24 (skills) están cerradas. La deuda viva se sigue en el
+[backlog archivado](archive/mejoras-pendientes.md) y en las notas de cada frente; no se repite aquí
+para no derivar.
 
 ### Despliegue de extensiones
 
@@ -866,9 +867,9 @@ cerrado si no se configura.
 | Plataformas           | Deno, Node y Bun comparten el contrato de plataforma.                                               |
 | Extensiones           | Despliegue de perfil (M14, M16): builder, Creator y recarga (M16.1–M16.4, D173).                    |
 | Arranque              | Lanzador y arneses (M15, M18): modos `ask`, `profile`, `repl`, `serve` y `web`; un bin por runtime. |
-| Contención            | Sandbox de procesos con `bwrap` en Linux (Fase 16, D233–D238); macOS en **P39** y Windows en **P37**. |
+| Contención            | Sandbox de procesos con `bwrap` en Linux (Fase 16, D233–D238); macOS en **P40** y Windows en **P37**. |
 | Distribución          | Pendiente: publicación dual JSR + npm (**P10.6**); diez paquetes y catorce artefactos.              |
-| Mejoras de harness    | M1–M23 y Q1–Q17; queda M17 (entrega (b)) y la deuda `P`.                                            |
+| Mejoras de harness    | M1–M24; queda M17(b), las notas de PTC, SDK y terminal y la deuda `P`.                              |
 | Aislamiento lógico    | No implementado (`isolate`); cada sesión usa un árbol propio (**P8.4**).                            |
 | Intercepción del core | No implementada (`intercept`); Rorqual resuelve la política en la capa de capacidades.              |
 
@@ -910,8 +911,12 @@ cerrar esa distancia sin abandonar las propiedades que hacen distinto al proyect
 
 ## Próximos pasos
 
-El orden detallado y las preguntas abiertas están en
-[`docs/mejoras-pendientes.md`](mejoras-pendientes.md). En resumen:
+El orden histórico de etapas está en el backlog archivado
+([`archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md)); no es el estado vigente. El
+trabajo abierto se reparte en tres notas separadas: [`ptc.md`](ptc.md) (modo código/PTC, cinco
+preguntas abiertas), [`sdk.md`](sdk.md) (SDK de integración, junto con P10.6) y
+[`superficie-terminal.md`](superficie-terminal.md) (submejora de M17). La tabla siguiente resume ese
+orden histórico:
 
 | Etapa | Mejoras                                    | Resultado                                                                    |
 | ----- | ------------------------------------------ | ---------------------------------------------------------------------------- |
@@ -936,14 +941,17 @@ reproducir. El cierre (M14.14, D155) descartó el kit de conformidad y el cargad
 ciclo real es instalar con `profile --install` o desde el agente y recargar; el lazo completo
 —builder, tarjeta por hash, instalación, recarga y uso— quedó cerrado en M16.4 y la Fase 14 se cerró
 con D173 y **M17.1** extrajo los comandos y la presentación del bucle (D174–D175), con la entrega
-(b) en curso (M17.2–M17.4). M11 (subagentes) y M21 (ACP) están cerradas; quedan M17 y la deuda de
-cada ficha. La contención de procesos está **cerrada para Linux** (Fase 16, D233–D238); macOS sigue
-en **P39** y Windows en **P37**, y la postura de hoy está en [`confianza.md`](confianza.md). Un perfil es **despliegue**, no una capacidad: elige entre
-composiciones que el código registra y fija opciones que ellas declaran.
+(b) en curso (M17.2–M17.4 hechos; cola, comandos y markdown en
+[`superficie-terminal.md`](superficie-terminal.md)). M11 (subagentes) y M21 (ACP) están cerradas;
+quedan M17(b), las notas de [`ptc.md`](ptc.md) y [`sdk.md`](sdk.md) y la deuda de cada ficha. La
+contención de procesos está **cerrada para Linux** (Fase 16, D233–D238); macOS sigue en **P40** y
+Windows en **P37**, y la postura de hoy está en [`confianza.md`](confianza.md). Un perfil es
+**despliegue**, no una capacidad: elige entre composiciones que el código registra y fija opciones
+que ellas declaran.
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir
 fuera del workspace. No cambia el modelo, pero sí decide si Rorqual es una librería o solo un
-repositorio.
+repositorio; el cliente de integración se discute en [`sdk.md`](sdk.md).
 
 ## No objetivos
 

@@ -1317,7 +1317,10 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 | [`docs/confianza.md`](confianza.md)                             | Postura de confianza y receta de contenedor.                    |
 | [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)         | Plan y estado de la portabilidad entre runtimes.                |
 | [`docs/distribucion.md`](distribucion.md)                       | Publicación dual JSR + npm.                                     |
-| [`docs/mejoras-pendientes.md`](mejoras-pendientes.md)           | Backlog de mejoras y deuda (P).                                 |
+| [`docs/archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md) | Backlog histórico (archivado por D239).                    |
+| [`docs/ptc.md`](ptc.md)                                         | Nota de diseño del modo código/PTC (Q22–Q26).                   |
+| [`docs/sdk.md`](sdk.md)                                         | Nota del SDK de integración (P10.6).                            |
+| [`docs/superficie-terminal.md`](superficie-terminal.md)         | Submejora de M17: cola, comandos y edición.                     |
 | [`examples/README.md`](../examples/README.md)                   | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo. |
 | [`platforms/README.md`](../platforms/README.md)                 | Paquetes de plataforma, sus ejemplos y sus tests.               |
 | [`rorqual/mod.ts`](../rorqual/mod.ts)                           | Superficie pública del harness.                                 |

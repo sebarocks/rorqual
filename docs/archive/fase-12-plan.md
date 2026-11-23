@@ -9,7 +9,7 @@
 
 | Campo        | Valor                                                                                                                                                                                                                 |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Etapa 5 de [`mejoras-pendientes.md`](../mejoras-pendientes.md): **M15** (lanzador y modos de arranque). Diseño cerrado en [`lanzador.md`](../lanzador.md)                                                             |
+| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M15** (lanzador y modos de arranque). Diseño cerrado en [`lanzador.md`](../lanzador.md)                                                             |
 | Estado       | **Cerrada (M15.0–M15.4).** La suite está en 702 tests, los contratos en 21/22/21, los modos en 11/11/11 y `deno task verify` pasa completo                                                                            |
 | Decisiones   | Las preguntas de [`lanzador.md`](../lanzador.md) §16 se responden aquí; las estructurales se registran como **D137–D140** al cerrar cada entrega; la deuda posterior es **P16**                                       |
 | Estrategia   | **Selección como dato, registro de modos en código, árbol raíz compartido y driver por host.** El lanzador es host-free; los arneses `@rorqual/harness-*` aportan puertos, driver y bin, y las plataformas no cambian |
@@ -20,7 +20,7 @@
 
 La etapa 5 sigue abierta después de M12. Están cerradas M10 (D130), M10b (D132) y M12 (D133–D136);
 lo que queda del orden propuesto es M15, M13, M14 y, al final, M11
-([`mejoras-pendientes.md`](../mejoras-pendientes.md#L634)). El backlog es explícito en que M15 no
+([`mejoras-pendientes.md`](mejoras-pendientes.md#L634)). El backlog es explícito en que M15 no
 depende de nada y conviene antes que M13, porque el perfil de M13 es una **fuente de selección** de
 este lanzador ([`lanzador.md`](../lanzador.md#L220)).
 
@@ -566,7 +566,7 @@ default de sesiones con el home de D117 (M13); e2e de `serve --ui` en Windows.
    plataformas; el lanzador no es una capacidad.
 7. [`docs/stroma-portabilidad.md`](../stroma-portabilidad.md): la portabilidad del arranque se
    demuestra con el contrato de modos, no con ejemplos.
-8. [`docs/mejoras-pendientes.md`](../mejoras-pendientes.md): M15 implementada, §8 y §10
+8. [`mejoras-pendientes.md`](mejoras-pendientes.md): M15 implementada, §8 y §10
    actualizados.
 9. [`docs/lanzador.md`](../lanzador.md): estado «implementado» y preguntas §16 resueltas con enlace
    a este plan.

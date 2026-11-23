@@ -303,19 +303,21 @@ documentos vivos son:
   la portabilidad completa.
 - [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
   procedimiento de release.
-- [`docs/mejoras-pendientes.md`](docs/mejoras-pendientes.md) — backlog de mejoras y deuda (P),
-  derivado de comparar con DSH, pi, OpenCode y Codex.
-- [`docs/archive/fase-14-plan.md`](docs/archive/fase-14-plan.md) — plan de la Fase 14 (M16),
-  **cerrada** (D173): despliegue de extensiones con M16.1–M16.4 implementadas.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D173) y deuda,
+- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D239) y deuda,
   fase por fase.
+- [`docs/ptc.md`](docs/ptc.md) — nota de diseño del modo código/PTC, con cinco preguntas abiertas.
+- [`docs/sdk.md`](docs/sdk.md) — nota del SDK de integración, atada a P10.6 y a `distribucion.md`.
+- [`docs/superficie-terminal.md`](docs/superficie-terminal.md) — submejora de M17: cola de entrada,
+  edición, comandos y markdown; la TUI sigue en P16.
 - [`docs/a2ui-ui-generativa.md`](docs/a2ui-ui-generativa.md) — idea (no comprometida) de una capa de
   UI generativa con A2UI.
 - [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.
 - [`examples/README.md`](examples/README.md) — las cuatro formas de uso y los smokes.
 
-Los planes de las fases cerradas y el registro de lo retirado están en
-[`docs/archive/`](docs/archive/): se conservan como historia de diseño, no como estado vigente.
+Los planes de las fases cerradas, el backlog archivado y el registro de lo retirado están en
+[`docs/archive/`](docs/archive/): se conservan como historia de diseño, no como estado vigente. El
+backlog M1–M24 y la deuda P1–P40 se conservan en
+[`docs/archive/mejoras-pendientes.md`](docs/archive/mejoras-pendientes.md), **archivado por D239**.
 
 ## Principios
 

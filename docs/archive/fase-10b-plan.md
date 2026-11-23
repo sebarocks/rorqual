@@ -323,7 +323,7 @@ La política de observación sigue dentro de la capacidad en M10b. Pasarla a un 
 7. **[`guia-uso.md`](../guia-uso.md)** y **[`confianza.md`](../confianza.md)**: composición
    `localFileSystemBackend` + `fsProvider`; roots como política del backend local; la escritura no
    está contenida por un sandbox.
-8. **[`mejoras-pendientes.md`](../mejoras-pendientes.md)**: M10 apunta a M10b; P14 queda explícito.
+8. **[`mejoras-pendientes.md`](mejoras-pendientes.md)**: M10 apunta a M10b; P14 queda explícito.
 9. **README**: tabla de plataformas y lista de documentos; enlace a este plan.
 
 ## 9. Entregas

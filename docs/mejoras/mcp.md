@@ -6,7 +6,7 @@
 | Estado    | **Documento de referencia.** Menú de piezas para mejorar o incorporar: no es un plan, no compromete orden, entregas ni fechas                                                           |
 | Ámbito    | Cliente MCP: transporte, sesión, reconexión, contenido del servidor, autenticación, capacidades inversas y observabilidad                                                               |
 | Evidencia | Código de Rorqual y de los sistemas comparados                                                                                                                                          |
-| Relación  | [`mejoras-pendientes.md`](../mejoras-pendientes.md#L403-L421) (M12 y P15), [`mcp-por-sesion.md`](../mcp-por-sesion.md) (M23), [`fase-11-plan.md`](../archive/fase-11-plan.md#L614-L625) |
+| Relación  | [`mejoras-pendientes.md`](../archive/mejoras-pendientes.md#L403-L421) (M12 y P15), [`mcp-por-sesion.md`](../mcp-por-sesion.md) (M23), [`fase-11-plan.md`](../archive/fase-11-plan.md#L614-L625) |
 
 ## 0. Cómo leerlo
 
@@ -18,7 +18,7 @@ recoge las preguntas que habría que responder antes de adoptar cualquiera. La e
 implementación, al final de esta sección, sitúa a Rorqual y dice qué piezas hacen falta para cada
 nivel.
 
-La escala de coste es la de [`mejoras-pendientes.md`](../mejoras-pendientes.md#L45-L53): **pequeña**
+La escala de coste es la de [`mejoras-pendientes.md`](../archive/mejoras-pendientes.md#L45-L53): **pequeña**
 cabe en una entrega con tests y documentación; **mediana** es una fase corta con decisiones nuevas;
 **grande** exige un plan de fase completo.
 
@@ -623,7 +623,7 @@ elegir según el objetivo. Cada tramo deja fuera lo que no necesita.
 ## 17. Preguntas que abre
 
 Si alguna pieza se adopta, su pregunta entra como `Q` nueva en
-[`mejoras-pendientes.md`](../mejoras-pendientes.md#L848-L936) y se responde con su `D`.
+[`mejoras-pendientes.md`](../archive/mejoras-pendientes.md#L848-L936) y se responde con su `D`.
 
 - **Canal.** ¿Reanudación completa o solo `GET`? ¿Tope por evento en bytes o en eventos? ¿La
   reanudación de streams de respuesta entra en el mismo tramo?

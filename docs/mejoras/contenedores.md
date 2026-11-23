@@ -6,7 +6,7 @@
 | Estado    | **Estudio.** Documento de referencia; **fuera del plan de la Fase 16**; no compromete decisiones, entregas ni orden                                    |
 | Ámbito    | Docker/Podman (y `nerdctl` si aparece) como sandbox de `shell`: granularidad, imagen, almacenamiento, ciclo de vida, kill, postura y encaje en Rorqual |
 | Evidencia | Mediciones en un host Linux con Docker 29.10 (noviembre de 2026), el código de Rorqual y los harnesses comparados                                      |
-| Relación  | [`mejoras-pendientes.md`](../mejoras-pendientes.md) (P39, P35, P36), [`confianza.md`](../confianza.md), [`fase-16-plan.md`](../archive/fase-16-plan.md)        |
+| Relación  | [`mejoras-pendientes.md`](../archive/mejoras-pendientes.md) (P39, P35, P36), [`confianza.md`](../confianza.md), [`fase-16-plan.md`](../archive/fase-16-plan.md)        |
 
 ## 0. Cómo leerlo
 

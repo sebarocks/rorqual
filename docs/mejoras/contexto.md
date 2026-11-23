@@ -6,7 +6,7 @@
 | Estado    | **Documento de referencia.** Menú de piezas para mejorar o incorporar: no es un plan, no compromete orden, entregas ni fechas   |
 | Ámbito    | Prompt, instrucciones, medición de tokens, compactación, recuperación y memoria del contexto                                    |
 | Evidencia | Código de Rorqual y de los sistemas comparados |
-| Relación  | [`mejoras-pendientes.md`](../mejoras-pendientes.md#L307-L352) (M8, M9 y P12), [`fase-9-plan.md`](../archive/fase-9-plan.md)     |
+| Relación  | [`mejoras-pendientes.md`](../archive/mejoras-pendientes.md#L307-L352) (M8, M9 y P12), [`fase-9-plan.md`](../archive/fase-9-plan.md)     |
 
 ## 0. Cómo leerlo
 
@@ -16,7 +16,7 @@ separado y cada una dice su coste y sus dependencias. La §12 dice cuáles dan m
 y cuáles conviene dejar fuera; la §13 agrupa combinaciones posibles, sin compromiso; la §14 recoge
 las preguntas que habría que responder antes de adoptar cualquiera.
 
-La escala de coste es la de [`mejoras-pendientes.md`](../mejoras-pendientes.md#L45-L53): **pequeña**
+La escala de coste es la de [`mejoras-pendientes.md`](../archive/mejoras-pendientes.md#L45-L53): **pequeña**
 cabe en una entrega con tests y documentación; **mediana** es una fase corta con decisiones nuevas;
 **grande** exige un plan de fase completo.
 
@@ -535,7 +535,7 @@ resumen del camino crítico. Las imágenes quedan aparte: o son un objetivo de p
 ## 14. Preguntas que abre
 
 Si alguna pieza se adopta, su pregunta entra como `Q` nueva en
-[`mejoras-pendientes.md`](../mejoras-pendientes.md#L848-L936) y se responde con su `D`.
+[`mejoras-pendientes.md`](../archive/mejoras-pendientes.md#L848-L936) y se responde con su `D`.
 
 - **Poda.** ¿Proyección por regla o registro aditivo de selección? ¿Qué se conserva, cabeza y cola o
   solo cabeza? ¿El umbral se mide en caracteres o en tokens? ¿La referencia al original es releíble?

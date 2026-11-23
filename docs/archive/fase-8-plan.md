@@ -9,9 +9,9 @@
 
 | Campo        | Valor                                                                                |
 | ------------ | ------------------------------------------------------------------------------------ |
-| Origen       | Etapa 2 de [`mejoras-pendientes.md`](../mejoras-pendientes.md) (M5, M4, M3)          |
+| Origen       | Etapa 2 de [`mejoras-pendientes.md`](mejoras-pendientes.md) (M5, M4, M3)          |
 | Estado       | M5, M4a y M4b implementadas (D120, D121, D122); este plan cubre **M3**               |
-| Decisiones   | Q3 y Q4 de [`mejoras-pendientes.md`](../mejoras-pendientes.md), cerradas aquí (D123) |
+| Decisiones   | Q3 y Q4 de [`mejoras-pendientes.md`](mejoras-pendientes.md), cerradas aquí (D123) |
 | Deuda        | Backends nativos: **P9.3** (sandbox de procesos y red)                               |
 | Verificación | `deno task verify`; replay (M7); contratos de plataforma                             |
 

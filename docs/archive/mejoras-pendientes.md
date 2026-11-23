@@ -1,5 +1,13 @@
 # Mejoras pendientes — qué incorporar de la comparación con otros harness
 
+> **Histórico.** Archivado por **D239**. Este documento fue el backlog vivo de M1–M24 y de la
+> deuda P1–P40; acumuló el estado de cada mejora y por eso dejó de ser la fuente de verdad. El
+> registro de decisiones es [`../development-log.md`](../development-log.md); el trabajo abierto se
+> reparte en [`../ptc.md`](../ptc.md), [`../sdk.md`](../sdk.md) y
+> [`../superficie-terminal.md`](../superficie-terminal.md). La deuda que contiene es la definición
+> histórica: la viva está en el log y en la nota o fase que la abre. No se actualiza más. Las
+> correcciones conocidas al archivar están en §0.
+
 Documento de trabajo para decidir qué implementar. No implementa nada: ficha cada mejora con el
 problema que resuelve, la evidencia, una propuesta mínima, el coste y las preguntas que hay que
 responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro harness: **DSH**
@@ -10,10 +18,30 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                                                                                                                                                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026), contrastada con el código en noviembre de 2026                                                                                                                                                                                                                                 |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22, M23 y M24 implementadas (D120–D232); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos) y la deuda P1–P40. **La Fase 16 (contención de procesos) está cerrada** (E16.1–E16.5, D233–D238): sandbox de procesos en Linux con `bwrap`; macOS queda en **P40**, Windows en **P37** y el backend de contenedor en **P39** |
-| Alcance    | Veinticuatro mejoras (M1–M24; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md) y M24 en [`fase-15-plan.md`](archive/fase-15-plan.md)) y veintiuna preguntas (Q1–Q21), varias ya respondidas                                                                                                                                                                                                     |
-| Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/)                                                    |
-| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                                                          |
+| Estado     | **Histórico (D239).** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22, M23 y M24 implementadas (D120–D232); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos) y la deuda P1–P40. **La Fase 16 (contención de procesos) está cerrada** (E16.1–E16.5, D233–D238): sandbox de procesos en Linux con `bwrap`; macOS queda en **P40**, Windows en **P37** y el backend de contenedor en **P39** |
+| Alcance    | Veinticuatro mejoras (M1–M24; M16 en [`fase-14-plan.md`](fase-14-plan.md) y M24 en [`fase-15-plan.md`](fase-15-plan.md)) y veintiuna preguntas (Q1–Q21), varias ya respondidas                                                                                                                                                                                                     |
+| Diseños    | [`modelo-extensiones.md`](../modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](../lanzador.md) — modos y selección; [`fase-14-plan.md`](fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](./)                                                    |
+| Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](../development-log.md)                                                                                                                                                                                                          |
+
+---
+
+## 0. Correcciones conocidas al archivar
+
+El documento se conserva como se escribió. Al archivarlo se anotaron estas diferencias con el
+código y con la tabla de §2; no se reescribió el cuerpo.
+
+- **`Sandbox de sistema operativo`.** La tabla marca ✅ Linux y el párrafo de §2 dice que Rorqual
+  «sigue fuera» del sandbox de sistema operativo. Lo correcto es «fuera de Linux»: macOS es **P40**
+  y Windows **P37** (Fase 16, D233–D238).
+- **`SDK o RPC para integrar`.** La celda «⚠️ sin SDK» mide SDK, no RPC. Rorqual tiene RPC
+  (HTTP+SSE en `serve` y ACP v1 en `acp`) y una forma de librería; lo que falta es un SDK publicado
+  (**P10.6**). La nota [`../sdk.md`](../sdk.md) separa las dos cosas.
+- **`Ejecución de código del modelo`.** El rótulo mezcla dos capacidades: ejecutar un script suelto
+  (posible con `run_command` si el despliegue permite un intérprete) y el modo código/PTC, que es
+  el que tienen los cuatro comparados. La nota [`../ptc.md`](../ptc.md) desarrolla la segunda.
+- **Recuento de comandos.** El texto dice «diecinueve built-ins» porque era el número en M17.1; hoy
+  son 22 (`/deny`, `/skills` y `/skill` entraron después). La submejora de terminal vive en
+  [`../superficie-terminal.md`](../superficie-terminal.md).
 
 ---
 
@@ -40,7 +68,7 @@ Depende de  Otras mejoras que la bloquean.
 - **Q** = pregunta abierta. `Q1` … `Q17` son decisiones que hay que tomar antes de implementar, no
   durante. Se responden y se registran con su decisión en el log de desarrollo.
 - **`D`** y **`P`** no son de este documento: son los códigos que ya usa el proyecto para decisiones
-  cerradas y deuda diferida en [`development-log.md`](development-log.md). Aquí solo se citan.
+  cerradas y deuda diferida en [`development-log.md`](../development-log.md). Aquí solo se citan.
 
 ### Qué significan los tamaños
 
@@ -62,7 +90,7 @@ No hay siglas de tamaño. Cada ficha dice una de estas tres palabras:
 - **La verificación va primero.** Si una mejora toca el loop, el prompt o el formato de sesión, el
   replay de sesiones grabadas (M7) debe existir antes. Es la única dependencia transversal.
 - **Aquí se cita, no se copia.** Una decisión cerrada vive en
-  [`development-log.md`](development-log.md) con su `D`; un diseño vive en su documento. Esta página
+  [`development-log.md`](../development-log.md) con su `D`; un diseño vive en su documento. Esta página
   solo refleja lo que cambia el orden, el alcance o el estado de una ficha.
 
 ---
@@ -136,9 +164,9 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
   durable. DSH publica `agent/assistant-stream` como evento de proceso y guarda el stream compacto
   dentro del mensaje; OpenCode publica eventos `llm.*` durables mientras ejecuta; pi emite eventos
   de run; Codex emite `ResponseEvent` (texto, tool-call y razonamiento) desde su bucle. En Rorqual,
-  el loop está en [`agent.ts:23`](../rorqual/src/agent.ts#L23) y el contrato en
-  [`contracts.ts:76`](../rorqual/src/contracts.ts#L76); el SSE, en
-  [`sse.ts`](../rorqual/src/sse.ts).
+  el loop está en [`agent.ts:23`](../../rorqual/src/agent.ts#L23) y el contrato en
+  [`contracts.ts:76`](../../rorqual/src/contracts.ts#L76); el SSE, en
+  [`sse.ts`](../../rorqual/src/sse.ts).
 - **Propuesta.** Añadir `Llm.stream()` (`AsyncIterable` de deltas con cierre que incluye los tool
   calls), publicar un evento de proceso (`run.delta`, no persistido) y seguir apuntando el mensaje
   final como hoy. Los deltas son transporte; el transcript no cambia en esta entrega.
@@ -160,8 +188,8 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 - **Evidencia.** Los cuatro versionan y migran. pi guarda un árbol con `id`/`parentId` y migra v1→v3
   automáticamente al cargar; OpenCode usa SQLite con decenas de migraciones y un `fork_boundary`;
   Codex guarda rollouts JSONL con revisión de historial; DSH encadena versiones v0→v4 sin reescribir
-  el original. En Rorqual, el formato está en [`sessions.ts:61`](../rorqual/src/sessions.ts#L61) y
-  la auditoría en [`sessions.ts:79`](../rorqual/src/sessions.ts#L79); la cuarentena es D59 y el
+  el original. En Rorqual, el formato está en [`sessions.ts:61`](../../rorqual/src/sessions.ts#L61) y
+  la auditoría en [`sessions.ts:79`](../../rorqual/src/sessions.ts#L79); la cuarentena es D59 y el
   último cambio de formato, D96.
 - **Propuesta.** Dos entregas dentro de la misma mejora: **(a)** cabecera `session` con `v`, lectura
   de una cabecera sin `v` como `v0` y migradores puros `vN → vN+1` en memoria, sin reescribir el
@@ -176,8 +204,8 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 ### Frontera de confianza y modos de ejecución (M3)
 
 - **Estado.** Implementada (D123): contrato de modos por sesión, validación y reporte en el store,
-  `shell` sin procesos en `read-only`, postura en [`confianza.md`](confianza.md) y plan en
-  [`fase-8-plan.md`](archive/fase-8-plan.md). La Fase 16 cerró **P9.3** en Linux con `bwrap`
+  `shell` sin procesos en `read-only`, postura en [`confianza.md`](../confianza.md) y plan en
+  [`fase-8-plan.md`](fase-8-plan.md). La Fase 16 cerró **P9.3** en Linux con `bwrap`
   (D233–D238); macOS queda en **P40** y el backend de contenedor en **P39**.
 
 - **Problema.** El confinamiento de hoy es política (allowlist, roots), no contención. Si la
@@ -187,8 +215,8 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
   los aplica con Seatbelt, bubblewrap/landlock o un sandbox de Windows. DSH hace lo mismo y además
   reporta si la contención fue completa o parcial. pi no tiene sandbox y lo documenta: la frontera
   es el sistema operativo o un contenedor externo. OpenCode confía solo en permisos. En Rorqual la
-  política está en [`shell.ts`](../rorqual/src/capabilities/shell.ts) y en
-  [`fs.ts:9`](../rorqual/src/capabilities/fs.ts#L9).
+  política está en [`shell.ts`](../../rorqual/src/capabilities/shell.ts) y en
+  [`fs.ts:9`](../../rorqual/src/capabilities/fs.ts#L9).
 - **Propuesta.** Separar dos cosas que hoy van juntas: **(a)** un contrato de modos por sesión
   (`read-only`, `workspace-write`, `full`) que declare qué se puede hacer, falle cerrado si no hay
   backend y reporte `full`/`partial`; **(b)** una postura escrita de confianza con un modo
@@ -220,8 +248,8 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
   `skill_approval`, `request_permissions`, `mcp_elicitations`) y las trata como eventos de la
   sesión. OpenCode guarda las respuestas en una tabla de permisos por proyecto y recurso, y publica
   eventos durables. DSH audita cada solicitud y su desenlace en el log de sesión. En Rorqual, las
-  transiciones se publican en [`approval.ts:228`](../rorqual/src/capabilities/approval.ts#L228) y
-  [`approval.ts:146`](../rorqual/src/capabilities/approval.ts#L146), pero no se escriben.
+  transiciones se publican en [`approval.ts:228`](../../rorqual/src/capabilities/approval.ts#L228) y
+  [`approval.ts:146`](../../rorqual/src/capabilities/approval.ts#L146), pero no se escriben.
 - **Propuesta.** Dos entregas: **(a)** un registro `approval` en el `.jsonl` (o extender
   `operation`) con `approvalId`, `kind`, `outcome`, `reason` y el resumen del input, más `id@hash` y
   `scope` cuando la operación instala un artefacto (P2 e I9 del modelo), escrito al resolver y
@@ -236,7 +264,7 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 
 ### Portabilidad con capacidades opcionales (M5)
 
-- **Estado.** Implementada (D120). La regla vive en [`platforms/README.md`](../platforms/README.md);
+- **Estado.** Implementada (D120). La regla vive en [`platforms/README.md`](../../platforms/README.md);
   cada plataforma declara `xxxCapabilities` y el contrato comprueba que lo declarado es lo
   implementado.
 - **Problema.** Las capacidades que faltan (PTY, ripgrep, LSP, MCP, sandbox) se resuelven en la
@@ -268,8 +296,8 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 - **Evidencia.** OpenCode es el caso extremo: servidor y clientes separados por un protocolo, un
   único feed SSE codificado una vez y una cola por conexión, e inbox durable para `steer`/`queue`.
   DSH usa proyecciones y remotes tipados. Codex sirve TUI, IDE y SDK desde un app-server JSON-RPC.
-  En Rorqual la puerta está en [`contracts.ts:124`](../rorqual/src/contracts.ts#L124) y la usa
-  [`http-sessions.ts`](../rorqual/src/http-sessions.ts).
+  En Rorqual la puerta está en [`contracts.ts:124`](../../rorqual/src/contracts.ts#L124) y la usa
+  [`http-sessions.ts`](../../rorqual/src/http-sessions.ts).
 - **Propuesta.** Una vista de sesión explícita que el transporte consume: historial, estado del run,
   aprobaciones pendientes, cola de eventos y agrupación por workspace con el estado «sin agrupar».
   `service(key)` queda como escape interno.
@@ -359,8 +387,8 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   `localFileSystemBackend`, con SHA-256 y lock por `targetKey`. `apply_patch`, `mkdir`/`rm`/`mv`,
   binarios y publicación atómica quedan en P13. La revisión plugin-first (D131) deja pendiente la
   descomposición de la política en plugins (**P14**). El plan de M10 está en
-  [`fase-10-plan.md`](archive/fase-10-plan.md) y el de M10b, con las decisiones cerradas, en
-  [`fase-10b-plan.md`](archive/fase-10b-plan.md).
+  [`fase-10-plan.md`](fase-10-plan.md) y el de M10b, con las decisiones cerradas, en
+  [`fase-10b-plan.md`](fase-10b-plan.md).
 
 - **Problema.** El agente solo puede leer. No puede cambiar código, que es la mitad del trabajo para
   el que existe un harness de codificación.
@@ -377,7 +405,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 ### Subagentes (M11)
 
 - **Estado.** **Implementada y cerrada (M11.0–M11.6, D193–D200).** Diseño en
-  [`subagentes.md`](subagentes.md): entregas M11.0–M11.6, decisiones D193–D200 y Q12 respondida.
+  [`subagentes.md`](../subagentes.md): entregas M11.0–M11.6, decisiones D193–D200 y Q12 respondida.
   Deuda nueva: **P22** (aprobación `ask` de un hijo), **P23** (profundidad configurable), **P24**
   (presets instalables por artefacto), **P25** (`shell`, `web` y extensiones en un preset), **P26**
   (auditoría durable del hijo) y **P27** (modelo y `cwd` por invocación).
@@ -398,7 +426,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Riesgos.** Coste de tokens y sesiones huérfanas; el modelo puede delegar en bucle; que el hijo
   escale privilegio por composición, que es lo que el techo del resolvedor impide; y que una tool
   heredada autorice fuera del seam, que el resolvedor rechaza al resolver.
-- **Preguntas.** Q12, respondida en [`subagentes.md`](subagentes.md#11-preguntas-abiertas):
+- **Preguntas.** Q12, respondida en [`subagentes.md`](../subagentes.md#11-preguntas-abiertas):
   profundidad fija en 1.
 - **Depende de.** M1, M6 y M9.
 
@@ -406,7 +434,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 - **Estado.** **Implementada y cerrada** (D133–D136): cliente MCP por stdio y HTTP, tools por sesión
   con aprobación por llamada, contención y exposición diferida. El diseño y las decisiones están en
-  [`fase-11-plan.md`](archive/fase-11-plan.md); la reconexión, los recursos, OAuth y el SDK como
+  [`fase-11-plan.md`](fase-11-plan.md); la reconexión, los recursos, OAuth y el SDK como
   oráculo de pruebas quedan en **P15**.
 - **Problema.** El agente solo tiene las tools que el harness compila; no puede usar el ecosistema
   MCP.
@@ -436,18 +464,18 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   tres archivos nuevos.
 - **Evidencia.** DSH redujo su lanzador a un binario con perfiles: `dsh <nombre>` elige la
   composición, el lanzador interpreta solo sus flags y entrega el resto al modo
-  ([`apps/cli/src/args.ts`](../research/deepseek-harness/apps/cli/src/args.ts)). Un despliegue
+  ([`apps/cli/src/args.ts`](../../research/deepseek-harness/apps/cli/src/args.ts)). Un despliegue
   cambia de composición por bundle, no por binario
-  ([`packages/bundle/acp-app/README.md`](../research/deepseek-harness/packages/bundle/acp-app/README.md)).
+  ([`packages/bundle/acp-app/README.md`](../../research/deepseek-harness/packages/bundle/acp-app/README.md)).
   En Rorqual, antes de M15.2, `platforms/*/examples/` repetía el árbol raíz en cada forma; hoy lo
   monta el lanzador y cada host aporta su bin.
 - **Propuesta.** Un lanzador host-free con la selección como dato, la composición registrada en
   código y el driver por host; `repl` y `serve` (con `--ui`, hoy `web`) como modos; tres arneses
-  `@rorqual/harness-*` con su registro y su bin. Ver [`lanzador.md`](lanzador.md) §5 y §9.
+  `@rorqual/harness-*` con su registro y su bin. Ver [`lanzador.md`](../lanzador.md) §5 y §9.
 - **Coste.** Pequeña el núcleo; mediana con los tres arneses y la migración de los ejemplos.
 - **Riesgos.** Que `--show` o el perfil prometan más de lo que el lanzador sabe; duplicación
   mientras conviven ejemplos y bins.
-- **Preguntas.** Las de la §16 de [`lanzador.md`](lanzador.md); ninguna `Q` de este documento.
+- **Preguntas.** Las de la §16 de [`lanzador.md`](../lanzador.md); ninguna `Q` de este documento.
 - **Relación.** Es el huésped de M13: el perfil aporta una fuente de selección, no un arranque
   propio. No depende de M13 y conviene antes; no la bloquea.
 - **Depende de.** Nada.
@@ -456,7 +484,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 - **Estado.** **Implementada y cerrada** (D141–D146): el home de D117, el perfil como fuente de
   selección con `Selection` v2, las composiciones registradas y la composición `capabilities`, según
-  [`fase-13-plan.md`](archive/fase-13-plan.md). La deuda de perfiles es **P17**; la parte de
+  [`fase-13-plan.md`](fase-13-plan.md). La deuda de perfiles es **P17**; la parte de
   artefactos es M14.
 - **Problema.** La composición es código: cambiar qué corre exige recompilar o reescribir el
   entrypoint.
@@ -469,7 +497,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Riesgos.** Que el YAML sustituya al código y se pierda la auditabilidad de la composición
   explícita.
 - **Preguntas.** Q14.
-- **Relación.** [`modelo-extensiones.md`](modelo-extensiones.md) desarrolla esta mejora y responde
+- **Relación.** [`modelo-extensiones.md`](../modelo-extensiones.md) desarrolla esta mejora y responde
   Q14: el perfil selecciona una composición registrada en código y fija opciones por capacidad; no
   añade ni retira capacidades. El perfil vive en el home del harness (D117), no en el workspace. El
   lanzador (M15) es su huésped: M13 aporta una fuente de selección, no un arranque propio.
@@ -500,7 +528,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Depende de.** M13 (declaración), M4 (aprobación durable) y M5 (capacidad opcional).
 - **Sigue.** M16: tools del agente con aprobación por `(perfil, hash)` (M16.2, hecho), builder
   determinista (M16.3) y composición Creator (M16.4). Ver
-  [`fase-14-plan.md`](archive/fase-14-plan.md).
+  [`fase-14-plan.md`](fase-14-plan.md).
 
 ### REPL extensible por plugins: comandos, presentación y tools (M17)
 
@@ -514,7 +542,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   registra los diecinueve built-ins en una tabla, `/help` se deriva de ella y `requires` se
   comprueba al despachar; `RootOptions.plugins` monta componentes raíz; el presenter por defecto
   conserva la paridad con M15 y uno montado lo sustituye; el bucle de
-  [`cli.ts`](../rorqual/src/cli.ts) ya no conoce ningún comando ni imprime eventos. Queda la entrega
+  [`cli.ts`](../../rorqual/src/cli.ts) ya no conoce ningún comando ni imprime eventos. Queda la entrega
   (b).
 - **Hecho (M17.2–M17.3).** `OutputPort.write` pinta el texto en vuelo (`run.delta`) solo con
   terminal interactivo, sin duplicar el mensaje final; `repl` recibe `terminal` y `ansi.ts` colorea
@@ -536,7 +564,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   `layout.rules` (`<home>/rules` por defecto; `<workspace>/.rorqual/rules` con `--local`), así que
   `a` ya está disponible en `repl`.
 - **Problema.** El modo `repl` funciona, pero no se puede extender sin editar el núcleo.
-  [`cli.ts`](../rorqual/src/cli.ts) mezcla bucle de entrada, despacho de diecinueve comandos y
+  [`cli.ts`](../../rorqual/src/cli.ts) mezcla bucle de entrada, despacho de diecinueve comandos y
   presentación en un archivo; `/help` es una cadena literal y el formato de resultados —prefijos y
   truncado a 500 caracteres— está fijo. De ahí cuatro consecuencias visibles: la CLI **ignoraba
   `run.delta`** aunque el evento existe y el cliente web lo pinta (resuelto en M17.2); **no se puede
@@ -545,15 +573,15 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   (`/approve` y `/rules` sin `approval`). Es la misma desviación que **P14** registra para `fs`:
   contrato, política y presentación en un módulo.
 - **Evidencia.** Codex declara 65 comandos en un enum con `description()` y visibilidad condicionada
-  ([`slash_command.rs`](../research/codex/codex-rs/tui/src/slash_command.rs)) y los despacha aparte,
+  ([`slash_command.rs`](../../research/codex/codex-rs/tui/src/slash_command.rs)) y los despacha aparte,
   con streaming markdown y overlay de aprobación. OpenCode usa comandos con `slash.name`/aliases y
   "queueable" en el registro, pestañas de sesión y panel Allow once / Always allow / Reject. pi
   tiene `BUILTIN_SLASH_COMMANDS` como tabla y footer con tokens y coste. DSH conserva `ctx.commands`
   (seis comandos) pero **ningún adaptador de terminal lo consume**: un registro sin consumidor no es
-  una superficie. En Rorqual, `run.delta` ya se publica ([`runs.ts`](../rorqual/src/runs.ts)) y el
-  cliente web lo reduce ([`streaming.js`](../web/lib/streaming.js)). Antes de M17, `Services` no
+  una superficie. En Rorqual, `run.delta` ya se publica ([`runs.ts`](../../rorqual/src/runs.ts)) y el
+  cliente web lo reduce ([`streaming.js`](../../web/lib/streaming.js)). Antes de M17, `Services` no
   tenía `commands` ni `presenter`, `RootOptions` no admitía componentes raíz y el checklist de
-  [`plugin-first.md`](plugin-first.md) fallaba en los puntos 5 (presentación) y 8 (seams); M17.1 los
+  [`plugin-first.md`](../plugin-first.md) fallaba en los puntos 5 (presentación) y 8 (seams); M17.1 los
   cerró.
 - **Propuesta.** Dos entregas, sin dependencias nuevas ni puertos de plataforma: **(a) Seams — hecha
   (M17.1).** `RootOptions.plugins` para componentes raíz; key `commands` en `Services` con un
@@ -564,7 +592,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   **hecho** (M17.4, D178), con la gramática de cabecera y cuerpo y su presupuesto de recorte. Quedan
   `/export`, `/status` y `/approvals` como comandos, markdown incremental en el presenter y cola de
   entrada cuando hay un run, con aviso de `/cancel`. Los **artefactos de perfil siguen aportando
-  solo tools**: se montan por sesión (S1/S3 de [`modelo-extensiones.md`](modelo-extensiones.md)), no
+  solo tools**: se montan por sesión (S1/S3 de [`modelo-extensiones.md`](../modelo-extensiones.md)), no
   alcanzan `cli` ni la salida, y un comando afecta a la CLI entera; no es una unidad por perfil
   (Q16). **Fuera de alcance:** TUI (sigue en P16), puerto `interrupt` (Ctrl-C sigue saliendo; el run
   se cancela al cerrar y `/cancel` es el camino explícito) y montar `fs`/`shell`/`web`/MCP en los
@@ -585,25 +613,25 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 ### ACP como transporte de editores (M21)
 
 - **Estado.** **Cerrada.** M21.1–M21.6 hechas (D184–D192): el modo `acp` y el plugin de transporte
-  —`rorqual/src/acp/` y [`launcher/src/modes/acp.ts`](../launcher/src/modes/acp.ts)—, con
+  —`rorqual/src/acp/` y [`launcher/src/modes/acp.ts`](../../launcher/src/modes/acp.ts)—, con
   `deno task verify` en 0 y el smoke `deno task smoke:acp`. Tools y diffs (M21.4) se validaron contra
   un editor real; `available_commands_update` quedó descartado. Ficha y plan en
-  [`modo-acp.md`](modo-acp.md). Sale de «sin ficha todavía», donde estaba junto a `execpolicy`, la
+  [`modo-acp.md`](../modo-acp.md). Sale de «sin ficha todavía», donde estaba junto a `execpolicy`, la
   aprobación de red por host, la ejecución de código del modelo y el PTY. La comparación ya la
   marcaba como carencia frente a DSH y OpenCode, y el lanzador la anticipó como modo futuro
-  ([`lanzador.md`](lanzador.md#L17), §6).
+  ([`lanzador.md`](../lanzador.md#L17), §6).
 - **Problema.** Rorqual no puede ser el proceso hijo que arranca un editor: sus transportes son
   HTTP/SSE (`serve`/`web`) y terminal (`repl`). Un editor no puede mostrar sesiones, streaming,
   tools ni aprobaciones. No falta protocolo: falta el modo.
 - **Evidencia.** El harness ya es neutral al transporte —las superficies de `serve` viven en el
   harness y hablan con `sessionStore`, `runManager`, `events` y el `approval` de cada sesión
-  ([`http-sessions.ts`](../rorqual/src/http-sessions.ts#L1), [`sse.ts`](../rorqual/src/sse.ts#L1))—
+  ([`http-sessions.ts`](../../rorqual/src/http-sessions.ts#L1), [`sse.ts`](../../rorqual/src/sse.ts#L1))—
   y el framing JSON-RPC por líneas ya existe para MCP
-  ([`mcp-jsonrpc.ts`](../rorqual/src/mcp-jsonrpc.ts#L146)). `StdinPort` y `OutputPort` ya son de
+  ([`mcp-jsonrpc.ts`](../../rorqual/src/mcp-jsonrpc.ts#L146)). `StdinPort` y `OutputPort` ya son de
   líneas, que es exactamente lo que pide ACP. DSH publica un servidor ACP con `session/new`,
   `session/list`, `session/resume`, `session/close`, `prompt`, `cancel`, `update` y
   `request_permission`
-  ([`packages/acp/acp`](../research/deepseek-harness/packages/acp/acp/README.md)).
+  ([`packages/acp/acp`](../../research/deepseek-harness/packages/acp/acp/README.md)).
 - **Propuesta.** Un modo `acp` del lanzador (~100 líneas) y un plugin de transporte en el harness
   (`rorqual/src/acp/`) que habla ACP v1 estable sobre `stdin`/`stdout`, sin HTTP y sin token. Cada
   método mapea a un servicio existente; el plan fija el subconjunto, las siete invariantes del modo
@@ -630,23 +658,23 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### Markdown en los mensajes del cliente web (M22)
 
-- **Estado.** **Hecha (D183).** Plan en [`markdown-cliente-web.md`](markdown-cliente-web.md): vendor
+- **Estado.** **Hecha (D183).** Plan en [`markdown-cliente-web.md`](../markdown-cliente-web.md): vendor
   con procedencia, mapper con 23 pruebas puras, enganche en `app.js` y estilos. El sellado por
   bloques durante el streaming (2b) queda como incremento futuro, no como entrega.
 - **Problema.** El cliente pinta cada mensaje como texto literal —`text` va a `textContent` en
-  [`web/app.js`](../web/app.js#L591), `:598`, `:605` y `:621`—, así que no hay párrafos, listas,
+  [`web/app.js`](../../web/app.js#L591), `:598`, `:605` y `:621`—, así que no hay párrafos, listas,
   énfasis ni bloques de código. La comparación lo marca como
   `Markdown ❌ textContent, texto
   literal`
-  ([`comparativa-modo-web.md`](../research/comparativa-modo-web.md#L106)) y como la primera brecha
-  visible de producto ([`comparativa-modo-web.md`](../research/comparativa-modo-web.md#L280)). No es
+  (comparativa-modo-web.md, documento histórico que ya no está en `research/`) y como la primera
+  brecha visible de producto (la misma comparativa). No es
   una decisión tomada: es lo que quedó del cliente básico de M19.1 (D181).
 - **Evidencia.** `marked@18.2.0` se verificó antes de decidir: su `lexer` entrega tokens anidados y
   el módulo no usa DOM, `innerHTML` ni `eval` (50.508 B, MIT, sin dependencias); su `parse` **no
   sanea** —`<img onerror>` y `href="javascript:"` pasan tal cual—, así que se descarta la vía
   `parse` → `innerHTML`.
 - **Propuesta.** Vendorizar marked **solo por `lexer`**, con procedencia registrada (versión,
-  sha256, licencia) según [`modelo-extensiones.md`](modelo-extensiones.md) §7, y escribir el mapper
+  sha256, licencia) según [`modelo-extensiones.md`](../modelo-extensiones.md) §7, y escribir el mapper
   a nodos en `web/lib/markdown.js`. Render al cerrar el mensaje (opción 1); el sellado por bloques
   (opción 2b) queda como incremento posterior. Sin cambios de servidor ni de contrato.
 - **Coste.** ~1 día y +50 KB de cliente; nada en `package.json`.
@@ -662,13 +690,13 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### MCP por sesión (M23)
 
-- **Estado.** **Implementada (D188–D190).** Plan en [`mcp-por-sesion.md`](mcp-por-sesion.md). Nace
+- **Estado.** **Implementada (D188–D190).** Plan en [`mcp-por-sesion.md`](../mcp-por-sesion.md). Nace
   de integrar M21 con un editor: Zed reenvía sus servidores MCP en cada alta y D187 los ignoraba.
 - **Problema.** La conexión MCP se monta una vez por proceso con una lista decidida en código, así
   que un servidor que llega con la sesión no tenía dónde vivir: o se ignoraba, o rompía el alta.
 - **Evidencia.** DSH monta MCP por sesión y valida comando, argumentos y entorno antes de
   publicarla; los clientes ACP reenvían sus servidores en `session/new`. En Rorqual el catálogo era
-  del árbol raíz ([`mcp.ts`](../rorqual/src/capabilities/mcp.ts#L14)) y las tools sí eran por
+  del árbol raíz ([`mcp.ts`](../../rorqual/src/capabilities/mcp.ts#L14)) y las tools sí eran por
   sesión.
 - **Propuesta.** `SessionMcpServer` en el alta y la apertura, `SessionConfig` sin persistencia,
   `mcpSessionComponent` con catálogo propio y `optional: true`, y `--client-mcp` como decisión del
@@ -684,7 +712,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 ### Skills conforme a Agent Skills (M24)
 
 - **Estado.** **Implementada (D228–D232).** Plan en
-  [`fase-15-plan.md`](archive/fase-15-plan.md), entregas M24.1–M24.4. Rorqual consume el estándar
+  [`fase-15-plan.md`](fase-15-plan.md), entregas M24.1–M24.4. Rorqual consume el estándar
   como **cliente**: descubre, anuncia y activa las skills de otros clientes sin conversión, y no
   publica skills ni un registro.
 - **Problema.** M8 implementó las instrucciones (`AGENTS.md`/`CLAUDE.md`) y M12.3 la exposición
@@ -779,7 +807,7 @@ fuera se abre como deuda con decisión propia, no como una rama del backend.
   por comando cierra los dos de paso: la imagen es el rootfs visible, `--network=none` corta la red
   y el workspace se monta como única escritura.
 - **Hoy.** Nada: el contenedor está documentado como postura externa
-  ([`confianza.md`](confianza.md) §4), no como backend. El contrato ya admite el caso sin tocar el
+  ([`confianza.md`](../confianza.md) §4), no como backend. El contrato ya admite el caso sin tocar el
   núcleo: es `argv` + probe + firmas (`SandboxBackend`).
 - **Spike (noviembre de 2026, host de desarrollo).** Docker 29.10 con `debian:bookworm-slim` en
   caché: ~330 ms por comando con imagen caliente (~5–10 ms con `bwrap`); la escritura fuera da el
@@ -817,7 +845,7 @@ fuera se abre como deuda con decisión propia, no como una rama del backend.
   quedan fuera igual (D216).
 - **Depende de.** Nada del núcleo; conviene después de cerrar la Fase 16.
 - **Estudio.** La matriz de granularidad, las mediciones completas, la postura de seguridad y los
-  experimentos pendientes están en [`mejoras/contenedores.md`](mejoras/contenedores.md); es un
+  experimentos pendientes están en [`mejoras/contenedores.md`](../mejoras/contenedores.md); es un
   estudio, no un plan.
 
 **P40 — Seatbelt funcional en macOS.**
@@ -834,7 +862,7 @@ fuera se abre como deuda con decisión propia, no como una rama del backend.
 
 ### Deuda que abre el cierre de decisiones del nivel 3 (P28–P30)
 
-[`nivel-3.md`](nivel-3.md) cerró sus 24 decisiones y sus cuatro preguntas residuales en **D201–D225**.
+[`nivel-3.md`](../nivel-3.md) cerró sus 24 decisiones y sus cuatro preguntas residuales en **D201–D225**.
 Tres deudas salen de ahí; las tres están **fuera del plan del nivel 3** y ninguna lo bloquea.
 
 **P28 — Contención de artefactos por WASM.**
@@ -877,7 +905,7 @@ Tres deudas salen de ahí; las tres están **fuera del plan del nivel 3** y ning
 - **Riesgos.** Es el caso que más abusa del privilegio aceptado en D216: si la tarjeta no dice con
   claridad que corre con acceso al proceso, el producto miente en el único sitio donde importa.
 - **Plan.** B.4 (**hecha**): Telegram por long polling y transporte inyectable para las pruebas, como
-  modo de referencia en [`examples/modes/telegram.ts`](examples/modes/telegram.ts); dependía de B.1
+  modo de referencia en [`examples/modes/telegram.ts`](../../examples/modes/telegram.ts); dependía de B.1
   (`ports` y `stop`), B.2 (modo desde el store) y B.3 (tarjeta con privilegio).
 - **Depende de.** Etapa B del nivel 3.
 
@@ -920,7 +948,7 @@ idea obliga a nombrar un host en el núcleo, se implementa por puerto o no se im
 contrato, el formato durable, el punto de enforcement y las invariantes quedan en el núcleo; la
 política, el backend, las tools y la presentación son plugins reemplazables. La regla, el checklist
 y la deuda pendiente de `fs` (`shell` y `web` comparten la forma) están en
-[`plugin-first.md`](plugin-first.md).
+[`plugin-first.md`](../plugin-first.md).
 
 ---
 
@@ -1071,19 +1099,19 @@ no la fecha de modificación, y la observación la registra la capacidad —no e
 lectura correcta. Un archivo existente que no se leyó en la sesión, o que cambió desde entonces,
 falla con `conflict`; uno nuevo se crea sin guarda.
 
-Q12 quedó respondida por [`subagentes.md`](subagentes.md) §11 y registrada como **D196** al
+Q12 quedó respondida por [`subagentes.md`](../subagentes.md) §11 y registrada como **D196** al
 implementar: profundidad **fija en 1**, no configurable, con el tope en la entrada de composición y
 el cupo de concurrencia como palanca de coste. Ninguno de los harnesses comparados encontró valor en
 más profundidad sin una capa de orquestación encima. Configurarla queda como **P23**.
 
-Q13 queda respondida por **D134** y por [`fase-11-plan.md`](archive/fase-11-plan.md) §7: las tools
+Q13 queda respondida por **D134** y por [`fase-11-plan.md`](fase-11-plan.md) §7: las tools
 MCP pasan por autorización **por llamada**, no por servidor; las anotaciones MCP no son autoridad y
 `readOnlyTools` es una lista explícita del operador.
 
-Q14 queda respondida por [`modelo-extensiones.md`](modelo-extensiones.md) y ejecutada en M13: el
+Q14 queda respondida por [`modelo-extensiones.md`](../modelo-extensiones.md) y ejecutada en M13: el
 perfil selecciona y fija opciones, no añade ni retira capacidades (D144, D145).
 
-Q15 queda respondida por **D142** y por [`fase-13-plan.md`](archive/fase-13-plan.md) §3: el perfil
+Q15 queda respondida por **D142** y por [`fase-13-plan.md`](fase-13-plan.md) §3: el perfil
 es un **archivo** de selección en el home, no un documento de entrada de build. Un despliegue que
 necesite lo contrario serializa una `Selection` y la pasa como dato.
 
@@ -1109,7 +1137,7 @@ Lo que sigue, en el orden de la sección 8.
 
 1. **M11 — subagentes.** Hecha y cerrada (M11.0–M11.6, D193–D200): `subagent_explore` y
    `subagent_work` en la composición `delegating`, autoridad heredada y degradada, profundidad fija
-   en 1. La deuda (**P22–P27**) está en [`subagentes.md`](subagentes.md).
+   en 1. La deuda (**P22–P27**) está en [`subagentes.md`](../subagentes.md).
 2. **M17 — REPL extensible (plugin-first).** Entrega (a) hecha (M17.1, D174–D175): comandos y
    presentación fuera del bucle, `/help` derivado y `RootOptions.plugins`. De (b) están hechos el
    streaming (M17.2), el color (M17.3) y el formato por tool (M17.4, D176–D178). Pendiente:
@@ -1127,12 +1155,12 @@ Lo que sigue, en el orden de la sección 8.
    un solo uso, cliente básico de dos paneles y de mismo origen, catálogo único de assets para los
    tres arneses, CSP de mismo origen y CORS fuera de `web`. Al cerrar el catálogo apareció el fallo
    que dejaba la página en blanco (`lib/streaming.js` no se servía); el smoke ya lo impide. Ver
-   [`modo-serve.md`](modo-serve.md) §8 y §11.
+   [`modo-serve.md`](../modo-serve.md) §8 y §11.
 8. **El replanteo se decidió como bifurcación: gana el camino 2 (D180).** El **camino 1 — roster de
    cliente (`plugins.ui`)** **no se compromete**: el cliente es producto, no host de plugins, y un
    artefacto de navegador exigiría decidir un tipo de artefacto y un mecanismo de servicio que el
    catálogo actual no tiene (un archivo, `source`/`bundle`). Su borrador sigue en
-   [`cliente-web-borrador.md`](cliente-web-borrador.md) como documento histórico.
+   [`cliente-web-borrador.md`](../cliente-web-borrador.md) como documento histórico.
 9. **Camino 2 — superficie por perfil (S3-lite)** (hecho, M20, D182). Un artefacto con
    `mount: "profile"` corre una sola vez por proceso en el árbol del proceso y registra rutas en el
    carrier; `serve` y `web` montan el host después del carrier y el host de sesión lo omite. El
@@ -1143,12 +1171,12 @@ Lo que sigue, en el orden de la sección 8.
 10. **M21 — ACP para editores** (cerrada: M21.1–M21.6, D184–D192). Modo `acp` y plugin de transporte
     sobre ACP v1 estable: `stdin`/`stdout`, sin HTTP ni token, con cada método mapeado a
     `sessionStore`, `runManager`, `events` y el `approval` de la sesión. El plan está en
-    [`modo-acp.md`](modo-acp.md) y las decisiones en **D184–D192**. M21.4 (tools y diffs) se validó
+    [`modo-acp.md`](../modo-acp.md) y las decisiones en **D184–D192**. M21.4 (tools y diffs) se validó
     contra un editor real; `available_commands_update` quedó descartado.
 11. **M22 — markdown en los mensajes del cliente web** (hecha, D183). Vendor de `marked` solo por
     `lexer` con procedencia registrada, mapper propio a nodos y render al cerrar el mensaje; el
     sellado por bloques durante el streaming queda como incremento. Plan en
-    [`markdown-cliente-web.md`](markdown-cliente-web.md).
+    [`markdown-cliente-web.md`](../markdown-cliente-web.md).
 12. **Deuda abierta.** La contención nativa (**P9.3** cerrada para Linux con `bwrap`; macOS en
     **P40** y Windows en **P37**), la red y las lecturas (**P35**, **P36**), el empaquetado de
     binarios (**P38**) y el backend de contenedor (**P39**), la descomposición plugin-first de `fs`
@@ -1156,7 +1184,7 @@ Lo que sigue, en el orden de la sección 8.
     confirmación tipada **P20**) y la deuda de subagentes (**P22–P27**) se siguen en las fichas de
     cada mejora. **M16.5** (publicación del paquete de autoría) queda fuera de alcance por **D173**;
     reabrirlo es una decisión nueva.
-13. **Nivel 3: cerrado.** [`nivel-3.md`](nivel-3.md) cerró sus
+13. **Nivel 3: cerrado.** [`nivel-3.md`](../nivel-3.md) cerró sus
     24 decisiones y sus cuatro preguntas residuales en **D201–D225**. Las etapas **A1** (perfil v2 y
     cierre como dato), **A2** (identidad, plan y recolección) y **B** (modo de terceros, tarjeta y
     mensajería) están hechas; la Etapa C (rangos, registro y publicación) salió por **D205**. Quedan

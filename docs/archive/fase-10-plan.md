@@ -9,7 +9,7 @@
 
 | Campo        | Valor                                                                                                                                                                                                           |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Etapa 5 de [`mejoras-pendientes.md`](../mejoras-pendientes.md): **M10** (escritura y edición de archivos)                                                                                                       |
+| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M10** (escritura y edición de archivos)                                                                                                       |
 | Estado       | **M10 implementada; contrato y backend corregidos por M10b.** La suite está en 587 tests y `deno task verify` pasa completo                                                                                     |
 | Decisiones   | Q11 se responde aquí (D130); D132 corrige el contrato y el backend. Las decisiones de M10b están en [`fase-10b-plan.md`](fase-10b-plan.md).                                                                     |
 | Estrategia   | **Enforcement en la capacidad y en el backend; política en plugins (D131).** M10b separa `FsBackend` y el backend local; la descomposición de la política en plugins queda en **P14**.                          |
@@ -32,7 +32,7 @@ Lo que falta para esta etapa:
 - No hay autorización para mutaciones de archivo, aunque `approval` ya soporta `kind: "fs.write"` y
   las reglas persistentes (M4b) atan la decisión a la huella exacta del input.
 
-La comparación de [`mejoras-pendientes.md`](../mejoras-pendientes.md) muestra cuatro respuestas al
+La comparación de [`mejoras-pendientes.md`](mejoras-pendientes.md) muestra cuatro respuestas al
 mismo problema: DSH exige leer antes de editar y guarda la versión observada; pi aplica reemplazo
 exacto con cola de mutaciones; OpenCode usa `edit`/`patch` con formateadores; Codex usa
 `apply_patch` con gramática propia y registra el delta aunque la aprobación llegue después. Rorqual

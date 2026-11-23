@@ -6,15 +6,16 @@
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
 | Decisiones | Cerradas todas en **D201–D225**: **N3-1 a N3-8**, **N3-A1 a N3-A15** y la **N3-A16** que abrió esta revisión, más las cuatro preguntas residuales de §11 (§10).     |
 | Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
-| Evidencia  | [`development-log.md`](development-log.md), [`mejoras-pendientes.md`](mejoras-pendientes.md), código de `rorqual/`, `launcher/`, `stroma/` y `hosts/`.                              |
+| Evidencia  | [`development-log.md`](development-log.md), [`mejoras-pendientes.md`](archive/mejoras-pendientes.md), código de `rorqual/`, `launcher/`, `stroma/` y `hosts/`.                              |
 
 Este documento reúne el análisis del salto al nivel 3 y, sobre todo, el **registro de decisiones**.
 No es un plan de fase: no compromete entregas ni fechas. Su utilidad es que las decisiones se puedan
 cerrar una a una, con su recomendación y su coste a la vista. El registro consolidado está en §10.
 
 Regla de trabajo: cuando una decisión de este documento se cierre, entra en
-[`development-log.md`](development-log.md) con su `D` nueva y, si genera trabajo, en
-[`mejoras-pendientes.md`](mejoras-pendientes.md) con su `P` (regla 3 de [`README.md`](README.md#L62)).
+[`development-log.md`](development-log.md) con su `D` nueva y, si genera trabajo, en la nota de
+diseño del frente con su `P` (regla 3 de [`README.md`](README.md#L80)). El
+[backlog archivado](archive/mejoras-pendientes.md) conserva la deuda histórica.
 Ninguna queda abierta: cada bloque conserva la pregunta y las opciones tal como se plantearon, y el
 panel de §10 registra la decisión tomada con su `D`.
 
@@ -150,7 +151,7 @@ instalado; aprobación durable atada a la huella del plan. P20 es precondición 
 
 Recolección de módulos que ninguna sesión referencia —hoy no existe— y sandbox: los artefactos
 corren in-process y **no están sujetos al modo de ejecución**
-([`mejoras-pendientes.md`](mejoras-pendientes.md#L194-L197)). Un modo plugin hereda ese hueco
+([`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L194-L197)). Un modo plugin hereda ese hueco
 ampliado.
 
 ---
@@ -244,7 +245,7 @@ plugins de UI con código en la página, pero no lo decide.
 confirmación tipada existe para que aprobar un despliegue de otro perfil no sea un reflejo; aprobar
 un modo —que corre con el privilegio del proceso— es al menos tan grave.
 **Fuente.** [`niveles-plugin-first.md`](niveles-plugin-first.md#L210-L212),
-[`mejoras-pendientes.md`](mejoras-pendientes.md#L917-L920).
+[`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L917-L920).
 
 ### N3-8 · Alcance de `mount` y recarga
 
@@ -346,7 +347,7 @@ libre convertiría un dato aprobado en una ruta de ejecución.
 perfil (misma aprobación `(perfil, id@hash)`), pero la activación ocurre **solo en el siguiente
 arranque** y se anuncia. Dentro de un run no se sustituye el bucle.
 **Por qué.** Es la misma regla que ya rige para la superficie: el efecto llega en el siguiente
-arranque, sin HMR ([`mejoras-pendientes.md`](mejoras-pendientes.md#L901-L907)). Cambiar el bucle en
+arranque, sin HMR ([`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L901-L907)). Cambiar el bucle en
 caliente mientras hay runs vivos no tiene modelo de cancelación ni de auditoría.
 
 ### N3-A7 · Semántica de recomposición
@@ -369,7 +370,7 @@ bucle.
 **Recomendación.** **Decisión explícita y escrita**; la postura por defecto, si no se decide otra
 cosa, es (a) **solo para plugins de primera parte** y (b) para los de terceros —igual que hoy un
 artefacto de superficie ya corre in-process y sin sujeción al modo
-([`mejoras-pendientes.md`](mejoras-pendientes.md#L194-L197)).
+([`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L194-L197)).
 **Por qué.** Es la decisión que el documento de niveles no toma y sin la cual el nivel 3 promete un
 privilegio que hoy no puede contener. No es un detalle de implementación: cambia qué se puede vender
 del producto.
@@ -540,7 +541,7 @@ Veredicto y motivo. Los importes son juicio del análisis, no cifras documentada
 | Convivencia de inline y resuelto (A15)          | **Media**         | el plan puede llevar el modo y el closure; el loader no cambia            | dos matrices de build y dos tarjetas; sin lockfile, el modo resuelto no es verificable |
 | Aprobación con grafo                             | **Media**         | tarjeta y aprobación durable ya existen                                  | P20 y diseño anti-fatiga                           |
 | Recolección de módulos                           | **Media**         | el índice es la verdad; el refcount es calculable                        | política de vida de sesiones                       |
-| Sandbox y contención de artefactos               | **Baja**          | —                                                                        | P9.3 cerrada en Linux (Fase 16); artefactos in-process (D216); macOS en P39 |
+| Sandbox y contención de artefactos               | **Baja**          | —                                                                        | P9.3 cerrada en Linux (Fase 16); artefactos in-process (D216); macOS en P40 |
 
 **Lectura de conjunto.** El cambio de naturaleza es **más barato de lo que suena en el perfil y en el
 loader** y **más caro de lo que suena en modos y confianza**. El punto crítico no es componer: es

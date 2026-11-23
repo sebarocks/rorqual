@@ -2,8 +2,8 @@
 
 | Campo             | Valor                                                                                                                                                                                                    |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado            | **Cerrada.** M21.0–M21.6 hechos (D184–D192): `acp.server`, el modo, los permisos, **tools y diffs** (M21.4, validado contra un editor real), endurecimiento (M21.5) y `session/load` (M21.6). `available_commands_update` queda descartado. Ficha M21 en [`mejoras-pendientes.md`](mejoras-pendientes.md). |
-| Ficha             | M21 de [`mejoras-pendientes.md`](mejoras-pendientes.md#L566).                                                                                                                                             |
+| Estado            | **Cerrada.** M21.0–M21.6 hechos (D184–D192): `acp.server`, el modo, los permisos, **tools y diffs** (M21.4, validado contra un editor real), endurecimiento (M21.5) y `session/load` (M21.6). `available_commands_update` queda descartado. Ficha M21 en [`mejoras-pendientes.md`](archive/mejoras-pendientes.md). |
+| Ficha             | M21 de [`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L566).                                                                                                                                             |
 | Ámbito            | Un modo `acp` del lanzador y una superficie de transporte del harness; nada de `@stroma/core`.                                                                                                            |
 | Contratos nuevos | `AcpServer` (componente), `diagnostics` (puerto opcional del lanzador) y, si se aprueba, `toolCallId` en `ToolExecutionRequest`/`ApprovalRequest`.                                                          |
 | No toca           | `@stroma/core`, el formato de sesión, el pipeline de tools y el catálogo de plugins de `serve`/`web`.                                                                                                     |
@@ -24,7 +24,7 @@ por `stdin`/`stdout`. Rorqual hoy no puede ser ese hijo: sus transportes son `se
 SSE) y `repl` (terminal). El objetivo es que un editor muestre sesiones, streaming, llamadas de
 tools, diffs y aprobaciones de Rorqual sin que el usuario abra una terminal.
 
-La comparación de [`mejoras-pendientes.md`](mejoras-pendientes.md#L94) marca ACP como una carencia
+La comparación de [`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L94) marca ACP como una carencia
 frente a DSH y OpenCode, y el lanzador lo anticipó como modo futuro
 ([`lanzador.md`](lanzador.md#L17), §6). La conclusión de este plan es que **es la integración más
 barata que le queda al producto**, porque el 80 % de la superficie ya existe en servicios.

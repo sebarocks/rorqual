@@ -5,7 +5,7 @@
 | Estado           | **Implementado (M15.1–M15.3) y modo `ask` (extensión de M15).**                                                                |
 | Plan             | [`fase-12-plan.md`](archive/fase-12-plan.md): entregas M15.0–M15.4, decisiones M15-1–M15-19.                                   |
 | Implementación   | `@rorqual/launcher` (`launcher/`), arneses en `hosts/{deno,node,bun}` y contrato en `tools/platform-contract/modes.ts`.        |
-| Ficha            | M15 de [`mejoras-pendientes.md`](mejoras-pendientes.md). Precede a M13 y no la bloquea.                                        |
+| Ficha            | M15 de [`mejoras-pendientes.md`](archive/mejoras-pendientes.md). Precede a M13 y no la bloquea.                                        |
 | Ámbito           | Modos, gramática de la línea de comandos, selección, driver por host y empaquetado por plataforma.                             |
 | Contratos nuevos | `Selection`, `SelectionSource`, `Composition<P>`, `Handle`, `Driver`, `TerminalPort` (harness) y `start(ctx, options, ports)`. |
 | No toca          | `@stroma/core`; al harness solo le añade el contrato `TerminalPort`.                                                           |

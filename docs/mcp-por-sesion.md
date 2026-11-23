@@ -3,7 +3,7 @@
 | Campo             | Valor                                                                                                              |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Estado            | **Implementada (M23.1–M23.5).** Origen: M21 (ACP) y la integración con Zed, que reenvía sus servidores MCP en cada alta. |
-| Ficha             | M23, nueva; no estaba en [`mejoras-pendientes.md`](mejoras-pendientes.md) porque nace de usar M21.                  |
+| Ficha             | M23, nueva; no estaba en [`mejoras-pendientes.md`](archive/mejoras-pendientes.md) porque nace de usar M21.                  |
 | Ámbito            | `sessions`, `composition`, `capabilities/mcp*`, `acp` y los tres arneses. No toca `@stroma/core`.                   |
 | Decisiones        | D188–D190.                                                                                                         |
 | Verificación      | `deno task verify` en 0 y una prueba de extremo a extremo con un servidor MCP falso.                                |

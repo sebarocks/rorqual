@@ -700,5 +700,5 @@ No queda ningún bloqueo por decisión pendiente. Sigue pendiente la recolecció
 ninguna sesión referencia (P19), y el registro de paquetes en runtime queda reservado y rechazado.
 
 Este apéndice ordena solo trabajo de este modelo. La raíz del home, la cabecera de workspace y el
-modo local son precondiciones de M2 y M6 en [`mejoras-pendientes.md`](mejoras-pendientes.md), no
+modo local son precondiciones de M2 y M6 en [`mejoras-pendientes.md`](archive/mejoras-pendientes.md), no
 pasos de aquí; y los bloqueos por mejora son los de la ficha M14.

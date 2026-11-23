@@ -9,7 +9,7 @@
 
 | Campo        | Valor                                                                                                                                                                                      |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Origen       | Etapa 5 de [`mejoras-pendientes.md`](../mejoras-pendientes.md): **M12** (MCP y descubrimiento de tools)                                                                                    |
+| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M12** (MCP y descubrimiento de tools)                                                                                    |
 | Estado       | **Cerrada (M12.0–M12.5).** La suite está en 650 tests y `deno task verify` pasa completo                                                                                                   |
 | Decisiones   | Q13 se responde en este plan (aprobación por llamada). Las decisiones estructurales se registraron como **D133–D136**; la deuda posterior es **P15**                                       |
 | Estrategia   | **Protocolo y formato en el núcleo; transporte como puerto; cliente en la composición raíz; tools, contención, aprobación y exposición por sesión.** Sin SDK ni dependencias nuevas (D131) |
@@ -22,7 +22,7 @@ La etapa 5 está abierta: M10 y M10b cerraron la escritura con contrato portable
 suite está en **587 tests** con `deno task verify` limpio. Lo que la tesis y el backlog señalan como
 siguiente del ciclo es MCP y los subagentes
 ([`tesis-stroma-rorqual.md:804`](../tesis-stroma-rorqual.md#L804),
-[`mejoras-pendientes.md:534`](../mejoras-pendientes.md#L534)). M12 depende de M5 y M4, ambos
+[`mejoras-pendientes.md:534`](mejoras-pendientes.md#L534)). M12 depende de M5 y M4, ambos
 cerrados.
 
 **Lo que hay hoy.**
@@ -638,7 +638,7 @@ de runtime.
    (protocolo/registro en el núcleo, transporte y política en componentes); P14 y P15 separadas.
 6. **[`docs/confianza.md`](../confianza.md)**: un servidor MCP es código de terceros con los
    permisos del harness; la aprobación por llamada y el entorno filtrado son la postura.
-7. **[`docs/mejoras-pendientes.md`](../mejoras-pendientes.md)**: estado de M12 con enlace a este
+7. **[`mejoras-pendientes.md`](mejoras-pendientes.md)**: estado de M12 con enlace a este
    plan, Q13 respondida y P15 registrada.
 8. **[`platforms/README.md`](../../platforms/README.md)**: el puerto `McpStdioPort` y la declaración
    `mcp`.
