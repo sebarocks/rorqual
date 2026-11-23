@@ -10,7 +10,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Campo      | Valor                                                                                                                                                                                                                                                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026), contrastada con el código en noviembre de 2026                                                                                                                                                                                                                                 |
-| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22, M23 y M24 implementadas (D120–D232); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos) y la deuda P1–P39. **La Fase 16 (contención de procesos) está cerrada** (E16.1–E16.5, D233–D238): sandbox de procesos en Linux con `bwrap`; macOS queda en **P39** y Windows en **P37** |
+| Estado     | **Abierto.** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22, M23 y M24 implementadas (D120–D232); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos) y la deuda P1–P40. **La Fase 16 (contención de procesos) está cerrada** (E16.1–E16.5, D233–D238): sandbox de procesos en Linux con `bwrap`; macOS queda en **P40**, Windows en **P37** y el backend de contenedor en **P39** |
 | Alcance    | Veinticuatro mejoras (M1–M24; M16 en [`fase-14-plan.md`](archive/fase-14-plan.md) y M24 en [`fase-15-plan.md`](archive/fase-15-plan.md)) y veintiuna preguntas (Q1–Q21), varias ya respondidas                                                                                                                                                                                                     |
 | Diseños    | [`modelo-extensiones.md`](modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](archive/fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](archive/)                                                    |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](development-log.md)                                                                                                                                                                                                          |
@@ -178,7 +178,7 @@ Las tres que cambian cómo está construido el harness. Postergarlas encarece to
 - **Estado.** Implementada (D123): contrato de modos por sesión, validación y reporte en el store,
   `shell` sin procesos en `read-only`, postura en [`confianza.md`](confianza.md) y plan en
   [`fase-8-plan.md`](archive/fase-8-plan.md). La Fase 16 cerró **P9.3** en Linux con `bwrap`
-  (D233–D238); macOS queda en **P39**.
+  (D233–D238); macOS queda en **P40** y el backend de contenedor en **P39**.
 
 - **Problema.** El confinamiento de hoy es política (allowlist, roots), no contención. Si la
   allowlist incluye `git` o `node`, el agente escribe dentro del mismo mundo que el harness; no hay
@@ -740,7 +740,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 - **Qué falta.** Raíces por URL, skills empaquetadas como assets del despliegue y un runtime para los
   scripts. `SkillsService` ya tiene la forma para admitirlos sin tocar al consumidor.
 
-### Deuda que abre la Fase 16 (P35–P39)
+### Deuda que abre la Fase 16 (P35–P40)
 
 La Fase 16 cierra **P9.3** para Linux: el sandbox de procesos contiene los efectos de archivo de
 `shell` con `bwrap`, el host lo prueba al arrancar y sin backend el modo falla cerrado. Lo que queda
@@ -750,8 +750,8 @@ fuera se abre como deuda con decisión propia, no como una rama del backend.
 - **Problema.** El proceso conserva la red del host: un comando puede hablar con cualquier destino y
   exfiltrar lo que leyó. D235 dejó la red fuera de la v1 a propósito.
 - **Opciones.** `--unshare-net` (aislado total, rompe el proveedor del modelo y cualquier descarga),
-  allowlist por proxy autenticado (Kilo) o contenedor con política de red (pi). Cada una tiene coste
-  de producto y un agujero distinto.
+  allowlist por proxy autenticado (Kilo) o un backend de contenedor con política de red (pi; ver
+  **P39**). Cada una tiene coste de producto y un agujero distinto.
 - **Qué falta.** Decidir el caso de uso antes de construir: el proxy con SNI y DNS del lado
   confiable no es una tarde de trabajo.
 
@@ -773,7 +773,54 @@ fuera se abre como deuda con decisión propia, no como una rama del backend.
 - **Qué falta.** Bundle con hash por plataforma o un launcher Landlock; los dos son binarios nativos
   y un release que el registro no publica hoy.
 
-**P39 — Seatbelt funcional en macOS.**
+**P39 — Backend de contenedor (Docker/Podman).**
+- **Problema.** `workspace-write` contiene los efectos de archivo de `shell` con `bwrap`, pero el
+  proceso conserva la red del host (**P35**) y puede leer todo el sistema (**P36**). Un contenedor
+  por comando cierra los dos de paso: la imagen es el rootfs visible, `--network=none` corta la red
+  y el workspace se monta como única escritura.
+- **Hoy.** Nada: el contenedor está documentado como postura externa
+  ([`confianza.md`](confianza.md) §4), no como backend. El contrato ya admite el caso sin tocar el
+  núcleo: es `argv` + probe + firmas (`SandboxBackend`).
+- **Spike (noviembre de 2026, host de desarrollo).** Docker 29.10 con `debian:bookworm-slim` en
+  caché: ~330 ms por comando con imagen caliente (~5–10 ms con `bwrap`); la escritura fuera da el
+  mismo dialecto EROFS (`Read-only file system`); `--user 1000:1000` escribe con el uid del host;
+  `--network=none` funciona y no afecta al LLM, que es in-process; SIGTERM al cliente detiene el
+  contenedor y **SIGKILL lo deja vivo**; la imagen slim no trae `git`, `rg` ni `python3`.
+- **De dónde salen los 330 ms.** En el mismo host: `docker version` 22 ms (CLI↔daemon), `docker ps`
+  17 ms, `create` 89–154 ms (overlay2, cgroups v2/systemd, netns), `start -a` 275–307 ms (runc,
+  montajes, arranque y desmontaje), `rm` 26–29 ms; `docker exec` en un contenedor caliente 62–65 ms;
+  `bwrap` 7–9 ms. El coste es el **ciclo de vida completo** —crear, arrancar, desmontar—, no el CLI;
+  por eso reutilizar un contenedor por sesión con `exec` baja a ~60 ms, a cambio de compartir estado
+  y árbol de procesos. `--network=none` es más barato que la red por defecto (sin veth ni iptables).
+- **Cómo lo hacen los otros.** Ninguno del corpus crea un contenedor por comando: DSH, Kilo, Codex
+  (`external-sandbox` asume que ya estás dentro) y Autolith hacen sandbox de SO **por comando**; pi
+  corre **todo el proceso** en Docker o manda las tools a una microVM Gondolin; Hermes usa un
+  contenedor **por agente/sesión** (`docker run -d … sleep infinity` + `docker exec`, con reaper y
+  proxy de egreso). El contenedor por comando es la forma menos común y la más cara.
+- **Propuesta.** `containerBackend` en `@rorqual/sandbox` (`docker` o `podman`; imagen por digest;
+  `network: "none" | "host"`), probe con `image inspect` + `run --pull=never … true`, perfil
+  `--rm --init --read-only --tmpfs /tmp --user uid:gid -v raíz:raíz… -w cwd`, firma EROFS. Selección
+  opt-in en los hosts (`RORQUAL_SANDBOX=container`, `RORQUAL_CONTAINER_IMAGE`); `bwrap` sigue el
+  default de Linux. El reporte diría `full` para efectos de archivo y documentaría el alcance extra
+  (lecturas y red) en vez de fingir que el modo lo promete. **La primera decisión es la forma**: un
+  contenedor por comando encaja en el contrato actual pero paga el ciclo completo; un contenedor
+  por sesión con `exec` es lo que hace Hermes y baja a ~60 ms, pero pide un seam de **entorno de
+  ejecución** con ciclo de vida, no un `SandboxBackend` puro.
+- **Decisiones que exige.** Limpieza al abortar (`--cidfile` + `rm -f`, o un gancho de limpieza en
+  el contrato del runner); imagen de sandbox del despliegue con las herramientas de la allowlist;
+  Podman rootless como postura recomendada (el socket de Docker es root-equivalente); qué hace el
+  backend cuando la imagen no trae la herramienta (fallo del comando, no denegación).
+- **Coste.** Dos o tres entregas, ~400–600 líneas de backend más tests, smoke y documentación; sin
+  cambios de núcleo.
+- **Riesgos.** Latencia por comando; `HOME`/cachés escribibles (git, npm, deno), SELinux y `.git`
+  escribible (Q2); el socket da poder de root al proceso del harness, y los artefactos in-process
+  quedan fuera igual (D216).
+- **Depende de.** Nada del núcleo; conviene después de cerrar la Fase 16.
+- **Estudio.** La matriz de granularidad, las mediciones completas, la postura de seguridad y los
+  experimentos pendientes están en [`mejoras/contenedores.md`](mejoras/contenedores.md); es un
+  estudio, no un plan.
+
+**P40 — Seatbelt funcional en macOS.**
 - **Problema.** `sandbox/src/seatbelt.ts` existe con el contrato, el perfil `(deny default)` y el
   probe, pero **no se verificó en un Mac real y ningún host lo monta**. `probeSandbox` devuelve el
   veredicto cerrado en darwin y `workspace-write` falla cerrado con el motivo.
@@ -923,7 +970,7 @@ replanteo como bifurcación: se toma el camino 2 y el camino 1 no se compromete.
 implementó ese camino: `mount: "profile"`, host de superficie e invariante 10. **M21** (D184–D192)
 dejó el modo `acp`, los permisos, las tools y los diffs, con su smoke. Queda el backlog: **M17 (REPL
 extensible, entrega (b))** y la deuda de cada ficha (**P10.6**, **P14**, **P16**, **P17**,
-**P19**, **P20**, **P22–P30** y **P35–P39**). **M11** cerró los subagentes (D193–D200), **M22** el
+**P19**, **P20**, **P22–P30** y **P35–P40**). **M11** cerró los subagentes (D193–D200), **M22** el
 markdown del cliente (D183) y **M23** el MCP por sesión (D188–D190).
 
 Por qué así y no de otra forma:
@@ -1103,12 +1150,12 @@ Lo que sigue, en el orden de la sección 8.
     sellado por bloques durante el streaming queda como incremento. Plan en
     [`markdown-cliente-web.md`](markdown-cliente-web.md).
 12. **Deuda abierta.** La contención nativa (**P9.3** cerrada para Linux con `bwrap`; macOS en
-    **P39** y Windows en **P37**), la red y las lecturas (**P35**, **P36**), el empaquetado de
-    binarios (**P38**), la descomposición plugin-first de `fs` (**P14**), la publicación dual
-    (**P10.6**), los perfiles (**P17**), las extensiones (**P19** y la confirmación tipada **P20**) y
-    la deuda de subagentes (**P22–P27**) se siguen en las fichas de cada mejora. **M16.5**
-    (publicación del paquete de autoría) queda fuera de alcance por **D173**; reabrirlo es una
-    decisión nueva.
+    **P40** y Windows en **P37**), la red y las lecturas (**P35**, **P36**), el empaquetado de
+    binarios (**P38**) y el backend de contenedor (**P39**), la descomposición plugin-first de `fs`
+    (**P14**), la publicación dual (**P10.6**), los perfiles (**P17**), las extensiones (**P19** y la
+    confirmación tipada **P20**) y la deuda de subagentes (**P22–P27**) se siguen en las fichas de
+    cada mejora. **M16.5** (publicación del paquete de autoría) queda fuera de alcance por **D173**;
+    reabrirlo es una decisión nueva.
 13. **Nivel 3: cerrado.** [`nivel-3.md`](nivel-3.md) cerró sus
     24 decisiones y sus cuatro preguntas residuales en **D201–D225**. Las etapas **A1** (perfil v2 y
     cierre como dato), **A2** (identidad, plan y recolección) y **B** (modo de terceros, tarjeta y

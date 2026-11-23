@@ -71,8 +71,9 @@ está cerrado**: 24 decisiones (D201–D225) y las etapas A1, A2 y B hechas
 ([`nivel-3.md`](nivel-3.md)). **M24 (skills) está cerrada** (M24.1–M24.4, D228–D232): el formato
 Agent Skills se descubre, se anuncia en el prompt y se activa con `load_skill`, desde la CLI con
 `/skills` y `/skill`; deja la deuda **P31–P34**. **La Fase 16 está cerrada** (D233–D238): el sandbox
-de procesos contiene los efectos de archivo de `shell` en Linux con `bwrap`; macOS queda en **P39**,
-Windows en **P37**, y la red y las lecturas en **P35** y **P36**.
+de procesos contiene los efectos de archivo de `shell` en Linux con `bwrap`; macOS queda en **P40**,
+Windows en **P37**, la red y las lecturas en **P35** y **P36**, y el backend de contenedor en
+**P39**.
 
 ## Convenciones
 
@@ -3073,7 +3074,7 @@ mismo contrato y un perfil `(deny default)`, pero **no se verificó en un Mac re
 monta**: prometerlo sería el reporte falso que D236 prohíbe. El probe del host devuelve el veredicto
 cerrado con el motivo y `workspace-write` sigue fallando cerrado. La verificación, el ajuste de
 `sysctl`/`mach-lookup`, el locale de las firmas, el wire en los hosts y el smoke de macOS pasan a
-**P39**; Windows sigue en **P37**.
+**P40**; Windows sigue en **P37**.
 
 **Validación.** La suite pasa de 1195 a **1235** (40 nuevas: 7 del contrato, 17 del backend `bwrap`
 —16 de `argv` y una de la puerta de código de la denegación— y 16 del probe y el lanzador), y el
@@ -3086,7 +3087,7 @@ no cambió (sigue v6) y no hay dependencias nuevas.
 **La documentación refleja el estado.** [`confianza.md`](confianza.md) con lo que contiene y lo que
 no, [`guia-uso.md`](guia-uso.md) con instalación, `--show` y el mensaje de denegación,
 [`lanzador.md`](lanzador.md) con la línea de `--show` y la fuente asíncrona,
-[`mejoras-pendientes.md`](mejoras-pendientes.md) con P9.3 cerrada y **P35–P39** abiertas,
+[`mejoras-pendientes.md`](mejoras-pendientes.md) con P9.3 cerrada y **P35–P40** abiertas,
 [`nivel-3.md`](nivel-3.md) y [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md) sin la deuda
 genérica, y el plan movido a [`archive/fase-16-plan.md`](archive/fase-16-plan.md) con su banner.
 
@@ -3117,7 +3118,7 @@ básico sin verificar. El formato de sesión no cambió (v6) y el núcleo sigue 
   ancho autorizado por `approval`. Cambiar de modo exige una sesión nueva o el modo del store.
 - **D238 · Sin helpers nativos.** No hay launcher Landlock ni ACL de Windows: ambos exigen un binario
   por plataforma y un release que JSR no publica. Seatbelt usa el `sandbox-exec` del sistema y su
-  verificación es **P39**; el contrato no cambia si llegan los helpers.
+  verificación es **P40**; el contrato no cambia si llegan los helpers.
 
 **Q2 y Q3 quedan respondidas en el contrato.** `.git` es escribible con el resto de la raíz
 `workspace-write` porque el backend es puro y no puede saber si existe; se documenta y el carveout
@@ -3126,6 +3127,7 @@ escriben temporales funcionan y lo que dejan no se ve en el host. **Q1** se mant
 `read-only` necesita backend aunque no lance procesos.
 
 **Deuda que abre la fase.** **P35** (red), **P36** (lecturas), **P37** (Windows), **P38**
-(empaquetado y Landlock) y **P39** (Seatbelt funcional en macOS: perfil verificado, wire en los
-hosts, smoke manual y Q4 sobre descendientes). La red y las lecturas siguen siendo la frontera del
-contenedor para trabajo hostil.
+(empaquetado y Landlock) y **P40** (Seatbelt funcional en macOS: perfil verificado, wire en los
+hosts, smoke manual y Q4 sobre descendientes). **P39** (backend de contenedor) queda fuera de la
+fase, con su estudio en [`mejoras/contenedores.md`](mejoras/contenedores.md). La red y las lecturas
+siguen siendo la frontera del contenedor para trabajo hostil.

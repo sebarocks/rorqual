@@ -25,10 +25,11 @@ estado vigente o conserva historia.
 
 Análisis de deuda que **no** son planes: no comprometen decisiones, entregas ni orden.
 
-| Estudio                                      | Qué analiza                                                                                           |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| [`mejoras/contexto.md`](mejoras/contexto.md) | Piezas de **P12**: prompt, medición de tokens, compactación, recuperación y memoria.                  |
-| [`mejoras/mcp.md`](mejoras/mcp.md)           | Piezas de **P15**: transporte, sesión, contenido del servidor, autenticación y observabilidad de MCP. |
+| Estudio                                              | Qué analiza                                                                                                          |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| [`mejoras/contexto.md`](mejoras/contexto.md)         | Piezas de **P12**: prompt, medición de tokens, compactación, recuperación y memoria.                                 |
+| [`mejoras/mcp.md`](mejoras/mcp.md)                   | Piezas de **P15**: transporte, sesión, contenido del servidor, autenticación y observabilidad de MCP.                |
+| [`mejoras/contenedores.md`](mejoras/contenedores.md) | **P39**: granularidad, imagen, almacenamiento, kill y encaje de Docker/Podman como sandbox; **fuera** de la Fase 16. |
 
 ## Planes
 
@@ -56,7 +57,7 @@ lo declara. Se mantienen como registro de diseño; no describen el estado vigent
 - `fase-15-plan`: Skills conforme a Agent Skills (M24), **cerrada por D228–D232**; deja la deuda
   P31–P34.
 - `fase-16-plan`: contención de procesos (P9.3), **cerrada por D233–D238**; Linux con `bwrap`
-  verificado y macOS en P39. Deja la deuda P35–P39.
+  verificado y macOS en P40. Deja la deuda P35–P40.
 
 ## Fuera de `docs/`
 

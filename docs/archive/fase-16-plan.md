@@ -5,24 +5,26 @@
 > los efectos de archivo de `shell` en Linux con `bwrap`; el estado vigente está en el log, la
 > postura en [`../confianza.md`](../confianza.md), el uso en [`../guia-uso.md`](../guia-uso.md) y la
 > deuda en [`../mejoras-pendientes.md`](../mejoras-pendientes.md). La deuda que abre la fase es
-> **P35–P39**.
+> **P35–P40**.
 
 > **Nota de cierre.** E16.4 se entregó como **código básico sin verificar**: `seatbelt.ts` existe
 > con el contrato, el perfil y el probe, pero no se probó en un Mac real y ningún host lo monta. El
 > probe de macOS devuelve el veredicto cerrado y `workspace-write` sigue fallando cerrado; la
-> verificación, el ajuste del perfil, el wire en los hosts y el smoke manual pasan a **P39**. La
-> aceptación de E16.4 no se cumple y este documento se conserva tal como se aprobó.
+> verificación, el ajuste del perfil, el wire en los hosts y el smoke manual pasan a **P40**. La
+> aceptación de E16.4 no se cumple y este documento se conserva tal como se aprobó. El backend de
+> contenedor quedó fuera de la fase como **P39**, con su estudio en
+> [`../mejoras/contenedores.md`](../mejoras/contenedores.md).
 
 ## Metadatos
 
 | Campo        | Valor                                                                                                                                                                                                                                                                                     |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen       | Deuda **P9.3** de la Fase 6 («sandbox de procesos y red»), la comparación con DSH, Kilo, Codex y Autolith (`research/`), y la directriz [`plugin-first.md`](../plugin-first.md). La tabla de [`mejoras-pendientes.md`](../mejoras-pendientes.md#L93) marca el sandbox de SO como ⚠️ P9.3. |
-| Estado       | **Histórico: implementada (E16.1–E16.5).** El plan se aprobó sin código; al cerrar, E16.1–E16.3 están verificadas y E16.4 quedó como código básico sin verificar (**P39**). Decisiones **D233–D238** aplicadas; deuda **P35–P39**.                                                        |
+| Estado       | **Histórico: implementada (E16.1–E16.5).** El plan se aprobó sin código; al cerrar, E16.1–E16.3 están verificadas y E16.4 quedó como código básico sin verificar (**P40**). Decisiones **D233–D238** aplicadas; deuda **P35–P40**.                                                        |
 | Decisión     | El sandbox es un **backend plugin** detrás de `containment.confine`; **bwrap** en Linux y **sandbox-exec** en macOS; binarios del sistema, sin instalación ni bundle; la red y las lecturas quedan fuera de la v1.                                                                        |
 | Alcance      | Contención de **efectos de archivo** de los procesos que lanza `shell`, con reporte honesto y fallo cerrado.                                                                                                                                                                              |
 | Verificación | `deno task verify` verde, tests del contrato con backend falso, `smoke:containment` real en Linux (se omite sin `bwrap`) y smoke manual en macOS.                                                                                                                                         |
-| Deuda        | **P35** contención de red; **P36** contención de lecturas; **P37** backend de Windows; **P38** empaquetado de binarios y fallback Landlock; **P39** Seatbelt funcional en macOS.                                                                                                          |
+| Deuda        | **P35** contención de red; **P36** contención de lecturas; **P37** backend de Windows; **P38** empaquetado de binarios y fallback Landlock; **P39** backend de contenedor; **P40** Seatbelt funcional en macOS.                                                                           |
 
 ## 1. Punto de partida
 
@@ -87,7 +89,8 @@ falle cerrado; y que el reporte diga exactamente qué se aplica.
 - **In-process**: artefactos, modos y servidores MCP siguen con el privilegio del proceso (D216).
 - **Escalado por aprobación**: una denegación es terminal (D237).
 - **Landlock y helpers nativos** (**P38**): la distribución sigue siendo TypeScript en JSR y npm.
-- **Contenedor como backend por comando** (Q4 de la Fase 6): la v1 sigue con la postura externa.
+- **Contenedor como backend por comando** (Q4 de la Fase 6): la v1 sigue con la postura externa; el
+  backend de contenedor queda como **P39**, con spike medido y ficha en el backlog.
 
 ## 3. Decisiones propuestas
 
@@ -347,6 +350,11 @@ puede fingir: si `bwrap` falta, lo dice y se omite; no hay backend falso en el e
 - **P37 · Backend de Windows.** AppContainer/token restringido/Job Object con helper nativo.
 - **P38 · Empaquetado de binarios y fallback Landlock.** Bundle con hash por plataforma, o launcher
   Landlock para hosts sin _user namespaces_.
+- **P39 · Backend de contenedor.** Docker/Podman (y `nerdctl` si aparece consumidor) como backend
+  opt-in: cierra red y lecturas para `shell` de paso, a cambio de imagen, latencia y limpieza del
+  contenedor. Spike medido; la ficha está en [`mejoras-pendientes.md`](../mejoras-pendientes.md) y
+  el estudio —granularidad, números y experimentos pendientes— en
+  [`mejoras/contenedores.md`](../mejoras/contenedores.md). Queda **fuera** de esta fase.
 
 ## 10. Preguntas abiertas
 

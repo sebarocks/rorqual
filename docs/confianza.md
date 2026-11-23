@@ -67,7 +67,7 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
   denegación no es un comando que falla: llega como `permission_denied` con la marca
   `[sandbox: bwrap]` y es terminal (D237). Lo que **no** contiene: la red (el proceso conserva la
   del host, **P35**), las lecturas (**P36**), los artefactos in-process (D216) y macOS/Windows
-  (**P39**) y Windows (**P37**).
+  (**P40**) y Windows (**P37**).
 
 En los tres runtimes la declaración de plataforma sigue diciendo `sandbox: false` a propósito
 (D233): el backend lo aporta el host y no es un puerto de plataforma. Una sesión `full` reporta
@@ -145,6 +145,10 @@ Qué cubre y qué no:
   `web`). Monta el home en el volumen de estado y deja el workspace como escritura deliberada. El
   perfil vive en el home y **nunca** se mueve al workspace, tampoco con `--local`.
 
+Un backend de contenedor (Docker/Podman), que además cerraría red y lecturas de `shell`, está en
+**P39** ([estudio](mejoras/contenedores.md)); no forma parte de la postura de hoy y no cambia lo que
+este documento promete.
+
 ## 5. Qué hace y qué no hace M3
 
 **Hace:**
@@ -160,7 +164,7 @@ Qué cubre y qué no:
 
 **No hace:**
 
-- Seatbelt (macOS, **P39**), Landlock (**P38**), sandbox de Windows (**P37**) ni un backend Docker
+- Seatbelt (macOS, **P40**), Landlock (**P38**), sandbox de Windows (**P37**) ni un backend Docker
   (Q4).
 - Contención de red por host o destino (**P35**).
 - Contención de artefactos in-process (D216).

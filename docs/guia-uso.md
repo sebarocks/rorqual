@@ -1106,9 +1106,10 @@ devuelve `permission_denied` con la marca `[sandbox: bwrap]` y el texto del sist
 escribe dentro del workspace o abre una sesión `full`; el modo no se cambia en caliente.
 
 **Qué no cubre.** La red (el proceso conserva la del host, **P35**), las lecturas (**P36**), los
-artefactos in-process (D216), macOS (**P39**) y Windows (**P37**). `.git` queda escribible con el
+artefactos in-process (D216), macOS (**P40**) y Windows (**P37**). `.git` queda escribible con el
 workspace (Q2) y `/tmp` es privado por proceso (Q3): un socket del host en `/tmp` no se ve desde la
-sesión.
+sesión. Un backend de contenedor (Docker/Podman), que cerraría red y lecturas de paso, está en
+**P39**.
 
 Un host que quiera montarlo aporta el probe: `probeSandbox({ runner, platform, cwd })` de
 `@rorqual/sandbox` devuelve el veredicto y el backend, y el host los pasa como `containment` y
