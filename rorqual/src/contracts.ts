@@ -2238,11 +2238,11 @@ export interface FsEditResult extends FsWriteResult {
  * vez de dejar una tool que falla en la primera llamada.
  */
 export interface FsFeatures {
-  /** Crear y reemplazar texto completo (`writeText`/`editText`). */
+  /** Crear y reemplazar texto completo, y borrar un archivo (`writeText`/`editText`/`remove`). */
   readonly write: boolean
   /** Lectura y escritura binaria (`readBytes`/`writeBytes`). */
   readonly bytes: boolean
-  /** Crear directorios y borrar uno vacío (`makeDir`/`remove`). */
+  /** Crear directorios y borrar uno vacío (`resolveDirectory`/`makeDir`/`remove`). */
   readonly dirs: boolean
   /** Mover sin sobrescribir (`move`). */
   readonly move: boolean
@@ -2324,9 +2324,16 @@ export interface FsBackend {
     limits: FsLimits,
     signal?: AbortSignal,
   ): Promise<FsEditResult>
-  /** Crear un directorio (y sus padres); requiere la feature `dirs`. */
-  makeDir?(target: FsTarget, limits: FsLimits, signal?: AbortSignal): Promise<FsMutationResult>
-  /** Borrar un archivo o un directorio vacío; requiere la feature `dirs`. */
+  /** Resuelve un directorio que puede no existir con sus padres; requiere la feature `dirs`. */
+  resolveDirectory?(path: string, signal?: AbortSignal): Promise<FsTarget>
+  /** Crear un directorio; `parents` decide si se crean los que falten. Requiere `dirs`. */
+  makeDir?(
+    target: FsTarget,
+    options: { readonly parents: boolean },
+    limits: FsLimits,
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult>
+  /** Borrar un archivo o un directorio vacío; requiere `write` (archivo) o `dirs` (directorio). */
   remove?(target: FsTarget, signal?: AbortSignal): Promise<FsMutationResult>
   /** Mover sin sobrescribir; requiere la feature `move`. */
   move?(
@@ -2363,6 +2370,8 @@ export interface FsService {
    * cerradas y no monta `fsWriteTools`; el valor es del montaje y no se cambia en vivo.
    */
   readonly writable: boolean
+  /** Lo que el backend garantiza; las familias de tools se montan por feature (D252). */
+  readonly features: FsFeatures
   /** Resuelve un nombre a la identidad del backend (útil para plugins de presentación). */
   resolve(path: string, signal?: AbortSignal): Promise<FsTarget>
   readTextFile(path: string): Promise<string>
@@ -2400,6 +2409,66 @@ export interface FsService {
     edit: FsEditRequest,
     signal?: AbortSignal,
   ): Promise<FsEditResult>
+  /**
+   * Crea un directorio (P13), con sus padres salvo que `parents` sea `false`.
+   *
+   * Un directorio que ya existe es un no-op; un archivo en esa ruta es `invalid_input`. La ruta se
+   * resuelve con `resolveDirectory`, que canoniza el ancestro existente más profundo y comprueba la
+   * contención. Necesita la feature `dirs`.
+   */
+  makeDirectory(
+    path: string,
+    options?: { readonly parents?: boolean },
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult>
+  /**
+   * Borra un archivo o un directorio **vacío** (P13).
+   *
+   * Un directorio con entradas es `invalid_input` y un root declarado es `permission_denied`; el
+   * borrado recursivo no está soportado (P45). Necesita la feature `write` para archivos y `dirs`
+   * para directorios.
+   */
+  removePath(path: string, signal?: AbortSignal): Promise<FsMutationResult>
+  /**
+   * Mueve un archivo o directorio sin sobrescribir el destino (P13).
+   *
+   * El origen no puede ser un root y el destino no puede existir. Cruzar de dispositivo es
+   * `invalid_input`. Necesita la feature `move`.
+   */
+  movePath(
+    path: string,
+    destination: string,
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult>
+  /**
+   * Crea un symlink (P13).
+   *
+   * `target` es lo que el enlace referencia y `path` el enlace; ambos se resuelven dentro de los
+   * roots, y un destino que apunte fuera es `outside_roots`. El enlace no puede existir. Necesita la
+   * feature `links`.
+   */
+  createSymlink(
+    target: string,
+    path: string,
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult>
+  /** Lee un archivo binario; el tope es `maxBytes`. Necesita la feature `bytes`. */
+  readBinaryFile(path: string): Promise<{
+    readonly path: string
+    readonly bytes: Uint8Array
+    readonly version: FsVersion
+  }>
+  /**
+   * Escribe un archivo binario completo.
+   *
+   * La base de la guarda es la lectura de la misma llamada cuando el archivo existe; crear no exige
+   * lectura previa. El contenido no puede superar `maxBytes`. Necesita la feature `bytes`.
+   */
+  writeBinaryFile(
+    path: string,
+    bytes: Uint8Array,
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult>
   /**
    * Sustituye los límites vivos de esta sesión.
    *

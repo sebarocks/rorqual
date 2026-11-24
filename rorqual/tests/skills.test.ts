@@ -114,6 +114,11 @@ class MemoryPort implements LocalFileSystemPort {
     return Promise.resolve("created")
   }
 
+  remove(path: string): Promise<void> {
+    if (this.files.delete(path) || this.dirs.delete(path)) return Promise.resolve()
+    return Promise.reject(missing())
+  }
+
   #parents(path: string): void {
     const parts = path.split("/").filter((part) => part.length > 0)
     let current = ""

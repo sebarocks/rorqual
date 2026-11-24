@@ -26,6 +26,7 @@ import type {
   FsFeatures,
   FsInfo,
   FsLimits,
+  FsMutationResult,
   FsTarget,
   FsVersion,
   FsWriteIntent,
@@ -39,6 +40,7 @@ import {
   createRootResolver,
   mapPortError,
   type PathPort,
+  type PathStyle,
   type TargetResolution,
 } from "./paths.ts"
 
@@ -133,20 +135,24 @@ export function localFileSystemBackend(
   /**
    * Lo que este backend garantiza (D252).
    *
-   * En esta entrega solo la escritura de texto está implementada; `bytes`, `dirs`, `move` y `links`
-   * se encienden con sus métodos en la entrega de mutaciones, no antes: una feature sin método es
-   * una composición inválida y una tool registrada que siempre falla.
+   * Las features salen de los métodos que el puerto implementa: un puerto parcial —un backend remoto
+   * que solo lee y escribe objetos— no declara directorios, movimiento ni symlinks, y la composición
+   * no registra esas familias. La escritura y el borrado de archivos van juntos: `remove_path` es
+   * parte de la familia de escritura (D246).
    */
   const features: FsFeatures = {
-    write: typeof port.writeFileAtomic === "function",
-    bytes: false,
-    dirs: false,
-    move: false,
-    links: false,
+    write: typeof port.writeFileAtomic === "function" && typeof port.remove === "function",
+    bytes: typeof port.writeFileAtomic === "function",
+    dirs: typeof port.makeDir === "function" && typeof port.remove === "function",
+    move: typeof port.rename === "function",
+    links: typeof port.symlink === "function",
   }
   const writable = features.write || features.bytes || features.dirs || features.move ||
     features.links
-  const { locate, locateTarget } = createRootResolver(configuredRoots, port)
+  const { locate, locateCreatable, locateTarget, roots: resolveRoots } = createRootResolver(
+    configuredRoots,
+    port,
+  )
 
   /** Cola FIFO por target: dos mutaciones del mismo archivo no se pisan. */
   const locks = new Map<string, Promise<void>>()
@@ -162,6 +168,19 @@ export function localFileSystemBackend(
     } finally {
       if (locks.get(key) === tail) locks.delete(key)
     }
+  }
+
+  /**
+   * Toma los locks de varias rutas en orden estable.
+   *
+   * Un `move` toca dos targets y dos movimientos cruzados no pueden esperarse mutuamente: el orden
+   * lexicográfico fija uno solo.
+   */
+  const withLocks = async <T>(keys: readonly string[], op: () => Promise<T>): Promise<T> => {
+    const ordered = [...new Set(keys)].sort()
+    const run = (index: number): Promise<T> =>
+      index === ordered.length ? op() : withLock(ordered[index]!, () => run(index + 1))
+    return await run(0)
   }
 
   const targetOf = (path: string): FsTarget => ({ targetKey: path, displayPath: path })
@@ -218,7 +237,7 @@ export function localFileSystemBackend(
     }
     // La lectura acotada es una sola operación sobre el descriptor (D242): el puerto corta antes de
     // materializar un archivo mayor que `maxBytes` y la versión sale de esos mismos bytes.
-    const bytes = await readBytes(target, limits.maxBytes)
+    const bytes = await readPortBytes(target, limits.maxBytes)
     if (bytes.length > limits.maxBytes) throw tooLarge(target.displayPath, limits.maxBytes)
     signal?.throwIfAborted()
     return { text: decode(bytes, target.displayPath), version: await versionOf(bytes) }
@@ -385,7 +404,8 @@ export function localFileSystemBackend(
     })
   }
 
-  const readBytes = async (target: FsTarget, maxBytes?: number): Promise<Uint8Array> => {
+  /** Lectura del puerto: bytes acotados y error de política traducido. */
+  const readPortBytes = async (target: FsTarget, maxBytes?: number): Promise<Uint8Array> => {
     try {
       return await port.readFile(target.targetKey, maxBytes)
     } catch (error) {
@@ -393,8 +413,260 @@ export function localFileSystemBackend(
     }
   }
 
-  const backend: FsBackend = { writable, features, resolve, stat, readText, list }
-  return writable ? { ...backend, writeText, editText } : backend
+  const readBinary = async (
+    target: FsTarget,
+    limits: FsLimits,
+    signal?: AbortSignal,
+  ): Promise<{ readonly bytes: Uint8Array; readonly version: FsVersion }> => {
+    signal?.throwIfAborted()
+    const info = await stat(target, signal)
+    if (info === undefined) throw notFound(target.displayPath)
+    if (info.kind !== "file") {
+      throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a file: ${target.displayPath}`)
+    }
+    const bytes = await readPortBytes(target, limits.maxBytes)
+    if (bytes.length > limits.maxBytes) throw tooLarge(target.displayPath, limits.maxBytes)
+    signal?.throwIfAborted()
+    return { bytes, version: await versionOf(bytes) }
+  }
+
+  const writeBytes = async (
+    target: FsTarget,
+    bytes: Uint8Array,
+    intent: FsWriteIntent,
+    limits: FsLimits,
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult> => {
+    if (!(bytes instanceof Uint8Array)) {
+      throw new TypeError("fs.writeBytes requires the content as a Uint8Array")
+    }
+    if (bytes.length > limits.maxBytes) throw tooLarge(target.displayPath, limits.maxBytes)
+    return await withLock(target.targetKey, async () => {
+      signal?.throwIfAborted()
+      const info = await stat(target, signal)
+      if (info !== undefined && info.kind !== "file") {
+        throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a file: ${target.displayPath}`)
+      }
+      let current: { readonly bytes: Uint8Array; readonly version: FsVersion } | undefined
+      if (info !== undefined) current = await readBinary(target, limits, signal)
+      if (intent.kind === "createIfAbsent") {
+        if (info !== undefined) {
+          throw new HarnessError(
+            HarnessErrorCode.CONFLICT,
+            `The file already exists: ${target.displayPath}. Read the file, then retry with the current version (${
+              current?.version ?? "unknown"
+            }).`,
+          )
+        }
+      } else {
+        if (info === undefined) {
+          throw new HarnessError(
+            HarnessErrorCode.CONFLICT,
+            `The file no longer exists: ${target.displayPath}. Read the file, then retry.`,
+          )
+        }
+        if (current === undefined || current.version !== intent.version) {
+          throw new HarnessError(
+            HarnessErrorCode.CONFLICT,
+            `The file changed since it was read: ${target.displayPath}. Read the file, then retry (version ${
+              current?.version ?? "unknown"
+            }).`,
+          )
+        }
+      }
+      signal?.throwIfAborted()
+      try {
+        await port.writeFileAtomic!(target.targetKey, bytes, {
+          replace: intent.kind === "replaceIfVersion",
+        })
+      } catch (error) {
+        throw mapPortError(error, target.displayPath)
+      }
+      return {
+        target,
+        operation: "write-bytes",
+        bytes: bytes.length,
+        version: await versionOf(bytes),
+      }
+    })
+  }
+
+  /** Resuelve un directorio que puede no existir, con sus padres ausentes (P13). */
+  const resolveDirectory = async (path: string, signal?: AbortSignal): Promise<FsTarget> => {
+    signal?.throwIfAborted()
+    const resolved = await locateCreatable(path)
+    signal?.throwIfAborted()
+    return targetOf(resolved.path)
+  }
+
+  const makeDir = async (
+    target: FsTarget,
+    options: { readonly parents: boolean },
+    _limits: FsLimits,
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult> => {
+    return await withLock(target.targetKey, async () => {
+      signal?.throwIfAborted()
+      const info = await stat(target, signal)
+      if (info !== undefined) {
+        // Crear un directorio que ya existe es un no-op: `make_dir` no deja el árbol peor.
+        if (info.kind === "directory") return { target, operation: "mkdir" }
+        throw new HarnessError(
+          HarnessErrorCode.INVALID_INPUT,
+          `Not a directory: ${target.displayPath}`,
+        )
+      }
+      try {
+        await port.makeDir!(target.targetKey, { recursive: options.parents })
+      } catch (error) {
+        throw mapPortError(error, target.displayPath)
+      }
+      return { target, operation: "mkdir" }
+    })
+  }
+
+  /** Un root declarado no se borra ni se mueve: es la frontera, no un destino. */
+  const assertMutable = async (target: FsTarget): Promise<void> => {
+    const roots = await resolveRoots()
+    if (roots.some((root) => isSamePath(root, target.targetKey, port.pathStyle))) {
+      throw new HarnessError(
+        HarnessErrorCode.PERMISSION_DENIED,
+        `Refusing to modify a configured root: ${target.displayPath}`,
+      )
+    }
+  }
+
+  const remove = async (target: FsTarget, signal?: AbortSignal): Promise<FsMutationResult> => {
+    await assertMutable(target)
+    return await withLock(target.targetKey, async () => {
+      signal?.throwIfAborted()
+      const info = await stat(target, signal)
+      if (info === undefined) throw notFound(target.displayPath)
+      if (info.kind === "other") {
+        throw new HarnessError(
+          HarnessErrorCode.INVALID_INPUT,
+          `Not a file or directory: ${target.displayPath}`,
+        )
+      }
+      if (info.kind === "directory") {
+        // Un directorio con entradas no se borra: el borrado recursivo no está soportado (P45).
+        let names: readonly string[]
+        try {
+          names = await port.readDir(target.targetKey)
+        } catch (error) {
+          throw mapPortError(error, target.displayPath)
+        }
+        if (names.length > 0) {
+          throw new HarnessError(
+            HarnessErrorCode.INVALID_INPUT,
+            `Directory is not empty: ${target.displayPath}`,
+          )
+        }
+      }
+      signal?.throwIfAborted()
+      try {
+        await port.remove!(target.targetKey)
+      } catch (error) {
+        throw mapPortError(error, target.displayPath)
+      }
+      return { target, operation: "delete" }
+    })
+  }
+
+  const move = async (
+    target: FsTarget,
+    destination: FsTarget,
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult> => {
+    await assertMutable(target)
+    return await withLocks([target.targetKey, destination.targetKey], async () => {
+      signal?.throwIfAborted()
+      const from = await stat(target, signal)
+      if (from === undefined) throw notFound(target.displayPath)
+      const to = await stat(destination, signal)
+      if (to !== undefined) {
+        throw new HarnessError(
+          HarnessErrorCode.CONFLICT,
+          `The destination already exists: ${destination.displayPath}`,
+        )
+      }
+      if (
+        from.kind === "directory" &&
+        isInsidePath(target.targetKey, destination.targetKey, port.pathStyle)
+      ) {
+        throw new HarnessError(
+          HarnessErrorCode.INVALID_INPUT,
+          `Cannot move a directory into itself: ${target.displayPath}`,
+        )
+      }
+      signal?.throwIfAborted()
+      try {
+        await port.rename!(target.targetKey, destination.targetKey)
+      } catch (error) {
+        throw mapPortError(error, destination.displayPath)
+      }
+      return { target: destination, operation: "move" }
+    })
+  }
+
+  const symlink = async (
+    referent: FsTarget,
+    link: FsTarget,
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult> => {
+    return await withLocks([referent.targetKey, link.targetKey], async () => {
+      signal?.throwIfAborted()
+      const existing = await stat(link, signal)
+      if (existing !== undefined) {
+        throw new HarnessError(
+          HarnessErrorCode.CONFLICT,
+          `The path already exists: ${link.displayPath}`,
+        )
+      }
+      signal?.throwIfAborted()
+      try {
+        await port.symlink!(referent.targetKey, link.targetKey)
+      } catch (error) {
+        throw mapPortError(error, link.displayPath)
+      }
+      return { target: link, operation: "symlink" }
+    })
+  }
+
+  // Solo se publican los métodos que las features declaran: la coherencia se valida al construir la
+  // capacidad (D252) y un método sin feature es un error de composición.
+  const backend: FsBackend = {
+    writable,
+    features,
+    resolve,
+    stat,
+    readText,
+    list,
+    ...(features.write ? { writeText, editText, remove } : {}),
+    ...(features.bytes ? { readBytes: readBinary, writeBytes } : {}),
+    ...(features.dirs ? { resolveDirectory, makeDir } : {}),
+    ...(features.move ? { move } : {}),
+    ...(features.links ? { symlink } : {}),
+    // `remove` también sirve a un backend de directorios sin escritura de texto.
+    ...(features.dirs && !features.write ? { remove } : {}),
+  }
+  return backend
+}
+
+/**
+ * Misma ruta canónica; en Windows no distingue mayúsculas.
+ */
+function isSamePath(a: string, b: string, style: PathStyle): boolean {
+  return style === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b
+}
+
+/** ¿`child` cae dentro de `parent`? Comparación por segmento, como la política de roots. */
+function isInsidePath(parent: string, child: string, style: PathStyle): boolean {
+  const sep = style === "win32" ? "\\" : "/"
+  const [base, candidate] = style === "win32"
+    ? [parent.toLowerCase(), child.toLowerCase()]
+    : [parent, child]
+  return candidate.startsWith(base.endsWith(sep) ? base : `${base}${sep}`)
 }
 
 /** SHA-256 en hexadecimal: la versión del backend local. */

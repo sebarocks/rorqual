@@ -52,6 +52,7 @@ import type {
 } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { applyExactEdit } from "../fs-edit.ts"
+import { encodeBase64 } from "../base64.ts"
 import { positiveInteger, readPolicyPatch } from "./policy.ts"
 import { sessionIdOf } from "./session.ts"
 
@@ -99,7 +100,7 @@ export function fsProvider(options: FsProviderOptions): Component {
   const initialMaxBytes = positiveInteger(options.maxBytes ?? DEFAULT_MAX_BYTES, "maxBytes")
   const initialMaxEntries = positiveInteger(options.maxEntries ?? DEFAULT_MAX_ENTRIES, "maxEntries")
   const writable = options.writable === true
-  if (writable && (backend.writable !== true || features.write !== true)) {
+  if (writable && backend.writable !== true) {
     throw new TypeError("fs requires a writable backend when writable: true")
   }
 
@@ -150,6 +151,16 @@ export function fsProvider(options: FsProviderOptions): Component {
           )
         }
         return sessionId
+      }
+
+      /** La feature del backend es requisito de la operación, aunque el montaje sea escribible. */
+      const requireFeature = (feature: keyof FsFeatures, action: string): void => {
+        if (features[feature] !== true) {
+          throw new HarnessError(
+            HarnessErrorCode.PERMISSION_DENIED,
+            `The filesystem backend does not support ${action}`,
+          )
+        }
       }
 
       /**
@@ -244,6 +255,7 @@ export function fsProvider(options: FsProviderOptions): Component {
        * llamada denegada no deja registro de una operación que no ocurrió.
        */
       const authorize = async (request: {
+        readonly kind: "fs.write" | "fs.delete"
         readonly tool: string
         readonly input: unknown
         readonly summary: string
@@ -260,7 +272,7 @@ export function fsProvider(options: FsProviderOptions): Component {
         const id = requireSession("write")
         const decision = await approval.authorize({
           sessionId: id,
-          kind: "fs.write",
+          kind: request.kind,
           tool: request.tool,
           input: request.input,
           summary: request.summary,
@@ -281,6 +293,7 @@ export function fsProvider(options: FsProviderOptions): Component {
           return { maxBytes, maxEntries }
         },
         writable,
+        features,
         async resolve(path, signal) {
           return await backend.resolve(path, signal)
         },
@@ -334,6 +347,7 @@ export function fsProvider(options: FsProviderOptions): Component {
         async writeTextFile(path, content, signal) {
           signal?.throwIfAborted()
           guardWrite()
+          requireFeature("write", "writing text files")
           if (typeof content !== "string") {
             throw new TypeError("fs.writeTextFile requires the content as a string")
           }
@@ -353,6 +367,7 @@ export function fsProvider(options: FsProviderOptions): Component {
           const intent = await writeIntent(target, operation, content, signal)
           const previousBytes = info?.size ?? 0
           await authorize({
+            kind: "fs.write",
             tool: "write_file",
             // La huella de la aprobación ata la ruta de presentación y el contenido exacto: dos
             // escrituras con el mismo texto a rutas distintas no comparten regla persistente.
@@ -379,6 +394,7 @@ export function fsProvider(options: FsProviderOptions): Component {
         async editTextFile(path, edit, signal) {
           signal?.throwIfAborted()
           guardWrite()
+          requireFeature("write", "editing text files")
           const request = readEditRequest(edit)
           const target = await backend.resolve(path, signal)
           const info = await backend.stat(target, signal)
@@ -404,6 +420,7 @@ export function fsProvider(options: FsProviderOptions): Component {
             )
           }
           await authorize({
+            kind: "fs.write",
             tool: "edit_file",
             input: {
               path: target.displayPath,
@@ -441,6 +458,193 @@ export function fsProvider(options: FsProviderOptions): Component {
           await observe(target, { kind: "present", version: result.version })
           return rebased ? { ...result, rebased: true } : result
         },
+        async makeDirectory(path, options, signal) {
+          signal?.throwIfAborted()
+          guardWrite()
+          requireFeature("dirs", "creating directories")
+          const target = await backend.resolveDirectory!(path, signal)
+          // Crear lo que ya existe no pide autorización: no hay mutación que aprobar.
+          const existing = await backend.stat(target, signal)
+          if (existing !== undefined) {
+            if (existing.kind !== "directory") {
+              throw new HarnessError(
+                HarnessErrorCode.INVALID_INPUT,
+                `Not a directory: ${path}`,
+              )
+            }
+            return { target, operation: "mkdir" }
+          }
+          await authorize({
+            kind: "fs.write",
+            tool: "make_dir",
+            input: { path: target.displayPath },
+            summary: `Create directory ${target.displayPath}`,
+            details: { path: target.displayPath, operation: "mkdir" },
+            ...(signal === undefined ? {} : { signal }),
+          })
+          signal?.throwIfAborted()
+          await report("makeDirectory", "irreversible")
+          return await backend.makeDir!(
+            target,
+            { parents: options?.parents !== false },
+            limits(),
+            signal,
+          )
+        },
+        async removePath(path, signal) {
+          signal?.throwIfAborted()
+          guardWrite()
+          if (features.write !== true && features.dirs !== true) {
+            throw new HarnessError(
+              HarnessErrorCode.PERMISSION_DENIED,
+              "The filesystem backend does not support removing paths",
+            )
+          }
+          // El destino debe existir: `resolve` falla con `not_found` y la aprobación no se pide.
+          const target = await backend.resolve(path, signal)
+          await authorize({
+            kind: "fs.delete",
+            tool: "remove_path",
+            input: { path: target.displayPath },
+            summary: `Remove ${target.displayPath}`,
+            details: { path: target.displayPath, operation: "delete" },
+            ...(signal === undefined ? {} : { signal }),
+          })
+          signal?.throwIfAborted()
+          await report("removePath", "irreversible")
+          return await backend.remove!(target, signal)
+        },
+        async movePath(path, destination, signal) {
+          signal?.throwIfAborted()
+          guardWrite()
+          requireFeature("move", "moving paths")
+          const target = await backend.resolve(path, signal)
+          // El destino puede no existir: `resolve` canoniza el padre, y el backend comprueba que no
+          // esté ocupado antes de renombrar. Se comprueba aquí también para no pedir una aprobación
+          // de un movimiento que ya se sabe que va a fallar.
+          const dest = await backend.resolve(destination, signal)
+          if (await backend.stat(dest, signal) !== undefined) {
+            throw new HarnessError(
+              HarnessErrorCode.CONFLICT,
+              `The destination already exists: ${dest.displayPath}`,
+            )
+          }
+          await authorize({
+            // El origen desaparece: la clase es la del borrado (D247), no la de la escritura.
+            kind: "fs.delete",
+            tool: "move_path",
+            input: { path: target.displayPath, destination: dest.displayPath },
+            summary: `Move ${target.displayPath} to ${dest.displayPath}`,
+            details: {
+              path: target.displayPath,
+              destination: dest.displayPath,
+              operation: "move",
+            },
+            ...(signal === undefined ? {} : { signal }),
+          })
+          signal?.throwIfAborted()
+          await report("movePath", "irreversible")
+          return await backend.move!(target, dest, signal)
+        },
+        async createSymlink(target, path, signal) {
+          signal?.throwIfAborted()
+          guardWrite()
+          requireFeature("links", "creating symlinks")
+          // Los dos extremos se resuelven: el referente canoniza los symlinks intermedios y el
+          // enlace exige un padre existente dentro de los roots.
+          const referent = await backend.resolve(target, signal)
+          const link = await backend.resolve(path, signal)
+          if (await backend.stat(link, signal) !== undefined) {
+            throw new HarnessError(
+              HarnessErrorCode.CONFLICT,
+              `The link path already exists: ${link.displayPath}`,
+            )
+          }
+          await authorize({
+            kind: "fs.write",
+            tool: "create_symlink",
+            input: { path: link.displayPath, target: referent.displayPath },
+            summary: `Create symlink ${link.displayPath} -> ${referent.displayPath}`,
+            details: {
+              path: link.displayPath,
+              target: referent.displayPath,
+              operation: "symlink",
+            },
+            ...(signal === undefined ? {} : { signal }),
+          })
+          signal?.throwIfAborted()
+          await report("createSymlink", "irreversible")
+          return await backend.symlink!(referent, link, signal)
+        },
+        async readBinaryFile(path) {
+          requireFeature("bytes", "reading binary files")
+          const target = await backend.resolve(path)
+          const info = await backend.stat(target)
+          if (info === undefined) {
+            throw new HarnessError(HarnessErrorCode.NOT_FOUND, `Not found: ${path}`)
+          }
+          if (info.kind !== "file") {
+            throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a file: ${path}`)
+          }
+          await report("readBinaryFile", "reversible")
+          const current = await backend.readBytes!(target, limits())
+          // Mirar los bytes es observar el contenido: la versión queda anotada para la guarda.
+          await observe(target, { kind: "present", version: current.version })
+          return { path: target.displayPath, bytes: current.bytes, version: current.version }
+        },
+        async writeBinaryFile(path, bytes, signal) {
+          signal?.throwIfAborted()
+          guardWrite()
+          requireFeature("bytes", "writing binary files")
+          if (!(bytes instanceof Uint8Array)) {
+            throw new TypeError("fs.writeBinaryFile requires the content as a Uint8Array")
+          }
+          const target = await backend.resolve(path, signal)
+          const info = await backend.stat(target, signal)
+          if (info !== undefined && info.kind !== "file") {
+            throw new HarnessError(HarnessErrorCode.INVALID_INPUT, `Not a file: ${path}`)
+          }
+          if (bytes.length > maxBytes) {
+            throw new HarnessError(
+              HarnessErrorCode.TOO_LARGE,
+              `Content exceeds ${maxBytes} bytes: ${path}`,
+            )
+          }
+          let intent: FsWriteIntent
+          if (info === undefined) {
+            // Crear no exige lectura previa: no hay nada que pisar.
+            intent = { kind: "createIfAbsent" }
+          } else {
+            // La base de la guarda es la lectura de esta llamada, como en una edición (D260).
+            const current = await backend.readBytes!(target, limits(), signal)
+            intent = { kind: "replaceIfVersion", version: current.version }
+          }
+          const previousBytes = info?.size ?? 0
+          const operation = info === undefined ? "create" : "update"
+          await authorize({
+            kind: "fs.write",
+            tool: "write_binary_file",
+            // La huella ata la ruta y el contenido exacto, igual que en la escritura de texto.
+            input: { path: target.displayPath, content: encodeBase64(bytes) },
+            summary: info === undefined
+              ? `Create ${target.displayPath} (${bytes.length} bytes)`
+              : `Replace ${target.displayPath} (${previousBytes} → ${bytes.length} bytes)`,
+            details: {
+              path: target.displayPath,
+              operation,
+              bytes: bytes.length,
+              previousBytes,
+            },
+            ...(signal === undefined ? {} : { signal }),
+          })
+          signal?.throwIfAborted()
+          await report("writeBinaryFile", "irreversible")
+          const result = await backend.writeBytes!(target, bytes, intent, limits(), signal)
+          if (result.version !== undefined) {
+            await observe(target, { kind: "present", version: result.version })
+          }
+          return result
+        },
         update(patch) {
           // Solo límites operacionales: la identidad del backend y `writable` son ámbito del
           // montaje, así que un intento de cambiarlos lanza en vez de fingir una actualización viva.
@@ -473,9 +677,9 @@ function readFeatures(backend: FsBackend): FsFeatures {
   }
   const has = (name: keyof FsBackend): boolean => typeof backend[name] === "function"
   const implied: readonly (readonly [keyof FsFeatures, readonly (keyof FsBackend)[]])[] = [
-    ["write", ["writeText", "editText"]],
+    ["write", ["writeText", "editText", "remove"]],
     ["bytes", ["readBytes", "writeBytes"]],
-    ["dirs", ["makeDir"]],
+    ["dirs", ["resolveDirectory", "makeDir", "remove"]],
     ["move", ["move"]],
     ["links", ["symlink"]],
   ]
@@ -486,12 +690,18 @@ function readFeatures(backend: FsBackend): FsFeatures {
           `fs backend declares the ${feature} feature without implementing ${method}`,
         )
       }
-      if (features[feature] !== true && has(method)) {
+      // `remove` lo comparten `write` y `dirs`: se valida aparte para no exigir las dos features.
+      if (method !== "remove" && features[feature] !== true && has(method)) {
         throw new TypeError(
           `fs backend implements ${method} without declaring the ${feature} feature`,
         )
       }
     }
+  }
+  if (has("remove") && features.write !== true && features.dirs !== true) {
+    throw new TypeError(
+      "fs backend implements remove without declaring the write or dirs feature",
+    )
   }
   const writable = features.write || features.bytes || features.dirs || features.move ||
     features.links

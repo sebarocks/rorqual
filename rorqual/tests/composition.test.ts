@@ -35,6 +35,7 @@ const fileSystem: LocalFileSystemPort = {
   readDir: () => Promise.resolve([]),
   readFile: () => Promise.resolve(new Uint8Array()),
   writeFileAtomic: () => Promise.resolve("created"),
+  remove: () => Promise.resolve(),
 }
 
 /** Puerto de solo lectura: sin `writeFileAtomic` no hay feature `write`. */
@@ -259,7 +260,14 @@ Deno.test("composición: con fsBackend y sin fileSystem monta fs y sus familias 
   assertEquals(ids.includes("fs-observation"), true)
   assertEquals(ids.includes("fs-tools"), true)
   assertEquals(ids.includes("fs-write-tools"), true)
+  // El puerto falso escribe y lee bytes, pero no sabe de directorios, movimiento ni enlaces: esas
+  // familias no se registran (D252).
+  assertEquals(ids.includes("fs-byte-tools"), true)
+  assertEquals(ids.includes("fs-dir-tools"), false)
+  assertEquals(ids.includes("fs-move-tools"), false)
+  assertEquals(ids.includes("fs-link-tools"), false)
   assertEquals(rich.kinds?.includes("fs.write"), true)
+  assertEquals(rich.kinds?.includes("fs.delete"), true)
   // Sin puerto no hay descubrimiento: la composición no finge instrucciones ni skills.
   assertEquals(ids.includes("instructions"), false)
   assertEquals(ids.includes("skills"), false)
@@ -296,6 +304,39 @@ Deno.test("composición: un backend sin escritura no monta la familia de escritu
   assertEquals(ids.includes("fs"), true)
   assertEquals(ids.includes("fs-tools"), true)
   assertEquals(ids.includes("fs-write-tools"), false)
+  assertEquals(ids.includes("fs-byte-tools"), false)
+  // Un backend de solo lectura no produce las clases de mutación (D247).
+  assertEquals(rich.kinds?.includes("fs.write"), false)
+  assertEquals(rich.kinds?.includes("fs.delete"), false)
+})
+
+Deno.test("composición: un backend completo monta todas las familias de fs (D252)", () => {
+  const full: LocalFileSystemPort = {
+    ...fileSystem,
+    makeDir: () => Promise.resolve(),
+    rename: () => Promise.resolve(),
+    symlink: () => Promise.resolve(),
+  }
+  const backend = localFileSystemBackend({ roots: ["/workspace"], fileSystem: full })
+  const rich = capabilitiesComposition({
+    workspace: "/workspace",
+    fsBackend: backend,
+    instructions: false,
+    skills: false,
+  })
+  const ids = rich.build({}).map((node) => node.id)
+  for (
+    const id of [
+      "fs-tools",
+      "fs-write-tools",
+      "fs-byte-tools",
+      "fs-dir-tools",
+      "fs-move-tools",
+      "fs-link-tools",
+    ]
+  ) {
+    assertEquals(ids.includes(id), true, `${id} must be mounted`)
+  }
 })
 
 Deno.test("composición: el árbol rico registra las tools de lectura y escritura", async () => {

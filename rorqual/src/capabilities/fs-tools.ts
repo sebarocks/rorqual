@@ -12,7 +12,8 @@
  * registro (D87).
  */
 import type { Component } from "@stroma/core"
-import type { FsService, ToolDefinition } from "../contracts.ts"
+import type { FsFeatures, FsService, ToolDefinition } from "../contracts.ts"
+import { decodeBase64, encodeBase64 } from "../base64.ts"
 
 /**
  * Registra las tools `read_file` y `list_dir` sobre el `fs` de la sesión.
@@ -31,7 +32,7 @@ export function fsTools(): Component {
 }
 
 /**
- * Registra las tools de mutación `write_file` y `edit_file` (M10).
+ * Registra las tools de mutación `write_file`, `edit_file` y `remove_path` (M10, D247).
  *
  * Es un componente **aparte** para que montar lectura no conceda escritura: la composición decide.
  * Exige un `fs` con `writable: true` y falla al montarse si no lo es, porque una tool registrada que
@@ -42,12 +43,70 @@ export function fsWriteTools(): Component {
     inject: ["tools", "fs"],
     provide: [],
     apply: async function* (ctx) {
-      if (ctx.fs.writable !== true) {
-        throw new Error("fsWriteTools requires an fs provider with writable: true")
-      }
+      requireFamily(ctx.fs, "write", "fsWriteTools")
       yield ctx.tools.register(writeFileTool(ctx.fs))
       yield ctx.tools.register(editFileTool(ctx.fs))
+      yield ctx.tools.register(removePathTool(ctx.fs))
     },
+  }
+}
+
+/** Registra `make_dir`, la familia de directorios (feature `dirs`, D252). */
+export function fsDirTools(): Component {
+  return {
+    inject: ["tools", "fs"],
+    provide: [],
+    apply: async function* (ctx) {
+      requireFamily(ctx.fs, "dirs", "fsDirTools")
+      yield ctx.tools.register(makeDirectoryTool(ctx.fs))
+    },
+  }
+}
+
+/** Registra `move_path`, la familia de movimiento (feature `move`, D252). */
+export function fsMoveTools(): Component {
+  return {
+    inject: ["tools", "fs"],
+    provide: [],
+    apply: async function* (ctx) {
+      requireFamily(ctx.fs, "move", "fsMoveTools")
+      yield ctx.tools.register(movePathTool(ctx.fs))
+    },
+  }
+}
+
+/** Registra `create_symlink`, la familia de enlaces (feature `links`, D252). */
+export function fsLinkTools(): Component {
+  return {
+    inject: ["tools", "fs"],
+    provide: [],
+    apply: async function* (ctx) {
+      requireFamily(ctx.fs, "links", "fsLinkTools")
+      yield ctx.tools.register(createSymlinkTool(ctx.fs))
+    },
+  }
+}
+
+/** Registra las tools binarias (feature `bytes`, D252, D253). */
+export function fsByteTools(): Component {
+  return {
+    inject: ["tools", "fs"],
+    provide: [],
+    apply: async function* (ctx) {
+      requireFamily(ctx.fs, "bytes", "fsByteTools")
+      yield ctx.tools.register(readBinaryFileTool(ctx.fs))
+      yield ctx.tools.register(writeBinaryFileTool(ctx.fs))
+    },
+  }
+}
+
+/** Puerta común de una familia: montaje escribible y la feature que la familia necesita (D252). */
+function requireFamily(fs: FsService, feature: keyof FsFeatures, family: string): void {
+  if (fs.writable !== true) {
+    throw new Error(`${family} requires an fs provider with writable: true`)
+  }
+  if (fs.features[feature] !== true) {
+    throw new Error(`${family} requires the backend to declare the ${feature} feature`)
   }
 }
 
@@ -155,6 +214,171 @@ function editFileTool(fs: FsService): ToolDefinition {
           newText: readString(record, "new_text", "edit_file"),
           ...(replaceAll === undefined ? {} : { replaceAll }),
         },
+        signal,
+      )
+    },
+  }
+}
+
+function removePathTool(fs: FsService): ToolDefinition {
+  return {
+    name: "remove_path",
+    // Borrar muta el workspace: autoriza el servicio, no el seam (M11, D198).
+    authority: "service",
+    get description() {
+      return `Remove a file or an empty directory through the filesystem backend. A directory with entries fails and recursive deletion is not supported; a configured root is refused. Every removal needs an allowed authorization decision of its own.`
+    },
+    inputSchema: pathSchema("File or empty directory path resolved by the filesystem backend."),
+    execute(input, signal) {
+      return fs.removePath(readPath(input, "remove_path"), signal)
+    },
+  }
+}
+
+function makeDirectoryTool(fs: FsService): ToolDefinition {
+  return {
+    name: "make_dir",
+    authority: "service",
+    get description() {
+      return `Create a directory through the filesystem backend. Missing parent directories are created by default; an existing directory is a no-op and a file in the way fails. Every creation needs an allowed authorization decision.`
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Directory path resolved by the filesystem backend.",
+        },
+        parents: {
+          type: "boolean",
+          description: "Create missing parents; true by default.",
+        },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    execute(input, signal) {
+      const record = readRecord(input, "make_dir")
+      const parents = record.parents
+      if (parents !== undefined && typeof parents !== "boolean") {
+        throw new TypeError("make_dir requires parents to be a boolean")
+      }
+      return fs.makeDirectory(
+        readString(record, "path", "make_dir"),
+        parents === undefined ? undefined : { parents },
+        signal,
+      )
+    },
+  }
+}
+
+function movePathTool(fs: FsService): ToolDefinition {
+  return {
+    name: "move_path",
+    authority: "service",
+    get description() {
+      return `Move a file or directory through the filesystem backend without overwriting: an occupied destination fails, and so does a configured root. Moving across devices is not supported. Every move needs an allowed authorization decision.`
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Source path resolved by the filesystem backend." },
+        destination: {
+          type: "string",
+          description: "Destination path resolved by the filesystem backend; it must not exist.",
+        },
+      },
+      required: ["path", "destination"],
+      additionalProperties: false,
+    },
+    execute(input, signal) {
+      const record = readRecord(input, "move_path")
+      return fs.movePath(
+        readString(record, "path", "move_path"),
+        readString(record, "destination", "move_path"),
+        signal,
+      )
+    },
+  }
+}
+
+function createSymlinkTool(fs: FsService): ToolDefinition {
+  return {
+    name: "create_symlink",
+    authority: "service",
+    get description() {
+      return `Create a symbolic link through the filesystem backend. The target must stay inside the configured roots and the link path must not exist. Every link needs an allowed authorization decision.`
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "Path of the new link, resolved by the filesystem backend.",
+        },
+        target: {
+          type: "string",
+          description: "Path the link points to, resolved and contained inside the roots.",
+        },
+      },
+      required: ["path", "target"],
+      additionalProperties: false,
+    },
+    execute(input, signal) {
+      const record = readRecord(input, "create_symlink")
+      return fs.createSymlink(
+        readString(record, "target", "create_symlink"),
+        readString(record, "path", "create_symlink"),
+        signal,
+      )
+    },
+  }
+}
+
+function readBinaryFileTool(fs: FsService): ToolDefinition {
+  return {
+    name: "read_binary_file",
+    authority: "service",
+    get description() {
+      return `Read a file as bytes through the filesystem backend (at most ${fs.limits.maxBytes} bytes). The content travels as base64; the result also reports the size and the version, and records the observation.`
+    },
+    inputSchema: pathSchema("File path resolved by the filesystem backend."),
+    async execute(input) {
+      const result = await fs.readBinaryFile(readPath(input, "read_binary_file"))
+      return {
+        path: result.path,
+        bytes: result.bytes.length,
+        base64: encodeBase64(result.bytes),
+        version: result.version,
+      }
+    },
+  }
+}
+
+function writeBinaryFileTool(fs: FsService): ToolDefinition {
+  return {
+    name: "write_binary_file",
+    authority: "service",
+    get description() {
+      return `Write bytes to a file through the filesystem backend (at most ${fs.limits.maxBytes} bytes, given as base64). Creating a new file does not require a previous read; replacing one is guarded against a change during the call, and the result records the new version. Every write needs an allowed authorization decision.`
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: {
+          type: "string",
+          description: "File path resolved by the filesystem backend.",
+        },
+        base64: { type: "string", description: "Complete file content, base64 encoded." },
+      },
+      required: ["path", "base64"],
+      additionalProperties: false,
+    },
+    execute(input, signal) {
+      const record = readRecord(input, "write_binary_file")
+      return fs.writeBinaryFile(
+        readString(record, "path", "write_binary_file"),
+        decodeBase64(readString(record, "base64", "write_binary_file")),
         signal,
       )
     },

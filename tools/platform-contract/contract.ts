@@ -269,6 +269,42 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
     }
   })
 
+  test("el filesystem crea directorios, mueve, enlaza y borra", async () => {
+    assert(typeof platform.fileSystem.makeDir === "function")
+    assert(typeof platform.fileSystem.rename === "function")
+    assert(typeof platform.fileSystem.remove === "function")
+    const directory = await platform.createTempDirectory("rorqual-fs-mutate-")
+    const encode = (text: string) => new TextEncoder().encode(text)
+    const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
+    try {
+      await platform.sessionFileSystem.ensureDirectory(directory)
+      const nested = `${directory}/a/b`
+      await platform.fileSystem.makeDir!(nested, { recursive: true })
+      assert((await platform.fileSystem.stat(nested)).isDirectory)
+
+      await platform.fileSystem.writeFileAtomic!(`${nested}/one.txt`, encode("x"), {
+        replace: false,
+      })
+      await platform.fileSystem.rename!(`${nested}/one.txt`, `${nested}/two.txt`)
+      assertEquals(await platform.fileSystem.readDir(nested), ["two.txt"])
+
+      // Un enlace simbólico a un directorio exige privilegio en Windows (P44): el contrato lo
+      // ejercita solo donde el host lo permite.
+      if (platform.pathStyle !== "win32" && platform.fileSystem.symlink !== undefined) {
+        await platform.fileSystem.symlink!(`${nested}/two.txt`, `${nested}/link.txt`)
+        assertEquals(decode(await platform.fileSystem.readFile(`${nested}/link.txt`)), "x")
+        await platform.fileSystem.remove!(`${nested}/link.txt`)
+      }
+
+      await platform.fileSystem.remove!(`${nested}/two.txt`)
+      await platform.fileSystem.remove!(nested)
+      await platform.fileSystem.remove!(`${directory}/a`)
+      assertEquals(await platform.fileSystem.readDir(directory), [])
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
   test("los errores del filesystem llegan con el nombre que la capacidad traduce", async () => {
     const directory = await platform.createTempDirectory("rorqual-errors-")
     try {

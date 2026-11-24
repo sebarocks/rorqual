@@ -23,7 +23,14 @@ import {
   removeExtensionTool,
 } from "./capabilities/extension-tools.ts"
 import { fsProvider } from "./capabilities/fs.ts"
-import { fsTools, fsWriteTools } from "./capabilities/fs-tools.ts"
+import {
+  fsByteTools,
+  fsDirTools,
+  fsLinkTools,
+  fsMoveTools,
+  fsTools,
+  fsWriteTools,
+} from "./capabilities/fs-tools.ts"
 import { fsObservationPolicy } from "./capabilities/fs-observation.ts"
 import { localFileSystemBackend, type LocalFileSystemPort } from "./capabilities/fs-local.ts"
 import { mcpSessionComponent, type McpSessionOptions } from "./capabilities/mcp-session.ts"
@@ -349,18 +356,26 @@ function delegatingPresets(
     {
       name: "work",
       description: "Trabajo sobre el workspace: leer, escribir y editar archivos.",
-      kinds: ["fs.write"],
+      kinds: ["fs.write", "fs.delete"],
       tools: [],
-      build: () => [
-        presetPrompt(WORK_ROLE),
-        ...shared(),
-        fsProvider({ backend: backend(), writable: true }),
-        // El hijo escribe en su propio árbol: la política de observación es suya y no ve las
-        // lecturas del padre ni de otro subagente (D243).
-        fsObservationPolicy(),
-        fsTools(),
-        fsWriteTools(),
-      ],
+      build: () => {
+        const fs = backend()
+        return [
+          presetPrompt(WORK_ROLE),
+          ...shared(),
+          fsProvider({ backend: fs, writable: true }),
+          // El hijo escribe en su propio árbol: la política de observación es suya y no ve las
+          // lecturas del padre ni de otro subagente (D243).
+          fsObservationPolicy(),
+          fsTools(),
+          fsWriteTools(),
+          // El preset monta las familias que el backend permite (D252); `explore` no monta ninguna.
+          ...(fs.features.dirs ? [fsDirTools()] : []),
+          ...(fs.features.move ? [fsMoveTools()] : []),
+          ...(fs.features.links ? [fsLinkTools()] : []),
+          ...(fs.features.bytes ? [fsByteTools()] : []),
+        ]
+      },
     },
   ]
 }
@@ -447,8 +462,12 @@ function sessionEntry(
     throw new TypeError(`${extra.name}Composition requires an extension store to deploy`)
   }
 
+  // Las clases de operación que la composición puede producir dependen de lo que el backend fs
+  // garantice (D247, D252): un backend de solo lectura no produce `fs.write` ni `fs.delete`.
+  const fsFeatures = fsBackendOf(options).features
   const kinds: readonly string[] = Object.freeze([
-    "fs.write",
+    ...(fsFeatures.write ? ["fs.write"] : []),
+    ...(fsFeatures.write || fsFeatures.move ? ["fs.delete"] : []),
     ...(webHosts.length === 0 ? [] : ["web.mutate"]),
     ...(shellCommands.length === 0 ? [] : ["shell"]),
     ...(options.extensionStore === undefined ? [] : ["extension.install"]),
@@ -535,9 +554,9 @@ function sessionEntry(
           "fs",
           fsProvider({
             backend,
-            // La escritura es una feature del backend, no del montaje (D252): sin ella `fs` queda en
-            // solo lectura y la familia de escritura no se registra.
-            writable: backend.features.write,
+            // El montaje habilita las mutaciones que el backend pueda cumplir; cada familia de tools
+            // comprueba además su propia feature (D252). Sin ninguna, `fs` queda en solo lectura.
+            writable: backend.writable,
             ...(fs.maxBytes === undefined ? {} : { maxBytes: fs.maxBytes as number }),
             ...(fs.maxEntries === undefined ? {} : { maxEntries: fs.maxEntries as number }),
           }),
@@ -547,6 +566,10 @@ function sessionEntry(
         sessionNode("fs-observation", fsObservationPolicy()),
         sessionNode("fs-tools", fsTools()),
         ...(backend.features.write ? [sessionNode("fs-write-tools", fsWriteTools())] : []),
+        ...(backend.features.dirs ? [sessionNode("fs-dir-tools", fsDirTools())] : []),
+        ...(backend.features.move ? [sessionNode("fs-move-tools", fsMoveTools())] : []),
+        ...(backend.features.links ? [sessionNode("fs-link-tools", fsLinkTools())] : []),
+        ...(backend.features.bytes ? [sessionNode("fs-byte-tools", fsByteTools())] : []),
       ]
       if (webHosts.length > 0) {
         const web = settings.web ?? {}

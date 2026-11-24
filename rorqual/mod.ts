@@ -394,7 +394,14 @@ export {
 } from "./src/capabilities/mcp-tools.ts"
 export { toolSearchComponent, type ToolSearchOptions } from "./src/capabilities/tool-search.ts"
 export { fsProvider, type FsProviderOptions } from "./src/capabilities/fs.ts"
-export { fsTools, fsWriteTools } from "./src/capabilities/fs-tools.ts"
+export {
+  fsByteTools,
+  fsDirTools,
+  fsLinkTools,
+  fsMoveTools,
+  fsTools,
+  fsWriteTools,
+} from "./src/capabilities/fs-tools.ts"
 export { fsObservationPolicy } from "./src/capabilities/fs-observation.ts"
 export {
   type FileSystemStat,

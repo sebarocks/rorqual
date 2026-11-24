@@ -195,6 +195,55 @@ async function parentTree(options: {
   return ctx
 }
 
+/**
+ * Puerto escribible en memoria para los presets: un workspace vacío, `writeFileAtomic` y `remove`.
+ *
+ * No implementa directorios, movimiento ni enlaces, así que el preset monta solo las familias de
+ * escritura y bytes (D252).
+ */
+function recordingPort(): {
+  readonly port: LocalFileSystemPort
+  readonly files: Map<string, string>
+  readonly writes: string[]
+} {
+  const files = new Map<string, string>()
+  const writes: string[] = []
+  const encoder = new TextEncoder()
+  const decoder = new TextDecoder()
+  const port: LocalFileSystemPort = {
+    pathStyle: "posix",
+    realPath: (path) => {
+      if (path === "/workspace" || files.has(path)) return Promise.resolve(path)
+      throw new Deno.errors.NotFound(path)
+    },
+    stat: (path) => {
+      if (path === "/workspace") {
+        return Promise.resolve({ size: 0, isFile: false, isDirectory: true })
+      }
+      const content = files.get(path)
+      if (content === undefined) throw new Deno.errors.NotFound(path)
+      return Promise.resolve({ size: content.length, isFile: true, isDirectory: false })
+    },
+    readFile: (path) => {
+      const content = files.get(path)
+      if (content === undefined) throw new Deno.errors.NotFound(path)
+      return Promise.resolve(encoder.encode(content))
+    },
+    readDir: () => Promise.resolve([]),
+    writeFileAtomic: (path, bytes, options) => {
+      if (!options.replace && files.has(path)) throw new Deno.errors.AlreadyExists(path)
+      files.set(path, decoder.decode(bytes))
+      writes.push(path)
+      return Promise.resolve(options.replace ? "replaced" : "created")
+    },
+    remove: (path) => {
+      if (!files.delete(path)) throw new Deno.errors.NotFound(path)
+      return Promise.resolve()
+    },
+  }
+  return { port, files, writes }
+}
+
 /** Modelo simulado que responde en un paso y anota cada petición. */
 function scriptedLlm(seen: LlmRequest[]): Llm {
   return {
@@ -559,6 +608,7 @@ Deno.test("la entrada delegating monta la capacidad y las tools de sus presets",
     readDir: () => Promise.reject(new Error("the tree is only mounted")),
     // `writable: true` en el preset `work` exige un puerto que sepa escribir; no se llama aquí.
     writeFileAtomic: () => Promise.reject(new Error("the tree is only mounted")),
+    remove: () => Promise.reject(new Error("the tree is only mounted")),
   }
   const entry = delegatingComposition({
     workspace: "/workspace",
@@ -586,37 +636,7 @@ Deno.test("la entrada delegating monta la capacidad y las tools de sus presets",
 })
 
 Deno.test("el preset work escribe en el hijo con su política de observación (E17.2)", async () => {
-  const files = new Map<string, string>()
-  const writes: string[] = []
-  const encoder = new TextEncoder()
-  const decoder = new TextDecoder()
-  const port: LocalFileSystemPort = {
-    pathStyle: "posix",
-    realPath: (path) => {
-      if (path === "/workspace" || files.has(path)) return Promise.resolve(path)
-      throw new Deno.errors.NotFound(path)
-    },
-    stat: (path) => {
-      if (path === "/workspace") {
-        return Promise.resolve({ size: 0, isFile: false, isDirectory: true })
-      }
-      const content = files.get(path)
-      if (content === undefined) throw new Deno.errors.NotFound(path)
-      return Promise.resolve({ size: content.length, isFile: true, isDirectory: false })
-    },
-    readFile: (path) => {
-      const content = files.get(path)
-      if (content === undefined) throw new Deno.errors.NotFound(path)
-      return Promise.resolve(encoder.encode(content))
-    },
-    readDir: () => Promise.resolve([]),
-    writeFileAtomic: (path, bytes, options) => {
-      if (!options.replace && files.has(path)) throw new Deno.errors.AlreadyExists(path)
-      files.set(path, decoder.decode(bytes))
-      writes.push(path)
-      return Promise.resolve(options.replace ? "replaced" : "created")
-    },
-  }
+  const { port, files, writes } = recordingPort()
   // El primer turno del hijo pide escribir; el segundo cierra. Sin la política de observación del
   // preset, la escritura fallaría cerrada (D243).
   let turn = 0
@@ -651,6 +671,47 @@ Deno.test("el preset work escribe en el hijo con su política de observación (E
     assertEquals(files.get("/workspace/new.txt"), "hola")
     assertEquals(typeof result, "string")
     assertEquals((result as string).includes("listo"), true)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el preset explore no ve ninguna tool de mutación (E17.3)", async () => {
+  const { port } = recordingPort()
+  const requests: LlmRequest[] = []
+  const llm: Llm = {
+    complete(request) {
+      requests.push(request)
+      return Promise.resolve({ content: "listo" })
+    },
+  }
+  const ctx = await parentTree({ llm, policy: () => "allow" })
+  const entry = delegatingComposition({
+    workspace: "/workspace",
+    fileSystem: port,
+    pathPort: port,
+    instructions: false,
+  })
+  const config = parentConfig()
+  for (const node of entry.build({})) await ctx.use(node.component, config).await()
+  try {
+    await ctx.tools.execute("subagent_explore", { prompt: "mira" })
+    const names = (requests[0]?.tools ?? []).map((tool) => tool.name)
+    assertEquals(names.includes("read_file"), true)
+    assertEquals(names.includes("list_dir"), true)
+    for (
+      const mutation of [
+        "write_file",
+        "edit_file",
+        "remove_path",
+        "make_dir",
+        "move_path",
+        "create_symlink",
+        "write_binary_file",
+      ]
+    ) {
+      assertEquals(names.includes(mutation), false, `${mutation} must not reach explore`)
+    }
   } finally {
     await ctx.fiber.dispose()
   }

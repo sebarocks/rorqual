@@ -148,6 +148,26 @@ class MemoryFileSystem implements LocalFileSystemPort {
     for (const parent of parents(path)) this.directories.add(parent)
     return Promise.resolve(existed ? "replaced" : "created")
   }
+  remove(path: string): Promise<void> {
+    const key = normalize(path)
+    if (this.directories.has(key)) {
+      const prefix = key === "/" ? "/" : `${key}/`
+      for (
+        const candidate of [...this.files.keys(), ...this.directories, ...this.symlinks.keys()]
+      ) {
+        if (candidate !== key && candidate.startsWith(prefix)) {
+          throw new Error(`directory not empty: ${key}`)
+        }
+      }
+      this.directories.delete(key)
+      return Promise.resolve()
+    }
+    if (this.files.delete(key)) {
+      this.writes.push(key)
+      return Promise.resolve()
+    }
+    throw new Deno.errors.NotFound(`not found: ${key}`)
+  }
 }
 
 function normalize(path: string): string {
@@ -687,6 +707,7 @@ Deno.test("fsWriteTools retira sus tools al descargar el componente", async () =
       "edit_file",
       "list_dir",
       "read_file",
+      "remove_path",
       "write_file",
     ])
     const created = await ctx.tools.execute("write_file", { path: "a.txt", content: "x" })
