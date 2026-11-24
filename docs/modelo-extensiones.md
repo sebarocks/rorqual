@@ -491,6 +491,7 @@ Casos tomados de otros harnesses, evaluados contra las costuras disponibles.
 | Guarda de acción destructiva         | pi `examples/extensions/confirm-destructive.ts` | eventos de ciclo de vida con cancelación    | costura ausente  | —                 |
 | Guarda de repositorio sucio          | pi `examples/extensions/dirty-repo-guard.ts`    | subproceso, cancelación y ciclo de vida     | costura ausente  | —                 |
 | Formatter tras edición               | Claude Code `PostToolUse`                       | hooks de escritura                          | costura ausente  | —                 |
+| Allowlist de comandos                | Rorqual `shell` (hoy en el provider)            | política de `approval`                      | expresable hoy   | árbol de sesión   |
 | Proveedor de modelo                  | pi `custom-provider-*`, OpenCode                | sustituir el proveedor de LLM               | composición      | —                 |
 | Puente MCP                           | Claude Code, DSH, OpenCode                      | puerto de subproceso y puente de tools      | composición      | —                 |
 | Estado o notificación en la interfaz | pi `notify.ts`                                  | superficie de cliente                       | fuera de alcance | —                 |
@@ -505,6 +506,9 @@ Lecturas del cuadro:
    vida y superficie de cliente se resuelven añadiendo la costura correspondiente.
 4. **Un artefacto no hereda privilegios.** Si usa una capacidad, pasa por la autorización de esa
    capacidad. Su `intent` debe declararlo.
+5. **La allowlist de comandos no necesita costura nueva.** `approval` ya recibe el `input` de la
+   petición; una extensión la sustituye con `update({ policy })`, envuelve la anterior y la restaura
+   al desmontarse (D261).
 
 ---
 

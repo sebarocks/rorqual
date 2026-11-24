@@ -8,7 +8,7 @@
 | Origen       | Estrategia de la etapa 4 (D127–D129), contraste con DSH y requisito del despliegue de extensiones (M14, M16)                                                       |
 | Ámbito       | `@rorqual/harness`, plataformas, ejemplos y composiciones                                                                                                          |
 | Verificación | Checklist de §7 en la revisión de cada entrega                                                                                                                     |
-| Deuda        | **P14**: descomposición plugin-first de `fs` (M10) y revisión de `shell` y `web`. Planificada en [`fase-17-plan.md`](fase-17-plan.md) con las decisiones D240–D258 |
+| Deuda        | **P14**: descomposición plugin-first de `fs` (M10) y revisión de `shell` y `web`. Planificada en [`fase-17-plan.md`](fase-17-plan.md) con las decisiones D240–D261 |
 
 ## 1. Por qué
 
@@ -221,15 +221,18 @@ eventos; política de autorización; contención por llamada compartida con `she
 presentación separadas; composición por defecto con la política segura. Revisar después `shell` y
 `web`.
 
-La fase está planificada en [`fase-17-plan.md`](fase-17-plan.md) junto con **P13** y la parte de
-**P41** del patch. Las decisiones D240–D258 fijan el alcance: la autorización se queda en `approval`
-(D244), la contención por llamada es del backend con diseño cerrado y pasa a **P43** (D245, D258), y
-la revisión de `shell`/`web` se dictamina sin cambios de código (D249). El `FsBackend` pasa a
-inyectarse en la composición y declara sus features (D251–D252): un backend sin filesystem local
-(R2/OPFS) monta solo las tools que puede ofrecer, y los backends reales quedan en **P47**/**P48**.
+La fase está planificada en [`fase-17-plan.md`](fase-17-plan.md) junto con **P13** y `apply_patch`.
+Las decisiones D240–D261 fijan el alcance: la autorización se queda en `approval` (D244), la
+contención por llamada es del backend con diseño cerrado y pasa a **P43** (D245, D258), y la
+revisión de `shell`/`web` se dictamina sin cambios de código (D249); su forma queda en P46/D261:
+`shell` sin allowlist con la puerta del `containment`, y la allowlist como política de `approval` de
+una autoextensión. El `FsBackend` pasa a inyectarse en la composición y declara sus features
+(D251–D252): un backend sin filesystem local (R2/OPFS) monta solo las tools que puede ofrecer, y los
+backends reales quedan en **P47**/**P48**.
 `apply_patch` entra con la gramática de Codex y la guarda de Rorqual (D255–D256), y el resultado
-para el modelo se separa del diff, que pasa a metadato de UI (D257). Esta sección se actualiza al
-cerrar la fase.
+para el modelo se separa del diff, que pasa a metadato de UI (D257). **P41 se retira** (D259): el
+formateador es una autoextensión sobre los hooks de escritura, no una deuda del núcleo. Esta
+sección se actualiza al cerrar la fase.
 
 ## 10. No objetivos
 
