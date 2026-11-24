@@ -2078,6 +2078,10 @@ export interface FsPolicyUpdate {
   readonly maxBytes?: number
   /** Máximo de entradas que `listDirectory` devuelve antes de fallar con `too_large`. */
   readonly maxEntries?: number
+  /** Máximo de archivos que un `apply_patch` puede tocar. */
+  readonly maxPatchFiles?: number
+  /** Máximo de bytes del texto de un `apply_patch`. */
+  readonly maxPatchBytes?: number
 }
 
 /**
@@ -2256,6 +2260,39 @@ export interface FsMutationResult {
   readonly operation: "mkdir" | "delete" | "move" | "symlink" | "write-bytes"
   readonly bytes?: number
   readonly version?: FsVersion
+}
+
+/** Un archivo tocado por un parche, tal como lo ve el modelo (D255, D257). */
+export interface FsPatchFileResult {
+  readonly path: string
+  readonly operation: "add" | "update" | "delete" | "move"
+  /** Destino de un `Move to:`. */
+  readonly movedTo?: string
+  /** `true` si el bloque se encontró con la escalera difusa y no exacto. */
+  readonly fuzzy?: boolean
+}
+
+/** Archivo que no se pudo aplicar en un parche parcial (D255). */
+export interface FsPatchFailure {
+  readonly path: string
+  readonly reason: string
+}
+
+/**
+ * Resultado de `applyPatch` (D255).
+ *
+ * En un parche completo, `files` es lo aplicado y los totales son suyos. Un fallo a mitad de la
+ * aplicación no revierte lo anterior: se devuelve `partial: true` con `applied` y `failed`, sin
+ * fingir una transacción.
+ */
+export interface FsPatchResult {
+  readonly files: readonly FsPatchFileResult[]
+  readonly additions: number
+  readonly deletions: number
+  readonly partial?: boolean
+  /** Archivos aplicados antes del fallo, cuando `partial` es `true`. */
+  readonly applied?: number
+  readonly failed?: FsPatchFailure
 }
 
 /**
@@ -2469,6 +2506,14 @@ export interface FsService {
     bytes: Uint8Array,
     signal?: AbortSignal,
   ): Promise<FsMutationResult>
+  /**
+   * Aplica un parche con la gramática de Codex (D255).
+   *
+   * Primero parsea, resuelve y pre-valida **todo** —incluida la intención de cada archivo—: un fallo
+   * de validación no toca nada. Después pide **una sola** aprobación `fs.patch` y aplica en orden;
+   * si una escritura falla, lo aplicado queda y el resultado lo dice con `partial: true`.
+   */
+  applyPatch(patch: string, signal?: AbortSignal): Promise<FsPatchResult>
   /**
    * Sustituye los límites vivos de esta sesión.
    *

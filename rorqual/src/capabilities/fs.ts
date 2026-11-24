@@ -42,9 +42,12 @@ import type {
   FsFeatures,
   FsIntentDecision,
   FsObservation,
+  FsPatchFileResult,
+  FsPatchResult,
   FsPolicyUpdate,
   FsService,
   FsTarget,
+  FsVersion,
   FsWriteIntent,
   FsWriteIntentRequest,
   Reversibility,
@@ -52,17 +55,45 @@ import type {
 } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { applyExactEdit } from "../fs-edit.ts"
+import { applyUpdate, parsePatch, type PatchFile } from "../fs-patch.ts"
+import { diffLines } from "../line-diff.ts"
 import { encodeBase64 } from "../base64.ts"
 import { positiveInteger, readPolicyPatch } from "./policy.ts"
 import { sessionIdOf } from "./session.ts"
 
 const DEFAULT_MAX_BYTES = 1024 * 1024
 const DEFAULT_MAX_ENTRIES = 1000
+/** Tope de archivos de un `apply_patch` (D255). */
+const DEFAULT_MAX_PATCH_FILES = 20
+/** Tope de bytes del texto de un `apply_patch` (D255). */
+const DEFAULT_MAX_PATCH_BYTES = 512 * 1024
+/** Presupuesto por archivo del diff que viaja en la aprobación de un patch. */
+const PATCH_DIFF_LINES = 200
+const PATCH_DIFF_CHARS = 64 * 1024
+/** Líneas de diff que la aprobación muestra antes de resumir el resto. */
+const PATCH_DIFF_SHOWN = 120
 /** La escritura es siempre UTF-8. */
 const ENCODER = new TextEncoder()
 
 /** Decisión de permiso ya validada; su `intent` es la intención que recibe el backend. */
 type FsAllowDecision = Extract<FsIntentDecision, { readonly outcome: "allow" }>
+
+/** Un archivo del patch ya resuelto y pre-validado: nada se escribe hasta que todos pasen. */
+interface PatchPlanFile {
+  readonly operation: "add" | "update" | "delete" | "move"
+  readonly path: string
+  readonly movedTo?: string
+  readonly target: FsTarget
+  readonly destination?: FsTarget
+  readonly content?: string
+  readonly intent?: FsWriteIntent
+  readonly baseVersion?: FsVersion
+  readonly before: string | null
+  readonly after: string | null
+  readonly additions: number
+  readonly deletions: number
+  readonly fuzzy?: boolean
+}
 
 export interface FsProviderOptions {
   /**
@@ -75,6 +106,10 @@ export interface FsProviderOptions {
   readonly maxBytes?: number
   /** Máximo de entradas que `listDirectory` devuelve. Por defecto 1000. */
   readonly maxEntries?: number
+  /** Máximo de archivos que un `apply_patch` puede tocar. Por defecto 20. */
+  readonly maxPatchFiles?: number
+  /** Máximo de bytes del texto de un `apply_patch`. Por defecto 512 KiB. */
+  readonly maxPatchBytes?: number
   /**
    * Habilita la escritura (M10). Por defecto `false`: montar lectura no concede escritura por
    * accidente. Un `true` exige un backend con la feature `write` y permite montar `fsWriteTools`; el
@@ -99,6 +134,14 @@ export function fsProvider(options: FsProviderOptions): Component {
   const features = readFeatures(backend)
   const initialMaxBytes = positiveInteger(options.maxBytes ?? DEFAULT_MAX_BYTES, "maxBytes")
   const initialMaxEntries = positiveInteger(options.maxEntries ?? DEFAULT_MAX_ENTRIES, "maxEntries")
+  const initialMaxPatchFiles = positiveInteger(
+    options.maxPatchFiles ?? DEFAULT_MAX_PATCH_FILES,
+    "maxPatchFiles",
+  )
+  const initialMaxPatchBytes = positiveInteger(
+    options.maxPatchBytes ?? DEFAULT_MAX_PATCH_BYTES,
+    "maxPatchBytes",
+  )
   const writable = options.writable === true
   if (writable && backend.writable !== true) {
     throw new TypeError("fs requires a writable backend when writable: true")
@@ -117,6 +160,8 @@ export function fsProvider(options: FsProviderOptions): Component {
       // siguiente sin recargar la fiber y no cambia los de otra sesión.
       let maxBytes = initialMaxBytes
       let maxEntries = initialMaxEntries
+      let maxPatchFiles = initialMaxPatchFiles
+      let maxPatchBytes = initialMaxPatchBytes
       const limits = () => ({ maxBytes, maxEntries })
       // La sesión se lee del config que el store entrega a cada componente de la composición (D88).
       // Montada fuera de una sesión no hay a quién pedir autorización ni política a quién informar,
@@ -255,7 +300,7 @@ export function fsProvider(options: FsProviderOptions): Component {
        * llamada denegada no deja registro de una operación que no ocurrió.
        */
       const authorize = async (request: {
-        readonly kind: "fs.write" | "fs.delete"
+        readonly kind: "fs.write" | "fs.delete" | "fs.patch"
         readonly tool: string
         readonly input: unknown
         readonly summary: string
@@ -645,15 +690,286 @@ export function fsProvider(options: FsProviderOptions): Component {
           }
           return result
         },
+        async applyPatch(patch, signal) {
+          signal?.throwIfAborted()
+          guardWrite()
+          requireFeature("write", "applying patches")
+          if (typeof patch !== "string") {
+            throw new TypeError("fs.applyPatch requires the patch as a string")
+          }
+          if (ENCODER.encode(patch).length > maxPatchBytes) {
+            throw new HarnessError(
+              HarnessErrorCode.TOO_LARGE,
+              `Patch exceeds ${maxPatchBytes} bytes`,
+            )
+          }
+          const parsed = parsePatch(patch)
+          if (parsed.files.length > maxPatchFiles) {
+            throw new HarnessError(
+              HarnessErrorCode.TOO_LARGE,
+              `Patch touches ${parsed.files.length} files; the limit is ${maxPatchFiles}`,
+            )
+          }
+
+          const checkContent = (content: string, path: string): void => {
+            if (ENCODER.encode(content).length > maxBytes) {
+              throw new HarnessError(
+                HarnessErrorCode.TOO_LARGE,
+                `Content exceeds ${maxBytes} bytes: ${path}`,
+              )
+            }
+          }
+
+          const planFile = async (file: PatchFile): Promise<PatchPlanFile> => {
+            if (file.operation === "add") {
+              let target: FsTarget
+              try {
+                target = await backend.resolve(file.path, signal)
+              } catch (error) {
+                if (error instanceof HarnessError && error.code === HarnessErrorCode.NOT_FOUND) {
+                  // D255: `Add` no crea padres; el error dice qué hacer.
+                  throw new HarnessError(
+                    HarnessErrorCode.NOT_FOUND,
+                    `The parent directory does not exist: ${file.path}. Create it with make_dir first.`,
+                    { cause: error },
+                  )
+                }
+                throw error
+              }
+              if (await backend.stat(target, signal) !== undefined) {
+                throw new HarnessError(
+                  HarnessErrorCode.CONFLICT,
+                  `The file already exists: ${target.displayPath}. Use Update File or remove_path.`,
+                )
+              }
+              checkContent(file.content, target.displayPath)
+              const intent = await writeIntent(target, "create", file.content, signal)
+              return {
+                operation: "add",
+                path: target.displayPath,
+                target,
+                content: file.content,
+                intent,
+                before: null,
+                after: file.content,
+                additions: countLines(file.content),
+                deletions: 0,
+              }
+            }
+
+            if (file.operation === "delete") {
+              const target = await backend.resolve(file.path, signal)
+              const info = await backend.stat(target, signal)
+              if (info === undefined) {
+                throw new HarnessError(HarnessErrorCode.NOT_FOUND, `Not found: ${file.path}`)
+              }
+              if (info.kind !== "file") {
+                throw new HarnessError(
+                  HarnessErrorCode.INVALID_INPUT,
+                  `Delete File only removes files; use remove_path for directories: ${target.displayPath}`,
+                )
+              }
+              let before: string | null = null
+              try {
+                before = (await backend.readText(target, limits(), signal)).text
+              } catch (error) {
+                // Un archivo binario no se puede leer como texto, pero sí borrar: el patch no lleva
+                // contenido en `Delete`.
+                if (
+                  !(error instanceof HarnessError) ||
+                  error.code !== HarnessErrorCode.INVALID_INPUT
+                ) {
+                  throw error
+                }
+              }
+              return {
+                operation: "delete",
+                path: target.displayPath,
+                target,
+                before,
+                after: null,
+                additions: 0,
+                deletions: before === null ? 0 : countLines(before),
+              }
+            }
+
+            const target = await backend.resolve(file.path, signal)
+            const info = await backend.stat(target, signal)
+            if (info === undefined) {
+              throw new HarnessError(HarnessErrorCode.NOT_FOUND, `Not found: ${file.path}`)
+            }
+            if (info.kind !== "file") {
+              throw new HarnessError(
+                HarnessErrorCode.INVALID_INPUT,
+                `Update File only edits files: ${target.displayPath}`,
+              )
+            }
+            const current = await backend.readText(target, limits(), signal)
+            const applied = applyUpdate(target.displayPath, current.text, file.chunks)
+            checkContent(applied.content, target.displayPath)
+            // La intención de la edición se pregunta con la versión de esta lectura (D260); la
+            // política decide y el backend revalida la versión bajo su lock.
+            await editIntent(
+              target,
+              { oldText: current.text, newText: applied.content },
+              signal,
+            )
+            const diff = diffLines(current.text, applied.content)
+            const additions = diff?.added ?? applied.additions
+            const deletions = diff?.removed ?? applied.deletions
+            if (file.moveTo !== undefined) {
+              if (features.move !== true) {
+                throw new HarnessError(
+                  HarnessErrorCode.INVALID_INPUT,
+                  "`*** Move to:` requires the move feature of the backend",
+                )
+              }
+              const destination = await backend.resolve(file.moveTo, signal)
+              if (await backend.stat(destination, signal) !== undefined) {
+                throw new HarnessError(
+                  HarnessErrorCode.CONFLICT,
+                  `The destination already exists: ${destination.displayPath}`,
+                )
+              }
+              const intent = await writeIntent(destination, "create", applied.content, signal)
+              return {
+                operation: "move",
+                path: target.displayPath,
+                movedTo: destination.displayPath,
+                target,
+                destination,
+                content: applied.content,
+                intent,
+                before: current.text,
+                after: applied.content,
+                additions,
+                deletions,
+                ...(applied.fuzzy ? { fuzzy: true } : {}),
+              }
+            }
+            return {
+              operation: "update",
+              path: target.displayPath,
+              target,
+              content: applied.content,
+              baseVersion: current.version,
+              before: current.text,
+              after: applied.content,
+              additions,
+              deletions,
+              ...(applied.fuzzy ? { fuzzy: true } : {}),
+            }
+          }
+
+          const applyPlan = async (plan: PatchPlanFile): Promise<void> => {
+            if (plan.operation === "delete") {
+              await backend.remove!(plan.target, signal)
+              await observe(plan.target, { kind: "absent" })
+              return
+            }
+            if (plan.operation === "move") {
+              const written = await backend.writeText!(
+                plan.destination!,
+                plan.content!,
+                plan.intent!,
+                limits(),
+                signal,
+              )
+              await observe(plan.destination!, { kind: "present", version: written.version })
+              await backend.remove!(plan.target, signal)
+              await observe(plan.target, { kind: "absent" })
+              return
+            }
+            const intent = plan.operation === "add"
+              ? plan.intent!
+              : { kind: "replaceIfVersion" as const, version: plan.baseVersion! }
+            const written = await backend.writeText!(
+              plan.target,
+              plan.content!,
+              intent,
+              limits(),
+              signal,
+            )
+            await observe(plan.target, { kind: "present", version: written.version })
+          }
+
+          const plans: PatchPlanFile[] = []
+          const files: { path: string; operation: string; destination?: string }[] = []
+          for (const file of parsed.files) {
+            const plan = await planFile(file)
+            plans.push(plan)
+            files.push({
+              path: plan.path,
+              operation: plan.operation,
+              ...(plan.movedTo === undefined ? {} : { destination: plan.movedTo }),
+            })
+          }
+
+          // Una sola decisión por parche, después de pre-validar y antes de la primera escritura
+          // (D256).
+          await authorize({
+            kind: "fs.patch",
+            tool: "apply_patch",
+            input: { files },
+            summary: patchSummary(plans),
+            details: { files: plans.map(patchDetails) },
+            ...(signal === undefined ? {} : { signal }),
+          })
+          signal?.throwIfAborted()
+          await report("applyPatch", "irreversible")
+
+          const appliedFiles: FsPatchFileResult[] = []
+          let additions = 0
+          let deletions = 0
+          for (const plan of plans) {
+            try {
+              await applyPlan(plan)
+            } catch (error) {
+              if (signal?.aborted) throw error
+              // No hay rollback: lo aplicado queda y el resultado lo dice con honestidad (D255).
+              return {
+                files: appliedFiles,
+                additions,
+                deletions,
+                partial: true,
+                applied: appliedFiles.length,
+                failed: {
+                  path: plan.path,
+                  reason: error instanceof Error ? error.message : String(error),
+                },
+              } satisfies FsPatchResult
+            }
+            appliedFiles.push({
+              path: plan.path,
+              operation: plan.operation,
+              ...(plan.movedTo === undefined ? {} : { movedTo: plan.movedTo }),
+              ...(plan.fuzzy === true ? { fuzzy: true } : {}),
+            })
+            additions += plan.additions
+            deletions += plan.deletions
+          }
+          return { files: appliedFiles, additions, deletions } satisfies FsPatchResult
+        },
         update(patch) {
           // Solo límites operacionales: la identidad del backend y `writable` son ámbito del
           // montaje, así que un intento de cambiarlos lanza en vez de fingir una actualización viva.
-          const checked = readPolicyPatch<FsPolicyUpdate>("fs", patch, ["maxBytes", "maxEntries"])
+          const checked = readPolicyPatch<FsPolicyUpdate>("fs", patch, [
+            "maxBytes",
+            "maxEntries",
+            "maxPatchFiles",
+            "maxPatchBytes",
+          ])
           if (checked.maxBytes !== undefined) {
             maxBytes = positiveInteger(checked.maxBytes, "maxBytes")
           }
           if (checked.maxEntries !== undefined) {
             maxEntries = positiveInteger(checked.maxEntries, "maxEntries")
+          }
+          if (checked.maxPatchFiles !== undefined) {
+            maxPatchFiles = positiveInteger(checked.maxPatchFiles, "maxPatchFiles")
+          }
+          if (checked.maxPatchBytes !== undefined) {
+            maxPatchBytes = positiveInteger(checked.maxPatchBytes, "maxPatchBytes")
           }
         },
       }
@@ -661,6 +977,55 @@ export function fsProvider(options: FsProviderOptions): Component {
       yield ctx.provide("fs", fs)
     },
   }
+}
+
+/** Líneas de un texto, sin contar el salto final como una línea vacía. */
+function countLines(content: string): number {
+  if (content.length === 0) return 0
+  const lines = content.split(/\r?\n/)
+  return lines.at(-1) === "" ? lines.length - 1 : lines.length
+}
+
+/** Resumen de la aprobación: «Apply patch: 2 updates, 1 add» (D256). */
+function patchSummary(plans: readonly PatchPlanFile[]): string {
+  const counts = new Map<string, number>()
+  for (const plan of plans) counts.set(plan.operation, (counts.get(plan.operation) ?? 0) + 1)
+  const parts = [...counts].map(([operation, count]) =>
+    `${count} ${operation}${count === 1 ? "" : "s"}`
+  )
+  return `Apply patch: ${parts.join(", ")}`
+}
+
+/** Metadato de un archivo del patch: operación, totales y diff acotado si lo hay. */
+function patchDetails(plan: PatchPlanFile): Record<string, unknown> {
+  const details: Record<string, unknown> = {
+    path: plan.path,
+    operation: plan.operation,
+    ...(plan.movedTo === undefined ? {} : { destination: plan.movedTo }),
+    additions: plan.additions,
+    deletions: plan.deletions,
+    ...(plan.fuzzy === true ? { fuzzy: true } : {}),
+  }
+  if (plan.before !== null || plan.after !== null) {
+    details.diff = renderPatchDiff(plan.before ?? "", plan.after ?? "")
+  }
+  return details
+}
+
+/** Diff unificado mínimo, acotado; si el tramo no cabe, se resume en vez de fingir que no existe. */
+function renderPatchDiff(before: string, after: string): string {
+  const diff = diffLines(before, after, {
+    maxLines: PATCH_DIFF_LINES,
+    maxChars: PATCH_DIFF_CHARS,
+  })
+  if (diff === undefined) return "(diff omitted: the changed block is too large)"
+  if (diff.changes.length === 0) return "(no textual change)"
+  const shown = diff.changes.slice(0, PATCH_DIFF_SHOWN)
+  const lines = shown.map((change) => `${change.kind === "add" ? "+" : "-"}${change.text}`)
+  if (diff.changes.length > PATCH_DIFF_SHOWN) {
+    lines.push(`… (${diff.changes.length - PATCH_DIFF_SHOWN} more lines)`)
+  }
+  return lines.join("\n")
 }
 
 /**

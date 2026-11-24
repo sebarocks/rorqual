@@ -28,6 +28,7 @@ import {
   fsDirTools,
   fsLinkTools,
   fsMoveTools,
+  fsPatchTools,
   fsTools,
   fsWriteTools,
 } from "./capabilities/fs-tools.ts"
@@ -356,7 +357,7 @@ function delegatingPresets(
     {
       name: "work",
       description: "Trabajo sobre el workspace: leer, escribir y editar archivos.",
-      kinds: ["fs.write", "fs.delete"],
+      kinds: ["fs.write", "fs.delete", "fs.patch"],
       tools: [],
       build: () => {
         const fs = backend()
@@ -369,6 +370,7 @@ function delegatingPresets(
           fsObservationPolicy(),
           fsTools(),
           fsWriteTools(),
+          fsPatchTools(),
           // El preset monta las familias que el backend permite (D252); `explore` no monta ninguna.
           ...(fs.features.dirs ? [fsDirTools()] : []),
           ...(fs.features.move ? [fsMoveTools()] : []),
@@ -468,6 +470,7 @@ function sessionEntry(
   const kinds: readonly string[] = Object.freeze([
     ...(fsFeatures.write ? ["fs.write"] : []),
     ...(fsFeatures.write || fsFeatures.move ? ["fs.delete"] : []),
+    ...(fsFeatures.write ? ["fs.patch"] : []),
     ...(webHosts.length === 0 ? [] : ["web.mutate"]),
     ...(shellCommands.length === 0 ? [] : ["shell"]),
     ...(options.extensionStore === undefined ? [] : ["extension.install"]),
@@ -566,6 +569,7 @@ function sessionEntry(
         sessionNode("fs-observation", fsObservationPolicy()),
         sessionNode("fs-tools", fsTools()),
         ...(backend.features.write ? [sessionNode("fs-write-tools", fsWriteTools())] : []),
+        ...(backend.features.write ? [sessionNode("fs-patch-tools", fsPatchTools())] : []),
         ...(backend.features.dirs ? [sessionNode("fs-dir-tools", fsDirTools())] : []),
         ...(backend.features.move ? [sessionNode("fs-move-tools", fsMoveTools())] : []),
         ...(backend.features.links ? [sessionNode("fs-link-tools", fsLinkTools())] : []),

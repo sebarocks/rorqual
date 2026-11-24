@@ -100,6 +100,18 @@ export function fsByteTools(): Component {
   }
 }
 
+/** Registra `apply_patch`, la familia de parches (feature `write`, D252, D255). */
+export function fsPatchTools(): Component {
+  return {
+    inject: ["tools", "fs"],
+    provide: [],
+    apply: async function* (ctx) {
+      requireFamily(ctx.fs, "write", "fsPatchTools")
+      yield ctx.tools.register(applyPatchTool(ctx.fs))
+    },
+  }
+}
+
 /** Puerta común de una familia: montaje escribible y la feature que la familia necesita (D252). */
 function requireFamily(fs: FsService, feature: keyof FsFeatures, family: string): void {
   if (fs.writable !== true) {
@@ -379,6 +391,31 @@ function writeBinaryFileTool(fs: FsService): ToolDefinition {
       return fs.writeBinaryFile(
         readString(record, "path", "write_binary_file"),
         decodeBase64(readString(record, "base64", "write_binary_file")),
+        signal,
+      )
+    },
+  }
+}
+
+function applyPatchTool(fs: FsService): ToolDefinition {
+  return {
+    name: "apply_patch",
+    // Una sola autorización por parche, pedida por el servicio después de pre-validar (D256).
+    authority: "service",
+    get description() {
+      return `Apply a patch in the Codex format to files through the filesystem backend. Begin with "*** Begin Patch" and end with "*** End Patch"; use "*** Add File: path", "*** Update File: path" (optionally followed by "*** Move to: path"), and "*** Delete File: path". Update blocks use "@@" anchors and lines starting with "+", "-" or a space, with "*** End of File" for the tail. The matched block must be unique (give more context if it is not). Add does not create parent directories, Update requires the file to have been read in this session, Delete only removes files, and a Move never overwrites its destination. Each file's content is bounded by ${fs.limits.maxBytes} bytes; a failed write reports a partial result and nothing is rolled back.`
+    },
+    inputSchema: {
+      type: "object",
+      properties: {
+        patch: { type: "string", description: "The complete patch text." },
+      },
+      required: ["patch"],
+      additionalProperties: false,
+    },
+    execute(input, signal) {
+      return fs.applyPatch(
+        readString(readRecord(input, "apply_patch"), "patch", "apply_patch"),
         signal,
       )
     },

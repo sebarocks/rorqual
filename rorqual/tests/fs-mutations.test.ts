@@ -11,6 +11,7 @@ import { Context } from "@stroma/core"
 import {
   approvalComponent,
   type ApprovalPolicy,
+  type ApprovalRequest,
   type ContainmentService,
   eventsComponent,
   type ExecutionMode,
@@ -20,6 +21,8 @@ import {
   fsLinkTools,
   fsMoveTools,
   fsObservationPolicy,
+  type FsPatchResult,
+  fsPatchTools,
   fsProvider,
   fsTools,
   fsWriteTools,
@@ -226,6 +229,8 @@ function directChild(prefix: string, path: string): string | undefined {
 interface Setup {
   readonly writable?: boolean
   readonly maxBytes?: number
+  readonly maxPatchFiles?: number
+  readonly maxPatchBytes?: number
   readonly approval?: ApprovalPolicy | false
   readonly mode?: ExecutionMode
   readonly tools?: boolean
@@ -269,6 +274,8 @@ async function withFs(
       backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: files }),
       writable: setup.writable !== false,
       ...(setup.maxBytes === undefined ? {} : { maxBytes: setup.maxBytes }),
+      ...(setup.maxPatchFiles === undefined ? {} : { maxPatchFiles: setup.maxPatchFiles }),
+      ...(setup.maxPatchBytes === undefined ? {} : { maxPatchBytes: setup.maxPatchBytes }),
     }),
     { id: "mutations", createdAt: "2026-01-01T00:00:00.000Z" },
   ).await()
@@ -276,6 +283,7 @@ async function withFs(
     await ctx.use(toolsProvider([])).await()
     await ctx.use(fsTools()).await()
     await ctx.use(fsWriteTools()).await()
+    await ctx.use(fsPatchTools()).await()
     await ctx.use(fsDirTools()).await()
     await ctx.use(fsMoveTools()).await()
     await ctx.use(fsLinkTools()).await()
@@ -286,6 +294,16 @@ async function withFs(
   } finally {
     await ctx.fiber.dispose()
   }
+}
+
+/** Espera a que `approval` publique una solicitud pendiente. */
+async function pendingApproval(ctx: Context): Promise<ApprovalRequest> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const [request] = ctx.approval.pending()
+    if (request !== undefined) return request
+    await new Promise((resolve) => setTimeout(resolve, 1))
+  }
+  throw new Error("no approval request was published")
 }
 
 async function assertFsError(
@@ -603,5 +621,418 @@ Deno.test("los límites nuevos se actualizan en vivo", async () => {
     ctx.fs.update({ maxBytes: 2 })
     assertEquals(ctx.fs.limits.maxBytes, 2)
     assertThrows(() => ctx.fs.update({ maxBytes: 0 }), RangeError)
+  })
+})
+
+// --- apply_patch (E17.4) ------------------------------------------------------
+
+const UPDATE_PATCH = `*** Begin Patch
+*** Update File: app.ts
+@@
+ const a = 1
+-const b = 2
++const b = 3
+*** End Patch`
+
+Deno.test("apply_patch aplica varios archivos con una sola aprobación", async () => {
+  const contexts: { kind: string; summary: string; input: unknown }[] = []
+  const policy: ApprovalPolicy = (context) => {
+    contexts.push({ kind: context.kind, summary: context.summary, input: context.input })
+    return "allow"
+  }
+  await withFs({ tools: true, approval: policy }, async (ctx, files) => {
+    files.addFile("/ws/app.ts", "const a = 1\nconst b = 2\n")
+    files.addFile("/ws/old.ts", "viejo\n")
+    await ctx.fs.readTextFile("app.ts")
+
+    const result = await ctx.fs.applyPatch(`*** Begin Patch
+*** Add File: new.ts
++export const x = 1
+*** Update File: app.ts
+@@
+ const a = 1
+-const b = 2
++const b = 3
+*** Delete File: old.ts
+*** End Patch`) as FsPatchResult
+
+    assertEquals(result.files.map((file) => [file.path, file.operation]), [
+      ["/ws/new.ts", "add"],
+      ["/ws/app.ts", "update"],
+      ["/ws/old.ts", "delete"],
+    ])
+    assertEquals(result.additions, 2)
+    assertEquals(result.deletions, 2)
+    assertEquals(result.partial, undefined)
+    assertEquals(files.content("/ws/new.ts"), "export const x = 1\n")
+    assertEquals(files.content("/ws/app.ts"), "const a = 1\nconst b = 3\n")
+    assertEquals(files.files.has("/ws/old.ts"), false)
+
+    assertEquals(contexts.length, 1)
+    assertEquals(contexts[0]?.kind, "fs.patch")
+    assertEquals(contexts[0]?.summary, "Apply patch: 1 add, 1 update, 1 delete")
+    const input = contexts[0]?.input as { files: { path: string; operation: string }[] }
+    assertEquals(input.files.map((file) => file.operation), ["add", "update", "delete"])
+  })
+})
+
+Deno.test("apply_patch pre-valida todo y no escribe si algo falla", async () => {
+  await withFs({}, async (ctx, files) => {
+    files.addFile("/ws/ok.ts", "a\n")
+    await assertFsError(
+      () =>
+        ctx.fs.applyPatch(`*** Begin Patch
+*** Add File: created.ts
++hola
+*** Update File: missing.ts
+@@
+-old
++new
+*** End Patch`),
+      Codes.NOT_FOUND,
+    )
+    assertEquals(files.writes, [])
+    assertEquals(files.files.has("/ws/created.ts"), false)
+  })
+})
+
+Deno.test("apply_patch rechaza Add sobre un archivo y sobre un padre ausente", async () => {
+  await withFs({}, async (ctx, files) => {
+    files.addFile("/ws/a.txt", "hola\n")
+    await assertFsError(
+      () =>
+        ctx.fs.applyPatch(`*** Begin Patch
+*** Add File: a.txt
++otro
+*** End Patch`),
+      Codes.CONFLICT,
+    )
+    const missing = await assertFsError(
+      () =>
+        ctx.fs.applyPatch(`*** Begin Patch
+*** Add File: nope/b.txt
++otro
+*** End Patch`),
+      Codes.NOT_FOUND,
+    )
+    assertEquals(missing.message.includes("make_dir"), true)
+    assertEquals(files.content("/ws/a.txt"), "hola\n")
+  })
+})
+
+Deno.test("apply_patch exige lectura previa para Update y solo borra archivos", async () => {
+  await withFs({}, async (ctx, files) => {
+    files.addFile("/ws/a.ts", "const a = 1\nconst b = 2\n")
+    // Sin lectura previa, la política de observación corta antes de la aprobación.
+    await assertFsError(
+      () => ctx.fs.applyPatch(UPDATE_PATCH.replaceAll("app.ts", "a.ts")),
+      Codes.CONFLICT,
+    )
+
+    files.addDirectory("/ws/dir")
+    await assertFsError(
+      () =>
+        ctx.fs.applyPatch(`*** Begin Patch
+*** Delete File: dir
+*** End Patch`),
+      Codes.INVALID_INPUT,
+    )
+  })
+})
+
+Deno.test("apply_patch mueve con la feature y rechaza el destino ocupado", async () => {
+  await withFs({}, async (ctx, files) => {
+    files.addFile("/ws/old.ts", "uno\ndos\n").addDirectory("/ws/moved")
+    await ctx.fs.readTextFile("old.ts")
+    const result = await ctx.fs.applyPatch(`*** Begin Patch
+*** Update File: old.ts
+*** Move to: moved/new.ts
+@@
+-uno
++UNO
+*** End Patch`) as FsPatchResult
+    assertEquals(result.files[0]?.operation, "move")
+    assertEquals(result.files[0]?.movedTo, "/ws/moved/new.ts")
+    assertEquals(files.files.has("/ws/old.ts"), false)
+    assertEquals(files.content("/ws/moved/new.ts"), "UNO\ndos\n")
+
+    files.addFile("/ws/a.ts", "a\n").addFile("/ws/b.ts", "b\n")
+    await ctx.fs.readTextFile("a.ts")
+    await assertFsError(
+      () =>
+        ctx.fs.applyPatch(`*** Begin Patch
+*** Update File: a.ts
+*** Move to: b.ts
+@@
+-a
++b
+*** End Patch`),
+      Codes.CONFLICT,
+    )
+  })
+})
+
+Deno.test("apply_patch rechaza Move to sin la feature move", async () => {
+  const files = new MutationFileSystem().addFile("/ws/a.ts", "uno\n").addDirectory("/ws/moved")
+  // Puerto sin `rename`: la feature move no existe y el patch debe fallar en la pre-validación.
+  const port: LocalFileSystemPort = {
+    pathStyle: files.pathStyle,
+    realPath: (path) => files.realPath(path),
+    stat: (path) => files.stat(path),
+    readFile: (path, maxBytes) => files.readFile(path, maxBytes),
+    readDir: (path) => files.readDir(path),
+    writeFileAtomic: (path, bytes, options) => files.writeFileAtomic(path, bytes, options),
+    remove: (path) => files.remove(path),
+  }
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  await ctx.use(fsObservationPolicy()).await()
+  await ctx.use(approvalComponent({ policy: () => "allow" })).await()
+  await ctx.use(
+    fsProvider({
+      backend: localFileSystemBackend({ roots: ["/ws"], fileSystem: port }),
+      writable: true,
+    }),
+    { id: "patch", createdAt: "2026-01-01T00:00:00.000Z" },
+  ).await()
+  try {
+    await ctx.fs.readTextFile("a.ts")
+    const error = await assertFsError(
+      () =>
+        ctx.fs.applyPatch(`*** Begin Patch
+*** Update File: a.ts
+*** Move to: moved/b.ts
+@@
+-uno
++dos
+*** End Patch`),
+      Codes.INVALID_INPUT,
+    )
+    assertEquals(error.message.includes("move feature"), true)
+    assertEquals(files.content("/ws/a.ts"), "uno\n")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("apply_patch reporta parcial si el archivo cambió durante la aprobación", async () => {
+  let duringApproval: (() => void) | undefined
+  const policy: ApprovalPolicy = () => {
+    duringApproval?.()
+    return "allow"
+  }
+  await withFs({ approval: policy }, async (ctx, files) => {
+    files.addFile("/ws/app.ts", "const a = 1\nconst b = 2\n")
+    await ctx.fs.readTextFile("app.ts")
+    duringApproval = () => files.addFile("/ws/app.ts", "externo\n")
+
+    const result = await ctx.fs.applyPatch(UPDATE_PATCH) as FsPatchResult
+    assertEquals(result.partial, true)
+    assertEquals(result.applied, 0)
+    assertEquals(result.failed?.path, "/ws/app.ts")
+    assertEquals(files.content("/ws/app.ts"), "externo\n")
+    assertEquals(files.writes, [])
+  })
+})
+
+Deno.test("apply_patch deja lo aplicado y reporta el fallo sin rollback", async () => {
+  let duringApproval: (() => void) | undefined
+  const policy: ApprovalPolicy = () => {
+    duringApproval?.()
+    return "allow"
+  }
+  await withFs({ approval: policy }, async (ctx, files) => {
+    files.addFile("/ws/app.ts", "const a = 1\nconst b = 2\n")
+    await ctx.fs.readTextFile("app.ts")
+    duringApproval = () => files.addFile("/ws/app.ts", "externo\n")
+
+    const result = await ctx.fs.applyPatch(`*** Begin Patch
+*** Add File: created.ts
++hola
+*** Update File: app.ts
+@@
+ const a = 1
+-const b = 2
++const b = 3
+*** End Patch`) as FsPatchResult
+    assertEquals(result.partial, true)
+    assertEquals(result.applied, 1)
+    assertEquals(result.files.map((file) => file.operation), ["add"])
+    assertEquals(files.content("/ws/created.ts"), "hola\n")
+    assertEquals(files.content("/ws/app.ts"), "externo\n")
+  })
+})
+
+Deno.test("apply_patch respeta los topes de archivos y bytes", async () => {
+  await withFs({ maxPatchFiles: 1 }, async (ctx) => {
+    const twoFiles = `*** Begin Patch
+*** Add File: a.ts
++a
+*** Add File: b.ts
++b
+*** End Patch`
+    await assertFsError(() => ctx.fs.applyPatch(twoFiles), Codes.TOO_LARGE)
+  })
+  await withFs({ maxPatchBytes: 10 }, async (ctx) => {
+    await assertFsError(
+      () => ctx.fs.applyPatch(`*** Begin Patch\n*** Add File: a\n+a\n*** End Patch`),
+      Codes.TOO_LARGE,
+    )
+  })
+})
+
+Deno.test("apply_patch informa fuzzy y rechaza un bloque ambiguo", async () => {
+  await withFs({}, async (ctx, files) => {
+    files.addFile("/ws/fuzzy.txt", "hola   \n")
+    await ctx.fs.readTextFile("fuzzy.txt")
+    const result = await ctx.fs.applyPatch(`*** Begin Patch
+*** Update File: fuzzy.txt
+@@
+-hola
++hi
+*** End Patch`) as FsPatchResult
+    assertEquals(result.files[0]?.fuzzy, true)
+    assertEquals(files.content("/ws/fuzzy.txt"), "hi\n")
+
+    files.addFile("/ws/ambiguous.txt", "x\nx\n")
+    await ctx.fs.readTextFile("ambiguous.txt")
+    const error = await assertFsError(
+      () =>
+        ctx.fs.applyPatch(`*** Begin Patch
+*** Update File: ambiguous.txt
+@@
+-x
++y
+*** End Patch`),
+      Codes.INVALID_INPUT,
+    )
+    assertEquals(error.message.includes("more context"), true)
+    assertEquals(files.content("/ws/ambiguous.txt"), "x\nx\n")
+  })
+})
+
+Deno.test("apply_patch conserva CRLF y borra binarios sin decodificarlos", async () => {
+  await withFs({}, async (ctx, files) => {
+    files.addFile("/ws/lines.txt", "one\r\ntwo\r\nthree\r\n")
+    await ctx.fs.readTextFile("lines.txt")
+    const result = await ctx.fs.applyPatch(`*** Begin Patch
+*** Update File: lines.txt
+@@
+-one
++ONE
+ two
++between
+ three
+*** End Patch`) as FsPatchResult
+    assertEquals(files.content("/ws/lines.txt"), "ONE\r\ntwo\r\nbetween\r\nthree\r\n")
+    assertEquals(result.additions, 2)
+
+    files.files.set("/ws/bin.dat", new Uint8Array([0xff, 0xfe]))
+    const deleted = await ctx.fs.applyPatch(`*** Begin Patch
+*** Delete File: bin.dat
+*** End Patch`) as FsPatchResult
+    assertEquals(deleted.files[0]?.operation, "delete")
+    assertEquals(files.files.has("/ws/bin.dat"), false)
+  })
+})
+
+Deno.test("la tool apply_patch valida su input y devuelve el resultado", async () => {
+  await withFs({ tools: true }, async (ctx) => {
+    await assertRejects(
+      () => ctx.tools.execute("apply_patch", {}),
+      TypeError,
+      "patch string",
+    )
+    const result = await ctx.tools.execute("apply_patch", {
+      patch: `*** Begin Patch
+*** Add File: new.ts
++hola
+*** End Patch`,
+    }) as FsPatchResult
+    assertEquals(result.files, [{ path: "/ws/new.ts", operation: "add" }])
+  })
+})
+
+Deno.test("apply_patch falla cerrado en solo lectura y sin sesión", async () => {
+  await withFs({ writable: false }, async (ctx) => {
+    await assertFsError(
+      () =>
+        ctx.fs.applyPatch(`*** Begin Patch
+*** Add File: a
++x
+*** End Patch`),
+      Codes.PERMISSION_DENIED,
+    )
+  })
+})
+
+Deno.test("apply_patch rechaza Environment ID y un patch vacío", async () => {
+  await withFs({}, async (ctx) => {
+    await assertFsError(
+      () => ctx.fs.applyPatch("*** Begin Patch\n*** Environment ID: remote\n*** End Patch"),
+      Codes.INVALID_INPUT,
+    )
+    await assertFsError(
+      () => ctx.fs.applyPatch("*** Begin Patch\n*** End Patch"),
+      Codes.INVALID_INPUT,
+    )
+  })
+})
+
+Deno.test("la aprobación del parche lleva rutas, resumen y diff acotado", async () => {
+  await withFs({ approval: () => "ask" }, async (ctx, files) => {
+    files.addFile("/ws/a.ts", "uno\ndos\n")
+    await ctx.fs.readTextFile("a.ts")
+    const running = ctx.fs.applyPatch(`*** Begin Patch
+*** Update File: a.ts
+@@
+-uno
++UNO
+*** End Patch`) as Promise<FsPatchResult>
+
+    const request = await pendingApproval(ctx)
+    assertEquals(request.kind, "fs.patch")
+    assertEquals(request.summary, "Apply patch: 1 update")
+    const details = request.details as {
+      files: { path: string; operation: string; diff: string }[]
+    }
+    assertEquals(details.files[0]?.path, "/ws/a.ts")
+    assertEquals(details.files[0]?.operation, "update")
+    assertEquals(details.files[0]?.diff.includes("-uno"), true)
+    assertEquals(details.files[0]?.diff.includes("+UNO"), true)
+
+    assertEquals(ctx.approval.resolve(request.id, { outcome: "allowed" }), true)
+    const result = await running
+    assertEquals(result.partial, undefined)
+    assertEquals(files.content("/ws/a.ts"), "UNO\ndos\n")
+  })
+})
+
+Deno.test("los topes del patch se actualizan en vivo", async () => {
+  await withFs({}, async (ctx) => {
+    ctx.fs.update({ maxPatchFiles: 1 })
+    await assertFsError(
+      () =>
+        ctx.fs.applyPatch(`*** Begin Patch
+*** Add File: a.ts
++a
+*** Add File: b.ts
++b
+*** End Patch`),
+      Codes.TOO_LARGE,
+    )
+  })
+})
+
+Deno.test("maxBytes acota el contenido de cada archivo del patch", async () => {
+  await withFs({ maxBytes: 4 }, async (ctx) => {
+    await assertFsError(
+      () =>
+        ctx.fs.applyPatch(`*** Begin Patch
+*** Add File: big.ts
++12345
+*** End Patch`),
+      Codes.TOO_LARGE,
+    )
   })
 })

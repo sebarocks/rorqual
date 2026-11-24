@@ -79,6 +79,9 @@ export type {
   FsMutationResult,
   FsObservation,
   FsObserved,
+  FsPatchFailure,
+  FsPatchFileResult,
+  FsPatchResult,
   FsPolicyUpdate,
   FsService,
   FsStat,
@@ -399,6 +402,7 @@ export {
   fsDirTools,
   fsLinkTools,
   fsMoveTools,
+  fsPatchTools,
   fsTools,
   fsWriteTools,
 } from "./src/capabilities/fs-tools.ts"

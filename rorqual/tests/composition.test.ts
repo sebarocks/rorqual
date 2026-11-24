@@ -260,6 +260,7 @@ Deno.test("composición: con fsBackend y sin fileSystem monta fs y sus familias 
   assertEquals(ids.includes("fs-observation"), true)
   assertEquals(ids.includes("fs-tools"), true)
   assertEquals(ids.includes("fs-write-tools"), true)
+  assertEquals(ids.includes("fs-patch-tools"), true)
   // El puerto falso escribe y lee bytes, pero no sabe de directorios, movimiento ni enlaces: esas
   // familias no se registran (D252).
   assertEquals(ids.includes("fs-byte-tools"), true)
@@ -268,6 +269,7 @@ Deno.test("composición: con fsBackend y sin fileSystem monta fs y sus familias 
   assertEquals(ids.includes("fs-link-tools"), false)
   assertEquals(rich.kinds?.includes("fs.write"), true)
   assertEquals(rich.kinds?.includes("fs.delete"), true)
+  assertEquals(rich.kinds?.includes("fs.patch"), true)
   // Sin puerto no hay descubrimiento: la composición no finge instrucciones ni skills.
   assertEquals(ids.includes("instructions"), false)
   assertEquals(ids.includes("skills"), false)
@@ -304,10 +306,12 @@ Deno.test("composición: un backend sin escritura no monta la familia de escritu
   assertEquals(ids.includes("fs"), true)
   assertEquals(ids.includes("fs-tools"), true)
   assertEquals(ids.includes("fs-write-tools"), false)
+  assertEquals(ids.includes("fs-patch-tools"), false)
   assertEquals(ids.includes("fs-byte-tools"), false)
   // Un backend de solo lectura no produce las clases de mutación (D247).
   assertEquals(rich.kinds?.includes("fs.write"), false)
   assertEquals(rich.kinds?.includes("fs.delete"), false)
+  assertEquals(rich.kinds?.includes("fs.patch"), false)
 })
 
 Deno.test("composición: un backend completo monta todas las familias de fs (D252)", () => {
@@ -329,6 +333,7 @@ Deno.test("composición: un backend completo monta todas las familias de fs (D25
     const id of [
       "fs-tools",
       "fs-write-tools",
+      "fs-patch-tools",
       "fs-byte-tools",
       "fs-dir-tools",
       "fs-move-tools",
@@ -361,6 +366,8 @@ Deno.test("composición: el árbol rico registra las tools de lectura y escritur
     assert(names.includes("list_dir"), "the rich composition must mount fs listing")
     assert(names.includes("write_file"), "the rich composition must mount fs write tools")
     assert(names.includes("edit_file"), "the rich composition must mount fs edit tools")
+    assert(names.includes("remove_path"), "the rich composition must mount fs delete")
+    assert(names.includes("apply_patch"), "the rich composition must mount fs patches")
     assert(names.includes("agent") === false, "agent is not a tool")
   } finally {
     await ctx.fiber.dispose()
