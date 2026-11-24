@@ -49,8 +49,7 @@ decisión salen el coste, el ciclo de vida y el encaje en el contrato.
 Un contenedor por sesión o por workspace **no es un `SandboxBackend` puro**: necesita crear el
 entorno al montar, ejecutar cada comando dentro y limpiarlo al cerrar. DSH lo dice de forma
 explícita: un contenedor «replaces the whole `ctx.shell`/`ctx.fs` capability rather than adding a
-backend here»
-([`README.md`](../../research/deepseek-harness/packages/sandbox/sandbox/README.md#L32)). Esa es la
+backend here». Esa es la
 primera consecuencia de diseño: P39 no es un backend más, es un seam nuevo.
 
 ## 3. Lo que hace el corpus
@@ -66,13 +65,8 @@ Ninguno de los harnesses comparados crea un contenedor nuevo por comando como sa
 | **pi**       | Todo el proceso en Docker/Docker Sandboxes/OpenShell; microVM Gondolin para las tools      | Entorno       | No: el proceso entero o la tool en una VM       |
 | **Hermes**   | Backends Docker/SSH/Modal/Daytona/Vercel; `docker run -d … sleep infinity` + `docker exec` | Agente/sesión | No: contenedor persistente con `exec`           |
 
-Fuentes: DSH [`README.md`](../../research/deepseek-harness/packages/sandbox/sandbox/README.md#L12) y
-[`:167`](../../research/deepseek-harness/packages/sandbox/sandbox/README.md#L167); Codex
-[`protocol.rs`](../../research/codex/codex-rs/protocol/src/protocol.rs#L1240) (`external-sandbox` es
-«the process is already in an external sandbox»); pi
-[`containerization.md`](../../research/pi/packages/coding-agent/docs/containerization.md#L1); Hermes
-[`docker.py`](../../research/hermes-agent/tools/environments/docker.py#L1019); la tabla comparativa
-en [`comparativa-harnesses.md`](../../research/comparativa-harnesses.md#L121).
+Fuentes: DSH; Codex (`external-sandbox` es «the process is already in an external
+sandbox»); pi; Hermes; la tabla comparativa de harnesses.
 
 La consecuencia: el contenedor se usa para aislar **un entorno** (proceso entero, VM de tools,
 contenedor persistente por agente), no para aislar **un proceso** por comando. Lo segundo lo hacen
@@ -370,16 +364,16 @@ Limpiar al terminar: `docker rm -f rq-ro rq-exec`.
 
 ## 16. Referencias
 
-- [`comparativa-harnesses.md`](../../research/comparativa-harnesses.md#L121) — tabla de sandbox del
+- La comparativa de harnesses — tabla de sandbox del
   corpus.
-- DSH [`README.md`](../../research/deepseek-harness/packages/sandbox/sandbox/README.md#L12) — «use a
+- DSH — «use a
   container, microVM, or remote executor when the whole environment must be isolated».
-- Codex [`protocol.rs`](../../research/codex/codex-rs/protocol/src/protocol.rs#L1240) —
+- Codex —
   `external-sandbox`.
-- pi [`containerization.md`](../../research/pi/packages/coding-agent/docs/containerization.md#L1) —
+- pi —
   proceso entero en Docker, microVM Gondolin para tools.
-- Hermes [`docker.py`](../../research/hermes-agent/tools/environments/docker.py#L1019) —
+- Hermes —
   `docker run -d … sleep infinity` + `docker exec` por agente.
 - Kilo `packages/kilo-sandbox/src/bubblewrap.ts` y `seatbelt.ts` — sandbox de SO por comando.
-- Autolith [`architecture.org`](../../research/autolith/docs/architecture.org#L390) —
+- Autolith —
   `cl-exec-sandbox`.

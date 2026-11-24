@@ -7,7 +7,7 @@
 | Ámbito            | Presentación del cliente `web/`: un asset vendorizado, `web/lib/markdown.js`, tres puntos de [`web/app.js`](../web/app.js), estilos y el catálogo de assets.                                     |
 | Contratos nuevos  | Ninguno. Ni harness, ni transporte, ni formato de sesión.                                                                                                                                      |
 | No toca           | Servidor, SSE, CSP, formato de sesión y catálogo de plugins de `serve`/`web`.                                                                                                                   |
-| Documentos        | [`comparativa-modo-web.md`](../research/comparativa-modo-web.md) (P0 #2), [`cliente-web-borrador.md`](cliente-web-borrador.md) (histórico), [`modo-serve.md`](modo-serve.md) (D179–D182), [`modelo-extensiones.md`](modelo-extensiones.md) §7 (procedencia). |
+| Documentos        | La comparativa del modo web (P0 #2), [`cliente-web-borrador.md`](cliente-web-borrador.md) (histórico), [`modo-serve.md`](modo-serve.md) (D179–D182), [`modelo-extensiones.md`](modelo-extensiones.md) §7 (procedencia). |
 | Verificación      | `deno task verify` en 0, pruebas puras del mapper y `smoke:web` con el asset nuevo.                                                                                                             |
 
 Este documento fija la decisión y el plan de una presentación en markdown para los mensajes del
@@ -32,9 +32,9 @@ cuatro puntos donde nace un mensaje.
 | texto en vuelo          | [`web/app.js:621`](../web/app.js)                            |
 
 La comparación ya lo marcaba: `Markdown ❌ textContent, texto literal` en la matriz
-([`comparativa-modo-web.md:106`](../research/comparativa-modo-web.md)) y, como primera brecha de
+(la comparativa del modo web) y, como primera brecha de
 producto, el ítem P0 #2 del backlog propuesto: «Markdown mínimo… con escape y sin HTML»
-([`comparativa-modo-web.md:280`](../research/comparativa-modo-web.md)).
+(la comparativa del modo web).
 
 Dos aclaraciones para no confundir fichas:
 
@@ -254,7 +254,7 @@ Lo que no se mapea se degrada a texto (`raw`), nunca se pierde.
 
 ## 10. Relación
 
-- **[`comparativa-modo-web.md`](../research/comparativa-modo-web.md):** origen de la brecha y del
+- **La comparativa del modo web:** origen de la brecha y del
   backlog P0; su estimación de ~150 líneas para el markdown mínimo coincide con el orden de magnitud
   de esta mejora.
 - **[`cliente-web-borrador.md`](cliente-web-borrador.md):** histórico; su §5 prometía markdown como
@@ -263,6 +263,6 @@ Lo que no se mapea se degrada a texto (`raw`), nunca se pierde.
   esta mejora extiende.
 - **[`modelo-extensiones.md`](modelo-extensiones.md) §7:** la disciplina de procedencia que se aplica
   al vendor.
-- **DSH** ([`incremental.ts`](../research/deepseek-harness/packages/client/ui-primitives/src/markdown/incremental.ts)):
+- **DSH**:
   referencia de diseño para 2b, no de stack; su incremental vive de React y de un build que este
   cliente no tiene.

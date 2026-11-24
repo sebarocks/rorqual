@@ -697,7 +697,7 @@ Bun.
 
 ## Operativa
 
-El repositorio fija sus exclusiones —los clones de `research/` y `.scratch/` nunca son código del
+El repositorio fija sus exclusiones —los clones de estudio y `.scratch/` nunca son código del
 proyecto— y un solo comando, `deno task verify`, encadena type-check, chequeo de hosts y las cinco
 suites. La suite completa corre además bajo Node 24.15 y 26.12 sin flags, y las pruebas de
 plataforma se ejecutan aparte con el runner de cada runtime porque Deno pide permisos y Bun no
@@ -1788,7 +1788,7 @@ en 0.
 
 El cliente pinta los mensajes como texto literal en cuatro sitios de `web/app.js`
 ([`app.js`](../web/app.js#L591), `:598`, `:605` y `:621`), y la comparación lo tenía por la primera
-brecha visible de producto (P0 #2 de [`comparativa-modo-web.md`](../research/comparativa-modo-web.md#L280)).
+brecha visible de producto (P0 #2 de la comparativa del modo web).
 El plan queda en [`markdown-cliente-web.md`](markdown-cliente-web.md), con las cuatro opciones de
 tokenizador y las cuatro de streaming con sus costes; esta entrada registra la decisión, no la
 implementación.
@@ -1855,7 +1855,7 @@ El cliente pintaba el resultado de cada tool como un `<pre>` completo dentro de 
 ([`app.js`](../web/app.js#L663)): `read_file` devuelve el archivo entero, `write_file` un sobre con
 `before` y `after` —el contenido anterior y el escrito— y `run_command` la salida del proceso. En
 una sesión real eso llena el transcript y esconde la conversación; la comparación ya lo marcaba como
-tarjeta genérica ([`comparativa-modo-web.md`](../research/comparativa-modo-web.md#L111)).
+tarjeta genérica (la comparativa del modo web).
 
 **Qué cambia.** El cuerpo del resultado va en un `<details>` que nace cerrado y el `<summary>` lleva
 el resumen que produce [`web/lib/tool-result.js`](../web/lib/tool-result.js): líneas y bytes, el
@@ -1884,7 +1884,7 @@ suite no tiene navegador.
 
 **Queda.** El JSON de la llamada sigue visible entero —`write_file` lleva ahí el contenido que
 escribe—; plegarlo o darle formato por tool es el P0 #3 de
-[`comparativa-modo-web.md`](../research/comparativa-modo-web.md#L281).
+la comparativa del modo web.
 
 ## Etapa 8 — M21 (ACP para editores)
 

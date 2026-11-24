@@ -19,7 +19,7 @@
 
 | Campo        | Valor                                                                                                                                                                                                                                                                                     |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Deuda **P9.3** de la Fase 6 («sandbox de procesos y red»), la comparación con DSH, Kilo, Codex y Autolith (`research/`), y la directriz [`plugin-first.md`](../plugin-first.md). La tabla de [`mejoras-pendientes.md`](mejoras-pendientes.md#L93) marca el sandbox de SO como ⚠️ P9.3. |
+| Origen       | Deuda **P9.3** de la Fase 6 («sandbox de procesos y red»), la comparación con DSH, Kilo, Codex y Autolith (la comparativa de harnesses), y la directriz [`plugin-first.md`](../plugin-first.md). La tabla de [`mejoras-pendientes.md`](mejoras-pendientes.md#L93) marca el sandbox de SO como ⚠️ P9.3. |
 | Estado       | **Histórico: implementada (E16.1–E16.5).** El plan se aprobó sin código; al cerrar, E16.1–E16.3 están verificadas y E16.4 quedó como código básico sin verificar (**P40**). Decisiones **D233–D238** aplicadas; deuda **P35–P40**.                                                        |
 | Decisión     | El sandbox es un **backend plugin** detrás de `containment.confine`; **bwrap** en Linux y **sandbox-exec** en macOS; binarios del sistema, sin instalación ni bundle; la red y las lecturas quedan fuera de la v1.                                                                        |
 | Alcance      | Contención de **efectos de archivo** de los procesos que lanza `shell`, con reporte honesto y fallo cerrado.                                                                                                                                                                              |
@@ -52,9 +52,7 @@ prueba de denegación. `--execution-mode read-only` pasa el parser y revienta el
 (contrato, backend por SO, wrap del argv, fallo cerrado) y difieren en tres ejes: lecturas, red y
 escalado. La comparación deja tres datos que fijan el alcance:
 
-- **DSH**, el pariente más cercano, limita el sandbox a efectos de archivo y no contiene la red
-  ([`sandbox/README.md`](../../research/deepseek-harness/packages/sandbox/sandbox/README.md),
-  [`profiles.ts#L17`](../../research/deepseek-harness/packages/sandbox/sandbox-local/src/profiles.ts#L17)).
+- **DSH**, el pariente más cercano, limita el sandbox a efectos de archivo y no contiene la red.
 - **Kilo y Codex** contienen la red, pero a un coste de producto: proxy autenticado con SNI y DNS
   del lado confiable, o MITM con CA y SOCKS5 (~27 k líneas solo el proxy de Codex).
 - **DSH y Kilo** dejan la lectura del host abierta; **Autolith** solo la acota en Windows, y
@@ -391,9 +389,9 @@ puede fingir: si `bwrap` falta, lo dice y se omite; no hay backend falso en el e
 - [`plugin-first.md`](../plugin-first.md#L37-L58) — qué es núcleo y qué es plugin.
 - [`modelo-extensiones.md`](../modelo-extensiones.md#L502-L507) — backends como composición o
   puertos.
-- `research/deepseek-harness/packages/sandbox/` — `confine(argv, policy)`, probe, reporte
+- DSH — `confine(argv, policy)`, probe, reporte
   `full|partial`.
-- `research/kilocode/packages/kilo-sandbox/` — bwrap/Seatbelt, red `deny|proxy` (para **P35**).
-- `research/codex/codex-rs/sandboxing/` — Seatbelt/bwrap+seccomp y política como dato.
-- `research/autolith/docs/architecture.org#L389-L401` — perfil por defecto y política binaria de
+- Kilo — bwrap/Seatbelt, red `deny|proxy` (para **P35**).
+- Codex — Seatbelt/bwrap+seccomp y política como dato.
+- Autolith — perfil por defecto y política binaria de
   red.

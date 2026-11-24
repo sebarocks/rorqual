@@ -346,7 +346,7 @@ Notas:
 - **Workers** no puede con `shell`; `fs` tiene contrato pero no backend R2 implementado. Puede con
   `fetch`/web, LLM, sesiones en DO y approvals. **MCP** por stdio necesita procesos y no está
   disponible; el transporte HTTP usa `fetch` y sí puede montarse si el host lo permite. La matriz
-  del target workerd/celld desarrolla esto (análisis de workerd/celld, en `research/`, fuera del
+  del target workerd/celld desarrolla esto (análisis de workerd/celld, fuera del
   repo).
 - **Navegador** puede ejecutar el núcleo y el agent loop, pero no un servidor ni procesos. Puede
   implementar `FsBackend` sobre OPFS; no está implementado. Es útil para un cliente que compone
@@ -583,7 +583,7 @@ La capa de plataforma es un **prerrequisito** del replataformado, no un sustitut
 decide ir a Workers, el trabajo de portabilidad ya estará hecho; si no, se queda como una mejora
 para Node/Bun y como una prueba de que la composición no depende de un host.
 
-El análisis de workerd/celld vive en `research/`, fuera del repo.
+El análisis de workerd/celld vive fuera del repo.
 
 ---
 
@@ -660,4 +660,4 @@ El código ya cumple la regla; lo que queda es **distribución y verificación**
 - [`rorqual/src/sessions.ts`](../rorqual/src/sessions.ts) — `SessionFileSystem`.
 - [`rorqual/src/http-carrier.ts`](../rorqual/src/http-carrier.ts) — `ServeFn` y el carrier.
 - [`rorqual/src/cli.ts`](../rorqual/src/cli.ts) — `CliOptions.input`.
-- Análisis de workerd/celld — en `research/`, fuera del repo.
+- Análisis de workerd/celld — fuera del repo.

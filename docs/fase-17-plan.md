@@ -1,20 +1,20 @@
-# Plan de la Fase 17 — `fs` atómico y plugin-first (P13 + P14)
+# Plan de la Fase 17 — `fs` atómico, plugin-first y patch (P13 + P14 + P41)
 
-> **Plan vigente, sin código.** Las decisiones **D240–D254** están resueltas en §3 de este documento
-> y se registran en [`development-log.md`](development-log.md) al cerrar la fase (E17.4). Al cerrar,
+> **Plan vigente, sin código.** Las decisiones **D240–D258** están resueltas en §3 de este documento
+> y se registran en [`development-log.md`](development-log.md) al cerrar la fase (E17.5). Al cerrar,
 > este plan se mueve a `archive/` con banner de fase cerrada, como los anteriores.
 
 ## Metadatos
 
-| Campo        | Valor                                                                                                                                                                                                                                                                                                |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Deuda **P13** ([`archive/fase-10-plan.md`](archive/fase-10-plan.md#L314-L318)) y **P14** ([`plugin-first.md`](plugin-first.md#L161-L170)); contrato y backend de M10b ([`archive/fase-10b-plan.md`](archive/fase-10b-plan.md)); contraste con DSH (`research/deepseek-harness/packages/fs/fs-local`) |
-| Estado       | **Plan aprobado, sin código.** Decisiones **D240–D254** resueltas; entregas **E17.1–E17.4** pendientes                                                                                                                                                                                               |
-| Decisión     | La fase une P13 y P14 en un solo recorrido: **invariantes del backend primero, política de observación como plugin después, superficie de mutación sobre la forma final.** El enforcement no se mueve (D131); la autorización no se duplica (D244)                                                   |
-| Alcance      | Publicación atómica y guarda por descriptor; observación como plugin con `fs/*`; `mkdir`/`rm`/`mv`, symlinks y bytes; presentación y cierre documental                                                                                                                                               |
-| Portabilidad | El contrato queda listo para un backend sin filesystem local (R2/OPFS): **`FsBackend` inyectable en la composición, features por backend y tools por familia** (D251–D254). La plataforma Workers y los backends remotos quedan en **P47**/**P48**                                                   |
-| Verificación | `deno task verify` verde con tests nuevos de puerto, backend, política y tools; backend remoto falso; `smoke:fs` opcional (§7)                                                                                                                                                                       |
-| Deuda        | Cierra **P13** (con alcance reducido por D248) y **P14**; abre **P41–P48**                                                                                                                                                                                                                           |
+| Campo        | Valor                                                                                                                                                                                                                                                                                                                    |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Origen       | Deuda **P13** ([`archive/fase-10-plan.md`](archive/fase-10-plan.md#L314-L318)) y **P14** ([`plugin-first.md`](plugin-first.md#L161-L170)); contrato y backend de M10b ([`archive/fase-10b-plan.md`](archive/fase-10b-plan.md)); deuda **P41**; comparación con DSH, Codex, Autolith, opencode y hermes                   |
+| Estado       | **Plan aprobado, sin código.** Decisiones **D240–D258** resueltas; entregas **E17.1–E17.5** pendientes                                                                                                                                                                                                                   |
+| Decisión     | La fase une P13, P14 y la parte de P41 del patch en un solo recorrido: **invariantes del backend primero, política de observación como plugin después, superficie de mutación sobre la forma final**, más `apply_patch` y el resultado compacto. El enforcement no se mueve (D131); la autorización no se duplica (D244) |
+| Alcance      | Publicación atómica y guarda por descriptor; observación como plugin con `fs/*`; `mkdir`/`rm`/`mv`, symlinks y bytes; `apply_patch` compatible con Codex; resultado para el modelo separado del diff; presentación y cierre documental                                                                                   |
+| Portabilidad | El contrato queda listo para un backend sin filesystem local (R2/OPFS): **`FsBackend` inyectable en la composición, features por backend y tools por familia** (D251–D254). La plataforma Workers y los backends remotos quedan en **P47**/**P48**                                                                       |
+| Verificación | `deno task verify` verde con tests nuevos de puerto, backend, política, tools, patch y proyección del resultado; backend remoto falso; `smoke:fs` opcional (§7)                                                                                                                                                          |
+| Deuda        | Cierra **P13** (con alcance reducido por D248), **P14** y la parte de **P41** del patch; abre **P42**, **P43** (diseño cerrado en D258) y **P44–P48**                                                                                                                                                                    |
 
 ## 1. Punto de partida
 
@@ -32,12 +32,19 @@ serializa mutaciones por `targetKey`. Lo que falta es lo que P13 y P14 registran
 | Hooks             | [`contracts.ts`](../rorqual/src/contracts.ts#L1673-L1732)                                                                                                              | `tools.pre_execute`, `tools.post_execute`, `capability.operation`, `approval.settled`, contexto y extensión  | No existe ningún `fs/*`                                                                       |
 | Aprobación        | [`approval.ts`](../rorqual/src/capabilities/approval.ts#L128), [`contracts.ts`](../rorqual/src/contracts.ts#L2476-L2499)                                               | Política por `kind`/`tool`/`input`, sin `details`; por defecto `ask`                                         | Nada que cambiar: es el seam que P14 necesita                                                 |
 | Composición       | [`composition.ts`](../rorqual/src/composition.ts#L486-L497) y presets ([`#L320-L344`](../rorqual/src/composition.ts#L320-L344))                                        | Nodo `fs` + `fs-tools` + `fs-write-tools`; `work` declara `fs.write`                                         | Falta el nodo de política de observación y una opción para inyectar `FsBackend`               |
-| Presentación      | [`tool-view.ts`](../rorqual/src/tool-view.ts#L194-L196), [`acp/content.ts`](../rorqual/src/acp/content.ts#L143-L177)                                                   | Diff genérico desde `before`/`after`, con tope en ACP                                                        | Nada que cambiar: el diff ya es presentación, no capacidad (D248)                             |
+| Presentación      | [`tool-view.ts`](../rorqual/src/tool-view.ts#L194-L196), [`acp/content.ts`](../rorqual/src/acp/content.ts#L143-L177)                                                   | Diff genérico desde `before`/`after`, con tope en ACP                                                        | El resultado lleva `before`/`after` al modelo: falta la proyección y el metadato de UI (D257) |
 
 **Qué falta.** Publicación atómica y guarda por descriptor (P13); `mkdir`/`rm`/`mv`, symlinks y
-bytes (P13); observación como plugin con eventos de intención (P14). La autorización y la contención
-por llamada están en la tabla de P14, pero esta fase decide no duplicar la primera (D244) y aplazar
-la segunda (D245).
+bytes (P13); observación como plugin con eventos de intención (P14); `apply_patch` (P41) y el
+resultado compacto (D257). La autorización y la contención por llamada están en la tabla de P14,
+pero esta fase decide no duplicar la primera (D244) y aplazar la segunda con diseño cerrado (D245,
+D258).
+
+**Lo que se toma de los harnesses estudiados.** La fase no inventa el camino: copia el patch de
+Codex (gramática, matching, aprobación por parche y `Move to`), los eventos de intención y la
+separación entre resultado del modelo y metadato de UI de DSH, y la revisión opaca de Autolith.
+Donde Rorqual se aparta lo dice la decisión: guarda obligatoria (D243), `Add` sin pisar, unicidad
+del match, sin rollback transaccional y contención por backend (D258).
 
 **La puerta de portabilidad.** El contrato de `fs` ya es portable: `FsTarget`/`FsVersion` opacos y
 `FsBackend` como mundo de ejecución (D132). Pero hoy **la composición no puede usarlo**: exige
@@ -58,9 +65,10 @@ cruzan:
 | Publicación atómica                 | Sí  | Sí (fila compartida)        | E17.1, en el backend                          |
 | Observación por sesión              | —   | Sí (plugin + `fs/observed`) | E17.2, con la guarda intacta                  |
 | Autorización dentro de la capacidad | —   | Sí (política sobre el seam) | D244: se queda en el seam `approval`          |
-| Contención por llamada              | —   | Sí (compartida con `shell`) | D245: backend, no capacidad → P43             |
+| Contención por llamada              | —   | Sí (compartida con `shell`) | D245/D258: backend confinado, diseño cerrado  |
 | Mutaciones nuevas                   | Sí  | —                           | E17.3, en forma plugin-first desde el día uno |
 | Backend sin filesystem local        | —   | —                           | D251–D254, contrato y composición             |
+| `apply_patch` y resultado compacto  | —   | —                           | D255–D257, E17.4–E17.5                        |
 
 Hacer P13 antes de P14 sin este plan obligaría a reescribir el mismo `writeText` dos veces. La forma
 final se fija ahora y cada entrega construye sobre ella.
@@ -72,22 +80,25 @@ atómica, lectura acotada por descriptor) y **extensible sin recompilar el núcl
 es un componente; las mutaciones son tools sobre un puerto). Al terminar, P13 y P14 quedan cerradas
 y M14 (extensiones por perfil) puede reemplazar la política de escritura sin sustituir la capacidad.
 Además, el contrato y la composición quedan listos para montar `fs` sobre un backend sin filesystem
-local (R2/OPFS), sin implementar ese backend en esta fase.
+local (R2/OPFS), sin implementar ese backend en esta fase. Y la edición gana el patch de Codex con
+la guarda de Rorqual (D255), con el resultado para el modelo separado del diff (D257).
 
 **Límites.** No hay plataforma Workers ni backend R2/OPFS (**P47**/**P48**), ni backend `fs`
-confinado por sandbox (P43), ni fusión de ediciones (P42), ni `apply_patch` (P41), ni borrado
-recursivo (P45), ni cambios en `shell`/`web` (P46). El modo de ejecución, los límites de sesión, la
+confinado por sandbox (P43, con diseño cerrado en D258), ni fusión de ediciones (P42), ni
+formateadores (P41), ni borrado recursivo (P45), ni cambios en `shell`/`web` (P46). `apply_patch`
+entra (D255), pero no admite binarios, symlinks, directorios ni rollback transaccional. No hay
+multi-edit: el patch cubre la edición múltiple. El modo de ejecución, los límites de sesión, la
 aprobación y la auditoría conservan su comportamiento actual. El store de sesiones (`.jsonl`) no
-cambia: en Workers/navegador necesitará DO SQLite o IndexedDB, que es parte de **P48**.
+cambia de versión: en Workers/navegador necesitará DO SQLite o IndexedDB, que es parte de **P48**.
 
 ## 3. Decisiones (resueltas)
 
 **D240 · La Fase 17 une P13 y P14 y ordena invariantes → política → superficie.** E17.1 puerto y
-backend atómicos; E17.2 observación como plugin; E17.3 mutaciones nuevas; E17.4 presentación,
-documentación y cierre. La separación de módulos cierra la última fila de la tabla de P14: `fs.ts`
-(capacidad y servicio), `fs-observation.ts` (política), `fs-tools.ts` (tools) y `fs-local.ts`
-(backend); la presentación sigue en `tool-view.ts`, que no conoce `fs`. Ninguna entrega cambia el
-contrato de sesión ni el formato `.jsonl`.
+backend atómicos; E17.2 observación como plugin; E17.3 mutaciones nuevas; E17.4 `apply_patch`; E17.5
+resultado compacto, presentación, documentación y cierre. La separación de módulos cierra la última
+fila de la tabla de P14: `fs.ts` (capacidad y servicio), `fs-observation.ts` (política),
+`fs-tools.ts` (tools) y `fs-local.ts` (backend); la presentación sigue en `tool-view.ts`, que no
+conoce `fs`. Ninguna entrega cambia el contrato de sesión ni el formato `.jsonl`.
 
 **D241 · La publicación atómica es una invariante del backend; el puerto local la implementa.** La
 garantía es que un lector ve el contenido viejo **o** el nuevo completo, no el mecanismo.
@@ -126,7 +137,8 @@ en dos capas, y esta fase lo aplica.
 **D245 · La contención por llamada de `fs` es del backend; el modo se queda en el núcleo.** El
 `containment.mode === "read-only"` de la capacidad es una invariante, no una política. Confinar
 mutaciones de archivo exige un backend confinado (o delegarlas a un proceso envuelto), que esta fase
-no implementa: se abre **P43** y se documenta en [`confianza.md`](confianza.md). `shell` no cambia.
+no implementa: se abre **P43** con el diseño de D258 y se documenta en
+[`confianza.md`](confianza.md). `shell` no cambia.
 
 **D246 · Superficie de mutación nueva, en forma plugin-first.** Tools y métodos de servicio:
 `make_dir` (crea padres por defecto), `remove_path` (un archivo, o un directorio **vacío** cuando el
@@ -146,12 +158,12 @@ disponibles y la lista es declarativa. La autoridad efectiva de un subagente es 
 padre degradada (**D195**), donde `ask` se convierte en `deny`: un hijo no abre solicitudes de
 borrado.
 
-**D248 · Se mantiene §15 de la fase 10.** No entran `apply_patch` ni gramática de parches (**P41**),
-ni formateadores por tipo de archivo (**P41**), ni fusión de ediciones concurrentes (**P42**). La
-«superficie HTTP dedicada al diff» se cierra sin endpoint: el diff es presentación sobre
-`before`/`after`, como ya hacen [`tool-view.ts`](../rorqual/src/tool-view.ts#L194-L196) y
-[`acp/content.ts`](../rorqual/src/acp/content.ts#L143-L177); un recorte por ventana sería una
-necesidad de cliente, no del contrato.
+**D248 · Se mantiene §15 de la fase 10, salvo el patch.** Entran `apply_patch` y su gramática
+(D255), que era la excepción razonable: es la interfaz que los modelos ya conocen. Siguen fuera los
+formateadores por tipo de archivo (**P41**) y la fusión de ediciones concurrentes (**P42**). La
+«superficie HTTP dedicada al diff» se cierra sin endpoint: el diff pasa a ser **metadato de UI**
+(D257), no contenido del mensaje al modelo; un recorte por ventana sería una necesidad de cliente,
+no del contrato.
 
 **D249 · `shell` y `web` se revisan, no se tocan.** Dictamen contra el checklist de
 [`plugin-first.md` §7](plugin-first.md#L120-L135): el contrato, el enforcement, el puerto, las tools
@@ -160,10 +172,10 @@ en **P46**. No hay cambios de código en la fase.
 
 **D250 · Compatibilidad.** `FsService` conserva nombres, `writable` y `limits`; las tools existentes
 (`read_file`, `list_dir`, `write_file`, `edit_file`) conservan nombre, esquema y semántica; el
-store, el replay y el contrato de sesión no cambian. Los hooks `fs/*` son opcionales para un árbol
-que no los monte, pero sin política de observación la escritura falla cerrada: un despliegue con
-`fs` escribible debe montar el componente. Los componentes de tools pueden partirse en familias
-(D252) sin que cambie el nombre de ninguna tool.
+store, el replay y el contrato de sesión no cambian **salvo el campo aditivo `toolResult` de D257**.
+Los hooks `fs/*` son opcionales para un árbol que no los monte, pero sin política de observación la
+escritura falla cerrada: un despliegue con `fs` escribible debe montar el componente. Los
+componentes de tools pueden partirse en familias (D252) sin que cambie el nombre de ninguna tool.
 
 **D251 · La composición monta `fs` sobre un `FsBackend` inyectable.**
 `CapabilitiesCompositionOptions` gana `fsBackend?: FsBackend`; sin él, el default sigue siendo
@@ -196,6 +208,78 @@ escritura y la guarda funcionan por versión opaca, y que el resto no se registr
 `check:no-host` sigue cubriendo los módulos nuevos. La plataforma Workers y los backends R2/OPFS
 reales quedan en **P47**/**P48**; esta fase no implementa ninguno de los dos.
 
+**D255 · `apply_patch` habla la gramática de Codex y aplica la guarda de Rorqual.** Entra el patch
+de Codex con sus marcadores (`*** Begin Patch`/`*** End Patch`, `Add File`, `Delete File`,
+`Update File`, `*** Move to:`, `@@` y `*** End of File`), parser tolerante con espacios y heredoc, y
+`Parser` incremental opcional. Se **rechaza** `*** Environment ID:`: Rorqual no tiene turnos
+multi-entorno y aceptarlo enrutaría mal. Diferencias deliberadas, donde Rorqual es más estricto:
+
+- **Matching**: misma escalera que Codex —exacto, sin espacios finales, sin espacios a ambos lados—,
+  búsqueda monótona y anclas `@@`/`*** End of File`, pero **la coincidencia debe ser única en los
+  tres niveles**; si no lo es, `invalid_input` con el remedio de dar más contexto. Cuando el match
+  no es exacto, el resultado lo dice (`fuzzy: true`) y el diff de la aprobación muestra el texto
+  real que se toca.
+- **`Add`** no pisa: intención `createIfAbsent`; si existe, `conflict`. **No crea directorios
+  padre** (a diferencia de Codex): hace falta `make_dir`, y el error lo dice.
+- **`Update`** exige lectura previa y usa `replaceIfVersion` con la versión observada, como
+  `edit_file` (D243). Sin observación, `conflict` con remedio «leer y reintentar».
+- **`Delete`** solo borra archivos (no directorios), con `fs.delete`; los directorios son
+  `remove_path` y el borrado recursivo es P45.
+- **`Move to:`** exige la feature `move`, no sobrescribe el destino y se implementa como crear el
+  destino con el contenido ya parcheado (`createIfAbsent`) y borrar el origen; no es atómico como
+  conjunto, aunque cada paso lo sea por el backend.
+- **Sin binarios, symlinks ni directorios** en la gramática, y **sin multi-edit**: el patch cubre la
+  edición múltiple y no se adopta el `edits[]` de pi/UniiChat.
+- **Pre-validar todo antes de escribir**: parseo, resolución, contenido nuevo e intención de cada
+  hunk. Un fallo de validación no deja ningún archivo tocado. Después se aplica **secuencialmente**
+  bajo el lock de cada target; si una escritura falla se detiene y devuelve
+  `{ applied, failed, partial: true }`, sin fingir una transacción ni hacer rollback.
+- **Límites** del provider: `maxPatchFiles` (20 por defecto) y `maxPatchBytes` (512 KiB por
+  defecto); el contenido de cada archivo sigue acotado por `maxBytes`.
+- **Tool**: `apply_patch` en la familia `fsPatchTools`, que se monta si el backend declara `write`
+  (los hunks con `Move to:` fallan en la pre-validación si no hay `move`). `authority: "service"`,
+  como el resto de mutaciones.
+
+**D256 · Una sola aprobación `fs.patch`, con el input estructurado.** El patch se autoriza **una
+vez**, después de pre-validar y antes de la primera escritura, con una clase propia `fs.patch`:
+`input` es `{ files: [{ path, operation }] }` (no el texto crudo), de modo que una política puede
+decidir por ruta, y `details` lleva el diff unificado por archivo, acotado y resumido si excede el
+tope. `summary` cuenta las operaciones («Apply patch: 2 updates, 1 add»). Una clase nueva hace que
+un despliegue que hoy solo declara `fs.write` sea **preguntado** por los parches hasta que añada
+`fs.patch`: nadie autoriza patches por accidente. `kinds` de la composición y el preset `work`
+declaran `fs.patch`. Un parche con borrados se cubre con esa misma decisión; un despliegue que
+quiera prohibir solo los borrados niega `fs.patch` o mira `input.files`.
+
+**D257 · El resultado para el modelo se separa del diff.** `ToolDefinition` gana una proyección
+opcional `modelResult(result)`. `agent.ts` envía al modelo la salida de esa proyección cuando
+existe, y el resultado completo cuando no; en ambos casos guarda el resultado completo en un campo
+opcional `toolResult` del mensaje `tool`, que es **metadato de UI**. El validador del store gana la
+regla (`toolResult` solo en rol `tool`) y el `.jsonl` **no cambia de versión**: el campo es aditivo
+y opcional. Si el proyecto prefiere disciplina estricta de formato, se sube a v7 con migración
+trivial. Las tools de `fs` proyectan
+`{ path, operation, bytes, version?, replacements?, applied?, partial? }`; `read_file` sigue
+devolviendo el contenido, que es lo que el modelo necesita.
+[`acp/content.ts`](../rorqual/src/acp/content.ts#L143-L177) y
+[`tool-view.ts`](../rorqual/src/tool-view.ts#L194-L196) leen `toolResult` y caen al contenido cuando
+falta (sesiones viejas). Reescribir un archivo de 100 KB deja de mandar `before` + `after` (~200 KB)
+al modelo en cada llamada.
+
+**D258 · La contención de `fs` es un backend confinado con el modo por llamada (P43).** Se adopta la
+forma de DSH: un backend que envuelve al local y aplica la frontera de la **mutación** —`read-only`
+deniega todo, `workspace-write` solo admite destinos canónicos dentro del workspace, `full` no
+envuelve—, resuelto **por llamada** desde el `containment` de la sesión, que es el único sitio que
+conoce el modo. Las **lecturas siguen acotadas a los roots** de Rorqual (DSH las deja libres porque
+su backend no tiene roots; copiar eso ampliaría la superficie sin ganancia). **No hay escalado por
+aprobación**: una denegación es terminal y cambiar de modo exige sesión nueva (D237), a diferencia
+de DSH. **No hay temporales fuera del workspace**: el sandbox de procesos de la Fase 16 da un `/tmp`
+privado por proceso, así que un archivo escrito por `fs` en el `/tmp` del host no lo vería el
+comando; abrirlo exigiría compartir la raíz temporal y queda como deuda de P43. La instantánea que
+recibe el backend (`FsLimits` hoy) crecerá a `{ limits, containment: { mode, roots } }` en P43; la
+capacidad conserva `guardWrite` como fallo rápido y **el backend es la autoridad**. La denegación es
+`permission_denied` con la marca `[sandbox: file access denied under <mode> mode]`, la misma que usa
+`shell`. `PlatformCapabilities` no cambia: el backend es una decisión del host, como el sandbox
+(D233). La implementación sigue en **P43**; esta fase cierra el diseño para no volver a decidirlo.
+
 ### Alternativas descartadas
 
 | Decisión | Alternativa                                                         | Por qué no                                                                                                                          |
@@ -205,8 +289,12 @@ reales quedan en **P47**/**P48**; esta fase no implementa ninguno de los dos.
 | D242     | Retener el descriptor observado y escribir a través de él           | Un fd abierto entre dos llamadas del modelo es estado fuera de la sesión: se fuga, no se serializa con el lock y no se ve en el log |
 | D244     | Servicio `fsApprovalPolicy` con la decisión de preguntar            | Duplica `approval` y deja dos capas que pueden divergir; `input.path` ya permite decidir por ruta                                   |
 | D245     | Contención por llamada en la capacidad (`containment.confineWrite`) | La contención real necesita un backend que aplique la frontera; una comprobación en la capacidad no aísla nada                      |
-| D248     | `apply_patch` como tool de la capacidad                             | §15 lo declara no objetivo; si llega, será una tool/plugin que compone `edit_file`, no una gramática dentro del servicio            |
-| D249     | Descomponer también `shell`/`web` en esta fase                      | Duplica el alcance sin caso de uso; M14 necesita primero `fs`, y las allowlists son datos de montaje, no decisiones por llamada     |
+| D248     | Una gramática de patch propia                                       | El modelo ya conoce la de Codex; inventar otra empeora el acierto sin ganar nada, y los marcadores no son la política               |
+| D255     | Matching difuso sin unicidad (primera coincidencia, como Codex)     | Un parche puede caer en el bloque equivocado sin que nadie lo vea; la unicidad es barata y el error enseña a dar contexto           |
+| D255     | Rollback transaccional del parche                                   | Exigiría copias de seguridad y un registro de deshacer que ningún harness estudiado implementa; se reporta `partial` con honestidad |
+| D256     | Reutilizar `fs.write` y añadir `fs.delete` si el parche borra       | Una decisión por operación o hasta dos; un parche es una unidad de intención y Codex lo autoriza así                                |
+| D258     | Escalado por aprobación en `fs` (como DSH)                          | Una denegación terminal es lo que D237 fijó para `shell`; el escalado es la vía por la que Codex retira el sandbox                  |
+| D258     | Permitir temporales fuera del workspace                             | El `/tmp` privado del sandbox de procesos no vería el archivo escrito por `fs`; la inconsistencia es peor que la comodidad          |
 | D251     | Exigir un `LocalFileSystemPort` que emule R2/OPFS                   | Emular rutas, directorios, symlinks y `rename` sobre almacenamiento de objetos es exactamente la complejidad que M10b evitó         |
 | D252     | Un solo `fsWriteTools` que falle por método ausente                 | Una tool registrada que siempre falla es peor que una composición sin ella; es la razón por la que `fsWriteTools` es un componente  |
 | D252     | Declarar las features en el provider y no en el backend             | El provider no sabe qué puede el mundo de ejecución; la composición sí, y el backend es quien lo garantiza                          |
@@ -313,6 +401,7 @@ Las tools se agrupan por familia y cada familia se monta solo si el backend decl
 | `fsDirTools`   | `make_dir`                               | `dirs`  | `fs.write`               |
 | `fsMoveTools`  | `move_path`                              | `move`  | `fs.delete` (origen)     |
 | `fsLinkTools`  | `create_symlink`                         | `links` | `fs.write`               |
+| `fsPatchTools` | `apply_patch`                            | `write` | `fs.patch`               |
 
 Con un backend local, todas las features están en `true` y la composición monta todas las familias:
 el preset `work` se comporta como hoy. Con un backend R2, `bytes` y `write` bastan para leer y
@@ -405,6 +494,70 @@ Las mutaciones que no son texto (`mkdir`, `remove`, `move`, `symlink`) no pasan 
 hay contenido que guardar. Su puerta es la aprobación y, en `remove`/`move`, la comprobación de
 root.
 
+### 4.5 `apply_patch` (D255–D256)
+
+**Gramática.** La de Codex, sin `*** Environment ID:`:
+
+```text
+*** Begin Patch
+*** Add File: src/new.ts
++export const x = 1
+*** Update File: src/app.ts
+*** Move to: src/main.ts
+@@ function main() {
+ const a = 1
+-const b = 2
++const b = 3
+*** End of File
+*** Delete File: src/old.ts
+*** End Patch
+```
+
+`@@` y `*** End of File` son anclas; `*** Move to:` va justo después de `*** Update File:`. El
+parser es tolerante con espacios y heredoc, y el incremental es opcional.
+
+**Matching.** Escalera exacta → sin espacios finales → sin espacios a ambos lados, búsqueda monótona
+y anclas, con **unicidad obligatoria en los tres niveles**. Sin unicidad: `invalid_input` con el
+remedio «da más contexto». Un match no exacto se reporta como `fuzzy: true`.
+
+**Aplicación.** Primero se parsea, se resuelve cada target, se calcula el contenido nuevo y se pide
+la intención de cada hunk (D243); si algo falla, no se escribe nada. Después se aplica en orden con
+el lock de cada target:
+
+| Hunk                       | Intención                      | Puerta                                      |
+| -------------------------- | ------------------------------ | ------------------------------------------- |
+| `Add File`                 | `createIfAbsent`               | `fs.write`; el padre debe existir           |
+| `Update File`              | `replaceIfVersion`             | `fs.write`; exige lectura previa            |
+| `Delete File`              | —                              | `fs.delete`; solo archivos                  |
+| `Update File` + `Move to:` | `createIfAbsent` en el destino | `fs.delete` + feature `move`; destino libre |
+
+Una escritura que falla detiene el parche y devuelve `{ applied, failed, partial: true }`; no hay
+rollback ni transacción entre archivos. Los límites son `maxPatchFiles` (20) y `maxPatchBytes` (512
+KiB), más `maxBytes` por archivo.
+
+**Aprobación.** Una sola decisión `fs.patch`, después de pre-validar y antes de escribir, con
+`input: { files: [{ path, operation }] }` y `details` con el diff por archivo acotado y resumido si
+excede el tope.
+
+**Resultado.** Compacto: `{ files: [{ path, operation }], additions, deletions, partial? }`; los
+diffs van al metadato de UI (D257).
+
+### 4.6 Resultado para el modelo y metadato de UI (D257)
+
+```ts
+interface ToolDefinition {
+  // …
+  /** Proyección de lo que ve el modelo; el resultado completo queda como metadato de UI. */
+  modelResult?(result: unknown): unknown
+}
+```
+
+`agent.ts` envía `stringifyResult(modelResult?.(result) ?? result)` y el mensaje `tool` guarda el
+resultado completo en `toolResult?`, que es aditivo y opcional. `read_file` sigue devolviendo el
+contenido; `write_file`, `edit_file`, `apply_patch` y las mutaciones proyectan
+`{ path, operation, bytes, version?, replacements?, files?, partial? }`. ACP y `tool-view` leen
+`toolResult` y caen al contenido en sesiones viejas.
+
 ## 5. Arquitectura
 
 ```text
@@ -418,6 +571,7 @@ root.
   ├── fs-dir-tools                (solo si features.dirs)
   ├── fs-move-tools               (solo si features.move)
   ├── fs-link-tools               (solo si features.links)
+  ├── fs-patch-tools              (apply_patch; solo si features.write)
   └── containment                 (modo; la contención real es del backend, P43)
 ```
 
@@ -438,6 +592,22 @@ tool write_file
       6. backend.writeText: lock → revalidar intención → publicar (atómico por contrato)
       7. events.serial("fs/observed")           ← la política anota la versión resultante
 ```
+
+Parche, paso a paso:
+
+```text
+tool apply_patch
+  → fs.applyPatch
+      1. parsear y validar la gramática             (fallo ⇒ nada se toca)
+      2. resolver cada target y leer los archivos de Update
+      3. intención por hunk (waterfall)             (fallo ⇒ nada se toca)
+      4. approval.authorize({ kind: "fs.patch", input: { files } })  ← una sola decisión
+      5. aplicar en orden bajo el lock de cada target (atómico por archivo)
+      6. events.serial("fs/observed") por cada archivo mutado
+```
+
+El patch no es transaccional entre archivos: si una escritura falla, lo aplicado queda y el
+resultado lo dice con `partial: true` (D255).
 
 El preset `work` monta `fs`, `fs-observation` y todas las familias que el backend local permite;
 `explore` monta `fs` en solo lectura y no necesita política porque `guardWrite` corta antes de
@@ -512,41 +682,71 @@ crear un symlink interno y escribir/leer binario, todo con `work` y aprobación 
 no ve ninguna tool de mutación; con un backend de features reducidas solo existen las tools
 declaradas.
 
-### E17.4 · Presentación, portabilidad, documentación y cierre
+### E17.4 · `apply_patch` (P41)
 
-- Presentación: `tool-view` describe las operaciones nuevas (sin diff para bytes); ACP cae al texto
-  cuando no hay `before`/`after` (ya lo hace).
+- Nuevo módulo puro `fs-patch.ts`: parser de la gramática (§4.5) y aplicación de chunks a un texto,
+  al lado de `fs-edit.ts`. Los fixtures de Codex se portan como suite de compatibilidad.
+- `fs.applyPatch(patch)` en el servicio: parsear, validar límites, resolver targets, leer los
+  archivos de `Update`, calcular el contenido nuevo y pedir la intención de cada hunk; si algo
+  falla, no se escribe nada. Después, una aprobación `fs.patch` y aplicación secuencial.
+- Tool `apply_patch` en `fsPatchTools` (feature `write`), `authority: "service"`; los hunks con
+  `Move to:` exigen `move` y fallan en la pre-validación si falta.
+- Aprobación `fs.patch` (D256): una decisión por parche, `input: { files }` para la política y
+  `details` con diff acotado; `kinds` de la composición y el preset `work` la declaran.
+- Matching con unicidad en los tres niveles y `fuzzy: true` cuando el match no es exacto; `Add` sin
+  pisar y sin crear padres; `Delete` solo archivos; `Move to:` con destino libre.
+- Resultado `{ files, additions, deletions, partial? }` y, si falla una escritura,
+  `{ applied, failed, partial: true }` sin rollback.
+- Tests: fixtures de Codex, `@@`, `*** End of File`, CRLF y finales mixtos, ambigüedad, fuzzy, `Add`
+  sobre existente, `Update` sin observación, `Delete` de directorio, `Move to:` con y sin feature,
+  destino ocupado, límites de tamaño y número, fallo parcial, una sola aprobación.
+
+**Aceptación.** Un parche de varios archivos se aplica con una sola aprobación y deja el workspace
+como el patch describe; un error de validación no toca nada; un fallo de escritura reporta
+`partial`; un match difuso se ve en el resultado; `read-only` deniega; `deno task verify` verde.
+
+### E17.5 · Resultado compacto, portabilidad, documentación y cierre
+
+- Resultado compacto (D257): `modelResult` en las tools de `fs`, `toolResult` opcional en el mensaje
+  `tool`, validador actualizado, `agent.ts` enviando la proyección, y
+  `acp/content.ts`/`tool-view.ts` leyendo el metadato con caída al contenido. El `.jsonl` no cambia
+  de versión.
+- Presentación: `tool-view` describe las operaciones nuevas (sin diff para bytes).
 - Portabilidad: backend remoto falso en `tests` (D254) —composición con `fsBackend`, features
   reducidas, sin directorios ni symlinks, guarda por versión opaca— y comprobación de que solo se
   registran las familias declaradas.
 - Documentación: [`plugin-first.md`](plugin-first.md) §8/§9 y su fila de deuda; tabla de `fs` en
   [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md#L694-L704); [`guia-uso.md`](guia-uso.md)
-  (tools nuevas, tipos de aprobación, qué promete la atomicidad); [`confianza.md`](confianza.md)
-  (lectores ven viejo o nuevo, sin `fsync` de directorio, sin backend confinado); la nota de
-  plataforma en [`platforms/README.md`](../platforms/README.md) y la Fase 4 de
+  (tools nuevas, tipos de aprobación, qué promete la atomicidad, gramática del patch);
+  [`confianza.md`](confianza.md) (lectores ven viejo o nuevo, sin `fsync` de directorio, sin backend
+  confinado y su diseño en P43); la nota de plataforma en
+  [`platforms/README.md`](../platforms/README.md) y la Fase 4 de
   [`stroma-portabilidad.md`](stroma-portabilidad.md#L430-L436) con el contrato ya listo; README e
   índice de [`docs/README.md`](README.md).
-- [`development-log.md`](development-log.md): D240–D254 y cierre de P13/P14; mover este plan a
-  `archive/` con banner.
+- [`development-log.md`](development-log.md): D240–D258 y cierre de P13/P14/P41 (patch); mover este
+  plan a `archive/` con banner.
 - `deno task verify` completo y `smoke:fs` si se implementa.
 
-**Aceptación.** La documentación no deja P13/P14 como pendientes; P41–P48 están registradas; la guía
-permite usar las tools nuevas sin leer código; un backend sin filesystem local monta `fs` con solo
-las tools que declara.
+**Aceptación.** La documentación no deja P13/P14 como pendientes; P41 queda abierta solo por los
+formateadores y P42/P44–P48 están registradas; la guía permite usar las tools nuevas y el patch sin
+leer código; un backend sin filesystem local monta `fs` con solo las tools que declara; el modelo no
+recibe `before`/`after` y la UI conserva los diffs.
 
 ## 7. Pruebas y verificación
 
-| Área            | Casos                                                                                                                                              |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Publicación     | Temporal completo antes del `rename`; sin temporales tras un fallo; `link` no reemplaza; modo conservado; `EXDEV` traducido                        |
-| Lectura acotada | Archivo mayor que `maxBytes` sin materializarlo; archivo que crece entre `stat` y lectura; descriptor cerrado siempre                              |
-| Intención       | Sin política; veto; `refuse` con `conflict`; `refuse` con `permission_denied`; intención inválida que el backend rechaza                           |
-| Observación     | Leer → escribir; escribir sin leer; ausencia observada; cambio externo; éxito actualiza la versión; dos sesiones aisladas                          |
-| Mutaciones      | `mkdir` con y sin padres; `rm` archivo, directorio vacío, directorio con entradas, root; `mv` destino ocupado y cross-device; symlink fuera        |
-| Bytes           | Ida y vuelta, tope de tamaño, UTF-8 inválido sigue dando `invalid_input` en la lectura de texto                                                    |
-| Aprobación      | `fs.write` y `fs.delete` por separado; `kind` sin regla pregunta; `read-only` no pide                                                              |
-| Features        | Coherencia feature↔método al construir (feature sin método y método sin feature fallan); tool ausente si la feature es `false`                     |
-| Portabilidad    | Composición con `fsBackend` y sin `fileSystem`; backend falso sin directorios, symlinks ni `rename`; guarda por versión opaca; familias declaradas |
+| Área            | Casos                                                                                                                                                     |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Publicación     | Temporal completo antes del `rename`; sin temporales tras un fallo; `link` no reemplaza; modo conservado; `EXDEV` traducido                               |
+| Lectura acotada | Archivo mayor que `maxBytes` sin materializarlo; archivo que crece entre `stat` y lectura; descriptor cerrado siempre                                     |
+| Intención       | Sin política; veto; `refuse` con `conflict`; `refuse` con `permission_denied`; intención inválida que el backend rechaza                                  |
+| Observación     | Leer → escribir; escribir sin leer; ausencia observada; cambio externo; éxito actualiza la versión; dos sesiones aisladas                                 |
+| Mutaciones      | `mkdir` con y sin padres; `rm` archivo, directorio vacío, directorio con entradas, root; `mv` destino ocupado y cross-device; symlink fuera               |
+| Bytes           | Ida y vuelta, tope de tamaño, UTF-8 inválido sigue dando `invalid_input` en la lectura de texto                                                           |
+| Aprobación      | `fs.write`, `fs.delete` y `fs.patch` por separado; `kind` sin regla pregunta; `read-only` no pide                                                         |
+| Features        | Coherencia feature↔método al construir (feature sin método y método sin feature fallan); tool ausente si la feature es `false`                            |
+| Portabilidad    | Composición con `fsBackend` y sin `fileSystem`; backend falso sin directorios, symlinks ni `rename`; guarda por versión opaca; familias declaradas        |
+| Patch           | Fixtures de Codex; `@@` y `*** End of File`; CRLF; ambigüedad y fuzzy; `Add` existente; `Update` sin lectura; `Delete` de directorio; `Move to:`; parcial |
+| Resultado       | La proyección no lleva `before`/`after`; `toolResult` guarda el diff; ACP y `tool-view` lo leen; sesión vieja sin metadato cae al contenido               |
 
 `deno task verify` es la puerta. `smoke:fs` (opcional: tarea en [`deno.json`](../deno.json) y
 `examples/fs-atomic-smoke.ts`) escribe un archivo grande con un lector concurrente y comprueba que
@@ -564,7 +764,7 @@ cada lectura es el contenido viejo o el nuevo, nunca un prefijo; se omite si el 
   vez de «lee antes de escribir». Es fail-closed, no un fallo; se documenta.
 - **Las observaciones no se persisten.** Siguen siendo estado de sesión viva: reabrir una sesión
   deja el mapa vacío y la primera escritura de un archivo existente exige leer otra vez, como hoy.
-  La fase no cambia el formato `.jsonl`.
+  La fase no cambia la versión del `.jsonl`; solo añade el campo opcional `toolResult` (D257).
 - **Coste de `syncData`.** Una escritura por llamada pasa a sincronizar a disco; en un workspace
   grande o en red el modelo lo nota. Se acepta a cambio de la invariante y el coste está acotado por
   `maxBytes`.
@@ -582,6 +782,19 @@ cada lectura es el contenido viejo o el nuevo, nunca un prefijo; se omite si el 
 - **Features y `writable` pueden divergir.** Se validan al construir; un backend que declare
   `write: true` y no implemente `writeText` es un error de composición, no un fallo en la primera
   escritura.
+- **El patch tiene falso positivo.** La escalera difusa puede encontrar el bloque vecino correcto
+  «parecido» y tocar el equivocado. Lo mitigan la unicidad obligatoria, el `fuzzy: true` visible y
+  el diff real en la aprobación; el modelo sigue teniendo que dar contexto suficiente.
+- **El patch no es transaccional.** Un fallo a mitad deja archivos aplicados y lo reporta con
+  `partial: true`; reintentar el mismo parche fallará en los ya aplicados. La guía debe decir cómo
+  continuar (releer y parchear lo que falta), no fingir un rollback.
+- **`Add` sin padres.** Un modelo acostumbrado a Codex esperará que `Add File` cree el directorio;
+  aquí el error lo dice y hay que llamar a `make_dir`. Es una diferencia de ergonomía a documentar.
+- **`fs.patch` es nueva.** Quien solo tenga `fs.write` será preguntado por cada parche hasta añadir
+  `fs.patch`; es el default seguro, no una regresión.
+- **El resultado cambia de forma.** `modelResult` y `toolResult` son aditivos, pero un consumidor
+  externo que lea el contenido del mensaje `tool` para buscar `before`/`after` debe pasar a leer el
+  metadato; ACP y `tool-view` se actualizan en la misma entrega.
 - **`shell`/`web` quedan igual.** La crítica de capacidad concentrada sigue viva hasta P46.
 - **Workers/navegador sigue sin plataforma.** La fase deja el contrato y la composición listos, pero
   sin backend R2/OPFS (**P47**) ni sesiones durables (**P48**) no hay target: el `.jsonl` y el home
@@ -591,9 +804,9 @@ cada lectura es el contenido viejo o el nuevo, nunca un prefijo; se omite si el 
 
 | Deuda   | Qué                                                                                                                                                                              |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **P41** | `apply_patch` con gramática (o compatibilidad con la de Codex) y formateadores por tipo de archivo; si llegan, son tools/plugins sobre `edit_file`                               |
+| **P41** | Formateadores por tipo de archivo. `apply_patch` **sale de P41** y entra en E17.4; los formateadores siguen fuera y, si llegan, son un servicio de plugin tras la mutación       |
 | **P42** | Fusión de ediciones concurrentes: base común, resultado fusionado y qué pasa con la aprobación ya concedida (D248 la deja fuera)                                                 |
-| **P43** | Backend `fs` confinado: contención por llamada real de las mutaciones, compartida con el sandbox de `shell` (**P35**/**P36**/**P38** son los parientes)                          |
+| **P43** | Backend `fs` confinado con el diseño de D258: modo por llamada, sin escalado, sin temporales fuera del workspace, lecturas acotadas a roots, marca `[sandbox: …]`                |
 | **P44** | Windows: preservación de DACL en el reemplazo atómico, enlaces a directorio y reintentos de `rename` si un antivirus retiene el archivo                                          |
 | **P45** | Borrado recursivo seguro: recorrido que no sigue symlinks, tope de entradas y su propia aprobación (`remove_path` vacío no lo cubre)                                             |
 | **P46** | `shell`/`web`: allowlist y modo como política reemplazable; hoy viven en el provider (D249)                                                                                      |
@@ -607,9 +820,11 @@ cada lectura es el contenido viejo o el nuevo, nunca un prefijo; se omite si el 
 - **P13** se cierra con alcance reducido: atomicidad, descriptor, `mkdir`/`rm`/`mv`, symlinks, bytes
   y la puerta de portabilidad (D251–D254); lo demás pasa a P41, P42, P44 y P45.
 - **P14** se cierra: observación como plugin, eventos de intención, separación de módulos; la
-  autorización ya cumplía (D244) y la contención por llamada pasa a P43.
-- **P35–P40 (contención)** no se tocan; P43 es el análogo de `fs` y depende de la misma maquinaria
-  de sandbox.
+  autorización ya cumplía (D244) y la contención por llamada pasa a P43 con diseño cerrado (D258).
+- **P41** se cierra parcialmente: el patch entra en E17.4 (D255–D256); los formateadores siguen
+  abiertos.
+- **P35–P40 (contención)** no se tocan; P43 es el análogo de `fs`, con la forma de DSH y sin
+  escalado (D258), y depende de la misma maquinaria de sandbox.
 - **Portabilidad (Fase 4 de [`stroma-portabilidad.md`](stroma-portabilidad.md#L430-L436))** gana el
   contrato y la composición; la plataforma y los backends siguen en **P47**/**P48**. La fase no
   declara `fs` disponible en un runtime sin filesystem local: solo deja de impedirlo. Los hooks y
@@ -618,10 +833,13 @@ cada lectura es el contenido viejo o el nuevo, nunca un prefijo; se omite si el 
 
 ## 11. No objetivos
 
-- `apply_patch`, gramática de parches, formateadores, LSP o validación semántica.
+- Formateadores, LSP o validación semántica (**P41**); el patch sí entra.
+- Multi-edit (`edits[]` en una llamada): descartado; el patch cubre la edición múltiple.
+- Binarios, symlinks o directorios en la gramática del patch; rollback transaccional del parche.
 - Fusión de ediciones, reintento automático tras `conflict` o escritura optimista.
 - Borrado recursivo, `mv` entre dispositivos, copia con preservación de metadatos.
-- Un backend `fs` confinado o un sandbox de archivos.
+- Un backend `fs` confinado o un sandbox de archivos en esta fase (**P43**, diseño en D258);
+  escalado por aprobación y temporales fuera del workspace en `fs`.
 - Un backend R2/OPFS, `@rorqual/platform-workers`, sesiones en DO/IndexedDB o un cliente de
   navegador (**P47**/**P48**).
 - Endpoint HTTP de diff, ventanas de lectura y numeración de líneas.
@@ -630,7 +848,8 @@ cada lectura es el contenido viejo o el nuevo, nunca un prefijo; se omite si el 
 
 ## 12. Orden de commits
 
-1. `docs: plan de la Fase 17 (P13 + P14)` — este documento, índice y puntero en `plugin-first.md`.
+1. `docs: plan de la Fase 17 (P13 + P14 + P41)` — este documento, índice y puntero en
+   `plugin-first.md`.
 2. `fs: puerto atómico y lectura acotada` — E17.1, contrato del puerto y plataformas.
 3. `fs: backend publica atómicamente y protege la creación` — E17.1, backend y `paths.ts`.
 4. `fs: features y backend inyectable` — E17.1, `FsFeatures`, validación y composición con
@@ -638,7 +857,11 @@ cada lectura es el contenido viejo o el nuevo, nunca un prefijo; se omite si el 
 5. `fs: observación como plugin` — E17.2, hooks, `fs-observation.ts`, capacidad y composición.
 6. `fs: mutaciones nuevas por familia` — E17.3, backend, servicio, tools y aprobación.
 7. `fs: base64 host-free` — E17.3, codificador y tools binarias.
-8. `docs: cierre de la Fase 17` — E17.4, backend remoto falso, log, guía, confianza, tesis e índice.
+8. `fs: apply_patch` — E17.4, parser, servicio, tool, aprobación y fixtures.
+9. `fs: resultado compacto y metadato de UI` — E17.5, `modelResult`, `toolResult`, ACP y
+   `tool-view`.
+10. `docs: cierre de la Fase 17` — E17.5, backend remoto falso, log, guía, confianza, tesis e
+    índice.
 
 ## 13. Referencias
 
@@ -653,5 +876,3 @@ cada lectura es el contenido viejo o el nuevo, nunca un prefijo; se omite si el 
 - [`confianza.md`](confianza.md) — qué promete el harness y qué queda fuera.
 - [`contracts.ts`](../rorqual/src/contracts.ts#L1673-L1732) — hooks del registro.
 - [`approval.ts`](../rorqual/src/capabilities/approval.ts#L120-L130) — política por defecto `ask`.
-- `research/deepseek-harness/packages/fs/fs-local` — publicación atómica, `link` para creación
-  guardada y lectura por descriptor.

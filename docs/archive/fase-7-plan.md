@@ -160,7 +160,7 @@ en Deno/Node/Bun), así que el harness sigue sin saber cómo se escribe una ruta
 
 En Workers no existe `import()` de un archivo en runtime. Las opciones son un registro estático o
 Dynamic Workers, que cambia el modelo: el componente no comparte el `Context` del host y habría que
-exponer capacidades por RPC (análisis de workerd/celld, en `research/`, fuera del repo). La Fase 7
+exponer capacidades por RPC (análisis de workerd/celld, fuera del repo). La Fase 7
 define el puerto `ExtensionStore` y el `ModuleImporter` ya inyectable, de modo que un host Workers
 pueda implementar un registro más adelante. Pero no se implementa ahora.
 

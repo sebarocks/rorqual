@@ -463,10 +463,8 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   `serve` y el servidor de assets se escriben una vez por plataforma, y añadir una TUI o ACP exige
   tres archivos nuevos.
 - **Evidencia.** DSH redujo su lanzador a un binario con perfiles: `dsh <nombre>` elige la
-  composición, el lanzador interpreta solo sus flags y entrega el resto al modo
-  ([`apps/cli/src/args.ts`](../../research/deepseek-harness/apps/cli/src/args.ts)). Un despliegue
-  cambia de composición por bundle, no por binario
-  ([`packages/bundle/acp-app/README.md`](../../research/deepseek-harness/packages/bundle/acp-app/README.md)).
+  composición, el lanzador interpreta solo sus flags y entrega el resto al modo. Un despliegue
+  cambia de composición por bundle, no por binario.
   En Rorqual, antes de M15.2, `platforms/*/examples/` repetía el árbol raíz en cada forma; hoy lo
   monta el lanzador y cada host aporta su bin.
 - **Propuesta.** Un lanzador host-free con la selección como dato, la composición registrada en
@@ -572,8 +570,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   por tool** (resuelto en M17.4); y el REPL **anuncia comandos que la composición no monta**
   (`/approve` y `/rules` sin `approval`). Es la misma desviación que **P14** registra para `fs`:
   contrato, política y presentación en un módulo.
-- **Evidencia.** Codex declara 65 comandos en un enum con `description()` y visibilidad condicionada
-  ([`slash_command.rs`](../../research/codex/codex-rs/tui/src/slash_command.rs)) y los despacha aparte,
+- **Evidencia.** Codex declara 65 comandos en un enum con `description()` y visibilidad condicionada y los despacha aparte,
   con streaming markdown y overlay de aprobación. OpenCode usa comandos con `slash.name`/aliases y
   "queueable" en el registro, pestañas de sesión y panel Allow once / Always allow / Reject. pi
   tiene `BUILTIN_SLASH_COMMANDS` como tabla y footer con tokens y coste. DSH conserva `ctx.commands`
@@ -630,8 +627,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   ([`mcp-jsonrpc.ts`](../../rorqual/src/mcp-jsonrpc.ts#L146)). `StdinPort` y `OutputPort` ya son de
   líneas, que es exactamente lo que pide ACP. DSH publica un servidor ACP con `session/new`,
   `session/list`, `session/resume`, `session/close`, `prompt`, `cancel`, `update` y
-  `request_permission`
-  ([`packages/acp/acp`](../../research/deepseek-harness/packages/acp/acp/README.md)).
+  `request_permission`.
 - **Propuesta.** Un modo `acp` del lanzador (~100 líneas) y un plugin de transporte en el harness
   (`rorqual/src/acp/`) que habla ACP v1 estable sobre `stdin`/`stdout`, sin HTTP y sin token. Cada
   método mapea a un servicio existente; el plan fija el subconjunto, las siete invariantes del modo
@@ -666,7 +662,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   énfasis ni bloques de código. La comparación lo marca como
   `Markdown ❌ textContent, texto
   literal`
-  (comparativa-modo-web.md, documento histórico que ya no está en `research/`) y como la primera
+  (la comparativa del modo web, documento histórico que ya no está en el repo) y como la primera
   brecha visible de producto (la misma comparativa). No es
   una decisión tomada: es lo que quedó del cliente básico de M19.1 (D181).
 - **Evidencia.** `marked@18.2.0` se verificó antes de decidir: su `lexer` entrega tokens anidados y

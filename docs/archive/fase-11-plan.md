@@ -55,12 +55,11 @@ cerrados.
   ([`platform.ts:128`](../../platforms/deno/src/platform.ts#L128)).
 
 **Lo que hace la comparación.** DSH usa el SDK oficial y reparte el cliente en un paquete
-([nota del cliente MCP](../../research/deepseek-harness/.agents/notes/archived/feature/2026-07-07-mcp-client-plugin.md)):
+(nota del cliente MCP de DSH):
 `serverName` lo pone la configuración y no el `serverInfo` remoto, los nombres públicos son
 `mcp__<server>__<tool>` normalizados a 64 caracteres con hash cuando cambian, `list_changed`
 resincroniza la generación y la reconexión tiene presupuesto acotado. pi y Codex añaden exposición
-diferida (`tool_search` por BM25 en pi, `ToolExposure` en Codex)
-([`comparativa-harnesses.md:241`](../../research/comparativa-harnesses.md#L241)). Rorqual toma la
+diferida (`tool_search` por BM25 en pi, `ToolExposure` en Codex). Rorqual toma la
 identidad y el namespacing de DSH, la exposición diferida como seam y deja el SDK fuera: el proyecto
 no tiene dependencias de runtime y el framing mínimo es pequeño.
 

@@ -15,7 +15,7 @@ contexto de una tarea auxiliar contamina el del agente principal. Es la última 
 por coste ([`development-log.md`](development-log.md)).
 
 La comparación con los otros harnesses está en
-[`research/comparativa-harnesses.md`](../research/comparativa-harnesses.md). DSH tiene seis backends
+la comparativa de harnesses. DSH tiene seis backends
 de subagente; OpenCode, un subagente general con profundidad configurable; Codex, multiagente con
 mensajes entre agentes; pi lo deja fuera del núcleo y lo publica como extensión de ejemplo. No
 tenerlos también es una decisión legítima: lo que decide es el coste.

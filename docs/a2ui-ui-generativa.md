@@ -272,9 +272,9 @@ Rorqual:
 
 DSH (contraste):
 
-- [`packages/client/`](../research/deepseek-harness/packages/client/) — plugins de cliente, slots y
+- `packages/client/` — plugins de cliente, slots y
   HMR.
-- [`packages/extensions/`](../research/deepseek-harness/packages/extensions/) — runner dinámico y
+- `packages/extensions/` — runner dinámico y
   mitad cliente.
-- [`plugin-manager`](../research/deepseek-harness/packages/boot/plugin-manager/README.md) — bundles
+- `plugin-manager` — bundles
   y aprobación.

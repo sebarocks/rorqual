@@ -6,7 +6,7 @@
 | Ámbito      | Modelo de pluginización de Rorqual: composición, perfiles, modos, despliegue de extensiones y cliente.                                          |
 | Decisiones  | D131 (plugin-first), D156–D173 (M16 y cierre de Fase 14), D179 (M18: `serve`/`web` como plugins) y D201–D225 (nivel 3).                      |
 | Documentos  | [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`nivel-3.md`](nivel-3.md), [`README.md`](README.md). |
-| Comparativa | [`research/comparativa-autoextension-modos-perfiles.md`](../research/comparativa-autoextension-modos-perfiles.md).                              |
+| Comparativa | La comparativa de autoextensión.                              |
 
 Este documento explica los tres niveles, los compara y fija cuál está vigente, cuál es histórico y
 cuál es una dirección. No es un plan de implementación: las entregas viven en
@@ -333,4 +333,4 @@ nivel 2 es el destino, no una estación.
 - Nivel 3 no comprometido: [`archive/fase-14-plan.md`](archive/fase-14-plan.md) §6, D163, P19.
 - Cliente: [`cliente-web-borrador.md`](cliente-web-borrador.md).
 - Comparación con DSH:
-  [`research/comparativa-autoextension-modos-perfiles.md`](../research/comparativa-autoextension-modos-perfiles.md).
+  la comparativa de autoextensión.

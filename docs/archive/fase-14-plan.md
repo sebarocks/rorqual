@@ -395,7 +395,6 @@ y M16.3 (manifiesto, builder, Creator) queda para M16.4.
 | [`docs/guia-bun.md`](../guia-bun.md)                         | Editar           | **Parcial:** Creator, perfil y builder en Bun, cuando existan                                     |
 | [`docs/stroma-portabilidad.md`](../stroma-portabilidad.md)   | Editar           | **Hecho:** autoextensión → despliegue; pendiente el builder port (M16.3)                          |
 | [`examples/README.md`](../../examples/README.md)             | Editar           | **Hecho:** `smoke:extension` → `smoke:deployment`                                                 |
-| [`research/comparativa-*.md`](../../research/)               | Opcional         | Nota de decisión posterior; no es documentación de producto                                       |
 
 **Regla de poda.** Un documento de producto no puede describir la autoextensión de sesión ni la
 generación como vigentes. La única excepción es el archivo histórico de Fase 7 y el

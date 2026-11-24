@@ -9,7 +9,7 @@
 | Ámbito       | Transporte HTTP del harness (`httpComponent`), lanzador, hosts y despliegue de extensiones.                               |
 | Sujeto       | Repartir `serve` según D131 y abrir su superficie a contribuciones persistentes de artefactos de perfil.                  |
 | No toca      | Modelo de sesión, formato `.jsonl`, contrato HTTP/SSE, cliente web (se retira) y nivel 3.                                 |
-| Evidencia    | Lectura del código actual y de DSH (`research/deepseek-harness`). Sin prototipo; las capacidades descritas son hipótesis. |
+| Evidencia    | Lectura del código actual y de DSH. Sin prototipo; las capacidades descritas son hipótesis. |
 | Deuda        | Propone **P21** (descomposición de `serve`), a registrar si se aprueba. P14 cubre `fs`, `shell` y `web` como capacidades. |
 
 > **Documento histórico.** Lo sustituye [`modo-serve.md`](modo-serve.md), que se implementó en M18

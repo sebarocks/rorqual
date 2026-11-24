@@ -11,7 +11,7 @@
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Origen       | Etapa 4 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M8** (prompt, instrucciones y tokens) y **M9** (compactación)                                                            |
 | Estado       | **Implementada (E4.1–E4.5).** D127, D128 y D129 registradas en el log; la suite está en 553 tests y `deno task verify` pasa completo                                                       |
-| Decisiones   | Q9 y Q10 se responden aquí (D127, D128, D129); el detalle de la comparación está en `research/contexto-harnesses.md` (§10)                                                                 |
+| Decisiones   | Q9 y Q10 se responden aquí (D127, D128, D129); el detalle de la comparación está en el estudio de contexto (§10)                                                                 |
 | Estrategia   | **Plugin-first**: lo que decide contenido o política es un componente; el formato, el log, la reconstrucción y las invariantes son núcleo                                                  |
 | Verificación | `deno task verify` completo (check, no-host, suite Deno y Node, contratos de plataforma) y fixtures de replay nuevos                                                                       |
 | Deuda        | **P12**: poda de tool results, offload de imágenes, overflow recovery, compactación asíncrona/nativa, watcher de instrucciones, resumen de rama, catálogo de modelos/coste, tokenizer real |

@@ -55,11 +55,10 @@ No confundir con dos cosas que ya existen:
 La forma concreta cambia, pero el contrato común es el mismo: **un programa llama tools; el harness
 autoriza y audita cada llamada; el transcript recibe el programa y su salida, no cada intermedio**.
 DSH lo llama PTC y lo separa del modo de presentación de tools
-([nota de DSH](../research/deepseek-harness/.agents/notes/archived/architecture/2026-08-25-rename-code-mode-to-ptc.md));
-pi lo documenta como una VM donde la única capacidad son las tools
-([README](../research/pi/packages/codemode/README.md)); OpenCode renuncia a sandboxear JavaScript
-arbitrario y ejecuta solo el lenguaje que implementa
-([README](../research/opencode/packages/codemode/README.md)).
+(nota de DSH);
+pi lo documenta como una VM donde la única capacidad son las tools;
+OpenCode renuncia a sandboxear JavaScript
+arbitrario y ejecuta solo el lenguaje que implementa.
 
 ## 3. Qué tiene Rorqual y qué falta
 

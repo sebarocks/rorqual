@@ -146,7 +146,7 @@ la etapa 1 y el smoke opt-in.
 ## Dónde vive cada cosa
 
 - **Decisiones y deuda:** `docs/development-log.md` — D56–D61, P8.4–P8.7, convenciones y la
-  comparación con los patrones de `research/deepseek-harness` citados en cada entrada de deuda.
+  comparación con los patrones de DSH citados en cada entrada de deuda.
 - **Plan y fases siguientes:** `stroma-rorqual.md` — la Fase 5.1 apunta a P8.4/P8.5, la 5.2 a
   P8.6/P8.7 y la Fase 8 a P8.4.
 - **Verificación manual del store:** `deno task smoke:store` (`examples/session-store.ts`).

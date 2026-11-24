@@ -6,7 +6,7 @@
 | Ámbito         | Capa de modelo de Rorqual: kernel, plugins de proveedor, catálogo, selección y transcript.                                              |
 | Decisiones     | D233–D242 (propuestas).                                                                                                                |
 | Documentos     | [`plugin-first.md`](plugin-first.md), [`niveles-plugin-first.md`](niveles-plugin-first.md), [`nivel-3.md`](nivel-3.md), [`lanzador.md`](lanzador.md), [`modelo-extensiones.md`](modelo-extensiones.md). |
-| Evidencia      | [`../research/comparativa-harnesses.md`](../research/comparativa-harnesses.md); OpenRouter y OpenAI (apéndice).                          |
+| Evidencia      | La comparativa de harnesses; OpenRouter y OpenAI (apéndice).                          |
 
 Este documento propone reemplazar el proveedor único y hardcodeado por un **kernel de proveedores**
 con plugins por proveedor. El objetivo no es «soportar más APIs»: es que agregar un proveedor sea
@@ -98,7 +98,7 @@ mismo modelo. O se guarda un sobre de replay, o se desactiva el razonamiento. Es
 el sobre para Responses y deja el razonamiento fuera del alcance de los demás dialectos en v1.
 
 Para el detalle de cada protocolo y de sus costuras de adaptación, véase el apéndice y
-[`../research/comparativa-harnesses.md`](../research/comparativa-harnesses.md).
+la comparativa de harnesses.
 
 ## 5. Arquitectura
 
@@ -387,7 +387,7 @@ Reglas:
 - Artefactos: [`extension-source.ts`](../rorqual/src/capabilities/extension-source.ts#L43-L67),
   [`profile-extension-host.ts`](../rorqual/src/capabilities/profile-extension-host.ts#L1-L20),
   [`profile-surface.ts`](../launcher/src/profile-surface.ts#L1-L30).
-- Comparativa: [`../research/comparativa-harnesses.md`](../research/comparativa-harnesses.md).
+- Comparativa: la de harnesses.
 
 ### Externo
 

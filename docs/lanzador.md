@@ -211,8 +211,7 @@ rorqual --help | --version
 ```
 
 El lanzador interpreta **solo hasta el primer token que no reconoce**; a partir de ahí, todo es del
-modo, que imprime su propio `--help`. Es la regla de DSH
-([`apps/cli/src/args.ts`](../research/deepseek-harness/apps/cli/src/args.ts)) y evita dos males: un
+modo, que imprime su propio `--help`. Es la regla de DSH y evita dos males: un
 namespace de subcomandos que crece sin control y un `--help` que no sabe de qué modo habla.
 
 `--show <modo>` imprime la selección validada y el **cierre** que montaría, sin montar nada: los

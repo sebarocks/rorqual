@@ -15,7 +15,7 @@
 
 | Campo        | Valor                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Comparación con DSH, pi, OpenCode, Kilo, Codex, Hermes y Autolith (`research/`, `comparativa-harnesses.md`), la especificación [Agent Skills](https://agentskills.io/specification.md) y la [guía de implementación de cliente](https://agentskills.io/client-implementation/adding-skills-support.md). La tabla de [`mejoras-pendientes.md`](mejoras-pendientes.md#L88) ya marcaba ❌ en Skills desde octubre de 2026. |
+| Origen       | Comparación con DSH, pi, OpenCode, Kilo, Codex, Hermes y Autolith (la comparativa de harnesses), la especificación [Agent Skills](https://agentskills.io/specification.md) y la [guía de implementación de cliente](https://agentskills.io/client-implementation/adding-skills-support.md). La tabla de [`mejoras-pendientes.md`](mejoras-pendientes.md#L88) ya marcaba ❌ en Skills desde octubre de 2026. |
 | Estado       | **Histórico: implementada (M24.1–M24.4).** El plan se aprobó con 1137 tests y `verify` en 0; al cerrar, la suite tiene **1195** y `verify` sigue en 0.                                                                                                                                                                                                                                           |
 | Decisión     | **Adoptar el estándar Agent Skills como contrato**, no inventar un formato propio. Rorqual ofrece el formato como cliente: descubre, divulga y activa skills de otros clientes sin conversión.                                                                                                                                                                                                                             |
 | Decisiones   | **D228–D232** se registran al aprobar el plan; **P31–P34** como deuda nueva. Nada entra en `development-log.md` hasta la primera entrega.                                                                                                                                                                                                                                                                                  |
@@ -203,12 +203,9 @@ Los recursos se listan, no se leen: se enumeran los archivos de primer nivel de 
 No hay gate en el descubrimiento. Es una decisión, no una omisión:
 
 - El corpus está partido. pi exige confianza para `.pi/skills` y `.agents/skills` del proyecto y en
-  cambio carga `AGENTS.md` siempre
-  ([`security.md:35`](../../research/pi/packages/coding-agent/docs/security.md#L35)); OpenCode no
-  tiene confianza de proyecto y en su lugar **pide permiso al activar** con efecto por defecto `ask`
-  ([`permission.ts:74`](../../research/opencode/packages/core/src/permission.ts#L74)); Codex
-  mantiene la raíz de una capa de proyecto **deshabilitada** por falta de confianza
-  ([`host_roots_tests.rs:245`](../../research/codex/codex-rs/ext/skills/src/host_roots_tests.rs#L245));
+  cambio carga `AGENTS.md` siempre; OpenCode no
+  tiene confianza de proyecto y en su lugar **pide permiso al activar** con efecto por defecto `ask`; Codex
+  mantiene la raíz de una capa de proyecto **deshabilitada** por falta de confianza;
   DSH y Hermes no gatean.
 - Rorqual no tiene hoy un concepto de «workspace confiable»: la confianza se expresa con
   `ExecutionMode`, contención y aprobación ([`confianza.md`](../confianza.md)). Inventar un gate
@@ -237,10 +234,8 @@ nuevas sin tocar el contrato.
 - No se deduplica la activación: si el modelo o la persona cargan dos veces la misma skill, se
   inyecta dos veces. Es lo que hacen DSH y pi, y evita estado de sesión que el replay no
   reconstruye.
-- Kilo protege la salida del tool `skill` del podado
-  ([`compaction.ts:43`](../../research/kilocode/packages/opencode/src/session/compaction.ts#L43)) y
-  Hermes deja un marcador de recarga con una regla de seguridad
-  ([`context_compressor_tail.py:197`](../../research/hermes-agent/agent/context_compressor_tail.py#L197)).
+- Kilo protege la salida del tool `skill` del podado y
+  Hermes deja un marcador de recarga con una regla de seguridad.
   Rorqual toma la idea del marcador (el `## Loaded Skills` del resumen) y deja la protección literal
   como P33: choca con el corte único y no se paga antes de ver degradación.
 

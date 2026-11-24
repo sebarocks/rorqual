@@ -35,7 +35,7 @@ barata que le queda al producto**, porque el 80 % de la superficie ya existe en 
 
 ACP v1 es grande (el esquema del SDK 1.4.0 tiene 265 definiciones), pero la base obligatoria es
 pequeña y DSH ya demuestra que un servidor útil cabe en un subconjunto estándar sin extensiones
-propias ([`packages/acp/acp/README.md`](../research/deepseek-harness/packages/acp/acp/README.md)).
+propias.
 Se implementa **solo ACP v1 estable**, sin extensiones `unstable` y sin métodos de cliente que
 Rorqual no necesita.
 

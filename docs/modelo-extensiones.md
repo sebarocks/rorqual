@@ -656,12 +656,9 @@ la separación entre declaración y montaje.
 | OpenCode    | config del proyecto               | nueva generación en la siguiente activación        | watcher de archivos          |
 | Codex       | `config.toml` por capas           | config por hilo; plugins, hooks y MCP se refrescan | arranque o evento de plugin  |
 
-Fuentes: DSH [app-boot](../research/deepseek-harness/packages/boot/app-boot/README.md#L94) y
-[hmr](../research/deepseek-harness/packages/boot/hmr/README.md); Claude Code
-[plugin loading](https://code.claude.com/docs/en/plugins/loading); pi
-[extensions](../research/pi/packages/coding-agent/docs/extensions.md#L50); OpenCode
-[PR 39224](https://github.com/anomalyco/opencode/pull/39224); Codex
-[effective_plugin_change.rs](../research/codex/codex-rs/app-server/src/effective_plugin_change.rs).
+Fuentes: DSH (app-boot y hmr); Claude Code
+[plugin loading](https://code.claude.com/docs/en/plugins/loading); pi (extensions); OpenCode
+[PR 39224](https://github.com/anomalyco/opencode/pull/39224); Codex (effective_plugin_change).
 
 Observaciones que sostienen el modelo:
 
@@ -672,10 +669,10 @@ Observaciones que sostienen el modelo:
    caché de prompt.
 3. Varios ecosistemas de plugins declaran reglas de identidad de dependencias en runtime: OpenCode
    exige externalizar `effect` porque dos copias no comparten fibras ni estado
-   ([plugin README](../research/opencode/packages/plugin/README.md)). Es la clase de problema que el
+   (plugin README de OpenCode). Es la clase de problema que el
    artefacto de archivo único evita por construcción.
 4. DSH separa `sessions/` de `profiles/` y trata el workspace como metadata: filtra por identidad de
-   directorio físico ([acp](../research/deepseek-harness/packages/acp/acp/README.md#L67)). Rorqual
+   directorio físico (ACP de DSH). Rorqual
    materializa el workspace como clave de almacenamiento por aislamiento, no por imitar la forma.
 
 ## Apéndice B. Dependencias de implementación

@@ -101,7 +101,7 @@ ausencia de cuerpo.
 
 La auditoría congeló el commit revisado en `.scratch/frozen-8787634` para detectar desviaciones, y
 `deno test` tipó ese snapshot como si fuera código del proyecto (8 errores espurios). El repositorio
-ya excluía `research/` por la misma razón —un clon que no es código del proyecto y que no debe
+ya excluía los clones de estudio por la misma razón —un clon que no es código del proyecto y que no debe
 formatearse, lintearse ni probarse—, así que la exclusión nueva sigue el precedente en vez de
 inventar uno.
 
@@ -113,7 +113,7 @@ inventar uno.
 | #  | Decisión                                                                      | Estado   | Dónde quedó                  |
 | -- | ----------------------------------------------------------------------------- | -------- | ---------------------------- |
 | R1 | La degradación de 301/302 con `POST` queda fijada con prueba                  | Aplicada | `web.test.ts`                |
-| R2 | `.scratch/` se excluye de workspace, `fmt`, `lint` y `test`, como `research/` | Aplicada | `deno.json` / `.gitignore`   |
+| R2 | `.scratch/` se excluye de workspace, `fmt`, `lint` y `test`, como los clones de estudio | Aplicada | `deno.json` / `.gitignore`   |
 | R3 | El recorte se decide por sobrepaso y el tope de cuerpo se mide en bytes UTF-8 | Aplicada | `web.ts` + 3 pruebas (A1/A2) |
 | R4 | Un puerto que resuelve después del plazo no presenta el resultado como éxito  | Aplicada | `web.ts` + prueba (A3)       |
 

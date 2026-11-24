@@ -264,8 +264,7 @@ rorqual --help | --version
 
 - **Corte en el primer token desconocido.** Antes del modo, el lanzador interpreta `--help`,
   `--version` y `--list-modes`; el primer token que no empieza por `-` es el modo. A partir de ahí
-  todo es del modo, que imprime su propio `--help`. Es la regla de DSH
-  ([`args.ts`](../../research/deepseek-harness/apps/cli/src/args.ts)) y evita un namespace que crece
+  todo es del modo, que imprime su propio `--help`. Es la regla de DSH y evita un namespace que crece
   sin control.
 - **Los secretos no entran en la selección.** Un flag con `secret: true` (`--token`) se valida, se
   guarda en `Secrets` y se pasa solo al `mount` del modo. `--show` imprime `<redacted>`; un

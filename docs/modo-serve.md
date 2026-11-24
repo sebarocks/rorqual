@@ -8,7 +8,7 @@
 | No toca    | `@stroma/core`, el modelo de sesión, el formato `.jsonl`, los paths y el JSON del contrato HTTP, los puertos de plataforma y el nivel 3.                                                                                                                                            |
 | Sustituye  | [`serve-plugin-first.md`](serve-plugin-first.md) y [`cliente-web-borrador.md`](cliente-web-borrador.md), que quedan superados.                                                                                                                                                      |
 | Decisiones | **1.** `serve` sin cliente; `web` como composición hermana. **2.** Cookie de navegador en `web`, bearer en `serve`, `none` solo explícito. **3.** El contrato HTTP actual se conserva. **4.** Fence de confianza siempre montado (opción A). **5.** Roster por inyección de índice. |
-| Evidencia  | DSH (`research/deepseek-harness`): carrier sin auth ni CORS, identidad en un plugin que registra sus rutas, autorización en otro plugin y SPA en el asiento fallback.                                                                                                               |
+| Evidencia  | DSH: carrier sin auth ni CORS, identidad en un plugin que registra sus rutas, autorización en otro plugin y SPA en el asiento fallback.                                                                                                               |
 
 ## 1. Principio
 
