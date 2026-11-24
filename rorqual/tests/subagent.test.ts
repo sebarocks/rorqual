@@ -585,6 +585,77 @@ Deno.test("la entrada delegating monta la capacidad y las tools de sus presets",
   await ctx.fiber.dispose()
 })
 
+Deno.test("el preset work escribe en el hijo con su política de observación (E17.2)", async () => {
+  const files = new Map<string, string>()
+  const writes: string[] = []
+  const encoder = new TextEncoder()
+  const decoder = new TextDecoder()
+  const port: LocalFileSystemPort = {
+    pathStyle: "posix",
+    realPath: (path) => {
+      if (path === "/workspace" || files.has(path)) return Promise.resolve(path)
+      throw new Deno.errors.NotFound(path)
+    },
+    stat: (path) => {
+      if (path === "/workspace") {
+        return Promise.resolve({ size: 0, isFile: false, isDirectory: true })
+      }
+      const content = files.get(path)
+      if (content === undefined) throw new Deno.errors.NotFound(path)
+      return Promise.resolve({ size: content.length, isFile: true, isDirectory: false })
+    },
+    readFile: (path) => {
+      const content = files.get(path)
+      if (content === undefined) throw new Deno.errors.NotFound(path)
+      return Promise.resolve(encoder.encode(content))
+    },
+    readDir: () => Promise.resolve([]),
+    writeFileAtomic: (path, bytes, options) => {
+      if (!options.replace && files.has(path)) throw new Deno.errors.AlreadyExists(path)
+      files.set(path, decoder.decode(bytes))
+      writes.push(path)
+      return Promise.resolve(options.replace ? "replaced" : "created")
+    },
+  }
+  // El primer turno del hijo pide escribir; el segundo cierra. Sin la política de observación del
+  // preset, la escritura fallaría cerrada (D243).
+  let turn = 0
+  const llm: Llm = {
+    complete() {
+      turn += 1
+      if (turn === 1) {
+        return Promise.resolve({
+          content: "",
+          toolCalls: [{
+            id: "call-1",
+            name: "write_file",
+            input: { path: "new.txt", content: "hola" },
+          }],
+        })
+      }
+      return Promise.resolve({ content: "listo" })
+    },
+  }
+  const ctx = await parentTree({ llm, policy: () => "allow" })
+  const entry = delegatingComposition({
+    workspace: "/workspace",
+    fileSystem: port,
+    pathPort: port,
+    instructions: false,
+  })
+  const config = parentConfig()
+  for (const node of entry.build({})) await ctx.use(node.component, config).await()
+  try {
+    const result = await ctx.tools.execute("subagent_work", { prompt: "escribe" })
+    assertEquals(writes, ["/workspace/new.txt"])
+    assertEquals(files.get("/workspace/new.txt"), "hola")
+    assertEquals(typeof result, "string")
+    assertEquals((result as string).includes("listo"), true)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
 Deno.test("el cupo pone en cola al segundo hijo", async () => {
   const starts: string[] = []
   let releaseFirst!: () => void

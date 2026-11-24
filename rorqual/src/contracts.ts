@@ -1730,6 +1730,28 @@ export interface HarnessHookMap {
    * despliegue.
    */
   "extension.deployed": ExtensionDeployment
+  /**
+   * Observación de un destino por la capacidad `fs` (D243).
+   *
+   * Modo `serial`: la política anota la observación y nadie la cambia. Se despacha tras una lectura
+   * correcta (con su versión), tras leer un archivo ausente y tras cada mutación confirmada. Vive en
+   * el registro del ámbito de la sesión, no en el stream (D86).
+   */
+  "fs/observed": FsObserved
+  /**
+   * Intención de una escritura de texto (D243).
+   *
+   * Modo `waterfall`: cada observador puede fijar `decision` en la petición o vetarla. Sin decisión
+   * válida la escritura falla cerrada; el backend revalida la intención bajo su lock.
+   */
+  "fs/write-intent": FsWriteIntentRequest
+  /**
+   * Intención de una edición (D243).
+   *
+   * Modo `waterfall`: decide permitir o rechazar, pero no aporta la versión (D260). Igual que la
+   * escritura, sin decisión válida la edición falla cerrada.
+   */
+  "fs/edit-intent": FsEditIntentRequest
 }
 
 /**
@@ -2107,6 +2129,62 @@ export type FsObservation =
 export type FsWriteIntent =
   | { readonly kind: "createIfAbsent" }
   | { readonly kind: "replaceIfVersion"; readonly version: FsVersion }
+
+/**
+ * Observación que la capacidad `fs` publica para la política de la sesión (D243).
+ *
+ * Se despacha en modo `serial` tras una lectura correcta, una ausencia y cada mutación confirmada.
+ * La política la anota; nadie la cambia.
+ */
+export interface FsObserved {
+  readonly sessionId: string
+  readonly target: FsTarget
+  readonly observation: FsObservation
+}
+
+/**
+ * Decisión de una política sobre la intención de una mutación (D243).
+ *
+ * `allow` lleva la intención que el backend revalidará bajo su lock; `refuse` la rechaza con el
+ * código del harness y un motivo legible. Sin decisión —o con un veto— la mutación falla cerrada.
+ */
+export type FsIntentDecision =
+  | { readonly outcome: "allow"; readonly intent: FsWriteIntent }
+  | {
+    readonly outcome: "refuse"
+    readonly code: "conflict" | "permission_denied"
+    readonly reason: string
+  }
+
+/**
+ * Petición de intención para una escritura de texto (D243).
+ *
+ * La política la devuelve con `decision` fijada. `operation` sale del `stat` de la capacidad, no de
+ * la política: es lo que distingue crear de reemplazar. `content` permite vetar por contenido sin
+ * que la capacidad relea nada.
+ */
+export interface FsWriteIntentRequest {
+  readonly sessionId: string
+  readonly target: FsTarget
+  readonly operation: "create" | "update"
+  readonly content: string
+  /** La pone la política; ausente o sin `allow` es fallo cerrado. */
+  readonly decision?: FsIntentDecision
+}
+
+/**
+ * Petición de intención para una edición (D243, D260).
+ *
+ * La política decide permitir o rechazar, pero **no aporta la versión**: la base de
+ * `replaceIfVersion` la fija el servicio con la lectura de la misma llamada (D260).
+ */
+export interface FsEditIntentRequest {
+  readonly sessionId: string
+  readonly target: FsTarget
+  readonly edit: FsEditRequest
+  /** La pone la política; ausente o sin `allow` es fallo cerrado. */
+  readonly decision?: FsIntentDecision
+}
 
 /** Resultado de una mutación de archivo. */
 export interface FsWriteResult {

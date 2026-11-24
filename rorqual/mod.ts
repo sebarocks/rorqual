@@ -69,17 +69,23 @@ export type {
   ExtensionStore,
   ExtensionStoreFactory,
   FsBackend,
+  FsEditIntentRequest,
   FsEditRequest,
   FsEditResult,
+  FsFeatures,
   FsInfo,
+  FsIntentDecision,
   FsLimits,
+  FsMutationResult,
   FsObservation,
+  FsObserved,
   FsPolicyUpdate,
   FsService,
   FsStat,
   FsTarget,
   FsVersion,
   FsWriteIntent,
+  FsWriteIntentRequest,
   FsWriteResult,
   HarnessEvent,
   HarnessEvents,
@@ -387,7 +393,9 @@ export {
   type McpToolsOptions,
 } from "./src/capabilities/mcp-tools.ts"
 export { toolSearchComponent, type ToolSearchOptions } from "./src/capabilities/tool-search.ts"
-export { fsProvider, type FsProviderOptions, fsTools, fsWriteTools } from "./src/capabilities/fs.ts"
+export { fsProvider, type FsProviderOptions } from "./src/capabilities/fs.ts"
+export { fsTools, fsWriteTools } from "./src/capabilities/fs-tools.ts"
+export { fsObservationPolicy } from "./src/capabilities/fs-observation.ts"
 export {
   type FileSystemStat,
   localFileSystemBackend,

@@ -22,7 +22,9 @@ import {
   listExtensionsTool,
   removeExtensionTool,
 } from "./capabilities/extension-tools.ts"
-import { fsProvider, fsTools, fsWriteTools } from "./capabilities/fs.ts"
+import { fsProvider } from "./capabilities/fs.ts"
+import { fsTools, fsWriteTools } from "./capabilities/fs-tools.ts"
+import { fsObservationPolicy } from "./capabilities/fs-observation.ts"
 import { localFileSystemBackend, type LocalFileSystemPort } from "./capabilities/fs-local.ts"
 import { mcpSessionComponent, type McpSessionOptions } from "./capabilities/mcp-session.ts"
 import type { PathPort } from "./capabilities/paths.ts"
@@ -353,6 +355,9 @@ function delegatingPresets(
         presetPrompt(WORK_ROLE),
         ...shared(),
         fsProvider({ backend: backend(), writable: true }),
+        // El hijo escribe en su propio árbol: la política de observación es suya y no ve las
+        // lecturas del padre ni de otro subagente (D243).
+        fsObservationPolicy(),
         fsTools(),
         fsWriteTools(),
       ],
@@ -537,6 +542,9 @@ function sessionEntry(
             ...(fs.maxEntries === undefined ? {} : { maxEntries: fs.maxEntries as number }),
           }),
         ),
+        // La observación es un componente, no una rama de la capacidad (D243): sin ella toda
+        // escritura falla cerrada, que es lo que permite probar el borde sin otra composición.
+        sessionNode("fs-observation", fsObservationPolicy()),
         sessionNode("fs-tools", fsTools()),
         ...(backend.features.write ? [sessionNode("fs-write-tools", fsWriteTools())] : []),
       ]

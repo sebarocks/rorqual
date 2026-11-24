@@ -15,8 +15,12 @@ import {
   eventsComponent,
   type ExecutionMode,
   type FileSystemStat,
+  type FsEditIntentRequest,
+  fsObservationPolicy,
+  type FsObserved,
   fsProvider,
   fsTools,
+  type FsWriteIntentRequest,
   fsWriteTools,
   HarnessError,
   HarnessErrorCode as Codes,
@@ -24,6 +28,7 @@ import {
   type LocalFileSystemPort,
   type OperationMetadata,
   toolsProvider,
+  veto,
 } from "../mod.ts"
 import { applyExactEdit, contentHash, countOccurrences } from "../src/fs-edit.ts"
 import "../src/contracts.ts"
@@ -201,12 +206,14 @@ interface WriteSetup {
   readonly maxBytes?: number
   /** `false` monta `fs` sin `approval`; sin opciones monta una política que autoriza. */
   readonly approval?: false | { readonly policy?: ApprovalPolicy }
+  /** `false` monta `fs` sin política de observación: la escritura debe fallar cerrada (D243). */
+  readonly observation?: false
   readonly mode?: ExecutionMode
   readonly sessionId?: string | null
   readonly tools?: boolean
 }
 
-/** Monta `fs` (y `approval`, contención y tools si se piden) y lo desmonta al terminar. */
+/** Monta `fs` (con aprobación, observación, contención y tools si se piden) y lo desmonta. */
 async function withWriteFs(
   setup: WriteSetup,
   run: (ctx: Context, files: MemoryFileSystem) => Promise<void> | void,
@@ -216,6 +223,10 @@ async function withWriteFs(
   files.addDirectory("/ws")
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
+  if (setup.observation !== false) {
+    // La política vive en el mismo árbol de la sesión y usa el bus acotado (D243).
+    await ctx.use(fsObservationPolicy()).await()
+  }
   if (setup.approval !== false) {
     const approval = setup.approval ?? {}
     await ctx.use(approvalComponent({ policy: approval.policy ?? (() => "allow") })).await()
@@ -771,5 +782,187 @@ Deno.test("la autorización se lee por operación, no al montar fs", async () =>
     // `approval` se monta después de `fs`: la escritura siguiente debe verla igual.
     await ctx.use(approvalComponent({ policy: () => "allow" })).await()
     assertEquals((await ctx.fs.writeTextFile("late.txt", "hola")).bytes, 4)
+  })
+})
+
+// --- observación como plugin (D243) ------------------------------------------
+
+/** Componente de test que registra un observador del bus de hooks de la sesión. */
+function hookObserverComponent(observe: (ctx: Context) => () => void): Component {
+  return {
+    inject: ["events"],
+    provide: [],
+    apply: async function* (ctx) {
+      yield observe(ctx)
+    },
+  }
+}
+
+Deno.test("sin política de observación la escritura falla cerrada (D243)", async () => {
+  await withWriteFs({ writable: true, observation: false }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    // La lectura funciona: la política solo es requisito de la mutación.
+    assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
+
+    const error = await assertFsError(
+      () => ctx.fs.writeTextFile("new.txt", "x"),
+      Codes.PERMISSION_DENIED,
+    )
+    assertEquals(error.message.includes("no fs observation policy is mounted"), true)
+    assertEquals(files.writes, [])
+  })
+})
+
+Deno.test("sin sesión la escritura falla cerrada (D243)", async () => {
+  await withWriteFs({ writable: true, sessionId: null }, async (ctx, files) => {
+    const error = await assertFsError(
+      () => ctx.fs.writeTextFile("new.txt", "x"),
+      Codes.PERMISSION_DENIED,
+    )
+    assertEquals(error.message.includes("not mounted in a session"), true)
+    assertEquals(files.writes, [])
+  })
+})
+
+Deno.test("una política alternativa puede vetar una escritura sin tocar la capacidad", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    await ctx.use(
+      hookObserverComponent((inner) => inner.events.on("fs/write-intent", () => veto("blocked"))),
+    ).await()
+
+    const error = await assertFsError(
+      () => ctx.fs.writeTextFile("new.txt", "x"),
+      Codes.PERMISSION_DENIED,
+    )
+    assertEquals(error.message.includes("blocked"), true)
+    assertEquals(files.writes, [])
+  })
+})
+
+Deno.test("una política puede rechazar la intención con permission_denied", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    await ctx.use(
+      hookObserverComponent((inner) =>
+        inner.events.on("fs/write-intent", (request: FsWriteIntentRequest) => ({
+          ...request,
+          decision: {
+            outcome: "refuse" as const,
+            code: "permission_denied" as const,
+            reason: "path is protected",
+          },
+        }))
+      ),
+    ).await()
+
+    const error = await assertFsError(
+      () => ctx.fs.writeTextFile("new.txt", "x"),
+      Codes.PERMISSION_DENIED,
+    )
+    assertEquals(error.message.includes("path is protected"), true)
+    assertEquals(files.writes, [])
+  })
+})
+
+Deno.test("un veto del waterfall de edición no toca el archivo", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    await ctx.fs.readTextFile("notes.txt")
+    await ctx.use(
+      hookObserverComponent((inner) =>
+        inner.events.on("fs/edit-intent", (_request: FsEditIntentRequest) => veto("no edits"))
+      ),
+    ).await()
+
+    const error = await assertFsError(
+      () => ctx.fs.editTextFile("notes.txt", { oldText: "hola", newText: "adiós" }),
+      Codes.PERMISSION_DENIED,
+    )
+    assertEquals(error.message.includes("no edits"), true)
+    assertEquals(files.content("/ws/notes.txt"), "hola")
+  })
+})
+
+Deno.test("la ausencia observada bloquea un archivo que apareció después", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    await assertFsError(() => ctx.fs.readTextFile("new.txt"), Codes.NOT_FOUND)
+    // El archivo aparece después de que la sesión lo observara ausente.
+    files.addFile("/ws/new.txt", "otro")
+    const error = await assertFsError(
+      () => ctx.fs.writeTextFile("new.txt", "x"),
+      Codes.CONFLICT,
+    )
+    assertEquals(error.message.includes("appeared after it was observed absent"), true)
+    assertEquals(files.content("/ws/new.txt"), "otro")
+  })
+})
+
+Deno.test("un archivo que desapareció tras la lectura no se recrea sin releer", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    await ctx.fs.readTextFile("notes.txt")
+    files.files.delete("/ws/notes.txt")
+
+    const error = await assertFsError(
+      () => ctx.fs.writeTextFile("notes.txt", "x"),
+      Codes.CONFLICT,
+    )
+    assertEquals(error.message.includes("disappeared after it was read"), true)
+    assertEquals(files.files.has("/ws/notes.txt"), false)
+  })
+})
+
+Deno.test("las observaciones no cruzan de una sesión a otra (D243)", async () => {
+  const files = new MemoryFileSystem().addFile("/ws/notes.txt", "hola")
+  const backend = localFileSystemBackend({ roots: ["/ws"], fileSystem: files })
+  const open = async (id: string): Promise<Context> => {
+    const ctx = Context.create()
+    await ctx.use(eventsComponent()).await()
+    await ctx.use(fsObservationPolicy()).await()
+    await ctx.use(fsProvider({ backend, writable: true }), {
+      id,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    }).await()
+    return ctx
+  }
+  const first = await open("screen-a")
+  const second = await open("screen-b")
+  try {
+    assertEquals(await first.fs.readTextFile("notes.txt"), "hola")
+    // La segunda sesión no leyó: su política no tiene la observación de la primera.
+    const error = await assertFsError(
+      () => second.fs.writeTextFile("notes.txt", "x"),
+      Codes.CONFLICT,
+    )
+    assertEquals(error.message.includes("was not read in this session"), true)
+    assertEquals(files.content("/ws/notes.txt"), "hola")
+  } finally {
+    await first.fiber.dispose()
+    await second.fiber.dispose()
+  }
+})
+
+Deno.test("fs/observed anota la versión de la lectura, la ausencia y la mutación", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    const seen: FsObserved[] = []
+    await ctx.use(
+      hookObserverComponent((inner) =>
+        inner.events.on("fs/observed", (event) => {
+          seen.push(event)
+        })
+      ),
+    ).await()
+
+    files.addFile("/ws/notes.txt", "hola")
+    await ctx.fs.readTextFile("notes.txt")
+    await assertFsError(() => ctx.fs.readTextFile("missing.txt"), Codes.NOT_FOUND)
+    const written = await ctx.fs.writeTextFile("notes.txt", "adiós")
+
+    assertEquals(seen.length, 3)
+    assertEquals(seen[0]?.sessionId, "test-session")
+    assertEquals(seen[0]?.target.targetKey, "/ws/notes.txt")
+    assertEquals(seen[0]?.observation.kind, "present")
+    assertEquals(seen[1]?.target.targetKey, "/ws/missing.txt")
+    assertEquals(seen[1]?.observation, { kind: "absent" })
+    assertEquals(seen[2]?.observation, { kind: "present", version: written.version })
   })
 })

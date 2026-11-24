@@ -127,6 +127,8 @@ Deno.test("composición: el árbol es una lista de nodos con id y el agente va a
   const ids = nodes.map((node) => node.id)
   assertEquals(ids.includes("approval"), true)
   assertEquals(ids.includes("fs"), true)
+  // La observación es un nodo propio: sin él la escritura falla cerrada (D243).
+  assertEquals(ids.includes("fs-observation"), true)
   assertEquals(ids.includes("prompt"), true)
   assertEquals(ids.at(-1), "agent")
   assertEquals(new Set(ids).size, ids.length)
@@ -254,6 +256,7 @@ Deno.test("composición: con fsBackend y sin fileSystem monta fs y sus familias 
   const nodes = rich.build({})
   const ids = nodes.map((node) => node.id)
   assertEquals(ids.includes("fs"), true)
+  assertEquals(ids.includes("fs-observation"), true)
   assertEquals(ids.includes("fs-tools"), true)
   assertEquals(ids.includes("fs-write-tools"), true)
   assertEquals(rich.kinds?.includes("fs.write"), true)
