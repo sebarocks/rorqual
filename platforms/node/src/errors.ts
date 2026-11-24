@@ -2,9 +2,10 @@
  * Traducción de errores del sistema a los nombres que el harness lee.
  *
  * Las capacidades no consultan códigos del host: leen el `name` del error (`NotFound`,
- * `NotADirectory`, `PermissionDenied`, `FilesystemLoop`). Node y Bun informan los mismos `code`
- * POSIX (`ENOENT`, `ENOTDIR`, `EACCES`/`EPERM`, `ELOOP`), así que la tabla vive aquí y las dos
- * plataformas la comparten: duplicarla sería la forma más barata de que divergieran.
+ * `NotADirectory`, `PermissionDenied`, `FilesystemLoop`, `AlreadyExists`, `NotSupported`,
+ * `CrossDevice`). Node y Bun informan los mismos `code` POSIX (`ENOENT`, `ENOTDIR`,
+ * `EACCES`/`EPERM`, `ELOOP`, `EEXIST`, `ENOTSUP`/`EOPNOTSUPP`, `EXDEV`), así que la tabla vive aquí
+ * y las dos plataformas la comparten: duplicarla sería la forma más barata de que divergieran.
  *
  * Un código desconocido se propaga tal cual. Inventar un nombre fingiría un diagnóstico que el
  * host no dio, que es la misma regla que `paths.ts` aplica a los puertos.
@@ -17,6 +18,13 @@ const SYSTEM_ERROR_NAMES: Readonly<Record<string, string>> = {
   EACCES: "PermissionDenied",
   EPERM: "PermissionDenied",
   ELOOP: "FilesystemLoop",
+  // Una creación que compite con otro creador: el backend lo traduce a `conflict` (D241).
+  EEXIST: "AlreadyExists",
+  // Operación que el volumen no soporta —`link` en un montaje sin hardlinks—.
+  ENOTSUP: "NotSupported",
+  EOPNOTSUPP: "NotSupported",
+  // Un movimiento entre dispositivos no tiene equivalente en el contrato.
+  EXDEV: "CrossDevice",
 }
 
 /** ¿El error del sistema tiene este código? */

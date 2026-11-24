@@ -2142,6 +2142,14 @@ export interface FsEditRequest {
 /** Resultado de una edición: una escritura más el número de reemplazos aplicados. */
 export interface FsEditResult extends FsWriteResult {
   readonly replacements: number
+  /**
+   * `true` si el contenido cambió desde la lectura que observó el modelo (D260).
+   *
+   * La edición se aplicó igual —su base es la lectura de la misma llamada, que es la que produjo el
+   * diff aprobado—, y el cambio externo que quedó fuera del ancla se conserva. No es una fusión:
+   * con el ancla ambigua la edición sigue fallando.
+   */
+  readonly rebased?: boolean
 }
 
 /**
@@ -2238,8 +2246,11 @@ export interface FsService {
   /**
    * Reemplazo exacto de texto sobre un archivo existente y observado (M10).
    *
-   * Aplica la misma guarda que `writeTextFile` y escribe el resultado completo: el archivo se
-   * reemplaza, no se parchea en el sitio. Cero apariciones de `oldText`, más de una sin
+   * Aplica la misma guarda de política que `writeTextFile` y escribe el resultado completo: el
+   * archivo se reemplaza, no se parchea en el sitio. La base de la guarda es la lectura de **esta
+   * misma llamada** (D260), que es la que produce el diff aprobado y la que el backend revalida bajo
+   * su lock; un cambio entre la aprobación y la escritura falla con `conflict`, y uno anterior fuera
+   * del ancla se aplica con `rebased: true`. Cero apariciones de `oldText`, más de una sin
    * `replaceAll`, o un reemplazo que no cambia el contenido son `invalid_input`.
    */
   editTextFile(

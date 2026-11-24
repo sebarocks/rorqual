@@ -14,9 +14,10 @@
  * stat sería más débil en Deno y reintroduciría metadata en la guarda. Como `FsVersion` es opaca,
  * el backend puede cambiar de token en el futuro sin tocar la política ni las tools.
  *
- * El lock serializa mutaciones del mismo `targetKey`, no lecturas. Sin publicación atómica una
- * lectura concurrente puede ver un archivo a medio escribir y un proceso externo no pasa por el
- * lock; eso queda en P13.
+ * El lock serializa mutaciones del mismo `targetKey`, no lecturas. La publicación es atómica por
+ * contrato del puerto: un lector concurrente ve el contenido viejo o el nuevo, nunca un prefijo
+ * (D241); un proceso externo que no pasa por el lock sigue pudiendo cambiar el archivo entre la
+ * revalidación y la publicación, y la guarda por versión acota esa ventana.
  */
 import type {
   FsBackend,
@@ -55,20 +56,42 @@ export interface FileSystemStat {
  *
  * `realPath` es obligatorio y no opcional: sin resolución canónica no se puede garantizar que la
  * ruta quede dentro de un root. Los errores que lance se traducen por nombre (`NotFound`,
- * `NotADirectory`, `PermissionDenied`, `NotCapable`, `FilesystemLoop`), así que un puerto falso
- * puede producirlos con cualquier error cuyo `name` sea el esperado.
+ * `NotADirectory`, `PermissionDenied`, `NotCapable`, `FilesystemLoop`, `TooLarge`, `AlreadyExists`,
+ * `CrossDevice`), así que un puerto falso puede producirlos con cualquier error cuyo `name` sea el
+ * esperado.
  *
  * `readFile` devuelve **bytes**: la política de texto —decodificar en UTF-8 estricto— vive en el
- * backend local. `writeFile` es opcional: un host que no puede escribir no lo implementa y su
- * composición monta solo lectura.
+ * backend local. Con `maxBytes` lee de forma acotada sobre el descriptor abierto y lanza un error
+ * con nombre `TooLarge` si el archivo lo excede, sin materializarlo entero (D242).
+ *
+ * Los métodos de mutación son **opcionales**: un puerto que solo lee no los implementa y el backend
+ * deriva sus `FsFeatures` de los que existan (D252). Las plataformas reales —Deno, Node y Bun—
+ * implementan todos. `writeFileAtomic` es la única vía de escritura: no existe una escritura directa
+ * que pueda truncar el destino (D241).
  */
 export interface LocalFileSystemPort extends PathPort {
   stat(path: string): Promise<FileSystemStat>
-  readFile(path: string): Promise<Uint8Array>
+  /** Lectura acotada sobre el descriptor abierto; `TooLarge` si excede `maxBytes` (D242). */
+  readFile(path: string, maxBytes?: number): Promise<Uint8Array>
   /** Nombres de las entradas de un directorio, sin `.` ni `..`. */
   readDir(path: string): Promise<readonly string[]>
-  /** Escritura completa del archivo (crea o trunca). Ausente = el host no puede escribir. */
-  writeFile?(path: string, bytes: Uint8Array): Promise<void>
+  /**
+   * Publica un temporal del mismo directorio con `rename` (`replace`) o `link` (creación sin
+   * pisar). El destino nunca queda truncado a medias y no sobrevive ningún temporal (D241).
+   */
+  writeFileAtomic?(
+    path: string,
+    bytes: Uint8Array,
+    options: { readonly replace: boolean },
+  ): Promise<"created" | "replaced">
+  /** Crea un directorio; `recursive` crea los padres que falten. */
+  makeDir?(path: string, options: { readonly recursive: boolean }): Promise<void>
+  /** Borra un archivo o un directorio **vacío**; un directorio con entradas falla. */
+  remove?(path: string): Promise<void>
+  /** Renombra sin reemplazar el destino; `CrossDevice` si cruza de dispositivo. */
+  rename?(from: string, to: string): Promise<void>
+  /** Crea un symlink; `target` es el destino que el enlace referencia. */
+  symlink?(target: string, path: string): Promise<void>
 }
 
 export interface LocalFileSystemBackendOptions {
@@ -106,7 +129,7 @@ export function localFileSystemBackend(
     throw new TypeError("fs requires a fileSystem port")
   }
   const port = options.fileSystem
-  const writable = typeof port.writeFile === "function"
+  const writable = typeof port.writeFileAtomic === "function"
   const { locate, locateTarget } = createRootResolver(configuredRoots, port)
 
   /** Cola FIFO por target: dos mutaciones del mismo archivo no se pisan. */
@@ -177,10 +200,9 @@ export function localFileSystemBackend(
         `Not a file: ${target.displayPath}`,
       )
     }
-    if (info.size !== undefined && info.size > limits.maxBytes) {
-      throw tooLarge(target.displayPath, limits.maxBytes)
-    }
-    const bytes = await readBytes(target)
+    // La lectura acotada es una sola operación sobre el descriptor (D242): el puerto corta antes de
+    // materializar un archivo mayor que `maxBytes` y la versión sale de esos mismos bytes.
+    const bytes = await readBytes(target, limits.maxBytes)
     if (bytes.length > limits.maxBytes) throw tooLarge(target.displayPath, limits.maxBytes)
     signal?.throwIfAborted()
     return { text: decode(bytes, target.displayPath), version: await versionOf(bytes) }
@@ -247,26 +269,34 @@ export function localFileSystemBackend(
         if (info !== undefined) {
           throw new HarnessError(
             HarnessErrorCode.CONFLICT,
-            `The file already exists: ${target.displayPath}`,
+            `The file already exists: ${target.displayPath}. Read the file, then retry with the current version (${
+              current?.version ?? "unknown"
+            }).`,
           )
         }
       } else {
         if (info === undefined) {
           throw new HarnessError(
             HarnessErrorCode.CONFLICT,
-            `The file no longer exists: ${target.displayPath}`,
+            `The file no longer exists: ${target.displayPath}. Read the file, then retry.`,
           )
         }
         if (current === undefined || current.version !== intent.version) {
           throw new HarnessError(
             HarnessErrorCode.CONFLICT,
-            `The file changed since it was read: ${target.displayPath}`,
+            `The file changed since it was read: ${target.displayPath}. Read the file, then retry (version ${
+              current?.version ?? "unknown"
+            }).`,
           )
         }
       }
       signal?.throwIfAborted()
       try {
-        await port.writeFile!(target.targetKey, bytes)
+        // La creación publica sin pisar (`link`) y el reemplazo con `rename`; en ambos casos el
+        // destino pasa de una versión completa a otra, nunca por un estado truncado (D241).
+        await port.writeFileAtomic!(target.targetKey, bytes, {
+          replace: intent.kind === "replaceIfVersion",
+        })
       } catch (error) {
         throw mapPortError(error, target.displayPath)
       }
@@ -300,7 +330,7 @@ export function localFileSystemBackend(
       if (info === undefined) {
         throw new HarnessError(
           HarnessErrorCode.CONFLICT,
-          `The file changed since it was read: ${target.displayPath}`,
+          `The file no longer exists: ${target.displayPath}. Read the file, then retry.`,
         )
       }
       if (info.kind !== "file") {
@@ -313,7 +343,7 @@ export function localFileSystemBackend(
       if (current.version !== intent.version) {
         throw new HarnessError(
           HarnessErrorCode.CONFLICT,
-          `The file changed since it was read: ${target.displayPath}`,
+          `The file changed since it was read: ${target.displayPath}. Read the file, then retry (version ${current.version}).`,
         )
       }
       const applied = applyExactEdit(current.text, edit)
@@ -323,7 +353,7 @@ export function localFileSystemBackend(
       }
       signal?.throwIfAborted()
       try {
-        await port.writeFile!(target.targetKey, bytes)
+        await port.writeFileAtomic!(target.targetKey, bytes, { replace: true })
       } catch (error) {
         throw mapPortError(error, target.displayPath)
       }
@@ -339,9 +369,9 @@ export function localFileSystemBackend(
     })
   }
 
-  const readBytes = async (target: FsTarget): Promise<Uint8Array> => {
+  const readBytes = async (target: FsTarget, maxBytes?: number): Promise<Uint8Array> => {
     try {
-      return await port.readFile(target.targetKey)
+      return await port.readFile(target.targetKey, maxBytes)
     } catch (error) {
       throw mapPortError(error, target.displayPath)
     }

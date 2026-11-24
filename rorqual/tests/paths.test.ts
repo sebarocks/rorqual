@@ -209,3 +209,64 @@ Deno.test("locateTarget prefiere el archivo existente y cae al primer padre para
   // Sin archivo existente gana el primer root cuyo padre existe.
   assertEquals(await locateTarget("new.txt"), { path: "/a/new.txt", exists: false })
 })
+
+Deno.test("locateCreatable compone un directorio con padres ausentes", async () => {
+  const port = new TreePathPort("posix").addDirectory("/ws").addDirectory("/ws/sub")
+  const { locateCreatable } = createRootResolver(["/ws"], port)
+  assertEquals(await locateCreatable("a/b/c"), {
+    path: "/ws/a/b/c",
+    exists: false,
+  })
+  assertEquals(await locateCreatable("/ws/a/./b/../c"), {
+    path: "/ws/a/c",
+    exists: false,
+  })
+  // Un directorio que ya existe se informa como tal: el llamador decide si es un no-op.
+  assertEquals(await locateCreatable("sub"), { path: "/ws/sub", exists: true })
+  assertEquals(await locateCreatable("/ws/sub/deep/dir"), {
+    path: "/ws/sub/deep/dir",
+    exists: false,
+  })
+})
+
+Deno.test("locateCreatable rechaza un ancestro que es un archivo y una ruta fuera", async () => {
+  const port = new TreePathPort("posix").addDirectory("/ws").addFile("/ws/file.txt")
+  const { locateCreatable } = createRootResolver(["/ws"], port)
+  const notDirectory = await assertRejects(() => locateCreatable("file.txt/new"), HarnessError)
+  assertEquals((notDirectory as HarnessError).code, HarnessErrorCode.NOT_FOUND)
+  for (const escape of ["../etc/x", "/etc/x"]) {
+    const error = await assertRejects(() => locateCreatable(escape), HarnessError)
+    assertEquals((error as HarnessError).code, HarnessErrorCode.OUTSIDE_ROOTS)
+  }
+})
+
+Deno.test("locateCreatable sigue el symlink del ancestro y rechaza el que sale", async () => {
+  const port = new TreePathPort("posix")
+    .addDirectory("/ws")
+    .addDirectory("/outside")
+    .addDirectory("/ws/real")
+    .addSymlink("/ws/link", "/outside")
+    .addSymlink("/ws/inside", "/ws/real")
+  const { locateCreatable } = createRootResolver(["/ws"], port)
+  assertEquals(await locateCreatable("inside/new"), {
+    path: "/ws/real/new",
+    exists: false,
+  })
+  const escape = await assertRejects(() => locateCreatable("link/new"), HarnessError)
+  assertEquals((escape as HarnessError).code, HarnessErrorCode.OUTSIDE_ROOTS)
+})
+
+Deno.test("locateCreatable aplica las reglas de Windows solo en win32", async () => {
+  const port = new TreePathPort("win32").addDirectory("C:\\ws").addDirectory("D:\\otro")
+  const { locateCreatable } = createRootResolver(["C:\\ws"], port)
+  assertEquals(await locateCreatable("C:\\ws\\new\\dir"), {
+    path: "C:\\ws\\new\\dir",
+    exists: false,
+  })
+  assertEquals(await locateCreatable("c:/ws/new"), {
+    path: "C:\\ws\\new",
+    exists: false,
+  })
+  const error = await assertRejects(() => locateCreatable("D:\\otro\\new"), HarnessError)
+  assertEquals((error as HarnessError).code, HarnessErrorCode.OUTSIDE_ROOTS)
+})

@@ -6,7 +6,7 @@
  * plataforma se carga por ruta relativa.
  */
 import { test } from "node:test"
-import { mkdtemp, rm } from "node:fs/promises"
+import { chmod, mkdtemp, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { runPlatformContract } from "../../../tools/platform-contract/contract.ts"
@@ -30,4 +30,6 @@ runPlatformContract({
   removeDirectory: async (path) => {
     await rm(path, { recursive: true, force: true })
   },
+  chmod: (path, mode) => chmod(path, mode),
+  modeOf: async (path) => (await stat(path)).mode,
 }, test)

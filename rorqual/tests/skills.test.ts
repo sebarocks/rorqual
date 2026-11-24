@@ -105,9 +105,13 @@ class MemoryPort implements LocalFileSystemPort {
     return Promise.resolve([...names].sort())
   }
 
-  writeFile(path: string, bytes: Uint8Array): Promise<void> {
+  writeFileAtomic(
+    path: string,
+    bytes: Uint8Array,
+    _options: { readonly replace: boolean },
+  ): Promise<"created" | "replaced"> {
     this.add(path, new TextDecoder("utf-8").decode(bytes))
-    return Promise.resolve()
+    return Promise.resolve("created")
   }
 
   #parents(path: string): void {

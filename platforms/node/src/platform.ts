@@ -22,13 +22,21 @@
  * - `stdin` es `node:readline`: cerrar la interfaz deja de leer sin destruir la entrada del proceso.
  */
 import { type ChildProcess, spawn } from "node:child_process"
+import { randomUUID } from "node:crypto"
 import {
+  chmod,
+  link,
+  lstat,
   mkdir,
+  open,
   readdir,
   readFile,
   realpath,
   rename,
+  rm,
+  rmdir,
   stat,
+  symlink,
   unlink,
   writeFile,
 } from "node:fs/promises"
@@ -47,6 +55,33 @@ import type { McpStdioPort } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
 
+/** Tamaño de cada lectura del puerto; el tope real lo decide `maxBytes`. */
+const READ_CHUNK = 64 * 1024
+
+/**
+ * Error de una lectura acotada que supera el tope.
+ *
+ * Vive aquí y no en el harness porque la plataforma no importa valores del harness en runtime: el
+ * contrato solo lee el `name` (`TooLarge`) y el `maxBytes` del error.
+ */
+function tooLargePortError(maxBytes: number): Error {
+  const error = new Error(`File exceeds ${maxBytes} bytes`) as Error & { maxBytes?: number }
+  error.name = "TooLarge"
+  error.maxBytes = maxBytes
+  return error
+}
+
+/** Junta los trozos de una lectura acotada en un solo `Uint8Array` del tamaño exacto leído. */
+function concatBytes(chunks: readonly Uint8Array[], total: number): Uint8Array {
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.length
+  }
+  return bytes
+}
+
 /** Semántica de rutas del proceso: la que la política de roots aplica. */
 export const nodePathStyle = process.platform === "win32" ? "win32" : "posix"
 
@@ -59,7 +94,52 @@ async function guarded<T>(action: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Puerto de filesystem real sobre `node:fs/promises`. */
+/** Nombre del temporal de una publicación atómica: mismo directorio y exclusivo (D241). */
+function temporaryPath(path: string): string {
+  return `${path}.tmp-${randomUUID()}`
+}
+
+/** Un `lstat` que distingue «ausente» de «presente» sin seguir symlinks. */
+async function requireAbsent(path: string): Promise<void> {
+  try {
+    await lstat(path)
+  } catch (error) {
+    if (hasSystemCode(error, "ENOENT")) return
+    throw error
+  }
+  const error = new Error(`already exists: ${path}`)
+  error.name = "AlreadyExists"
+  throw error
+}
+
+/** Conserva el modo POSIX del destino al reemplazarlo; en Windows solo existe el bit de lectura. */
+async function preserveMode(temporary: string, path: string): Promise<void> {
+  if (process.platform === "win32") return
+  try {
+    const info = await stat(path)
+    await chmod(temporary, info.mode & 0o7777)
+  } catch (error) {
+    // El destino desapareció entre el `stat` del backend y la publicación: `rename` lo crea.
+    if (!hasSystemCode(error, "ENOENT")) throw error
+  }
+}
+
+/** ¿El sistema no soporta la operación? `link` puede no existir en un volumen montado. */
+function isNotSupported(error: unknown): boolean {
+  return hasSystemCode(error, "ENOTSUP") || hasSystemCode(error, "EOPNOTSUPP")
+}
+
+/**
+ * Puerto de filesystem real sobre `node:fs/promises`.
+ *
+ * `readFile` lee de forma acotada sobre el descriptor abierto: `stat` del descriptor, tope antes de
+ * materializar y comprobación del tope también durante la lectura (D242).
+ *
+ * `writeFileAtomic` publica un temporal del mismo directorio con `datasync` y lo enlaza (`link`, sin
+ * pisar) o lo renombra (`rename`, reemplazo): un lector ve el contenido viejo o el nuevo, nunca un
+ * prefijo (D241). Si el volumen no soporta `link`, la creación comprueba ausencia y usa `rename`,
+ * con la ventana entre ambas operaciones documentada en D241.
+ */
 export const nodeFileSystem: LocalFileSystemPort = {
   pathStyle: nodePathStyle,
   realPath: (path) => guarded(() => realpath(path)),
@@ -68,9 +148,75 @@ export const nodeFileSystem: LocalFileSystemPort = {
       const info = await stat(path)
       return { size: info.size, isFile: info.isFile(), isDirectory: info.isDirectory() }
     }),
-  readFile: (path) => guarded(() => readFile(path)),
-  writeFile: (path, bytes) => guarded(() => writeFile(path, bytes)),
+  async readFile(path, maxBytes) {
+    return await guarded(async () => {
+      const handle = await open(path, "r")
+      try {
+        const info = await handle.stat()
+        if (maxBytes !== undefined && info.size > maxBytes) throw tooLargePortError(maxBytes)
+        const chunks: Uint8Array[] = []
+        let total = 0
+        const buffer = new Uint8Array(READ_CHUNK)
+        while (true) {
+          const { bytesRead } = await handle.read(buffer, 0, buffer.length, total)
+          if (bytesRead === 0) break
+          total += bytesRead
+          // El archivo pudo crecer después del `stat`: el tope se comprueba también aquí.
+          if (maxBytes !== undefined && total > maxBytes) throw tooLargePortError(maxBytes)
+          chunks.push(buffer.slice(0, bytesRead))
+        }
+        return concatBytes(chunks, total)
+      } finally {
+        await handle.close()
+      }
+    })
+  },
   readDir: (path) => guarded(() => readdir(path)),
+  async writeFileAtomic(path, bytes, options) {
+    return await guarded(async () => {
+      const temporary = temporaryPath(path)
+      const handle = await open(temporary, "wx")
+      try {
+        await handle.writeFile(bytes)
+        // El temporal se sincroniza antes de publicarse: el `rename` no espera al disco por sí
+        // solo. No se promete el `fsync` del directorio (D241).
+        await handle.datasync()
+      } finally {
+        await handle.close()
+      }
+      try {
+        if (options.replace) {
+          await preserveMode(temporary, path)
+        } else {
+          try {
+            await link(temporary, path)
+            return "created"
+          } catch (error) {
+            if (!isNotSupported(error)) throw error
+            // Sin `link` atómico: comprobar ausencia y publicar con `rename` (ventana de D241).
+            await requireAbsent(path)
+          }
+        }
+        await rename(temporary, path)
+        return options.replace ? "replaced" : "created"
+      } finally {
+        await rm(temporary, { force: true })
+      }
+    })
+  },
+  makeDir: (path, options) =>
+    guarded(async () => {
+      await mkdir(path, { recursive: options.recursive })
+    }),
+  async remove(path) {
+    return await guarded(async () => {
+      const info = await stat(path)
+      if (info.isDirectory()) await rmdir(path)
+      else await unlink(path)
+    })
+  },
+  rename: (from, to) => guarded(() => rename(from, to)),
+  symlink: (target, path) => guarded(() => symlink(target, path)),
 }
 
 /** Puerto de rutas para `shell`: el mismo filesystem, que ya satisface `PathPort`. */

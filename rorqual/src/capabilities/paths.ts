@@ -91,6 +91,14 @@ export interface RootResolution {
    * el archivo no exista: en ese caso canoniza el directorio padre y conserva el nombre final.
    */
   locateTarget(requested: string): Promise<TargetResolution>
+  /**
+   * Resuelve un **directorio** que puede no existir, con sus padres ausentes (P13).
+   *
+   * Canoniza el ancestro existente más profundo —siguiendo symlinks y aplicando la contención— y
+   * compone el resto de segmentos encima. `exists` dice si el directorio ya estaba ahí; crear los
+   * padres queda en el llamador (`makeDir` recursivo).
+   */
+  locateCreatable(requested: string): Promise<TargetResolution>
 }
 
 /**
@@ -225,7 +233,40 @@ export function createRootResolver(
     throw new HarnessError(HarnessErrorCode.NOT_FOUND, `Not found: ${requested}`)
   }
 
-  return { roots: resolveRoots, locate, locateTarget }
+  /**
+   * Resuelve un directorio que puede no existir, con padres ausentes.
+   *
+   * Es la resolución de `mkdir` con padres: se canoniza el ancestro existente más profundo —con
+   * symlinks resueltos y contención comprobada— y se le añaden los segmentos que faltan. Un
+   * ancestro que es un archivo no deja crear nada debajo, igual que en `locateTarget`.
+   */
+  const locateCreatable = async (requested: string): Promise<TargetResolution> => {
+    const canonicalRootList = await resolveRoots()
+    if (rules.isAbsolute(requested)) {
+      const absolute = rules.normalizeAbsolute(requested)
+      const resolved = await resolveCreatable(port, rules, absolute, requested)
+      if (resolved === undefined) {
+        throw new HarnessError(HarnessErrorCode.NOT_FOUND, `Not found: ${requested}`)
+      }
+      if (!canonicalRootList.some((root) => rules.isInside(root, resolved.path))) {
+        throw outsideRoots(requested)
+      }
+      return resolved
+    }
+
+    const relative = rules.normalize(requested)
+    if (relative === undefined) throw outsideRoots(requested)
+    for (const root of canonicalRootList) {
+      const candidate = relative === "" ? root : `${root}${rules.sep}${relative}`
+      const resolved = await resolveCreatable(port, rules, candidate, requested)
+      if (resolved === undefined) continue
+      if (!rules.isInside(root, resolved.path)) throw outsideRoots(requested)
+      return resolved
+    }
+    throw new HarnessError(HarnessErrorCode.NOT_FOUND, `Not found: ${requested}`)
+  }
+
+  return { roots: resolveRoots, locate, locateTarget, locateCreatable }
 }
 
 /**
@@ -272,6 +313,50 @@ export function childPath(directory: string, name: string, style: PathStyle): st
   return `${directory.endsWith(sep) ? directory : `${directory}${sep}`}${name}`
 }
 
+/**
+ * Resuelve el ancestro existente más profundo de un candidato absoluto y compone el resto.
+ *
+ * `undefined` significa «no hay ancestro creable»: un componente existente que es un archivo, o una
+ * ruta de la que no se puede bajar. Un permiso denegado o un ciclo no se enmascaran.
+ */
+async function resolveCreatable(
+  port: PathPort,
+  rules: PathRules,
+  candidate: string,
+  requested: string,
+): Promise<TargetResolution | undefined> {
+  let current = candidate
+  const rest: string[] = []
+  for (let depth = 0; depth < MAX_ANCESTOR_DEPTH; depth++) {
+    let canonical: string
+    try {
+      canonical = await port.realPath(current)
+    } catch (error) {
+      if (!isMissing(error)) throw mapPortError(error, requested)
+      const split = rules.splitTarget(current)
+      if (split === undefined) return undefined
+      rest.unshift(split.name)
+      current = split.directory
+      continue
+    }
+    let info: { readonly isDirectory: boolean }
+    try {
+      info = await port.stat(canonical)
+    } catch (error) {
+      throw mapPortError(error, requested)
+    }
+    // El candidato existe: el llamador decide si crearlo es un no-op o un error.
+    if (rest.length === 0) return { path: canonical, exists: true }
+    // Un componente existente que no es un directorio no deja crear nada debajo.
+    if (!info.isDirectory) return undefined
+    return {
+      path: `${canonical}${canonical.endsWith(rules.sep) ? "" : rules.sep}${rest.join(rules.sep)}`,
+      exists: false,
+    }
+  }
+  return undefined
+}
+
 /** Reglas de una plataforma, validadas: un `pathStyle` desconocido no cae en POSIX en silencio. */
 function rulesOf(style: PathStyle): PathRules {
   if (style !== "posix" && style !== "win32") {
@@ -293,6 +378,13 @@ interface PathRules {
    * interesa rechazar: `sub/../file.txt` es legítimo y se resuelve a `file.txt`.
    */
   normalize(path: string): string | undefined
+  /**
+   * Normaliza una ruta **absoluta** colapsando `.` y `..` sin salir de su raíz.
+   *
+   * Es la normalización de un directorio que se va a crear: el candidato puede no existir, así que
+   * no hay `realPath` que resuelva los segmentos.
+   */
+  normalizeAbsolute(path: string): string
   /**
    * Separa un destino absoluto en directorio padre y nombre final.
    *
@@ -340,6 +432,24 @@ function rulesFor(style: PathStyle): PathRules {
         segments.push(segment)
       }
       return segments.join(sep)
+    },
+    normalizeAbsolute(path) {
+      // La unidad de Windows (`C:`) se conserva; el `..` no sale de la raíz, que es la misma regla
+      // que la lectura aplica al colapsar segmentos.
+      const drive = win32 ? /^([a-zA-Z]:)/.exec(path)?.[1] : undefined
+      const rest = drive === undefined ? path : path.slice(drive.length)
+      const segments: string[] = []
+      for (const segment of rest.split(separators)) {
+        if (segment === "" || segment === ".") continue
+        if (segment === "..") {
+          segments.pop()
+          continue
+        }
+        segments.push(segment)
+      }
+      const body = segments.join(sep)
+      if (drive !== undefined) return `${drive}${sep}${body}`
+      return body === "" ? sep : `${sep}${body}`
     },
     splitTarget(path) {
       // En Windows el separador canónico es `\` pero un root puede traer `/`: se acepta el último
@@ -444,6 +554,31 @@ export function mapPortError(error: unknown, path: string): unknown {
       `Permission denied: ${path}`,
       { cause: error },
     )
+  }
+  // Una creación que compite con otro creador no es un fallo del host: es un conflicto de versión,
+  // y el modelo lo resuelve leyendo y reintentando (M10b, D241).
+  if (name === "AlreadyExists") {
+    return new HarnessError(HarnessErrorCode.CONFLICT, `Already exists: ${path}`, {
+      cause: error,
+    })
+  }
+  // Un movimiento entre dispositivos no tiene una operación equivalente en el contrato: se dice, no
+  // se simula copiando y borrando.
+  if (name === "CrossDevice") {
+    return new HarnessError(
+      HarnessErrorCode.INVALID_INPUT,
+      `Moving a path across filesystems is not supported: ${path}`,
+      { cause: error },
+    )
+  }
+  // La lectura acotada del backend local (D242): el puerto corta antes de materializar el archivo y
+  // el tope viaja en el error para que el mensaje lo diga.
+  if (name === "TooLarge") {
+    const maxBytes = (error as { readonly maxBytes?: unknown }).maxBytes
+    const limit = typeof maxBytes === "number" ? `${maxBytes} bytes` : "the read limit"
+    return new HarnessError(HarnessErrorCode.TOO_LARGE, `File exceeds ${limit}: ${path}`, {
+      cause: error,
+    })
   }
   // Lista blanca cerrada y decidida (F4/F9 de la revisión de la 6.1): un ciclo de symlinks es el
   // otro fallo real de resolución que no puede quedar sin `code`. Cualquier otro error del puerto se

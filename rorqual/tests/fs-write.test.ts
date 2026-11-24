@@ -42,6 +42,8 @@ class MemoryFileSystem implements LocalFileSystemPort {
   readonly directories = new Set<string>(["/"])
   readonly symlinks = new Map<string, string>()
   readonly writes: string[] = []
+  /** Topes que el backend entregó al puerto en cada lectura (D242). */
+  readonly reads: { path: string; maxBytes: number | undefined }[] = []
 
   addFile(path: string, content: string): this {
     return this.addBytes(path, encoder.encode(content))
@@ -99,9 +101,17 @@ class MemoryFileSystem implements LocalFileSystemPort {
     throw new Deno.errors.NotFound(`not found: ${canonical}`)
   }
 
-  readFile(path: string): Promise<Uint8Array> {
-    const bytes = this.files.get(normalize(path))
+  readFile(path: string, maxBytes?: number): Promise<Uint8Array> {
+    const key = normalize(path)
+    this.reads.push({ path: key, maxBytes })
+    const bytes = this.files.get(key)
     if (bytes === undefined) throw new Deno.errors.NotFound(`not found: ${path}`)
+    if (maxBytes !== undefined && bytes.length > maxBytes) {
+      const error = new Error(`File exceeds ${maxBytes} bytes`) as Error & { maxBytes?: number }
+      error.name = "TooLarge"
+      error.maxBytes = maxBytes
+      throw error
+    }
     return Promise.resolve(bytes)
   }
 
@@ -119,11 +129,19 @@ class MemoryFileSystem implements LocalFileSystemPort {
     return Promise.resolve([...names])
   }
 
-  writeFile(path: string, bytes: Uint8Array): Promise<void> {
-    this.writes.push(normalize(path))
-    this.files.set(normalize(path), bytes)
+  writeFileAtomic(
+    path: string,
+    bytes: Uint8Array,
+    options: { readonly replace: boolean },
+  ): Promise<"created" | "replaced"> {
+    const key = normalize(path)
+    const existed = this.files.has(key)
+    // La creación sin pisar compite con otro creador: el puerto no reemplaza (D241).
+    if (!options.replace && existed) throw new Deno.errors.AlreadyExists(`exists: ${key}`)
+    this.writes.push(key)
+    this.files.set(key, bytes)
     for (const parent of parents(path)) this.directories.add(parent)
-    return Promise.resolve()
+    return Promise.resolve(existed ? "replaced" : "created")
   }
 }
 
@@ -295,6 +313,44 @@ Deno.test("un cambio externo invalida la observación", async () => {
 
     const error = await assertFsError(() => ctx.fs.writeTextFile("notes.txt", "x"), Codes.CONFLICT)
     assertEquals(error.message.includes("changed since it was read"), true)
+    assertEquals(files.content("/ws/notes.txt"), "otra cosa")
+  })
+})
+
+Deno.test("un cambio externo fuera del ancla se aplica y marca rebased (D260)", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    files.addFile("/ws/other.txt", "hola")
+    assertEquals(await ctx.fs.readTextFile("notes.txt"), "hola")
+    assertEquals(await ctx.fs.readTextFile("other.txt"), "hola")
+
+    // El cambio externo no toca el ancla: la edición se aplica sobre la lectura de la llamada y lo
+    // informa, en vez de exigir que el modelo relea.
+    files.addFile("/ws/notes.txt", "hola\nnota externa")
+    const result = await ctx.fs.editTextFile("notes.txt", { oldText: "hola", newText: "adiós" })
+    assertEquals(result.rebased, true)
+    assertEquals(result.replacements, 1)
+    assertEquals(result.before, "hola\nnota externa")
+    assertEquals(files.content("/ws/notes.txt"), "adiós\nnota externa")
+
+    // Con el ancla duplicada por el cambio externo la edición sigue fallando: no hay fusión.
+    files.addFile("/ws/other.txt", "hola hola")
+    await assertFsError(
+      () => ctx.fs.editTextFile("other.txt", { oldText: "hola", newText: "adiós" }),
+      Codes.INVALID_INPUT,
+    )
+    assertEquals(files.content("/ws/other.txt"), "hola hola")
+  })
+})
+
+Deno.test("write_file sigue fallando cerrado con un cambio externo (D260)", async () => {
+  await withWriteFs({ writable: true }, async (ctx, files) => {
+    files.addFile("/ws/notes.txt", "hola")
+    await ctx.fs.readTextFile("notes.txt")
+    files.addFile("/ws/notes.txt", "otra cosa")
+
+    // La edición elige la base, pero el reemplazo completo sigue exigiendo la versión observada.
+    await assertFsError(() => ctx.fs.writeTextFile("notes.txt", "x"), Codes.CONFLICT)
     assertEquals(files.content("/ws/notes.txt"), "otra cosa")
   })
 })
@@ -649,6 +705,35 @@ Deno.test("el backend local serializa dos escrituras con la misma versión", asy
     | undefined
   assertEquals((rejected?.reason as HarnessError).code, Codes.CONFLICT)
   assert(files.content("/ws/notes.txt") === "uno" || files.content("/ws/notes.txt") === "dos")
+})
+
+Deno.test("el backend local entrega el tope a la lectura acotada (D242)", async () => {
+  await withWriteFs({ writable: true, maxBytes: 4 }, async (ctx, files) => {
+    files.addFile("/ws/big.txt", "12345678")
+    const error = await assertFsError(() => ctx.fs.readTextFile("big.txt"), Codes.TOO_LARGE)
+    // El tope viaja al puerto: el backend no materializa el archivo para medirlo después.
+    assertEquals(files.reads, [{ path: "/ws/big.txt", maxBytes: 4 }])
+    assertEquals(error.message.includes("File exceeds 4 bytes"), true)
+  })
+})
+
+Deno.test("dos creaciones concurrentes del mismo archivo dejan un solo creador", async () => {
+  const files = new MemoryFileSystem().addDirectory("/ws")
+  const backend = localFileSystemBackend({ roots: ["/ws"], fileSystem: files })
+  const limits = { maxBytes: 1024 * 1024, maxEntries: 1000 }
+  const target = await backend.resolve("new.txt")
+
+  const results = await Promise.allSettled([
+    backend.writeText!(target, "uno", { kind: "createIfAbsent" }, limits),
+    backend.writeText!(target, "dos", { kind: "createIfAbsent" }, limits),
+  ])
+
+  assertEquals(results.filter((result) => result.status === "fulfilled").length, 1)
+  const rejected = results.find((result) => result.status === "rejected") as
+    | PromiseRejectedResult
+    | undefined
+  assertEquals((rejected?.reason as HarnessError).code, Codes.CONFLICT)
+  assertEquals(files.content("/ws/new.txt"), "uno")
 })
 
 Deno.test("el backend local devuelve before/after en LF y conserva el original", async () => {

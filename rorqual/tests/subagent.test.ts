@@ -558,7 +558,7 @@ Deno.test("la entrada delegating monta la capacidad y las tools de sus presets",
     readFile: () => Promise.reject(new Error("the tree is only mounted")),
     readDir: () => Promise.reject(new Error("the tree is only mounted")),
     // `writable: true` en el preset `work` exige un puerto que sepa escribir; no se llama aquí.
-    writeFile: () => Promise.reject(new Error("the tree is only mounted")),
+    writeFileAtomic: () => Promise.reject(new Error("the tree is only mounted")),
   }
   const entry = delegatingComposition({
     workspace: "/workspace",

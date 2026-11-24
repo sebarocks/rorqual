@@ -71,6 +71,14 @@ export interface ProbePlatform {
   createExtensionStore(home?: string): ExtensionStoreFactory
   createTempDirectory(prefix: string): Promise<string>
   removeDirectory(path: string): Promise<void>
+  /**
+   * Cambia el modo POSIX de un archivo y lo lee de vuelta.
+   *
+   * Solo las pruebas de la publicación atómica los usan: el modo es una garantía del puerto local
+   * en POSIX (D241) y en Windows no existe, así que allí no se ejercita.
+   */
+  chmod?(path: string, mode: number): Promise<void>
+  modeOf?(path: string): Promise<number | undefined>
 }
 
 /** Registra una prueba en el runtime: `Deno.test`, `node:test` o `bun:test`. */
@@ -164,26 +172,98 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
     }
   })
 
-  test("el filesystem escribe, trunca y crea archivos nuevos", async () => {
-    assert(typeof platform.fileSystem.writeFile === "function")
+  test("el filesystem publica de forma atómica y no pisa una creación", async () => {
+    assert(typeof platform.fileSystem.writeFileAtomic === "function")
     const directory = await platform.createTempDirectory("rorqual-fs-write-")
     const encode = (text: string) => new TextEncoder().encode(text)
+    const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes)
     try {
       await platform.sessionFileSystem.ensureDirectory(directory)
       const path = `${directory}/a.txt`
 
-      await platform.fileSystem.writeFile!(path, encode("hola"))
-      assertEquals(new TextDecoder().decode(await platform.fileSystem.readFile(path)), "hola")
-      // La escritura es completa: un contenido más corto no deja la cola anterior.
-      await platform.fileSystem.writeFile!(path, encode("ab"))
-      assertEquals(new TextDecoder().decode(await platform.fileSystem.readFile(path)), "ab")
-      assertEquals((await platform.fileSystem.stat(path)).size, 2)
-      // La ruta no existía: la escritura la crea (el padre lo creó el contrato de sesiones).
-      await platform.fileSystem.writeFile!(`${directory}/b.txt`, encode("nuevo"))
+      // La creación no pisa: el primer creador gana y el segundo ve el conflicto (D241).
       assertEquals(
-        new TextDecoder().decode(await platform.fileSystem.readFile(`${directory}/b.txt`)),
-        "nuevo",
+        await platform.fileSystem.writeFileAtomic!(path, encode("hola"), { replace: false }),
+        "created",
       )
+      assertEquals(decode(await platform.fileSystem.readFile(path)), "hola")
+      const raced = await assertRejects(() =>
+        platform.fileSystem.writeFileAtomic!(path, encode("otra"), { replace: false })
+      )
+      assertEquals(errorName(raced), "AlreadyExists")
+      assertEquals(decode(await platform.fileSystem.readFile(path)), "hola")
+
+      // El reemplazo es completo: un contenido más corto no deja la cola anterior.
+      assertEquals(
+        await platform.fileSystem.writeFileAtomic!(path, encode("ab"), { replace: true }),
+        "replaced",
+      )
+      assertEquals(decode(await platform.fileSystem.readFile(path)), "ab")
+      assertEquals((await platform.fileSystem.stat(path)).size, 2)
+      assertEquals(await platform.fileSystem.readDir(directory), ["a.txt"])
+
+      // Un padre inexistente es un fallo del contrato, no algo que el puerto invente.
+      const missingParent = await assertRejects(() =>
+        platform.fileSystem.writeFileAtomic!(`${directory}/nope/b.txt`, encode("x"), {
+          replace: false,
+        })
+      )
+      assertEquals(errorName(missingParent), "NotFound")
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("un temporal no se publica si el reemplazo falla", async () => {
+    assert(typeof platform.fileSystem.writeFileAtomic === "function")
+    const directory = await platform.createTempDirectory("rorqual-fs-atomic-")
+    try {
+      // `rename` de un archivo sobre un directorio no vacío (ni siquiera vacío) no reemplaza: el
+      // temporal se escribe entero y se descarta, y el destino no cambia.
+      await platform.sessionFileSystem.ensureDirectory(`${directory}/target`)
+      await assertRejects(() =>
+        platform.fileSystem.writeFileAtomic!(`${directory}/target`, new Uint8Array([1]), {
+          replace: true,
+        })
+      )
+      assertEquals(await platform.fileSystem.readDir(directory), ["target"])
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("la lectura acotada no supera el tope y corta con TooLarge", async () => {
+    const directory = await platform.createTempDirectory("rorqual-fs-read-")
+    try {
+      await platform.sessionFileSystem.appendTextFile(`${directory}/big.txt`, "1234567890")
+      const error = await assertRejects(() =>
+        platform.fileSystem.readFile(`${directory}/big.txt`, 4)
+      )
+      assertEquals(errorName(error), "TooLarge")
+      // Sin tope se lee entero: el límite lo pone la capacidad, no el contrato del puerto.
+      assertEquals(
+        new TextDecoder().decode(await platform.fileSystem.readFile(`${directory}/big.txt`)),
+        "1234567890",
+      )
+    } finally {
+      await platform.removeDirectory(directory)
+    }
+  })
+
+  test("el reemplazo atómico conserva el modo POSIX", async () => {
+    if (platform.pathStyle === "win32") return
+    if (platform.chmod === undefined || platform.modeOf === undefined) return
+    const directory = await platform.createTempDirectory("rorqual-fs-mode-")
+    try {
+      await platform.sessionFileSystem.appendTextFile(`${directory}/a.txt`, "hola")
+      await platform.chmod(`${directory}/a.txt`, 0o600)
+      await platform.fileSystem.writeFileAtomic!(
+        `${directory}/a.txt`,
+        new TextEncoder().encode("ab"),
+        { replace: true },
+      )
+      const mode = (await platform.modeOf(`${directory}/a.txt`)) ?? 0
+      assertEquals(mode & 0o777, 0o600)
     } finally {
       await platform.removeDirectory(directory)
     }

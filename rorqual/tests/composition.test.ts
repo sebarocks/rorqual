@@ -33,7 +33,7 @@ const fileSystem: LocalFileSystemPort = {
   stat: () => Promise.resolve({ isDirectory: true, isFile: false, size: 0 }),
   readDir: () => Promise.resolve([]),
   readFile: () => Promise.resolve(new Uint8Array()),
-  writeFile: () => Promise.resolve(),
+  writeFileAtomic: () => Promise.resolve("created"),
 }
 
 /** Store vacío para las composiciones que solo comprueban qué montan. */

@@ -15,9 +15,13 @@
  * una lectura de un archivo ausente registra `absent` y falla con `not_found`. Escribir un archivo
  * existente exige una observación `present`; escribir uno nuevo usa `createIfAbsent` sin lectura
  * previa (se conserva M10). Editar exige una observación `present`. En una escritura la capacidad no
- * relee el contenido: forma la intención y el backend la revalida dentro de la operación que escribe.
- * En una edición sí lee para calcular el reemplazo y el delta de la aprobación, pero esa
- * comprobación es temprana; el backend la repite bajo su lock. La publicación atómica sigue en P13.
+ * relee el contenido: forma la intención con la versión observada y el backend la revalida dentro de
+ * la operación que escribe. En una edición sí lee, y esa lectura **de la misma llamada** es la base
+ * de `replaceIfVersion` (D260): es la que produce el diff que se aprueba y la que el backend vuelve a
+ * comprobar bajo su lock, así que un cambio entre la aprobación y la escritura sigue fallando con
+ * `conflict`, mientras que un cambio externo fuera del ancla se aplica y el resultado lo marca
+ * `rebased`. La publicación es atómica por contrato del backend (D241) y la lectura es acotada por
+ * descriptor (D242).
  *
  * Límites: `maxBytes` acota el archivo que se lee **y el contenido que se escribe**; `maxEntries` el
  * directorio que se lista. Son política viva **de la sesión** (6.5): el backend recibe la
@@ -321,15 +325,11 @@ export function fsProvider(options: FsProviderOptions): Component {
               `The file was not read in this session before editing: ${path}`,
             )
           }
-          // Lectura para el resumen y el delta de la aprobación. La comprobación es temprana: el
-          // backend repite la guarda bajo su lock con `replaceIfVersion`.
+          // La base de la intención es la lectura **de esta llamada** (D260): es la que produce el
+          // diff que se aprueba, y la que el backend revalida bajo su lock. La lectura que hizo el
+          // modelo turnos atrás no bloquea la edición; solo cuenta para el requisito de política y
+          // para marcar `rebased` cuando el contenido cambió desde entonces.
           const current = await backend.readText(target, limits(), signal)
-          if (current.version !== observation.version) {
-            throw new HarnessError(
-              HarnessErrorCode.CONFLICT,
-              `The file changed since it was read: ${path}`,
-            )
-          }
           const applied = applyExactEdit(current.text, request)
           const bytes = ENCODER.encode(applied.content)
           if (bytes.length > maxBytes) {
@@ -363,12 +363,13 @@ export function fsProvider(options: FsProviderOptions): Component {
           const result = await backend.editText!(
             target,
             request,
-            { kind: "replaceIfVersion", version: observation.version },
+            { kind: "replaceIfVersion", version: current.version },
             limits(),
             signal,
           )
+          const rebased = observation.version !== current.version
           observePresent(target, result.version)
-          return result
+          return rebased ? { ...result, rebased: true } : result
         },
         update(patch) {
           // Solo límites operacionales: la identidad del backend y `writable` son ámbito del
@@ -499,7 +500,7 @@ function editFileTool(fs: FsService): ToolDefinition {
     // Igual que `write_file`: autoriza el servicio, así que no se hereda a un subárbol (M11).
     authority: "service",
     get description() {
-      return `Replace exact text in a file through the filesystem backend. The file must have been read in this session and be unchanged since. Without replace_all the old text must appear exactly once; the file keeps its path and every edit needs an allowed authorization decision.`
+      return `Replace exact text in a file through the filesystem backend. The file must have been read in this session; the edit applies to the content read by this call and the result reports whether it changed since that earlier read. Without replace_all the old text must appear exactly once; the file keeps its path and every edit needs an allowed authorization decision.`
     },
     inputSchema: {
       type: "object",

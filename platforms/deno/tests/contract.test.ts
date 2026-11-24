@@ -24,4 +24,6 @@ runPlatformContract({
     }),
   createTempDirectory: (prefix) => Deno.makeTempDir({ prefix }),
   removeDirectory: (path) => Deno.remove(path, { recursive: true }),
+  chmod: (path, mode) => Deno.chmod(path, mode),
+  modeOf: async (path) => (await Deno.stat(path)).mode ?? undefined,
 }, (name, fn) => Deno.test(name, fn))

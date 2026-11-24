@@ -33,15 +33,85 @@ import type { McpStdioPort } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
 
+/** Tamaño de cada lectura del puerto; el tope real lo decide `maxBytes`. */
+const READ_CHUNK = 64 * 1024
+
+/**
+ * Error de una lectura acotada que supera el tope.
+ *
+ * Vive aquí y no en el harness porque la plataforma no importa valores del harness en runtime: el
+ * contrato solo lee el `name` (`TooLarge`) y el `maxBytes` del error.
+ */
+function tooLargePortError(maxBytes: number): Error {
+  const error = new Error(`File exceeds ${maxBytes} bytes`) as Error & { maxBytes?: number }
+  error.name = "TooLarge"
+  error.maxBytes = maxBytes
+  return error
+}
+
+/** Junta los trozos de una lectura acotada en un solo `Uint8Array` del tamaño exacto leído. */
+function concatBytes(chunks: readonly Uint8Array[], total: number): Uint8Array {
+  const bytes = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset)
+    offset += chunk.length
+  }
+  return bytes
+}
+
 /** Semántica de rutas del proceso: la que la política de roots aplica. */
 export const denoPathStyle = Deno.build.os === "windows" ? "win32" : "posix"
+
+/** Nombre del temporal de una publicación atómica: mismo directorio y exclusivo (D241). */
+function temporaryPath(path: string): string {
+  return `${path}.tmp-${crypto.randomUUID()}`
+}
+
+/** Borra el temporal sin enmascarar el error de la operación que lo produjo. */
+async function discardTemporary(path: string): Promise<void> {
+  try {
+    await Deno.remove(path)
+  } catch {
+    // Ya se publicó con `rename` o nunca llegó a crearse: no hay nada que limpiar.
+  }
+}
+
+/** Un `lstat` que distingue «ausente» de «presente» sin seguir symlinks. */
+async function requireAbsent(path: string): Promise<void> {
+  try {
+    await Deno.lstat(path)
+  } catch (error) {
+    if (error instanceof Deno.errors.NotFound) return
+    throw error
+  }
+  throw new Deno.errors.AlreadyExists(`already exists: ${path}`)
+}
+
+/** Conserva el modo POSIX del destino al reemplazarlo; en Windows solo existe el bit de lectura. */
+async function preserveMode(temporary: string, path: string): Promise<void> {
+  if (Deno.build.os === "windows") return
+  try {
+    const info = await Deno.stat(path)
+    if (info.mode !== null) await Deno.chmod(temporary, info.mode & 0o7777)
+  } catch (error) {
+    // El destino desapareció entre el `stat` del backend y la publicación: `rename` lo crea.
+    if (!(error instanceof Deno.errors.NotFound)) throw error
+  }
+}
 
 /**
  * Puerto de filesystem real.
  *
  * Los errores de Deno llegan con los `name` que la capacidad traduce (`NotFound`,
- * `NotADirectory`, `PermissionDenied`, `NotCapable`, `FilesystemLoop`), así que el contrato de
- * `LocalFileSystemPort` se cumple sin traducción intermedia.
+ * `NotADirectory`, `PermissionDenied`, `NotCapable`, `FilesystemLoop`, `AlreadyExists`,
+ * `NotSupported`), así que el contrato de `LocalFileSystemPort` se cumple sin traducción
+ * intermedia. `TooLarge` no existe en Deno y lo produce la lectura acotada.
+ *
+ * `writeFileAtomic` publica un temporal del mismo directorio con `syncData` y lo enlaza (`link`,
+ * sin pisar) o lo renombra (`rename`, reemplazo): un lector ve el contenido viejo o el nuevo, nunca
+ * un prefijo (D241). Si el host no soporta `link`, la creación comprueba ausencia y usa `rename`,
+ * con la ventana entre ambas operaciones documentada en D241.
  */
 export const denoFileSystem: LocalFileSystemPort = {
   pathStyle: denoPathStyle,
@@ -50,13 +120,69 @@ export const denoFileSystem: LocalFileSystemPort = {
     const info = await Deno.stat(path)
     return { size: info.size, isFile: info.isFile, isDirectory: info.isDirectory }
   },
-  readFile: (path) => Deno.readFile(path),
-  writeFile: (path, bytes) => Deno.writeFile(path, bytes),
+  async readFile(path, maxBytes) {
+    const file = await Deno.open(path, { read: true })
+    try {
+      // El `stat` del descriptor y la lectura acotada son la misma operación (D242): el tamaño que
+      // se comprueba es el del archivo que se va a leer, no el de un `stat` previo por nombre.
+      const info = await file.stat()
+      if (maxBytes !== undefined && info.size > maxBytes) throw tooLargePortError(maxBytes)
+      const chunks: Uint8Array[] = []
+      let total = 0
+      const buffer = new Uint8Array(READ_CHUNK)
+      while (true) {
+        const read = await file.read(buffer)
+        if (read === null) break
+        total += read
+        // El archivo pudo crecer después del `stat`: el tope se comprueba también aquí.
+        if (maxBytes !== undefined && total > maxBytes) throw tooLargePortError(maxBytes)
+        chunks.push(buffer.slice(0, read))
+      }
+      return concatBytes(chunks, total)
+    } finally {
+      file.close()
+    }
+  },
   async readDir(path) {
     const names: string[] = []
     for await (const entry of Deno.readDir(path)) names.push(entry.name)
     return names
   },
+  async writeFileAtomic(path, bytes, options) {
+    const temporary = temporaryPath(path)
+    const file = await Deno.open(temporary, { write: true, createNew: true })
+    try {
+      let offset = 0
+      while (offset < bytes.length) offset += await file.write(bytes.subarray(offset))
+      // El temporal se sincroniza antes de publicarse: el `rename` no espera a que el contenido
+      // llegue al disco por sí solo. No se promete el `fsync` del directorio (D241).
+      await file.syncData()
+    } finally {
+      file.close()
+    }
+    try {
+      if (options.replace) {
+        await preserveMode(temporary, path)
+      } else {
+        try {
+          await Deno.link(temporary, path)
+          return "created"
+        } catch (error) {
+          if (!(error instanceof Deno.errors.NotSupported)) throw error
+          // Sin `link` atómico: comprobar ausencia y publicar con `rename` (ventana de D241).
+          await requireAbsent(path)
+        }
+      }
+      await Deno.rename(temporary, path)
+      return options.replace ? "replaced" : "created"
+    } finally {
+      await discardTemporary(temporary)
+    }
+  },
+  makeDir: (path, options) => Deno.mkdir(path, { recursive: options.recursive }),
+  remove: (path) => Deno.remove(path),
+  rename: (from, to) => Deno.rename(from, to),
+  symlink: (target, path) => Deno.symlink(target, path),
 }
 
 /** Puerto de rutas para `shell`: el mismo filesystem, que ya satisface `PathPort`. */
