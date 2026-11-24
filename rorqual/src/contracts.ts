@@ -2153,20 +2153,53 @@ export interface FsEditResult extends FsWriteResult {
 }
 
 /**
+ * Lo que un backend de `fs` garantiza, más allá de leer (D252).
+ *
+ * `read` no se declara: siempre está. Cada feature verdadera exige el método que la implementa y
+ * cada método presente exige su feature; el constructor de la capacidad rechaza la incoherencia en
+ * vez de dejar una tool que falla en la primera llamada.
+ */
+export interface FsFeatures {
+  /** Crear y reemplazar texto completo (`writeText`/`editText`). */
+  readonly write: boolean
+  /** Lectura y escritura binaria (`readBytes`/`writeBytes`). */
+  readonly bytes: boolean
+  /** Crear directorios y borrar uno vacío (`makeDir`/`remove`). */
+  readonly dirs: boolean
+  /** Mover sin sobrescribir (`move`). */
+  readonly move: boolean
+  /** Crear symlinks (`symlink`). */
+  readonly links: boolean
+}
+
+/** Resultado de una mutación que no es una escritura de texto. */
+export interface FsMutationResult {
+  readonly target: FsTarget
+  readonly operation: "mkdir" | "delete" | "move" | "symlink" | "write-bytes"
+  readonly bytes?: number
+  readonly version?: FsVersion
+}
+
+/**
  * Puerto del mundo de ejecución que consume la capacidad `fs`.
  *
- * Cada backend decide cómo resolver un nombre a un `FsTarget` estable, cómo producir la versión y
- * cómo aplicar una intención. La capacidad no interpreta ni el target ni la versión: solo los
- * guarda y los devuelve. Los errores deben ser `HarnessError` con los códigos genéricos de la
- * capacidad (`not_found`, `invalid_input`, `too_large`, `permission_denied`, `conflict`,
- * `outside_roots`), para que la política y las tools no dependan del backend.
+ * Cada backend decide cómo resolver un nombre a un `FsTarget` estable, cómo producir la versión, qué
+ * features garantiza y cómo aplicar una intención. La capacidad no interpreta ni el target ni la
+ * versión: solo los guarda y los devuelve. Los errores deben ser `HarnessError` con los códigos
+ * genéricos de la capacidad (`not_found`, `invalid_input`, `too_large`, `permission_denied`,
+ * `conflict`, `outside_roots`), para que la política y las tools no dependan del backend.
  *
  * `readText`/`list`/`writeText`/`editText` reciben la instantánea de límites de la sesión: los
  * límites son política viva de la capacidad (6.5), no estado del backend.
+ *
+ * Los métodos de mutación son opcionales y su presencia la declara `features` (D252): una tool no se
+ * registra si el backend no la puede cumplir.
  */
 export interface FsBackend {
-  /** `true` si el backend puede mutar. */
+  /** `true` si el backend puede mutar. Coherente con `features`. */
   readonly writable: boolean
+  /** Lo que el backend garantiza: el contrato de qué tools puede montar la composición. */
+  readonly features: FsFeatures
   /** Traduce un nombre del modelo a la identidad del backend. */
   resolve(path: string, signal?: AbortSignal): Promise<FsTarget>
   /** Metadata del target; `undefined` si no existe. */
@@ -2183,7 +2216,21 @@ export interface FsBackend {
     limits: FsLimits,
     signal?: AbortSignal,
   ): Promise<readonly FsTarget[]>
-  /** Escritura completa; ausente en un backend de solo lectura. */
+  /** Lectura binaria completa; requiere la feature `bytes`. */
+  readBytes?(
+    target: FsTarget,
+    limits: FsLimits,
+    signal?: AbortSignal,
+  ): Promise<{ readonly bytes: Uint8Array; readonly version: FsVersion }>
+  /** Escritura binaria; requiere la feature `bytes`. */
+  writeBytes?(
+    target: FsTarget,
+    bytes: Uint8Array,
+    intent: FsWriteIntent,
+    limits: FsLimits,
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult>
+  /** Escritura completa; requiere la feature `write`. */
   writeText?(
     target: FsTarget,
     content: string,
@@ -2191,7 +2238,7 @@ export interface FsBackend {
     limits: FsLimits,
     signal?: AbortSignal,
   ): Promise<FsWriteResult>
-  /** Reemplazo literal; ausente en un backend de solo lectura. */
+  /** Reemplazo literal; requiere la feature `write`. */
   editText?(
     target: FsTarget,
     edit: FsEditRequest,
@@ -2199,6 +2246,22 @@ export interface FsBackend {
     limits: FsLimits,
     signal?: AbortSignal,
   ): Promise<FsEditResult>
+  /** Crear un directorio (y sus padres); requiere la feature `dirs`. */
+  makeDir?(target: FsTarget, limits: FsLimits, signal?: AbortSignal): Promise<FsMutationResult>
+  /** Borrar un archivo o un directorio vacío; requiere la feature `dirs`. */
+  remove?(target: FsTarget, signal?: AbortSignal): Promise<FsMutationResult>
+  /** Mover sin sobrescribir; requiere la feature `move`. */
+  move?(
+    target: FsTarget,
+    destination: FsTarget,
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult>
+  /** Crear un symlink; requiere la feature `links`. */
+  symlink?(
+    target: FsTarget,
+    link: FsTarget,
+    signal?: AbortSignal,
+  ): Promise<FsMutationResult>
 }
 
 /**
@@ -2206,9 +2269,10 @@ export interface FsBackend {
  *
  * La lectura (6.1) resuelve cada ruta a un target del backend y registra la observación —presente
  * con su versión, o ausente—; la escritura (M10) exige esa observación para reemplazar un archivo
- * existente y crea uno nuevo sin lectura previa. La edición exige una observación presente. El
- * backend revalida la intención al escribir; el lock del backend local serializa mutaciones del
- * mismo target. La publicación atómica sigue en P13.
+ * existente y crea uno nuevo sin lectura previa. La edición exige una observación presente y usa
+ * como base la lectura de la misma llamada (D260). El backend revalida la intención al escribir; el
+ * lock del backend local serializa mutaciones del mismo target y la publicación es atómica por
+ * contrato del backend (D241).
  *
  * `limits` es la instantánea **vigente de la sesión**, no la del montaje: `update` la sustituye sin
  * recargar la fiber y la operación siguiente ya la ve (6.5). `writable` sí es del montaje.

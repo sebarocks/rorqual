@@ -2,8 +2,10 @@ import { assertEquals, assertRejects, assertThrows } from "@std/assert"
 import { Context } from "@stroma/core"
 import {
   agentComponent,
+  asFsVersion,
   eventsComponent,
   type FileSystemStat,
+  type FsBackend,
   fsProvider,
   fsTools,
   HarnessError,
@@ -403,6 +405,46 @@ Deno.test("el backend local exige roots y el provider exige backend y límites v
     () => fsProvider({ backend, writable: true }),
     TypeError,
     "writable backend",
+  )
+})
+
+Deno.test("el provider exige coherencia entre features y métodos del backend (D252)", () => {
+  const version = asFsVersion("v")
+  const readOnly: FsBackend = {
+    writable: false,
+    features: { write: false, bytes: false, dirs: false, move: false, links: false },
+    resolve: (path) => Promise.resolve({ targetKey: path, displayPath: path }),
+    stat: () => Promise.resolve(undefined),
+    readText: () => Promise.resolve({ text: "", version }),
+    list: () => Promise.resolve([]),
+  }
+  // Una feature sin método dejaría una tool registrada que siempre falla.
+  assertThrows(
+    () =>
+      fsProvider({
+        backend: { ...readOnly, writable: true, features: { ...readOnly.features, write: true } },
+      }),
+    TypeError,
+    "without implementing writeText",
+  )
+  // Un método sin feature sería una mutación que ninguna familia monta.
+  assertThrows(
+    () =>
+      fsProvider({
+        backend: {
+          ...readOnly,
+          writeText: (target, content) =>
+            Promise.resolve({ target, operation: "create", bytes: content.length, version }),
+        },
+      }),
+    TypeError,
+    "without declaring the write feature",
+  )
+  // `writable` tiene que decir lo mismo que las features.
+  assertThrows(
+    () => fsProvider({ backend: { ...readOnly, writable: true } }),
+    TypeError,
+    "writable exactly",
   )
 })
 

@@ -23,6 +23,7 @@ import type {
   FsBackend,
   FsEditRequest,
   FsEditResult,
+  FsFeatures,
   FsInfo,
   FsLimits,
   FsTarget,
@@ -129,7 +130,22 @@ export function localFileSystemBackend(
     throw new TypeError("fs requires a fileSystem port")
   }
   const port = options.fileSystem
-  const writable = typeof port.writeFileAtomic === "function"
+  /**
+   * Lo que este backend garantiza (D252).
+   *
+   * En esta entrega solo la escritura de texto está implementada; `bytes`, `dirs`, `move` y `links`
+   * se encienden con sus métodos en la entrega de mutaciones, no antes: una feature sin método es
+   * una composición inválida y una tool registrada que siempre falla.
+   */
+  const features: FsFeatures = {
+    write: typeof port.writeFileAtomic === "function",
+    bytes: false,
+    dirs: false,
+    move: false,
+    links: false,
+  }
+  const writable = features.write || features.bytes || features.dirs || features.move ||
+    features.links
   const { locate, locateTarget } = createRootResolver(configuredRoots, port)
 
   /** Cola FIFO por target: dos mutaciones del mismo archivo no se pisan. */
@@ -377,7 +393,7 @@ export function localFileSystemBackend(
     }
   }
 
-  const backend: FsBackend = { writable, resolve, stat, readText, list }
+  const backend: FsBackend = { writable, features, resolve, stat, readText, list }
   return writable ? { ...backend, writeText, editText } : backend
 }
 

@@ -37,6 +37,7 @@ import type {
   ContainmentService,
   FsBackend,
   FsEditRequest,
+  FsFeatures,
   FsObservation,
   FsPolicyUpdate,
   FsService,
@@ -88,16 +89,12 @@ export function fsProvider(options: FsProviderOptions): Component {
   if (backend === undefined) {
     throw new TypeError("fs requires a backend")
   }
+  const features = readFeatures(backend)
   const initialMaxBytes = positiveInteger(options.maxBytes ?? DEFAULT_MAX_BYTES, "maxBytes")
   const initialMaxEntries = positiveInteger(options.maxEntries ?? DEFAULT_MAX_ENTRIES, "maxEntries")
   const writable = options.writable === true
-  if (writable) {
-    if (backend.writable !== true) {
-      throw new TypeError("fs requires a writable backend when writable: true")
-    }
-    if (typeof backend.writeText !== "function" || typeof backend.editText !== "function") {
-      throw new TypeError("fs requires a backend with writeText and editText when writable")
-    }
+  if (writable && (backend.writable !== true || features.write !== true)) {
+    throw new TypeError("fs requires a writable backend when writable: true")
   }
 
   return {
@@ -386,6 +383,48 @@ export function fsProvider(options: FsProviderOptions): Component {
       yield ctx.provide("fs", fs)
     },
   }
+}
+
+/**
+ * Valida que `features` y los métodos del backend cuenten la misma historia (D88, D252).
+ *
+ * Es la red que evita una tool registrada que siempre falla por método ausente, y la que detecta un
+ * backend que implementa una mutación sin declararla. Se comprueba al construir el provider, no en
+ * la primera llamada.
+ */
+function readFeatures(backend: FsBackend): FsFeatures {
+  const features = backend.features
+  if (typeof features !== "object" || features === null) {
+    throw new TypeError("fs requires the backend to declare its features")
+  }
+  const has = (name: keyof FsBackend): boolean => typeof backend[name] === "function"
+  const implied: readonly (readonly [keyof FsFeatures, readonly (keyof FsBackend)[]])[] = [
+    ["write", ["writeText", "editText"]],
+    ["bytes", ["readBytes", "writeBytes"]],
+    ["dirs", ["makeDir"]],
+    ["move", ["move"]],
+    ["links", ["symlink"]],
+  ]
+  for (const [feature, methods] of implied) {
+    for (const method of methods) {
+      if (features[feature] === true && !has(method)) {
+        throw new TypeError(
+          `fs backend declares the ${feature} feature without implementing ${method}`,
+        )
+      }
+      if (features[feature] !== true && has(method)) {
+        throw new TypeError(
+          `fs backend implements ${method} without declaring the ${feature} feature`,
+        )
+      }
+    }
+  }
+  const writable = features.write || features.bytes || features.dirs || features.move ||
+    features.links
+  if (backend.writable !== writable) {
+    throw new TypeError("fs backend must declare writable exactly when it has a mutation feature")
+  }
+  return features
 }
 
 /**

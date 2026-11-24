@@ -40,6 +40,7 @@ import type {
   ApprovalPolicy,
   BuilderPort,
   ExtensionStoreFactory,
+  FsBackend,
   SubagentPreset,
 } from "./contracts.ts"
 
@@ -157,9 +158,21 @@ export function defaultCompositionEntry(
 export interface CapabilitiesCompositionOptions {
   /** Raíz de `fs` y del `cwd` de `shell`: el workspace del host. */
   readonly workspace: string
-  readonly fileSystem: LocalFileSystemPort
+  /**
+   * Puerto de filesystem local. Obligatorio salvo que el despliegue inyecte `fsBackend` (D251), y
+   * necesario mientras la composición aporte instrucciones o skills, que son sus otros consumidores.
+   */
+  readonly fileSystem?: LocalFileSystemPort
   /** Puerto de rutas del `cwd` de `shell`; suele ser el mismo `fileSystem`. */
-  readonly pathPort: PathPort
+  readonly pathPort?: PathPort
+  /**
+   * Backend de `fs` del despliegue (D251).
+   *
+   * Sin él se construye `localFileSystemBackend` sobre `fileSystem`. Un backend sin filesystem local
+   * —R2, OPFS— se inyecta aquí y la composición monta solo las familias que sus features permiten
+   * (D252); el contrato de plataforma no cambia.
+   */
+  readonly fsBackend?: FsBackend
   /** Necesario solo si se declaran `shellCommands`. */
   readonly runner?: CommandRunner
   /** Allowlist de comandos. Sin ella, `shell` no se monta. */
@@ -299,22 +312,24 @@ const WORK_ROLE =
 function delegatingPresets(
   options: CapabilitiesCompositionOptions,
 ): readonly SubagentPreset[] {
-  const backend = () =>
-    localFileSystemBackend({ roots: [options.workspace], fileSystem: options.fileSystem })
+  // El hijo usa el mismo backend que el padre (D251): el inyectado se comparte, y el local se
+  // construye con los mismos roots del workspace.
+  const backend = () => fsBackendOf(options)
+  const fileSystem = options.fileSystem
   // El hijo descubre con el mismo workspace y las mismas raíces que el padre: trabaja con el mismo
   // material, y `load_skill` es `seam`, así que también hereda la tool sin saltarse política (M24.3).
   const skills = options.skills === false ? undefined : options.skills ?? {}
   const shared = (): readonly Component[] => [
     environmentContextComponent(),
-    ...(options.instructions === false ? [] : [
+    ...(options.instructions === false || fileSystem === undefined ? [] : [
       instructionsComponent({
         ...(options.instructions ?? {}),
-        fileSystem: options.fileSystem,
+        fileSystem,
       }),
     ]),
-    ...(skills === undefined
+    ...(skills === undefined || fileSystem === undefined
       ? []
-      : [skillsComponent({ ...skills, fileSystem: options.fileSystem })]),
+      : [skillsComponent({ ...skills, fileSystem })]),
   ]
   return [
     {
@@ -343,6 +358,20 @@ function delegatingPresets(
       ],
     },
   ]
+}
+
+/**
+ * Backend de `fs` del despliegue: el inyectado o el local sobre el puerto (D251).
+ *
+ * Se resuelve en cada árbol: el backend inyectado se comparte entre sesiones y presets —es el mundo
+ * de ejecución del host— y el local se construye con los roots del workspace.
+ */
+function fsBackendOf(options: CapabilitiesCompositionOptions): FsBackend {
+  if (options.fsBackend !== undefined) return options.fsBackend
+  if (options.fileSystem === undefined) {
+    throw new TypeError("composition requires fileSystem or fsBackend")
+  }
+  return localFileSystemBackend({ roots: [options.workspace], fileSystem: options.fileSystem })
 }
 
 /** Sección de rol del preset; el ámbito y la degradación los añade la capacidad. */
@@ -384,10 +413,23 @@ function sessionEntry(
   if (typeof workspace !== "string" || workspace.length === 0) {
     throw new TypeError(`${extra.name}Composition requires a workspace`)
   }
-  if (options.fileSystem === undefined || options.pathPort === undefined) {
-    throw new TypeError(`${extra.name}Composition requires fileSystem and pathPort`)
+  if (options.fileSystem === undefined && options.fsBackend === undefined) {
+    throw new TypeError(`${extra.name}Composition requires fileSystem or fsBackend`)
+  }
+  // Instrucciones y skills son los únicos otros consumidores del puerto local (D251): sin puerto y
+  // con alguno de los dos activo, la composición no puede aportar lo que declara.
+  if (
+    options.fileSystem === undefined &&
+    (options.instructions !== false || options.skills !== false)
+  ) {
+    throw new TypeError(
+      `${extra.name}Composition requires fileSystem for instructions and skills; disable them or pass a port`,
+    )
   }
   const shellCommands = options.shellCommands ?? []
+  if (shellCommands.length > 0 && options.pathPort === undefined) {
+    throw new TypeError(`${extra.name}Composition requires pathPort to mount shell`)
+  }
   const webHosts = options.webHosts ?? []
   const envAllowlist = options.envAllowlist ?? []
   if (shellCommands.length > 0 && options.runner === undefined) {
@@ -467,6 +509,7 @@ function sessionEntry(
       const policy = approval.policy === undefined
         ? undefined
         : policyFromTable(policyTable(approval.policy), kinds)
+      const backend = fsBackendOf(options)
       const nodes: SessionNode[] = [
         sessionNode(
           "approval",
@@ -486,14 +529,16 @@ function sessionEntry(
         sessionNode(
           "fs",
           fsProvider({
-            backend: localFileSystemBackend({ roots: [workspace], fileSystem: options.fileSystem }),
-            writable: true,
+            backend,
+            // La escritura es una feature del backend, no del montaje (D252): sin ella `fs` queda en
+            // solo lectura y la familia de escritura no se registra.
+            writable: backend.features.write,
             ...(fs.maxBytes === undefined ? {} : { maxBytes: fs.maxBytes as number }),
             ...(fs.maxEntries === undefined ? {} : { maxEntries: fs.maxEntries as number }),
           }),
         ),
         sessionNode("fs-tools", fsTools()),
-        sessionNode("fs-write-tools", fsWriteTools()),
+        ...(backend.features.write ? [sessionNode("fs-write-tools", fsWriteTools())] : []),
       ]
       if (webHosts.length > 0) {
         const web = settings.web ?? {}
@@ -518,6 +563,12 @@ function sessionEntry(
       }
       if (shellCommands.length > 0 && runner !== undefined) {
         const shell = settings.shell ?? {}
+        // Validado al construir: sin `pathPort` no se declaran comandos, y el `cwd` de un proceso
+        // necesita la política de rutas del host.
+        const pathPort = options.pathPort
+        if (pathPort === undefined) {
+          throw new TypeError(`${extra.name}Composition requires pathPort to mount shell`)
+        }
         nodes.push(
           sessionNode(
             "shell",
@@ -525,7 +576,7 @@ function sessionEntry(
               commands: shellCommands,
               cwdRoots: [workspace],
               runner,
-              fileSystem: options.pathPort,
+              fileSystem: pathPort,
               ...(shell.timeoutMs === undefined ? {} : { timeoutMs: shell.timeoutMs as number }),
               ...(shell.maxOutputBytes === undefined
                 ? {}

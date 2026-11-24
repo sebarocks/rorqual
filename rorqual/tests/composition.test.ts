@@ -18,6 +18,7 @@ import {
   type ExtensionStore,
   type ExtensionStoreFactory,
   llmProvider,
+  localFileSystemBackend,
   type LocalFileSystemPort,
   runManagerComponent,
   type SessionCompositionEntry,
@@ -34,6 +35,15 @@ const fileSystem: LocalFileSystemPort = {
   readDir: () => Promise.resolve([]),
   readFile: () => Promise.resolve(new Uint8Array()),
   writeFileAtomic: () => Promise.resolve("created"),
+}
+
+/** Puerto de solo lectura: sin `writeFileAtomic` no hay feature `write`. */
+const readOnlyFileSystem: LocalFileSystemPort = {
+  pathStyle: "posix",
+  realPath: (path) => Promise.resolve(path),
+  stat: () => Promise.resolve({ isDirectory: true, isFile: false, size: 0 }),
+  readDir: () => Promise.resolve([]),
+  readFile: () => Promise.resolve(new Uint8Array()),
 }
 
 /** Store vacío para las composiciones que solo comprueban qué montan. */
@@ -197,25 +207,92 @@ Deno.test("composición: el perfil no puede permitir su propio despliegue", () =
   )
 })
 
-Deno.test("composición: sin workspace o sin puertos falla al construir", () => {
+Deno.test("composición: sin workspace, sin backend ni puerto, o sin pathPort para shell falla", () => {
   assertThrows(
     () => capabilitiesComposition({ workspace: "", fileSystem, pathPort: fileSystem }),
     TypeError,
   )
+  // Sin puerto local ni backend inyectado no hay `fs`.
   assertThrows(
-    () => capabilitiesComposition({ workspace: "/ws", fileSystem, pathPort: undefined as never }),
+    () => capabilitiesComposition({ workspace: "/ws", instructions: false, skills: false }),
     TypeError,
+    "fileSystem or fsBackend",
   )
+  // Un backend inyectado no sustituye al puerto que leen instrucciones y skills (D251).
+  assertThrows(
+    () =>
+      capabilitiesComposition({
+        workspace: "/ws",
+        fsBackend: localFileSystemBackend({ roots: ["/ws"], fileSystem: readOnlyFileSystem }),
+        instructions: false,
+      }),
+    TypeError,
+    "for instructions and skills",
+  )
+  // `shell` necesita la política de rutas del `cwd`.
   assertThrows(
     () =>
       capabilitiesComposition({
         workspace: "/ws",
         fileSystem,
-        pathPort: fileSystem,
         shellCommands: ["deno"],
+        runner: { run: () => Promise.reject(new Error("unused")) },
       }),
     TypeError,
+    "pathPort",
   )
+})
+
+Deno.test("composición: con fsBackend y sin fileSystem monta fs y sus familias (D251)", async () => {
+  const backend = localFileSystemBackend({ roots: ["/workspace"], fileSystem })
+  const rich = capabilitiesComposition({
+    workspace: "/workspace",
+    fsBackend: backend,
+    instructions: false,
+    skills: false,
+  })
+  const nodes = rich.build({})
+  const ids = nodes.map((node) => node.id)
+  assertEquals(ids.includes("fs"), true)
+  assertEquals(ids.includes("fs-tools"), true)
+  assertEquals(ids.includes("fs-write-tools"), true)
+  assertEquals(rich.kinds?.includes("fs.write"), true)
+  // Sin puerto no hay descubrimiento: la composición no finge instrucciones ni skills.
+  assertEquals(ids.includes("instructions"), false)
+  assertEquals(ids.includes("skills"), false)
+
+  // El nodo arranca sobre el backend inyectado, sin puerto local en la composición.
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  const fsNode = nodes.find((node) => node.id === "fs")
+  assert(fsNode !== undefined)
+  await ctx.use(fsNode.component, { id: "s", createdAt: "2026-01-01T00:00:00.000Z" }).await()
+  assertEquals(ctx.fs.writable, true)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("composición: un backend sin escritura no monta la familia de escritura (D252)", () => {
+  const backend = localFileSystemBackend({
+    roots: ["/workspace"],
+    fileSystem: readOnlyFileSystem,
+  })
+  const rich = capabilitiesComposition({
+    workspace: "/workspace",
+    fsBackend: backend,
+    instructions: false,
+    skills: false,
+  })
+  assertEquals(backend.features, {
+    write: false,
+    bytes: false,
+    dirs: false,
+    move: false,
+    links: false,
+  })
+  const ids = rich.build({}).map((node) => node.id)
+  assertEquals(ids.includes("fs"), true)
+  assertEquals(ids.includes("fs-tools"), true)
+  assertEquals(ids.includes("fs-write-tools"), false)
 })
 
 Deno.test("composición: el árbol rico registra las tools de lectura y escritura", async () => {

@@ -25,8 +25,9 @@
  * La escritura (M10) usa `locateTarget`, que aplica las mismas reglas a un destino que puede **no
  * existir**: si no existe, canoniza el directorio padre y conserva el nombre final. Un destino
  * existente se resuelve como en lectura, así que un symlink final que apunta fuera también se
- * rechaza; un padre inexistente o que no sea un directorio es `not_found`, porque crear directorios
- * queda fuera de esta entrega (P13).
+ * rechaza; un padre inexistente o que no sea un directorio es `not_found`, porque `locateTarget` no
+ * crea directorios. Para `mkdir` con padres existe `locateCreatable`, que canoniza el ancestro
+ * existente más profundo y compone el resto.
  *
  * Los roots se canonicalizan una sola vez y se comprueban **solo cuando la resolución termina
  * bien**: cada root debe resolverse y ser un directorio, y un fallo no se memoriza, así que un root
