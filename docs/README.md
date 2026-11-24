@@ -18,7 +18,7 @@ estado vigente o conserva historia.
 | [`confianza.md`](confianza.md)                       | Postura de confianza: qué contiene el harness, qué no, y la receta de contenedor.        |
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D239): estado por fase, qué se decidió y qué se retiró.       |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D261): estado por fase, qué se decidió y qué se retiró.       |
 
 ## Notas de diseño
 
@@ -49,7 +49,6 @@ Análisis de deuda que **no** son planes: no comprometen decisiones, entregas ni
 
 | Documento                                            | Estado                                                                                                                                                                                                                                                                                                                                                                            |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [`fase-17-plan.md`](fase-17-plan.md)                 | **Plan vigente, sin código.** P13 + P14 + `apply_patch` en una fase: `fs` atómico y plugin-first, `apply_patch` con la gramática de Codex y el resultado compacto, con las decisiones **D240–D261** resueltas. Incluye el contrato para un backend sin filesystem local (Workers/navegador: `FsBackend` inyectable y features); la plataforma y los backends quedan en P47–P48. |
 | [`nivel-3.md`](nivel-3.md)                           | **Decisiones cerradas; A1, A2 y B (B.1–B.4) hechas: nivel 3 completo:** paso del nivel 2 al nivel 3, las 24 decisiones con su `D` y el plan de trabajo de §7.1 —A2.1–A2.3 y B.1–B.4—. La Etapa C salió del plan (D205).                                                                                                                                                           |
 | [`modo-serve.md`](modo-serve.md)                     | **Implementado (M18–M20, D179–D182):** `serve` y `web` como composiciones de plugins, `web` operable y superficie por perfil (S3-lite). El roster `plugins.ui` no se compromete (D180).                                                                                                                                                                                           |
 | [`modo-acp.md`](modo-acp.md)                         | **Implementado (M21.0–M21.6, D184–D192):** modo `acp` como transporte para editores, con permisos, tools, diffs y `session/load`; `available_commands_update` descartado.                                                                                                                                                                                                         |
@@ -74,6 +73,8 @@ estado vigente.
   P31–P34.
 - `fase-16-plan`: contención de procesos (P9.3), **cerrada por D233–D238**; Linux con `bwrap`
   verificado y macOS en P40. Deja la deuda P35–P40.
+- `fase-17-plan`: `fs` atómico, observación como plugin y `apply_patch` (P13 + P14), **cerrada por
+  D240–D261**; P13 y P14 cerradas y P41 retirada por D259. Deja P42–P48.
 - [`archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md): el backlog M1–M24 y la deuda
   P1–P40, **archivado por D239**. Se conserva como registro de la comparación y de las fichas; no
   describe el estado vigente ni se actualiza.

@@ -490,7 +490,7 @@ Casos tomados de otros harnesses, evaluados contra las costuras disponibles.
 | Compactación propia                  | pi `examples/extensions/custom-compaction.ts`   | costura de compactación y modelo por sesión | costura ausente  | —                 |
 | Guarda de acción destructiva         | pi `examples/extensions/confirm-destructive.ts` | eventos de ciclo de vida con cancelación    | costura ausente  | —                 |
 | Guarda de repositorio sucio          | pi `examples/extensions/dirty-repo-guard.ts`    | subproceso, cancelación y ciclo de vida     | costura ausente  | —                 |
-| Formatter tras edición               | Claude Code `PostToolUse`                       | hooks de escritura                          | costura ausente  | —                 |
+| Formatter tras edición               | Claude Code `PostToolUse`                       | hooks de escritura                          | expresable hoy   | árbol de sesión   |
 | Allowlist de comandos                | Rorqual `shell` (hoy en el provider)            | política de `approval`                      | expresable hoy   | árbol de sesión   |
 | Proveedor de modelo                  | pi `custom-provider-*`, OpenCode                | sustituir el proveedor de LLM               | composición      | —                 |
 | Puente MCP                           | Claude Code, DSH, OpenCode                      | puerto de subproceso y puente de tools      | composición      | —                 |
@@ -502,8 +502,10 @@ Lecturas del cuadro:
    fiber por sesión (sección 6.2).
 2. **Lo que cambia la identidad no es artefacto.** Proveedores, puentes y backends son composición o
    puertos; es también donde aparecen las dependencias externas.
-3. **Los bloqueos son costuras ausentes, no formato.** Prompt, compactación, escritura, ciclo de
-   vida y superficie de cliente se resuelven añadiendo la costura correspondiente.
+3. **Los bloqueos son costuras ausentes, no formato.** Prompt, compactación, ciclo de vida y
+   superficie de cliente se resuelven añadiendo la costura correspondiente. La escritura ya tiene
+   hooks (`fs/observed`, `fs/write-intent`, `fs/edit-intent`): el formateador es una autoextensión,
+   no deuda del núcleo (D259).
 4. **Un artefacto no hereda privilegios.** Si usa una capacidad, pasa por la autorización de esa
    capacidad. Su `intent` debe declararlo.
 5. **La allowlist de comandos no necesita costura nueva.** `approval` ya recibe el `input` de la

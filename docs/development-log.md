@@ -55,15 +55,19 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 24         | M24.3: `/skill` y subagentes          | cerrada  | 1195              |
 | Etapa 25         | M24.4: conformidad y cierre           | cerrada  | 1195              |
 | Etapa 26         | Fase 16: contención de procesos (P9.3) | cerrada  | 1235              |
+| Etapa 27         | Fase 17: `fs` atómico y `apply_patch`  | cerrada  | 1320              |
 
-La suite vigente es **1235** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; el
-contrato de plataforma es **26/27/26** y el contrato de modos **21/21/21** en los tres hosts. El
+La columna numérica conserva la numeración del roadmap original —la fila 17 es M18—; las fases de
+los planes archivados se numeran por archivo (`fase-16`: contención, `fase-17`: `fs`).
+
+La suite vigente es **1320** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
+suite de plataforma es **30/31/30** y el contrato de modos **21/21/21** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
 `(perfil, hash)` y tools), M16.3 (builder y análisis) y M16.4 (Creator, recarga automática y e2e)
 están hechas; M16.5 (publicación del paquete de autoría) queda fuera de alcance por ahora.
-**La Fase 17 está cerrada** (M18, D179): `serve` y `web` son composiciones de plugins sobre el
-carrier nuevo y la deuda P21 quedó cerrada. **M11 (subagentes) está cerrada** (D193–D200), con la
+**Serve y web (M18, D179) están cerrados**: son composiciones de plugins sobre el carrier nuevo y la
+deuda P21 quedó cerrada. **M11 (subagentes) está cerrada** (D193–D200), con la
 entrada `delegating` y el fan-out acotado. Lo que sigue del backlog es **M17 (REPL extensible)**,
 en curso con la entrega (a) y parte de la (b), y la deuda abierta. **M21 (ACP para editores) está
 cerrada** (M21.1–M21.6, D184–D192): tools y diffs se validaron contra un editor real. **El nivel 3
@@ -73,7 +77,10 @@ Agent Skills se descubre, se anuncia en el prompt y se activa con `load_skill`, 
 `/skills` y `/skill`; deja la deuda **P31–P34**. **La Fase 16 está cerrada** (D233–D238): el sandbox
 de procesos contiene los efectos de archivo de `shell` en Linux con `bwrap`; macOS queda en **P40**,
 Windows en **P37**, la red y las lecturas en **P35** y **P36**, y el backend de contenedor en
-**P39**.
+**P39**. **La Fase 17 está cerrada** (D240–D261): `fs` publica de forma atómica, la observación es
+un plugin con tres hooks, las mutaciones nuevas se montan por familia según las features del
+backend, `apply_patch` habla la gramática de Codex y el resultado para el modelo se separa del diff;
+cierra **P13** y **P14** y retira **P41** por D259. Deja **P42–P48**.
 
 ## Convenciones
 
@@ -3175,8 +3182,8 @@ este log y en la nota o fase que la abre. Esta tabla es solo navegación.
 | -------- | ------------------------------------------------------------------------------------------------------- |
 | P10.6    | [`distribucion.md`](distribucion.md) y [`sdk.md`](sdk.md)                                                |
 | P12      | [`mejoras/contexto.md`](mejoras/contexto.md) y D129                                                      |
-| P13      | [`archive/fase-10b-plan.md`](archive/fase-10b-plan.md) y este log                                        |
-| P14      | [`plugin-first.md`](plugin-first.md) y D131                                                              |
+| P13      | **cerrada** por D240–D261; contrato de M10b en [`archive/fase-10b-plan.md`](archive/fase-10b-plan.md) y cierre en este log |
+| P14      | **cerrada** por D240–D261; [`plugin-first.md`](plugin-first.md) §9 y D131                                |
 | P15      | [`mejoras/mcp.md`](mejoras/mcp.md) y [`archive/fase-11-plan.md`](archive/fase-11-plan.md)                |
 | P16      | [`superficie-terminal.md`](superficie-terminal.md) para la TUI; [`distribucion.md`](distribucion.md) para los bins; el resto, cerrado o fuera de alcance |
 | P17      | [`modelo-extensiones.md`](modelo-extensiones.md) y [`archive/fase-13-plan.md`](archive/fase-13-plan.md)  |
@@ -3186,6 +3193,7 @@ este log y en la nota o fase que la abre. Esta tabla es solo navegación.
 | P28–P30  | [`nivel-3.md`](nivel-3.md) y este log                                                                    |
 | P31–P34  | [`archive/fase-15-plan.md`](archive/fase-15-plan.md) y este log                                          |
 | P35–P40  | [`confianza.md`](confianza.md), [`mejoras/contenedores.md`](mejoras/contenedores.md) y [`archive/fase-16-plan.md`](archive/fase-16-plan.md) |
+| P42–P48  | [`archive/fase-17-plan.md`](archive/fase-17-plan.md) §9 y este log                                        |
 
 **D239 · El backlog se archiva y se reparte por frentes.** La comparación con otros harnesses queda
 como evidencia histórica en `archive/`; el estado de cada mejora vive en este log; la deuda se
@@ -3194,3 +3202,89 @@ ficha o nota de diseño, y ninguna deuda se sigue solo en un documento de trabaj
 acumula historia. Las preguntas `Q` siguen la serie: Q1–Q21 están respondidas en el backlog
 archivado y en este log; Q22–Q26 son las de PTC. Las preguntas del SDK usan `SDK-1`–`SDK-5` para no
 confundirse con la serie `Q`; las de terminal, `T1`–`T5`.
+
+## Etapa 27 — Fase 17. `fs` atómico, plugin-first y `apply_patch` (D240–D261)
+
+**La Fase 17 cerró P13 y P14 y retiró P41.** El plan está en
+[`archive/fase-17-plan.md`](archive/fase-17-plan.md); este cierre registra las decisiones y el
+resultado.
+
+**Entregas.** E17.1: puerto atómico y acotado (`writeFileAtomic`, `readFile(path, maxBytes)`,
+`makeDir`/`remove`/`rename`/`symlink`), backend que publica con `link`/`rename` y guarda por
+descriptor, `locateCreatable`, `FsFeatures`, validación feature↔método y `fsBackend` inyectable.
+E17.2: hooks `fs/observed`/`fs/write-intent`/`fs/edit-intent`, `fs-observation.ts`, capacidad sin
+mapa y separación de `fs-tools.ts`. E17.3: `make_dir`, `remove_path`, `move_path`,
+`create_symlink`, bytes, base64 del núcleo, familias por feature y `fs.delete`. E17.4: parser y
+aplicación de Codex en `fs-patch.ts`, `applyPatch` con una sola aprobación `fs.patch` y resultado
+parcial. E17.5: `modelResult`/`toolResult`, presentación de las operaciones nuevas, backend remoto
+falso, documentación y este cierre.
+
+**Decisiones.**
+
+- **D240 · Tres módulos y la presentación donde estaba.** `fs.ts` conserva capacidad y servicio,
+  `fs-observation.ts` la política, `fs-tools.ts` las tools y `fs-local.ts` el backend; `tool-view.ts`
+  sigue sin conocer `fs`.
+- **D241 · La publicación atómica es del backend.** El puerto local usa temporal en el mismo
+  directorio, `syncData`, `link` para crear sin pisar y `rename` para reemplazar; el modo POSIX se
+  conserva; no se promete `fsync` del directorio; sin `link` la creación cae a comprobar ausencia y
+  renombrar, con la ventana documentada.
+- **D242 · Guarda por descriptor.** `readFile(path, maxBytes)` lee sobre el descriptor abierto y la
+  versión sale de esos bytes; el lock por `targetKey` sigue siendo la sección crítica.
+- **D243 · La observación es un plugin con tres hooks.** `fs/observed` es `serial`; las intenciones
+  son `waterfall`; sin decisión válida la mutación falla cerrada y un árbol sin política arranca.
+- **D244 · No hay segunda política.** `approval` sigue siendo el único seam; la capacidad conserva
+  `kind`, resumen y detalles.
+- **D245 · La contención de `fs` es del backend.** `read-only` es invariante; el backend confinado
+  se diseña en D258 y se implementa en P43; `shell` no cambia.
+- **D246 · Superficie nueva.** `make_dir`, `remove_path` (archivo o directorio vacío), `move_path`
+  (sin sobrescribir), `create_symlink` (extremos dentro de roots) y bytes; cada operación es una
+  feature y una familia de tools, y un feature ausente no registra la tool.
+- **D247 · Dos clases de aprobación.** `fs.write` para crear, reemplazar, editar, `mkdir`, symlink y
+  bytes; `fs.delete` para `remove_path` y el origen de `move_path`; un `kind` sin regla pregunta.
+- **D248 · §15 de la fase 10 sigue salvo el patch.** Entran `apply_patch` y su gramática; siguen
+  fuera la fusión de ediciones (P42) y un endpoint HTTP de diff.
+- **D249 · `shell` y `web` se revisan, no se tocan.** La allowlist y el modo quedan en P46; el
+  dictamen no cambia código.
+- **D250 · Compatibilidad.** Se conservan nombres, esquemas y semántica de las tools existentes; el
+  `.jsonl` no cambia de versión y solo gana el campo aditivo `toolResult` (D257).
+- **D251 · `fsBackend` inyectable.** La composición usa el backend inyectado o el local sobre
+  `fileSystem`; `fileSystem` deja de ser obligatorio y `pathPort` solo se exige con `shell`; el
+  contrato de plataforma no cambia.
+- **D252 · Features en el backend.** `FsFeatures` declara `write`/`bytes`/`dirs`/`move`/`links`, la
+  construcción valida la coherencia feature↔método y la composición monta solo las familias
+  declaradas.
+- **D253 · Base64 host-free.** El codificador vive en el núcleo (`base64.ts`), no en `btoa`/`atob`.
+- **D254 · Portabilidad comprobada con un backend remoto falso.** Un `FsBackend` en memoria sin
+  `realPath`, directorios, symlinks ni `rename` monta solo lectura, escritura, bytes y patch, y la
+  guarda por versión opaca funciona.
+- **D255 · El patch de Codex con la guarda de Rorqual.** Parser tolerante (espacios y heredoc),
+  rechazo de `Environment ID`, matching con unicidad obligatoria, `Add` sin pisar ni crear padres,
+  `Delete` solo archivos, `Move to:` sin sobrescribir, pre-validación completa, aplicación secuencial
+  y `partial` sin rollback; límites de archivos y bytes.
+- **D256 · Una sola aprobación `fs.patch`.** El input es `{ files }` y los detalles llevan el diff
+  acotado por archivo; la clase es propia para que nadie apruebe parches por accidente.
+- **D257 · El resultado del modelo se separa del diff.** `ToolDefinition.modelResult` proyecta lo que
+  ve el modelo; el mensaje `tool` guarda el resultado completo en `toolResult`, que es metadato de
+  UI y no viaja al proveedor; ACP, CLI y cliente web lo leen con caída al contenido.
+- **D258 · La contención de `fs` es un backend confinado (P43).** Modo por llamada, `read-only`
+  terminal sin escalado por aprobación, lecturas acotadas a roots, sin temporales fuera del
+  workspace y la marca `[sandbox: …]`; el diseño queda cerrado, la implementación en P43.
+- **D259 · P41 se retira.** El formateador es una autoextensión sobre los hooks de escritura; no es
+  deuda del núcleo.
+- **D260 · La base de la edición es la lectura que aprueba.** `edit_file` y los `Update` del patch
+  usan la lectura de la misma llamada; la observación solo habilita y `rebased` informa el cambio
+  externo. La fusión sigue en P42.
+- **D261 · P46 rediseñada.** `shell` pierde la allowlist del provider y la puerta pasa a contención +
+  aprobación; `web` conserva hosts hasta P35; la allowlist que quiera un usuario es una política de
+  `approval` de una autoextensión.
+
+**Verificación.** `deno task verify` en 0 con el código de salida real; la suite vigente es
+**1320** pruebas en Deno y el contrato de plataforma cubre la publicación atómica, los bytes, los
+directorios, el rename y el symlink en los tres runtimes. Los tests nuevos incluyen el backend
+remoto falso, el patch con fixtures de Codex y la proyección del resultado.
+
+**Deuda.** P13 y P14 quedan cerradas; P41 se retira. Se abren **P42** (fusión de tres vías y
+re-aprobación), **P43** (backend `fs` confinado con D258), **P44** (DACL y symlinks en Windows),
+**P45** (borrado recursivo), **P46** (`shell`/`web` con D261), **P47** (backends R2/OPFS) y **P48**
+(plataforma Workers y sesiones durables). La tabla de navegación de arriba apunta el detalle al
+plan archivado.

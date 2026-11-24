@@ -56,12 +56,14 @@ al no recibir su puerto y la capacidad no inventa un default.
 
 `LocalFileSystemPort` es el puerto **local** que consume `localFileSystemBackend`; el contrato de la
 capacidad es `FsBackend`, que un runtime remoto (R2, OPFS) puede implementar sin `realPath` ni
-symlinks. El puerto local incluye desde M10 un `writeFile` opcional: las tres plataformas lo
-implementan, y un host que no pudiera escribir montaría solo la lectura (`fsTools` sin
-`fsWriteTools`). Desde la [Fase 17](../docs/fase-17-plan.md) la composición acepta un `FsBackend`
-inyectado y el backend declara sus features: la columna `fs` sigue midiendo el puerto local, y un
-backend remoto es una decisión del host, no una capacidad que declare este paquete (D251). Los
-backends R2/OPFS y la plataforma Workers quedan en P47/P48.
+symlinks. El puerto local implementa `writeFileAtomic` (temporal + `link`/`rename`, D241),
+`readFile(path, maxBytes)` acotado por descriptor (D242) y `makeDir`/`remove`/`rename`/`symlink`;
+las tres plataformas los implementan. Un host que solo lea puede no implementar los mutadores, y el
+backend deriva sus features de los que existan. Desde la
+[Fase 17 cerrada](../docs/archive/fase-17-plan.md) la composición acepta un `FsBackend` inyectado y
+el backend declara sus features: la columna `fs` sigue midiendo el puerto local, y un backend
+remoto es una decisión del host, no una capacidad que declare este paquete (D251). Los backends
+R2/OPFS y la plataforma Workers quedan en P47/P48.
 
 `sandbox` es la primera capacidad opcional: se declara no disponible en los tres runtimes hasta que
 M3 defina el contrato de modos y una plataforma implemente un backend. `mcp` cubre el transporte

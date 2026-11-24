@@ -430,13 +430,14 @@ cerrado.
 ### Fase 4 — Workers (solo núcleo, opcional)
 
 - Implementar `@rorqual/platform-workers` con DO SQLite, D1, R2/DoH, `export default { fetch }`.
-- Dejar `shell`/`fs` fuera o detrás de Sandbox/runner.
+- Dejar `shell` fuera; `fs` puede montarse sobre un `FsBackend` de R2 con features reducidas
+  (D251–D254), sin implementar el backend en esta fase.
 - Criterio: un run con LLM, SSE y approval sobrevive a una expulsión; no entra ningún `Deno.*` ni
   `node:*` en el bundle.
 
-La [Fase 17](fase-17-plan.md) adelanta la parte del contrato sin implementar el target: el
-`FsBackend` se inyecta en la composición y declara features, las tools se montan por familia y la
-atomicidad y la guarda quedan como promesa del backend (D251–D254). Con eso, un host R2/OPFS no
+La [Fase 17 cerrada](archive/fase-17-plan.md) dejó lista la parte del contrato sin implementar el
+target: el `FsBackend` se inyecta en la composición y declara features, las tools se montan por
+familia y la atomicidad y la guarda son promesa del backend (D251–D254). Con eso, un host R2/OPFS no
 necesita emular rutas ni symlinks. La plataforma y los backends siguen fuera, en **P47**/**P48**.
 
 **Esfuerzo total de portabilidad (fases 0–3): 3–5 semanas.** Es un orden de magnitud menor que la

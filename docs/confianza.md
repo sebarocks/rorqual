@@ -23,12 +23,14 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
   tope de salida y autorización por llamada. Si la allowlist incluye un intérprete (`sh`, `python`,
   `deno`) o una herramienta que escribe (`git`), el proceso puede hacer lo que esa herramienta haga
   con los permisos del harness.
-- `fs` acota por los roots del **backend local** y **la escritura es opt-in** (M10/M10b): exige
-  `writable` en el provider, consulta el modo de la sesión, pide aprobación por llamada y aplica una
-  guarda de versión opaca (el backend local usa SHA-256 del contenido) con un lock por `targetKey`.
-  La escritura no está aislada: en `full` escribe con los permisos del proceso, y una sesión
-  `read-only` o sin `writable` la deniega antes de publicar una solicitud. La publicación atómica
-  (temporal + `rename`) no está implementada (P13).
+- `fs` acota por los roots del **backend local** y **la escritura es opt-in** (M10/M10b/Fase 17):
+  exige `writable` en el provider, consulta el modo de la sesión, pide aprobación por llamada y
+  aplica una guarda de versión opaca (el backend local usa SHA-256 del contenido) con un lock por
+  `targetKey`. La observación es un componente (`fs-observation`): sin ella, o sin una decisión
+  `allow`, toda escritura falla cerrada (D243). La escritura no está aislada: en `full` escribe con
+  los permisos del proceso, y una sesión `read-only` o sin `writable` la deniega antes de publicar
+  una solicitud. La contención real por llamada —un backend que aplique la frontera del modo— es
+  **P43**, con el diseño de D258.
 - `web` acota por **allowlist de hosts** y revalida redirects. La red no está contenida por los
   modos: un host permitido es alcanzable.
 - `approval` decide por clase de operación, falla cerrado y desde M4a audita cada solicitud; desde
@@ -73,6 +75,30 @@ En los tres runtimes la declaración de plataforma sigue diciendo `sandbox: fals
 (D233): el backend lo aporta el host y no es un puerto de plataforma. Una sesión `full` reporta
 `enforcement: "none"`; una sesión `read-only` o `workspace-write` **no se crea** si ningún backend
 la aplica, y el arranque falla con el motivo del probe.
+
+
+## 2bis. Qué promete la escritura de `fs`
+
+- **Publicación atómica (D241).** El backend local escribe un temporal en el mismo directorio, lo
+  sincroniza y lo publica con `link` (creación sin pisar) o `rename` (reemplazo). Un lector
+  concurrente ve el contenido viejo o el nuevo completo, nunca un prefijo, y un fallo no deja el
+  destino truncado ni temporales. **No se promete `fsync` del directorio**: la durabilidad ante un
+  corte de energía queda fuera de la garantía, porque el runtime no expone esa operación en todas
+  las plataformas. En Windows la DACL no se conserva y el enlace a directorio exige privilegio
+  (**P44**).
+- **Guarda por versión (D242, D260).** La lectura es acotada por descriptor y la versión sale de
+  esos mismos bytes. Una escritura reemplaza solo contra la versión que la política observó; una
+  edición usa como base la lectura de la misma llamada, que es la que produjo el diff aprobado. Un
+  cambio entre la aprobación y la escritura falla con `conflict`; uno anterior fuera del ancla se
+  aplica con `rebased: true`.
+- **Sin backend confinado todavía (P43).** `fs` no aísla: escribe con los permisos del proceso
+  dentro de los roots del backend local, y `shell` puede escribir donde el proceso pueda. D258 fija
+  la forma de la solución —modo por llamada, `read-only`/`workspace-write`, sin escalado por
+  aprobación, sin temporales fuera del workspace y la marca `[sandbox: file access denied under
+  <mode> mode]`— pero no se implementa en esta fase.
+- **El parche no es transaccional (D255).** `apply_patch` pre-valida todo antes de escribir; si una
+  escritura falla a mitad, lo aplicado queda y el resultado lo dice con `partial: true`, `applied` y
+  `failed`. No hay rollback ni copias de seguridad.
 
 ## 3. Las cuatro respuestas legítimas
 

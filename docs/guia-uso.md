@@ -509,8 +509,9 @@ opciones que esa composición declara. No aporta módulos, rutas ni secretos: es
 lanzador valida antes de montar nada.
 
 Un hogar recién creado arranca con dos perfiles sembrados: **`dev`**, que declara el plugin
-incorporado `capabilities` —`read_file`, `list_dir`, `write_file` y `edit_file`, más `run_command`
-con la allowlist de `shell` del despliegue—, y **`creator`**, que declara la composición de autoría
+incorporado `capabilities` —`read_file`, `list_dir`, `write_file`, `edit_file`, `remove_path`,
+`make_dir`, `move_path`, `create_symlink`, las tools binarias y `apply_patch`, más `run_command` con
+la allowlist de `shell` del despliegue—, y **`creator`**, que declara la composición de autoría
 y despliegue. Ninguno se aplica solo: sin `--profile dev` o `--profile creator` el arranque sigue
 siendo `default`. La siembra ocurre en el primer arranque que toca el hogar, es idempotente y no
 pisa una declaración existente.
@@ -532,7 +533,10 @@ pisa una declaración existente.
   "plugins": [{ "id": "capabilities" }],
   "mode": "repl",
   "executionMode": "full",
-  "capabilities": { "fs": { "maxBytes": 1048576 }, "approval": { "policy": { "fs.write": "ask" } } }
+  "capabilities": {
+    "fs": { "maxBytes": 1048576, "maxPatchFiles": 20 },
+    "approval": { "policy": { "fs.write": "ask", "fs.delete": "ask", "fs.patch": "ask" } }
+  }
 }
 ```
 
@@ -553,9 +557,9 @@ Reglas que conviene conocer:
   despliegue declara su allowlist en código; los tres arneses de hoy declaran `shell` con una
   allowlist de desarrollo (`cat`, `cp`, `find`, `git`, `grep`, `head`, `ls`, `mkdir`, `mv`, `rg`,
   `rm`, `sed`, `tail`, `wc`) y todavía no declaran `web`.
-- **`approval.policy` es una tabla por clase de operación** (`shell`, `fs.write`, `web.mutate`,
-  `extension.install`, las que declare el despliegue). Lo omitido decide `ask`; la política decide
-  primero y las reglas persistentes solo afinan el `ask`.
+- **`approval.policy` es una tabla por clase de operación** (`shell`, `fs.write`, `fs.delete`,
+  `fs.patch`, `web.mutate`, `extension.install`, las que declare el despliegue). Lo omitido decide
+  `ask`; la política decide primero y las reglas persistentes solo afinan el `ask`.
 - **La composición por defecto sigue siendo `default`.** Un perfil es la forma de elegir
   `capabilities`, que monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay
   store. `delegating` es la misma composición más subagentes (M11): registra `subagent_explore`
@@ -796,11 +800,11 @@ de ejemplo vive en [`examples/skills/release-notes`](../examples/skills/release-
 pasa `skills-ref validate`; `deno task smoke:skills` la descubre, la anuncia y la carga con el
 puerto real.
 
-### Escritura y edición de archivos (M10/M10b)
+### Escritura, mutaciones y parches (M10/M10b/Fase 17)
 
-La lectura es la composición por defecto; escribir es **opt-in**. Se monta el backend local y
-`fsProvider` con `writable: true`, y se añade `fsWriteTools`, que registra `write_file` y
-`edit_file`:
+La lectura es la composición por defecto; escribir es **opt-in**. Se monta el backend local,
+`fsProvider` con `writable: true`, la **política de observación** como componente y las familias de
+tools que el backend permita:
 
 ```ts
 // El backend local resuelve roots, symlinks y la versión; la capacidad aporta la política.
@@ -808,39 +812,101 @@ const fsBackend = localFileSystemBackend({ roots: [workspace], fileSystem: denoF
 const composition = [
   // …prompt, entorno, instrucciones, medidor y compactación
   fsProvider({ backend: fsBackend, writable: true }),
+  fsObservationPolicy(), // sin ella, toda escritura falla cerrada (D243)
   fsTools(), // read_file, list_dir
-  fsWriteTools(), // write_file, edit_file
+  fsWriteTools(), // write_file, edit_file, remove_path
+  fsDirTools(), // make_dir
+  fsMoveTools(), // move_path
+  fsLinkTools(), // create_symlink
+  fsByteTools(), // read_binary_file, write_binary_file
+  fsPatchTools(), // apply_patch
   approvalComponent({ policy: (op) => op.kind === "fs.write" ? "ask" : "allow" }),
   agentComponent(),
 ]
 ```
 
-La política vive en el servicio, no en la tool:
+La composición por defecto monta la política estándar y solo las familias que `fsBackend.features`
+declara: un backend sin directorios no registra `make_dir`, en vez de registrar una tool que falla
+(D252). Un backend remoto (R2/OPFS) se inyecta con `fsBackend` y no necesita `fileSystem` (D251).
 
-- **Modo.** `containment.mode === "read-only"` deniega la mutación antes de pedir autorización. Sin
-  `writable`, el servicio también falla cerrado y `fsWriteTools` no se puede montar.
-- **Guarda.** Escribir o editar un archivo **existente** exige haberlo leído en esa sesión y que su
-  versión no haya cambiado desde entonces; si no, `conflict`. Un archivo nuevo se crea sin lectura
-  previa si el directorio padre existe. La versión es **opaca**: el backend local usa SHA-256 del
-  contenido, no la fecha de modificación. Editar exige además una observación `present`.
-- **Edición.** `edit_file` hace reemplazo exacto: sin `replace_all` el texto debe aparecer una sola
-  vez. Cero apariciones, varias sin `replace_all` o un reemplazo que no cambia nada son
-  `invalid_input`.
-- **Límites por sesión.** `maxBytes` y `maxEntries` son política viva de la sesión; el backend los
-  recibe en cada operación. `fs.update` cambia los de esa sesión y no los de otra que comparta el
-  mismo backend. `maxBytes` acota el contenido escrito además del leído; crear directorios,
-  binarios, borrar o renombrar no está en esta entrega (P13).
-- **Concurrencia.** El backend local serializa las mutaciones del mismo `targetKey` con un lock, así
-  que dos escrituras internas no se pisan: la segunda revalida y falla con `conflict`. Sin
-  publicación atómica (temporal + `rename`) una lectura concurrente puede ver un archivo a medio
-  escribir; eso queda en P13.
-- **Autorización y auditoría.** Cada escritura pide `kind: "fs.write"` con el delta en el resumen
-  (`Replace … (4 → 6 bytes)`), nunca el contenido, y se audita como operación `irreversible`.
+**Observación (D243, D260).** `fs-observation` mantiene el mapa por sesión. Escribir un archivo
+existente exige haberlo leído y que la versión no haya cambiado desde entonces; crear no exige
+lectura. `edit_file` y los `Update` de un parche usan como base la lectura **de la misma llamada**,
+no la que hizo el modelo turnos atrás: un cambio externo fuera del ancla se aplica y el resultado
+marca `rebased: true`; un cambio entre la aprobación y la escritura sigue fallando con `conflict`.
+Sin política montada, o sin decisión de la política, la escritura falla cerrada.
+
+**Publicación atómica (D241).** El backend local escribe un temporal en el mismo directorio, lo
+sincroniza y lo publica con `link` (creación sin pisar) o `rename` (reemplazo). Un lector ve el
+contenido viejo o el nuevo completo, nunca un prefijo; no quedan temporales tras un fallo; el modo
+POSIX se conserva. No se promete `fsync` del directorio: la durabilidad ante un corte de energía no
+es parte de la garantía. En Windows la DACL no se preserva y el enlace a directorio exige
+privilegio (**P44**).
+
+**Herramientas nuevas.**
+
+| Tool                 | Hace                                                              | Aprobación |
+| -------------------- | ----------------------------------------------------------------- | ---------- |
+| `make_dir`           | Crea un directorio; `parents` por defecto `true`                  | `fs.write` |
+| `remove_path`        | Borra un archivo o un directorio **vacío**                        | `fs.delete` |
+| `move_path`          | Mueve sin sobrescribir; cruzar dispositivos es `invalid_input`    | `fs.delete` |
+| `create_symlink`     | Crea un enlace; los dos extremos deben caer dentro de los roots   | `fs.write` |
+| `read_binary_file`   | Lee bytes como base64; tope `maxBytes`                            | —          |
+| `write_binary_file`  | Escribe bytes desde base64; base = lectura de la misma llamada    | `fs.write` |
+| `apply_patch`        | Aplica un parche de varios archivos (ver abajo)                   | `fs.patch` |
+
+`remove_path` y `move_path` rechazan un root declarado; un directorio con entradas no se borra
+(recursivo en **P45**). El servicio expone los mismos métodos y aplica las mismas puertas:
+`makeDirectory`, `removePath`, `movePath`, `createSymlink`, `readBinaryFile`, `writeBinaryFile` y
+`applyPatch`.
+
+**Límites y política viva.** `maxBytes` acota lo leído, lo escrito y cada archivo de un parche;
+`maxEntries` el listado; `maxPatchFiles` (20) y `maxPatchBytes` (512 KiB) el parche. `fs.update`
+cambia los límites de esa sesión y no los de otra que comparta backend.
+
+**`apply_patch` (D255–D256).** Habla la gramática de Codex y se autoriza **una sola vez** por
+parche, después de pre-validar y antes de escribir:
+
+```text
+*** Begin Patch
+*** Add File: src/new.ts
++export const x = 1
+*** Update File: src/app.ts
+*** Move to: src/main.ts
+@@ function main() {
+ const a = 1
+-const b = 2
++const b = 3
+*** End of File
+*** Delete File: src/old.ts
+*** End Patch
+```
+
+- El bloque buscado debe ser **único** en el nivel que acierta de la escalera exacto → sin espacios
+  finales → sin espacios a ambos lados; si aparece dos veces, `invalid_input` con el remedio de dar
+  más contexto. Un match no exacto se informa con `fuzzy`.
+- `Add` no pisa ni crea directorios padre (usa `make_dir`); `Update` exige lectura previa; `Delete`
+  solo borra archivos; `Move to:` exige la feature `move`, no sobrescribe y se hace como crear el
+  destino + borrar el origen (no es atómico como conjunto).
+- Si algo falla en la validación no se toca ningún archivo. Si una escritura falla a mitad, lo
+  aplicado queda y el resultado lo dice con `partial: true`, `applied` y `failed`; no hay rollback.
+- `*** Environment ID:` se rechaza y la gramática no admite binarios, symlinks ni directorios.
+
+El resultado para el modelo es compacto (`{ path, operation, bytes, version?, replacements? }` y,
+en el parche, `{ files, additions, deletions, partial? }`): el diff queda en `toolResult` del
+mensaje como metadato de UI y no viaja al proveedor (D257).
 
 ```ts
 await ctx.fs.writeTextFile("notes.txt", "nueva versión") // tras ctx.fs.readTextFile("notes.txt")
 await ctx.fs.editTextFile("notes.txt", { oldText: "nueva", newText: "otra" })
+await ctx.fs.makeDirectory("docs/guias")
+await ctx.fs.applyPatch(patchText)
 ```
+
+**Autorización y auditoría.** `fs.write` cubre crear, reemplazar, editar, `make_dir`, symlink y
+bytes; `fs.delete` cubre `remove_path` y el origen de `move_path`; `fs.patch` es una clase propia
+para que un despliegue que solo declara `fs.write` sea preguntado por los parches. Cada decisión se
+audita como operación `irreversible`, y el resumen lleva el delta, nunca el contenido entero.
 
 ### MCP: servidores externos (M12)
 

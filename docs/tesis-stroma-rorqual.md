@@ -696,7 +696,7 @@ mecanismos especiales del núcleo.
 | `prompt`     | Servicio con registro de secciones y contextos durables; colapso en el proveedor. | `prompt.assemble` (P12).             |
 | `tokenMeter` | Medición del contexto con uso del proveedor y estimación 4 chars/token.           | Tokenizer real (P12).                |
 | `compaction` | Contrato con backend, entrada `compaction` y hooks before/after.                  | Poda y compactación nativa (P12).    |
-| `fs`         | Lectura y escritura acotadas por roots; guarda por contenido y aprobación.        | `apply_patch` y atómicos (P13).      |
+| `fs`         | Lectura acotada y publicación atómica; observación como plugin, mutaciones por familia y `apply_patch` (Fase 17). | Contención por llamada (P43) y fusión de ediciones (P42). |
 | `web`        | Allowlist de hosts, redirects revalidados.                                        | Aprobación por host.                 |
 | `shell`      | Allowlist, roots de `cwd`, plazo, tope, aprobación y modo de ejecución.           | Red y lecturas (P35, P36).           |
 | `approval`   | Política, auditoría durable y reglas persistentes por operación exacta.           | Ámbito `session` y UI de reglas.     |

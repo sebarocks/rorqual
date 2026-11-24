@@ -42,7 +42,10 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 - Prompt por secciones, `environment`, `AGENTS.md`/`CLAUDE.md`, medidor de tokens y compactación.
 - Skills conforme a Agent Skills (M24): catálogo `name`+`description` en el prompt y `load_skill`
   para traer el cuerpo y los recursos bajo demanda, desde `.rorqual/skills` y `.agents/skills`.
-- `read_file`, `list_dir`, `write_file` y `edit_file` con aprobación y versión SHA-256.
+- `fs` con aprobación y versión opaca: `read_file`, `list_dir`, `write_file`, `edit_file`,
+  `remove_path`, `make_dir`, `move_path`, `create_symlink`, lectura/escritura binaria y
+  `apply_patch` (gramática de Codex). Publicación atómica, observación como plugin y tools por
+  familia según las features del backend.
 - `run_command` y `http_fetch` con allowlist, timeout y límites de salida o tamaño.
 - MCP por stdio y HTTP, con `tool_search` para exposición diferida; por sesión, con el servidor que
   traiga el editor (`acp --client-mcp`).
@@ -240,11 +243,12 @@ rorqual --profile dev repl           # el modo puede venir del perfil
 rorqual --show repl --profile dev    # selección validada, sin montar
 ```
 
-La composición `capabilities` monta `approval`, `fs` escribible con sus tools y las extensiones
-cuando hay store; `shell` y `web` solo si el despliegue declara su allowlist. Los tres arneses
-declaran ya `shell` con una allowlist de desarrollo (`cat`, `cp`, `find`, `git`, `grep`, `head`,
-`ls`, `mkdir`, `mv`, `rg`, `rm`, `sed`, `tail`, `wc`), así que `--profile dev` da `read_file`,
-`write_file`, `edit_file` y `run_command` con aprobación por llamada; `web` sigue sin declararse. En
+La composición `capabilities` monta `approval`, `fs` escribible con sus tools —lectura, escritura,
+mutaciones, bytes y `apply_patch`— y las extensiones cuando hay store; `shell` y `web` solo si el
+despliegue declara su allowlist. Los tres arneses declaran ya `shell` con una allowlist de desarrollo
+(`cat`, `cp`, `find`, `git`, `grep`, `head`, `ls`, `mkdir`, `mv`, `rg`, `rm`, `sed`, `tail`, `wc`),
+así que `--profile dev` da las tools de `fs` y `run_command` con aprobación por llamada; `web` sigue
+sin declararse. En
 Deno, ese perfil necesita además `--allow-run` con la misma lista y `bwrap` para el sandbox de
 procesos. Sin perfil rige `default`, que es
 la de M15.
@@ -303,7 +307,7 @@ documentos vivos son:
   la portabilidad completa.
 - [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
   procedimiento de release.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D239) y deuda,
+- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D261) y deuda,
   fase por fase.
 - [`docs/ptc.md`](docs/ptc.md) — nota de diseño del modo código/PTC, con cinco preguntas abiertas.
 - [`docs/sdk.md`](docs/sdk.md) — nota del SDK de integración, atada a P10.6 y a `distribucion.md`.

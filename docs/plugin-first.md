@@ -8,7 +8,7 @@
 | Origen       | Estrategia de la etapa 4 (D127–D129), contraste con DSH y requisito del despliegue de extensiones (M14, M16)                                                       |
 | Ámbito       | `@rorqual/harness`, plataformas, ejemplos y composiciones                                                                                                          |
 | Verificación | Checklist de §7 en la revisión de cada entrega                                                                                                                     |
-| Deuda        | **P14**: descomposición plugin-first de `fs` (M10) y revisión de `shell` y `web`. Planificada en [`fase-17-plan.md`](fase-17-plan.md) con las decisiones D240–D261 |
+| Deuda        | **P14** cerrada en la Fase 17 (D240–D261). Quedan **P43** (contención de `fs`), **P46** (`shell`/`web`), **P47/P48** (backends y plataforma Workers) |
 
 ## 1. Por qué
 
@@ -158,20 +158,22 @@ contrato y backend:
   revalida bajo un lock por `targetKey`.
 - El resultado lleva `before`/`after` (opcionales) para que un plugin de diff exista sin releer.
 
-Lo que sigue en **P14**:
+**P14 se cierra en la Fase 17 (D240–D261).** La descomposición quedó así:
 
-| Pendiente                                                 | Debería ser                                                            |
-| --------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `readTextFile` registra la observación en la capacidad    | Plugin de observación alimentado por `fs/observed`                     |
-| `approval.authorize` dentro de la capacidad               | Política de autorización (plugin) sobre el seam de tools o un servicio |
-| `containment.mode === "read-only"` dentro de la capacidad | Backend/política de contención por llamada, compartida con `shell`     |
-| Sin `fs/observed` ni intenciones en los eventos           | Eventos `fs/write-intent`, `fs/edit-intent` y `fs/observed`            |
-| `writeFile` directo, sin publicación atómica              | Publicación temporal + `rename`/`link` y `fsync` (P13/P14)             |
-| Un solo módulo con provider y tools                       | Provider, política, tools y presentación en componentes separados      |
+| Pendiente en M10                                       | Dónde está hoy                                                                 |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| La observación vivía en la capacidad                   | `fsObservationPolicy` (`fs-observation.ts`), con `fs/observed` y los waterfalls de intención (D243) |
+| `approval.authorize` dentro de la capacidad            | Se queda: `approval` es el seam único y no se duplica (D244)                   |
+| `read-only` dentro de la capacidad                     | Sigue como invariante; la contención real es un backend confinado y va a **P43** (D245, D258) |
+| Sin eventos de intención                               | `fs/write-intent` y `fs/edit-intent`, con decisión/veto de la política         |
+| `writeFile` directo, sin publicación atómica           | `writeFileAtomic`: temporal + `link`/`rename`, sin `fsync` de directorio (D241) |
+| Un solo módulo con provider y tools                    | `fs.ts`, `fs-observation.ts`, `fs-tools.ts` y `fs-local.ts`; presentación en `tool-view.ts` |
+| —                                                      | `FsFeatures` y `fsBackend` inyectable con familias de tools (D251–D252); `apply_patch` y `modelResult` (D255–D257) |
 
-La deuda **P14** registra esta descomposición. No bloquea M12/M11/M15, pero sí debe resolverse antes
-de que una extensión (M14) quiera cambiar la política de escritura. El contrato y el backend están
-en [`fase-10b-plan.md`](archive/fase-10b-plan.md); M10b no mueve todavía la política a plugins.
+La autorización no se movió porque [`plugin-first.md` §10](plugin-first.md#L224-L232) prohíbe
+duplicarla en dos capas (D244). La contención por llamada necesita un backend que aplique la
+frontera y queda en **P43** con el diseño de D258. El contrato y el backend de M10b están en
+[`fase-10b-plan.md`](archive/fase-10b-plan.md).
 
 ### M12 — cumple
 
@@ -185,8 +187,8 @@ componentes de la sesión (`mcpToolsComponent`, `toolSearchComponent`); la búsq
 
 La excepción deliberada sigue siendo la de `fs`: el **enforcement** no se mueve a un plugin. Una
 extensión que llame al handle del cliente no existe —el handle se pasa en código— y una que llame a
-una tool pasa por el registro y la aprobación. **P14** sigue con la descomposición de `fs`; **P15**
-con la reconexión, los recursos y el SDK como oráculo de pruebas.
+una tool pasa por el registro y la aprobación. **P14** cerró la descomposición de `fs` en la Fase
+17; **P15** sigue con la reconexión, los recursos y el SDK como oráculo de pruebas.
 
 ### `shell` y `web` — misma forma
 
@@ -213,26 +215,22 @@ La extensión generada puede inyectar servicios (`prompt`, `tokenMeter`, `compac
 registrar tools. Para que pueda **reemplazar** una política, la política debe ser un servicio o un
 evento, no una rama interna. Con D131, el contrato de autoría de M14 incluye esa puerta.
 
-## 9. Deuda (P14)
+## 9. Deuda: P14 cerrada
 
-Descomponer `fs` según §8: contrato con identidad/versión opacas y outcomes con `before`/`after`;
-provider mínimo sobre un puerto con lock y escritura atómica; plugin de observación con los tres
-eventos; política de autorización; contención por llamada compartida con `shell`; tools y
-presentación separadas; composición por defecto con la política segura. Revisar después `shell` y
-`web`.
+**P14 se cerró en la Fase 17** junto con **P13** y `apply_patch` (D240–D261). La observación es un
+componente con tres hooks; la autorización sigue en `approval` (D244); la contención por llamada es
+un backend confinado con el diseño de D258 y pasa a **P43**; las tools se agrupan por familia sobre
+un `FsBackend` que declara features, así que un host sin filesystem local monta solo lo que puede
+ofrecer (D251–D252, R2/OPFS en **P47**/**P48**). La publicación es atómica por contrato del backend
+(D241) y la lectura es acotada por descriptor (D242). `apply_patch` entra con la gramática de Codex
+y la guarda de Rorqual (D255–D256); el resultado para el modelo se separa del diff, que pasa a
+metadato de UI (D257). **P41 se retira** (D259): el formateador es una autoextensión sobre los hooks
+de escritura. `shell` y `web` se dictaminan sin cambios de código (D249) y su forma queda en
+**P46** (D261): `shell` sin allowlist con la puerta de contención + aprobación, y la allowlist como
+política de `approval` de una autoextensión; `web` conserva hosts hasta **P35**.
 
-La fase está planificada en [`fase-17-plan.md`](fase-17-plan.md) junto con **P13** y `apply_patch`.
-Las decisiones D240–D261 fijan el alcance: la autorización se queda en `approval` (D244), la
-contención por llamada es del backend con diseño cerrado y pasa a **P43** (D245, D258), y la
-revisión de `shell`/`web` se dictamina sin cambios de código (D249); su forma queda en P46/D261:
-`shell` sin allowlist con la puerta del `containment`, y la allowlist como política de `approval` de
-una autoextensión. El `FsBackend` pasa a inyectarse en la composición y declara sus features
-(D251–D252): un backend sin filesystem local (R2/OPFS) monta solo las tools que puede ofrecer, y los
-backends reales quedan en **P47**/**P48**.
-`apply_patch` entra con la gramática de Codex y la guarda de Rorqual (D255–D256), y el resultado
-para el modelo se separa del diff, que pasa a metadato de UI (D257). **P41 se retira** (D259): el
-formateador es una autoextensión sobre los hooks de escritura, no una deuda del núcleo. Esta
-sección se actualiza al cerrar la fase.
+El plan cerrado está en [`archive/fase-17-plan.md`](archive/fase-17-plan.md) y las decisiones en
+[`development-log.md`](development-log.md).
 
 ## 10. No objetivos
 
