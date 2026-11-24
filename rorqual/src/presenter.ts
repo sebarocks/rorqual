@@ -13,6 +13,7 @@
 import { createStyler, type Styler } from "./ansi.ts"
 import { type HarnessEvent, type Message, type ToolCall, UNSERIALIZABLE } from "./contracts.ts"
 import { sanitizeText, type Segment, toolView, type ViewLine } from "./tool-view.ts"
+import { stringifyResult } from "./result.ts"
 
 /**
  * Línea del prompt de aprobación.
@@ -172,15 +173,20 @@ export function linePresenter(options: LinePresenterOptions): Presenter {
             ? calls.get(message.toolCallId)
             : undefined
           if (rich && message.toolCallId !== undefined) calls.delete(message.toolCallId)
+          // La vista lee el resultado completo del metadato de UI; el mensaje al modelo puede ser la
+          // proyección compacta (D257). Sin metadato, cae al contenido de siempre.
+          const payload = message.toolResult === undefined
+            ? message.content
+            : stringifyResult(message.toolResult)
           const body = rich && message.name !== undefined
-            ? toolView(message.name)?.result?.(message.content, call)
+            ? toolView(message.name)?.result?.(payload, call)
             : undefined
           if (body !== undefined) {
             // El cuerpo va sangrado dos espacios: la cabecera ya nombra la tool y su objetivo.
             for (const line of body) output(`  ${render(line)}`)
             return
           }
-          output(`Tool result: ${sanitizeText(truncate(message.content))}`)
+          output(`Tool result: ${sanitizeText(truncate(payload))}`)
         }
       } else if (event.type === "run.completed") {
         calls.clear()

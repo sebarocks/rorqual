@@ -122,6 +122,38 @@ Deno.test("una escritura se cierra como diff con el before y el after del result
   }])
 })
 
+Deno.test("el diff de ACP sale de toolResult cuando el modelo recibe la proyección (D257)", () => {
+  const call = { id: "call-5", name: "write_file", input: { path: "/project/a.ts" } }
+  const update = toolCallUpdateFor({
+    role: "tool",
+    name: "write_file",
+    toolCallId: "call-5",
+    content: JSON.stringify({ path: "/project/a.ts", operation: "update", bytes: 10 }),
+    toolResult: {
+      operation: "update",
+      bytes: 10,
+      before: "viejo",
+      after: "nuevo",
+    },
+  }, call)
+  assertEquals(update.status, "completed")
+  assertEquals(update.content, [{
+    type: "diff",
+    path: "/project/a.ts",
+    oldText: "viejo",
+    newText: "nuevo",
+  }])
+  assertEquals(
+    update.rawOutput,
+    JSON.stringify({
+      operation: "update",
+      bytes: 10,
+      before: "viejo",
+      after: "nuevo",
+    }),
+  )
+})
+
 Deno.test("sin ruta en la llamada no se inventa un diff: el resultado va como texto", () => {
   const update = toolCallUpdateFor({
     role: "tool",

@@ -261,6 +261,163 @@ const runCommandView: ToolView = {
   },
 }
 
+// --- mutaciones nuevas (E17.3) -----------------------------------------------
+
+/** Ruta de presentación del `target` de una mutación. */
+function targetPath(parsed: Record<string, unknown>): string | undefined {
+  const target = asRecord(parsed.target)
+  const display = target?.displayPath
+  return typeof display === "string" ? display : undefined
+}
+
+/** Vista de una mutación sin contenido: cabecera con su ruta y cuerpo de una línea. */
+function mutationView(name: string, operation: string, message: string): ToolView {
+  return {
+    call(input) {
+      const path = pathOf(input)
+      if (path === undefined) return undefined
+      return line(seg(name, "name"), seg(" "), seg(shortTarget(path), "target"))
+    },
+    result(content) {
+      const parsed = parseObject(content)
+      if (parsed === undefined) return undefined
+      const failure = failureOf(parsed)
+      if (failure !== undefined) return [failureLine(failure)]
+      const path = targetPath(parsed)
+      if (parsed.operation !== operation || path === undefined) return undefined
+      return [line(seg(message, "ok"), seg(" · ", "dim"), seg(shortTarget(path), "dim"))]
+    },
+  }
+}
+
+const makeDirView = mutationView("make_dir", "mkdir", "ready")
+const removePathView = mutationView("remove_path", "delete", "deleted")
+
+const movePathView: ToolView = {
+  call(input) {
+    const record = asRecord(input)
+    const path = pathOf(input)
+    const destination = record?.destination
+    if (path === undefined || typeof destination !== "string" || destination.length === 0) {
+      return undefined
+    }
+    return line(
+      seg("move_path", "name"),
+      seg(" "),
+      seg(shortTarget(path), "target"),
+      seg(" → ", "dim"),
+      seg(shortTarget(destination), "target"),
+    )
+  },
+  result(content) {
+    const parsed = parseObject(content)
+    if (parsed === undefined) return undefined
+    const failure = failureOf(parsed)
+    if (failure !== undefined) return [failureLine(failure)]
+    const path = targetPath(parsed)
+    if (parsed.operation !== "move" || path === undefined) return undefined
+    return [line(seg("moved", "ok"), seg(" · ", "dim"), seg(shortTarget(path), "dim"))]
+  },
+}
+
+const createSymlinkView: ToolView = {
+  call(input) {
+    const record = asRecord(input)
+    const path = pathOf(input)
+    const target = record?.target
+    if (path === undefined || typeof target !== "string" || target.length === 0) return undefined
+    return line(
+      seg("create_symlink", "name"),
+      seg(" "),
+      seg(shortTarget(path), "target"),
+      seg(" → ", "dim"),
+      seg(shortTarget(target), "target"),
+    )
+  },
+  result(content) {
+    const parsed = parseObject(content)
+    if (parsed === undefined) return undefined
+    const failure = failureOf(parsed)
+    if (failure !== undefined) return [failureLine(failure)]
+    const path = targetPath(parsed)
+    if (parsed.operation !== "symlink" || path === undefined) return undefined
+    return [line(seg("linked", "ok"), seg(" · ", "dim"), seg(shortTarget(path), "dim"))]
+  },
+}
+
+const readBinaryFileView: ToolView = {
+  call(input) {
+    const path = pathOf(input)
+    if (path === undefined) return undefined
+    return line(seg("read_binary_file", "name"), seg(" "), seg(shortTarget(path), "target"))
+  },
+  result(content) {
+    const parsed = parseObject(content)
+    if (parsed === undefined) return undefined
+    const failure = failureOf(parsed)
+    if (failure !== undefined) return [failureLine(failure)]
+    const bytes = parsed.bytes
+    if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0) return undefined
+    // Sin diff: son bytes, y el base64 no se pinta.
+    return [line(seg(formatBytes(bytes), "dim"), seg(" · ", "dim"), seg("base64", "dim"))]
+  },
+}
+
+const writeBinaryFileView: ToolView = {
+  call(input) {
+    const path = pathOf(input)
+    if (path === undefined) return undefined
+    return line(seg("write_binary_file", "name"), seg(" "), seg(shortTarget(path), "target"))
+  },
+  result(content) {
+    const parsed = parseObject(content)
+    if (parsed === undefined) return undefined
+    const failure = failureOf(parsed)
+    if (failure !== undefined) return [failureLine(failure)]
+    const bytes = parsed.bytes
+    if (parsed.operation !== "write-bytes" || typeof bytes !== "number") return undefined
+    return [line(seg("wrote", "ok"), seg(` · ${formatBytes(bytes)}`, "dim"))]
+  },
+}
+
+const applyPatchView: ToolView = {
+  call(input) {
+    const record = asRecord(input)
+    const patch = record?.patch
+    if (typeof patch !== "string") return undefined
+    const files = (patch.match(/^\*\*\* (?:Add|Update|Delete) File:/gm) ?? []).length
+    return line(
+      seg("apply_patch", "name"),
+      seg(` · ${files} ${files === 1 ? "file" : "files"}`, "dim"),
+    )
+  },
+  result(content) {
+    const parsed = parseObject(content)
+    if (parsed === undefined) return undefined
+    const failure = failureOf(parsed)
+    if (failure !== undefined) return [failureLine(failure)]
+    const files = Array.isArray(parsed.files) ? parsed.files.length : undefined
+    const additions = typeof parsed.additions === "number" ? parsed.additions : 0
+    const deletions = typeof parsed.deletions === "number" ? parsed.deletions : 0
+    if (files === undefined) return undefined
+    const partial = parsed.partial === true
+    const head: Segment[] = [
+      seg(partial ? "partial" : "applied", partial ? "warn" : "ok"),
+      seg(` · ${files} ${files === 1 ? "file" : "files"}`, "dim"),
+      seg(` · +${additions} -${deletions}`, "dim"),
+    ]
+    const lines: ViewLine[] = [head]
+    if (partial) {
+      const failed = asRecord(parsed.failed)
+      const path = failed?.path
+      if (typeof path === "string") {
+        lines.push(line(seg("failed · ", "fail"), seg(shortTarget(path), "dim")))
+      }
+    }
+    return lines
+  },
+}
+
 /** Líneas de un flujo, recortadas, con el resumen del resto. */
 function cappedLines(lines: readonly string[], limit: number, tone: Tone): ViewLine[] {
   const shown = lines.slice(0, limit)
@@ -290,6 +447,13 @@ const VIEWS: Readonly<Record<string, ToolView>> = {
   write_file: writeFileView,
   edit_file: editFileView,
   run_command: runCommandView,
+  make_dir: makeDirView,
+  remove_path: removePathView,
+  move_path: movePathView,
+  create_symlink: createSymlinkView,
+  read_binary_file: readBinaryFileView,
+  write_binary_file: writeBinaryFileView,
+  apply_patch: applyPatchView,
 }
 
 /** Vista de una tool por nombre; `undefined` si no tiene formato propio. */

@@ -52,7 +52,7 @@ Deno.test("agent runs tool calls, records the transcript, and returns the final 
       content: "",
       toolCalls: [{ id: "call-1", name: "add", input: { a: 2, b: 3 } }],
     },
-    { role: "tool", name: "add", toolCallId: "call-1", content: "5" },
+    { role: "tool", name: "add", toolCallId: "call-1", content: "5", toolResult: 5 },
     { role: "assistant", content: "5" },
   ])
   assertEquals(prompts[1].at(-1), {
@@ -60,6 +60,7 @@ Deno.test("agent runs tool calls, records the transcript, and returns the final 
     name: "add",
     toolCallId: "call-1",
     content: "5",
+    toolResult: 5,
   })
 
   await ctx.fiber.dispose()
@@ -254,7 +255,7 @@ Deno.test("agent ejecuta los tool calls que trae el cierre del stream", async ()
       content: "voy a sumar",
       toolCalls: [{ id: "call-1", name: "add", input: { a: 2, b: 3 } }],
     },
-    { role: "tool", name: "add", toolCallId: "call-1", content: "5" },
+    { role: "tool", name: "add", toolCallId: "call-1", content: "5", toolResult: 5 },
     { role: "assistant", content: "5" },
   ])
   await ctx.fiber.dispose()
@@ -384,5 +385,57 @@ Deno.test("runLoop devuelve la salida parcial al agotar los turnos", async () =>
   // El adaptador `agentComponent` convierte este resultado en el error de siempre; el subagente se
   // queda con la salida parcial en vez de perderla.
   assertEquals(result, { output: "a medias", stopReason: "max-turns" })
+  await ctx.fiber.dispose()
+})
+
+Deno.test("agent envía la proyección y guarda el resultado completo como metadato (D257)", async () => {
+  const full = {
+    target: { targetKey: "/a.ts", displayPath: "/a.ts" },
+    operation: "update",
+    bytes: 3,
+    before: "a\n",
+    after: "b\n",
+  }
+  const seen: Message[][] = []
+  let turn = 0
+  const llm = {
+    complete({ messages }: { messages: readonly Message[] }) {
+      seen.push([...messages])
+      turn++
+      if (turn === 1) {
+        return Promise.resolve({
+          content: "",
+          toolCalls: [{ id: "call-1", name: "write_many", input: { path: "a.ts" } }],
+        })
+      }
+      return Promise.resolve({ content: "ok" })
+    },
+  }
+  const ctx = Context.create()
+  const providers = [
+    ctx.use(llmProvider(llm)),
+    ctx.use(toolsProvider([{
+      name: "write_many",
+      modelResult: () => ({ path: "/a.ts", operation: "update", bytes: 3 }),
+      execute: () => full,
+    }])),
+    ctx.use(memorySessionProvider()),
+  ]
+  await Promise.all(providers.map((fiber) => fiber.await()))
+  await ctx.use(agentComponent()).await()
+
+  assertEquals(await ctx.agent.run("escribe"), "ok")
+  const messages = ctx.session.messages()
+  const toolMessage = messages.find((message) => message.role === "tool")
+  assertEquals(
+    toolMessage?.content,
+    JSON.stringify({ path: "/a.ts", operation: "update", bytes: 3 }),
+  )
+  // El resultado completo no viaja al modelo en `content`, pero queda para la UI.
+  assertEquals(toolMessage?.toolResult, full)
+  // El turno siguiente ve la proyección, no el diff.
+  assertEquals(seen[1]?.at(-1)?.content, toolMessage?.content)
+  assertEquals(seen[1]?.at(-1)?.toolResult, full)
+
   await ctx.fiber.dispose()
 })

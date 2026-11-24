@@ -177,6 +177,8 @@ function writeFileTool(fs: FsService): ToolDefinition {
       required: ["path", "content"],
       additionalProperties: false,
     },
+    // El modelo no necesita `before`/`after`; el diff queda en `toolResult` para la UI (D257).
+    modelResult: projectWrite,
     execute(input, signal) {
       const record = readRecord(input, "write_file")
       return fs.writeTextFile(
@@ -213,6 +215,8 @@ function editFileTool(fs: FsService): ToolDefinition {
       required: ["path", "old_text", "new_text"],
       additionalProperties: false,
     },
+    // Igual que `write_file`: la proyección quita el diff, que sigue en `toolResult` (D257).
+    modelResult: projectWrite,
     execute(input, signal) {
       const record = readRecord(input, "edit_file")
       const replaceAll = record.replace_all
@@ -420,6 +424,40 @@ function applyPatchTool(fs: FsService): ToolDefinition {
       )
     },
   }
+}
+
+/**
+ * Proyección compacta de una escritura para el modelo (D257).
+ *
+ * Quita `before`/`after` —que pueden ser dos veces el archivo— y conserva lo que el modelo necesita:
+ * ruta, operación, tamaño, versión, reemplazos y si la edición se rebasó. Un resultado con otra
+ * forma se devuelve tal cual, para no inventar una proyección que no encaja.
+ */
+function projectWrite(result: unknown): unknown {
+  const written = asRecord(result)
+  if (written === undefined) return result
+  const target = asRecord(written.target)
+  const path = target?.displayPath
+  const operation = written.operation
+  const bytes = written.bytes
+  if (typeof path !== "string" || typeof operation !== "string" || typeof bytes !== "number") {
+    return result
+  }
+  return {
+    path,
+    operation,
+    bytes,
+    ...(typeof written.version === "string" ? { version: written.version } : {}),
+    ...(typeof written.replacements === "number" ? { replacements: written.replacements } : {}),
+    ...(written.rebased === true ? { rebased: true } : {}),
+  }
+}
+
+/** Vista de un valor JSON como objeto, sin confiar en su forma. */
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : undefined
 }
 
 function pathSchema(description: string): unknown {

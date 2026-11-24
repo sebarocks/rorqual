@@ -30,6 +30,14 @@ export interface Message {
   readonly source?: string
   /** Uso del proveedor para el paso que produjo el mensaje (solo `assistant`, M8). */
   readonly usage?: TokenUsage
+  /**
+   * Resultado completo de la tool, como metadato de UI (D257, solo `tool`).
+   *
+   * No viaja al modelo: `content` lleva su proyección (`modelResult`) o el resultado completo cuando
+   * la tool no declara ninguna. ACP, la CLI y el cliente web lo leen para conservar el diff cuando
+   * el modelo solo recibe el resumen. Es aditivo y opcional: una sesión vieja no lo tiene.
+   */
+  readonly toolResult?: unknown
 }
 
 export interface ToolCall {
@@ -151,6 +159,13 @@ export interface ToolDefinition extends ToolSummary {
    * subagente no puede nombrarla (D198): la capacidad se monta en el árbol del hijo.
    */
   readonly authority?: "seam" | "service"
+  /**
+   * Proyección de lo que ve el modelo, cuando el resultado completo es demasiado grande (D257).
+   *
+   * `agent.ts` manda `stringifyResult(modelResult(result) ?? result)` al modelo y guarda el resultado
+   * completo en `toolResult` del mensaje `tool`. Sin proyección, el modelo ve el resultado completo.
+   */
+  modelResult?(result: unknown): unknown
   execute(input: unknown, signal?: AbortSignal): unknown | Promise<unknown>
 }
 
@@ -167,6 +182,13 @@ export interface ToolSet {
    * mutarla no altera la entrada viva del registro.
    */
   definitions(): readonly ToolDefinition[]
+  /**
+   * Definición viva de una tool por nombre, copiada, o `undefined` si no está registrada.
+   *
+   * Es lo que el ciclo del agente necesita para aplicar `modelResult` sin copiar todo el registro en
+   * cada llamada.
+   */
+  definition(name: string): ToolDefinition | undefined
   /**
    * Añade una tool al registro vivo y devuelve su retirada, que es idempotente.
    *

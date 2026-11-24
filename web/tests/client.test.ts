@@ -284,6 +284,24 @@ Deno.test("deriveTranscript empareja llamadas y resultados", () => {
   assertEquals(hasPendingCalls(items), false)
 })
 
+Deno.test("deriveTranscript prefiere el resultado completo del metadato de UI (D257)", () => {
+  const projection = JSON.stringify({ path: "a.ts", operation: "update", bytes: 3 })
+  const full = { path: "a.ts", operation: "update", bytes: 3, before: "a\n", after: "b\n" }
+  const items = deriveTranscript([
+    { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "write_file", input: {} }] },
+    { role: "tool", toolCallId: "c1", name: "write_file", content: projection, toolResult: full },
+    { role: "assistant", content: "", toolCalls: [{ id: "c2", name: "write_file", input: {} }] },
+    { role: "tool", toolCallId: "c2", name: "write_file", content: "sobre viejo" },
+  ])
+  const first = items[0]
+  assert(first.kind === "assistant")
+  assertEquals(first.toolCalls[0].result, JSON.stringify(full))
+  // Sin `toolResult` —sesión vieja— se conserva el contenido de siempre.
+  const second = items[1]
+  assert(second.kind === "assistant")
+  assertEquals(second.toolCalls[0].result, "sobre viejo")
+})
+
 Deno.test("deriveTranscript ignora el prompt y los contextos durables", () => {
   const items = deriveTranscript([
     { role: "system", content: "", sections: { identity: "Base." } },

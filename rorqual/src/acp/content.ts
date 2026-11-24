@@ -16,6 +16,7 @@
  *   leyéndola, igual que hace la presentación del REPL ([`tool-view.ts`](../tool-view.ts#L1)). Si no
  *   se entiende, se entrega como texto: la vista nunca inventa un diff.
  */
+import { stringifyResult } from "../result.ts"
 import type { Message, TokenUsage, ToolCall as HarnessToolCall } from "../contracts.ts"
 import { JSON_RPC_INVALID_PARAMS } from "./protocol.ts"
 import { AcpError } from "./connection.ts"
@@ -129,14 +130,19 @@ export function toolCallUpdateFor(
   call: HarnessToolCall | undefined,
 ): ToolCallUpdate {
   const toolCallId = message.toolCallId ?? call?.id ?? ""
+  // El mensaje al modelo puede ser la proyección compacta; el metadato de UI conserva el diff
+  // (D257). Sin metadato —una sesión vieja— se cae al contenido, que es lo que había antes.
+  const payload = message.toolResult === undefined
+    ? message.content
+    : stringifyResult(message.toolResult)
   const failure = failureOf(message.content)
-  const content = failure === undefined ? contentOf(message.content, call) : [textContent(failure)]
+  const content = failure === undefined ? contentOf(payload, call) : [textContent(failure)]
   return {
     sessionUpdate: "tool_call_update",
     toolCallId,
     status: failure === undefined ? "completed" : "failed",
     content,
-    ...(message.content.length === 0 ? {} : { rawOutput: message.content }),
+    ...(payload.length === 0 ? {} : { rawOutput: payload }),
   }
 }
 

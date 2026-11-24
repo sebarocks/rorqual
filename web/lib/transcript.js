@@ -20,7 +20,7 @@
  * El orden se conserva porque el servidor publica los mensajes en orden. Un resultado sin llamada
  * previa (no debería ocurrir) se muestra como item suelto en vez de perderse.
  *
- * @param {ReadonlyArray<{ role: string, content?: string, name?: string, toolCallId?: string, source?: string, sections?: Readonly<Record<string, string | null>>, toolCalls?: ReadonlyArray<{ id: string, name: string, input: unknown }> }>} messages
+ * @param {ReadonlyArray<{ role: string, content?: string, toolResult?: unknown, name?: string, toolCallId?: string, source?: string, sections?: Readonly<Record<string, string | null>>, toolCalls?: ReadonlyArray<{ id: string, name: string, input: unknown }> }>} messages
  * @returns {TranscriptItem[]}
  */
 export function deriveTranscript(messages) {
@@ -43,9 +43,9 @@ export function deriveTranscript(messages) {
       const call = message.toolCallId === undefined ? undefined : callsById.get(message.toolCallId)
       if (call) {
         call.state = "done"
-        call.result = message.content ?? ""
+        call.result = resultPayload(message)
       } else {
-        items.push({ kind: "tool", name: message.name, content: message.content ?? "" })
+        items.push({ kind: "tool", name: message.name, content: resultPayload(message) })
       }
     } else {
       items.push({ kind: "user", content: message.content ?? "" })
@@ -53,6 +53,25 @@ export function deriveTranscript(messages) {
   }
 
   return items
+}
+
+/**
+ * Texto del resultado que se pinta.
+ *
+ * El mensaje al modelo puede llevar la proyección compacta y el resultado completo en `toolResult`
+ * (D257): la vista prefiere el completo y cae al contenido en sesiones viejas.
+ *
+ * @param {{ content?: string, toolResult?: unknown }} message
+ * @returns {string}
+ */
+function resultPayload(message) {
+  if (message.toolResult === undefined) return message.content ?? ""
+  if (typeof message.toolResult === "string") return message.toolResult
+  try {
+    return JSON.stringify(message.toolResult) ?? ""
+  } catch {
+    return String(message.toolResult)
+  }
 }
 
 /** ¿Hay alguna llamada abierta todavía sin resultado? */

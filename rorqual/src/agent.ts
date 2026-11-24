@@ -1,4 +1,5 @@
 import type { Component } from "@stroma/core"
+import { stringifyResult } from "./result.ts"
 import type {
   Agent,
   CompactionService,
@@ -197,11 +198,15 @@ async function executeTool(
 ): Promise<void> {
   try {
     const result = await tools.execute(call.name, call.input, signal, call.id)
+    // El modelo ve la proyección —un resultado grande no viaja entero—; el resultado completo queda
+    // en `toolResult` como metadato de UI, que no se envía al proveedor (D257).
+    const projected = tools.definition(call.name)?.modelResult?.(result) ?? result
     await session.append({
       role: "tool",
       name: call.name,
       toolCallId: call.id,
-      content: stringifyResult(result),
+      content: stringifyResult(projected),
+      toolResult: result,
     })
   } catch (error) {
     if (signal?.aborted) throw error
@@ -211,14 +216,5 @@ async function executeTool(
       toolCallId: call.id,
       content: stringifyResult({ error: error instanceof Error ? error.message : String(error) }),
     })
-  }
-}
-
-function stringifyResult(value: unknown): string {
-  if (typeof value === "string") return value
-  try {
-    return JSON.stringify(value) ?? String(value)
-  } catch {
-    return String(value)
   }
 }

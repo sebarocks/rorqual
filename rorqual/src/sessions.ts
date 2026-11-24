@@ -2133,6 +2133,8 @@ function isMessage(value: unknown): value is Message {
   if (value.usage !== undefined) {
     if (value.role !== "assistant" || !isTokenUsage(value.usage)) return false
   }
+  // `toolResult` es metadato de UI y solo existe en el mensaje de una tool (D257).
+  if (value.toolResult !== undefined && value.role !== "tool") return false
   if (value.toolCalls === undefined) return true
   if (!Array.isArray(value.toolCalls)) return false
   return value.toolCalls.every((call) =>

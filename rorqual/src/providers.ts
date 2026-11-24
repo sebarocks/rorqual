@@ -365,6 +365,10 @@ export function toolsProvider(
     // Copias superficiales: el registro guarda la definición del componente, y quien pide la
     // vista completa para un árbol derivado no debe poder mutar la entrada viva.
     definitions: () => [...registry.values()].map((definition) => ({ ...definition })),
+    definition: (name) => {
+      const definition = registry.get(name)
+      return definition === undefined ? undefined : { ...definition }
+    },
     register: (definition) => register(registry, exposed, definition),
     expose(names) {
       // Solo los nombres registrados cuentan; un desconocido se ignora para que una carrera con

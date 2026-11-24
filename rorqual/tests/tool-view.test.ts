@@ -472,3 +472,126 @@ Deno.test("sin terminal la CLI conserva las líneas de siempre (M17.4)", async (
   assertEquals(lines.some((line) => line.startsWith("Tool result: uno")), true)
   assertEquals(lines.some((line) => line.includes("2 lines · 8 B")), false)
 })
+
+// --- mutaciones nuevas y patch (E17.3, E17.4) --------------------------------
+
+function mutationResult(
+  operation: string,
+  path: string,
+  extra: Record<string, unknown> = {},
+): string {
+  return JSON.stringify({
+    target: { targetKey: "k", displayPath: path },
+    operation,
+    ...extra,
+  })
+}
+
+Deno.test("las mutaciones de directorio y borrado se describen en una línea", () => {
+  assertEquals(
+    body("make_dir", mutationResult("mkdir", "docs")),
+    ["ready · docs"],
+  )
+  assertEquals(
+    body("remove_path", mutationResult("delete", "docs/viejo.md")),
+    ["deleted · docs/viejo.md"],
+  )
+  const headerLine = header("make_dir", { path: "docs" })
+  assertEquals(headerLine === undefined ? undefined : render(headerLine), "make_dir docs")
+})
+
+Deno.test("move_path y create_symlink muestran el destino en la cabecera", () => {
+  assertEquals(
+    render(header("move_path", { path: "a.md", destination: "docs/b.md" })!),
+    "move_path a.md → docs/b.md",
+  )
+  assertEquals(
+    body("move_path", mutationResult("move", "docs/b.md")),
+    ["moved · docs/b.md"],
+  )
+  assertEquals(
+    render(header("create_symlink", { path: "link.md", target: "docs/a.md" })!),
+    "create_symlink link.md → docs/a.md",
+  )
+  assertEquals(
+    body("create_symlink", mutationResult("symlink", "link.md")),
+    ["linked · link.md"],
+  )
+})
+
+Deno.test("las tools binarias resumen bytes y no pintan base64", () => {
+  assertEquals(
+    body("read_binary_file", JSON.stringify({ path: "a.bin", bytes: 1536, base64: "AAEC" })),
+    ["1.5 KiB · base64"],
+  )
+  assertEquals(
+    body("write_binary_file", mutationResult("write-bytes", "a.bin", { bytes: 4 })),
+    ["wrote · 4 B"],
+  )
+})
+
+Deno.test("apply_patch resume archivos y cambios, y marca el parcial", () => {
+  assertEquals(
+    render(
+      header("apply_patch", {
+        patch: "*** Begin Patch\n*** Add File: a\n+x\n*** Delete File: b\n*** End Patch",
+      })!,
+    ),
+    "apply_patch · 2 files",
+  )
+  assertEquals(
+    body(
+      "apply_patch",
+      JSON.stringify({
+        files: [{ path: "a", operation: "add" }, { path: "b", operation: "delete" }],
+        additions: 3,
+        deletions: 1,
+      }),
+    ),
+    ["applied · 2 files · +3 -1"],
+  )
+  assertEquals(
+    body(
+      "apply_patch",
+      JSON.stringify({
+        files: [{ path: "a", operation: "add" }],
+        additions: 1,
+        deletions: 0,
+        partial: true,
+        applied: 1,
+        failed: { path: "b", reason: "conflict" },
+      }),
+    ),
+    ["partial · 1 file · +1 -0", "failed · b"],
+  )
+})
+
+Deno.test("el presenter pinta el diff desde toolResult cuando el modelo recibe la proyección (D257)", () => {
+  const { lines, presenter } = presenterHarness({ interactive: true, styler: createStyler(true) })
+  presenter.event(callEvent({ id: "c9", name: "write_file", input: { path: "docs/nota.md" } }))
+  presenter.event({
+    type: "run.message",
+    sessionId: "s1",
+    runId: "r1",
+    message: {
+      role: "tool",
+      name: "write_file",
+      toolCallId: "c9",
+      content: JSON.stringify({ path: "docs/nota.md", operation: "update", bytes: 9 }),
+      toolResult: {
+        target: { targetKey: "k", displayPath: "docs/nota.md" },
+        operation: "update",
+        bytes: 9,
+        version: "v1",
+        before: "uno\ndos\n",
+        after: "uno\ntres\n",
+      },
+    },
+  })
+  assertEquals(lines, [
+    `${YELLOW}write_file${RESET} ${CYAN}docs/nota.md${RESET}`,
+    `  ${GREEN}updated${RESET}${DIM} · 2 lines${RESET}${DIM} · 9 B${RESET}${DIM} · ${RESET}${GREEN}+1${RESET}${RED} -1${RESET}`,
+    `  ${RED}- ${RESET}${RED}dos${RESET}`,
+    `  ${GREEN}+ ${RESET}${GREEN}tres${RESET}`,
+  ])
+})

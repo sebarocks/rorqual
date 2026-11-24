@@ -448,3 +448,60 @@ Deno.test("una cabecera v3 con workspace vacío o modo desconocido se aparta", a
     }
   }
 })
+
+Deno.test("un mensaje tool con toolResult se lee y un toolResult ajeno se aparta (D257)", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const full = { before: "a\n", after: "b\n", operation: "update" }
+  await fileSystem.appendTextFile(
+    "sessions/meta.jsonl",
+    log(
+      header("meta", { v: SESSION_FORMAT_VERSION }),
+      {
+        type: "message",
+        id: "e1",
+        parentId: null,
+        message: {
+          role: "tool",
+          name: "write_file",
+          toolCallId: "c1",
+          content: "{}",
+          toolResult: full,
+        },
+      },
+    ),
+  )
+  const ctx = await openStore(fileSystem)
+  try {
+    assertEquals(ctx.sessionStore.quarantined(), [])
+    assertEquals(ctx.sessionStore.history("meta"), [{
+      role: "tool",
+      name: "write_file",
+      toolCallId: "c1",
+      content: "{}",
+      toolResult: full,
+    }])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+
+  const corrupt = new MemorySessionFileSystem()
+  await corrupt.appendTextFile(
+    "sessions/ajena.jsonl",
+    log(
+      header("ajena", { v: SESSION_FORMAT_VERSION }),
+      {
+        type: "message",
+        id: "e1",
+        parentId: null,
+        message: { role: "user", content: "hola", toolResult: 1 },
+      },
+    ),
+  )
+  const other = await openStore(corrupt)
+  try {
+    assertEquals(other.sessionStore.list(), [])
+    assertEquals(other.sessionStore.quarantined()[0]?.id, "ajena")
+  } finally {
+    await other.fiber.dispose()
+  }
+})
