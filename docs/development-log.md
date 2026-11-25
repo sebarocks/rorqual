@@ -1,8 +1,9 @@
 # Log de desarrollo de Stroma y Rorqual
 
 Registro de lo construido y, sobre todo, de las decisiones de diseño: qué se decidió, qué
-alternativas había y qué consecuencias tiene cada una. La tesis, el modelo y el estado actual están
-en [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md); este archivo es su memoria de ejecución.
+alternativas había y qué consecuencias tiene cada una. La tesis y el modelo del runtime están en la
+tesis archivada ([`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md)); este archivo
+es la fuente de verdad de las decisiones y de la deuda.
 
 Cada fase conserva el resultado y sus decisiones, no el relato de implementación. Lo retirado se
 marca como retirado: no se reescribe la historia, pero tampoco se describe como vigente.
@@ -70,9 +71,9 @@ están hechas; M16.5 (publicación del paquete de autoría) queda fuera de alcan
 **Serve y web (M18, D179) están cerrados**: son composiciones de plugins sobre el carrier nuevo y la
 deuda P21 quedó cerrada. **M11 (subagentes) está cerrada** (D193–D200), con la
 entrada `delegating` y el fan-out acotado. **M17.1–M17.4 y M17b están cerradas** (D263): la entrega
-(b) añadió la cola de entrada por sesión ([`m17b-plan.md`](m17b-plan.md), S1) y los comandos
-`/status` y `/approvals` (S2), con `/export` descartado; S3/S4 siguen en la propuesta de TUI
-([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la
+(b) añadió la cola de entrada por sesión ([`archive/m17b-plan.md`](archive/m17b-plan.md), S1) y los
+comandos `/status` y `/approvals` (S2), con `/export` descartado; el plan está archivado y S3/S4
+siguen en la propuesta de TUI ([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la
 deuda abierta sigue en el log. **M21 (ACP para editores) está
 cerrada** (M21.1–M21.6, D184–D192): tools y diffs se validaron contra un editor real. **El nivel 3
 está cerrado**: 24 decisiones (D201–D225) y las etapas A1, A2 y B hechas
@@ -93,8 +94,8 @@ cierra **P13** y **P14** y retira **P41** por D259. Deja **P42–P48**.
 - Una decisión **cerrada** significa que ya está implementada y probada. Una decisión **abierta**
   significa que hay comportamiento implementado pero conviene confirmarlo o revisarlo; se documenta
   explícitamente el estado actual para no perderlo.
-- Las desviaciones respecto al paper **y a la tesis** (`tesis-stroma-rorqual.md`) se marcan como
-  tales, con lo que habría que hacer para volver a ellos.
+- Las desviaciones respecto al paper **y a la tesis** (`archive/tesis-stroma-rorqual.md`) se marcan
+  como tales, con lo que habría que hacer para volver a ellos.
 - Los cambios del plan no viajan en el mismo commit que la implementación que los motivó: si la
   implementación se desvía, primero se registra aquí la desviación y el plan se corrige después, por
   separado.
@@ -3099,8 +3100,9 @@ no cambió (sigue v6) y no hay dependencias nuevas.
 no, [`guia-uso.md`](guia-uso.md) con instalación, `--show` y el mensaje de denegación,
 [`lanzador.md`](lanzador.md) con la línea de `--show` y la fuente asíncrona,
 [`mejoras-pendientes.md`](archive/mejoras-pendientes.md) con P9.3 cerrada y **P35–P40** abiertas,
-[`nivel-3.md`](nivel-3.md) y [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md) sin la deuda
-genérica, y el plan movido a [`archive/fase-16-plan.md`](archive/fase-16-plan.md) con su banner.
+[`nivel-3.md`](nivel-3.md) y [`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md) sin
+la deuda genérica, y el plan movido a [`archive/fase-16-plan.md`](archive/fase-16-plan.md) con su
+banner.
 
 ## Cierre de la Fase 16: D233–D238
 
@@ -3160,10 +3162,10 @@ vive en notas separadas para no mezclar frentes.
   implementa después.
 - [`sdk.md`](sdk.md) — nota del SDK de integración, atada a [`distribucion.md`](distribucion.md) y
   **P10.6**. No añade paquete hasta que la publicación se apruebe; cinco preguntas **SDK-1–SDK-5**.
-- [`m17b-plan.md`](m17b-plan.md) — **plan de extensión de M17, no una `M` nueva ni una fase.**
-  Ordena la entrega (b) como **S1** (cola de entrada) y **S2** (`/status`, `/approvals`,
-  `/export`). La edición, el historial, la multilínea y el markdown pasan a
-  [`mejoras/modo-tui.md`](mejoras/modo-tui.md), una propuesta no comprometida.
+- [`archive/m17b-plan.md`](archive/m17b-plan.md) — **plan de extensión de M17, no una `M` nueva ni
+  una fase; cerrado por D263 y archivado.** Ordena la entrega (b) como **S1** (cola de entrada) y
+  **S2** (`/status`, `/approvals`, `/export`). La edición, el historial, la multilínea y el markdown
+  pasan a [`mejoras/modo-tui.md`](mejoras/modo-tui.md), una propuesta no comprometida.
 
 El orden de implementación es **SDK/P10.6 → PTC**. M17b (S1–S2) es un plan pequeño y no crítico que
 no compite con ellos; SDK es distribución y PTC es una fase grande que se decide después. La
@@ -3302,8 +3304,9 @@ plan archivado.
 (edición, historial y multilínea) y **S4** (markdown) no son REPL: exigen modo crudo, control de
 cursor y redibujo, y pasan a una propuesta de modo TUI no comprometida.
 
-**Documentos.** [`m17b-plan.md`](m17b-plan.md) sustituye a `superficie-terminal.md`, que se retira;
-conserva **T1** y **T5**. [`mejoras/modo-tui.md`](mejoras/modo-tui.md) recoge S3/S4 y **T2–T4**.
+**Documentos.** [`archive/m17b-plan.md`](archive/m17b-plan.md) sustituye a
+`superficie-terminal.md`, que se retira; conserva **T1** y **T5** y queda archivado al implementarse
+(D263). [`mejoras/modo-tui.md`](mejoras/modo-tui.md) recoge S3/S4 y **T2–T4**.
 **P16** queda reducida a los bins publicados, que es publicación.
 
 - **D262 · M17b se reclasifica.** S1/S2 son un plan de extensión de M17, no una fase; S3/S4 son una

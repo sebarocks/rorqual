@@ -5,7 +5,7 @@
 > [`../development-log.md`](../development-log.md) y la documentación viva en
 > [`../README.md`](../README.md).
 
-Propuesta de ejecución para la Fase 6 del plan ([`stroma-rorqual.md`](../tesis-stroma-rorqual.md),
+Propuesta de ejecución para la Fase 6 del plan ([`stroma-rorqual.md`](tesis-stroma-rorqual.md),
 sección “Fase 6: Capacidades externas”). **No hay nada implementado todavía**: el punto de partida
 es el cierre de la Fase 5.3 en `d11beb1`, con `deno test` en 183/183 y el árbol limpio. Este
 documento ordena el trabajo, fija los contratos previstos y deja explícitas las decisiones que aún
@@ -72,7 +72,7 @@ Huecos que la fase debe cubrir:
 - `ToolSet` no tiene `register`: las tools son una lista fija
   ([`providers.ts:75-97`](../../rorqual/src/providers.ts#L75-L97)), mientras el paper exige que el
   registro sea un efecto del componente
-  ([`stroma-rorqual.md:693-720`](../tesis-stroma-rorqual.md#L693-L720)).
+  ([`stroma-rorqual.md:693-720`](tesis-stroma-rorqual.md#L693-L720)).
 - Faltan los modos de evento `parallel` / `serial` / `waterfall` (**P8.8**).
 - No existen los contratos ni providers `fs`, `web`, `shell` y `approval`.
 - No hay intercepción ni metadata de configuración por servicio: `ctx.intercept` no existe
@@ -87,7 +87,7 @@ observable, sin cambiar el agent loop: el loop sigue consumiendo solo `llm`, `to
 en la ejecución de tools, no dentro del loop.
 
 **No objetivos** (se mantienen los del paper,
-[`stroma-rorqual.md:101-117`](../tesis-stroma-rorqual.md#L101-L117)):
+[`stroma-rorqual.md:101-117`](tesis-stroma-rorqual.md#L101-L117)):
 
 - Rollback universal de efectos irreversibles ni aislamiento real (workers, sandbox, subprocesses).
 - Escritura de archivos ni ejecución de shell sin approval.
@@ -139,7 +139,7 @@ en mensaje `tool` como cualquier otro fallo
 ([`agent.ts:53-75`](../../rorqual/src/agent.ts#L53-L75)).
 
 **Reversibilidad.** Cada operación mediada declara su clase, siguiendo
-[`stroma-rorqual.md:566-603`](../tesis-stroma-rorqual.md#L566-L603): las lecturas y el registro de
+[`stroma-rorqual.md:566-603`](tesis-stroma-rorqual.md#L566-L603): las lecturas y el registro de
 tools son _reversibles_; las escrituras de archivos son _compensables_; el shell y las peticiones de
 red que mutan son _irreversibles_. La clase acompaña a la operación en el log y en los eventos.
 
@@ -424,7 +424,7 @@ interface ApprovalPolicyUpdate {
 - **Alcance de «política».** Vivos: auditoría, trazas, límites operacionales y la **autoridad** de
   `approval` —la política `allow`/`ask`/`deny` que gobierna `shell` y las mutaciones de `web`, que
   es la que la referencia del paper exige aplicar de inmediato
-  ([`stroma-rorqual.md:897-903`](../tesis-stroma-rorqual.md#L897-L903))—. No vivos: las
+  ([`stroma-rorqual.md:897-903`](tesis-stroma-rorqual.md#L897-L903))—. No vivos: las
   **allowlists** (`roots`, `cwdRoots`, `hosts`, `commands`, `methods`), que son el ámbito de la
   composición; `createRootResolver` memoriza los roots canónicos y cambiarlas exige recomponer.
   Queda como deuda **P9.12**, hermana de **P9.1**.
@@ -490,7 +490,7 @@ interface ToolExecutionResult {
   vuelta queda como deuda **P9.1**.
 
 **Reversibilidad.** La clase acompaña a la operación en el log y en el hook, según el paper
-([`stroma-rorqual.md:566-603`](../tesis-stroma-rorqual.md#L566-L603)):
+([`stroma-rorqual.md:566-603`](tesis-stroma-rorqual.md#L566-L603)):
 
 | Operación                                         | Clase        |
 | ------------------------------------------------- | ------------ |

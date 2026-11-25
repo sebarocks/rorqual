@@ -4,7 +4,7 @@
 
 # Plan de la Fase 7 — Autoextensión
 
-Análisis para implementar la Fase 7 del plan ([`stroma-rorqual.md`](../tesis-stroma-rorqual.md),
+Análisis para implementar la Fase 7 del plan ([`stroma-rorqual.md`](tesis-stroma-rorqual.md),
 sección “Fase 7: Autoextensión”) sobre la costura multi-runtime ya cerrada. **Implementada**: este
 documento conserva el análisis y las decisiones que se cerraron; el resultado, las pruebas y la
 deuda están en [`fase-7-revision.md`](fase-7-revision.md).
@@ -99,7 +99,7 @@ de extensiones es un **puerto** que Deno, Node y Bun implementan por separado.
 
 - Aislamiento real del código generado (worker, subproceso, WASM). El componente corre in-process y
   es código confiable, como dice la tesis
-  ([`tesis-stroma-rorqual.md:808`](../tesis-stroma-rorqual.md#L808)).
+  ([`tesis-stroma-rorqual.md:808`](tesis-stroma-rorqual.md#L808)).
 - Workers, navegador y edge: no tienen `import()` de archivos arbitrarios. La costura queda
   preparada, pero la capacidad no se ofrece.
 - Componentes remotos, registry, paquetes npm, múltiples archivos y versionado semántico.

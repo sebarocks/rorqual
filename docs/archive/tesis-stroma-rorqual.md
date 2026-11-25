@@ -1,5 +1,13 @@
 # Stroma y Rorqual
 
+> **Histórico.** Documento archivado: recoge la tesis, el modelo del runtime y el estado que la
+> acompañó. Ya no se actualiza, y sus referencias por línea son aproximadas. La documentación viva
+> es [`../README.md`](../README.md), [`../guia-uso.md`](../guia-uso.md) y
+> [`../development-log.md`](../development-log.md), que además es el registro de decisiones; el
+> trabajo abierto está en [`../ptc.md`](../ptc.md) y [`../sdk.md`](../sdk.md), y la propuesta de TUI
+> en [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md). Se conserva como registro del diseño y de
+> los no objetivos.
+
 ## Composición espaciotemporal, agnóstica de runtime
 
 Stroma es un runtime de composición para sistemas que cambian mientras se ejecutan. Rorqual es un
@@ -9,10 +17,10 @@ paquete aparte.
 
 > **Revisión de octubre de 2026.** Esta versión sustituye el plan histórico de fases por un
 > documento de tesis y estado. El detalle de lo construido vive en
-> [`docs/development-log.md`](development-log.md); el backlog histórico, en
-> [`docs/archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md); el trabajo abierto, en
-> [`ptc.md`](ptc.md) y [`sdk.md`](sdk.md); la propuesta de TUI, en
-> [`mejoras/modo-tui.md`](mejoras/modo-tui.md). Deno
+> [`../development-log.md`](../development-log.md); el backlog histórico, en
+> [`mejoras-pendientes.md`](mejoras-pendientes.md); el trabajo abierto, en
+> [`../ptc.md`](../ptc.md) y [`../sdk.md`](../sdk.md); la propuesta de TUI, en
+> [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md). Deno
 > deja de ser el runtime de referencia: es una plataforma más y, por ahora, la herramienta con la
 > que se ejecutan las tareas del repositorio.
 
@@ -173,7 +181,7 @@ implementa los puertos que el núcleo o el harness definen.
    no es un fallo de portabilidad, es una capacidad que no existe en ese perfil. La composición
    falla cerrado si falta un puerto obligatorio.
 5. **La conformidad se prueba por plataforma.** El contrato compartido vive en
-   [`tools/platform-contract/contract.ts`](../tools/platform-contract/contract.ts) y cada runtime lo
+   [`tools/platform-contract/contract.ts`](../../tools/platform-contract/contract.ts) y cada runtime lo
    ejecuta con su runner nativo.
 6. **Nada de `if (typeof Deno !== "undefined")`.** El código compartido no adivina dónde corre.
 
@@ -187,7 +195,7 @@ arquitectura ni tiene un estatus privilegiado en el modelo:
 - El repositorio ejecuta hoy sus tareas y su suite principal con Deno. Es una decisión de tooling,
   no una dependencia del diseño; el núcleo y el harness no la necesitan para funcionar.
 - La distribución npm de los paquetes está pendiente (**P10.6**,
-  [`docs/distribucion.md`](distribucion.md)). Es la brecha que impide consumir el proyecto desde un
+  [`../distribucion.md`](../distribucion.md)). Es la brecha que impide consumir el proyecto desde un
   proyecto Node/Bun externo sin el workspace local.
 
 La dirección es que ningún runtime sea «el de referencia». La referencia es el contrato de
@@ -733,13 +741,13 @@ reemplazables. La etapa 4 (D127–D129) es el precedente del prompt, los tokens 
 concentró la política de `fs` en la capacidad; **M10b** ya separó el contrato
 (`FsTarget`/`FsVersion` opacos y `FsBackend`) y bajó el filesystem local a `localFileSystemBackend`,
 con un lock por target. La descomposición de la política y las tools en plugins sigue pendiente
-(**P14**), planificada en [`fase-10b-plan.md`](archive/fase-10b-plan.md). La regla completa, el
-reparto por capas y el checklist de revisión están en [`plugin-first.md`](plugin-first.md).
+(**P14**), planificada en [`fase-10b-plan.md`](fase-10b-plan.md). La regla completa, el
+reparto por capas y el checklist de revisión están en [`../plugin-first.md`](../plugin-first.md).
 
 **Desviación actual:** cada sesión usa hoy un árbol `Context` propio (`Context.create()`) en lugar
 de un contexto derivado con aislamiento lógico. El comportamiento es el correcto para el MVP
 —sesiones separadas y descargables—, pero no es la forma final del modelo. La deuda está registrada
-como **P8.4** en [`docs/development-log.md`](development-log.md).
+como **P8.4** en [`../development-log.md`](../development-log.md).
 
 ### Agent loop
 
@@ -821,11 +829,11 @@ desde la sesión: la tool escribe en el perfil. **M17.1** sacó los comandos y l
 bucle de la CLI (D174–D175): `commands` y `presenter` son servicios de raíz, `/help` se deriva de la
 tabla y `RootOptions.plugins` admite componentes raíz; de su entrega (b), el streaming del texto en
 vuelo (M17.2, D176), el color ANSI (M17.3, D177) y el formato por tool (M17.4, D178) están hechos, y
-**M17b** (D263) cerró la cola de entrada y los comandos `/status` y `/approvals`, ordenados en
-[`m17b-plan.md`](m17b-plan.md); `/export` se descartó. El markdown
-y la edición del REPL se separaron a [`mejoras/modo-tui.md`](mejoras/modo-tui.md). M11 (subagentes), M22 (markdown del cliente web)
+**M17b** (D263) cerró la cola de entrada y los comandos `/status` y `/approvals`, ordenados en el
+plan archivado ([`m17b-plan.md`](m17b-plan.md)); `/export` se descartó. El markdown
+y la edición del REPL se separaron a [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md). M11 (subagentes), M22 (markdown del cliente web)
 y M24 (skills) están cerradas. La deuda viva se sigue en el
-[backlog archivado](archive/mejoras-pendientes.md) y en las notas de cada frente; no se repite aquí
+[backlog archivado](mejoras-pendientes.md) y en las notas de cada frente; no se repite aquí
 para no derivar.
 
 ### Despliegue de extensiones
@@ -914,10 +922,10 @@ cerrar esa distancia sin abandonar las propiedades que hacen distinto al proyect
 ## Próximos pasos
 
 El orden histórico de etapas está en el backlog archivado
-([`archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md)); no es el estado vigente. El
-trabajo abierto se reparte en dos frentes separados: [`ptc.md`](ptc.md) (modo código/PTC, cinco
-preguntas abiertas) y [`sdk.md`](sdk.md) (SDK de integración, junto con P10.6); la propuesta de TUI
-vive en [`mejoras/modo-tui.md`](mejoras/modo-tui.md). La tabla siguiente resume ese orden histórico:
+([`mejoras-pendientes.md`](mejoras-pendientes.md)); no es el estado vigente. El
+trabajo abierto se reparte en dos frentes separados: [`../ptc.md`](../ptc.md) (modo código/PTC, cinco
+preguntas abiertas) y [`../sdk.md`](../sdk.md) (SDK de integración, junto con P10.6); la propuesta de TUI
+vive en [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md). La tabla siguiente resume ese orden histórico:
 
 | Etapa | Mejoras                                    | Resultado                                                                    |
 | ----- | ------------------------------------------ | ---------------------------------------------------------------------------- |
@@ -942,18 +950,18 @@ reproducir. El cierre (M14.14, D155) descartó el kit de conformidad y el cargad
 ciclo real es instalar con `profile --install` o desde el agente y recargar; el lazo completo
 —builder, tarjeta por hash, instalación, recarga y uso— quedó cerrado en M16.4 y la Fase 14 se cerró
 con D173 y **M17.1** extrajo los comandos y la presentación del bucle (D174–D175), con M17.2–M17.4
-hechas; **M17b** (D263) cerró la cola de entrada y los comandos `/status` y `/approvals` en
-[`m17b-plan.md`](m17b-plan.md) y la
-edición/markdown en [`mejoras/modo-tui.md`](mejoras/modo-tui.md). M11 (subagentes) y M21 (ACP) están
-cerradas; quedan las notas de [`ptc.md`](ptc.md) y [`sdk.md`](sdk.md) y la deuda de cada ficha.
+hechas; **M17b** (D263) cerró la cola de entrada y los comandos `/status` y `/approvals` en el
+plan archivado ([`m17b-plan.md`](m17b-plan.md)) y la
+edición/markdown en [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md). M11 (subagentes) y M21 (ACP) están
+cerradas; quedan las notas de [`../ptc.md`](../ptc.md) y [`../sdk.md`](../sdk.md) y la deuda de cada ficha.
 La contención de procesos está **cerrada para Linux** (Fase 16, D233–D238); macOS sigue en **P40** y
-Windows en **P37**, y la postura de hoy está en [`confianza.md`](confianza.md). Un perfil es
+Windows en **P37**, y la postura de hoy está en [`../confianza.md`](../confianza.md). Un perfil es
 **despliegue**, no una capacidad: elige entre composiciones que el código registra y fija opciones
 que ellas declaran.
 
 En paralelo, la distribución npm (**P10.6**) es la condición para que el proyecto se pueda consumir
 fuera del workspace. No cambia el modelo, pero sí decide si Rorqual es una librería o solo un
-repositorio; el cliente de integración se discute en [`sdk.md`](sdk.md).
+repositorio; el cliente de integración se discute en [`../sdk.md`](../sdk.md).
 
 ## No objetivos
 

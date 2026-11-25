@@ -13,9 +13,9 @@ pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
 
 El workspace se gestiona con Deno —runtime de desarrollo y de referencia—, pero el núcleo es
 agnóstico de host: `stroma/` no importa a `rorqual/`, la dependencia es en un solo sentido, y los
-paquetes de `platforms/` son los únicos que nombran un runtime. Para el diseño y las tesis, ver
-[`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md); para el detalle de los ejemplos,
-[`examples/README.md`](../examples/README.md).
+paquetes de `platforms/` son los únicos que nombran un runtime. Para el diseño y la tesis, ver la
+tesis archivada ([`docs/archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md)); para el
+detalle de los ejemplos, [`examples/README.md`](../examples/README.md).
 
 ---
 
@@ -1363,7 +1363,7 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 | --------------------------------------------------------------- | --------------------------------------------------------------- |
 | [`docs/README.md`](README.md)                                   | Índice de la documentación y estado de cada documento.          |
 | [`docs/smoke-tests.md`](smoke-tests.md)                         | Smoke tests opt-in y su diferencia con la suite.                |
-| [`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md)       | Diseño y tesis de las dos capas.                                |
+| [`docs/archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md) | Diseño y tesis de las dos capas (histórico).          |
 | [`docs/modelo-extensiones.md`](modelo-extensiones.md)           | Modelo de despliegue de extensiones por perfil.                 |
 | [`docs/development-log.md`](development-log.md)                 | Decisiones de diseño (D1–D264), fase por fase.                  |
 | [`docs/guia-node.md`](guia-node.md)                             | Guía de Node: composición, ejemplos y tests.                    |
@@ -1376,7 +1376,7 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 | [`docs/archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md) | Backlog histórico (archivado por D239).                    |
 | [`docs/ptc.md`](ptc.md)                                         | Nota de diseño del modo código/PTC (Q22–Q26).                   |
 | [`docs/sdk.md`](sdk.md)                                         | Nota del SDK de integración (P10.6).                            |
-| [`docs/m17b-plan.md`](m17b-plan.md)                             | Plan de extensión de M17 (no fase): cola y comandos.            |
+| [`docs/archive/m17b-plan.md`](archive/m17b-plan.md)             | Plan histórico de M17b (D263): cola y comandos.                 |
 | [`docs/mejoras/modo-tui.md`](mejoras/modo-tui.md)               | Propuesta de modo TUI (no comprometida).                        |
 | [`examples/README.md`](../examples/README.md)                   | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo. |
 | [`platforms/README.md`](../platforms/README.md)                 | Paquetes de plataforma, sus ejemplos y sus tests.               |

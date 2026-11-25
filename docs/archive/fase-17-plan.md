@@ -777,7 +777,7 @@ como el patch describe; un error de validación no toca nada; un fallo de escrit
   reducidas, sin directorios ni symlinks, guarda por versión opaca— y comprobación de que solo se
   registran las familias declaradas.
 - Documentación: [`plugin-first.md`](../plugin-first.md) §8/§9 y su fila de deuda; tabla de `fs` en
-  [`tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md#L694-L704); [`guia-uso.md`](../guia-uso.md)
+  [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md#L694-L704); [`guia-uso.md`](../guia-uso.md)
   (tools nuevas, tipos de aprobación, qué promete la atomicidad, gramática del patch);
   [`confianza.md`](../confianza.md) (lectores ven viejo o nuevo, sin `fsync` de directorio, sin backend
   confinado y su diseño en P43); la nota de plataforma en

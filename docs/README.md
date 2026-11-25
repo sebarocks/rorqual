@@ -7,7 +7,6 @@ estado vigente o conserva historia.
 
 | Documento                                            | Qué es                                                                                   |
 | ---------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md) | Tesis de composición espaciotemporal, modelo del runtime, estado y no objetivos.         |
 | [`modelo-extensiones.md`](modelo-extensiones.md)     | Despliegue de extensiones por perfil: artefactos, índice, aprobación, recarga y autoría. |
 | [`guia-uso.md`](guia-uso.md)                         | Guía práctica: requisitos, modos de uso, LLM real, HTTP/SSE, CLI y capacidades.          |
 | [`smoke-tests.md`](smoke-tests.md)                   | Smoke tests opt-in: qué son, catálogo y diferencia con la suite de pruebas.              |
@@ -32,12 +31,11 @@ abiertas y esperan decisión. No añaden entregas por sí solos.
 | [`sdk.md`](sdk.md)                               | SDK de integración: cliente HTTP+SSE, tipos, fachada y publicación. Se discute junto con P10.6 y [`distribucion.md`](distribucion.md). |
 | [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md) | Modo web con A2UI: shell, superficies inline, congelado, sistema de diseño y contrato. Idea no comprometida.                           |
 
-El orden de trabajo es **SDK/P10.6 → PTC**. **M17b** ([`m17b-plan.md`](m17b-plan.md)) es un plan de
-extensión pequeño y **no crítico**: arregla la cola de entrada y añade los comandos de consulta, y
-no compite con esos dos frentes. Las notas se discuten en paralelo, pero no comparten entregas: el
-SDK es distribución; PTC es una fase grande que se decide después. La propuesta de TUI
+El orden de trabajo es **SDK/P10.6 → PTC**. Las notas se discuten en paralelo, pero no comparten
+entregas: el SDK es distribución; PTC es una fase grande que se decide después. La propuesta de TUI
 ([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la nota de A2UI son independientes y no entran en
-ese orden.
+ese orden. **M17b** quedó cerrada (D263) y su plan está archivado
+([`archive/m17b-plan.md`](archive/m17b-plan.md)); ya no es un frente abierto.
 
 ## Estudios y propuestas
 
@@ -64,13 +62,12 @@ Análisis de deuda y propuestas que **no** son planes: no comprometen decisiones
 | [`serve-plugin-first.md`](serve-plugin-first.md)     | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                                           |
 | [`cliente-web-borrador.md`](cliente-web-borrador.md) | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                                           |
 | [`subagentes.md`](subagentes.md)                     | **Implementado (M11.0–M11.6, D193–D200):** subagentes en proceso con autoridad heredada y degradada, resolvedor de composición como seam, entrada `delegating` y fan-out acotado. Responde Q12.                         |
-| [`m17b-plan.md`](m17b-plan.md)                       | **Plan de extensión de M17, no una fase; pendiente y no crítico:** S1 cola de entrada y S2 comandos de consulta. S3/S4 pasan a [`mejoras/modo-tui.md`](mejoras/modo-tui.md).                                            |
 
 ## Histórico
 
-[`archive/`](archive/) conserva los planes y las revisiones de las fases cerradas, y el backlog
-archivado, con un banner que lo declara. Se mantienen como registro de diseño; no describen el
-estado vigente.
+[`archive/`](archive/) conserva la tesis, los planes y las revisiones de las fases cerradas, y el
+backlog archivado, con un banner que lo declara. Se mantienen como registro de diseño; no describen
+el estado vigente.
 
 - `fase-5.1` a `fase-6.5`: planes y revisiones de las capacidades interactivas y externas.
 - `fase-7-plan` y `fase-7-revision`: la autoextensión de sesión, **retirada por M16.1** (D156).
@@ -86,6 +83,14 @@ estado vigente.
 - [`archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md): el backlog M1–M24 y la deuda
   P1–P40, **archivado por D239**. Se conserva como registro de la comparación y de las fichas; no
   describe el estado vigente ni se actualiza.
+- [`archive/m17b-plan.md`](archive/m17b-plan.md): la entrega (b) de M17 —la cola de entrada y los
+  comandos `/status` y `/approvals`—, **implementada por D263** y archivada al cerrarse. S3/S4
+  siguen en [`mejoras/modo-tui.md`](mejoras/modo-tui.md) como propuesta.
+- [`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md): la tesis de composición
+  espaciotemporal, el modelo del runtime y sus no objetivos, con el estado que los acompañó.
+  **Archivada: ya no se actualiza.** El estado vigente está en este índice, en
+  [`guia-uso.md`](guia-uso.md) y en [`development-log.md`](development-log.md); las referencias por
+  línea dentro de ella son aproximadas.
 
 ## Fuera de `docs/`
 
@@ -99,8 +104,11 @@ estado vigente.
 1. Un documento de producto describe lo que existe **hoy**. Lo planificado va marcado como pendiente
    y con su entrega (`M16.2`, …); lo retirado se menciona solo para explicar por qué no está.
 2. El detalle de una fase cerrada no se reescribe: su plan vive en `archive/` y su resultado y sus
-   decisiones en [`development-log.md`](development-log.md).
+   decisiones en [`development-log.md`](development-log.md). La tesis y el modelo del runtime son
+   [`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md): documentan el diseño, no el
+   estado de hoy.
 3. Cada decisión nueva entra en el log con su `D` y, si genera trabajo, en la nota o fase que lo
    abre y en su deuda `P`. El backlog no es un documento vivo: cada frente abierto tiene su nota o
-   plan (`ptc.md`, `sdk.md`, `m17b-plan.md`) y el log es la fuente de verdad de lo decidido. La
-   propuesta de TUI vive en [`mejoras/modo-tui.md`](mejoras/modo-tui.md) y no es un frente abierto.
+   plan (`ptc.md`, `sdk.md`) y el log es la fuente de verdad de lo decidido. La propuesta de TUI
+   vive en [`mejoras/modo-tui.md`](mejoras/modo-tui.md) y no es un frente abierto. Un plan
+   implementado se archiva en [`archive/`](archive/) sin reescribirlo.

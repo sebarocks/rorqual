@@ -3,8 +3,8 @@
 > **Histórico.** Archivado por **D239**. Este documento fue el backlog vivo de M1–M24 y de la
 > deuda P1–P40; acumuló el estado de cada mejora y por eso dejó de ser la fuente de verdad. El
 > registro de decisiones es [`../development-log.md`](../development-log.md); el trabajo abierto se
-> reparte en [`../ptc.md`](../ptc.md), [`../sdk.md`](../sdk.md) y
-> [`../m17b-plan.md`](../m17b-plan.md); la propuesta de TUI, en
+> reparte en [`../ptc.md`](../ptc.md) y [`../sdk.md`](../sdk.md); el plan de M17b, ya implementado
+> (D263), está en [`m17b-plan.md`](m17b-plan.md); la propuesta de TUI, en
 > [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md). La deuda que contiene es la definición
 > histórica: la viva está en el log y en la nota o fase que la abre. No se actualiza más. Las
 > correcciones conocidas al archivar están en §0.
@@ -42,7 +42,7 @@ código y con la tabla de §2; no se reescribió el cuerpo.
   el que tienen los cuatro comparados. La nota [`../ptc.md`](../ptc.md) desarrolla la segunda.
 - **Recuento de comandos.** El texto dice «diecinueve built-ins» porque era el número en M17.1; hoy
   son 22 (`/deny`, `/skills` y `/skill` entraron después). El plan de extensión del REPL vive en
-  [`../m17b-plan.md`](../m17b-plan.md); la propuesta de TUI, en
+  [`m17b-plan.md`](m17b-plan.md) (archivado: implementado en D263); la propuesta de TUI, en
   [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md).
 
 ---

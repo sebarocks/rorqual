@@ -386,7 +386,7 @@ y M16.3 (manifiesto, builder, Creator) queda para M16.4.
 | [`docs/archive/fase-13-plan.md`](fase-13-plan.md)            | Editar metadatos | **Hecho:** archivado con banner y enlace a este plan                                              |
 | [`docs/lanzador.md`](../lanzador.md)                         | Editar           | **Hecho:** el modo `profile` sigue siendo humano/CI; el Creator es composición, no modo           |
 | [`docs/plugin-first.md`](../plugin-first.md)                 | Editar           | **Hecho:** autoextensión → despliegue; pendiente el builder como plugin de autoría (M16.3)        |
-| [`docs/tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md) | Editar           | **Hecho:** sección de despliegue de extensiones, v6 y estado de M16                               |
+| [`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md) | Editar           | **Hecho:** sección de despliegue de extensiones, v6 y estado de M16                               |
 | [`docs/confianza.md`](../confianza.md)                       | Editar           | **Parcial:** pendiente `fetch` directo, Creator y builder (M16.3)                                 |
 | [`mejoras-pendientes.md`](mejoras-pendientes.md)     | Editar           | **Hecho:** ficha M14 reescrita, M16 nueva, P19 y próximos pasos                                   |
 | [`docs/development-log.md`](../development-log.md)           | Podar            | **Hecho:** registro de decisiones D1–D163; fuera el relato de la autoextensión y de la generación |

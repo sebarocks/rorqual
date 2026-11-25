@@ -292,8 +292,6 @@ puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
 El índice completo, con el estado de cada documento, está en [`docs/README.md`](docs/README.md). Los
 documentos vivos son:
 
-- [`docs/tesis-stroma-rorqual.md`](docs/tesis-stroma-rorqual.md) — tesis de composición
-  espaciotemporal, modelo, estado y no-objetivos.
 - [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — despliegue de perfil: artefactos,
   índice, aprobación, recarga y contrato de autoría.
 - [`docs/guia-uso.md`](docs/guia-uso.md) — guía práctica, comandos, LLM real, HTTP/SSE y CLI.
@@ -313,8 +311,6 @@ documentos vivos son:
   fase por fase.
 - [`docs/ptc.md`](docs/ptc.md) — nota de diseño del modo código/PTC, con cinco preguntas abiertas.
 - [`docs/sdk.md`](docs/sdk.md) — nota del SDK de integración, atada a P10.6 y a `distribucion.md`.
-- [`docs/m17b-plan.md`](docs/m17b-plan.md) — plan de extensión de M17 (no fase): cola de entrada y
-  comandos de consulta.
 - [`docs/mejoras/modo-tui.md`](docs/mejoras/modo-tui.md) — propuesta (no comprometida) de modo TUI:
   entrada cruda, historial, multilínea y markdown.
 - [`docs/a2ui-ui-generativa.md`](docs/a2ui-ui-generativa.md) — visión (no comprometida) del modo web
@@ -322,9 +318,12 @@ documentos vivos son:
 - [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.
 - [`examples/README.md`](examples/README.md) — las cuatro formas de uso y los smokes.
 
-Los planes de las fases cerradas, el backlog archivado y el registro de lo retirado están en
-[`docs/archive/`](docs/archive/): se conservan como historia de diseño, no como estado vigente. El
-backlog M1–M24 y la deuda P1–P40 se conservan en
+Los planes de las fases cerradas, la tesis, el backlog archivado y el registro de lo retirado están
+en [`docs/archive/`](docs/archive/): se conservan como historia de diseño, no como estado vigente.
+La tesis de composición espaciotemporal está en
+[`docs/archive/tesis-stroma-rorqual.md`](docs/archive/tesis-stroma-rorqual.md) y el plan de M17b, ya
+implementado (D263), en [`docs/archive/m17b-plan.md`](docs/archive/m17b-plan.md). El backlog M1–M24 y
+la deuda P1–P40 se conservan en
 [`docs/archive/mejoras-pendientes.md`](docs/archive/mejoras-pendientes.md), **archivado por D239**.
 
 ## Principios

@@ -21,7 +21,7 @@
 La etapa 5 está abierta: M10 y M10b cerraron la escritura con contrato portable (D130, D132) y la
 suite está en **587 tests** con `deno task verify` limpio. Lo que la tesis y el backlog señalan como
 siguiente del ciclo es MCP y los subagentes
-([`tesis-stroma-rorqual.md:804`](../tesis-stroma-rorqual.md#L804),
+([`tesis-stroma-rorqual.md:804`](tesis-stroma-rorqual.md#L804),
 [`mejoras-pendientes.md:534`](mejoras-pendientes.md#L534)). M12 depende de M5 y M4, ambos
 cerrados.
 
@@ -629,7 +629,7 @@ de runtime.
    Deno/Node/Bun, no en Workers/navegador), comandos y recuentos.
 2. **[`docs/guia-uso.md`](../guia-uso.md)**: sección de MCP con composición, `serverName`,
    exposición, `readOnlyTools` y límites; receta para un servidor stdio local y uno HTTP.
-3. **[`docs/tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md)**: tabla de puertos
+3. **[`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md)**: tabla de puertos
    (`McpStdioPort`), tabla de capacidades (`mcp`) y estado de la etapa 5.
 4. **[`docs/stroma-portabilidad.md`](../stroma-portabilidad.md)**: matriz con `mcp` y la precisión
    de «proceso sí, HTTP no»; qué falta para OPFS/R2 no se toca.

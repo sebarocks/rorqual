@@ -318,7 +318,7 @@ La política de observación sigue dentro de la capacidad en M10b. Pasarla a un 
    (M10b) de descomposición de política (P14).
 5. **[`stroma-portabilidad.md`](../stroma-portabilidad.md)**: matriz y notas de Workers/navegador;
    `fs` local vs `FsBackend`; qué falta para un backend R2/OPFS.
-6. **[`tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md)**: tabla de puertos y de capacidades;
+6. **[`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md)**: tabla de puertos y de capacidades;
    `FsBackend` como puerto, `LocalFileSystemPort` como puerto local; `fs` opcional.
 7. **[`guia-uso.md`](../guia-uso.md)** y **[`confianza.md`](../confianza.md)**: composición
    `localFileSystemBackend` + `fsProvider`; roots como política del backend local; la escritura no

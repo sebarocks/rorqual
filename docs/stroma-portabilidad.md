@@ -28,16 +28,16 @@ puertos. La compatibilidad debe vivir en **paquetes de plataforma**, no en un
 ## 1. Qué quedó archivado de esa discusión
 
 No encontré un acta, un ADR ni una entrada del registro de desarrollo que documente la discusión
-como decisión cerrada. Lo que sí está archivado son los dos principios que la enmarcan, en
-[`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md):
+como decisión cerrada. Lo que sí está archivado son los dos principios que la enmarcan, en la tesis,
+hoy también archivada ([`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md)):
 
 1. **El Context como frontera.** “Un componente no debe depender directamente de globals del host ni
    de la implementación interna del agent loop”
-   ([`tesis-stroma-rorqual.md:135-145`](tesis-stroma-rorqual.md#L136-L143)). Esa frase es la semilla
+   ([`tesis-stroma-rorqual.md:135-145`](archive/tesis-stroma-rorqual.md#L136-L143)). Esa frase es la semilla
    de la idea: si el componente no toca globals, el host puede cambiar.
 2. **La compatibilidad con Node detrás de providers opcionales.** “La compatibilidad con Node podrá
    existir detrás de providers opcionales, pero no definirá los contratos centrales del runtime”
-   ([`tesis-stroma-rorqual.md:121-133`](tesis-stroma-rorqual.md#L121-L133)). Es exactamente la
+   ([`tesis-stroma-rorqual.md:121-133`](archive/tesis-stroma-rorqual.md#L121-L133)). Es exactamente la
    arquitectura que hace posible la compatibilidad multi-runtime.
 
 Además, el registro de desarrollo ya fijó que la interactividad es **plugin-first** (D52) y que el
@@ -46,7 +46,7 @@ bootstrap es la única capa no componible (D55)
 extensión natural de esa idea: el host también es una pieza que se elige y se compone.
 
 Y también está archivado el límite que se decidió entonces: **“Soportar múltiples runtimes además de
-Deno” era un no-objetivo inicial** ([`tesis-stroma-rorqual.md:117`](tesis-stroma-rorqual.md#L117)).
+Deno” era un no-objetivo inicial** ([`tesis-stroma-rorqual.md:117`](archive/tesis-stroma-rorqual.md#L117)).
 La discusión, por tanto, no quedó cerrada como “hay que hacerlo”, sino como “el diseño lo permite,
 pero no es el objetivo de la fase”. Lo que cambió el cálculo fue la evidencia de que la costura era
 barata: lo que era un no-objetivo razonable pasó a ser una inversión de bajo coste.
@@ -54,11 +54,11 @@ barata: lo que era un no-objetivo razonable pasó a ser una inversión de bajo c
 Hay dos frases más que conviene recordar:
 
 - “Workers solamente cuando exista una necesidad concreta”
-  ([`tesis-stroma-rorqual.md:121-133`](tesis-stroma-rorqual.md#L121-L133)). Workers no era un
+  ([`tesis-stroma-rorqual.md:121-133`](archive/tesis-stroma-rorqual.md#L121-L133)). Workers no era un
   destino, era una herramienta.
 - “El aislamiento real (workers, subprocesses, WebAssembly, sandbox externo) queda fuera de Stroma;
   si se necesita, será un componente o proceso aparte”
-  ([`tesis-stroma-rorqual.md:920-930`](tesis-stroma-rorqual.md#L920-L930)). Esto ya anticipa que el
+  ([`tesis-stroma-rorqual.md:920-930`](archive/tesis-stroma-rorqual.md#L920-L930)). Esto ya anticipa que el
   host y sus capacidades son una capa aparte.
 
 ---
@@ -648,7 +648,8 @@ El código ya cumple la regla; lo que queda es **distribución y verificación**
 
 ## 12. Referencias
 
-- [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md) — tesis, principios y no-objetivos.
+- [`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md) — tesis, principios y
+  no-objetivos (histórico; las referencias por línea son aproximadas).
 - [`docs/development-log.md`](development-log.md) — decisiones D1–D108 y deuda P8/P9/P10.
 - [`stroma/packages/core/src/loader/loader.ts`](../stroma/packages/core/src/loader/loader.ts) —
   `base` e `importer`.

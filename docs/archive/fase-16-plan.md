@@ -295,7 +295,7 @@ mismo contrato y los mismos tests de contrato que bwrap.
   P35–P39 abiertas.
 - Mover este plan a `archive/` con banner de fase cerrada y actualizar el índice de
   [`docs/README.md`](../README.md).
-- Repaso de [`tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md) y [`nivel-3.md`](../nivel-3.md)
+- Repaso de [`tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md) y [`nivel-3.md`](../nivel-3.md)
   donde P9.3 aparezca como deuda.
 
 ## 6. Matriz de grados

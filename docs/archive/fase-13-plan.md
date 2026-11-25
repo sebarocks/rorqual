@@ -687,7 +687,7 @@ la edición a mano no alcanza; y la poda de perfiles huérfanos cuando M14 exist
    lector, §15.2 y §15.3 con su decisión y §15.8/§15.9 marcadas como M14.
 7. [`mejoras-pendientes.md`](mejoras-pendientes.md): M13 implementada, Q15 respondida, §8 y
    §10 actualizados y este plan enlazado como el de M13.
-8. [`docs/tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md): estado de la etapa 5 y tabla de
+8. [`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md): estado de la etapa 5 y tabla de
    capacidades; el perfil es despliegue, no capacidad.
 9. [`docs/stroma-portabilidad.md`](../stroma-portabilidad.md): el home es del entrypoint y no de la
    plataforma.

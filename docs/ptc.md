@@ -207,10 +207,10 @@ intérprete. **Impacto.** Postura de [`confianza.md`](confianza.md), D216, P28, 
 ## 9. Relación y orden
 
 - **No depende de nada para discutirse.** La nota se puede revisar ya.
-- **No compite con el plan de extensión del REPL** ([`m17b-plan.md`](m17b-plan.md)) ni con
-  **P10.6** ([`sdk.md`](sdk.md)): el primero es pequeño y cierra uso diario; el segundo es
-  distribución. La propuesta de TUI ([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) es independiente.
-  PTC es la grande y va después.
+- **No compite con el SDK** ([`sdk.md`](sdk.md)), que es **P10.6** y distribución, ni con la
+  propuesta de TUI ([`mejoras/modo-tui.md`](mejoras/modo-tui.md)), que es independiente. **M17b**
+  ([`archive/m17b-plan.md`](archive/m17b-plan.md)) ya está cerrada (D263): la cola y los comandos del
+  REPL no compiten con PTC, que es la grande y va después.
 - **Usa** el registro de tools (M12), la aprobación y su auditoría (M4), la vista de sesión (M6), el
   replay (M7), la compactación (M9) y la autoridad de subagentes (M11).
 - **Abre deuda propia** si se aprueba: la primera es el formato de subllamadas y el replay; la

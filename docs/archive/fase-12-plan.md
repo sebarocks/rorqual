@@ -561,7 +561,7 @@ default de sesiones con el home de D117 (M13); e2e de `serve --ui` en Windows.
    los smokes se quedan.
 5. [`platforms/README.md`](../../platforms/README.md): `@rorqual/harness-*` deja de estar reservado
    y pasa a existir, con su dirección de dependencia.
-6. [`docs/tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md): estado de M15, etapa 5 y tabla de
+6. [`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md): estado de M15, etapa 5 y tabla de
    plataformas; el lanzador no es una capacidad.
 7. [`docs/stroma-portabilidad.md`](../stroma-portabilidad.md): la portabilidad del arranque se
    demuestra con el contrato de modos, no con ejemplos.

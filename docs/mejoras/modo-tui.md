@@ -6,7 +6,7 @@
 | Origen       | **S3** y **S4** de M17b, separadas al reclasificar la entrega (b) (D262); preguntas **T2–T4**.                                                                                                          |
 | Ámbito       | Modo `tui`: entrada cruda, editor de línea, historial, multilínea, pegado, renderer, layout y aprobaciones.                                                                                            |
 | Decisiones   | Ninguna. Preguntas abiertas: **T2**, **T3** y **T4**.                                                                                                                                                    |
-| Documentos   | [`m17b-plan.md`](../m17b-plan.md), [`development-log.md`](../development-log.md), [`lanzador.md`](../lanzador.md), [`markdown-cliente-web.md`](../markdown-cliente-web.md), [`a2ui-ui-generativa.md`](../a2ui-ui-generativa.md). |
+| Documentos   | [`archive/m17b-plan.md`](../archive/m17b-plan.md), [`development-log.md`](../development-log.md), [`lanzador.md`](../lanzador.md), [`markdown-cliente-web.md`](../markdown-cliente-web.md), [`a2ui-ui-generativa.md`](../a2ui-ui-generativa.md). |
 | Verificación | No aplica: no hay código.                                                                                                                                                                              |
 
 El REPL es **línea entra, línea sale**: pipeable, sin modo crudo, sin historial y sin redibujo. Esta
@@ -102,7 +102,8 @@ nota es empezar inline para no perder copiar/pegar ni los logs.
 - Plugins de UI y código arbitrario en el cliente.
 - Paridad con el cliente web o con A2UI: son superficies distintas.
 - Cambiar el formato de sesión, el loop del agente o el contrato de runs.
-- `steer` y la cola de entrada: la cola vive en [`m17b-plan.md`](../m17b-plan.md).
+- `steer` y la cola de entrada: la cola vive en el plan archivado
+  ([`archive/m17b-plan.md`](../archive/m17b-plan.md)).
 - Un selector visual de aprobaciones como requisito de v1.
 
 ## 6. Coste y riesgos
@@ -118,7 +119,8 @@ nota es empezar inline para no perder copiar/pegar ni los logs.
 
 ## 7. Relación
 
-- **M17b** ([`m17b-plan.md`](../m17b-plan.md)) conserva S1 y S2: la cola y los comandos del REPL.
+- **M17b** ([`archive/m17b-plan.md`](../archive/m17b-plan.md)) queda cerrada (D263) con S1 y S2: la
+  cola y los comandos del REPL.
 - **P16** queda reducida a los bins publicados, que es publicación; la TUI vive aquí.
 - **M22** ([`markdown-cliente-web.md`](../markdown-cliente-web.md)) aporta el `lexer` y las
   decisiones de render del cliente web; esta nota no reutiliza su DOM.

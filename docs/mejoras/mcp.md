@@ -525,7 +525,7 @@ solo la parte de OAuth.
   ([`contracts.ts`](../../rorqual/src/contracts.ts#L311-L316)); con 4 y 6 conviene que diga también qué
   ofrece y si tiene instrucciones.
 - **Deriva documental.** [`guia-uso.md`](../guia-uso.md#L820-L830),
-  [`tesis-stroma-rorqual.md`](../tesis-stroma-rorqual.md#L703) y
+  [`archive/tesis-stroma-rorqual.md`](../archive/tesis-stroma-rorqual.md#L703) y
   [`plugin-first.md`](../plugin-first.md#L188-L189) remiten a P15 con distinto detalle; cuando alguna
   pieza se adopte, se actualizan con esta lista como fuente.
 
