@@ -68,8 +68,10 @@ formato de sesión vigente es **v6** (D162) y la extensión es despliegue de per
 están hechas; M16.5 (publicación del paquete de autoría) queda fuera de alcance por ahora.
 **Serve y web (M18, D179) están cerrados**: son composiciones de plugins sobre el carrier nuevo y la
 deuda P21 quedó cerrada. **M11 (subagentes) está cerrada** (D193–D200), con la
-entrada `delegating` y el fan-out acotado. Lo que sigue del backlog es **M17 (REPL extensible)**,
-en curso con la entrega (a) y parte de la (b), y la deuda abierta. **M21 (ACP para editores) está
+entrada `delegating` y el fan-out acotado. **M17.1–M17.4 están cerradas**: la entrega (b) queda
+como plan de extensión no crítico ([`m17b-plan.md`](m17b-plan.md)), con S1 (cola de entrada) y S2
+(comandos); S3/S4 pasan a la propuesta de TUI ([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la
+deuda abierta sigue en el log. **M21 (ACP para editores) está
 cerrada** (M21.1–M21.6, D184–D192): tools y diffs se validaron contra un editor real. **El nivel 3
 está cerrado**: 24 decisiones (D201–D225) y las etapas A1, A2 y B hechas
 ([`nivel-3.md`](nivel-3.md)). **M24 (skills) está cerrada** (M24.1–M24.4, D228–D232): el formato
@@ -3152,17 +3154,18 @@ vive en notas separadas para no mezclar frentes.
 
 - [`ptc.md`](ptc.md) — nota de diseño del modo código/PTC. No hay decisión ni entrega; cinco
   preguntas abiertas (**Q22–Q26**): intérprete y lenguaje, binding de tools, unidad de aprobación,
-  auditoría y replay, y contención. La nota no compite con las otras dos: se discute ya, se
+  auditoría y replay, y contención. La nota no compite con los otros dos: se discute ya, se
   implementa después.
 - [`sdk.md`](sdk.md) — nota del SDK de integración, atada a [`distribucion.md`](distribucion.md) y
   **P10.6**. No añade paquete hasta que la publicación se apruebe; cinco preguntas **SDK-1–SDK-5**.
-- [`superficie-terminal.md`](superficie-terminal.md) — **submejora de M17**, no una `M` nueva.
-  Ordena la entrega (b): cola de entrada, `/status`, `/approvals`, `/export`,
-  edición/historial/multilínea y markdown; la TUI sigue en **P16**.
+- [`m17b-plan.md`](m17b-plan.md) — **plan de extensión de M17, no una `M` nueva ni una fase.**
+  Ordena la entrega (b) como **S1** (cola de entrada) y **S2** (`/status`, `/approvals`,
+  `/export`). La edición, el historial, la multilínea y el markdown pasan a
+  [`mejoras/modo-tui.md`](mejoras/modo-tui.md), una propuesta no comprometida.
 
-El orden de implementación es **superficie (S1–S4) → SDK/P10.6 → PTC**. Las tres notas se pueden
-discutir en paralelo, pero no comparten entregas: la primera es pequeña y cierra uso diario; la
-segunda es distribución; la tercera es una fase grande que se decide después.
+El orden de implementación es **SDK/P10.6 → PTC**. M17b (S1–S2) es un plan pequeño y no crítico que
+no compite con ellos; SDK es distribución y PTC es una fase grande que se decide después. La
+propuesta de TUI es independiente y no entra en ese orden.
 
 **Correcciones de deriva aplicadas.** La tabla y §2 del backlog se conservan como se escribieron,
 pero §0 anota las diferencias: `Sandbox de sistema operativo` es Linux (macOS **P40**, Windows
@@ -3185,7 +3188,7 @@ este log y en la nota o fase que la abre. Esta tabla es solo navegación.
 | P13      | **cerrada** por D240–D261; contrato de M10b en [`archive/fase-10b-plan.md`](archive/fase-10b-plan.md) y cierre en este log |
 | P14      | **cerrada** por D240–D261; [`plugin-first.md`](plugin-first.md) §9 y D131                                |
 | P15      | [`mejoras/mcp.md`](mejoras/mcp.md) y [`archive/fase-11-plan.md`](archive/fase-11-plan.md)                |
-| P16      | [`superficie-terminal.md`](superficie-terminal.md) para la TUI; [`distribucion.md`](distribucion.md) para los bins; el resto, cerrado o fuera de alcance |
+| P16      | [`mejoras/modo-tui.md`](mejoras/modo-tui.md) para la TUI; [`distribucion.md`](distribucion.md) para los bins; el resto, cerrado o fuera de alcance |
 | P17      | [`modelo-extensiones.md`](modelo-extensiones.md) y [`archive/fase-13-plan.md`](archive/fase-13-plan.md)  |
 | P18      | [`archive/fase-12-plan.md`](archive/fase-12-plan.md) y este log                                          |
 | P19–P20  | [`modelo-extensiones.md`](modelo-extensiones.md) y este log                                              |
@@ -3288,3 +3291,22 @@ re-aprobación), **P43** (backend `fs` confinado con D258), **P44** (DACL y syml
 **P45** (borrado recursivo), **P46** (`shell`/`web` con D261), **P47** (backends R2/OPFS) y **P48**
 (plataforma Workers y sesiones durables). La tabla de navegación de arriba apunta el detalle al
 plan archivado.
+
+## Etapa 28 — M17b se separa del REPL y de la TUI (D262)
+
+**La entrega (b) de M17 dejó de mezclar dos cosas.** **S1** (cola de entrada) y **S2** (`/status`,
+`/approvals`, `/export`) son un plan de extensión pequeño y no crítico; no abren fase ni `M`. **S3**
+(edición, historial y multilínea) y **S4** (markdown) no son REPL: exigen modo crudo, control de
+cursor y redibujo, y pasan a una propuesta de modo TUI no comprometida.
+
+**Documentos.** [`m17b-plan.md`](m17b-plan.md) sustituye a `superficie-terminal.md`, que se retira;
+conserva **T1** y **T5**. [`mejoras/modo-tui.md`](mejoras/modo-tui.md) recoge S3/S4 y **T2–T4**.
+**P16** queda reducida a los bins publicados, que es publicación.
+
+- **D262 · M17b se reclasifica.** S1/S2 son un plan de extensión de M17, no una fase; S3/S4 son una
+  propuesta de TUI. El REPL conserva el contrato línea entra, línea sale; la TUI sería un modo
+  propio, no un flag. P16 deja de ser la bolsa de la TUI.
+
+**Validación.** Solo documentación: no cambia código, contratos, formato de sesión ni tests. No se
+ejecuta `deno task verify`; se comprueba que no quedan enlaces a `superficie-terminal.md` y que
+`git diff --check` está limpio.

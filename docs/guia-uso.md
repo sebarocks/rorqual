@@ -1375,7 +1375,7 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 | [`docs/README.md`](README.md)                                   | Índice de la documentación y estado de cada documento.          |
 | [`docs/tesis-stroma-rorqual.md`](tesis-stroma-rorqual.md)       | Diseño y tesis de las dos capas.                                |
 | [`docs/modelo-extensiones.md`](modelo-extensiones.md)           | Modelo de despliegue de extensiones por perfil.                 |
-| [`docs/development-log.md`](development-log.md)                 | Decisiones de diseño (D1–D163), fase por fase.                  |
+| [`docs/development-log.md`](development-log.md)                 | Decisiones de diseño (D1–D262), fase por fase.                  |
 | [`docs/guia-node.md`](guia-node.md)                             | Guía de Node: composición, ejemplos y tests.                    |
 | [`docs/guia-bun.md`](guia-bun.md)                               | Guía de Bun: composición, ejemplos y tests.                     |
 | [`docs/lanzador.md`](lanzador.md)                               | Diseño del lanzador: selección, modos y costuras.               |
@@ -1386,7 +1386,8 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 | [`docs/archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md) | Backlog histórico (archivado por D239).                    |
 | [`docs/ptc.md`](ptc.md)                                         | Nota de diseño del modo código/PTC (Q22–Q26).                   |
 | [`docs/sdk.md`](sdk.md)                                         | Nota del SDK de integración (P10.6).                            |
-| [`docs/superficie-terminal.md`](superficie-terminal.md)         | Submejora de M17: cola, comandos y edición.                     |
+| [`docs/m17b-plan.md`](m17b-plan.md)                             | Plan de extensión de M17 (no fase): cola y comandos.            |
+| [`docs/mejoras/modo-tui.md`](mejoras/modo-tui.md)               | Propuesta de modo TUI (no comprometida).                        |
 | [`examples/README.md`](../examples/README.md)                   | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo. |
 | [`platforms/README.md`](../platforms/README.md)                 | Paquetes de plataforma, sus ejemplos y sus tests.               |
 | [`rorqual/mod.ts`](../rorqual/mod.ts)                           | Superficie pública del harness.                                 |

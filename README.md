@@ -307,12 +307,14 @@ documentos vivos son:
   la portabilidad completa.
 - [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
   procedimiento de release.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D261) y deuda,
+- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D262) y deuda,
   fase por fase.
 - [`docs/ptc.md`](docs/ptc.md) — nota de diseño del modo código/PTC, con cinco preguntas abiertas.
 - [`docs/sdk.md`](docs/sdk.md) — nota del SDK de integración, atada a P10.6 y a `distribucion.md`.
-- [`docs/superficie-terminal.md`](docs/superficie-terminal.md) — submejora de M17: cola de entrada,
-  edición, comandos y markdown; la TUI sigue en P16.
+- [`docs/m17b-plan.md`](docs/m17b-plan.md) — plan de extensión de M17 (no fase): cola de entrada y
+  comandos de consulta.
+- [`docs/mejoras/modo-tui.md`](docs/mejoras/modo-tui.md) — propuesta (no comprometida) de modo TUI:
+  entrada cruda, historial, multilínea y markdown.
 - [`docs/a2ui-ui-generativa.md`](docs/a2ui-ui-generativa.md) — visión (no comprometida) del modo web
   con A2UI: shell, superficies y sistema de diseño.
 - [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.

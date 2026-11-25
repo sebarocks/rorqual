@@ -4,7 +4,8 @@
 > deuda P1–P40; acumuló el estado de cada mejora y por eso dejó de ser la fuente de verdad. El
 > registro de decisiones es [`../development-log.md`](../development-log.md); el trabajo abierto se
 > reparte en [`../ptc.md`](../ptc.md), [`../sdk.md`](../sdk.md) y
-> [`../superficie-terminal.md`](../superficie-terminal.md). La deuda que contiene es la definición
+> [`../m17b-plan.md`](../m17b-plan.md); la propuesta de TUI, en
+> [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md). La deuda que contiene es la definición
 > histórica: la viva está en el log y en la nota o fase que la abre. No se actualiza más. Las
 > correcciones conocidas al archivar están en §0.
 
@@ -40,8 +41,9 @@ código y con la tabla de §2; no se reescribió el cuerpo.
   (posible con `run_command` si el despliegue permite un intérprete) y el modo código/PTC, que es
   el que tienen los cuatro comparados. La nota [`../ptc.md`](../ptc.md) desarrolla la segunda.
 - **Recuento de comandos.** El texto dice «diecinueve built-ins» porque era el número en M17.1; hoy
-  son 22 (`/deny`, `/skills` y `/skill` entraron después). La submejora de terminal vive en
-  [`../superficie-terminal.md`](../superficie-terminal.md).
+  son 22 (`/deny`, `/skills` y `/skill` entraron después). El plan de extensión del REPL vive en
+  [`../m17b-plan.md`](../m17b-plan.md); la propuesta de TUI, en
+  [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md).
 
 ---
 

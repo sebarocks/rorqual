@@ -18,7 +18,7 @@ estado vigente o conserva historia.
 | [`confianza.md`](confianza.md)                       | Postura de confianza: qué contiene el harness, qué no, y la receta de contenedor.        |
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D261): estado por fase, qué se decidió y qué se retiró.       |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D262): estado por fase, qué se decidió y qué se retiró.       |
 
 ## Notas de diseño
 
@@ -29,22 +29,25 @@ abiertas y esperan decisión. No añaden entregas por sí solos.
 | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
 | [`ptc.md`](ptc.md)                                 | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención. Cinco preguntas abiertas, Q22–Q26.                  |
 | [`sdk.md`](sdk.md)                                 | SDK de integración: cliente HTTP+SSE, tipos, fachada y publicación. Se discute junto con P10.6 y [`distribucion.md`](distribucion.md). |
-| [`superficie-terminal.md`](superficie-terminal.md) | Submejora de M17: cola de entrada, edición/historial, comandos y markdown; la TUI sigue en P16.                                        |
 | [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md)   | Modo web con A2UI: shell, superficies inline, congelado, sistema de diseño y contrato. Idea no comprometida.                           |
 
-El orden de trabajo es **superficie → SDK/P10.6 → PTC**. Las notas se discuten en paralelo, pero no
-comparten entregas: la submejora es pequeña y cierra uso diario; el SDK es distribución; PTC es una
-fase grande que se decide después. La nota de A2UI es independiente y no entra en ese orden.
+El orden de trabajo es **SDK/P10.6 → PTC**. **M17b** ([`m17b-plan.md`](m17b-plan.md)) es un plan de
+extensión pequeño y **no crítico**: arregla la cola de entrada y añade los comandos de consulta, y
+no compite con esos dos frentes. Las notas se discuten en paralelo, pero no comparten entregas: el
+SDK es distribución; PTC es una fase grande que se decide después. La propuesta de TUI
+([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la nota de A2UI son independientes y no entran en
+ese orden.
 
-## Estudios
+## Estudios y propuestas
 
-Análisis de deuda que **no** son planes: no comprometen decisiones, entregas ni orden.
+Análisis de deuda y propuestas que **no** son planes: no comprometen decisiones, entregas ni orden.
 
 | Estudio                                              | Qué analiza                                                                                                          |
 | ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | [`mejoras/contexto.md`](mejoras/contexto.md)         | Piezas de **P12**: prompt, medición de tokens, compactación, recuperación y memoria.                                 |
 | [`mejoras/mcp.md`](mejoras/mcp.md)                   | Piezas de **P15**: transporte, sesión, contenido del servidor, autenticación y observabilidad de MCP.                |
 | [`mejoras/contenedores.md`](mejoras/contenedores.md) | **P39**: granularidad, imagen, almacenamiento, kill y encaje de Docker/Podman como sandbox; **fuera** de la Fase 16. |
+| [`mejoras/modo-tui.md`](mejoras/modo-tui.md)         | **Propuesta de modo TUI:** entrada cruda, editor, historial, multilínea y renderer; recoge S3/S4 y T2–T4.            |
 
 ## Planes
 
@@ -57,6 +60,7 @@ Análisis de deuda que **no** son planes: no comprometen decisiones, entregas ni
 | [`serve-plugin-first.md`](serve-plugin-first.md)     | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                                           |
 | [`cliente-web-borrador.md`](cliente-web-borrador.md) | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                                           |
 | [`subagentes.md`](subagentes.md)                     | **Implementado (M11.0–M11.6, D193–D200):** subagentes en proceso con autoridad heredada y degradada, resolvedor de composición como seam, entrada `delegating` y fan-out acotado. Responde Q12.                         |
+| [`m17b-plan.md`](m17b-plan.md)                       | **Plan de extensión de M17, no una fase; pendiente y no crítico:** S1 cola de entrada y S2 comandos de consulta. S3/S4 pasan a [`mejoras/modo-tui.md`](mejoras/modo-tui.md).                                           |
 
 ## Histórico
 
@@ -93,5 +97,6 @@ estado vigente.
 2. El detalle de una fase cerrada no se reescribe: su plan vive en `archive/` y su resultado y sus
    decisiones en [`development-log.md`](development-log.md).
 3. Cada decisión nueva entra en el log con su `D` y, si genera trabajo, en la nota o fase que lo
-   abre y en su deuda `P`. El backlog no es un documento vivo: cada frente abierto tiene su nota
-   (`ptc.md`, `sdk.md`, `superficie-terminal.md`) y el log es la fuente de verdad de lo decidido.
+   abre y en su deuda `P`. El backlog no es un documento vivo: cada frente abierto tiene su nota o
+   plan (`ptc.md`, `sdk.md`, `m17b-plan.md`) y el log es la fuente de verdad de lo decidido. La
+   propuesta de TUI vive en [`mejoras/modo-tui.md`](mejoras/modo-tui.md) y no es un frente abierto.
