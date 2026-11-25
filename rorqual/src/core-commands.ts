@@ -7,7 +7,7 @@
  * monta.
  */
 import type { Component, Context } from "@stroma/core"
-import type { ApprovalRuleStore, ApprovalScope } from "./contracts.ts"
+import type { ApprovalRuleStore, ApprovalScope, Llm } from "./contracts.ts"
 import type { CliCommand, CommandInvocation, CommandSurface } from "./commands.ts"
 import { type ApprovalVerdict, resolveApproval } from "./approval-answers.ts"
 import { renderSkillActivation } from "./capabilities/skills.ts"
@@ -214,15 +214,19 @@ const CLONE: CliCommand = {
 
 const CANCEL: CliCommand = {
   name: "/cancel",
-  description: "Cancel the active run of the selected session",
+  description: "Cancel the active run of the selected session and empty its queue",
   requires: ["runManager"],
   run: (ctx, _invocation, surface) => {
     const selected = surface.selected
+    const cancelled = selected !== undefined && ctx.runManager.cancel(selected)
+    // La cola se vacía con el run: cancelar y seguir con la línea siguiente no es cancelar (T1).
+    const discarded = surface.discardQueue()
     surface.line(
-      selected && ctx.runManager.cancel(selected)
-        ? `Cancellation requested for ${selected}`
-        : "No active run for this session.",
+      cancelled ? `Cancellation requested for ${selected}` : "No active run for this session.",
     )
+    if (discarded > 0) {
+      surface.line(`Discarded ${discarded} queued ${discarded === 1 ? "line" : "lines"}.`)
+    }
   },
 }
 
@@ -320,6 +324,60 @@ const SKILL: CliCommand = {
         renderSkillActivation(definition)
       }\n\n<user_instructions>\n${instructions}\n</user_instructions>`
     await ctx.runManager.start(selected, input)
+  },
+}
+
+const STATUS: CliCommand = {
+  name: "/status",
+  description: "Show the state of the selected session",
+  requires: ["sessionStore"],
+  run: (ctx, _invocation, surface) => {
+    // Solo lectura: la vista no monta la sesión, y la cola la publica la CLI por la superficie.
+    const view = surface.selected ? ctx.sessionStore.view(surface.selected) : undefined
+    if (view === undefined) {
+      return surface.line("No active session. Use /new or send a message.")
+    }
+    surface.line(`Session ${view.id}`)
+    surface.line(`  status: ${view.status}`)
+    surface.line(`  mode: ${view.mode}`)
+    // El modelo es del proveedor montado en la raíz, no de la sesión; sin él la línea no se pinta.
+    const model = (ctx.get("llm", false) as Llm | undefined)?.model
+    if (model !== undefined && (model.name !== undefined || model.contextWindow !== undefined)) {
+      const window = model.contextWindow === undefined ? "" : ` (${model.contextWindow} ctx)`
+      surface.line(`  model: ${model.name ?? "unknown"}${window}`)
+    }
+    if (view.usage !== undefined) surface.line(`  tokens: context ~${view.usage.contextTokens}`)
+    surface.line(`  lastSeq: ${view.lastSeq}`)
+    if (view.containment !== undefined) {
+      const { mode, enforcement, backend } = view.containment
+      surface.line(`  containment: ${mode} (${enforcement}, backend ${backend})`)
+    }
+    surface.line(`  approvals: ${view.approvals.length} pending`)
+    surface.line(`  queue: ${surface.queued}`)
+  },
+}
+
+const APPROVALS: CliCommand = {
+  name: "/approvals",
+  description: "List the pending approvals of the selected session",
+  requires: ["sessionStore"],
+  run: (ctx, _invocation, surface) => {
+    const view = surface.selected ? ctx.sessionStore.view(surface.selected) : undefined
+    if (view === undefined) {
+      return surface.line("No active session. Use /new or send a message.")
+    }
+    if (view.approvals.length === 0) return surface.line("No pending approvals.")
+    // Lista sin resolver: `/approve` y `/deny` ya contestan la última sin pedir el id. El ancho de
+    // `kind` se acota como el de `/help`, y el resumen se recorta para no romper el renglón.
+    const kindWidth = Math.min(Math.max(...view.approvals.map(({ kind }) => kind.length)), 16)
+    surface.line(`${"id".padEnd(8)} ${"kind".padEnd(kindWidth)} summary`)
+    for (const request of view.approvals) {
+      surface.line(
+        `${request.id.slice(0, 8).padEnd(8)} ${request.kind.padEnd(kindWidth)} ${
+          preview(request.summary)
+        }`,
+      )
+    }
   },
 }
 
@@ -467,9 +525,11 @@ const CORE_COMMANDS: readonly CliCommand[] = [
   SKILL,
   CONTAINMENT,
   USAGE,
+  STATUS,
   COMPACT,
   PROMPT,
   DELETE,
+  APPROVALS,
   APPROVE,
   DENY,
   RULES,

@@ -4,22 +4,27 @@
  * El bucle ya no conoce ningún comando: estas pruebas fijan el registro (`add`, prefijo, alias,
  * duplicados), el filtro de `requires`, la derivación de `/help` y la sustitución del presenter.
  */
-import { assertEquals, assertThrows } from "@std/assert"
+import { assert, assertEquals, assertThrows } from "@std/assert"
 import { type Component, Context } from "@stroma/core"
 import {
+  agentComponent,
+  approvalComponent,
   approvalRulesComponent,
   type CliCommand,
   cliComponent,
   commandsComponent,
   coreCommandsComponent,
+  type Llm,
   type Presenter,
   promptAnswer,
 } from "../mod.ts"
 import "../src/contracts.ts"
 import {
   echoLlm,
+  installBase,
   installCliCommands,
   installInteractive,
+  installStorage,
   MemoryRuleStore,
   MemorySessionFileSystem,
   nextEvent,
@@ -282,5 +287,83 @@ Deno.test("los built-ins se registran y se retiran con su componente", async () 
   assertEquals(ctx.commands.list().length > 10, true)
   await fiber.dispose()
   assertEquals(ctx.commands.list(), [])
+  await ctx.fiber.dispose()
+})
+
+Deno.test("/status muestra estado, modelo, contención, aprobaciones y cola", async () => {
+  const ctx = Context.create()
+  const llm: Llm = {
+    model: { name: "test-model", contextWindow: 4096 },
+    complete: ({ messages }) =>
+      Promise.resolve({ content: `answer:${messages.at(-1)?.content ?? ""}` }),
+  }
+  await installInteractive(ctx, new MemorySessionFileSystem(), llm)
+  await installCliCommands(ctx)
+  const output: string[] = []
+  const stdin = async function* () {
+    const settled = nextEvent(ctx, "run.settled")
+    yield "hola"
+    // `run.settled` ya aplicó el estado `idle` en el store cuando la línea siguiente corre.
+    await settled
+    yield "/status"
+    yield "/quit"
+  }
+  const cli = ctx.use(cliComponent({ stdin: () => stdin(), output: (line) => output.push(line) }))
+  await cli.await()
+  await ctx.cli.run()
+
+  const [session] = ctx.sessionStore.list()
+  assert(session !== undefined, "la CLI no creó ninguna sesión")
+  assertEquals(output.includes(`Session ${session.id}`), true)
+  assertEquals(output.includes("  status: idle"), true)
+  assertEquals(output.includes("  mode: full"), true)
+  assertEquals(output.includes("  model: test-model (4096 ctx)"), true)
+  assertEquals(output.includes("  containment: full (none, backend none)"), true)
+  assertEquals(output.includes("  approvals: 0 pending"), true)
+  assertEquals(output.includes("  queue: 0"), true)
+  assertEquals(output.some((line) => line.startsWith("  lastSeq: ")), true)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("/approvals lista las pendientes sin resolverlas", async () => {
+  const ctx = Context.create()
+  await installBase(ctx, echoLlm())
+  await installStorage(ctx, new MemorySessionFileSystem(), {
+    composition: [approvalComponent({ createId: () => "approval-z" }), agentComponent()],
+  })
+  await installCliCommands(ctx)
+  const session = await ctx.sessionStore.create()
+  const managed = await ctx.sessionStore.open(session.id)
+  const approval = managed?.service("approval")
+  assert(approval !== undefined, "la sesión no publica 'approval'")
+  void approval.request({
+    sessionId: session.id,
+    kind: "fs.write",
+    summary: "Write the lockfile",
+  })
+
+  const output: string[] = []
+  const stdin = () =>
+    (async function* () {
+      yield `/use ${session.id}`
+      yield "/approvals"
+      yield "/status"
+      yield "/quit"
+    })()
+  const cli = ctx.use(cliComponent({ stdin, output: (line) => output.push(line) }))
+  await cli.await()
+  await ctx.cli.run()
+
+  // Id corto ("approval"), tipo y resumen; el comando no contesta ni retira la solicitud.
+  assertEquals(
+    output.some((line) =>
+      line.startsWith("approval ") && line.includes("fs.write") &&
+      line.includes("Write the lockfile")
+    ),
+    true,
+  )
+  assertEquals(output.includes("  approvals: 1 pending"), true)
+  assertEquals(approval.pending().map((request) => request.id), ["approval-z"])
+  approval.resolve("approval-z", { outcome: "denied" })
   await ctx.fiber.dispose()
 })

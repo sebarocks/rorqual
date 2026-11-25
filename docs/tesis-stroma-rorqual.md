@@ -11,7 +11,7 @@ paquete aparte.
 > documento de tesis y estado. El detalle de lo construido vive en
 > [`docs/development-log.md`](development-log.md); el backlog histórico, en
 > [`docs/archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md); el trabajo abierto, en
-> [`ptc.md`](ptc.md), [`sdk.md`](sdk.md) y [`m17b-plan.md`](m17b-plan.md); la propuesta de TUI, en
+> [`ptc.md`](ptc.md) y [`sdk.md`](sdk.md); la propuesta de TUI, en
 > [`mejoras/modo-tui.md`](mejoras/modo-tui.md). Deno
 > deja de ser el runtime de referencia: es una plataforma más y, por ahora, la herramienta con la
 > que se ejecutan las tareas del repositorio.
@@ -821,7 +821,8 @@ desde la sesión: la tool escribe en el perfil. **M17.1** sacó los comandos y l
 bucle de la CLI (D174–D175): `commands` y `presenter` son servicios de raíz, `/help` se deriva de la
 tabla y `RootOptions.plugins` admite componentes raíz; de su entrega (b), el streaming del texto en
 vuelo (M17.2, D176), el color ANSI (M17.3, D177) y el formato por tool (M17.4, D178) están hechos, y
-quedan la cola de entrada y tres comandos, ordenados en [`m17b-plan.md`](m17b-plan.md); el markdown
+**M17b** (D263) cerró la cola de entrada y los comandos `/status` y `/approvals`, ordenados en
+[`m17b-plan.md`](m17b-plan.md); `/export` se descartó. El markdown
 y la edición del REPL se separaron a [`mejoras/modo-tui.md`](mejoras/modo-tui.md). M11 (subagentes), M22 (markdown del cliente web)
 y M24 (skills) están cerradas. La deuda viva se sigue en el
 [backlog archivado](archive/mejoras-pendientes.md) y en las notas de cada frente; no se repite aquí
@@ -870,7 +871,7 @@ cerrado si no se configura.
 | Arranque              | Lanzador y arneses (M15, M18): modos `ask`, `profile`, `repl`, `serve` y `web`; un bin por runtime. |
 | Contención            | Sandbox de procesos con `bwrap` en Linux (Fase 16, D233–D238); macOS en **P40** y Windows en **P37**. |
 | Distribución          | Pendiente: publicación dual JSR + npm (**P10.6**); diez paquetes y catorce artefactos.              |
-| Mejoras de harness    | M1–M24; queda M17b como plan de extensión (S1/S2), la propuesta de TUI, las notas de PTC/SDK y la deuda `P`. |
+| Mejoras de harness    | M1–M24 y M17b; queda la propuesta de TUI, las notas de PTC/SDK y la deuda `P`.                     |
 | Aislamiento lógico    | No implementado (`isolate`); cada sesión usa un árbol propio (**P8.4**).                            |
 | Intercepción del core | No implementada (`intercept`); Rorqual resuelve la política en la capa de capacidades.              |
 
@@ -914,10 +915,9 @@ cerrar esa distancia sin abandonar las propiedades que hacen distinto al proyect
 
 El orden histórico de etapas está en el backlog archivado
 ([`archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md)); no es el estado vigente. El
-trabajo abierto se reparte en tres frentes separados: [`ptc.md`](ptc.md) (modo código/PTC, cinco
-preguntas abiertas), [`sdk.md`](sdk.md) (SDK de integración, junto con P10.6) y
-[`m17b-plan.md`](m17b-plan.md) (extensión de M17, S1/S2); la propuesta de TUI vive en
-[`mejoras/modo-tui.md`](mejoras/modo-tui.md). La tabla siguiente resume ese orden histórico:
+trabajo abierto se reparte en dos frentes separados: [`ptc.md`](ptc.md) (modo código/PTC, cinco
+preguntas abiertas) y [`sdk.md`](sdk.md) (SDK de integración, junto con P10.6); la propuesta de TUI
+vive en [`mejoras/modo-tui.md`](mejoras/modo-tui.md). La tabla siguiente resume ese orden histórico:
 
 | Etapa | Mejoras                                    | Resultado                                                                    |
 | ----- | ------------------------------------------ | ---------------------------------------------------------------------------- |
@@ -927,7 +927,7 @@ preguntas abiertas), [`sdk.md`](sdk.md) (SDK de integración, junto con P10.6) y
 | 3     | Conversación (M1, M6)                      | Streaming y una vista de sesión para los transportes. Hecha.                 |
 | 4     | Contexto (M8, M9)                          | System prompt, instrucciones, tokens y compactación. Hecha.                  |
 | 5     | Capacidades (M10, M12, M15, M13, M14, M11) | Escritura, MCP, arranque, perfiles, artefactos y subagentes (hechos).        |
-| 6     | Superficie (M17)                           | Comandos y presentación fuera del bucle; M17.1–M17.4 hechas y M17b pendiente (S1–S2, no crítica). |
+| 6     | Superficie (M17)                           | Comandos y presentación fuera del bucle; M17.1–M17.4 y M17b (S1–S2) hechas.  |
 | 7     | Editores (M21)                             | ACP v1 sobre `stdin`/`stdout`, con tools, diffs y permisos. Hecha.           |
 
 Las etapas 2, 3 y 4 están cerradas (D120–D129): replay, sesión versionada, auditoría durable, reglas
@@ -942,9 +942,10 @@ reproducir. El cierre (M14.14, D155) descartó el kit de conformidad y el cargad
 ciclo real es instalar con `profile --install` o desde el agente y recargar; el lazo completo
 —builder, tarjeta por hash, instalación, recarga y uso— quedó cerrado en M16.4 y la Fase 14 se cerró
 con D173 y **M17.1** extrajo los comandos y la presentación del bucle (D174–D175), con M17.2–M17.4
-hechas; la entrega (b) queda como plan de extensión (S1/S2) en [`m17b-plan.md`](m17b-plan.md) y la
+hechas; **M17b** (D263) cerró la cola de entrada y los comandos `/status` y `/approvals` en
+[`m17b-plan.md`](m17b-plan.md) y la
 edición/markdown en [`mejoras/modo-tui.md`](mejoras/modo-tui.md). M11 (subagentes) y M21 (ACP) están
-cerradas; quedan M17b, las notas de [`ptc.md`](ptc.md) y [`sdk.md`](sdk.md) y la deuda de cada ficha.
+cerradas; quedan las notas de [`ptc.md`](ptc.md) y [`sdk.md`](sdk.md) y la deuda de cada ficha.
 La contención de procesos está **cerrada para Linux** (Fase 16, D233–D238); macOS sigue en **P40** y
 Windows en **P37**, y la postura de hoy está en [`confianza.md`](confianza.md). Un perfil es
 **despliegue**, no una capacidad: elige entre composiciones que el código registra y fija opciones

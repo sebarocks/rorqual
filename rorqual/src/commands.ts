@@ -50,6 +50,15 @@ export interface CommandSurface {
    * olvido inmediato, una respuesta seguida de otra vería como pendiente la que ya se contestó.
    */
   forgetApproval(approvalId: string): void
+  /** Líneas encoladas para la sesión seleccionada (M17b); `0` si no hay ninguna. */
+  readonly queued: number
+  /**
+   * Vacía la cola de la sesión seleccionada y devuelve cuántas líneas descartó.
+   *
+   * `/cancel` la usa: cancelar un run y seguir con lo encolado convertiría el cancelar en un «sigue
+   * con lo siguiente».
+   */
+  discardQueue(): number
 }
 
 /** Un comando declarado por un componente. */

@@ -683,6 +683,8 @@ function commandSurface(lines: string[], selected: string | undefined): CommandS
     requester: () => undefined,
     latestApproval: () => undefined,
     forgetApproval: () => {},
+    queued: 0,
+    discardQueue: () => 0,
   }
 }
 

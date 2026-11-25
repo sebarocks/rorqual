@@ -56,11 +56,12 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 25         | M24.4: conformidad y cierre           | cerrada  | 1195              |
 | Etapa 26         | Fase 16: contención de procesos (P9.3) | cerrada  | 1235              |
 | Etapa 27         | Fase 17: `fs` atómico y `apply_patch`  | cerrada  | 1320              |
+| Etapa 29         | M17b: cola de entrada y comandos       | cerrada  | 1325              |
 
 La columna numérica conserva la numeración del roadmap original —la fila 17 es M18—; las fases de
 los planes archivados se numeran por archivo (`fase-16`: contención, `fase-17`: `fs`).
 
-La suite vigente es **1320** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
+La suite vigente es **1325** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
 suite de plataforma es **30/31/30** y el contrato de modos **21/21/21** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
 **La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
@@ -68,9 +69,10 @@ formato de sesión vigente es **v6** (D162) y la extensión es despliegue de per
 están hechas; M16.5 (publicación del paquete de autoría) queda fuera de alcance por ahora.
 **Serve y web (M18, D179) están cerrados**: son composiciones de plugins sobre el carrier nuevo y la
 deuda P21 quedó cerrada. **M11 (subagentes) está cerrada** (D193–D200), con la
-entrada `delegating` y el fan-out acotado. **M17.1–M17.4 están cerradas**: la entrega (b) queda
-como plan de extensión no crítico ([`m17b-plan.md`](m17b-plan.md)), con S1 (cola de entrada) y S2
-(comandos); S3/S4 pasan a la propuesta de TUI ([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la
+entrada `delegating` y el fan-out acotado. **M17.1–M17.4 y M17b están cerradas** (D263): la entrega
+(b) añadió la cola de entrada por sesión ([`m17b-plan.md`](m17b-plan.md), S1) y los comandos
+`/status` y `/approvals` (S2), con `/export` descartado; S3/S4 siguen en la propuesta de TUI
+([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la
 deuda abierta sigue en el log. **M21 (ACP para editores) está
 cerrada** (M21.1–M21.6, D184–D192): tools y diffs se validaron contra un editor real. **El nivel 3
 está cerrado**: 24 decisiones (D201–D225) y las etapas A1, A2 y B hechas
@@ -3310,3 +3312,35 @@ conserva **T1** y **T5**. [`mejoras/modo-tui.md`](mejoras/modo-tui.md) recoge S3
 **Validación.** Solo documentación: no cambia código, contratos, formato de sesión ni tests. No se
 ejecuta `deno task verify`; se comprueba que no quedan enlaces a `superficie-terminal.md` y que
 `git diff --check` está limpio.
+
+## Etapa 29 — M17b: cola de entrada y comandos de consulta (D263)
+
+**El REPL dejó de perder líneas.** Antes, una línea tecleada mientras corría un run se leía, se
+descartaba con un `conflict` y solo se imprimía el error; en una tubería entraba únicamente la
+primera. La entrega (b) de M17 cierra ese hueco con una cola por sesión y añade los dos comandos de
+consulta que faltaban.
+
+**S1 — cola de entrada.** Vive en [`cli.ts`](../rorqual/src/cli.ts), efímera y por sesión: no cambia
+el formato de sesión ni el contrato de runs, y no hay `steer`. La línea que llega con un run vivo se
+encola, se anuncia en el terminal (`queued N`) y sale al llegar `run.settled`; al cerrar por `EOF` el
+bucle vacía la cola antes de salir, así que una tubería ejecuta N runs en orden. `/cancel` cancela y
+vacía la cola avisando cuántas líneas descartó, `/use` cambia a la cola de la sesión destino y `/new`
+deja la anterior intacta. La cola se publica por `CommandSurface`, que gana `queued` y
+`discardQueue()` ([`commands.ts`](../rorqual/src/commands.ts)).
+
+**S2 — `/status` y `/approvals`.** `/status` imprime id, estado, modo, modelo, tokens, `lastSeq`,
+contención, aprobaciones pendientes y profundidad de la cola; `/approvals` lista las pendientes con
+id corto, tipo y resumen
+([`core-commands.ts`](../rorqual/src/core-commands.ts)). Ninguno monta la sesión ni resuelve nada:
+leen `SessionView`. `/export` queda fuera.
+
+- **D263 · Cola en la CLI y dos consultas.** Sin `steer` ni inbox durable: exigen cambiar el formato
+  de sesión y el contrato de runs, y la cola es corrección del REPL, no del run. `/export` se
+  descarta: a `stdout` no aporta sobre `/history` y escribir un archivo es un feature que hoy nadie
+  necesita.
+
+**Validación.** `deno task check`, `deno task test` (**1325**; cinco pruebas nuevas: tres de cola en
+[`input-queue.test.ts`](../rorqual/tests/input-queue.test.ts) y dos de comandos en
+[`cli-commands.test.ts`](../rorqual/tests/cli-commands.test.ts)) y `deno fmt`/`deno lint` limpios. No
+cambia el loop del agente, el formato de sesión ni el cliente web; la paridad de la salida no
+interactiva con una línea sigue en verde.

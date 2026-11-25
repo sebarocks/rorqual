@@ -2,10 +2,10 @@
 
 | Campo        | Valor                                                                                                                                                                                                 |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado       | **Plan de extensión de M17. No es una fase.** Pendiente y no crítico: **S1** (cola de entrada) y **S2** (comandos de consulta).                                                                       |
+| Estado       | **Plan de extensión de M17. No es una fase. Implementado** (D263): **S1** (cola de entrada) y **S2** (`/status` y `/approvals`). |
 | Origen       | Entrega (b) de M17 y revisión del cuadro comparativo del backlog archivado (D239).                                                                                                                    |
 | Ámbito       | `cli.ts`, `core-commands.ts`, `presenter.ts`, `terminal.ts` y los puertos de los hosts. No toca el loop del agente, el formato de sesión ni el cliente web.                                            |
-| Decisiones   | Ninguna todavía. Preguntas abiertas: **T1** (cola) y **T5** (comandos). **T2–T4** viven en [`mejoras/modo-tui.md`](mejoras/modo-tui.md).                                                              |
+| Decisiones   | **T1 y T5 cerradas.** Cola efímera en la CLI, por sesión, **sin `steer`**; `/cancel` la vacía con aviso. `/status` y `/approvals` como consultas de solo lectura; **`/export` descartado.** T2–T4 viven en [`mejoras/modo-tui.md`](mejoras/modo-tui.md). |
 | Documentos   | [`development-log.md`](development-log.md), [`archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md) (histórico), [`mejoras/modo-tui.md`](mejoras/modo-tui.md), [`lanzador.md`](lanzador.md). |
 | Verificación | Tests de la CLI, paridad de tubería y un smoke interactivo.                                                                                                                                           |
 
@@ -46,18 +46,20 @@ comandos sí funcionan; el texto normal, no.
 En una tubería el problema es mayor: las líneas se leen de golpe, los runs se solapan y solo entra
 el primero. La cola no es solo ergonomía interactiva; es corrección del modo no interactivo.
 
-Este plan propone una **cola de entrada**:
+La **cola de entrada** que cierra el hueco es esta (T1):
 
 - Si hay un run activo en la sesión seleccionada, la línea se encola y se anuncia (`queued N`).
 - Al llegar `run.settled`, se envía la primera línea de la cola.
-- `/cancel` cancela el run y decide qué hace con la cola (T1).
+- `/cancel` cancela el run y **vacía la cola avisando cuántas líneas descartó** (T1).
 - En una tubería, las líneas se procesan en orden, sin prompts ni avisos interactivos.
 - Los comandos y las respuestas de aprobación no se encolan: se despachan como hoy.
 
-### 2.2 Faltan tres comandos
+### 2.2 Faltaban dos comandos
 
-La entrega (b) prometió `/status`, `/approvals` y `/export`; ninguno existe todavía. No necesitan terminal
-interactivo ni edición: son consultas y salida de texto. Su formato y sus datos son T5.
+La entrega (b) prometió `/status`, `/approvals` y `/export`. Faltaban los dos primeros: son consultas
+de solo lectura, no necesitan terminal interactivo ni edición, y su formato y sus datos son T5.
+`/export` quedó descartado: a `stdout` no aporta nada sobre `/history` y llena la pantalla; a un
+archivo es un feature que hoy nadie necesita (T5).
 
 El markdown del REPL no entra aquí: se movió a la propuesta de TUI porque exige redibujo o dejar de
 streamear. Tampoco entran la edición, el historial ni la multilínea.
@@ -67,51 +69,82 @@ streamear. Tampoco entran la edición, el historial ni la multilínea.
 | Entrega | Qué hace                                                                                     | Tamaño | Depende de                    |
 | ------- | -------------------------------------------------------------------------------------------- | ------ | ----------------------------- |
 | **S1**  | Cola por sesión, aviso, envío al `run.settled`, `/cancel` y procesamiento en serie en tubería | Pequeña | Nada                          |
-| **S2**  | `/status`, `/approvals` y `/export`; datos de `SessionView` y del store                       | Pequeña | S1 para mostrar la cola en `/status` |
+| **S2**  | `/status` y `/approvals`; datos de `SessionView` y profundidad de la cola | Pequeña | S1 para mostrar la cola en `/status` |
 
-El orden no es arbitrario: S1 cierra la pérdida de datos; S2 completa la entrega (b).
+El orden no es arbitrario: S1 cierra la pérdida de datos; S2 completa la entrega (b). Ambas están
+implementadas (D263): la cola y sus pruebas viven en [`input-queue.test.ts`](../rorqual/tests/input-queue.test.ts)
+y los dos comandos en [`cli-commands.test.ts`](../rorqual/tests/cli-commands.test.ts).
 
 S3 (edición, historial y multilínea) y S4 (markdown) ya no son entregas de este plan. Viven en
 [`mejoras/modo-tui.md`](mejoras/modo-tui.md), que conserva sus identificadores.
 
-## 4. Preguntas abiertas
+## 4. Decisiones
 
-### T1 — ¿Dónde vive la cola y qué hace `/cancel`?
+### T1 — Cola en la CLI, sin `steer` (cerrada)
 
-- **Cola de la CLI.** Efímera, por proceso, asociada a la sesión seleccionada. Es la más barata y
-  la que arregla el bug; se pierde al cerrar.
-- **Cola de la sesión.** Duradera, en el store o en un inbox como el de OpenCode. Permite reconectar
-  y `steer`, pero toca el formato de sesión y el contrato de runs.
-- **Híbrido.** La CLI encola en memoria y, si el run termina, envía; si el proceso muere, se pierde.
+La cola vive en la **CLI**: efímera, por proceso y **por sesión**. No cambia el formato de sesión ni el
+contrato de runs, y arregla el caso real, que es la pérdida de datos. `/use` cambia a la cola de la
+sesión destino sin mover líneas, y `/new` crea una sesión con la cola vacía y deja intacta la anterior.
 
-**Qué decide.** Si `steer` (inyectar en el turno en curso) existe en v1 o solo se encola para el
-siguiente. También qué pasa con la cola al cambiar de sesión con `/use`, al crear una con `/new` y
-al cancelar con `/cancel`: ¿se vacía, se conserva o se pregunta?
+`/cancel` cancela el run de la sesión seleccionada y **vacía esa cola**, avisando cuántas líneas se
+descartaron. Al llegar `EOF` el bucle deja de leer pero **no cierra hasta vaciar la cola**: si no, una
+tubería perdería las últimas líneas.
 
-La recomendación es la **cola de la CLI**: no cambia el formato de sesión y arregla el caso real. En
-v1 no hay `steer`; `/cancel` vacía la cola y avisa cuántas líneas se descartaron.
+**Descartado:** `steer` (inyectar en el turno en curso) y el inbox durable de la sesión. La idea venía de
+la comparación con OpenCode ([`archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md)), no de una
+necesidad de Rorqual: exige tocar el formato de sesión y el contrato de runs, y el REPL es «línea entra,
+línea sale». Tampoco hay cola híbrida ni persistencia: si el proceso muere, la cola se pierde y es
+aceptable.
 
-### T5 — ¿Qué datos y qué formato tienen `/status`, `/approvals` y `/export`?
+### T5 — `/status` y `/approvals` (cerrada); `/export` descartado
 
-- **`/status`**: id, estado, modo, modelo, tokens, `lastSeq`, contención, aprobaciones pendientes y
-  profundidad de la cola. Casi todo sale de `SessionView`.
-- **`/approvals`**: lista de pendientes con id corto, tool y resumen; permite resolver por índice o
-  id. Hoy el bucle ya guarda las solicitudes en un `Map`, pero no hay superficie para listarlas.
-- **`/export`**: el `.jsonl` tal cual, un Markdown del transcript o ambos. ¿A `stdout` o a un
-  archivo? Si es archivo, pasa por `fs` y su aprobación; si es `stdout`, no.
+Los dos comandos son **consultas de solo lectura**: leen del contexto, imprimen líneas y no cambian la
+salida de una tubería.
 
-**Qué decide.** Si `/approvals` puede resolver o solo listar; si `/export` es de solo lectura; y si
-los tres comandos cambian `CommandSurface` (una consulta de aprobaciones y de cola) o leen del
-contexto.
+- **`/status`**: bloque fijo de una línea por campo, omitiendo los que no tienen dato.
+
+  ```text
+  Session 4f2a9c
+    status: idle
+    mode: local
+    model: deepseek-chat (128000 ctx)
+    tokens: context ~1310
+    lastSeq: 42
+    containment: bwrap (enforced, backend linux)
+    approvals: 1 pending
+    queue: 0
+  ```
+
+  Sale casi todo de `SessionView` (`status`, `mode`, `usage`, `lastSeq`, `containment`, `approvals`); el
+  modelo de `ctx.llm.model`; `queue` es la profundidad de la cola de S1.
+
+- **`/approvals`**: lista de pendientes con id corto, tipo y resumen; **solo lista**, no resuelve.
+
+  ```text
+  id       kind     summary
+  9c31a8f0 command  run_command: rm -rf build
+  b4e2d1aa plan     deploy to staging
+  ```
+
+  Sale de `SessionView.approvals`. Resolver por índice o id es superficie nueva y `/approve` y `/deny` ya
+  resuelven la última sin id; si hace falta, se añade después.
+
+- **`/export`**: **descartado.** A `stdout` no aporta nada sobre `/history` y llena la pantalla; a un
+  archivo es un feature que hoy nadie necesita, y escribir pasa por `fs` y su aprobación. Fuera de la
+  entrega (b).
+
+**Cambio de contrato.** La cola es estado del bucle, así que `CommandSurface` gana dos miembros:
+`queued`, la profundidad de la cola de la sesión seleccionada para `/status`, y `discardQueue()`, que
+`/cancel` usa para vaciarla (T1). `/approvals` no necesita nada nuevo.
 
 ## 5. Criterios de aceptación
 
 - Una línea tecleada durante un run **no se pierde**: se encola y se ejecuta al terminar; el test
   usa una entrada falsa con dos líneas y un LLM lento.
 - Una tubería con N líneas ejecuta N runs en orden, sin prompts, sin ANSI y sin historial.
-- `/cancel` cancela el run y deja la cola en el estado que decida T1.
-- `/status`, `/approvals` y `/export` funcionan con una sesión falsa y no cambian la salida de una
-  tubería.
+- `/cancel` cancela el run de la sesión seleccionada, **vacía su cola** y avisa cuántas líneas se
+  descartaron (T1).
+- `/status` y `/approvals` funcionan con una sesión falsa y no cambian la salida de una tubería.
 - Los comandos y las aprobaciones siguen teniendo prioridad sobre la cola.
 - La suite de M17 y la paridad de la salida no interactiva siguen en verde.
 
@@ -121,15 +154,16 @@ contexto.
   [`mejoras/modo-tui.md`](mejoras/modo-tui.md).
 - Cambiar el loop del agente, el formato de sesión o el contrato de runs para `steer`.
 - Un editor de texto o un selector visual de aprobaciones.
-- Comandos nuevos fuera de `/status`, `/approvals` y `/export`.
+- **`/export`** (T5): a `stdout` no aporta y a archivo es un feature que hoy nadie necesita.
+- Comandos nuevos fuera de `/status` y `/approvals`.
 
 ## 7. Coste y riesgos
 
 - **Coste.** S1 y S2 son pequeñas. No hay fase, no hay migración y no hay cambios de formato.
-- **Riesgos.** Que la cola oculte un run colgado y el usuario no sepa por qué no avanza; que
-  `/export` escriba archivos sin aprobación; que la cola se confunda con `steer`.
-- **Lo que haría fallar el diseño.** Que la cola se implemente en el loop del agente y no en la CLI;
-  que la cola se guarde en la sesión y cambie el formato; que `/export` escriba sin aprobación.
+- **Riesgos.** Que la cola oculte un run colgado y el usuario no sepa por qué no avanza; que la cola se
+  confunda con `steer`.
+- **Lo que haría fallar el diseño.** Que la cola se implemente en el loop del agente y no en la CLI; que
+  la cola se guarde en la sesión y cambie el formato.
 
 ## 8. Relación
 

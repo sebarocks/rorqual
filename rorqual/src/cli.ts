@@ -3,8 +3,9 @@
  *
  * Desde M17 el bucle no conoce ningún comando: los built-ins los registra
  * `coreCommandsComponent` en el servicio `commands` y la presentación es un `presenter`
- * sustituible. Aquí quedan la lectura de líneas, la selección de sesión, el filtro de eventos por
- * sesión activa, el despacho y el enrutado de las respuestas al prompt de aprobación.
+ * sustituible. Aquí quedan la lectura de líneas, la cola de entrada por sesión (M17b), la selección
+ * de sesión, el filtro de eventos por sesión activa, el despacho y el enrutado de las respuestas al
+ * prompt de aprobación.
  */
 import type { Component, Context } from "@stroma/core"
 import type { Cli } from "./contracts.ts"
@@ -96,6 +97,16 @@ export function cliComponent(options: CliOptions): Component {
           // ejecución que lo pidió, así que la CLI lo muestra aunque la sesión no sea la activa y
           // `/approve` o `/deny` resuelven la última sin pedir el id.
           const approvals = new Map<string, { readonly sessionId: string }>()
+          // Cola de entrada (M17b, S1): una lista por sesión. Vive en la CLI porque no cambia el
+          // formato de sesión ni el contrato de runs: el run no sabe que hay líneas esperando.
+          const queues = new Map<string, string[]>()
+          // Sesiones de las que ya se lanzó un run desde la cola durante el drenaje final: hay que
+          // esperar a que terminen antes de cerrar, o la tubería perdería sus respuestas.
+          const drained = new Set<string>()
+          let pumping = false
+          let draining = false
+          // Quien espera un `run.settled` para volver a mirar la cola; hay un solo drenaje a la vez.
+          let settleWaiter: (() => void) | undefined
           let awaiting = false
           let promptShown = false
           const rawChunk = options.output?.write
@@ -137,7 +148,10 @@ export function cliComponent(options: CliOptions): Component {
               return selectedId
             },
             select(id) {
+              const previous = selectedId
               selectedId = id
+              // Al volver a una sesión cuya cola quedó pendiente ya no hay run delante: se envía.
+              if (id !== undefined && id !== previous) void pump()
             },
             line: emit,
             stop() {
@@ -155,6 +169,16 @@ export function cliComponent(options: CliOptions): Component {
             forgetApproval(approvalId) {
               approvals.delete(approvalId)
             },
+            get queued() {
+              return selectedId === undefined ? 0 : (queues.get(selectedId)?.length ?? 0)
+            },
+            discardQueue() {
+              if (selectedId === undefined) return 0
+              const queue = queues.get(selectedId)
+              if (queue === undefined) return 0
+              queues.delete(selectedId)
+              return queue.length
+            },
           }
           /**
            * Pinta el marcador si el bucle espera entrada y no hay un run escribiendo.
@@ -166,14 +190,114 @@ export function cliComponent(options: CliOptions): Component {
           const showPrompt = (): void => {
             if (write === undefined || !awaiting || promptShown) return
             if (surface.latestApproval() === undefined) {
-              if (selectedId !== undefined && ctx.runManager.active(selectedId) !== undefined) {
-                return
+              if (selectedId !== undefined) {
+                // Con un run vivo, o con la cola por delante, el turno es de la sesión: un marcador
+                // aquí se cerraría enseguida para dejar salir al run.
+                if (ctx.runManager.active(selectedId) !== undefined) return
+                if ((queues.get(selectedId)?.length ?? 0) > 0) return
               }
               write(promptMark)
             } else {
               write(ANSWER_PROMPT)
             }
             promptShown = true
+          }
+          /**
+           * Inicia un run y engancha su desenlace.
+           *
+           * Un fallo al arrancar se reporta como siempre: la línea no se pierde en silencio, pero
+           * tampoco se reintenta sola.
+           */
+          const startRun = async (sessionId: string, line: string): Promise<void> => {
+            try {
+              const run = await ctx.runManager.start(sessionId, line)
+              emit(`Started run ${run.id}`)
+              // `run.done` es la fuente de verdad del desenlace: si el evento terminal se perdió
+              // (por ejemplo, porque el usuario cambió de sesión con `/use` mientras corría), el
+              // fallo se reporta igualmente.
+              void run.done.then((result) => {
+                const reported = reportedRuns.delete(run.id)
+                if (!reported && result.status === "failed") {
+                  emit(`Run ${run.id} failed: ${result.error}`)
+                  showPrompt()
+                }
+              })
+            } catch (error) {
+              emit(error instanceof Error ? error.message : String(error))
+            }
+          }
+          /**
+           * Envía la primera línea encolada de la sesión seleccionada, si no hay un run delante.
+           *
+           * Se llama al asentarse un run, al seleccionar otra sesión y al cerrar la entrada. El lazo
+           * interno cubre el caso de un run que termina antes de que `start` devuelva: sigue con la
+           * línea siguiente sin depender de un evento.
+           */
+          const pump = async (): Promise<void> => {
+            if (pumping || draining) return
+            pumping = true
+            try {
+              for (;;) {
+                if (stopped || controller.signal.aborted) return
+                const id = selectedId
+                if (id === undefined) return
+                const queue = queues.get(id)
+                if (queue === undefined || queue.length === 0) return
+                if (ctx.runManager.active(id) !== undefined) return
+                const line = queue.shift()
+                if (line === undefined) return
+                if (queue.length === 0) queues.delete(id)
+                await startRun(id, line)
+              }
+            } finally {
+              pumping = false
+            }
+          }
+          // Despierta el drenaje si una señal externa corta la CLI mientras espera un `run.settled`.
+          const interrupted = new Promise<void>((resolve) => {
+            if (controller.signal.aborted) resolve()
+            else controller.signal.addEventListener("abort", () => resolve(), { once: true })
+          })
+          const waitSettled = (): Promise<void> =>
+            new Promise((resolve) => {
+              settleWaiter = resolve
+            })
+          /**
+           * Vacía la cola antes de cerrar por EOF.
+           *
+           * Una tubería entrega todas las líneas de golpe: las que llegaron con un run vivo están
+           * encoladas, y perderlas sería perder entrada del usuario. Se espera a que el run de turno
+           * se asiente, se envía la siguiente y no se cierra hasta que no quede ninguna ni quede un
+           * run lanzado desde la cola sin terminar.
+           */
+          const drainQueue = async (): Promise<void> => {
+            draining = true
+            try {
+              for (;;) {
+                if (controller.signal.aborted) return
+                const idle = [...queues].find(([id, queue]) =>
+                  queue.length > 0 && ctx.runManager.active(id) === undefined
+                )
+                if (idle !== undefined) {
+                  const [id, queue] = idle
+                  const line = queue.shift()
+                  if (line === undefined) continue
+                  if (queue.length === 0) queues.delete(id)
+                  drained.add(id)
+                  await startRun(id, line)
+                  continue
+                }
+                if (
+                  queues.size === 0 &&
+                  ![...drained].some((id) => ctx.runManager.active(id) !== undefined)
+                ) {
+                  return
+                }
+                await Promise.race([waitSettled(), interrupted])
+              }
+            } finally {
+              draining = false
+            }
           }
           const unsubscribe = ctx.events.subscribe((event) => {
             if (event.type === "approval.requested") {
@@ -183,6 +307,15 @@ export function cliComponent(options: CliOptions): Component {
               return
             }
             if (event.type === "approval.resolved") approvals.delete(event.approvalId)
+            if (event.type === "run.settled") {
+              // La sesión quedó quieta: la cola puede avanzar y el drenaje final puede despertar.
+              if (settleWaiter !== undefined) {
+                const wake = settleWaiter
+                settleWaiter = undefined
+                wake()
+              }
+              if (event.sessionId === selectedId) void pump()
+            }
             if (event.sessionId !== selectedId) return
             if (TERMINAL_RUN_EVENTS.has(event.type) && "runId" in event) {
               reportedRuns.add(event.runId)
@@ -212,6 +345,9 @@ export function cliComponent(options: CliOptions): Component {
                 // EOF o Ctrl-D: cerrar la línea del marcador para no dejarlo pegado al prompt del
                 // shell que recupera el terminal.
                 if (promptWasShown) write?.("\n")
+                // Una tubería cierra la entrada cuando ya la entregó toda. Si había un run vivo,
+                // las últimas líneas están encoladas: se vacían antes de salir (S1).
+                await drainQueue()
                 break
               }
               const rawLine = next.value
@@ -250,22 +386,19 @@ export function cliComponent(options: CliOptions): Component {
                 selectedId = session.id
                 emit(`Created session ${session.id}`)
               }
-              try {
-                const run = await ctx.runManager.start(selectedId, line)
-                emit(`Started run ${run.id}`)
-                // `run.done` es la fuente de verdad del desenlace: si el evento terminal se perdió
-                // (por ejemplo, porque el usuario cambió de sesión con `/use` mientras corría), el
-                // fallo se reporta igualmente.
-                void run.done.then((result) => {
-                  const reported = reportedRuns.delete(run.id)
-                  if (!reported && result.status === "failed") {
-                    emit(`Run ${run.id} failed: ${result.error}`)
-                    showPrompt()
-                  }
-                })
-              } catch (error) {
-                emit(error instanceof Error ? error.message : String(error))
+              // Un run vivo ya no descarta la línea: se encola y sale cuando la sesión se asiente
+              // (M17b, S1). El aviso es del terminal; en una tubería la cola es invisible, pero
+              // `/status` la muestra.
+              const id = selectedId
+              if (ctx.runManager.active(id) !== undefined) {
+                const queue = queues.get(id)
+                const depth = queue === undefined ? 1 : queue.length + 1
+                if (queue === undefined) queues.set(id, [line])
+                else queue.push(line)
+                if (write !== undefined) emit(`queued ${depth}`)
+                continue
               }
+              await startRun(id, line)
             }
           } finally {
             // Un texto en vuelo sin cierre —`/quit` o EOF a mitad de stream— dejaría el renglón
