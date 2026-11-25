@@ -18,10 +18,9 @@ cuál es una dirección. No es un plan de implementación: las entregas viven en
 
 Las definiciones de los niveles estaban dispersas:
 [`serve-plugin-first.md`](serve-plugin-first.md#L44-L80) las cita para justificar que su plan se
-queda en el nivel 2, [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md#L200-L210) las usa para situar
-la UI, y [`archive/fase-14-plan.md`](archive/fase-14-plan.md#L357-L371) registra el nivel 3 como
-dirección no comprometida. Faltaba un documento que las reuniera y dijera, sin ambigüedad, qué es
-cada una.
+queda en el nivel 2, [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md) §11 las usa para situar la UI,
+y [`archive/fase-14-plan.md`](archive/fase-14-plan.md#L357-L371) registra el nivel 3 como dirección
+no comprometida. Faltaba un documento que las reuniera y dijera, sin ambigüedad, qué es cada una.
 
 La respuesta corta:
 

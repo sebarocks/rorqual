@@ -9,7 +9,7 @@
 | Ámbito       | Transporte HTTP del harness (`httpComponent`), lanzador, hosts y despliegue de extensiones.                               |
 | Sujeto       | Repartir `serve` según D131 y abrir su superficie a contribuciones persistentes de artefactos de perfil.                  |
 | No toca      | Modelo de sesión, formato `.jsonl`, contrato HTTP/SSE, cliente web (se retira) y nivel 3.                                 |
-| Evidencia    | Lectura del código actual y de DSH. Sin prototipo; las capacidades descritas son hipótesis. |
+| Evidencia    | Lectura del código actual y de DSH. Sin prototipo; las capacidades descritas son hipótesis.                               |
 | Deuda        | Propone **P21** (descomposición de `serve`), a registrar si se aprueba. P14 cubre `fs`, `shell` y `web` como capacidades. |
 
 > **Documento histórico.** Lo sustituye [`modo-serve.md`](modo-serve.md), que se implementó en M18
@@ -52,7 +52,7 @@ No hay un documento canónico que numere los niveles. Las definiciones están di
 citarlas tal como están:
 
 - **Nivel 2** — plugins de host con el perfil como unidad de despliegue y aprobación humana
-  ([a2ui-ui-generativa.md:202](a2ui-ui-generativa.md#L202)). Es el modelo vigente (M14/M16).
+  ([a2ui-ui-generativa.md §11](a2ui-ui-generativa.md)). Es el modelo vigente (M14/M16).
 - **Nivel 3** — «todo es plugin, incluidos los modos, el transporte y el cliente; el perfil como
   lista de plugins con dependencias» ([fase-14-plan.md:359](archive/fase-14-plan.md#L359)),
   registrado como **dirección no comprometida** por D163

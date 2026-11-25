@@ -313,8 +313,8 @@ documentos vivos son:
 - [`docs/sdk.md`](docs/sdk.md) — nota del SDK de integración, atada a P10.6 y a `distribucion.md`.
 - [`docs/superficie-terminal.md`](docs/superficie-terminal.md) — submejora de M17: cola de entrada,
   edición, comandos y markdown; la TUI sigue en P16.
-- [`docs/a2ui-ui-generativa.md`](docs/a2ui-ui-generativa.md) — idea (no comprometida) de una capa de
-  UI generativa con A2UI.
+- [`docs/a2ui-ui-generativa.md`](docs/a2ui-ui-generativa.md) — visión (no comprometida) del modo web
+  con A2UI: shell, superficies y sistema de diseño.
 - [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.
 - [`examples/README.md`](examples/README.md) — las cuatro formas de uso y los smokes.
 
