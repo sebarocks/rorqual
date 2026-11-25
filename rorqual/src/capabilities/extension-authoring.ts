@@ -72,7 +72,6 @@ export function authoringTools(options: AuthoringToolOptions): Component {
             provides: source.provides,
             consumes: source.consumes,
             effects: source.effects,
-            deps: source.deps,
             capabilities: mergeCapabilityReports(source.capabilities, built.capabilities),
             builtWith: built.builtWith,
             ...(built.sourceHash === undefined ? {} : { sourceHash: built.sourceHash }),
@@ -124,7 +123,6 @@ const BUILD_SCHEMA = {
     provides: { type: "array", items: { type: "string" }, description: "Services it publishes." },
     consumes: { type: "array", items: { type: "string" }, description: "Services it injects." },
     effects: { type: "array", items: { type: "string" }, description: "Observed effects." },
-    deps: { type: "array", items: { type: "string" }, description: "Authoring dependencies." },
     capabilities: {
       type: "object",
       description: "Capabilities the author declares; the analysis fills in what it observed.",

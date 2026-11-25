@@ -1,28 +1,29 @@
 /**
  * Capacidad `web` (entrega 6.4).
  *
- * `webProvider` publica un `WebService` que hace peticiones HTTP acotadas por una allowlist de
- * hosts, un plazo y un tope de cuerpo; `webTools` registra la tool `http_fetch` que lo consume.
+ * `webProvider` publica un `WebService` que hace peticiones HTTP acotadas por una allowlist
+ * **opcional** de hosts, un plazo y un tope de cuerpo; `webTools` registra la tool `http_fetch`
+ * que lo consume.
  *
  * La política, en orden, antes de tocar la red:
  *
  * 1. **Entrada validada.** URL no vacía, sin bytes NUL, método y cabeceras legales (`token` para el
  *    nombre, sin CR/LF/NUL en el valor) y límites bien tipados. La URL pasa por `new URL`, que
- *    normaliza el host antes de compararlo con la allowlist.
+ *    normaliza el host antes de comprobarlo contra la allowlist, si hay.
  * 2. **Esquema y forma.** Solo `http:` y `https:`; se rechazan las credenciales embebidas
  *    (`https://user:pass@host/`), porque viajarían como `Authorization` sin que nadie las declarara.
- * 3. **Allowlist (D94).** El host debe estar declarado. La comparación es exacta sobre el host
+ * 3. **Allowlist opcional (D94).** Sin lista, cualquier host está permitido; con lista, el host
+ *    debe estar declarado y una lista vacía es un error. La comparación es exacta sobre el host
  *    normalizado (minúsculas) y el puerto explícito: `example.com` no autoriza `api.example.com` ni
  *    `example.com:8443`, y un puerto por defecto declarado (`example.com:443`) sí coincide con
  *    `https://example.com/`.
- * 4. **Autorización.** Solo los métodos que mutan (`POST`, `PUT`, `PATCH`, `DELETE`) pasan por
- *    `approval.authorize({ kind: "web.mutate" })`; `GET` y `HEAD` solo leen y no consultan. Sin la
- *    capacidad `approval` montada en la sesión, sin sesión en la que pedirla, o con un desenlace que
- *    no sea `allowed`, la petición no sale. La autorización vive aquí, en el servicio, y no en el
- *    clasificador de la tool: así un llamador directo queda cubierto por la misma puerta. Al no
- *    pasar por el seam, la llamada **no** viaja por el waterfall `tools.pre_execute`: un observador
- *    de ese hook no ve `http_fetch` ni puede vetarla. La autoridad es la política de `approval` de
- *    la sesión, que decide por `kind` (`web.mutate`).
+ * 4. **Autorización.** Toda petición pasa por `approval.authorize`: `web.fetch` si es una lectura y
+ *    `web.mutate` si muta (`POST`, `PUT`, `PATCH`, `DELETE`). Sin la capacidad `approval` montada en
+ *    la sesión, sin sesión en la que pedirla, o con un desenlace que no sea `allowed`, la petición
+ *    no sale. La autorización vive aquí, en el servicio, y no en el clasificador de la tool: así un
+ *    llamador directo queda cubierto por la misma puerta. Al no pasar por el seam, la llamada **no**
+ *    viaja por el waterfall `tools.pre_execute`: un observador de ese hook no ve `http_fetch` ni
+ *    puede vetarla. La autoridad es la política de `approval` de la sesión, que decide por `kind`.
  * 5. **Redirects.** Se siguen **manualmente** para revalidar el host en cada salto, y una
  *    redirección no puede ampliar la autoridad: la decisión cubre la cadena entera y solo puede
  *    quedarse corta. Al cambiar de origen se descartan las cabeceras sensibles; al degradar el
@@ -40,7 +41,8 @@
  * Desde la 6.5 el plazo, los topes de cuerpo y el máximo de redirects son **política viva**:
  * `update` los sustituye sin recargar la fiber, `limits` es la instantánea vigente y cada llamada
  * emite su clase de reversibilidad —reversible para `GET`/`HEAD`, irreversible para una mutación—
- * por el hook `capability.operation`. La allowlist y los métodos siguen siendo ámbito del montaje.
+ * por el hook `capability.operation`. La allowlist, si hay, y los métodos siguen siendo ámbito del
+ * montaje.
  */
 import type { Component } from "@stroma/core"
 import type {
@@ -137,21 +139,23 @@ export interface WebFetchPort {
 
 export interface WebProviderOptions {
   /**
-   * Allowlist de hosts. Obligatoria y no vacía.
+   * Allowlist de hosts. **Opcional: ausente significa todos.**
    *
    * Cada entrada es un nombre de host con un puerto explícito opcional (`api.example.com` o
    * `api.example.com:8443`). La comparación es exacta: `example.com` no autoriza
    * `api.example.com`, y un puerto declarado solo coincide con ese puerto. El host se normaliza a
    * minúsculas, así que `API.Example.com` y `api.example.com` son la misma entrada.
    *
-   * Declarar una dirección IP literal autoriza esa dirección y ninguna otra.
+   * Declarar una dirección IP literal autoriza esa dirección y ninguna otra. Una lista vacía es un
+   * error: se omite para permitir todos o se nombra al menos un host.
    */
-  readonly hosts: readonly string[]
+  readonly hosts?: readonly string[]
   /**
    * Métodos permitidos. Por defecto `GET` y `HEAD`, que son los que no mutan.
    *
-   * Un método fuera de la lista se deniega antes de pedir autorización. Los que mutan
-   * (`POST`, `PUT`, `PATCH`, `DELETE`) exigen además una decisión `allowed` de `approval`.
+   * Un método fuera de la lista se deniega antes de pedir autorización. Toda petición pide una
+   * decisión `allowed` de `approval`: `web.fetch` para las lecturas y `web.mutate` para las que
+   * mutan.
    */
   readonly methods?: readonly string[]
   /** Plazo máximo de la cadena completa de saltos, en milisegundos. Por defecto 30 000. */
@@ -213,17 +217,20 @@ const defaultFetchPort: WebFetchPort = {
  *
  * Las opciones se validan al construir el componente, no al montarlo, para que una composición mal
  * configurada falle donde se declara (D88). `approval` es una dependencia **opcional**: sin ella la
- * capacidad se monta y toda mutación se deniega con `permission_denied`, que es el fallo cerrado
- * que la 6.2 eligió para una tool sin bus. Una lectura (`GET`/`HEAD`) no necesita autorización.
+ * capacidad se monta y toda petición se deniega con `permission_denied`, que es el fallo cerrado
+ * que la 6.2 eligió para una tool sin bus. Toda petición pide autorización; `web.fetch` para una
+ * lectura y `web.mutate` para una mutación.
  *
  * El plazo, los topes de cuerpo y el máximo de redirects son **política viva** (6.5): el estado
  * mutable nace en cada `apply` —el store reutiliza el mismo `Component` para todas las sesiones— y
  * `update` lo sustituye. La allowlist y los métodos son del montaje.
  */
 export function webProvider(options: WebProviderOptions): Component {
-  const hosts = stringList(options.hosts, "hosts")
-  if (hosts.length === 0) throw new Error("web requires at least one allowed host")
-  const allowed = new Set(hosts.map(normalizeHostEntry))
+  const hosts = options.hosts === undefined ? undefined : stringList(options.hosts, "hosts")
+  if (hosts !== undefined && hosts.length === 0) {
+    throw new Error("web hosts cannot be empty: omit the option to allow all, or name a host")
+  }
+  const allowed = hosts === undefined ? undefined : new Set(hosts.map(normalizeHostEntry))
   const methods = stringList(options.methods ?? ["GET", "HEAD"], "methods").map((method) => {
     const upper = method.toUpperCase()
     if (!KNOWN_METHODS.has(upper)) {
@@ -264,7 +271,7 @@ export function webProvider(options: WebProviderOptions): Component {
       // manda una mutación: el servicio lo deniega.
       const sessionId = sessionIdOf(config)
       const web = createWebService({
-        hosts,
+        hosts: hosts ?? ["*"],
         methods,
         policy,
         sessionId,
@@ -286,7 +293,8 @@ export function webProvider(options: WebProviderOptions): Component {
 
 /** Política ya validada y resuelta del provider, compartida por todas las sesiones que la montan. */
 interface WebPolicy {
-  readonly allowed: ReadonlySet<string>
+  /** Sin allowlist, todos los hosts están permitidos. */
+  readonly allowed?: ReadonlySet<string>
   readonly allowedMethods: ReadonlySet<string>
   readonly port: WebFetchPort
 }
@@ -307,7 +315,7 @@ interface WebPolicyState {
 /**
  * Construye el servicio de una sesión.
  *
- * `approval` se lee de forma **perezosa** en cada mutación: el orden de la composición no importa y
+ * `approval` se lee de forma **perezosa** en cada petición: el orden de la composición no importa y
  * una capacidad retirada en caliente deja de autorizar, como en `shell`.
  */
 function createWebService(options: {
@@ -325,7 +333,7 @@ function createWebService(options: {
   const report = (operation: string, reversibility: Reversibility): Promise<void> =>
     events.serial("capability.operation", { service: "web", operation, reversibility })
 
-  /** Abre un salto ya validado: esquema y allowlist comprobados. */
+  /** Abre un salto ya validado: esquema y allowlist (si hay) comprobados. */
   const resolveTarget = (raw: string): URL => {
     const url = parseUrl(raw, "web.fetch")
     if (url.username !== "" || url.password !== "") {
@@ -334,7 +342,7 @@ function createWebService(options: {
         `URL must not carry credentials: ${redact(url.href)}`,
       )
     }
-    if (!policy.allowed.has(hostKey(url.hostname, url.port))) {
+    if (policy.allowed !== undefined && !policy.allowed.has(hostKey(url.hostname, url.port))) {
       throw new HarnessError(
         HarnessErrorCode.PERMISSION_DENIED,
         `Host is not allowed: ${url.host}`,
@@ -381,16 +389,14 @@ function createWebService(options: {
         for (let redirects = 0;; redirects++) {
           if (redirects === 0) {
             // La autorización se pide una vez por llamada, no por salto: la decisión cubre la cadena
-            // y una redirección solo puede quedarse corta —la allowlist se revalida en
+            // y una redirección solo puede quedarse corta —la allowlist, si hay, se revalida en
             // `resolveTarget` para cada salto—.
-            if (MUTATING_METHODS.has(method)) {
-              await authorize(approval(), sessionId, {
-                method,
-                url: current.href,
-                headers: parsed.headers,
-                body: parsed.body,
-              }, signal)
-            }
+            await authorize(approval(), sessionId, {
+              method,
+              url: current.href,
+              headers: parsed.headers,
+              body: parsed.body,
+            }, signal)
             // Auditoría antes del efecto: la clase se decide por el método pedido —una lectura es
             // reversible y una mutación, irreversible— y se emite una sola vez por llamada, ya
             // pasada la autorización y antes de la primera petición.
@@ -514,16 +520,17 @@ function httpFetchTool(web: WebService): ToolDefinition {
     authority: "service",
     // Se computa al leerla: un `update` de los límites no puede dejar al modelo con los anteriores.
     get description() {
-      return `Fetch one URL from an allowed host (${
-        web.hosts.join(", ")
-      }). Only the allowed methods (${
+      const scope = web.hosts.includes("*")
+        ? "any http(s) host"
+        : `an allowed host (${web.hosts.join(", ")})`
+      return `Fetch one URL from ${scope}. Every request asks for authorization before it leaves; only the allowed methods (${
         web.methods.join(", ")
-      }) are accepted; methods that mutate need an authorized decision before the request leaves. Redirects are revalidated against the same policy and the response body is capped at ${web.limits.maxBytes} bytes.`
+      }) are accepted. Redirects are revalidated against the same policy and the response body is capped at ${web.limits.maxBytes} bytes.`
     },
     inputSchema: {
       type: "object",
       properties: {
-        url: { type: "string", description: "Absolute http(s) URL whose host is allowed." },
+        url: { type: "string", description: "Absolute http(s) URL." },
         method: {
           type: "string",
           description: `HTTP method; one of: ${web.methods.join(", ")}. Defaults to GET.`,
@@ -625,10 +632,11 @@ async function readResponse(
 }
 
 /**
- * Pide autorización para una mutación ya validada y permite solo con `allowed`.
+ * Pide autorización para una petición ya validada y permite solo con `allowed`.
  *
  * Falla cerrado en los tres bordes: sin capacidad `approval` montada, sin sesión en la que pedirla
- * o con un desenlace que no autoriza. La lectura nunca llega aquí.
+ * o con un desenlace que no autoriza. El `kind` distingue `web.fetch` de `web.mutate` para que la
+ * política pueda tratarlas distinto.
  */
 async function authorize(
   approval: ApprovalService | undefined,
@@ -663,7 +671,7 @@ async function authorize(
   // solicitud. Es la misma puerta que usa el `shell` (6.3).
   const decision = await approval.authorize({
     sessionId,
-    kind: "web.mutate",
+    kind: MUTATING_METHODS.has(request.method) ? "web.mutate" : "web.fetch",
     tool: "http_fetch",
     input: {
       method: request.method,

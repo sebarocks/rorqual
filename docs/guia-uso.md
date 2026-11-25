@@ -553,13 +553,14 @@ Reglas que conviene conocer:
 - **Precedencia:** línea de comandos > perfil > default. Sin modo en la línea, el modo sale del
   perfil; con modo explícito, gana el de la línea.
 - **El perfil no puede inventar capacidades.** Una capacidad que la composición no monta, o una
-  opción que no declara, es un error con el nombre del campo. `shell` y `web` solo se montan si el
-  despliegue declara su allowlist en código; los tres arneses de hoy declaran `shell` con una
-  allowlist de desarrollo (`cat`, `cp`, `find`, `git`, `grep`, `head`, `ls`, `mkdir`, `mv`, `rg`,
-  `rm`, `sed`, `tail`, `wc`) y todavía no declaran `web`.
+  opción que no declara, es un error con el nombre del campo. `shell` solo se monta si el despliegue
+  declara su allowlist en código; `web` se monta con `web: true` y la red es abierta salvo que el
+  despliegue acote `webHosts`. Los tres arneses de hoy declaran `shell` con una allowlist de
+  desarrollo (`cat`, `cp`, `find`, `git`, `grep`, `head`, `ls`, `mkdir`, `mv`, `rg`, `rm`, `sed`,
+  `tail`, `wc`) y montan `web` abierto.
 - **`approval.policy` es una tabla por clase de operación** (`shell`, `fs.write`, `fs.delete`,
-  `fs.patch`, `web.mutate`, `extension.install`, las que declare el despliegue). Lo omitido decide
-  `ask`; la política decide primero y las reglas persistentes solo afinan el `ask`.
+  `fs.patch`, `web.fetch`, `web.mutate`, `extension.install`, las que declare el despliegue). Lo
+  omitido decide `ask`; la política decide primero y las reglas persistentes solo afinan el `ask`.
 - **La composición por defecto sigue siendo `default`.** Un perfil es la forma de elegir
   `capabilities`, que monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay
   store. `delegating` es la misma composición más subagentes (M11): registra `subagent_explore`

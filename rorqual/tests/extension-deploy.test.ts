@@ -224,7 +224,6 @@ function manifest(overrides: Record<string, unknown> = {}): Record<string, unkno
     provides: [],
     consumes: [],
     effects: [],
-    deps: [],
     ...overrides,
   }
 }
@@ -385,11 +384,10 @@ Deno.test("el manifiesto aplica el lint de portabilidad al entry", () => {
   assertEquals(error.code, "invalid_input")
 })
 
-Deno.test("el manifiesto valida keys, efectos y deps", () => {
+Deno.test("el manifiesto valida keys y efectos", () => {
   assertThrowsHarness(() =>
     readExtensionManifest(manifest({ provides: ["tools"], consumes: ["tools"] }))
   )
-  assertThrowsHarness(() => readExtensionManifest(manifest({ deps: ["esbuild", "esbuild"] })))
   assertThrowsHarness(() => readExtensionManifest(manifest({ effects: [""] })))
   assertThrowsHarness(() => readExtensionManifest(manifest({ provides: ["not a key"] })))
 })
@@ -485,7 +483,7 @@ Deno.test("la tarjeta de instalación ata id@hash y nombra el perfil", async () 
       entry.name === "install_extension"
     )
     assert(tool?.approval !== undefined)
-    const card = await tool.approval(manifest({ consumes: ["tools"], deps: ["esbuild"] }))
+    const card = await tool.approval(manifest({ consumes: ["tools"] }))
     assert(card !== undefined)
     const hash = await treeHashOf(SOURCE)
     assertEquals(card.kind, "extension.install")
@@ -494,7 +492,6 @@ Deno.test("la tarjeta de instalación ata id@hash y nombra el perfil", async () 
     const details = card.details as Record<string, unknown>
     assertEquals(details.artifact, `line_count@${hash}`)
     assertEquals(details.profile, "dev")
-    assertEquals(details.deps, ["esbuild"])
     // La tarjeta muestra lo que el escaneo observó, no solo lo que el autor declaró.
     assertEquals(details.capabilities, analyzeSource(SOURCE))
     assert(String(details.effect).includes("live sessions do not change"))

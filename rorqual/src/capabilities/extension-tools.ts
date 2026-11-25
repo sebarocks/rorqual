@@ -314,7 +314,7 @@ export function listExtensionsTool(): Component {
 const INSTALL_DESCRIPTION =
   "Install an extension in a profile. The manifest is inert data: id, purpose, format, link, " +
   "scope, mount, entry (the module text), files (the other files of the tree), " +
-  "provides/consumes, effects, deps and capabilities. Every tree root is approved with its own " +
+  "provides/consumes, effects and capabilities. Every tree root is approved with its own " +
   "card. The deployment affects every session of the profile; the current session only mounts it " +
   'after a reload. mount "profile" runs once per process on the surface (serve/web); mount ' +
   '"session" runs once per conversation; mount "mode" activates on the next process launch. ' +
@@ -367,11 +367,6 @@ const INSTALL_SCHEMA = {
       type: "array",
       items: { type: "string" },
       description: "Observable effects, for the approval card.",
-    },
-    deps: {
-      type: "array",
-      items: { type: "string" },
-      description: "Authoring dependencies; the runtime does not resolve them.",
     },
     capabilities: {
       type: "object",
@@ -449,7 +444,6 @@ async function describeInstall(
       ...(card.entryHash === undefined ? {} : { entryHash: card.entryHash }),
       provides: stringList(record.provides),
       consumes: stringList(record.consumes),
-      deps: stringList(record.deps),
       effects: stringList(record.effects),
       capabilities,
       provenance: describeProvenance(record),

@@ -39,13 +39,10 @@ import {
 
 /** Tope del bundle final: es más grande que un fuente porque incluye sus dependencias. */
 export const EXTENSION_BUNDLE_MAX_BYTES = 256 * 1024
-/** Tope de paquetes declarados en `deps`. */
-export const EXTENSION_MAX_DEPS = 64
 /** Tope de efectos declarados. */
 export const EXTENSION_MAX_EFFECTS = 16
 /** Tope de la etiqueta de versión del autor. */
 const VERSION_LABEL_MAX = 64
-const DEP_MAX_LENGTH = 200
 const EFFECT_MAX_LENGTH = 200
 
 const CAPABILITY_STATES: readonly CapabilityState[] = ["verified", "declared", "unverified"]
@@ -102,7 +99,6 @@ export function readExtensionManifest(input: unknown): ExtensionManifest {
     }
   }
   const effects = readLabels(input.effects, "effects", EXTENSION_MAX_EFFECTS, EFFECT_MAX_LENGTH)
-  const deps = readLabels(input.deps, "deps", EXTENSION_MAX_DEPS, DEP_MAX_LENGTH)
   const capabilities = input.capabilities === undefined
     ? unverifiedReport()
     : readCapabilityReport(input.capabilities)
@@ -132,7 +128,6 @@ export function readExtensionManifest(input: unknown): ExtensionManifest {
     provides,
     consumes,
     effects,
-    deps,
     capabilities,
     ...(builtWith === undefined ? {} : { builtWith }),
     ...(sourceHash === undefined ? {} : { sourceHash }),
@@ -221,7 +216,7 @@ function readKeys(value: unknown, field: "provides" | "consumes"): readonly stri
   return keys
 }
 
-/** Lista de etiquetas libres (`effects`, `deps`), con tope por entrada y por lista. */
+/** Lista de etiquetas libres (`effects`), con tope por entrada y por lista. */
 function readLabels(
   value: unknown,
   field: string,

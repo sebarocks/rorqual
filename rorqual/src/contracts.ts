@@ -1184,7 +1184,7 @@ export type ExtensionProvenance =
  *
  * Es **dato inerte**: el host lo valida y lo traduce al árbol del store; nunca se importa ni se
  * interpreta como código. El manifiesto ya tiene la forma del grafo: `provides`, `consumes`,
- * `effects` y `deps` existen desde el principio (D163).
+ * `effects` existen desde el principio (D163).
  *
  * `entry` es el texto del módulo —el archivo `mod.js` del árbol—, no una ruta: el manifiesto no
  * nombra archivos del host y así el mismo documento vale en cualquier runtime. `files` son los
@@ -1217,8 +1217,6 @@ export interface ExtensionManifest {
   readonly provides: readonly string[]
   readonly consumes: readonly string[]
   readonly effects: readonly string[]
-  /** Paquetes de los que depende la autoría; el runtime no los resuelve (P19). */
-  readonly deps: readonly string[]
   readonly capabilities: CapabilityReport
   /** Herramienta y versión del builder; obligatorio con `format: "bundle"`. */
   readonly builtWith?: string
@@ -2695,7 +2693,9 @@ export interface WebResponse {
  * montaje.
  */
 export interface WebService {
-  /** Allowlist de hosts declarada al montar la capacidad, tal como se configuró. */
+  /**
+   * Allowlist de hosts tal como se configuró; `["*"]` significa que no hay allowlist.
+   */
   readonly hosts: readonly string[]
   /** Métodos permitidos, en mayúsculas. */
   readonly methods: readonly string[]

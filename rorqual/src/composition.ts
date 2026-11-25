@@ -187,7 +187,14 @@ export interface CapabilitiesCompositionOptions {
   readonly runner?: CommandRunner
   /** Allowlist de comandos. Sin ella, `shell` no se monta. */
   readonly shellCommands?: readonly string[]
-  /** Allowlist de hosts. Sin ella, `web` no se monta. */
+  /**
+   * Monta `web`. También se monta si se declara `webHosts` (camino anterior).
+   *
+   * Con `web: true` y sin `webHosts` la red es abierta; `webHosts` es un **tope opcional** para un
+   * despliegue que necesite restringir hosts.
+   */
+  readonly web?: boolean
+  /** Allowlist de hosts; declararla monta `web` y acota los hosts. Omitida, todos. */
   readonly webHosts?: readonly string[]
   /** Variables que el proceso hijo recibe; por defecto ninguna. */
   readonly envAllowlist?: readonly string[]
@@ -225,9 +232,10 @@ const CAPABILITY_KEYS: Readonly<Record<string, readonly string[]>> = Object.free
 /**
  * Composición de capacidades: el agente de trabajo (M13.3).
  *
- * Monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay store; `web` y
- * `shell` solo si el despliegue declara su allowlist, porque D117 las asigna al entrypoint y el
- * perfil no puede inventar red ni comandos. El contexto de `default` va después de los proveedores
+ * Monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay store; `web` si el
+ * despliegue lo pide (`web: true`), con red abierta salvo que declare `webHosts`, y `shell` solo si
+ * declara su allowlist, porque D117 las asigna al entrypoint y el perfil no puede inventar red ni
+ * comandos. El contexto de `default` va después de los proveedores
  * y el agente al final, para que el host de extensiones quede entre los proveedores que un
  * artefacto puede inyectar y el agente (D118, §6.3 del modelo).
  *
@@ -453,6 +461,8 @@ function sessionEntry(
     throw new TypeError(`${extra.name}Composition requires pathPort to mount shell`)
   }
   const webHosts = options.webHosts ?? []
+  // `webHosts` sin `web` sigue montando la capacidad: es el camino anterior y no debe romperse.
+  const webMount = options.web === true || webHosts.length > 0
   const envAllowlist = options.envAllowlist ?? []
   if (shellCommands.length > 0 && options.runner === undefined) {
     throw new TypeError(`${extra.name}Composition requires a runner to mount shell`)
@@ -471,7 +481,7 @@ function sessionEntry(
     ...(fsFeatures.write ? ["fs.write"] : []),
     ...(fsFeatures.write || fsFeatures.move ? ["fs.delete"] : []),
     ...(fsFeatures.write ? ["fs.patch"] : []),
-    ...(webHosts.length === 0 ? [] : ["web.mutate"]),
+    ...(webMount ? ["web.fetch", "web.mutate"] : []),
     ...(shellCommands.length === 0 ? [] : ["shell"]),
     ...(options.extensionStore === undefined ? [] : ["extension.install"]),
     ...(options.kinds ?? []),
@@ -483,7 +493,7 @@ function sessionEntry(
     "meter",
     "instructions",
     "skills",
-    ...(webHosts.length === 0 ? [] : ["web"]),
+    ...(webMount ? ["web"] : []),
     ...(shellCommands.length === 0 ? [] : ["shell"]),
     ...(options.extensionStore === undefined ? [] : ["extensions"]),
   ])
@@ -575,13 +585,13 @@ function sessionEntry(
         ...(backend.features.links ? [sessionNode("fs-link-tools", fsLinkTools())] : []),
         ...(backend.features.bytes ? [sessionNode("fs-byte-tools", fsByteTools())] : []),
       ]
-      if (webHosts.length > 0) {
+      if (webMount) {
         const web = settings.web ?? {}
         nodes.push(
           sessionNode(
             "web",
             webProvider({
-              hosts: webHosts,
+              ...(webHosts.length === 0 ? {} : { hosts: webHosts }),
               ...(web.methods === undefined ? {} : { methods: web.methods as readonly string[] }),
               ...(web.timeoutMs === undefined ? {} : { timeoutMs: web.timeoutMs as number }),
               ...(web.maxBytes === undefined ? {} : { maxBytes: web.maxBytes as number }),

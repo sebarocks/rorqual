@@ -339,7 +339,6 @@ export {
 } from "./src/capabilities/extension-build.ts"
 export {
   EXTENSION_BUNDLE_MAX_BYTES,
-  EXTENSION_MAX_DEPS,
   EXTENSION_MAX_EFFECTS,
   manifestToCreateInput,
   manifestTree,

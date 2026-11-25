@@ -144,6 +144,8 @@ interface WebSetup {
   /** `false` monta la capacidad sin `approval`; `null` la monta sin config de sesión. */
   readonly approval?: { readonly policy?: () => "allow" | "deny" | "ask" } | false
   readonly sessionId?: string | null
+  /** Omite `hosts` en el provider: ausente significa todos. */
+  readonly allHosts?: boolean
 }
 
 /** Monta `web` (y `approval` si se pide) en un contexto propio y lo desmonta al terminar. */
@@ -155,10 +157,12 @@ async function withWeb(
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
   if (options.approval !== false) {
-    await ctx.use(approvalComponent(options.approval ?? {})).await()
+    // La aprobación por llamada aplica también a las lecturas: el doble resuelve `allow` salvo que
+    // la prueba pida otra política.
+    await ctx.use(approvalComponent(options.approval ?? { policy: () => "allow" })).await()
   }
   const provider: WebProviderOptions = {
-    hosts: options.hosts ?? ["api.example.com"],
+    ...(options.allHosts === true ? {} : { hosts: options.hosts ?? ["api.example.com"] }),
     fetch: port,
     ...(options.methods === undefined ? {} : { methods: options.methods }),
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
@@ -203,9 +207,9 @@ function options(overrides: Partial<WebProviderOptions> = {}): WebProviderOption
   return { hosts: ["a.test"], ...overrides }
 }
 
-Deno.test("webProvider exige una allowlist de hosts no vacía", () => {
-  assertThrows(() => webProvider(options({ hosts: [] })), Error, "at least one allowed host")
-  assertThrows(() => webProvider(options({ hosts: undefined as never })), TypeError)
+Deno.test("webProvider permite todos los hosts si se omite la allowlist", () => {
+  assert(webProvider(options({ hosts: undefined })) !== undefined)
+  assertThrows(() => webProvider(options({ hosts: [] })), Error, "cannot be empty")
 })
 
 Deno.test("webProvider rechaza entradas de allowlist que no son host[:puerto]", () => {
@@ -333,6 +337,16 @@ Deno.test("una URL con credenciales embebidas se rechaza", async () => {
 })
 
 // ——— Allowlist: comparación exacta por host y puerto ———
+
+Deno.test("sin allowlist cualquier host se permite y el servicio lo declara con *", async () => {
+  const port = new FakeFetchPort()
+  await withWeb({ allHosts: true }, async (ctx, fetches) => {
+    const web = ctx.get("web") as WebService
+    assertEquals(web.hosts, ["*"])
+    await web.fetch({ url: "https://any.example.test/thing" })
+    assertEquals(fetches.fetches.length, 1)
+  }, port)
+})
 
 Deno.test("un host fuera de la allowlist se deniega antes de tocar la red", async () => {
   const port = new FakeFetchPort()
@@ -725,10 +739,9 @@ Deno.test("el error de un puerto se traduce a un código estable", async () => {
 
 // ——— Autorización: solo las mutaciones, y fallando cerrado ———
 
-Deno.test("una lectura no publica ninguna solicitud de autorización", async () => {
+Deno.test("una lectura consulta la política y pide autorización", async () => {
   const port = new FakeFetchPort()
   const ctx = Context.create()
-  const requests: ApprovalRequest[] = []
   await ctx.use(eventsComponent()).await()
   const seen: string[] = []
   await ctx.use(approvalComponent({
@@ -736,15 +749,20 @@ Deno.test("una lectura no publica ninguna solicitud de autorización", async () 
       seen.push(context.kind)
       return "ask"
     },
+    createId: () => "ap-read",
   })).await()
   await ctx.use(
     webProvider({ hosts: ["api.example.com"], fetch: port }),
     { id: "s1", createdAt: "2026-01-01T00:00:00.000Z" },
   ).await()
   const web = ctx.get("web") as WebService
-  await web.fetch({ url: "https://api.example.com/" })
-  assertEquals(seen, [])
-  assertEquals((ctx.get("approval") as ApprovalService).pending(), requests)
+  const pending = web.fetch({ url: "https://api.example.com/" })
+  const service = ctx.get("approval") as ApprovalService
+  await until(() => service.pending().length > 0, "approval.requested")
+  assertEquals(seen, ["web.fetch"])
+  assertEquals(service.pending().length, 1)
+  assertEquals(service.resolve("ap-read", { outcome: "allowed" }), true)
+  await pending
   assertEquals(port.fetches.length, 1)
   await ctx.fiber.dispose()
 })
@@ -904,6 +922,41 @@ Deno.test("la solicitud de autorización lleva kind, tool, resumen y detalle aco
   await pending
   assertEquals(port.fetches.length, 1)
   await ctx.fiber.dispose()
+})
+
+Deno.test("una lectura pide autorización con kind web.fetch", async () => {
+  const port = new FakeFetchPort()
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  await ctx.use(approvalComponent({ policy: () => "ask", createId: () => "ap-get" })).await()
+  await ctx.use(
+    webProvider({ hosts: ["api.example.com"], fetch: port }),
+    { id: "session-get", createdAt: "2026-01-01T00:00:00.000Z" },
+  ).await()
+  const web = ctx.get("web") as WebService
+  const pending = web.fetch({ url: "https://api.example.com/" })
+  const service = ctx.get("approval") as ApprovalService
+  await until(() => service.pending().length > 0, "approval.requested")
+  const listed = service.pending()
+  assertEquals(listed.length, 1)
+  assertEquals(listed[0].kind, "web.fetch")
+  assertEquals(listed[0].tool, "http_fetch")
+  assertEquals(service.resolve("ap-get", { outcome: "allowed" }), true)
+  await pending
+  assertEquals(port.fetches.length, 1)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("una lectura denegada por la política no sale a la red", async () => {
+  const port = new FakeFetchPort()
+  await withWeb({ approval: { policy: () => "deny" } }, async (ctx) => {
+    const web = ctx.get("web") as WebService
+    await assertWebError(
+      () => web.fetch({ url: "https://api.example.com/" }),
+      Codes.PERMISSION_DENIED,
+    )
+    assertEquals(port.fetches.length, 0)
+  }, port)
 })
 
 Deno.test("una mutación sin sesión en la que pedirla se deniega", async () => {

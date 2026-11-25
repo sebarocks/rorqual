@@ -167,6 +167,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
         instructions,
         skills,
         ...SHELL_OPTIONS,
+        web: true,
         // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
         // con el transporte del host y se cierran con la sesión.
         mcp: { stdio: bunMcpStdio, diagnostics: (line: string) => console.error(line) },
@@ -179,6 +180,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
         instructions,
         skills,
         ...SHELL_OPTIONS,
+        web: true,
         mcp: { stdio: bunMcpStdio, diagnostics: (line: string) => console.error(line) },
         ...(extensionStore === undefined ? {} : { extensionStore }),
       }),
@@ -192,6 +194,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
           instructions,
           skills,
           ...SHELL_OPTIONS,
+          web: true,
           extensionStore,
         }),
       ]),

@@ -850,6 +850,7 @@ Deno.test("una cadena de redirects registra una sola operación", async () => {
   const port = new RedirectPort()
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
+  await ctx.use(approvalComponent({ policy: () => "allow" })).await()
   const seen = observeOperations(ctx)
   await ctx.use(
     webProvider({

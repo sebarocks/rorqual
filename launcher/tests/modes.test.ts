@@ -783,7 +783,6 @@ Deno.test("profile: instala el manifiesto de despliegue de M16.2", async () => {
     provides: [],
     consumes: ["tools"],
     effects: ["reads the workspace"],
-    deps: [],
   })
   await ports.sessionFileSystem.appendTextFile("manifest.json", manifest)
   const selection: Selection = {

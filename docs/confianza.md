@@ -31,8 +31,9 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
   los permisos del proceso, y una sesión `read-only` o sin `writable` la deniega antes de publicar
   una solicitud. La contención real por llamada —un backend que aplique la frontera del modo— es
   **P43**, con el diseño de D258.
-- `web` acota por **allowlist de hosts** y revalida redirects. La red no está contenida por los
-  modos: un host permitido es alcanzable.
+- `web` pide **aprobación por llamada** (`web.fetch`/`web.mutate`) y revalida redirects; una
+  allowlist opcional acota hosts. La red no está contenida por los modos: un host alcanzable sigue
+  siendo alcanzable.
 - `approval` decide por clase de operación, falla cerrado y desde M4a audita cada solicitud; desde
   M4b recuerda decisiones como reglas por operación exacta. Ninguna de las dos aísla.
 - Los **artefactos de extensión corren in-process** y no están sujetos al modo (§14 del modelo). Una
@@ -163,7 +164,7 @@ Qué cubre y qué no:
   que D117 separe el home.
 - **No cubre** la red hacia el proveedor del modelo: el harness necesita salir para hablar con el
   LLM. Si el trabajo es no confiable, pon un proxy de salida o una política de red del runtime; la
-  allowlist de `web` no sustituye a esa política.
+  aprobación de `web` no sustituye a esa política.
 - **No** convierte al harness en un sandbox: el código de una extensión sigue corriendo en el
   proceso. El contenedor acota ese proceso entero.
 - **El home existe desde M13.1** (D117): `RORQUAL_HOME` o `~/.rorqual` guardan sesiones, extensiones

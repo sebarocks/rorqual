@@ -144,22 +144,35 @@ Deno.test("composición: las extensiones se montan con store y aparecen en kinds
   })
 })
 
-Deno.test("composición: web y shell solo se montan con allowlist", () => {
+Deno.test("composición: web se monta con web: true y shell con allowlist", () => {
   const runner = {
     run: () => {
       throw new Error("the runner must not run")
     },
   } as never
-  const rich = entry({ webHosts: ["example.test"], shellCommands: ["deno"], runner })
+  const rich = entry({ web: true, webHosts: ["example.test"], shellCommands: ["deno"], runner })
   const keys = provided(componentsOf(rich))
   assertEquals(keys.includes("web"), true)
   assertEquals(keys.includes("shell"), true)
   assertEquals(rich.kinds?.includes("web.mutate"), true)
+  assertEquals(rich.kinds?.includes("web.fetch"), true)
   assertEquals(rich.kinds?.includes("shell"), true)
 
-  // Sin allowlist, pedir una opción de esa capacidad es un error del validador.
+  // Con `web` montado, el perfil puede fijar sus opciones; sin él, es un error del validador.
+  rich.options?.({ web: { timeoutMs: 10 } })
   assertThrows(() => entry().options?.({ web: { timeoutMs: 10 } }), TypeError)
   assertThrows(() => entry().options?.({ shell: { timeoutMs: 10 } }), TypeError)
+
+  // `webHosts` sin `web` sigue montando la capacidad: es el camino anterior.
+  assertEquals(provided(componentsOf(entry({ webHosts: ["example.test"] }))).includes("web"), true)
+})
+
+Deno.test("composición: web con web: true no necesita allowlist", () => {
+  const rich = entry({ web: true })
+  const keys = provided(componentsOf(rich))
+  assertEquals(keys.includes("web"), true)
+  assertEquals(rich.kinds?.includes("web.fetch"), true)
+  assertEquals(rich.kinds?.includes("web.mutate"), true)
 })
 
 Deno.test("composición: una capacidad o una opción que no monta es un error", () => {
