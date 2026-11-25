@@ -186,8 +186,9 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
               ? "Installed as a profile-surface extension: it runs once per process in " +
                 "serve/web, so it starts on the next launch of those modes. Sessions do not mount it."
               : activeInSession
-              ? "Installed in the session's profile. The process's plan is fixed, so it mounts " +
-                "on the next launch; other sessions of the profile pick it up then."
+              ? "Installed in the session's profile. It reloads when this run settles; if the " +
+                "reload fails, it mounts on the next launch. Other sessions of the profile pick " +
+                "it up on their next launch."
               : `Installed in "${target}". Its sessions pick it up on the next launch.`,
           }
         },

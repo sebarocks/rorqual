@@ -3199,6 +3199,7 @@ este log y en la nota o fase que la abre. Esta tabla es solo navegación.
 | P31–P34  | [`archive/fase-15-plan.md`](archive/fase-15-plan.md) y este log                                          |
 | P35–P40  | [`confianza.md`](confianza.md), [`mejoras/contenedores.md`](mejoras/contenedores.md) y [`archive/fase-16-plan.md`](archive/fase-16-plan.md) |
 | P42–P48  | [`archive/fase-17-plan.md`](archive/fase-17-plan.md) §9 y este log                                        |
+| P49      | [`smoke-tests.md`](smoke-tests.md) y este log                                                             |
 
 **D239 · El backlog se archiva y se reparte por frentes.** La comparación con otros harnesses queda
 como evidencia histórica en `archive/`; el estado de cada mejora vive en este log; la deuda se
@@ -3344,3 +3345,91 @@ leen `SessionView`. `/export` queda fuera.
 [`cli-commands.test.ts`](../rorqual/tests/cli-commands.test.ts)) y `deno fmt`/`deno lint` limpios. No
 cambia el loop del agente, el formato de sesión ni el cliente web; la paridad de la salida no
 interactiva con una línea sigue en verde.
+
+## Etapa 30 — D264. Los ejemplos no son capacidades
+
+**El modo de mensajería sale del camino del producto.** `examples/modes/telegram.ts` nació como la
+prueba de B.4: un modo de terceros escrito por el usuario, no una capacidad de Rorqual. El cierre lo
+dejó además como fixture de `launcher/tests` y en `deno task check`, así que la suite dependía de un
+ejemplo y la guía lo presentaba junto a los modos del producto.
+
+**Qué cambia.** El test de mensajería usa un modo falso en
+[`launcher/tests/support/messaging-mode.ts`](../launcher/tests/support/messaging-mode.ts); Telegram
+deja de estar en `deno task check` y queda en `deno task check:examples`; la documentación del
+ejemplo vive en [`examples/README.md`](../examples/README.md) como «ejemplo de extensión de usuario»;
+la guía de uso ya no lo presenta como una capacidad.
+
+- **D264 · Los ejemplos no son capacidades.** Un ejemplo de `examples/` no entra en `verify`, no se
+  importa desde la suite del producto y no se documenta como una capacidad. El contrato que ejercita
+  se prueba con un fixture.
+
+**Autoría por el agente.** La prueba de que la extensión no exige un autor humano se añade en
+[`extension-deploy.test.ts`](../rorqual/tests/extension-deploy.test.ts#L989): el modelo escribe el
+fuente, llama `build_extension`, recibe el manifiesto, llama `install_extension` y el artefacto queda
+montado y ejecutable tras la recarga.
+
+**Validación.** `deno task check` en 0; `deno task test` con **1326** pruebas en Deno;
+`deno task check:examples` en 0; `deno fmt --check` y `deno lint` limpios en los archivos de código
+tocados. No cambia el contrato de modos, el formato de sesión ni el producto: el único cambio de
+comportamiento es que la suite deja de importar el ejemplo.
+
+## Etapa 31 — Smoke de autoría y deuda P49
+
+**La autoría con un proveedor real tiene un smoke propio, separado de la suite.** `smoke:authoring`
+monta la composición `creator` con el store real de Deno sobre un home temporal en `.scratch/`,
+siembra `profiles/creator/profile.json`, pide al modelo que escriba el fuente de una extensión, la
+construya con `build_extension` y la instale con `install_extension`, y **exige** el recorrido
+completo: índice, objeto, `session.reloaded`, y que `line_count` monte y responda. No está en
+`verify`: gasta tokens, necesita red y no es determinista.
+
+**El documento separa los dos mundos.** [`smoke-tests.md`](smoke-tests.md) explica qué es un smoke,
+en qué se diferencia de `deno task test`, cómo se ejecutan, el catálogo completo y qué significa un
+fallo de `smoke:authoring`. [`examples/README.md`](../examples/README.md) conserva la receta de cada
+uno.
+
+**Recorrido verificado con LLM guionizado.** Con el store real, el perfil sembrado y un LLM que
+devuelve `build_extension` → `install_extension`, el smoke llega a `session.reloaded`, monta
+`line_count`, la ejecuta (`2` para dos líneas) y actualiza `profiles/creator/profile.json`. Esa es la
+prueba de que el recorrido completo funciona sin depender de un proveedor.
+
+**Nota corregida.** `install_extension` decía que un artefacto `mount: "session"` del perfil propio
+«mounts on the next launch», aunque `activeInSession` era verdadero y la recarga se difiere al cierre
+del run (D172). Ahora dice que recarga al cerrar el run y que, si falla, monta en el siguiente
+arranque.
+
+**Deuda P49.** El smoke dice si el camino funciona **una vez**; no mide si un modelo escribe
+extensiones bien en general. Un eval de autoría —varias tareas, varios modelos, tasa de instalación,
+portabilidad del fuente, secuencia de tools, tokens y coste— queda como deuda. No se implementa
+ahora y no entra en `verify`.
+
+**Validación.** El ejemplo entra en `deno task check`; `deno task test` sigue en **1326** pruebas y
+`deno task check:examples` en 0. Sin `OPENAI_API_KEY` y `OPENAI_MODEL` la tarea falla cerrado con un
+mensaje antes de crear nada. Se ejerció el montaje con un endpoint inalcanzable
+(`OPENAI_BASE_URL=http://127.0.0.1:9`): crea home y workspace, arranca el run, conserva
+`transcript.txt` y `smoke.log` y sale con error. Una primera ejecución real completó
+`build_extension` e `install_extension`, pero la versión reforzada —la que exige recarga y ejecución
+de `line_count`— todavía no se ha ejecutado contra un proveedor real. El smoke conserva siempre
+—también cuando pasa— el home, el workspace, `transcript.txt` y `smoke.log`.
+
+## Etapa 32 — Smoke de capacidad: autoría sin fuente
+
+**Dos smokes de autoría, dos preguntas.** `smoke:authoring` es el caso guiado: el prompt trae el
+fuente exacto de `line_count`, así que prueba el cableado y aísla el harness del modelo.
+`smoke:authoring-open` quita el fuente: el modelo lee `AUTHORING.md` del workspace y escribe una
+extensión `slugify` que debe pasar cuatro casos fijos. Es un **smoke de capacidad**, no una puerta:
+puede fallar por el modelo, el prompt, la documentación o el harness.
+
+**Base común.** [`authoring-smoke-support.ts`](../examples/authoring-smoke-support.ts) monta el
+`creator` con el store real, siembra el perfil, aprueba las tarjetas, espera la recarga y exige la
+tool. Cada smoke aporta prompt, archivos y verificación. Los dos se ejecutan a mano con
+`deno task smoke:authoring` y `deno task smoke:authoring-open`; ninguno entra en `verify`.
+
+**Qué no es.** Un pase demuestra que el camino funciona **esa vez**, no que el modelo sea bueno en
+general. El eval sigue siendo **P49**; el smoke de capacidad es el canario que dice si merece la
+pena medirlo.
+
+**Validación.** Los dos ejemplos entran en `deno task check`; `deno task test` sigue en **1326**
+pruebas y `deno task check:examples` en 0. `smoke:authoring-open` se ejerció con un endpoint
+inalcanzable: crea workspace con `AUTHORING.md`, arranca el run, conserva `transcript.txt` y
+`smoke.log` y sale con error. No se ejecutó contra un proveedor real: la primera ejecución del caso
+abierto queda pendiente y puede fallar por el modelo o por la documentación.

@@ -2,7 +2,8 @@
 
 Índice y recetas de los ejemplos ejecutables. Ninguno forma parte de `deno test`: los que hablan con
 la red o con el disco son **opt-in** y se ejecutan a mano, igual que la prueba contra un proveedor
-real del harness de referencia.
+real del harness de referencia. El catálogo de smokes y su diferencia con la suite están en
+[`docs/smoke-tests.md`](../docs/smoke-tests.md).
 
 > Los ejemplos de Stroma, el loader, `openai-agent` y los smokes viven aquí; la forma canónica es
 > **Deno**, pero `hello.ts`, `loader.ts` y `agent.ts` también corren en Node y Bun con el loader de
@@ -107,6 +108,14 @@ deno run --env-file=.env --allow-env --allow-net \
 
 La forma de librería es host-free: `deno run examples/agent.ts` o su equivalente en Node y Bun, con
 los comandos de [`Node`](../docs/guia-node.md) y [`Bun`](../docs/guia-bun.md).
+
+### Ejemplo de extensión de usuario
+
+[`modes/telegram.ts`](modes/telegram.ts) es un modo de mensajería que un usuario instala en su
+perfil: se ejecuta con `rorqual --profile dev telegram --chat 42 --token $TOKEN` y usa long polling
+de Telegram (`getUpdates` con `timeout`), sin webhooks ni puerto público. El `--chat` es la
+allowlist; cada chat tiene su sesión y la respuesta vuelve con `sendMessage`. El token es un flag
+secreto y el `stop` del handle aborta el poll.
 
 ### `hello.ts` — el runtime de Stroma
 
@@ -367,6 +376,32 @@ el artefacto y su tool desde el primer turno, un LLM guionizado la usa, reabrir 
 a montar y `removeProfileArtifact` + recarga la desmontan. El artefacto vive en
 `.rorqual/smoke-deployment/profiles/dev/extensions/<componente>/<hash>/mod.js`; la tarea declara
 `--allow-read=.rorqual` y `--allow-write=.rorqual`.
+
+### `authoring-smoke.ts` — smoke de autoría con un proveedor real (opt-in)
+
+```bash
+OPENAI_API_KEY=... OPENAI_MODEL=... deno task smoke:authoring
+```
+
+Monta la composición `creator` con el store real de Deno sobre un home temporal en `.scratch/`, pide
+al modelo que escriba el fuente de una extensión con `build_extension`, la instale con
+`install_extension` y exige el recorrido completo: índice, objeto, `session.reloaded`, y que
+`line_count` monte y responda. A diferencia de `smoke:deployment`, usa un LLM real: gasta tokens,
+necesita red y no es determinista. Conserva el home, el workspace, `transcript.txt` y `smoke.log`
+también cuando pasa. El contrato, qué significa un fallo y la deuda del eval están en
+[`docs/smoke-tests.md`](../docs/smoke-tests.md).
+
+### `authoring-open-smoke.ts` — smoke de capacidad: autoría sin fuente (opt-in)
+
+```bash
+OPENAI_API_KEY=... OPENAI_MODEL=... deno task smoke:authoring-open
+```
+
+El prompt no trae el código: el modelo lee `AUTHORING.md` del workspace y escribe una extensión
+`slugify` que debe pasar cuatro casos fijos. Exige el mismo recorrido —índice, objeto, recarga,
+tool montada y salidas correctas—, pero puede fallar por el modelo, el prompt o la documentación:
+es un canario de capacidad, no una puerta de CI. El smoke guiado sigue siendo el que aísla el
+harness. Detalle y diferencia en [`docs/smoke-tests.md`](../docs/smoke-tests.md).
 
 ### `skills/release-notes/` — skill de ejemplo y `skills-smoke.ts` (M24)
 
@@ -634,4 +669,6 @@ entorno.
 | `containment-smoke.ts`     | —           | sí      | `.scratch` (smoke:containment)      |
 | `web-capability-smoke.ts`  | `127.0.0.1` | —       | —                                   |
 | `deployment-smoke.ts`      | —           | —       | `.rorqual` (vía `smoke:deployment`) |
+| `authoring-smoke.ts`       | sí          | sí      | `.scratch` (vía `smoke:authoring`)  |
+| `authoring-open-smoke.ts`  | sí          | sí      | `.scratch` (vía `smoke:authoring-open`) |
 | `skills-smoke.ts`          | —           | —       | lectura de `examples/skills`        |

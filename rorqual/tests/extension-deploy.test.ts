@@ -985,3 +985,70 @@ Deno.test("build_extension rechaza un fuente que no es portable", async () => {
     await mounted.ctx.fiber.dispose()
   }
 })
+
+Deno.test("el agente escribe el fuente, lo construye y lo instala en un run", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const modules = new Map<string, Component>([["line_count", toolModule("line_count")]])
+  let turn = 0
+  let built: Record<string, unknown> | undefined
+  let builtHash: string | undefined
+  const llm: Llm = {
+    complete({ messages }) {
+      if (turn++ === 0) {
+        return Promise.resolve({
+          content: "",
+          toolCalls: [{
+            id: "call-build",
+            name: "build_extension",
+            input: { id: "line_count", purpose: "Cuenta líneas del workspace", entry: SOURCE },
+          }],
+        })
+      }
+      if (built === undefined) {
+        const result = messages.find((message) =>
+          message.role === "tool" && message.name === "build_extension"
+        )
+        if (result === undefined) return Promise.resolve({ content: "missing build result" })
+        const payload = JSON.parse(result.content) as {
+          manifest: Record<string, unknown>
+          hash: string
+        }
+        built = payload.manifest
+        builtHash = payload.hash
+        return Promise.resolve({
+          content: "",
+          toolCalls: [{ id: "call-install", name: "install_extension", input: built }],
+        })
+      }
+      return Promise.resolve({ content: "installed" })
+    },
+  }
+  const mounted = await mount({
+    store,
+    profile: "dev",
+    llm,
+    modules,
+    authoring: true,
+    policy: () => "allow",
+  })
+  try {
+    const reloaded = nextEvent(mounted.ctx, "session.reloaded")
+    const run = await mounted.ctx.runManager.start("session-1", "crea la extensión")
+    assertEquals(await run.done, { status: "completed", answer: "installed" })
+    await reloaded
+
+    // El árbol se remontó con el artefacto que el modelo escribió y el run instaló.
+    const refreshed = mounted.ctx.sessionStore.mounted("session-1")
+    assert(refreshed !== undefined, "la sesión sigue montada tras la recarga")
+    assert(refreshed.tools.list().some((tool) => tool.name === "line_count"))
+    assertEquals(await refreshed.tools.execute("line_count", {}), "ran:line_count")
+    assert(built !== undefined, "el modelo recibió el manifiesto construido")
+    assert(builtHash !== undefined, "el modelo recibió el hash construido")
+    assert(
+      store.objects.trees.has(builtHash),
+      "el artefacto es el que construyó el modelo",
+    )
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})

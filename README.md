@@ -297,6 +297,8 @@ documentos vivos son:
 - [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — despliegue de perfil: artefactos,
   índice, aprobación, recarga y contrato de autoría.
 - [`docs/guia-uso.md`](docs/guia-uso.md) — guía práctica, comandos, LLM real, HTTP/SSE y CLI.
+- [`docs/smoke-tests.md`](docs/smoke-tests.md) — smoke tests opt-in: qué son, catálogo y diferencia
+  con la suite.
 - [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md) — uso sin Deno.
 - [`docs/lanzador.md`](docs/lanzador.md) — lanzador: selección, modos, costuras e invariantes.
 - [`docs/plugin-first.md`](docs/plugin-first.md) — directriz plugin-first: qué queda en el núcleo y
@@ -307,7 +309,7 @@ documentos vivos son:
   la portabilidad completa.
 - [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
   procedimiento de release.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D262) y deuda,
+- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D264) y deuda,
   fase por fase.
 - [`docs/ptc.md`](docs/ptc.md) — nota de diseño del modo código/PTC, con cinco preguntas abiertas.
 - [`docs/sdk.md`](docs/sdk.md) — nota del SDK de integración, atada a P10.6 y a `distribucion.md`.
