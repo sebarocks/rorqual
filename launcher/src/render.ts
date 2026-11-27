@@ -217,7 +217,10 @@ function modelOf(selection: Selection, root: RootOptions): ModelView {
   const dialect = chosen?.dialect
   if (ref === undefined) return { source: "none", ...(dialect === undefined ? {} : { dialect }) }
   try {
-    const { info } = root.models.resolve(ref)
+    const { info } = root.models.resolve(
+      ref,
+      dialect === undefined ? {} : { dialect },
+    )
     const route = root.models.providers().find((provider) => provider.route === ref.provider)
     return {
       ref,

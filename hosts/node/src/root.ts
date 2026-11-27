@@ -12,12 +12,13 @@ import {
   jsonlApprovalRuleStore,
   llmCache,
   llmTransport,
+  modelService,
   resolveUserDirectory,
   type SkillsOptions,
-  staticModels,
   userSkillsRoots,
 } from "@rorqual/harness"
-import { type LaunchLayout, openAiModels, type RootOptions } from "@rorqual/launcher"
+import type { LaunchLayout, RootOptions } from "@rorqual/launcher"
+import { openAiProvider } from "@rorqual/llm-openai"
 import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
 import {
   nodeCommandRunner,
@@ -163,41 +164,43 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       ...(apiKey === undefined ? {} : { OPENAI_API_KEY: apiKey }),
     },
   })
+  // Transporte y caché son del kernel (M0b): el host solo aporta `fetch`, el entorno del que sale
+  // la credencial por referencia y la raíz de snapshots. Sin home no hay caché y `connect` no
+  // persiste; sin red, los dialectos que la necesitan fallan cerrado. Se construyen antes de
+  // `models` porque el resolutor los entrega a cada dialecto (M1a).
+  const transport = llmTransport({
+    fetch: globalThis.fetch.bind(globalThis),
+    credential: (ref) => credentials.resolve(ref),
+    audit: (line) =>
+      console.error(
+        `llm: ruta=${line.route} origen=${line.origin}${
+          line.model === undefined ? "" : ` modelo=${line.model}`
+        } estado=${line.status}`,
+      ),
+  })
+  const cache = layout?.home === undefined ? undefined : llmCache({
+    root: `${layout.home}/providers`,
+    fileSystem: nodeSessionFileSystem,
+  })
   return {
-    // El kernel resuelve modelos por ref (D275): el host solo declara el default y el puente
-    // mientras `llm-openai` no exista como plugin (M1a). La clave se resuelve al usar (M0c), así
-    // que un `providers login` funciona con el entorno vacío; sin modelo no hay default y la sesión
-    // abre igual: el primer mensaje explica qué configurar.
-    models: model === undefined
-      ? staticModels([], {
-        missing: "Set OPENAI_MODEL (and a credential with `providers login openai`) before sending",
-      })
-      : openAiModels({
-        model,
+    // El kernel resuelve modelos por ref (D275) y el plugin aporta ruta, catálogo y dialectos
+    // (M1a). La clave se resuelve al usar (M0c), así que `providers login` funciona con el entorno
+    // vacío; sin modelo no hay default y la sesión abre igual: el primer mensaje explica qué
+    // configurar.
+    models: modelService({
+      providers: openAiProvider({
+        ...(model === undefined ? {} : { model }),
         ...(baseUrl === undefined ? {} : { baseUrl }),
         ...(window === undefined ? {} : { contextWindow: window }),
-        resolveApiKey: () => credentials.resolve({ store: "openai", env: ["OPENAI_API_KEY"] }),
         onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
       }),
-    // Transporte y caché son del kernel (M0b): el host solo aporta `fetch`, el entorno del que sale
-    // la credencial por referencia y la raíz de snapshots. Sin home no hay caché y `connect` no
-    // persiste; sin red, los dialectos que la necesitan fallan cerrado.
-    transport: llmTransport({
-      fetch: globalThis.fetch.bind(globalThis),
-      credential: (ref) => credentials.resolve(ref),
-      audit: (line) =>
-        console.error(
-          `llm: ruta=${line.route} origen=${line.origin}${
-            line.model === undefined ? "" : ` modelo=${line.model}`
-          } estado=${line.status}`,
-        ),
+      transport,
+      ...(cache === undefined ? {} : { cache }),
+      ...(model === undefined ? {} : { default: { provider: "openai", model } }),
+      missing: "Set OPENAI_MODEL (and a credential with `providers login openai`) before sending",
     }),
-    ...(layout?.home === undefined ? {} : {
-      cache: llmCache({
-        root: `${layout.home}/providers`,
-        fileSystem: nodeSessionFileSystem,
-      }),
-    }),
+    transport,
+    ...(cache === undefined ? {} : { cache }),
     credentials,
     tools: [calculateTool()],
     ...(containment?.backend === undefined ? {} : { containment: containment.backend }),

@@ -15,6 +15,7 @@ export function testFiles(root) {
     ...walk("stroma/packages/core/tests"),
     ...walk("rorqual/tests"),
     ...walk("launcher/tests"),
+    ...walk("plugins/llm-openai/tests"),
     ...walk("sandbox/tests"),
     ...walk("web/tests"),
   ].sort()

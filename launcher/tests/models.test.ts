@@ -6,7 +6,7 @@
  * con modelos distintos— sin depender de un proveedor real.
  */
 import { assertEquals } from "@std/assert"
-import { type LlmRequest, staticModels } from "@rorqual/harness"
+import { type LlmRequest, type ModelService, staticModels } from "@rorqual/harness"
 import { compose } from "../src/compose.ts"
 import { defaultModes } from "../src/modes/modes.ts"
 import type { Selection } from "../src/contracts.ts"
@@ -137,6 +137,34 @@ Deno.test("modelos: una ref que no resuelve falla al abrir la sesión", async ()
       .then(() => undefined)
       .catch((caught: unknown) => caught)
     assertEquals((error as { code?: string } | undefined)?.code, "unknown_provider")
+  } finally {
+    await handle.stop()
+  }
+})
+
+Deno.test("modelos: --dialect llega al resolutor de la sesión", async () => {
+  const seen: (string | undefined)[] = []
+  const models: ModelService = {
+    default: A,
+    catalog: () => [],
+    providers: () => [],
+    resolve: (ref, options) => {
+      seen.push(options?.dialect)
+      return {
+        llm: { complete: () => Promise.resolve({ content: "ok" }) },
+        info: { ref },
+      }
+    },
+  }
+  const handle = await compose(
+    registry,
+    selectionFor(["repl", "--provider", "fake", "--model", "a", "--dialect", "openai-responses"]),
+    basePorts({ stdin: scriptedStdin([]) }),
+    rootOptions({ models, tools: [] }),
+  )
+  try {
+    await handle.ctx.sessionStore.create()
+    assertEquals(seen, ["openai-responses"])
   } finally {
     await handle.stop()
   }

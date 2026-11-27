@@ -2,7 +2,7 @@
 
 | Campo      | Valor                                                                                                                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **M0a–M0c implementadas; pendiente M1a–M4 de §10.** Decisiones aceptadas (D265–D281).                                                                                                                   |
+| Estado     | **M0a–M1b implementadas; pendiente M2–M4 de §10.** Decisiones aceptadas (D265–D281).                                                                                                                    |
 | Ámbito     | Capa de modelo de Rorqual: kernel, plugins de proveedor, catálogo, selección, credenciales y transcript.                                                                                                |
 | Decisiones | D265–D281 (aceptadas; registradas en [`development-log.md`](development-log.md) como Etapa 33).                                                                                                         |
 | Deuda      | P50–P57 (registradas con las decisiones).                                                                                                                                                               |
@@ -204,7 +204,10 @@ export interface ModelService {
   readonly missing?: string // qué configurar cuando no hay default (M0a)
   catalog(): readonly ModelInfo[]
   providers(): readonly ProviderCatalogInfo[] // ruta, dialecto, snapshot y modelos (M0b)
-  resolve(ref: ModelRef): { readonly llm: Llm; readonly info: ModelInfo }
+  resolve(
+    ref: ModelRef,
+    options?: { readonly dialect?: string }, // M1a: --dialect manda
+  ): { readonly llm: Llm; readonly info: ModelInfo }
   connect?(id: string): Promise<CatalogDiff> // refresco explícito (M0b, D279)
 }
 ```
@@ -217,6 +220,11 @@ que §2 decía imposible. La identidad y la metadata viven en `ModelInfo`, que e
 El plegado del prompt sube al envoltorio común: un solo sitio aplana
 `renderPrompt(replayPrompt(messages))` y cada dialecto decide dónde lo pone. Hoy ese plegado vive
 dentro del adaptador de OpenAI ([`providers.ts`](../rorqual/src/providers.ts#L637-L645)).
+
+**El sobre de replay es parte del contrato (M1b).** `LlmResponse.replay?: LlmReplay` y
+`Message.replay?: LlmReplay` llevan `{ dialect, model, responseId?, phase?, items? }`; el loop lo
+copia al mensaje `assistant` sin interpretarlo y el dialecto lo reenvía solo si coinciden dialecto y
+modelo exacto. `items` es opaco: el kernel y el transcript no lo miran.
 
 ### 5.4 Transporte y confianza
 
@@ -455,8 +463,10 @@ en minúsculas como el resto.
 | M3    | `llm-openrouter`: dialecto `openrouter-chat`, ruta, snapshot con variantes de catálogo, ruteo validado, presets como string opaco, `usage.cost`, `provider` y `service_tier` en el transcript.                                              | `openrouter:openai/gpt-5.2:nitro:exacto` resuelve contra `openai/gpt-5.2`; `:free` usa su entrada; `@preset/foo` se registra.                                            |
 | M4    | `llm-anthropic` como paquete aparte, sin tocar el kernel. Después `llm-google`; Bedrock por gateway.                                                                                                                                        | El diff del kernel al agregar Anthropic es vacío.                                                                                                                        |
 
-M0a, M0b y M0c están implementadas (Etapas 34, 35 y 36 del
-[`development-log.md`](development-log.md)); M1a–M4 siguen abiertas.
+M0a, M0b, M0c, M1a y M1b están implementadas (Etapas 34–38 del
+[`development-log.md`](development-log.md)); M2–M4 siguen abiertas. `llm-openai` vive en
+[`plugins/llm-openai`](../plugins/llm-openai/mod.ts) como paquete de primera parte; el puente
+`openAiModels` del lanzador desapareció.
 
 ## 11. Decisiones
 

@@ -14,7 +14,6 @@ import {
   type RoutePreset,
 } from "@rorqual/harness"
 import { launch } from "../src/launch.ts"
-import { openAiModels } from "../src/providers.ts"
 import type { LauncherPorts, RootOptions } from "../src/contracts.ts"
 import { defaultModes } from "../src/modes/modes.ts"
 import {
@@ -248,40 +247,4 @@ Deno.test("el almacén no es una key del árbol: un artefacto no puede resolverl
   })
   assertEquals(code, 0)
   assertEquals(seen, undefined)
-})
-
-Deno.test("el puente de OpenAI usa la credencial resuelta y falla nombrando las fuentes", async () => {
-  const seen: string[] = []
-  const models = openAiModels({
-    model: "gpt-test",
-    resolveApiKey: () => Promise.resolve(SECRET),
-    fetch: (_input, init) => {
-      seen.push(new Headers(init?.headers).get("authorization") ?? "")
-      return Promise.resolve(
-        new Response(
-          JSON.stringify({
-            choices: [{ message: { role: "assistant", content: "hola" } }],
-          }),
-          { status: 200, headers: { "content-type": "application/json" } },
-        ),
-      )
-    },
-  })
-  const { llm } = models.resolve({ provider: "openai", model: "gpt-test" })
-  const response = await llm.complete({ messages: [{ role: "user", content: "hola" }], tools: [] })
-  assertEquals(response.content, "hola")
-  assertEquals(seen, [`Bearer ${SECRET}`])
-
-  const missing = openAiModels({
-    model: "gpt-test",
-    resolveApiKey: () => Promise.resolve(undefined),
-    fetch: () => Promise.reject(new Error("no debe salir")),
-  })
-  const error = await missing.resolve({ provider: "openai", model: "gpt-test" }).llm.complete({
-    messages: [{ role: "user", content: "hola" }],
-    tools: [],
-  }).then(() => undefined, (failure: unknown) => failure)
-  assertEquals((error as { code?: string } | undefined)?.code, "missing_credential")
-  assertEquals((error as Error).message.includes('store "openai"'), true)
-  assertEquals((error as Error).message.includes("$OPENAI_API_KEY"), true)
 })

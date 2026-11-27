@@ -66,11 +66,13 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 34         | M0a: kernel de proveedores             | cerrada  | 3524              |
 | Etapa 35         | M0b: transporte, caché y superficie    | cerrada  | 3563              |
 | Etapa 36         | M0c: credenciales por referencia       | cerrada  | 3601              |
+| Etapa 37         | M1a: plugin `llm-openai` y chat        | cerrada  | 1404              |
+| Etapa 38         | M1b: `openai-responses` y replay       | cerrada  | 1404              |
 
 La columna numérica conserva la numeración del roadmap original —la fila 17 es M18—; las fases de
 los planes archivados se numeran por archivo (`fase-16`: contención, `fase-17`: `fs`).
 
-La suite vigente es **1393** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
+La suite vigente es **1404** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
 suite de plataforma es **31/32/30** y el contrato de modos **21/21/21** en los tres hosts. El
 formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156). **La Fase
 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y
@@ -3658,3 +3660,63 @@ el almacén atómico, el fallo de escritura, el transporte con el entorno vacío
 `login`/`logout`, el estado en `list`, la línea de `--show`, la ausencia del almacén en el árbol y
 el puente de OpenAI resolviendo la clave al usar; las pruebas de plataforma comprueban el modo
 `0600` en Deno y Node.
+
+## Etapa 37 — M1a: `llm-openai`, chat y dialecto explícito (D265–D281)
+
+**El primer plugin es un paquete de primera parte.**
+[`plugins/llm-openai`](../plugins/llm-openai/mod.ts) es un miembro del workspace
+(`@rorqual/llm-openai`). Aporta tres dialectos (`openai-auto`, `openai-chat` y `openai-responses`),
+las rutas `openai` y `openai-compatible`, y el snapshot de metadata. El puente `openAiModels` del
+lanzador se retiró; los tres hosts montan el plugin con `modelService` y ya no construyen modelos en
+código.
+
+**El transporte llega al dialecto.** `DialectContext` gana `transport?` y el kernel lo entrega al
+construir el `Llm`; el plugin no tiene `fetch` ni ve la credencial. La URL se calcula al enviar, así
+que una ruta `openai-compatible` sin endpoint sigue registrada y su catálogo navegable, pero la
+llamada falla cerrada con `invalid_input` (D278). Sin transporte, un dialecto que necesita red falla
+con `not_implemented`.
+
+**La tabla es dato y el operador gana.** La ruta `openai` tiene catálogo cerrado: la tabla pineada
+(`llm-openai@0.1.0`) más el modelo del despliegue. `RORQUAL_CONTEXT_WINDOW` pisa la ventana y la
+procedencia la marca como `deployment`; un modelo fuera de la tabla y del despliegue falla con
+`unknown_model` en vez de inventar una ventana. `openai-compatible` no declara catálogo: cualquier
+modelo del gateway resuelve con metadata vacía.
+
+**Chat y `reasoning.*`.** `openai-chat` usa `POST /chat/completions` con `sse` para el stream y
+`json` para la respuesta entera; traduce `reasoning.effort` a `reasoning_effort` y
+`max_output_tokens` a `max_completion_tokens`. `chat.tools: false` es una capacidad del catálogo, no
+un nombre de modelo: con tools en la petición el dialecto falla con `dialect_unsupported` nombrando
+la ref y el dialecto alternativo (D271). La ruta automática elige responses cuando el modelo no
+ofrece chat o no soporta tools en chat.
+
+**`--dialect` manda.** `ModelService.resolve(ref, { dialect })` acepta la elección explícita y el
+store la propaga a la ref de la sesión y a cualquier ref que pida un consumidor. Un dialecto no
+registrado falla al resolver, no al llamar; no hay caída silenciosa al dialecto de la ruta.
+
+**Validación.** `deno task check`, `check:no-host`, `check:examples`, `check:version`, `test` (1404
+pruebas), `test:node`, `test:platform:{deno,node,bun}` (31/32/30) y `test:modes:{deno,node,bun}`
+(21/21/21) en 0. Nuevas: [`llm-openai.test.ts`](../plugins/llm-openai/tests/llm-openai.test.ts)
+cubre catálogo, chat sobre transporte, parámetros, credencial ausente, error de tools en chat y la
+ruta compatible sin endpoint.
+
+## Etapa 38 — M1b: `openai-responses` y sobre de replay (D272)
+
+**Items en vez de mensajes.** `openai-responses` habla `POST /responses` con `input` de items:
+`function_call` y `function_call_output` en lugar de `tool_calls`, `instructions` en vez de un
+mensaje de sistema, eventos con nombre (`response.output_text.delta`, `response.completed`) y
+`store: false` con `include: ["reasoning.encrypted_content"]`.
+
+**El sobre es del mensaje, no del proceso.** `LlmResponse.replay` y `Message.replay` llevan
+`{ dialect, model, responseId?, phase?, items? }`; el agente lo copia al mensaje `assistant` y el
+turno siguiente reenvía los items de razonamiento antes del mensaje y de las `function_call` del
+mismo paso. Un sobre de otro dialecto o de otro modelo exacto se descarta: las firmas no son
+portables (D272). `items` es opaco para el kernel y el transcript solo valida su forma.
+
+**El sobre sobrevive al `.jsonl`.** El lector de sesiones acepta `replay` solo en un mensaje
+`assistant` y valida sus campos; nada más del formato cambia. Un modelo sin metadata de endpoints
+usa chat, igual que antes.
+
+**Validación.** La misma batería, 1404 pruebas en Deno y Node, con dos pruebas nuevas que cubren el
+criterio de M1b: el stream de Responses entrega el sobre con `encrypted_content` y el segundo turno
+del agente lo reenvía antes de `function_call_output`; con otro modelo en la ref, el sobre se
+descarta.

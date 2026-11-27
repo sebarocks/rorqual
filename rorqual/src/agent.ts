@@ -93,6 +93,9 @@ export async function runLoop(options: AgentLoopOptions): Promise<AgentLoopResul
       // El uso del proveedor queda en el mensaje: es la contabilidad durable del paso y
       // el replay la congela con el resto del transcript.
       ...(response.usage === undefined ? {} : { usage: response.usage }),
+      // El sobre de replay (M1b) viaja con el mensaje: el dialecto lo reenvía en el turno
+      // siguiente si el modelo no cambió. El loop no lo interpreta.
+      ...(response.replay === undefined ? {} : { replay: response.replay }),
     }
     await session.append(assistantMessage)
 

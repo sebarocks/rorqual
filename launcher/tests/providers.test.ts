@@ -38,12 +38,12 @@ function contribution(
   return {
     id: "fake",
     routes: [ROUTE],
-    dialects: [{
-      id: "fake-chat",
-      create: (context) => ({
+    dialects: ["fake-chat", "chat"].map((id) => ({
+      id,
+      create: (context: { readonly info: { readonly catalogId?: string } }) => ({
         complete: () => Promise.resolve({ content: `ok:${context.info.catalogId}` }),
       }),
-    }],
+    })),
     catalog: { entries: PINNED, hash: "pinned-hash" },
     ...(connect === undefined ? {} : { connect }),
   }

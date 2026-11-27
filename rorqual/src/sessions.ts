@@ -11,6 +11,7 @@ import type {
   ExtensionDeployment,
   ExtensionMount,
   HarnessEvents,
+  LlmReplay,
   ManagedSession,
   Message,
   ModelRef,
@@ -60,6 +61,14 @@ export interface SessionStoreOptions {
    * igual y el primer mensaje falla diciendo qué configurar, como antes del kernel.
    */
   readonly model?: ModelRef
+  /**
+   * Dialecto exigido a las sesiones que crea este store (M1a).
+   *
+   * Es la elección explícita de `--dialect`: manda sobre el que declara la ruta y el resolutor falla
+   * con `dialect_unsupported` si no existe. No se persiste en la cabecera en esta versión: reabrir
+   * sin el flag vuelve a la selección automática del plugin.
+   */
+  readonly dialect?: string
   /**
    * Generador de identificadores de entrada del árbol (v2). Por defecto `crypto.randomUUID()`.
    *
@@ -437,6 +446,7 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
   const defaultWorkspace = readOptionalName(options.workspace, "workspace")
   const defaultProfile = readOptionalName(options.profile, "profile")
   const defaultModel = options.model === undefined ? undefined : assertModelRef(options.model)
+  const dialect = readOptionalName(options.dialect, "dialect")
   const plan = options.plan
   const planAvailable = options.planAvailable
   const defaultContainment = resolveContainment(options.mode ?? "full", sandbox)
@@ -468,6 +478,7 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
         defaultWorkspace,
         defaultProfile,
         defaultModel,
+        dialect,
         plan,
         planAvailable,
       )
@@ -552,6 +563,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   readonly #profile: string | undefined
   /** Modelo por defecto de las sesiones que crea este store (D275). */
   readonly #defaultModel: ModelRef | undefined
+  /** Dialecto exigido por la línea de comandos; `undefined` deja decidir a la ruta (M1a). */
+  readonly #dialect: string | undefined
   readonly #plan: Closure | undefined
   readonly #planAvailable: Readonly<Partial<Record<ExtensionMount, readonly string[]>>> | undefined
   readonly #sessions = new Map<string, SessionEntry>()
@@ -581,6 +594,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     defaultWorkspace: string | undefined,
     profile: string | undefined,
     defaultModel: ModelRef | undefined,
+    dialect: string | undefined,
     plan: Closure | undefined,
     planAvailable: Readonly<Partial<Record<ExtensionMount, readonly string[]>>> | undefined,
   ) {
@@ -600,6 +614,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#defaultWorkspace = defaultWorkspace
     this.#profile = profile
     this.#defaultModel = defaultModel
+    this.#dialect = dialect
     this.#plan = plan
     this.#planAvailable = planAvailable
   }
@@ -1366,10 +1381,14 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     // dos, el árbol monta un `llm` que falla al usarse: la sesión abre y el primer mensaje explica
     // qué configurar, igual que antes del kernel.
     const model = entry.model ?? this.#defaultModel
+    // El dialecto explícito de la línea de comandos se aplica a la ref de la sesión y a cualquier
+    // ref que un consumidor pida en la petición: la elección es del lanzamiento, no del turno.
+    const dialect = this.#dialect
+    const resolveOptions = dialect === undefined ? {} : { dialect }
     const llm = model === undefined
       ? missingModelLlm(this.#models.missing)
-      : boundLlm(this.#models.resolve(model).llm, model, {
-        resolve: (ref) => this.#models.resolve(ref).llm,
+      : boundLlm(this.#models.resolve(model, resolveOptions).llm, model, {
+        resolve: (ref) => this.#models.resolve(ref, resolveOptions).llm,
       })
     const config: SessionConfig = {
       id,
@@ -2186,6 +2205,10 @@ function isMessage(value: unknown): value is Message {
   if (value.usage !== undefined) {
     if (value.role !== "assistant" || !isTokenUsage(value.usage)) return false
   }
+  // El sobre de replay (M1b) es estado del proveedor y solo vive en un mensaje del asistente.
+  if (value.replay !== undefined) {
+    if (value.role !== "assistant" || !isLlmReplay(value.replay)) return false
+  }
   // `toolResult` es metadato de UI y solo existe en el mensaje de una tool (D257).
   if (value.toolResult !== undefined && value.role !== "tool") return false
   if (value.toolCalls === undefined) return true
@@ -2195,8 +2218,25 @@ function isMessage(value: unknown): value is Message {
   )
 }
 
-/** Parche de secciones del prompt: nombres válidos y valores texto o `null` (retirar). */
-function isSectionPatch(value: unknown): boolean {
+/**
+ * Valida el sobre de replay (M1b).
+ *
+ * `items` es opaco: solo se comprueba que sea una lista. El modelo y el dialecto son strings no
+ * vacíos, porque son la clave con la que el turno siguiente decide si el sobre sirve.
+ */
+function isLlmReplay(value: unknown): value is LlmReplay {
+  if (!isRecord(value)) return false
+  if (typeof value.dialect !== "string" || value.dialect.length === 0) return false
+  if (typeof value.model !== "string" || value.model.length === 0) return false
+  if (value.responseId !== undefined && typeof value.responseId !== "string") return false
+  if (value.phase !== undefined && typeof value.phase !== "string") return false
+  if (value.items !== undefined && !Array.isArray(value.items)) return false
+  return true
+}
+
+/** Parche de secciones del prompt: nombres válidos y valores texto o `null` (retirar). */ function isSectionPatch(
+  value: unknown,
+): boolean {
   if (!isRecord(value)) return false
   return Object.entries(value).every(([name, text]) =>
     isSectionName(name) && (text === null || typeof text === "string")

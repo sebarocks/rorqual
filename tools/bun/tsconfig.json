@@ -30,6 +30,9 @@
       ],
       "@rorqual/harness-bun": [
         "../../hosts/bun/mod.ts"
+      ],
+      "@rorqual/llm-openai": [
+        "../../plugins/llm-openai/mod.ts"
       ]
     }
   }

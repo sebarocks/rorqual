@@ -492,6 +492,8 @@ function rootComponents<P extends LauncherPorts>(
       // La ref que abre cada sesión: la explícita de la línea de comandos o el default del
       // despliegue. Sin ninguna, la sesión abre y el primer mensaje explica qué configurar (D275).
       ...(storeModel(selection, root) === undefined ? {} : { model: storeModel(selection, root) }),
+      // `--dialect` manda sobre el que elige la ruta (M1a); sin él, el plugin decide por petición.
+      ...(selection.root.llm?.dialect === undefined ? {} : { dialect: selection.root.llm.dialect }),
       ...(root.containment === undefined ? {} : { containment: root.containment }),
       ...(root.approvalRules === undefined ? {} : { approvalRules: root.approvalRules }),
       // El perfil seleccionado monta sus artefactos en cada sesión (S1, M14.3, D158). La gramática

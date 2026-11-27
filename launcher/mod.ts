@@ -51,7 +51,6 @@ export {
   resolveClosure,
 } from "@rorqual/harness"
 export { compose, readSelection, resolveComposition, resolveSelectionModel } from "./src/compose.ts"
-export { openAiModels } from "./src/providers.ts"
 export { resolveLayout } from "./src/layout.ts"
 export { signalDriver } from "./src/driver.ts"
 export { launch } from "./src/launch.ts"

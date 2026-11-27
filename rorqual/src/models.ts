@@ -31,6 +31,7 @@ import type {
   ModelCatalogSource,
   ModelInfo,
   ModelRef,
+  ModelResolveOptions,
   ModelService,
   ProviderCatalogInfo,
   ProviderConnectResult,
@@ -315,6 +316,8 @@ function resolveModel(
   registry: Registry,
   ref: ModelRef,
   snapshots?: ReadonlyMap<string, CatalogSnapshot>,
+  options: ModelResolveOptions = {},
+  transport?: LlmTransport,
 ): { llm: Llm; info: ModelInfo } {
   const wanted = assertModelRef(ref)
   const route = registry.routes.get(wanted.provider)
@@ -324,11 +327,17 @@ function resolveModel(
       `unknown provider "${wanted.provider}" in model ref "${formatModelRef(wanted)}"`,
     )
   }
-  const dialect = registry.dialects.get(route.dialect)
+  // `--dialect` manda sobre la ruta (M1a): un id no registrado falla en vez de caer al de la ruta.
+  const chosen = options.dialect === undefined
+    ? route.dialect
+    : assertProviderId(options.dialect, "dialect")
+  const dialect = registry.dialects.get(chosen)
   if (dialect === undefined) {
     throw new HarnessError(
       "dialect_unsupported",
-      `route "${route.id}" declares dialect "${route.dialect}", which is not registered`,
+      options.dialect === undefined
+        ? `route "${route.id}" declares dialect "${route.dialect}", which is not registered`
+        : `dialect "${chosen}" is not registered for route "${route.id}"`,
     )
   }
   const source = registry.catalog.get(route.id)
@@ -351,7 +360,12 @@ function resolveModel(
   const info: ModelInfo = entry === undefined
     ? { ref: wanted }
     : { ref: wanted, catalogId: entry.id, ...metadataOf(entry) }
-  const llm = dialect.create({ ref: wanted, info, route })
+  const llm = dialect.create({
+    ref: wanted,
+    info,
+    route,
+    ...(transport === undefined ? {} : { transport }),
+  })
   return { llm: projectLlm(llm, info), info }
 }
 
@@ -560,7 +574,8 @@ export function modelsComponent(
         ...(options.missing === undefined ? {} : { missing: options.missing }),
         catalog: () => catalogOf(registry, snapshots),
         providers: () => providersOf(registry, snapshots),
-        resolve: (ref) => resolveModel(registry, ref, snapshots),
+        resolve: (ref, resolveOptions) =>
+          resolveModel(registry, ref, snapshots, resolveOptions, transport),
         connect: (id) => {
           const route = registry.routes.get(id)
           if (route === undefined) {
@@ -638,7 +653,8 @@ export function modelService(options: {
     ...(options.missing === undefined ? {} : { missing: options.missing }),
     catalog: () => catalogOf(registries, snapshots),
     providers: () => providersOf(registries, snapshots),
-    resolve: (ref) => resolveModel(registries, ref, snapshots),
+    resolve: (ref, resolveOptions) =>
+      resolveModel(registries, ref, snapshots, resolveOptions, options.transport),
     connect: (id) => {
       const route = registries.routes.get(id)
       if (route === undefined) {

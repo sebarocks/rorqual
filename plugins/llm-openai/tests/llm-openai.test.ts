@@ -1,0 +1,433 @@
+/**
+ * Pruebas de `llm-openai` (M1a y M1b).
+ *
+ * Cubren los criterios de las dos etapas sin red real: el transporte es del kernel y aquí se
+ * sustituye su `fetch`. M1a: el flujo de chat, la metadata de la tabla, `reasoning.*` y el error
+ * nombrado cuando el modelo no soporta tools en chat. M1b: items, sobre de replay, continuidad de
+ * las tool calls en el segundo turno y descarte del sobre al cambiar de modelo.
+ */
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert"
+import { Context } from "@stroma/core"
+import {
+  agentComponent,
+  llmProvider,
+  llmTransport,
+  memorySessionProvider,
+  type Message,
+  type ModelService,
+  modelService,
+  toolsProvider,
+} from "@rorqual/harness"
+import { openAiModelRow, openAiProvider } from "../mod.ts"
+
+const TOOL = {
+  name: "buscar",
+  description: "Busca en el proyecto",
+  inputSchema: {
+    type: "object",
+    properties: { q: { type: "string" } },
+    required: ["q"],
+  },
+}
+
+interface Captured {
+  readonly url: string
+  readonly headers: Record<string, string>
+  readonly body: Record<string, unknown>
+}
+
+/** `fetch` de prueba: captura cada petición y delega la respuesta. */
+function capture(
+  respond: (call: Captured, index: number) => Response | Promise<Response>,
+): { readonly fetch: typeof globalThis.fetch; readonly calls: Captured[] } {
+  const calls: Captured[] = []
+  const fetch = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    const raw = typeof init?.body === "string" ? init.body : "{}"
+    const call: Captured = {
+      url: String(input),
+      headers: Object.fromEntries(new Headers(init?.headers).entries()),
+      body: JSON.parse(raw) as Record<string, unknown>,
+    }
+    calls.push(call)
+    return Promise.resolve(respond(call, calls.length - 1))
+  }
+  return { fetch: fetch as typeof globalThis.fetch, calls }
+}
+
+function jsonResponse(payload: unknown): Response {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  })
+}
+
+function sseResponse(events: readonly string[]): Response {
+  return new Response(events.join(""), {
+    status: 200,
+    headers: { "content-type": "text/event-stream" },
+  })
+}
+
+function responsesSse(payload: Record<string, unknown>): Response {
+  return sseResponse([
+    `event: response.completed\ndata: ${JSON.stringify({ response: payload })}\n\n`,
+  ])
+}
+
+function service(
+  options: {
+    readonly captureFetch?: typeof globalThis.fetch
+    readonly model?: string
+    readonly contextWindow?: number
+    readonly credential?: string
+    readonly compatible?: { readonly baseUrl?: string }
+  } = {},
+): { readonly models: ModelService; readonly calls: Captured[] } {
+  const captured = capture(() => jsonResponse({ choices: [] }))
+  const fetch = options.captureFetch ?? captured.fetch
+  const transport = llmTransport({
+    fetch,
+    credential: () => Promise.resolve(options.credential ?? "sk-test"),
+  })
+  return {
+    models: modelService({
+      providers: openAiProvider({
+        ...(options.model === undefined ? {} : { model: options.model }),
+        ...(options.contextWindow === undefined ? {} : { contextWindow: options.contextWindow }),
+        ...(options.compatible === undefined ? {} : { compatible: options.compatible }),
+      }),
+      transport,
+    }),
+    calls: captured.calls,
+  }
+}
+
+Deno.test("llm-openai: el catálogo sale de la tabla y el operador gana campo a campo", () => {
+  const { models } = service({ model: "modelo-local", contextWindow: 32_000 })
+  const known = models.resolve({ provider: "openai", model: "gpt-5.2" }).info
+  assertEquals(known.contextWindow, 400_000)
+  assertEquals(known.maxOutput, 128_000)
+  assertEquals(known.endpoints, ["responses", "chat"])
+  assertEquals(known.provenance?.contextWindow, "llm-openai@0.1.0")
+
+  const local = models.resolve({ provider: "openai", model: "modelo-local" }).info
+  assertEquals(local.contextWindow, 32_000)
+  assertEquals(local.provenance?.contextWindow, "deployment")
+  // Un modelo que no está en la tabla y no declara ventana no inventa una.
+  assertEquals(local.maxOutput, undefined)
+
+  const routes = models.providers()
+  const openai = routes.find((route) => route.route === "openai")
+  assertEquals(openai?.source, "pinned")
+  assertEquals(openai?.credential?.store, "openai")
+  const compatible = routes.find((route) => route.route === "openai-compatible")
+  assertEquals(compatible?.source, "none")
+  assertEquals(compatible?.models, [])
+  // La tabla sigue siendo dato, no identidad: una fila conocida conserva su metadata.
+  assertEquals(openAiModelRow("gpt-5.2")?.contextWindow, 400_000)
+})
+
+Deno.test("llm-openai: chat usa el transporte, la ruta y los parámetros del catálogo", async () => {
+  const captured = capture(() =>
+    jsonResponse({
+      choices: [{ message: { role: "assistant", content: "hola" } }],
+      usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 },
+    })
+  )
+  const { models } = service({ model: "gpt-5.2", captureFetch: captured.fetch })
+  const { llm } = models.resolve({ provider: "openai", model: "gpt-5.2" })
+  const response = await llm.complete({
+    messages: [
+      { role: "system", content: "eres útil" },
+      { role: "user", content: "saluda" },
+    ],
+    tools: [],
+  })
+  assertEquals(response.content, "hola")
+  assertEquals(response.usage, { input: 3, output: 2, total: 5 })
+
+  const call = captured.calls[0]
+  assertEquals(call.url, "https://api.openai.com/v1/chat/completions")
+  assertEquals(call.headers["authorization"], "Bearer sk-test")
+  assertEquals(call.body.model, "gpt-5.2")
+  assertEquals(call.body.messages, [
+    { role: "system", content: "eres útil" },
+    { role: "user", content: "saluda" },
+  ])
+  assertEquals(call.body.reasoning_effort, "medium")
+})
+
+Deno.test("llm-openai: chat con tools en un modelo sin tools falla cerrado y nombra la ref", async () => {
+  const { models } = service({ model: "gpt-6-astra" })
+  const chat = models.resolve(
+    { provider: "openai", model: "gpt-6-astra" },
+    { dialect: "openai-chat" },
+  ).llm
+  const error = await assertRejects(
+    () => chat.complete({ messages: [{ role: "user", content: "x" }], tools: [TOOL] }),
+  )
+  assertEquals((error as { code?: string }).code, "dialect_unsupported")
+  assertStringIncludes((error as Error).message, "gpt-6-astra")
+  assertStringIncludes((error as Error).message, "openai-responses")
+
+  // Un dialecto explícito inexistente falla al resolver, no al llamar.
+  const unknown = assertThrows(() =>
+    models.resolve({ provider: "openai", model: "gpt-5.2" }, { dialect: "anthropic-messages" })
+  )
+  assertEquals((unknown as { code?: string }).code, "dialect_unsupported")
+})
+
+Deno.test("llm-openai: la ruta automática elige responses cuando chat no soporta tools", async () => {
+  const captured = capture(() =>
+    jsonResponse({
+      id: "resp_auto",
+      status: "completed",
+      output: [{
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text: "ok" }],
+      }],
+    })
+  )
+  const { models } = service({ model: "gpt-6-astra", captureFetch: captured.fetch })
+  const { llm } = models.resolve({ provider: "openai", model: "gpt-6-astra" })
+  const response = await llm.complete({ messages: [{ role: "user", content: "x" }], tools: [TOOL] })
+  assertEquals(response.content, "ok")
+  assertEquals(captured.calls[0].url, "https://api.openai.com/v1/responses")
+
+  // Sin tools, el mismo modelo sigue yendo a responses porque no declara chat.
+  await llm.complete({ messages: [{ role: "user", content: "x" }], tools: [] })
+  assertEquals(captured.calls[1].url, "https://api.openai.com/v1/responses")
+})
+
+Deno.test("llm-openai: sin credencial la llamada falla nombrando el almacén y la variable", async () => {
+  const transport = llmTransport({
+    fetch: () => Promise.reject(new Error("no debe salir")),
+    credential: () => Promise.resolve(undefined),
+  })
+  const models = modelService({
+    providers: openAiProvider({ model: "gpt-5.2" }),
+    transport,
+  })
+  const error = await assertRejects(() =>
+    models.resolve({ provider: "openai", model: "gpt-5.2" }).llm.complete({
+      messages: [{ role: "user", content: "x" }],
+      tools: [],
+    })
+  )
+  assertEquals((error as { code?: string }).code, "missing_credential")
+  assertStringIncludes((error as Error).message, 'store "openai"')
+  assertStringIncludes((error as Error).message, "$OPENAI_API_KEY")
+})
+
+Deno.test("llm-openai: responses devuelve tools y sobre de replay; el segundo turno lo reenvía", async () => {
+  const captured = capture((_call, index) => {
+    if (index === 0) {
+      return responsesSse({
+        id: "resp_1",
+        status: "completed",
+        output: [
+          { type: "reasoning", id: "rs_1", encrypted_content: "cifrado-1", summary: [] },
+          {
+            type: "message",
+            role: "assistant",
+            content: [{ type: "output_text", text: "busco" }],
+          },
+          { type: "function_call", call_id: "call_1", name: "buscar", arguments: '{"q":"x"}' },
+        ],
+        usage: { input_tokens: 10, output_tokens: 5, total_tokens: 15 },
+      })
+    }
+    return responsesSse({
+      id: "resp_2",
+      status: "completed",
+      output: [{
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text: "listo" }],
+      }],
+    })
+  })
+  const { models } = service({ model: "gpt-5.2", captureFetch: captured.fetch })
+  const { llm } = models.resolve(
+    { provider: "openai", model: "gpt-5.2" },
+    { dialect: "openai-responses" },
+  )
+  const ctx = Context.create()
+  const fibers = [
+    ctx.use(llmProvider(llm)),
+    ctx.use(toolsProvider([{ ...TOOL, execute: () => ({ encontrado: true }) }])),
+    ctx.use(memorySessionProvider()),
+  ]
+  await Promise.all(fibers.map((fiber) => fiber.await()))
+  await ctx.use(agentComponent()).await()
+  const answer = await (ctx.get("agent") as { run(input: string): Promise<string> })
+    .run("busca x")
+
+  assertEquals(answer, "listo")
+  assertEquals(captured.calls.length, 2)
+  const second = captured.calls[1]
+  const input = second.body.input as readonly Record<string, unknown>[]
+  const reasoning = input.find((item) => item.type === "reasoning")
+  assertEquals(reasoning?.encrypted_content, "cifrado-1")
+  assert(input.some((item) => item.type === "function_call_output" && item.call_id === "call_1"))
+  assert(input.some((item) => item.type === "function_call" && item.call_id === "call_1"))
+  assertEquals(second.body.store, false)
+  assertEquals(second.body.include, ["reasoning.encrypted_content"])
+
+  const messages = (ctx.get("session") as { messages(): readonly Message[] }).messages()
+  const assistant = messages.find((message) => message.role === "assistant")
+  assertEquals(assistant?.replay?.dialect, "openai-responses")
+  assertEquals(assistant?.replay?.model, "gpt-5.2")
+  assertEquals(assistant?.replay?.responseId, "resp_1")
+  const replayItems = assistant?.replay?.items as readonly Record<string, unknown>[] | undefined
+  assertEquals(replayItems?.[0]?.encrypted_content, "cifrado-1")
+})
+
+Deno.test("llm-openai: el sobre se descarta cuando cambia el modelo", async () => {
+  const captured = capture(() =>
+    jsonResponse({
+      id: "resp_3",
+      status: "completed",
+      output: [{
+        type: "message",
+        role: "assistant",
+        content: [{ type: "output_text", text: "ok" }],
+      }],
+    })
+  )
+  const { models } = service({ model: "gpt-5.1", captureFetch: captured.fetch })
+  const { llm } = models.resolve(
+    { provider: "openai", model: "gpt-5.1" },
+    { dialect: "openai-responses" },
+  )
+  await llm.complete({
+    messages: [
+      { role: "user", content: "primero" },
+      {
+        role: "assistant",
+        content: "busco",
+        toolCalls: [{ id: "call_9", name: "buscar", input: { q: "x" } }],
+        replay: {
+          dialect: "openai-responses",
+          model: "gpt-5.2",
+          responseId: "resp_otro",
+          items: [{ type: "reasoning", id: "rs_otro", encrypted_content: "cifrado-otro" }],
+        },
+      },
+      { role: "tool", content: '{"ok":true}', toolCallId: "call_9", name: "buscar" },
+    ],
+    tools: [TOOL],
+  })
+  const input = captured.calls[0].body.input as readonly Record<string, unknown>[]
+  assert(!input.some((item) => item.type === "reasoning"))
+  assert(input.some((item) => item.type === "function_call" && item.call_id === "call_9"))
+})
+
+Deno.test("llm-openai: el stream de chat entrega deltas y un solo cierre", async () => {
+  const captured = capture(() =>
+    sseResponse([
+      'data: {"choices":[{"delta":{"content":"ho"}}]}\n\n',
+      'data: {"choices":[{"delta":{"content":"la"}}]}\n\n',
+      'data: {"choices":[],"usage":{"prompt_tokens":1,"completion_tokens":2}}\n\n',
+      "data: [DONE]\n\n",
+    ])
+  )
+  const { models } = service({ model: "gpt-5.2", captureFetch: captured.fetch })
+  const { llm } = models.resolve({ provider: "openai", model: "gpt-5.2" })
+  assert(llm.stream !== undefined)
+  const deltas: string[] = []
+  let done: { content?: string | null } | undefined
+  for await (
+    const event of llm.stream!({ messages: [{ role: "user", content: "x" }], tools: [] })
+  ) {
+    if (event.type === "content") deltas.push(event.text)
+    else done = event.response
+  }
+  assertEquals(deltas, ["ho", "la"])
+  assertEquals(done?.content, "hola")
+  assertEquals(captured.calls[0].body.stream, true)
+  assertEquals(captured.calls[0].body.stream_options, { include_usage: true })
+})
+
+Deno.test("llm-openai: el stream de responses lee los eventos con nombre y el sobre", async () => {
+  const captured = capture(() =>
+    sseResponse([
+      'event: response.output_text.delta\ndata: {"delta":"ho"}\n\n',
+      'event: response.output_text.delta\ndata: {"delta":"la"}\n\n',
+      `event: response.completed\ndata: ${
+        JSON.stringify({
+          response: {
+            id: "resp_stream",
+            status: "completed",
+            output: [
+              { type: "reasoning", id: "rs_s", encrypted_content: "cifrado-s" },
+              {
+                type: "message",
+                role: "assistant",
+                content: [{ type: "output_text", text: "hola" }],
+              },
+            ],
+          },
+        })
+      }\n\n`,
+    ])
+  )
+  const { models } = service({ model: "gpt-5.2", captureFetch: captured.fetch })
+  const { llm } = models.resolve(
+    { provider: "openai", model: "gpt-5.2" },
+    { dialect: "openai-responses" },
+  )
+  const deltas: string[] = []
+  let done: { content?: string | null; replay?: { responseId?: string } } | undefined
+  for await (
+    const event of llm.stream!({ messages: [{ role: "user", content: "x" }], tools: [] })
+  ) {
+    if (event.type === "content") deltas.push(event.text)
+    else done = event.response
+  }
+  assertEquals(deltas, ["ho", "la"])
+  assertEquals(done?.content, "hola")
+  assertEquals(done?.replay?.responseId, "resp_stream")
+})
+
+Deno.test("llm-openai: la ruta compatible no tiene catálogo y falla sin endpoint", async () => {
+  const { models } = service()
+  const info = models.resolve({ provider: "openai-compatible", model: "llama-3.3" }).info
+  assertEquals(info.ref, { provider: "openai-compatible", model: "llama-3.3" })
+  assertEquals(info.contextWindow, undefined)
+  const error = await assertRejects(() =>
+    models.resolve({ provider: "openai-compatible", model: "llama-3.3" }).llm.complete({
+      messages: [{ role: "user", content: "x" }],
+      tools: [],
+    })
+  )
+  assertEquals((error as { code?: string }).code, "invalid_input")
+  assertStringIncludes((error as Error).message, "declares no base URL")
+})
+
+Deno.test("llm-openai: la ruta compatible con endpoint no inyecta credencial si no la declara", async () => {
+  const captured = capture(() =>
+    jsonResponse({ choices: [{ message: { role: "assistant", content: "local" } }] })
+  )
+  const fetch = captured.fetch
+  const transport = llmTransport({
+    fetch,
+    credential: () => Promise.reject(new Error("no debe resolver credencial")),
+  })
+  const models = modelService({
+    providers: openAiProvider({ compatible: { baseUrl: "http://127.0.0.1:11434/v1" } }),
+    transport,
+  })
+  const { llm } = models.resolve({ provider: "openai-compatible", model: "llama-3.3" })
+  const response = await llm.complete({ messages: [{ role: "user", content: "x" }], tools: [] })
+  assertEquals(response.content, "local")
+  assertEquals(captured.calls[0].url, "http://127.0.0.1:11434/v1/chat/completions")
+  assertEquals(captured.calls[0].headers["authorization"], undefined)
+})

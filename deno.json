@@ -1,6 +1,7 @@
 {
   "workspace": [
     "./stroma/packages/*",
+    "./plugins/*",
     "./rorqual",
     "./launcher",
     "./sandbox",
@@ -46,9 +47,9 @@
     ]
   },
   "tasks": {
-    "test": "deno test stroma/packages/core/tests rorqual/tests launcher/tests sandbox/tests web/tests",
-    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts launcher/mod.ts sandbox/mod.ts hosts/deno/mod.ts hosts/deno/bin.ts hosts/node/mod.ts hosts/node/bin.ts hosts/bun/mod.ts hosts/bun/bin.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts examples/deployment-smoke.ts examples/profile-surface-smoke.ts examples/acp-smoke.ts examples/skills-smoke.ts examples/containment-smoke.ts examples/authoring-smoke.ts examples/authoring-open-smoke.ts",
-    "check:no-host": "sh -c '! grep -RInE \"(Deno|Bun|process)[[:space:]]*[.[]|(^|[^[:alnum:]_$])(node|bun|cloudflare):|require[[:space:]]*\\(|globalThis[[:space:]]*\\.[[:space:]]*(Deno|Bun|process)|typeof[[:space:]]+(Deno|Bun|process)\" stroma/packages/core/mod.ts stroma/packages/core/src rorqual/mod.ts rorqual/src launcher/mod.ts launcher/src sandbox/mod.ts sandbox/src --include=*.ts'",
+    "test": "deno test stroma/packages/core/tests rorqual/tests launcher/tests plugins/llm-openai/tests sandbox/tests web/tests",
+    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts launcher/mod.ts plugins/llm-openai/mod.ts sandbox/mod.ts hosts/deno/mod.ts hosts/deno/bin.ts hosts/node/mod.ts hosts/node/bin.ts hosts/bun/mod.ts hosts/bun/bin.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts examples/deployment-smoke.ts examples/profile-surface-smoke.ts examples/acp-smoke.ts examples/skills-smoke.ts examples/containment-smoke.ts examples/authoring-smoke.ts examples/authoring-open-smoke.ts",
+    "check:no-host": "sh -c '! grep -RInE \"(Deno|Bun|process)[[:space:]]*[.[]|(^|[^[:alnum:]_$])(node|bun|cloudflare):|require[[:space:]]*\\(|globalThis[[:space:]]*\\.[[:space:]]*(Deno|Bun|process)|typeof[[:space:]]+(Deno|Bun|process)\" stroma/packages/core/mod.ts stroma/packages/core/src rorqual/mod.ts rorqual/src launcher/mod.ts launcher/src plugins/llm-openai/mod.ts plugins/llm-openai/src sandbox/mod.ts sandbox/src --include=*.ts'",
     "check:no-deno": "deno task check:no-host",
     "test:node": "node --import ./tools/node/register.mjs ./tools/node/run.mjs",
     "check:version": "deno run tools/check-version.ts",

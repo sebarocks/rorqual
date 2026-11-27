@@ -5,6 +5,30 @@ import type { Commands } from "./commands.ts"
 import type { HarnessErrorCode } from "./errors.ts"
 import type { Presenter } from "./presenter.ts"
 
+/**
+ * Sobre de replay del proveedor, adjunto a un mensaje `assistant` (M1b; D272).
+ *
+ * El estado de razonamiento **no es portable**: la firma de Anthropic, el `encrypted_content` de
+ * Responses y el `thoughtSignature` de Gemini solo valen para el mismo modelo. Este sobre conserva
+ * lo que el dialecto necesita devolver en el turno siguiente —los items de razonamiento y el id de
+ * respuesta— junto al dialecto y al modelo exacto que los produjeron. Un sobre de otro modelo o de
+ * otro dialecto se descarta: reenviarlo rompería la petición.
+ *
+ * `items` es opaco para el kernel y para el transcript: solo el dialecto que lo escribió lo lee.
+ */
+export interface LlmReplay {
+  /** Dialecto que produjo el sobre (`openai-responses`, `anthropic-messages`, …). */
+  readonly dialect: string
+  /** String exacto del modelo que lo produjo; cambiar de modelo lo descarta. */
+  readonly model: string
+  /** Id de la respuesta del proveedor, cuando lo reporta. */
+  readonly responseId?: string
+  /** Fase de razonamiento que el proveedor infiere del turno, cuando la declara. */
+  readonly phase?: string
+  /** Items que se reenvían tal cual en la petición siguiente. */
+  readonly items?: readonly unknown[]
+}
+
 export interface Message {
   readonly role: "user" | "assistant" | "tool" | "system"
   readonly content: string
@@ -38,6 +62,13 @@ export interface Message {
    * el modelo solo recibe el resumen. Es aditivo y opcional: una sesión vieja no lo tiene.
    */
   readonly toolResult?: unknown
+  /**
+   * Sobre de replay del proveedor (solo `assistant`, M1b).
+   *
+   * Lo escribe el dialecto en la respuesta y el loop lo copia al mensaje; el turno siguiente lo
+   * reenvía solo si el dialecto y el modelo coinciden. Es estado opaco del proveedor, no contenido.
+   */
+  readonly replay?: LlmReplay
 }
 
 export interface ToolCall {
@@ -428,8 +459,17 @@ export interface ModelService {
    * snapshot salieron, sin tocar la red.
    */
   providers(): readonly ProviderCatalogInfo[]
-  /** Resuelve una ref a su `Llm` y su metadata; falla cerrado nombrando la ref. */
-  resolve(ref: ModelRef): { readonly llm: Llm; readonly info: ModelInfo }
+  /**
+   * Resuelve una ref a su `Llm` y su metadata; falla cerrado nombrando la ref.
+   *
+   * `options.dialect` es la elección explícita de la línea de comandos (M1a): manda sobre el
+   * dialecto que declara la ruta. Un dialecto no registrado falla con `dialect_unsupported`; no hay
+   * caída silenciosa al de la ruta.
+   */
+  resolve(
+    ref: ModelRef,
+    options?: ModelResolveOptions,
+  ): { readonly llm: Llm; readonly info: ModelInfo }
   /**
    * Refresca el catálogo de una ruta contra el listado vivo (D279, M0b).
    *
@@ -438,6 +478,16 @@ export interface ModelService {
    * solo llama a esto.
    */
   connect?(id: string): Promise<CatalogDiff>
+}
+
+/**
+ * Elección explícita al resolver un modelo (M1a).
+ *
+ * `dialect` viene de `--dialect`; sin él, la ruta decide y el plugin puede resolver `auto`. La ref
+ * no lleva el dialecto: no es parte de la identidad del modelo (D268).
+ */
+export interface ModelResolveOptions {
+  readonly dialect?: string
 }
 
 /** Petición al modelo: transcript, superficie de tools, cancelación y modelo elegido. */
@@ -487,6 +537,13 @@ export interface LlmResponse {
   readonly toolCalls?: readonly ToolCall[]
   /** Uso de tokens reportado por el proveedor para este paso (M8). */
   readonly usage?: TokenUsage
+  /**
+   * Sobre de replay que el dialecto produce para el turno siguiente (M1b).
+   *
+   * El loop lo copia al mensaje `assistant` sin interpretarlo. Sin sobre, no hay estado de
+   * razonamiento que reenviar y el modelo continúa sin él.
+   */
+  readonly replay?: LlmReplay
 }
 
 /** Evento de `Llm.stream`: un delta de texto o el cierre con la respuesta agregada. */
@@ -572,6 +629,13 @@ export interface DialectContext {
   readonly ref: ModelRef
   readonly info: ModelInfo
   readonly route: RoutePreset
+  /**
+   * Transporte del kernel (M0b, M1a).
+   *
+   * Es el único camino de red del dialecto: acota el origen, inyecta la credencial y aplica timeout
+   * y abort. Ausente si el host no aporta red; un dialecto que lo necesita falla cerrado.
+   */
+  readonly transport?: LlmTransport
 }
 
 /**
