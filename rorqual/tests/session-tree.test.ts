@@ -9,7 +9,13 @@ import { assert, assertEquals, assertRejects } from "@std/assert"
 import { Context } from "@stroma/core"
 import { HarnessError, SESSION_FORMAT_VERSION, type SessionStoreOptions } from "../mod.ts"
 import "../src/contracts.ts"
-import { echoLlm, installBase, installStorage, MemorySessionFileSystem } from "./support/harness.ts"
+import {
+  echoLlm,
+  installBase,
+  installStorage,
+  MemorySessionFileSystem,
+  TEST_MODEL,
+} from "./support/harness.ts"
 
 function log(...records: readonly Record<string, unknown>[]): string {
   return `${records.map((record) => JSON.stringify(record)).join("\n")}\n`
@@ -71,6 +77,7 @@ Deno.test("una sesión nueva escribe el árbol con id y parentId", async () => {
         id: "s1",
         createdAt: "2026-10-02T01:00:00.000Z",
         mode: "full",
+        model: TEST_MODEL,
       },
       { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
       { type: "message", id: "e2", parentId: "e1", message: { role: "assistant", content: "hey" } },
@@ -126,6 +133,7 @@ Deno.test("fork corta en una entrada y conserva la forma del árbol", async () =
         id: "fork-1",
         createdAt: "2026-10-02T02:00:00.000Z",
         mode: "full",
+        model: TEST_MODEL,
       },
       { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
       {
@@ -375,6 +383,7 @@ Deno.test("el fork hereda el workspace y el modo de la cabecera de origen", asyn
       createdAt: records[0].createdAt,
       workspace: "/project/uno",
       mode: "full",
+      model: TEST_MODEL,
     })
   } finally {
     await ctx.fiber.dispose()

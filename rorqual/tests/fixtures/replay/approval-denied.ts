@@ -9,7 +9,7 @@
  * Se guarda como texto en un módulo por la misma razón que `simple-tool.ts`: sin disco ni permisos.
  */
 export const APPROVAL_DENIED = String
-  .raw`{"type":"session","v":6,"id":"3f8c1d2e-9a4b-4c6d-8e0f-1a2b3c4d5e6f","createdAt":"2026-10-24T14:32:07.481Z","mode":"full"}
+  .raw`{"type":"session","v":7,"id":"3f8c1d2e-9a4b-4c6d-8e0f-1a2b3c4d5e6f","createdAt":"2026-10-24T14:32:07.481Z","mode":"full","model":{"provider":"replay","model":"replay"}}
 {"type":"message","id":"e1","parentId":null,"message":{"role":"user","content":"clean the temp directory"}}
 {"type":"message","id":"e2","parentId":"e1","message":{"role":"assistant","content":"","toolCalls":[{"id":"call-1","name":"run_command","input":{"command":"rm -rf /tmp/scratch"}}]}}
 {"type":"approval","id":"e3","parentId":"e2","approval":{"approvalId":"approval-1","kind":"shell","tool":"run_command","summary":"Run rm -rf /tmp/scratch","outcome":"denied","reason":"user denied the command","inputDigest":"e795d9253ba6d0091922d34fcb9eb46b4071e623709e54b25a8b4180c70933bb","decidedBy":"client"}}

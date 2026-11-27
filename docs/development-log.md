@@ -68,6 +68,7 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 36         | M0c: credenciales por referencia       | cerrada  | 3601              |
 | Etapa 37         | M1a: plugin `llm-openai` y chat        | cerrada  | 1404              |
 | Etapa 38         | M1b: `openai-responses` y replay       | cerrada  | 1404              |
+| Etapa 39         | M2: catálogo, `connect` y cabecera     | cerrada  | 1415              |
 
 La columna numérica conserva la numeración del roadmap original —la fila 17 es M18—; las fases de
 los planes archivados se numeran por archivo (`fase-16`: contención, `fase-17`: `fs`).
@@ -3720,3 +3721,46 @@ usa chat, igual que antes.
 criterio de M1b: el stream de Responses entrega el sobre con `encrypted_content` y el segundo turno
 del agente lo reenvía antes de `function_call_output`; con otro modelo en la ref, el sobre se
 descarta.
+
+
+## Etapa 39 — M2: catálogo, `connect` y cabecera con modelo (D270, D276, D279)
+
+**models.dev completa huecos, no decide.** [`models.ts`](../rorqual/src/models.ts) aplica
+[`models-dev.ts`](../rorqual/src/models-dev.ts) campo a campo: el catálogo del proveedor gana siempre
+que reporte el valor, el operador gana porque sus overrides ya viven en la entrada y models.dev solo
+rellena `contextWindow`, `maxOutput`, modalidades, soporte de tools y razonamiento, estado, fecha y
+coste de referencia. La procedencia queda por campo (`contextWindow: models.dev@2026-11`), el
+snapshot va pineado con su aviso MIT y el plugin declara su mapping; sin mapping o sin coincidencia no
+se adivina. `ModelInfo` y `ModelCatalogEntry` ganan los campos que models.dev puede aportar, y
+`catalog()`/`providers()`/`resolve()` aplican la misma regla.
+
+**`llm-openai` ya tiene snapshot y `connect`.** [`table.ts`](../plugins/llm-openai/src/table.ts)
+publica el hash del snapshot pineado (`OPENAI_TABLE_HASH`) y una prueba del paquete comprueba que
+corresponde a las filas actuales. [`connect.ts`](../plugins/llm-openai/src/connect.ts) baja
+`GET /models` por `llm.transport`, exige `{ data: [{ id }] }`, cruza los ids con la tabla y con los
+overrides del operador y entrega las entradas al kernel; un id desconocido viaja con solo su id y
+models.dev completa lo que sepa. El kernel sigue siendo el único que valida, hashea, diffea y escribe
+en `llm.cache`; un listado inválido no deja snapshot parcial y conserva el anterior.
+
+**El perfil elige modelo.** [`profile.ts`](../launcher/src/profile.ts) admite la clave `llm` de
+primer nivel —`provider`, `model` y `dialect` opcional—, con esquema cerrado y validada por la misma
+gramática del kernel. `seedFromProfile` la lleva a la semilla y [`args.ts`](../launcher/src/args.ts)
+la aplica como default: un flag explícito reemplaza la elección, no se mezcla con ella. La
+precedencia queda flag → perfil → default del despliegue.
+
+**La cabecera conserva el modelo y el hash.** El formato de sesión sube a **v7**: la cabecera graba
+`model` y `catalog` (hash del snapshot de la ruta) al crear y al bifurcar, y el lector los valida y
+los restaura. Reabrir usa la ref grabada, no el default vigente; dos sesiones del mismo store pueden
+correr modelos distintos. `SessionInfo`, la vista y la sesión montada publican ambos campos. El
+migrador 6→7 solo declara la versión: los archivos viejos no tienen los campos y siguen abriendo con
+el default del store.
+
+**Validación.** `deno task check`, `check:no-host`, `check:examples`, `check:version`, `test` (1415
+pruebas), `test:node`, `test:platform:{deno,node,bun}` (31/32/30) y `test:modes:{deno,node,bun}`
+(21/21/21) en 0. Nuevas: [`session-model.test.ts`](../rorqual/tests/session-model.test.ts) cubre
+cabecera v7, dos modelos distintos y reapertura; [`models.test.ts`](../rorqual/tests/models.test.ts)
+cubre el fallback campo a campo, el mapping de alias y la ausencia de mapping;
+[`llm-openai.test.ts`](../plugins/llm-openai/tests/llm-openai.test.ts) cubre el hash pineado,
+`connect`, el cruce con la tabla, models.dev y el listado inválido;
+[`profile.test.ts`](../launcher/tests/profile.test.ts) y [`args.test.ts`](../launcher/tests/args.test.ts)
+cubren la clave `llm` y su precedencia.

@@ -13,8 +13,10 @@
 import type { CredentialRef, ProviderContribution } from "@rorqual/harness"
 import { OPENAI_AUTO, openAiAutoDialect } from "./auto.ts"
 import { openAiChatDialect, type OpenAiDialectOptions } from "./chat.ts"
+import { connectOpenAi } from "./connect.ts"
 import { openAiResponsesDialect } from "./responses.ts"
 import {
+  OPENAI_TABLE_HASH,
   OPENAI_TABLE_SOURCE,
   openAiCatalogEntries,
   openAiModelRow,
@@ -81,7 +83,10 @@ export function openAiProvider(
     catalog: {
       entries: openAiCatalogEntries(options),
       provenance: OPENAI_TABLE_SOURCE,
+      hash: OPENAI_TABLE_HASH,
+      modelsDev: { provider: "openai" },
     },
+    connect: connectOpenAi(options),
   }
   const compatible: ProviderContribution = {
     id: "openai-compatible",

@@ -305,19 +305,24 @@ function readRoot(
   if (provider !== undefined && model === undefined) {
     throw usageError("--provider requires --model: the model is not guessed from the route")
   }
+  // La precedencia es flag → perfil → default del despliegue (D276): la semilla solo rellena
+  // cuando la línea de comandos no elige modelo. Un flag parcial no se mezcla con el perfil.
+  const seedLlm = provider === undefined && model === undefined && dialect === undefined
+    ? seed?.root?.llm
+    : undefined
+  const llm = seedLlm ??
+    (provider === undefined && model === undefined && dialect === undefined ? undefined : {
+      ...(provider === undefined ? {} : { provider: String(provider) }),
+      ...(model === undefined ? {} : { model: String(model) }),
+      ...(dialect === undefined ? {} : { dialect: String(dialect) }),
+    })
   return {
     ...(sessions === undefined ? {} : { sessions: String(sessions) }),
     executionMode: (provided.get("execution-mode") ??
       seed?.root?.executionMode ??
       executionMode) as ExecutionMode,
     local: provided.get("local") === true,
-    ...(provider === undefined && model === undefined && dialect === undefined ? {} : {
-      llm: {
-        ...(provider === undefined ? {} : { provider: String(provider) }),
-        ...(model === undefined ? {} : { model: String(model) }),
-        ...(dialect === undefined ? {} : { dialect: String(dialect) }),
-      },
-    }),
+    ...(llm === undefined ? {} : { llm }),
   }
 }
 

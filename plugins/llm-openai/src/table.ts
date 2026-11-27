@@ -16,6 +16,15 @@ import type { ModelCatalogEntry } from "@rorqual/harness"
 export const OPENAI_TABLE_SOURCE = "llm-openai@0.1.0"
 
 /**
+ * Hash del snapshot pineado (M2).
+ *
+ * Es el SHA-256 del JSON canónico de las entradas de la tabla, sin overrides del despliegue: la
+ * sesión lo graba en su cabecera y `providers list` lo publica. Una prueba del paquete comprueba que
+ * el valor corresponde a las filas actuales; regenerarlo es parte del release.
+ */
+export const OPENAI_TABLE_HASH = "42ba4caad11168be4324a9b696cf7e0371d272287b86e35d0eada32b9bc430f2"
+
+/**
  * Una fila de la tabla.
  *
  * `chatTools` es una capacidad, no un nombre de modelo: OpenAI no soporta function calling en Chat
@@ -189,6 +198,11 @@ export function openAiModelRows(): readonly OpenAiModelRow[] {
   return ROWS
 }
 
+/** Entradas del snapshot pineado, sin overrides del despliegue ni modelo declarado. */
+export function openAiPinnedEntries(): readonly ModelCatalogEntry[] {
+  return ROWS.map((row) => entryOf(row))
+}
+
 /**
  * Entradas de catálogo de la ruta `openai`.
  *
@@ -202,7 +216,7 @@ export function openAiCatalogEntries(options: {
   readonly contextWindow?: number
   readonly maxOutput?: number
 } = {}): readonly ModelCatalogEntry[] {
-  const entries: ModelCatalogEntry[] = ROWS.map((row) => entryOf(row))
+  const entries: ModelCatalogEntry[] = [...openAiPinnedEntries()]
   const declared = options.model
   if (declared === undefined) return entries
   const known = entries.find((entry) => entry.id === declared)

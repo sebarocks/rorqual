@@ -12,9 +12,11 @@
  * del usuario sin que lo pida.
  */
 import {
+  assertModelRef,
   canonicalJson,
   HarnessError,
   isProfileName,
+  type ModelRef,
   type ProfilePlugin,
   type ProfileReader,
   readProfilePlugins,
@@ -35,12 +37,24 @@ const PROFILE_KEYS = new Set([
   "executionMode",
   "capabilities",
   "approval",
+  "llm",
 ])
 
 const APPROVAL_KEYS = new Set(["scope", "policy", "timeoutMs", "defaultOutcome"])
+const LLM_KEYS = new Set(["provider", "model", "dialect"])
 const EXECUTION_MODES: readonly ExecutionMode[] = ["read-only", "workspace-write", "full"]
 const OUTCOMES = ["denied", "cancelled"] as const
 const VERDICTS = ["allow", "ask", "deny"] as const
+
+/**
+ * Elección de modelo de un perfil (D276, M2).
+ *
+ * Es la primera versión de la clave `llm`: `provider` y `model` forman el par atómico y `dialect`
+ * es opcional. No lleva endpoint, credencial ni parámetros: esos son de la ruta y del despliegue.
+ */
+export interface ProfileModel extends ModelRef {
+  readonly dialect?: string
+}
 
 /** Política de las instalaciones `scope: profile`; se valida y no se aplica hasta M14. */
 export interface ProfileApproval {
@@ -67,6 +81,8 @@ export interface Profile {
   readonly capabilities?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   /** Ámbito de las instalaciones de perfil (M14). */
   readonly approval?: ProfileApproval
+  /** Modelo por defecto del perfil; un flag explícito gana (D276, M2). */
+  readonly llm?: ProfileModel
 }
 
 /** Perfil validado con su procedencia. */
@@ -117,6 +133,7 @@ export async function validateProfile(
     ...readExecutionMode(record.executionMode, `profile "${name}"`),
     ...readCapabilities(record.capabilities, `profile "${name}"`),
     ...readApproval(record.approval, `profile "${name}"`),
+    ...readProfileModel(record.llm, `profile "${name}".llm`),
   }
   return { name, profile, digest: await digestOf(profile, name) }
 }
@@ -156,11 +173,13 @@ export function builtinComposition(
 /** Semilla de gramática que produce un perfil validado. */
 export function seedFromProfile(validated: ValidatedProfile): SelectionSeed {
   const { profile, name, digest } = validated
+  const root = {
+    ...(profile.executionMode === undefined ? {} : { executionMode: profile.executionMode }),
+    ...(profile.llm === undefined ? {} : { llm: profile.llm }),
+  }
   return {
     ...(profile.mode === undefined ? {} : { mode: profile.mode }),
-    ...(profile.executionMode === undefined
-      ? {}
-      : { root: { executionMode: profile.executionMode } }),
+    ...(Object.keys(root).length === 0 ? {} : { root }),
     composition: builtinComposition(profile.plugins, name),
     ...(profile.capabilities === undefined ? {} : { capabilities: profile.capabilities }),
     source: { kind: "profile", name, digest },
@@ -321,6 +340,46 @@ function readApproval(value: unknown, field: string): Partial<Pick<Profile, "app
       ...(policy === undefined ? {} : { policy }),
       ...(timeoutMs === undefined ? {} : { timeoutMs }),
       ...(defaultOutcome === undefined ? {} : { defaultOutcome }),
+    },
+  }
+}
+
+/**
+ * Lee la elección de modelo de un perfil (D276).
+ *
+ * El esquema es cerrado: solo `provider`, `model` y `dialect`. El par `provider`/`model` se valida
+ * con la misma regla del kernel y no se completa con el default del despliegue: el perfil es una
+ * fuente de selección, no un parche a medias.
+ */
+function readProfileModel(
+  value: unknown,
+  field: string,
+): Partial<Pick<Profile, "llm">> {
+  if (value === undefined) return {}
+  const record = plainObject(value, field)
+  rejectUnknownKeys(record, LLM_KEYS, field)
+  if (typeof record.provider !== "string" || record.provider.length === 0) {
+    throw invalidProfileError(`${field}.provider must be a non-empty route id`)
+  }
+  if (typeof record.model !== "string" || record.model.length === 0) {
+    throw invalidProfileError(`${field}.model must be a non-empty model id`)
+  }
+  let ref: ModelRef
+  try {
+    ref = assertModelRef({ provider: record.provider, model: record.model })
+  } catch (error) {
+    if (error instanceof HarnessError) throw invalidProfileError(`${field}: ${error.message}`)
+    throw error
+  }
+  if (record.dialect !== undefined) {
+    if (typeof record.dialect !== "string" || !KEY.test(record.dialect)) {
+      throw invalidProfileError(`${field}.dialect must be a dialect id`)
+    }
+  }
+  return {
+    llm: {
+      ...ref,
+      ...(record.dialect === undefined ? {} : { dialect: record.dialect }),
     },
   }
 }

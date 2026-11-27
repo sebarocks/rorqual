@@ -36,8 +36,8 @@ entregas: el SDK es distribución; PTC es una fase grande que se decide después
 ([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la nota de A2UI son independientes y no entran en
 ese orden. **M17b** quedó cerrada (D263) y su plan está archivado
 ([`archive/m17b-plan.md`](archive/m17b-plan.md)); ya no es un frente abierto. La propuesta de
-proveedores tiene decisiones aceptadas (D265–D281) y sus primeras cinco etapas implementadas
-(M0a–M1b); el resto del plan vive en [`proveedores.md`](proveedores.md).
+proveedores tiene decisiones aceptadas (D265–D281) y sus seis primeras etapas implementadas
+(M0a–M2); el resto del plan vive en [`proveedores.md`](proveedores.md).
 
 ## Estudios y propuestas
 
@@ -64,7 +64,7 @@ Análisis de deuda y propuestas que **no** son planes: no comprometen decisiones
 | [`serve-plugin-first.md`](serve-plugin-first.md)     | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                                                                                                                                                          |
 | [`cliente-web-borrador.md`](cliente-web-borrador.md) | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                                                                                                                                                          |
 | [`subagentes.md`](subagentes.md)                     | **Implementado (M11.0–M11.6, D193–D200):** subagentes en proceso con autoridad heredada y degradada, resolvedor de composición como seam, entrada `delegating` y fan-out acotado. Responde Q12.                                                                                                                                        |
-| [`proveedores.md`](proveedores.md)                   | **Decisiones aceptadas (D265–D281); M0a–M1b implementadas, pendiente M2–M4:** kernel de proveedores con el paquete `llm-openai` (chat y responses) y `llm-openrouter` pendiente, catálogo con procedencia, credenciales por referencia, sobre de replay y selección por sesión; `LlmRequest.model`, `models` en la raíz y `--dialect`. |
+| [`proveedores.md`](proveedores.md)                   | **Decisiones aceptadas (D265–D281); M0a–M2 implementadas, pendiente M3–M4:** kernel de proveedores con el paquete `llm-openai` (chat y responses), catálogo con snapshot pineado, `connect`, diff y fallback a models.dev, credenciales por referencia, sobre de replay, perfil y cabecera con modelo; `LlmRequest.model`, `models` en la raíz y `--dialect`; `llm-openrouter` pendiente. |
 
 ## Histórico
 

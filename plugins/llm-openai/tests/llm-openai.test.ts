@@ -16,6 +16,8 @@ import {
 import { Context } from "@stroma/core"
 import {
   agentComponent,
+  canonicalJson,
+  type LlmCache,
   llmProvider,
   llmTransport,
   memorySessionProvider,
@@ -24,7 +26,7 @@ import {
   modelService,
   toolsProvider,
 } from "@rorqual/harness"
-import { openAiModelRow, openAiProvider } from "../mod.ts"
+import { OPENAI_TABLE_HASH, openAiModelRow, openAiPinnedEntries, openAiProvider } from "../mod.ts"
 
 const TOOL = {
   name: "buscar",
@@ -430,4 +432,89 @@ Deno.test("llm-openai: la ruta compatible con endpoint no inyecta credencial si 
   assertEquals(response.content, "local")
   assertEquals(captured.calls[0].url, "http://127.0.0.1:11434/v1/chat/completions")
   assertEquals(captured.calls[0].headers["authorization"], undefined)
+})
+
+/** Caché en memoria para el snapshot de `connect`; el kernel decide cuándo escribe. */
+function memoryCache(): LlmCache & { readonly files: Map<string, Uint8Array> } {
+  const files = new Map<string, Uint8Array>()
+  return {
+    files,
+    read: (namespace, key) => Promise.resolve(files.get(`${namespace}/${key}`)),
+    write: (namespace, key, bytes) => {
+      files.set(`${namespace}/${key}`, bytes)
+      return Promise.resolve()
+    },
+    remove: (namespace, key) => {
+      files.delete(`${namespace}/${key}`)
+      return Promise.resolve()
+    },
+  }
+}
+
+Deno.test("llm-openai: el hash pineado corresponde a las filas del paquete", async () => {
+  const bytes = new TextEncoder().encode(canonicalJson({ entries: openAiPinnedEntries() }))
+  const digest = await crypto.subtle.digest("SHA-256", bytes)
+  const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join(
+    "",
+  )
+  assertEquals(hash, OPENAI_TABLE_HASH)
+})
+
+Deno.test("llm-openai: connect cruza el listado vivo con la tabla y models.dev completa", async () => {
+  const captured = capture(() => jsonResponse({ data: [{ id: "gpt-5.2" }, { id: "nuevo" }] }))
+  const cache = memoryCache()
+  const models = modelService({
+    providers: openAiProvider(),
+    transport: llmTransport({
+      fetch: captured.fetch,
+      credential: () => Promise.resolve("sk-test"),
+    }),
+    cache,
+    modelsDev: {
+      source: "models.dev@test",
+      providers: { openai: { nuevo: { contextWindow: 123, supportsTools: true } } },
+    },
+  })
+
+  const pinned = models.providers()[0]
+  assertEquals(pinned?.source, "pinned")
+  assertEquals(pinned?.hash, OPENAI_TABLE_HASH)
+
+  const diff = await models.connect!("openai")
+  assertEquals(captured.calls[0]?.url, "https://api.openai.com/v1/models")
+  assertEquals(captured.calls[0]?.headers.accept, "application/json")
+  assertEquals(diff.added.includes("nuevo"), true)
+
+  const connected = models.providers()[0]
+  assertEquals(connected?.source, "connected")
+  assertEquals(connected?.hash, diff.hash)
+  assertEquals(connected?.fetchedAt !== undefined, true)
+
+  // La tabla sigue ganando en los ids que conoce y models.dev completa el id nuevo.
+  const known = models.resolve({ provider: "openai", model: "gpt-5.2" }).info
+  assertEquals(known.contextWindow, 400_000)
+  assertEquals(known.provenance?.contextWindow, "llm-openai@0.1.0")
+  const fresh = models.resolve({ provider: "openai", model: "nuevo" }).info
+  assertEquals(fresh.contextWindow, 123)
+  assertEquals(fresh.supportsTools, true)
+  assertEquals(fresh.provenance, {
+    contextWindow: "models.dev@test",
+    supportsTools: "models.dev@test",
+  })
+
+  // El kernel persiste el snapshot validado en su namespace del caché.
+  assertEquals(cache.files.has("providers/openai/models.json"), true)
+})
+
+Deno.test("llm-openai: un listado inválido no se persiste", async () => {
+  const captured = capture(() => jsonResponse({ data: [{ nombre: "sin-id" }] }))
+  const cache = memoryCache()
+  const models = modelService({
+    providers: openAiProvider(),
+    transport: llmTransport({ fetch: captured.fetch, credential: () => Promise.resolve("sk") }),
+    cache,
+  })
+  await assertRejects(() => models.connect!("openai"), Error)
+  assertEquals(cache.files.size, 0)
+  assertEquals(models.providers()[0]?.source, "pinned")
 })

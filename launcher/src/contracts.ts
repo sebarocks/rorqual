@@ -200,7 +200,11 @@ export interface Selection {
  */
 export interface SelectionSeed {
   readonly mode?: string
-  readonly root?: { readonly executionMode?: ExecutionMode }
+  readonly root?: {
+    readonly executionMode?: ExecutionMode
+    /** Elección de modelo del perfil (D276); un flag explícito la pisa. */
+    readonly llm?: SelectionModel
+  }
   readonly options?: Readonly<Record<string, unknown>>
   readonly composition?: string
   readonly capabilities?: Readonly<Record<string, Readonly<Record<string, unknown>>>>

@@ -19,7 +19,13 @@ import {
   SESSION_FORMAT_VERSION,
 } from "../mod.ts"
 import "../src/contracts.ts"
-import { echoLlm, installBase, installStorage, MemorySessionFileSystem } from "./support/harness.ts"
+import {
+  echoLlm,
+  installBase,
+  installStorage,
+  MemorySessionFileSystem,
+  TEST_MODEL,
+} from "./support/harness.ts"
 
 /** Compone un `.jsonl` con los registros dados, terminado en salto de línea como el store. */
 function log(...records: readonly Record<string, unknown>[]): string {
@@ -69,6 +75,7 @@ Deno.test("una sesión nueva declara la versión del formato en la cabecera", as
       id: session.id,
       createdAt: session.createdAt,
       mode: "full",
+      model: TEST_MODEL,
     })
   } finally {
     await ctx.fiber.dispose()
@@ -329,12 +336,14 @@ Deno.test("una sesión v3 registra el workspace y el modo efectivo en la cabecer
       createdAt: session.createdAt,
       workspace: "/project/uno",
       mode: "full",
+      model: TEST_MODEL,
     })
     // La metadata se proyecta en el listado sin montar la sesión.
     assertEquals(ctx.sessionStore.list(), [{
       id: session.id,
       createdAt: session.createdAt,
       workspace: "/project/uno",
+      model: TEST_MODEL,
     }])
     // `create({ workspace })` sobrescribe el default del store.
     const other = await ctx.sessionStore.create({ workspace: "/project/dos" })
@@ -415,6 +424,7 @@ Deno.test("el modo registrado se revalida al abrir y falla cerrado sin backend",
       id,
       createdAt,
       workspace: "/project/uno",
+      model: TEST_MODEL,
     }])
   } finally {
     await second.fiber.dispose()

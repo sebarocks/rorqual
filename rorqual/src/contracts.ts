@@ -428,6 +428,18 @@ export interface ModelInfo {
   readonly endpoints?: readonly string[]
   /** Parámetros por modelo que la ruta acepta (`reasoning.effort`, …); no son identidad. */
   readonly params?: Readonly<Record<string, unknown>>
+  /** Modalidades de entrada que el modelo acepta (`text`, `image`, …); dato de catálogo (M2). */
+  readonly inputModalities?: readonly string[]
+  /** Soporte de tools; dato de catálogo, nunca un nombre de modelo (M2). */
+  readonly supportsTools?: boolean
+  /** Soporte de razonamiento; dato de catálogo (M2). */
+  readonly supportsReasoning?: boolean
+  /** Estado de la entrada (`stable`, `preview`, `deprecated`, …); dato de catálogo (M2). */
+  readonly status?: string
+  /** Fecha de publicación declarada por el catálogo (M2). */
+  readonly releaseDate?: string
+  /** Tarifa de referencia por millón de tokens, si la fuente la declara (M2, P55). */
+  readonly cost?: Readonly<Record<string, number>>
   /** Procedencia por campo: qué fuente aportó cada valor. */
   readonly provenance?: Readonly<Record<string, string>>
 }
@@ -580,7 +592,25 @@ export interface ModelCatalogEntry {
   readonly maxOutput?: number
   readonly endpoints?: readonly string[]
   readonly params?: Readonly<Record<string, unknown>>
+  /** Campos que el proveedor no entrega y models.dev puede completar (M2). */
+  readonly inputModalities?: readonly string[]
+  readonly supportsTools?: boolean
+  readonly supportsReasoning?: boolean
+  readonly status?: string
+  readonly releaseDate?: string
+  readonly cost?: Readonly<Record<string, number>>
   readonly provenance?: Readonly<Record<string, string>>
+}
+
+/**
+ * Mapping de ids de una ruta a models.dev (M2).
+ *
+ * `provider` es la clave del proveedor en models.dev. `canonical` traduce un alias del proveedor al
+ * id canónico; sin mapping o sin coincidencia, models.dev no completa nada.
+ */
+export interface ModelsDevMapping {
+  readonly provider: string
+  canonical?(id: string): string
 }
 
 /**
@@ -593,6 +623,13 @@ export interface ModelCatalogEntry {
 export interface ModelCatalogSource {
   readonly entries: readonly ModelCatalogEntry[]
   entryFor?(model: string): string
+  /**
+   * Cómo mapear los ids del proveedor a models.dev (M2).
+   *
+   * Sin mapping, models.dev no completa nada: un id que no coincide no se adivina. `canonical`
+   * traduce un alias del proveedor al id canónico de models.dev.
+   */
+  readonly modelsDev?: ModelsDevMapping
   /** Procedencia global del snapshot pineado (`llm-openai@0.1.0`, `models.dev@2026-11`, …). */
   readonly provenance?: string
   /** Hash del snapshot pineado, si el plugin lo trae; `providers list` lo publica. */
@@ -959,6 +996,20 @@ export interface SessionInfo {
    * perfil es la verdad: ya no hay generación que reproducir. Falta en las sesiones sin perfil.
    */
   readonly profile?: string
+  /**
+   * Modelo grabado en la cabecera (v7, D276).
+   *
+   * Reabrir usa esta ref, no el default vigente: una sesión conserva el modelo con el que corrió y
+   * falla cerrada si su ruta ya no está registrada. Falta en sesiones anteriores a v7 y en las que
+   * nacieron sin ninguna fuente de selección.
+   */
+  readonly model?: ModelRef
+  /**
+   * Hash del snapshot de catálogo de la ruta al crear la sesión (v7, D276).
+   *
+   * Es metadata: permite notar que la metadata del modelo cambió al reabrir, sin reescribir nada.
+   */
+  readonly catalog?: string
 }
 
 /** Frontera de compactación vigente de una sesión (M9). */

@@ -316,3 +316,57 @@ Deno.test("profile: los artefactos declarados no cambian el incorporado", async 
   assertEquals(builtinComposition(validated.profile.plugins, "dev"), "capabilities")
   assertEquals(seedFromProfile(validated).composition, "capabilities")
 })
+
+Deno.test("profile: llm declara provider, model y dialecto y viaja en la semilla (D276)", async () => {
+  const validated = await validateProfile(
+    profile({
+      v: 2,
+      plugins: [{ id: "default" }],
+      llm: { provider: "openai", model: "gpt-5.2", dialect: "openai-chat" },
+    }),
+    "dev",
+  )
+  assertEquals(validated.profile.llm, {
+    provider: "openai",
+    model: "gpt-5.2",
+    dialect: "openai-chat",
+  })
+  assertEquals(seedFromProfile(validated).root?.llm, validated.profile.llm)
+
+  const simple = await validateProfile(
+    profile({ v: 2, plugins: [{ id: "default" }], llm: { provider: "openai", model: "gpt-5.2" } }),
+    "dev",
+  )
+  assertEquals(seedFromProfile(simple).root?.llm, { provider: "openai", model: "gpt-5.2" })
+})
+
+Deno.test("profile: un llm incompleto o con claves de más se rechaza", async () => {
+  for (
+    const llm of [
+      { model: "gpt-5.2" },
+      { provider: "openai" },
+      { provider: "", model: "gpt-5.2" },
+      { provider: "OpenAI", model: "gpt-5.2" },
+      { provider: "openai", model: "" },
+      { provider: "openai", model: "gpt-5.2", temperature: 1 },
+    ]
+  ) {
+    const error = await rejects(
+      validateProfile(profile({ v: 2, plugins: [{ id: "default" }], llm }), "dev"),
+    )
+    assertEquals(error.code, "invalid_profile")
+    assertEquals(error.message.includes("llm"), true)
+  }
+})
+
+Deno.test("profile: el llm cambia el digest", async () => {
+  const a = await validateProfile(
+    profile({ v: 2, plugins: [{ id: "default" }], llm: { provider: "openai", model: "a" } }),
+    "dev",
+  )
+  const b = await validateProfile(
+    profile({ v: 2, plugins: [{ id: "default" }], llm: { provider: "openai", model: "b" } }),
+    "dev",
+  )
+  assertEquals(a.digest === b.digest, false)
+})

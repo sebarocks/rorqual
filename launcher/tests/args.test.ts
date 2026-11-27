@@ -209,7 +209,10 @@ Deno.test("parse: una selección de otra versión no se produce", () => {
 Deno.test("parse: la semilla rellena defaults y la CLI gana", () => {
   const seed: SelectionSeed = {
     mode: "serve",
-    root: { executionMode: "workspace-write" },
+    root: {
+      executionMode: "workspace-write",
+      llm: { provider: "openai", model: "gpt-5.2" },
+    },
     options: { port: 9100, hostname: "127.0.0.1" },
     composition: "capabilities",
     capabilities: { compaction: { reserveTokens: 1024 } },
@@ -221,6 +224,7 @@ Deno.test("parse: la semilla rellena defaults y la CLI gana", () => {
   assertEquals(fromProfile.selection.mode, "serve")
   assertEquals(fromProfile.selection.options.port, 9100)
   assertEquals(fromProfile.selection.root.executionMode, "workspace-write")
+  assertEquals(fromProfile.selection.root.llm, { provider: "openai", model: "gpt-5.2" })
   assertEquals(fromProfile.selection.composition, "capabilities")
   assertEquals(fromProfile.selection.capabilities, { compaction: { reserveTokens: 1024 } })
   assertEquals(fromProfile.selection.source, { kind: "profile", name: "dev", digest: "abc" })
@@ -230,6 +234,15 @@ Deno.test("parse: la semilla rellena defaults y la CLI gana", () => {
   if (explicit.kind !== "selection") throw new Error("expected a selection")
   assertEquals(explicit.selection.options.port, 9200)
   assertEquals(explicit.selection.root.executionMode, "full")
+  assertEquals(explicit.selection.root.llm, { provider: "openai", model: "gpt-5.2" })
+
+  // Un modelo explícito reemplaza la elección del perfil, no se mezcla con ella.
+  const model = parse(["repl", "--model", "gpt-6"], registry, {
+    ...seed,
+    root: { ...seed.root, llm: { provider: "openai", model: "gpt-5.2", dialect: "openai-chat" } },
+  })
+  if (model.kind !== "selection") throw new Error("expected a selection")
+  assertEquals(model.selection.root.llm, { model: "gpt-6" })
 
   // Un modo explícito también gana al de la semilla.
   assertEquals(selection(["repl"]).mode, "repl")

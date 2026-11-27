@@ -45,7 +45,7 @@ import {
   resolveContainment,
 } from "./capabilities/containment.ts"
 import { HarnessError } from "./errors.ts"
-import { assertModelRef, boundLlm, missingModelLlm } from "./models.ts"
+import { assertModelRef, boundLlm, isModelRef, missingModelLlm } from "./models.ts"
 import { isSectionName, renderPrompt, replayPrompt } from "./prompt.ts"
 import { sessionUsage } from "./tokens.ts"
 import { llmProvider, toolsProvider } from "./providers.ts"
@@ -232,6 +232,8 @@ const SESSION_ID = /^[a-zA-Z0-9_-]+$/
  * - **v6** deja `profile` en la cabecera como **metadata informativa** y elimina la generación, el
  *   snapshot y la declaración archivada (D158). Qué perfil se monta lo decide el lanzamiento y el
  *   conjunto vigente del perfil es la verdad.
+ * - **v7** añade `model` y `catalog` a la cabecera (D276, M2): la ref con la que corrió la sesión y
+ *   el hash del snapshot de catálogo. Reabrir conserva el modelo; los registros no cambian.
  *
  * Un archivo **conserva la versión con la que nació**: abrirlo no lo reescribe, y los registros que
  * se le añaden son válidos para esa versión. Una sesión v0/v1 sigue escribiendo registros sin ids;
@@ -239,13 +241,16 @@ const SESSION_ID = /^[a-zA-Z0-9_-]+$/
  * reescribe nada y sus registros nuevos siguen siendo de esa versión; el modo, el workspace y el
  * perfil que no declaran se resuelven con el default del store y con el estado «sin agrupar».
  */
-export const SESSION_FORMAT_VERSION = 6
+export const SESSION_FORMAT_VERSION = 7
 
 /** Primera versión con árbol: a partir de aquí cada registro lleva `id`/`parentId`. */
 const TREE_VERSION = 2
 
 /** Primera versión con metadata en la cabecera: `workspace` y `mode`. */
 const HEADER_METADATA_VERSION = 3
+
+/** Primera versión con `model` y `catalog` en la cabecera (D276, M2). */
+const HEADER_MODEL_VERSION = 7
 
 /**
  * Versiones retiradas sin compatibilidad (D162).
@@ -272,6 +277,9 @@ interface SessionRecord {
    * semántica (mandaba sobre el lanzamiento); esas versiones ya no se abren.
    */
   readonly profile?: string
+  /** Presentes desde v7: modelo de la sesión y hash del catálogo (D276, M2). */
+  readonly model?: ModelRef
+  readonly catalog?: string
 }
 
 interface MessageRecord {
@@ -428,6 +436,10 @@ interface ParsedSession {
   readonly mode?: ExecutionMode
   /** Perfil grabado en la cabecera v6 como metadata informativa; ausente sin perfil. */
   readonly profile?: string
+  /** Modelo grabado en la cabecera v7; ausente en versiones anteriores o sin selección. */
+  readonly model?: ModelRef
+  /** Hash del catálogo grabado en la cabecera v7. */
+  readonly catalog?: string
   readonly entries: readonly ChainedEntry[]
 }
 
@@ -519,10 +531,12 @@ interface SessionEntry {
   /**
    * Modelo con el que corre esta sesión (D275).
    *
-   * En M0a vive en memoria: el alta lo fija desde `create({ model })` o el default del store. M2 lo
-   * leerá de la cabecera para que reabrir conserve la ref.
+   * El alta lo fija desde `create({ model })` o el default del store y lo escribe en la cabecera
+   * v7; abrir una sesión recuperada usa la ref grabada, no el default vigente (D276).
    */
   model?: ModelRef
+  /** Hash del snapshot de catálogo grabado en la cabecera v7 (M2). */
+  catalog?: string
   /**
    * Servidores MCP de esta sesión, en memoria y nunca en el archivo (M23, D188).
    *
@@ -644,6 +658,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       workspace?: string
       mode?: ExecutionMode
       profile?: string
+      model?: ModelRef
+      catalog?: string
       entries: readonly ChainedEntry[]
     }> = []
     for (const name of await this.#fileSystem.listFiles(this.#directory)) {
@@ -678,6 +694,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         ...(record.workspace === undefined ? {} : { workspace: record.workspace }),
         ...(record.mode === undefined ? {} : { mode: record.mode }),
         ...(record.profile === undefined ? {} : { profile: record.profile }),
+        ...(record.model === undefined ? {} : { model: record.model }),
+        ...(record.catalog === undefined ? {} : { catalog: record.catalog }),
         log: record.entries,
         status: "idle",
         leases: 0,
@@ -729,9 +747,10 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         `Execution mode "${String(options.mode)}" is not available: no sandbox backend applies it`,
       )
     }
-    // La ref del alta manda sobre el default del store (D275). En M0a vive en memoria; M2 la
-    // escribe en la cabecera para que reabrir conserve el modelo.
+    // La ref del alta manda sobre el default del store (D275) y se graba en la cabecera v7 para que
+    // reabrir conserve el modelo (D276). El hash del catálogo de esa ruta acompaña a la ref.
     const model = this.#modelFor(options.model)
+    const catalog = this.#catalogFor(model)
     const entry: SessionEntry = {
       id,
       createdAt,
@@ -742,6 +761,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       // sesión, pero el montaje lo decide el lanzamiento.
       ...(this.#profile === undefined ? {} : { profile: this.#profile }),
       ...(model === undefined ? {} : { model }),
+      ...(catalog === undefined ? {} : { catalog }),
       ...(options.mcpServers === undefined ? {} : { mcpServers: options.mcpServers }),
       log: [],
       status: "idle",
@@ -760,6 +780,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         ...(workspace === undefined ? {} : { workspace }),
         mode: containment.mode,
         ...(entry.profile === undefined ? {} : { profile: entry.profile }),
+        ...(entry.model === undefined ? {} : { model: entry.model }),
+        ...(entry.catalog === undefined ? {} : { catalog: entry.catalog }),
       })
       managed = await this.#build(entry, containment)
     } catch (error) {
@@ -891,11 +913,13 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
 
   list(): readonly SessionInfo[] {
     return [...this.#sessions.values()]
-      .map(({ id, createdAt, workspace, profile }) => ({
+      .map(({ id, createdAt, workspace, profile, model, catalog }) => ({
         id,
         createdAt,
         ...(workspace === undefined ? {} : { workspace }),
         ...(profile === undefined ? {} : { profile }),
+        ...(model === undefined ? {} : { model }),
+        ...(catalog === undefined ? {} : { catalog }),
       }))
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
   }
@@ -928,6 +952,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       createdAt: entry.createdAt,
       ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
       ...(entry.profile === undefined ? {} : { profile: entry.profile }),
+      ...(entry.model === undefined ? {} : { model: entry.model }),
+      ...(entry.catalog === undefined ? {} : { catalog: entry.catalog }),
       mode,
       status: entry.status,
       messages: history,
@@ -1032,8 +1058,11 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       const workspace = parsed.workspace
       const mode = parsed.mode ?? this.#defaultContainment.mode
       const profile = parsed.profile ?? this.#profile
-      // La rama hereda el modelo de la conversación de origen (D275); sin él, el default vigente.
-      const model = this.#sessions.get(id)?.model ?? this.#defaultModel
+      // La rama hereda el modelo de la conversación de origen (D275, D276): la ref viva, la de la
+      // cabecera o, en una sesión anterior a v7, el default vigente. El hash de catálogo viaja con
+      // la ref; si la cabecera no lo tenía, se toma el vigente de esa ruta.
+      const model = this.#sessions.get(id)?.model ?? parsed.model ?? this.#defaultModel
+      const catalog = parsed.catalog ?? this.#catalogFor(model)
       const entry: SessionEntry = {
         id: newId,
         createdAt,
@@ -1042,6 +1071,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         mode,
         ...(profile === undefined ? {} : { profile }),
         ...(model === undefined ? {} : { model }),
+        ...(catalog === undefined ? {} : { catalog }),
         log: prefix,
         status: "idle",
         leases: 0,
@@ -1058,6 +1088,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
           workspace,
           mode,
           entry.profile,
+          entry.model,
+          entry.catalog,
         )
         managed = await this.#build(entry, this.#containmentFor(entry))
       } catch (error) {
@@ -1230,6 +1262,12 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     return model === undefined ? this.#defaultModel : assertModelRef(model)
   }
 
+  /** Hash del snapshot vigente de la ruta del modelo; ausente sin modelo o sin snapshot (M2). */
+  #catalogFor(model: ModelRef | undefined): string | undefined {
+    if (model === undefined) return undefined
+    return this.#models.providers().find((provider) => provider.route === model.provider)?.hash
+  }
+
   /**
    * Escribe una sesión completa de una vez: cabecera en la versión actual y el prefijo del árbol.
    *
@@ -1243,6 +1281,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     workspace: string | undefined,
     mode: ExecutionMode,
     profile: string | undefined,
+    model?: ModelRef,
+    catalog?: string,
   ): Promise<void> {
     if (await this.#fileSystem.readTextFile(this.#path(id)) !== undefined) {
       throw new HarnessError("invalid_input", `Session file already exists: ${id}`)
@@ -1255,6 +1295,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       ...(workspace === undefined ? {} : { workspace }),
       mode,
       ...(profile === undefined ? {} : { profile }),
+      ...(model === undefined ? {} : { model }),
+      ...(catalog === undefined ? {} : { catalog }),
     }
     const lines = [JSON.stringify(header)]
     for (const entry of entries) {
@@ -1562,6 +1604,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         // El perfil grabado viaja en la vista como metadata informativa (v6, D158). El montaje lo
         // decidió el lanzamiento, no este campo.
         ...(entry.profile === undefined ? {} : { profile: entry.profile }),
+        ...(entry.model === undefined ? {} : { model: entry.model }),
+        ...(entry.catalog === undefined ? {} : { catalog: entry.catalog }),
         session,
         agent,
         // El mismo ToolSet que resuelve el agente, no el del árbol principal.
@@ -1637,8 +1681,10 @@ type SessionMigrator = (state: SessionFormatState) => SessionFormatState
  * no puede dejar una sesión a medio escribir. v0→v1 solo declara la versión; v1→v2 encadena las
  * entradas con ids sintéticos y estables por posición (`legacy-N`); v2→v3 solo declara la versión,
  * porque `workspace` y `mode` no existen en el archivo viejo y se resuelven con el default del store
- * al montarlo. v3→v6 son también solo declaración: las versiones retiradas 4 y 5 nunca se migran
- * (el lector las rechaza) y v6 no añade registros a la migración, solo deja `profile` como metadata.
+ * al montarlo. v3→v7 son también solo declaración: las versiones retiradas 4 y 5 nunca se migran
+ * (el lector las rechaza), v6 no añade registros a la migración y solo deja `profile` como metadata,
+ * y v7 añade `model`/`catalog` a la cabecera, que el migrador deja ausentes cuando el archivo viejo
+ * no los tiene.
  * M16.2 añade el registro `extension.deploy` a v6 sin subir la versión, con el mismo precedente que
  * `operation` (6.5), `approval` (M4a) y `compaction` (M9): un binario anterior lo aparta en
  * cuarentena, que es no destructiva.
@@ -1650,6 +1696,7 @@ const SESSION_MIGRATORS: Readonly<Record<number, SessionMigrator>> = {
   3: (state) => ({ ...state, version: 4 }),
   4: (state) => ({ ...state, version: 5 }),
   5: (state) => ({ ...state, version: 6 }),
+  6: (state) => ({ ...state, version: 7 }),
 }
 
 /**
@@ -1734,6 +1781,8 @@ async function readSessionFile(
   let workspace: string | undefined
   let mode: ExecutionMode | undefined
   let profile: string | undefined
+  let model: ModelRef | undefined
+  let catalog: string | undefined
   const entries: SessionLogEntry[] = []
   for (const [index, line] of lines.entries()) {
     if (!line) continue
@@ -1767,6 +1816,24 @@ async function readSessionFile(
         }
         profile ??= record.profile
       }
+      // Desde v7 la cabecera graba el modelo y el hash del catálogo (D276, M2). La ref se valida con
+      // la misma gramática del kernel: una cabecera que la afirma y no la cumple aparta la sesión.
+      if (headerVersion >= HEADER_MODEL_VERSION) {
+        if (record.model !== undefined) {
+          if (!isModelRef(record.model)) throw new Error(`Invalid session model in ${path}`)
+          try {
+            model ??= assertModelRef(record.model)
+          } catch {
+            throw new Error(`Invalid session model in ${path}`)
+          }
+        }
+        if (record.catalog !== undefined) {
+          if (typeof record.catalog !== "string" || record.catalog.length === 0) {
+            throw new Error(`Invalid session catalog in ${path}`)
+          }
+          catalog ??= record.catalog
+        }
+      }
       continue
     }
     // La cabecera abre el archivo; un registro antes de ella no tiene versión con la que leerse.
@@ -1781,6 +1848,8 @@ async function readSessionFile(
     ...(workspace === undefined ? {} : { workspace }),
     ...(mode === undefined ? {} : { mode }),
     ...(profile === undefined ? {} : { profile }),
+    ...(model === undefined ? {} : { model }),
+    ...(catalog === undefined ? {} : { catalog }),
     entries: validateTree(migrated.entries, path),
   }
 }

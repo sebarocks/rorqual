@@ -140,6 +140,7 @@ export type {
   ModelInfo,
   ModelRef,
   ModelResolveOptions,
+  ModelsDevMapping,
   ModelService,
   ObserverSource,
   OperationMetadata,
@@ -659,6 +660,13 @@ export {
   staticModels,
   type StaticModelsOptions,
 } from "./src/models.ts"
+export {
+  MODELS_DEV_SNAPSHOT,
+  MODELS_DEV_SOURCE,
+  type ModelsDevCatalog,
+  type ModelsDevModel,
+  modelsDevModel,
+} from "./src/models-dev.ts"
 export {
   llmTransport,
   type TransportAudit,

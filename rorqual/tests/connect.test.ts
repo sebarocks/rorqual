@@ -60,7 +60,7 @@ function memoryCache() {
 
 Deno.test("connect: valida, diffea, hashea y persiste el snapshot", async () => {
   const entries: readonly ModelCatalogEntry[] = [
-    { id: "modelo", contextWindow: 2_000 },
+    { id: "modelo", contextWindow: 2_000, cost: { input: 1 } },
     { id: "modelo:free", contextWindow: 1_000, provenance: { contextWindow: "connect" } },
   ]
   const cache = memoryCache()
@@ -80,7 +80,7 @@ Deno.test("connect: valida, diffea, hashea y persiste el snapshot", async () => 
   const diff = await models.connect!("fake")
   assertEquals(diff.added, ["modelo:free"])
   assertEquals(diff.removed, [])
-  assertEquals(diff.changed, [{ id: "modelo", fields: ["contextWindow"] }])
+  assertEquals(diff.changed, [{ id: "modelo", fields: ["contextWindow", "cost"] }])
   assertEquals(diff.hash.length, 64)
 
   const info = models.providers()[0]

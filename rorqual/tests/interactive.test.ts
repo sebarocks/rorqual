@@ -146,6 +146,7 @@ Deno.test("JSONL sessions restore transcripts across harness restarts", async ()
   assertEquals(restoredContext.sessionStore.list(), [{
     id: session.id,
     createdAt: session.createdAt,
+    model: TEST_MODEL,
   }])
   const restored = await restoredContext.sessionStore.open(session.id)
   assertEquals(restored?.session.messages().map(({ content }) => content), [

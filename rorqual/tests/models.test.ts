@@ -264,3 +264,97 @@ Deno.test("models: sin default el servicio resuelve por ref y no adivina", () =>
   const error = assertThrows(() => models.resolve({ provider: "fake", model: "otro" }))
   assertEquals((error as HarnessError).code, "unknown_model")
 })
+
+Deno.test("models: models.dev completa solo los campos ausentes y el proveedor gana", () => {
+  const contribution: ProviderContribution = {
+    id: "fake",
+    routes: [{ id: "fake", dialect: "fake-chat" }],
+    dialects: fakeDialect(),
+    catalog: {
+      modelsDev: { provider: "fake-dev" },
+      entries: [
+        { id: "nuevo", maxOutput: 7, provenance: { maxOutput: "fake" } },
+        { id: "completo", contextWindow: 1_000 },
+        { id: "alias:free" },
+        { id: "sin-mapeo" },
+      ],
+    },
+  }
+  const models = modelService({
+    providers: [contribution],
+    modelsDev: {
+      source: "models.dev@test",
+      providers: {
+        "fake-dev": {
+          nuevo: { contextWindow: 100, supportsTools: true },
+          completo: { contextWindow: 999, supportsTools: true },
+          "alias:free": { contextWindow: 50 },
+        },
+      },
+    },
+  })
+
+  const added = models.resolve({ provider: "fake", model: "nuevo" }).info
+  assertEquals(added.contextWindow, 100)
+  assertEquals(added.maxOutput, 7)
+  assertEquals(added.supportsTools, true)
+  assertEquals(added.provenance, {
+    maxOutput: "fake",
+    contextWindow: "models.dev@test",
+    supportsTools: "models.dev@test",
+  })
+
+  // El proveedor reporta la ventana: models.dev no la pisa.
+  const complete = models.resolve({ provider: "fake", model: "completo" }).info
+  assertEquals(complete.contextWindow, 1_000)
+  assertEquals(complete.supportsTools, true)
+  assertEquals(complete.provenance, { supportsTools: "models.dev@test" })
+
+  // Sin coincidencia no se adivina: el campo queda ausente.
+  const unmatched = models.resolve({ provider: "fake", model: "sin-mapeo" }).info
+  assertEquals(unmatched.contextWindow, undefined)
+  assertEquals(unmatched.provenance, undefined)
+})
+
+Deno.test("models: el mapping de models.dev puede traducir alias del proveedor", () => {
+  const contribution: ProviderContribution = {
+    id: "fake",
+    routes: [{ id: "fake", dialect: "fake-chat" }],
+    dialects: fakeDialect(),
+    catalog: {
+      entries: [{ id: "modelo:free" }],
+      modelsDev: {
+        provider: "fake-dev",
+        canonical: (id) => id.split(":")[0]!,
+      },
+    },
+  }
+  const models = modelService({
+    providers: [contribution],
+    modelsDev: {
+      source: "models.dev@test",
+      providers: { "fake-dev": { modelo: { contextWindow: 42 } } },
+    },
+  })
+  const info = models.resolve({ provider: "fake", model: "modelo:free" }).info
+  assertEquals(info.catalogId, "modelo:free")
+  assertEquals(info.contextWindow, 42)
+  assertEquals(info.provenance, { contextWindow: "models.dev@test" })
+})
+
+Deno.test("models: sin mapping de models.dev la entrada queda intacta", () => {
+  const models = modelService({
+    providers: [{
+      id: "fake",
+      routes: [{ id: "fake", dialect: "fake-chat" }],
+      dialects: fakeDialect(),
+      catalog: { entries: [{ id: "modelo" }] },
+    }],
+    modelsDev: {
+      source: "models.dev@test",
+      providers: { fake: { modelo: { contextWindow: 42 } } },
+    },
+  })
+  const info = models.resolve({ provider: "fake", model: "modelo" }).info
+  assertEquals(info.contextWindow, undefined)
+})

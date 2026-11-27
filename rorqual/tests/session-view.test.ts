@@ -15,6 +15,7 @@ import {
   installStorage,
   MemorySessionFileSystem,
   nextEvent,
+  TEST_MODEL,
 } from "./support/harness.ts"
 
 async function openStore(
@@ -55,6 +56,7 @@ Deno.test("la vista de una sesión cerrada sale del archivo y no la monta", asyn
       id,
       createdAt,
       workspace: "/project/uno",
+      model: TEST_MODEL,
       mode: "full",
       status: "idle",
       messages: [
@@ -69,7 +71,13 @@ Deno.test("la vista de una sesión cerrada sale del archivo y no la monta", asyn
     // Y la agrupación tampoco la materializa: listar no monta árboles.
     assertEquals(second.sessionStore.groups(), [{
       workspace: "/project/uno",
-      sessions: [{ id, createdAt, workspace: "/project/uno", status: "idle" }],
+      sessions: [{
+        id,
+        createdAt,
+        workspace: "/project/uno",
+        model: TEST_MODEL,
+        status: "idle",
+      }],
     }])
     assertEquals(second.sessionStore.mounted(id), undefined)
     assertEquals(second.sessionStore.view("nope"), undefined)

@@ -2,7 +2,7 @@
 
 | Campo      | Valor                                                                                                                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **M0a–M1b implementadas; pendiente M2–M4 de §10.** Decisiones aceptadas (D265–D281).                                                                                                                    |
+| Estado     | **M0a–M2 implementadas; pendiente M3–M4 de §10.** Decisiones aceptadas (D265–D281).                                                                                                                    |
 | Ámbito     | Capa de modelo de Rorqual: kernel, plugins de proveedor, catálogo, selección, credenciales y transcript.                                                                                                |
 | Decisiones | D265–D281 (aceptadas; registradas en [`development-log.md`](development-log.md) como Etapa 33).                                                                                                         |
 | Deuda      | P50–P57 (registradas con las decisiones).                                                                                                                                                               |
@@ -164,7 +164,6 @@ export interface RoutePreset {
   readonly credential: CredentialRef // referencia, nunca un valor (D281)
   readonly headers?: Readonly<Record<string, string>>
   readonly defaults?: { params?: unknown; body?: unknown; timeoutMs?: number }
-  readonly modelsDev?: ModelsDevMapping // cómo mapear ids a models.dev
 }
 ```
 
@@ -196,6 +195,13 @@ export interface ModelInfo {
   readonly maxOutput?: number
   readonly endpoints?: readonly string[] // "chat", "responses", "messages"
   readonly params?: Readonly<Record<string, unknown>>
+  // Campos que models.dev puede completar cuando el proveedor no los declara (M2).
+  readonly inputModalities?: readonly string[]
+  readonly supportsTools?: boolean
+  readonly supportsReasoning?: boolean
+  readonly status?: string
+  readonly releaseDate?: string
+  readonly cost?: Readonly<Record<string, number>>
   readonly provenance?: Readonly<Record<string, string>> // campo → fuente
 }
 
@@ -384,9 +390,9 @@ Reglas:
   ruteo ni de presets: eso es del proveedor y models.dev no lo sabe.
 - **El proveedor gana siempre que reporte el campo.** models.dev nunca pisa un dato del snapshot.
 - **El operador gana sobre los dos**, y la procedencia lo muestra.
-- **Sin coincidencia, no se adivina.** El plugin declara su mapping de ids (y usa
-  `canonical_model_id` cuando el id del proveedor es un alias); si no hay entrada, el campo queda
-  ausente y el medidor cae a su heurística.
+- **Sin coincidencia, no se adivina.** El plugin declara su mapping de ids en su fuente de catálogo
+  (`ModelCatalogSource.modelsDev`, con `canonical` cuando el id del proveedor es un alias); si no
+  hay entrada, el campo queda ausente y el medidor cae a su heurística.
 - **Procedencia por campo**, no por modelo: `contextWindow: 200000 (openrouter)`,
   `maxOutput: 64000 (models.dev@2026-11)`. `--show` la imprime; el `.jsonl` guarda el hash.
 
@@ -463,8 +469,8 @@ en minúsculas como el resto.
 | M3    | `llm-openrouter`: dialecto `openrouter-chat`, ruta, snapshot con variantes de catálogo, ruteo validado, presets como string opaco, `usage.cost`, `provider` y `service_tier` en el transcript.                                              | `openrouter:openai/gpt-5.2:nitro:exacto` resuelve contra `openai/gpt-5.2`; `:free` usa su entrada; `@preset/foo` se registra.                                            |
 | M4    | `llm-anthropic` como paquete aparte, sin tocar el kernel. Después `llm-google`; Bedrock por gateway.                                                                                                                                        | El diff del kernel al agregar Anthropic es vacío.                                                                                                                        |
 
-M0a, M0b, M0c, M1a y M1b están implementadas (Etapas 34–38 del
-[`development-log.md`](development-log.md)); M2–M4 siguen abiertas. `llm-openai` vive en
+M0a, M0b, M0c, M1a, M1b y M2 están implementadas (Etapas 34–39 del
+[`development-log.md`](development-log.md)); M3–M4 siguen abiertas. `llm-openai` vive en
 [`plugins/llm-openai`](../plugins/llm-openai/mod.ts) como paquete de primera parte; el puente
 `openAiModels` del lanzador desapareció.
 

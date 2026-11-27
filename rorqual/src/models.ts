@@ -40,6 +40,12 @@ import type {
 } from "./contracts.ts"
 import { canonicalJson } from "./capabilities/approval-audit.ts"
 import { HarnessError } from "./errors.ts"
+import {
+  MODELS_DEV_SNAPSHOT,
+  type ModelsDevCatalog,
+  type ModelsDevModel,
+  modelsDevModel,
+} from "./models-dev.ts"
 
 /**
  * Gramática de un id de ruta o de plugin.
@@ -318,6 +324,7 @@ function resolveModel(
   snapshots?: ReadonlyMap<string, CatalogSnapshot>,
   options: ModelResolveOptions = {},
   transport?: LlmTransport,
+  modelsDev: ModelsDevCatalog = MODELS_DEV_SNAPSHOT,
 ): { llm: Llm; info: ModelInfo } {
   const wanted = assertModelRef(ref)
   const route = registry.routes.get(wanted.provider)
@@ -357,9 +364,11 @@ function resolveModel(
       `model "${wanted.model}" is not in the catalog of route "${route.id}"`,
     )
   }
-  const info: ModelInfo = entry === undefined
+  // models.dev completa solo los campos que el catálogo no declara (M2); el proveedor gana.
+  const resolved = entry === undefined ? undefined : withModelsDev(entry, source, modelsDev)
+  const info: ModelInfo = resolved === undefined
     ? { ref: wanted }
-    : { ref: wanted, catalogId: entry.id, ...metadataOf(entry) }
+    : { ref: wanted, catalogId: resolved.id, ...metadataOf(resolved) }
   const llm = dialect.create({
     ref: wanted,
     info,
@@ -376,7 +385,62 @@ function metadataOf(entry: ModelCatalogEntry): Omit<ModelInfo, "ref" | "catalogI
     ...(entry.maxOutput === undefined ? {} : { maxOutput: entry.maxOutput }),
     ...(entry.endpoints === undefined ? {} : { endpoints: entry.endpoints }),
     ...(entry.params === undefined ? {} : { params: entry.params }),
+    ...(entry.inputModalities === undefined ? {} : { inputModalities: entry.inputModalities }),
+    ...(entry.supportsTools === undefined ? {} : { supportsTools: entry.supportsTools }),
+    ...(entry.supportsReasoning === undefined
+      ? {}
+      : { supportsReasoning: entry.supportsReasoning }),
+    ...(entry.status === undefined ? {} : { status: entry.status }),
+    ...(entry.releaseDate === undefined ? {} : { releaseDate: entry.releaseDate }),
+    ...(entry.cost === undefined ? {} : { cost: entry.cost }),
     ...(entry.provenance === undefined ? {} : { provenance: entry.provenance }),
+  }
+}
+
+/**
+ * Completa una entrada con models.dev, campo a campo (M2, D270).
+ *
+ * El catálogo del proveedor gana siempre que reporte el campo; el operador gana porque sus
+ * overrides ya están en la entrada. models.dev solo rellena lo que falta y deja su procedencia en
+ * `provenance`. Sin mapping o sin coincidencia, la entrada vuelve intacta: no se adivina.
+ */
+function withModelsDev(
+  entry: ModelCatalogEntry,
+  source: ModelCatalogSource | undefined,
+  catalog: ModelsDevCatalog,
+): ModelCatalogEntry {
+  const mapping = source?.modelsDev
+  if (mapping === undefined) return entry
+  const found: ModelsDevModel | undefined = modelsDevModel(catalog, mapping, entry.id)
+  if (found === undefined) return entry
+  const provenance: Record<string, string> = { ...entry.provenance }
+  const fill = <K extends keyof ModelsDevModel>(
+    field: K,
+  ): ModelsDevModel[K] | undefined => {
+    if (entry[field as keyof ModelCatalogEntry] !== undefined) return undefined
+    const value = found[field]
+    if (value !== undefined) provenance[field] = catalog.source
+    return value
+  }
+  const contextWindow = fill("contextWindow")
+  const maxOutput = fill("maxOutput")
+  const inputModalities = fill("inputModalities")
+  const supportsTools = fill("supportsTools")
+  const supportsReasoning = fill("supportsReasoning")
+  const status = fill("status")
+  const releaseDate = fill("releaseDate")
+  const cost = fill("cost")
+  return {
+    ...entry,
+    ...(contextWindow === undefined ? {} : { contextWindow }),
+    ...(maxOutput === undefined ? {} : { maxOutput }),
+    ...(inputModalities === undefined ? {} : { inputModalities }),
+    ...(supportsTools === undefined ? {} : { supportsTools }),
+    ...(supportsReasoning === undefined ? {} : { supportsReasoning }),
+    ...(status === undefined ? {} : { status }),
+    ...(releaseDate === undefined ? {} : { releaseDate }),
+    ...(cost === undefined ? {} : { cost }),
+    ...(Object.keys(provenance).length === 0 ? {} : { provenance }),
   }
 }
 
@@ -551,11 +615,17 @@ export function providerComponent(contribution: ProviderContribution): Component
  * tarde cuenta para una sesión que aún no abrió. No memoriza: el store resuelve una vez por sesión.
  */
 export function modelsComponent(
-  options: { readonly default?: ModelRef; readonly missing?: string; readonly now?: () => Date } =
-    {},
+  options: {
+    readonly default?: ModelRef
+    readonly missing?: string
+    readonly now?: () => Date
+    /** Snapshot de models.dev; por defecto, el pineado del kernel (M2). */
+    readonly modelsDev?: ModelsDevCatalog
+  } = {},
 ): Component {
   const fallback = options.default === undefined ? undefined : assertModelRef(options.default)
   const now = options.now ?? (() => new Date())
+  const modelsDev = options.modelsDev ?? MODELS_DEV_SNAPSHOT
   return {
     inject: ["llm.dialects", "llm.routes", "llm.catalog"],
     optional: ["llm.cache", "llm.transport"],
@@ -572,10 +642,10 @@ export function modelsComponent(
       const service: ModelService = {
         ...(fallback === undefined ? {} : { default: fallback }),
         ...(options.missing === undefined ? {} : { missing: options.missing }),
-        catalog: () => catalogOf(registry, snapshots),
-        providers: () => providersOf(registry, snapshots),
+        catalog: () => catalogOf(registry, snapshots, modelsDev),
+        providers: () => providersOf(registry, snapshots, modelsDev),
         resolve: (ref, resolveOptions) =>
-          resolveModel(registry, ref, snapshots, resolveOptions, transport),
+          resolveModel(registry, ref, snapshots, resolveOptions, transport, modelsDev),
         connect: (id) => {
           const route = registry.routes.get(id)
           if (route === undefined) {
@@ -605,6 +675,7 @@ export function modelsComponent(
 function catalogOf(
   registry: Registry,
   snapshots?: ReadonlyMap<string, CatalogSnapshot>,
+  modelsDev: ModelsDevCatalog = MODELS_DEV_SNAPSHOT,
 ): readonly ModelInfo[] {
   const entries: ModelInfo[] = []
   for (const route of registry.routes.list()) {
@@ -612,10 +683,11 @@ function catalogOf(
     const list = snapshots?.get(route.id)?.entries ?? source?.entries
     if (list === undefined) continue
     for (const entry of list) {
+      const resolved = withModelsDev(entry, source, modelsDev)
       entries.push({
-        ref: { provider: route.id, model: entry.id },
-        catalogId: entry.id,
-        ...metadataOf(entry),
+        ref: { provider: route.id, model: resolved.id },
+        catalogId: resolved.id,
+        ...metadataOf(resolved),
       })
     }
   }
@@ -641,6 +713,8 @@ export function modelService(options: {
   readonly transport?: LlmTransport
   /** Reloj de los snapshots; se inyecta para pruebas deterministas. */
   readonly now?: () => Date
+  /** Snapshot de models.dev; por defecto, el pineado del kernel (M2). */
+  readonly modelsDev?: ModelsDevCatalog
 } = {}): ModelService {
   const registries = createRegistries()
   for (const contribution of options.providers ?? []) addContribution(registries, contribution)
@@ -648,13 +722,14 @@ export function modelService(options: {
   const snapshots = new Map<string, CatalogSnapshot>()
   for (const snapshot of options.snapshots ?? []) snapshots.set(snapshot.route, snapshot)
   const now = options.now ?? (() => new Date())
+  const modelsDev = options.modelsDev ?? MODELS_DEV_SNAPSHOT
   return {
     ...(fallback === undefined ? {} : { default: fallback }),
     ...(options.missing === undefined ? {} : { missing: options.missing }),
-    catalog: () => catalogOf(registries, snapshots),
-    providers: () => providersOf(registries, snapshots),
+    catalog: () => catalogOf(registries, snapshots, modelsDev),
+    providers: () => providersOf(registries, snapshots, modelsDev),
     resolve: (ref, resolveOptions) =>
-      resolveModel(registries, ref, snapshots, resolveOptions, options.transport),
+      resolveModel(registries, ref, snapshots, resolveOptions, options.transport, modelsDev),
     connect: (id) => {
       const route = registries.routes.get(id)
       if (route === undefined) {
@@ -684,6 +759,7 @@ export function modelService(options: {
 function providersOf(
   registry: Registry,
   snapshots: ReadonlyMap<string, CatalogSnapshot>,
+  modelsDev: ModelsDevCatalog = MODELS_DEV_SNAPSHOT,
 ): readonly ProviderCatalogInfo[] {
   return registry.routes.list().map((route) => {
     const snapshot = snapshots.get(route.id)
@@ -705,11 +781,14 @@ function providersOf(
       ...(snapshot === undefined
         ? source?.hash === undefined ? {} : { hash: source.hash }
         : { hash: snapshot.hash, fetchedAt: snapshot.fetchedAt }),
-      models: (entries ?? []).map((entry) => ({
-        ref: { provider: route.id, model: entry.id },
-        catalogId: entry.id,
-        ...metadataOf(entry),
-      })),
+      models: (entries ?? []).map((entry) => {
+        const resolved = withModelsDev(entry, source, modelsDev)
+        return {
+          ref: { provider: route.id, model: resolved.id },
+          catalogId: resolved.id,
+          ...metadataOf(resolved),
+        }
+      }),
     }
   })
 }
@@ -825,6 +904,16 @@ function diffCatalog(
     if (canonicalJson(old.endpoints ?? []) !== canonicalJson(entry.endpoints ?? [])) {
       fields.push("endpoints")
     }
+    if (
+      canonicalJson(old.inputModalities ?? []) !== canonicalJson(entry.inputModalities ?? [])
+    ) {
+      fields.push("inputModalities")
+    }
+    if (old.supportsTools !== entry.supportsTools) fields.push("supportsTools")
+    if (old.supportsReasoning !== entry.supportsReasoning) fields.push("supportsReasoning")
+    if (old.status !== entry.status) fields.push("status")
+    if (old.releaseDate !== entry.releaseDate) fields.push("releaseDate")
+    if (canonicalJson(old.cost ?? {}) !== canonicalJson(entry.cost ?? {})) fields.push("cost")
     if (fields.length > 0) changed.push({ id, fields })
   }
   return { provider, hash, added, removed, changed }
