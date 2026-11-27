@@ -3,9 +3,11 @@
  *
  * No monta agente, sesión ni store de sesiones: para instalar lee un manifiesto —la forma de
  * despliegue de M16.2 (`format`, `scope`, `entry`, `provides`, `consumes`, …) o la forma corta
- * anterior—, muestra el `id@hash` y pregunta por el terminal; para retirar pide el identificador y
- * confirma. Solo con una respuesta afirmativa escribe la declaración (el `install`
- * o el `remove` del índice, más la aprobación durable si instala). El perfil destino es el de
+ * anterior—, resuelve el plan «después» contra las claves del lanzador **antes** de preguntar,
+ * muestra el `id@hash` y pregunta por el terminal; para retirar pide el identificador y confirma.
+ * Solo con una respuesta afirmativa escribe la declaración (el `install` o el `remove` del índice,
+ * más la aprobación durable si instala) y sella el cierre si el perfil declara. Un plan «después»
+ * que no resuelve aborta con su motivo, sin preguntar y sin escribir. El perfil destino es el de
  * `--profile`; la pregunta no viaja en la selección.
  *
  * La aprobación cubre la instalación y la ejecución, no las operaciones del artefacto: cada
@@ -20,16 +22,18 @@ import {
   type CreateComponentInput,
   installProfileArtifact,
   isProfileName,
+  manifestFromCreateInput,
   manifestToCreateInput,
   type ProfileArtifactDescriptor,
   readArtifactTree,
   readCreateInput,
   readExtensionManifest,
   removeProfileArtifact,
+  resolveInstallPlan,
   sealProfilePlan,
 } from "@rorqual/harness"
 import type { Composition, FlagSpec, LauncherPorts } from "../contracts.ts"
-import { missingPortError, usageError } from "../errors.ts"
+import { missingPortError, planError, usageError } from "../errors.ts"
 
 const FLAGS: readonly FlagSpec[] = [
   {
@@ -146,6 +150,22 @@ export const profileComposition: Composition<LauncherPorts> = {
       })
       const hash = await artifactTreeHash(tree)
 
+      // El plan «después» se resuelve antes de preguntar y de escribir: un manifiesto que deja el
+      // perfil sin arranque se rechaza con su motivo, y la respuesta afirmativa no puede empeorar
+      // el perfil. Un plan «antes» roto no bloquea: el nodo nuevo puede ser la reparación.
+      const installPlan = plan === undefined ? undefined : await resolveInstallPlan({
+        store,
+        profile: name,
+        manifest: manifestFromCreateInput(input),
+        available: plan.available,
+      })
+      if (installPlan?.error !== undefined) {
+        throw planError(
+          `the installation plan does not resolve: ${installPlan.error}. Correct the manifest ` +
+            "(for example its consumes) or install the provider it needs, then try again",
+        )
+      }
+
       const answer = await terminal.ask(
         `Install "${input.id}" (${hash}) in profile "${name}"? [y/N] `,
         controller.signal,
@@ -161,9 +181,11 @@ export const profileComposition: Composition<LauncherPorts> = {
         ...(descriptor === undefined ? {} : { descriptor }),
         ...(capabilities === undefined ? {} : { capabilities }),
       })
-      const sealed = plan === undefined
+      // Sin declaración el artefacto queda inerte y no hay plan que sellar; con declaración se
+      // sella con la huella calculada antes de escribir (C2).
+      const sealed = plan === undefined || !result.declared
         ? undefined
-        : await sealProfilePlan(store.forProfile(name), plan.available)
+        : await sealProfilePlan(store.forProfile(name), plan.available, installPlan?.fingerprint)
       ports.output(`Installed ${result.id}@${result.hash} in profile "${name}".`)
       if (sealed !== undefined) ports.output(`Cierre aprobado: ${sealed.fingerprint}`)
     } finally {

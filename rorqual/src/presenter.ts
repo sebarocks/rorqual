@@ -201,9 +201,9 @@ export function linePresenter(options: LinePresenterOptions): Presenter {
         output(
           `${approvalLabel} ${event.request.id} (${event.request.kind}) for session ${event.sessionId}: ${event.request.summary}`,
         )
-        const plan = planCardLines(event.request.details)
-        if (plan !== undefined) {
-          for (const line of plan) output(`  ${ink.dim(line)}`)
+        const card = approvalCardLines(event.request.details)
+        if (card !== undefined) {
+          for (const line of card) output(`  ${ink.dim(line)}`)
         } else if (event.request.details !== undefined) {
           output(`  ${ink.dim(`details: ${truncate(formatDetails(event.request.details))}`)}`)
         }
@@ -248,42 +248,57 @@ export function formatMessage(message: Message): string {
 }
 
 /**
- * La tarjeta de un plan de despliegue (B.3, D202).
+ * La tarjeta de un plan de despliegue (B.3, D202) y el informe de capacidades (A-lite).
  *
  * Muestra la huella, el diff y **todos** los nodos con poder sobre el proceso; los de sesión se
  * resumen en un recuento. El cierre completo sigue en `details`, que es lo que guarda la auditoría
- * y lo que `--show --json` puede volcar; la tarjeta no lo imprime.
+ * y lo que `--show --json` puede volcar; la tarjeta no lo imprime. Un plan irresoluble se pinta con
+ * su motivo aunque no haya plan. `capabilitySummary` y `surface` se muestran siempre que existan: la
+ * tarjeta dice qué se observó y que `consumes` es intención, no límite.
  */
-function planCardLines(details: unknown): readonly string[] | undefined {
-  if (!isRecord(details) || !isRecord(details.plan)) return undefined
-  const plan = details.plan
-  const fingerprint = typeof plan.fingerprint === "string" ? plan.fingerprint : "(sin huella)"
-  const nodes = Array.isArray(plan.nodes) ? plan.nodes.filter(isRecord) : []
-  const lines = [`plan ${fingerprint} (${nodes.length} nodos)`]
-  if (typeof details.before === "string") lines.push(`antes: ${details.before}`)
-  if (isRecord(details.diff)) {
-    const added = stringList(details.diff.added)
-    const removed = stringList(details.diff.removed)
-    const changed = stringList(details.diff.changed)
-    const parts: string[] = []
-    if (added.length > 0) parts.push(`+${added.join(",")}`)
-    if (removed.length > 0) parts.push(`-${removed.join(",")}`)
-    if (changed.length > 0) parts.push(`~${changed.join(",")}`)
-    if (parts.length > 0) lines.push(`diff: ${parts.join(" ")}`)
+function approvalCardLines(details: unknown): readonly string[] | undefined {
+  if (!isRecord(details)) return undefined
+  const lines: string[] = []
+  if (isRecord(details.plan)) {
+    const plan = details.plan
+    const fingerprint = typeof plan.fingerprint === "string" ? plan.fingerprint : "(sin huella)"
+    const nodes = Array.isArray(plan.nodes) ? plan.nodes.filter(isRecord) : []
+    lines.push(`plan ${fingerprint} (${nodes.length} nodos)`)
+    if (typeof details.before === "string") lines.push(`antes: ${details.before}`)
+    if (isRecord(details.diff)) {
+      const added = stringList(details.diff.added)
+      const removed = stringList(details.diff.removed)
+      const changed = stringList(details.diff.changed)
+      const parts: string[] = []
+      if (added.length > 0) parts.push(`+${added.join(",")}`)
+      if (removed.length > 0) parts.push(`-${removed.join(",")}`)
+      if (changed.length > 0) parts.push(`~${changed.join(",")}`)
+      if (parts.length > 0) lines.push(`diff: ${parts.join(" ")}`)
+    }
+    const power = nodes.filter((node) => node.mount !== "session")
+    for (const node of power) {
+      const id = typeof node.id === "string" ? node.id : "?"
+      const mount = typeof node.mount === "string" ? node.mount : "?"
+      const hash = typeof node.hash === "string" ? `@${node.hash}` : ""
+      lines.push(`poder: ${id}${hash} (${mount})`)
+    }
+    const session = nodes.length - power.length
+    if (session > 0) lines.push(`${session} nodo(s) de sesión`)
+    if (typeof details.privilege === "string") lines.push(`privilegio: ${details.privilege}`)
+    if (typeof details.planError === "string") {
+      lines.push(`plan no resoluble: ${details.planError}`)
+    }
+    if (typeof details.effect === "string") lines.push(`efecto: ${details.effect}`)
+  } else if (typeof details.planError === "string") {
+    // Sin plan, el motivo sigue siendo lo que la persona necesita para decidir: no se sepulta en
+    // un JSON truncado (C4).
+    lines.push(`plan no resoluble: ${details.planError}`)
   }
-  const power = nodes.filter((node) => node.mount !== "session")
-  for (const node of power) {
-    const id = typeof node.id === "string" ? node.id : "?"
-    const mount = typeof node.mount === "string" ? node.mount : "?"
-    const hash = typeof node.hash === "string" ? `@${node.hash}` : ""
-    lines.push(`poder: ${id}${hash} (${mount})`)
+  if (typeof details.capabilitySummary === "string") {
+    lines.push(`capacidades: ${details.capabilitySummary}`)
   }
-  const session = nodes.length - power.length
-  if (session > 0) lines.push(`${session} nodo(s) de sesión`)
-  if (typeof details.privilege === "string") lines.push(`privilegio: ${details.privilege}`)
-  if (typeof details.planError === "string") lines.push(`plan no resoluble: ${details.planError}`)
-  if (typeof details.effect === "string") lines.push(`efecto: ${details.effect}`)
-  return lines
+  if (typeof details.surface === "string") lines.push(`superficie: ${details.surface}`)
+  return lines.length === 0 ? undefined : lines
 }
 
 function stringList(value: unknown): readonly string[] {

@@ -185,6 +185,30 @@ Deno.test("la paleta colorea la tool, el fallo y la tarjeta de aprobación", () 
   assertEquals(lines[4], `\u001b[33m${APPROVAL_PROMPT}\u001b[0m`)
 })
 
+Deno.test("la tarjeta pinta el error del plan y el informe de capacidades (A-lite)", () => {
+  const { lines, presenter } = presenterHarness()
+  presenter.event({
+    type: "approval.requested",
+    sessionId: "s1",
+    request: {
+      id: "approval-1",
+      sessionId: "s1",
+      kind: "extension.install",
+      summary: "Install extension",
+      details: {
+        planError: "plugin needs http but no node provides it",
+        capabilitySummary: "network: none (unverified) · fs: false (unverified)",
+        surface: "consumes is declared intent, not a limit",
+      },
+    },
+  })
+
+  // El error del plan se pinta aunque no haya plan, y el informe no queda sepultado.
+  assertEquals(lines[1]?.includes("plan no resoluble: plugin needs http"), true)
+  assertEquals(lines[2]?.includes("capacidades: network: none (unverified)"), true)
+  assertEquals(lines[3]?.includes("superficie: consumes is declared intent"), true)
+})
+
 Deno.test("un evento que no es delta cierra el renglón antes de pintar su línea", () => {
   const { lines, chunks, presenter } = presenterHarness()
   presenter.event(delta("texto"))

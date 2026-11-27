@@ -65,6 +65,13 @@ export interface ProfileInstallResult {
   readonly path: string
   /** URL del módulo de entrada que el loader importará. */
   readonly entryUrl: string
+  /**
+   * `true` si el perfil tenía declaración y se escribió el `plugins` con el nodo nuevo.
+   *
+   * Un perfil sin declaración instala el artefacto y lo deja inerte: no hay nada que sellar y quien
+   * llama no debe intentarlo (C4).
+   */
+  readonly declared: boolean
 }
 
 /**
@@ -117,6 +124,7 @@ export async function installProfileArtifact(
   // activa en el siguiente arranque. Si el perfil no tiene declaración —un store de prueba o un
   // home a medio sembrar—, el artefacto queda instalado y no declarado: inactivo y recuperable.
   const declaration = await store.readDeclaration()
+  const declared = declaration !== undefined
   if (declaration !== undefined) {
     await store.writeDeclaration(addProfilePlugin(declaration, { id: valid.id, hash }))
   }
@@ -145,6 +153,7 @@ export async function installProfileArtifact(
     createdAt,
     path: artifact.path,
     entryUrl: artifact.entryUrl,
+    declared,
   }
 }
 

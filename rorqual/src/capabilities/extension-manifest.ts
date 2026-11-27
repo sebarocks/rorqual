@@ -154,6 +154,33 @@ export function manifestToCreateInput(manifest: ExtensionManifest): CreateCompon
 }
 
 /**
+ * Reconstruye el manifiesto de una entrada ya validada por el canal humano.
+ *
+ * El camino `profile --install` acepta la forma corta (`id`, `purpose`, `inject`, `provide`,
+ * `source`), que no trae `format`, `link`, `mount` ni `capabilities`. Para resolver el plan «después»
+ * hace falta un manifiesto, y fabricarlo aquí evita que el lanzador duplique la construcción del
+ * nodo sintético. Los campos que la forma corta no declara toman el valor por omisión del despliegue.
+ */
+export function manifestFromCreateInput(input: CreateComponentInput): ExtensionManifest {
+  return Object.freeze({
+    id: input.id,
+    purpose: input.purpose,
+    format: input.format ?? "source",
+    link: input.link ?? "inline",
+    scope: "profile",
+    mount: input.mount ?? "session",
+    entry: input.source,
+    files: Object.freeze([...(input.files ?? [])]),
+    // El índice usa los nombres de Stroma: `inject` consume y `provide` publica.
+    provides: Object.freeze([...input.provide]),
+    consumes: Object.freeze([...input.inject]),
+    effects: Object.freeze([]),
+    capabilities: unverifiedReport(),
+    provenance: Object.freeze({ kind: "authored" }),
+  })
+}
+
+/**
  * Árbol del manifiesto: `mod.js` más los assets declarados.
  *
  * Es la pieza que la instalación hashea y escribe. La validación es la misma de arriba; una llamada

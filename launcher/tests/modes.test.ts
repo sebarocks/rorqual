@@ -802,8 +802,112 @@ Deno.test("profile: instala el manifiesto de despliegue de M16.2", async () => {
     assertEquals(approvals.length, 1)
     assertEquals(approvals[0]?.profile, "dev")
     assertEquals(approvals[0]?.hash, record.hash)
-    assertEquals(approvals[0]?.capabilities.network, { value: "none", state: "verified" })
+    assertEquals(approvals[0]?.capabilities.network, { value: "none", state: "unverified" })
     assertEquals(prompts[0]?.includes("lines"), true)
+  } finally {
+    await handle.stop()
+  }
+})
+
+Deno.test("profile: un plan «después» irresoluble no pregunta ni escribe (C2)", async () => {
+  const declaration = `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`
+  const indexes: string[] = []
+  const approvals: DeploymentApproval[] = []
+  const closures = new Map<string, string>()
+  const prompts: string[] = []
+  const store = profileStore(indexes, approvals, [], declaration, closures)
+  const validated = await validateProfile(declaration, "dev")
+  const ports = basePorts({
+    terminal: approvalTerminal("y", prompts),
+    extensionStore: store,
+  })
+  const entry =
+    "export const component = { inject: [], provide: [], apply: async function* (ctx) {} }\n"
+  await ports.sessionFileSystem.appendTextFile(
+    "manifest.json",
+    JSON.stringify({
+      id: "needs_http",
+      purpose: "Needs a provider",
+      format: "source",
+      scope: "profile",
+      entry,
+      provides: [],
+      consumes: ["http"],
+      effects: [],
+    }),
+  )
+  const selection: Selection = {
+    ...selectionFor(["profile", "--install", "manifest.json"]),
+    source: { kind: "profile", name: "dev", digest: "digest" },
+  }
+  const handle = await compose(registry, selection, ports, rootOptions(), {}, validated)
+  try {
+    const error = launcherFailure(
+      await assertRejects(async () => {
+        await handle.start?.()
+      }),
+    )
+    assertEquals(error.code, "invalid_plan")
+    assert(error.message.includes("does not resolve"))
+    // No hubo pregunta, ni índice, ni aprobación, ni cierre: el perfil queda como estaba.
+    assertEquals(prompts, [])
+    assertEquals(indexes, [])
+    assertEquals(approvals, [])
+    assertEquals(closures.size, 0)
+    assertEquals(await store.forProfile("dev").readDeclaration(), declaration)
+  } finally {
+    await handle.stop()
+  }
+})
+
+Deno.test("profile: --remove repara un plan roto y sella el cierre (C2)", async () => {
+  const consumerHash = "c".repeat(16)
+  const declaration = `${
+    JSON.stringify(
+      {
+        v: 2,
+        plugins: [{ id: "capabilities" }, { id: "consumer", hash: consumerHash }],
+      },
+      null,
+      2,
+    )
+  }\n`
+  const indexes = [JSON.stringify({
+    type: "install",
+    id: "consumer",
+    purpose: "Consumes a provider that is missing",
+    hash: consumerHash,
+    format: "source",
+    link: "inline",
+    scope: "profile",
+    mount: "session",
+    intent: { inject: ["http"], provide: [] },
+    createdAt: "2026-01-01T00:00:00.000Z",
+  })]
+  const approvals: DeploymentApproval[] = []
+  const closures = new Map<string, string>()
+  const store = profileStore(indexes, approvals, [], declaration, closures)
+  const validated = await validateProfile(declaration, "dev")
+  const ports = basePorts({
+    terminal: approvalTerminal("y"),
+    extensionStore: store,
+  })
+  const selection: Selection = {
+    ...selectionFor(["profile", "--remove", "consumer"]),
+    source: { kind: "profile", name: "dev", digest: "digest" },
+  }
+  const handle = await compose(registry, selection, ports, rootOptions(), {}, validated)
+  try {
+    await handle.start?.()
+    // El plan del lanzamiento no resolvía; retirar el nodo que sobraba deja un plan que sí sella.
+    const closure = closures.get("dev")
+    assert(closure !== undefined, "the plan must be sealed after the repair")
+    const plan = JSON.parse(closure) as { readonly nodes: readonly unknown[] }
+    assertEquals(plan.nodes, [])
+    assertEquals(
+      JSON.parse(await store.forProfile("dev").readDeclaration() ?? "{}").plugins,
+      [{ id: "capabilities" }],
+    )
   } finally {
     await handle.stop()
   }

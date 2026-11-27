@@ -1134,6 +1134,28 @@ Deno.test("el instalador declara el artefacto en el perfil y retirarlo lo quita"
   assertEquals(JSON.parse(store.declarations.get("dev")!).plugins, [{ id: "capabilities" }])
 })
 
+Deno.test("el instalador informa si escribió la declaración (C4)", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  // Sin declaración el artefacto queda instalado y no declarado: inerte.
+  const inert = await installProfileArtifact({
+    store,
+    profile: "dev",
+    input: input("inert_tool", "profile"),
+  })
+  assertEquals(inert.declared, false)
+
+  store.declarations.set(
+    "dev",
+    `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`,
+  )
+  const declared = await installProfileArtifact({
+    store,
+    profile: "dev",
+    input: input("declared_tool", "profile"),
+  })
+  assertEquals(declared.declared, true)
+})
+
 Deno.test("el instalador escribe el descriptor validado", async () => {
   const store = new MemoryExtensionStoreFactory()
   const hash = await treeHashOf(moduleSource("profile"))

@@ -37,6 +37,31 @@ Deno.test("approval: sin plan el detalle sigue siendo el genérico", () => {
   assertEquals(formatApprovalDetails({ action: "install" }), '{"action":"install"}')
 })
 
+Deno.test("approval: un plan irresoluble se pinta sin plan (C4)", () => {
+  const text = formatPlanDetails({
+    planError: "plugin needs http but no node provides it",
+    capabilitySummary: "network: none (unverified) · fs: false (unverified)",
+    surface: "consumes is declared intent, not a limit",
+  })
+  assertEquals(text.includes("plan no resoluble: plugin needs http"), true)
+  assertEquals(text.includes("capacidades: network: none (unverified)"), true)
+  assertEquals(text.includes("superficie: consumes is declared intent"), true)
+  // El formato se usa para el detalle de la tarjeta, no solo cuando hay plan.
+  assertEquals(text.includes('{"'), false)
+})
+
+Deno.test("approval: las capacidades y la superficie no se pierden al recortar (A-lite)", () => {
+  const text = formatPlanDetails({
+    plan,
+    capabilitySummary: "network: direct (verified)",
+    surface: "consumes is declared intent, not a limit",
+    effect: "x".repeat(500),
+  }, 400)
+  assertEquals(text.includes("capacidades: network: direct (verified)"), true)
+  assertEquals(text.includes("superficie: consumes is declared intent"), true)
+  assertEquals(text.includes("caracteres más"), true)
+})
+
 Deno.test("approval: el resumen de plan se acota", () => {
   const text = formatPlanDetails(
     { plan: { fingerprint: "b".repeat(64), nodes: [] }, effect: "x".repeat(80) },

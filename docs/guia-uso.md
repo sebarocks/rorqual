@@ -599,8 +599,11 @@ Reglas que conviene conocer:
   `mount`) se sigue aceptando. Puede traer un `descriptor` de publicación (`version` del autor,
   `format` y `link`, `harness`, `treeHash`, `entryHash?`, `sourceHash?`, `builtWith?` y
   `provenance`) que se valida contra la versión del núcleo y contra el árbol antes de escribir
-  (M14.8, D210). El comando muestra `id@hash` —la raíz del árbol— y pide confirmación por el
-  terminal; una negativa no escribe nada. Para retirarlo:
+  (M14.8, D210). Antes de preguntar, el comando resuelve el plan «después» contra las claves del
+  lanzador: si no resuelve —por ejemplo, un `consumes` que ningún nodo provee— aborta con el motivo
+  (código `invalid_plan`, salida 1) sin preguntar y sin escribir índice, declaración, aprobación ni
+  cierre. El comando muestra `id@hash` —la raíz del árbol— y pide confirmación por el terminal; una
+  negativa no escribe nada. Para retirarlo:
 
   ```bash
   deno run --env-file=.env --allow-env --allow-net \
@@ -610,7 +613,14 @@ Reglas que conviene conocer:
 
   La retirada anexa un `remove` al índice y pide confirmación; no borra el árbol, que se conserva
   hasta que ninguna sesión abierta lo monte (M14.9). La aprobación queda en `approvals.jsonl`
-  (M14.6, M14.7).
+  (M14.6, M14.7). Si un perfil quedó con una declaración que no resuelve, `profile --remove` del
+  nodo que sobra es la recuperación: vuelve a sellar el cierre con el plan resultante.
+
+  La tarjeta de instalación —del agente y del canal humano— muestra qué **observó** el escaneo de
+  capacidades, no qué no hace: `verified` significa que lo encontró, `declared` que lo afirmó el
+  autor y `unverified` que ni se observó ni se declaró (una ausencia no es una observación). Dice
+  además que `consumes` es **intención, no un límite**: el artefacto corre in-process y puede leer
+  otras claves publicadas (`approval`, `prompt`, …) con `ctx.get`.
 
 ### El agente que despliega: la composición `creator`
 
@@ -633,10 +643,13 @@ equivalente.
 Con esa sesión abierta, el ciclo es: `build_extension` valida el módulo y devuelve el manifiesto con
 su hash y el informe de capacidades que el escaneo observó; `install_extension` muestra la tarjeta
 por `(perfil, id@hash)` y, con aprobación, escribe el artefacto en el perfil; el plan del proceso es
-fijo, así que la tool queda disponible en el **siguiente arranque**, no en la recarga. Instalar en
-**otro** perfil pide una segunda confirmación y no sella su cierre: su plan se resuelve en su
-próximo arranque. Quitar reduce privilegios: `remove_extension` confirma por el canal y no pide la
-aprobación de instalación.
+fijo, así que la tool queda disponible en el **siguiente arranque**, no en la recarga. La tarjeta y
+el `execute` resuelven el plan «después» antes de escribir: un manifiesto cuyo `consumes` no se
+satisface se rechaza y no deja índice, declaración, aprobación ni cierre. Instalar en **otro**
+perfil pide una segunda confirmación; si el destino declara extensiones, su plan se verifica contra
+las claves de su último cierre y se sella con ellas, y si declara y no tiene cierre se rechaza pidiendo
+arrancarlo una vez. Un destino sin declaración recibe el artefacto inerte (`declared: false`). Quitar
+reduce privilegios: `remove_extension` confirma por el canal y no pide la aprobación de instalación.
 
 La cabecera v6 graba `profile` como metadata informativa (D158): el montaje lo decide el
 lanzamiento, así que abrir sin `--profile` usa la composición por defecto. Para aplicar una

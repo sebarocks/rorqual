@@ -7,6 +7,7 @@
 | Ámbito    | Autoridad declarada, análisis de capacidades, composición entre extensiones, atomicidad del despliegue y bucle de autoría cuando una extensión crece en alcance y capacidades       |
 | Evidencia | Código de `rorqual/`, `launcher/` y `stroma/`; logs de `.scratch/authoring-smoke-*` y `.scratch/authoring-open-smoke-*` (noviembre de 2026)                                         |
 | Relación  | [`modelo-extensiones.md`](../modelo-extensiones.md), [`prompt-autoria.md`](prompt-autoria.md), [`smoke-tests.md`](../smoke-tests.md), [`development-log.md`](../development-log.md) |
+| Plan derivado | [`plan-extensiones-0.1.0.md`](plan-extensiones-0.1.0.md): C (atomicidad del despliegue) y A-lite (veracidad del informe), **implementados**; B, D y §6 siguen en estudio. |
 
 ## 0. Cómo leerlo
 

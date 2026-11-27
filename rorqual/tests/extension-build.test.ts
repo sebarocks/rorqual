@@ -16,6 +16,7 @@ import {
   readArtifactTree,
   STATIC_BUILDER,
   staticBuilder,
+  summarizeCapabilities,
   unverifiedReport,
 } from "../mod.ts"
 
@@ -47,8 +48,9 @@ Deno.test("el análisis observa red directa, timers, fs, shell y hooks", () => {
 
 Deno.test("una descripción que menciona fetch no declara red", () => {
   const report = analyzeSource(`// usa fetch y setTimeout cuando haga falta\n${SOURCE}`)
-  assertEquals(report.network, { value: "none", state: "verified" })
-  assertEquals(report.timers, { value: false, state: "verified" })
+  // El escaneo no vio la capacidad; tampoco puede afirmar su ausencia (A1).
+  assertEquals(report.network, { value: "none", state: "unverified" })
+  assertEquals(report.timers, { value: false, state: "unverified" })
 })
 
 Deno.test("ctx.web se informa como red por servicio", () => {
@@ -84,14 +86,55 @@ Deno.test("globalThis deja los globals unverified", () => {
   assertEquals(report.globals, { value: ["globalThis"], state: "unverified" })
 })
 
-Deno.test("un fuente limpio deja los negativos observados", () => {
+Deno.test("un fuente limpio deja las ausencias unverified", () => {
   const report = analyzeSource(SOURCE)
-  assertEquals(report.network, { value: "none", state: "verified" })
-  assertEquals(report.timers, { value: false, state: "verified" })
-  assertEquals(report.fs, { value: false, state: "verified" })
-  assertEquals(report.shell, { value: false, state: "verified" })
-  assertEquals(report.hooks, { value: [], state: "verified" })
-  assertEquals(report.globals, { value: [], state: "verified" })
+  // Una ausencia no es una observación: el escaneo no puede probar que no ocurre (A1).
+  assertEquals(report.network, { value: "none", state: "unverified" })
+  assertEquals(report.timers, { value: false, state: "unverified" })
+  assertEquals(report.fs, { value: false, state: "unverified" })
+  assertEquals(report.shell, { value: false, state: "unverified" })
+  assertEquals(report.hooks, { value: [], state: "unverified" })
+  assertEquals(report.globals, { value: [], state: "unverified" })
+})
+
+Deno.test("el análisis solo marca verified lo que encuentra (tabla de A1)", () => {
+  const direct = analyzeSource(`
+    export const component = {
+      apply: async function* (ctx) {
+        yield ctx.fs.readTextFile("a")
+      },
+    }
+  `)
+  assertEquals(direct.fs, { value: true, state: "verified" })
+
+  const network = analyzeSource(`
+    export const component = {
+      apply: async function* () {
+        const response = await fetch("https://example.test")
+      },
+    }
+  `)
+  assertEquals(network.network, { value: "direct", state: "verified" })
+
+  // El destructuring y el acceso computado no se ven, y el informe no afirma su ausencia.
+  for (
+    const source of [
+      "const { fs } = ctx\n",
+      'const fs = ctx["fs"]\n',
+      "const x = `${Deno.cwd()}`\n",
+      "const x = `${await fetch(u)}`\n",
+    ]
+  ) {
+    const report = analyzeSource(source)
+    assertEquals(report.fs.state, "unverified", `fs de ${JSON.stringify(source)}`)
+    assertEquals(report.network.state, "unverified", `network de ${JSON.stringify(source)}`)
+    assertEquals(report.globals.state, "unverified", `globals de ${JSON.stringify(source)}`)
+  }
+
+  const computedNetwork = analyzeSource("const x = `${await fetch(u)}`\n")
+  assertEquals(computedNetwork.network, { value: "none", state: "unverified" })
+  const globalsTemplate = analyzeSource("const x = `${Deno.cwd()}`\n")
+  assertEquals(globalsTemplate.globals, { value: [], state: "unverified" })
 })
 
 Deno.test("el builder normaliza el salto final y es determinista", async () => {
@@ -182,4 +225,28 @@ Deno.test("la fusión respeta lo observado y marca lo declarado", () => {
   assertEquals(merged.timers, { value: true, state: "declared" })
   assertEquals(merged.fs, { value: true, state: "declared" })
   assertEquals(merged.shell, { value: false, state: "unverified" })
+})
+
+Deno.test("la fusión deja mandar a lo declarado sobre una ausencia no observada (A1)", () => {
+  const declared: CapabilityReport = {
+    ...unverifiedReport(),
+    fs: { value: true, state: "declared" },
+  }
+  // El escaneo no vio `ctx.fs`: no puede afirmar su ausencia, así que lo declarado manda.
+  const merged = mergeCapabilityReports(declared, analyzeSource(SOURCE))
+  assertEquals(merged.fs, { value: true, state: "declared" })
+  // Si el escaneo lo vio, lo observado manda aunque el autor declarara otra cosa.
+  const seen = mergeCapabilityReports(declared, analyzeSource("ctx.fs.readTextFile('a')\n"))
+  assertEquals(seen.fs, { value: true, state: "verified" })
+})
+
+Deno.test("el resumen de capacidades dice valor y estado de cada campo", () => {
+  const text = summarizeCapabilities(analyzeSource(SOURCE))
+  assertEquals(
+    text,
+    "network: none (unverified) · timers: false (unverified) · fs: false (unverified) · " +
+      "shell: false (unverified) · hooks: [] (unverified) · globals: [] (unverified)",
+  )
+  const seen = summarizeCapabilities(analyzeSource("ctx.fs.readTextFile('a')\n"))
+  assertEquals(seen.includes("fs: true (verified)"), true)
 })

@@ -18,6 +18,8 @@
 import type { Component } from "@stroma/core"
 import type {
   CapabilityReport,
+  ExtensionManifest,
+  ExtensionMount,
   ExtensionStoreFactory,
   ToolApproval,
   ToolDefinition,
@@ -26,7 +28,7 @@ import { canonicalJson } from "./approval-audit.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { isProfileName } from "../profiles.ts"
 import { artifactTreeHash } from "./artifact-tree.ts"
-import { capabilityReportFor } from "./extension-build.ts"
+import { capabilityReportFor, summarizeCapabilities } from "./extension-build.ts"
 import { readExtensionIndex } from "./extension-index.ts"
 import {
   manifestToCreateInput,
@@ -37,15 +39,23 @@ import {
 import { contentVersion } from "./extension-source.ts"
 import { EXTENSION_MAX_PER_PROFILE } from "./extensions.ts"
 import type { Closure } from "./closure.ts"
-import { planChangedError, resolveInstallPlan } from "./install-plan.ts"
+import { type InstallPlanView, planChangedError, resolveInstallPlan } from "./install-plan.ts"
 import { installProfileArtifact, removeProfileArtifact } from "./profile-install.ts"
-import { sealProfilePlan } from "./profile-plan.ts"
+import { readApprovedClosureScopeKeys, sealProfilePlan } from "./profile-plan.ts"
 
 /** Clase de aprobación del despliegue: la composición la declara y la política puede acotarla. */
 export const EXTENSION_INSTALL_KIND = "extension.install"
 
+/** Frase de la tarjeta: `consumes` es intención, no un límite de lo que el artefacto alcanza. */
+export const EXTENSION_SURFACE_NOTE =
+  "consumes is declared intent, not a limit: the artifact runs in-process and can read other " +
+  "published keys (for example approval or prompt) with ctx.get"
+
 /** Caracteres del propósito que caben en el resumen de la tarjeta. */
 const SUMMARY_MAX = 120
+
+/** Caracteres del error del plan en el resumen; el completo viaja en `details.planError`. */
+const SUMMARY_PLAN_MAX = 80
 
 export interface ExtensionDeployToolOptions {
   /** Store del despliegue; la tool resuelve el ámbito con `forProfile`. Obligatorio. */
@@ -128,20 +138,30 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
             }
           }
           const expected = cards.get(digestOf(record))
-          if (target === sessionProfile && planAvailable !== undefined) {
-            const view = await resolveInstallPlan({
-              store,
-              profile: target,
-              manifest,
-              available: planAvailable,
-              now,
-            }).catch(() => undefined)
-            if (
-              view?.fingerprint !== undefined && expected !== undefined &&
-              view.fingerprint !== expected
-            ) {
-              throw planChangedError(expected, view.fingerprint)
-            }
+          // El plan «después» se resuelve **antes** de escribir: un manifiesto que no cierra no
+          // puede dejar el perfil sin arranque. Un plan «antes» roto no bloquea: el nodo nuevo
+          // puede ser la reparación. Un store que falla al leer propaga su error.
+          const plan = await resolveExecutionPlan({
+            store,
+            profileStore,
+            target,
+            sessionProfile,
+            manifest,
+            ...(planAvailable === undefined ? {} : { planAvailable }),
+            now,
+          })
+          if (plan.view?.error !== undefined) {
+            throw new HarnessError(
+              HarnessErrorCode.INVALID_INPUT,
+              `the installation plan does not resolve: ${plan.view.error}. Correct the manifest ` +
+                "(for example its consumes) or install the provider it needs, then try again",
+            )
+          }
+          if (
+            plan.view?.fingerprint !== undefined && expected !== undefined &&
+            plan.view.fingerprint !== expected
+          ) {
+            throw planChangedError(expected, plan.view.fingerprint)
           }
           const at = now().toISOString()
           const installed = await installProfileArtifact({
@@ -152,10 +172,11 @@ export function installExtensionTool(options: ExtensionDeployToolOptions): Compo
             ...(manifest.descriptor === undefined ? {} : { descriptor: manifest.descriptor }),
             now: () => new Date(at),
           })
-          // El plan del proceso es fijo (D225): el cierre solo se sella si el despliegue es al
-          // perfil de esta sesión, porque las claves de base del otro perfil no se conocen aquí.
-          const sealed = target === sessionProfile && planAvailable !== undefined
-            ? await sealProfilePlan(profileStore, planAvailable, expected)
+          // El cierre solo se sella si la instalación escribió la declaración: sin declaración el
+          // artefacto es inerte y no hay plan que aprobar (C4). Se usan las mismas claves contra
+          // las que se verificó, también cuando el destino es otro perfil (C3).
+          const sealed = installed.declared && plan.available !== undefined
+            ? await sealProfilePlan(profileStore, plan.available, expected)
             : undefined
           await ctx.events.serial("extension.deployed", {
             sessionId,
@@ -318,6 +339,11 @@ const INSTALL_DESCRIPTION =
   "card. The deployment affects every session of the profile; the current session only mounts it " +
   'after a reload. mount "profile" runs once per process on the surface (serve/web); mount ' +
   '"session" runs once per conversation; mount "mode" activates on the next process launch. ' +
+  "The installation plan is resolved before anything is written: a manifest whose consumes cannot " +
+  "be satisfied is rejected and leaves no declaration, index entry or closure. The capability " +
+  "report states what the static scan found, not what is absent: verified means the scan saw it, " +
+  "declared means the author asserted it, unverified means neither. consumes is declared intent, " +
+  "not a limit: the artifact runs in-process and can read other published keys with ctx.get. " +
   "Requires a session started with --profile."
 
 const INSTALL_SCHEMA = {
@@ -427,11 +453,20 @@ async function describeInstall(
     }).catch(() => undefined)
     : undefined
   const plan = planView?.after === undefined ? undefined : summarizePlan(planView.after)
+  const planError = planView?.error
+  const errorSuffix = planError === undefined
+    ? ""
+    : ` — plan does not resolve: ${truncate(planError, SUMMARY_PLAN_MAX)}`
   return {
     kind: EXTENSION_INSTALL_KIND,
-    summary: target === undefined
-      ? `Install extension "${id}": ${truncate(purpose, SUMMARY_MAX)} (this session has no profile)`
-      : `Install extension "${id}" in profile "${profileName}": ${truncate(purpose, SUMMARY_MAX)}`,
+    summary:
+      (target === undefined
+        ? `Install extension "${id}": ${
+          truncate(purpose, SUMMARY_MAX)
+        } (this session has no profile)`
+        : `Install extension "${id}" in profile "${profileName}": ${
+          truncate(purpose, SUMMARY_MAX)
+        }`) + errorSuffix,
     details: {
       action: "install",
       profile: profileName,
@@ -446,17 +481,18 @@ async function describeInstall(
       consumes: stringList(record.consumes),
       effects: stringList(record.effects),
       capabilities,
+      // La tarjeta dice qué se observó y qué no, y que `consumes` es intención, no límite (A-lite).
+      capabilitySummary: summarizeCapabilities(capabilities),
+      surface: EXTENSION_SURFACE_NOTE,
       provenance: describeProvenance(record),
       at: now().toISOString(),
       effect: effectOf(card.mount),
-      ...(planView === undefined ? {} : {
-        ...(planView.error === undefined ? {} : { planError: planView.error }),
-        ...(plan === undefined ? {} : {
-          plan,
-          privilege: planView.privilege,
-          ...(planView.before === undefined ? {} : { before: planView.before.fingerprint }),
-          ...(planView.diff === undefined ? {} : { diff: planView.diff }),
-        }),
+      ...(planError === undefined ? {} : { planError }),
+      ...(plan === undefined || planView === undefined ? {} : {
+        plan,
+        privilege: planView.privilege,
+        ...(planView.before === undefined ? {} : { before: planView.before.fingerprint }),
+        ...(planView.diff === undefined ? {} : { diff: planView.diff }),
       }),
     },
     ...(id === "(invalid)" ? {} : {
@@ -600,6 +636,75 @@ function describeProvenance(record: Record<string, unknown>): Record<string, unk
     ...(Array.isArray(declared?.inputs)
       ? { inputs: declared.inputs.filter((item): item is string => typeof item === "string") }
       : {}),
+  }
+}
+
+/** Lo que el `execute` sabe del plan antes de escribir: las claves base y la vista resuelta. */
+interface ExecutionPlan {
+  /** Claves contra las que se resolvió; ausentes si el perfil no tiene declaración (inerte). */
+  readonly available?: Readonly<Partial<Record<ExtensionMount, readonly string[]>>>
+  /** Vista del plan «después»; ausente si el perfil no tiene declaración. */
+  readonly view?: InstallPlanView
+}
+
+/**
+ * Resuelve el plan «después» contra el estado durable **antes** de que el `execute` escriba.
+ *
+ * Para el perfil de la sesión usa las claves del lanzamiento, que son las mismas con las que la
+ * tarjeta calculó la huella. Para otro perfil —o para la sesión sin plan de proceso— usa las claves
+ * del último cierre aprobado del destino: son las únicas que existen fuera de este proceso y con
+ * ellas se sella después. Un destino que declara extensiones y no tiene cierre no se puede verificar
+ * y se rechaza en vez de escribir una declaración sin plan; uno sin declaración es inerte.
+ */
+async function resolveExecutionPlan(options: {
+  readonly store: ExtensionStoreFactory
+  readonly profileStore: ReturnType<ExtensionStoreFactory["forProfile"]>
+  readonly target: string
+  readonly sessionProfile: string | undefined
+  readonly manifest: ExtensionManifest
+  readonly planAvailable?: Readonly<Partial<Record<ExtensionMount, readonly string[]>>>
+  readonly now: () => Date
+}): Promise<ExecutionPlan> {
+  if (options.target === options.sessionProfile && options.planAvailable !== undefined) {
+    return {
+      available: options.planAvailable,
+      view: await resolveInstallPlan({
+        store: options.store,
+        profile: options.target,
+        manifest: options.manifest,
+        available: options.planAvailable,
+        now: options.now,
+      }),
+    }
+  }
+  const declaration = await options.profileStore.readDeclaration()
+  if (declaration === undefined) return {}
+  const closure = await options.profileStore.readClosure()
+  if (closure === undefined) {
+    throw new HarnessError(
+      HarnessErrorCode.INVALID_INPUT,
+      `the profile "${options.target}" declares extensions but has no approved closure; ` +
+        "launch that profile once (or install from it) before deploying into it, so the plan " +
+        "can be verified",
+    )
+  }
+  const available = readApprovedClosureScopeKeys(closure)
+  if (available === undefined) {
+    throw new HarnessError(
+      HarnessErrorCode.INVALID_INPUT,
+      `the profile "${options.target}" closes with a file that is not a v1 closure; launch it ` +
+        "once to approve its plan again before deploying into it",
+    )
+  }
+  return {
+    available,
+    view: await resolveInstallPlan({
+      store: options.store,
+      profile: options.target,
+      manifest: options.manifest,
+      available,
+      now: options.now,
+    }),
   }
 }
 

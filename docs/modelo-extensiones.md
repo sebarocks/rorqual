@@ -434,6 +434,28 @@ sesión —con la persona delante— o en la tarjeta del agente (M16.2), y se re
 `approvals.jsonl`. El canal humano es el modo `profile` del lanzador (M14.7):
 `--profile <nombre> profile --install <manifiesto>`, con confirmación por terminal.
 
+El plan de una instalación se resuelve **antes** de escribir, por los dos canales (la tool
+`install_extension` y `profile --install`): un manifiesto cuyo `consumes` no se satisface con el
+plan resultante se rechaza sin dejar índice, declaración, aprobación ni cierre. Un plan «antes» roto
+no bloquea si el nodo nuevo lo repara. Un despliegue a otro perfil se verifica contra las claves de
+su último cierre aprobado; si el destino declara extensiones y no tiene cierre, se rechaza y se pide
+arrancarlo una vez. La retirada (`profile --remove`) sigue siendo la recuperación de un perfil cuyo
+plan quedó irresoluble.
+
+**Informe de capacidades.** La tarjeta de aprobación muestra qué observó el escaneo estático y con
+qué certeza (D160), porque el análisis es de texto y **no es exhaustivo**. Los tres estados son:
+
+| Estado      | Significado                                                                                     |
+| ----------- | ----------------------------------------------------------------------------------------------- |
+| `verified`  | El escaneo **encontró** la capacidad. No prueba la ausencia: `fs: false (unverified)` no es «no usa fs». |
+| `declared`  | Lo afirmó el autor y el escaneo no lo observó.                                                  |
+| `unverified`| Ni observado ni declarado; incluye la ausencia que un escaneo de texto no puede probar.         |
+
+**`consumes` es intención, no un límite.** El artefacto corre **in-process** y `consumes` es la
+declaración de lo que inyecta, no un sandbox: puede alcanzar otras claves publicadas (por ejemplo
+`approval` o `prompt`) con `ctx.get`. La aprobación no contiene ese alcance; la contención es deuda
+(P28) y la tarjeta lo dice con esa frase.
+
 ---
 
 ## 10. Auditoría y reconstrucción
@@ -475,6 +497,7 @@ Si el perfil declara un artefacto cuyo módulo ya no existe, la sesión se abre 
 | I11 | Declaración y montaje son ejes independientes; una declaración de perfil no implica instancia. |
 | I12 | Un artefacto solo importa el contrato del harness en runtime.                                  |
 | I13 | Un descriptor nunca se importa ni se ejecuta.                                                  |
+| I14 | Una instalación no deja una declaración sin cierre: el plan «después» se resuelve antes de escribir; la recuperación es `profile --remove`. |
 
 ---
 
@@ -524,6 +547,9 @@ Lecturas del cuadro:
 3. Su `intent`: qué inyecta, qué provee y qué hooks observa.
 4. La regla de declaración y montaje (sección 6).
 5. La regla de autoridad: las capacidades se usan por sus servicios; no se heredan privilegios.
+6. Que `consumes` es **intención**, no un límite: el artefacto corre in-process y puede alcanzar
+   otras claves publicadas con `ctx.get`. El informe de capacidades dice qué **observó** el escaneo,
+   no qué no hace: una ausencia queda `unverified`.
 
 ### 13.2 Lo que el autor no necesita conocer
 

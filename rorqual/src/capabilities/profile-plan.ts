@@ -147,6 +147,11 @@ export interface ApprovedClosure {
   readonly fingerprint: string
 }
 
+/** Claves de base por ámbito de un cierre v1 aprobado. */
+export type ApprovedClosureScopeKeys = Readonly<
+  Partial<Record<ExtensionMount, readonly string[]>>
+>
+
 /**
  * Lee un cierre aprobado del disco.
  *
@@ -164,6 +169,38 @@ export function readApprovedClosure(text: string): ApprovedClosure | undefined {
   const record = value as Record<string, unknown>
   if (record.v !== 1 || typeof record.fingerprint !== "string") return undefined
   return { fingerprint: record.fingerprint }
+}
+
+/**
+ * Claves de base de un cierre aprobado, por ámbito.
+ *
+ * Es lo que necesita un despliegue a otro perfil: el cierre guarda las claves que el plan ya
+ * satisfacía (`scopeKeys`), y resolver el plan «después» contra ellas verifica la instalación sin
+ * inventar las claves del proceso ajeno. Un cierre malformado no aporta claves: el llamador falla
+ * cerrado en vez de comprobar contra un juego vacío.
+ */
+export function readApprovedClosureScopeKeys(
+  text: string,
+): ApprovedClosureScopeKeys | undefined {
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return undefined
+  const record = value as Record<string, unknown>
+  if (record.v !== 1) return undefined
+  const raw = record.scopeKeys
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined
+  const scopes: Partial<Record<ExtensionMount, readonly string[]>> = {}
+  for (const mount of ["session", "profile", "mode"] as const) {
+    const keys = (raw as Record<string, unknown>)[mount]
+    if (keys === undefined) continue
+    if (!Array.isArray(keys) || keys.some((key) => typeof key !== "string")) return undefined
+    scopes[mount] = Object.freeze([...keys] as string[])
+  }
+  return Object.freeze(scopes)
 }
 
 /**

@@ -338,9 +338,11 @@ export {
 } from "./src/capabilities/install-plan.ts"
 export {
   type ApprovedClosure,
+  type ApprovedClosureScopeKeys,
   type ProfilePlanInput,
   readApprovedClosure,
   readApprovedClosureHashes,
+  readApprovedClosureScopeKeys,
   resolveProfilePlan,
   resolveStoredProfilePlan,
   sealProfilePlan,
@@ -367,10 +369,12 @@ export {
   mergeCapabilityReports,
   STATIC_BUILDER,
   staticBuilder,
+  summarizeCapabilities,
 } from "./src/capabilities/extension-build.ts"
 export {
   EXTENSION_BUNDLE_MAX_BYTES,
   EXTENSION_MAX_EFFECTS,
+  manifestFromCreateInput,
   manifestToCreateInput,
   manifestTree,
   readCapabilityReport,

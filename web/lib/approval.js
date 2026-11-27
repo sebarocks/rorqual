@@ -43,45 +43,66 @@ export function formatApprovalDetails(details, maxChars = MAX_DETAILS_CHARS) {
 }
 
 /**
- * Tarjeta legible de un plan de despliegue (B.3).
+ * Tarjeta legible de un despliegue: el plan (B.3) y el informe de capacidades (A-lite).
  *
  * Mismo criterio que el presentador del REPL: huella, diff y **todos** los nodos con poder; los de
- * sesión se resumen en un recuento. Devuelve cadena vacía si `details` no trae un plan, para que el
- * llamador siga con el detalle genérico.
+ * sesión se resumen en un recuento. Un plan irresoluble se pinta con su motivo aunque no haya plan.
+ * `capabilitySummary` y `surface` van antes del detalle de nodos para que el recorte no las coma:
+ * son la parte que dice qué se observó y que `consumes` es intención, no límite.
+ *
+ * Devuelve cadena vacía si `details` no trae nada que pintar, para que el llamador siga con el
+ * detalle genérico.
  *
  * @param {unknown} details
  * @param {number} [maxChars]
  * @returns {string}
  */
 export function formatPlanDetails(details, maxChars = MAX_PLAN_CHARS) {
-  if (!isRecord(details) || !isRecord(details.plan)) return ""
-  const plan = details.plan
-  const fingerprint = typeof plan.fingerprint === "string" ? plan.fingerprint : "(sin huella)"
-  const nodes = Array.isArray(plan.nodes) ? plan.nodes.filter(isRecord) : []
-  const lines = [`plan ${fingerprint} (${nodes.length} nodos)`]
-  if (typeof details.before === "string") lines.push(`antes: ${details.before}`)
-  if (isRecord(details.diff)) {
-    const added = stringList(details.diff.added)
-    const removed = stringList(details.diff.removed)
-    const changed = stringList(details.diff.changed)
-    const parts = []
-    if (added.length > 0) parts.push(`+${added.join(",")}`)
-    if (removed.length > 0) parts.push(`-${removed.join(",")}`)
-    if (changed.length > 0) parts.push(`~${changed.join(",")}`)
-    if (parts.length > 0) lines.push(`diff: ${parts.join(" ")}`)
+  if (!isRecord(details)) return ""
+  const lines = []
+  if (isRecord(details.plan)) {
+    const plan = details.plan
+    const fingerprint = typeof plan.fingerprint === "string" ? plan.fingerprint : "(sin huella)"
+    const nodes = Array.isArray(plan.nodes) ? plan.nodes.filter(isRecord) : []
+    lines.push(`plan ${fingerprint} (${nodes.length} nodos)`)
+    const power = nodes.filter((node) => node.mount !== "session")
+    const session = nodes.length - power.length
+    if (typeof details.capabilitySummary === "string") {
+      lines.push(`capacidades: ${details.capabilitySummary}`)
+    }
+    if (typeof details.surface === "string") lines.push(`superficie: ${details.surface}`)
+    if (typeof details.before === "string") lines.push(`antes: ${details.before}`)
+    if (isRecord(details.diff)) {
+      const added = stringList(details.diff.added)
+      const removed = stringList(details.diff.removed)
+      const changed = stringList(details.diff.changed)
+      const parts = []
+      if (added.length > 0) parts.push(`+${added.join(",")}`)
+      if (removed.length > 0) parts.push(`-${removed.join(",")}`)
+      if (changed.length > 0) parts.push(`~${changed.join(",")}`)
+      if (parts.length > 0) lines.push(`diff: ${parts.join(" ")}`)
+    }
+    for (const node of power) {
+      const id = typeof node.id === "string" ? node.id : "?"
+      const mount = typeof node.mount === "string" ? node.mount : "?"
+      const hash = typeof node.hash === "string" ? `@${node.hash}` : ""
+      lines.push(`poder: ${id}${hash} (${mount})`)
+    }
+    if (session > 0) lines.push(`${session} nodo(s) de sesión`)
+    if (typeof details.privilege === "string") lines.push(`privilegio: ${details.privilege}`)
+    if (typeof details.planError === "string") lines.push(`plan no resoluble: ${details.planError}`)
+    if (typeof details.effect === "string") lines.push(`efecto: ${details.effect}`)
+  } else {
+    // Sin plan, el motivo sigue siendo lo que la persona necesita para decidir (C4).
+    if (typeof details.planError === "string") {
+      lines.push(`plan no resoluble: ${details.planError}`)
+    }
+    if (typeof details.capabilitySummary === "string") {
+      lines.push(`capacidades: ${details.capabilitySummary}`)
+    }
+    if (typeof details.surface === "string") lines.push(`superficie: ${details.surface}`)
   }
-  const power = nodes.filter((node) => node.mount !== "session")
-  for (const node of power) {
-    const id = typeof node.id === "string" ? node.id : "?"
-    const mount = typeof node.mount === "string" ? node.mount : "?"
-    const hash = typeof node.hash === "string" ? `@${node.hash}` : ""
-    lines.push(`poder: ${id}${hash} (${mount})`)
-  }
-  const session = nodes.length - power.length
-  if (session > 0) lines.push(`${session} nodo(s) de sesión`)
-  if (typeof details.privilege === "string") lines.push(`privilegio: ${details.privilege}`)
-  if (typeof details.planError === "string") lines.push(`plan no resoluble: ${details.planError}`)
-  if (typeof details.effect === "string") lines.push(`efecto: ${details.effect}`)
+  if (lines.length === 0) return ""
   const text = lines.join("\n")
   if (text.length <= maxChars) return text
   return `${text.slice(0, maxChars)}… (${text.length - maxChars} caracteres más)`

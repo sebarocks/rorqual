@@ -106,6 +106,8 @@ class MemoryExtensionStoreFactory implements ExtensionStoreFactory {
   readonly approvals: DeploymentApproval[] = []
   /** Descriptores escritos. */
   readonly descriptors: ProfileArtifactDescriptor[] = []
+  /** Simula un store que no puede leer la declaración: la comprobación del plan debe propagarlo. */
+  failDeclarationRead = false
 
   forProfile(name: string): ExtensionStore {
     return new MemoryExtensionStore(this, name)
@@ -165,6 +167,9 @@ class MemoryExtensionStore implements ExtensionStore {
   }
 
   readDeclaration(): Promise<string | undefined> {
+    if (this.#factory.failDeclarationRead) {
+      return Promise.reject(new Error("the profile store is unavailable"))
+    }
     return Promise.resolve(this.#factory.declarations.get(this.#profile))
   }
 
@@ -618,6 +623,179 @@ Deno.test("el execute no instala un plan distinto del que mostró la tarjeta (B.
   }
 })
 
+Deno.test("install_extension rechaza el plan «después» irresoluble antes de escribir (C1)", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const declaration = `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`
+  store.declarations.set("dev", declaration)
+  const mounted = await mount({
+    store,
+    profile: "dev",
+    planAvailable: { session: ["tools"], profile: [], mode: [] },
+  })
+  try {
+    const error = await assertRejects(
+      () => mounted.session.tools.execute("install_extension", manifest({ consumes: ["http"] })),
+      HarnessError,
+    ) as HarnessError
+    assertEquals(error.code, "invalid_input")
+    assert(error.message.includes("does not resolve"))
+    // Nada escrito: ni árbol, ni índice, ni declaración, ni aprobación, ni cierre.
+    assertEquals(store.objects.trees.size, 0)
+    assertEquals(store.recordLines("dev"), [])
+    assertEquals(store.declarations.get("dev"), declaration)
+    assertEquals(store.approvals, [])
+    assertEquals(store.closures.get("dev"), undefined)
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("install_extension propaga un fallo del store al comprobar el plan (C1)", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  store.declarations.set(
+    "dev",
+    `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`,
+  )
+  store.failDeclarationRead = true
+  const mounted = await mount({
+    store,
+    profile: "dev",
+    planAvailable: { session: ["tools"], profile: [], mode: [] },
+  })
+  try {
+    const error = await assertRejects(
+      () => mounted.session.tools.execute("install_extension", manifest()),
+      Error,
+    )
+    assert(error.message.includes("unavailable"))
+    // El fallo de lectura no se convierte en «no hay plan que comprobar»: no se escribe nada.
+    assertEquals(store.objects.trees.size, 0)
+    assertEquals(store.indexes.get("dev"), undefined)
+    assertEquals(store.approvals, [])
+    assertEquals(store.closures.get("dev"), undefined)
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la tarjeta muestra el error del plan aunque no haya plan (C4)", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  store.declarations.set(
+    "dev",
+    `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`,
+  )
+  const mounted = await mount({
+    store,
+    profile: "dev",
+    planAvailable: { session: ["tools"], profile: [], mode: [] },
+  })
+  try {
+    const tool = mounted.session.tools.definitions().find((entry) =>
+      entry.name === "install_extension"
+    )
+    assert(tool?.approval !== undefined)
+    const card = await tool.approval(manifest({ consumes: ["http"] }))
+    assert(card !== undefined)
+    const details = card.details as Record<string, unknown>
+    assertEquals(typeof details.planError, "string")
+    assert(String(details.planError).includes("http"))
+    assertEquals(details.plan, undefined)
+    // El resumen lo dice sin obligar a abrir el detalle, y el detalle legible no lo sepulta.
+    assert(card.summary.includes("plan does not resolve"))
+    assertEquals(typeof details.capabilitySummary, "string")
+    assert(String(details.capabilitySummary).includes("fs: false (unverified)"))
+    assertEquals(typeof details.surface, "string")
+    assert(String(details.surface).includes("ctx.get"))
+    assert(String(details.surface).includes("approval"))
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("instalar en otro perfil con declaración verifica y rechaza antes de escribir (C3)", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const closure = JSON.stringify({
+    v: 1,
+    fingerprint: "0".repeat(64),
+    keys: ["tools"],
+    scopeKeys: { session: ["tools"], profile: [], mode: [] },
+    nodes: [],
+  })
+  store.declarations.set(
+    "other",
+    `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`,
+  )
+  store.closures.set("other", closure)
+  const mounted = await mount({ store, profile: "dev" })
+  try {
+    const running = mounted.session.tools.execute(
+      "install_extension",
+      manifest({ profile: "other", consumes: ["http"] }),
+    )
+    const pending = await waitForPending(mounted)
+    assertEquals(approvalOf(mounted).resolve(pending.id, { outcome: "allowed" }), true)
+    const error = await assertRejects(() => running, HarnessError) as HarnessError
+    assertEquals(error.code, "invalid_input")
+    assert(error.message.includes("does not resolve"))
+    assertEquals(store.index("other"), "")
+    // La declaración y el cierre del destino siguen como estaban.
+    assertEquals(
+      store.declarations.get("other"),
+      `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`,
+    )
+    assertEquals(store.closures.get("other"), closure)
+    assertEquals(store.objects.trees.size, 0)
+    assertEquals(store.approvals, [])
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("instalar en otro perfil con declaración y sin cierre se rechaza (C3)", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  store.declarations.set(
+    "other",
+    `${JSON.stringify({ v: 2, plugins: [{ id: "capabilities" }] }, null, 2)}\n`,
+  )
+  const mounted = await mount({ store, profile: "dev" })
+  try {
+    const running = mounted.session.tools.execute(
+      "install_extension",
+      manifest({ profile: "other" }),
+    )
+    const pending = await waitForPending(mounted)
+    assertEquals(approvalOf(mounted).resolve(pending.id, { outcome: "allowed" }), true)
+    const error = await assertRejects(() => running, HarnessError) as HarnessError
+    assertEquals(error.code, "invalid_input")
+    assert(error.message.includes("no approved closure"))
+    assertEquals(store.index("other"), "")
+    assertEquals(store.objects.trees.size, 0)
+    assertEquals(store.approvals, [])
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
+Deno.test("instalar en otro perfil sin declaración deja el artefacto inerte (C3)", async () => {
+  const store = new MemoryExtensionStoreFactory()
+  const mounted = await mount({ store, profile: "dev" })
+  try {
+    const running = mounted.session.tools.execute(
+      "install_extension",
+      manifest({ profile: "other", consumes: ["http"] }),
+    )
+    const pending = await waitForPending(mounted)
+    assertEquals(approvalOf(mounted).resolve(pending.id, { outcome: "allowed" }), true)
+    await running
+    // El artefacto queda instalado y no declarado: inerte, no puede romper el arranque del destino.
+    assertEquals(store.recordLines("other").length, 1)
+    assertEquals(store.declarations.get("other"), undefined)
+    assertEquals(store.closures.get("other"), undefined)
+  } finally {
+    await mounted.ctx.fiber.dispose()
+  }
+})
+
 Deno.test("una sesión sin perfil rechaza la instalación y pide --profile", async () => {
   const store = new MemoryExtensionStoreFactory()
   const mounted = await mount({ store })
@@ -952,8 +1130,8 @@ Deno.test("build_extension devuelve un manifiesto que install_extension acepta",
     assertEquals(built.manifest.builtWith, STATIC_BUILDER)
     assertEquals(built.manifest.provenance, { kind: "built", inputs: ["line_count.js"] })
     assertEquals(built.builtWith, STATIC_BUILDER)
-    // El escaneo observó la ausencia de red: el estado no es "declared" ni "unverified".
-    assertEquals(built.capabilities.network?.state, "verified")
+    // El escaneo no vio red, y una ausencia no es una observación: queda `unverified` (A1).
+    assertEquals(built.capabilities.network?.state, "unverified")
 
     const installed = await mounted.session.tools.execute(
       "install_extension",
@@ -969,7 +1147,7 @@ Deno.test("build_extension devuelve un manifiesto que install_extension acepta",
     assertEquals(store.recordLines("dev")[0]?.hash, built.hash)
     // La aprobación durable guarda el informe que el escaneo observó.
     assertEquals(store.approvals[0]?.hash, built.hash)
-    assertEquals(store.approvals[0]?.capabilities.network.state, "verified")
+    assertEquals(store.approvals[0]?.capabilities.network.state, "unverified")
   } finally {
     await mounted.ctx.fiber.dispose()
   }

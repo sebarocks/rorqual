@@ -1691,9 +1691,16 @@ export interface CapabilityValue<T> {
 /**
  * Informe de capacidades de un artefacto (D160).
  *
- * No es exhaustivo y no se presenta como tal: `verified` lo encontró el análisis estático,
- * `declared` lo afirmó el autor y `unverified` es lo que no se observó ni se declaró. Una tarjeta de
- * aprobación que dijera «este artefacto no hace red» mentiría; esta dice qué se observó.
+ * No es exhaustivo y no se presenta como tal. Los tres estados significan:
+ *
+ * - `verified`: el escaneo **encontró** la capacidad. No significa «probó que no hay»: una ausencia
+ *   no es una observación y no se marca `verified`.
+ * - `declared`: el autor lo afirmó y el escaneo no lo observó.
+ * - `unverified`: ni observado ni declarado; incluye la ausencia que un escaneo de texto no puede
+ *   probar.
+ *
+ * Una tarjeta de aprobación que dijera «este artefacto no hace red» mentiría; esta dice qué se
+ * observó y qué no.
  */
 export interface CapabilityReport {
   readonly network: CapabilityValue<"none" | "ctx" | "direct">

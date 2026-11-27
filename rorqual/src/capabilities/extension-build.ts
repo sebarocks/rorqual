@@ -13,10 +13,10 @@
  * —un salto final de más— para que el mismo fuente aprobado dos veces sea el mismo artefacto.
  *
  * **Análisis.** Es estático y **no exhaustivo**, y el informe lo dice con sus tres estados (D160): lo
- * que el escaneo observó es `verified` —incluida la ausencia, que también se observó—, lo que el
- * autor declaró y el escaneo no pudo ver es `declared`, y lo que el análisis no puede enumerar
- * —nombres de hook dinámicos, globals alcanzables por `globalThis`— es `unverified`. La tarjeta
- * nunca puede decir «este artefacto no hace red»; dice qué se observó.
+ * que el escaneo **encontró** es `verified` —no la ausencia, que un escaneo de texto no puede
+ * probar—, lo que el autor declaró y el escaneo no observó es `declared`, y lo que no se observó ni
+ * se declaró es `unverified`. La tarjeta nunca puede decir «este artefacto no hace red»; dice qué se
+ * observó y qué no.
  */
 import type {
   BuilderPort,
@@ -45,7 +45,7 @@ import { EXTENSION_BUNDLE_MAX_BYTES } from "./extension-manifest.ts"
  */
 export const STATIC_BUILDER = "rorqual-static@1"
 
-/** Observado por el escaneo; una ausencia observada también es un dato. */
+/** Observado por el escaneo: el valor se encontró en el código. */
 function observed<T>(value: T): CapabilityValue<T> {
   return Object.freeze({ value, state: "verified" as CapabilityState })
 }
@@ -56,8 +56,10 @@ function unknown<T>(value: T): CapabilityValue<T> {
 }
 
 /**
- * Analiza el bundle y devuelve lo que el escaneo observó.
+ * Analiza el bundle y devuelve lo que el escaneo **encontró**.
  *
+ * Una ausencia no es una observación: `fs: false` significa «no se vio `ctx.fs`», no «no usa el
+ * sistema de archivos». Por eso los negativos quedan `unverified` y la tarjeta no promete ausencia.
  * El escaneo de identificadores se hace sobre el código con comentarios y cadenas enmascarados: una
  * descripción que mencione «fetch» no declara red. Los nombres de hook, en cambio, viven en cadenas,
  * así que se leen del texto original con una expresión que fija su forma literal.
@@ -71,13 +73,19 @@ export function analyzeSource(source: string): CapabilityReport {
   // los lleva; el estado existe para no mentir cuando el informe se calcula antes de rechazarlo.
   const opaque = /(?<![.\w$])(globalThis|eval)\s*\(|\bnew\s+Function\b|(?<![.\w$])globalThis\b/
     .test(code)
+  const network = networkOf(code)
+  const timers = /(?<![.\w$])set(?:Timeout|Interval)\s*\(/.test(code)
+  const fs = /(?<![.\w$])ctx\.fs\b/.test(code)
+  const shell = /(?<![.\w$])ctx\.shell\b/.test(code)
   return Object.freeze({
-    network: observed(networkOf(code)),
-    timers: observed(/(?<![.\w$])set(?:Timeout|Interval)\s*\(/.test(code)),
-    fs: observed(/(?<![.\w$])ctx\.fs\b/.test(code)),
-    shell: observed(/(?<![.\w$])ctx\.shell\b/.test(code)),
-    hooks: hookNames.unresolved ? unknown(hookNames.names) : observed(hookNames.names),
-    globals: opaque ? unknown(globals) : observed(globals),
+    network: network === "none" ? unknown(network) : observed(network),
+    timers: timers ? observed(timers) : unknown(timers),
+    fs: fs ? observed(fs) : unknown(fs),
+    shell: shell ? observed(shell) : unknown(shell),
+    hooks: hookNames.unresolved || hookNames.names.length === 0
+      ? unknown(hookNames.names)
+      : observed(hookNames.names),
+    globals: opaque || globals.length === 0 ? unknown(globals) : observed(globals),
   })
 }
 
@@ -109,6 +117,23 @@ function mergeValue<T>(
   if (observed.state === "verified") return observed
   if (declared.state === "unverified") return observed
   return Object.freeze({ value: declared.value, state: "declared" as CapabilityState })
+}
+
+/**
+ * Línea legible con el informe completo que muestra la tarjeta y guarda la aprobación.
+ *
+ * Cada campo lleva su valor y su estado; una ausencia dice `unverified`, porque el escaneo no la vio
+ * y la tarjeta no puede afirmarla.
+ */
+export function summarizeCapabilities(report: CapabilityReport): string {
+  return [
+    `network: ${report.network.value} (${report.network.state})`,
+    `timers: ${report.timers.value} (${report.timers.state})`,
+    `fs: ${report.fs.value} (${report.fs.state})`,
+    `shell: ${report.shell.value} (${report.shell.state})`,
+    `hooks: ${JSON.stringify(report.hooks.value)} (${report.hooks.state})`,
+    `globals: ${JSON.stringify(report.globals.value)} (${report.globals.state})`,
+  ].join(" · ")
 }
 
 /**
