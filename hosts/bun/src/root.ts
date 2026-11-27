@@ -20,6 +20,8 @@ import {
 import type { LaunchLayout, RootOptions } from "@rorqual/launcher"
 import { openAiProvider } from "@rorqual/llm-openai"
 import { openRouterProvider } from "@rorqual/llm-openrouter"
+import { anthropicProvider } from "@rorqual/llm-anthropic"
+import { googleProvider } from "@rorqual/llm-google"
 import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
 import {
   bunCommandRunner,
@@ -90,6 +92,18 @@ export interface RootEnvironment {
   readonly openRouterModel?: string
   /** Endpoint de OpenRouter (`OPENROUTER_BASE_URL`). */
   readonly openRouterBaseUrl?: string
+  /** Credencial de la ruta `anthropic` (`ANTHROPIC_API_KEY`); el valor no entra a `--show` (M4). */
+  readonly anthropicApiKey?: string
+  /** Modelo del despliegue para Anthropic (`ANTHROPIC_MODEL`). */
+  readonly anthropicModel?: string
+  /** Endpoint de Anthropic (`ANTHROPIC_BASE_URL`); apunta la ruta a un proveedor compatible. */
+  readonly anthropicBaseUrl?: string
+  /** Credencial de la ruta `google` (`GOOGLE_API_KEY` o `GEMINI_API_KEY`). */
+  readonly googleApiKey?: string
+  /** Modelo del despliegue para Google (`GOOGLE_MODEL`). */
+  readonly googleModel?: string
+  /** Endpoint de Google (`GOOGLE_BASE_URL`). */
+  readonly googleBaseUrl?: string
   /** Ventana de contexto del modelo, en tokens (M21.6): sin ella no hay indicador de uso. */
   readonly contextWindow?: string
   /**
@@ -129,11 +143,27 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     openRouterApiKey,
     openRouterModel,
     openRouterBaseUrl,
+    anthropicApiKey,
+    anthropicModel,
+    anthropicBaseUrl,
+    googleApiKey,
+    googleModel,
+    googleBaseUrl,
     contextWindow,
     layout,
     containment,
   } = environment
   const window = readContextWindow(contextWindow)
+  // El default del despliegue: la primera ruta con modelo declarado, en el orden de llegada.
+  const defaultRef = model !== undefined
+    ? { provider: "openai", model }
+    : openRouterModel !== undefined
+    ? { provider: "openrouter", model: openRouterModel }
+    : anthropicModel !== undefined
+    ? { provider: "anthropic", model: anthropicModel }
+    : googleModel !== undefined
+    ? { provider: "google", model: googleModel }
+    : undefined
   const instructions: InstructionsOptions = {
     fileSystem: bunFileSystem,
     ...(layout?.home === undefined
@@ -180,6 +210,8 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       ...shellEnvironment(),
       ...(apiKey === undefined ? {} : { OPENAI_API_KEY: apiKey }),
       ...(openRouterApiKey === undefined ? {} : { OPENROUTER_API_KEY: openRouterApiKey }),
+      ...(anthropicApiKey === undefined ? {} : { ANTHROPIC_API_KEY: anthropicApiKey }),
+      ...(googleApiKey === undefined ? {} : { GOOGLE_API_KEY: googleApiKey }),
     },
   })
   // Transporte y caché son del kernel (M0b): el host solo aporta `fetch`, el entorno del que sale
@@ -218,18 +250,27 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
           ...(openRouterBaseUrl === undefined ? {} : { baseUrl: openRouterBaseUrl }),
           onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
         }),
+        anthropicProvider({
+          ...(anthropicModel === undefined ? {} : { model: anthropicModel }),
+          ...(anthropicBaseUrl === undefined ? {} : { baseUrl: anthropicBaseUrl }),
+          ...(window === undefined ? {} : { contextWindow: window }),
+          onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
+        }),
+        googleProvider({
+          ...(googleModel === undefined ? {} : { model: googleModel }),
+          ...(googleBaseUrl === undefined ? {} : { baseUrl: googleBaseUrl }),
+          ...(window === undefined ? {} : { contextWindow: window }),
+          onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
+        }),
       ],
       transport,
       ...(cache === undefined ? {} : { cache }),
-      // El default conserva el flujo de OpenAI: si `OPENAI_MODEL` está definido, gana; si no,
-      // `OPENROUTER_MODEL` elige la ruta nueva. El par se puede pedir con `--provider`/`--model`.
-      ...(model !== undefined
-        ? { default: { provider: "openai", model } }
-        : openRouterModel === undefined
-        ? {}
-        : { default: { provider: "openrouter", model: openRouterModel } }),
+      // El default conserva el flujo de OpenAI y después prueba las rutas nuevas en el orden en que
+      // entraron (M4): OpenRouter, Anthropic y Google. El par se puede pedir con
+      // `--provider`/`--model`; sin ninguna de las cuatro, la sesión abre y el primer mensaje falla.
+      ...(defaultRef === undefined ? {} : { default: defaultRef }),
       missing:
-        "Set OPENAI_MODEL or OPENROUTER_MODEL (and a credential with `providers login <route>`) before sending",
+        "Set OPENAI_MODEL, OPENROUTER_MODEL, ANTHROPIC_MODEL or GOOGLE_MODEL (and a credential with `providers login <route>`) before sending",
     }),
     transport,
     ...(cache === undefined ? {} : { cache }),

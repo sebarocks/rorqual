@@ -2,9 +2,9 @@
 
 | Campo      | Valor                                                                                                                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **M0a–M3 implementadas; pendiente M4 de §10.** Decisiones aceptadas (D265–D284).                                                                                                                        |
+| Estado     | **M0a–M4 implementadas; el paquete nativo de Bedrock queda en P50.** Decisiones aceptadas (D265–D287).                                                                                                  |
 | Ámbito     | Capa de modelo de Rorqual: kernel, plugins de proveedor, catálogo, selección, credenciales y transcript.                                                                                                |
-| Decisiones | D265–D284 (aceptadas; registradas en [`development-log.md`](development-log.md) como Etapas 33–40).                                                                                                     |
+| Decisiones | D265–D287 (aceptadas; registradas en [`development-log.md`](development-log.md) como Etapas 33–42).                                                                                                     |
 | Deuda      | P50–P57 (registradas con las decisiones).                                                                                                                                                               |
 | Documentos | [`plugin-first.md`](plugin-first.md), [`niveles-plugin-first.md`](niveles-plugin-first.md), [`nivel-3.md`](nivel-3.md), [`lanzador.md`](lanzador.md), [`modelo-extensiones.md`](modelo-extensiones.md). |
 | Evidencia  | La [comparativa de harnesses](../research/comparativa-harnesses.md), DSH (apéndice); OpenRouter y OpenAI (apéndice).                                                                                    |
@@ -362,6 +362,58 @@ entra al perfil, al `.jsonl` ni a `--show`.
   viaja con el slug base, porque es la Batch API la que resuelve la entrada `:batch`; el string de
   lote no es el de una petición interactiva.
 
+### 6.3 `llm-anthropic`
+
+- **Dialecto**: `anthropic-messages`. La credencial viaja en `x-api-key` cruda y `anthropic-version`
+  es cabecera no secreta de la ruta (`2023-06-01`), así que el dialecto no conoce ninguna de las
+  dos.
+- **Cuerpo**: el `system` sube a primer nivel desde el plegado común; las tools se declaran con
+  `input_schema`; el resultado de una tool es un bloque `tool_result` **dentro de un turno `user`**,
+  y los mensajes `tool` consecutivos se funden en un solo turno porque la API exige el resultado de
+  todas las llamadas, y antes que cualquier texto. Un mensaje `tool` sin `toolCallId` falla cerrado
+  en vez de mandar un id vacío.
+- **Stream**: eventos con nombre (`message_start`, `content_block_start|delta|stop`,
+  `message_delta`, `message_stop`, `ping`) y además un `type` dentro del JSON; el dialecto se guía
+  por el `type`, así que un frame de error sin nombre —el que manda un proveedor compatible cuando
+  se agota el tiempo— también falla cerrado. El uso se lee de dos sitios: la entrada en
+  `message_start` y la salida final en `message_delta`; lo que un evento no repite no se pisa con un
+  cero.
+- **`max_tokens` es obligatorio**: override `max_tokens`, si no la salida máxima del catálogo, si no
+  8192. `temperature`, `top_p` y `stop_sequences` viajan solo si el despliegue los declara.
+- **Razonamiento fuera de v1** (D286): se envía `thinking: { type: "disabled" }` salvo override y no
+  se produce sobre de replay; reenviar firmas de `thinking` sin sobre versionado rompería el segundo
+  turno (P54).
+- **Catálogo**: `GET /v1/models` entrega id, `display_name` y `created_at`, **no** ventana ni salida
+  máxima: la tabla pineada es la única fuente de esos dos campos y `connect` no los inventa. El
+  listado vivo refleja altas y bajas, y el diff del kernel las muestra antes de confiar en él.
+- **Proveedor compatible**: `ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic` y
+  `ANTHROPIC_MODEL=deepseek-flash` resuelven con el mismo dialecto, porque endpoint y modelo son
+  dato del despliegue. El modelo declarado entra al catálogo con la ventana que declare
+  `RORQUAL_CONTEXT_WINDOW`. Es la forma de ejercitar el dialecto sin cuenta de Anthropic.
+
+### 6.4 `llm-google`
+
+- **Dialecto**: `google-generate-content`, API nativa de AI Studio. El id del modelo va **en la
+  ruta** (`:generateContent` o `:streamGenerateContent?alt=sse`), no en el cuerpo; la credencial
+  viaja en `x-goog-api-key` cruda y el origen es `https://generativelanguage.googleapis.com`.
+- **Cuerpo**: `systemInstruction` desde el plegado común, `contents` con roles `user`/`model`, tools
+  como `functionDeclarations` con `parameters`, y `generationConfig` solo con lo que el despliegue
+  declara (más `maxOutputTokens` desde la salida máxima del catálogo). Los `tool` consecutivos se
+  funden en un turno `user` con varios `functionResponse`.
+- **Sin id de tool call** (D285): se usa el `id` del modelo cuando viene; si no, el dialecto
+  sintetiza `gcall_<n>`. El resultado se empareja por `name` y un id sintético no se reenvía, así
+  que dos llamadas con el mismo nombre en un turno son ambiguas: es una limitación del protocolo, no
+  del transcript.
+- **Stream**: cada frame es un `GenerateContentResponse` completo, sin `[DONE]`; las partes con
+  `thought: true` no son contenido y `usageMetadata` se queda con el último valor reportado. Un
+  `promptFeedback.blockReason` o un `error` en el cuerpo se tratan como fallo, no como respuesta.
+- **Catálogo**: `GET /v1beta/models` sí declara `inputTokenLimit`, `outputTokenLimit`, `thinking` y
+  `supportedGenerationMethods`; `connect` los usa, descarta lo que no ofrece `generateContent` y
+  toma el id de `baseModelId`. Es el único de los dos plugins nuevos que puede refrescar la ventana
+  desde el proveedor.
+- **Razonamiento fuera de v1** (D286): no se pide `thinkingConfig` ni se reenvían firmas de
+  pensamiento; queda con el resto del replay en P54.
+
 ## 7. Catálogo
 
 ### 7.1 Snapshots y `connect`
@@ -481,23 +533,28 @@ en minúsculas como el resto.
 
 ## 10. Plan
 
-| Etapa | Contenido                                                                                                                                                                                                                                   | Criterio de aceptación                                                                                                                                                   |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| M0a   | Contrato y kernel: `ModelRef`, `ModelInfo`, `ModelService`, `LlmRequest.model`, registros (`llm.dialects`, `llm.routes`), errores con código, parser de refs, dialecto falso; `RootOptions.models` reemplaza `llm` y `ask` resuelve su ref. | Un test resuelve `fake:modelo:free:nitro` y verifica que la metadata sale de la entrada correcta; una sesión y `ask` usan modelos distintos; sin red y sin transporte.   |
-| M0b   | `llm.transport` (origen, auth, timeout, abort, framing `sse`/`ndjson`/`json`), `llm.cache`, línea de auditoría y `--show` con ref y procedencia; `providers list`/`connect`.                                                                | Un dialecto falso sobre el transporte produce frames, propaga abort y no deja salir del origen; `connect` no escribe si falla y `--show` publica la procedencia.         |
-| M0c   | Credenciales: `CredentialRef` con almacén, archivo y entorno; almacén `0600` con escritura atómica en el home; `providers login`/`logout`; `providers list` informa fuente sin valor.                                                       | `login` guarda y una petición funciona con el entorno vacío; `providers list` dice configurada y fuente sin mostrar el valor; un artefacto no puede resolver el almacén. |
-| M1a   | `llm-openai`: chat, rutas `openai` y `openai-compatible`, tabla de metadata, `reasoning.*`, validación de dialecto por modelo.                                                                                                              | El flujo con `OPENAI_*` sigue igual; error nombrado si el modelo no soporta tools en chat.                                                                               |
-| M1b   | `openai-responses`: items, `phase` y sobre de replay.                                                                                                                                                                                       | Tool calls en el segundo turno conservan continuidad; el sobre se descarta al cambiar de modelo.                                                                         |
-| M2    | `connect` y catálogo: snapshot, refresco, diff, caché con hash, fallback a models.dev, procedencia en `--show`; perfil y cabecera en su primera versión.                                                                                    | Refrescar muestra el diff; reabrir conserva modelo y hash; dos sesiones con modelos distintos.                                                                           |
-| M3    | `llm-openrouter`: dialecto `openrouter-chat`, ruta, snapshot con variantes de catálogo, ruteo validado, presets como string opaco, `usage.cost`, `provider` y `service_tier` en el transcript.                                              | `openrouter:openai/gpt-5.2:nitro:exacto` resuelve contra `openai/gpt-5.2`; `:free` usa su entrada; `@preset/foo` se registra.                                            |
-| M4    | `llm-anthropic` como paquete aparte, sin tocar el kernel. Después `llm-google`; Bedrock por gateway.                                                                                                                                        | El diff del kernel al agregar Anthropic es vacío.                                                                                                                        |
+| Etapa | Contenido                                                                                                                                                                                                                                   | Criterio de aceptación                                                                                                                                                         |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| M0a   | Contrato y kernel: `ModelRef`, `ModelInfo`, `ModelService`, `LlmRequest.model`, registros (`llm.dialects`, `llm.routes`), errores con código, parser de refs, dialecto falso; `RootOptions.models` reemplaza `llm` y `ask` resuelve su ref. | Un test resuelve `fake:modelo:free:nitro` y verifica que la metadata sale de la entrada correcta; una sesión y `ask` usan modelos distintos; sin red y sin transporte.         |
+| M0b   | `llm.transport` (origen, auth, timeout, abort, framing `sse`/`ndjson`/`json`), `llm.cache`, línea de auditoría y `--show` con ref y procedencia; `providers list`/`connect`.                                                                | Un dialecto falso sobre el transporte produce frames, propaga abort y no deja salir del origen; `connect` no escribe si falla y `--show` publica la procedencia.               |
+| M0c   | Credenciales: `CredentialRef` con almacén, archivo y entorno; almacén `0600` con escritura atómica en el home; `providers login`/`logout`; `providers list` informa fuente sin valor.                                                       | `login` guarda y una petición funciona con el entorno vacío; `providers list` dice configurada y fuente sin mostrar el valor; un artefacto no puede resolver el almacén.       |
+| M1a   | `llm-openai`: chat, rutas `openai` y `openai-compatible`, tabla de metadata, `reasoning.*`, validación de dialecto por modelo.                                                                                                              | El flujo con `OPENAI_*` sigue igual; error nombrado si el modelo no soporta tools en chat.                                                                                     |
+| M1b   | `openai-responses`: items, `phase` y sobre de replay.                                                                                                                                                                                       | Tool calls en el segundo turno conservan continuidad; el sobre se descarta al cambiar de modelo.                                                                               |
+| M2    | `connect` y catálogo: snapshot, refresco, diff, caché con hash, fallback a models.dev, procedencia en `--show`; perfil y cabecera en su primera versión.                                                                                    | Refrescar muestra el diff; reabrir conserva modelo y hash; dos sesiones con modelos distintos.                                                                                 |
+| M3    | `llm-openrouter`: dialecto `openrouter-chat`, ruta, snapshot con variantes de catálogo, ruteo validado, presets como string opaco, `usage.cost`, `provider` y `service_tier` en el transcript.                                              | `openrouter:openai/gpt-5.2:nitro:exacto` resuelve contra `openai/gpt-5.2`; `:free` usa su entrada; `@preset/foo` se registra.                                                  |
+| M4a   | `llm-google`: paquete aparte con dialecto `google-generate-content`, ruta `google`, tabla pineada y `connect` sobre `/v1beta/models`.                                                                                                       | Un flujo con `GOOGLE_*` manda `systemInstruction`, traduce `functionCall`/`functionResponse` y `connect` refresca la ventana desde el listado vivo.                            |
+| M4b   | `llm-anthropic`: paquete aparte con dialecto `anthropic-messages`, ruta `anthropic`, `tool_result` fusionados y `connect` sobre `/v1/models`.                                                                                               | Un flujo con `ANTHROPIC_*` —o la ruta apuntada a la API Anthropic de DeepSeek— usa `messages`, funde los `tool_result` y conserva `generationId`; el diff del kernel es vacío. |
 
-M0a, M0b, M0c, M1a, M1b, M2 y M3 están implementadas (Etapas 34–40 del
-[`development-log.md`](development-log.md)); M4 sigue abierta. `llm-openai` vive en
-[`plugins/llm-openai`](../plugins/llm-openai/mod.ts) y `llm-openrouter` en
-[`plugins/llm-openrouter`](../plugins/llm-openrouter/mod.ts), ambos paquetes de primera parte; el
-kernel y el lanzador no nombran a ninguno de los dos. El puente `openAiModels` del lanzador
-desapareció.
+M0a–M4 están implementadas (Etapas 34–42 del [`development-log.md`](development-log.md)).
+`llm-openai` vive en [`plugins/llm-openai`](../plugins/llm-openai/mod.ts), `llm-openrouter` en
+[`plugins/llm-openrouter`](../plugins/llm-openrouter/mod.ts), `llm-anthropic` en
+[`plugins/llm-anthropic`](../plugins/llm-anthropic/mod.ts) y `llm-google` en
+[`plugins/llm-google`](../plugins/llm-google/mod.ts), todos paquetes de primera parte; el kernel y
+el lanzador no nombran a ninguno. El puente `openAiModels` del lanzador desapareció.
+
+Bedrock no entra como paquete (D287): se usa la ruta `openai-compatible` contra un gateway
+(bedrock-access-gateway, LiteLLM o similar), que ya existe desde M1a. El paquete nativo —SigV4 y
+framing `aws-eventstream`— queda en P50, sin cuenta de AWS con la que validarlo.
 
 ## 11. Decisiones
 
@@ -522,6 +579,9 @@ desapareció.
 | D281 | Credenciales guardadas                     | `CredentialRef { store?, file?, env? }` resuelta en ese orden; almacén en `<home>/credentials.json` con `0600` y escritura atómica; `providers login`/`logout`; el almacén es puerto del host y nunca servicio del árbol; `--show` y `providers list` no muestran el valor; keychain y OAuth quedan en P57.                                        |
 | D282 | `--routing` es azúcar de línea de comandos | Agrega sufijos al string exacto de `--model` y no se persiste como campo aparte; el lanzador solo compone y el plugin valida el conjunto cerrado (D269). `--routing` sin `--model` es error de uso.                                                                                                                                                |
 | D283 | El transcript sella cada turno             | `LlmResponse.served` lo aporta el dialecto (proveedor servido, tier, coste, generación); el resolutor lo sella en `LlmResponse.turn` con la ref pedida y el dialecto, y el loop lo copia a `Message.turn`. Ausente es «no reportado», nunca cero; el coste no se recalcula con una tabla (P55).                                                    |
+| D285 | Sin id de tool call en Gemini              | El dialecto usa el `id` del modelo cuando viene y si no sintetiza `gcall_<n>`; el `functionResponse` se empareja por `name` y un id sintético no se reenvía. Dos llamadas con el mismo nombre en un turno son ambiguas, y se documenta como límite del protocolo.                                                                                  |
+| D286 | Razonamiento fuera de v1 en M4             | `anthropic-messages` envía `thinking: { type: "disabled" }` salvo override y `google-generate-content` no pide `thinkingConfig`; ninguno produce sobre de replay. Reenviar firmas sin sobre versionado rompería el turno siguiente (P54).                                                                                                          |
+| D287 | Bedrock entra por gateway                  | La ruta `openai-compatible` contra un gateway cubre Bedrock en v1; el paquete nativo con SigV4 y `aws-eventstream` queda en P50 y no se promete. Cierra la contradicción entre §10 y la deuda P50.                                                                                                                                                 |
 | D284 | El plugin puede resolver sin entrada       | `ModelCatalogSource.entryFor` devuelve `undefined` para un string que el plugin acepta sin metadata —un preset opaco— y `warnings(model)` aporta avisos que no cambian la resolución (`:online`, `:thinking`, `:extended`, presets). Sin esa vía, un preset fallaría con `unknown_model`; una variante de catálogo ausente sigue fallando cerrada. |
 
 ## 12. Riesgos
@@ -558,16 +618,16 @@ de alcance, que no bloquean M0:
 
 ## 14. Deuda
 
-| Deuda | Qué queda fuera                                                                                  |
-| ----- | ------------------------------------------------------------------------------------------------ |
-| P50   | `llm-anthropic`, `llm-google` y Bedrock como paquetes; M4.                                       |
-| P51   | Contenido multimodal en `Message` (bloques, imágenes) y el siguiente formato de sesión.          |
-| P52   | Montar el host de perfil en `repl` y `acp`, para dialectos instalables en todos los modos.       |
-| P53   | Inspección de presets de OpenRouter con management key.                                          |
-| P54   | Replay de razonamiento para Anthropic y Gemini; portabilidad del estado entre modelos.           |
-| P55   | Coste por sesión y facturación desde el catálogo.                                                |
-| P56   | Reintento de llamadas como capacidad aparte: el transporte no reintenta (D280).                  |
-| P57   | Keychain o secret service del SO y OAuth para credenciales; hoy el almacén es un archivo `0600`. |
+| Deuda | Qué queda fuera                                                                                                                    |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| P50   | Paquete nativo de Bedrock: SigV4, hosts regionales y framing `aws-eventstream`. En v1 Bedrock entra por gateway (D287).            |
+| P51   | Contenido multimodal en `Message` (bloques, imágenes) y el siguiente formato de sesión.                                            |
+| P52   | Montar el host de perfil en `repl` y `acp`, para dialectos instalables en todos los modos.                                         |
+| P53   | Inspección de presets de OpenRouter con management key.                                                                            |
+| P54   | Replay de razonamiento para Anthropic y Gemini; portabilidad del estado entre modelos. En v1 ambos dialectos lo desactivan (D286). |
+| P55   | Coste por sesión y facturación desde el catálogo.                                                                                  |
+| P56   | Reintento de llamadas como capacidad aparte: el transporte no reintenta (D280).                                                    |
+| P57   | Keychain o secret service del SO y OAuth para credenciales; hoy el almacén es un archivo `0600`.                                   |
 
 ## Apéndice. Evidencia
 

@@ -69,6 +69,7 @@ resto sigue la receta de su tarea.
 | `smoke:deployment`     | Instalar, montar y usar una extensión con el store real de Deno. | `.rorqual`                  |
 | `smoke:authoring`      | Un LLM real escribe, construye e instala una extensión.          | `OPENAI_*`, red, `.scratch` |
 | `smoke:authoring-open` | Un LLM real escribe la extensión desde una especificación.       | `OPENAI_*`, red, `.scratch` |
+| `smoke:providers`      | Un turno real por ruta con credencial en el entorno.             | `ANTHROPIC_*`, red          |
 
 La receta detallada de cada smoke está en [`examples/README.md`](../examples/README.md).
 

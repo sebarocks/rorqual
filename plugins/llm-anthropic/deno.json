@@ -1,0 +1,11 @@
+{
+  "name": "@rorqual/llm-anthropic",
+  "version": "0.1.0",
+  "exports": {
+    ".": "./mod.ts"
+  },
+  "tasks": {
+    "test": "deno test",
+    "check": "deno check mod.ts"
+  }
+}

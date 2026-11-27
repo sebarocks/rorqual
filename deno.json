@@ -47,9 +47,9 @@
     ]
   },
   "tasks": {
-    "test": "deno test stroma/packages/core/tests rorqual/tests launcher/tests plugins/llm-openai/tests plugins/llm-openrouter/tests sandbox/tests web/tests",
-    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts launcher/mod.ts plugins/llm-openai/mod.ts plugins/llm-openrouter/mod.ts sandbox/mod.ts hosts/deno/mod.ts hosts/deno/bin.ts hosts/node/mod.ts hosts/node/bin.ts hosts/bun/mod.ts hosts/bun/bin.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts examples/deployment-smoke.ts examples/profile-surface-smoke.ts examples/acp-smoke.ts examples/skills-smoke.ts examples/containment-smoke.ts examples/authoring-smoke.ts examples/authoring-open-smoke.ts",
-    "check:no-host": "sh -c '! grep -RInE \"(Deno|Bun|process)[[:space:]]*[.[]|(^|[^[:alnum:]_$])(node|bun|cloudflare):|require[[:space:]]*\\(|globalThis[[:space:]]*\\.[[:space:]]*(Deno|Bun|process)|typeof[[:space:]]+(Deno|Bun|process)\" stroma/packages/core/mod.ts stroma/packages/core/src rorqual/mod.ts rorqual/src launcher/mod.ts launcher/src plugins/llm-openai/mod.ts plugins/llm-openai/src plugins/llm-openrouter/mod.ts plugins/llm-openrouter/src sandbox/mod.ts sandbox/src --include=*.ts'",
+    "test": "deno test stroma/packages/core/tests rorqual/tests launcher/tests plugins/llm-openai/tests plugins/llm-openrouter/tests plugins/llm-anthropic/tests plugins/llm-google/tests sandbox/tests web/tests",
+    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts launcher/mod.ts plugins/llm-openai/mod.ts plugins/llm-openrouter/mod.ts plugins/llm-anthropic/mod.ts plugins/llm-google/mod.ts sandbox/mod.ts hosts/deno/mod.ts hosts/deno/bin.ts hosts/node/mod.ts hosts/node/bin.ts hosts/bun/mod.ts hosts/bun/bin.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts examples/deployment-smoke.ts examples/profile-surface-smoke.ts examples/acp-smoke.ts examples/skills-smoke.ts examples/containment-smoke.ts examples/authoring-smoke.ts examples/authoring-open-smoke.ts examples/providers-smoke.ts",
+    "check:no-host": "sh -c '! grep -RInE \"(Deno|Bun|process)[[:space:]]*[.[]|(^|[^[:alnum:]_$])(node|bun|cloudflare):|require[[:space:]]*\\(|globalThis[[:space:]]*\\.[[:space:]]*(Deno|Bun|process)|typeof[[:space:]]+(Deno|Bun|process)\" stroma/packages/core/mod.ts stroma/packages/core/src rorqual/mod.ts rorqual/src launcher/mod.ts launcher/src plugins/llm-openai/mod.ts plugins/llm-openai/src plugins/llm-openrouter/mod.ts plugins/llm-openrouter/src plugins/llm-anthropic/mod.ts plugins/llm-anthropic/src plugins/llm-google/mod.ts plugins/llm-google/src sandbox/mod.ts sandbox/src --include=*.ts'",
     "check:no-deno": "deno task check:no-host",
     "test:node": "node --import ./tools/node/register.mjs ./tools/node/run.mjs",
     "check:version": "deno run tools/check-version.ts",
@@ -68,6 +68,7 @@
     "smoke:skills": "deno run --allow-read=. examples/skills-smoke.ts",
     "smoke:containment": "deno run --allow-run --allow-read=. --allow-write=. --allow-env=RORQUAL_BWRAP examples/containment-smoke.ts",
     "smoke:deployment": "deno run --allow-read=.rorqual --allow-write=.rorqual examples/deployment-smoke.ts",
+    "smoke:providers": "deno run --allow-env=ANTHROPIC_API_KEY,ANTHROPIC_BASE_URL,ANTHROPIC_MODEL,GOOGLE_API_KEY,GEMINI_API_KEY,GOOGLE_BASE_URL,GOOGLE_MODEL --allow-net examples/providers-smoke.ts",
     "smoke:authoring": "deno run --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL --allow-net --allow-read=.scratch --allow-write=.scratch examples/authoring-smoke.ts",
     "smoke:authoring-open": "deno run --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL --allow-net --allow-read=.scratch --allow-write=.scratch examples/authoring-open-smoke.ts",
     "test:platform": "deno task test:platform:deno",

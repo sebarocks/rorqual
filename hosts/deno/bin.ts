@@ -2,7 +2,7 @@
 /**
  * Bin de Rorqual para Deno.
  *
- *   deno run --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_BASE_URL,RORQUAL_HOME,HOME,USERPROFILE \
+ *   deno run --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_BASE_URL,ANTHROPIC_API_KEY,ANTHROPIC_MODEL,ANTHROPIC_BASE_URL,GOOGLE_API_KEY,GEMINI_API_KEY,GOOGLE_MODEL,GOOGLE_BASE_URL,RORQUAL_HOME,HOME,USERPROFILE \
  *     --allow-net --allow-read="$HOME/.rorqual" --allow-write="$HOME/.rorqual" \
  *     --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
  *     hosts/deno/bin.ts serve
@@ -83,6 +83,12 @@ Deno.exitCode = await launch({
       openRouterApiKey: env("OPENROUTER_API_KEY"),
       openRouterModel: env("OPENROUTER_MODEL"),
       openRouterBaseUrl: env("OPENROUTER_BASE_URL"),
+      anthropicApiKey: env("ANTHROPIC_API_KEY"),
+      anthropicModel: env("ANTHROPIC_MODEL"),
+      anthropicBaseUrl: env("ANTHROPIC_BASE_URL"),
+      googleApiKey: env("GOOGLE_API_KEY") ?? env("GEMINI_API_KEY"),
+      googleModel: env("GOOGLE_MODEL"),
+      googleBaseUrl: env("GOOGLE_BASE_URL"),
       layout,
       containment: await containmentProbe({
         binary: env("RORQUAL_BWRAP"),

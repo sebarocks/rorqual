@@ -17,6 +17,8 @@ export function testFiles(root) {
     ...walk("launcher/tests"),
     ...walk("plugins/llm-openai/tests"),
     ...walk("plugins/llm-openrouter/tests"),
+    ...walk("plugins/llm-anthropic/tests"),
+    ...walk("plugins/llm-google/tests"),
     ...walk("sandbox/tests"),
     ...walk("web/tests"),
   ].sort()

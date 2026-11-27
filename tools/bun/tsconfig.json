@@ -36,6 +36,12 @@
       ],
       "@rorqual/llm-openrouter": [
         "../../plugins/llm-openrouter/mod.ts"
+      ],
+      "@rorqual/llm-anthropic": [
+        "../../plugins/llm-anthropic/mod.ts"
+      ],
+      "@rorqual/llm-google": [
+        "../../plugins/llm-google/mod.ts"
       ]
     }
   }

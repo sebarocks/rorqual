@@ -70,11 +70,13 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 38         | M1b: `openai-responses` y replay       | cerrada  | 1404              |
 | Etapa 39         | M2: catálogo, `connect` y cabecera     | cerrada  | 1415              |
 | Etapa 40         | M3: plugin `llm-openrouter` y turno    | cerrada  | 1431              |
+| Etapa 41         | M4a: plugin `llm-google`               | cerrada  | 1447              |
+| Etapa 42         | M4b: plugin `llm-anthropic`            | cerrada  | 1461              |
 
 La columna numérica conserva la numeración del roadmap original —la fila 17 es M18—; las fases de
 los planes archivados se numeran por archivo (`fase-16`: contención, `fase-17`: `fs`).
 
-La suite vigente es **1431** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
+La suite vigente es **1461** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
 suite de plataforma es **31/32/30** y el contrato de modos **21/21/21** en los tres hosts. El
 formato de sesión vigente es **v7** (D276) y la extensión es despliegue de perfil (D156). **La Fase
 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y
@@ -3820,3 +3822,85 @@ el mensaje y la entrada de lote; [`models.test.ts`](../rorqual/tests/models.test
 [`session-model.test.ts`](../rorqual/tests/session-model.test.ts) cubre la procedencia en el
 `.jsonl`; [`args.test.ts`](../launcher/tests/args.test.ts) cubre `--routing` y
 [`providers.test.ts`](../launcher/tests/providers.test.ts) los avisos en `--show`.
+
+## Etapa 41 — M4a: `llm-google` y el dialecto nativo de Gemini (D285, D286)
+
+**El cuarto paquete es otro plugin de primera parte.**
+[`plugins/llm-google`](../plugins/llm-google/mod.ts) (`@rorqual/llm-google`) aporta el dialecto
+`google-generate-content`, la ruta `google` y un snapshot pineado con su `connect`. No toca el
+kernel: usa los mismos registros, el mismo transporte y el mismo `connect`. La credencial
+`x-goog-api-key` cruda ya cabía en `RoutePreset.auth` y el id del modelo viaja en la ruta
+(`:generateContent` o `:streamGenerateContent?alt=sse`), así que el contrato no gana ni un campo.
+
+**Traducir Gemini no es cambiar la URL.** El `system` va en `systemInstruction`, los turnos son
+`contents` con roles `user`/`model`, las tools son `functionDeclarations` con `parameters` y el
+resultado de una tool es un `functionResponse` en un turno `user`; los mensajes `tool` consecutivos
+se funden en un turno con varios `functionResponse`. El stream no manda `[DONE]`: cada frame es un
+`GenerateContentResponse` completo y el cierre lo pone el dialecto. Las partes con `thought: true`
+no son contenido y `usageMetadata` se queda con el último valor reportado.
+
+**Gemini no siempre da id de tool call (D285).** Se usa el `id` del modelo cuando viene; si no, el
+dialecto sintetiza `gcall_<n>`, empareja el resultado por `name` y **no** reenvía un id inventado.
+Dos llamadas con el mismo nombre en un turno son ambiguas: es un límite del protocolo, y queda
+documentado en vez de disimulado con heurísticas.
+
+**El listado vivo sí trae la ventana.** `GET /v1beta/models` declara `inputTokenLimit`,
+`outputTokenLimit`, `thinking` y `supportedGenerationMethods`; `connect` los usa, descarta lo que no
+ofrece `generateContent`, toma el id de `baseModelId` y conserva la ventana de un id que la tabla no
+conoce. Es el único de los cuatro plugins que refresca la ventana desde el proveedor, y el único
+cuyo listado exige credencial. Un `nextPageToken` no se sigue: página única, documentado.
+
+**El razonamiento sigue fuera de v1 (D286).** No se pide `thinkingConfig` ni se reenvían firmas de
+pensamiento. Cuando llegue el replay (P54) el sobre tendrá que versionarse por modelo; adelantarlo
+hoy rompería el turno siguiente con las tools.
+
+**Validación.** `deno check`, `check:no-host`, `test` y `test:node` en 0; el paquete suma 14
+pruebas: cuerpo y turnos fusionados, ids sintéticos, respuesta completa, stream con pensamientos,
+bloqueos, `served`, estado no exitoso, credencial ausente, normalización del modelo, `connect`
+válido e inválido y el hash pineado.
+
+## Etapa 42 — M4b: `llm-anthropic`, la ruta de DeepSeek y el cierre de M4 (D287)
+
+**El quinto paquete cierra M4.** [`plugins/llm-anthropic`](../plugins/llm-anthropic/mod.ts)
+(`@rorqual/llm-anthropic`) aporta el dialecto `anthropic-messages`, la ruta `anthropic` y su
+snapshot con `connect`. `anthropic-version` es cabecera no secreta de la ruta y la credencial viaja
+cruda en `x-api-key`: otra vez sin tocar el kernel, el lanzador ni el formato de sesión.
+
+**Tres diferencias obligan a un adaptador.** El `system` es de primer nivel; las tools usan
+`input_schema`; y el resultado de una tool es un bloque `tool_result` **dentro de un turno `user`**,
+con el resultado de todas las llamadas y antes que cualquier texto. Por eso los mensajes `tool`
+consecutivos se funden en un solo turno: mandarlos sueltos rompe la petición en el segundo turno con
+tools. Un mensaje `tool` sin `toolCallId` falla cerrado antes de salir.
+
+**El stream se guía por el `type`, no por el nombre del evento.** Los eventos traen nombre y un
+`type` dentro del JSON; un proveedor compatible puede mandar un error **sin** nombre cuando se agota
+el tiempo, y ese caso también falla cerrado. El uso se lee de dos sitios —entrada en
+`message_start`, salida final en `message_delta`— porque el cierre no repite la entrada; un evento
+que no reporta un campo no lo pisa con cero. `max_tokens` es obligatorio: override, si no la salida
+máxima del catálogo, si no 8192. El razonamiento se desactiva por defecto
+(`thinking: { type: "disabled" }`, D286).
+
+**La API Anthropic de DeepSeek es la forma de ejercitarlo.** Endpoint y modelo son dato del
+despliegue, así que `ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic` con
+`ANTHROPIC_MODEL=deepseek-flash` resuelve con el mismo dialecto; el modelo declarado entra al
+catálogo con la ventana de `RORQUAL_CONTEXT_WINDOW` y la entrada gana para ese id. No hay una ruta
+`deepseek-anthropic` aparte: sería una segunda ruta con el mismo protocolo y el mismo catálogo, y
+hoy no aporta nada que el despliegue no pueda decir. La prueba contra el proveedor real la corre el
+operador; las pruebas del paquete usan el `fetch` del transporte, como las de los otros tres.
+
+**El catálogo no inventa la ventana.** `GET /v1/models` entrega id, `display_name` y `created_at`,
+nada más: la tabla pineada es la única fuente de ventana y salida máxima, y `connect` solo refleja
+altas y bajas. Es la regla de M2 aplicada sin excepciones.
+
+**Bedrock no se implementa como paquete (D287).** La ruta `openai-compatible` contra un gateway
+cubre Bedrock en v1 y ya existía desde M1a; el paquete nativo —SigV4, hosts regionales y framing
+`aws-eventstream`— queda en P50, sin cuenta de AWS con la que validarlo. Así se cierra la
+contradicción que arrastraban §10 y la deuda P50: el plan ya dice «por gateway» y la deuda ya no
+promete un paquete que nadie va a poder probar.
+
+**Validación.** `deno task check`, `check:no-host`, `check:version`, `test` (1461), `test:node`
+(1461) y el contrato de modos (21/21/21) en 0. Nuevas: `llm-anthropic.test.ts` cubre cuerpo,
+`tool_result` fusionados, respuesta completa, negativa, stream con `ping` y `thinking`, error con y
+sin nombre de evento, estado no exitoso, guardas del catálogo, `connect`, proveedor compatible y el
+hash pineado; `llm-google.test.ts` las catorce de la etapa anterior. La suite pasó de 1431 a 1461
+(+30).

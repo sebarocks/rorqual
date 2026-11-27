@@ -67,6 +67,12 @@ process.exitCode = await launch({
       openRouterApiKey: process.env.OPENROUTER_API_KEY,
       openRouterModel: process.env.OPENROUTER_MODEL,
       openRouterBaseUrl: process.env.OPENROUTER_BASE_URL,
+      anthropicApiKey: process.env.ANTHROPIC_API_KEY,
+      anthropicModel: process.env.ANTHROPIC_MODEL,
+      anthropicBaseUrl: process.env.ANTHROPIC_BASE_URL,
+      googleApiKey: process.env.GOOGLE_API_KEY ?? process.env.GEMINI_API_KEY,
+      googleModel: process.env.GOOGLE_MODEL,
+      googleBaseUrl: process.env.GOOGLE_BASE_URL,
       layout,
       containment: await containmentProbe({
         binary: process.env.RORQUAL_BWRAP,
