@@ -49,6 +49,16 @@ export const HarnessErrorCode = {
   UNAUTHORIZED: "unauthorized",
   /** La cuota por credencial se agotó (429, veredicto de `http.limits`). */
   RATE_LIMITED: "rate_limited",
+  /** Ningún dialecto registrado sabe hablar la ruta pedida (M0a). */
+  DIALECT_UNSUPPORTED: "dialect_unsupported",
+  /** Ya hay una ruta registrada con ese id; un duplicado falla, no gana el último (M0a). */
+  DUPLICATE_ROUTE: "duplicate_route",
+  /** Ninguna ruta registrada atiende ese `ModelRef.provider` (M0a). */
+  UNKNOWN_PROVIDER: "unknown_provider",
+  /** La ruta no ofrece ese modelo: el catálogo no lo tiene y no se adivina (M0a). */
+  UNKNOWN_MODEL: "unknown_model",
+  /** La ruta declara una credencial y ninguna de sus fuentes la tiene (M0c, D278). */
+  MISSING_CREDENTIAL: "missing_credential",
 } as const
 
 export type HarnessErrorCode = (typeof HarnessErrorCode)[keyof typeof HarnessErrorCode]

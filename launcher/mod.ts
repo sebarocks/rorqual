@@ -21,6 +21,7 @@ export {
   type RootOptionsSource,
   type Secrets,
   type Selection,
+  type SelectionModel,
   type SelectionRoot,
   type SelectionSeed,
   type SelectionSource,
@@ -49,7 +50,8 @@ export {
   type NodeMount,
   resolveClosure,
 } from "@rorqual/harness"
-export { compose, readSelection, resolveComposition } from "./src/compose.ts"
+export { compose, readSelection, resolveComposition, resolveSelectionModel } from "./src/compose.ts"
+export { openAiModels } from "./src/providers.ts"
 export { resolveLayout } from "./src/layout.ts"
 export { signalDriver } from "./src/driver.ts"
 export { launch } from "./src/launch.ts"

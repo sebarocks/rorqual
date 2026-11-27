@@ -6,7 +6,7 @@
  */
 import { isPresentation, parse, readProfileRequest } from "./args.ts"
 import { resolveModeRegistry } from "./mode-plugin.ts"
-import { compose, resolveComposition, resolveLaunchPlan } from "./compose.ts"
+import { compose, resolveComposition, resolveLaunchPlan, resolveSelectionModel } from "./compose.ts"
 import { readExtensionIndex, resolveContainment } from "@rorqual/harness"
 import type { ExecutionMode } from "@rorqual/harness"
 import { LauncherError } from "./errors.ts"
@@ -21,13 +21,16 @@ import {
 import { seedShippedProfiles } from "./shipped.ts"
 import {
   type ProfileLine,
+  renderCatalogDiff,
   renderHelp,
   renderModeHelp,
   renderModes,
   renderProfiles,
+  renderProviders,
   renderShow,
   renderShowJson,
 } from "./render.ts"
+import type { CredentialStatus, ProviderCatalogInfo } from "@rorqual/harness"
 import type {
   Handle,
   LaunchConfig,
@@ -36,6 +39,7 @@ import type {
   Parsed,
   RootOptions,
   RootOptionsSource,
+  Selection,
 } from "./contracts.ts"
 
 /** Interpreta, monta y ejecuta el driver; devuelve el código de salida (0, 1 o 2). */
@@ -121,6 +125,48 @@ export async function launch<P extends LauncherPorts>(
       return failure.exitCode
     }
   }
+  if (parsed.kind === "providers") {
+    // `providers` es un comando antes del modo (D279): describe o refresca el catálogo y no monta
+    // ningún árbol. La superficie no escribe: `list` solo lee y `connect` delega en `models`.
+    const layoutSelection: Selection = {
+      v: 2,
+      mode: "providers",
+      root: {},
+      options: {},
+      source: { kind: "argv" },
+      composition: "default",
+    }
+    try {
+      const layout = resolveLayout(layoutSelection, config.ports)
+      const root = await resolveRoot(config.root, layout)
+      if (parsed.command === "list") {
+        const providers = root.models.providers()
+        output(renderProviders(providers, await credentialStatuses(root, providers)))
+        return 0
+      }
+      if (parsed.id === undefined) {
+        report(`${config.host}: providers ${parsed.command} requires a route id`)
+        return 2
+      }
+      if (parsed.command === "login" || parsed.command === "logout") {
+        return await manageCredential(config, root, parsed.command, parsed.id, output, report)
+      }
+      if (root.models.connect === undefined) {
+        report(
+          `${config.host}: route "${parsed.id}" does not support connect in this deployment`,
+        )
+        return 1
+      }
+      output(renderCatalogDiff(await root.models.connect(parsed.id)))
+      return 0
+    } catch (error) {
+      // Un `connect` caído (red, esquema, plugin) se informa como fallo del comando, no como traza.
+      const failure = asLauncherError(error)
+      report(`${config.host}: ${failure === undefined ? describe(error) : failure.message}`)
+      return failure?.exitCode ?? 1
+    }
+  }
+
   if (parsed.kind === "show") {
     const composition = registry.get(parsed.selection.mode)
     if (composition === undefined) {
@@ -129,11 +175,15 @@ export async function launch<P extends LauncherPorts>(
     }
     let layout: LaunchLayout
     let root: RootOptions
+    let selection: Selection
     let resolved: Awaited<ReturnType<typeof resolveComposition>>
     let plan: Awaited<ReturnType<typeof resolveLaunchPlan>>
     try {
       layout = resolveLayout(parsed.selection, config.ports)
       root = await resolveRoot(config.root, layout)
+      // La elección de modelo se completa antes de describir: `--show` publica el par entero, no
+      // un `--model` a la espera del proveedor por defecto.
+      selection = resolveSelectionModel(parsed.selection, root.models)
       // `--show` valida la composición, las capacidades y el cierre sin montar nada: el registro y
       // los validadores se ejercitan, pero no se crea una sesión ni se toca el transporte.
       //
@@ -144,14 +194,14 @@ export async function launch<P extends LauncherPorts>(
       const mode = parsed.selection.root.executionMode ?? "full"
       const showSelection = resolveContainment(mode, root.containment) === undefined
         ? {
-          ...parsed.selection,
-          root: { ...parsed.selection.root, executionMode: "full" as const },
+          ...selection,
+          root: { ...selection.root, executionMode: "full" as const },
         }
-        : parsed.selection
+        : selection
       resolved = await resolveComposition(root, showSelection, config.ports, layout)
       plan = loaded === undefined ? undefined : await resolveLaunchPlan({
         profile: loaded,
-        selection: parsed.selection,
+        selection,
         ports: config.ports,
         root,
         layout,
@@ -168,13 +218,14 @@ export async function launch<P extends LauncherPorts>(
     output(
       render(
         composition,
-        parsed.selection,
+        selection,
         parsed.secrets,
         layout,
         resolved.options,
         resolved.closure,
         root,
         plan,
+        await selectedCredential(root, selection),
       ),
     )
     return 0
@@ -333,6 +384,91 @@ function assertContainmentAvailable(root: RootOptions, mode: ExecutionMode): voi
     `execution mode "${mode}" is not available: ${reason}. ` +
       "Start with --execution-mode full to run without containment.",
   )
+}
+
+/**
+ * Estado de las credenciales de cada ruta, para `providers list`.
+ *
+ * Solo se consulta cuando el host aporta el servicio: un despliegue sin almacén no inventa un
+ * estado. La fuente nunca incluye el valor.
+ */
+async function credentialStatuses(
+  root: RootOptions,
+  providers: readonly ProviderCatalogInfo[],
+): Promise<Readonly<Record<string, CredentialStatus>> | undefined> {
+  const credentials = root.credentials
+  if (credentials === undefined) return undefined
+  const statuses: Record<string, CredentialStatus> = {}
+  for (const provider of providers) {
+    if (provider.credential === undefined) continue
+    statuses[provider.route] = await credentials.status(provider.credential)
+  }
+  return statuses
+}
+
+/** Estado de la credencial del modelo que `--show` publica; ausente si la ruta no declara una. */
+async function selectedCredential(
+  root: RootOptions,
+  selection: Selection,
+): Promise<CredentialStatus | undefined> {
+  const credentials = root.credentials
+  if (credentials === undefined) return undefined
+  const chosen = selection.root.llm
+  const ref = chosen?.provider !== undefined && chosen.model !== undefined
+    ? { provider: chosen.provider, model: chosen.model }
+    : root.models.default
+  if (ref === undefined) return undefined
+  const provider = root.models.providers().find((candidate) => candidate.route === ref.provider)
+  if (provider?.credential === undefined) return undefined
+  return await credentials.status(provider.credential)
+}
+
+/**
+ * `providers login`/`logout`: escribe o borra la entrada del almacén, nunca el workspace.
+ *
+ * `login` lee el secreto sin eco —es un puerto del host— y no lo imprime. La ruta debe declarar un
+ * nombre de almacén; sin él, guardar no tendría dónde leerse y el comando falla cerrado.
+ */
+async function manageCredential<P extends LauncherPorts>(
+  config: LaunchConfig<P>,
+  root: RootOptions,
+  command: "login" | "logout",
+  id: string,
+  output: (line: string) => void,
+  report: (line: string) => void,
+): Promise<number> {
+  const provider = root.models.providers().find((candidate) => candidate.route === id)
+  if (provider === undefined) {
+    report(`${config.host}: unknown provider "${id}"`)
+    return 1
+  }
+  const store = provider.credential?.store
+  if (store === undefined) {
+    report(`${config.host}: route "${id}" does not accept a stored credential; set its environment`)
+    return 1
+  }
+  if (root.credentials === undefined) {
+    report(`${config.host}: this deployment has no credential store`)
+    return 1
+  }
+  if (command === "logout") {
+    await root.credentials.remove(store)
+    output(`credencial borrada para "${id}" (almacén "${store}")`)
+    return 0
+  }
+  const readSecret = config.ports.readSecret
+  if (readSecret === undefined) {
+    report(`${config.host}: providers login needs a host that can read a secret without echo`)
+    return 1
+  }
+  const secret = await readSecret(`Credential for "${id}": `)
+  if (secret === undefined || secret.trim().length === 0) {
+    report(`${config.host}: no credential was provided; nothing was stored`)
+    return 1
+  }
+  await root.credentials.save(store, secret)
+  output(`credencial guardada para "${id}" (almacén "${store}")`)
+  return 0
 }
 
 function asLauncherError(error: unknown): LauncherError | undefined {

@@ -293,8 +293,8 @@ Deno.test("compose: un fallo del modo revierte y propaga", async () => {
   assertEquals(error.code, "unavailable")
 })
 
-Deno.test("compose: exige un LLM en los datos de despliegue", async () => {
-  const root = { ...rootOptions(), llm: undefined as never }
+Deno.test("compose: exige modelos en los datos de despliegue", async () => {
+  const root = { ...rootOptions(), models: undefined as never }
   const error = launcherFailure(
     await assertRejects(() =>
       compose(registry, selectionFor(["serve"]), basePorts({ serve: null }), root)

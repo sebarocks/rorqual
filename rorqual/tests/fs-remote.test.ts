@@ -28,11 +28,13 @@ import {
   HarnessErrorCode as Codes,
   llmProvider,
   type ManagedSession,
+  modelsProvider,
   sessionStoreComponent,
+  staticModels,
   toolsProvider,
 } from "../mod.ts"
 import "../src/contracts.ts"
-import { MemorySessionFileSystem } from "./support/harness.ts"
+import { MemorySessionFileSystem, TEST_MODEL } from "./support/harness.ts"
 
 const UTF8 = new TextDecoder("utf-8", { fatal: true })
 const ENCODER = new TextEncoder()
@@ -261,10 +263,14 @@ async function openRemote(): Promise<Opened> {
   }) ?? {}
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
-  await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "ok" }) })).await()
+  const llm = { complete: () => Promise.resolve({ content: "ok" }) }
+  await ctx.use(llmProvider(llm)).await()
+  await ctx.use(modelsProvider(staticModels([{ ref: TEST_MODEL, llm }], { default: TEST_MODEL })))
+    .await()
   await ctx.use(toolsProvider([])).await()
   await ctx.use(sessionStoreComponent({
     directory: "/sessions",
+    model: TEST_MODEL,
     workspace: "/ws",
     fileSystem: new MemorySessionFileSystem(),
     composition: entry.build(settings).map((node) => node.component),

@@ -13,10 +13,11 @@ import {
   type ApprovalService,
   creatorComposition,
   eventsComponent,
-  llmProvider,
+  modelsProvider,
   openAiCompatibleLlm,
   runManagerComponent,
   sessionStoreComponent,
+  staticModels,
   toolsProvider,
 } from "@rorqual/harness"
 import {
@@ -94,11 +95,18 @@ export async function runAuthoringSmoke(options: AuthoringSmokeOptions): Promise
   let timer: ReturnType<typeof setInterval> | undefined
   try {
     await ctx.use(eventsComponent()).await()
-    await ctx.use(llmProvider(openAiCompatibleLlm({
-      apiKey,
-      model,
-      ...(baseUrl === undefined ? {} : { baseUrl }),
-    }))).await()
+    const ref = { provider: "smoke", model } as const
+    await ctx.use(modelsProvider(staticModels(
+      [{
+        ref,
+        llm: openAiCompatibleLlm({
+          apiKey,
+          model,
+          ...(baseUrl === undefined ? {} : { baseUrl }),
+        }),
+      }],
+      { default: ref },
+    ))).await()
     await ctx.use(toolsProvider([])).await()
 
     const entry = creatorComposition({
@@ -113,6 +121,7 @@ export async function runAuthoringSmoke(options: AuthoringSmokeOptions): Promise
       directory: join(home, "sessions"),
       workspace,
       fileSystem: denoSessionFileSystem,
+      model: ref,
       profile: "creator",
       composition: entry.build({}).map((node) => node.component),
     })).await()

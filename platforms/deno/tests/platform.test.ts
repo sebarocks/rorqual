@@ -5,7 +5,13 @@
  * de Deno: su semántica de rutas, su entorno y el bind síncrono de `Deno.serve`.
  */
 import { assert, assertEquals } from "../../../tools/platform-contract/assert.ts"
-import { denoEnvironment, denoPathStyle, denoServe, denoTerminal } from "../mod.ts"
+import {
+  denoCredentialFileSystem,
+  denoEnvironment,
+  denoPathStyle,
+  denoServe,
+  denoTerminal,
+} from "../mod.ts"
 
 Deno.test("denoPathStyle sigue al sistema operativo", () => {
   assertEquals(denoPathStyle, Deno.build.os === "windows" ? "win32" : "posix")
@@ -57,5 +63,32 @@ Deno.test("denoServe falla de forma síncrona si el puerto está ocupado", async
     assert(threw, "denoServe should throw synchronously when the port is taken")
   } finally {
     await first.shutdown()
+  }
+})
+
+Deno.test("denoCredentialFileSystem crea el secreto con 0600 y lo publica atómicamente", async () => {
+  if (Deno.build.os === "windows") return
+  const directory = await Deno.makeTempDir({ prefix: "rorqual-credentials-" })
+  const path = `${directory}/credentials.json`
+  try {
+    await denoCredentialFileSystem.writePrivateFile(path, '{"fake":"uno"}')
+    const first = await Deno.stat(path)
+    assertEquals((first.mode ?? 0) & 0o777, 0o600)
+    assertEquals(await denoCredentialFileSystem.readTextFile(path), '{"fake":"uno"}')
+
+    // Reemplazar no relaja el modo: el temporal nace 0600 y el `rename` conserva sus permisos.
+    await denoCredentialFileSystem.writePrivateFile(path, '{"fake":"dos"}')
+    const second = await Deno.stat(path)
+    assertEquals((second.mode ?? 0) & 0o777, 0o600)
+    assertEquals(await denoCredentialFileSystem.readTextFile(path), '{"fake":"dos"}')
+    const leftovers: string[] = []
+    for await (const entry of Deno.readDir(directory)) leftovers.push(entry.name)
+    assertEquals(leftovers.filter((name) => name.endsWith(".tmp")).length, 0)
+
+    await denoCredentialFileSystem.remove(path)
+    assertEquals(await denoCredentialFileSystem.readTextFile(path), undefined)
+    await denoCredentialFileSystem.remove(path)
+  } finally {
+    await Deno.remove(directory, { recursive: true }).catch(() => undefined)
   }
 })

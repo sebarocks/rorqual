@@ -148,7 +148,8 @@ Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo
 
 ## 9. Lo que no se decide aquí
 
-- La política de versionado (semver, 0.x, cuándo 1.0).
+- La política de versionado completa (semver, cuándo 1.0). El corte de migraciones antes de la
+  primera publicación se decide en §11.
 - Un CLI publicado como artefacto propio.
 - **P10.3**: el runner de Node necesita `deno` en `PATH`; es infraestructura de tests, no del
   artefacto.
@@ -168,3 +169,32 @@ Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo
 - **Se pierde** la propiedad "lo que se lee es lo que corre" en el artefacto npm. Se conserva en el
   JSR, que sigue publicando TypeScript.
 - **No se toca** el código del harness ni de Stroma: la decisión es de empaquetado.
+
+## 11. Versionado y migraciones antes de la primera publicación
+
+Mientras la familia **no haya publicado su primera versión** (la `0.1.0` de §1), no hay migraciones
+de formatos durables. No es una optimización: es la regla que evita sostener código para archivos que
+solo existen en el árbol de desarrollo.
+
+Reglas:
+
+1. **Cada formato durable empieza en su primera versión.** Sesión, perfil, selección, catálogo o
+   cualquier otro formato que nazca en este periodo se numera desde `1`; no hay versiones anteriores
+   que leer, aceptar ni retirar.
+2. **Ningún lector de versiones previas.** Un archivo que declare otra versión se rechaza con un
+   error explícito; no se migra, no se cuarentena y no se acepta como si fuera la vigente. Se borra
+   el código de migración en vez de conservarlo sin usuarios.
+3. **La primera versión publicada es la línea base.** Desde ese tag, un cambio de formato o sube
+   versión con su migración probada, o retira la versión anterior con un error que la nombra
+   (precedente D162). Esa decisión se toma al publicar, no antes.
+4. **El estado local es descartable.** `RORQUAL_HOME` y `<workspace>/.rorqual` se pueden borrar sin
+   ceremonia; ningún dato pre-0.1.0 se promete estable. Un despliegue que necesite conservarlos
+   espera a la primera versión publicada.
+5. **Los documentos que fijaban números concretos se renumeran al implementar.** D276 de
+   [`proveedores.md`](proveedores.md) es la primera instancia de esta regla: perfil y cabecera de
+   sesión pasan a su primera versión, sin lectores de las anteriores.
+
+**Consecuencia.** Al implementar los formatos nuevos se eliminará la cadena de migradores de sesión
+y la retirada selectiva que hoy conviven en `sessions.ts`; el lector pasará a aceptar solo la versión
+vigente. Lo mismo vale para el perfil. La prueba de que la regla se cumple es que no queda ningún
+camino de migración en el código.

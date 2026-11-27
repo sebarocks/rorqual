@@ -36,6 +36,7 @@ import {
   type Llm,
   llmProvider,
   type ManagedSession,
+  modelsProvider,
   type ProfileArtifactDescriptor,
   readArtifactTree,
   readExtensionManifest,
@@ -44,10 +45,17 @@ import {
   sessionStoreComponent,
   STATIC_BUILDER,
   staticBuilder,
+  staticModels,
   toolsProvider,
   unverifiedReport,
 } from "../mod.ts"
-import { echoLlm, MemorySessionFileSystem, nextEvent, withTimeout } from "./support/harness.ts"
+import {
+  echoLlm,
+  MemorySessionFileSystem,
+  nextEvent,
+  TEST_MODEL,
+  withTimeout,
+} from "./support/harness.ts"
 
 // -------------------------------------------------------------------------------------------------
 // Store en memoria y utilidades
@@ -256,9 +264,12 @@ interface Mounted {
 async function mount(options: MountOptions, reuse?: Mounted): Promise<Mounted> {
   const fileSystem = reuse?.fileSystem ?? new MemorySessionFileSystem()
   const ctx = Context.create()
+  const llm = options.llm ?? echoLlm()
   await Promise.all([
     ctx.use(eventsComponent()).await(),
-    ctx.use(llmProvider(options.llm ?? echoLlm())).await(),
+    ctx.use(llmProvider(llm)).await(),
+    ctx.use(modelsProvider(staticModels([{ ref: TEST_MODEL, llm }], { default: TEST_MODEL })))
+      .await(),
     ctx.use(toolsProvider([])).await(),
     ctx.use(runManagerComponent()).await(),
   ])
@@ -281,6 +292,7 @@ async function mount(options: MountOptions, reuse?: Mounted): Promise<Mounted> {
   ]
   await ctx.use(sessionStoreComponent({
     directory: "sessions",
+    model: TEST_MODEL,
     fileSystem,
     createId: () => "session-1",
     ...(options.profile === undefined ? {} : { profile: options.profile }),

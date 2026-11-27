@@ -367,11 +367,91 @@ export interface McpCallResult {
   readonly isError?: boolean
 }
 
-/** Petición al modelo: transcript, superficie de tools y cancelación. */
+/**
+ * Identidad de un modelo: la ruta (proveedor) y el string exacto que esa ruta entiende (D268).
+ *
+ * `provider` es el id de una ruta registrada —`openai`, `openai-compatible`, `openrouter`—, no una
+ * marca; `model` no se normaliza: viaja tal cual, con sus variantes y presets, porque es el string
+ * que el proveedor acepta. No hay eje de variantes: `modelo:free` es una entrada de catálogo y
+ * `modelo:nitro` es el mismo modelo con otro orden de proveedores.
+ */
+export interface ModelRef {
+  readonly provider: string
+  readonly model: string
+}
+
+/**
+ * Metadata resuelta de un modelo (D277).
+ *
+ * Es la **fuente única**: el catálogo del plugin la aporta campo a campo y `llm.model` es solo su
+ * proyección (`name` y `contextWindow`). `provenance` dice de dónde salió cada campo, no el modelo
+ * entero: `contextWindow: 200000 (openrouter)`. Sin dato, el campo queda ausente y nadie lo adivina.
+ */
+export interface ModelInfo {
+  readonly ref: ModelRef
+  /** Entrada de catálogo que resolvió la metadata; ausente cuando el plugin no tiene catálogo. */
+  readonly catalogId?: string
+  readonly contextWindow?: number
+  readonly maxOutput?: number
+  /** Dialectos que el modelo ofrece (`chat`, `responses`, `messages`); dato del proveedor. */
+  readonly endpoints?: readonly string[]
+  /** Parámetros por modelo que la ruta acepta (`reasoning.effort`, …); no son identidad. */
+  readonly params?: Readonly<Record<string, unknown>>
+  /** Procedencia por campo: qué fuente aportó cada valor. */
+  readonly provenance?: Readonly<Record<string, string>>
+}
+
+/**
+ * Resolver de modelos de la raíz (D275).
+ *
+ * La raíz monta **`models`**, no `llm`: cada consumidor resuelve su modelo. El store lo hace al
+ * abrir la sesión y `ask` al arrancar. `resolve` es síncrono porque el catálogo es dato ya cargado;
+ * la credencial se resuelve al usar, no al resolver (D278).
+ */
+export interface ModelService {
+  /** Ref que el despliegue declara como default; ausente cuando no hay ninguno configurado. */
+  readonly default?: ModelRef
+  /**
+   * Qué configurar cuando no hay default (D275), con el vocabulario de este despliegue.
+   *
+   * La sesión abre igual y el primer mensaje falla con este texto: el kernel no sabe si el
+   * despliegue usa `OPENAI_*` o una ruta local, así que el aviso lo aporta quien construye el
+   * servicio. Sin él, el mensaje es genérico.
+   */
+  readonly missing?: string
+  /** Catálogo navegable de todas las rutas registradas; no descubre modelos en red. */
+  catalog(): readonly ModelInfo[]
+  /**
+   * Catálogo por ruta con su procedencia y el hash del snapshot vigente.
+   *
+   * Es lo que publica `providers list` (M0b): el operador ve qué ruta sirve qué modelos y de qué
+   * snapshot salieron, sin tocar la red.
+   */
+  providers(): readonly ProviderCatalogInfo[]
+  /** Resuelve una ref a su `Llm` y su metadata; falla cerrado nombrando la ref. */
+  resolve(ref: ModelRef): { readonly llm: Llm; readonly info: ModelInfo }
+  /**
+   * Refresca el catálogo de una ruta contra el listado vivo (D279, M0b).
+   *
+   * Es explícito y nunca ocurre en el arranque. Baja, valida y persiste en `llm.cache`; si la red o
+   * el esquema fallan, no escribe nada y conserva el snapshot anterior. La superficie no escribe:
+   * solo llama a esto.
+   */
+  connect?(id: string): Promise<CatalogDiff>
+}
+
+/** Petición al modelo: transcript, superficie de tools, cancelación y modelo elegido. */
 export interface LlmRequest {
   readonly messages: readonly Message[]
   readonly tools: readonly ToolSummary[]
   readonly signal?: AbortSignal
+  /**
+   * Modelo que esta petición pide (D275).
+   *
+   * Es la elección que el contrato no podía expresar. El `llm` atado a una sesión rellena la ref
+   * cuando el consumidor no la pone; un consumidor que quiere otro modelo la nombra aquí.
+   */
+  readonly model?: ModelRef
 }
 
 /** Metadata que un proveedor declara sobre el modelo activo (M8). */
@@ -413,6 +493,277 @@ export interface LlmResponse {
 export type LlmStreamEvent =
   | { readonly type: "content"; readonly text: string }
   | { readonly type: "done"; readonly response: LlmResponse }
+
+/**
+ * Referencia a una credencial, nunca un valor (D281).
+ *
+ * Se resuelve en el orden declarado por los campos —almacén, archivo, entorno— y gana el primero
+ * que exista; un valor vacío cuenta como ausente. El contrato la declara desde M0a; la resolución y
+ * el almacén llegan en M0c.
+ */
+export interface CredentialRef {
+  /** Nombre en el almacén del harness (`<home>/credentials.json`). */
+  readonly store?: string
+  /** Archivo montado por el despliegue; `key` selecciona una entrada de un JSON plano. */
+  readonly file?: Readonly<{ path: string; key?: string }>
+  /** Variables de entorno, en orden de precedencia. */
+  readonly env?: readonly string[]
+}
+
+/**
+ * Entrada de catálogo que aporta un plugin de proveedor.
+ *
+ * En M0a es una tabla estática; en M2 la respalda un snapshot pineado y `connect`. La metadata se
+ * resuelve campo a campo: el proveedor gana sobre models.dev y el operador sobre los dos.
+ */
+export interface ModelCatalogEntry {
+  /** Id exacto que el proveedor entiende; es también el `catalogId` de la referencia. */
+  readonly id: string
+  readonly contextWindow?: number
+  readonly maxOutput?: number
+  readonly endpoints?: readonly string[]
+  readonly params?: Readonly<Record<string, unknown>>
+  readonly provenance?: Readonly<Record<string, string>>
+}
+
+/**
+ * Fuente de catálogo de un plugin de proveedor.
+ *
+ * `entryFor` es la regla del plugin para mapear el string exacto a una entrada —OpenRouter conserva
+ * su variante de catálogo y descarta las de ruteo—. Sin `entryFor`, el id del modelo es el de la
+ * entrada. Un modelo que necesita una entrada y no la tiene falla cerrado: no se adivina.
+ */
+export interface ModelCatalogSource {
+  readonly entries: readonly ModelCatalogEntry[]
+  entryFor?(model: string): string
+  /** Procedencia global del snapshot pineado (`llm-openai@0.1.0`, `models.dev@2026-11`, …). */
+  readonly provenance?: string
+  /** Hash del snapshot pineado, si el plugin lo trae; `providers list` lo publica. */
+  readonly hash?: string
+}
+
+/**
+ * Ruta (proveedor): endpoint, credencial y defaults (D265).
+ *
+ * `id` es lo que viaja en `ModelRef.provider`. `baseUrl` y `credential` son opcionales porque una
+ * ruta local (vLLM, Ollama) puede no tener endpoint por defecto y una API pública puede no pedir
+ * clave; sin credencial declarada no se inyecta ninguna. `defaults.body` y `defaults.params` son del
+ * dialecto: la ruta no traduce, solo ambienta.
+ */
+export interface RoutePreset {
+  readonly id: string
+  /** Dialecto registrado que sabe hablar esta ruta; `"auto"` lo resuelve el plugin (M1a). */
+  readonly dialect: string
+  readonly baseUrl?: string
+  readonly credential?: CredentialRef
+  /** Headers no secretos que la ruta agrega siempre. */
+  /** Header y esquema con los que se inyecta la credencial; por defecto `Bearer` en `authorization`. */
+  readonly auth?: Readonly<{ readonly header?: string; readonly scheme?: "bearer" | "raw" }>
+  readonly headers?: Readonly<Record<string, string>>
+  readonly defaults?: Readonly<{
+    readonly params?: Readonly<Record<string, unknown>>
+    readonly body?: Readonly<Record<string, unknown>>
+    readonly timeoutMs?: number
+  }>
+}
+
+/** Lo que un dialecto recibe para construir el `Llm` de una ref ya resuelta. */
+export interface DialectContext {
+  readonly ref: ModelRef
+  readonly info: ModelInfo
+  readonly route: RoutePreset
+}
+
+/**
+ * Protocolo (dialecto): sabe traducir un turno al cable de una familia de APIs.
+ *
+ * En M0a el dialecto construye el `Llm` directamente, porque el transporte todavía no existe; M0b
+ * agrega el compositor HTTP común (`request`/`frames`/`finish` sobre `llm.transport`) y los dialectos
+ * de primera parte pasan a usarlo. La propiedad que importa ya vale: el dialecto recibe la ruta y la
+ * metadata resueltas, no una credencial ni un `fetch` global.
+ */
+export interface LlmDialect {
+  readonly id: string
+  create(context: DialectContext): Llm
+}
+
+/**
+ * Lo que un plugin de proveedor aporta al kernel (D266).
+ *
+ * El plugin es un `Component` que consume los registros y llama a `add`; `id` es su namespace, el
+ * que asocia las rutas a su catálogo. El kernel no conoce ninguno de estos valores: solo el
+ * mecanismo de registrarlos y resolverlos.
+ */
+export interface ProviderContribution {
+  readonly id: string
+  readonly dialects?: readonly LlmDialect[]
+  readonly routes?: readonly RoutePreset[]
+  readonly catalog?: ModelCatalogSource
+  /**
+   * Baja el listado vivo de la ruta y lo entrega como entradas de catálogo (M0b, D279).
+   *
+   * El plugin usa `llm.transport` (nunca `fetch`): así el origen queda acotado y la credencial la
+   * inyecta el kernel. El plugin **no escribe**: el kernel valida, calcula el hash, diffea y
+   * persiste en `llm.cache`; un fallo de red o de esquema no toca el snapshot anterior.
+   */
+  connect?(context: ProviderConnectContext): Promise<ProviderConnectResult>
+}
+
+/** Resultado del listado vivo de un plugin: las entradas y, si el proveedor lo da, su `etag`. */
+export interface ProviderConnectResult {
+  readonly entries: readonly ModelCatalogEntry[]
+  readonly etag?: string
+  /** Procedencia de las entradas conectadas; por defecto `connect`. */
+  readonly provenance?: string
+}
+
+/** Lo que recibe `connect` de un plugin. */
+export interface ProviderConnectContext {
+  readonly provider: string
+  readonly route: RoutePreset
+  /** Transporte del kernel; ausente si el host no aporta red, y el plugin falla cerrado. */
+  readonly transport?: LlmTransport
+  /** Almacén namespaced del kernel; ausente sin home. */
+  readonly cache?: LlmCache
+  /** Snapshot vigente del que sale el diff; pineado o conectado. */
+  readonly snapshot?: CatalogSnapshot
+}
+
+/** Snapshot de catálogo con su procedencia y su hash; es lo que se persiste en `llm.cache`. */
+export interface CatalogSnapshot {
+  readonly provider: string
+  readonly route: string
+  readonly fetchedAt: string
+  readonly etag?: string
+  readonly hash: string
+  readonly provenance?: string
+  readonly entries: readonly ModelCatalogEntry[]
+}
+
+/** Vista de una ruta para `providers list`. */
+export interface ProviderCatalogInfo {
+  readonly route: string
+  readonly dialect: string
+  readonly baseUrl?: string
+  /** `pinned` es el snapshot del paquete; `connected`, el refrescado; `deployment`, una tabla fija. */
+  readonly source: "pinned" | "connected" | "deployment" | "none"
+  readonly hash?: string
+  readonly fetchedAt?: string
+  /**
+   * Referencia de credencial de la ruta (M0c).
+   *
+   * Es la referencia, nunca el valor: `providers list` la usa para decir si está configurada y de
+   * dónde viene. Ausente si la ruta no declara credencial.
+   */
+  readonly credential?: CredentialRef
+  readonly models: readonly ModelInfo[]
+}
+
+/** Diferencia entre el snapshot vigente y el conectado (D279). */
+export interface CatalogDiff {
+  readonly provider: string
+  readonly hash: string
+  readonly added: readonly string[]
+  readonly removed: readonly string[]
+  readonly changed: readonly CatalogChange[]
+}
+
+/** Un modelo que cambió de metadata; `fields` nombra los campos que se movieron. */
+export interface CatalogChange {
+  readonly id: string
+  readonly fields: readonly string[]
+}
+
+/** Framing que el transporte sabe entregar (M0b). `aws-eventstream` llega con Bedrock (M4/P50). */
+export type TransportFraming = "sse" | "ndjson" | "json"
+
+/** Un frame ya separado del cable; el dialecto lo traduce. */
+export interface TransportFrame {
+  readonly data: string
+  readonly event?: string
+  readonly id?: string
+}
+
+/**
+ * Petición del transporte: todo lo que el kernel necesita para no dejar salir del origen.
+ *
+ * `route` es obligatoria porque la guarda de origen y la credencial salen de ella. El cuerpo es
+ * opaco: el transporte no lo interpreta ni lo audita.
+ */
+export interface TransportRequest {
+  readonly route: RoutePreset
+  readonly url: string
+  readonly method?: string
+  readonly headers?: Readonly<Record<string, string>>
+  readonly body?: string | Uint8Array
+  readonly framing: TransportFraming
+  readonly model?: ModelRef
+  readonly signal?: AbortSignal
+  readonly timeoutMs?: number
+  /** Orígenes auxiliares que la ruta declara para esta petición. */
+  readonly origins?: readonly string[]
+}
+
+/** Respuesta del transporte: estado, headers y un iterador de frames. */
+export interface TransportResponse {
+  readonly status: number
+  readonly headers: Readonly<Record<string, string>>
+  frames(): AsyncIterable<TransportFrame>
+}
+
+/**
+ * Transporte HTTP del kernel (D280).
+ *
+ * Exige mismo origen con el `baseUrl` de la ruta, inyecta la credencial resuelta por referencia,
+ * aplica timeout y abort, ofrece framing y **no reintenta**. Escribe una línea de auditoría por
+ * petición —ruta, origen, modelo, estado— sin el cuerpo.
+ */
+export interface LlmTransport {
+  send(request: TransportRequest): Promise<TransportResponse>
+}
+
+/** Resuelve una credencial por referencia; `undefined` si ninguna de sus fuentes existe (M0c). */
+export type CredentialResolver = (ref: CredentialRef) => Promise<string | undefined>
+
+/**
+ * Almacén namespaced de snapshots (M0b).
+ *
+ * Un artefacto no toca el filesystem: recibe este servicio. El kernel lo monta desde un puerto del
+ * host y cada plugin escribe bajo su namespace.
+ */
+export interface LlmCache {
+  read(namespace: string, key: string): Promise<Uint8Array | undefined>
+  write(namespace: string, key: string, bytes: Uint8Array): Promise<void>
+  remove(namespace: string, key: string): Promise<void>
+}
+
+/** Registro de dialectos (`llm.dialects`); un id repetido falla, no gana el último. */
+export interface LlmDialects {
+  add(dialect: LlmDialect): () => void
+  get(id: string): LlmDialect | undefined
+  list(): readonly LlmDialect[]
+}
+
+/** Registro de rutas (`llm.routes`); un id repetido falla con `duplicate_route`. */
+export interface LlmRoutes {
+  add(route: RoutePreset): () => void
+  get(id: string): RoutePreset | undefined
+  list(): readonly RoutePreset[]
+}
+
+/** Registro de catálogos por plugin (`llm.catalog`). */
+export interface LlmCatalog {
+  /** Registra el catálogo y, si el plugin sabe, su `connect`; devuelve la retirada de ambos. */
+  add(
+    provider: string,
+    source: ModelCatalogSource,
+    connect?: ProviderContribution["connect"],
+  ): () => void
+  get(provider: string): ModelCatalogSource | undefined
+  /** `connect` del plugin que declaró ese catálogo; `undefined` si no lo aporta. */
+  getConnect(provider: string): ProviderContribution["connect"] | undefined
+  list(): readonly { readonly provider: string; readonly source: ModelCatalogSource }[]
+}
 
 export interface Session {
   /** Transcript completo del camino de la hoja: lo que se muestra y lo que se audita. */
@@ -768,6 +1119,13 @@ export interface SessionMcpServer {
 
 /** Opciones del alta de una sesión (M3, M2 v3). */
 export interface SessionCreateOptions {
+  /**
+   * Modelo con el que nace esta sesión (D275). Sin valor, se usa el del `SessionStoreOptions`.
+   *
+   * Es la ref que la sesión monta: el `llm` de su árbol queda atado a ella y rellena
+   * `LlmRequest.model` cuando el consumidor no lo pone.
+   */
+  readonly model?: ModelRef
   /**
    * Modo de ejecución de esta sesión. Sin valor, se usa el del `SessionStoreOptions` (por defecto
    * `full`). El `containment` de la composición lo valida y falla cerrado si no puede aplicarlo.
@@ -3257,6 +3615,18 @@ export interface SkillsService {
 // deno-lint-ignore no-slow-types
 declare module "@stroma/core" {
   interface Services {
+    /** Resolver de modelos de la raíz (D275); reemplaza al `llm` obligatorio por proceso. */
+    models: ModelService
+    /** Dialectos registrados por los plugins de proveedor (M0a). */
+    "llm.dialects": LlmDialects
+    /** Rutas registradas por los plugins de proveedor (M0a). */
+    "llm.routes": LlmRoutes
+    /** Catálogos aportados por los plugins, por id de plugin (M0a). */
+    "llm.catalog": LlmCatalog
+    /** Transporte HTTP de origen fijo (M0b). */
+    "llm.transport": LlmTransport
+    /** Almacén namespaced de snapshots (M0b). */
+    "llm.cache": LlmCache
     llm: Llm
     tools: ToolSet
     session: Session

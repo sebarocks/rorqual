@@ -1,6 +1,7 @@
 /** Puertos y datos de despliegue falsos para las pruebas del lanzador. */
+import { type Llm, staticModels } from "@rorqual/harness"
 import type {
-  Llm,
+  CredentialFileSystem,
   ProfileReader,
   ServeFn,
   SessionFileSystem,
@@ -47,6 +48,28 @@ export function memoryFileSystem(): SessionFileSystem {
   }
 }
 
+/**
+ * Filesystem de credenciales en memoria.
+ *
+ * `files` queda expuesto para que una prueba compruebe el contenido del almacén sin abrir el home
+ * real; el puerto cumple el contrato de `writePrivateFile` (publicación de todo el contenido).
+ */
+export function memoryCredentialFileSystem(): CredentialFileSystem & {
+  readonly files: Map<string, string>
+} {
+  const files = new Map<string, string>()
+  return {
+    files,
+    ensureDirectory: () => Promise.resolve(),
+    readTextFile: (path) => Promise.resolve(files.get(path)),
+    writePrivateFile: (path, content) => {
+      files.set(path, content)
+      return Promise.resolve()
+    },
+    remove: (path) => Promise.resolve(void files.delete(path)),
+  }
+}
+
 /** LLM de eco: responde el último mensaje de usuario; no usa red. */
 export function echoLlm(): Llm {
   return {
@@ -57,9 +80,22 @@ export function echoLlm(): Llm {
   }
 }
 
-/** Datos de despliegue por defecto: LLM de eco, sin tools y con la composición de sesión estándar. */
-export function rootOptions(overrides: Partial<RootOptions> = {}): RootOptions {
-  return { llm: echoLlm(), tools: [], ...overrides }
+/**
+ * Datos de despliegue por defecto: LLM de eco, sin tools y con la composición de sesión estándar.
+ *
+ * Acepta `llm` porque las pruebas siguen pensando en un `Llm` y no en una ref: el ayudante lo
+ * envuelve en `staticModels` con la ref `fake:fake` (M0a). Un `models` explícito gana.
+ */
+export function rootOptions(
+  overrides: Partial<RootOptions> & { readonly llm?: Llm } = {},
+): RootOptions {
+  const { llm, ...rest } = overrides
+  const ref = { provider: "fake", model: "fake" } as const
+  return {
+    models: staticModels([{ ref, llm: llm ?? echoLlm() }], { default: ref }),
+    tools: [],
+    ...rest,
+  }
 }
 
 /** Puertos base con salida capturada, para inspeccionar lo que imprime el lanzador. */

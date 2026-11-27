@@ -20,12 +20,14 @@ import {
   llmProvider,
   localFileSystemBackend,
   type LocalFileSystemPort,
+  modelsProvider,
   runManagerComponent,
   type SessionCompositionEntry,
   sessionStoreComponent,
+  staticModels,
   toolsProvider,
 } from "../mod.ts"
-import { MemorySessionFileSystem } from "./support/harness.ts"
+import { MemorySessionFileSystem, TEST_MODEL } from "./support/harness.ts"
 
 /** Puerto de rutas suficiente para construir la entrada; no se usa al validar opciones. */
 const fileSystem: LocalFileSystemPort = {
@@ -360,10 +362,14 @@ Deno.test("composición: un backend completo monta todas las familias de fs (D25
 Deno.test("composición: el árbol rico registra las tools de lectura y escritura", async () => {
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
-  await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "ok" }) })).await()
+  const llm = { complete: () => Promise.resolve({ content: "ok" }) }
+  await ctx.use(llmProvider(llm)).await()
+  await ctx.use(modelsProvider(staticModels([{ ref: TEST_MODEL, llm }], { default: TEST_MODEL })))
+    .await()
   await ctx.use(toolsProvider([])).await()
   await ctx.use(sessionStoreComponent({
     directory: "/sessions",
+    model: TEST_MODEL,
     workspace: "/workspace",
     fileSystem: new MemorySessionFileSystem(),
     composition: componentsOf(entry()),
@@ -400,10 +406,14 @@ Deno.test("composición: el Creator monta despliegue y autoría; sin store falla
 
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
-  await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "ok" }) })).await()
+  const llm = { complete: () => Promise.resolve({ content: "ok" }) }
+  await ctx.use(llmProvider(llm)).await()
+  await ctx.use(modelsProvider(staticModels([{ ref: TEST_MODEL, llm }], { default: TEST_MODEL })))
+    .await()
   await ctx.use(toolsProvider([])).await()
   await ctx.use(sessionStoreComponent({
     directory: "/sessions",
+    model: TEST_MODEL,
     workspace: "/workspace",
     fileSystem: new MemorySessionFileSystem(),
     composition: entry.build({}).map((node) => node.component),
@@ -433,10 +443,14 @@ Deno.test("composición: con store se monta el host de extensiones sin tools de 
   const store = emptyExtensionStore()
   const ctx = Context.create()
   await ctx.use(eventsComponent()).await()
-  await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "ok" }) })).await()
+  const llm = { complete: () => Promise.resolve({ content: "ok" }) }
+  await ctx.use(llmProvider(llm)).await()
+  await ctx.use(modelsProvider(staticModels([{ ref: TEST_MODEL, llm }], { default: TEST_MODEL })))
+    .await()
   await ctx.use(toolsProvider([])).await()
   await ctx.use(sessionStoreComponent({
     directory: "/sessions",
+    model: TEST_MODEL,
     workspace: "/workspace",
     fileSystem: new MemorySessionFileSystem(),
     composition: entry({ extensionStore: store }).build({}).map((node) => node.component),

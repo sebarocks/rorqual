@@ -23,7 +23,7 @@ import {
   healthComponent,
   jsonWireComponent,
   limitsComponent,
-  llmProvider,
+  modelsProvider,
   observeComponent,
   ownerAccessComponent,
   runManagerComponent,
@@ -31,6 +31,7 @@ import {
   sessionRoutesComponent,
   sessionStoreComponent,
   sseComponent,
+  staticModels,
   type ToolDefinition,
   toolsProvider,
   trustComponent,
@@ -83,23 +84,28 @@ const runCommand: ToolDefinition = {
 
 const TOKEN = "smoke-token"
 
+const MODEL = { provider: "smoke", model: "smoke" } as const
+
 const ctx = Context.create()
 await ctx.use(eventsComponent()).await()
-await ctx.use(llmProvider({
-  complete({ messages }) {
-    const input = messages.filter((message) => message.role === "user").at(-1)?.content
-    const alreadyRan = messages.some((message) => message.role === "tool")
-    // Solo el mensaje «guarded» pide la tool, y solo en el primer turno: así el ciclo de approval
-    // es determinista y el resto del smoke sigue siendo el de siempre.
-    if (input === "guarded" && !alreadyRan) {
-      return Promise.resolve({
-        content: "",
-        toolCalls: [{ id: "call-1", name: "run_command", input: {} }],
-      })
-    }
-    return Promise.resolve({ content: "smoke answer" })
+await ctx.use(modelsProvider(staticModels([{
+  ref: MODEL,
+  llm: {
+    complete({ messages }) {
+      const input = messages.filter((message) => message.role === "user").at(-1)?.content
+      const alreadyRan = messages.some((message) => message.role === "tool")
+      // Solo el mensaje «guarded» pide la tool, y solo en el primer turno: así el ciclo de approval
+      // es determinista y el resto del smoke sigue siendo el de siempre.
+      if (input === "guarded" && !alreadyRan) {
+        return Promise.resolve({
+          content: "",
+          toolCalls: [{ id: "call-1", name: "run_command", input: {} }],
+        })
+      }
+      return Promise.resolve({ content: "smoke answer" })
+    },
   },
-})).await()
+}], { default: MODEL }))).await()
 await ctx.use(toolsProvider([calculateTool()])).await()
 // La tool se registra en el árbol raíz y viaja al registro de cada sesión con su política.
 ctx.tools.register(runCommand)
@@ -107,6 +113,7 @@ await ctx.use(sessionStoreComponent({
   directory: "smoke",
   workspace: Deno.cwd(),
   fileSystem: memoryFileSystem(),
+  model: MODEL,
   composition: [approvalComponent(), agentComponent()],
 })).await()
 await ctx.use(runManagerComponent()).await()

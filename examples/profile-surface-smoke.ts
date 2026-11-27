@@ -17,6 +17,7 @@ import {
   type Llm,
   readArtifactTree,
   type SessionFileSystem,
+  staticModels,
 } from "@rorqual/harness"
 import { compose, defaultModes, type LauncherPorts, type Selection } from "@rorqual/launcher"
 import { denoServe } from "@rorqual/platform-deno"
@@ -134,7 +135,11 @@ const ports: LauncherPorts = {
   extensionStore: await surfaceStore(),
 }
 
-const handle = await compose(defaultModes(), selection, ports, { llm, tools: [] })
+const models = staticModels(
+  [{ ref: { provider: "smoke", model: "smoke" }, llm }],
+  { default: { provider: "smoke", model: "smoke" } },
+)
+const handle = await compose(defaultModes(), selection, ports, { models, tools: [] })
 try {
   let address = handle.ctx.http.facts
   for (let attempt = 0; address.port === 0 && attempt < 100; attempt++) {

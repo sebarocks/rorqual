@@ -27,8 +27,8 @@ import {
   healthComponent,
   jsonWireComponent,
   limitsComponent,
-  llmProvider,
   type LlmResponse,
+  modelsProvider,
   observeComponent,
   ownerAccessComponent,
   runManagerComponent,
@@ -36,6 +36,7 @@ import {
   sessionRoutesComponent,
   sessionStoreComponent,
   sseComponent,
+  staticModels,
   type ToolDefinition,
   toolsProvider,
   trustComponent,
@@ -187,6 +188,8 @@ const runCommand: ToolDefinition = {
   execute: () => "ran",
 }
 
+const MODEL = { provider: "smoke", model: "smoke" } as const
+
 const ctx = Context.create()
 await ctx.use(eventsComponent()).await()
 /** Respuesta determinista del stub; la comparten `complete` y `stream`. */
@@ -199,26 +202,30 @@ function respond(messages: ReadonlyArray<{ role: string; content: string }>): Ll
   return { content: "smoke answer" }
 }
 
-await ctx.use(llmProvider({
-  complete({ messages }) {
-    return Promise.resolve(respond(messages))
+await ctx.use(modelsProvider(staticModels([{
+  ref: MODEL,
+  llm: {
+    complete({ messages }) {
+      return Promise.resolve(respond(messages))
+    },
+    // El stub también transmite: el smoke ejercita los deltas de punta a punta (M1).
+    async *stream({ messages }) {
+      const response = respond(messages)
+      if (response.content) {
+        yield { type: "content", text: "smoke " } as const
+        yield { type: "content", text: "answer" } as const
+      }
+      yield { type: "done", response } as const
+    },
   },
-  // El stub también transmite: el smoke ejercita los deltas de punta a punta (M1).
-  async *stream({ messages }) {
-    const response = respond(messages)
-    if (response.content) {
-      yield { type: "content", text: "smoke " } as const
-      yield { type: "content", text: "answer" } as const
-    }
-    yield { type: "done", response } as const
-  },
-})).await()
+}], { default: MODEL }))).await()
 await ctx.use(toolsProvider([calculateTool()])).await()
 ctx.tools.register(runCommand)
 await ctx.use(sessionStoreComponent({
   directory: "smoke",
   workspace: Deno.cwd(),
   fileSystem: memoryFileSystem(),
+  model: MODEL,
   composition: [approvalComponent(), agentComponent()],
 })).await()
 await ctx.use(runManagerComponent()).await()

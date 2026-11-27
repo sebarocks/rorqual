@@ -47,36 +47,43 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 15         | A2.1: identidad del árbol              | cerrada  | 1099              |
 | Etapa 16         | A2.2: plan del perfil y cierre         | cerrada  | 1115              |
 | Etapa 17         | A2.3: recolección y registro del plan  | cerrada  | 1121              |
-| Etapa 18         | B.1: puertos y stop del modo          | cerrada  | 1124              |
-| Etapa 19         | B.2: el modo desde el store           | cerrada  | 1129              |
-| Etapa 20         | B.3: la tarjeta de plan               | cerrada  | 1135              |
-| Etapa 21         | B.4: el modo de mensajería            | cerrada  | 1137              |
-| Etapa 22         | M24.1: núcleo de skills               | cerrada  | 1185              |
-| Etapa 23         | M24.2: superficie `/skills`           | cerrada  | 1190              |
-| Etapa 24         | M24.3: `/skill` y subagentes          | cerrada  | 1195              |
-| Etapa 25         | M24.4: conformidad y cierre           | cerrada  | 1195              |
+| Etapa 18         | B.1: puertos y stop del modo           | cerrada  | 1124              |
+| Etapa 19         | B.2: el modo desde el store            | cerrada  | 1129              |
+| Etapa 20         | B.3: la tarjeta de plan                | cerrada  | 1135              |
+| Etapa 21         | B.4: el modo de mensajería             | cerrada  | 1137              |
+| Etapa 22         | M24.1: núcleo de skills                | cerrada  | 1185              |
+| Etapa 23         | M24.2: superficie `/skills`            | cerrada  | 1190              |
+| Etapa 24         | M24.3: `/skill` y subagentes           | cerrada  | 1195              |
+| Etapa 25         | M24.4: conformidad y cierre            | cerrada  | 1195              |
 | Etapa 26         | Fase 16: contención de procesos (P9.3) | cerrada  | 1235              |
 | Etapa 27         | Fase 17: `fs` atómico y `apply_patch`  | cerrada  | 1320              |
+| Etapa 28         | M17b se reclasifica (D262)             | cerrada  | —                 |
 | Etapa 29         | M17b: cola de entrada y comandos       | cerrada  | 1325              |
+| Etapa 30         | Ejemplos fuera del producto (D264)     | cerrada  | 1326              |
+| Etapa 31         | Smoke de autoría y deuda P49           | cerrada  | 1326              |
+| Etapa 32         | Smoke de capacidad de autoría          | cerrada  | 1326              |
+| Etapa 33         | Proveedores de modelo (D265–D281)      | decidida | —                 |
+| Etapa 34         | M0a: kernel de proveedores             | cerrada  | 3524              |
+| Etapa 35         | M0b: transporte, caché y superficie    | cerrada  | 3563              |
+| Etapa 36         | M0c: credenciales por referencia       | cerrada  | 3601              |
 
 La columna numérica conserva la numeración del roadmap original —la fila 17 es M18—; las fases de
 los planes archivados se numeran por archivo (`fase-16`: contención, `fase-17`: `fs`).
 
-La suite vigente es **1325** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
-suite de plataforma es **30/31/30** y el contrato de modos **21/21/21** en los tres hosts. El
-formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156).
-**La Fase 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por
-`(perfil, hash)` y tools), M16.3 (builder y análisis) y M16.4 (Creator, recarga automática y e2e)
-están hechas; M16.5 (publicación del paquete de autoría) queda fuera de alcance por ahora.
-**Serve y web (M18, D179) están cerrados**: son composiciones de plugins sobre el carrier nuevo y la
-deuda P21 quedó cerrada. **M11 (subagentes) está cerrada** (D193–D200), con la
-entrada `delegating` y el fan-out acotado. **M17.1–M17.4 y M17b están cerradas** (D263): la entrega
-(b) añadió la cola de entrada por sesión ([`archive/m17b-plan.md`](archive/m17b-plan.md), S1) y los
-comandos `/status` y `/approvals` (S2), con `/export` descartado; el plan está archivado y S3/S4
-siguen en la propuesta de TUI ([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la
-deuda abierta sigue en el log. **M21 (ACP para editores) está
-cerrada** (M21.1–M21.6, D184–D192): tools y diffs se validaron contra un editor real. **El nivel 3
-está cerrado**: 24 decisiones (D201–D225) y las etapas A1, A2 y B hechas
+La suite vigente es **1393** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
+suite de plataforma es **31/32/30** y el contrato de modos **21/21/21** en los tres hosts. El
+formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156). **La Fase
+14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y
+tools), M16.3 (builder y análisis) y M16.4 (Creator, recarga automática y e2e) están hechas; M16.5
+(publicación del paquete de autoría) queda fuera de alcance por ahora. **Serve y web (M18, D179)
+están cerrados**: son composiciones de plugins sobre el carrier nuevo y la deuda P21 quedó cerrada.
+**M11 (subagentes) está cerrada** (D193–D200), con la entrada `delegating` y el fan-out acotado.
+**M17.1–M17.4 y M17b están cerradas** (D263): la entrega (b) añadió la cola de entrada por sesión
+([`archive/m17b-plan.md`](archive/m17b-plan.md), S1) y los comandos `/status` y `/approvals` (S2),
+con `/export` descartado; el plan está archivado y S3/S4 siguen en la propuesta de TUI
+([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la deuda abierta sigue en el log. **M21 (ACP para
+editores) está cerrada** (M21.1–M21.6, D184–D192): tools y diffs se validaron contra un editor real.
+**El nivel 3 está cerrado**: 24 decisiones (D201–D225) y las etapas A1, A2 y B hechas
 ([`nivel-3.md`](nivel-3.md)). **M24 (skills) está cerrada** (M24.1–M24.4, D228–D232): el formato
 Agent Skills se descubre, se anuncia en el prompt y se activa con `load_skill`, desde la CLI con
 `/skills` y `/skill`; deja la deuda **P31–P34**. **La Fase 16 está cerrada** (D233–D238): el sandbox
@@ -1465,8 +1472,9 @@ ello. Lo que sí queda abierto es la deuda **P19** (bundler real, multi-archivo,
 de perfil, UI de extensiones y recolección) y **P20** (confirmación tipada).
 
 **Lo que sigue.** **M11 (subagentes)**, la mejora más cara y la última del backlog por coste, y la
-deuda de cada ficha en [`mejoras-pendientes.md`](archive/mejoras-pendientes.md). Con la Fase 14 cerrada, el
-proyecto no tiene fases abiertas: lo que queda son mejoras del backlog que se gradúan en su momento.
+deuda de cada ficha en [`mejoras-pendientes.md`](archive/mejoras-pendientes.md). Con la Fase 14
+cerrada, el proyecto no tiene fases abiertas: lo que queda son mejoras del backlog que se gradúan en
+su momento.
 
 ---
 
@@ -1732,21 +1740,22 @@ decisión futura, no un pendiente heredado. Siguen sin consumidor `policy` y `Pr
   conexión ni base URL: `app.js` usa el origen de la página y la cookie viaja sola. Un `401` ya no
   es un error genérico: el cliente dice que hay que abrir el enlace de lanzamiento. La lógica pura
   de `web/lib/` no cambió.
-- **Catálogo único de assets.** `hosts/shared/assets.ts` es el único sitio donde viven rutas, tipos y
-  CSP. Deno y Bun aportan textos; Node lee del disco. La tabla falla al construirse si a un host le
-  falta un archivo del catálogo o si declara uno que no se sirve.
+- **Catálogo único de assets.** `hosts/shared/assets.ts` es el único sitio donde viven rutas, tipos
+  y CSP. Deno y Bun aportan textos; Node lee del disco. La tabla falla al construirse si a un host
+  le falta un archivo del catálogo o si declara uno que no se sirve.
 - **CSP y CORS.** La CSP pasa a `default-src 'self'` con `connect-src 'self'`: sin destinos externos
   no hay a dónde mandar la sesión. `web` deja de montar `http.cors` y pierde `--origins`; `serve`
   conserva ambos.
 - **Fallo encontrado al cerrar el catálogo.** `app.js` importaba `./lib/streaming.js` y ningún host
-  servía esa ruta: el cliente quedaba en blanco con un `404` de módulo. El smoke comprobaba una lista
-  de rutas copiada a mano que tampoco lo incluía, así que nadie lo veía. Ahora el smoke deriva las
-  rutas del catálogo y comprueba **cada import de `app.js`** contra él.
+  servía esa ruta: el cliente quedaba en blanco con un `404` de módulo. El smoke comprobaba una
+  lista de rutas copiada a mano que tampoco lo incluía, así que nadie lo veía. Ahora el smoke deriva
+  las rutas del catálogo y comprueba **cada import de `app.js`** contra él.
 
-**Validación.** 5 pruebas del catálogo (rutas únicas, falta y sobra de archivos, 404/405/HEAD, CSP de
-mismo origen), la prueba de composición `web` reescrita al flujo de lanzamiento —cookie, redirección,
-un solo uso y ausencia del token del operador en la salida— y `smoke:web` con 36 comprobaciones,
-incluida la de imports contra catálogo. La suite queda en **930** pruebas y `deno task verify` en 0.
+**Validación.** 5 pruebas del catálogo (rutas únicas, falta y sobra de archivos, 404/405/HEAD, CSP
+de mismo origen), la prueba de composición `web` reescrita al flujo de lanzamiento —cookie,
+redirección, un solo uso y ausencia del token del operador en la salida— y `smoke:web` con 36
+comprobaciones, incluida la de imports contra catálogo. La suite queda en **930** pruebas y
+`deno task verify` en 0.
 
 ### M20 — Superficie por perfil (S3-lite, D182)
 
@@ -1790,8 +1799,8 @@ arranque.
 **Validación.** 6 pruebas nuevas en `rorqual/tests/extensions.test.ts` —`mount` en manifiesto,
 índice y aprobación; el host de sesión no monta superficie; el host de superficie monta y su ruta
 responde; un `inject` que el proceso no publica se reporta—, 2 en `launcher/tests/modes.test.ts`
-—`serve` monta la superficie del perfil seleccionado y no la monta sin perfil— y `smoke:surface`
-con 5 comprobaciones contra un `serve` real. La suite queda en **938** pruebas y `deno task verify`
+—`serve` monta la superficie del perfil seleccionado y no la monta sin perfil— y `smoke:surface` con
+5 comprobaciones contra un `serve` real. La suite queda en **938** pruebas y `deno task verify`
 en 0.
 
 ## Etapa 8 — M22 (markdown en el cliente web)
@@ -1800,28 +1809,27 @@ en 0.
 
 El cliente pinta los mensajes como texto literal en cuatro sitios de `web/app.js`
 ([`app.js`](../web/app.js#L591), `:598`, `:605` y `:621`), y la comparación lo tenía por la primera
-brecha visible de producto (P0 #2 de la comparativa del modo web).
-El plan queda en [`markdown-cliente-web.md`](markdown-cliente-web.md), con las cuatro opciones de
-tokenizador y las cuatro de streaming con sus costes; esta entrada registra la decisión, no la
-implementación.
+brecha visible de producto (P0 #2 de la comparativa del modo web). El plan queda en
+[`markdown-cliente-web.md`](markdown-cliente-web.md), con las cuatro opciones de tokenizador y las
+cuatro de streaming con sus costes; esta entrada registra la decisión, no la implementación.
 
-**Qué cambia (cuando se implemente).** Un asset vendorizado —`marked@18.2.0`, 50.508 B, MIT,
-sha256 `162194ea902a9d6eca6011bb42b5732991ca650e017d0375b76f4204810c6c14`, sin dependencias, sin DOM
-ni `eval`— del que se usa **solo** `lexer`; un mapper propio de tokens a nodos en
+**Qué cambia (cuando se implemente).** Un asset vendorizado —`marked@18.2.0`, 50.508 B, MIT, sha256
+`162194ea902a9d6eca6011bb42b5732991ca650e017d0375b76f4204810c6c14`, sin dependencias, sin DOM ni
+`eval`— del que se usa **solo** `lexer`; un mapper propio de tokens a nodos en
 `web/lib/markdown.js`, con la fábrica de nodos inyectada para probarlo sin DOM; render al cerrar el
 mensaje (opción 1); estilos acotados a `.message-content`; y una entrada en el catálogo más los dos
 hosts que declaran cada archivo. Nada de servidor.
 
 **D183 · El tokenizador se presta y el render se escribe.** Se descarta `marked.parse()` → HTML
-porque marked **no sanea** —`<img src=x onerror=…>` y `href="javascript:"` pasan tal cual, verificado
-contra la versión pineada— y dejar la CSP como única barrera para HTML del modelo no es el trato que
-este cliente acepta; con `lexer` el HTML crudo llega como token y se neutraliza en el mapper. Se
-descarta el parser propio porque el mapper se escribe igual en los dos caminos y el riesgo real está
-en el tokenizador —precedencia de énfasis, listas anidadas—, no en el mapeo. Se descarta el
-incremental real (2c) porque su precio en DSH —360 líneas de incremental más 552 de test, con React
-y build— no se traslada a un cliente que no tiene ninguno de los dos: el sellado por bloques (2b)
-queda como incremento posterior. El vendor se registra con la disciplina de procedencia de
-[`modelo-extensiones.md`](modelo-extensiones.md) §7 —versión, hash y licencia— y no se llama
+porque marked **no sanea** —`<img src=x onerror=…>` y `href="javascript:"` pasan tal cual,
+verificado contra la versión pineada— y dejar la CSP como única barrera para HTML del modelo no es
+el trato que este cliente acepta; con `lexer` el HTML crudo llega como token y se neutraliza en el
+mapper. Se descarta el parser propio porque el mapper se escribe igual en los dos caminos y el
+riesgo real está en el tokenizador —precedencia de énfasis, listas anidadas—, no en el mapeo. Se
+descarta el incremental real (2c) porque su precio en DSH —360 líneas de incremental más 552 de
+test, con React y build— no se traslada a un cliente que no tiene ninguno de los dos: el sellado por
+bloques (2b) queda como incremento posterior. El vendor se registra con la disciplina de procedencia
+de [`modelo-extensiones.md`](modelo-extensiones.md) §7 —versión, hash y licencia— y no se llama
 «auditable». La decisión es barata de deshacer: revertir a parser propio solo cambia
 `web/lib/markdown.js`.
 
@@ -1834,28 +1842,29 @@ herramienta no reescriba el dist. Los tres hosts responden 200 con `text/javascr
 tabla sigue fallando cerrada si un host no declara el archivo, la suite queda en **938** pruebas y
 `smoke:web` en verde.
 
-**Hecho (M22.2).** `web/lib/markdown.js` mapea los tokens de marked a nodos con la fábrica
-inyectada —`create(tag, props, children)` más `create.text(value)`, que es lo que `el()` no
-construye— y no toca el DOM: los `html` crudos salen como texto, los enlaces solo admiten `http:`,
-`https:`, `mailto:` y `#`, las imágenes quedan en su texto alternativo, el lenguaje de un fence se
-sanea antes de ir a la clase y la alineación de tabla va por clase porque la CSP bloquea `style` en
-línea. `web/tests/markdown.test.ts` añade **23 pruebas** puras, con un `create` falso, incluida una
-que fija el contrato de tokens de `marked@18.2.0` para que un bump que lo cambie falle ahí y no en
-el render.
+**Hecho (M22.2).** `web/lib/markdown.js` mapea los tokens de marked a nodos con la fábrica inyectada
+—`create(tag, props, children)` más `create.text(value)`, que es lo que `el()` no construye— y no
+toca el DOM: los `html` crudos salen como texto, los enlaces solo admiten `http:`, `https:`,
+`mailto:` y `#`, las imágenes quedan en su texto alternativo, el lenguaje de un fence se sanea antes
+de ir a la clase y la alineación de tabla va por clase porque la CSP bloquea `style` en línea.
+`web/tests/markdown.test.ts` añade **23 pruebas** puras, con un `create` falso, incluida una que
+fija el contrato de tokens de `marked@18.2.0` para que un bump que lo cambie falle ahí y no en el
+render.
 
 **Hecho (M22.3).** `app.js` gana `messageContent(text)` —un `<div class="message-content">` con los
 nodos del mapper— en assistant y user, y el resultado huérfano de tool pasa a `<pre>`; el texto en
 vuelo sigue literal hasta que el mensaje cierra (opción 1). `lib/markdown.js` entra en el catálogo y
 en los hosts Deno y Bun, y `styles.css` añade los bloques del markdown —párrafos, títulos, listas,
-cita, `hr`, `pre`/`code`, tabla con scroll y `md-align-*`/`md-task`/`md-image`—, con `pre-wrap` en el
-contenedor para conservar los saltos de línea simples que ya se veían.
+cita, `hr`, `pre`/`code`, tabla con scroll y `md-align-*`/`md-task`/`md-image`—, con `pre-wrap` en
+el contenedor para conservar los saltos de línea simples que ya se veían.
 
-**Validación.** **961** pruebas (23 nuevas del mapper), `smoke:web` con 36 comprobaciones, `deno task
-verify` en 0, y `deno check` y `deno fmt --check` limpios sobre `app.js`. El smoke deja de mirar solo
-`app.js`: recorre los imports relativos de todos los JS servidos —el mapper y su vendor incluidos— y
-falla si alguno no está en el catálogo; se comprobó en negativo, rompiendo el import del vendor y
-viendo el smoke fallar. Sin pruebas de DOM: el navegador no entra en esta mejora y el nodo en vuelo
-queda fuera de riesgo por la opción 1, que no lo re-renderiza.
+**Validación.** **961** pruebas (23 nuevas del mapper), `smoke:web` con 36 comprobaciones,
+`deno task
+verify` en 0, y `deno check` y `deno fmt --check` limpios sobre `app.js`. El smoke deja
+de mirar solo `app.js`: recorre los imports relativos de todos los JS servidos —el mapper y su
+vendor incluidos— y falla si alguno no está en el catálogo; se comprobó en negativo, rompiendo el
+import del vendor y viendo el smoke fallar. Sin pruebas de DOM: el navegador no entra en esta mejora
+y el nodo en vuelo queda fuera de riesgo por la opción 1, que no lo re-renderiza.
 
 **Queda.** El sellado por bloques (2b) y el resaltado de código (P0 #4) no son parte de M22 y siguen
 en el backlog. Las sesiones guardadas en el repo son de humo —19 mensajes de assistant, un fence y
@@ -1873,8 +1882,8 @@ tarjeta genérica (la comparativa del modo web).
 el resumen que produce [`web/lib/tool-result.js`](../web/lib/tool-result.js): líneas y bytes, el
 código de salida de `run_command`, la operación y el tamaño de una escritura, o el fallo —en rojo,
 porque esconder un error tras un clic sería lo peor que puede hacer el plegado—. El JSON de la
-llamada sigue a la vista, y el resultado huérfano de un `tool` sin llamada en la ventana usa el mismo
-bloque.
+llamada sigue a la vista, y el resultado huérfano de un `tool` sin llamada en la ventana usa el
+mismo bloque.
 
 **Por qué el estado no vive en el nodo.** El transcript se repinta entero con cada mensaje
 (`replaceChildren`), así que un `<details>` abierto se cerraría en el siguiente `run.message`:
@@ -1895,8 +1904,7 @@ en verde con el asset nuevo en el catálogo y en los hosts Deno, Node y Bun, y `
 suite no tiene navegador.
 
 **Queda.** El JSON de la llamada sigue visible entero —`write_file` lleva ahí el contenido que
-escribe—; plegarlo o darle formato por tool es el P0 #3 de
-la comparativa del modo web.
+escribe—; plegarlo o darle formato por tool es el P0 #3 de la comparativa del modo web.
 
 ## Etapa 8 — M21 (ACP para editores)
 
@@ -1904,41 +1912,42 @@ la comparativa del modo web.
 
 Un editor —Zed y cualquier cliente ACP— arranca un agente como proceso hijo y habla JSON-RPC por
 `stdin`/`stdout`. Rorqual no podía ser ese hijo: sus transportes eran HTTP/SSE (`serve`/`web`) y
-terminal (`repl`). El plan queda en [`modo-acp.md`](modo-acp.md), con el subconjunto congelado contra
-el esquema v1 estable y el reparto entre harness y lanzador; estas tres decisiones lo cierran y
-M21.1 + M21.3 lo implementan.
+terminal (`repl`). El plan queda en [`modo-acp.md`](modo-acp.md), con el subconjunto congelado
+contra el esquema v1 estable y el reparto entre harness y lanzador; estas tres decisiones lo cierran
+y M21.1 + M21.3 lo implementan.
 
-**D184 · Un proceso por workspace, y el protocolo vive en el harness.** La raíz de `fs` y el `cwd` de
-`shell` salen de `layout.workspace` al construir la composición, así que un `session/new { cwd }` con
-otro directorio pediría algo que el proceso no puede honrar: se rechaza con `-32602` y un mensaje que
-dice cuál es el workspace, y `additionalDirectories` se rechaza igual. La alternativa —composición por
-sesión— arrastra `SessionCompositionEntry.build(options, session)` y con ella M13.3, y no entra por la
-puerta de un transporte. El código vive en [`rorqual/src/acp/`](../rorqual/src/acp/) como plugin del
-harness (coherente con D179/D182) y el modo en
-[`launcher/src/modes/acp.ts`](../launcher/src/modes/acp.ts). Se escribe con la forma del Anexo A.5
-—puertos declarados, conexión en el componente y no en el árbol de sesiones, nada de perfil— porque
-no cuesta una línea más. El ciclo de una tool no necesita eventos nuevos: el loop apunta el mensaje
-`assistant` **antes** de ejecutar las tools y el append notifica de forma síncrona, así que
-`tool_call` sale con `status: "in_progress"` justo antes de que la tool corra; lo único que falta es
-`toolCallId` en el seam, y se suple porque las tools se ejecutan en secuencia (una llamada en vuelo
-por sesión, declarada como invariante). MCP del cliente y `systemPrompt` se rechazan con `-32602` en
-vez de ignorarse, y `session/fork` no se implementa porque **no existe en ACP v1**.
+**D184 · Un proceso por workspace, y el protocolo vive en el harness.** La raíz de `fs` y el `cwd`
+de `shell` salen de `layout.workspace` al construir la composición, así que un `session/new { cwd }`
+con otro directorio pediría algo que el proceso no puede honrar: se rechaza con `-32602` y un
+mensaje que dice cuál es el workspace, y `additionalDirectories` se rechaza igual. La alternativa
+—composición por sesión— arrastra `SessionCompositionEntry.build(options, session)` y con ella
+M13.3, y no entra por la puerta de un transporte. El código vive en
+[`rorqual/src/acp/`](../rorqual/src/acp/) como plugin del harness (coherente con D179/D182) y el
+modo en [`launcher/src/modes/acp.ts`](../launcher/src/modes/acp.ts). Se escribe con la forma del
+Anexo A.5 —puertos declarados, conexión en el componente y no en el árbol de sesiones, nada de
+perfil— porque no cuesta una línea más. El ciclo de una tool no necesita eventos nuevos: el loop
+apunta el mensaje `assistant` **antes** de ejecutar las tools y el append notifica de forma
+síncrona, así que `tool_call` sale con `status: "in_progress"` justo antes de que la tool corra; lo
+único que falta es `toolCallId` en el seam, y se suple porque las tools se ejecutan en secuencia
+(una llamada en vuelo por sesión, declarada como invariante). MCP del cliente y `systemPrompt` se
+rechazan con `-32602` en vez de ignorarse, y `session/fork` no se implementa porque **no existe en
+ACP v1**.
 
 **D185 · El diagnóstico es un canal del lanzador, y el plazo de aprobación es suyo.** `stdout` es el
 canal del protocolo y el riesgo no estaba solo en el modo: el lanzador imprimía ayuda y **todos los
 errores de arranque** en `output`. `LauncherPorts.diagnostics` es opcional, los tres arneses lo
 resuelven a `console.error` y `launch.ts` lo prefiere para los fallos y cae en `output` cuando no
 está, así que `repl`, `serve` y `web` no cambian; las presentaciones que el usuario pide (`--help`,
-`--show`) siguen por `output`. En el otro extremo, el plazo de aprobación por defecto (cinco minutos)
-se queda corto para una tarjeta que cierra una persona: el puente sube el plazo de **su** sesión a
-`MAX_TIMEOUT_MS` con `ApprovalService.update`, que es autoridad por sesión y no un global. La
-respuesta tardía de un cliente a una petición abandonada se descarta en la conexión en vez de
+`--show`) siguen por `output`. En el otro extremo, el plazo de aprobación por defecto (cinco
+minutos) se queda corto para una tarjeta que cierra una persona: el puente sube el plazo de **su**
+sesión a `MAX_TIMEOUT_MS` con `ApprovalService.update`, que es autoridad por sesión y no un global.
+La respuesta tardía de un cliente a una petición abandonada se descarta en la conexión en vez de
 convertirse en error de protocolo.
 
 **D186 · Protocolo propio y `loadSession` fuera de v1.** Se escriben los tipos del subconjunto en
 `protocol.ts`, congelados contra el esquema v1, y un smoke que habla JSON-RPC crudo: el SDK oficial
-arrastra validadores generados y rompe la regla de cero dependencias de runtime. `JsonRpcPeer` de MCP
-no se reutiliza —está escrito del lado cliente y responde `-32601` a toda petición entrante—; se
+arrastra validadores generados y rompe la regla de cero dependencias de runtime. `JsonRpcPeer` de
+MCP no se reutiliza —está escrito del lado cliente y responde `-32601` a toda petición entrante—; se
 comparte el framing, no la clase. `session/load` queda para M21.6: exige reenviar el historial y hay
 que decidir antes qué se hace con la compactación y con los `toolCalls` históricos. `session/resume`
 continúa sin repetir mensajes.
@@ -1947,23 +1956,24 @@ continúa sin repetir mensajes.
 `authenticate`, `session/new` con validación de `cwd`, `session/list`, `session/resume`,
 `session/close` (idempotente: una sesión desconocida responde `{}`), `session/delete`,
 `session/prompt` con streaming, `session/cancel` y `$/cancel_request`. Se implementa además M21.2
-—`list`/`resume`/`close`/`delete`— porque comparte registro y transporte con M21.1 y separarlo dejaba
-media API sin probar. Las actualizaciones son `agent_message_chunk` desde `run.delta` —el mensaje
-`assistant` cerrado **no** se reenvía, que es la invariante 7 y el fallo que produciría texto
-duplicado—, `tool_call`/`tool_call_update` desde los roles del transcript, `usage_update` solo si el
-despliegue declara la ventana del modelo, y los mensajes `system` no se proyectan. La aprobación
-mapea las cuatro opciones de ACP a la decisión y el ámbito de la capacidad —`allow_always` y
-`reject_always` solo se ofrecen si `scopes()` incluye `workspace`, y sin almacén de reglas no se
-finge que se recuerda—, y el `diff` se reconstruye del `before`/`after` que ya devuelve `fs`, con
-tope por lado y caída a texto.
+—`list`/`resume`/`close`/`delete`— porque comparte registro y transporte con M21.1 y separarlo
+dejaba media API sin probar. Las actualizaciones son `agent_message_chunk` desde `run.delta` —el
+mensaje `assistant` cerrado **no** se reenvía, que es la invariante 7 y el fallo que produciría
+texto duplicado—, `tool_call`/`tool_call_update` desde los roles del transcript, `usage_update` solo
+si el despliegue declara la ventana del modelo, y los mensajes `system` no se proyectan. La
+aprobación mapea las cuatro opciones de ACP a la decisión y el ámbito de la capacidad
+—`allow_always` y `reject_always` solo se ofrecen si `scopes()` incluye `workspace`, y sin almacén
+de reglas no se finge que se recuerda—, y el `diff` se reconstruye del `before`/`after` que ya
+devuelve `fs`, con tope por lado y caída a texto.
 
 **Validación.** 45 pruebas nuevas en [`acp-content.test.ts`](../rorqual/tests/acp-content.test.ts)
 (13, puras), [`acp-connection.test.ts`](../rorqual/tests/acp-connection.test.ts) (10, framing, ids,
 cancelación y límites) y [`acp-server.test.ts`](../rorqual/tests/acp-server.test.ts) (20, extremo a
-extremo con el store real y un LLM simulado), más 2 del lanzador para el canal de diagnóstico. El smoke [`examples/acp-smoke.ts`](../examples/acp-smoke.ts)
-arranca el bin de Deno con tuberías y verifica que **todo** `stdout` es JSON-RPC, que un `cwd` ajeno
-se rechaza, que `session/close` es idempotente y que el proceso sale con 0 al cerrar la entrada;
-`deno task smoke:acp`. La suite pasa de **974 a 1020** pruebas y `deno task verify` queda en 0.
+extremo con el store real y un LLM simulado), más 2 del lanzador para el canal de diagnóstico. El
+smoke [`examples/acp-smoke.ts`](../examples/acp-smoke.ts) arranca el bin de Deno con tuberías y
+verifica que **todo** `stdout` es JSON-RPC, que un `cwd` ajeno se rechaza, que `session/close` es
+idempotente y que el proceso sale con 0 al cerrar la entrada; `deno task smoke:acp`. La suite pasa
+de **974 a 1020** pruebas y `deno task verify` queda en 0.
 
 **Queda.** M21.4 (diffs y `kind` por tool ya están; falta revisarlos contra un editor real), M21.5
 (coalescer de deltas y presupuesto de línea en la entrada) y M21.6 (`loadSession`,
@@ -1973,8 +1983,8 @@ se rechaza, que `session/close` es idempotente y que el proceso sale con 0 al ce
 
 La integración con Zed funcionó a la primera salvo un detalle que el plan no había previsto: Zed
 manda **siempre** los servidores MCP configurados en el proyecto dentro de `session/new`, sin mirar
-`mcpCapabilities`. Con un MCP cualquiera declarado en el editor, Rorqual respondía `-32602` y el hilo
-no se creaba, con un error que el usuario no podía arreglar desde el agente.
+`mcpCapabilities`. Con un MCP cualquiera declarado en el editor, Rorqual respondía `-32602` y el
+hilo no se creaba, con un error que el usuario no podía arreglar desde el agente.
 
 **D187 · Los `mcpServers` del cliente se ignoran con aviso, no se rechazan.** El rechazo de D184
 protegía la invariante correcta —este proceso no ejecuta el servidor MCP del editor— pero la
@@ -1999,27 +2009,27 @@ estado de la sesión. El plan está en [`mcp-por-sesion.md`](mcp-por-sesion.md).
 **D188 · Los servidores MCP del cliente son de la sesión y no se persisten.** Viajan por
 `SessionCreateOptions.mcpServers` y `SessionOpenOptions.mcpServers`, y llegan a la composición como
 `SessionConfig.mcpServers`. El `.jsonl` no guarda `command`, `args` ni `env`: son credenciales y
-cambian por arranque, así que una sesión reabierta no recuerda los de la vez anterior —el cliente que
-la reanuda los vuelve a mandar—. Se separa el contrato de la capacidad con `SessionMcpServer`, la
-forma mínima y neutra (nombre, comando, argumentos, entorno); el catálogo MCP traduce. El despliegue
-lo habilita con `--client-mcp` en `acp`, o pasando la opción `mcp` a la composición.
+cambian por arranque, así que una sesión reabierta no recuerda los de la vez anterior —el cliente
+que la reanuda los vuelve a mandar—. Se separa el contrato de la capacidad con `SessionMcpServer`,
+la forma mínima y neutra (nombre, comando, argumentos, entorno); el catálogo MCP traduce. El
+despliegue lo habilita con `--client-mcp` en `acp`, o pasando la opción `mcp` a la composición.
 
-**D189 · El montaje es un efecto de la sesión y un servidor caído no la tumba.** `mcpSessionComponent`
-construye un catálogo propio con `optional: true`, lo arranca, registra sus tools por la puerta de
-siempre —`mcpToolsComponent`, con aprobación por llamada y contención intactas— y lo cierra al
-desmontar; un proceso que sobrevive a la sesión sería una fuga. Un servidor que no arranca se informa
-por diagnóstico y sus tools no aparecen: el usuario conserva el agente.
+**D189 · El montaje es un efecto de la sesión y un servidor caído no la tumba.**
+`mcpSessionComponent` construye un catálogo propio con `optional: true`, lo arranca, registra sus
+tools por la puerta de siempre —`mcpToolsComponent`, con aprobación por llamada y contención
+intactas— y lo cierra al desmontar; un proceso que sobrevive a la sesión sería una fuga. Un servidor
+que no arranca se informa por diagnóstico y sus tools no aparecen: el usuario conserva el agente.
 
-**D190 · El montaje deja rastro sin secretos.** Cada servidor montado emite `capability.operation` con
-`service: "mcp"`, `operation: "mount:<serverName>"` e `irreversible`. El archivo dice que se montó un
-servidor con ese nombre, no con qué comando ni con qué entorno.
+**D190 · El montaje deja rastro sin secretos.** Cada servidor montado emite `capability.operation`
+con `service: "mcp"`, `operation: "mount:<serverName>"` e `irreversible`. El archivo dice que se
+montó un servidor con ese nombre, no con qué comando ni con qué entorno.
 
 **Qué entra.** La costura del store (alta y apertura, sin persistencia); `mcpSessionComponent` con
 validación del nombre, descarte con aviso de un comando vacío y auditoría; la opción `mcp` en la
 composición `capabilities` —y por tanto en `creator`— con el `McpStdioPort` que resuelven los tres
-arneses; y del lado ACP, `--client-mcp`, el mapeo `mcpServersFromAcp` —solo `stdio`, nombre saneado a
-`[A-Za-z0-9_-]{1,32}`, duplicado numerado, `http` y comando vacío descartados con aviso— y el mismo
-aviso de D187 cuando el flag no está.
+arneses; y del lado ACP, `--client-mcp`, el mapeo `mcpServersFromAcp` —solo `stdio`, nombre saneado
+a `[A-Za-z0-9_-]{1,32}`, duplicado numerado, `http` y comando vacío descartados con aviso— y el
+mismo aviso de D187 cuando el flag no está.
 
 **Validación.** 6 pruebas en [`mcp-session.test.ts`](../rorqual/tests/mcp-session.test.ts) —los
 servidores llegan a la composición y no al `.jsonl`, el catálogo monta sus tools y el proceso muere
@@ -2028,8 +2038,8 @@ sesión sin servidores no monta catálogo— y 2 en
 [`acp-server.test.ts`](../rorqual/tests/acp-server.test.ts) para el flag y el mapeo. La suite queda
 en **1028** y `deno task verify` en 0.
 
-**Queda.** MCP por HTTP (cuando se anuncie `mcpCapabilities.http`), y comprobar `--client-mcp` dentro
-de Zed: el camino está cubierto por pruebas, pero no se ha ejercitado en un editor.
+**Queda.** MCP por HTTP (cuando se anuncie `mcpCapabilities.http`), y comprobar `--client-mcp`
+dentro de Zed: el camino está cubierto por pruebas, pero no se ha ejercitado en un editor.
 
 ### M21.6 (parte) — Reabrir un hilo reenvía la conversación (D191)
 
@@ -2037,21 +2047,21 @@ Al usar ACP desde un editor apareció el síntoma de D186: al reabrir un hilo, e
 agente no puede ver mensajes anteriores». La sesión continuaba donde estaba —`session/resume` ya
 montaba el árbol—, pero el panel no tenía nada que pintar porque `loadSession` estaba fuera de v1.
 
-**D191 · `session/load` reenvía el camino de la hoja con las reglas del vivo, y nada más.** Se anuncia
-`loadSession: true` y `session/load` monta la sesión (con los servidores MCP del cliente si el
-despliegue los permite) y emite las actualizaciones **antes** de responder: `user_message_chunk` por
-el mensaje del usuario, `agent_message_chunk` por el del modelo —el mensaje cerrado, no sus deltas,
-que es lo que el transcript guarda—, y por cada tool un `tool_call` ya `completed` seguido de su
-`tool_call_update` con el resultado y el diff. Los mensajes `system` y los de contexto durable —el bloque `<environment>`, que
-viaja como mensaje `user` con `source`— tampoco: el prompt, la compactación y el entorno son contexto
-del modelo, no conversación del editor, y reenviarlos pinta etiquetas XML como si fueran lo que
-escribió la persona. La proyección es pura
-(`historyUpdates`) y se prueba con mensajes fabricados.
+**D191 · `session/load` reenvía el camino de la hoja con las reglas del vivo, y nada más.** Se
+anuncia `loadSession: true` y `session/load` monta la sesión (con los servidores MCP del cliente si
+el despliegue los permite) y emite las actualizaciones **antes** de responder: `user_message_chunk`
+por el mensaje del usuario, `agent_message_chunk` por el del modelo —el mensaje cerrado, no sus
+deltas, que es lo que el transcript guarda—, y por cada tool un `tool_call` ya `completed` seguido
+de su `tool_call_update` con el resultado y el diff. Los mensajes `system` y los de contexto durable
+—el bloque `<environment>`, que viaja como mensaje `user` con `source`— tampoco: el prompt, la
+compactación y el entorno son contexto del modelo, no conversación del editor, y reenviarlos pinta
+etiquetas XML como si fueran lo que escribió la persona. La proyección es pura (`historyUpdates`) y
+se prueba con mensajes fabricados.
 
 **Validación.** 3 pruebas: el reenvío en orden con usuario, modelo y tools en el extremo a extremo
-(`acp-server.test.ts`), el rechazo de una sesión desconocida y de un `cwd` ajeno, y la proyección pura
-con sus reglas de `system` y de tool (`acp-content.test.ts`). Suite en **1032** y `deno task verify`
-en 0.
+(`acp-server.test.ts`), el rechazo de una sesión desconocida y de un `cwd` ajeno, y la proyección
+pura con sus reglas de `system` y de tool (`acp-content.test.ts`). Suite en **1032** y
+`deno task verify` en 0.
 
 **Queda de M21.6.** `available_commands_update` y `toolCallId` en el seam.
 
@@ -2059,29 +2069,31 @@ en 0.
 
 Tres cabos del plan, cerrados con la integración en uso.
 
-**D192 · El id de la llamada viaja por el seam, y la ventana la declara el despliegue.** El agent loop
-conoce el `ToolCall` del proveedor y ahora lo pasa a `ToolSet.execute(name, input, signal, callId)`;
-de ahí viaja en `ToolExecutionRequest`, `ApprovalOperation` y `ApprovalRequest`, y el puente de ACP lo
-usa para atar una solicitud de permiso a **esa** llamada en vez de deducirla por posición. La cola del
-turno queda como red para una operación que no nace de una tool. En paralelo se cierra `usage_update`:
-necesita `used` y `size`, y el segundo no se puede inventar, así que el host lee
-`RORQUAL_CONTEXT_WINDOW` y lo entrega al proveedor como `contextWindow`; de ahí lo toman el medidor y
-la compactación. Sin la variable todo sigue como antes: sin indicador y con el criterio conservador de
-la compactación. Un valor no entero se descarta con aviso, y **no se adivina**: declarar más ventana
-de la real retrasa la compactación y la petición al modelo acaba fallando.
+**D192 · El id de la llamada viaja por el seam, y la ventana la declara el despliegue.** El agent
+loop conoce el `ToolCall` del proveedor y ahora lo pasa a
+`ToolSet.execute(name, input, signal, callId)`; de ahí viaja en `ToolExecutionRequest`,
+`ApprovalOperation` y `ApprovalRequest`, y el puente de ACP lo usa para atar una solicitud de
+permiso a **esa** llamada en vez de deducirla por posición. La cola del turno queda como red para
+una operación que no nace de una tool. En paralelo se cierra `usage_update`: necesita `used` y
+`size`, y el segundo no se puede inventar, así que el host lee `RORQUAL_CONTEXT_WINDOW` y lo entrega
+al proveedor como `contextWindow`; de ahí lo toman el medidor y la compactación. Sin la variable
+todo sigue como antes: sin indicador y con el criterio conservador de la compactación. Un valor no
+entero se descarta con aviso, y **no se adivina**: declarar más ventana de la real retrasa la
+compactación y la petición al modelo acaba fallando.
 
 **El texto en vuelo se agrupa (M21.5).** `run.delta` llega por token y emitía un frame por token. El
 puente acumula y envía uno cada ~16 ms —configurable, y 0 en las pruebas—, con un tope de 4 KiB que
 fuerza el envío sin esperar la ventana, y **siempre** antes de cualquier otro evento del turno: el
 texto de un paso no puede aparecer después del mensaje que lo cierra ni después de la respuesta.
 
-**`available_commands_update` queda descartado.** Anunciar `/help` o `/compact` en el editor no basta:
-un editor manda el comando como **prompt**, así que sin interceptar `/` en `session/prompt` el texto
-viajaría al modelo. Se decide no anunciarlos; el modo `acp` no monta el servicio `commands`.
+**`available_commands_update` queda descartado.** Anunciar `/help` o `/compact` en el editor no
+basta: un editor manda el comando como **prompt**, así que sin interceptar `/` en `session/prompt`
+el texto viajaría al modelo. Se decide no anunciarlos; el modo `acp` no monta el servicio
+`commands`.
 
 **Validación.** 4 pruebas nuevas: el id de la llamada en la solicitud de aprobación
-([`tool-call-id.test.ts`](../rorqual/tests/tool-call-id.test.ts)), el texto agrupado en un frame y el
-delta lento que abre el suyo, y el `usage_update` con ventana declarada. Suite en **1035** y
+([`tool-call-id.test.ts`](../rorqual/tests/tool-call-id.test.ts)), el texto agrupado en un frame y
+el delta lento que abre el suyo, y el `usage_update` con ventana declarada. Suite en **1035** y
 `deno task verify` en 0.
 
 **Valor de referencia.** `openai/gpt-6-luna` en OpenRouter declara **1 050 000** tokens de ventana
@@ -2094,8 +2106,8 @@ tareas `example:deno:*` y los comandos de la guía concedían `--allow-write` so
 del runtime y la contención del harness son capas distintas: el primero acota el **proceso** y las
 raíces de `fs` acotan al **agente**; un agente que edita necesita las dos. Se añade `.` —el
 directorio de trabajo, que el lanzador usa como workspace— a `repl`, `serve`, `web`, `acp` y a los
-ejemplos con perfil `dev`/`creator`. `ask` y el modo de mantenimiento `profile` lo dejan como estaba:
-no montan tools ni escriben en el workspace. La receta de contenedor de
+ejemplos con perfil `dev`/`creator`. `ask` y el modo de mantenimiento `profile` lo dejan como
+estaba: no montan tools ni escriben en el workspace. La receta de contenedor de
 [`confianza.md`](confianza.md) §4 tampoco cambia: ahí el workspace es autoridad de solo lectura y el
 estado vive en el home. La distinción queda escrita en §5 del mismo documento.
 
@@ -2104,13 +2116,13 @@ estado vive en el home. La distinción queda escrita en §5 del mismo documento.
 ### M11.0 — El ciclo del agente se pide sin montarlo (hecho)
 
 `runLoop(options)` es ahora la unidad del ciclo: recibe `llm`, `tools`, `session`, `input`,
-`maxTurns`, `prompt?`, `compaction?`, `signal?` y `onTextDelta?`, y devuelve `{ output, stopReason }`.
-`agentComponent` queda como adaptador: conserva el `RangeError` de `maxTurns` al construir y convierte
-`max-turns` en el mismo error de antes, así que el camino del agente no cambia de comportamiento. El
-motivo no es la clave `agent` —un árbol derivado tiene registro propio y no colisiona—: el ciclo solo
-existía como servicio montado y devolvía un `string`, y el subagente necesita además la salida parcial
-y el uso. La salida parcial se conserva porque agotar los turnos no es un fallo del bucle sino un
-resultado terminal.
+`maxTurns`, `prompt?`, `compaction?`, `signal?` y `onTextDelta?`, y devuelve
+`{ output, stopReason }`. `agentComponent` queda como adaptador: conserva el `RangeError` de
+`maxTurns` al construir y convierte `max-turns` en el mismo error de antes, así que el camino del
+agente no cambia de comportamiento. El motivo no es la clave `agent` —un árbol derivado tiene
+registro propio y no colisiona—: el ciclo solo existía como servicio montado y devolvía un `string`,
+y el subagente necesita además la salida parcial y el uso. La salida parcial se conserva porque
+agotar los turnos no es un fallo del bucle sino un resultado terminal.
 
 **Validación.** 2 pruebas nuevas: el ciclo corre con un `ToolSet` y un `Session` inyectados sin
 publicar `agent`, y agotar los turnos devuelve la salida parcial en vez de lanzarla. Suite en
@@ -2129,8 +2141,8 @@ opaco —no un árbol de componentes—, así que el nivel 3 puede cambiar el re
 tocar la capacidad. La capacidad nunca lee `sessionCompositions`.
 
 **D195 · La aprobación del hijo es la del padre degradada, leída viva.** `ApprovalService.policy()`
-expone la política actual; el resolvedor la envuelve en `allow` o `deny`, de modo que un `update` del
-padre posterior al montaje también alcanza al hijo. `ask` no se propaga: un hijo no tiene canal
+expone la política actual; el resolvedor la envuelve en `allow` o `deny`, de modo que un `update`
+del padre posterior al montaje también alcanza al hijo. `ask` no se propaga: un hijo no tiene canal
 humano y falla cerrado. Un veredicto que el tipo no admite también cae en `deny`.
 
 **D198 · La autoridad sigue al árbol donde corre la tool.** El `fs` escribe autorizando en su
@@ -2147,23 +2159,24 @@ en 0.
 
 ### M11.2 — El árbol hijo, en dos fases (D193)
 
-`subagentComponent` publica el servicio `subagent` y corre un preset en un `Context.create()` propio.
-La **fase 1** monta la autoridad y el andamiaje —bus propio, `llm` del padre, tools heredadas del
-seam, `Session` de memoria, `containment` heredado, `prompt` con la declaración de ámbito y
-`approval` con la política degradada—; la **fase 2** monta el árbol del preset. El hijo publica en su
-propio bus, así que ni el stream ni la auditoría del padre lo ven (P26).
+`subagentComponent` publica el servicio `subagent` y corre un preset en un `Context.create()`
+propio. La **fase 1** monta la autoridad y el andamiaje —bus propio, `llm` del padre, tools
+heredadas del seam, `Session` de memoria, `containment` heredado, `prompt` con la declaración de
+ámbito y `approval` con la política degradada—; la **fase 2** monta el árbol del preset. El hijo
+publica en su propio bus, así que ni el stream ni la auditoría del padre lo ven (P26).
 
 La autoridad del padre se evalúa **con el `sessionId` del padre**: una política que mire la sesión
-tiene que decidir sobre la sesión que delegó, no sobre el hijo. Sin `approval` montado en el padre la
-autoridad es `deny` para todo, que es lo mismo que el padre podría conceder. `run` devuelve salida,
-uso y motivo; abortar o fallar la ejecución son resultados, no excepciones, y el árbol se retira en
-el `finally`. La profundidad se guarda dos veces: el resolvedor rechaza un nombre `subagent*` y el
-montaje rechaza una tool `subagent*` registrada por el preset.
+tiene que decidir sobre la sesión que delegó, no sobre el hijo. Sin `approval` montado en el padre
+la autoridad es `deny` para todo, que es lo mismo que el padre podría conceder. `run` devuelve
+salida, uso y motivo; abortar o fallar la ejecución son resultados, no excepciones, y el árbol se
+retira en el `finally`. La profundidad se guarda dos veces: el resolvedor rechaza un nombre
+`subagent*` y el montaje rechaza una tool `subagent*` registrada por el preset.
 
-**D193 · El subagente es un árbol derivado con composición elegida y autoridad heredada.** El hijo se
-monta en un `Context.create()` propio, con `Session` efímero y las tools que el resolvedor acepta. La
-composición decide capacidad; la herencia decide autoridad; las dos no se mezclan. La contención es
-el mismo servicio del padre —un valor, no un cálculo—: sin sandbox el hijo no crea frontera nueva.
+**D193 · El subagente es un árbol derivado con composición elegida y autoridad heredada.** El hijo
+se monta en un `Context.create()` propio, con `Session` efímero y las tools que el resolvedor
+acepta. La composición decide capacidad; la herencia decide autoridad; las dos no se mezclan. La
+contención es el mismo servicio del padre —un valor, no un cálculo—: sin sandbox el hijo no crea
+frontera nueva.
 
 **Validación.** 7 pruebas nuevas: corrida con un LLM simulado (salida y uso, y el transcript del
 padre intacto), allowlist del preset, retirada del árbol, contención heredada, cancelación, ninguna
@@ -2196,14 +2209,14 @@ Suite en **1058** y `deno task verify` en 0.
 
 `delegatingComposition` es `capabilities` con la capacidad `subagent` montada y una tool por preset:
 `subagent_explore` (lectura) y `subagent_work` (escritura). Los tres hosts la registran junto a
-`capabilities` y `creator`, así que un perfil la elige por nombre y ningún perfil existente cambia de
-superficie. Los presets montan su propio `fs` con los puertos del despliegue y la misma raíz: la
+`capabilities` y `creator`, así que un perfil la elige por nombre y ningún perfil existente cambia
+de superficie. Los presets montan su propio `fs` con los puertos del despliegue y la misma raíz: la
 capacidad corre en el árbol del hijo, de modo que su `authorize` lee el `approval` del hijo, delega
-en `fsTools`/`fsWriteTools` y no hereda nada marcado `service`. Cada preset añade su sección de rol y
-las instrucciones del proyecto si la composición las monta.
+en `fsTools`/`fsWriteTools` y no hereda nada marcado `service`. Cada preset añade su sección de rol
+y las instrucciones del proyecto si la composición las monta.
 
-El tope vive en la entrada: `maxTurns: 20` y `maxConcurrent: 4` para los hijos, porque la profundidad
-es fija en 1 y el cupo es la palanca de coste.
+El tope vive en la entrada: `maxTurns: 20` y `maxConcurrent: 4` para los hijos, porque la
+profundidad es fija en 1 y el cupo es la palanca de coste.
 
 **D196 · Profundidad fija en 1; el cupo es la palanca de coste, y la capacidad vive en una entrada
 nueva.** El tope vive en la entrada de composición, no en un ajuste de usuario. `delegating` es
@@ -2224,31 +2237,32 @@ El cupo pasa de rechazo a **cola**: un hijo espera turno en vez de fallar, así 
 tareas porque otra llamada esté corriendo y el tope real de hijos vivos sigue siendo el declarado.
 La cola no puede bloquearse: un hijo no puede delegar (profundidad 1).
 
-**Validación.** 2 pruebas nuevas: el fan-out agrega en orden con la primera tarea más lenta, y más de
-cuatro tareas o mezclar `prompt` con `tasks` fallan cerrado; la prueba del cupo pasa a comprobar la
-cola. Suite en **1063** y `deno task verify` en 0.
+**Validación.** 2 pruebas nuevas: el fan-out agrega en orden con la primera tarea más lenta, y más
+de cuatro tareas o mezclar `prompt` con `tasks` fallan cerrado; la prueba del cupo pasa a comprobar
+la cola. Suite en **1063** y `deno task verify` en 0.
 
 ### M11.6 — Documentación y cierre (D197, D200)
 
 [`confianza.md`](confianza.md) declara que un subagente **no mueve la frontera**: corre en el mismo
 proceso, con el mismo `fs` y el mismo runner, hereda la contención del padre y su aprobación
 degradada, y las capacidades que autorizan en su propio servicio se montan en el árbol del hijo.
-También declara el hueco: sus operaciones no entran en la auditoría durable del padre, y el resultado
-de la tool es el único registro, con su uso. [`README.md`](../README.md) anuncia la capacidad y la
-entrada `delegating`, y [`subagentes.md`](subagentes.md) queda marcado como implementado.
+También declara el hueco: sus operaciones no entran en la auditoría durable del padre, y el
+resultado de la tool es el único registro, con su uso. [`README.md`](../README.md) anuncia la
+capacidad y la entrada `delegating`, y [`subagentes.md`](subagentes.md) queda marcado como
+implementado.
 
 **D197 · El nivel 3 no se espera.** La resolución de composición se definió como seam antes de
 implementar porque el nivel 3 cambia su implementación y no su contrato. Esperarlo habría agregado
-retención de revisiones vivas, aprobación con grafo y recomposición en caliente a un problema que hoy
-no tiene ninguna de las tres. Un preset instalable por artefacto es P24.
+retención de revisiones vivas, aprobación con grafo y recomposición en caliente a un problema que
+hoy no tiene ninguna de las tres. Un preset instalable por artefacto es P24.
 
 **D200 · Sin auditoría durable del hijo en v1.** Los hooks `capability.operation` y
 `approval.settled` del hijo viajan por su propio bus, que nadie persiste. Persistirlos exige
 atribución por agente en el formato de sesión; queda como P26.
 
 **Cierre de M11.** M11.0 a M11.6 están hechas: `runLoop`, el resolvedor con techo, el árbol hijo en
-dos fases, una tool por preset, la entrada `delegating` y el fan-out acotado. La suite pasa de 1035 a
-**1063** pruebas y `deno task verify` está en 0 en Deno, Node y Bun. Q12 queda respondida con
+dos fases, una tool por preset, la entrada `delegating` y el fan-out acotado. La suite pasa de 1035
+a **1063** pruebas y `deno task verify` está en 0 en Deno, Node y Bun. Q12 queda respondida con
 profundidad fija en 1, y la deuda abierta es P22 (aprobación `ask` de un hijo), P23 (profundidad
 configurable), P24 (presets por artefacto), P25 (`shell`/`web`/extensiones en un preset), P26
 (auditoría del hijo) y P27 (modelo y `cwd` por invocación).
@@ -2258,151 +2272,158 @@ configurable), P24 (presets por artefacto), P25 (`shell`/`web`/extensiones en un
 ## Etapa 11 — Cierre de las decisiones del nivel 3 (D201–D225)
 
 [`nivel-3.md`](nivel-3.md) planteó 23 decisiones con identificador —más la N3-A16 que abrió la
-revisión, 24 en total— y cuatro preguntas residuales, sin cerrar ninguna. Esta etapa las cierra una a
-una, con el código como evidencia y no con el documento.
-El nivel 3 **sigue sin implementarse**: lo que cambia es que su diseño deja de ser una propuesta.
+revisión, 24 en total— y cuatro preguntas residuales, sin cerrar ninguna. Esta etapa las cierra una
+a una, con el código como evidencia y no con el documento. El nivel 3 **sigue sin implementarse**:
+lo que cambia es que su diseño deja de ser una propuesta.
 
 El efecto de conjunto no es el que el documento anticipaba. Tres etapas se reducen a dos: la Etapa C
-—rangos, registro y publicación— **sale del plan** porque sin registro los rangos no son verificables
-(D205). Y el eje que ordena casi todo lo demás resulta no ser el loader sino la **identidad**: el
-cierre de artefactos con hash es lo que hace verificable la composición, y es lo que separa a Rorqual
-de DSH, que resuelve por rangos porque tiene npm detrás.
+—rangos, registro y publicación— **sale del plan** porque sin registro los rangos no son
+verificables (D205). Y el eje que ordena casi todo lo demás resulta no ser el loader sino la
+**identidad**: el cierre de artefactos con hash es lo que hace verificable la composición, y es lo
+que separa a Rorqual de DSH, que resuelve por rangos porque tiene npm detrás.
 
 **D201 · El modo se declara con `ports` y `stop`, no con un contrato nuevo.** `Composition`
-(`launcher/src/contracts.ts`) gana `ports?: readonly string[]` —claves de `LauncherPorts` que el modo
-exige, validadas antes de montar el árbol raíz— y `stop?: () => Promise<void>`, invocado al volver el
-driver y antes de `ctx.fiber.dispose()`. No lleva `depends`: con D211 las aristas viven en el
-manifiesto y en el cierre del plan, y duplicarlas en el contrato de valor crearía una segunda fuente
-de verdad. Un contrato `ModePlugin` aparte obligaría a una unión en `ModeRegistry` y a dos caminos de
-`--help`, `--show` y `--list-modes`. Declarar los puertos por `inject` no encaja: los del modo son
-argumentos posicionales de `mount`, no inyecciones del `ctx`. **No toca Stroma**: `Composition` es un
-tipo del lanzador (cero ocurrencias en `stroma/`) y el teardown de componentes ya lo da el
-`EffectIterator`.
+(`launcher/src/contracts.ts`) gana `ports?: readonly string[]` —claves de `LauncherPorts` que el
+modo exige, validadas antes de montar el árbol raíz— y `stop?: () => Promise<void>`, invocado al
+volver el driver y antes de `ctx.fiber.dispose()`. No lleva `depends`: con D211 las aristas viven en
+el manifiesto y en el cierre del plan, y duplicarlas en el contrato de valor crearía una segunda
+fuente de verdad. Un contrato `ModePlugin` aparte obligaría a una unión en `ModeRegistry` y a dos
+caminos de `--help`, `--show` y `--list-modes`. Declarar los puertos por `inject` no encaja: los del
+modo son argumentos posicionales de `mount`, no inyecciones del `ctx`. **No toca Stroma**:
+`Composition` es un tipo del lanzador (cero ocurrencias en `stroma/`) y el teardown de componentes
+ya lo da el `EffectIterator`.
 
-**D202 · La tarjeta del grafo es una vista, no el límite de la información.** El objeto tarjeta lleva
-el cierre completo —nodos con `id`, `hash`, `scope`, aristas, diff contra lo instalado, modo de enlace
-y capacidades—; la presentación del REPL muestra raíz y dependencias directas, resume el resto en un
-recuento y **enseña siempre todo nodo con poder sobre el proceso, a cualquier profundidad**. Es la
-forma que el código ya tiene: `approval.requested` transporta `summary` y `details` entero y es
-`presenter.ts` quien decide cómo pintarlo. El dilema que planteaba el documento —«ocultar nodos deja la
-aprobación sin sustancia»— se disuelve: la sustancia es la huella del plan (D217), no la pantalla. La
-expansión progresiva de la opción (a) no es implementable aquí porque el prompt es modal y de una
-línea.
+**D202 · La tarjeta del grafo es una vista, no el límite de la información.** El objeto tarjeta
+lleva el cierre completo —nodos con `id`, `hash`, `scope`, aristas, diff contra lo instalado, modo
+de enlace y capacidades—; la presentación del REPL muestra raíz y dependencias directas, resume el
+resto en un recuento y **enseña siempre todo nodo con poder sobre el proceso, a cualquier
+profundidad**. Es la forma que el código ya tiene: `approval.requested` transporta `summary` y
+`details` entero y es `presenter.ts` quien decide cómo pintarlo. El dilema que planteaba el
+documento —«ocultar nodos deja la aprobación sin sustancia»— se disuelve: la sustancia es la huella
+del plan (D217), no la pantalla. La expansión progresiva de la opción (a) no es implementable aquí
+porque el prompt es modal y de una línea.
 
 **D203 · Browser y workers quedan fuera del cierre.** `PathStyle` es `"posix" | "win32"`
 (`paths.ts`), el store trabaja con rutas y `rename`, y OPFS trabaja con handles: es un puerto nuevo,
 no un backend distinto. En `rorqual/src` y `launcher/src`, `window`, `navigator` y `OPFS` aparecen
-cero veces e `indexedDB` solo para rechazarlo en el lint. No se confunde con el cliente web: `web` ya
-sirve un navegador, que es otro problema (D204). Un cuarto entorno en `verify` haría C5 inmedible.
+cero veces e `indexedDB` solo para rechazarlo en el lint. No se confunde con el cliente web: `web`
+ya sirve un navegador, que es otro problema (D204). Un cuarto entorno en `verify` haría C5
+inmedible.
 
 **D204 · El cliente queda fuera del plan del nivel 3, y el estático es el mínimo.** El catálogo
 cerrado de `hosts/shared/assets.ts` se queda tal cual como cliente web inicial. Roster y A2UI no se
 comprometen: se aplazan sin fecha y pueden convivir o compartir plugins cuando lleguen. Reabrir el
-roster sin caso de uso reintroduce el problema que D180 resolvió —dos mecanismos de extensión para el
-mismo hueco—, y el de la página ejecuta código con el origen y la cookie de la sesión.
+roster sin caso de uso reintroduce el problema que D180 resolvió —dos mecanismos de extensión para
+el mismo hueco—, y el de la página ejecuta código con el origen y la cookie de la sesión.
 
 **D205 · La publicación no se reabre y la Etapa C sale del plan.** Se mantiene D173: lo que falta es
 un registro, no una capa. La consecuencia se asume en voz alta: sin registro los rangos no son
-verificables, así que la Etapa C —«rangos, `format: package`, registro y publicación»— deja de ser una
-etapa pendiente y pasa a proyecto posterior junto con las versiones. Dejarla en la lista sería el
-alcance sin borde que la propia frontera (D220) quiere evitar. El descriptor y su parser de rangos
-(`descriptor.ts`) se conservan como costura: publicar después no exige rediseñar.
+verificables, así que la Etapa C —«rangos, `format: package`, registro y publicación»— deja de ser
+una etapa pendiente y pasa a proyecto posterior junto con las versiones. Dejarla en la lista sería
+el alcance sin borde que la propia frontera (D220) quiere evitar. El descriptor y su parser de
+rangos (`descriptor.ts`) se conservan como costura: publicar después no exige rediseñar.
 
 **D206 · A2UI queda fuera y sin fecha.** La salvedad del documento —si el cliente se decidía en la
-variante declarativa, A2UI pasaba a ser su contrato— no se activa porque D204 no eligió esa variante.
-A2UI es de la misma clase que el roster: camino de cliente no comprometido. Lo que sobrevive dentro
-del nivel 3 no necesita su nombre: el patrón dato más vista que comparten D202 y D204.
+variante declarativa, A2UI pasaba a ser su contrato— no se activa porque D204 no eligió esa
+variante. A2UI es de la misma clase que el roster: camino de cliente no comprometido. Lo que
+sobrevive dentro del nivel 3 no necesita su nombre: el patrón dato más vista que comparten D202 y
+D204.
 
 **D207 · El plan se aprueba con `y/n/a`; P20 sigue abierto.** Se construye la tarjeta del plan sin
 confirmación tipada, aceptando que un plan que instala un modo se aprueba con la misma forma que
-cualquier otra operación. La razón por la que esto es defendible es **D214**: instalar no activa, así
-que un clic de reflejo deja un artefacto instalado y no un modo corriendo. Eso convierte a D214 en
-estructural: si la activación llegara a ocurrir en el mismo run, esta decisión habría que rehacerla.
-El coste que se evita hoy es real: la confirmación tipada no es un campo sino un cambio de modo del
-prompt —`approval-answers.ts` responde con una tecla y pedir un nombre exige lectura de línea—.
+cualquier otra operación. La razón por la que esto es defendible es **D214**: instalar no activa,
+así que un clic de reflejo deja un artefacto instalado y no un modo corriendo. Eso convierte a D214
+en estructural: si la activación llegara a ocurrir en el mismo run, esta decisión habría que
+rehacerla. El coste que se evita hoy es real: la confirmación tipada no es un campo sino un cambio
+de modo del prompt —`approval-answers.ts` responde con una tecla y pedir un nombre exige lectura de
+línea—.
 
 **D208 · `mount` es un enum cerrado y la recarga sigue el árbol, no el artefacto.**
 `session | profile | mode`, con validación en el índice; un valor desconocido sigue siendo línea
-malformada, como ya hace `readMountField`. Un identificador libre convertiría un dato aprobado en una
-ruta de ejecución. La regla de recarga no es «modos frente a artefactos» sino **árbol del proceso
-frente a árbol de sesión**: lo que cambia el árbol del proceso exige reinicio —modo, carrier,
-superficie—; lo que cambia un árbol de sesión recarga diferido al cerrar el run, como hoy. Añadir
-`mode` toca 11 comparaciones y el compilador las enumera por su cuenta: es la ventaja de que la unión
-sea cerrada.
+malformada, como ya hace `readMountField`. Un identificador libre convertiría un dato aprobado en
+una ruta de ejecución. La regla de recarga no es «modos frente a artefactos» sino **árbol del
+proceso frente a árbol de sesión**: lo que cambia el árbol del proceso exige reinicio —modo,
+carrier, superficie—; lo que cambia un árbol de sesión recarga diferido al cerrar el run, como hoy.
+Añadir `mode` toca 11 comparaciones y el compilador las enumera por su cuenta: es la ventaja de que
+la unión sea cerrada.
 
 **D209 · La identidad del grafo es `id@hash` y las aristas son `provides`/`consumes`.** Sin registro
-(D205) un rango no resuelve a nada verificable, así que el hash pinnado no es una preferencia sino la
-única opción en pie. Y las aristas no hay que inventarlas: `provides`/`consumes` ya se validan y ya se
-traducen a `inject`/`provide` del componente (`extension-manifest.ts:138-139`), cuyo contrato dice que
-la ausencia de una clave impide la activación. `deps` sigue siendo etiqueta libre e informativa, como
-el `inject` del manifiesto de cliente de DSH: puede expresar un nombre de paquete, no un `id@hash`. Se
-añade la **regla de completitud**: un nodo cuyo `consumes` no esté satisfecho por el cierre es **error
-del plan**, no error de montaje. Es el «no hay referencia colgante» de Nix aplicado al construir el
-plan; sin ella el cierre lo calcula el resolvedor y, si se equivoca, miente.
+(D205) un rango no resuelve a nada verificable, así que el hash pinnado no es una preferencia sino
+la única opción en pie. Y las aristas no hay que inventarlas: `provides`/`consumes` ya se validan y
+ya se traducen a `inject`/`provide` del componente (`extension-manifest.ts:138-139`), cuyo contrato
+dice que la ausencia de una clave impide la activación. `deps` sigue siendo etiqueta libre e
+informativa, como el `inject` del manifiesto de cliente de DSH: puede expresar un nombre de paquete,
+no un `id@hash`. Se añade la **regla de completitud**: un nodo cuyo `consumes` no esté satisfecho
+por el cierre es **error del plan**, no error de montaje. Es el «no hay referencia colgante» de Nix
+aplicado al construir el plan; sin ella el cierre lo calcula el resolvedor y, si se equivoca,
+miente.
 
-**D210 · Un nodo del grafo es un árbol Merkle, y `format` y `link` son dos ejes.** El nodo deja de ser
-un archivo: la identidad es el hash canónico del árbol. Tres razones, y los assets no son la primera:
-conecta el hash de derivación —guardar `source/` junto a `dist/` y que la identidad cubra los dos; hoy
-`sourceHash` existe y no está conectado a nada—, es el sustrato natural de un nodo WASM y, de paso,
-permite llevar bytes que no son JavaScript. Exige hash canónico del árbol (la misma pieza que la
-huella del plan), servicio de claves tipo `ctx.artifact("logo.svg")` —nunca rutas, que atarían el
-texto del módulo al home y harían cambiar el hash por máquina—, y store, descriptor e índice
-reescritos. Las aprobaciones existentes se re-firman: en desarrollo no hay nada que preservar. El
-nombre `tree` queda reservado; `package` **no** puede significar dos cosas, porque D223 lo usa para el
-modo resuelto. Un árbol sin servicio de claves sería almacenamiento sin lector y no se acepta.
+**D210 · Un nodo del grafo es un árbol Merkle, y `format` y `link` son dos ejes.** El nodo deja de
+ser un archivo: la identidad es el hash canónico del árbol. Tres razones, y los assets no son la
+primera: conecta el hash de derivación —guardar `source/` junto a `dist/` y que la identidad cubra
+los dos; hoy `sourceHash` existe y no está conectado a nada—, es el sustrato natural de un nodo WASM
+y, de paso, permite llevar bytes que no son JavaScript. Exige hash canónico del árbol (la misma
+pieza que la huella del plan), servicio de claves tipo `ctx.artifact("logo.svg")` —nunca rutas, que
+atarían el texto del módulo al home y harían cambiar el hash por máquina—, y store, descriptor e
+índice reescritos. Las aprobaciones existentes se re-firman: en desarrollo no hay nada que
+preservar. El nombre `tree` queda reservado; `package` **no** puede significar dos cosas, porque
+D223 lo usa para el modo resuelto. Un árbol sin servicio de claves sería almacenamiento sin lector y
+no se acepta.
 
 **D211 · El lanzador resuelve el cierre y el loader de Stroma monta.** El lanzador lee el perfil,
 calcula orden, hashes y scopes, y lo valida; el montaje usa `reconcile()` por ámbito; el núcleo del
-harness no resuelve nada. No es una preferencia nueva: es el patrón que D194 ya fijó para los presets
-—«la capacidad nunca lee el registro de composiciones del proceso»— aplicado al perfil.
+harness no resuelve nada. No es una preferencia nueva: es el patrón que D194 ya fijó para los
+presets —«la capacidad nunca lee el registro de composiciones del proceso»— aplicado al perfil.
 
-**D212 · El perfil es v2 y la composición pasa a ser un plugin incorporado.** El esquema es cerrado y
-una clave desconocida es error, así que un campo aditivo dejaría dos formas de declarar composición
-sin decir cuál gana. En v2, `plugins: [{ id, hash, disabled? }]` y `composition` desaparece como
-campo. La entrada **no lleva `scope`**: el ámbito de montaje vive en el manifiesto (`mount`, D208) y el
-de declaración de un artefacto de perfil es siempre `profile`; repetirlo en el perfil sería la segunda
-fuente de verdad que D201 descartó para `depends`. El perfil dice qué y si está activo; el manifiesto
-dice dónde corre. El digest cubre la declaración; el plan tiene su propia huella.
+**D212 · El perfil es v2 y la composición pasa a ser un plugin incorporado.** El esquema es cerrado
+y una clave desconocida es error, así que un campo aditivo dejaría dos formas de declarar
+composición sin decir cuál gana. En v2, `plugins: [{ id, hash, disabled? }]` y `composition`
+desaparece como campo. La entrada **no lleva `scope`**: el ámbito de montaje vive en el manifiesto
+(`mount`, D208) y el de declaración de un artefacto de perfil es siempre `profile`; repetirlo en el
+perfil sería la segunda fuente de verdad que D201 descartó para `depends`. El perfil dice qué y si
+está activo; el manifiesto dice dónde corre. El digest cubre la declaración; el plan tiene su propia
+huella.
 
-**D213 · `mount: "mode"` hereda el invariante 10 con más exigencia.** El valor entra en la huella del
-cierre, cambiarlo exige autoridad de instalación y solo puede activarse al construir el árbol del
-proceso. La razón no es simetría: un artefacto de superficie cambia rutas, un modo **es** el proceso.
+**D213 · `mount: "mode"` hereda el invariante 10 con más exigencia.** El valor entra en la huella
+del cierre, cambiarlo exige autoridad de instalación y solo puede activarse al construir el árbol
+del proceso. La razón no es simetría: un artefacto de superficie cambia rutas, un modo **es** el
+proceso.
 
 **D214 · Un modo se instala como dato y se activa en el arranque siguiente.** No es política de
-producto: el árbol del proceso se construye una vez, así que un modo instalado a mitad de run no tiene
-dónde montarse. Dentro de un run no se sustituye el bucle. Para que «se activa en el siguiente
+producto: el árbol del proceso se construye una vez, así que un modo instalado a mitad de run no
+tiene dónde montarse. Dentro de un run no se sustituye el bucle. Para que «se activa en el siguiente
 arranque» no sea una sorpresa, el arranque anuncia cuándo el cierre cambió respecto al anterior y
 nombra el modo activo.
 
 **D215 · Sin HMR de modo en v1.** `reconcile()` permitiría hacerlo —opera sobre un loader vivo, diff
-mínimo por `id`, importa antes de tocar el runtime, retira antes de crear y revierte por entrada—, así
-que lo que falta no es mecanismo sino política: un disparador, un drenaje, un re-ate del puerto y una
-re-huella con su re-aprobación para que `--show` no mienta. Reemplazar la composición de una sesión
-viva cambia prompts y tools a mitad de conversación, y eso es un cambio de modelo, no una
+mínimo por `id`, importa antes de tocar el runtime, retira antes de crear y revierte por entrada—,
+así que lo que falta no es mecanismo sino política: un disparador, un drenaje, un re-ate del puerto
+y una re-huella con su re-aprobación para que `--show` no mienta. Reemplazar la composición de una
+sesión viva cambia prompts y tools a mitad de conversación, y eso es un cambio de modelo, no una
 optimización. El criterio C3 se satisface no rompiendo sesiones, no necesariamente sin reiniciar.
 
 **D216 · El privilegio de proceso se acepta y se declara en la tarjeta.** Un artefacto in-process
-corre con el poder del proceso y no hay backend de contención; la decisión es no prometer sandbox para
-JavaScript, escribirlo en la tarjeta y asumirlo como producto. P9.3 sigue siendo la deuda de
+corre con el poder del proceso y no hay backend de contención; la decisión es no prometer sandbox
+para JavaScript, escribirlo en la tarjeta y asumirlo como producto. P9.3 sigue siendo la deuda de
 contención. Consecuencia inmediata: la tarjeta necesita un campo de privilegio explícito y ese campo
-entra en la aprobación durable, porque es auditoría y no adorno. WASM sigue siendo la única contención
-real y queda como P28, no como promesa.
+entra en la aprobación durable, porque es auditoría y no adorno. WASM sigue siendo la única
+contención real y queda como P28, no como promesa.
 
 **D217 · Una tarjeta por plan.** Aprobar nodo a nodo multiplicaría la fatiga que ya es un riesgo
-declarado y dejaría el cierre sin unidad de aprobación. Es coherente con D202 —la tarjeta es una vista
-del plan— y con D207 —se aprueba una vez—.
+declarado y dejaría el cierre sin unidad de aprobación. Es coherente con D202 —la tarjeta es una
+vista del plan— y con D207 —se aprueba una vez—.
 
-**D218 · `--show` imprime el cierre y admite `--json`.** Es la otra mitad de D202: si el REPL resume,
-el dato completo tiene que ser accesible sin montar nada, que es lo que `--show` ya hace. Es el
-`--requisites` de un cierre pinnado.
+**D218 · `--show` imprime el cierre y admite `--json`.** Es la otra mitad de D202: si el REPL
+resume, el dato completo tiene que ser accesible sin montar nada, que es lo que `--show` ya hace. Es
+el `--requisites` de un cierre pinnado.
 
 **D219 · Los seis modos son de primera parte y los registra el arnés.** Externalizarlos contradiría
 D216 —los nuestros son JavaScript y son el producto— y convertiría cada arranque, incluido `--help`,
 en una resolución de grafo. Un perfil puede además declarar plugins de terceros.
 
-**D220 · Frontera del nivel 3.** Dentro: el perfil como cierre, el loader componiendo, los modos como
-plugins —primera parte registrada, terceros declarados con privilegio escrito—, el transporte y la
-tarjeta de plan. Fuera: cliente con roster, A2UI como contrato, browser y workers, publicación y
+**D220 · Frontera del nivel 3.** Dentro: el perfil como cierre, el loader componiendo, los modos
+como plugins —primera parte registrada, terceros declarados con privilegio escrito—, el transporte y
+la tarjeta de plan. Fuera: cliente con roster, A2UI como contrato, browser y workers, publicación y
 contención WASM. Sin frontera, C5 no se puede evaluar.
 
 **D221 · El caso de uso real de C4 es un modo de mensajería.** Un modo que atiende una plataforma de
@@ -2417,41 +2438,43 @@ prueba de que la tarjeta con privilegio escrito sirve para algo.
 fuera.** El bundler vive detrás de `BuilderPort` y su trabajo es que el artefacto no tenga
 especificadores sin resolver. El árbol de D210 abarata la resolución en carga de una forma que el
 documento no previó —el árbol **es** el lockfile, porque la lista de archivos con sus hashes es el
-cierre resuelto—, pero no abarata el otro coste: un esquema propio resuelto tres veces con mecanismos
-distintos (import map en Deno, `module.registerHooks` en Node, `Bun.plugin` en Bun). Eso era Etapa C y
-la Etapa C salió (D205). `externals` de `BuildInput` queda restringido al contrato del harness o
-convertido en la semilla del modo resuelto: hoy es un campo declarado sin consumidor que significa
-«resuélvelo en runtime», que es la puerta del híbrido.
+cierre resuelto—, pero no abarata el otro coste: un esquema propio resuelto tres veces con
+mecanismos distintos (import map en Deno, `module.registerHooks` en Node, `Bun.plugin` en Bun). Eso
+era Etapa C y la Etapa C salió (D205). `externals` de `BuildInput` queda restringido al contrato del
+harness o convertido en la semilla del modo resuelto: hoy es un campo declarado sin consumidor que
+significa «resuélvelo en runtime», que es la puerta del híbrido.
 
-**D223 · `format` declara el empaquetado y `link` el modo de enlace.** `format`: `source | bundle |
-tree | wasm`; `link`: `inline | resolved`. La huella del cierre cubre nodo y closure en los dos modos
-y es lo que se aprueba; la tarjeta muestra el modo —un inlineado no enseña árbol, uno resuelto sí—; el
-lint deja de ser global y pasa a ser por modo. Sigue en pie el anti-híbrido: **nunca reescribir
-especificadores a rutas del store**, porque el texto del módulo pasaría a depender del home y el hash
-cambiaría por máquina.
+**D223 · `format` declara el empaquetado y `link` el modo de enlace.** `format`:
+`source | bundle |
+tree | wasm`; `link`: `inline | resolved`. La huella del cierre cubre nodo y
+closure en los dos modos y es lo que se aprueba; la tarjeta muestra el modo —un inlineado no enseña
+árbol, uno resuelto sí—; el lint deja de ser global y pasa a ser por modo. Sigue en pie el
+anti-híbrido: **nunca reescribir especificadores a rutas del store**, porque el texto del módulo
+pasaría a depender del home y el hash cambiaría por máquina.
 
 **D224 · Store global content-addressed, recolección con raíces y re-verificación del cierre.** Hoy
 `forProfile(name)` duplica cada artefacto una vez por perfil; con el hash como nombre de archivo el
 dedup es automático y las aprobaciones siguen por perfil, porque son decisiones y no contenido. Con
-store global la recolección deja de ser opcional: raíces son el índice de cada perfil **y los cierres
-de las sesiones vivas** —barrer por «ningún perfil lo declara» rompería sesiones en curso, contra
-C3—. La re-verificación del cierre al montar no protege el contenido, que ya se protege al leer: lo
-que protege es la **forma del cierre**, que lo montado sea el conjunto aprobado. Es lo que hace que
-`--show` se pueda creer y lo que cierra la brecha con Nix, donde una referencia no puede mentir porque
-es física.
+store global la recolección deja de ser opcional: raíces son el índice de cada perfil **y los
+cierres de las sesiones vivas** —barrer por «ningún perfil lo declara» rompería sesiones en curso,
+contra C3—. La re-verificación del cierre al montar no protege el contenido, que ya se protege al
+leer: lo que protege es la **forma del cierre**, que lo montado sea el conjunto aprobado. Es lo que
+hace que `--show` se pueda creer y lo que cierra la brecha con Nix, donde una referencia no puede
+mentir porque es física.
 
-**D225 · La composición de sesión se ordena desde el grafo, no desde una lista.** El orden de §6.3 del
-modelo se expresa entero como claves —la superficie consume `http`, que da el carrier—, así que el
-orden topológico sustituye a la lista y §6.3 queda como documentación de lo que producen las claves.
-Si aparece una restricción de orden que no se puede escribir como clave, el arreglo es **añadir la
-clave**, no una excepción en el código. Dos precisiones: el loader no ordena —monta entrada a entrada
-y una que inyecta una clave aún no publicada se abre en `failed`—, así que el lanzador entrega la
-lista ya ordenada y **un ciclo es error del plan**; y el plan lo fija el proceso, con cada sesión
-registrando la huella con la que se abrió, para conservar la auditoría sin que el plan cambie por
-debajo. La huella y el diff son el mismo objeto: se hashea el registro canónico de nodos y comparar
-dos de esos registros es el diff por nodo. `disabled` significa **instalado y no activo** —el loader
-ya le da semántica y deshabilitar gana sobre cambiar `url` o `config`—; un nodo declarado y no
-instalado no está deshabilitado: es error del plan, por la regla de completitud de D209.
+**D225 · La composición de sesión se ordena desde el grafo, no desde una lista.** El orden de §6.3
+del modelo se expresa entero como claves —la superficie consume `http`, que da el carrier—, así que
+el orden topológico sustituye a la lista y §6.3 queda como documentación de lo que producen las
+claves. Si aparece una restricción de orden que no se puede escribir como clave, el arreglo es
+**añadir la clave**, no una excepción en el código. Dos precisiones: el loader no ordena —monta
+entrada a entrada y una que inyecta una clave aún no publicada se abre en `failed`—, así que el
+lanzador entrega la lista ya ordenada y **un ciclo es error del plan**; y el plan lo fija el
+proceso, con cada sesión registrando la huella con la que se abrió, para conservar la auditoría sin
+que el plan cambie por debajo. La huella y el diff son el mismo objeto: se hashea el registro
+canónico de nodos y comparar dos de esos registros es el diff por nodo. `disabled` significa
+**instalado y no activo** —el loader ya le da semántica y deshabilitar gana sobre cambiar `url` o
+`config`—; un nodo declarado y no instalado no está deshabilitado: es error del plan, por la regla
+de completitud de D209.
 
 **Cierre de la etapa.** Las 24 decisiones con identificador y las cuatro preguntas residuales quedan
 cerradas. El nivel 3 queda en dos etapas —A y B— en lugar de tres, y su coste se concentra en la
@@ -2459,8 +2482,8 @@ identidad y el cierre, no en el loader. La deuda que la etapa abre es P28 (conte
 (store global y recolección) y P30 (modo de mensajería); P19 y P20 siguen abiertas, y P20 pasa a ser
 la condición de D207 si alguna vez se adopta la activación en el mismo run.
 
-**Revisión del plan, sin `D`.** Al abrir el trabajo, la Etapa A se parte en A1 —el cierre compone con
-la identidad de hoy— y A2 —árbol, store global y recolección—, y §11.1 de
+**Revisión del plan, sin `D`.** Al abrir el trabajo, la Etapa A se parte en A1 —el cierre compone
+con la identidad de hoy— y A2 —árbol, store global y recolección—, y §11.1 de
 [`nivel-3.md`](nivel-3.md) fija tres precisiones de implementación: el perfil v1 se rechaza en vez
 de migrarse, `format` describe la entrada del árbol y la línea del índice nombra el hash del árbol.
 No cambia ninguna decisión; cambia el orden y se cierra un hueco de lectura.
@@ -2474,22 +2497,23 @@ entradas del loader son la entrega siguiente.
 
 **El perfil es v2 y v1 se rechaza.** `plugins: [{ id, hash?, disabled? }]` sustituye a `composition`
 (`launcher/src/profile.ts`). Tres reglas nuevas: la lista no puede estar vacía ni repetir un id;
-exactamente un plugin omite `hash` —el incorporado, cuya identidad es el binario, y que por eso no se
-deshabilita—; y un `hash` es de 16 hex, el del store. El mensaje de v1 nombra la reescritura con la
-composición que la declaración usaba, porque un home sembrado por M13 se queda con su archivo viejo y
-la siembra no pisa declaraciones. La siembra (`launcher/src/shipped.ts`) escribe v2 y
+exactamente un plugin omite `hash` —el incorporado, cuya identidad es el binario, y que por eso no
+se deshabilita—; y un `hash` es de 16 hex, el del store. El mensaje de v1 nombra la reescritura con
+la composición que la declaración usaba, porque un home sembrado por M13 se queda con su archivo
+viejo y la siembra no pisa declaraciones. La siembra (`launcher/src/shipped.ts`) escribe v2 y
 `seedFromProfile` deriva la composición del incorporado. Es la precisión §11.1.1 de
 [`nivel-3.md`](nivel-3.md) aplicada: se rechaza, no se migra.
 
-**El cierre es un módulo propio.** `launcher/src/closure.ts` resuelve `declared + installed +
-available` a nodos ordenados con huella. Traduce a código lo que las decisiones dicen: un nodo
-declarado y no instalado es error del plan y no un deshabilitado (D225); un `hash` declarado tiene
-que ser el instalado (D209); un `consumes` que el cierre no satisface es error del plan, y el mensaje
-distingue si la clave la publica un nodo deshabilitado, uno instalado que el perfil no declara, o
-nadie (D209); el orden es topológico con desempate por id y un ciclo es error que nombra sus nodos
-(D225). La huella y el diff son el mismo objeto —el registro canónico de nodos, con los nodos
-ordenados por id—, así que el orden de la declaración no cambia la huella y comparar dos registros es
-el diff.
+**El cierre es un módulo propio.** `launcher/src/closure.ts` resuelve
+`declared + installed +
+available` a nodos ordenados con huella. Traduce a código lo que las
+decisiones dicen: un nodo declarado y no instalado es error del plan y no un deshabilitado (D225);
+un `hash` declarado tiene que ser el instalado (D209); un `consumes` que el cierre no satisface es
+error del plan, y el mensaje distingue si la clave la publica un nodo deshabilitado, uno instalado
+que el perfil no declara, o nadie (D209); el orden es topológico con desempate por id y un ciclo es
+error que nombra sus nodos (D225). La huella y el diff son el mismo objeto —el registro canónico de
+nodos, con los nodos ordenados por id—, así que el orden de la declaración no cambia la huella y
+comparar dos registros es el diff.
 
 **Lo que no cambia.** La selección, los modos, `--show` y el montaje siguen como estaban: el cierre
 todavía no los alimenta. `Composition` no gana `ports` ni `stop` —eso es la Etapa B (D201)— y el
@@ -2497,8 +2521,8 @@ store, el descriptor y el índice no se tocan —eso es A2 (D210, D224)—. La i
 hash de contenido de un módulo, como fija A1.
 
 **Documentación.** [`guia-uso.md`](guia-uso.md) y [`modelo-extensiones.md`](modelo-extensiones.md)
-describen el perfil v2 y sus tres reglas; el modelo deja de decir que el perfil elige una composición
-por nombre, que es justo el cambio del nivel 3.
+describen el perfil v2 y sus tres reglas; el modelo deja de decir que el perfil elige una
+composición por nombre, que es justo el cambio del nivel 3.
 
 **Validación.** 18 pruebas nuevas: 13 del cierre —orden, desempate, completitud con proveedor
 deshabilitado y con proveedor no declarado, ciclo, hash, duplicados, huella y diff— y 5 del perfil
@@ -2513,72 +2537,73 @@ de nodos con claves, y `--show` imprime ese cierre.
 
 **El árbol de sesión son nodos.** `SessionCompositionEntry.build()` devuelve `SessionNode[]` —id más
 componente— en vez de componentes (`rorqual/src/composition.ts`). Las claves que ordenan son las del
-componente, `inject`/`provide`, no una segunda declaración: el nodo no repite nada. Las tres entradas
-registradas, `default`, `capabilities`, `creator` y `delegating`, dan id a cada nodo —`approval`,
-`fs`, `fs-tools`, `prompt`, `compaction`, `extensions`, `agent`, …—, y el azúcar
+componente, `inject`/`provide`, no una segunda declaración: el nodo no repite nada. Las tres
+entradas registradas, `default`, `capabilities`, `creator` y `delegating`, dan id a cada nodo
+—`approval`, `fs`, `fs-tools`, `prompt`, `compaction`, `extensions`, `agent`, …—, y el azúcar
 `RootOptions.sessionComposition` envuelve un árbol suelto con ids `node-N`.
 
-**El lanzador resuelve y monta en el orden del cierre.** `resolveComposition(root, selection, ports,
-layout)` construye los nodos, resuelve el cierre contra las claves del árbol raíz más
-`SESSION_STORE_KEYS` —las que el store publica por sesión: `session`, `audit`— y devuelve los
-componentes ya ordenados. `compose` monta esos. El desempate del orden topológico es el **orden de
-declaración**, no el id: así el orden que el árbol escribía a mano se conserva cuando ya es válido y
-el cierre solo mueve un nodo cuando una clave lo exige. Un `consumes` que el cierre no satisface o
-un ciclo salen como `invalid_plan` (código 1) antes de montar nada.
+**El lanzador resuelve y monta en el orden del cierre.**
+`resolveComposition(root, selection, ports,
+layout)` construye los nodos, resuelve el cierre contra
+las claves del árbol raíz más `SESSION_STORE_KEYS` —las que el store publica por sesión: `session`,
+`audit`— y devuelve los componentes ya ordenados. `compose` monta esos. El desempate del orden
+topológico es el **orden de declaración**, no el id: así el orden que el árbol escribía a mano se
+conserva cuando ya es válido y el cierre solo mueve un nodo cuando una clave lo exige. Un `consumes`
+que el cierre no satisface o un ciclo salen como `invalid_plan` (código 1) antes de montar nada.
 
 **`--show` imprime el cierre y `--json` lo da como dato.** `--show` añade la huella del plan y una
-línea por nodo con sus claves, y `--json` devuelve el mismo objeto —selección, layout, componentes del
-modo, cierre con `fingerprint`, `keys` y nodos— serializado. `--json` solo vale con `--show`: en un
-modo es error de uso. Los secretos siguen redactados en las dos formas.
+línea por nodo con sus claves, y `--json` devuelve el mismo objeto —selección, layout, componentes
+del modo, cierre con `fingerprint`, `keys` y nodos— serializado. `--json` solo vale con `--show`: en
+un modo es error de uso. Los secretos siguen redactados en las dos formas.
 
-**Lo que no cambia.** El orden de montaje observable, porque el desempate conserva la declaración; la
-selección, los modos y el contrato de `Composition`; y el store, el descriptor y el índice, que son
-A2. Las entradas del loader siguen siendo las de los artefactos: convertirlas en nodos del cierre
-espera a que el nodo sea un árbol.
+**Lo que no cambia.** El orden de montaje observable, porque el desempate conserva la declaración;
+la selección, los modos y el contrato de `Composition`; y el store, el descriptor y el índice, que
+son A2. Las entradas del loader siguen siendo las de los artefactos: convertirlas en nodos del
+cierre espera a que el nodo sea un árbol.
 
-**Validación.** Cuatro pruebas nuevas: `--show` imprime huella y nodos y respeta el orden por claves,
-`--json` devuelve el cierre como dato, un cierre irresoluble devuelve 1 sin montar, y `--json` sin
-`--show` es error de uso. La suite pasa de 1081 a **1086** y `deno task verify` está en 0 en Deno,
-Node y Bun; contratos 28/29/28 y modos 20/20/20 en los tres hosts. Los tests de host migran al árbol
-de nodos.
+**Validación.** Cuatro pruebas nuevas: `--show` imprime huella y nodos y respeta el orden por
+claves, `--json` devuelve el cierre como dato, un cierre irresoluble devuelve 1 sin montar, y
+`--json` sin `--show` es error de uso. La suite pasa de 1081 a **1086** y `deno task verify` está en
+0 en Deno, Node y Bun; contratos 28/29/28 y modos 20/20/20 en los tres hosts. Los tests de host
+migran al árbol de nodos.
 
 ## Etapa 14 — A2.0. El plan de A2 y B, confirmado (D210, D214, D221, D224, D225)
 
 Abrir A2 exigió revisar el código contra §7 y no contra el documento. La revisión confirma que A1
 cerró su puerta y deja a la vista el hueco que A2 hereda: el perfil declara `plugins`, pero solo se
 usa la entrada incorporada; los artefactos se siguen montando leyendo el índice, y la instalación no
-escribe `profile.json`. Con D212, D214 y A6, el plan lo gobiernan los `plugins` y el agente declara en
-el perfil; sin esa escritura, lo instalado no entra en la composición. Es el trabajo funcional más
-grande de A2, más que el store.
+escribe `profile.json`. Con D212, D214 y A6, el plan lo gobiernan los `plugins` y el agente declara
+en el perfil; sin esa escritura, lo instalado no entra en la composición. Es el trabajo funcional
+más grande de A2, más que el store.
 
-**Cuatro elecciones de implementación, no decisiones nuevas.** El perfil manda y se escribe: instalar
-o retirar escribe perfil, índice y cierre en la misma aprobación. La identidad del árbol va primero y
-con raíz de **16 hex**, el mismo ancho que la identidad actual, para re-firmar una sola vez. La sesión
-registra el plan con el que abre como un registro `plan`, sin subir la versión del formato. Y B
-incluye el caso de uso real: el modo de mensajería de D221 con Telegram por long polling y transporte
-inyectable para las pruebas.
+**Cuatro elecciones de implementación, no decisiones nuevas.** El perfil manda y se escribe:
+instalar o retirar escribe perfil, índice y cierre en la misma aprobación. La identidad del árbol va
+primero y con raíz de **16 hex**, el mismo ancho que la identidad actual, para re-firmar una sola
+vez. La sesión registra el plan con el que abre como un registro `plan`, sin subir la versión del
+formato. Y B incluye el caso de uso real: el modo de mensajería de D221 con Telegram por long
+polling y transporte inyectable para las pruebas.
 
 **El plan.** A2 se trabaja en A2.1 (árbol, store global, `format`/`link`, `ctx.artifact` y montaje),
-A2.2 (plan del perfil, escritura de la declaración, `--show`, `closure.json` y re-verificación) y A2.3
-(recolección con raíces y registro de sesión). B se trabaja en B.1 (`ports` y `stop`), B.2 (modo desde
-el store), B.3 (tarjeta de plan y diff) y B.4 (mensajería). El orden no cambia §7; lo hace medible.
-Las precisiones que el código exige —plan declarado + instalado, dos cierres, completitud por ámbito,
-el árbol canónico, los reservados, la re-verificación, el orden de escritura y los límites del GC—
-están en §11.2 de [`nivel-3.md`](nivel-3.md#L800).
+A2.2 (plan del perfil, escritura de la declaración, `--show`, `closure.json` y re-verificación) y
+A2.3 (recolección con raíces y registro de sesión). B se trabaja en B.1 (`ports` y `stop`), B.2
+(modo desde el store), B.3 (tarjeta de plan y diff) y B.4 (mensajería). El orden no cambia §7; lo
+hace medible. Las precisiones que el código exige —plan declarado + instalado, dos cierres,
+completitud por ámbito, el árbol canónico, los reservados, la re-verificación, el orden de escritura
+y los límites del GC— están en §11.2 de [`nivel-3.md`](nivel-3.md#L800).
 
 **Documentación.** [`nivel-3.md`](nivel-3.md) gana §7.1 y §11.2, corrige §2 —seguía describiendo el
 perfil v1 y los artefactos montados desde el índice— y actualiza la suite a **1086**; el índice de
 [`README.md`](README.md) refleja el plan.
 
-**Estado.** Sin código todavía: esta etapa solo fija el plan. La suite sigue en **1086** y el árbol de
-trabajo queda limpio para empezar A2.1.
+**Estado.** Sin código todavía: esta etapa solo fija el plan. La suite sigue en **1086** y el árbol
+de trabajo queda limpio para empezar A2.1.
 
 ## Etapa 15 — A2.1. La identidad del árbol (D210, D223)
 
 Primera entrega de A2: el nodo deja de ser un módulo y pasa a ser un **árbol** content-addressed, el
-store pasa a ser global y el artefacto lee sus archivos por `ctx.artifact`. **No incluye** el plan del
-perfil, la escritura de `profile.json`, el cierre aprobado, la re-verificación ni la recolección: eso
-es A2.2 y A2.3.
+store pasa a ser global y el artefacto lee sus archivos por `ctx.artifact`. **No incluye** el plan
+del perfil, la escritura de `profile.json`, el cierre aprobado, la re-verificación ni la
+recolección: eso es A2.2 y A2.3.
 
 **El árbol es la identidad.** `rorqual/src/capabilities/artifact-tree.ts` valida rutas relativas con
 `/` (sin `..`, sin `\`, sin rutas absolutas y sin colisión al pasar a minúsculas), contenidos de
@@ -2606,15 +2631,15 @@ expone `hash`, `format`, `link` y `mount` en lugar de `version`.
 **`ctx.artifact` no es una key del registro.** El primer diseño publicaba `artifact` con `provide` y
 fallaba al montar el segundo artefacto: `provide` está confinado a las keys declaradas y el registro
 del árbol es compartido, así que dos artefactos chocaban con `key is already provided`. La entrega
-resuelve el problema con un **contexto por artefacto**: `withArtifactKey` envuelve el componente y le
-pasa un proxy que resuelve `artifact` a su lector y delega el resto en el contexto real. Cada nodo
-tiene su espacio de rutas sin tocar el registro, y una clave ausente falla cerrado nombrando la ruta.
-El importador del loader asocia cada URL de entrada con su árbol; los hosts leen el árbol, verifican
-la raíz, exigen `mod.js` y montan desde él.
+resuelve el problema con un **contexto por artefacto**: `withArtifactKey` envuelve el componente y
+le pasa un proxy que resuelve `artifact` a su lector y delega el resto en el contexto real. Cada
+nodo tiene su espacio de rutas sin tocar el registro, y una clave ausente falla cerrado nombrando la
+ruta. El importador del loader asocia cada URL de entrada con su árbol; los hosts leen el árbol,
+verifican la raíz, exigen `mod.js` y montan desde él.
 
-**El builder.** `staticBuilder` acepta assets: valida el árbol, normaliza el bundle, calcula la raíz,
-`entryHash` y `sourceHash`, y devuelve los archivos. `externals` se rechaza con `link: "inline"`: no
-hay nada que resolver en runtime (D222).
+**El builder.** `staticBuilder` acepta assets: valida el árbol, normaliza el bundle, calcula la
+raíz, `entryHash` y `sourceHash`, y devuelve los archivos. `externals` se rechaza con
+`link: "inline"`: no hay nada que resolver en runtime (D222).
 
 **Lo que no cambia.** El plan del perfil sigue sin gobernar el montaje (A2.2), no hay `closure.json`
 ni re-verificación, no hay recolección (A2.3), `Composition` no gana `ports`/`stop` (B.1) y un modo
@@ -2622,14 +2647,15 @@ instalado no se activa (B.2). El cierre de componentes de sesión de A1 sigue si
 sesión.
 
 **Validación.** La suite pasa de 1086 a **1099** —12 pruebas del árbol y una de `ctx.artifact`, que
-cubre el lector y la clave ausente—; el contrato de plataforma queda **26/27/26** en Deno, Node y Bun
-(el store global, el dedup entre perfiles, la declaración/cierre y la escritura atómica) y los modos
-siguen **20/20/20**. `deno task verify` está en 0 en los tres runtimes. Los tests de extensión,
-despliegue, composición, modos y el smoke de superficie migran al árbol y al store global.
+cubre el lector y la clave ausente—; el contrato de plataforma queda **26/27/26** en Deno, Node y
+Bun (el store global, el dedup entre perfiles, la declaración/cierre y la escritura atómica) y los
+modos siguen **20/20/20**. `deno task verify` está en 0 en los tres runtimes. Los tests de
+extensión, despliegue, composición, modos y el smoke de superficie migran al árbol y al store
+global.
 
 **Documentación.** [`nivel-3.md`](nivel-3.md) marca A2.1 hecha y corrige §11.2 sobre `artifact`;
-[`modelo-extensiones.md`](modelo-extensiones.md) y [`guia-uso.md`](guia-uso.md) describen el árbol, el
-store global, `files` y `ctx.artifact`; [`README.md`](README.md) actualiza el estado del plan.
+[`modelo-extensiones.md`](modelo-extensiones.md) y [`guia-uso.md`](guia-uso.md) describen el árbol,
+el store global, `files` y `ctx.artifact`; [`README.md`](README.md) actualiza el estado del plan.
 
 **Deuda.** P29 queda a medias: el store global y la identidad están, pero la recolección y la
 re-verificación del cierre son A2.3/A2.2. A2.2 debe escribir `profile.json`, resolver el plan
@@ -2639,8 +2665,8 @@ declarado + instalado y re-firmar; el árbol ya tiene el servicio de claves que 
 
 Cierra el hueco funcional que A1 dejó abierto: el perfil deja de ser una declaración que solo elige
 el incorporado y pasa a **gobernar el montaje**. El plan es el cruce de los `plugins` declarados con
-el índice instalado; el cierre aprobado es su forma durable y el montaje se verifica contra él.
-A2.3 (recolección y registro del plan por sesión) queda pendiente.
+el índice instalado; el cierre aprobado es su forma durable y el montaje se verifica contra él. A2.3
+(recolección y registro del plan por sesión) queda pendiente.
 
 **El esquema de los plugins es compartido.** `rorqual/src/profile-plugins.ts` lee y valida la lista
 —un solo incorporado sin `hash`, hashes de 16 hex, sin duplicados— y edita la declaración
@@ -2656,8 +2682,8 @@ store de prueba o en un home a medio sembrar: el artefacto queda instalado y no 
 
 **El plan es dato.** `rorqual/src/capabilities/profile-plan.ts` resuelve los plugins declarados
 contra las líneas válidas del índice con el cierre de A2.1. El plan distingue ámbitos: un nodo
-`session` ve las claves del árbol raíz, la sesión y `SESSION_STORE_KEYS`; uno `profile` o `mode`, las
-del proceso más las que el modo declara en `Composition.provides`. Un declarado no instalado es
+`session` ve las claves del árbol raíz, la sesión y `SESSION_STORE_KEYS`; uno `profile` o `mode`,
+las del proceso más las que el modo declara en `Composition.provides`. Un declarado no instalado es
 `invalid_plan`; un instalado no declarado no entra; `disabled` queda inactivo. El plan se serializa
 en `<perfil>/extensions/closure.json` y `verifyApprovedClosure` compara su huella al montar.
 
@@ -2665,25 +2691,25 @@ en `<perfil>/extensions/closure.json` y `verifyApprovedClosure` compara su huell
 cada ámbito y el motivo de una aprobación pendiente. `resolveLaunchPlan` lee el índice, calcula las
 claves y verifica el cierre; `--show` imprime el plan con su huella, sus nodos por ámbito y el
 estado de aprobación, y `--json` lo da como dato. El modo `profile` arranca aunque el plan no cierre
-—si no, no habría forma de arreglar un perfil desde la CLI— y conserva las claves de base para sellar
-después de instalar o retirar.
+—si no, no habría forma de arreglar un perfil desde la CLI— y conserva las claves de base para
+sellar después de instalar o retirar.
 
 **Los hosts montan el cierre.** La sesión recibe el plan en su `SessionConfig`; el host de sesión y
 el de superficie lo verifican contra `closure.json` y montan solo sus nodos, en el orden del plan.
-Si el cierre falta o no coincide, no montan ningún artefacto, lo reportan y la sesión sigue: el fallo
-es del montaje, no del proceso. Sin plan —un host montado a mano o una prueba— se conserva el camino
-del índice de A2.1.
+Si el cierre falta o no coincide, no montan ningún artefacto, lo reportan y la sesión sigue: el
+fallo es del montaje, no del proceso. Sin plan —un host montado a mano o una prueba— se conserva el
+camino del índice de A2.1.
 
 **Consecuencia de ciclo de vida.** El plan lo fija el proceso (D225): un artefacto instalado durante
-un run no entra en el plan de ese run y monta en el siguiente arranque, no en la recarga de M16.4. El
-`install_extension` lo dice así; la recarga y su `pendingReload` quedan inertes para el plan y se
+un run no entra en el plan de ese run y monta en el siguiente arranque, no en la recarga de M16.4.
+El `install_extension` lo dice así; la recarga y su `pendingReload` quedan inertes para el plan y se
 retiran cuando B toque la activación. Las aprobaciones anteriores a A2.2 no valen: el perfil tiene
 que sellarse con el plan nuevo (instalar de nuevo o `profile --approve`, que entra con la tarjeta de
 B.3).
 
-**Validación.** La suite pasa de 1099 a **1115**: 6 del plan y de los plugins, 2 del montaje por plan
-y de la re-verificación, 1 de la declaración del instalador, 3 del plan del lanzador y 1 del sellado
-en el modo `profile`. El contrato de plataforma sigue **26/27/26** y los modos **20/20/20**;
+**Validación.** La suite pasa de 1099 a **1115**: 6 del plan y de los plugins, 2 del montaje por
+plan y de la re-verificación, 1 de la declaración del instalador, 3 del plan del lanzador y 1 del
+sellado en el modo `profile`. El contrato de plataforma sigue **26/27/26** y los modos **20/20/20**;
 `deno task verify` está en 0 en Deno, Node y Bun.
 
 **Documentación.** [`nivel-3.md`](nivel-3.md) marca A2.2 hecha y corrige §11.2 sobre el plan sin el
@@ -2703,12 +2729,12 @@ lo único que falta.
 índice y el cierre aprobado de cada perfil y los planes de las sesiones vivas del proceso; borra los
 objetos que ninguna raíz nombra. Si una raíz no se puede leer, **aborta sin borrar nada**: una
 recolección con raíces incompletas rompería una sesión viva (C3). La primitiva `objects.list`/
-`removeTree` ya estaba en el store; la política vive en el harness. `profile --gc` la ejecuta y avisa
-de su límite: otro proceso con sesiones vivas no es una raíz conocida desde aquí; por eso no hay
-recolección automática tras un despliegue.
+`removeTree` ya estaba en el store; la política vive en el harness. `profile --gc` la ejecuta y
+avisa de su límite: otro proceso con sesiones vivas no es una raíz conocida desde aquí; por eso no
+hay recolección automática tras un despliegue.
 
-**El plan se registra en la sesión.** `PlanRecord` es un registro nuevo del `.jsonl`, con la huella y
-los nodos del plan. Se escribe al crear o abrir la sesión, detrás de la cabecera; la recarga no
+**El plan se registra en la sesión.** `PlanRecord` es un registro nuevo del `.jsonl`, con la huella
+y los nodos del plan. Se escribe al crear o abrir la sesión, detrás de la cabecera; la recarga no
 anexa otro porque remonta el mismo plan. El lector lo acepta y lo salta: `entries()` filtra los
 registros `plan`, `messagesOf` solo lee mensajes y el transcript no cambia. El registro es auditoría
 y, sobre todo, la raíz que una sesión viva aporta cuando la recolección corre en su proceso. No sube
@@ -2727,8 +2753,8 @@ pruebas del formato de sesión y del replay siguen pasando: el registro nuevo no
 transcript.
 
 **Documentación.** [`nivel-3.md`](nivel-3.md) marca A2 hecha y ajusta la recolección de §11.2;
-[`modelo-extensiones.md`](modelo-extensiones.md) y [`guia-uso.md`](guia-uso.md) documentan las raíces,
-`profile --gc` y el registro `plan`.
+[`modelo-extensiones.md`](modelo-extensiones.md) y [`guia-uso.md`](guia-uso.md) documentan las
+raíces, `profile --gc` y el registro `plan`.
 
 **Siguiente.** B.1 (`ports` y `stop`), B.2 (modo desde el store), B.3 (tarjeta de plan con diff y
 privilegio) y B.4 (modo de mensajería con Telegram).
@@ -2740,9 +2766,9 @@ declararse de forma honesta. **No incluye** el modo desde el store, la tarjeta d
 uso de mensajería; eso es B.2, B.3 y B.4.
 
 **Los puertos se validan antes de montar.** `Composition.ports` es una lista de claves de
-`LauncherPorts`; `compose` la recorre antes de resolver el layout y montar el árbol raíz. Un modo que
-necesita `stdin` falla cerrado nombrando el puerto y el modo, no a mitad del montaje. Los seis modos
-de primera parte declaran los suyos (`acp`/`repl` `stdin`, `ask` `terminal`, `profile`
+`LauncherPorts`; `compose` la recorre antes de resolver el layout y montar el árbol raíz. Un modo
+que necesita `stdin` falla cerrado nombrando el puerto y el modo, no a mitad del montaje. Los seis
+modos de primera parte declaran los suyos (`acp`/`repl` `stdin`, `ask` `terminal`, `profile`
 `extensionStore`, `serve` `serve`, `web` `serve` y `assets`); `profile` deja `terminal` a la
 operación porque `--gc` no lo necesita. `--show` y la ayuda del modo imprimen `puertos`.
 
@@ -2776,8 +2802,8 @@ tres formas admitidas. El importador es un puerto (`LauncherPorts.importer`): el
 **El perfil manda.** Solo se registra un modo declarado en `plugins`, instalado en el índice con
 `mount: "mode"` y no deshabilitado. Un modo instalado y no declarado no está activo. Un artefacto
 que se llame como un modo de primera parte es error del plan (D219): los seis modos del arnés son el
-producto. Lo que la composición dice que publica tiene que estar en el manifiesto (`intent.provide`):
-el plan ordena y comprueba con esa lista (D209).
+producto. Lo que la composición dice que publica tiene que estar en el manifiesto
+(`intent.provide`): el plan ordena y comprueba con esa lista (D209).
 
 **La línea de comandos conoce el modo antes de interpretarla.** `launch` carga el perfil y resuelve
 el registro antes de `parse`, porque los flags del modo son parte de la gramática. `--list-modes` y
@@ -2793,8 +2819,8 @@ superficie del perfil que las inyecte se resuelva.
 
 **Validación.** Cinco pruebas nuevas del registro: importación y superposición, no registrar sin
 instalar/declarar/deshabilitado, no pisar un built-in, nombre/mount/raíz/provides inválidos, y sin
-importador o sin store. La suite pasa de 1124 a **1129** y `deno task verify` está en 0 en Deno, Node
-y Bun; contratos 26/27/26 y modos 20/20/20.
+importador o sin store. La suite pasa de 1124 a **1129** y `deno task verify` está en 0 en Deno,
+Node y Bun; contratos 26/27/26 y modos 20/20/20.
 
 **Documentación.** [`modelo-extensiones.md`](modelo-extensiones.md) y [`guia-uso.md`](guia-uso.md)
 describen el modo como artefacto (`mount: "mode"`), la activación al arrancar y el anuncio de
@@ -2809,21 +2835,21 @@ enseña el cierre resultante, su diff y el privilegio, y el `execute` no instala
 desde que se mostró. **No incluye** el modo de mensajería (B.4).
 
 **Antes, después y diff.** `rorqual/src/capabilities/install-plan.ts` lee el estado durable —la
-declaración y el índice—, resuelve el cierre vigente, le añade el nodo que se va a instalar, resuelve
-el cierre resultante y calcula `diffClosures`. La tarjeta lleva `plan` (huella, nodos, claves y
-ámbitos), `diff`, `privilege` y `effect`; el `ApprovalArtifact` gana `plan` para que la auditoría ate
-la decisión a la huella sin releer el perfil. Sin declaración o sin claves base no se inventa un
-grafo: la tarjeta conserva su forma por artefacto.
+declaración y el índice—, resuelve el cierre vigente, le añade el nodo que se va a instalar,
+resuelve el cierre resultante y calcula `diffClosures`. La tarjeta lleva `plan` (huella, nodos,
+claves y ámbitos), `diff`, `privilege` y `effect`; el `ApprovalArtifact` gana `plan` para que la
+auditoría ate la decisión a la huella sin releer el perfil. Sin declaración o sin claves base no se
+inventa un grafo: la tarjeta conserva su forma por artefacto.
 
 **El privilegio entra en la decisión.** `DeploymentApproval.privilege` es `process` para un modo o
 una superficie y `session` para el árbol de cada conversación (D216). La tarjeta lo muestra y la
 aprobación durable lo guarda; el contrato de plataforma valida el campo opcional.
 
 **El plan aprobado es el que se instala.** La tarjeta recuerda la huella por input; el `execute`
-vuelve a resolver el plan antes de escribir y, si no coincide, falla con `conflict` **sin instalar**.
-El sellado (`sealProfilePlan`) acepta la huella esperada y no escribe un cierre distinto: si el
-perfil cambió entre la decisión y la escritura, el arranque siguiente falla cerrado. Es la mitad
-durable de D217/D224.
+vuelve a resolver el plan antes de escribir y, si no coincide, falla con `conflict` **sin
+instalar**. El sellado (`sealProfilePlan`) acepta la huella esperada y no escribe un cierre
+distinto: si el perfil cambió entre la decisión y la escritura, el arranque siguiente falla cerrado.
+Es la mitad durable de D217/D224.
 
 **La tarjeta se lee.** El presentador del REPL pinta huella, diff y **todos** los nodos con poder
 (`mount !== "session"`); los de sesión se cuentan. El cliente web hace lo mismo en
@@ -2835,8 +2861,9 @@ niega a instalar otro plan; el formato del plan en el presentador y en el client
 durable con `privilege`. La suite pasa de 1129 a **1135** y `deno task verify` está en 0 en Deno,
 Node y Bun; contratos 26/27/26 y modos 20/20/20.
 
-**Documentación.** [`nivel-3.md`](nivel-3.md) marca B.3 hecha; [`modelo-extensiones.md`](modelo-extensiones.md)
-y [`guia-uso.md`](guia-uso.md) describen la tarjeta de plan y la re-verificación.
+**Documentación.** [`nivel-3.md`](nivel-3.md) marca B.3 hecha;
+[`modelo-extensiones.md`](modelo-extensiones.md) y [`guia-uso.md`](guia-uso.md) describen la tarjeta
+de plan y la re-verificación.
 
 **Siguiente.** B.4: el modo de mensajería con Telegram por long polling, el puerto de red y el
 `stop` del listener.
@@ -2870,13 +2897,13 @@ y la respuesta vuelve al chat con el token correcto; un chat ajeno no crea sesi�
 `deno task verify` está en 0 en Deno, Node y Bun; contratos 26/27/26 y modos 20/20/20.
 
 **Documentación.** [`guia-uso.md`](guia-uso.md) y [`modelo-extensiones.md`](modelo-extensiones.md)
-documentan el ejemplo, el puerto de red, el long polling y la allowlist de chat; [`nivel-3.md`](nivel-3.md)
-marca B.4 y el nivel 3 completos.
+documentan el ejemplo, el puerto de red, el long polling y la allowlist de chat;
+[`nivel-3.md`](nivel-3.md) marca B.4 y el nivel 3 completos.
 
 **Cierre del nivel.** A (identidad y plan), A2 (recolección y registro) y B (modo de terceros,
 tarjeta de plan y mensajería) están hechos. Queda deuda menor anotada en
-[`mejoras-pendientes.md`](archive/mejoras-pendientes.md): P20 (confirmación tipada), la recolección entre
-procesos y el kit de autoría.
+[`mejoras-pendientes.md`](archive/mejoras-pendientes.md): P20 (confirmación tipada), la recolección
+entre procesos y el kit de autoría.
 
 ## Cierre de M21 y respuestas a Q2 y Q8
 
@@ -2902,37 +2929,38 @@ Rorqual ya descubre, anuncia y activa skills con el formato del estándar. Una s
 siendo válida.
 
 **El contrato es el estándar, y se cumple con indulgencia.** `skills-frontmatter.ts` es un
-subconjunto documentado sin dependencias: BOM y CRLF, escalares sin comillas o entre comillas, bloques
-`|` y `>`, `metadata` anidado y —lo que rompe a los parsers estrictos— la **primera** aparición de `:`
-separa clave y valor, de modo que `description: Use this when: the user asks about PDFs` se conserva
-entera. Un archivo sin delimitadores o con YAML que el subconjunto no puede representar se **omite**
-con diagnóstico; un valor fuera de las longitudes del estándar se **recorta** con aviso y la skill
-sigue viva. Las claves desconocidas se ignoran: el frontmatter abierto queda del lado del archivo.
+subconjunto documentado sin dependencias: BOM y CRLF, escalares sin comillas o entre comillas,
+bloques `|` y `>`, `metadata` anidado y —lo que rompe a los parsers estrictos— la **primera**
+aparición de `:` separa clave y valor, de modo que
+`description: Use this when: the user asks about PDFs` se conserva entera. Un archivo sin
+delimitadores o con YAML que el subconjunto no puede representar se **omite** con diagnóstico; un
+valor fuera de las longitudes del estándar se **recorta** con aviso y la skill sigue viva. Las
+claves desconocidas se ignoran: el frontmatter abierto queda del lado del archivo.
 
 **Raíces y precedencia (D229).** Proyecto `.rorqual/skills` y `.agents/skills` desde el workspace
-hacia arriba, con frontera en el primer ancestro que contiene `.git` —archivo o directorio, porque los
-worktrees usan archivo—; **sin `.git` se escanea sólo el workspace**, que es la diferencia deliberada
-con `instructions`: subir a `/` descubre skills ajenas al proyecto. Después, las raíces de usuario.
-Gana el proyecto sobre el usuario, el directorio cercano sobre el ancestro y `.rorqual` sobre
-`.agents`; la colisión deja un diagnóstico y no se resuelve por alias. El id de la skill es **el
-nombre del directorio** (kebab, `^[a-z0-9]+(?:-[a-z0-9]+)*$`); el `name` del frontmatter se valida
-pero no direcciona, y una discrepancia sólo avisa.
+hacia arriba, con frontera en el primer ancestro que contiene `.git` —archivo o directorio, porque
+los worktrees usan archivo—; **sin `.git` se escanea sólo el workspace**, que es la diferencia
+deliberada con `instructions`: subir a `/` descubre skills ajenas al proyecto. Después, las raíces
+de usuario. Gana el proyecto sobre el usuario, el directorio cercano sobre el ancestro y `.rorqual`
+sobre `.agents`; la colisión deja un diagnóstico y no se resuelve por alias. El id de la skill es
+**el nombre del directorio** (kebab, `^[a-z0-9]+(?:-[a-z0-9]+)*$`); el `name` del frontmatter se
+valida pero no direcciona, y una discrepancia sólo avisa.
 
 **Catálogo y activación (D230).** La sección `skills` (orden 200, entre instrucciones y extensiones)
 lleva un párrafo de comportamiento y `<available_skills>` con `name` y `description` escapados, sin
 cuerpos y sin rutas del host; se recorta por `maxSkills`, por bytes y por caracteres, con una línea
 que dice cuántas quedaron fuera. `load_skill` es `seam`, `direct`, sin aprobación y relee el archivo
-en cada llamada: el resultado envuelve el cuerpo en `<skill_instructions>` y añade el directorio base
-y los recursos listados —no leídos— en `<skill_resources>`. Un nombre desconocido falla con `not_found`
-y la lista acotada de los disponibles.
+en cada llamada: el resultado envuelve el cuerpo en `<skill_instructions>` y añade el directorio
+base y los recursos listados —no leídos— en `<skill_resources>`. Un nombre desconocido falla con
+`not_found` y la lista acotada de los disponibles.
 
 **Desviaciones respecto del plan, registradas antes de corregirlo.** (1) `contracts.ts` gana
 `skills: SkillsService` en `Services`: `/skills` corre en el árbol raíz y necesita leer el servicio
-por sesión, cosa que el plan no listaba en §5.2. (2) El servicio publica `reload()`, que el boceto de
-§4.2 no tenía y que M24.2 usa. (3) La tool y el servicio se montan aunque el catálogo esté vacío; sólo
-la sección se omite, para que una recarga pueda pasar de cero a algo. (4) `SkillDefinition` añade
-`omittedResources`. (5) `paths.ts` centraliza `ancestorDirectories` y `parentPath`, compartidos por
-instrucciones y skills, en vez de duplicarlos.
+por sesión, cosa que el plan no listaba en §5.2. (2) El servicio publica `reload()`, que el boceto
+de §4.2 no tenía y que M24.2 usa. (3) La tool y el servicio se montan aunque el catálogo esté vacío;
+sólo la sección se omite, para que una recarga pueda pasar de cero a algo. (4) `SkillDefinition`
+añade `omittedResources`. (5) `paths.ts` centraliza `ancestorDirectories` y `parentPath`,
+compartidos por instrucciones y skills, en vez de duplicarlos.
 
 **Validación.** 48 pruebas nuevas: 19 del parser (delimitadores, comillas y escapes, bloques,
 `metadata`, dos puntos sin comillas, BOM/CRLF, recortes y omisiones) y 29 del componente
@@ -2945,17 +2973,17 @@ contratos 26/27/26 y modos 20/20/20 sin cambios y `check:no-host` en verde.
 ## Etapa 23 — M24.2. La superficie `/skills` y la recarga visible
 
 **`/skills` es una lectura del servicio de la sesión.** El comando inyecta `sessionStore` y resuelve
-`session.service("skills")`, así que no monta nada: si la composición no trae el componente, contesta
-que no hay servicio en vez de fallar. Lista el catálogo con la descripción recortada a 160 caracteres,
-añade una línea informativa por `allowed-tools` —con la nota de que no cambia la política (D230)— y
-termina con los diagnósticos del descubrimiento, que no entran en el prompt porque el modelo no puede
-arreglarlos. Sin sesión seleccionada o con un argumento que no es `reload`, el comando dice la forma
-de uso.
+`session.service("skills")`, así que no monta nada: si la composición no trae el componente,
+contesta que no hay servicio en vez de fallar. Lista el catálogo con la descripción recortada a 160
+caracteres, añade una línea informativa por `allowed-tools` —con la nota de que no cambia la
+política (D230)— y termina con los diagnósticos del descubrimiento, que no entran en el prompt
+porque el modelo no puede arreglarlos. Sin sesión seleccionada o con un argumento que no es
+`reload`, el comando dice la forma de uso.
 
 **`/skills reload` vuelve a mirar el disco.** El catálogo, la sección y la tool viven de la misma
 foto; recargar reemplaza la foto y el siguiente `prepare()` reescribe la sección porque el texto es
-una función. Aquí apareció un hueco de M24.1: si el catálogo estaba vacío al montar, la sección no se
-había registrado y una skill nueva no podía anunciarse. `reload()` ahora la registra cuando el
+una función. Aquí apareció un hueco de M24.1: si el catálogo estaba vacío al montar, la sección no
+se había registrado y una skill nueva no podía anunciarse. `reload()` ahora la registra cuando el
 catálogo pasa de vacío a no vacío; la retirada no se atribuye a la fiber —`apply` ya terminó— y la
 sección vive lo que vive el servicio de prompt de la sesión.
 
@@ -2981,42 +3009,42 @@ rompe a los proveedores que exigen `tool_call_id`, así que `/skill` no finge un
 mismo bloque que la tool y añade `<user_instructions>` al final. Es una diferencia deliberada con la
 activación del modelo y se documenta junto al comando.
 
-**Los subagentes trabajan con el mismo material.** `shared()` de los presets `explore` y `work` monta
-`skillsComponent` con el puerto y las opciones del despliegue, así que el hijo descubre con el mismo
-workspace y las mismas raíces de usuario que el padre y hereda `load_skill` —que es `seam`, por eso
-puede ejecutarla sin saltarse política—. La prueba monta los presets **reales** de `delegating` y
-comprueba que el hijo ve la tool, la ejecuta y recibe el cuerpo.
+**Los subagentes trabajan con el mismo material.** `shared()` de los presets `explore` y `work`
+monta `skillsComponent` con el puerto y las opciones del despliegue, así que el hijo descubre con el
+mismo workspace y las mismas raíces de usuario que el padre y hereda `load_skill` —que es `seam`,
+por eso puede ejecutarla sin saltarse política—. La prueba monta los presets **reales** de
+`delegating` y comprueba que el hijo ve la tool, la ejecuta y recibe el cuerpo.
 
 **Web y ACP no ganan nada.** D232 se sostiene: el cliente web no tiene comandos y en un editor el
 modelo carga con la tool, que es el camino que importa. No se añade `available_commands_update`.
 
 **Validación.** Cinco pruebas nuevas: `/skill` con y sin instrucciones, nombre desconocido, uso y
-sesión en ejecución, y el subagente de punta a punta. La suite pasa de 1190 a **1195** en Deno y Node
-y `deno task verify` está en 0; contratos 26/27/26 y modos 20/20/20 sin cambios.
+sesión en ejecución, y el subagente de punta a punta. La suite pasa de 1190 a **1195** en Deno y
+Node y `deno task verify` está en 0; contratos 26/27/26 y modos 20/20/20 sin cambios.
 
 ## Etapa 25 — M24.4. Conformidad, ejemplo y cierre
 
 **Una skill de ejemplo que se valida y se carga.** `examples/skills/release-notes/` es una skill
-completa —frontmatter con `license`, `compatibility`, `metadata` y `allowed-tools`, cuerpo Markdown y
-dos recursos: `references/format.md` y `scripts/collect.sh`— que pasa la herramienta de referencia
-del estándar, `skills-ref validate` (paquete `skills-ref` de PyPI; el binario se llama `agentskills`).
-La validación es manual a propósito: meter Python en `deno task verify` rompería la invariante de cero
-dependencias y de un solo runtime para la suite.
+completa —frontmatter con `license`, `compatibility`, `metadata` y `allowed-tools`, cuerpo Markdown
+y dos recursos: `references/format.md` y `scripts/collect.sh`— que pasa la herramienta de referencia
+del estándar, `skills-ref validate` (paquete `skills-ref` de PyPI; el binario se llama
+`agentskills`). La validación es manual a propósito: meter Python en `deno task verify` rompería la
+invariante de cero dependencias y de un solo runtime para la suite.
 
 **El smoke cruza el puerto real.** `deno task smoke:skills` monta `skillsComponent` con
-`denoFileSystem` y `projectDirs: ["examples/skills"]`, comprueba que el catálogo anuncia la skill sin
-filtrar el cuerpo y la activa con `load_skill`: el resultado trae el cuerpo, el directorio base y los
-recursos listados, sin `SKILL.md` entre ellos. Entra en `deno task check`.
+`denoFileSystem` y `projectDirs: ["examples/skills"]`, comprueba que el catálogo anuncia la skill
+sin filtrar el cuerpo y la activa con `load_skill`: el resultado trae el cuerpo, el directorio base
+y los recursos listados, sin `SKILL.md` entre ellos. Entra en `deno task check`.
 
 **Un ajuste del despliegue que salió al probarlo.** Las tareas `example:deno:*` no daban permiso de
 lectura a `~/.agents`, así que la raíz cross-client se leía como «no se pudo listar» y dejaba un
 aviso en cada sesión. Se añade `$HOME/.agents` a `--allow-read` en `repl`, `serve`, `ask` y `ui`: la
-raíz la declara el despliegue, y el despliegue tiene que poder leerla. Con eso, una skill instalada en
-`.rorqual/skills` o en `~/.agents/skills` aparece en `/skills` sin ruido, y una skill rota deja su
-diagnóstico sin impedir que las demás carguen.
+raíz la declara el despliegue, y el despliegue tiene que poder leerla. Con eso, una skill instalada
+en `.rorqual/skills` o en `~/.agents/skills` aparece en `/skills` sin ruido, y una skill rota deja
+su diagnóstico sin impedir que las demás carguen.
 
-**La documentación refleja el estado.** Sección «Skills» en [`guia-uso.md`](guia-uso.md) con ejemplo,
-raíces, comandos, límites y el anexo de conformidad; una línea de texto inerte en
+**La documentación refleja el estado.** Sección «Skills» en [`guia-uso.md`](guia-uso.md) con
+ejemplo, raíces, comandos, límites y el anexo de conformidad; una línea de texto inerte en
 [`confianza.md`](confianza.md) §2; la nota de que una skill **no** es un artefacto de perfil en
 [`modelo-extensiones.md`](modelo-extensiones.md); la ficha M24 con Q18–Q21 respondidas y la deuda
 P31–P34 en [`mejoras-pendientes.md`](archive/mejoras-pendientes.md); el plan movido a
@@ -3025,9 +3053,10 @@ P31–P34 en [`mejoras-pendientes.md`](archive/mejoras-pendientes.md); el plan m
 
 ## Cierre de M24 y respuestas a Q18–Q21
 
-M24 queda **cerrada** con las cuatro entregas hechas (M24.1–M24.4), 48 pruebas nuevas y `deno task
-verify` en 0 en Deno, Node y Bun. El formato de sesión no cambió (sigue v6), no hay dependencias
-nuevas y el núcleo sigue sin hosts.
+M24 queda **cerrada** con las cuatro entregas hechas (M24.1–M24.4), 48 pruebas nuevas y
+`deno task
+verify` en 0 en Deno, Node y Bun. El formato de sesión no cambió (sigue v6), no hay
+dependencias nuevas y el núcleo sigue sin hosts.
 
 - **D228 · Skills es una capacidad del núcleo conforme a Agent Skills.** Componente con puerto
   opcional, como `instructions`; el formato es el del estándar y no se extiende. No es un artefacto
@@ -3041,14 +3070,15 @@ nuevas y el núcleo sigue sin hosts.
   ignora como autoridad**: ninguna skill amplía la política de la sesión.
 - **D231 · Compactación.** El catálogo sobrevive por ser una sección `system`; el cuerpo es un tool
   result y la plantilla de resumen gana `## Loaded Skills` con la instrucción de recargar. No se
-  protege el cuerpo ni se deduplica la activación; P33 queda por si la evidencia muestra degradación.
+  protege el cuerpo ni se deduplica la activación; P33 queda por si la evidencia muestra
+  degradación.
 - **D232 · Superficies.** `/skills`, `/skills reload` y `/skill <nombre> [instrucciones]` en la CLI;
   web y ACP fuera de alcance porque el modelo ya carga con la tool y el transporte no gana nada.
 
 **Q18 — sí.** `metadata` anidado entra: el ejemplo del estándar lo usa y cuesta unas 40 líneas.
 **Q19 — no.** El catálogo no lleva `<location>`: el directorio base viaja en el resultado del tool.
-**Q20 — no en v1.** Los archivos planos no son el formato del estándar y amplían el escaneo.
-**Q21 — con espacio.** `/skill <nombre>` es lo que el resolvedor ya entiende sin tocarlo.
+**Q20 — no en v1.** Los archivos planos no son el formato del estándar y amplían el escaneo. **Q21 —
+con espacio.** `/skill <nombre>` es lo que el resolvedor ya entiende sin tocarlo.
 
 **Deuda que abre la fase.** P31 (recarga en caliente), P32 (confianza de proyecto y activación
 aprobada), P33 (protección del cuerpo en la compactación) y P34 (providers remotos, empaquetados y
@@ -3059,8 +3089,8 @@ scripts). Ninguna bloquea el uso actual y todas están anotadas con su palanca c
 **El contrato separa reporte y enforcement.** `ContainmentService` publica `confine` y las firmas de
 denegación; `ContainmentReport` queda como la parte serializable que viajan la vista, el HTTP y la
 CLI, así que un transporte no recibe funciones. `resolveContainment` valida el backend donde se
-declara —nombre, `confine`, firmas no vacías— y normaliza `full` a `none` sin consultar al plugin: el
-modo histórico no se puede romper desde un backend. El `shell` envuelve **después** de autorizar,
+declara —nombre, `confine`, firmas no vacías— y normaliza `full` a `none` sin consultar al plugin:
+el modo histórico no se puede romper desde un backend. El `shell` envuelve **después** de autorizar,
 sobre el comando original, y solo clasifica una denegación con código distinto de cero. Sin backend,
 `read-only` y `workspace-write` siguen sin montarse.
 
@@ -3068,18 +3098,18 @@ sobre el comando original, y solo clasifica una denegación con código distinto
 harness, y el contrato lo deja fuera de `PlatformCapabilities`: `sandbox: false` sigue siendo
 honesto porque la disponibilidad la publica el probe del host. `bwrapBackend` monta `/` en solo
 lectura, un bind por raíz del `shell`, `/tmp` privado y namespaces de usuario y de PID con
-`--die-with-parent` y `--cap-drop ALL`; fija `LC_ALL` porque el dialecto de denegación es el texto de
-`EROFS` y el sistema lo traduce. `full` no se envuelve; `read-only` tiene perfil sin escrituras,
+`--die-with-parent` y `--cap-drop ALL`; fija `LC_ALL` porque el dialecto de denegación es el texto
+de `EROFS` y el sistema lo traduce. `full` no se envuelve; `read-only` tiene perfil sin escrituras,
 aunque el `shell` no lanza procesos en ese modo.
 
-**El probe decide y se publica.** `probeSandbox` aplica el perfil real con el runner del host, prueba
-el endurecimiento con `--disable-userns` y lo activa solo si ese segundo probe pasa. La fuente de
-`RootOptions` puede ser asíncrona, así que el probe corre solo cuando el arranque necesita el árbol:
-`--help`, `--version` y `--list-modes` no lo pagan. `--show` publica `contención: …` con grado,
-backend y motivo, usando el mismo `resolveContainment` que el alta. Si el modo pedido no se puede
-montar, el arranque falla cerrado con la acción (`bubblewrap`, `RORQUAL_BWRAP` o
-`--execution-mode full`). El sandbox se suma a `distribucion.md` como paquete dual y los tres arneses
-dependen de él.
+**El probe decide y se publica.** `probeSandbox` aplica el perfil real con el runner del host,
+prueba el endurecimiento con `--disable-userns` y lo activa solo si ese segundo probe pasa. La
+fuente de `RootOptions` puede ser asíncrona, así que el probe corre solo cuando el arranque necesita
+el árbol: `--help`, `--version` y `--list-modes` no lo pagan. `--show` publica `contención: …` con
+grado, backend y motivo, usando el mismo `resolveContainment` que el alta. Si el modo pedido no se
+puede montar, el arranque falla cerrado con la acción (`bubblewrap`, `RORQUAL_BWRAP` o
+`--execution-mode full`). El sandbox se suma a `distribucion.md` como paquete dual y los tres
+arneses dependen de él.
 
 **Seatbelt queda como deuda.** El backend de macOS está escrito en `sandbox/src/seatbelt.ts` con el
 mismo contrato y un perfil `(deny default)`, pero **no se verificó en un Mac real y ningún host lo
@@ -3100,20 +3130,20 @@ no cambió (sigue v6) y no hay dependencias nuevas.
 no, [`guia-uso.md`](guia-uso.md) con instalación, `--show` y el mensaje de denegación,
 [`lanzador.md`](lanzador.md) con la línea de `--show` y la fuente asíncrona,
 [`mejoras-pendientes.md`](archive/mejoras-pendientes.md) con P9.3 cerrada y **P35–P40** abiertas,
-[`nivel-3.md`](nivel-3.md) y [`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md) sin
-la deuda genérica, y el plan movido a [`archive/fase-16-plan.md`](archive/fase-16-plan.md) con su
-banner.
+[`nivel-3.md`](nivel-3.md) y [`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md)
+sin la deuda genérica, y el plan movido a [`archive/fase-16-plan.md`](archive/fase-16-plan.md) con
+su banner.
 
 ## Cierre de la Fase 16: D233–D238
 
 La fase queda **cerrada** con E16.1–E16.3 implementadas y verificadas, y E16.4 entregada como código
 básico sin verificar. El formato de sesión no cambió (v6) y el núcleo sigue sin hosts.
 
-- **D233 · El sandbox es un backend plugin detrás de `containment.confine`, no un puerto de host.** El
-  núcleo conserva el contrato, el punto de enforcement y el fallo cerrado; el backend vive en
-  `@rorqual/sandbox`, sin APIs de host, y el host lo monta. El `CommandRunner` sigue siendo el puerto
-  de ejecución: el backend transforma el spec y no lo ejecuta. Un backend que no pueda envolver no
-  cuenta como backend, y `PlatformCapabilities.sandbox` no cambia.
+- **D233 · El sandbox es un backend plugin detrás de `containment.confine`, no un puerto de host.**
+  El núcleo conserva el contrato, el punto de enforcement y el fallo cerrado; el backend vive en
+  `@rorqual/sandbox`, sin APIs de host, y el host lo monta. El `CommandRunner` sigue siendo el
+  puerto de ejecución: el backend transforma el spec y no lo ejecuta. Un backend que no pueda
+  envolver no cuenta como backend, y `PlatformCapabilities.sandbox` no cambia.
 - **D234 · bwrap en Linux; binarios del sistema, sin instalación ni bundle.** El probe es funcional,
   corre una vez al arrancar y cachea el veredicto en la fuente de `RootOptions`; sin binario o sin
   namespaces de usuario, los modos fallan cerrado. `RORQUAL_BWRAP` apunta a un binario fuera del
@@ -3123,15 +3153,15 @@ básico sin verificar. El formato de sesión no cambió (v6) y el núcleo sigue 
   `--unshare-net`: el proceso conserva la red del host. La allowlist de `web` sigue siendo el canal
   allowlisted del modelo, no una contención de procesos. **P35**.
 - **D236 · El reporte cubre efectos de archivo del harness y de los procesos hijos; no promete
-  in-process ni red.** `full` significa que lo que el modo promete sobre archivos se aplica a `fs` y a
-  cada proceso lanzado; `partial` queda para un backend que no cubra esa promesa; `none` sigue siendo
-  el único grado de `full`, y el núcleo lo impone sin consultar al plugin. La documentación dice que
-  artefactos in-process (D216) y red (**P35**) quedan fuera.
-- **D237 · Sin escalado por aprobación.** Una denegación del sandbox es terminal: no hay reintento más
-  ancho autorizado por `approval`. Cambiar de modo exige una sesión nueva o el modo del store.
-- **D238 · Sin helpers nativos.** No hay launcher Landlock ni ACL de Windows: ambos exigen un binario
-  por plataforma y un release que JSR no publica. Seatbelt usa el `sandbox-exec` del sistema y su
-  verificación es **P40**; el contrato no cambia si llegan los helpers.
+  in-process ni red.** `full` significa que lo que el modo promete sobre archivos se aplica a `fs` y
+  a cada proceso lanzado; `partial` queda para un backend que no cubra esa promesa; `none` sigue
+  siendo el único grado de `full`, y el núcleo lo impone sin consultar al plugin. La documentación
+  dice que artefactos in-process (D216) y red (**P35**) quedan fuera.
+- **D237 · Sin escalado por aprobación.** Una denegación del sandbox es terminal: no hay reintento
+  más ancho autorizado por `approval`. Cambiar de modo exige una sesión nueva o el modo del store.
+- **D238 · Sin helpers nativos.** No hay launcher Landlock ni ACL de Windows: ambos exigen un
+  binario por plataforma y un release que JSR no publica. Seatbelt usa el `sandbox-exec` del sistema
+  y su verificación es **P40**; el contrato no cambia si llegan los helpers.
 
 **Q2 y Q3 quedan respondidas en el contrato.** `.git` es escribible con el resto de la raíz
 `workspace-write` porque el backend es puro y no puede saber si existe; se documenta y el carveout
@@ -3147,12 +3177,12 @@ siguen siendo la frontera del contenedor para trabajo hostil.
 
 ## Cierre documental — archivo del backlog (D239)
 
-**El backlog dejó de ser un documento vivo.** `mejoras-pendientes.md` mezclaba tres cosas con
-ciclos distintos: la comparación con otros harnesses, que es evidencia histórica; el estado de
-M1–M24, que ya está en D120–D238; y la deuda P1–P40, que se reparte por frentes. El documento se
-movió a [`archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md) con un banner y una
-sección §0 de correcciones. No se actualiza más. El estado vigente es este log; el trabajo abierto
-vive en notas separadas para no mezclar frentes.
+**El backlog dejó de ser un documento vivo.** `mejoras-pendientes.md` mezclaba tres cosas con ciclos
+distintos: la comparación con otros harnesses, que es evidencia histórica; el estado de M1–M24, que
+ya está en D120–D238; y la deuda P1–P40, que se reparte por frentes. El documento se movió a
+[`archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md) con un banner y una sección §0 de
+correcciones. No se actualiza más. El estado vigente es este log; el trabajo abierto vive en notas
+separadas para no mezclar frentes.
 
 **Tres frentes separados.**
 
@@ -3185,31 +3215,31 @@ backlog en su ruta antigua y que `git diff --check` está limpio.
 **Deuda viva: dónde vive ahora.** La definición histórica está en el backlog archivado; la viva, en
 este log y en la nota o fase que la abre. Esta tabla es solo navegación.
 
-| Grupo    | Dónde se sigue                                                                                          |
-| -------- | ------------------------------------------------------------------------------------------------------- |
-| P10.6    | [`distribucion.md`](distribucion.md) y [`sdk.md`](sdk.md)                                                |
-| P12      | [`mejoras/contexto.md`](mejoras/contexto.md) y D129                                                      |
-| P13      | **cerrada** por D240–D261; contrato de M10b en [`archive/fase-10b-plan.md`](archive/fase-10b-plan.md) y cierre en este log |
-| P14      | **cerrada** por D240–D261; [`plugin-first.md`](plugin-first.md) §9 y D131                                |
-| P15      | [`mejoras/mcp.md`](mejoras/mcp.md) y [`archive/fase-11-plan.md`](archive/fase-11-plan.md)                |
-| P16      | [`mejoras/modo-tui.md`](mejoras/modo-tui.md) para la TUI; [`distribucion.md`](distribucion.md) para los bins; el resto, cerrado o fuera de alcance |
-| P17      | [`modelo-extensiones.md`](modelo-extensiones.md) y [`archive/fase-13-plan.md`](archive/fase-13-plan.md)  |
-| P18      | [`archive/fase-12-plan.md`](archive/fase-12-plan.md) y este log                                          |
-| P19–P20  | [`modelo-extensiones.md`](modelo-extensiones.md) y este log                                              |
-| P22–P27  | [`subagentes.md`](subagentes.md)                                                                         |
-| P28–P30  | [`nivel-3.md`](nivel-3.md) y este log                                                                    |
-| P31–P34  | [`archive/fase-15-plan.md`](archive/fase-15-plan.md) y este log                                          |
-| P35–P40  | [`confianza.md`](confianza.md), [`mejoras/contenedores.md`](mejoras/contenedores.md) y [`archive/fase-16-plan.md`](archive/fase-16-plan.md) |
-| P42–P48  | [`archive/fase-17-plan.md`](archive/fase-17-plan.md) §9 y este log                                        |
-| P49      | [`smoke-tests.md`](smoke-tests.md) y este log                                                             |
+| Grupo   | Dónde se sigue                                                                                                                                     |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| P10.6   | [`distribucion.md`](distribucion.md) y [`sdk.md`](sdk.md)                                                                                          |
+| P12     | [`mejoras/contexto.md`](mejoras/contexto.md) y D129                                                                                                |
+| P13     | **cerrada** por D240–D261; contrato de M10b en [`archive/fase-10b-plan.md`](archive/fase-10b-plan.md) y cierre en este log                         |
+| P14     | **cerrada** por D240–D261; [`plugin-first.md`](plugin-first.md) §9 y D131                                                                          |
+| P15     | [`mejoras/mcp.md`](mejoras/mcp.md) y [`archive/fase-11-plan.md`](archive/fase-11-plan.md)                                                          |
+| P16     | [`mejoras/modo-tui.md`](mejoras/modo-tui.md) para la TUI; [`distribucion.md`](distribucion.md) para los bins; el resto, cerrado o fuera de alcance |
+| P17     | [`modelo-extensiones.md`](modelo-extensiones.md) y [`archive/fase-13-plan.md`](archive/fase-13-plan.md)                                            |
+| P18     | [`archive/fase-12-plan.md`](archive/fase-12-plan.md) y este log                                                                                    |
+| P19–P20 | [`modelo-extensiones.md`](modelo-extensiones.md) y este log                                                                                        |
+| P22–P27 | [`subagentes.md`](subagentes.md)                                                                                                                   |
+| P28–P30 | [`nivel-3.md`](nivel-3.md) y este log                                                                                                              |
+| P31–P34 | [`archive/fase-15-plan.md`](archive/fase-15-plan.md) y este log                                                                                    |
+| P35–P40 | [`confianza.md`](confianza.md), [`mejoras/contenedores.md`](mejoras/contenedores.md) y [`archive/fase-16-plan.md`](archive/fase-16-plan.md)        |
+| P42–P48 | [`archive/fase-17-plan.md`](archive/fase-17-plan.md) §9 y este log                                                                                 |
+| P49     | [`smoke-tests.md`](smoke-tests.md) y este log                                                                                                      |
 
 **D239 · El backlog se archiva y se reparte por frentes.** La comparación con otros harnesses queda
 como evidencia histórica en `archive/`; el estado de cada mejora vive en este log; la deuda se
 define en el plan o la nota que la abre y se registra con su `P`. Ninguna mejora nueva entra sin
-ficha o nota de diseño, y ninguna deuda se sigue solo en un documento de trabajo que también
-acumula historia. Las preguntas `Q` siguen la serie: Q1–Q21 están respondidas en el backlog
-archivado y en este log; Q22–Q26 son las de PTC. Las preguntas del SDK usan `SDK-1`–`SDK-5` para no
-confundirse con la serie `Q`; las de terminal, `T1`–`T5`.
+ficha o nota de diseño, y ninguna deuda se sigue solo en un documento de trabajo que también acumula
+historia. Las preguntas `Q` siguen la serie: Q1–Q21 están respondidas en el backlog archivado y en
+este log; Q22–Q26 son las de PTC. Las preguntas del SDK usan `SDK-1`–`SDK-5` para no confundirse con
+la serie `Q`; las de terminal, `T1`–`T5`.
 
 ## Etapa 27 — Fase 17. `fs` atómico, plugin-first y `apply_patch` (D240–D261)
 
@@ -3221,17 +3251,17 @@ resultado.
 `makeDir`/`remove`/`rename`/`symlink`), backend que publica con `link`/`rename` y guarda por
 descriptor, `locateCreatable`, `FsFeatures`, validación feature↔método y `fsBackend` inyectable.
 E17.2: hooks `fs/observed`/`fs/write-intent`/`fs/edit-intent`, `fs-observation.ts`, capacidad sin
-mapa y separación de `fs-tools.ts`. E17.3: `make_dir`, `remove_path`, `move_path`,
-`create_symlink`, bytes, base64 del núcleo, familias por feature y `fs.delete`. E17.4: parser y
-aplicación de Codex en `fs-patch.ts`, `applyPatch` con una sola aprobación `fs.patch` y resultado
-parcial. E17.5: `modelResult`/`toolResult`, presentación de las operaciones nuevas, backend remoto
-falso, documentación y este cierre.
+mapa y separación de `fs-tools.ts`. E17.3: `make_dir`, `remove_path`, `move_path`, `create_symlink`,
+bytes, base64 del núcleo, familias por feature y `fs.delete`. E17.4: parser y aplicación de Codex en
+`fs-patch.ts`, `applyPatch` con una sola aprobación `fs.patch` y resultado parcial. E17.5:
+`modelResult`/`toolResult`, presentación de las operaciones nuevas, backend remoto falso,
+documentación y este cierre.
 
 **Decisiones.**
 
 - **D240 · Tres módulos y la presentación donde estaba.** `fs.ts` conserva capacidad y servicio,
-  `fs-observation.ts` la política, `fs-tools.ts` las tools y `fs-local.ts` el backend; `tool-view.ts`
-  sigue sin conocer `fs`.
+  `fs-observation.ts` la política, `fs-tools.ts` las tools y `fs-local.ts` el backend;
+  `tool-view.ts` sigue sin conocer `fs`.
 - **D241 · La publicación atómica es del backend.** El puerto local usa temporal en el mismo
   directorio, `syncData`, `link` para crear sin pisar y `rename` para reemplazar; el modo POSIX se
   conserva; no se promete `fsync` del directorio; sin `link` la creación cae a comprobar ausencia y
@@ -3267,13 +3297,13 @@ falso, documentación y este cierre.
   guarda por versión opaca funciona.
 - **D255 · El patch de Codex con la guarda de Rorqual.** Parser tolerante (espacios y heredoc),
   rechazo de `Environment ID`, matching con unicidad obligatoria, `Add` sin pisar ni crear padres,
-  `Delete` solo archivos, `Move to:` sin sobrescribir, pre-validación completa, aplicación secuencial
-  y `partial` sin rollback; límites de archivos y bytes.
+  `Delete` solo archivos, `Move to:` sin sobrescribir, pre-validación completa, aplicación
+  secuencial y `partial` sin rollback; límites de archivos y bytes.
 - **D256 · Una sola aprobación `fs.patch`.** El input es `{ files }` y los detalles llevan el diff
   acotado por archivo; la clase es propia para que nadie apruebe parches por accidente.
-- **D257 · El resultado del modelo se separa del diff.** `ToolDefinition.modelResult` proyecta lo que
-  ve el modelo; el mensaje `tool` guarda el resultado completo en `toolResult`, que es metadato de
-  UI y no viaja al proveedor; ACP, CLI y cliente web lo leen con caída al contenido.
+- **D257 · El resultado del modelo se separa del diff.** `ToolDefinition.modelResult` proyecta lo
+  que ve el modelo; el mensaje `tool` guarda el resultado completo en `toolResult`, que es metadato
+  de UI y no viaja al proveedor; ACP, CLI y cliente web lo leen con caída al contenido.
 - **D258 · La contención de `fs` es un backend confinado (P43).** Modo por llamada, `read-only`
   terminal sin escalado por aprobación, lecturas acotadas a roots, sin temporales fuera del
   workspace y la marca `[sandbox: …]`; el diseño queda cerrado, la implementación en P43.
@@ -3282,20 +3312,20 @@ falso, documentación y este cierre.
 - **D260 · La base de la edición es la lectura que aprueba.** `edit_file` y los `Update` del patch
   usan la lectura de la misma llamada; la observación solo habilita y `rebased` informa el cambio
   externo. La fusión sigue en P42.
-- **D261 · P46 rediseñada.** `shell` pierde la allowlist del provider y la puerta pasa a contención +
-  aprobación; `web` conserva hosts hasta P35; la allowlist que quiera un usuario es una política de
-  `approval` de una autoextensión.
+- **D261 · P46 rediseñada.** `shell` pierde la allowlist del provider y la puerta pasa a
+  contención + aprobación; `web` conserva hosts hasta P35; la allowlist que quiera un usuario es una
+  política de `approval` de una autoextensión.
 
-**Verificación.** `deno task verify` en 0 con el código de salida real; la suite vigente es
-**1320** pruebas en Deno y el contrato de plataforma cubre la publicación atómica, los bytes, los
+**Verificación.** `deno task verify` en 0 con el código de salida real; la suite vigente es **1320**
+pruebas en Deno y el contrato de plataforma cubre la publicación atómica, los bytes, los
 directorios, el rename y el symlink en los tres runtimes. Los tests nuevos incluyen el backend
 remoto falso, el patch con fixtures de Codex y la proyección del resultado.
 
 **Deuda.** P13 y P14 quedan cerradas; P41 se retira. Se abren **P42** (fusión de tres vías y
 re-aprobación), **P43** (backend `fs` confinado con D258), **P44** (DACL y symlinks en Windows),
 **P45** (borrado recursivo), **P46** (`shell`/`web` con D261), **P47** (backends R2/OPFS) y **P48**
-(plataforma Workers y sesiones durables). La tabla de navegación de arriba apunta el detalle al
-plan archivado.
+(plataforma Workers y sesiones durables). La tabla de navegación de arriba apunta el detalle al plan
+archivado.
 
 ## Etapa 28 — M17b se separa del REPL y de la TUI (D262)
 
@@ -3304,10 +3334,10 @@ plan archivado.
 (edición, historial y multilínea) y **S4** (markdown) no son REPL: exigen modo crudo, control de
 cursor y redibujo, y pasan a una propuesta de modo TUI no comprometida.
 
-**Documentos.** [`archive/m17b-plan.md`](archive/m17b-plan.md) sustituye a
-`superficie-terminal.md`, que se retira; conserva **T1** y **T5** y queda archivado al implementarse
-(D263). [`mejoras/modo-tui.md`](mejoras/modo-tui.md) recoge S3/S4 y **T2–T4**.
-**P16** queda reducida a los bins publicados, que es publicación.
+**Documentos.** [`archive/m17b-plan.md`](archive/m17b-plan.md) sustituye a `superficie-terminal.md`,
+que se retira; conserva **T1** y **T5** y queda archivado al implementarse (D263).
+[`mejoras/modo-tui.md`](mejoras/modo-tui.md) recoge S3/S4 y **T2–T4**. **P16** queda reducida a los
+bins publicados, que es publicación.
 
 - **D262 · M17b se reclasifica.** S1/S2 son un plan de extensión de M17, no una fase; S3/S4 son una
   propuesta de TUI. El REPL conserva el contrato línea entra, línea sale; la TUI sería un modo
@@ -3326,17 +3356,16 @@ consulta que faltaban.
 
 **S1 — cola de entrada.** Vive en [`cli.ts`](../rorqual/src/cli.ts), efímera y por sesión: no cambia
 el formato de sesión ni el contrato de runs, y no hay `steer`. La línea que llega con un run vivo se
-encola, se anuncia en el terminal (`queued N`) y sale al llegar `run.settled`; al cerrar por `EOF` el
-bucle vacía la cola antes de salir, así que una tubería ejecuta N runs en orden. `/cancel` cancela y
-vacía la cola avisando cuántas líneas descartó, `/use` cambia a la cola de la sesión destino y `/new`
-deja la anterior intacta. La cola se publica por `CommandSurface`, que gana `queued` y
-`discardQueue()` ([`commands.ts`](../rorqual/src/commands.ts)).
+encola, se anuncia en el terminal (`queued N`) y sale al llegar `run.settled`; al cerrar por `EOF`
+el bucle vacía la cola antes de salir, así que una tubería ejecuta N runs en orden. `/cancel`
+cancela y vacía la cola avisando cuántas líneas descartó, `/use` cambia a la cola de la sesión
+destino y `/new` deja la anterior intacta. La cola se publica por `CommandSurface`, que gana
+`queued` y `discardQueue()` ([`commands.ts`](../rorqual/src/commands.ts)).
 
 **S2 — `/status` y `/approvals`.** `/status` imprime id, estado, modo, modelo, tokens, `lastSeq`,
 contención, aprobaciones pendientes y profundidad de la cola; `/approvals` lista las pendientes con
-id corto, tipo y resumen
-([`core-commands.ts`](../rorqual/src/core-commands.ts)). Ninguno monta la sesión ni resuelve nada:
-leen `SessionView`. `/export` queda fuera.
+id corto, tipo y resumen ([`core-commands.ts`](../rorqual/src/core-commands.ts)). Ninguno monta la
+sesión ni resuelve nada: leen `SessionView`. `/export` queda fuera.
 
 - **D263 · Cola en la CLI y dos consultas.** Sin `steer` ni inbox durable: exigen cambiar el formato
   de sesión y el contrato de runs, y la cola es corrección del REPL, no del run. `/export` se
@@ -3345,8 +3374,8 @@ leen `SessionView`. `/export` queda fuera.
 
 **Validación.** `deno task check`, `deno task test` (**1325**; cinco pruebas nuevas: tres de cola en
 [`input-queue.test.ts`](../rorqual/tests/input-queue.test.ts) y dos de comandos en
-[`cli-commands.test.ts`](../rorqual/tests/cli-commands.test.ts)) y `deno fmt`/`deno lint` limpios. No
-cambia el loop del agente, el formato de sesión ni el cliente web; la paridad de la salida no
+[`cli-commands.test.ts`](../rorqual/tests/cli-commands.test.ts)) y `deno fmt`/`deno lint` limpios.
+No cambia el loop del agente, el formato de sesión ni el cliente web; la paridad de la salida no
 interactiva con una línea sigue en verde.
 
 ## Etapa 30 — D264. Los ejemplos no son capacidades
@@ -3359,8 +3388,8 @@ ejemplo y la guía lo presentaba junto a los modos del producto.
 **Qué cambia.** El test de mensajería usa un modo falso en
 [`launcher/tests/support/messaging-mode.ts`](../launcher/tests/support/messaging-mode.ts); Telegram
 deja de estar en `deno task check` y queda en `deno task check:examples`; la documentación del
-ejemplo vive en [`examples/README.md`](../examples/README.md) como «ejemplo de extensión de usuario»;
-la guía de uso ya no lo presenta como una capacidad.
+ejemplo vive en [`examples/README.md`](../examples/README.md) como «ejemplo de extensión de
+usuario»; la guía de uso ya no lo presenta como una capacidad.
 
 - **D264 · Los ejemplos no son capacidades.** Un ejemplo de `examples/` no entra en `verify`, no se
   importa desde la suite del producto y no se documenta como una capacidad. El contrato que ejercita
@@ -3368,8 +3397,8 @@ la guía de uso ya no lo presenta como una capacidad.
 
 **Autoría por el agente.** La prueba de que la extensión no exige un autor humano se añade en
 [`extension-deploy.test.ts`](../rorqual/tests/extension-deploy.test.ts#L989): el modelo escribe el
-fuente, llama `build_extension`, recibe el manifiesto, llama `install_extension` y el artefacto queda
-montado y ejecutable tras la recarga.
+fuente, llama `build_extension`, recibe el manifiesto, llama `install_extension` y el artefacto
+queda montado y ejecutable tras la recarga.
 
 **Validación.** `deno task check` en 0; `deno task test` con **1326** pruebas en Deno;
 `deno task check:examples` en 0; `deno fmt --check` y `deno lint` limpios en los archivos de código
@@ -3392,13 +3421,13 @@ uno.
 
 **Recorrido verificado con LLM guionizado.** Con el store real, el perfil sembrado y un LLM que
 devuelve `build_extension` → `install_extension`, el smoke llega a `session.reloaded`, monta
-`line_count`, la ejecuta (`2` para dos líneas) y actualiza `profiles/creator/profile.json`. Esa es la
-prueba de que el recorrido completo funciona sin depender de un proveedor.
+`line_count`, la ejecuta (`2` para dos líneas) y actualiza `profiles/creator/profile.json`. Esa es
+la prueba de que el recorrido completo funciona sin depender de un proveedor.
 
 **Nota corregida.** `install_extension` decía que un artefacto `mount: "session"` del perfil propio
-«mounts on the next launch», aunque `activeInSession` era verdadero y la recarga se difiere al cierre
-del run (D172). Ahora dice que recarga al cerrar el run y que, si falla, monta en el siguiente
-arranque.
+«mounts on the next launch», aunque `activeInSession` era verdadero y la recarga se difiere al
+cierre del run (D172). Ahora dice que recarga al cerrar el run y que, si falla, monta en el
+siguiente arranque.
 
 **Deuda P49.** El smoke dice si el camino funciona **una vez**; no mide si un modelo escribe
 extensiones bien en general. Un eval de autoría —varias tareas, varios modelos, tasa de instalación,
@@ -3436,3 +3465,196 @@ pruebas y `deno task check:examples` en 0. `smoke:authoring-open` se ejerció co
 inalcanzable: crea workspace con `AUTHORING.md`, arranca el run, conserva `transcript.txt` y
 `smoke.log` y sale con error. No se ejecutó contra un proveedor real: la primera ejecución del caso
 abierto queda pendiente y puede fallar por el modelo o por la documentación.
+
+## Etapa 33 — Proveedores de modelo: decisiones (D265–D281)
+
+**El proveedor único sale del núcleo.** [`proveedores.md`](proveedores.md) deja de ser una nota
+abierta: el diseño se acepta y con él se cierran las siete preguntas que bloqueaban el arranque. No
+hay código todavía; la implementación es M0a–M0c y M1a–M4 de §10 y entra por M0a.
+
+**Las diez de diseño (D265–D274).** El kernel aporta registros, transporte, catálogo, caché y
+resolución, y no nombra ningún proveedor (**D265**). `llm-openai` y `llm-openrouter` son paquetes de
+primera parte, cada uno con dialecto, ruta, catálogo y `connect` (**D266**); `openai-chat`,
+`openai-responses` y un `openrouter-chat` propio porque el sobre difiere del compatible (**D267**).
+La ref es `{ provider, model }` con el string exacto, sin eje de variantes (**D268**). En OpenRouter
+las variantes de catálogo son entradas propias —también las deprecadas—, las de ruteo se validan y
+se dejan en el string, y los presets son opacos y pueden traer tools que se unen a los del request
+(**D269**). El catálogo es snapshot pineado más `connect` explícito, con models.dev como fallback
+campo a campo (**D270**). El dialecto se elige por modelo, sin fallback silencioso (**D271**). El
+transcript guarda ref, dialecto, proveedor servido, tier, hash de catálogo y replay (**D272**). Los
+presets se aceptan como configuración de ruteo, no de prompt ni de tools (**D273**). El nivel 3 usa
+el mismo transporte de origen fijo y los duplicados fallan (**D274**).
+
+**Las siete de colocación y credenciales (D275–D281).** Son las que estaban abiertas y las que fijan
+la forma del código:
+
+- **D275 · El contrato lleva la elección.** `LlmRequest` gana `model?: ModelRef` y la raíz monta
+  `models`, no `llm`: `RootOptions.models` reemplaza `RootOptions.llm`. La sesión monta un `llm`
+  atado a su ref que rellena `model` cuando el consumidor no lo pone y proyecta `LlmModelInfo`, así
+  que el agente, la compactación, el subagente y el medidor no cambian de firma. Es la forma de DSH
+  —servicio neutral en el proceso, selección como dato— con la diferencia de que Rorqual ata la ref
+  por sesión para no tocar a los consumidores. `--provider`, `--model` y `--dialect` son flags raíz
+  y viajan en `Selection.root.llm`.
+- **D276 · Perfil v3 y sesión v7, sin migración.** El perfil gana `llm: { provider, model }` de
+  primer nivel y sube a v3; la cabecera de sesión sube a v7 con `model` y `catalog`. `.rorqual` se
+  puede descartar, así que no hay lectores de v2 ni de v6 ni código de migración.
+- **D277 · Una sola fuente de metadata.** `ModelInfo` (ref, ventana, salida máxima, endpoints,
+  parámetros, procedencia) es la fuente; `llm.model` es su proyección —`name` y `contextWindow`— y
+  `maxOutput` no se duplica en `LlmModelInfo`.
+- **D278 · La credencial falla al usar.** `CredentialRef` es una lista de variables resueltas en
+  orden; sin ninguna, la llamada falla con `missing_credential` nombrando todas. La ruta queda
+  registrada y el catálogo navegable. Reabrir una sesión cuyo plugin no está montado lee el
+  historial y falla al correr, no al abrir.
+- **D279 · `providers` es un comando, no un modo.** `rorqual providers list` y
+  `rorqual providers connect <id>` antes del modo, con posicionales acotados a los comandos: la
+  regla de `ask` —sin posicionales— queda acotada a los modos, y `ask` se ajusta a D275. La
+  superficie no escribe: `models.connect(id)` baja, valida y persiste en `llm.cache`; si la red o el
+  esquema fallan, conserva el snapshot y no hay escritura parcial.
+- **D280 · El transporte no reintenta.** Timeout, abort, framing y una línea de auditoría por
+  petición —ruta, origen, modelo, estado— sin cuerpo y sin aprobación por llamada, porque la ruta la
+  elige el operador. El reintento queda como capacidad aparte (P56). Es lo que hace DSH: su servicio
+  nunca re-ejecuta.
+- **D281 · Credenciales guardadas.** `CredentialRef` es `{ store?, file?, env? }` y se resuelve en
+  ese orden; un valor vacío cuenta como ausente. El almacén vive en `<home>/credentials.json`, con
+  `0600` y escritura atómica, y nunca en el workspace. `rorqual providers login <ruta>` pide el
+  secreto sin eco y `providers logout` lo borra; `providers list` y `--show` dicen si está
+  configurada, de dónde viene y si es escribible, nunca el valor. El almacén no es un servicio del
+  árbol: lo recibe `models` desde el host y lo usa el transporte, así que ningún artefacto puede
+  inyectarlo. Keychain del SO y OAuth quedan para P57. Es la forma de DSH —refs por nombre, el valor
+  guardado gana sobre el entorno, `describe` sin valores— sin heredar su almacén de configuración.
+
+**Dos correcciones que salieron de mirar DSH.** La credencial no puede fallar al montar: DSH
+registra la ruta, deja el catálogo navegable y falla en la llamada con `MISSING_CREDENTIAL`. Y el
+reintento no pertenece al transporte: DSH lo aísla en un paquete y lo ata al punto de fallo del paso
+del agente. Las dos entraron en D278 y D280.
+
+**Lo que se rompe a propósito.** `RootOptions.llm`, el `llm` ambiental fuera de una sesión, el `ask`
+que lo usaba, los tres hosts, los ejemplos y las pruebas con `llm` falso. Se ajustan a `models` en
+M0a con el ayudante `staticModels`; ninguna de esas roturas es accidental: son el precio de que la
+petición pueda elegir.
+
+**Deuda.** Se abren **P50** (Anthropic, Google y Bedrock), **P51** (contenido multimodal y sesión
+v8), **P52** (host de perfil en `repl` y `acp`), **P53** (inspección de presets con management key),
+**P54** (replay de razonamiento para Anthropic y Gemini), **P55** (coste por sesión), **P56**
+(reintento como capacidad) y **P57** (keychain del SO y OAuth para credenciales).
+
+**Validación.** Solo documentación: no cambia código, contratos, formato de sesión ni pruebas. No se
+ejecuta `deno task verify`; se comprueba que los enlaces de [`proveedores.md`](proveedores.md)
+resuelven, que no quedan referencias a D233–D242 salvo la nota de numeración y que
+[`README.md`](README.md) registra la nota y las decisiones nuevas.
+
+## Etapa 34 — M0a: kernel de proveedores (D265–D281)
+
+**La raíz ya monta `models`, no `llm`.** [`models.ts`](../rorqual/src/models.ts) entra como kernel
+del proveedor: `ModelRef`, `ModelInfo` y `ModelService`; los registros `llm.dialects`, `llm.routes`
+y `llm.catalog`; el parser de refs; los errores `dialect_unsupported`, `duplicate_route`,
+`unknown_provider`, `unknown_model` y `missing_credential`; y el dialecto directo que usan las
+pruebas y el puente del lanzador. El kernel no nombra ningún proveedor: los valores los aportan los
+plugins.
+
+**La petición nombra el modelo.** `LlmRequest` gana `model?: ModelRef` (D275) y el store inyecta
+`models` en lugar de `llm`: al abrir una sesión resuelve la ref, monta el `llm` atado a ella y
+rellena `model` cuando el consumidor no lo pone. `ask` resuelve su propia ref y deja de leer un
+`llm` ambiental. `RootOptions.models` reemplaza a `RootOptions.llm`; el `llm` directo sigue
+existiendo como servicio que publica la sesión, no como raíz del proceso.
+
+**El primer plugin todavía no existe.** `llm-openai` llega en M1a. Mientras tanto el lanzador trae
+[`providers.ts`](../launcher/src/providers.ts): un puente que envuelve el adaptador compatible de
+OpenAI en una ruta `openai`, una entrada de catálogo con `RORQUAL_CONTEXT_WINDOW` y un dialecto
+directo. Los tres hosts usan ese puente, así que el flujo con `OPENAI_*` sigue igual; sin esas
+variables no hay default y el primer mensaje dice qué configurar, como antes.
+
+**Sin formato durable todavía.** El catálogo es una tabla estática y la ref de la sesión vive en
+memoria: el snapshot pineado, `connect`, la cabecera y el perfil son M2. La política de versiones
+también cambia en esta etapa: mientras no se publique la `0.1.0` no hay migraciones y cada formato
+empieza en su primera versión (§11 de [`distribucion.md`](distribucion.md)); D276 se renumera en
+consecuencia.
+
+**Lo que se rompe a propósito.** `RootOptions.llm` desaparece; `ask`, los tres hosts, los ejemplos,
+el contrato de plataforma y las pruebas con `llm` falso se ajustan con `staticModels`.
+`SESSION_STORE_KEYS` declara `llm` porque el store lo publica por sesión.
+
+**Validación.** `deno task check`, `check:no-host`, `check:examples`, `check:version`, `test` (1345
+pruebas), `test:node`, `test:platform:{deno,node,bun}` y `test:modes:{deno,node,bun}` en 0. Dos
+pruebas nuevas cubren el criterio de M0a: [`models.test.ts`](../rorqual/tests/models.test.ts)
+resuelve `fake:modelo:free:nitro` contra la entrada `modelo:free`, y
+[`models.test.ts`](../launcher/tests/models.test.ts) comprueba que una sesión y `ask` usan refs
+distintas, sin red ni transporte.
+
+## Etapa 35 — M0b: transporte, caché y superficie de proveedores
+
+**El transporte es el único camino de red de la capa de modelo.**
+[`transport.ts`](../rorqual/src/transport.ts) entrega `llm.transport`: exige origen compartido con
+el `baseUrl` de la ruta —o con los orígenes auxiliares que la ruta declara—, inyecta la credencial
+por referencia con el header y el esquema de la ruta, aplica timeout y abort, enmarca `sse`,
+`ndjson` y `json`, escribe una línea de auditoría por petición sin el cuerpo y no reintenta (D280).
+La credencial la resuelve el host; en M0b mira el entorno y M0c agrega almacén y archivo.
+`aws-eventstream` queda con Bedrock (M4/P50).
+
+**El caché es del kernel y la escritura la decide él.** [`cache.ts`](../rorqual/src/cache.ts) monta
+`llm.cache` sobre el puerto de sesiones del host: namespaced, atómico y sin `..`. Los snapshots de
+catálogo viven en `<home>/providers/<ruta>/models.json`.
+
+**`connect` es explícito y valida antes de escribir.** `ModelService` gana `providers()` y
+`connect(id)`; el plugin aporta las entradas y el kernel valida, hashea, diffea y persiste (D279).
+Un fallo de red o de esquema no toca el snapshot anterior, y el snapshot conectado reemplaza al
+pineado en `catalog()` y en `resolve()`. `providers list` y `providers connect <id>` son comandos
+antes del modo; `providers` queda reservado como nombre de modo.
+
+**La selección llega a la superficie.** `--provider`, `--model` y `--dialect` aterrizan en
+`Selection.root.llm` (D275); `--model` sin `--provider` toma el proveedor del default y `--provider`
+sin `--model` es error de uso. El store abre con la ref elegida y `--show` publica el modelo, su
+origen, el dialecto, el hash del snapshot y la procedencia por campo, en texto y en JSON.
+`--routing` queda para M3, con las variantes de OpenRouter.
+
+**Los tres hosts** construyen el transporte con su `fetch` y su entorno, y el caché con la raíz del
+home; el lanzador los publica antes de los plugins. El puente `openAiModels` no gana `connect`: eso
+llega con `llm-openai` en M1a.
+
+**Validación.** `deno task check`, `check:no-host`, `check:examples`, `check:version`, `test` (1375
+pruebas), `test:node`, `test:platform:{deno,node,bun}` y `test:modes:{deno,node,bun}` en 0. Nuevas:
+[`transport.test.ts`](../rorqual/tests/transport.test.ts) cubre frames, origen, credencial, timeout,
+abort y auditoría; [`cache.test.ts`](../rorqual/tests/cache.test.ts) cubre namespace y escritura sin
+parciales; [`connect.test.ts`](../rorqual/tests/connect.test.ts) cubre diff, hash, persistencia y
+fallo sin escritura; [`providers.test.ts`](../launcher/tests/providers.test.ts) cubre los comandos y
+`--show` con procedencia.
+
+## Etapa 36 — M0c: credenciales por referencia (D278, D281)
+
+**Una ruta declara una referencia, no un valor.** [`credentials.ts`](../rorqual/src/credentials.ts)
+aporta `CredentialRef` resuelto en el orden `store → file → env`, un valor vacío cuenta como ausente
+y el primero que existe gana. `CredentialStatus` publica `configured`, `source`, `store` y
+`writable` sin el secreto; `Credentials` añade `save`/`remove` sobre el almacén. La resolución de
+archivo admite contenido completo o una clave de un JSON plano; un archivo seleccionado que no es
+JSON falla cerrado en vez de adivinar.
+
+**El almacén es `<home>/credentials.json`, con `0600` y escritura atómica.** El kernel decide el
+contenido y la fusión de entradas; cada plataforma aporta el puerto mínimo (`*CredentialFileSystem`)
+con `writePrivateFile`: temporal nuevo con modo `0600`, `datasync` y `rename`. Un JSON corrupto no
+se interpreta como vacío, y un fallo de publicación deja intacto el almacén anterior. La ruta vive
+en el home, nunca en el workspace.
+
+**El transporte resuelve con el mismo servicio.** Los tres hosts construyen
+`RootOptions.credentials` desde su entorno, su filesystem y el home resuelto; el transporte recibe
+`(ref) => credentials.resolve(ref)` y `providers list`/`--show` consultan `status`. El servicio **no
+se publica como key de Stroma**, así que un artefacto no puede inyectarlo ni resolverlo; una prueba
+monta el árbol y comprueba que `credentials` no existe en el contexto mientras `models` sí.
+
+**`providers login`/`logout`.** `login <ruta>` exige que la ruta declare `store`, lee el secreto por
+un puerto del host sin eco (`*ReadSecret`) y lo guarda; `logout` borra la entrada. `providers list`
+publica `credencial=configurada(almacén|archivo|entorno) escribible=sí|no` o `credencial=ausente`, y
+`--show` añade la misma línea al modelo elegido. Ninguna superficie imprime el valor.
+
+**El puente de OpenAI deja de exigir la clave al arrancar.** `openAiModels` resuelve la credencial
+cuando llega la petición y construye el adaptador con la clave resultante, así que un `login` con el
+entorno vacío funciona sin esperar a `llm-openai` (M1a). La petición del puente todavía no pasa por
+`llm.transport`: el plugin es el que cierra esa costura en M1a.
+
+**Validación.** `deno task check`, `check:no-host`, `check:examples`, `check:version`, `test` (1393
+pruebas), `test:node`, `test:platform:{deno,node,bun}` y `test:modes:{deno,node,bun}` en 0. Nuevas:
+[`credentials.test.ts`](../rorqual/tests/credentials.test.ts) cubre el orden de fuentes, el estado,
+el almacén atómico, el fallo de escritura, el transporte con el entorno vacío y el mensaje de
+`missing_credential`; [`credentials.test.ts`](../launcher/tests/credentials.test.ts) cubre
+`login`/`logout`, el estado en `list`, la línea de `--show`, la ausencia del almacén en el árbol y
+el puente de OpenAI resolviendo la clave al usar; las pruebas de plataforma comprueban el modo
+`0600` en Deno y Node.

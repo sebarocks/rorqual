@@ -38,7 +38,9 @@ import {
   type LlmResponse,
   type ManagedSession,
   type Message,
+  modelsProvider,
   sessionStoreComponent,
+  staticModels,
   type ToolDefinition,
   toolsProvider,
 } from "../../mod.ts"
@@ -95,6 +97,7 @@ interface FixtureHeader {
 }
 
 /** Directorio del store en el replay. No es el `.rorqual/sessions` de producción: es memoria. */
+const REPLAY_MODEL = { provider: "replay", model: "replay" } as const
 const REPLAY_DIRECTORY = "sessions"
 
 /**
@@ -114,7 +117,7 @@ export async function replay(scenario: ReplayScenario): Promise<ReplayOutcome> {
     const fileSystem = new MemorySessionFileSystem()
     // El fixture se siembra como archivo: así lo valida el lector del store y no un parser aparte.
     await fileSystem.appendTextFile(replayPath(header.id), scenario.log)
-    await ctx.use(llmProvider({
+    const llm: Llm = {
       complete(request) {
         if (script === undefined) {
           throw new Error(
@@ -123,7 +126,11 @@ export async function replay(scenario: ReplayScenario): Promise<ReplayOutcome> {
         }
         return script.llm.complete(request)
       },
-    })).await()
+    }
+    await ctx.use(llmProvider(llm)).await()
+    await ctx.use(
+      modelsProvider(staticModels([{ ref: REPLAY_MODEL, llm }], { default: REPLAY_MODEL })),
+    ).await()
     await ctx.use(toolsProvider(scenario.tools ?? [])).await()
 
     const composition: Component[] = []
@@ -143,6 +150,7 @@ export async function replay(scenario: ReplayScenario): Promise<ReplayOutcome> {
       createId: () => header.id,
       createEntryId: () => `e${++entryId}`,
       now: () => new Date(header.createdAt),
+      model: REPLAY_MODEL,
       composition,
     })).await()
 

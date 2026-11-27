@@ -1,7 +1,16 @@
 /** Presentación de la ayuda, las listas y la selección validada. */
 import { resolveContainment } from "@rorqual/harness"
 import type { CapabilityOptions } from "@rorqual/harness"
-import type { Closure, ClosureNode, ContainmentEnforcement, ExecutionMode } from "@rorqual/harness"
+import type {
+  CatalogDiff,
+  Closure,
+  ClosureNode,
+  ContainmentEnforcement,
+  CredentialStatus,
+  ExecutionMode,
+  ModelRef,
+  ProviderCatalogInfo,
+} from "@rorqual/harness"
 import type {
   FlagSpec,
   LaunchLayout,
@@ -52,6 +61,14 @@ export function renderHelp(registry: ReadonlyMap<string, Described>): string {
     lines.push(`  ${name.padEnd(width)}  ${registry.get(name)?.description ?? ""}`)
   }
   lines.push("", "Opciones del lanzador:", ...flagLines(ROOT_FLAGS, "  "))
+  lines.push(
+    "",
+    "Comandos:",
+    "  providers list              Catálogo por ruta con su snapshot y procedencia",
+    "  providers connect <ruta>    Baja el listado vivo y muestra el diff",
+    "  providers login <ruta>      Guarda la credencial en el almacén del home",
+    "  providers logout <ruta>     Borra la credencial guardada de esa ruta",
+  )
   lines.push("", 'Usa "rorqual <modo> --help" para los flags del modo.')
   return lines.join("\n")
 }
@@ -98,7 +115,22 @@ interface ShowData {
   readonly ports: readonly string[]
   readonly closure: Closure
   readonly containment: ContainmentView
+  readonly model: ModelView
+  readonly credential?: CredentialStatus
   readonly plan?: LaunchPlan
+}
+
+/** Lo que `--show` publica del modelo elegido: la ref, su origen y la procedencia del catálogo. */
+interface ModelView {
+  readonly ref?: ModelRef
+  readonly source: "argv" | "default" | "none"
+  readonly dialect?: string
+  readonly catalogId?: string
+  readonly contextWindow?: number
+  readonly hash?: string
+  readonly providerSource?: ProviderCatalogInfo["source"]
+  readonly provenance?: Readonly<Record<string, string>>
+  readonly error?: string
 }
 
 /** Lo que `--show` publica de la contención del modo seleccionado. */
@@ -125,6 +157,7 @@ function showData(
   closure: Closure,
   root: RootOptions,
   plan?: LaunchPlan,
+  credential?: CredentialStatus,
 ): ShowData {
   const flags = [...ROOT_FLAGS, ...composition.flags]
     .filter((spec) => !ROOT_FLAGS.includes(spec))
@@ -162,8 +195,79 @@ function showData(
     ports: [...(composition.ports ?? [])],
     closure,
     containment: containmentOf(root, selection.root.executionMode ?? "full"),
+    model: modelOf(selection, root),
+    ...(credential === undefined ? {} : { credential }),
     ...(plan === undefined ? {} : { plan }),
   }
+}
+
+/**
+ * Resuelve el modelo elegido para `--show`.
+ *
+ * A diferencia del montaje, un fallo de resolución no tumba la presentación: `--show` existe para
+ * contar qué pasa, así que publica el error en la línea del modelo. La procedencia sale del catálogo
+ * y el hash del snapshot vigente de la ruta.
+ */
+function modelOf(selection: Selection, root: RootOptions): ModelView {
+  const chosen = selection.root.llm
+  const ref = chosen === undefined || chosen.provider === undefined || chosen.model === undefined
+    ? root.models.default
+    : { provider: chosen.provider, model: chosen.model }
+  const source = chosen === undefined ? "default" : "argv"
+  const dialect = chosen?.dialect
+  if (ref === undefined) return { source: "none", ...(dialect === undefined ? {} : { dialect }) }
+  try {
+    const { info } = root.models.resolve(ref)
+    const route = root.models.providers().find((provider) => provider.route === ref.provider)
+    return {
+      ref,
+      source,
+      ...(dialect === undefined ? {} : { dialect }),
+      ...(info.catalogId === undefined ? {} : { catalogId: info.catalogId }),
+      ...(info.contextWindow === undefined ? {} : { contextWindow: info.contextWindow }),
+      ...(route?.hash === undefined ? {} : { hash: route.hash }),
+      ...(route === undefined ? {} : { providerSource: route.source }),
+      ...(info.provenance === undefined ? {} : { provenance: info.provenance }),
+    }
+  } catch (error) {
+    return {
+      ref,
+      source,
+      ...(dialect === undefined ? {} : { dialect }),
+      error: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
+/** Una línea con la procedencia por campo: `contextWindow=openrouter, maxOutput=models.dev`. */
+function provenanceLine(model: ModelView): string {
+  const fields = Object.entries(model.provenance ?? {})
+    .map(([field, source]) => `${field}=${source}`)
+  return fields.length === 0 ? "procedencia: sin datos" : `procedencia: ${fields.join(", ")}`
+}
+
+/** Línea legible del modelo elegido; sin modelo, lo dice. */
+function modelLines(model: ModelView, credential?: CredentialStatus): readonly string[] {
+  if (model.ref === undefined) {
+    return [
+      `modelo: <sin definir>${model.dialect === undefined ? "" : ` dialecto=${model.dialect}`}`,
+    ]
+  }
+  const ref = `${model.ref.provider}:${model.ref.model}`
+  if (model.error !== undefined) {
+    return [`modelo: ${ref} (origen: ${model.source})`, `  error: ${model.error}`]
+  }
+  const details: string[] = [`origen=${model.source}`]
+  if (model.dialect !== undefined) details.push(`dialecto=${model.dialect}`)
+  if (model.catalogId !== undefined) details.push(`catálogo=${model.catalogId}`)
+  if (model.contextWindow !== undefined) details.push(`contexto=${model.contextWindow}`)
+  if (model.hash !== undefined) {
+    details.push(`hash=${model.hash.slice(0, 12)}`)
+    if (model.providerSource !== undefined) details.push(`snapshot=${model.providerSource}`)
+  }
+  const lines = [`modelo: ${ref} (${details.join(" ")})`, `  ${provenanceLine(model)}`]
+  if (credential !== undefined) lines.push(`  credencial: ${credentialDetail(credential)}`)
+  return lines
 }
 
 /**
@@ -235,8 +339,19 @@ export function renderShow(
   closure: Closure,
   root: RootOptions,
   plan?: LaunchPlan,
+  credential?: CredentialStatus,
 ): string {
-  const data = showData(composition, selection, secrets, layout, capabilities, closure, root, plan)
+  const data = showData(
+    composition,
+    selection,
+    secrets,
+    layout,
+    capabilities,
+    closure,
+    root,
+    plan,
+    credential,
+  )
   const options = [
     ...Object.entries(data.options).map(([name, value]) => `${name}=${value}`),
     ...Object.entries(data.secrets).map(([name, value]) => `${name}=${value}`),
@@ -250,6 +365,7 @@ export function renderShow(
     `composición: ${data.composition}`,
     `raíz: execution-mode=${data.root.executionMode} local=${data.root.local === true}`,
     containmentLine(data.containment),
+    ...modelLines(data.model, data.credential),
     `opciones: ${options.join(" ")}`,
     `capacidades: ${data.capabilities.length === 0 ? "ninguna" : data.capabilities.join(", ")}`,
     `resuelto: home=${
@@ -295,8 +411,19 @@ export function renderShowJson(
   closure: Closure,
   root: RootOptions,
   plan?: LaunchPlan,
+  credential?: CredentialStatus,
 ): string {
-  const data = showData(composition, selection, secrets, layout, capabilities, closure, root, plan)
+  const data = showData(
+    composition,
+    selection,
+    secrets,
+    layout,
+    capabilities,
+    closure,
+    root,
+    plan,
+    credential,
+  )
   return JSON.stringify(
     {
       v: 2,
@@ -304,6 +431,22 @@ export function renderShowJson(
       origin: data.origin,
       composition: data.composition,
       root: data.root,
+      model: {
+        ...(data.model.ref === undefined ? {} : { ref: data.model.ref }),
+        source: data.model.source,
+        ...(data.model.dialect === undefined ? {} : { dialect: data.model.dialect }),
+        ...(data.model.catalogId === undefined ? {} : { catalogId: data.model.catalogId }),
+        ...(data.model.contextWindow === undefined
+          ? {}
+          : { contextWindow: data.model.contextWindow }),
+        ...(data.model.hash === undefined ? {} : { hash: data.model.hash }),
+        ...(data.model.providerSource === undefined
+          ? {}
+          : { providerSource: data.model.providerSource }),
+        ...(data.model.provenance === undefined ? {} : { provenance: data.model.provenance }),
+        ...(data.model.error === undefined ? {} : { error: data.model.error }),
+      },
+      ...(data.credential === undefined ? {} : { credential: data.credential }),
       containment: data.containment,
       options: data.options,
       secrets: data.secrets,
@@ -380,4 +523,75 @@ export function renderProfiles(lines: readonly ProfileLine[]): string {
     const platform = line.platform ?? "inherit"
     return `${line.name.padEnd(width)}  ${line.composition ?? "<sin composición>"}  ${platform}`
   }).join("\n")
+}
+
+/**
+ * `providers list`: rutas, dialecto, snapshot, credencial y modelos con su procedencia.
+ *
+ * El estado de la credencial es un valor ya resuelto por el lanzador —nunca el secreto—: la fuente
+ * (almacén, archivo o entorno) y si el almacén admite escritura (D281).
+ */
+export function renderProviders(
+  providers: readonly ProviderCatalogInfo[],
+  statuses?: Readonly<Record<string, CredentialStatus>>,
+): string {
+  if (providers.length === 0) return "proveedores: ninguno registrado en este despliegue"
+  const lines: string[] = ["proveedores:"]
+  for (const provider of providers) {
+    const details = [`dialecto=${provider.dialect}`, `origen=${provider.source}`]
+    if (provider.hash !== undefined) details.push(`hash=${provider.hash.slice(0, 12)}`)
+    if (provider.fetchedAt !== undefined) details.push(`bajado=${provider.fetchedAt}`)
+    if (provider.credential !== undefined) {
+      const status = statuses?.[provider.route]
+      details.push(status === undefined ? "credencial=?" : credentialLine(status))
+    }
+    lines.push(`  ${provider.route}  ${details.join(" ")}`)
+    for (const model of provider.models) {
+      const extra: string[] = []
+      if (model.contextWindow !== undefined) {
+        const source = model.provenance?.contextWindow
+        extra.push(`contexto=${model.contextWindow}${source === undefined ? "" : ` (${source})`}`)
+      }
+      if (model.maxOutput !== undefined) extra.push(`salida=${model.maxOutput}`)
+      if (model.endpoints !== undefined) extra.push(`endpoints=${model.endpoints.join(",")}`)
+      lines.push(`    ${model.ref.model}${extra.length === 0 ? "" : `  ${extra.join(" ")}`}`)
+    }
+  }
+  return lines.join("\n")
+}
+
+/**
+ * Una línea de estado de credencial: configurada o ausente, su fuente y si el almacén es escribible.
+ *
+ * Nunca imprime el valor: `providers list` y `--show` se pueden registrar o pegar en un informe.
+ */
+export function credentialLine(status: CredentialStatus): string {
+  return `credencial=${credentialDetail(status)}`
+}
+
+/** El estado sin la etiqueta, para la línea propia de `--show`. */
+export function credentialDetail(status: CredentialStatus): string {
+  const labels: Readonly<Record<string, string>> = {
+    store: "almacén",
+    file: "archivo",
+    env: "entorno",
+  }
+  const source = status.source === undefined ? "?" : labels[status.source] ?? status.source
+  const state = status.configured ? `configurada(${source})` : "ausente"
+  return `${state} escribible=${status.writable ? "sí" : "no"}`
+}
+
+/** Resultado de `providers connect`: el diff que el operador revisa antes de confiar en el snapshot. */
+export function renderCatalogDiff(diff: CatalogDiff): string {
+  const lines = [
+    `conectado: ${diff.provider} (hash ${diff.hash})`,
+    `  nuevos: ${diff.added.length === 0 ? "ninguno" : diff.added.join(", ")}`,
+    `  retirados: ${diff.removed.length === 0 ? "ninguno" : diff.removed.join(", ")}`,
+    `  cambios: ${
+      diff.changed.length === 0
+        ? "ninguno"
+        : diff.changed.map((change) => `${change.id} (${change.fields.join(",")})`).join(", ")
+    }`,
+  ]
+  return lines.join("\n")
 }

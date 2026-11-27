@@ -12,13 +12,15 @@ import { Context } from "@stroma/core"
 import {
   eventsComponent,
   type Llm,
-  llmProvider,
+  modelsProvider,
   runManagerComponent,
   sessionStoreComponent,
+  staticModels,
   toolsProvider,
 } from "@rorqual/harness"
 import { denoSessionFileSystem } from "@rorqual/platform-deno"
 
+const MODEL = { provider: "smoke", model: "smoke" } as const
 const directory = ".rorqual/smoke"
 let failures = 0
 
@@ -35,11 +37,21 @@ async function setup(llm?: Llm): Promise<Context> {
   const ctx = Context.create()
   await Promise.all([
     ctx.use(eventsComponent()).await(),
-    ctx.use(llmProvider(llm ?? { complete: () => Promise.resolve({ content: "smoke" }) })).await(),
+    ctx.use(
+      modelsProvider(staticModels([{
+        ref: MODEL,
+        llm: llm ?? { complete: () => Promise.resolve({ content: "smoke" }) },
+      }], { default: MODEL })),
+    ).await(),
     ctx.use(toolsProvider([])).await(),
   ])
   await ctx.use(
-    sessionStoreComponent({ directory, workspace: Deno.cwd(), fileSystem: denoSessionFileSystem }),
+    sessionStoreComponent({
+      directory,
+      workspace: Deno.cwd(),
+      fileSystem: denoSessionFileSystem,
+      model: MODEL,
+    }),
   ).await()
   await ctx.use(runManagerComponent()).await()
   return ctx

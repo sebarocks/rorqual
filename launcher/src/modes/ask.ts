@@ -10,6 +10,7 @@
  * `--show`/`--help` sin casos especiales y deja la entrada donde corresponde, en el terminal.
  */
 import type { TerminalPort } from "@rorqual/harness"
+import { missingModelLlm } from "@rorqual/harness"
 import type { Composition, LauncherPorts } from "../contracts.ts"
 import { missingPortError } from "../errors.ts"
 
@@ -29,18 +30,23 @@ export const askComposition: Composition<LauncherPorts> = {
   start: async (ctx, _options, ports) => {
     const terminal = ports.terminal
     if (terminal === undefined) throw missingPortError("terminal", "ask")
+    // El modo resuelve su propia ref (D275): no hay `llm` ambiental que heredar. Sin default, el
+    // modo sigue abriendo el prompt y falla al responder, con el mismo mensaje que una sesión.
+    const ref = ctx.models.default
     const controller = new AbortController()
     const stop = ctx.effect(() => () => controller.abort())
     try {
       const question = await terminal.ask(PROMPT, controller.signal)
       if (question === undefined || question.trim().length === 0) return
-      const response = await ctx.llm.complete({
+      const { llm } = ref === undefined ? { llm: missingModelLlm() } : ctx.models.resolve(ref)
+      const response = await llm.complete({
         messages: [
           { role: "system", content: systemPrompt(terminal) },
           { role: "user", content: question.trim() },
         ],
         tools: [],
         signal: controller.signal,
+        ...(ref === undefined ? {} : { model: ref }),
       })
       const answer = response.content?.trim() ?? ""
       if (answer.length > 0) ports.output(answer)

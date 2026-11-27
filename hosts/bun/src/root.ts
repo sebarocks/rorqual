@@ -3,21 +3,25 @@ import {
   calculateTool,
   capabilitiesComposition,
   creatorComposition,
+  credentialService,
   defaultCompositionEntry,
   delegatingComposition,
+  fileCredentialStore,
   homeLayout,
   type InstructionsOptions,
   jsonlApprovalRuleStore,
-  type Llm,
-  openAiCompatibleLlm,
+  llmCache,
+  llmTransport,
   resolveUserDirectory,
   type SkillsOptions,
+  staticModels,
   userSkillsRoots,
 } from "@rorqual/harness"
-import type { LaunchLayout, RootOptions } from "@rorqual/launcher"
+import { type LaunchLayout, openAiModels, type RootOptions } from "@rorqual/launcher"
 import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
 import {
   bunCommandRunner,
+  bunCredentialFileSystem,
   bunEnvironment,
   bunExtensionStore,
   bunFileSystem,
@@ -144,16 +148,57 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
   })
   // La entrada `default` se comparte por las dos ramas: sólo una se usa.
   const defaultEntry = defaultCompositionEntry({ instructions, skills })
+  // Credenciales (M0c): almacén en `<home>/credentials.json`, archivo y entorno. El valor no entra
+  // al perfil, al `.jsonl` ni a `--show`; el servicio no se publica como key del árbol.
+  const credentials = credentialService({
+    ...(layout?.home === undefined ? {} : {
+      store: fileCredentialStore({
+        path: `${layout.home}/credentials.json`,
+        fileSystem: bunCredentialFileSystem,
+      }),
+    }),
+    fileSystem: bunCredentialFileSystem,
+    environment: {
+      ...shellEnvironment(),
+      ...(apiKey === undefined ? {} : { OPENAI_API_KEY: apiKey }),
+    },
+  })
   return {
-    llm: apiKey !== undefined && model !== undefined
-      ? openAiCompatibleLlm({
-        apiKey,
+    // El kernel resuelve modelos por ref (D275): el host solo declara el default y el puente
+    // mientras `llm-openai` no exista como plugin (M1a). La clave se resuelve al usar (M0c), así
+    // que un `providers login` funciona con el entorno vacío; sin modelo no hay default y la sesión
+    // abre igual: el primer mensaje explica qué configurar.
+    models: model === undefined
+      ? staticModels([], {
+        missing: "Set OPENAI_MODEL (and a credential with `providers login openai`) before sending",
+      })
+      : openAiModels({
         model,
         ...(baseUrl === undefined ? {} : { baseUrl }),
         ...(window === undefined ? {} : { contextWindow: window }),
+        resolveApiKey: () => credentials.resolve({ store: "openai", env: ["OPENAI_API_KEY"] }),
         onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
-      })
-      : missingLlm(),
+      }),
+    // Transporte y caché son del kernel (M0b): el host solo aporta `fetch`, el entorno del que sale
+    // la credencial por referencia y la raíz de snapshots. Sin home no hay caché y `connect` no
+    // persiste; sin red, los dialectos que la necesitan fallan cerrado.
+    transport: llmTransport({
+      fetch: globalThis.fetch.bind(globalThis),
+      credential: (ref) => credentials.resolve(ref),
+      audit: (line) =>
+        console.error(
+          `llm: ruta=${line.route} origen=${line.origin}${
+            line.model === undefined ? "" : ` modelo=${line.model}`
+          } estado=${line.status}`,
+        ),
+    }),
+    ...(layout?.home === undefined ? {} : {
+      cache: llmCache({
+        root: `${layout.home}/providers`,
+        fileSystem: bunSessionFileSystem,
+      }),
+    }),
+    credentials,
     tools: [calculateTool()],
     ...(containment?.backend === undefined ? {} : { containment: containment.backend }),
     ...(containment === undefined ? {} : { containmentVerdict: containment.verdict }),
@@ -246,13 +291,4 @@ function readContextWindow(raw: string | undefined): number | undefined {
     return undefined
   }
   return value
-}
-
-function missingLlm(): Llm {
-  return {
-    complete: () =>
-      Promise.reject(
-        new Error("Set OPENAI_API_KEY and OPENAI_MODEL before sending a message"),
-      ),
-  }
 }

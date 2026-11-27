@@ -9,9 +9,12 @@ import type { Component, Context, ModuleImporter } from "@stroma/core"
 import type { Closure, ExtensionMount } from "@rorqual/harness"
 import type {
   ApprovalRuleStore,
+  Credentials,
   ExecutionMode,
   ExtensionStoreFactory,
-  Llm,
+  LlmCache,
+  LlmTransport,
+  ModelService,
   ObserverSource,
   OutputPort,
   PathPort,
@@ -89,6 +92,13 @@ export interface LauncherPorts {
   /** Entrada de líneas para `repl`; ausente en un host sin proceso. */
   readonly stdin?: StdinPort
   /**
+   * Lectura de un secreto sin eco para `providers login` (M0c).
+   *
+   * Es un puerto del host porque apagar el eco es una operación de la terminal, no del lanzador. Sin
+   * él, `login` falla cerrado y `list`/`logout` siguen funcionando.
+   */
+  readonly readSecret?: (prompt: string) => Promise<string | undefined>
+  /**
    * Prompt y hechos del host para `ask`; en `repl` aporta interactividad, ancho y hechos a la
    * presentación (color ANSI y, más adelante, formato por ancho). Ausente en un host sin terminal.
    */
@@ -122,6 +132,19 @@ export interface LauncherPorts {
   readonly fetch?: typeof globalThis.fetch
 }
 
+/**
+ * Modelo elegido por la línea de comandos (D275, M0b).
+ *
+ * `--provider` y `--model` forman el par; `--dialect` es opcional y manda sobre el que elegiría el
+ * plugin. Un `--model` sin `--provider` usa el proveedor del default del despliegue y se completa
+ * al componer, porque el parser no conoce el `models` del host.
+ */
+export interface SelectionModel {
+  readonly provider?: string
+  readonly model?: string
+  readonly dialect?: string
+}
+
 /** Opciones del árbol raíz: las comparten todos los modos. */
 export interface SelectionRoot {
   /**
@@ -133,6 +156,8 @@ export interface SelectionRoot {
   readonly executionMode?: ExecutionMode
   /** `--local`: sesiones, extensiones y reglas bajo `<workspace>/.rorqual` (D119). */
   readonly local?: boolean
+  /** `--provider`, `--model` y `--dialect`: la elección explícita (D275, M0b). */
+  readonly llm?: SelectionModel
 }
 
 /**
@@ -327,7 +352,32 @@ export interface LaunchLayout {
 
 /** Datos de despliegue que el arnés aporta en código; no se serializan ni se persisten. */
 export interface RootOptions {
-  readonly llm: Llm
+  /**
+   * Resolver de modelos de la raíz (D275). Reemplaza al `llm` obligatorio por proceso.
+   *
+   * La raíz monta `models`, no `llm`: cada consumidor resuelve su modelo. El store lo hace al abrir
+   * la sesión y `ask` al arrancar. Un `Llm` directo sigue siendo válido, pero ya no es la raíz: se
+   * envuelve en un `ModelService` con `staticModels` o se aporta con un plugin de proveedor.
+   */
+  readonly models: ModelService
+  /**
+   * Transporte de red de la capa de modelo (M0b).
+   *
+   * El host lo construye con su `fetch` y su resolvedor de credenciales; el lanzador lo publica
+   * como `llm.transport` para los plugins. Sin él, `connect` falla cerrado y los dialectos que
+   * necesitan red no se montan.
+   */
+  readonly transport?: LlmTransport
+  /** Almacén de snapshots (`llm.cache`); sin home no hay dónde persistir y `connect` no guarda. */
+  readonly cache?: LlmCache
+  /**
+   * Credenciales del despliegue (M0c): almacén, archivo y entorno.
+   *
+   * El host lo construye y el lanzador lo usa para `providers login`/`logout`, para informar la
+   * fuente en `providers list` y en `--show`, y para que el transporte resuelva las rutas. **No es
+   * una key de Stroma**: no se publica en el árbol y ningún artefacto puede resolverlo.
+   */
+  readonly credentials?: Credentials
   readonly tools?: readonly ToolDefinition[]
   readonly events?: {
     readonly onError?: (error: unknown, source: ObserverSource) => void
@@ -339,7 +389,7 @@ export interface RootOptions {
   /**
    * Componentes raíz que el host añade a la composición (M17).
    *
-   * Se montan después del árbol base —`events`, `llm`, `tools`, `commands`, `sessionStore`,
+   * Se montan después del árbol base —`events`, `models`, `tools`, `commands`, `sessionStore`,
    * `runManager`— y antes del modo. Es el seam para aportar política o presentación sin editar la
    * composición: un componente que inyecte `commands` añade comandos a la CLI, y uno que provea
    * `presenter` sustituye su salida.
@@ -405,6 +455,17 @@ export type Parsed =
     readonly secrets: Secrets
     /** Imprime el cierre como JSON en vez de la vista legible (D218). */
     readonly json: boolean
+  }
+  | {
+    /**
+     * Comandos de proveedores, no un modo (D279, M0b; D281, M0c).
+     *
+     * `list` describe el catálogo, `connect` lo refresca y `login`/`logout` administran la
+     * credencial del almacén del home.
+     */
+    readonly kind: "providers"
+    readonly command: "list" | "connect" | "login" | "logout"
+    readonly id?: string
   }
 
 /** Todo lo que `launch` necesita de un host. */

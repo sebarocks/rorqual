@@ -194,6 +194,9 @@ Deno.test("parse: los flags del lanzador son estables", () => {
     "sessions",
     "execution-mode",
     "local",
+    "provider",
+    "model",
+    "dialect",
     "json",
   ])
 })

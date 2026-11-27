@@ -36,6 +36,7 @@ import {
   type Llm,
   llmProvider,
   type ManagedSession,
+  modelsProvider,
   type ProfileArtifactDescriptor,
   profileExtensionHostComponent,
   readArtifactTree,
@@ -46,10 +47,11 @@ import {
   resolveProfilePlan,
   serializeClosure,
   sessionStoreComponent,
+  staticModels,
   toolsProvider,
   unverifiedReport,
 } from "../mod.ts"
-import { echoLlm, MemorySessionFileSystem, nextEvent } from "./support/harness.ts"
+import { echoLlm, MemorySessionFileSystem, nextEvent, TEST_MODEL } from "./support/harness.ts"
 
 // -------------------------------------------------------------------------------------------------
 // Store en memoria (solo ámbito de perfil)
@@ -318,9 +320,12 @@ async function mount(
   const sessionId = open?.sessionId ?? "session-1"
   const fileSystem = open?.fileSystem ?? new MemorySessionFileSystem()
   const ctx = Context.create()
+  const llm = options.llm ?? echoLlm()
   await Promise.all([
     ctx.use(eventsComponent()).await(),
-    ctx.use(llmProvider(options.llm ?? echoLlm())).await(),
+    ctx.use(llmProvider(llm)).await(),
+    ctx.use(modelsProvider(staticModels([{ ref: TEST_MODEL, llm }], { default: TEST_MODEL })))
+      .await(),
     ctx.use(toolsProvider([])).await(),
   ])
   const composition: Component[] = [
@@ -339,6 +344,7 @@ async function mount(
   ctx.events.subscribe((event) => events.push(event))
   await ctx.use(sessionStoreComponent({
     directory: "sessions",
+    model: TEST_MODEL,
     fileSystem,
     createId: () => sessionId,
     ...(options.profile === undefined ? {} : { profile: options.profile }),

@@ -18,8 +18,10 @@ import {
   llmProvider,
   type LlmRequest,
   type LlmResponse,
+  modelsProvider,
   runManagerComponent,
   sessionStoreComponent,
+  staticModels,
   tokenMeterComponent,
   type ToolApproval,
   type ToolDefinition,
@@ -28,7 +30,12 @@ import {
 import "../src/contracts.ts"
 import type { ContentBlock } from "../src/acp/protocol.ts"
 import { mcpServersFromAcp } from "../src/acp/session.ts"
-import { MemoryRuleStore, MemorySessionFileSystem, withTimeout } from "./support/harness.ts"
+import {
+  MemoryRuleStore,
+  MemorySessionFileSystem,
+  TEST_MODEL,
+  withTimeout,
+} from "./support/harness.ts"
 
 const WORKSPACE = "/project"
 
@@ -133,9 +140,13 @@ async function mount(options: MountOptions): Promise<Harness> {
 
   await ctx.use(eventsComponent()).await()
   await ctx.use(llmProvider(options.llm)).await()
+  await ctx.use(
+    modelsProvider(staticModels([{ ref: TEST_MODEL, llm: options.llm }], { default: TEST_MODEL })),
+  ).await()
   await ctx.use(toolsProvider(tools)).await()
   await ctx.use(sessionStoreComponent({
     directory: "sessions",
+    model: TEST_MODEL,
     fileSystem: new MemorySessionFileSystem(),
     workspace: WORKSPACE,
     ...(options.rules === undefined ? {} : { approvalRules: options.rules }),

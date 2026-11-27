@@ -17,10 +17,11 @@ import {
   type ApprovalRequest,
   eventsComponent,
   HarnessError,
-  llmProvider,
+  modelsProvider,
   runManagerComponent,
   type SessionFileSystem,
   sessionStoreComponent,
+  staticModels,
   toolsProvider,
   webProvider,
   webTools,
@@ -101,14 +102,22 @@ const server = Deno.serve({
 })
 const origin = `http://127.0.0.1:${(server.addr as Deno.NetAddr).port}`
 
+const MODEL = { provider: "smoke", model: "smoke" } as const
+
 const ctx = Context.create()
 await ctx.use(eventsComponent()).await()
-await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "smoke answer" }) })).await()
+await ctx.use(
+  modelsProvider(staticModels([{
+    ref: MODEL,
+    llm: { complete: () => Promise.resolve({ content: "smoke answer" }) },
+  }], { default: MODEL })),
+).await()
 await ctx.use(toolsProvider([])).await()
 await ctx.use(sessionStoreComponent({
   directory: "web-smoke",
   workspace: Deno.cwd(),
   fileSystem: memoryFileSystem(),
+  model: MODEL,
   composition: [
     // La política consulta: el smoke contesta cada solicitud, así que el camino de una mutación es
     // el real (publicar, esperar, resolver) y no el atajo de `allow`.

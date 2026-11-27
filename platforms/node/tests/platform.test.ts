@@ -5,11 +5,12 @@
  * semántica de rutas se comprueban aquí, no en el contrato, porque son del host.
  */
 import { test } from "node:test"
-import { chmod, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { assert, assertEquals } from "../../../tools/platform-contract/assert.ts"
 import {
+  nodeCredentialFileSystem,
   nodeEnvironment,
   nodeFileSystem,
   nodePathStyle,
@@ -76,6 +77,33 @@ test("nodeFileSystem traduce un EACCES real a PermissionDenied", async () => {
     assertEquals((error as Error | undefined)?.name, "PermissionDenied")
   } finally {
     await chmod(file, 0o600)
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("nodeCredentialFileSystem crea el secreto con 0600 y lo publica atómicamente", async () => {
+  if (process.platform === "win32") return
+  const directory = await mkdtemp(join(tmpdir(), "rorqual-credentials-"))
+  const file = join(directory, "credentials.json")
+  try {
+    await nodeCredentialFileSystem.writePrivateFile(file, '{"fake":"uno"}')
+    const first = await stat(file)
+    assertEquals(first.mode & 0o777, 0o600)
+    assertEquals(await nodeCredentialFileSystem.readTextFile(file), '{"fake":"uno"}')
+
+    await nodeCredentialFileSystem.writePrivateFile(file, '{"fake":"dos"}')
+    const second = await stat(file)
+    assertEquals(second.mode & 0o777, 0o600)
+    assertEquals(await nodeCredentialFileSystem.readTextFile(file), '{"fake":"dos"}')
+    assertEquals(
+      (await readdir(directory)).filter((name) => name.includes(".tmp-")).length,
+      0,
+    )
+
+    await nodeCredentialFileSystem.remove(file)
+    assertEquals(await nodeCredentialFileSystem.readTextFile(file), undefined)
+    await nodeCredentialFileSystem.remove(file)
+  } finally {
     await rm(directory, { recursive: true, force: true })
   }
 })

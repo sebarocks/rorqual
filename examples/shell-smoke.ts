@@ -22,12 +22,13 @@ import {
   type ApprovalRequest,
   eventsComponent,
   HarnessError,
-  llmProvider,
+  modelsProvider,
   runManagerComponent,
   type SessionFileSystem,
   sessionStoreComponent,
   shellProvider,
   shellTools,
+  staticModels,
   toolsProvider,
 } from "@rorqual/harness"
 import { denoCommandRunner, denoPathPort } from "@rorqual/platform-deno"
@@ -71,14 +72,22 @@ function memoryFileSystem(): SessionFileSystem {
 const deno = Deno.execPath()
 const root = Deno.cwd()
 
+const MODEL = { provider: "smoke", model: "smoke" } as const
+
 const ctx = Context.create()
 await ctx.use(eventsComponent()).await()
-await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "smoke answer" }) })).await()
+await ctx.use(
+  modelsProvider(staticModels([{
+    ref: MODEL,
+    llm: { complete: () => Promise.resolve({ content: "smoke answer" }) },
+  }], { default: MODEL })),
+).await()
 await ctx.use(toolsProvider([])).await()
 await ctx.use(sessionStoreComponent({
   directory: "shell-smoke",
   workspace: Deno.cwd(),
   fileSystem: memoryFileSystem(),
+  model: MODEL,
   composition: [
     // La política consulta: el smoke contesta cada solicitud, así que el camino que se recorre es el
     // real (publicar, esperar, resolver) y no el atajo de `allow`.

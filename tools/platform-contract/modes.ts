@@ -17,6 +17,7 @@ import {
   type RootOptions,
   type Selection,
 } from "@rorqual/launcher"
+import { staticModels } from "@rorqual/harness"
 import type {
   ExtensionStore,
   ExtensionStoreFactory,
@@ -434,11 +435,18 @@ function fakeProfiles(extra: Readonly<Record<string, string>> = {}): ProfileRead
   }
 }
 
-function fakeRoot(overrides: Partial<RootOptions> = {}): RootOptions {
-  const llm: Llm = {
-    complete: () => Promise.resolve({ content: "contrato" }),
+/** Raíz falsa: acepta un `llm` y lo envuelve en `models` con la ref `fake:fake` (M0a). */
+function fakeRoot(overrides: Partial<RootOptions> & { readonly llm?: Llm } = {}): RootOptions {
+  const { llm, ...rest } = overrides
+  const ref = { provider: "fake", model: "fake" } as const
+  return {
+    models: staticModels(
+      [{ ref, llm: llm ?? { complete: () => Promise.resolve({ content: "contrato" }) } }],
+      { default: ref },
+    ),
+    tools: [],
+    ...rest,
   }
-  return { llm, tools: [], ...overrides }
 }
 
 function scriptedStdin(lines: readonly string[]): StdinPort {

@@ -25,6 +25,7 @@ import {
   MemoryRuleStore,
   MemorySessionFileSystem,
   nextEvent,
+  TEST_MODEL,
 } from "./support/harness.ts"
 
 Deno.test("interactive sessions have isolated transcripts and publish run events", async () => {
@@ -598,7 +599,7 @@ Deno.test("la composición es configurable y el arranque no monta árboles", asy
   // El árbol recibe el config de la sesión; el `containment` es el servicio del árbol —con
   // `confine`— y no el reporte serializable, así que se compara por su proyección.
   const { containment, ...config } = built[0]
-  assertEquals(config, { id: created.id, createdAt: created.createdAt })
+  assertEquals(config, { id: created.id, createdAt: created.createdAt, model: TEST_MODEL })
   assertEquals(containmentReport(containment), {
     mode: "full",
     enforcement: "none",

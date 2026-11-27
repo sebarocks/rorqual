@@ -54,6 +54,7 @@ import type { CommandRunner } from "@rorqual/harness"
 import type { McpStdioPort } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
+import type { CredentialFileSystem } from "@rorqual/harness"
 
 /** Tamaño de cada lectura del puerto; el tope real lo decide `maxBytes`. */
 const READ_CHUNK = 64 * 1024
@@ -266,6 +267,124 @@ export const nodeSessionFileSystem: SessionFileSystem = {
   async remove(path) {
     await guarded(() => unlink(path))
   },
+}
+
+/**
+ * Almacén de credenciales del host: `<home>/credentials.json` con `0600` y escritura atómica.
+ *
+ * El temporal se abre con `wx` y modo `0600`, se sincroniza y se publica con `rename`; el archivo
+ * final hereda el modo del temporal. Es el mismo patrón que `writeFileAtomic`, pero el modo es parte
+ * del contrato: un secreto en disco no puede quedar legible por el resto del sistema.
+ */
+export const nodeCredentialFileSystem: CredentialFileSystem = {
+  ensureDirectory: async (path) => {
+    await guarded(() => mkdir(path, { recursive: true }))
+  },
+  async readTextFile(path) {
+    try {
+      return await readFile(path, "utf8")
+    } catch (error) {
+      if (hasSystemCode(error, "ENOENT")) return undefined
+      throw translateSystemError(error)
+    }
+  },
+  async writePrivateFile(path, content) {
+    await guarded(async () => {
+      const temporary = temporaryPath(path)
+      const handle = await open(temporary, "wx", 0o600)
+      try {
+        await handle.writeFile(content, "utf8")
+        await handle.datasync()
+      } finally {
+        await handle.close()
+      }
+      try {
+        await rename(temporary, path)
+      } finally {
+        await rm(temporary, { force: true })
+      }
+    })
+  },
+  async remove(path) {
+    await guarded(async () => {
+      try {
+        await unlink(path)
+      } catch (error) {
+        if (!hasSystemCode(error, "ENOENT")) throw error
+      }
+    })
+  },
+}
+
+/**
+ * Lee un secreto sin eco.
+ *
+ * Con un terminal activa el modo crudo y no escribe los caracteres; sin terminal lee una línea. El
+ * EOF y Ctrl-C se informan como ausente y el prompt va por `stderr`, para no mezclarse con la salida
+ * del comando. El modo anterior se restaura siempre, aunque la lectura falle.
+ */
+export function nodeReadSecret(prompt: string): Promise<string | undefined> {
+  const stdin = process.stdin
+  process.stderr.write(prompt)
+  return new Promise((resolve, reject) => {
+    let value = ""
+    let settled = false
+    const terminal = stdin.isTTY === true
+    const cleanup = (): void => {
+      stdin.off("data", onData)
+      stdin.off("error", onError)
+      stdin.pause()
+      if (terminal) {
+        try {
+          stdin.setRawMode(false)
+        } catch {
+          // Un terminal que ya no acepta el cambio no impide devolver el secreto leído.
+        }
+      }
+      process.stderr.write("\n")
+    }
+    const finish = (secret: string | undefined): void => {
+      if (settled) return
+      settled = true
+      cleanup()
+      resolve(secret)
+    }
+    const onData = (chunk: Buffer | string): void => {
+      const text = typeof chunk === "string" ? chunk : chunk.toString("utf8")
+      for (const char of text) {
+        if (char === "\n" || char === "\r") {
+          finish(value.length === 0 ? undefined : value)
+          return
+        }
+        if (char === "\u0003" || char === "\u0004") {
+          finish(undefined)
+          return
+        }
+        if (char === "\u007f" || char === "\b") {
+          value = value.slice(0, -1)
+          continue
+        }
+        value += char
+      }
+    }
+    const onError = (error: unknown): void => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    }
+    if (terminal) {
+      try {
+        stdin.setRawMode(true)
+      } catch {
+        // Sin modo crudo la entrada sigue sirviendo: el eco no es parte del contrato.
+      }
+    }
+    stdin.resume()
+    stdin.setEncoding("utf8")
+    stdin.on("data", onData)
+    stdin.on("error", onError)
+  })
 }
 
 /**

@@ -21,10 +21,11 @@ import {
   extensionHostComponent,
   installProfileArtifact,
   type Llm,
-  llmProvider,
   type ManagedSession,
+  modelsProvider,
   removeProfileArtifact,
   sessionStoreComponent,
+  staticModels,
   toolsProvider,
 } from "@rorqual/harness"
 import { denoExtensionStore, denoSessionFileSystem } from "@rorqual/platform-deno"
@@ -88,17 +89,20 @@ function scriptedLlm(seen: string[][]): Llm {
   }
 }
 
+const MODEL = { provider: "smoke", model: "smoke" } as const
+
 async function build(llm: Llm): Promise<Context> {
   const ctx = Context.create()
   await Promise.all([
     ctx.use(eventsComponent()).await(),
-    ctx.use(llmProvider(llm)).await(),
+    ctx.use(modelsProvider(staticModels([{ ref: MODEL, llm }], { default: MODEL }))).await(),
     ctx.use(toolsProvider([])).await(),
   ])
   await ctx.use(sessionStoreComponent({
     directory: sessions,
     workspace: Deno.cwd(),
     fileSystem: denoSessionFileSystem,
+    model: MODEL,
     profile,
     composition: [
       extensionHostComponent({ store }),

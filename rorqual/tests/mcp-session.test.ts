@@ -15,13 +15,15 @@ import {
   llmProvider,
   mcpSessionComponent,
   type McpStdioPort,
+  modelsProvider,
   runManagerComponent,
   type SessionConfig,
   type SessionMcpServer,
   sessionStoreComponent,
+  staticModels,
   toolsProvider,
 } from "../mod.ts"
-import { MemorySessionFileSystem } from "./support/harness.ts"
+import { MemorySessionFileSystem, TEST_MODEL } from "./support/harness.ts"
 
 /** Servidor MCP mínimo sobre un proceso falso: responde `tools/list` y `tools/call`. */
 class FakeMcpServer {
@@ -173,9 +175,13 @@ async function openSession(
   const llm: Llm = { complete: () => Promise.resolve({ content: "ok" }) }
   await ctx.use(eventsComponent()).await()
   await ctx.use(llmProvider(llm)).await()
+  await ctx.use(
+    modelsProvider(staticModels([{ ref: TEST_MODEL, llm }], { default: TEST_MODEL })),
+  ).await()
   await ctx.use(toolsProvider([])).await()
   await ctx.use(sessionStoreComponent({
     directory: "sessions",
+    model: TEST_MODEL,
     fileSystem,
     workspace: WORKSPACE,
     composition: [
@@ -248,10 +254,15 @@ Deno.test("un servidor que no arranca deja la sesión viva y sin sus tools", asy
   const ctx = Context.create()
   const fileSystem = new MemorySessionFileSystem()
   await ctx.use(eventsComponent()).await()
-  await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "ok" }) })).await()
+  const fallbackLlm = { complete: () => Promise.resolve({ content: "ok" }) }
+  await ctx.use(llmProvider(fallbackLlm)).await()
+  await ctx.use(
+    modelsProvider(staticModels([{ ref: TEST_MODEL, llm: fallbackLlm }], { default: TEST_MODEL })),
+  ).await()
   await ctx.use(toolsProvider([])).await()
   await ctx.use(sessionStoreComponent({
     directory: "sessions",
+    model: TEST_MODEL,
     fileSystem,
     workspace: WORKSPACE,
     // Un plazo corto evita que la prueba espere el de por defecto del cliente.
@@ -295,10 +306,15 @@ Deno.test("un nombre inválido se descarta con aviso y no rompe el registro", as
   const ctx = Context.create()
   const fileSystem = new MemorySessionFileSystem()
   await ctx.use(eventsComponent()).await()
-  await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "ok" }) })).await()
+  const fallbackLlm = { complete: () => Promise.resolve({ content: "ok" }) }
+  await ctx.use(llmProvider(fallbackLlm)).await()
+  await ctx.use(
+    modelsProvider(staticModels([{ ref: TEST_MODEL, llm: fallbackLlm }], { default: TEST_MODEL })),
+  ).await()
   await ctx.use(toolsProvider([])).await()
   await ctx.use(sessionStoreComponent({
     directory: "sessions",
+    model: TEST_MODEL,
     fileSystem,
     workspace: WORKSPACE,
     composition: [

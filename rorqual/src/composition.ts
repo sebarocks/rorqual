@@ -126,11 +126,12 @@ export function sessionNode(id: string, component: Component): SessionNode {
  * Claves que el store publica en el contexto de cada sesión antes de montar su árbol.
  *
  * No salen de los componentes raíz: las publica el store por sesión. El cierre del lanzador las
- * cuenta como disponibles para no declarar como error del plan algo que el store entrega. `rules` y
- * `containment` quedan fuera a propósito: el store solo las publica si el despliegue las aporta, y
- * un componente que las inyecte tiene que exigirlas de verdad.
+ * cuenta como disponibles para no declarar como error del plan algo que el store entrega. `llm` está
+ * aquí porque la sesión monta su proyección atada a la ref (D275): la raíz ya no publica un `llm`
+ * de proceso. `rules` y `containment` quedan fuera a propósito: el store solo las publica si el
+ * despliegue las aporta, y un componente que las inyecte tiene que exigirlas de verdad.
  */
-export const SESSION_STORE_KEYS: readonly string[] = Object.freeze(["session", "audit"])
+export const SESSION_STORE_KEYS: readonly string[] = Object.freeze(["session", "audit", "llm"])
 
 /**
  * Una composición de sesión **registrada en código** (M13.3; nodos por A1, D211).

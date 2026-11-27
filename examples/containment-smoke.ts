@@ -23,10 +23,11 @@ import {
   type ContainmentService,
   eventsComponent,
   HarnessError,
-  llmProvider,
+  modelsProvider,
   runManagerComponent,
   sessionStoreComponent,
   shellProvider,
+  staticModels,
   toolsProvider,
 } from "@rorqual/harness"
 import { denoCommandRunner, denoPathPort, denoSessionFileSystem } from "@rorqual/platform-deno"
@@ -78,14 +79,22 @@ await Deno.mkdir(workspace, { recursive: true })
 await Deno.mkdir(outside, { recursive: true })
 
 const backend = bwrapBackend({ verdict, binary })
+const MODEL = { provider: "smoke", model: "smoke" } as const
+
 const ctx = Context.create()
 await ctx.use(eventsComponent()).await()
-await ctx.use(llmProvider({ complete: () => Promise.resolve({ content: "smoke" }) })).await()
+await ctx.use(
+  modelsProvider(staticModels([{
+    ref: MODEL,
+    llm: { complete: () => Promise.resolve({ content: "smoke" }) },
+  }], { default: MODEL })),
+).await()
 await ctx.use(toolsProvider([])).await()
 await ctx.use(sessionStoreComponent({
   directory: `${base}/sessions`,
   workspace,
   fileSystem: denoSessionFileSystem,
+  model: MODEL,
   mode: "workspace-write",
   containment: backend,
   composition: [

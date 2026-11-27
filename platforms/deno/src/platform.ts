@@ -32,6 +32,7 @@ import type { CommandRunner } from "@rorqual/harness"
 import type { McpStdioPort } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
+import type { CredentialFileSystem } from "@rorqual/harness"
 
 /** Tamaño de cada lectura del puerto; el tope real lo decide `maxBytes`. */
 const READ_CHUNK = 64 * 1024
@@ -233,6 +234,79 @@ export const denoSessionFileSystem: SessionFileSystem = {
     }
   },
   remove: (path) => Deno.remove(path),
+}
+
+/**
+ * Almacén de credenciales del host: `<home>/credentials.json` con `0600` y escritura atómica.
+ *
+ * El temporal nace con el modo restringido y el `rename` lo publica sin cambiar sus permisos; si el
+ * destino existía, el nuevo archivo reemplaza también su modo. El kernel decide el contenido y el
+ * orden de resolución; este puerto solo aporta la operación segura del sistema de archivos.
+ */
+export const denoCredentialFileSystem: CredentialFileSystem = {
+  async ensureDirectory(path) {
+    await Deno.mkdir(path, { recursive: true })
+  },
+  async readTextFile(path) {
+    try {
+      return await Deno.readTextFile(path)
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) return undefined
+      throw error
+    }
+  },
+  async writePrivateFile(path, content) {
+    const temporary = `${path}.${crypto.randomUUID()}.tmp`
+    try {
+      await Deno.writeTextFile(temporary, content, { mode: 0o600, createNew: true })
+      await Deno.rename(temporary, path)
+    } finally {
+      await Deno.remove(temporary).catch(() => undefined)
+    }
+  },
+  async remove(path) {
+    try {
+      await Deno.remove(path)
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) return
+      throw error
+    }
+  },
+}
+
+/**
+ * Lee un secreto sin eco.
+ *
+ * Con un terminal, `setRaw` y sin escribir los bytes: el valor no queda en la pantalla ni en el
+ * historial. Sin terminal —una tubería o una prueba— lee una línea y la devuelve; el EOF y Ctrl-C
+ * se informan como ausente. El prompt va por `stderr` para no ensuciar la salida del comando.
+ */
+export async function denoReadSecret(prompt: string): Promise<string | undefined> {
+  const input = Deno.stdin
+  Deno.stderr.writeSync(new TextEncoder().encode(prompt))
+  const bytes: number[] = []
+  const terminal = input.isTerminal()
+  if (terminal) input.setRaw(true)
+  try {
+    while (true) {
+      const buffer = new Uint8Array(1)
+      const read = await input.read(buffer)
+      if (read === null) break
+      const byte = buffer[0]
+      if (byte === 0x0a || byte === 0x0d) break
+      if (byte === 0x03 || byte === 0x04) return undefined
+      if (byte === 0x7f || byte === 0x08) {
+        bytes.pop()
+        continue
+      }
+      bytes.push(byte)
+    }
+  } finally {
+    if (terminal) input.setRaw(false)
+    Deno.stderr.writeSync(new TextEncoder().encode("\n"))
+  }
+  if (bytes.length === 0) return undefined
+  return new TextDecoder().decode(new Uint8Array(bytes))
 }
 
 /**

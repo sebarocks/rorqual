@@ -2,12 +2,13 @@
  * Montaje del árbol raíz y de la composición del modo.
  *
  * `compose` no bloquea: monta, devuelve un `Handle` y deja la vida del proceso al driver. El árbol
- * raíz es el mismo para los tres hosts —`events`, `llm`, `tools`, `sessionStore`, `runManager`— y lo
- * parametrizan los puertos y las `RootOptions` que el arnés construye en código.
+ * raíz es el mismo para los tres hosts —`events`, `models`, `tools`, `sessionStore`, `runManager`— y
+ * lo parametrizan los puertos y las `RootOptions` que el arnés construye en código.
  */
 import { type Component, Context } from "@stroma/core"
 import {
   approvalRulesComponent,
+  cacheComponent,
   type CapabilityOptions,
   type Closure,
   ClosureError,
@@ -15,7 +16,9 @@ import {
   defaultComposition,
   eventsComponent,
   isJsonSerializable,
-  llmProvider,
+  llmRegistriesComponent,
+  type ModelService,
+  modelsProvider,
   readExtensionIndex,
   resolveClosure,
   resolveProfilePlan,
@@ -26,6 +29,7 @@ import {
   sessionNodes,
   sessionStoreComponent,
   toolsProvider,
+  transportProvider,
   verifyApprovedClosure,
 } from "@rorqual/harness"
 import {
@@ -47,6 +51,7 @@ import {
   planError,
   unknownCompositionError,
   unknownModeError,
+  usageError,
 } from "./errors.ts"
 import { resolveLayout } from "./layout.ts"
 import type { ValidatedProfile } from "./profile.ts"
@@ -65,6 +70,7 @@ export async function compose<P extends LauncherPorts>(
   profile?: ValidatedProfile,
 ): Promise<Handle> {
   readSelection(selection)
+  selection = resolveSelectionModel(selection, root.models)
   const known = [...registry.keys()].sort()
   const composition = registry.get(selection.mode)
   if (!composition) throw unknownModeError(selection.mode, known)
@@ -183,8 +189,50 @@ export function readSelection(selection: Selection): void {
       throw invalidSelectionError("selection.capabilities must be an object")
     }
   }
+  if (root.llm !== undefined) {
+    if (typeof root.llm !== "object" || root.llm === null || Array.isArray(root.llm)) {
+      throw invalidSelectionError("selection.root.llm must be an object")
+    }
+    for (const field of ["provider", "model", "dialect"] as const) {
+      const value = root.llm[field]
+      if (value !== undefined && (typeof value !== "string" || value.length === 0)) {
+        throw invalidSelectionError(`selection.root.llm.${field} must be a non-empty string`)
+      }
+    }
+  }
   if (!isJsonSerializable(selection)) {
     throw invalidSelectionError("selection is not JSON serializable")
+  }
+}
+
+/**
+ * Completa la elección de modelo con el default del despliegue (M0b).
+ *
+ * `--model` sin `--provider` usa el proveedor del default; sin default, es un error de uso. El par
+ * queda completo en la selección antes de montar, así que `--show` y el store ven lo mismo.
+ */
+export function resolveSelectionModel(selection: Selection, models: ModelService): Selection {
+  const partial = selection.root.llm
+  if (partial === undefined) return selection
+  if (partial.model === undefined) {
+    throw usageError("--model is required when choosing a model by flags")
+  }
+  const provider = partial.provider ?? models.default?.provider
+  if (provider === undefined) {
+    throw usageError(
+      "--provider is required: this deployment declares no default model to take it from",
+    )
+  }
+  return {
+    ...selection,
+    root: {
+      ...selection.root,
+      llm: {
+        provider,
+        model: partial.model,
+        ...(partial.dialect === undefined ? {} : { dialect: partial.dialect }),
+      },
+    },
   }
 }
 
@@ -418,13 +466,19 @@ function rootComponents<P extends LauncherPorts>(
   resolved: { readonly tree: readonly Component[] },
   plan?: LaunchPlan,
 ): readonly Component[] {
-  if (root === undefined || root === null || root.llm === undefined) {
-    throw new LauncherError("unavailable", "RootOptions.llm is required to mount the harness")
+  if (root === undefined || root === null || root.models === undefined) {
+    throw new LauncherError("unavailable", "RootOptions.models is required to mount the harness")
   }
   const onError = root.events?.onError
   return [
     eventsComponent(onError === undefined ? {} : { onError }),
-    llmProvider(root.llm),
+    // Registros, transporte y caché son del kernel y los usan los plugins (M0b): el transporte
+    // acota el origen y la caché guarda snapshots. `models` sigue siendo el valor del host hasta
+    // que M1a monte el primer plugin de proveedor.
+    llmRegistriesComponent(),
+    ...(root.transport === undefined ? [] : [transportProvider(root.transport)]),
+    ...(root.cache === undefined ? [] : [cacheComponent(root.cache)]),
+    modelsProvider(root.models),
     toolsProvider(root.tools ?? []),
     ...(root.approvalRules === undefined
       ? []
@@ -435,6 +489,9 @@ function rootComponents<P extends LauncherPorts>(
       workspace: ports.workspace,
       fileSystem: ports.sessionFileSystem,
       mode: selection.root.executionMode ?? "full",
+      // La ref que abre cada sesión: la explícita de la línea de comandos o el default del
+      // despliegue. Sin ninguna, la sesión abre y el primer mensaje explica qué configurar (D275).
+      ...(storeModel(selection, root) === undefined ? {} : { model: storeModel(selection, root) }),
       ...(root.containment === undefined ? {} : { containment: root.containment }),
       ...(root.approvalRules === undefined ? {} : { approvalRules: root.approvalRules }),
       // El perfil seleccionado monta sus artefactos en cada sesión (S1, M14.3, D158). La gramática
@@ -449,4 +506,16 @@ function rootComponents<P extends LauncherPorts>(
     // composición. Se montan tras el árbol base para que puedan inyectar cualquiera de sus keys.
     ...(root.plugins ?? []),
   ]
+}
+
+/** Ref que abre la sesión: la elegida por flags o el default del despliegue, sin el dialecto. */
+function storeModel(
+  selection: Selection,
+  root: RootOptions,
+): { readonly provider: string; readonly model: string } | undefined {
+  const chosen = selection.root.llm
+  if (chosen !== undefined && chosen.provider !== undefined && chosen.model !== undefined) {
+    return { provider: chosen.provider, model: chosen.model }
+  }
+  return root.models.default
 }

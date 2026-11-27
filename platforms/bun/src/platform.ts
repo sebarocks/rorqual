@@ -23,10 +23,12 @@
  */
 import { translateSystemError } from "@rorqual/platform-node"
 import {
+  nodeCredentialFileSystem,
   nodeExtensionStore,
   nodeFileSystem,
   nodePathPort,
   nodePathStyle,
+  nodeReadSecret,
   nodeSessionFileSystem,
 } from "@rorqual/platform-node"
 export type { NodeExtensionStoreOptions as BunExtensionStoreOptions } from "@rorqual/platform-node"
@@ -108,6 +110,17 @@ export const bunPathStyle = nodePathStyle
 export const bunFileSystem: LocalFileSystemPort = nodeFileSystem
 export const bunPathPort: PathPort = nodePathPort
 export const bunSessionFileSystem: SessionFileSystem = nodeSessionFileSystem
+
+/**
+ * Almacén de credenciales: el mismo adaptador de `node:fs` que Node.
+ *
+ * Bun implementa `node:fs/promises` y `process.stdin`, así que el modo `0600`, la escritura atómica
+ * y la lectura sin eco no se duplican: dos copias solo darían dos sitios donde divergir.
+ */
+export const bunCredentialFileSystem = nodeCredentialFileSystem
+
+/** Lectura de secreto sin eco sobre `process.stdin`, igual que Node. */
+export const bunReadSecret = nodeReadSecret
 /** Store de extensiones: el de Node, porque Bun implementa `node:fs` y `node:url`. */
 export const bunExtensionStore = nodeExtensionStore
 

@@ -51,6 +51,36 @@ export const ROOT_FLAGS: readonly FlagSpec[] = [
     default: false,
   },
   {
+    name: "provider",
+    kind: "string",
+    description: "Ruta (proveedor) del modelo; forma par con --model (D275)",
+    validate: (value) => {
+      if (typeof value !== "string" || value.length === 0) {
+        throw usageError("--provider requires a non-empty route id")
+      }
+    },
+  },
+  {
+    name: "model",
+    kind: "string",
+    description: "Modelo exacto que la ruta entiende, sin normalizar (D268)",
+    validate: (value) => {
+      if (typeof value !== "string" || value.length === 0) {
+        throw usageError("--model requires a non-empty model id")
+      }
+    },
+  },
+  {
+    name: "dialect",
+    kind: "string",
+    description: "Dialecto explícito; sin él decide el plugin de la ruta (M0b)",
+    validate: (value) => {
+      if (typeof value !== "string" || value.length === 0) {
+        throw usageError("--dialect requires a non-empty dialect id")
+      }
+    },
+  },
+  {
     name: "json",
     kind: "boolean",
     description: "Imprime el cierre de --show como JSON (solo con --show)",
@@ -71,6 +101,11 @@ export function flagKey(name: string): string {
  * raíz.
  */
 export function validateRegistry<P extends LauncherPorts>(registry: ModeRegistry<P>): void {
+  if (registry.has("providers")) {
+    throw new TypeError(
+      'the name "providers" is reserved for the launcher command; a mode cannot use it',
+    )
+  }
   for (const [key, composition] of registry) {
     if (composition.name !== key) {
       throw new TypeError(
@@ -108,6 +143,9 @@ export function parse<P extends LauncherPorts>(
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index]
     if (!token.startsWith("-")) {
+      // `providers` es un comando antes del modo (D279): sus posicionales están acotados a él y no
+      // caen en la regla de "sin posicionales" de los modos.
+      if (token === "providers") return parseProviders(argv.slice(index + 1))
       const composition = registry.get(token)
       if (!composition) throw unknownModeError(token, known)
       return parseMode(composition, argv.slice(index + 1), seed)
@@ -146,6 +184,33 @@ export function parse<P extends LauncherPorts>(
     return parseMode(composition, [], seed)
   }
   throw usageError(`missing mode; known modes: ${known.join(", ")}`)
+}
+
+/**
+ * Comandos de proveedores y su forma.
+ *
+ * `list` no lleva argumentos; `connect <id>` refresca el catálogo y `login <id>`/`logout <id>`
+ * administran la credencial del almacén del home (D279, D281). Los posicionales se acotan al
+ * comando: un modo no puede usarlos, y aquí un argumento de más es error de uso.
+ */
+function parseProviders(tokens: readonly string[]): Parsed {
+  const [command, ...rest] = tokens
+  if (command === undefined || command === "--help") return { kind: "help" }
+  if (command === "list") {
+    if (rest.length > 0) throw usageError("providers list takes no arguments")
+    return { kind: "providers", command: "list" }
+  }
+  if (command === "connect" || command === "login" || command === "logout") {
+    const id = rest[0]
+    if (id === undefined || id.startsWith("-") || id.length === 0) {
+      throw usageError(`providers ${command} requires a route id`)
+    }
+    if (rest.length > 1) throw usageError(`providers ${command} takes exactly one route id`)
+    return { kind: "providers", command, id }
+  }
+  throw usageError(
+    `unknown providers command "${command}"; expected list, connect, login or logout`,
+  )
 }
 
 function parseMode<P extends LauncherPorts>(
@@ -234,12 +299,25 @@ function readRoot(
 ): SelectionRoot {
   const executionMode = ROOT_FLAGS.find((flag) => flag.name === "execution-mode")?.default
   const sessions = provided.get("sessions")
+  const provider = provided.get("provider")
+  const model = provided.get("model")
+  const dialect = provided.get("dialect")
+  if (provider !== undefined && model === undefined) {
+    throw usageError("--provider requires --model: the model is not guessed from the route")
+  }
   return {
     ...(sessions === undefined ? {} : { sessions: String(sessions) }),
     executionMode: (provided.get("execution-mode") ??
       seed?.root?.executionMode ??
       executionMode) as ExecutionMode,
     local: provided.get("local") === true,
+    ...(provider === undefined && model === undefined && dialect === undefined ? {} : {
+      llm: {
+        ...(provider === undefined ? {} : { provider: String(provider) }),
+        ...(model === undefined ? {} : { model: String(model) }),
+        ...(dialect === undefined ? {} : { dialect: String(dialect) }),
+      },
+    }),
   }
 }
 

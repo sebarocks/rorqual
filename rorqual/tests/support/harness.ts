@@ -19,6 +19,8 @@ import {
   jsonWireComponent,
   type Llm,
   llmProvider,
+  type ModelRef,
+  modelsProvider,
   type Principal,
   runManagerComponent,
   type ServeFn,
@@ -29,6 +31,7 @@ import {
   type SessionStoreOptions,
   sseComponent,
   type SseOptions,
+  staticModels,
   type ToolDefinition,
   toolsProvider,
 } from "../../mod.ts"
@@ -40,15 +43,25 @@ export const TEST_TOOLS: readonly ToolDefinition[] = [{
   execute: () => 1,
 }]
 
-/** Providers compartidos: eventos, LLM y tools. */
+/** Ref del modelo falso compartido: el store la usa como default (M0a). */
+export const TEST_MODEL: ModelRef = Object.freeze({ provider: "test", model: "test" })
+
+/**
+ * Providers compartidos: eventos, LLM, modelos y tools.
+ *
+ * Publica `models` además del `llm` directo: el store ya inyecta `models` (D275) y las pruebas que
+ * montan una sesión de memoria siguen necesitando `llm` en la raíz.
+ */
 export async function installBase(
   ctx: Context,
   llm: Llm,
   events: Component = eventsComponent(),
 ): Promise<void> {
+  const models = staticModels([{ ref: TEST_MODEL, llm }], { default: TEST_MODEL })
   const providers = [
     ctx.use(events),
     ctx.use(llmProvider(llm)),
+    ctx.use(modelsProvider(models)),
     ctx.use(toolsProvider(TEST_TOOLS)),
   ]
   await Promise.all(providers.map((fiber) => fiber.await()))
@@ -66,7 +79,7 @@ export async function installStorage(
   options: Omit<SessionStoreOptions, "fileSystem"> = {},
 ): Promise<void> {
   const sessions = ctx.use(
-    sessionStoreComponent({ directory: "sessions", fileSystem, ...options }),
+    sessionStoreComponent({ directory: "sessions", fileSystem, model: TEST_MODEL, ...options }),
   )
   await sessions.await()
   const runs = ctx.use(runManagerComponent())

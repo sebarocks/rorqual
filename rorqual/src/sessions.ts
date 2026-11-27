@@ -13,6 +13,8 @@ import type {
   HarnessEvents,
   ManagedSession,
   Message,
+  ModelRef,
+  ModelService,
   OperationMetadata,
   QuarantinedSession,
   Reversibility,
@@ -42,6 +44,7 @@ import {
   resolveContainment,
 } from "./capabilities/containment.ts"
 import { HarnessError } from "./errors.ts"
+import { assertModelRef, boundLlm, missingModelLlm } from "./models.ts"
 import { isSectionName, renderPrompt, replayPrompt } from "./prompt.ts"
 import { sessionUsage } from "./tokens.ts"
 import { llmProvider, toolsProvider } from "./providers.ts"
@@ -49,6 +52,14 @@ import { llmProvider, toolsProvider } from "./providers.ts"
 export interface SessionStoreOptions {
   readonly directory?: string
   readonly createId?: () => string
+  /**
+   * Modelo con el que nacen las sesiones que crea este store (D275).
+   *
+   * Es la ref que la sesión monta: el store resuelve su `llm` contra `models` y lo ata a la ref.
+   * `create({ model })` lo sobrescribe. Sin default —ni en el alta ni en el store— la sesión abre
+   * igual y el primer mensaje falla diciendo qué configurar, como antes del kernel.
+   */
+  readonly model?: ModelRef
   /**
    * Generador de identificadores de entrada del árbol (v2). Por defecto `crypto.randomUUID()`.
    *
@@ -135,6 +146,13 @@ export interface SessionStoreOptions {
 export interface SessionConfig {
   readonly id: string
   readonly createdAt: string
+  /**
+   * Modelo al que está atado el `llm` de esta sesión (D275).
+   *
+   * La composición no elige modelo: lo elige el despliegue o la sesión. El campo es la ref ya
+   * resuelta, para que una capacidad pueda reportarla sin resolver nada.
+   */
+  readonly model?: ModelRef
   /** Modo y grado de contención de esta sesión (M3); el store ya lo validó. */
   readonly containment: ContainmentService
   /** Workspace de la cabecera (v3); `undefined` si la sesión no lo declara. */
@@ -418,6 +436,7 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
   const sandbox = options.containment
   const defaultWorkspace = readOptionalName(options.workspace, "workspace")
   const defaultProfile = readOptionalName(options.profile, "profile")
+  const defaultModel = options.model === undefined ? undefined : assertModelRef(options.model)
   const plan = options.plan
   const planAvailable = options.planAvailable
   const defaultContainment = resolveContainment(options.mode ?? "full", sandbox)
@@ -430,12 +449,12 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
   }
 
   return {
-    inject: ["llm", "tools", "events"],
+    inject: ["models", "tools", "events"],
     provide: ["sessionStore", "sessionRuns"],
     apply: async function* (ctx) {
       const store = new SessionStoreRuntime(
         directory,
-        ctx.llm,
+        ctx.models,
         ctx.tools,
         ctx.events,
         composition,
@@ -448,6 +467,7 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
         sandbox,
         defaultWorkspace,
         defaultProfile,
+        defaultModel,
         plan,
         planAvailable,
       )
@@ -486,6 +506,13 @@ interface SessionEntry {
   /** Perfil grabado en la cabecera v6 como metadata informativa; ausente sin perfil. */
   profile?: string
   /**
+   * Modelo con el que corre esta sesión (D275).
+   *
+   * En M0a vive en memoria: el alta lo fija desde `create({ model })` o el default del store. M2 lo
+   * leerá de la cabecera para que reabrir conserve la ref.
+   */
+  model?: ModelRef
+  /**
    * Servidores MCP de esta sesión, en memoria y nunca en el archivo (M23, D188).
    *
    * Se fijan en el alta y se refrescan en cada apertura que los declare: una sesión reabierta no
@@ -505,7 +532,7 @@ interface SessionEntry {
 
 class SessionStoreRuntime implements SessionStore, SessionRuns {
   readonly #directory: string
-  readonly #llm: Parameters<typeof llmProvider>[0]
+  readonly #models: ModelService
   readonly #tools: ToolSet
   readonly #events: HarnessEvents
   readonly #composition: readonly Component[]
@@ -523,6 +550,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
    * Es el perfil que selecciona el lanzamiento: manda sobre el nombre grabado en la cabecera.
    */
   readonly #profile: string | undefined
+  /** Modelo por defecto de las sesiones que crea este store (D275). */
+  readonly #defaultModel: ModelRef | undefined
   readonly #plan: Closure | undefined
   readonly #planAvailable: Readonly<Partial<Record<ExtensionMount, readonly string[]>>> | undefined
   readonly #sessions = new Map<string, SessionEntry>()
@@ -538,7 +567,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
 
   constructor(
     directory: string,
-    llm: Parameters<typeof llmProvider>[0],
+    models: ModelService,
     tools: ToolSet,
     events: HarnessEvents,
     composition: readonly Component[],
@@ -551,12 +580,13 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     sandbox: SandboxBackend | undefined,
     defaultWorkspace: string | undefined,
     profile: string | undefined,
+    defaultModel: ModelRef | undefined,
     plan: Closure | undefined,
     planAvailable: Readonly<Partial<Record<ExtensionMount, readonly string[]>>> | undefined,
   ) {
     const normalized = directory.replace(/\/{2,}/g, "/").replace(/\/+$/, "")
     this.#directory = normalized || (directory.startsWith("/") ? "/" : ".")
-    this.#llm = llm
+    this.#models = models
     this.#tools = tools
     this.#events = events
     this.#composition = composition
@@ -569,6 +599,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#sandbox = sandbox
     this.#defaultWorkspace = defaultWorkspace
     this.#profile = profile
+    this.#defaultModel = defaultModel
     this.#plan = plan
     this.#planAvailable = planAvailable
   }
@@ -683,6 +714,9 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         `Execution mode "${String(options.mode)}" is not available: no sandbox backend applies it`,
       )
     }
+    // La ref del alta manda sobre el default del store (D275). En M0a vive en memoria; M2 la
+    // escribe en la cabecera para que reabrir conserve el modelo.
+    const model = this.#modelFor(options.model)
     const entry: SessionEntry = {
       id,
       createdAt,
@@ -692,6 +726,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       // El perfil grabado en v6 es metadata informativa (D158): dice con qué perfil nació la
       // sesión, pero el montaje lo decide el lanzamiento.
       ...(this.#profile === undefined ? {} : { profile: this.#profile }),
+      ...(model === undefined ? {} : { model }),
       ...(options.mcpServers === undefined ? {} : { mcpServers: options.mcpServers }),
       log: [],
       status: "idle",
@@ -982,6 +1017,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       const workspace = parsed.workspace
       const mode = parsed.mode ?? this.#defaultContainment.mode
       const profile = parsed.profile ?? this.#profile
+      // La rama hereda el modelo de la conversación de origen (D275); sin él, el default vigente.
+      const model = this.#sessions.get(id)?.model ?? this.#defaultModel
       const entry: SessionEntry = {
         id: newId,
         createdAt,
@@ -989,6 +1026,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         ...(workspace === undefined ? {} : { workspace }),
         mode,
         ...(profile === undefined ? {} : { profile }),
+        ...(model === undefined ? {} : { model }),
         log: prefix,
         status: "idle",
         leases: 0,
@@ -1172,6 +1210,11 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     return id
   }
 
+  /** Ref efectiva de un alta: la pedida o el default del store (D275). */
+  #modelFor(model: ModelRef | undefined): ModelRef | undefined {
+    return model === undefined ? this.#defaultModel : assertModelRef(model)
+  }
+
   /**
    * Escribe una sesión completa de una vez: cabecera en la versión actual y el prefijo del árbol.
    *
@@ -1319,10 +1362,20 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     // Capturados para los observadores del árbol: el `apply` de un componente no es una flecha y
     // `this` no es el store.
     const pendingReload = this.#pendingReload
+    // La ref de la sesión manda; sin ella rige el default del despliegue (D275). Sin ninguna de las
+    // dos, el árbol monta un `llm` que falla al usarse: la sesión abre y el primer mensaje explica
+    // qué configurar, igual que antes del kernel.
+    const model = entry.model ?? this.#defaultModel
+    const llm = model === undefined
+      ? missingModelLlm(this.#models.missing)
+      : boundLlm(this.#models.resolve(model).llm, model, {
+        resolve: (ref) => this.#models.resolve(ref).llm,
+      })
     const config: SessionConfig = {
       id,
       createdAt,
       containment,
+      ...(model === undefined ? {} : { model }),
       ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
       ...(profile === undefined ? {} : { profile }),
       ...(plan === undefined ? {} : { plan }),
@@ -1458,7 +1511,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       // porque una fiber no se activa hasta que sus `inject` están disponibles y `await()` no
       // espera a una fiber que todavía no puede activarse.
       await Promise.all([
-        ctx.use(llmProvider(this.#llm)).await(),
+        ctx.use(llmProvider(llm)).await(),
         ctx.use(toolsProvider(this.#toolDefinitions(), { events, sessionId: id })).await(),
         ctx.use(sessionProvider).await(),
         ctx.use(eventsProvider).await(),
