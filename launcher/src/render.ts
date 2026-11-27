@@ -130,6 +130,8 @@ interface ModelView {
   readonly hash?: string
   readonly providerSource?: ProviderCatalogInfo["source"]
   readonly provenance?: Readonly<Record<string, string>>
+  /** Avisos del plugin al resolver el string exacto (M3): variantes deprecadas, presets. */
+  readonly warnings?: readonly string[]
   readonly error?: string
 }
 
@@ -231,6 +233,7 @@ function modelOf(selection: Selection, root: RootOptions): ModelView {
       ...(route?.hash === undefined ? {} : { hash: route.hash }),
       ...(route === undefined ? {} : { providerSource: route.source }),
       ...(info.provenance === undefined ? {} : { provenance: info.provenance }),
+      ...(info.warnings === undefined ? {} : { warnings: info.warnings }),
     }
   } catch (error) {
     return {
@@ -269,6 +272,7 @@ function modelLines(model: ModelView, credential?: CredentialStatus): readonly s
     if (model.providerSource !== undefined) details.push(`snapshot=${model.providerSource}`)
   }
   const lines = [`modelo: ${ref} (${details.join(" ")})`, `  ${provenanceLine(model)}`]
+  for (const warning of model.warnings ?? []) lines.push(`  aviso: ${warning}`)
   if (credential !== undefined) lines.push(`  credencial: ${credentialDetail(credential)}`)
   return lines
 }

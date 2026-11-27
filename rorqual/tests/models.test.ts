@@ -358,3 +358,61 @@ Deno.test("models: sin mapping de models.dev la entrada queda intacta", () => {
   const info = models.resolve({ provider: "fake", model: "modelo" }).info
   assertEquals(info.contextWindow, undefined)
 })
+
+Deno.test("models: un plugin puede aceptar un string sin entrada y aportar avisos", () => {
+  const contribution: ProviderContribution = {
+    id: "fake",
+    routes: [{ id: "fake", dialect: "fake-chat" }],
+    dialects: fakeDialect(),
+    catalog: {
+      entries: [{ id: "modelo" }],
+      entryFor: (model) => model.startsWith("@preset/") ? undefined : model,
+      warnings: (model) => model.startsWith("@preset/") ? ["preset opaco"] : [],
+    },
+  }
+  const models = modelService({ providers: [contribution] })
+
+  const preset = models.resolve({ provider: "fake", model: "@preset/code-reviewer" }).info
+  assertEquals(preset.catalogId, undefined)
+  assertEquals(preset.contextWindow, undefined)
+  assertEquals(preset.warnings, ["preset opaco"])
+
+  const known = models.resolve({ provider: "fake", model: "modelo" }).info
+  assertEquals(known.catalogId, "modelo")
+  assertEquals(known.warnings, undefined)
+})
+
+Deno.test("models: el resolutor sella el turno con la ref y el dialecto que atendió", async () => {
+  const contribution: ProviderContribution = {
+    id: "fake",
+    routes: [{ id: "fake", dialect: "fake-chat" }],
+    dialects: [{
+      id: "fake-chat",
+      create: () => ({
+        complete: () =>
+          Promise.resolve({
+            content: "ok",
+            served: {
+              provider: "served",
+              serviceTier: "priority",
+              cost: 0.25,
+              generationId: "gen-1",
+            },
+          }),
+      }),
+    }],
+  }
+  const models = modelService({ providers: [contribution] })
+  const response = await models.resolve({ provider: "fake", model: "modelo" }).llm.complete({
+    messages: [],
+    tools: [],
+  })
+  assertEquals(response.turn, {
+    model: { provider: "fake", model: "modelo" },
+    dialect: "fake-chat",
+    provider: "served",
+    serviceTier: "priority",
+    cost: 0.25,
+    generationId: "gen-1",
+  })
+})

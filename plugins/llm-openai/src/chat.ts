@@ -13,11 +13,11 @@ import {
   type LlmRequest,
   type LlmResponse,
   type LlmStreamEvent,
-  type ToolCall,
 } from "@rorqual/harness"
 import {
   chatBody,
   type ChatPartialCall,
+  finishChatToolCalls,
   fromChatPayload,
   lacksChatTools,
   lacksEndpoint,
@@ -130,7 +130,7 @@ export function openAiChatDialect(options: OpenAiDialectOptions = {}): LlmDialec
               }
               for (const part of delta.toolCalls) mergeChatToolCall(partials, part)
             }
-            const toolCalls = finishToolCalls(partials)
+            const toolCalls = finishChatToolCalls(partials)
             yield {
               type: "done",
               response: {
@@ -147,31 +147,7 @@ export function openAiChatDialect(options: OpenAiDialectOptions = {}): LlmDialec
   }
 }
 
-/** Cierra los huecos del stream: un hueco sin id o sin nombre es un defecto del proveedor. */
-function finishToolCalls(partials: ReadonlyMap<number, ChatPartialCall>): ToolCall[] {
-  const calls: ToolCall[] = []
-  for (const [index, partial] of [...partials.entries()].sort(([a], [b]) => a - b)) {
-    if (partial.id === undefined || partial.name === undefined) {
-      throw new Error(`LLM stream tool call ${index} is incomplete`)
-    }
-    calls.push({
-      id: partial.id,
-      name: partial.name,
-      input: parseArguments(partial.arguments, partial.id),
-    })
-  }
-  return calls
-}
-
-function parseArguments(raw: string, id: string): unknown {
-  if (raw.length === 0) return {}
-  try {
-    return JSON.parse(raw)
-  } catch {
-    throw new Error(`LLM tool call ${id} had invalid JSON arguments`)
-  }
-}
-
+/** JSON del cuerpo o de un chunk; el mensaje del error no cita el cuerpo. */
 function parseJson(raw: string, message: string): unknown {
   try {
     return JSON.parse(raw)

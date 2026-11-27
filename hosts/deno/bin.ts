@@ -2,7 +2,7 @@
 /**
  * Bin de Rorqual para Deno.
  *
- *   deno run --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,RORQUAL_HOME,HOME,USERPROFILE \
+ *   deno run --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_BASE_URL,RORQUAL_HOME,HOME,USERPROFILE \
  *     --allow-net --allow-read="$HOME/.rorqual" --allow-write="$HOME/.rorqual" \
  *     --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
  *     hosts/deno/bin.ts serve
@@ -80,6 +80,9 @@ Deno.exitCode = await launch({
       model: env("OPENAI_MODEL"),
       contextWindow: env("RORQUAL_CONTEXT_WINDOW"),
       baseUrl: env("OPENAI_BASE_URL"),
+      openRouterApiKey: env("OPENROUTER_API_KEY"),
+      openRouterModel: env("OPENROUTER_MODEL"),
+      openRouterBaseUrl: env("OPENROUTER_BASE_URL"),
       layout,
       containment: await containmentProbe({
         binary: env("RORQUAL_BWRAP"),

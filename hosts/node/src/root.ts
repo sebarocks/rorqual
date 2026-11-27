@@ -19,6 +19,7 @@ import {
 } from "@rorqual/harness"
 import type { LaunchLayout, RootOptions } from "@rorqual/launcher"
 import { openAiProvider } from "@rorqual/llm-openai"
+import { openRouterProvider } from "@rorqual/llm-openrouter"
 import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
 import {
   nodeCommandRunner,
@@ -83,6 +84,12 @@ export interface RootEnvironment {
   readonly apiKey?: string
   readonly model?: string
   readonly baseUrl?: string
+  /** Credencial de la ruta `openrouter`; el valor nunca entra al perfil ni a `--show` (M3). */
+  readonly openRouterApiKey?: string
+  /** Modelo del despliegue para OpenRouter (`OPENROUTER_MODEL`). */
+  readonly openRouterModel?: string
+  /** Endpoint de OpenRouter (`OPENROUTER_BASE_URL`). */
+  readonly openRouterBaseUrl?: string
   /** Ventana de contexto del modelo, en tokens (M21.6): sin ella no hay indicador de uso. */
   readonly contextWindow?: string
   /**
@@ -115,7 +122,17 @@ export interface RootEnvironment {
  * perfil elige por nombre; sin perfil rige `default`.
  */
 export function rootOptions(environment: RootEnvironment = {}): RootOptions {
-  const { apiKey, model, baseUrl, contextWindow, layout, containment } = environment
+  const {
+    apiKey,
+    model,
+    baseUrl,
+    openRouterApiKey,
+    openRouterModel,
+    openRouterBaseUrl,
+    contextWindow,
+    layout,
+    containment,
+  } = environment
   const window = readContextWindow(contextWindow)
   const instructions: InstructionsOptions = {
     fileSystem: nodeFileSystem,
@@ -162,6 +179,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     environment: {
       ...shellEnvironment(),
       ...(apiKey === undefined ? {} : { OPENAI_API_KEY: apiKey }),
+      ...(openRouterApiKey === undefined ? {} : { OPENROUTER_API_KEY: openRouterApiKey }),
     },
   })
   // Transporte y caché son del kernel (M0b): el host solo aporta `fetch`, el entorno del que sale
@@ -188,16 +206,30 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     // vacío; sin modelo no hay default y la sesión abre igual: el primer mensaje explica qué
     // configurar.
     models: modelService({
-      providers: openAiProvider({
-        ...(model === undefined ? {} : { model }),
-        ...(baseUrl === undefined ? {} : { baseUrl }),
-        ...(window === undefined ? {} : { contextWindow: window }),
-        onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
-      }),
+      providers: [
+        ...openAiProvider({
+          ...(model === undefined ? {} : { model }),
+          ...(baseUrl === undefined ? {} : { baseUrl }),
+          ...(window === undefined ? {} : { contextWindow: window }),
+          onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
+        }),
+        openRouterProvider({
+          ...(openRouterModel === undefined ? {} : { model: openRouterModel }),
+          ...(openRouterBaseUrl === undefined ? {} : { baseUrl: openRouterBaseUrl }),
+          onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
+        }),
+      ],
       transport,
       ...(cache === undefined ? {} : { cache }),
-      ...(model === undefined ? {} : { default: { provider: "openai", model } }),
-      missing: "Set OPENAI_MODEL (and a credential with `providers login openai`) before sending",
+      // El default conserva el flujo de OpenAI: si `OPENAI_MODEL` está definido, gana; si no,
+      // `OPENROUTER_MODEL` elige la ruta nueva. El par se puede pedir con `--provider`/`--model`.
+      ...(model !== undefined
+        ? { default: { provider: "openai", model } }
+        : openRouterModel === undefined
+        ? {}
+        : { default: { provider: "openrouter", model: openRouterModel } }),
+      missing:
+        "Set OPENAI_MODEL or OPENROUTER_MODEL (and a credential with `providers login <route>`) before sending",
     }),
     transport,
     ...(cache === undefined ? {} : { cache }),

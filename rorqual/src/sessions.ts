@@ -12,6 +12,7 @@ import type {
   ExtensionMount,
   HarnessEvents,
   LlmReplay,
+  LlmTurn,
   ManagedSession,
   Message,
   ModelRef,
@@ -2278,6 +2279,10 @@ function isMessage(value: unknown): value is Message {
   if (value.replay !== undefined) {
     if (value.role !== "assistant" || !isLlmReplay(value.replay)) return false
   }
+  // La procedencia del turno (M3) es del paso del asistente y se valida campo a campo.
+  if (value.turn !== undefined) {
+    if (value.role !== "assistant" || !isLlmTurn(value.turn)) return false
+  }
   // `toolResult` es metadato de UI y solo existe en el mensaje de una tool (D257).
   if (value.toolResult !== undefined && value.role !== "tool") return false
   if (value.toolCalls === undefined) return true
@@ -2300,6 +2305,29 @@ function isLlmReplay(value: unknown): value is LlmReplay {
   if (value.responseId !== undefined && typeof value.responseId !== "string") return false
   if (value.phase !== undefined && typeof value.phase !== "string") return false
   if (value.items !== undefined && !Array.isArray(value.items)) return false
+  return true
+}
+
+/**
+ * Valida la procedencia de un turno (M3).
+ *
+ * La ref y el dialecto son obligatorios y no vacíos; el proveedor servido, el tier y el id de
+ * generación son strings opcionales y el coste un número no negativo. Un campo ausente no se
+ * completa: significaría inventar lo que la ruta no reportó.
+ */
+function isLlmTurn(value: unknown): value is LlmTurn {
+  if (!isRecord(value)) return false
+  if (!isRecord(value.model)) return false
+  if (typeof value.model.provider !== "string" || value.model.provider.length === 0) return false
+  if (typeof value.model.model !== "string" || value.model.model.length === 0) return false
+  if (typeof value.dialect !== "string" || value.dialect.length === 0) return false
+  for (const key of ["provider", "serviceTier", "generationId"] as const) {
+    const field = value[key]
+    if (field !== undefined && (typeof field !== "string" || field.length === 0)) return false
+  }
+  if (value.cost !== undefined && (!Number.isFinite(value.cost) || (value.cost as number) < 0)) {
+    return false
+  }
   return true
 }
 

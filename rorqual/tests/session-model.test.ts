@@ -113,3 +113,29 @@ Deno.test("sesiones: dos sesiones con modelos distintos y reabrir conserva cada 
     await second.fiber.dispose()
   }
 })
+
+Deno.test("sesiones: la procedencia del turno sobrevive al .jsonl", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const first = await openStore(fileSystem)
+  const session = await first.sessionStore.create()
+  const turn = {
+    model: MODEL_A,
+    dialect: "fake-chat",
+    provider: "OpenAI",
+    serviceTier: "priority",
+    cost: 0.0012,
+    generationId: "gen-1",
+  } as const
+  await session.session.append({ role: "assistant", content: "hola", turn })
+  await first.fiber.dispose()
+
+  const second = await openStore(fileSystem)
+  try {
+    const reopened = await second.sessionStore.open(session.id)
+    assertEquals(reopened?.session.messages(), [
+      { role: "assistant", content: "hola", turn },
+    ])
+  } finally {
+    await second.fiber.dispose()
+  }
+})

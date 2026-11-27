@@ -96,6 +96,9 @@ export async function runLoop(options: AgentLoopOptions): Promise<AgentLoopResul
       // El sobre de replay (M1b) viaja con el mensaje: el dialecto lo reenvía en el turno
       // siguiente si el modelo no cambió. El loop no lo interpreta.
       ...(response.replay === undefined ? {} : { replay: response.replay }),
+      // La procedencia del turno (M3) la sella el resolutor: ref pedida, dialecto y lo que la
+      // ruta reportó (proveedor servido, tier, coste). El loop la copia tal cual.
+      ...(response.turn === undefined ? {} : { turn: response.turn }),
     }
     await session.append(assistantMessage)
 

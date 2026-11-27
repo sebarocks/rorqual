@@ -30,6 +30,7 @@ const map = buildMap({
 map.bare["@rorqual/harness"] = pathToFileURL(`${root}rorqual/mod.ts`).href
 map.bare["@rorqual/sandbox"] = pathToFileURL(`${root}sandbox/mod.ts`).href
 map.bare["@rorqual/llm-openai"] = pathToFileURL(`${root}plugins/llm-openai/mod.ts`).href
+map.bare["@rorqual/llm-openrouter"] = pathToFileURL(`${root}plugins/llm-openrouter/mod.ts`).href
 for (const name of ["deno", "node", "bun"]) {
   map.bare[`@rorqual/platform-${name}`] = pathToFileURL(`${root}platforms/${name}/mod.ts`).href
 }

@@ -197,8 +197,39 @@ Deno.test("parse: los flags del lanzador son estables", () => {
     "provider",
     "model",
     "dialect",
+    "routing",
     "json",
   ])
+})
+
+Deno.test("parse: --routing agrega sufijos al string exacto del modelo", () => {
+  assertEquals(
+    selection([
+      "repl",
+      "--provider",
+      "openrouter",
+      "--model",
+      "openai/gpt-5.2",
+      "--routing",
+      "nitro,exacto",
+    ]).root.llm,
+    { provider: "openrouter", model: "openai/gpt-5.2:nitro:exacto" },
+  )
+  // `--model` sin `--provider` sigue tomando el proveedor del default al componer.
+  assertEquals(selection(["repl", "--model", "openai/gpt-5.2", "--routing", "floor"]).root.llm, {
+    model: "openai/gpt-5.2:floor",
+  })
+
+  const missing = failure(["repl", "--routing", "nitro"])
+  assertEquals(missing.code, "usage")
+  assertEquals(missing.message.includes("--routing requires --model"), true)
+
+  const invalid = failure(["repl", "--model", "x", "--routing", "Nitro"])
+  assertEquals(invalid.code, "usage")
+  assertEquals(invalid.message.includes("invalid routing suffix"), true)
+
+  const empty = failure(["repl", "--model", "x", "--routing", ""])
+  assertEquals(empty.code, "usage")
 })
 
 Deno.test("parse: una selección de otra versión no se produce", () => {

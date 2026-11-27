@@ -16,6 +16,7 @@ const bare = {
   "@rorqual/launcher": pathToFileURL(`${root}launcher/mod.ts`).href,
   "@rorqual/sandbox": pathToFileURL(`${root}sandbox/mod.ts`).href,
   "@rorqual/llm-openai": pathToFileURL(`${root}plugins/llm-openai/mod.ts`).href,
+  "@rorqual/llm-openrouter": pathToFileURL(`${root}plugins/llm-openrouter/mod.ts`).href,
   "@rorqual/harness-deno": pathToFileURL(`${root}hosts/deno/mod.ts`).href,
   "@rorqual/harness-node": pathToFileURL(`${root}hosts/node/mod.ts`).href,
   "@rorqual/harness-bun": pathToFileURL(`${root}hosts/bun/mod.ts`).href,

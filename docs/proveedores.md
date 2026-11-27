@@ -2,9 +2,9 @@
 
 | Campo      | Valor                                                                                                                                                                                                   |
 | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **M0a–M2 implementadas; pendiente M3–M4 de §10.** Decisiones aceptadas (D265–D281).                                                                                                                    |
+| Estado     | **M0a–M3 implementadas; pendiente M4 de §10.** Decisiones aceptadas (D265–D284).                                                                                                                        |
 | Ámbito     | Capa de modelo de Rorqual: kernel, plugins de proveedor, catálogo, selección, credenciales y transcript.                                                                                                |
-| Decisiones | D265–D281 (aceptadas; registradas en [`development-log.md`](development-log.md) como Etapa 33).                                                                                                         |
+| Decisiones | D265–D284 (aceptadas; registradas en [`development-log.md`](development-log.md) como Etapas 33–40).                                                                                                     |
 | Deuda      | P50–P57 (registradas con las decisiones).                                                                                                                                                               |
 | Documentos | [`plugin-first.md`](plugin-first.md), [`niveles-plugin-first.md`](niveles-plugin-first.md), [`nivel-3.md`](nivel-3.md), [`lanzador.md`](lanzador.md), [`modelo-extensiones.md`](modelo-extensiones.md). |
 | Evidencia  | La [comparativa de harnesses](../research/comparativa-harnesses.md), DSH (apéndice); OpenRouter y OpenAI (apéndice).                                                                                    |
@@ -150,22 +150,28 @@ hasta cinco cosas:
 
 ```ts
 export interface ProviderContribution {
+  readonly id: string
   readonly dialects?: readonly LlmDialect[]
   readonly routes?: readonly RoutePreset[]
-  readonly catalog?: CatalogSource
-  readonly connect?: (ctx: ProviderConnectContext) => Promise<CatalogDiff>
-  readonly presets?: PresetSupport
+  readonly catalog?: ModelCatalogSource
+  connect?(ctx: ProviderConnectContext): Promise<ProviderConnectResult>
 }
 
 export interface RoutePreset {
   readonly id: string
-  readonly dialect: string | "auto"
-  readonly baseUrl: string
-  readonly credential: CredentialRef // referencia, nunca un valor (D281)
+  readonly dialect: string // el plugin puede componer varios bajo un id propio
+  readonly baseUrl?: string
+  readonly credential?: CredentialRef // referencia, nunca un valor (D281)
+  readonly auth?: { header?: string; scheme?: "bearer" | "raw" }
   readonly headers?: Readonly<Record<string, string>>
   readonly defaults?: { params?: unknown; body?: unknown; timeoutMs?: number }
 }
 ```
+
+No hay `presets` en el contrato: un preset es un string opaco que el plugin resuelve por su cuenta
+(D273); el kernel no gana una superficie que solo OpenRouter necesita. `ModelCatalogSource.entryFor`
+puede devolver `undefined` para un string que el plugin acepta **sin** entrada de catálogo, que es
+justo el caso de `@preset/slug` (D284).
 
 El plugin no hace `fetch`: recibe `llm.transport`, que valida el origen contra el `baseUrl` de la
 ruta e inyecta la credencial. Es obligatorio además porque un artefacto no puede importar ni usar
@@ -203,6 +209,7 @@ export interface ModelInfo {
   readonly releaseDate?: string
   readonly cost?: Readonly<Record<string, number>>
   readonly provenance?: Readonly<Record<string, string>> // campo → fuente
+  readonly warnings?: readonly string[] // avisos del plugin al resolver el string exacto (M3)
 }
 
 export interface ModelService {
@@ -231,6 +238,12 @@ dentro del adaptador de OpenAI ([`providers.ts`](../rorqual/src/providers.ts#L63
 `Message.replay?: LlmReplay` llevan `{ dialect, model, responseId?, phase?, items? }`; el loop lo
 copia al mensaje `assistant` sin interpretarlo y el dialecto lo reenvía solo si coinciden dialecto y
 modelo exacto. `items` es opaco: el kernel y el transcript no lo miran.
+
+**La procedencia del turno también (M3, D283).** El dialecto aporta `LlmResponse.served` —proveedor
+servido, tier, coste en USD e id de generación— y el resolutor lo sella en `LlmResponse.turn` con la
+ref pedida y el dialecto elegido. `Message.turn` lo persiste en el `.jsonl`, así que el transcript
+registra el string exacto (presets y variantes incluidos) y lo que la ruta cobró. El loop no
+interpreta ni completa ningún campo: ausente significa «no reportado», no cero.
 
 ### 5.4 Transporte y confianza
 
@@ -336,8 +349,15 @@ entra al perfil, al `.jsonl` ni a `--show`.
   modelo llame tools que Rorqual no ve ni aprueba; se documenta como configuración de ruteo y
   parámetros, no de prompt ni de tools.
 - **Costo y proveedor servido**: `usage.cost`, `provider`, `service_tier`/`tag` y el tier de
-  servicio se registran; con `:nitro`/`:floor` el precio cobrado puede diferir del base
-  ([service tiers](https://openrouter.ai/docs/guides/features/service-tiers)).
+  servicio se registran en `Message.turn` (D283); con `:nitro`/`:floor` el precio cobrado puede
+  diferir del base ([service tiers](https://openrouter.ai/docs/guides/features/service-tiers)).
+  `provider` se lee de la raíz o de `openrouter_metadata` —la ruta pide el header
+  `X-OpenRouter-Metadata: enabled`—, y `generationId` es el `id` de la respuesta.
+- **`usage.include` y `stream_options.include_usage` no se envían**: OpenRouter los deprecó y el uso
+  completo viaja siempre
+  ([usage accounting](https://openrouter.ai/docs/cookbook/administration/usage-accounting)).
+  `transforms` y `route` también están deprecados; el cuerpo base de la ruta (`defaults.body`) sigue
+  siendo el sitio para `provider`/`models` y para cualquier campo que el despliegue quiera fijar.
 - **`:batch`** se marca como no interactivo y no se ofrece en el selector. Ojo: una petición de lote
   viaja con el slug base, porque es la Batch API la que resuelve la entrada `:batch`; el string de
   lote no es el de una petición interactiva.
@@ -411,10 +431,13 @@ Reglas:
 - **Perfil (primera versión)**: clave `llm` de primer nivel,
   `"llm": { "provider": "openai", "model": "gpt-5.2" }`, más `dialect` opcional (D276). No es una
   capacidad: `capabilities` sigue siendo opciones de la composición de sesión.
-- **Superficies**: `--provider`, `--model` y `--dialect` (M0b); `--routing` —azúcar que agrega
-  sufijos de OpenRouter— queda para M3. Los flags aterrizan en `Selection.root.llm`, que es dato
-  JSON sin secretos; el perfil los siembra como default y un flag explícito gana. La forma combinada
-  `provider:modelo#…` se evita: los ids de OpenRouter llevan `/` y `:`.
+- **Superficies**: `--provider`, `--model` y `--dialect` (M0b); `--routing` (M3) agrega sufijos de
+  ruteo al string exacto del modelo, p. ej. `--model openai/gpt-5.2 --routing nitro,exacto` produce
+  `openai/gpt-5.2:nitro:exacto`. El lanzador no conoce el conjunto cerrado: solo compone el string y
+  **el plugin valida**; `--routing` exige `--model` porque no hay otro string al que agregarlo. Los
+  flags aterrizan en `Selection.root.llm`, que es dato JSON sin secretos; el perfil los siembra como
+  default y un flag explícito gana. La forma combinada `provider:modelo#…` se evita: los ids de
+  OpenRouter llevan `/` y `:`.
 - **Sesión (primera versión)**: `SessionConfig.model?: ModelRef`; la cabecera lleva `model` y
   `catalog` (hash) como metadata, y cada mensaje `assistant` guarda la ref resuelta, el dialecto
   usado, el proveedor servido y el sobre de replay si lo hay (D272).
@@ -469,32 +492,37 @@ en minúsculas como el resto.
 | M3    | `llm-openrouter`: dialecto `openrouter-chat`, ruta, snapshot con variantes de catálogo, ruteo validado, presets como string opaco, `usage.cost`, `provider` y `service_tier` en el transcript.                                              | `openrouter:openai/gpt-5.2:nitro:exacto` resuelve contra `openai/gpt-5.2`; `:free` usa su entrada; `@preset/foo` se registra.                                            |
 | M4    | `llm-anthropic` como paquete aparte, sin tocar el kernel. Después `llm-google`; Bedrock por gateway.                                                                                                                                        | El diff del kernel al agregar Anthropic es vacío.                                                                                                                        |
 
-M0a, M0b, M0c, M1a, M1b y M2 están implementadas (Etapas 34–39 del
-[`development-log.md`](development-log.md)); M3–M4 siguen abiertas. `llm-openai` vive en
-[`plugins/llm-openai`](../plugins/llm-openai/mod.ts) como paquete de primera parte; el puente
-`openAiModels` del lanzador desapareció.
+M0a, M0b, M0c, M1a, M1b, M2 y M3 están implementadas (Etapas 34–40 del
+[`development-log.md`](development-log.md)); M4 sigue abierta. `llm-openai` vive en
+[`plugins/llm-openai`](../plugins/llm-openai/mod.ts) y `llm-openrouter` en
+[`plugins/llm-openrouter`](../plugins/llm-openrouter/mod.ts), ambos paquetes de primera parte; el
+kernel y el lanzador no nombran a ninguno de los dos. El puente `openAiModels` del lanzador
+desapareció.
 
 ## 11. Decisiones
 
-| ID   | Decisión                                | Contenido                                                                                                                                                                                                                                                                                                   |
-| ---- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D265 | Núcleo sin protocolos                   | El kernel aporta registros, transporte, catálogo, caché y resolución; ningún dialecto ni proveedor concreto.                                                                                                                                                                                                |
-| D266 | Un plugin por proveedor                 | `llm-openai` y `llm-openrouter` como paquetes; cada uno aporta dialecto, ruta, catálogo y `connect`.                                                                                                                                                                                                        |
-| D267 | Dialectos base y dialecto de OpenRouter | `openai-chat`/`openai-responses` base; `openrouter-chat` propio porque el sobre difiere del compatible.                                                                                                                                                                                                     |
-| D268 | Ref sin eje de variantes                | `ModelRef { provider, model }` con string exacto; sin `variant`.                                                                                                                                                                                                                                            |
-| D269 | Variantes de OpenRouter                 | Catálogo = entradas propias (también las deprecadas); ruteo = sufijos validados; presets = string opaco con advertencia.                                                                                                                                                                                    |
-| D270 | Catálogo                                | Snapshot pineado + `connect` explícito + `on-connect` opt-in; models.dev como fallback campo a campo.                                                                                                                                                                                                       |
-| D271 | Selección de dialecto                   | Chat por defecto; responses si el modelo lo permite o lo exige; `--dialect` explícito; sin fallback silencioso.                                                                                                                                                                                             |
-| D272 | Procedencia y transcript                | Modelo, dialecto, proveedor servido, tier de servicio, hash de catálogo y replay en el `.jsonl`; cabecera en su primera versión.                                                                                                                                                                            |
-| D273 | Presets                                 | Aceptados como opacos; no se inspeccionan sin management key; se documenta que pueden traer tools que se unen a los del request.                                                                                                                                                                            |
-| D274 | Nivel 3                                 | Plugins de proceso y artefactos con transporte de mismo origen; duplicados fallan; aprobación con red.                                                                                                                                                                                                      |
-| D275 | El contrato lleva la elección           | `LlmRequest.model?: ModelRef`; la raíz monta `models` y la sesión un `llm` atado a su ref; `RootOptions.llm` desaparece en favor de `RootOptions.models`; `ask` resuelve la suya.                                                                                                                           |
-| D276 | Primera versión de perfil y sesión      | `llm: { provider, model }` de primer nivel en el perfil; cabecera con `model` y `catalog`; ambas en su primera versión, sin lectores de las anteriores.                                                                                                                                                     |
-| D277 | Una sola fuente de metadata             | `ModelInfo` es la fuente; `llm.model` es su proyección (`name`, `contextWindow`); `maxOutput` no se duplica.                                                                                                                                                                                                |
-| D278 | La credencial falla al usar             | `CredentialRef` con orden de variables; sin ninguna, `missing_credential` las nombra; la ruta sigue registrada y el catálogo navegable; reabrir sin plugin lee el historial y falla al correr.                                                                                                              |
-| D279 | `providers` es un comando, no un modo   | `providers list` y `providers connect <id>` antes del modo; posicionales acotados a comandos; la superficie no escribe: `models.connect` persiste en `llm.cache`.                                                                                                                                           |
-| D280 | El transporte no reintenta              | Timeout, abort, framing y una línea de auditoría por petición, sin cuerpo ni aprobación por llamada; el reintento es una capacidad aparte.                                                                                                                                                                  |
-| D281 | Credenciales guardadas                  | `CredentialRef { store?, file?, env? }` resuelta en ese orden; almacén en `<home>/credentials.json` con `0600` y escritura atómica; `providers login`/`logout`; el almacén es puerto del host y nunca servicio del árbol; `--show` y `providers list` no muestran el valor; keychain y OAuth quedan en P57. |
+| ID   | Decisión                                   | Contenido                                                                                                                                                                                                                                                                                                                                          |
+| ---- | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D265 | Núcleo sin protocolos                      | El kernel aporta registros, transporte, catálogo, caché y resolución; ningún dialecto ni proveedor concreto.                                                                                                                                                                                                                                       |
+| D266 | Un plugin por proveedor                    | `llm-openai` y `llm-openrouter` como paquetes; cada uno aporta dialecto, ruta, catálogo y `connect`.                                                                                                                                                                                                                                               |
+| D267 | Dialectos base y dialecto de OpenRouter    | `openai-chat`/`openai-responses` base; `openrouter-chat` propio porque el sobre difiere del compatible.                                                                                                                                                                                                                                            |
+| D268 | Ref sin eje de variantes                   | `ModelRef { provider, model }` con string exacto; sin `variant`.                                                                                                                                                                                                                                                                                   |
+| D269 | Variantes de OpenRouter                    | Catálogo = entradas propias (también las deprecadas); ruteo = sufijos validados; presets = string opaco con advertencia.                                                                                                                                                                                                                           |
+| D270 | Catálogo                                   | Snapshot pineado + `connect` explícito + `on-connect` opt-in; models.dev como fallback campo a campo.                                                                                                                                                                                                                                              |
+| D271 | Selección de dialecto                      | Chat por defecto; responses si el modelo lo permite o lo exige; `--dialect` explícito; sin fallback silencioso.                                                                                                                                                                                                                                    |
+| D272 | Procedencia y transcript                   | Modelo, dialecto, proveedor servido, tier de servicio, hash de catálogo y replay en el `.jsonl`; cabecera en su primera versión.                                                                                                                                                                                                                   |
+| D273 | Presets                                    | Aceptados como opacos; no se inspeccionan sin management key; se documenta que pueden traer tools que se unen a los del request.                                                                                                                                                                                                                   |
+| D274 | Nivel 3                                    | Plugins de proceso y artefactos con transporte de mismo origen; duplicados fallan; aprobación con red.                                                                                                                                                                                                                                             |
+| D275 | El contrato lleva la elección              | `LlmRequest.model?: ModelRef`; la raíz monta `models` y la sesión un `llm` atado a su ref; `RootOptions.llm` desaparece en favor de `RootOptions.models`; `ask` resuelve la suya.                                                                                                                                                                  |
+| D276 | Primera versión de perfil y sesión         | `llm: { provider, model }` de primer nivel en el perfil; cabecera con `model` y `catalog`; ambas en su primera versión, sin lectores de las anteriores.                                                                                                                                                                                            |
+| D277 | Una sola fuente de metadata                | `ModelInfo` es la fuente; `llm.model` es su proyección (`name`, `contextWindow`); `maxOutput` no se duplica.                                                                                                                                                                                                                                       |
+| D278 | La credencial falla al usar                | `CredentialRef` con orden de variables; sin ninguna, `missing_credential` las nombra; la ruta sigue registrada y el catálogo navegable; reabrir sin plugin lee el historial y falla al correr.                                                                                                                                                     |
+| D279 | `providers` es un comando, no un modo      | `providers list` y `providers connect <id>` antes del modo; posicionales acotados a comandos; la superficie no escribe: `models.connect` persiste en `llm.cache`.                                                                                                                                                                                  |
+| D280 | El transporte no reintenta                 | Timeout, abort, framing y una línea de auditoría por petición, sin cuerpo ni aprobación por llamada; el reintento es una capacidad aparte.                                                                                                                                                                                                         |
+| D281 | Credenciales guardadas                     | `CredentialRef { store?, file?, env? }` resuelta en ese orden; almacén en `<home>/credentials.json` con `0600` y escritura atómica; `providers login`/`logout`; el almacén es puerto del host y nunca servicio del árbol; `--show` y `providers list` no muestran el valor; keychain y OAuth quedan en P57.                                        |
+| D282 | `--routing` es azúcar de línea de comandos | Agrega sufijos al string exacto de `--model` y no se persiste como campo aparte; el lanzador solo compone y el plugin valida el conjunto cerrado (D269). `--routing` sin `--model` es error de uso.                                                                                                                                                |
+| D283 | El transcript sella cada turno             | `LlmResponse.served` lo aporta el dialecto (proveedor servido, tier, coste, generación); el resolutor lo sella en `LlmResponse.turn` con la ref pedida y el dialecto, y el loop lo copia a `Message.turn`. Ausente es «no reportado», nunca cero; el coste no se recalcula con una tabla (P55).                                                    |
+| D284 | El plugin puede resolver sin entrada       | `ModelCatalogSource.entryFor` devuelve `undefined` para un string que el plugin acepta sin metadata —un preset opaco— y `warnings(model)` aporta avisos que no cambian la resolución (`:online`, `:thinking`, `:extended`, presets). Sin esa vía, un preset fallaría con `unknown_model`; una variante de catálogo ausente sigue fallando cerrada. |
 
 ## 12. Riesgos
 

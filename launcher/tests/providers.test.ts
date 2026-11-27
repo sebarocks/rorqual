@@ -44,7 +44,12 @@ function contribution(
         complete: () => Promise.resolve({ content: `ok:${context.info.catalogId}` }),
       }),
     })),
-    catalog: { entries: PINNED, hash: "pinned-hash" },
+    catalog: {
+      entries: PINNED,
+      hash: "pinned-hash",
+      // Un aviso del plugin al resolver un string exacto (M3): no es un error y `--show` lo publica.
+      warnings: (model: string) => model === "b" ? ["modelo de prueba"] : [],
+    },
     ...(connect === undefined ? {} : { connect }),
   }
 }
@@ -169,6 +174,7 @@ Deno.test("--show: publica la ref elegida, su origen y la procedencia por campo"
   assertEquals(text.includes("contexto=200"), true)
   assertEquals(text.includes("hash=pinned-hash"), true)
   assertEquals(text.includes("procedencia: contextWindow=models.dev@2026-11"), true)
+  assertEquals(text.includes("aviso: modelo de prueba"), true)
 })
 
 Deno.test("--show: sin flags usa el default del despliegue", async () => {

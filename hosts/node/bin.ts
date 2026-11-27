@@ -64,6 +64,9 @@ process.exitCode = await launch({
       model: process.env.OPENAI_MODEL,
       contextWindow: process.env.RORQUAL_CONTEXT_WINDOW,
       baseUrl: process.env.OPENAI_BASE_URL,
+      openRouterApiKey: process.env.OPENROUTER_API_KEY,
+      openRouterModel: process.env.OPENROUTER_MODEL,
+      openRouterBaseUrl: process.env.OPENROUTER_BASE_URL,
       layout,
       containment: await containmentProbe({
         binary: process.env.RORQUAL_BWRAP,

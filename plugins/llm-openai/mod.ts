@@ -10,6 +10,21 @@ export {
 } from "./src/plugin.ts"
 export { openAiResponsesDialect, type OpenAiResponsesOptions } from "./src/responses.ts"
 export {
+  type ChatPartialCall,
+  type ChatToolCallFragment,
+  finishChatToolCalls,
+  foldPrompt,
+  fromChatPayload,
+  isRecord as isChatRecord,
+  lacksChatTools,
+  lacksEndpoint,
+  mergeChatToolCall,
+  readChatDelta,
+  readChatUsage,
+  toChatMessage,
+  toChatTool,
+} from "./src/wire.ts"
+export {
   OPENAI_TABLE_HASH,
   OPENAI_TABLE_SOURCE,
   openAiCatalogEntries,

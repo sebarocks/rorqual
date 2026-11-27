@@ -29,6 +29,39 @@ export interface LlmReplay {
   readonly items?: readonly unknown[]
 }
 
+/**
+ * Lo que la ruta reporta del paso servido (M3).
+ *
+ * No es una estimación del harness: `provider` es quién atendió, `serviceTier` el tier con el que
+ * se sirvió y `cost` lo que la ruta cobró en USD. Un campo ausente significa «no reportado», no
+ * cero; el harness no inventa ninguno. `generationId` es la clave con la que el proveedor registra
+ * la petición (OpenRouter).
+ */
+export interface LlmServed {
+  /** Proveedor servido, cuando la ruta lo reporta (puede diferir del pedido por un fallback). */
+  readonly provider?: string
+  /** Tier de servicio con el que se atendió el paso (`priority`, `flex`, `default`, …). */
+  readonly serviceTier?: string
+  /** Coste del paso en USD, tal como lo reportó la ruta. */
+  readonly cost?: number
+  /** Id de generación del proveedor, cuando lo declara. */
+  readonly generationId?: string
+}
+
+/**
+ * Procedencia de un turno del modelo (M3, D272).
+ *
+ * El resolutor la sella en cada respuesta con la ref pedida y el dialecto que la atendió; el loop
+ * la copia al mensaje `assistant` sin interpretarla. Es lo que hace que el transcript registre el
+ * modelo exacto —presets y variantes de ruteo incluidos— y lo que cobró la ruta.
+ */
+export interface LlmTurn extends LlmServed {
+  /** Ref exacta que pidió el consumidor en esa petición. */
+  readonly model: ModelRef
+  /** Dialecto registrado que la atendió (`openrouter-chat`, `openai-chat`, …). */
+  readonly dialect: string
+}
+
 export interface Message {
   readonly role: "user" | "assistant" | "tool" | "system"
   readonly content: string
@@ -69,6 +102,14 @@ export interface Message {
    * reenvía solo si el dialecto y el modelo coinciden. Es estado opaco del proveedor, no contenido.
    */
   readonly replay?: LlmReplay
+  /**
+   * Procedencia del turno que produjo el mensaje (solo `assistant`, M3).
+   *
+   * La sella el resolutor con la ref pedida y el dialecto usado, y el dialecto aporta lo que el
+   * proveedor reportó (proveedor servido, tier, coste e id de generación). Así el transcript
+   * registra el string exacto —presets y variantes incluidos— sin que el agente lo interprete.
+   */
+  readonly turn?: LlmTurn
 }
 
 export interface ToolCall {
@@ -442,6 +483,13 @@ export interface ModelInfo {
   readonly cost?: Readonly<Record<string, number>>
   /** Procedencia por campo: qué fuente aportó cada valor. */
   readonly provenance?: Readonly<Record<string, string>>
+  /**
+   * Avisos que el plugin aporta al resolver el string exacto (M3).
+   *
+   * No son errores: una variante deprecada se sigue aceptando y aquí queda dicho. El kernel no los
+   * interpreta; `--show` los publica. Un aviso ausente es lo normal.
+   */
+  readonly warnings?: readonly string[]
 }
 
 /**
@@ -556,6 +604,19 @@ export interface LlmResponse {
    * razonamiento que reenviar y el modelo continúa sin él.
    */
   readonly replay?: LlmReplay
+  /**
+   * Lo que la ruta reportó del paso servido (M3).
+   *
+   * Lo aporta el dialecto; el resolutor lo sella en `turn` junto con la ref y el dialecto, así que
+   * un dialecto de terceros no puede falsear de qué modelo viene la respuesta.
+   */
+  readonly served?: LlmServed
+  /**
+   * Procedencia del turno, sellada por el resolutor (M3).
+   *
+   * El loop la copia al mensaje `assistant` sin interpretarla; el dialecto no la elige.
+   */
+  readonly turn?: LlmTurn
 }
 
 /** Evento de `Llm.stream`: un delta de texto o el cierre con la respuesta agregada. */
@@ -622,7 +683,21 @@ export interface ModelsDevMapping {
  */
 export interface ModelCatalogSource {
   readonly entries: readonly ModelCatalogEntry[]
-  entryFor?(model: string): string
+  /**
+   * Id de catálogo que corresponde al string exacto, o `undefined` si el plugin acepta el modelo
+   * **sin metadata** (M3: un preset de OpenRouter no se lista y no aporta ventana).
+   *
+   * Sin `entryFor`, el id del modelo es el de la entrada. Devolver un id que no existe falla
+   * cerrado con `unknown_model`: una variante de catálogo ausente no cae al modelo base. Devolver
+   * `undefined` solo vale para strings que el plugin sabe resolver por otra vía; el kernel no
+   * inventa una entrada y la respuesta viaja con la metadata vacía.
+   */
+  entryFor?(model: string): string | undefined
+  /**
+   * Avisos del plugin para un string exacto (M3): variantes deprecadas, presets que pueden traer
+   * tools, etc. No son errores y no cambian la resolución; `--show` los publica.
+   */
+  warnings?(model: string): readonly string[]
   /**
    * Cómo mapear los ids del proveedor a models.dev (M2).
    *

@@ -75,7 +75,8 @@ export function chatBody(input: {
   }
 }
 
-function toChatMessage(message: Message): Record<string, unknown> {
+/** Traduce el transcript neutral a mensajes de Chat Completions; un dialecto compatible lo reusa. */
+export function toChatMessage(message: Message): Record<string, unknown> {
   if (message.role === "assistant") {
     return {
       role: message.role,
@@ -91,7 +92,8 @@ function toChatMessage(message: Message): Record<string, unknown> {
   return { role: message.role, content: message.content }
 }
 
-function toChatTool(tool: ToolSummary): Record<string, unknown> {
+/** Traduce una tool del request al sobre `function` de Chat Completions. */
+export function toChatTool(tool: ToolSummary): Record<string, unknown> {
   return {
     type: "function",
     function: {
@@ -212,6 +214,29 @@ export function mergeChatToolCall(
   }
   if (part.arguments !== undefined) current.arguments += part.arguments
   partials.set(part.index, current)
+}
+
+/**
+ * Cierra los huecos del stream de chat: un hueco sin id o sin nombre es un defecto del proveedor.
+ *
+ * Vive aquí y no en el dialecto para que un dialecto que compone la traducción de OpenAI
+ * (`openrouter-chat`) use exactamente la misma validación.
+ */
+export function finishChatToolCalls(
+  partials: ReadonlyMap<number, ChatPartialCall>,
+): ToolCall[] {
+  const calls: ToolCall[] = []
+  for (const [index, partial] of [...partials.entries()].sort(([a], [b]) => a - b)) {
+    if (partial.id === undefined || partial.name === undefined) {
+      throw new Error(`LLM stream tool call ${index} is incomplete`)
+    }
+    calls.push({
+      id: partial.id,
+      name: partial.name,
+      input: parseArguments(partial.arguments, partial.id),
+    })
+  }
+  return calls
 }
 
 /** Lee el `delta` de un chunk de chat; un chunk de uso no aporta contenido. */

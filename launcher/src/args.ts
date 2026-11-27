@@ -81,6 +81,20 @@ export const ROOT_FLAGS: readonly FlagSpec[] = [
     },
   },
   {
+    name: "routing",
+    kind: "list",
+    description: "Sufijos de ruteo que se agregan al modelo; los valida el plugin de la ruta (M3)",
+    validate: (value) => {
+      const items = Array.isArray(value) ? value : []
+      if (items.length === 0) throw usageError("--routing requires at least one suffix")
+      for (const item of items) {
+        if (typeof item !== "string" || !/^[a-z][a-z0-9-]*$/.test(item)) {
+          throw usageError(`invalid routing suffix: "${String(item)}"; use a-z, 0-9 or -`)
+        }
+      }
+    },
+  },
+  {
     name: "json",
     kind: "boolean",
     description: "Imprime el cierre de --show como JSON (solo con --show)",
@@ -302,18 +316,29 @@ function readRoot(
   const provider = provided.get("provider")
   const model = provided.get("model")
   const dialect = provided.get("dialect")
+  const routing = provided.get("routing") as readonly string[] | undefined
   if (provider !== undefined && model === undefined) {
     throw usageError("--provider requires --model: the model is not guessed from the route")
   }
+  // `--routing` es azúcar (M3): agrega sufijos al string exacto del modelo, que es lo que
+  // OpenRouter entiende. El plugin de la ruta valida el conjunto cerrado y el lanzador no lo
+  // conoce; sin `--model` no hay string al que agregar los sufijos.
+  if (routing !== undefined && model === undefined) {
+    throw usageError("--routing requires --model: the suffixes are appended to that string")
+  }
+  const chosenModel = model === undefined
+    ? undefined
+    : routing === undefined
+    ? String(model)
+    : `${String(model)}:${routing.join(":")}`
   // La precedencia es flag → perfil → default del despliegue (D276): la semilla solo rellena
   // cuando la línea de comandos no elige modelo. Un flag parcial no se mezcla con el perfil.
-  const seedLlm = provider === undefined && model === undefined && dialect === undefined
-    ? seed?.root?.llm
-    : undefined
+  const flagsChoose = provider !== undefined || model !== undefined || dialect !== undefined
+  const seedLlm = flagsChoose ? undefined : seed?.root?.llm
   const llm = seedLlm ??
-    (provider === undefined && model === undefined && dialect === undefined ? undefined : {
+    (!flagsChoose ? undefined : {
       ...(provider === undefined ? {} : { provider: String(provider) }),
-      ...(model === undefined ? {} : { model: String(model) }),
+      ...(chosenModel === undefined ? {} : { model: chosenModel }),
       ...(dialect === undefined ? {} : { dialect: String(dialect) }),
     })
   return {

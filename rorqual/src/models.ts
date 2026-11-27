@@ -25,7 +25,9 @@ import type {
   LlmDialects,
   LlmModelInfo,
   LlmRequest,
+  LlmResponse,
   LlmRoutes,
+  LlmStreamEvent,
   LlmTransport,
   ModelCatalogEntry,
   ModelCatalogSource,
@@ -120,6 +122,36 @@ function projectLlm(llm: Llm, info: ModelInfo): Llm {
     model,
     complete: (input) => llm.complete(input),
     ...(llm.stream === undefined ? {} : { stream: (input) => llm.stream!(input) }),
+  }
+}
+
+/**
+ * Ata un `Llm` a la ref y al dialecto que lo atendió (M3, D272).
+ *
+ * Sella cada respuesta con `turn`: la ref exacta que pidió el consumidor, el dialecto elegido y lo
+ * que la ruta reportó en `served`. Lo hace el kernel y no el dialecto para que un dialecto de
+ * terceros no pueda falsear de qué modelo viene la respuesta. El loop copia `turn` al mensaje.
+ */
+function stampLlm(llm: Llm, ref: ModelRef, dialect: string): Llm {
+  const stamp = (response: LlmResponse): LlmResponse => ({
+    ...response,
+    turn: {
+      model: ref,
+      dialect,
+      ...(response.served ?? {}),
+    },
+  })
+  return {
+    ...(llm.model === undefined ? {} : { model: llm.model }),
+    complete: async (input) => stamp(await llm.complete(input)),
+    ...(llm.stream === undefined ? {} : {
+      stream: (input) =>
+        (async function* (): AsyncGenerator<LlmStreamEvent> {
+          for await (const event of llm.stream!(input)) {
+            yield event.type === "done" ? { type: "done", response: stamp(event.response) } : event
+          }
+        })(),
+    }),
   }
 }
 
@@ -358,7 +390,9 @@ function resolveModel(
   const entry = catalogId === undefined || entries === undefined
     ? undefined
     : entries.find((candidate) => candidate.id === catalogId)
-  if (entries !== undefined && entry === undefined) {
+  // Un id que no está en el catálogo falla cerrado; un plugin puede aceptar el string sin entrada
+  // —un preset opaco— y entonces la metadata viaja vacía (M3).
+  if (entries !== undefined && catalogId !== undefined && entry === undefined) {
     throw new HarnessError(
       "unknown_model",
       `model "${wanted.model}" is not in the catalog of route "${route.id}"`,
@@ -366,15 +400,22 @@ function resolveModel(
   }
   // models.dev completa solo los campos que el catálogo no declara (M2); el proveedor gana.
   const resolved = entry === undefined ? undefined : withModelsDev(entry, source, modelsDev)
-  const info: ModelInfo = resolved === undefined
-    ? { ref: wanted }
-    : { ref: wanted, catalogId: resolved.id, ...metadataOf(resolved) }
-  const llm = dialect.create({
+  const warnings = source?.warnings?.(wanted.model)
+  const info: ModelInfo = {
     ref: wanted,
-    info,
-    route,
-    ...(transport === undefined ? {} : { transport }),
-  })
+    ...(resolved === undefined ? {} : { catalogId: resolved.id, ...metadataOf(resolved) }),
+    ...(warnings === undefined || warnings.length === 0 ? {} : { warnings }),
+  }
+  const llm = stampLlm(
+    dialect.create({
+      ref: wanted,
+      info,
+      route,
+      ...(transport === undefined ? {} : { transport }),
+    }),
+    wanted,
+    chosen,
+  )
   return { llm: projectLlm(llm, info), info }
 }
 

@@ -33,6 +33,9 @@
       ],
       "@rorqual/llm-openai": [
         "../../plugins/llm-openai/mod.ts"
+      ],
+      "@rorqual/llm-openrouter": [
+        "../../plugins/llm-openrouter/mod.ts"
       ]
     }
   }

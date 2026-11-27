@@ -69,13 +69,14 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 37         | M1a: plugin `llm-openai` y chat        | cerrada  | 1404              |
 | Etapa 38         | M1b: `openai-responses` y replay       | cerrada  | 1404              |
 | Etapa 39         | M2: catálogo, `connect` y cabecera     | cerrada  | 1415              |
+| Etapa 40         | M3: plugin `llm-openrouter` y turno    | cerrada  | 1431              |
 
 La columna numérica conserva la numeración del roadmap original —la fila 17 es M18—; las fases de
 los planes archivados se numeran por archivo (`fase-16`: contención, `fase-17`: `fs`).
 
-La suite vigente es **1404** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
+La suite vigente es **1431** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
 suite de plataforma es **31/32/30** y el contrato de modos **21/21/21** en los tres hosts. El
-formato de sesión vigente es **v6** (D162) y la extensión es despliegue de perfil (D156). **La Fase
+formato de sesión vigente es **v7** (D276) y la extensión es despliegue de perfil (D156). **La Fase
 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y
 tools), M16.3 (builder y análisis) y M16.4 (Creator, recarga automática y e2e) están hechas; M16.5
 (publicación del paquete de autoría) queda fuera de alcance por ahora. **Serve y web (M18, D179)
@@ -3722,25 +3723,25 @@ criterio de M1b: el stream de Responses entrega el sobre con `encrypted_content`
 del agente lo reenvía antes de `function_call_output`; con otro modelo en la ref, el sobre se
 descarta.
 
-
 ## Etapa 39 — M2: catálogo, `connect` y cabecera con modelo (D270, D276, D279)
 
 **models.dev completa huecos, no decide.** [`models.ts`](../rorqual/src/models.ts) aplica
-[`models-dev.ts`](../rorqual/src/models-dev.ts) campo a campo: el catálogo del proveedor gana siempre
-que reporte el valor, el operador gana porque sus overrides ya viven en la entrada y models.dev solo
-rellena `contextWindow`, `maxOutput`, modalidades, soporte de tools y razonamiento, estado, fecha y
-coste de referencia. La procedencia queda por campo (`contextWindow: models.dev@2026-11`), el
-snapshot va pineado con su aviso MIT y el plugin declara su mapping; sin mapping o sin coincidencia no
-se adivina. `ModelInfo` y `ModelCatalogEntry` ganan los campos que models.dev puede aportar, y
-`catalog()`/`providers()`/`resolve()` aplican la misma regla.
+[`models-dev.ts`](../rorqual/src/models-dev.ts) campo a campo: el catálogo del proveedor gana
+siempre que reporte el valor, el operador gana porque sus overrides ya viven en la entrada y
+models.dev solo rellena `contextWindow`, `maxOutput`, modalidades, soporte de tools y razonamiento,
+estado, fecha y coste de referencia. La procedencia queda por campo
+(`contextWindow: models.dev@2026-11`), el snapshot va pineado con su aviso MIT y el plugin declara
+su mapping; sin mapping o sin coincidencia no se adivina. `ModelInfo` y `ModelCatalogEntry` ganan
+los campos que models.dev puede aportar, y `catalog()`/`providers()`/`resolve()` aplican la misma
+regla.
 
 **`llm-openai` ya tiene snapshot y `connect`.** [`table.ts`](../plugins/llm-openai/src/table.ts)
 publica el hash del snapshot pineado (`OPENAI_TABLE_HASH`) y una prueba del paquete comprueba que
 corresponde a las filas actuales. [`connect.ts`](../plugins/llm-openai/src/connect.ts) baja
 `GET /models` por `llm.transport`, exige `{ data: [{ id }] }`, cruza los ids con la tabla y con los
 overrides del operador y entrega las entradas al kernel; un id desconocido viaja con solo su id y
-models.dev completa lo que sepa. El kernel sigue siendo el único que valida, hashea, diffea y escribe
-en `llm.cache`; un listado inválido no deja snapshot parcial y conserva el anterior.
+models.dev completa lo que sepa. El kernel sigue siendo el único que valida, hashea, diffea y
+escribe en `llm.cache`; un listado inválido no deja snapshot parcial y conserva el anterior.
 
 **El perfil elige modelo.** [`profile.ts`](../launcher/src/profile.ts) admite la clave `llm` de
 primer nivel —`provider`, `model` y `dialect` opcional—, con esquema cerrado y validada por la misma
@@ -3762,5 +3763,60 @@ cabecera v7, dos modelos distintos y reapertura; [`models.test.ts`](../rorqual/t
 cubre el fallback campo a campo, el mapping de alias y la ausencia de mapping;
 [`llm-openai.test.ts`](../plugins/llm-openai/tests/llm-openai.test.ts) cubre el hash pineado,
 `connect`, el cruce con la tabla, models.dev y el listado inválido;
-[`profile.test.ts`](../launcher/tests/profile.test.ts) y [`args.test.ts`](../launcher/tests/args.test.ts)
-cubren la clave `llm` y su precedencia.
+[`profile.test.ts`](../launcher/tests/profile.test.ts) y
+[`args.test.ts`](../launcher/tests/args.test.ts) cubren la clave `llm` y su precedencia.
+
+## Etapa 40 — M3: `llm-openrouter` y el turno en el transcript (D282–D284)
+
+**El segundo plugin es otro paquete de primera parte.**
+[`plugins/llm-openrouter`](../plugins/llm-openrouter/mod.ts) (`@rorqual/llm-openrouter`) aporta el
+dialecto `openrouter-chat`, la ruta `openrouter` y un snapshot con variantes de catálogo. No toca el
+kernel ni el lanzador: usa los mismos registros, el mismo transporte y el mismo `connect`. La
+traducción de mensajes y tools se **compone** de `llm-openai` —sus helpers de chat pasan a ser API
+pública del paquete— y el plugin agrega solo el sobre propio: `reasoning` como objeto,
+`max_completion_tokens`, `usage.cost`, `service_tier`, el id de generación y `openrouter_metadata`
+para el proveedor servido.
+
+**Variantes y presets son reglas del plugin.**
+[`variants.ts`](../plugins/llm-openrouter/src/variants.ts) separa el string exacto en slug base,
+preset y sufijos: conserva a lo sumo una variante de catálogo (`:free`, `:batch`, `:thinking`,
+`:extended`) y descarta las de ruteo (`:nitro`, `:floor`, `:exacto`, `:online`). Un sufijo
+desconocido falla con `invalid_input`; una variante de catálogo sin entrada no cae al modelo base
+(`unknown_model`); `:online` y las variantes deprecadas se aceptan con aviso. Un preset puro
+(`@preset/slug`) es un string opaco sin metadata; un preset combinado usa la metadata del base.
+`:batch` no declara `chat`, así que una petición interactiva falla con `dialect_unsupported`.
+
+**El kernel gana dos mecanismos, no dos proveedores.** `ModelCatalogSource.entryFor` puede devolver
+`undefined` para un string que el plugin acepta **sin** entrada de catálogo, y `warnings(model)`
+aporta avisos que no cambian la resolución; `--show` los publica. La resolución sigue cerrada para
+cualquier id que el plugin mapee a una entrada inexistente. Con eso un preset no necesita una fila
+falsa en el catálogo ni el kernel aprende qué es OpenRouter.
+
+**El transcript sella el turno.** `LlmResponse.served` lo aporta el dialecto; el resolutor lo sella
+en `LlmResponse.turn` con la ref pedida y el dialecto elegido, y el loop lo copia a `Message.turn`
+(D283). El `.jsonl` gana un campo opcional por mensaje `assistant` —el formato no sube de versión:
+un archivo viejo no lo tiene y el lector lo valida campo a campo—. El transcript registra así el
+string exacto, el dialecto, el proveedor servido, el tier, el coste y el id de generación, sin que
+el agente interprete nada. Un campo ausente es «no reportado», nunca cero.
+
+**`connect` es público.** `GET /api/v1/models` no pide credencial: el plugin envía la ruta sin
+credencial y el transporte sigue exigiendo el mismo origen. El listado se traduce a entradas
+—contexto, salida máxima, modalidades, precio por millón, tools, razonamiento, rutas HTTP y estado
+por `expiration_date`— y el kernel valida, hashea, diffea y persiste. Un cuerpo inválido no escribe.
+
+**`--routing` es azúcar del lanzador.** Agrega sufijos al string de `--model` (D282) y exige ese
+flag; el lanzador no conoce el conjunto cerrado, lo valida el plugin. El perfil puede escribir el
+sufijo directamente en `llm.model`. Los tres hosts montan `openRouterProvider`, leen
+`OPENROUTER_API_KEY`, `OPENROUTER_MODEL` y `OPENROUTER_BASE_URL`, y conservan a OpenAI como default
+cuando `OPENAI_MODEL` está definido; sin él, `OPENROUTER_MODEL` elige la ruta nueva.
+
+**Validación.** `deno task check`, `check:no-host`, `check:examples`, `check:version`, `test` (1431
+pruebas), `test:node` (1431), `test:platform:{deno,node,bun}` (31/32/30) y
+`test:modes:{deno,node,bun}` (21/21/21) en 0. Nuevas:
+[`llm-openrouter.test.ts`](../plugins/llm-openrouter/tests/llm-openrouter.test.ts) cubre variantes,
+presets, avisos, chat y stream sobre el transporte, `connect` público, el hash pineado, el turno en
+el mensaje y la entrada de lote; [`models.test.ts`](../rorqual/tests/models.test.ts) cubre
+`entryFor` sin entrada, los avisos y el sellado de `turn`;
+[`session-model.test.ts`](../rorqual/tests/session-model.test.ts) cubre la procedencia en el
+`.jsonl`; [`args.test.ts`](../launcher/tests/args.test.ts) cubre `--routing` y
+[`providers.test.ts`](../launcher/tests/providers.test.ts) los avisos en `--show`.
