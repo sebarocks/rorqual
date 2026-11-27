@@ -76,7 +76,7 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 La columna numérica conserva la numeración del roadmap original —la fila 17 es M18—; las fases de
 los planes archivados se numeran por archivo (`fase-16`: contención, `fase-17`: `fs`).
 
-La suite vigente es **1461** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
+La suite vigente es **1480** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
 suite de plataforma es **31/32/30** y el contrato de modos **21/21/21** en los tres hosts. El
 formato de sesión vigente es **v7** (D276) y la extensión es despliegue de perfil (D156). **La Fase
 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y

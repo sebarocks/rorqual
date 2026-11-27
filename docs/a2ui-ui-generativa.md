@@ -279,10 +279,10 @@ Para leer esta sección: **nivel 2** significa plugins de host con el perfil com
 despliegue y aprobación humana; **nivel 3** significa composición de plugins declarativa, con el
 perfil como lista y los modos como plugins. Ninguno de los dos se decide aquí.
 
-- **Nivel 2 (vigente):** no necesita A2UI. La UI puede seguir clásica y añadir una vista de
+- **Nivel 2 (histórico):** no necesita A2UI. La UI puede seguir clásica y añadir una vista de
   extensiones; A2UI sería una idea posterior.
-- **Nivel 3 (dirección no comprometida):** A2UI es una pieza natural. El catálogo es la composición
-  de UI, el renderer es el producto y los plugins aportan superficies, recetas y acciones.
+- **Nivel 3 (vigente, sin A2UI):** A2UI es una pieza natural, pero quedó fuera (D206). El catálogo
+  es la composición de UI, el renderer es el producto y los plugins aportan superficies y recetas.
 - **Independencia:** se puede prototipar con la API actual sin esperar al nivel 3, y así se valida
   la idea sin comprometer la arquitectura de plugins.
 
@@ -325,6 +325,6 @@ cualquier superficie pasada; uno por turno lo limita al turno activo. De ahí sa
 - [`modelo-extensiones.md`](modelo-extensiones.md) — artefactos, perfil, aprobación y recarga: el
   sustrato de `author_ui`.
 - [`plugin-first.md`](plugin-first.md) — qué queda en el núcleo y qué es un plugin.
-- [`niveles-plugin-first.md`](niveles-plugin-first.md) — nivel 2 vigente y nivel 3 como dirección.
+- [`niveles-plugin-first.md`](niveles-plugin-first.md) — nivel 3 vigente e implementado; nivel 2 histórico.
 - [`cliente-web-borrador.md`](cliente-web-borrador.md) — historia de la discusión del cliente.
 - [`docs/README.md`](README.md) — índice y estado de los documentos.

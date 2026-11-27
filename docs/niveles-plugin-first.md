@@ -2,14 +2,14 @@
 
 | Campo       | Valor                                                                                                                                           |
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado      | **Arquitectura.** El nivel 2 es el vigente; el nivel 3 tiene las 24 decisiones cerradas (D201–D225) y se implementa en A1, A2 y B ([`nivel-3.md`](nivel-3.md)). |
+| Estado      | **Arquitectura.** El nivel 3 es el vigente e implementado (A1, A2 y B, D201–D225); el nivel 2 queda como histórico ([`nivel-3.md`](nivel-3.md)). |
 | Ámbito      | Modelo de pluginización de Rorqual: composición, perfiles, modos, despliegue de extensiones y cliente.                                          |
 | Decisiones  | D131 (plugin-first), D156–D173 (M16 y cierre de Fase 14), D179 (M18: `serve`/`web` como plugins) y D201–D225 (nivel 3).                      |
 | Documentos  | [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`nivel-3.md`](nivel-3.md), [`README.md`](README.md). |
 | Comparativa | La comparativa de autoextensión.                              |
 
 Este documento explica los tres niveles, los compara y fija cuál está vigente, cuál es histórico y
-cuál es una dirección. No es un plan de implementación: las entregas viven en
+cuál fue una dirección. No es un plan de implementación: las entregas viven en
 [`archive/fase-14-plan.md`](archive/fase-14-plan.md) y en el backlog.
 
 ---
@@ -26,10 +26,10 @@ La respuesta corta:
 
 - **Nivel 1** — composición en código, sin despliegue. Es el estado **anterior** a M14; ya no es el
   vigente.
-- **Nivel 2** — plugins de host con el perfil como unidad de despliegue y aprobación humana. Es el
-  **vigente** desde M14 y quedó cerrado con M16.
+- **Nivel 2** — plugins de host con el perfil como unidad de despliegue y aprobación humana. Fue el
+  **vigente** desde M14 hasta el cierre del nivel 3, y quedó cerrado con M16.
 - **Nivel 3** — todo es plugin: el perfil es una lista de plugins con dependencias, y los modos, el
-  transporte y el cliente son plugins. Es una **dirección no comprometida** (D163, P19).
+  transporte y el cliente son plugins. Es el **vigente**, implementado en A1, A2 y B (D201–D225).
 
 ---
 
@@ -53,8 +53,8 @@ punto de partida del documento:
 | **A2UI**                                           | UI declarativa como contrato; encaja con el nivel 3, pero no lo decide.                                                                                                                                                                                                       |
 
 La comparación también dejó una lección que sigue vigente: DSH pluginiza todo con Cordis y el agente
-instala bundles en el perfil; Rorqual llegó a la misma agencia (B) sin adoptar Cordis. La pregunta
-del nivel 3 es si esa agencia debe extenderse a los modos, el transporte y el cliente.
+instala bundles en el perfil; Rorqual llegó a la misma agencia (B) sin adoptar Cordis. El nivel 3
+extendió esa agencia a los modos, el transporte y el cliente (D201–D225).
 
 ---
 
@@ -84,10 +84,10 @@ humano edite código?
 
 ### 3.2 Nivel 2 — plugins de host y perfil como unidad de despliegue
 
-Es el **vigente**. El perfil es la unidad de carga y de aprobación; la sesión solo instancia; el
-agente instala, retira y lista extensiones del perfil con aprobación humana. La composición sigue
-siendo código —el modo es un registro, la base es una composición registrada—, pero el perfil
-declara artefactos en su índice y el agente puede llenarlo.
+Es el **histórico** del nivel 3: fue el vigente desde M14 hasta que A1, A2 y B lo reemplazaron. El
+perfil es la unidad de carga y de aprobación; la sesión solo instancia; el agente instala, retira y
+lista extensiones del perfil con aprobación humana. La composición sigue siendo código —el modo es
+un registro, la base es una composición registrada—, pero el perfil declara artefactos en su índice.
 
 | Eje                           | Cómo queda                                                                                                                        |
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -99,7 +99,7 @@ declara artefactos en su índice y el agente puede llenarlo.
 | **Personalización**           | Un artefacto de perfil más; no hay un contrato separado.                                                                          |
 | **Hot reload**                | No hay watcher. La recarga se difiere al cierre del run (`run.settled`) cuando el perfil es el de la sesión (D172).               |
 | **Ecosistema**                | Bundle de un archivo; `format: "package"` reservado y rechazado; publicación fuera de alcance (M16.5).                            |
-| **Estado**                    | **Vigente y cerrado** (M14, M16.1–M16.4, D173).                                                                                   |
+| **Estado**                    | **Histórico** desde el nivel 3; cerrado en su momento (M14, M16, D173).                                                          |
 
 El nivel 2 no es «nivel 1 con una tool más». Cambia la unidad: la extensión deja de ser código que
 el agente escribe en la sesión y pasa a ser un artefacto que el agente despliega en el perfil, con
@@ -107,15 +107,15 @@ aprobación humana y alcance declarado. La sesión ya no tiene índice propio, n
 snapshot; el perfil vigente es la verdad (D158).
 
 Lo que el nivel 2 **no** hace: un modo no se puede instalar, el transporte no es un plugin, el
-cliente no es un plugin y el perfil no es una lista de plugins con dependencias. Eso es el nivel 3.
+cliente no es un plugin y el perfil no es una lista de plugins: eso es el nivel 3, ya vigente.
 
 ### 3.3 Nivel 3 — todo es plugin
 
-Es la **dirección no comprometida** (D163, P19). El perfil sería una lista de plugins con
-dependencias; los modos, el transporte y el cliente serían plugins; el loader resolvería el grafo.
-El perfil dejaría de ser una selección y pasaría a ser una composición.
+Es el **vigente** (D201–D225, [`nivel-3.md`](nivel-3.md)). El perfil es una lista de plugins con
+dependencias; los modos, el transporte y el cliente son plugins; el loader resuelve el grafo.
+El perfil dejó de ser una selección y pasó a ser una composición.
 
-| Eje                           | Cómo quedaría                                                                      |
+| Eje                           | Cómo queda                                                                         |
 | ----------------------------- | ---------------------------------------------------------------------------------- |
 | **Qué es plugin**             | Todo: capacidades, tools, políticas, personalización, modos, transporte y cliente. |
 | **Composición**               | Declarativa: lista de plugins con dependencias; el loader resuelve.                |
@@ -125,7 +125,7 @@ El perfil dejaría de ser una selección y pasaría a ser una composición.
 | **Personalización**           | Un plugin más.                                                                     |
 | **Hot reload**                | Necesario para recomponer el grafo; sin él, reinicio.                              |
 | **Ecosistema**                | Grafo, versiones, dependencias, registro, probablemente resolución en runtime.     |
-| **Estado**                    | **Dirección.** No implementado; P19.                                               |
+| **Estado**                    | **Vigente e implementado:** A1, A2 y B (D201–D225).                                |
 
 El nivel 3 no es «el nivel 2 con más plugins». Es un cambio de naturaleza del perfil: de
 **selección** a **composición**. La inercia se conserva —leer no ejecuta—, pero la fuente de verdad
@@ -140,7 +140,7 @@ composición; el modo es una entrada de esa lista con un contrato propio.
 
 ## 4. Comparación por ejes
 
-| Eje                       | Nivel 1 (histórico)       | Nivel 2 (vigente)                              | Nivel 3 (dirección)                              |
+| Eje                       | Nivel 1 (histórico)       | Nivel 2 (histórico)                            | Nivel 3 (vigente)                                |
 | ------------------------- | ------------------------- | ---------------------------------------------- | ------------------------------------------------ |
 | **Unidad de composición** | Código                    | Código base + índice de artefactos             | Lista declarativa de plugins                     |
 | **Quién compone**         | El entrypoint             | El entrypoint + el perfil                      | El loader, desde el perfil                       |
@@ -153,12 +153,12 @@ composición; el modo es una entrada de esa lista con un contrato propio.
 | **Ecosistema**            | No                        | Bundle de un archivo; sin registro             | Grafo, registro, dependencias                    |
 | **Auditabilidad**         | Alta: composición legible | Alta: base + índice + log + approvals          | Media: hay que componer el grafo                 |
 | **Portabilidad**          | Alta                      | Alta: bundle por archivo                       | Alta si el formato y el resolvedor son portables |
-| **Estado**                | Histórico                 | Cerrado                                        | No comprometido                                  |
+| **Estado**                | Histórico                 | Cerrado; histórico desde el nivel 3            | Vigente e implementado                           |
 
-La lectura: el nivel 1 es simple y auditable, pero no permite que el agente extienda. El nivel 2 da
-la extensibilidad con un coste medio y conserva la auditabilidad; es el que existe. El nivel 3 da la
-uniformidad y el ecosistema, pero cambia la naturaleza del perfil y exige un resolvedor, un ciclo de
-vida y una aprobación con grafo.
+La lectura: el nivel 1 es simple y auditable, pero no permite que el agente extienda. El nivel 2 dio
+la extensibilidad con un coste medio y conservó la auditabilidad. El nivel 3 da la uniformidad y el
+ecosistema, y para eso cambió la naturaleza del perfil y exigió un resolvedor, un ciclo de vida y
+una aprobación con grafo: es el vigente desde A1, A2 y B.
 
 ---
 
@@ -178,16 +178,16 @@ M16 cerró el ciclo funcional. No es una propuesta: está implementado y probado
 | **Formato v6**                             | `profile` como metadata; sin `generation` ni `profileDigest`; v4/v5 rechazados.                                                                                                | D158, D162            |
 
 La validación de M16.1 declaró 798 pruebas en Deno y Node, contratos 27/28/27 y modos 17/17/17. La
-suite vigente es **1137** pruebas en Deno, con contratos **26/27/26** y modos **20/20/20**, y
+suite vigente es **1480** pruebas en Deno, con contratos **31/32/30** y modos **21/21/21**, y
 `deno task verify` está en 0 en Deno, Node y Bun. El smoke `smoke:deployment` recorre instalar en el
 perfil, montar, usar, reabrir, retirar y recargar.
 
 ---
 
-## 6. Lo que falta para el nivel 3
+## 6. Lo que faltaba para el nivel 3
 
-P19 es el inventario de deuda que incluye el nivel 3, no solo lo que le falta al nivel 2. No es una
-lista de tareas comprometidas; es el catálogo de lo que el nivel 3 necesitaría:
+P19 es el inventario de deuda que incluía el nivel 3, no solo lo que le faltaba al nivel 2. Es el
+catálogo de lo que necesitaba; el texto describe el hueco, y ya está decidido e implementado.
 
 - **Resolución de paquetes en runtime.** `format: "package"` está reservado y se rechaza; el builder
   actual produce un archivo. El nivel 3 necesita un grafo de dependencias y una resolución, o un
@@ -207,14 +207,14 @@ lista de tareas comprometidas; es el catálogo de lo que el nivel 3 necesitaría
 - **Grafo en la aprobación.** La tarjeta actual muestra un artefacto; el nivel 3 tiene que mostrar
   un grafo y su diff.
 
-**Estado desde la Etapa 11.** Este inventario ya está decidido: D201–D225 cierran cada punto y D220
-fija la frontera —D215 descarta el HMR de modo y D205 saca la publicación—, así que lo que queda es
-implementarlo en A1, A2 y B ([`nivel-3.md`](nivel-3.md)), no volver a decidirlo.
+**Estado.** Este inventario está cerrado: D201–D225 deciden cada punto y D220 fija la
+frontera —D215 descarta el HMR de modo y D205 saca la publicación—, y A1, A2 y B lo
+implementan ([`nivel-3.md`](nivel-3.md)).
 
-P20 (confirmación tipada en el transporte de aprobación) es deuda del nivel 2 que también condiciona
-el 3: sin una aprobación que pueda pedir una confirmación tipada, la tarjeta del grafo no se puede
-cerrar bien. P21 (descomposición de `serve`) quedó **cerrada** por M18 (D179): el transporte ya es
-un conjunto de plugins, que era la precondición que el nivel 3 necesitaba de este lado.
+P20 (confirmación tipada en el transporte de aprobación) sigue abierta: es deuda del nivel 2 que
+condiciona el 3, porque sin una confirmación tipada la tarjeta del grafo no se cierra del todo; D207
+la resolvió aprobando el plan con `y/n/a`. P21 (descomposición de `serve`) quedó **cerrada** por M18
+(D179): el transporte ya es un conjunto de plugins, que era la precondición de este lado.
 
 ---
 
@@ -224,10 +224,10 @@ un conjunto de plugins, que era la precondición que el nivel 3 necesitaba de es
 
 [`serve-plugin-first.md`](serve-plugin-first.md) se queda explícitamente en el nivel 2: descompone
 `serve` según D131, abre su superficie a artefactos de perfil con `mount: "profile"` y propone
-S3-lite (un contexto de perfil, hermano de las sesiones). No implementa el nivel 3; el modo sigue
-siendo composición en código. **S3-lite está implementado desde M20 (D182)**: el artefacto de
-superficie corre una vez por proceso y registra rutas, sin compartir servicios con las sesiones. Su relación con este documento es de complemento: el nivel 2 tiene una
-superficie extensible, pero el modo no es un plugin.
+S3-lite (un contexto de perfil, hermano de las sesiones). No implementa el nivel 3; en ese
+documento el modo sigue siendo composición en código. **S3-lite está implementado desde M20
+(D182)**: el artefacto de superficie corre una vez por proceso y registra rutas, sin compartir
+servicios con las sesiones; el nivel 2 tiene una superficie extensible, pero el modo no es plugin.
 
 ### 7.2 Cliente web
 
@@ -262,9 +262,9 @@ grafo. Es la fuente de las decisiones D156–D173 y el lugar donde vive el plan 
 | **Recarga tras instalar**         | Diferida al cierre del run; reportar si la tool no está disponible en el turno. |
 | **Privilegio del Creator**        | No se monta en el perfil ordinario; la instalación es solo de Creator.          |
 | **Deriva documental**             | La poda es parte de la entrega, no un «después».                                |
-| **Alcance del nivel 3**           | Es una dirección; si se cuela en una fase, la desborda.                         |
+| **Alcance del nivel 3**           | Se partió en A1, A2 y B con puertas; una sola fase lo desbordaba.               |
 
-Criterios para pasar del nivel 2 al 3, si alguna vez se decide:
+Criterios con los que se pasó (C1–C5), todos cumplidos al cerrar A1, A2 y B:
 
 1. Un prototipo de «modo como plugin» funciona con los puertos del host y el contrato actual.
 2. El grafo se puede mostrar en la tarjeta de aprobación de forma legible.
@@ -276,25 +276,25 @@ Criterios para pasar del nivel 2 al 3, si alguna vez se decide:
 
 ## 9. Recomendación
 
-**Mantener el nivel 2. No comprometer el nivel 3.**
+**Mantener el nivel 2. No comprometer el nivel 3.** (Recomendación histórica.)
 
-> **Superada por D201–D225.** Este apartado recomendaba no comprometer el nivel 3; el nivel 3 está
-> comprometido y repartido en A1, A2 y B ([`nivel-3.md`](nivel-3.md)). Se conserva porque explica por
-> qué era la recomendación correcta hasta que se decidió lo contrario.
+> **Superada por D201–D225.** Este apartado recomendaba no comprometer el nivel 3. El nivel 3 se
+> decidió, se repartió en A1, A2 y B ([`nivel-3.md`](nivel-3.md)) y **hoy es el vigente**. Se conserva
+> porque explica por qué era la recomendación correcta hasta que se decidió lo contrario.
 
 El nivel 2 ya resolvió el problema que abrió la comparación: el agente despliega en el perfil con
 aprobación humana, sin autoextensión de sesión y sin generación, con builder determinista y recarga
-diferida. Es un producto coherente y cerrado. El nivel 3 es una dirección que puede dar una ventaja
-única —plugins portables con efectos reversibles y aprobación por capacidades en Deno, Node y Bun—,
-pero no está validada y su coste no está en el loader: está en el resolvedor, la seguridad y la
-auditabilidad.
+diferida. Es un producto coherente y cerrado. El nivel 3 da la ventaja única —plugins portables con
+efectos reversibles y aprobación por capacidades en Deno, Node y Bun— y su coste no está en el
+loader: está en el resolvedor, la seguridad y la auditabilidad, que es donde A1, A2 y B pusieron el
+trabajo.
 
 La decisión de M16.5 (publicación) es independiente y ya está tomada: fuera de alcance (D173).
 Reabrirla es una decisión nueva, no un pendiente olvidado.
 
-Si se quiere avanzar hacia el nivel 3, el camino es un prototipo acotado —un modo como plugin, un
-perfil como lista, un grafo en la tarjeta— antes de comprometer el modelo. Mientras no exista, el
-nivel 2 es el destino, no una estación.
+El camino que este apartado pedía —un prototipo acotado, un modo como plugin, un perfil como lista,
+un grafo en la tarjeta— es el que se siguió: el nivel 3 es el destino desde A1, A2 y B, y ya no
+queda una estación por delante del nivel 2.
 
 ---
 
@@ -322,14 +322,15 @@ nivel 2 es el destino, no una estación.
 - Plugin-first y niveles: [`plugin-first.md`](plugin-first.md), D131;
   [`serve-plugin-first.md`](serve-plugin-first.md) §3;
   [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md) §11.
-- Nivel 2 vigente: [`modelo-extensiones.md`](modelo-extensiones.md),
+- Nivel 2 histórico: [`modelo-extensiones.md`](modelo-extensiones.md),
   [`archive/fase-14-plan.md`](archive/fase-14-plan.md), [`development-log.md`](development-log.md)
   D156–D173.
 - Retirada de la autoextensión de sesión: [`development-log.md`](development-log.md) §M16.1.
 - Aprobación y despliegue: [`development-log.md`](development-log.md) D157, D164–D167.
 - Builder y capacidades: [`development-log.md`](development-log.md) D159, D160, D168–D170.
 - Sin generación y v6: [`development-log.md`](development-log.md) D158, D162.
-- Nivel 3 no comprometido: [`archive/fase-14-plan.md`](archive/fase-14-plan.md) §6, D163, P19.
+- Nivel 3 vigente e implementado: [`nivel-3.md`](nivel-3.md), D201–D225;
+  [`archive/fase-14-plan.md`](archive/fase-14-plan.md) §6 conserva el registro de cuando era dirección.
 - Cliente: [`cliente-web-borrador.md`](cliente-web-borrador.md).
 - Comparación con DSH:
   la comparativa de autoextensión.

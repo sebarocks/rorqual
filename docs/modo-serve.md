@@ -24,10 +24,10 @@ El enunciado tiene dos mitades y las dos importan:
   algo. Si el ensamblaje fuera un plugin, no habría plugins: habría un único programa que se
   configura a sí mismo.
 
-El diseño es **nivel 2** porque el perfil puede elegir una composición registrada, fijar sus
-opciones declaradas e instalar artefactos que **añaden** plugins de superficie; no puede cambiar los
-componentes internos de la composición, ni su orden de admisión, ni el carrier. Nivel 3 sería que el
-perfil eligiera la composición; eso no se hace aquí.
+El diseño se escribió en el **nivel 2**: el perfil elige una composición registrada, fija sus
+opciones declaradas e instala artefactos que **añaden** plugins de superficie; no cambia los
+componentes internos de la composición, ni su orden de admisión, ni el carrier. Con el nivel 3
+vigente, el plan del perfil gobierna el montaje (A1/A2) y `serve` sigue siendo un modo de D219.
 
 ## 2. La frontera nivel 2 / nivel 3
 

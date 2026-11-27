@@ -435,10 +435,10 @@ M21.1–M21.3, y no consumen numeración `Q`.
 
 ## Anexo A. Qué cambia si se empezara desde el nivel 3
 
-Este anexo es **hipotético**: el nivel 3 es una dirección no comprometida (D163, P19) y
-[`niveles-plugin-first.md`](niveles-plugin-first.md#L273) recomienda no comprometerlo. La pregunta que
-responde es: si el modo ACP se diseñara suponiendo que el nivel 3 existe, ¿qué sería distinto y qué
-costaría?
+Este anexo es **hipotético**: cuando se escribió, el nivel 3 era una dirección no comprometida
+(D163, P19) y [`niveles-plugin-first.md`](niveles-plugin-first.md#L273) recomendaba no comprometerlo.
+Hoy es el vigente, así que la pregunta sigue teniendo sentido como ejercicio de diseño: si el modo
+ACP se diseñara suponiendo que el nivel 3 existe, ¿qué sería distinto y qué costaría?
 
 ### A.1 Qué significa «empezar desde el nivel 3» para ACP
 

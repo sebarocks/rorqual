@@ -2,7 +2,7 @@
 
 | Campo      | Valor                                                                                                                                                                             |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Decisiones cerradas; A1, A2 y B (B.1–B.4) hechas.** Nivel 3 completo en la rama `nivel-3`. Documento de trabajo de la rama `nivel-3`. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; A2 (identidad, plan y recolección) y B (modo de terceros, tarjeta y mensajería) tienen el plan de §7.1. |
+| Estado     | **Implementado y vigente.** A1, A2 y B (B.1–B.4) hechas: el nivel 3 es el sistema vigente y el nivel 2 queda como histórico. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; A2 (identidad, plan y recolección) y B (modo de terceros, tarjeta y mensajería) cumplieron el plan de §7.1. Deuda que deja: P20, P50 y P54. |
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
 | Decisiones | Cerradas todas en **D201–D225**: **N3-1 a N3-8**, **N3-A1 a N3-A15** y la **N3-A16** que abrió esta revisión, más las cuatro preguntas residuales de §11 (§10).     |
 | Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
@@ -27,7 +27,7 @@ Las definiciones están en [`niveles-plugin-first.md`](niveles-plugin-first.md#L
 «nivel 2 con más plugins»: son **cuatro cambios de naturaleza** que se sostienen entre sí, más dos
 condiciones de ecosistema.
 
-| Eje                     | Nivel 2 (vigente)                             | Nivel 3                                             |
+| Eje                     | Nivel 2 (histórico)                           | Nivel 3                                             |
 | ----------------------- | --------------------------------------------- | --------------------------------------------------- |
 | **Perfil**              | selección de una composición registrada        | **define** la composición: lista con dependencias   |
 | **Composición**         | código (`SessionCompositionEntry.build`)       | dato resuelto por un loader                         |
