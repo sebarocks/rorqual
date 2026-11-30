@@ -24,9 +24,13 @@ import stylesCss from "../../../web/basic/styles.css" with { type: "text" }
 import a2uiApp from "../../../web/a2ui/app.js" with { type: "text" }
 import a2uiBinding from "../../../web/a2ui/lib/a2ui/binding.js" with { type: "text" }
 import a2uiCatalog from "../../../web/a2ui/lib/a2ui/catalog.js" with { type: "text" }
+import a2uiFixture from "../../../web/a2ui/fixture.js" with { type: "text" }
+import a2uiFunctions from "../../../web/a2ui/lib/a2ui/functions.js" with { type: "text" }
 import a2uiIndex from "../../../web/a2ui/index.html" with { type: "text" }
 import a2uiProtocol from "../../../web/a2ui/lib/a2ui/protocol.js" with { type: "text" }
+import a2uiRenderer from "../../../web/a2ui/lib/a2ui/renderer.js" with { type: "text" }
 import a2uiStyles from "../../../web/a2ui/styles.css" with { type: "text" }
+import a2uiThemes from "../../../web/a2ui/themes.css" with { type: "text" }
 import a2uiSurface from "../../../web/a2ui/lib/a2ui/surface.js" with { type: "text" }
 import a2uiTree from "../../../web/a2ui/lib/a2ui/tree.js" with { type: "text" }
 
@@ -47,11 +51,15 @@ const TABLE: AssetTable = assetTableFromTexts({
   "basic/lib/vendor/marked.esm.js": markedEsm,
   "a2ui/index.html": a2uiIndex,
   "a2ui/styles.css": a2uiStyles,
+  "a2ui/themes.css": a2uiThemes,
   "a2ui/app.js": a2uiApp,
+  "a2ui/fixture.js": a2uiFixture,
   "a2ui/lib/a2ui/catalog.js": a2uiCatalog,
+  "a2ui/lib/a2ui/functions.js": a2uiFunctions,
   "a2ui/lib/a2ui/binding.js": a2uiBinding,
   "a2ui/lib/a2ui/tree.js": a2uiTree,
   "a2ui/lib/a2ui/protocol.js": a2uiProtocol,
+  "a2ui/lib/a2ui/renderer.js": a2uiRenderer,
   "a2ui/lib/a2ui/surface.js": a2uiSurface,
 })
 

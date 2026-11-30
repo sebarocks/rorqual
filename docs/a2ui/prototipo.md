@@ -4,7 +4,7 @@
 
 | Campo     | Valor                                                                                                              |
 | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| Estado    | **Vigente (D288, D289, D290).** Contrato aceptado; el prototipo está en curso, fuera del plan del nivel 3, y los documentos de §8 ya giraron su estado. |
+| Estado    | **Vigente (D288–D292).** Contrato aceptado; cortes 1 y 2 cerrados y el corte 3 en curso. El prototipo sigue fuera del plan del nivel 3. |
 | Ámbito    | Renderer vanilla en el cliente de la composición `web-a2ui`, catálogo de producto y el canal por el que una superficie llega y se congela. |
 | No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una composición `web-a2ui` de primera parte, en paralelo al modo `web-basic`, no una capacidad suya. |
 | Evidencia | [Especificación A2UI v1.0](https://a2ui.org/specification/v1.0-a2ui/), [esquemas v1.0](https://a2ui.org/specification/v1.0/schemas/), kit y contrato de temas v2, y el campo aditivo `toolResult` (D257). |
@@ -15,15 +15,16 @@
 
 Cinco cortes. Cada uno deja algo verificable y no depende del siguiente.
 
-| # | Entrega | Puerta de aceptación |
-| - | --- | --- |
-| 1 | Contrato (este documento) y catálogo v1 | Revisión: sobres, canal, catálogo y límites |
-| 2 | Núcleo puro, cliente `web/a2ui/` y renderer vanilla con fixture | Superficie inline con el kit; actualiza sin remontar; congela; rechaza |
-| 3 | `render_ui`, ruta del catálogo y SSE | Una superficie real desde el agente; sobrevive a la recarga |
-| 4 | Acción → tool call con aprobación | El botón ejecuta la tool con la política del perfil y queda en la trayectoria |
-| 5 | Snapshot congelado y reenvío `@ui:` | Congelado reproducible tras recarga y reenviable por el composer |
+| # | Entrega | Puerta de aceptación | Estado |
+| - | --- | --- | --- |
+| 1 | Contrato (este documento) y catálogo v1 | Revisión: sobres, canal, catálogo y límites | **Hecho (D288)** |
+| 2 | Núcleo puro, cliente `web/a2ui/` y renderer vanilla con fixture | Superficie inline con el kit; actualiza sin remontar; congela; rechaza | **Hecho (D290, D291, D292)** |
+| 3 | `render_ui`, ruta del catálogo y SSE | Una superficie real desde el agente; sobrevive a la recarga | En curso: catálogo y SSE ya existen; falta `render_ui` y el canal |
+| 4 | Acción → tool call con aprobación | El botón ejecuta la tool con la política del perfil y queda en la trayectoria | Pendiente |
+| 5 | Snapshot congelado y reenvío `@ui:` | Congelado reproducible tras recarga y reenviable por el composer | Pendiente: congelado y snapshot ya están; faltan persistencia y reenvío |
 
-El corte 1 no produce código: es la revisión que evita rehacer los otros cuatro.
+El corte 1 no produjo código: fue la revisión que evitó rehacer los otros cuatro. El corte 2 se cerró
+en D291 con el renderer, el fixture y los temas, y en D292 con la copia propia del store.
 
 ---
 
@@ -320,22 +321,30 @@ Funciones (todas del catálogo básico, implementadas en el renderer): `formatSt
 
 ## 5. Aceptación del corte 2
 
-- Los fixtures de mensajes validan contra los esquemas oficiales v1.0 (`agent_to_renderer.json`,
-  `renderer_to_agent.json`, `common_types.json`, `catalog_definition.json`) en una prueba de
-  conformidad; el alcance de esa prueba (vendorizar los esquemas o comprobación estructural) se
-  decide en §7.4.
+**Estado: cumplida (D291).** El renderer y el fixture están implementados; el detalle de cada puerta
+y cómo se verificó vive en el log (D291) y en `web/tests/a2ui-renderer.test.ts`.
+
+- Los fixtures validan contra el catálogo compilado y el store real en la suite, no contra copias:
+  el catálogo es un documento y un tipo inventado falla. La conformidad contra los cuatro esquemas
+  oficiales sigue a la espera de la decisión de §7.4; la suite actual es estructural.
 - Una superficie se dibuja inline en el transcript con las clases y tokens del kit, incluido `root`.
-- `updateComponents` y `updateDataModel` actualizan sin remontar: el foco y el texto en curso se
-  conservan; el data model hace upsert y `null` borra.
-- Una lista con plantilla (`children: { path, componentId }`) repite el item y resuelve `@index`.
+- `updateComponents` y `updateDataModel` actualizan sin remontar: la reconciliación es por instancia
+  (`id` + `scope` + índice), el foco y el texto en curso se conservan y el cursor mantiene su
+  posición. El data model hace upsert y `null` borra.
+- Una lista con plantilla (`children: { path, componentId }`) repite el item y resuelve `@index`; el
+  fixture de pedido la usa para numerar sus artículos.
 - Un tipo fuera de catálogo, un `id` duplicado o un padre no permitido rechazan con el `error`
-  estándar y su `path`, sin dibujar nada parcial.
-- Una `action.event` congela: inputs inertes, snapshot en memoria y `userMessage`/`context`
-  resueltos.
-- El mismo fixture se ve en claro, en oscuro y con los cinco temas.
+  estándar y su `path`, sin dibujar nada parcial: la fase de resolución termina antes de tocar el
+  DOM.
+- Una `action.event` congela: inputs inertes, `userMessage`/`context` resueltos y snapshot en
+  memoria. El cliente fija el snapshot en el mensaje del turno.
+- El mismo fixture se ve en claro y en oscuro con los cinco temas v2 (`themes.css`, copia del
+  contrato generado que vigila `check:themes`).
 - Sin polyfills ni transpilación: solo APIs y sintaxis de Baseline Widely available.
 - `toText(tree)` devuelve una representación legible (respaldo para CLI/TUI y trayectoria).
-- Pruebas en Deno para protocolo, binding, árbol y congelado; comprobación visual del fixture.
+- Las pruebas de Deno cubren protocolo, binding, árbol, funciones del catálogo, fixture y rechazos.
+  La reconciliación, el foco, el congelado y los temas se comprobaron en Chromium headless con CDP
+  sobre el cliente servido; el script de esa comprobación es de trabajo y no forma parte de la suite.
 
 ---
 
@@ -353,14 +362,15 @@ Funciones (todas del catálogo básico, implementadas en el renderer): `formatSt
 
 ## 7. Preguntas abiertas
 
-1. ¿El límite de 4 superficies vivas es por sesión o por turno? Se decide al implementar el store de
-   superficies del cliente.
-2. ¿El snapshot guarda el árbol con bindings resueltos o el árbol crudo más el data model? La
-   propuesta es crudo + data model, que es más chico y permite auditar el binding.
+1. **Resuelto (D291): por conversación.** El cliente monta un store por conversación, como recomienda
+   la guía de integración, y el límite de 4 superficies vivas es del store.
+2. **Resuelto (D291): árbol crudo más data model.** `createSnapshot` copia los componentes finales y
+   el data model sin resolver los bindings; el snapshot es canónico para pintar y reenviar.
 3. ¿La tool `render_ui` se expone también en `serve` (sin cliente)? La propuesta es no: sin renderer,
-   la superficie no tiene destino.
+   la superficie no tiene destino. Se decide al implementar el corte 3.
 4. ¿La prueba de conformidad vendoriza los cuatro esquemas oficiales o se limita a una comprobación
    estructural? Vendorizarlos da una garantía real; cuesta un validador JSON Schema de desarrollo.
+   Hoy la suite es estructural (catálogo + store); se decide al abrir el corte 3.
 
 ---
 

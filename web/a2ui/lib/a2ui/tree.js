@@ -23,17 +23,21 @@ export function indexById(components) {
 }
 
 /**
- * Ids de los hijos directos de un componente, con el scope de cada uno.
+ * Ids de los hijos directos de un componente, con el scope y el índice de cada uno.
+ *
+ * El índice viaja en todos los vínculos, no solo en los de plantilla: un hijo estático de un item
+ * de plantilla hereda el índice de su ancestro, y el renderer lo usa para identificar la instancia.
  *
  * @param {Record<string, unknown>} node
  * @param {unknown} data
  * @param {string} [scope]
- * @returns {{ id: string, scope: string }[]}
+ * @param {number} [index]
+ * @returns {{ id: string, scope: string, index?: number }[]}
  */
-export function childLinks(node, data, scope = "") {
-  if (typeof node.child === "string") return [{ id: node.child, scope }]
+export function childLinks(node, data, scope = "", index) {
+  if (typeof node.child === "string") return [{ id: node.child, scope, index }]
   if (Array.isArray(node.children)) {
-    return node.children.map((id) => ({ id: String(id), scope }))
+    return node.children.map((id) => ({ id: String(id), scope, index }))
   }
   if (
     isPlainObject(node.children) && typeof node.children.path === "string" &&
@@ -42,10 +46,10 @@ export function childLinks(node, data, scope = "") {
     const path = joinPath(scope, node.children.path)
     const list = readPath(data, path)
     if (!Array.isArray(list)) return []
-    return list.map((_, index) => ({
+    return list.map((_, position) => ({
       id: node.children.componentId,
-      scope: `${path}/${index}`,
-      index,
+      scope: `${path}/${position}`,
+      index: position,
     }))
   }
   return []
@@ -106,7 +110,7 @@ export function walk(surface, limits = {}) {
       }
     }
     nodes.push({ id: frame.id, node, depth: frame.depth, scope: frame.scope, index: frame.index })
-    const links = childLinks(node, dataModel, frame.scope)
+    const links = childLinks(node, dataModel, frame.scope, frame.index)
     const path = [...frame.path, frame.id]
     for (let index = links.length - 1; index >= 0; index -= 1) {
       const link = links[index]

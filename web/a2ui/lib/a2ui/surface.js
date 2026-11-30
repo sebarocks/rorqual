@@ -155,7 +155,9 @@ export function createSurfaceStore({ catalog, limits = {} } = {}) {
     const components = new Map()
     for (const component of payload.components ?? []) {
       if (isPlainObject(component) && typeof component.id === "string") {
-        components.set(component.id, component)
+        // Copia propia: el store no comparte referencias con los mensajes que lo alimentan, así que
+        // reenviar el mismo `createSurface` (recarga, fork, snapshot) da la misma superficie.
+        components.set(component.id, clone(component))
       }
     }
     if (payload.components !== undefined) {
@@ -168,7 +170,7 @@ export function createSurfaceStore({ catalog, limits = {} } = {}) {
       catalogId: payload.catalogId ?? catalog.id,
       sendDataModel: payload.sendDataModel === true,
       components,
-      dataModel: payload.dataModel ?? {},
+      dataModel: clone(payload.dataModel ?? {}),
     }
     const valid = validateSurface(surface, config)
     if (!valid.ok) return valid
@@ -190,7 +192,7 @@ export function createSurfaceStore({ catalog, limits = {} } = {}) {
     const merged = new Map(surface.components)
     for (const component of payload.components) {
       if (isPlainObject(component) && typeof component.id === "string") {
-        merged.set(component.id, component)
+        merged.set(component.id, clone(component))
       }
     }
     const checked = validateComponents(payload.components, { catalog, components: merged })
@@ -221,11 +223,11 @@ export function createSurfaceStore({ catalog, limits = {} } = {}) {
       if (!isPlainObject(payload.value)) {
         return fail("VALIDATION_FAILED", "/value", "la raíz del data model debe ser un objeto")
       }
-      surface.dataModel = payload.value
+      surface.dataModel = clone(payload.value)
       return { ok: true, type: "updateDataModel", surface }
     }
     try {
-      surface.dataModel = writePath(surface.dataModel, payload.path, payload.value)
+      surface.dataModel = writePath(surface.dataModel, payload.path, clone(payload.value))
     } catch (error) {
       return fail(
         "EXPRESSION_ERROR",
@@ -255,6 +257,11 @@ export function createSurfaceStore({ catalog, limits = {} } = {}) {
     list: () => [...surfaces.values()],
     limits: config,
   }
+}
+
+/** Copia profunda de un valor JSON; el store nunca aliasa la entrada. @param {unknown} value */
+function clone(value) {
+  return value === undefined ? undefined : structuredClone(value)
 }
 
 /**

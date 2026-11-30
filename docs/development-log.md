@@ -3992,3 +3992,53 @@ como registro de la decisión de la composición y este `D290` corrige los nombr
 **Validación.** `deno check` de entrypoints, `deno lint`, `deno task test` (1512), `deno task
 test:node` (1512), `test:modes:deno/node/bun` (21/21) y `deno task smoke:web` en 0. La tabla de
 assets de los tres hosts se comprobó con `/`, `/app.js` y `/a2ui/`.
+
+## Prototipo A2UI — el renderer vanilla cierra el corte 2 (D291, D292)
+
+**D291 · El corte 2 se cierra con un renderer vanilla, el fixture y los cinco temas.** D289 había
+dejado el cliente sirviendo el catálogo con un esqueleto; faltaba lo que la puerta del corte pedía:
+una superficie inline que se actualice sin remontar, se congele y rechace con el `error` estándar.
+El renderer vive en `web/a2ui/lib/a2ui/renderer.js` y la reconciliación es **por instancia** —`id` +
+`scope` + índice—, no por componente: una plantilla repite el mismo componente por item y cada copia
+conserva su elemento, su foco y su texto en curso. Antes de tocar el DOM se resuelven bindings,
+funciones y `@checks`; un fallo se pinta como bloque con código y `path` y no deja la superficie a
+medias. Solo se recrea lo que cambia de forma (el `variant` de un `Text`, el `axis` de un `Divider`,
+una entrada que pasa a `longText`), y el foco y el cursor se capturan y restauran en cada pasada.
+
+**Las funciones del catálogo ya existen.** `functions.js` implementa `formatString`,
+`formatCurrency`, `formatDate`, `formatNumber`, `required` y `email`, tal como las declara el
+catálogo v1. `formatString` resuelve su plantilla `${…}` por dentro —paths absolutos y relativos,
+llamadas con argumentos con nombre y `@index`—, así que `binding.js` pasa el contexto de evaluación
+como segundo argumento a las funciones. La coerción de `validationResult` a booleano queda en un
+solo lugar (`coerceBoolean`).
+
+**Fixture y temas.** `fixture.js` usa los trece componentes del catálogo —tarjeta de pedido con
+badge, key-value, campos, casilla, slider, select, lista con plantilla y `@index`, botones y nota— y
+la prueba lo aplica al store real, así que no puede desviarse del contrato en silencio. El cliente
+gana el shell de transcript, los controles de verificación y la trayectoria; `themes.css` es una
+copia del contrato v2 generado en `research/a2ui/temas/`, porque el cliente se sirve sin bundler y
+`research/` no se publica. La copia no se confía a la memoria: `deno task check:themes` compara
+byte a byte con el generado y comprueba los cinco temas por modo.
+
+**El cliente todavía no recibe superficies del agente.** El corte 2 se verifica con el fixture; la
+tool `render_ui`, el canal por `toolResult` y el SSE de superficies son el corte 3. El congelado y
+el snapshot ya son los definitivos: al disparar una `action.event`, el renderer pone `inert` y el
+cliente captura `createSnapshot` en el mensaje del turno, con `userMessage` y `context` resueltos.
+
+**D292 · El store de superficies es dueño de una copia.** Al probar «Reiniciar fixture» apareció
+que el store aliasaba el `dataModel` del `createSurface`: un `updateDataModel` local mutaba el
+mensaje de origen y volver a aplicar el mismo fixture traía el texto escrito. El contrato necesita
+que reenviar mensajes —recarga, fork, snapshot— reproduzca la superficie original, así que
+`createSurface`, `updateComponents` y `updateDataModel` copian en profundidad lo que reciben. Es
+aditivo para el protocolo y hay una prueba que lo fija.
+
+**Validación.** `deno task check`, `deno task check:themes`, `deno task test` (1520) y `deno task
+test:node` (1520) en 0; `test:modes:deno/node/bun` (21/21) y `deno task smoke:web` en 0. Los
+archivos tocados pasan `deno fmt --check` y `deno lint`; el repo conserva deuda previa de formato en
+`docs/` y dos avisos de `deno lint` en `rorqual/tests`, ajenos a este cambio. La puerta del corte se
+comprobó además en Chromium headless por CDP contra el cliente servido: superficie dibujada con el
+kit, input que escribe el data model, `updateDataModel` + `updateComponents` sin remontar la tarjeta,
+foco y cursor conservados y texto en curso intacto, `action.event` congelada e inerte con snapshot
+(`catalogId`, `orderId` y `refund` resueltos), rechazo `VALIDATION_FAILED` con `/components/3/component`,
+reinicio que descongela y redibuja, los cinco temas en claro y oscuro con sus tokens, y cero errores
+de consola.

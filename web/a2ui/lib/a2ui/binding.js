@@ -147,5 +147,7 @@ function callFunction(value, context) {
   const registry = context.functions
   const fn = registry instanceof Map ? registry.get(name) : registry?.[name]
   if (typeof fn !== "function") throw new BindingError(`función desconocida: ${name}`)
-  return fn(resolveDeep(args, context))
+  // El segundo argumento es el contexto: `formatString` resuelve dentro de su plantilla `${…}` y
+  // necesita el data model y el scope, no solo los argumentos ya resueltos.
+  return fn(resolveDeep(args, context), context)
 }

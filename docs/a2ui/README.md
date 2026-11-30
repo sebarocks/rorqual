@@ -8,22 +8,27 @@ contrato del prototipo, sistema de diseño y kit gráfico.
 | Documento                                    | Qué es                                                                                                                   |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | [`ui-generativa.md`](ui-generativa.md)       | La nota: shell, superficies inline, congelado, sistema de diseño, contrato y persistencia. Visión de producto.           |
-| [`prototipo.md`](prototipo.md)         | Contrato de datos vigente (D288, D289, D290), conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado y los cinco cortes. |
+| [`prototipo.md`](prototipo.md)         | Contrato de datos vigente (D288–D292), conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado y los cinco cortes, con el estado de cada uno. |
 
 El kit gráfico, el laboratorio de paletas, los cinco temas finales y su contrato son artefactos de
 exploración versionados: no forman parte de estos documentos y viven en `research/a2ui/`.
 
 ## Estado
 
-**Prototipo en curso con contrato fijado (D288, D289, D290).** A2UI sigue fuera del plan del nivel 3
+**Prototipo en curso con contrato fijado (D288–D292).** A2UI sigue fuera del plan del nivel 3
 (D204/D206/D220); lo que cambia es que el camino paralelo ya tiene contrato de datos, un prototipo
 en cortes y una **composición de primera parte** (`launcher/src/modes/web-a2ui.ts`) con cliente
 propio en `web/a2ui/`. El modo `web-basic` no se toca. El contrato vive en
-[`prototipo.md`](prototipo.md) y es conforme a A2UI v1.0; el renderer elegido es vanilla. La nota
-conserva las decisiones de producto y su anexo técnico, y su única pregunta abierta —el renderer—
-quedó resuelta a favor de vanilla en el prototipo. El kit es el contrato visual de ese prototipo, no
-el renderer. El contrato de temas está cerrado en **v2: 18 roles por modo**, con `danger-ink` para
-el relleno de peligro y el error auditado en
+[`prototipo.md`](prototipo.md) y es conforme a A2UI v1.0.
+
+**Corte 2 cerrado (D291, D292).** El cliente ya dibuja superficies reales del fixture con un renderer
+vanilla en `web/a2ui/lib/a2ui/renderer.js`: reconciliación por instancia, dos vías del data model,
+`@checks`, plantillas con `@index`, congelado con `inert` y rechazo visible con código y `path`. Las
+seis funciones del catálogo viven en `functions.js`. Los cinco temas v2 se sirven desde
+`web/a2ui/themes.css`, copia del contrato generado en `research/a2ui/temas/` que vigila
+`deno task check:themes`. El siguiente corte es `render_ui` y el canal por `toolResult`/SSE. El kit
+es el contrato visual de ese prototipo, no el renderer. El contrato de temas está cerrado en
+**v2: 18 roles por modo**, con `danger-ink` para el relleno de peligro y el error auditado en
 [`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md). El laboratorio de
 paletas compara referencias y mide su costo; no fija la paleta.
 

@@ -5,31 +5,98 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Rorqual · A2UI</title>
     <link rel="stylesheet" href="/a2ui/styles.css" />
+    <link rel="stylesheet" href="/a2ui/themes.css" />
   </head>
   <body>
     <header class="topbar">
       <h1>Rorqual <span class="product">A2UI</span></h1>
-      <span id="status" class="badge">cargando catálogo</span>
+      <div class="topbar__controls">
+        <label class="pick">
+          <span>Tema</span>
+          <select id="tema">
+            <option value="classic">Classic</option>
+            <option value="zenbones">Zenbones</option>
+            <option value="catppuccin">Catppuccin</option>
+            <option value="nord">Nord</option>
+            <option value="rosepine">Rosé Pine</option>
+          </select>
+        </label>
+        <label class="pick">
+          <span>Modo</span>
+          <select id="modo">
+            <option value="light">Claro</option>
+            <option value="dark">Oscuro</option>
+          </select>
+        </label>
+        <span id="status" class="status">cargando catálogo</span>
+      </div>
     </header>
 
-    <main class="page">
-      <section class="panel">
-        <p class="kicker">Composición web-a2ui</p>
-        <h2>Un cliente en paralelo al modo web</h2>
-        <p class="body">
-          Este es el esqueleto del corte 2: el modo monta su propio cliente y sirve el catálogo
-          desde el host. El renderer de superficies llega en el corte siguiente; hasta entonces,
-          esta página solo comprueba que el catálogo compila.
-        </p>
-        <dl id="facts" class="facts"></dl>
-        <p id="error" class="error" hidden></p>
+    <main class="layout">
+      <section class="transcript" id="transcript" aria-label="Transcripción del fixture">
+        <article class="message message--user">
+          <p class="message__meta">Tú</p>
+          <p class="message__body">Quiero cancelar el pedido A-42.</p>
+        </article>
+
+        <article class="message message--agent">
+          <p class="message__meta">Rorqual · composición web-a2ui</p>
+          <p class="message__body">
+            Esta es una superficie renderizada desde los mensajes A2UI del fixture, con el catálogo
+            que sirve el host. Revisa los datos y confirma la cancelación.
+          </p>
+          <figure class="surface">
+            <div id="surface" class="a2ui-surface"></div>
+          </figure>
+          <p id="frozen-note" class="frozen-note" hidden>
+            Superficie congelada: quedó como registro del turno y ya no acepta interacción.
+          </p>
+        </article>
+
+        <article id="snapshot-message" class="message message--user" hidden>
+          <p class="message__meta">Tú · acción de la superficie</p>
+          <p id="snapshot-message-body" class="message__body"></p>
+          <pre id="snapshot-json" class="snapshot"></pre>
+        </article>
+
+        <article id="rejection" class="message message--agent" hidden>
+          <p class="message__meta">Host · validación del lote</p>
+          <div id="rejection-body"></div>
+        </article>
       </section>
 
-      <section class="panel">
-        <h2>Catálogo</h2>
-        <p class="hint">Lo que el agente puede componer en una superficie.</p>
-        <ul id="components" class="list"></ul>
-      </section>
+      <aside class="sidebar">
+        <section class="panel">
+          <p class="kicker">Corte 2</p>
+          <h2>Controles del fixture</h2>
+          <p class="hint">
+            Con las actualizaciones activas puedes escribir en el motivo: el foco y el cursor no se
+            pierden, porque la superficie se reconcilia sin remontar.
+          </p>
+          <div class="controls">
+            <button id="update" type="button" class="shell-btn">Actualizar desde el agente</button>
+            <label class="toggle">
+              <input id="live" type="checkbox" />
+              <span>Actualizaciones cada 2 s</span>
+            </label>
+            <button id="freeze" type="button" class="shell-btn">Solo lectura</button>
+            <button id="reject" type="button" class="shell-btn">Probar rechazo</button>
+            <button id="reset" type="button" class="shell-btn">Reiniciar fixture</button>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h2>Trayectoria</h2>
+          <p class="hint">Lo que el cliente hizo: updates, acciones, congelados y rechazos.</p>
+          <ol id="trajectory" class="trajectory"></ol>
+        </section>
+
+        <section class="panel">
+          <h2>Catálogo</h2>
+          <dl id="facts" class="facts"></dl>
+          <ul id="components" class="catalog"></ul>
+        </section>
+      </aside>
     </main>
 
     <script type="module" src="/a2ui/app.js"></script>

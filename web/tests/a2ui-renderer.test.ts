@@ -1,0 +1,159 @@
+/**
+ * Renderer del corte 2: funciones del catálogo, fixture y rechazos.
+ *
+ * El fixture se aplica al store real con el catálogo real: si el renderer y el contrato se separan,
+ * esta prueba falla antes que el navegador. Lo que necesita DOM —reconciliación, foco, congelado e
+ * `inert`— se comprueba en el cliente con el fixture, no aquí.
+ */
+import { assert, assertEquals, assertStringIncludes } from "@std/assert"
+import catalogDocument from "../../launcher/src/a2ui/catalog.json" with { type: "json" }
+import {
+  coerceBoolean,
+  email,
+  formatCurrency,
+  formatDate,
+  formatNumber,
+  formatString,
+  rendererFunctions,
+  required,
+} from "../a2ui/lib/a2ui/functions.js"
+import { compileCatalog } from "../a2ui/lib/a2ui/catalog.js"
+import { createSurfaceStore } from "../a2ui/lib/a2ui/surface.js"
+import { childLinks, toText } from "../a2ui/lib/a2ui/tree.js"
+import {
+  agentUpdateMessages,
+  fixtureMessages,
+  invalidMessages,
+  SURFACE_ID,
+} from "../a2ui/fixture.js"
+
+const catalog = compileCatalog(catalogDocument)
+const functions = rendererFunctions
+
+/** @param {readonly unknown[]} messages */
+function storeWith(messages = fixtureMessages) {
+  const store = createSurfaceStore({ catalog })
+  const result = store.applyAll(messages)
+  assert(result.ok, `el lote no aplicó: ${JSON.stringify(result)}`)
+  return store
+}
+
+Deno.test("funciones: formatString interpola paths, índices y llamadas anidadas", () => {
+  const data = { order: { id: "A-42", total: 680 } }
+  assertEquals(formatString({ value: "Pedido ${/order/id}" }, { data, functions }), "Pedido A-42")
+  assertEquals(formatString({ value: "Nada: ${/order/missing}." }, { data, functions }), "Nada: .")
+  assertEquals(
+    formatString({ value: "Escape \\${/order/id}" }, { data, functions }),
+    "Escape ${/order/id}",
+  )
+  assertEquals(
+    formatString({ value: "#${@index(offset: 1)}" }, { data, index: 4, functions }),
+    "#5",
+  )
+  assertEquals(
+    formatString({ value: "${name}" }, { data: { name: "Soporte" }, functions }),
+    "Soporte",
+  )
+  assertStringIncludes(
+    formatString(
+      { value: "${formatCurrency(value:${/order/total}, currency:'EUR')}" },
+      { data, functions },
+    ),
+    "680",
+  )
+})
+
+Deno.test("funciones: formato de número, moneda y fecha", () => {
+  assertEquals(formatNumber({ value: 1000, grouping: false }), "1000")
+  assert(/^1[.,]50$/.test(formatNumber({ value: 1.5, decimals: 2 })))
+  assertStringIncludes(formatCurrency({ value: 680, currency: "EUR" }), "680")
+  const local = new Date(2026, 5, 8, 12, 30)
+  assertEquals(formatDate({ value: local, format: "yyyy-MM-dd HH:mm" }), "2026-06-08 12:30")
+  assertEquals(formatDate({ value: local, format: "H:mm a" }), "12:30 PM")
+  assertEquals(formatDate({ value: local, format: "yy" }), "26")
+})
+
+Deno.test("funciones: required, email y coerción a booleano", () => {
+  assertEquals(required({ value: "" }).valid, false)
+  assertEquals(required({ value: "x" }).valid, true)
+  assertEquals(required({ value: null }).valid, false)
+  assertEquals(required({ value: [] }).valid, false)
+  assertEquals(required({ value: 0 }).valid, true)
+  assertEquals(email({ value: "a@b.co" }).valid, true)
+  assertEquals(email({ value: "a@b" }).valid, false)
+  assertEquals(coerceBoolean({ valid: false }), false)
+  assertEquals(coerceBoolean({ valid: true }), true)
+  assertEquals(coerceBoolean(null), false)
+  assertEquals(coerceBoolean(""), false)
+  assertEquals(coerceBoolean("x"), true)
+})
+
+Deno.test("fixture: la superficie de pedido valida y se proyecta a texto", () => {
+  const store = storeWith()
+  const surface = store.surface(SURFACE_ID)
+  assert(surface !== undefined)
+  const text = toText(surface, { functions })
+  assertStringIncludes(text, "Pedido A-42")
+  assertStringIncludes(text, "Acme Studio")
+  assertStringIncludes(text, "680")
+  assertStringIncludes(text, "1.\nSoporte anual")
+  assertStringIncludes(text, "2.\nHoras extra")
+  assertStringIncludes(text, "480")
+  assertStringIncludes(text, "Cancelar pedido")
+})
+
+Deno.test("fixture: la plantilla de lista ata cada item a su scope e índice", () => {
+  const surface = storeWith().surface(SURFACE_ID)
+  assert(surface !== undefined)
+  const items = surface.components.get("items")
+  assert(items !== undefined)
+  const links = childLinks(items, surface.dataModel, "", undefined)
+  assertEquals(links.length, 2)
+  assertEquals(links[0], { id: "item", scope: "/order/items/0", index: 0 })
+  assertEquals(links[1], { id: "item", scope: "/order/items/1", index: 1 })
+})
+
+Deno.test("fixture: el update del agente reemplaza por id sin reabrir la superficie", () => {
+  const store = storeWith()
+  const result = store.applyAll(agentUpdateMessages(1))
+  assert(result.ok)
+  const surface = store.surface(SURFACE_ID)
+  assert(surface !== undefined)
+  const order = surface.dataModel.order as { status: string }
+  assertEquals(order.status, "En revisión")
+  assertEquals(surface.components.get("status")?.tone, "accent")
+  assertEquals(surface.components.get("note")?.text, "El pedido está retenido en revisión.")
+
+  assert(store.applyAll(agentUpdateMessages(2)).ok)
+  assertEquals(
+    (store.surface(SURFACE_ID)?.dataModel.order as { status: string }).status,
+    "En preparación",
+  )
+})
+
+Deno.test("fixture: el store no aliasa el data model de los mensajes", () => {
+  const store = storeWith()
+  assert(
+    store.apply({
+      version: "1.0",
+      updateDataModel: {
+        surfaceId: SURFACE_ID,
+        path: "/order/reason",
+        value: "mutado por el cliente",
+      },
+    }).ok,
+  )
+  const replay = storeWith()
+  const order = replay.surface(SURFACE_ID)?.dataModel.order as { reason: string }
+  assertEquals(order.reason, "")
+})
+
+Deno.test("fixture: un tipo fuera de catálogo rechaza con código y path", () => {
+  const store = createSurfaceStore({ catalog })
+  const result = store.applyAll(invalidMessages)
+  assert(!result.ok)
+  assertEquals(result.error.code, "VALIDATION_FAILED")
+  assertEquals(result.error.path, "/components/3/component")
+  assertStringIncludes(result.error.message, "Boton")
+  assertEquals(store.list().length, 0)
+})
