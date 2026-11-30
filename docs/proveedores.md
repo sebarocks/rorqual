@@ -14,6 +14,13 @@ plugins por proveedor. El objetivo no es «soportar más APIs»: es que agregar 
 instalar un plugin, y que el núcleo no vuelva a saber de OpenAI, de OpenRouter ni de ningún
 protocolo.
 
+> **Rediseño de configuración (aprobado, pendiente de implementación).** Este documento conserva el
+> contrato del kernel y de los plugins. La configuración de proveedores cambia según
+> [`onboarding.md`](onboarding.md): no hay rutas built-in, el catálogo se descubre siempre por
+> `connect`, la detección de variables es explícita y se importa al almacén, y hay un modo `config`
+> más onboarding web. Las secciones que describen `openai-compatible` o las rutas de los hosts como
+> estado vigente se leen como el estado anterior al rediseño.
+
 > **Numeración.** Una versión anterior de esta propuesta usaba D233–D242. Esos números ya están
 > tomados por el cierre de la Fase 16 (D233–D238) y por la etapa 27 (D240–D261), así que el diseño
 > se renumera a **D265–D274** y las decisiones de colocación a **D275–D280**, a continuación de
