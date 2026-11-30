@@ -11,7 +11,9 @@ import {
   agentComponent,
   approvalComponent,
   type ApprovalService,
+  HarnessError,
   type HarnessEvent,
+  type Llm,
   type ToolDefinition,
 } from "../mod.ts"
 import "../src/contracts.ts"
@@ -56,9 +58,10 @@ function sessionTools(...definitions: readonly ToolDefinition[]): Component {
 
 async function setup(
   composition: readonly Component[],
+  complete: Llm["complete"] = () => Promise.resolve({ content: "unused" }),
 ): Promise<Context> {
   const ctx = Context.create()
-  await installBase(ctx, { complete: () => Promise.resolve({ content: "unused" }) })
+  await installBase(ctx, { complete })
   await installStorage(ctx, new MemorySessionFileSystem(), { composition })
   return ctx
 }
@@ -175,6 +178,84 @@ Deno.test("invokeTool sin tool registrada deja el error como resultado, no como 
     const tool = session.session.messages().find((message) => message.role === "tool")
     assert(tool !== undefined)
     assert(tool.content.includes("Unknown tool"), `error visible: ${tool.content}`)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("invokeTool escribe el uiSnapshot en el turno sin mandarlo al modelo", async () => {
+  const guard = guardedTool("echo_note") // sin aprobación: lo que prueba es el transcript
+  const ctx = await setup([sessionTools(guard.definition), agentComponent()])
+  try {
+    const session = await ctx.sessionStore.create()
+    const snapshot = {
+      surfaceId: "order-card",
+      catalogId: "rorqual.dev:a2ui-kit@1",
+      tree: [{ id: "root", component: "Card", child: "body" }],
+      dataModel: { order: { id: "A-42", note: "Sin stock" } },
+      frozenBy: { via: "event", name: "echo_note", componentId: "save" },
+    }
+    const run = await ctx.runManager.invokeTool(
+      session.id,
+      "[Acción de superficie] echo_note · superficie order-card",
+      { id: "surface-call-1", name: "echo_note", input: {} },
+      { uiSnapshot: snapshot },
+    )
+    assertEquals((await withTimeout(run.done)).status, "completed")
+    const user = session.session.messages()[0]
+    assertEquals(user?.role, "user")
+    assertEquals(user?.uiSnapshot, snapshot)
+    // El transcript es lo que se guarda; el snapshot no entra en el texto que ve el modelo.
+    assertEquals(user?.content.includes("Sin stock"), false)
+    // El turno se apunta con el call explícito y su resultado; el snapshot viaja en el `user`.
+    const tool = session.session.messages().find((message) => message.role === "tool")
+    assert(tool !== undefined, "el turno no dejó el resultado de la tool")
+    assertEquals(tool.name, "echo_note")
+    assert(tool.content.includes("no authorization decision was taken"), tool.content)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("start escribe el uiSnapshot en el turno sin mandarlo al modelo", async () => {
+  const ctx = await setup([agentComponent()], () => Promise.resolve({ content: "ok" }))
+  try {
+    const session = await ctx.sessionStore.create()
+    const snapshot = {
+      surfaceId: "order-card",
+      catalogId: "rorqual.dev:a2ui-kit@1",
+      tree: [{ id: "root", component: "Card", child: "body" }],
+      dataModel: { order: { id: "A-42", note: "Sin stock" } },
+      frozenBy: { via: "event", name: "order.cancel", componentId: "cancel" },
+    }
+    const run = await ctx.runManager.start(session.id, "hola", { uiSnapshot: snapshot })
+    assertEquals((await withTimeout(run.done)).status, "completed")
+    const user = session.session.messages()[0]
+    assertEquals(user?.role, "user")
+    assertEquals(user?.uiSnapshot, snapshot)
+    // El turno que ve el modelo sigue siendo el texto; el snapshot es metadato del transcript.
+    assertEquals(user?.content, "hola")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("el snapshot de un turno externo se rechaza por tamaño sin abrir el run", async () => {
+  const ctx = await setup([agentComponent()])
+  try {
+    const session = await ctx.sessionStore.create()
+    const types: string[] = []
+    ctx.events.subscribe((event) => types.push(event.type))
+    const rejected = await ctx.runManager.start(session.id, "hola", {
+      uiSnapshot: { blob: "x".repeat(70 * 1024) },
+    }).then(() => undefined, (error: unknown) => error)
+    assert(rejected instanceof HarnessError, `no rechazó: ${String(rejected)}`)
+    assertEquals(rejected.code, "payload_too_large")
+    assertEquals(types, [], "no debía publicar run.started")
+    assertEquals(session.session.messages(), [], "no debía escribir el turno")
+    // Un turno sin snapshot sigue funcionando igual.
+    const plain = await ctx.runManager.start(session.id, "hola")
+    assertEquals((await withTimeout(plain.done)).status, "completed")
   } finally {
     await ctx.fiber.dispose()
   }

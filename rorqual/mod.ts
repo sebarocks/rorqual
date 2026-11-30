@@ -78,6 +78,7 @@ export type {
   ExtensionStore,
   ExtensionStoreFactory,
   ExternalToolCall,
+  ExternalTurnOptions,
   FsBackend,
   FsEditIntentRequest,
   FsEditRequest,

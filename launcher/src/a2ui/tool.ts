@@ -1,5 +1,5 @@
 /**
- * Tool `render_ui` del host (D293).
+ * Tool `render_ui` del host (D293) y `read_ui`, su lectura para `@ui:` (corte 5, D296).
  *
  * El canal de A2UI no es un mensaje de protocolo: es una tool. El modelo manda el wrapper oficial
  * `{ "messages": [ … ] }` y el host valida el lote contra el catálogo **antes** de devolverlo; si
@@ -17,9 +17,10 @@ import type { Message, ToolDefinition } from "@rorqual/harness"
 import catalogDocument from "./catalog.json" with { type: "json" }
 import { compileCatalog } from "../../../web/a2ui/lib/a2ui/catalog.js"
 import { createSurfaceStore } from "../../../web/a2ui/lib/a2ui/surface.js"
-import { walk } from "../../../web/a2ui/lib/a2ui/tree.js"
+import { surfaceOfSnapshot } from "../../../web/a2ui/lib/a2ui/snapshot.js"
+import { toText, walk } from "../../../web/a2ui/lib/a2ui/tree.js"
 import { catalogPrompt } from "./prompt.ts"
-import type { A2uiActionRef, A2uiSurfaces } from "./service.ts"
+import type { A2uiActionRef, A2uiSnapshot, A2uiSurfaces } from "./service.ts"
 
 type Catalog = ReturnType<typeof compileCatalog>
 type SurfaceStore = ReturnType<typeof createSurfaceStore>
@@ -41,8 +42,10 @@ function description(): string {
  * tool (corte 4).
  *
  * El componente publica además `a2ui` —la lectura que usa la ruta de acciones para resolver contra
- * el host— y reconstruye el store desde el historial al montar (D295): el turno siguiente a un
- * reinicio del proceso actualiza las mismas superficies en vez de fallar con `INTEGRITY_ERROR`.
+ * el host y la que lee los snapshots— y reconstruye el store desde el historial al montar (D295): el
+ * turno siguiente a un reinicio del proceso actualiza las mismas superficies en vez de fallar con
+ * `INTEGRITY_ERROR`. En el corte 5 el historial trae además los snapshots congelados, y
+ * `read_ui` los resuelve.
  */
 export function renderUiComponent(): Component {
   return {
@@ -54,8 +57,14 @@ export function renderUiComponent(): Component {
       replaySurfaces(store, ctx.session.messages())
       const surfaces: A2uiSurfaces = {
         actionOf: (surfaceId, componentId) => surfaceAction(store, surfaceId, componentId),
+        snapshot: (value) => checkedSnapshot(catalog, value),
+        snapshotOf: (surfaceId) => snapshotIn(ctx.session.messages(), surfaceId),
       }
       yield ctx.tools.register(createRenderUiTool({ catalog, store }))
+      yield ctx.tools.register(createReadUiTool({
+        surfaces,
+        messages: () => ctx.session.messages(),
+      }))
       yield ctx.provide("a2ui", surfaces)
     },
   }
@@ -177,6 +186,204 @@ function project(result: unknown, store: SurfaceStore, catalogId: string): strin
     return `superficie ${id} · ${nodes} componentes · catálogo ${surface.catalogId ?? catalogId}`
   })
   return parts.length === 0 ? "render_ui sin superficies" : parts.join("; ")
+}
+
+/**
+ * Valida un snapshot congelado contra el catálogo de la sesión.
+ *
+ * El host acepta el snapshot como está o lo rechaza con el `error` estándar: no lo corrige ni lo
+ * completa con lo que recuerda de la superficie. Lo que se guarda es lo que la persona vio.
+ */
+export function checkedSnapshot(
+  catalog: Catalog,
+  value: unknown,
+):
+  | { readonly ok: true; readonly snapshot: A2uiSnapshot }
+  | { readonly ok: false; readonly error: { code: string; path: string; message: string } } {
+  const checked = surfaceOfSnapshot(value, { catalog })
+  if (!checked.ok) return checked
+  return { ok: true, snapshot: value as A2uiSnapshot }
+}
+
+/**
+ * Último snapshot persistido de una superficie, si alguno.
+ *
+ * Se recorre el historial del final al principio y gana el primero que aparece: un snapshot
+ * posterior es el estado congelado más reciente de esa superficie. El snapshot vive en el mensaje
+ * `user` que abrió el turno, así que sobrevive a la recarga y al reinicio del proceso con el
+ * historial, sin una entrada nueva ni un cambio de versión de sesión.
+ */
+export function snapshotIn(
+  messages: readonly Message[],
+  surfaceId: string,
+): A2uiSnapshot | undefined {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]
+    if (message === undefined) continue
+    const snapshot = snapshotOfMessage(message)
+    if (snapshot === undefined || snapshot.surfaceId !== surfaceId) continue
+    return snapshot
+  }
+  return undefined
+}
+
+/**
+ * Ids de superficie con snapshot en el historial, cada uno una vez, en orden de aparición.
+ *
+ * Es la lectura que usa `read_ui` sin argumentos: los turnos de esta sesión que tienen una
+ * superficie congelada. La superficie viva del store puede tener snapshots que no aparecen aquí
+ * —una acción que no llegó al host no se congela—, y un mensaje `user` sin snapshot no cuenta.
+ */
+export function snapshotIds(messages: readonly Message[]): string[] {
+  const ids: string[] = []
+  for (const message of messages) {
+    const snapshot = snapshotOfMessage(message)
+    if (snapshot === undefined) continue
+    if (!ids.includes(snapshot.surfaceId)) ids.push(snapshot.surfaceId)
+  }
+  return ids
+}
+
+/** Snapshot legible de un mensaje `user`, si trae la forma mínima que escribe el host. */
+function snapshotOfMessage(message: Message): A2uiSnapshot | undefined {
+  if (message.role !== "user" || !isRecord(message.uiSnapshot)) return undefined
+  const snapshot = message.uiSnapshot
+  if (typeof snapshot.surfaceId !== "string" || snapshot.surfaceId.length === 0) return undefined
+  if (!Array.isArray(snapshot.tree) || !isRecord(snapshot.frozenBy)) return undefined
+  if (snapshot.frozenBy.via !== "event" && snapshot.frozenBy.via !== "functionCall") {
+    return undefined
+  }
+  if (
+    typeof snapshot.frozenBy.name !== "string" || snapshot.frozenBy.name.length === 0 ||
+    typeof snapshot.frozenBy.componentId !== "string" ||
+    snapshot.frozenBy.componentId.length === 0
+  ) {
+    return undefined
+  }
+  return snapshot as unknown as A2uiSnapshot
+}
+
+/** Qué acciones quedaron declaradas en el snapshot, para la proyección al modelo. */
+function snapshottedActions(snapshot: A2uiSnapshot): string[] {
+  const names: string[] = []
+  for (const component of snapshot.tree) {
+    if (!isRecord(component)) continue
+    const action = isRecord(component.action) ? component.action : undefined
+    if (action === undefined) continue
+    if (isRecord(action.event) && typeof action.event.name === "string") {
+      names.push(action.event.name)
+    } else if (isRecord(action.functionCall) && typeof action.functionCall["@call"] === "string") {
+      names.push(String(action.functionCall["@call"]))
+    }
+  }
+  return names
+}
+
+/**
+ * Proyección textual de una superficie congelada: lo que el modelo necesita para reconstruirla.
+ *
+ * Se resuelven los bindings contra el data model final del snapshot (con el `toText` del núcleo, el
+ * mismo respaldo que usa la trayectoria), y se listan la acción que lo congeló y las acciones que
+ * la superficie declaraba. No se manda el JSON: el snapshot se reenvía por id, no como definición.
+ */
+export function describeSnapshot(snapshot: A2uiSnapshot): string {
+  const components = new Map<string, Record<string, unknown>>()
+  for (const component of snapshot.tree) {
+    if (isRecord(component) && typeof component.id === "string") {
+      components.set(component.id, component)
+    }
+  }
+  const text = toText({ components, dataModel: snapshot.dataModel })
+  const actions = snapshottedActions(snapshot)
+  const head =
+    `superficie «${snapshot.surfaceId}» · ${components.size} componentes · catálogo ${snapshot.catalogId} · congelada por ${snapshot.frozenBy.name} (${snapshot.frozenBy.componentId})`
+  const lines = [head]
+  if (text.length > 0) lines.push("", text)
+  if (actions.length > 0) lines.push("", `Acciones declaradas: ${actions.join(", ")}`)
+  return lines.join("\n")
+}
+
+/**
+ * Definición de `read_ui`: la otra mitad de `@ui:<surfaceId>` (corte 5).
+ *
+ * El composer reenvía una superficie congelada como **referencia**, no como definición: `@ui:<id>`
+ * viaja en el texto del mensaje y esta tool convierte el id en lo que el modelo necesita para
+ * reproducirla. Leer no cuesta aprobación ni toca el workspace. Un id sin snapshot devuelve
+ * `{ error }` —no lanza—: el modelo corrige o pide otra cosa, como con un lote inválido.
+ */
+export function createReadUiTool(
+  options: { readonly surfaces: A2uiSurfaces; readonly messages: () => readonly Message[] },
+): ToolDefinition {
+  const { surfaces, messages } = options
+  return {
+    name: "read_ui",
+    description:
+      "Lee una superficie A2UI congelada de esta sesión por su id (el de `@ui:<surfaceId>`). Devuelve su contenido resuelto —textos, campos y botones—, la acción que la congeló y las acciones que declaraba, para reenviarla, repetirla con otro dato o pedir una variante. Sin `surfaceId`, lista las superficies congeladas de la sesión. No dibuja nada: para una superficie nueva, `render_ui`.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        surfaceId: {
+          type: "string",
+          description: "Id de la superficie congelada, sin el prefijo `@ui:`.",
+        },
+      },
+      additionalProperties: false,
+    },
+    execute(input) {
+      const asked = readSurfaceId(input)
+      if (asked === undefined) {
+        return { available: snapshotIds(messages()) }
+      }
+      const snapshot = surfaces.snapshotOf(asked)
+      if (snapshot === undefined) {
+        return {
+          error: {
+            code: "INTEGRITY_ERROR",
+            path: `/ui/${asked}`,
+            message: `no hay ninguna superficie congelada «${asked}» en esta sesión`,
+          },
+        }
+      }
+      return { snapshot }
+    },
+    modelResult(result) {
+      if (isRecord(result) && isRecord(result.error)) {
+        return `read_ui rechazado: ${String(result.error.code)} en ${String(result.error.path)}: ${
+          String(result.error.message)
+        }`
+      }
+      if (isRecord(result) && Array.isArray(result.available)) {
+        return result.available.length === 0
+          ? "read_ui: esta sesión no tiene superficies congeladas"
+          : `read_ui: superficies congeladas: ${result.available.join(", ")}`
+      }
+      if (isRecord(result) && isRecord(result.snapshot)) {
+        return describeSnapshot(result.snapshot as unknown as A2uiSnapshot)
+      }
+      return "read_ui sin resultado"
+    },
+  }
+}
+
+/**
+ * Id pedido a `read_ui`, o `undefined` para listar las superficies congeladas.
+ *
+ * El esquema declara `additionalProperties: false`: se aplica también aquí, para que un id en
+ * blanco no se convierta en «lista todo» y una prop extra no pase en silencio.
+ */
+function readSurfaceId(input: unknown): string | undefined {
+  if (input === undefined) return undefined
+  if (!isRecord(input)) throw new TypeError("read_ui requires {} or { surfaceId }")
+  const keys = Object.keys(input)
+  if (keys.length === 0) return undefined
+  if (keys.length !== 1 || keys[0] !== "surfaceId") {
+    throw new TypeError("read_ui only accepts { surfaceId }")
+  }
+  const value = input.surfaceId
+  if (typeof value !== "string" || value.trim().length === 0) {
+    throw new TypeError("read_ui surfaceId must be a non-empty string")
+  }
+  return value.trim()
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

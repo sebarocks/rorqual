@@ -2,14 +2,14 @@
 
 ## Metadatos
 
-| Campo     | Valor                                                                                                                              |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Estado    | **Visión con contrato de prototipo (D288, D289, D290).** La idea sigue fuera del plan del nivel 3 (D204/D206/D220); el prototipo en curso y su contrato viven en [`prototipo.md`](prototipo.md). |
-| Ámbito    | Cliente de la composición `web-a2ui`: shell, superficies generadas por el agente, sistema de diseño y contrato de herramientas.                                                                  |
-| Sujeto    | Un renderer A2UI con catálogo propio dentro de la conversación, y un cromo de producto con el mismo sistema.                       |
-| No toca   | Stroma, el núcleo, el perfil y el transporte HTTP/SSE. El registro de superficies en el formato de sesión es una pregunta abierta. |
-| Relación  | Reescribe la nota anterior de A2UI. El nivel 2 de pluginización no depende de esta idea; el nivel 3 no la incluye (D206).           |
-| Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. El **renderer, el canal y la acción existen** (cortes 2–4, D291–D295): el agente dibuja superficies, el cliente las reconstruye al recargar y una acción ejecuta la tool con la política del perfil; lo descrito es lo que el prototipo prueba. |
+| Campo     | Valor                                                                                                                                                                                                                                                                                                                                                                                               |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado    | **Visión con contrato de prototipo (D288, D289, D290).** La idea sigue fuera del plan del nivel 3 (D204/D206/D220); el prototipo en curso y su contrato viven en [`prototipo.md`](prototipo.md).                                                                                                                                                                                                    |
+| Ámbito    | Cliente de la composición `web-a2ui`: shell, superficies generadas por el agente, sistema de diseño y contrato de herramientas.                                                                                                                                                                                                                                                                     |
+| Sujeto    | Un renderer A2UI con catálogo propio dentro de la conversación, y un cromo de producto con el mismo sistema.                                                                                                                                                                                                                                                                                        |
+| No toca   | Stroma, el núcleo, el perfil y el transporte HTTP/SSE. El registro de superficies vive en un campo aditivo del mensaje `user` (D296), sin entrada ni versión nuevas.                                                                                                                                                                                                                                |
+| Relación  | Reescribe la nota anterior de A2UI. El nivel 2 de pluginización no depende de esta idea; el nivel 3 no la incluye (D206).                                                                                                                                                                                                                                                                           |
+| Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. El **renderer, el canal, la acción y el reenvío existen** (cortes 2–5, D291–D296): el agente dibuja superficies, el cliente las reconstruye al recargar, una acción ejecuta la tool con la política del perfil y el congelado sobrevive y se reenvía como `@ui:`; lo descrito es lo que el prototipo prueba. |
 
 Este documento describe la visión y sus decisiones de producto. El compromiso es el del prototipo,
 con contrato propio en [`prototipo.md`](prototipo.md); el prototipo es la **composición
@@ -152,6 +152,13 @@ Condición: el snapshot está persistido y es resoluble por id, con su catálogo
 reenvío referencia el snapshot, no la receta: la receta puede haber cambiado y lo que se reenvía es
 lo que el usuario vio. Pegar la definición en el mensaje gastaría tokens y abriría la puerta a
 manipulación.
+
+**Construido (corte 5, D296).** El snapshot viaja con la acción y se guarda como campo aditivo del
+mensaje `user` que abre el turno; el pie de cada superficie ofrece «Reenviar @ui:<id>», el token
+entra en el composer con un chip y lo resuelve la tool `read_ui`, que devuelve el snapshot y una
+proyección textual. Al recargar, el turno se pinta como bloque congelado. Una superficie sin acción
+enviada no está congelada y no se reenvía: el cliente lo explica en lugar de mandar un token que el
+host no puede resolver.
 
 ### 3.5 Cancelación
 

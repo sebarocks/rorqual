@@ -6,10 +6,11 @@
  * (`/auth/launch` redirige a `/`) aterrice en el cliente correcto, sin tocar el fallback del modo
  * `web`.
  *
- * `POST /a2ui/sessions/:id/actions` es el otro extremo de una acción de superficie (corte 4): el
- * cliente manda el mensaje `action` de A2UI y el host decide —tool directa o turno— con la
- * resolución de `actions.ts`. La ruta no ejecuta nada por su cuenta: entrega el call al run manager
- * para que la aprobación y el transcript sean los mismos que los de una llamada del agente.
+ * `POST /a2ui/sessions/:id/actions` es el otro extremo de una acción de superficie (cortes 4 y 5):
+ * el cliente manda el mensaje `action` de A2UI, con el snapshot congelado si lo tiene, y el host
+ * decide —tool directa o turno— con la resolución de `actions.ts`. La ruta no ejecuta nada por su
+ * cuenta: entrega el call al run manager para que la aprobación y el transcript sean los mismos que
+ * los de una llamada del agente.
  */
 import type { Component } from "@stroma/core"
 import { HarnessError } from "@rorqual/harness"
@@ -67,8 +68,8 @@ export function a2uiRoutesComponent(): Component {
           const outcome = await dispatchAction(action, {
             surfaces: session.service("a2ui"),
             hasTool: (name) => session.tools.definition(name) !== undefined,
-            startTurn: (input) => runManager.start(params.id, input),
-            invokeTool: (input, call) => runManager.invokeTool(params.id, input, call),
+            startTurn: (input, turn) => runManager.start(params.id, input, turn),
+            invokeTool: (input, call, turn) => runManager.invokeTool(params.id, input, call, turn),
           })
           return new Response(JSON.stringify(outcome), {
             status: 202,

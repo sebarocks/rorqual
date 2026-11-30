@@ -49,13 +49,16 @@
         <div id="approvals" class="approvals" hidden></div>
         <p id="error" class="error" role="alert" hidden></p>
         <form id="composer" class="composer">
-          <textarea
-            id="input"
-            class="composer__input"
-            rows="1"
-            placeholder="Pide una superficie: «muéstrame la ficha del pedido A-42»"
-            aria-label="Mensaje"
-          ></textarea>
+          <div class="composer__field">
+            <div id="refs" class="composer__refs" aria-label="Superficies reenviadas" hidden></div>
+            <textarea
+              id="input"
+              class="composer__input"
+              rows="1"
+              placeholder="Pide una superficie: «muéstrame la ficha del pedido A-42»"
+              aria-label="Mensaje"
+            ></textarea>
+          </div>
           <button id="send" type="submit" class="composer__send" disabled>Enviar</button>
           <button id="cancel" type="button" class="composer__cancel" hidden>Detener</button>
         </form>

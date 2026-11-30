@@ -34,6 +34,13 @@ export interface AgentLoopOptions {
   readonly compaction?: CompactionService
   readonly onTextDelta?: (text: string) => void
   readonly signal?: AbortSignal
+  /**
+   * Superficie A2UI congelada del turno (corte 5, D296).
+   *
+   * Se apunta en el mensaje `user` que abre el turno; el loop no la interpreta ni la manda al
+   * modelo. Un subagente no la usa: su turno es la tarea delegada, sin superficie.
+   */
+  readonly uiSnapshot?: unknown
 }
 
 /**
@@ -53,7 +60,7 @@ export interface AgentLoopResult {
  * responde sin llamadas o se agotan los turnos.
  */
 export async function runLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
-  const { llm, tools, session, prompt, compaction, signal, onTextDelta } = options
+  const { llm, tools, session, prompt, compaction, signal, onTextDelta, uiSnapshot } = options
   const maxTurns = options.maxTurns
   if (!Number.isInteger(maxTurns) || maxTurns < 1) {
     throw new RangeError("maxTurns must be a positive integer")
@@ -65,7 +72,13 @@ export async function runLoop(options: AgentLoopOptions): Promise<AgentLoopResul
   // aparecen donde tocó. `prepare()` es idempotente: sin cambios no escribe.
   await prompt?.prepare()
   signal?.throwIfAborted()
-  await session.append({ role: "user", content: options.input })
+  // El snapshot es metadato aditivo del turno (A2UI, corte 5): viaja en el `user` que lo abre y no
+  // entra en la petición al modelo. El loop no lo interpreta.
+  await session.append({
+    role: "user",
+    content: options.input,
+    ...(uiSnapshot === undefined ? {} : { uiSnapshot }),
+  })
 
   let output = ""
   for (let turn = 0; turn < maxTurns; turn++) {
@@ -130,7 +143,7 @@ export function agentComponent(options: AgentOptions = {}): Component {
       const prompt = ctx.get("prompt") as PromptService | undefined
       const compaction = ctx.get("compaction") as CompactionService | undefined
       const agent: Agent = {
-        async run(input, { signal, onTextDelta } = {}) {
+        async run(input, { signal, onTextDelta, uiSnapshot } = {}) {
           const result = await runLoop({
             llm: ctx.llm,
             tools: ctx.tools,
@@ -141,6 +154,7 @@ export function agentComponent(options: AgentOptions = {}): Component {
             ...(compaction === undefined ? {} : { compaction }),
             ...(signal === undefined ? {} : { signal }),
             ...(onTextDelta === undefined ? {} : { onTextDelta }),
+            ...(uiSnapshot === undefined ? {} : { uiSnapshot }),
           })
           if (result.stopReason === "max-turns") {
             throw new Error(`Agent exceeded the maximum of ${maxTurns} turns`)

@@ -19,7 +19,13 @@ import {
 } from "../a2ui/lib/a2ui/functions.js"
 import { compileCatalog } from "../a2ui/lib/a2ui/catalog.js"
 import { createSurfaceStore } from "../a2ui/lib/a2ui/surface.js"
-import { childLinks, toText } from "../a2ui/lib/a2ui/tree.js"
+import {
+  checkSnapshotSize,
+  MAX_ACTION_BYTES,
+  MAX_SNAPSHOT_BYTES,
+  surfaceOfSnapshot,
+} from "../a2ui/lib/a2ui/snapshot.js"
+import { childLinks, createSnapshot, toText } from "../a2ui/lib/a2ui/tree.js"
 import {
   agentUpdateMessages,
   fixtureMessages,
@@ -206,4 +212,145 @@ Deno.test("fixture: un tipo fuera de catálogo rechaza con código y path", () =
   assertEquals(result.error.path, "/components/3/component")
   assertStringIncludes(result.error.message, "Boton")
   assertEquals(store.list().length, 0)
+})
+
+Deno.test("snapshot: una superficie congelada recompone y se valida contra el catálogo", () => {
+  const store = storeWith()
+  const surface = store.surface(SURFACE_ID)
+  assert(surface !== undefined)
+  const snapshot = createSnapshot(surface, {
+    via: "event",
+    name: "order.cancel",
+    componentId: "cancel",
+  })
+  const checked = surfaceOfSnapshot(snapshot, { catalog })
+  assert(checked.ok, JSON.stringify(checked))
+  assertEquals(checked.surface.id, SURFACE_ID)
+  assertEquals(checked.surface.catalogId, catalog.id)
+  // El snapshot no comparte referencias con la superficie viva: mutar uno no toca la otra.
+  assertEquals(checked.surface.components.size, surface.components.size)
+  assert(checked.surface.components !== surface.components)
+  // El árbol reconstruido pasa el presupuesto del store y produce el mismo texto.
+  const live = toText(surface)
+  assert(live.length > 0)
+  assertEquals(toText(checked.surface), live)
+})
+
+Deno.test("snapshot: uno inventado o corrupto se rechaza con código y path", () => {
+  const store = storeWith()
+  const surface = store.surface(SURFACE_ID)
+  assert(surface !== undefined)
+  const base = () =>
+    createSnapshot(surface, { via: "event", name: "order.cancel", componentId: "cancel" })
+  const cases: readonly [unknown, string][] = [
+    [undefined, "/uiSnapshot"],
+    [{ ...base(), catalogId: "otro:kit@9" }, "/uiSnapshot/catalogId"],
+    [{ ...base(), surfaceId: "" }, "/uiSnapshot/surfaceId"],
+    [{ ...base(), tree: [] }, "/uiSnapshot/tree"],
+    [{ ...base(), dataModel: [1, 2] }, "/uiSnapshot/dataModel"],
+    [{ ...base(), dataModel: undefined }, "/uiSnapshot/dataModel"],
+    [
+      { ...base(), frozenBy: { via: "click", name: "x", componentId: "y" } },
+      "/uiSnapshot/frozenBy",
+    ],
+    [{ ...base(), frozenBy: { via: "event", name: "", componentId: "y" } }, "/uiSnapshot/frozenBy"],
+    [{ ...base(), extra: 1 }, "/uiSnapshot/extra"],
+    [
+      { ...base(), tree: [{ id: "root", component: "Card", child: "fantasma" }] },
+      "/uiSnapshot/tree/root/child",
+    ],
+    [
+      { ...base(), tree: [{ id: "root", component: "Boton" }] },
+      "/uiSnapshot/tree/root/component",
+    ],
+    [
+      {
+        ...base(),
+        tree: base().tree.map((component) =>
+          (component as Record<string, unknown>).id === "cancel"
+            ? { ...(component as Record<string, unknown>), propInventada: 1 }
+            : component
+        ),
+      },
+      "/uiSnapshot/tree/cancel/propInventada",
+    ],
+    [
+      {
+        ...base(),
+        tree: base().tree.map((component) =>
+          (component as Record<string, unknown>).id === "cancel"
+            ? { ...(component as Record<string, unknown>), "@catalogId": "otro:kit@9" }
+            : component
+        ),
+      },
+      "/uiSnapshot/tree/cancel/@catalogId",
+    ],
+    [
+      {
+        ...base(),
+        // `Column` admite `Column` como padre: el grafo llega al ciclo y lo detecta `walk`.
+        tree: [
+          { id: "root", component: "Column", children: ["a"] },
+          { id: "a", component: "Column", children: ["root"] },
+        ],
+      },
+      "/uiSnapshot/tree",
+    ],
+  ]
+  for (const [value, path] of cases) {
+    const checked = surfaceOfSnapshot(value, { catalog })
+    assert(!checked.ok, `no rechazó ${JSON.stringify(value)?.slice(0, 60)}`)
+    assertEquals(checked.error.code, "VALIDATION_FAILED")
+    assertEquals(checked.error.path, path)
+  }
+})
+
+Deno.test("snapshot: el presupuesto de bytes se comprueba antes de persistir", () => {
+  const store = storeWith()
+  const surface = store.surface(SURFACE_ID)
+  assert(surface !== undefined)
+  const snapshot = createSnapshot(surface, {
+    via: "event",
+    name: "order.cancel",
+    componentId: "cancel",
+  })
+  assert(checkSnapshotSize(snapshot).ok)
+  assert(checkSnapshotSize(snapshot, 10).ok === false)
+  const tight = checkSnapshotSize(snapshot, 10)
+  assert(!tight.ok && tight.error.path === "/uiSnapshot")
+  // El cuerpo que transporta el snapshot tiene presupuesto propio y mayor.
+  assertEquals(MAX_SNAPSHOT_BYTES, 64 * 1024)
+  assertEquals(MAX_ACTION_BYTES, 96 * 1024)
+  assert(MAX_ACTION_BYTES > MAX_SNAPSHOT_BYTES)
+})
+
+Deno.test("toText: un @call sin funciones no vacía la proyección", () => {
+  const store = createSurfaceStore({ catalog })
+  assert(
+    store.applyAll([{
+      version: "1.0",
+      createSurface: {
+        surfaceId: "s-call",
+        catalogId: catalog.id,
+        dataModel: {},
+        components: [
+          { id: "root", component: "Column", children: ["t", "kv"] },
+          { id: "t", component: "Text", text: "Hola" },
+          {
+            id: "kv",
+            component: "KeyValue",
+            rows: [{
+              label: "Total",
+              value: { "@call": "formatCurrency", args: { value: 1, currency: "EUR" } },
+            }],
+          },
+        ],
+      },
+    }]).ok,
+  )
+  const surface = store.surface("s-call")
+  assert(surface !== undefined)
+  // El `@call` sin funciones queda sin texto —no revienta— y con ellas se resuelve.
+  assertEquals(toText(surface), "Hola")
+  assertStringIncludes(toText(surface, { functions: rendererFunctions }), "Total: EUR")
 })

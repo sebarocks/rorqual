@@ -130,39 +130,61 @@ export function walk(surface, limits = {}) {
 export function toText(surface, options = {}) {
   const result = walk(surface)
   if (result.error !== undefined) return ""
+  /** Funciones del catálogo, si las hay; un `@call` sin ellas no puede resolver. */
+  const functions = options.functions instanceof Map
+    ? options.functions
+    : isPlainObject(options.functions)
+    ? new Map(Object.entries(options.functions))
+    : undefined
   const lines = []
   for (const { node, scope, index } of result.nodes) {
-    const context = { data: surface.dataModel, scope, index, functions: options.functions }
-    switch (node.component) {
-      case "Text":
-      case "Badge":
-        push(lines, resolve(node.text, context))
-        break
-      case "TextField":
-        push(lines, `${resolve(node.label, context) ?? ""}: ${resolve(node.value, context) ?? ""}`)
-        break
-      case "CheckBox":
-        push(
-          lines,
-          `${resolve(node.label, context) ?? ""}: ${
-            resolve(node.value, context) === true ? "sí" : "no"
-          }`,
-        )
-        break
-      case "Slider":
-      case "Select":
-        push(lines, `${resolve(node.label, context) ?? ""}: ${resolve(node.value, context) ?? ""}`)
-        break
-      case "KeyValue":
-        for (const row of node.rows ?? []) {
-          push(lines, `${resolve(row.label, context) ?? ""}: ${resolve(row.value, context) ?? ""}`)
-        }
-        break
-      default:
-        break
+    const context = { data: surface.dataModel, scope, index, functions }
+    try {
+      linesOf(node, context, lines)
+    } catch {
+      // Un `@call` que no resuelve no vacía la superficie: el nodo queda sin texto y el resto se
+      // proyecta. Es el respaldo textual, no el sitio donde se valida el grafo.
     }
   }
   return lines.join("\n")
+}
+
+/**
+ * Líneas del nodo en la proyección textual.
+ *
+ * @param {Record<string, unknown>} node
+ * @param {Record<string, unknown>} context
+ * @param {string[]} lines
+ */
+function linesOf(node, context, lines) {
+  switch (node.component) {
+    case "Text":
+    case "Badge":
+      push(lines, resolve(node.text, context))
+      break
+    case "TextField":
+      push(lines, `${resolve(node.label, context) ?? ""}: ${resolve(node.value, context) ?? ""}`)
+      break
+    case "CheckBox":
+      push(
+        lines,
+        `${resolve(node.label, context) ?? ""}: ${
+          resolve(node.value, context) === true ? "sí" : "no"
+        }`,
+      )
+      break
+    case "Slider":
+    case "Select":
+      push(lines, `${resolve(node.label, context) ?? ""}: ${resolve(node.value, context) ?? ""}`)
+      break
+    case "KeyValue":
+      for (const row of node.rows ?? []) {
+        push(lines, `${resolve(row.label, context) ?? ""}: ${resolve(row.value, context) ?? ""}`)
+      }
+      break
+    default:
+      break
+  }
 }
 
 /**

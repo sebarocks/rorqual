@@ -150,6 +150,8 @@ export const webA2uiComposition: Composition<LauncherPorts> = {
         hostname,
         port,
         pipeline: ["trust", "identity", "access", "limits", "observe"],
+        // Un fallo interno se registra en la salida del lanzador en vez de perderse.
+        logger: (line) => ports.output(line),
         onListen: (address) => announce(ports, address, launchToken),
       }),
       healthComponent(),

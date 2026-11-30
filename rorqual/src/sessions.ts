@@ -2309,6 +2309,8 @@ function isMessage(value: unknown): value is Message {
   }
   // `toolResult` es metadato de UI y solo existe en el mensaje de una tool (D257).
   if (value.toolResult !== undefined && value.role !== "tool") return false
+  // El snapshot congelado (D296) es metadato del turno y solo existe en el mensaje de usuario.
+  if (value.uiSnapshot !== undefined && value.role !== "user") return false
   if (value.toolCalls === undefined) return true
   if (!Array.isArray(value.toolCalls)) return false
   return value.toolCalls.every((call) =>

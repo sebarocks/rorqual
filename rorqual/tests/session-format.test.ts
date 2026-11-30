@@ -515,3 +515,58 @@ Deno.test("un mensaje tool con toolResult se lee y un toolResult ajeno se aparta
     await other.fiber.dispose()
   }
 })
+
+Deno.test("un mensaje user con uiSnapshot se lee y un uiSnapshot ajeno se aparta (D296)", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const snapshot = {
+    surfaceId: "order-card",
+    catalogId: "rorqual.dev:a2ui-kit@1",
+    tree: [{ id: "root", component: "Text", text: "Hola" }],
+    dataModel: { order: { id: "A-42" } },
+    frozenBy: { via: "event", name: "order.cancel", componentId: "cancel" },
+  }
+  await fileSystem.appendTextFile(
+    "sessions/snap.jsonl",
+    log(
+      header("snap", { v: SESSION_FORMAT_VERSION }),
+      {
+        type: "message",
+        id: "e1",
+        parentId: null,
+        message: { role: "user", content: "hola", uiSnapshot: snapshot },
+      },
+    ),
+  )
+  const ctx = await openStore(fileSystem)
+  try {
+    assertEquals(ctx.sessionStore.quarantined(), [])
+    assertEquals(ctx.sessionStore.history("snap"), [{
+      role: "user",
+      content: "hola",
+      uiSnapshot: snapshot,
+    }])
+  } finally {
+    await ctx.fiber.dispose()
+  }
+
+  const corrupt = new MemorySessionFileSystem()
+  await corrupt.appendTextFile(
+    "sessions/ajena.jsonl",
+    log(
+      header("ajena", { v: SESSION_FORMAT_VERSION }),
+      {
+        type: "message",
+        id: "e1",
+        parentId: null,
+        message: { role: "assistant", content: "hola", uiSnapshot: snapshot },
+      },
+    ),
+  )
+  const other = await openStore(corrupt)
+  try {
+    assertEquals(other.sessionStore.list(), [])
+    assertEquals(other.sessionStore.quarantined()[0]?.id, "ajena")
+  } finally {
+    await other.fiber.dispose()
+  }
+})

@@ -19,11 +19,17 @@ import { HarnessError, memorySessionProvider, toolsProvider } from "@rorqual/har
 import catalogDocument from "../src/a2ui/catalog.json" with { type: "json" }
 import { compileCatalog } from "../../web/a2ui/lib/a2ui/catalog.js"
 import { createSurfaceStore } from "../../web/a2ui/lib/a2ui/surface.js"
+import { surfaceOfSnapshot } from "../../web/a2ui/lib/a2ui/snapshot.js"
+import { createSnapshot } from "../../web/a2ui/lib/a2ui/tree.js"
 import { catalogPrompt, EXAMPLE_MESSAGES } from "../src/a2ui/prompt.ts"
 import {
+  checkedSnapshot,
+  createReadUiTool,
   createRenderUiTool,
   renderUiComponent,
   replaySurfaces,
+  snapshotIds,
+  snapshotIn,
   surfaceAction,
 } from "../src/a2ui/tool.ts"
 import {
@@ -60,13 +66,29 @@ function exampleSurfaces() {
     store,
     actionOf: (surfaceId: string, componentId: string) =>
       surfaceAction(store, surfaceId, componentId),
+    snapshot: (value: unknown) => checkedSnapshot(catalog, value),
+    snapshotOf: () => undefined,
   }
 }
 
-/** Lo que la ruta le dio al run manager: el turno y, si hubo, el call. */
+/** Superficie congelada del ejemplo, como la captura el cliente al enviar una acción. */
+function exampleSnapshot(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  const store = createSurfaceStore({ catalog })
+  assert(store.applyAll(EXAMPLE_MESSAGES).ok)
+  const surface = store.surface("order-card")
+  assert(surface !== undefined)
+  return {
+    ...createSnapshot(surface, { via: "event", name: "order.cancel", componentId: "cancel" }),
+    ...overrides,
+  } as Record<string, unknown>
+}
+
+/** Lo que la ruta le dio al run manager: el turno, el call y el snapshot, si hubo. */
 interface ActionSpy {
   readonly turns: string[]
   readonly calls: { readonly input: string; readonly name: string; readonly toolInput: unknown }[]
+  /** `uiSnapshot` de cada turno abierto, en orden (`undefined` si la acción no traía uno). */
+  readonly snapshotTurns: unknown[]
 }
 
 /** Runtime mínimo para probar la decisión de la ruta sin socket. */
@@ -77,12 +99,14 @@ function actionRuntime(
   return {
     surfaces: exampleSurfaces(),
     hasTool: () => false,
-    startTurn: (input) => {
+    startTurn: (input, turn) => {
       spy.turns.push(input)
+      spy.snapshotTurns.push(turn?.uiSnapshot)
       return Promise.resolve({ id: "run-turn" })
     },
-    invokeTool: (input, call) => {
+    invokeTool: (input, call, turn) => {
       spy.calls.push({ input, name: call.name, toolInput: call.input })
+      spy.snapshotTurns.push(turn?.uiSnapshot)
       return Promise.resolve({ id: "run-tool" })
     },
     createCallId: () => "surface-call-1",
@@ -90,8 +114,12 @@ function actionRuntime(
   }
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+}
+
 function spy(): ActionSpy {
-  return { turns: [], calls: [] }
+  return { turns: [], calls: [], snapshotTurns: [] }
 }
 
 const catalog = compileCatalog(catalogDocument)
@@ -294,7 +322,10 @@ Deno.test("a2ui: si el nombre es una tool, la acción la invoca con su contexto"
   const outcome = await dispatchAction(
     readActionMessage(actionMessage({ name: "write_file", context: { path: "/workspace/a.txt" } })),
     actionRuntime(records, {
-      surfaces: { actionOf: () => ({ name: "write_file", via: "event" }) },
+      surfaces: {
+        ...exampleSurfaces(),
+        actionOf: () => ({ name: "write_file", via: "event" }),
+      },
       hasTool: (name) => name === "write_file",
     }),
   )
@@ -316,7 +347,7 @@ Deno.test("a2ui: la acción se rechaza si no es la declarada o la superficie no 
     () =>
       dispatchAction(
         readActionMessage(actionMessage()),
-        actionRuntime(records, { surfaces: { actionOf: () => undefined } }),
+        actionRuntime(records, { surfaces: { ...exampleSurfaces(), actionOf: () => undefined } }),
       ),
     HarnessError,
     "no están vivos",
@@ -337,7 +368,10 @@ Deno.test("a2ui: la acción se rechaza si no es la declarada o la superficie no 
       dispatchAction(
         readActionMessage(actionMessage()),
         actionRuntime(records, {
-          surfaces: { actionOf: () => ({ name: "order.cancel", via: "functionCall" }) },
+          surfaces: {
+            ...exampleSurfaces(),
+            actionOf: () => ({ name: "order.cancel", via: "functionCall" }),
+          },
         }),
       ),
     HarnessError,
@@ -376,6 +410,170 @@ Deno.test("a2ui: al montar, el host recompone sus superficies y publica el servi
       via: "event",
     })
     assertEquals(surfaces.actionOf("order-card", "title"), undefined)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+// ---------------------------------------------------------------------------------------------
+// Corte 5 (D296): snapshot congelado persistido y reenvío `@ui:`.
+// ---------------------------------------------------------------------------------------------
+
+Deno.test("a2ui: la acción con snapshot abre el turno y el snapshot viaja al run", async () => {
+  const records = spy()
+  const snapshot = exampleSnapshot()
+  const outcome = await dispatchAction(
+    readActionMessage(actionMessage({ uiSnapshot: snapshot })),
+    actionRuntime(records),
+  )
+  assertEquals(outcome, { via: "turn", runId: "run-turn" })
+  const turn = records.snapshotTurns.at(-1)
+  assert(isRecord(turn), "la ruta no pasó el snapshot al turno")
+  assertEquals(turn.surfaceId, "order-card")
+  assertEquals(turn.frozenBy, { via: "event", name: "order.cancel", componentId: "cancel" })
+  // El snapshot se valida como superficie: recomponen sus componentes y su data model.
+  const surface = surfaceOfSnapshot(turn, { catalog })
+  assert(surface.ok, "el snapshot no recompone")
+  assertEquals(surface.surface.components.size, (snapshot.tree as readonly unknown[]).length)
+})
+
+Deno.test("a2ui: una acción sin snapshot sigue abriendo el turno sin él", async () => {
+  const records = spy()
+  await dispatchAction(readActionMessage(actionMessage()), actionRuntime(records))
+  assertEquals(records.snapshotTurns, [undefined])
+})
+
+Deno.test("a2ui: un snapshot que no vale, o de otra acción, se rechaza", async () => {
+  const cases: readonly [Record<string, unknown>, string][] = [
+    [{ ...exampleSnapshot(), tree: [] }, "tree"],
+    [{ ...exampleSnapshot(), catalogId: "otro:catalogo@9" }, "catálogo desconocido"],
+    [{ ...exampleSnapshot(), extra: true }, "clave no permitida"],
+    [{ ...exampleSnapshot(), surfaceId: "otra" }, "no de «order-card»"],
+    [
+      {
+        ...exampleSnapshot(),
+        frozenBy: { via: "event", name: "write_file", componentId: "cancel" },
+      },
+      "no «order.cancel»",
+    ],
+    [
+      {
+        ...exampleSnapshot(),
+        frozenBy: { via: "event", name: "order.cancel", componentId: "otro" },
+      },
+      "lo congeló «otro»",
+    ],
+    [
+      {
+        ...exampleSnapshot(),
+        frozenBy: { via: "functionCall", name: "order.cancel", componentId: "cancel" },
+      },
+      "no un evento",
+    ],
+    [
+      {
+        ...exampleSnapshot(),
+        tree: [{ id: "root", component: "Boton", text: "x" }],
+      },
+      "tipo no declarado",
+    ],
+  ]
+  for (const [snapshot, fragment] of cases) {
+    const records = spy()
+    await assertRejects(
+      () =>
+        dispatchAction(
+          readActionMessage(actionMessage({ uiSnapshot: snapshot })),
+          actionRuntime(records),
+        ),
+      HarnessError,
+      fragment,
+      `no rechazó ${JSON.stringify(snapshot).slice(0, 80)}`,
+    )
+    assertEquals(records.turns, [], "el turno no debía abrirse")
+    assertEquals(records.snapshotTurns, [])
+  }
+})
+
+Deno.test("a2ui: el snapshot se lee del último turno de esa superficie", () => {
+  const older = exampleSnapshot({ dataModel: { order: { id: "A-41", note: "" } } })
+  const newer = exampleSnapshot({ dataModel: { order: { id: "A-42", note: "Sin stock" } } })
+  const messages = [
+    { role: "user", content: "hola" },
+    { role: "user", content: "[Acción de superficie] order.cancel", uiSnapshot: older },
+    { role: "assistant", content: "" },
+    // Otra superficie con snapshot no se confunde con la pedida.
+    { role: "user", content: "x", uiSnapshot: { ...exampleSnapshot(), surfaceId: "vuelo-7" } },
+    // Un snapshot incompleto no cuenta ni para `snapshotIn` ni para `snapshotIds`.
+    { role: "user", content: "x", uiSnapshot: { surfaceId: "rota" } },
+    { role: "user", content: "[Acción de superficie] order.cancel", uiSnapshot: newer },
+  ] as readonly Message[]
+  assertEquals(snapshotIn(messages, "order-card")?.dataModel, newer.dataModel)
+  assertEquals(snapshotIn(messages, "vuelo-7")?.surfaceId, "vuelo-7")
+  assertEquals(snapshotIn(messages, "no-existe"), undefined)
+  assertEquals(snapshotIn(messages, "rota"), undefined)
+  assertEquals(snapshotIds(messages), ["order-card", "vuelo-7"])
+})
+
+Deno.test("a2ui: read_ui resuelve @ui: con la superficie congelada", () => {
+  const snapshot = exampleSnapshot({ dataModel: { order: { id: "A-42", note: "Sin stock" } } })
+  const tool = createReadUiTool({
+    surfaces: {
+      ...exampleSurfaces(),
+      snapshotOf: (id: string) => (id === "order-card" ? snapshot as never : undefined),
+    },
+    messages: () => [{ role: "user", content: "x", uiSnapshot: snapshot }] as readonly Message[],
+  })
+  const result = tool.execute({ surfaceId: "order-card" })
+  const projection = String(tool.modelResult?.(result))
+  assertStringIncludes(projection, "Pedido A-42")
+  // El texto del campo sale del data model del snapshot: es lo que la persona escribió.
+  assertStringIncludes(projection, "Sin stock")
+  assertStringIncludes(projection, "congelada por order.cancel (cancel)")
+  assertStringIncludes(projection, "Acciones declaradas: order.cancel")
+
+  const list = String(tool.modelResult?.(tool.execute({})))
+  assertStringIncludes(list, "order-card")
+
+  const missing = tool.execute({ surfaceId: "otra" })
+  assertStringIncludes(String(tool.modelResult?.(missing)), "INTEGRITY_ERROR")
+  assertThrows(() => tool.execute({ surfaceId: 3 }), TypeError)
+  // El esquema declara `additionalProperties: false` y un id no vacío: se aplica en `execute`.
+  assertThrows(() => tool.execute({ surfaceId: "order-card", extra: 1 }), TypeError)
+  assertThrows(() => tool.execute({ surfaceId: "   " }), TypeError)
+  assertThrows(() => tool.execute({ other: "order-card" }), TypeError)
+  assertThrows(() => tool.execute(null), TypeError)
+})
+
+Deno.test("a2ui: al montar, el historial da el snapshot y la tool read_ui", async () => {
+  const snapshot = exampleSnapshot()
+  const ctx = Context.create()
+  await ctx.use(toolsProvider([])).await()
+  await ctx.use(memorySessionProvider({
+    initialMessages: [
+      {
+        role: "tool",
+        name: "render_ui",
+        content: "superficie order-card",
+        toolResult: { messages: EXAMPLE_MESSAGES },
+      },
+      {
+        role: "user",
+        content: "[Acción de superficie] order.cancel",
+        uiSnapshot: snapshot,
+      },
+    ],
+  })).await()
+  await ctx.use(renderUiComponent()).await()
+  try {
+    const surfaces = ctx.get("a2ui") as A2uiSurfaces
+    assertEquals(surfaces.snapshotOf("order-card")?.surfaceId, "order-card")
+    assertEquals(surfaces.snapshotOf("no-existe"), undefined)
+    const read = ctx.tools.definition("read_ui")
+    assert(read !== undefined, "read_ui no se registró en la sesión")
+    const projection = String(read.modelResult?.(read.execute({ surfaceId: "order-card" })))
+    assertStringIncludes(projection, "superficie «order-card»")
+    assertEquals(read.approval, undefined, "leer no pide aprobación")
   } finally {
     await ctx.fiber.dispose()
   }

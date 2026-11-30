@@ -1,8 +1,9 @@
 /**
- * Acciones de superficie del corte 4 (D295).
+ * Acciones de superficie de los cortes 4 y 5 (D295, D296).
  *
  * Un botón con `action.event` congela la superficie en el cliente y manda al host el mensaje
- * `renderer_to_agent` de A2UI. Este módulo decide qué hacer con él:
+ * `renderer_to_agent` de A2UI, con el snapshot congelado como extensión aditiva. Este módulo decide
+ * qué hacer con él:
  *
  * - **Tool directa.** Si el nombre de la acción es el de una tool registrada en la sesión, el host
  *   entrega el call al ejecutor de tools, sin modelo: mismo ejecutor y misma política de aprobación
@@ -15,12 +16,10 @@
  * con el data model vivo (incluido lo que la persona escribió), y es la entrada de la tool o parte
  * de la entrada del turno.
  */
-import type { ExternalToolCall, RunHandle } from "@rorqual/harness"
+import type { ExternalToolCall, ExternalTurnOptions, RunHandle } from "@rorqual/harness"
 import { HarnessError } from "@rorqual/harness"
+import { checkSnapshotSize, MAX_ACTION_BYTES } from "../../../web/a2ui/lib/a2ui/snapshot.js"
 import type { A2uiSurfaces } from "./service.ts"
-
-/** Límite del cuerpo de una acción: el mensaje es pequeño y llega por un POST propio. */
-const MAX_ACTION_BYTES = 64 * 1024
 
 /** Acción normalizada del mensaje `action` de A2UI v1.0. */
 export interface A2uiAction {
@@ -30,6 +29,8 @@ export interface A2uiAction {
   readonly timestamp: string
   readonly userMessage?: string
   readonly context: Readonly<Record<string, unknown>>
+  /** Superficie congelada que el cliente adjuntó a la acción (corte 5); aún sin validar. */
+  readonly uiSnapshot?: unknown
 }
 
 /** Lo que la ruta ofrece a `dispatchAction`; se separa para poder probar la decisión sin socket. */
@@ -38,10 +39,14 @@ export interface ActionRuntime {
   readonly surfaces: A2uiSurfaces | undefined
   /** Si el nombre resuelve a una tool de la sesión. */
   readonly hasTool: (name: string) => boolean
-  readonly startTurn: (input: string) => Promise<Pick<RunHandle, "id">>
+  readonly startTurn: (
+    input: string,
+    turn?: ExternalTurnOptions,
+  ) => Promise<Pick<RunHandle, "id">>
   readonly invokeTool: (
     input: string,
     call: ExternalToolCall,
+    turn?: ExternalTurnOptions,
   ) => Promise<Pick<RunHandle, "id">>
   /** Por defecto `crypto.randomUUID()` con prefijo `surface_`. */
   readonly createCallId?: () => string
@@ -58,6 +63,11 @@ export type ActionOutcome =
  * El sobre es el de A2UI (`renderer_to_agent.json`): `version` y **una sola** clave de tipo. Los
  * campos obligatorios de la acción son los de la especificación; `context` es un objeto y
  * `userMessage` un string. Cualquier otra cosa es `invalid_input` con un motivo legible.
+ *
+ * `uiSnapshot` es la extensión del corte 5: la superficie congelada que el cliente adjunta para que
+ * el turno sobreviva a la recarga. Aquí solo se comprueba su forma —objeto y tamaño—; contra el
+ * catálogo y el presupuesto del store se valida en `dispatchAction`, que es donde hay superficie y
+ * catálogo con los que compararla.
  */
 export function readActionMessage(value: unknown): A2uiAction {
   if (!isRecord(value)) {
@@ -80,6 +90,13 @@ export function readActionMessage(value: unknown): A2uiAction {
   if (action.userMessage !== undefined && typeof action.userMessage !== "string") {
     throw invalid("action.userMessage debe ser un string")
   }
+  if (action.uiSnapshot !== undefined) {
+    if (!isRecord(action.uiSnapshot)) throw invalid("action.uiSnapshot debe ser un objeto")
+    const size = checkSnapshotSize(action.uiSnapshot)
+    // El tope es del protocolo, no de la forma: el cliente ya corta antes de mandarlo y el arnés
+    // repite la comprobación. `payload_too_large` es el mismo código que usa el run manager.
+    if (!size.ok) throw new HarnessError("payload_too_large", size.error.message)
+  }
   return {
     name,
     surfaceId,
@@ -87,6 +104,7 @@ export function readActionMessage(value: unknown): A2uiAction {
     timestamp,
     ...(action.userMessage === undefined ? {} : { userMessage: action.userMessage }),
     context: action.context === undefined ? {} : action.context,
+    ...(action.uiSnapshot === undefined ? {} : { uiSnapshot: action.uiSnapshot }),
   }
 }
 
@@ -115,6 +133,11 @@ export function composeActionInput(action: A2uiAction): string {
  * desde el host, y una superficie que no está viva no puede disparar nada. Rechaza con
  * `invalid_input` una acción que no es la declarada por el componente —el payload no manda— y una
  * `functionCall`, que el renderer resuelve sin volver al host.
+ *
+ * El snapshot adjunto (corte 5) se valida contra el catálogo y contra la superficie viva antes de
+ * abrir el run: tiene que ser el de la misma superficie y la de la misma acción que el host
+ * resolvió. Un snapshot que no cuadra se rechaza con `400`; no se corrige ni se completa en el host,
+ * porque el valor está en guardar lo que la persona vio, no lo que el host cree recordar.
  */
 export async function dispatchAction(
   action: A2uiAction,
@@ -146,8 +169,9 @@ export async function dispatchAction(
     )
   }
   const input = composeActionInput(action)
+  const turn = readTurn(action, runtime.surfaces)
   if (!runtime.hasTool(action.name)) {
-    const run = await runtime.startTurn(input)
+    const run = await runtime.startTurn(input, turn)
     return { via: "turn", runId: run.id }
   }
   const createCallId = runtime.createCallId ?? (() => `surface_${crypto.randomUUID()}`)
@@ -156,8 +180,51 @@ export async function dispatchAction(
     name: action.name,
     input: action.context,
   }
-  const run = await runtime.invokeTool(input, call)
+  const run = await runtime.invokeTool(input, call, turn)
   return { via: "tool", runId: run.id, callId: call.id }
+}
+
+/**
+ * Snapshot que acompaña al turno, ya validado contra el catálogo y la superficie viva.
+ *
+ * `undefined` cuando la acción no trae snapshot: una acción sin superficie congelada sigue siendo
+ * válida y abre el turno como antes del corte 5. Un snapshot presente que no recompone, que es de
+ * otra superficie o que declara otra acción es `invalid_input`: el turno no se abre.
+ */
+function readTurn(
+  action: A2uiAction,
+  surfaces: A2uiSurfaces,
+): ExternalTurnOptions | undefined {
+  if (action.uiSnapshot === undefined) return undefined
+  const checked = surfaces.snapshot(action.uiSnapshot)
+  if (!checked.ok) {
+    throw new HarnessError(
+      "invalid_input",
+      `el snapshot de la acción no vale: ${checked.error.path}: ${checked.error.message}`,
+    )
+  }
+  const snapshot = checked.snapshot
+  if (snapshot.surfaceId !== action.surfaceId) {
+    throw invalid(
+      `el snapshot es de la superficie «${snapshot.surfaceId}», no de «${action.surfaceId}»`,
+    )
+  }
+  if (snapshot.frozenBy.name !== action.name) {
+    throw invalid(
+      `el snapshot declara la acción «${snapshot.frozenBy.name}», no «${action.name}»`,
+    )
+  }
+  if (snapshot.frozenBy.componentId !== action.sourceComponentId) {
+    throw invalid(
+      `el snapshot lo congeló «${snapshot.frozenBy.componentId}», no «${action.sourceComponentId}»`,
+    )
+  }
+  if (snapshot.frozenBy.via !== "event") {
+    throw invalid(
+      `el snapshot declara una acción «${snapshot.frozenBy.via}», no un evento de superficie`,
+    )
+  }
+  return { uiSnapshot: snapshot }
 }
 
 /**

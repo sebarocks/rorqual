@@ -32,6 +32,7 @@ import a2uiRenderer from "../../../web/a2ui/lib/a2ui/renderer.js" with { type: "
 import a2uiStyles from "../../../web/a2ui/styles.css" with { type: "text" }
 import a2uiThemes from "../../../web/a2ui/themes.css" with { type: "text" }
 import a2uiSurface from "../../../web/a2ui/lib/a2ui/surface.js" with { type: "text" }
+import a2uiSnapshot from "../../../web/a2ui/lib/a2ui/snapshot.js" with { type: "text" }
 import a2uiTree from "../../../web/a2ui/lib/a2ui/tree.js" with { type: "text" }
 
 const TABLE: AssetTable = assetTableFromTexts({
@@ -58,6 +59,7 @@ const TABLE: AssetTable = assetTableFromTexts({
   "a2ui/lib/a2ui/functions.js": a2uiFunctions,
   "a2ui/lib/a2ui/binding.js": a2uiBinding,
   "a2ui/lib/a2ui/tree.js": a2uiTree,
+  "a2ui/lib/a2ui/snapshot.js": a2uiSnapshot,
   "a2ui/lib/a2ui/protocol.js": a2uiProtocol,
   "a2ui/lib/a2ui/renderer.js": a2uiRenderer,
   "a2ui/lib/a2ui/surface.js": a2uiSurface,

@@ -58,12 +58,16 @@ const check = (label: string, ok: boolean): void => {
 }
 
 /**
- * Ruta pública de un import relativo a la ruta del módulo que lo hace. Un bare specifier no lo
+ * Ruta pública de un import de módulo. Un relativo se resuelve contra el módulo que lo hace; un
+ * absoluto (`/a2ui/…`) ya es una ruta pública y se normaliza tal cual. Un bare specifier no lo
  * sirve ningún host, así que devuelve `undefined` y no se comprueba.
  */
 function resolveModuleRoute(from: string, specifier: string): string | undefined {
-  if (!specifier.startsWith(".")) return undefined
-  const segments = from.slice(0, from.lastIndexOf("/") + 1).split("/").filter((part) => part !== "")
+  const absolute = specifier.startsWith("/")
+  if (!absolute && !specifier.startsWith(".")) return undefined
+  const segments = absolute
+    ? []
+    : from.slice(0, from.lastIndexOf("/") + 1).split("/").filter((part) => part !== "")
   for (const part of specifier.split("/")) {
     if (part === "" || part === ".") continue
     if (part === "..") segments.pop()

@@ -3,7 +3,9 @@ import { executeToolCall } from "./agent.ts"
 import type {
   Agent,
   ExternalToolCall,
+  ExternalTurnOptions,
   HarnessEvents,
+  Message,
   RunHandle,
   RunManager,
   RunResult,
@@ -14,6 +16,15 @@ import { HarnessError } from "./errors.ts"
 
 export interface RunManagerOptions {
   readonly createId?: () => string
+  /**
+   * Tope de bytes del `uiSnapshot` de un turno externo (corte 5, D296).
+   *
+   * El snapshot de una superficie es un mensaje A2UI completo —componentes y data model— y el
+   * límite del protocolo son 64 KB por lote; el default es ese mismo número. Un snapshot mayor se
+   * descarta con `payload_too_large` antes de abrir el run: el transcript no guarda algo que el
+   * cliente no debería haber mandado.
+   */
+  readonly maxSnapshotBytes?: number
 }
 
 interface ActiveRun {
@@ -32,6 +43,34 @@ interface RunRuntime {
 
 export function runManagerComponent(options: RunManagerOptions = {}): Component {
   const createId = options.createId ?? (() => crypto.randomUUID())
+  const maxSnapshotBytes = options.maxSnapshotBytes ?? 64 * 1024
+
+  /**
+   * Comprueba el snapshot de un turno externo sin interpretarlo.
+   *
+   * El arnés no conoce A2UI: el llamador ya lo validó contra su catálogo. Aquí solo se comprueba
+   * que sea serializable y que quepa, porque el mensaje `user` del transcript lo conserva entero.
+   */
+  const checkSnapshot = (snapshot: unknown): void => {
+    let bytes
+    try {
+      bytes = new TextEncoder().encode(JSON.stringify(snapshot)).byteLength
+    } catch {
+      throw new HarnessError("invalid_input", "uiSnapshot is not serializable")
+    }
+    if (bytes > maxSnapshotBytes) {
+      throw new HarnessError(
+        "payload_too_large",
+        `uiSnapshot exceeds ${maxSnapshotBytes} bytes`,
+      )
+    }
+  }
+
+  /** Mensaje `user` de un turno externo: el texto que ve la persona y, si hay, su superficie. */
+  const externalTurn = (input: string, turn: ExternalTurnOptions | undefined): Message => {
+    if (turn?.uiSnapshot === undefined) return { role: "user", content: input }
+    return { role: "user", content: input, uiSnapshot: turn.uiSnapshot }
+  }
   return {
     inject: ["sessionStore", "sessionRuns", "events"],
     provide: ["runManager"],
@@ -50,7 +89,11 @@ export function runManagerComponent(options: RunManagerOptions = {}): Component 
         sessionId: string,
         input: string,
         body: (runtime: RunRuntime) => Promise<string>,
+        turn?: ExternalTurnOptions,
       ): Promise<RunHandle> => {
+        // El snapshot se comprueba antes de abrir el run: un turno rechazado por tamaño no puede
+        // dejar un `run.started` publicado ni un lease tomado.
+        if (turn?.uiSnapshot !== undefined) checkSnapshot(turn.uiSnapshot)
         // Abrir la sesión puede montar su árbol; a partir de ahí el lease es la autoridad.
         const session = await ctx.sessionStore.open(sessionId)
         if (!session) {
@@ -113,22 +156,31 @@ export function runManagerComponent(options: RunManagerOptions = {}): Component 
       }
 
       const manager: RunManager = {
-        start(sessionId, input) {
+        start(sessionId, input, turn) {
           return launch(
             sessionId,
             input,
-            ({ agent, signal, onTextDelta }) => agent.run(input, { signal, onTextDelta }),
+            ({ agent, signal, onTextDelta }) =>
+              agent.run(input, {
+                signal,
+                onTextDelta,
+                // El turno del agente apunta la superficie igual que el del tool externo; sin esto
+                // la acción que abre turno perdía el snapshot y no sobrevivía a la recarga.
+                ...(turn?.uiSnapshot === undefined ? {} : { uiSnapshot: turn.uiSnapshot }),
+              }),
+            turn,
           )
         },
-        invokeTool(sessionId, input, call: ExternalToolCall) {
+        invokeTool(sessionId, input, call: ExternalToolCall, turn) {
           return launch(sessionId, input, async ({ session, tools, signal }) => {
-            // El turno externo se apunta como cualquier otro: lo que vio la persona, el tool call
-            // explícito y su resultado. El modelo del turno siguiente ve el par `assistant`/`tool`.
-            await session.append({ role: "user", content: input })
+            // El turno externo se apunta como cualquier otro: lo que vio la persona —y la superficie
+            // de la que salió la acción, si la trae—, el tool call explícito y su resultado. El
+            // modelo del turno siguiente ve el par `assistant`/`tool`; el snapshot no le llega.
+            await session.append(externalTurn(input, turn))
             await session.append({ role: "assistant", content: "", toolCalls: [call] })
             const outcome = await executeToolCall(tools, session, call, signal)
             return outcome.content
-          })
+          }, turn)
         },
         cancel(sessionId) {
           const run = active.get(sessionId)

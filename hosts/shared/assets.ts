@@ -68,6 +68,7 @@ export const ASSET_ENTRIES: readonly AssetEntry[] = Object.freeze([
   { route: "/a2ui/lib/a2ui/binding.js", file: "a2ui/lib/a2ui/binding.js", contentType: JS },
   { route: "/a2ui/lib/a2ui/functions.js", file: "a2ui/lib/a2ui/functions.js", contentType: JS },
   { route: "/a2ui/lib/a2ui/tree.js", file: "a2ui/lib/a2ui/tree.js", contentType: JS },
+  { route: "/a2ui/lib/a2ui/snapshot.js", file: "a2ui/lib/a2ui/snapshot.js", contentType: JS },
   { route: "/a2ui/lib/a2ui/protocol.js", file: "a2ui/lib/a2ui/protocol.js", contentType: JS },
   { route: "/a2ui/lib/a2ui/renderer.js", file: "a2ui/lib/a2ui/renderer.js", contentType: JS },
   { route: "/a2ui/lib/a2ui/surface.js", file: "a2ui/lib/a2ui/surface.js", contentType: JS },

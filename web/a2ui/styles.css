@@ -1001,6 +1001,35 @@ textarea.a2ui-input {
   border-top: 1px dashed var(--border-strong);
 }
 
+.surface__foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: var(--s2);
+}
+
+.surface__refer {
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--muted);
+  font-family: var(--font-mono);
+}
+
+.surface__refer:hover,
+.surface__refer:focus-visible {
+  border-color: var(--focus);
+  color: var(--ink);
+}
+
+/* Marca `@ui:<id>` en el transcript: el mismo token que crea el chip del composer (corte 5). */
+.md-surface-ref {
+  padding: 0 4px;
+  border-radius: var(--r-pill);
+  background: var(--accent-weak);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 0.95em;
+}
+
 .surface__caption {
   margin-bottom: var(--s2);
   color: var(--muted);
@@ -1086,6 +1115,53 @@ textarea.a2ui-input {
   border-radius: var(--r3);
   background: var(--surface);
   box-shadow: var(--shadow-2);
+}
+
+.composer__field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--s2);
+  min-width: 0;
+}
+
+.composer__refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+
+.composer__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 2px var(--s2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+}
+
+.composer__chip[data-state="unknown"] {
+  border-style: dashed;
+  color: var(--muted);
+}
+
+.composer__chip-drop {
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.composer__chip-drop:hover,
+.composer__chip-drop:focus-visible {
+  color: var(--danger);
 }
 
 .composer__input {

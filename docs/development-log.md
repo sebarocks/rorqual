@@ -3951,19 +3951,19 @@ su cliente en `web/a2ui/` y sus rutas son `/` → `/a2ui/` y `/a2ui/catalog.json
 toca: conserva su cliente, su fallback y su tabla de assets.
 
 **Por qué no un artefacto.** Un modo artefacto no puede importar `@rorqual/harness`; A2UI necesita
-el carrier, las rutas de sesión, SSE y aprobaciones. Reimplementarlo dentro del artefacto o abrir una
-costura «web como servicio» es un proyecto, no un empaquetado; además el artefacto se instala, se
-aprueba y se activa en el arranque siguiente, sin HMR, y corre con el privilegio del proceso. Queda
-para cuando el modo esté estable y exista esa costura.
+el carrier, las rutas de sesión, SSE y aprobaciones. Reimplementarlo dentro del artefacto o abrir
+una costura «web como servicio» es un proyecto, no un empaquetado; además el artefacto se instala,
+se aprueba y se activa en el arranque siguiente, sin HMR, y corre con el privilegio del proceso.
+Queda para cuando el modo esté estable y exista esa costura.
 
 **Cliente y assets.** El cliente es `web/a2ui/`, con su shell y el núcleo puro en
 `web/a2ui/lib/a2ui/`; los assets se sirven por el puerto compartido con rutas `/a2ui/…` y el modo
 `web` no cambia. `assetsUiComponent` gana un `fallback` opcional (`/a2ui/`) para que una ruta de SPA
-desconocida no sirva el cliente del modo `web`. La raíz del modo redirige al shell para que el enlace
-de lanzamiento aterrice en el cliente correcto.
+desconocida no sirva el cliente del modo `web`. La raíz del modo redirige al shell para que el
+enlace de lanzamiento aterrice en el cliente correcto.
 
-**Estado.** El catálogo v1 y el núcleo puro están implementados y probados; el cliente del modo sirve
-su shell y compila el catálogo. El renderer de superficies es el corte siguiente.
+**Estado.** El catálogo v1 y el núcleo puro están implementados y probados; el cliente del modo
+sirve su shell y compila el catálogo. El renderer de superficies es el corte siguiente.
 
 **Validación.** `deno check launcher/mod.ts`, `deno lint`, `deno task test` (1512) y
 `deno task test:node` (1512) en 0. La prueba del modo cubre la redirección de la raíz, el shell, el
@@ -3972,9 +3972,9 @@ catálogo y el fallback de SPA.
 ## Modos `web-basic` y `web-a2ui`; assets en `web/basic/` (D290)
 
 **D290 · Los modos de cliente se llaman `web-basic` y `web-a2ui`, y los assets del básico viven en
-`web/basic/`.** El renombre separa la familia web y deja un árbol de assets por cliente: `web/basic/`
-para el cliente clásico y `web/a2ui/` para el A2UI. Las rutas públicas no cambian: `/` para el
-básico y `/a2ui/` para el A2UI.
+`web/basic/`.** El renombre separa la familia web y deja un árbol de assets por cliente:
+`web/basic/` para el cliente clásico y `web/a2ui/` para el A2UI. Las rutas públicas no cambian: `/`
+para el básico y `/a2ui/` para el A2UI.
 
 **Contrato.** `webComposition` pasa a `webBasicComposition` (`launcher/src/modes/web-basic.ts`) y
 `a2uiComposition` a `webA2uiComposition` (`launcher/src/modes/web-a2ui.ts`); `defaultModes` registra
@@ -3989,9 +3989,9 @@ el host Node sigue leyendo por el catálogo; el smoke del cliente básico sigue 
 como registro de la decisión de la composición y este `D290` corrige los nombres. El histórico
 —`archive/` y las etapas anteriores del log— no se reescribe.
 
-**Validación.** `deno check` de entrypoints, `deno lint`, `deno task test` (1512), `deno task
-test:node` (1512), `test:modes:deno/node/bun` (21/21) y `deno task smoke:web` en 0. La tabla de
-assets de los tres hosts se comprobó con `/`, `/app.js` y `/a2ui/`.
+**Validación.** `deno check` de entrypoints, `deno lint`, `deno task test` (1512) y `test:node`
+(1512), `test:modes:deno/node/bun` (21/21) y `deno task smoke:web` en 0. La tabla de assets de los
+tres hosts se comprobó con `/`, `/app.js` y `/a2ui/`.
 
 ## Prototipo A2UI — el renderer vanilla cierra el corte 2 (D291, D292)
 
@@ -4017,31 +4017,31 @@ badge, key-value, campos, casilla, slider, select, lista con plantilla y `@index
 la prueba lo aplica al store real, así que no puede desviarse del contrato en silencio. El cliente
 gana el shell de transcript, los controles de verificación y la trayectoria; `themes.css` es una
 copia del contrato v2 generado en `research/a2ui/temas/`, porque el cliente se sirve sin bundler y
-`research/` no se publica. La copia no se confía a la memoria: `deno task check:themes` compara
-byte a byte con el generado y comprueba los cinco temas por modo.
+`research/` no se publica. La copia no se confía a la memoria: `deno task check:themes` compara byte
+a byte con el generado y comprueba los cinco temas por modo.
 
 **El cliente todavía no recibe superficies del agente.** El corte 2 se verifica con el fixture; la
 tool `render_ui`, el canal por `toolResult` y el SSE de superficies son el corte 3. El congelado y
 el snapshot ya son los definitivos: al disparar una `action.event`, el renderer pone `inert` y el
 cliente captura `createSnapshot` en el mensaje del turno, con `userMessage` y `context` resueltos.
 
-**D292 · El store de superficies es dueño de una copia.** Al probar «Reiniciar fixture» apareció
-que el store aliasaba el `dataModel` del `createSurface`: un `updateDataModel` local mutaba el
-mensaje de origen y volver a aplicar el mismo fixture traía el texto escrito. El contrato necesita
-que reenviar mensajes —recarga, fork, snapshot— reproduzca la superficie original, así que
+**D292 · El store de superficies es dueño de una copia.** Al probar «Reiniciar fixture» apareció que
+el store aliasaba el `dataModel` del `createSurface`: un `updateDataModel` local mutaba el mensaje
+de origen y volver a aplicar el mismo fixture traía el texto escrito. El contrato necesita que
+reenviar mensajes —recarga, fork, snapshot— reproduzca la superficie original, así que
 `createSurface`, `updateComponents` y `updateDataModel` copian en profundidad lo que reciben. Es
 aditivo para el protocolo y hay una prueba que lo fija.
 
-**Validación.** `deno task check`, `deno task check:themes`, `deno task test` (1520) y `deno task
-test:node` (1520) en 0; `test:modes:deno/node/bun` (21/21) y `deno task smoke:web` en 0. Los
-archivos tocados pasan `deno fmt --check` y `deno lint`; el repo conserva deuda previa de formato en
-`docs/` y dos avisos de `deno lint` en `rorqual/tests`, ajenos a este cambio. La puerta del corte se
-comprobó además en Chromium headless por CDP contra el cliente servido: superficie dibujada con el
-kit, input que escribe el data model, `updateDataModel` + `updateComponents` sin remontar la tarjeta,
-foco y cursor conservados y texto en curso intacto, `action.event` congelada e inerte con snapshot
-(`catalogId`, `orderId` y `refund` resueltos), rechazo `VALIDATION_FAILED` con `/components/3/component`,
-reinicio que descongela y redibuja, los cinco temas en claro y oscuro con sus tokens, y cero errores
-de consola.
+**Validación.** `deno task check`, `deno task check:themes`, `deno task test` (1520) y `test:node`
+(1520) en 0; `test:modes:deno/node/bun` (21/21) y `deno task smoke:web` en 0. Los archivos tocados
+pasan `deno fmt --check` y `deno lint`; el repo conserva deuda previa de formato en `docs/` y dos
+avisos de `deno lint` en `rorqual/tests`, ajenos a este cambio. La puerta del corte se comprobó
+además en Chromium headless por CDP contra el cliente servido: superficie dibujada con el kit, input
+que escribe el data model, `updateDataModel` + `updateComponents` sin remontar la tarjeta, foco y
+cursor conservados y texto en curso intacto, `action.event` congelada e inerte con snapshot
+(`catalogId`, `orderId` y `refund` resueltos), rechazo `VALIDATION_FAILED` con
+`/components/3/component`, reinicio que descongela y redibuja, los cinco temas en claro y oscuro con
+sus tokens, y cero errores de consola.
 
 ## Prototipo A2UI — `render_ui` y el cliente real (corte 3, D293, D294)
 
@@ -4055,13 +4055,14 @@ entrada. Sin esa entrada el perfil cae al árbol mínimo y el cliente no recibe 
 es visible, no silencioso.
 
 El prompt no es una copia del JSON del catálogo a mano: `launcher/src/a2ui/prompt.ts` lo deriva del
-documento —instrucciones, componentes con props, funciones y un ejemplo— y la suite aplica el ejemplo
-al store real, así que el catálogo y el prompt no pueden separarse. El ejemplo son 6 KB por
+documento —instrucciones, componentes con props, funciones y un ejemplo— y la suite aplica el
+ejemplo al store real, así que el catálogo y el prompt no pueden separarse. El ejemplo son 6 KB por
 descripción de tool, no por turno. La tool valida el lote con el mismo núcleo puro que usa el
 renderer y devuelve `{ messages }` como `toolResult`; la proyección al modelo es una línea por
-superficie tocada. Un lote rechazado devuelve `{ error: { code, path, message } }`, no una excepción,
-para que el modelo corrija. `applyAll` pasa a ser **atómico** y conserva la identidad de las
-superficies existentes: reenviar el historial no puede dejar una superficie a medias ni remontarla.
+superficie tocada. Un lote rechazado devuelve `{ error: { code, path, message } }`, no una
+excepción, para que el modelo corrija. `applyAll` pasa a ser **atómico** y conserva la identidad de
+las superficies existentes: reenviar el historial no puede dejar una superficie a medias ni
+remontarla.
 
 **D294 · El cliente `web-a2ui` es una conversación real que reconstruye el historial.** La shell del
 corte 2 se sustituye por un cliente de sesión: crea o reanuda una sesión (localStorage), consume
@@ -4074,9 +4075,9 @@ superficie la congela con su snapshot local (data model incluido) y deja un regi
 transcript; enviarla al agente con su tool call y su aprobación es el corte 4.
 
 El cliente comparte la capa de transporte y transcript de `web-basic` por URL (`/lib/api.js`,
-`/lib/sse.js`, `/lib/streaming.js`, `/lib/run-state.js`, `/lib/markdown.js`, `/lib/approval.js`): son
-módulos genéricos y estables, y duplicarlos habría creado dos clientes que se separan. Lo propio de
-A2UI —catálogo, store, renderer, temas, transcripción con superficies— vive en `web/a2ui/`.
+`/lib/sse.js`, `/lib/streaming.js`, `/lib/run-state.js`, `/lib/markdown.js`, `/lib/approval.js`):
+son módulos genéricos y estables, y duplicarlos habría creado dos clientes que se separan. Lo propio
+de A2UI —catálogo, store, renderer, temas, transcripción con superficies— vive en `web/a2ui/`.
 
 **Validación.** `deno task check`, `check:no-host`, `check:themes`, `test` (1528) y `test:node`
 (1528) en 0; `test:modes:deno/node/bun` (21/21) y `smoke:web` en 0. La suite nueva cubre prompt,
@@ -4090,8 +4091,8 @@ data model local en el snapshot; cero errores de consola. El `.jsonl` conserva e
 
 ## Prototipo A2UI — la acción de superficie (corte 4, D295)
 
-**D295 · La acción de una superficie vuelve al host y resuelve a tool o a turno.** El corte 3 dejó la
-superficie congelada con su snapshot local y el envío pendiente. El corte 4 cierra el camino: el
+**D295 · La acción de una superficie vuelve al host y resuelve a tool o a turno.** El corte 3 dejó
+la superficie congelada con su snapshot local y el envío pendiente. El corte 4 cierra el camino: el
 cliente manda al host el mensaje `action` de A2UI y el host decide. La regla del prototipo es
 determinista: si `action.event.name` es el nombre de una tool registrada en la sesión, se ejecuta
 directo, sin modelo y con la aprobación del perfil; si no, la acción abre un turno con el
@@ -4099,15 +4100,15 @@ directo, sin modelo y con la aprobación del perfil; si no, la acción abre un t
 funciones de v1.0 sigue fuera, así que la función del catálogo que resuelve a una tool no existe en
 el prototipo; el camino directo es el nombre del evento.
 
-**La superficie no gana un régimen de confianza.** La acción se resuelve desde la superficie viva del
-host, no desde el payload: una superficie o un componente que el host no tiene se rechazan con `409`
-y una acción que no es la declarada por el componente, con `400`. El `context` ya viene resuelto por
-el renderer con el data model vivo (incluido lo que la persona escribió) y es la entrada de la tool.
-El call entra por el mismo `tools.execute` que una llamada del agente y pasa por la misma política de
-aprobación; la tarjeta muestra el `kind`, el `summary`, los detalles y el origen —superficie,
-componente y acción—, que el cliente pinta porque es quien la disparó. Los valores del `context` son
-los que la persona ve y edita: el host valida la acción y el componente, no reescribe los argumentos,
-y la aprobación enseña los que la tool recibiría.
+**La superficie no gana un régimen de confianza.** La acción se resuelve desde la superficie viva
+del host, no desde el payload: una superficie o un componente que el host no tiene se rechazan con
+`409` y una acción que no es la declarada por el componente, con `400`. El `context` ya viene
+resuelto por el renderer con el data model vivo (incluido lo que la persona escribió) y es la
+entrada de la tool. El call entra por el mismo `tools.execute` que una llamada del agente y pasa por
+la misma política de aprobación; la tarjeta muestra el `kind`, el `summary`, los detalles y el
+origen —superficie, componente y acción—, que el cliente pinta porque es quien la disparó. Los
+valores del `context` son los que la persona ve y edita: el host valida la acción y el componente,
+no reescribe los argumentos, y la aprobación enseña los que la tool recibiría.
 
 **`RunManager.invokeTool` es la pieza del núcleo.** Un run cuyo cuerpo no es el modelo sino un tool
 call apuntado por un llamador externo: abre la sesión, toma el lease, publica `run.started`, apunta
@@ -4142,11 +4143,74 @@ en `Message.uiSnapshot` y resolverlo para el reenvío `@ui:` es el corte 5.
 (1539) en 0; `test:modes:deno` (21/21) en 0. Nuevas:
 [`run-invoke.test.ts`](../rorqual/tests/run-invoke.test.ts) cubre el turno externo, la aprobación
 concedida y denegada, el error de una tool inexistente y los eventos del run;
-[`a2ui.test.ts`](../launcher/tests/a2ui.test.ts) cubre la lectura y el rechazo del mensaje de acción,
-la composición del turno, la resolución contra la superficie viva, el replay del historial y la
-decisión tool/turno. El corte se comprobó además contra el host servido con un stub de Chat
+[`a2ui.test.ts`](../launcher/tests/a2ui.test.ts) cubre la lectura y el rechazo del mensaje de
+acción, la composición del turno, la resolución contra la superficie viva, el replay del historial y
+la decisión tool/turno. El corte se comprobó además contra el host servido con un stub de Chat
 Completions: por HTTP (superficie desconocida 409, acción no declarada 400, tool directa con
 aprobación y archivo escrito, superficie resuelta tras el turno y turno con el contexto en la
 entrada), y en Chromium headless por CDP (congelado con el data model local, tarjeta con origen,
 permitir una vez, chip y resultado, trayectoria completa, recarga con el turno y el par tool, acción
 sin tool que abre turno y ninguna aprobación, cero errores de consola).
+
+## Prototipo A2UI — el snapshot congelado y el reenvío `@ui:` (corte 5, D296)
+
+**D296 · El snapshot congelado viaja con la acción y se persiste; `@ui:<surfaceId>` lo vuelve a
+leer.** El corte 4 congelaba la superficie y la pintaba en el turno, pero al recargar el turno se
+veía como el texto compuesto y la superficie volvía viva: el congelado no sobrevivía ni se podía
+reenviar. El corte 5 cierra las dos mitades sin abrir transporte nuevo.
+
+**El snapshot es metadato del cliente, no contenido del modelo.** Viaja dentro del mensaje `action`
+(`action.uiSnapshot`) y el host lo recompone con `surfaceOfSnapshot` y el **mismo validador del
+store** (`validateComponents` y `validateSurface`): exige `surfaceId`, `catalogId`, `tree`,
+`dataModel` y `frozenBy`, que `surfaceId`, `frozenBy.name`, `frozenBy.componentId` y `frozenBy.via`
+coincidan con la acción, que cada componente y cada prop existan en el catálogo y que el snapshot no
+pase de 64 KB. El cuerpo de la acción que lo transporta —sobre y escapes incluidos— tiene su propio
+tope de 96 KB, para que el sobre no convierta un snapshot legal en un cuerpo rechazado. Un snapshot
+inventado, corrupto o desmedido se rechaza con `VALIDATION_FAILED` y `path`, o con
+`payload_too_large`; el arnés repite el tope del snapshot antes de abrir el run, así que un `.jsonl`
+no puede crecer por esta vía. El host lo escribe como campo aditivo del mensaje `user` que abre el
+turno, por los dos caminos del run manager: `invokeTool` y `start`. `Message.uiSnapshot` es
+opcional, no hay entrada nueva ni cambio de versión de sesión, y el turno que ve el modelo sigue
+siendo el texto compuesto. Al recargar, el cliente pinta ese turno como bloque congelado e inerte
+con el data model de la acción, y la superficie viva continúa porque el snapshot no toca el
+historial de `render_ui`.
+
+**El reenvío es texto y una tool, no un sobre nuevo.** El pie de cada superficie ofrece «Reenviar
+@ui:<id>»; el token entra en el composer con un chip, se crea también escribiéndolo a mano y se
+retira borrándolo o con su «×». Al enviar, el modelo resuelve el token llamando a la tool `read_ui`
+(el host solo la expone y busca el último snapshot persistido de esa superficie); la tool devuelve
+el snapshot más una proyección textual (`toText`), no un volcado JSON: el modelo recibe lo que la
+superficie dice y las acciones que declara, y el árbol queda para el cliente, que es quien pinta. Un
+id sin snapshot se rechaza con `INTEGRITY_ERROR` en la tool y el cliente explica que una superficie
+sin acción enviada no está congelada. `toText` deja de lanzar cuando un `@call` no resuelve: un
+componente que el cliente no puede evaluar no vacía la proyección.
+
+**Revisión del corte.** La primera versión persistía el snapshot solo en `invokeTool`; el turno del
+agente lo validaba y lo descartaba, así que una acción sin tool perdía el congelado al recargar y no
+podía reenviarse. `AgentRunOptions` y el ciclo del agente ganan el campo opcional `uiSnapshot`, que
+se apunta en el `user` del turno sin interpretarlo, y `start` lo pasa. La validación del snapshot
+reutiliza el validador del store (antes solo comprobaba tipos y grafo), el cuerpo de la acción tiene
+su presupuesto propio y el cliente mide el cuerpo completo antes de mandarlo. La misma revisión
+encontró que `snapshot.js` no estaba declarado en el catálogo de assets: el cliente pedía el módulo
+y recibía el shell. Se añadió a `ASSET_ENTRIES` y a las tablas de Deno y Bun; el smoke ahora
+resuelve también los imports absolutos del cliente A2UI —el punto ciego que dejó pasar el fallo— y
+la CDP lo cubre.
+
+**Validación.** `deno task check`, `check:no-host`, `check:themes`, `lint`, `test` (1556),
+`test:node` (1556) y `smoke:web` en 0. Nuevas:
+[`a2ui-renderer.test.ts`](../web/tests/a2ui-renderer.test.ts) cubre la recomposición y la validación
+del snapshot con su `path`, incluidas props no declaradas, `@catalogId` y `dataModel` ausente, el
+tope de bytes y `toText` sin funciones; [`markdown.test.ts`](../web/tests/markdown.test.ts) cubre la
+marca `@ui:` y su degradación a texto; [`a2ui.test.ts`](../launcher/tests/a2ui.test.ts) cubre la
+acción con y sin snapshot, los snapshots inválidos —incluidos `frozenBy.componentId` y
+`frozenBy.via`—, `snapshotIn`/`snapshotIds` y `read_ui` con su esquema estricto;
+[`run-invoke.test.ts`](../rorqual/tests/run-invoke.test.ts) cubre `start` e `invokeTool` escribiendo
+`uiSnapshot` y el rechazo por tamaño sin abrir el run;
+[`session-format.test.ts`](../rorqual/tests/session-format.test.ts) cubre el viaje del `uiSnapshot`
+en el `.jsonl` y su rechazo en un mensaje que no es `user`. El corte se comprobó además contra el
+host servido con un stub de Chat Completions y Chromium headless por CDP, 35 comprobaciones en verde
+y cero errores de consola: el mensaje `user` guarda el snapshot con el data model que escribió la
+persona y `frozenBy`, el texto del turno no arrastra el árbol, tras recargar el bloque congelado
+queda inerte junto a la superficie viva, el chip carga y retira la referencia, una superficie sin
+snapshot no se reenvía con su motivo, `read_ui` proyecta «congelada por write_file (save)» y el
+agente compone con lo leído, y otra recarga conserva el token, el bloque y el `read_ui`.

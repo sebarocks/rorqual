@@ -96,6 +96,17 @@ export interface Message {
    */
   readonly toolResult?: unknown
   /**
+   * Superficie A2UI congelada que abrió el turno (solo `user`, corte 5, D296).
+   *
+   * La captura el cliente al enviar una acción de superficie y viaja con la acción. Es el snapshot
+   * canónico de lo que la persona vio: los componentes finales, el data model final —con lo que
+   * escribió— y la acción que lo congeló. Se escribe como campo aditivo del mensaje `user` que abre
+   * el turno y **solo lo leen la UI y las tools**: no se envía al modelo, así que su tamaño no paga
+   * el contexto del turno siguiente. El host lo valida al recibirlo; un arnés que no lo escriba o
+   * no lo entienda lo ignora, como cualquier campo ausente.
+   */
+  readonly uiSnapshot?: unknown
+  /**
    * Sobre de replay del proveedor (solo `assistant`, M1b).
    *
    * Lo escribe el dialecto en la respuesta y el loop lo copia al mensaje; el turno siguiente lo
@@ -1058,6 +1069,15 @@ export interface AgentRunOptions {
    * propaga al run, porque quien lo pasa es dueño de su efecto.
    */
   readonly onTextDelta?: (text: string) => void
+  /**
+   * Superficie A2UI congelada del turno (corte 5, D296).
+   *
+   * El loop la escribe como campo aditivo del mensaje `user` que abre el turno y **no la
+   * interpreta**: el llamador ya la validó. Es la misma pieza que `ExternalTurnOptions.uiSnapshot`,
+   * para que el turno del agente y el del tool externo apunten la superficie igual. No se envía al
+   * modelo: los dialectos construyen sus peticiones con los campos de contenido.
+   */
+  readonly uiSnapshot?: unknown
 }
 
 export interface Agent {
@@ -2463,6 +2483,18 @@ export interface AcpServer {
   run(): Promise<void>
 }
 
+/**
+ * Lo que un llamador externo aporta al turno que abre (corte 5 de A2UI, D296).
+ *
+ * `uiSnapshot` se escribe tal cual en el mensaje `user` que abre el turno: es la superficie
+ * congelada de la acción, y el arnés no la interpreta —el llamador la valida—. No se envía al
+ * modelo: el contexto y las peticiones lo ignoran, como cualquier campo aditivo del transcript.
+ */
+export interface ExternalTurnOptions {
+  /** Superficie A2UI congelada, si la acción la trae. */
+  readonly uiSnapshot?: unknown
+}
+
 export interface RunManager {
   /**
    * Inicia una ejecución.
@@ -2470,7 +2502,7 @@ export interface RunManager {
    * Es asíncrono porque abrir la sesión puede montar su árbol: quien arranca un run materializa la
    * sesión, y el resto de los transportes no necesita conocer esa frontera.
    */
-  start(sessionId: string, input: string): Promise<RunHandle>
+  start(sessionId: string, input: string, options?: ExternalTurnOptions): Promise<RunHandle>
   /**
    * Ejecuta un tool call externo como un turno, sin pasar por el modelo (D295).
    *
@@ -2480,7 +2512,12 @@ export interface RunManager {
    * la misma política que una llamada del agente. `input` es el texto del turno: lo que la persona
    * vio al disparar la acción. Los eventos del run son los mismos que `start`.
    */
-  invokeTool(sessionId: string, input: string, call: ExternalToolCall): Promise<RunHandle>
+  invokeTool(
+    sessionId: string,
+    input: string,
+    call: ExternalToolCall,
+    options?: ExternalTurnOptions,
+  ): Promise<RunHandle>
   cancel(sessionId: string): boolean
   active(sessionId: string): RunHandle | undefined
 }

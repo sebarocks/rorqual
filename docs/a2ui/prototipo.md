@@ -2,11 +2,11 @@
 
 ## Metadatos
 
-| Campo     | Valor                                                                                                              |
-| --------- | ------------------------------------------------------------------------------------------------------------------ |
-| Estado    | **Vigente (D288–D295).** Contrato aceptado; cortes 1–4 cerrados y el corte 5 pendiente. El prototipo sigue fuera del plan del nivel 3. |
-| Ámbito    | Renderer vanilla en el cliente de la composición `web-a2ui`, catálogo de producto y el canal por el que una superficie llega y se congela. |
-| No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una composición `web-a2ui` de primera parte, en paralelo al modo `web-basic`, no una capacidad suya. |
+| Campo     | Valor                                                                                                                                                                                                     |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado    | **Vigente (D288–D296).** Contrato aceptado; cortes 1–5 cerrados. El prototipo sigue fuera del plan del nivel 3.                                                                                           |
+| Ámbito    | Renderer vanilla en el cliente de la composición `web-a2ui`, catálogo de producto y el canal por el que una superficie llega y se congela.                                                                |
+| No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una composición `web-a2ui` de primera parte, en paralelo al modo `web-basic`, no una capacidad suya.        |
 | Evidencia | [Especificación A2UI v1.0](https://a2ui.org/specification/v1.0-a2ui/), [esquemas v1.0](https://a2ui.org/specification/v1.0/schemas/), kit y contrato de temas v2, y el campo aditivo `toolResult` (D257). |
 
 ---
@@ -15,19 +15,21 @@
 
 Cinco cortes. Cada uno deja algo verificable y no depende del siguiente.
 
-| # | Entrega | Puerta de aceptación | Estado |
-| - | --- | --- | --- |
-| 1 | Contrato (este documento) y catálogo v1 | Revisión: sobres, canal, catálogo y límites | **Hecho (D288)** |
-| 2 | Núcleo puro, cliente `web/a2ui/` y renderer vanilla con fixture | Superficie inline con el kit; actualiza sin remontar; congela; rechaza | **Hecho (D290, D291, D292)** |
-| 3 | `render_ui`, ruta del catálogo y SSE | Una superficie real desde el agente; sobrevive a la recarga | **Hecho (D293, D294)** |
-| 4 | Acción → tool call con aprobación | El botón ejecuta la tool con la política del perfil y queda en la trayectoria | **Hecho (D295)** |
-| 5 | Snapshot congelado y reenvío `@ui:` | Congelado reproducible tras recarga y reenviable por el composer | Pendiente: congelado y snapshot ya están; faltan persistencia y reenvío |
+| # | Entrega                                                         | Puerta de aceptación                                                          | Estado                       |
+| - | --------------------------------------------------------------- | ----------------------------------------------------------------------------- | ---------------------------- |
+| 1 | Contrato (este documento) y catálogo v1                         | Revisión: sobres, canal, catálogo y límites                                   | **Hecho (D288)**             |
+| 2 | Núcleo puro, cliente `web/a2ui/` y renderer vanilla con fixture | Superficie inline con el kit; actualiza sin remontar; congela; rechaza        | **Hecho (D290, D291, D292)** |
+| 3 | `render_ui`, ruta del catálogo y SSE                            | Una superficie real desde el agente; sobrevive a la recarga                   | **Hecho (D293, D294)**       |
+| 4 | Acción → tool call con aprobación                               | El botón ejecuta la tool con la política del perfil y queda en la trayectoria | **Hecho (D295)**             |
+| 5 | Snapshot congelado y reenvío `@ui:`                             | Congelado reproducible tras recarga y reenviable por el composer              | **Hecho (D296)**             |
 
-El corte 1 no produjo código: fue la revisión que evitó rehacer los otros cuatro. El corte 2 se cerró
-en D291 con el renderer, el fixture y los temas, y en D292 con la copia propia del store. El corte 3
-se cerró en D293 con la tool `render_ui` y en D294 con el cliente que dibuja y reconstruye las
-superficies del historial. El corte 4 se cerró en D295: la acción vuelve al host y la tool se ejecuta
-con el mismo ejecutor y la misma política que una llamada del agente.
+El corte 1 no produjo código: fue la revisión que evitó rehacer los otros cuatro. El corte 2 se
+cerró en D291 con el renderer, el fixture y los temas, y en D292 con la copia propia del store. El
+corte 3 se cerró en D293 con la tool `render_ui` y en D294 con el cliente que dibuja y reconstruye
+las superficies del historial. El corte 4 se cerró en D295: la acción vuelve al host y la tool se
+ejecuta con el mismo ejecutor y la misma política que una llamada del agente. El corte 5 se cerró en
+D296: el snapshot viaja con la acción, el host lo valida y lo guarda en el turno, y
+`@ui:<surfaceId>` lo resuelve la tool `read_ui`.
 
 ---
 
@@ -37,8 +39,8 @@ El protocolo es el de A2UI v1.0: **no inventamos sobre**. Lo que añadimos vive 
 (tool result, SSE) y en el producto (congelado, aprobación), y se marca como tal.
 
 **El modo es una composición de primera parte.** `web-a2ui` vive en
-[`launcher/src/modes/web-a2ui.ts`](../../launcher/src/modes/web-a2ui.ts), se registra en `defaultModes` y
-sirve su propio cliente en `web/a2ui/`; sus rutas son `/` → `/a2ui/` y
+[`launcher/src/modes/web-a2ui.ts`](../../launcher/src/modes/web-a2ui.ts), se registra en
+`defaultModes` y sirve su propio cliente en `web/a2ui/`; sus rutas son `/` → `/a2ui/` y
 `/a2ui/catalog.json`. El modo `web-basic` no se toca: conserva su cliente, su fallback y su tabla de
 assets. La raíz del modo redirige al shell para que el enlace de lanzamiento aterrice en el cliente
 correcto.
@@ -73,9 +75,10 @@ Reglas que vienen de la especificación:
   debe tener `id: "root"`. `Surface` no se envía ni se modifica.
 - **`components` es una lista plana**, no un árbol: los vínculos son referencias por `id`.
 - **`updateComponents` añade o reemplaza por `id`.** Omitir un componente no lo borra: deja de estar
-  referenciado desde `root` y no se dibuja. Para borrar, se cambia el padre o se borra la superficie.
-- **`updateDataModel`** hace upsert en el JSON Pointer `path`; sin `path` o con `/` reemplaza la raíz;
-  `value: null` borra la clave. `value` es obligatorio.
+  referenciado desde `root` y no se dibuja. Para borrar, se cambia el padre o se borra la
+  superficie.
+- **`updateDataModel`** hace upsert en el JSON Pointer `path`; sin `path` o con `/` reemplaza la
+  raíz; `value: null` borra la clave. `value` es obligatorio.
 - **`catalogId`** es opcional en v1.0 y fija el catálogo por defecto de la superficie.
 - **`sendDataModel: true`** hace que el renderer adjunte el data model completo en la metadata de
   transporte de cada mensaje al agente (`a2uiRendererDataModel` en v1.0).
@@ -126,26 +129,29 @@ Reglas:
   (`@call`, `catalogId?`, `args`). El renderer resuelve los bindings antes de enviar.
 - **Camino de una acción (extensión de producto, D295).** `action.functionCall` se resuelve en el
   renderer. `action.event` vuelve al host, que resuelve la acción **desde la superficie viva** —no
-  desde el payload— y decide: si `name` es el de una tool registrada en la sesión, la ejecuta directo
-  con el `context` como entrada, sin modelo y con la aprobación del perfil, y queda como tool call en
-  el transcript; si no, abre un turno con el `userMessage` y el `context` resuelto. Un componente o
-  una superficie que el host no tiene se rechazan: no se dispara nada que no exista. El `context`
-  viaja resuelto por el cliente —son los valores que la persona ve y edita— y el host no reescribe
-  sus valores: la aprobación muestra los argumentos con los que la tool se ejecutaría y la tool los
-  valida al ejecutar.
+  desde el payload— y decide: si `name` es el de una tool registrada en la sesión, la ejecuta
+  directo con el `context` como entrada, sin modelo y con la aprobación del perfil, y queda como
+  tool call en el transcript; si no, abre un turno con el `userMessage` y el `context` resuelto. Un
+  componente o una superficie que el host no tiene se rechazan: no se dispara nada que no exista. El
+  `context` viaja resuelto por el cliente —son los valores que la persona ve y edita— y el host no
+  reescribe sus valores: la aprobación muestra los argumentos con los que la tool se ejecutaría y la
+  tool los valida al ejecutar.
 - **Nada de HTML, CSS ni scripts.** Solo tipos y props del catálogo.
 
 El mensaje de vuelta, cuando el usuario interactúa, también es el de la especificación:
 
 ```json
-{ "version": "1.0", "action": {
-  "name": "order.cancel",
-  "surfaceId": "s-42",
-  "sourceComponentId": "cancel",
-  "timestamp": "2026-06-08T12:00:00Z",
-  "userMessage": "Cancelar el pedido A-42",
-  "context": { "orderId": "A-42" }
-} }
+{
+  "version": "1.0",
+  "action": {
+    "name": "order.cancel",
+    "surfaceId": "s-42",
+    "sourceComponentId": "cancel",
+    "timestamp": "2026-06-08T12:00:00Z",
+    "userMessage": "Cancelar el pedido A-42",
+    "context": { "orderId": "A-42" }
+  }
+}
 ```
 
 ### 2.3 Catálogo
@@ -185,7 +191,8 @@ sirve en `GET /a2ui/catalog.json` y el cliente lo descarga una vez.
 ### 2.4 Canal (transporte nuestro, no protocolo)
 
 `render_ui` es una tool del host, no un mensaje A2UI. Su entrada y su resultado usan el **wrapper
-oficial** [`agent_to_renderer_list_wrapper.json`](https://a2ui.org/specification/v1_0/agent_to_renderer_list_wrapper.json)
+oficial**
+[`agent_to_renderer_list_wrapper.json`](https://a2ui.org/specification/v1_0/agent_to_renderer_list_wrapper.json)
 (`{ "messages": [ … ] }`), y el resultado viaja como metadato de UI (D257):
 
 ```ts
@@ -246,31 +253,52 @@ interface Message {
   readonly uiSnapshot?: {
     readonly surfaceId: string
     readonly catalogId: string
-    readonly tree: readonly unknown[]     // componentes finales
-    readonly dataModel: unknown           // modelo final (lo mismo que sendDataModel)
+    readonly tree: readonly unknown[] // componentes finales
+    readonly dataModel: unknown // modelo final (lo mismo que sendDataModel)
     readonly frozenBy: { via: "event" | "functionCall"; name: string; componentId: string }
   }
 }
 ```
 
-- El cliente indexa por `surfaceId` y pinta el bloque con el último snapshot; la posición del bloque
-  no se mueve al historial del usuario. `@ui:<surfaceId>` se resuelve en el host con ese snapshot.
-- **Estado (D295).** El corte 4 captura el snapshot y lo pinta en el turno en vivo, pero todavía no lo
-  persiste: al recargar, el turno se ve como el texto compuesto de la acción y la superficie vuelve
-  viva desde el historial. Guardar `uiSnapshot` en el mensaje `user` y resolverlo para el reenvío
-  `@ui:` es el corte 5.
+- El cliente indexa por `surfaceId` y pinta el bloque con el último snapshot; el turno que abrió la
+  acción conserva su propio bloque congelado y la superficie viva sigue en su sitio.
+  `@ui:<surfaceId>` se resuelve con ese snapshot cuando el modelo llama a `read_ui`.
+- **Validación (D296).** El cliente manda el snapshot dentro del mensaje de acción
+  (`action.uiSnapshot`), como extensión aditiva del producto. El host lo recompone con
+  `surfaceOfSnapshot` y el **mismo validador del store** (`validateComponents` y `validateSurface`):
+  componentes, props y acciones declaradas, `@catalogId`, referencias y presupuesto de nodos. Exige
+  además que `surfaceId`, `frozenBy.name`, `frozenBy.componentId` y `frozenBy.via` coincidan con la
+  acción, y que `dataModel` sea un objeto. El snapshot no pasa de 64 KB y el cuerpo que lo
+  transporta —sobre y escapes incluidos— de 96 KB; el arnés repite el tope del snapshot antes de
+  abrir el run. Un snapshot inventado, corrupto o desmedido se rechaza con `VALIDATION_FAILED` (con
+  `path`) o `payload_too_large`; el turno no se escribe y la trayectoria lo muestra.
+- **Persistencia (D296).** El snapshot viaja como campo aditivo del mensaje `user` que abre el
+  turno, por los dos caminos del run manager: la tool directa (`invokeTool`) y el turno del agente
+  (`start`). No hay entrada nueva ni cambio de versión de sesión: para el modelo el turno sigue
+  siendo el texto compuesto, y el snapshot es metadato del cliente. Al recargar, el turno de la
+  acción se pinta como bloque congelado (superficie inerte, data model de la acción) en vez del
+  texto compuesto, y la superficie viva sigue viva porque el snapshot no cambia el historial de
+  `render_ui`.
+- **Reenvío `@ui:<surfaceId>` (D296).** Es texto del usuario, no un sobre nuevo. El botón «Reenviar
+  @ui:<id>» del pie de cada superficie lo escribe en el composer y un chip lo muestra; al enviar, el
+  modelo resuelve el token llamando a la tool `read_ui` (el host solo la expone), que devuelve el
+  snapshot congelado y una proyección textual (`toText`), no un volcado JSON. Un id que no tiene
+  snapshot se rechaza con un motivo visible en el cliente y con `INTEGRITY_ERROR` en la tool.
 
 ### 2.6 Rechazos
 
 Se usa el mensaje `error` de la especificación, con `surfaceId` y `path` (JSON Pointer):
 
 ```json
-{ "version": "1.0", "error": {
-  "code": "VALIDATION_FAILED",
-  "surfaceId": "s-42",
-  "path": "/components/3/text",
-  "message": "El tipo «Boton» no está en el catálogo."
-} }
+{
+  "version": "1.0",
+  "error": {
+    "code": "VALIDATION_FAILED",
+    "surfaceId": "s-42",
+    "path": "/components/3/text",
+    "message": "El tipo «Boton» no está en el catálogo."
+  }
+}
 ```
 
 - Códigos de validación: `VALIDATION_FAILED`, `UNALLOWED_PARENT`, `UNALLOWED_CHILD`; de estado:
@@ -299,32 +327,34 @@ producto, no un fallo.
 
 ## 3. Conformidad con A2UI v1.0
 
-| Pieza | Referencia | Estado |
-| --- | --- | --- |
-| Sobre `{ version, <tipo> }`, una clave | `agent_to_renderer.json` | Cumple |
-| `createSurface` / `updateComponents` / `updateDataModel` / `deleteSurface` | `agent_to_renderer.json` | Cumple |
-| Componente `{ id, component, props }` | `Component` + `ComponentCommon` | Cumple |
-| `root` y contenedor `Surface` | `Surface` | Cumple |
-| `child` / `children` (`ChildList` + plantilla) | `common_types.json` | Cumple |
-| `@path` (JSON Pointer) y `@call` con `args` objeto | `DataBinding` / `FunctionCall` | Cumple |
-| Dos vías en `value` | guía de data binding | Cumple |
-| `action.event` / `action.functionCall` | `Action` | Cumple |
-| Mensaje `action` con `sourceComponentId`, `timestamp`, `context` | `renderer_to_agent.json` | Cumple |
-| `error` con `code`, `surfaceId`, `path`, `message` | `renderer_to_agent.json` | Cumple |
-| Catálogo como documento | `catalog_definition.json` | Cumple |
-| `sendDataModel` → `a2uiRendererDataModel` | `createSurface` + metadata | Cumple |
-| `@catalogId`, `@accessibility`, `@metadata`, `@checks` | `ComponentCommon` | Cumple |
-| RPC de funciones v1.0 | `callRendererFunction`, `agentFunctionResponse`, `callAgentFunction`, `rendererFunctionResponse` | **Subconjunto**: no se implementan; se rechazan con `UNSUPPORTED_MESSAGE` |
-| Congelado y snapshot | no existe en la especificación | **Extensión de producto** |
-| `render_ui` y `toolResult` | wrapper oficial `agent_to_renderer_list_wrapper.json`; la especificación es agnóstica de transporte | **Binding de transporte** |
-| Aprobación de acciones | no existe en la especificación | **Política del producto** |
-| `action.event` que resuelve a una tool | no existe en la especificación | **Extensión de producto**: el host la resuelve desde la superficie viva y la ejecuta con la política del perfil |
-| Mezcla de catálogos por `@catalogId` | opcional en v1.0 | **Restricción**: un catálogo por superficie |
-| Una superficie principal por turno | no existe en la especificación | **Límite de producto** |
+| Pieza                                                                      | Referencia                                                                                          | Estado                                                                                                          |
+| -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Sobre `{ version, <tipo> }`, una clave                                     | `agent_to_renderer.json`                                                                            | Cumple                                                                                                          |
+| `createSurface` / `updateComponents` / `updateDataModel` / `deleteSurface` | `agent_to_renderer.json`                                                                            | Cumple                                                                                                          |
+| Componente `{ id, component, props }`                                      | `Component` + `ComponentCommon`                                                                     | Cumple                                                                                                          |
+| `root` y contenedor `Surface`                                              | `Surface`                                                                                           | Cumple                                                                                                          |
+| `child` / `children` (`ChildList` + plantilla)                             | `common_types.json`                                                                                 | Cumple                                                                                                          |
+| `@path` (JSON Pointer) y `@call` con `args` objeto                         | `DataBinding` / `FunctionCall`                                                                      | Cumple                                                                                                          |
+| Dos vías en `value`                                                        | guía de data binding                                                                                | Cumple                                                                                                          |
+| `action.event` / `action.functionCall`                                     | `Action`                                                                                            | Cumple                                                                                                          |
+| Mensaje `action` con `sourceComponentId`, `timestamp`, `context`           | `renderer_to_agent.json`                                                                            | Cumple                                                                                                          |
+| `error` con `code`, `surfaceId`, `path`, `message`                         | `renderer_to_agent.json`                                                                            | Cumple                                                                                                          |
+| Catálogo como documento                                                    | `catalog_definition.json`                                                                           | Cumple                                                                                                          |
+| `sendDataModel` → `a2uiRendererDataModel`                                  | `createSurface` + metadata                                                                          | Cumple                                                                                                          |
+| `@catalogId`, `@accessibility`, `@metadata`, `@checks`                     | `ComponentCommon`                                                                                   | Cumple                                                                                                          |
+| RPC de funciones v1.0                                                      | `callRendererFunction`, `agentFunctionResponse`, `callAgentFunction`, `rendererFunctionResponse`    | **Subconjunto**: no se implementan; se rechazan con `UNSUPPORTED_MESSAGE`                                       |
+| Congelado y snapshot                                                       | no existe en la especificación                                                                      | **Extensión de producto**                                                                                       |
+| `render_ui` y `toolResult`                                                 | wrapper oficial `agent_to_renderer_list_wrapper.json`; la especificación es agnóstica de transporte | **Binding de transporte**                                                                                       |
+| Aprobación de acciones                                                     | no existe en la especificación                                                                      | **Política del producto**                                                                                       |
+| `action.event` que resuelve a una tool                                     | no existe en la especificación                                                                      | **Extensión de producto**: el host la resuelve desde la superficie viva y la ejecuta con la política del perfil |
+| Mezcla de catálogos por `@catalogId`                                       | opcional en v1.0                                                                                    | **Restricción**: un catálogo por superficie                                                                     |
+| Una superficie principal por turno                                         | no existe en la especificación                                                                      | **Límite de producto**                                                                                          |
 
-Lo que era un desvío y ya no lo es: el sobre propio (`type` + campos), el nodo `{ type, props,
-children }` anidado, `args` como array, `action: { kind, name, args }`, `componentId` en el mensaje de
-acción, el catálogo como descriptor propio y la ausencia de `version`/`root`/`@claves`.
+Lo que era un desvío y ya no lo es: el sobre propio (`type` + campos), el nodo
+`{ type, props,
+children }` anidado, `args` como array, `action: { kind, name, args }`,
+`componentId` en el mensaje de acción, el catálogo como descriptor propio y la ausencia de
+`version`/`root`/`@claves`.
 
 ---
 
@@ -332,21 +362,21 @@ acción, el catálogo como descriptor propio y la ausencia de `version`/`root`/`
 
 Trece componentes. Los nombres estándar siguen al catálogo básico; los propios del kit se marcan.
 
-| Tipo | Base del kit | Props |
-| --- | --- | --- |
-| `Text` | `p` | `text` (req), `variant` (`body`\|`caption`\|`heading`\|`muted`\|`code`), `weight` |
-| `Button` | `.btn` | `child` (un `Text`, req), `variant` (`default`\|`primary`\|`danger`\|`borderless`), `action` (req), `@checks` |
+| Tipo        | Base del kit        | Props                                                                                                                       |
+| ----------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `Text`      | `p`                 | `text` (req), `variant` (`body`\|`caption`\|`heading`\|`muted`\|`code`), `weight`                                           |
+| `Button`    | `.btn`              | `child` (un `Text`, req), `variant` (`default`\|`primary`\|`danger`\|`borderless`), `action` (req), `@checks`               |
 | `TextField` | `.field` + `.input` | `label` (req), `value` (req, dos vías), `placeholder`, `variant` (`shortText`\|`longText`\|`number`\|`obscured`), `@checks` |
-| `CheckBox` | `.check-row` | `label` (req), `value` (req, dos vías), `@checks` |
-| `Slider` | `.slider` | `label`, `min`, `max` (req), `value` (req, dos vías), `steps`, `@checks` |
-| `Select` | `.select` | `label`, `options` (`[{label, value}]`, req), `value` (req, dos vías) |
-| `Badge` | `.badge` | `text` (req), `tone` (`accent`\|`warning`\|`danger`\|`neutral`) |
-| `List` | `.list` | `children` (req), `direction` (`vertical`\|`horizontal`), `align` |
-| `Divider` | `.divider` | `axis` (`horizontal`\|`vertical`) |
-| `Card` | `.card` | `child` (req) |
-| `Row` | `.row` | `children` (req), `justify`, `align` |
-| `Column` | flujo del kit | `children` (req), `justify`, `align` |
-| `KeyValue` | `.kv` | `rows` (`[{label, value}]`, req) |
+| `CheckBox`  | `.check-row`        | `label` (req), `value` (req, dos vías), `@checks`                                                                           |
+| `Slider`    | `.slider`           | `label`, `min`, `max` (req), `value` (req, dos vías), `steps`, `@checks`                                                    |
+| `Select`    | `.select`           | `label`, `options` (`[{label, value}]`, req), `value` (req, dos vías)                                                       |
+| `Badge`     | `.badge`            | `text` (req), `tone` (`accent`\|`warning`\|`danger`\|`neutral`)                                                             |
+| `List`      | `.list`             | `children` (req), `direction` (`vertical`\|`horizontal`), `align`                                                           |
+| `Divider`   | `.divider`          | `axis` (`horizontal`\|`vertical`)                                                                                           |
+| `Card`      | `.card`             | `child` (req)                                                                                                               |
+| `Row`       | `.row`              | `children` (req), `justify`, `align`                                                                                        |
+| `Column`    | flujo del kit       | `children` (req), `justify`, `align`                                                                                        |
+| `KeyValue`  | `.kv`               | `rows` (`[{label, value}]`, req)                                                                                            |
 
 `Select`, `Badge` y `KeyValue` son propios del kit; el resto reutiliza nombres y semántica del
 catálogo básico. Las recetas (tarjeta de pedido, vuelo, formulario, aprobación) **no son tipos del
@@ -383,7 +413,8 @@ y cómo se verificó vive en el log (D291) y en `web/tests/a2ui-renderer.test.ts
 - `toText(tree)` devuelve una representación legible (respaldo para CLI/TUI y trayectoria).
 - Las pruebas de Deno cubren protocolo, binding, árbol, funciones del catálogo, fixture y rechazos.
   La reconciliación, el foco, el congelado y los temas se comprobaron en Chromium headless con CDP
-  sobre el cliente servido; el script de esa comprobación es de trabajo y no forma parte de la suite.
+  sobre el cliente servido; el script de esa comprobación es de trabajo y no forma parte de la
+  suite.
 
 ### 5.1 Aceptación del corte 3
 
@@ -417,9 +448,31 @@ en Chromium headless por CDP con un stub de Chat Completions:
   incluye lo que la persona escribió) y muestra el origen en la tarjeta de aprobación. La
   trayectoria registra el envío, el tool call pendiente, el camino (tool directa o turno), la
   decisión y el resultado.
-- Al recargar, la superficie se reconstruye viva desde el historial, el turno de la acción se ve como
-  el texto compuesto y el par `assistant`/`tool` sobrevive. El congelado reproducible y el reenvío
-  siguen siendo el corte 5.
+- Al recargar, la superficie se reconstruye viva desde el historial, el turno de la acción se ve
+  como el texto compuesto y el par `assistant`/`tool` sobrevive. El congelado reproducible y el
+  reenvío son el corte 5.
+
+### 5.3 Aceptación del corte 5
+
+**Estado: cumplida (D296).** Se probó contra el host servido en Chromium headless por CDP, con un
+stub de Chat Completions que dibuja una ficha, lee un archivo y lee la superficie congelada:
+
+- El mensaje `user` del turno de la acción guarda `uiSnapshot` con la superficie, el catálogo, el
+  árbol de componentes, el data model —incluida la nota que escribió la persona en la superficie— y
+  `frozenBy`; el texto del turno no arrastra el árbol. La persistencia cubre los dos caminos del run
+  manager: la CDP comprobó la tool directa (`write_file`) y la suite cubre el turno del agente
+  (`RunManager.start`), que era el que perdía el snapshot en la primera versión.
+- Tras recargar, el turno de la acción se pinta como bloque congelado e inerte con el data model de
+  la acción, y la superficie viva sigue operativa.
+- El botón del pie del bloque carga `@ui:<id>` en el composer con su chip; el chip se crea también
+  escribiendo el token a mano, se retira borrándolo o con su «×», y una superficie sin snapshot no
+  se puede reenviar: el cliente explica por qué.
+- Al enviar, el turno lleva el token en el texto y la trayectoria registra `read_ui` pendiente y
+  resultado. La proyección que pinta el transcript nombra «congelada por write_file (save)» y las
+  acciones declaradas; el agente compone con lo leído una superficie nueva. El composer queda
+  limpio.
+- Tras otra recarga, el token sigue marcado y el bloque congelado y `read_ui` sobreviven. Cero
+  errores de consola.
 
 ---
 
@@ -438,8 +491,8 @@ en Chromium headless por CDP con un stub de Chat Completions:
 
 ## 7. Preguntas abiertas
 
-1. **Resuelto (D291): por conversación.** El cliente monta un store por conversación, como recomienda
-   la guía de integración, y el límite de 4 superficies vivas es del store.
+1. **Resuelto (D291): por conversación.** El cliente monta un store por conversación, como
+   recomienda la guía de integración, y el límite de 4 superficies vivas es del store.
 2. **Resuelto (D291): árbol crudo más data model.** `createSnapshot` copia los componentes finales y
    el data model sin resolver los bindings; el snapshot es canónico para pintar y reenviar.
 3. **Resuelto (D293): no.** `render_ui` solo la monta la composición `a2ui`, que es la del perfil
@@ -452,6 +505,14 @@ en Chromium headless por CDP con un stub de Chat Completions:
    historial al montar la sesión (`replaySurfaces`), así que el host no monta un store vacío: un
    `updateComponents` sobre una superficie creada antes de reiniciar el proceso funciona, y la ruta
    de acciones resuelve contra una superficie viva.
+6. **Resuelto (D296): puede.** El reenvío es texto (`@ui:<surfaceId>`) más una tool del producto que
+   lee el snapshot persistido, así que no hace falta inventar un sobre `user` ni un transporte
+   nuevo. La proyección es textual porque el modelo solo necesita lo que la superficie dice y hace;
+   el árbol queda para el cliente, que es quien pinta.
+7. **Resuelto (D296): sí, con tres presupuestos.** El snapshot se valida con el mismo validador del
+   store y se limita a 64 KB; el cuerpo de la acción que lo transporta se limita a 96 KB para el
+   sobre y los escapes; y una sesión antigua sin `uiSnapshot` simplemente no reenvía: el token se
+   marca como referencia no resuelta y el host responde con `INTEGRITY_ERROR`.
 
 ---
 
@@ -461,19 +522,19 @@ Con §2 aceptado, A2UI deja de ser «idea no comprometida» y pasa a **prototipo
 fijado**. Eso no lo mete en el plan del nivel 3: D204, D206 y D220 siguen diciendo que el cliente y
 A2UI quedaron fuera de ese plan, y el prototipo es un camino aparte, no una entrega del nivel 3.
 
-**Criterio:** una decisión histórica no se reescribe. Se supera con una decisión nueva en el log y se
-deja el puntero donde el texto anterior engañaría. **Estado: aplicado (D288).**
+**Criterio:** una decisión histórica no se reescribe. Se supera con una decisión nueva en el log y
+se deja el puntero donde el texto anterior engañaría. **Estado: aplicado (D288).**
 
-| Documento | Qué cambia |
-| --- | --- |
-| [`README.md`](../../README.md) | «visión (no comprometida)» → «visión y contrato del prototipo» |
-| [`docs/README.md`](../README.md) | fila del índice: «Idea no comprometida» → «Prototipo en curso; contrato fijado» |
-| [`docs/a2ui/README.md`](README.md) | estado y tabla de documentos: el prototipo pasa a segundo documento y a «en curso» |
-| [`ui-generativa.md`](ui-generativa.md) | metadatos `Estado`/`Evidencia`; §11: A2UI sigue fuera del nivel 3, con puntero al prototipo |
-| [`nivel-3.md`](../nivel-3.md) | **no** se reescriben N3-6 ni el registro de D204/D206/D220; una nota en N3-6 y en el cierre apunta al prototipo |
-| [`niveles-plugin-first.md`](../niveles-plugin-first.md) | §7.3 y la pregunta 6: «no la compromete» → «el prototipo la explora aparte» |
-| [`serve-plugin-first.md`](../serve-plugin-first.md) | «idea distinta y no comprometida» → puntero al prototipo |
-| [`mejoras/modo-tui.md`](../mejoras/modo-tui.md) | «visión del modo web; no…» → puntero al prototipo |
-| [`cliente-web-borrador.md`](../cliente-web-borrador.md) | histórico: no se reescribe; su sección de ideas no comprometidas ya apunta a la nota |
-| [`development-log.md`](../development-log.md) | histórico: no se reescribe; se añade la decisión nueva que abre el prototipo |
-| Este documento | `Estado`: de «Propuesta» a «Vigente» |
+| Documento                                               | Qué cambia                                                                                                      |
+| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| [`README.md`](../../README.md)                          | «visión (no comprometida)» → «visión y contrato del prototipo»                                                  |
+| [`docs/README.md`](../README.md)                        | fila del índice: «Idea no comprometida» → «Prototipo en curso; contrato fijado»                                 |
+| [`docs/a2ui/README.md`](README.md)                      | estado y tabla de documentos: el prototipo pasa a segundo documento y a «en curso»                              |
+| [`ui-generativa.md`](ui-generativa.md)                  | metadatos `Estado`/`Evidencia`; §11: A2UI sigue fuera del nivel 3, con puntero al prototipo                     |
+| [`nivel-3.md`](../nivel-3.md)                           | **no** se reescriben N3-6 ni el registro de D204/D206/D220; una nota en N3-6 y en el cierre apunta al prototipo |
+| [`niveles-plugin-first.md`](../niveles-plugin-first.md) | §7.3 y la pregunta 6: «no la compromete» → «el prototipo la explora aparte»                                     |
+| [`serve-plugin-first.md`](../serve-plugin-first.md)     | «idea distinta y no comprometida» → puntero al prototipo                                                        |
+| [`mejoras/modo-tui.md`](../mejoras/modo-tui.md)         | «visión del modo web; no…» → puntero al prototipo                                                               |
+| [`cliente-web-borrador.md`](../cliente-web-borrador.md) | histórico: no se reescribe; su sección de ideas no comprometidas ya apunta a la nota                            |
+| [`development-log.md`](../development-log.md)           | histórico: no se reescribe; se añade la decisión nueva que abre el prototipo                                    |
+| Este documento                                          | `Estado`: de «Propuesta» a «Vigente»                                                                            |
