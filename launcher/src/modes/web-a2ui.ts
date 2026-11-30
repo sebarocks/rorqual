@@ -93,7 +93,7 @@ const FLAGS: readonly FlagSpec[] = [
 export const webA2uiComposition: Composition<LauncherPorts> = {
   name: "web-a2ui",
   description: "Cliente A2UI con catálogo propio, en paralelo al modo web-basic.",
-  defaultProfile: "dev",
+  defaultProfile: "a2ui",
   flags: FLAGS,
   provides: ["http"],
   ports: ["serve", "assets"],

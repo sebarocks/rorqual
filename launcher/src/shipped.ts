@@ -49,6 +49,21 @@ export const MINIMAL_PROFILE: Profile = Object.freeze({
 /** Texto que se escribe en `profiles/minimal/profile.json`: JSON legible y con salto de línea. */
 export const MINIMAL_DECLARATION = `${JSON.stringify(MINIMAL_PROFILE, null, 2)}\n`
 
+/**
+ * Declaración de `a2ui`: el agente de trabajo con el canal de superficies (D293).
+ *
+ * El modo `web-a2ui` la aplica por defecto. Declara su modo para que `--profile a2ui` sin modo
+ * arranque el cliente correcto; el modo explícito de la línea sigue ganando.
+ */
+export const A2UI_PROFILE: Profile = Object.freeze({
+  v: 2,
+  plugins: Object.freeze([Object.freeze({ id: "a2ui" })]),
+  mode: "web-a2ui",
+})
+
+/** Texto que se escribe en `profiles/a2ui/profile.json`. */
+export const A2UI_DECLARATION = `${JSON.stringify(A2UI_PROFILE, null, 2)}\n`
+
 /** Declaración de `creator`: el agente que despliega extensiones (M16.4, D161). */
 export const CREATOR_PROFILE: Profile = Object.freeze({
   v: 2,
@@ -64,6 +79,7 @@ export const SHIPPED_PROFILES: readonly SeededProfile[] = Object.freeze([
   Object.freeze({ name: "dev", declaration: DEV_DECLARATION }),
   Object.freeze({ name: "minimal", declaration: MINIMAL_DECLARATION }),
   Object.freeze({ name: "creator", declaration: CREATOR_DECLARATION }),
+  Object.freeze({ name: "a2ui", declaration: A2UI_DECLARATION }),
 ])
 
 export interface SeedShippedProfilesOptions {

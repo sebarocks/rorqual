@@ -4,7 +4,7 @@
 
 | Campo     | Valor                                                                                                              |
 | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| Estado    | **Vigente (D288–D292).** Contrato aceptado; cortes 1 y 2 cerrados y el corte 3 en curso. El prototipo sigue fuera del plan del nivel 3. |
+| Estado    | **Vigente (D288–D294).** Contrato aceptado; cortes 1–3 cerrados y el corte 4 en curso. El prototipo sigue fuera del plan del nivel 3. |
 | Ámbito    | Renderer vanilla en el cliente de la composición `web-a2ui`, catálogo de producto y el canal por el que una superficie llega y se congela. |
 | No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una composición `web-a2ui` de primera parte, en paralelo al modo `web-basic`, no una capacidad suya. |
 | Evidencia | [Especificación A2UI v1.0](https://a2ui.org/specification/v1.0-a2ui/), [esquemas v1.0](https://a2ui.org/specification/v1.0/schemas/), kit y contrato de temas v2, y el campo aditivo `toolResult` (D257). |
@@ -19,12 +19,14 @@ Cinco cortes. Cada uno deja algo verificable y no depende del siguiente.
 | - | --- | --- | --- |
 | 1 | Contrato (este documento) y catálogo v1 | Revisión: sobres, canal, catálogo y límites | **Hecho (D288)** |
 | 2 | Núcleo puro, cliente `web/a2ui/` y renderer vanilla con fixture | Superficie inline con el kit; actualiza sin remontar; congela; rechaza | **Hecho (D290, D291, D292)** |
-| 3 | `render_ui`, ruta del catálogo y SSE | Una superficie real desde el agente; sobrevive a la recarga | En curso: catálogo y SSE ya existen; falta `render_ui` y el canal |
-| 4 | Acción → tool call con aprobación | El botón ejecuta la tool con la política del perfil y queda en la trayectoria | Pendiente |
+| 3 | `render_ui`, ruta del catálogo y SSE | Una superficie real desde el agente; sobrevive a la recarga | **Hecho (D293, D294)** |
+| 4 | Acción → tool call con aprobación | El botón ejecuta la tool con la política del perfil y queda en la trayectoria | Siguiente: la superficie ya congela y deja snapshot local; falta el envío y la aprobación |
 | 5 | Snapshot congelado y reenvío `@ui:` | Congelado reproducible tras recarga y reenviable por el composer | Pendiente: congelado y snapshot ya están; faltan persistencia y reenvío |
 
 El corte 1 no produjo código: fue la revisión que evitó rehacer los otros cuatro. El corte 2 se cerró
-en D291 con el renderer, el fixture y los temas, y en D292 con la copia propia del store.
+en D291 con el renderer, el fixture y los temas, y en D292 con la copia propia del store. El corte 3
+se cerró en D293 con la tool `render_ui` y en D294 con el cliente que dibuja y reconstruye las
+superficies del historial.
 
 ---
 
@@ -197,6 +199,17 @@ oficial** [`agent_to_renderer_list_wrapper.json`](https://a2ui.org/specification
   mensajes. El cliente del modo `web-basic` no cambia.
 - **Dibujar no pide aprobación.** Las acciones pasan por la política cuando resuelven a una tool.
 
+La implementación del corte 3 vive en `launcher/src/a2ui/`: `tool.ts` registra `render_ui` en un
+componente de sesión (store por sesión, límite de cuatro superficies), `prompt.ts` deriva el prompt
+del catálogo —instrucciones, componentes, funciones y un ejemplo que la suite valida— y
+`composition.ts` envuelve `capabilities` en la composición `a2ui`. El perfil sembrado `a2ui` es el
+implícito del modo `web-a2ui`; sin él, el lanzador cae al árbol mínimo y no hay tool. Un lote
+inválido viaja como resultado `{ error: { code, path, message } }`, no como excepción: el modelo
+corrige. El cliente engancha en `web/a2ui/app.js`, comparte la capa de transporte de `web-basic`
+(`/lib/*`) y aplica el lote al mismo store con el que dibuja; al recargar, recorre el historial,
+vuelve a aplicar cada `toolResult.messages` y reconstruye la superficie en su bloque. La trayectoria
+sigue mostrando los mensajes y la proyección que vio el modelo.
+
 ### 2.5 Congelado (producto, no protocolo)
 
 A2UI no tiene «solo lectura» ni «cerrar» una superficie. El congelado es una regla nuestra:
@@ -346,6 +359,21 @@ y cómo se verificó vive en el log (D291) y en `web/tests/a2ui-renderer.test.ts
   La reconciliación, el foco, el congelado y los temas se comprobaron en Chromium headless con CDP
   sobre el cliente servido; el script de esa comprobación es de trabajo y no forma parte de la suite.
 
+### 5.1 Aceptación del corte 3
+
+**Estado: cumplida (D293, D294).** El canal y la reconstrucción se probaron contra el cliente
+servido, con un stub de Chat Completions que pide `render_ui` y contesta después:
+
+- Una pregunta real del usuario produce un `render_ui` del agente y la superficie se dibuja inline,
+  con el tool call cerrado y la proyección del modelo como pie; no se pinta el JSON crudo.
+- El `toolResult` completo queda en el mensaje `tool` del `.jsonl`; el modelo solo ve la proyección.
+- Al recargar, el cliente reenvía el historial al store, vuelve a aplicar `render_ui` y reconstruye
+  la misma superficie una sola vez. La sesión se conserva entre recargas.
+- Un lote inválido devuelve `{ error }` con código y `path`; el store es atómico y no deja la
+  superficie a medias ni pierde la identidad de las existentes.
+- Una acción de la superficie la congela con su snapshot local (data model incluido); enviarla al
+  agente con su tool call y su aprobación es el corte 4.
+
 ---
 
 ## 6. Fuera del prototipo
@@ -366,11 +394,16 @@ y cómo se verificó vive en el log (D291) y en `web/tests/a2ui-renderer.test.ts
    la guía de integración, y el límite de 4 superficies vivas es del store.
 2. **Resuelto (D291): árbol crudo más data model.** `createSnapshot` copia los componentes finales y
    el data model sin resolver los bindings; el snapshot es canónico para pintar y reenviar.
-3. ¿La tool `render_ui` se expone también en `serve` (sin cliente)? La propuesta es no: sin renderer,
-   la superficie no tiene destino. Se decide al implementar el corte 3.
+3. **Resuelto (D293): no.** `render_ui` solo la monta la composición `a2ui`, que es la del perfil
+   implícito de `web-a2ui`; `serve` y `web-basic` siguen en `capabilities`/`dev` y no la tienen. Sin
+   renderer la superficie no tiene destino.
 4. ¿La prueba de conformidad vendoriza los cuatro esquemas oficiales o se limita a una comprobación
    estructural? Vendorizarlos da una garantía real; cuesta un validador JSON Schema de desarrollo.
-   Hoy la suite es estructural (catálogo + store); se decide al abrir el corte 3.
+   Hoy la suite es estructural (catálogo + store); se decide al abrir el corte 4.
+5. ¿El store del host se reconstruye al abrir una sesión? Hoy el componente monta un store vacío: el
+   cliente recompone las superficies desde el historial, el host no. Un `updateComponents` sobre una
+   superficie creada antes de reiniciar el proceso falla con `INTEGRITY_ERROR`. La propuesta es
+   reaplicar los `toolResult` de `render_ui` al montar la sesión.
 
 ---
 

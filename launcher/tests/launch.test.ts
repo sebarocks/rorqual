@@ -588,6 +588,14 @@ Deno.test("launch: siembra los perfiles de fábrica en un home nuevo", async () 
   if (minimal === undefined) throw new Error("the minimal profile must be seeded")
   const minimalDeclaration = JSON.parse(minimal) as Record<string, unknown>
   assertEquals(minimalDeclaration.plugins, [{ id: "minimal" }])
+
+  const a2ui = await ports.sessionFileSystem.readTextFile(
+    `${ports.home}/profiles/a2ui/profile.json`,
+  )
+  if (a2ui === undefined) throw new Error("the a2ui profile must be seeded")
+  const a2uiDeclaration = JSON.parse(a2ui) as Record<string, unknown>
+  assertEquals(a2uiDeclaration.plugins, [{ id: "a2ui" }])
+  assertEquals(a2uiDeclaration.mode, "web-a2ui")
 })
 
 Deno.test("launch: el perfil creator sembrado se puede usar con --profile", async () => {

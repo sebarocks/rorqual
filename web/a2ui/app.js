@@ -1,257 +1,772 @@
 /**
- * Cliente de la composición `web-a2ui` (corte 2).
+ * Cliente de la composición `web-a2ui` (corte 3).
  *
- * Monta el catálogo que sirve el host, aplica el fixture al store de superficies y lo dibuja con el
- * renderer vanilla. Los controles del lateral existen para verificar la puerta del corte: actualizar
- * sin remontar, congelar con snapshot y rechazar un tipo fuera de catálogo con el `error` estándar.
+ * Conversación real contra el host: crea o reanuda una sesión, consume `run.message` por SSE y
+ * dibuja las superficies que llegan en el `toolResult` de `render_ui`. Al recargar, reenvía los
+ * mensajes guardados al mismo store y reconstruye las superficies; un mensaje `user` con
+ * `uiSnapshot` se pinta congelado desde su snapshot.
  *
- * El corte 3 sustituye el fixture por las superficies que llegan por `toolResult` y SSE; el store,
- * el renderer y el congelado ya son los definitivos.
+ * El cliente no es un segundo harness: reutiliza la capa de transporte y transcript de `web-basic`
+ * (`/lib/*`) y aporta lo propio de A2UI —catálogo, store, renderer, temas y esta composición—. El
+ * renderer ya congela al disparar una acción; enviarla al agente con su tool call y su aprobación
+ * es el corte 4.
  */
 
+import { formatApprovalDetails } from "/lib/approval.js"
+import { ApiError, createApi } from "/lib/api.js"
+import { markdownNodes } from "/lib/markdown.js"
+import {
+  initialRunState,
+  reduceRunState,
+  runStateFromStatus,
+  withSequence,
+} from "/lib/run-state.js"
+import { streamEvents } from "/lib/sse.js"
+import { reduceStreaming } from "/lib/streaming.js"
 import { compileCatalog } from "/a2ui/lib/a2ui/catalog.js"
 import { createRenderer, failureBlock } from "/a2ui/lib/a2ui/renderer.js"
 import { createSurfaceStore } from "/a2ui/lib/a2ui/surface.js"
 import { createSnapshot } from "/a2ui/lib/a2ui/tree.js"
-import { agentUpdateMessages, fixtureMessages, invalidMessages, SURFACE_ID } from "/a2ui/fixture.js"
 
-const status = document.querySelector("#status")
-const surface = document.querySelector("#surface")
-const frozenNote = document.querySelector("#frozen-note")
-const snapshotMessage = document.querySelector("#snapshot-message")
-const snapshotMessageBody = document.querySelector("#snapshot-message-body")
-const snapshotJson = document.querySelector("#snapshot-json")
-const rejection = document.querySelector("#rejection")
-const rejectionBody = document.querySelector("#rejection-body")
-const trajectory = document.querySelector("#trajectory")
-const facts = document.querySelector("#facts")
-const components = document.querySelector("#components")
-const tema = document.querySelector("#tema")
-const modo = document.querySelector("#modo")
+const STORAGE_KEY = "rorqual.a2ui.session"
+const TERMINAL_RUN_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"])
 
-// El fixture se prueba en claro y en oscuro con los cinco temas: el modo es explícito, no se
-// adivina por la preferencia del sistema (aunque se usa como valor inicial).
-modo.value = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
-applyTheme()
-tema.addEventListener("change", applyTheme)
-modo.addEventListener("change", applyTheme)
-
-const state = {
-  catalog: undefined,
-  store: undefined,
-  renderer: undefined,
-  live: 0,
-  step: 0,
+const els = {
+  session: document.querySelector("#session"),
+  connection: document.querySelector("#connection"),
+  newSession: document.querySelector("#new-session"),
+  empty: document.querySelector("#empty"),
+  transcript: document.querySelector("#transcript"),
+  approvals: document.querySelector("#approvals"),
+  error: document.querySelector("#error"),
+  composer: document.querySelector("#composer"),
+  input: document.querySelector("#input"),
+  send: document.querySelector("#send"),
+  cancel: document.querySelector("#cancel"),
+  facts: document.querySelector("#facts"),
+  catalogFacts: document.querySelector("#catalog-facts"),
+  components: document.querySelector("#components"),
+  trajectory: document.querySelector("#trajectory"),
+  tema: document.querySelector("#tema"),
+  modo: document.querySelector("#modo"),
 }
 
-await boot()
+const state = {
+  api: undefined,
+  catalog: undefined,
+  renderer: undefined,
+  store: undefined,
+  sessionId: undefined,
+  messages: [],
+  approvals: [],
+  run: initialRunState(),
+  streaming: "",
+  stream: undefined,
+  generation: 0,
+  surfaces: new Map(),
+  calls: new Map(),
+  snapshots: 0,
+}
+
+// El modo de color es explícito: el cliente se prueba en claro y en oscuro con los cinco temas.
+els.modo.value = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+applyTheme()
+els.tema.addEventListener("change", applyTheme)
+els.modo.addEventListener("change", applyTheme)
+
+// `create` se declara por hoisting, pero la propiedad que usa el mapper de markdown no: se asigna
+// antes del primer pintado, porque al recargar el historial se renderiza dentro de `boot()`.
+create.text = (value) => document.createTextNode(value)
+
+wire()
+await boot().catch((error) => {
+  showError(error)
+  setConnection("error", "bad")
+})
 
 /** Aplica el par `data-tema` + `data-theme` que lee `themes.css`. */
 function applyTheme() {
-  document.documentElement.dataset.tema = tema.value
-  document.documentElement.dataset.theme = modo.value
+  document.documentElement.dataset.tema = els.tema.value
+  document.documentElement.dataset.theme = els.modo.value
 }
 
 async function boot() {
-  try {
-    const response = await fetch("/a2ui/catalog.json", { headers: { accept: "application/json" } })
-    if (!response.ok) throw new Error(`catálogo: HTTP ${response.status}`)
-    state.catalog = compileCatalog(await response.json())
-    state.renderer = createRenderer({
-      catalog: state.catalog,
-      onAction,
-      onDataChange,
-      onError,
-    })
-    status.textContent = `catálogo ${state.catalog.protocolVersion}`
-    status.dataset.tone = "ok"
-    renderCatalog()
-    wire()
-    resetFixture()
-  } catch (cause) {
-    status.textContent = "error"
-    status.dataset.tone = "bad"
-    appendTrajectory("error", cause instanceof Error ? cause.message : String(cause))
-  }
+  state.catalog = compileCatalog(await fetchCatalog())
+  state.renderer = createRenderer({
+    catalog: state.catalog,
+    onAction,
+    onDataChange,
+    onError,
+  })
+  state.api = createApi({ baseUrl: globalThis.location.origin })
+  renderCatalog()
+  await openSession(await resolveSessionId())
 }
 
-function wire() {
-  document.querySelector("#update").addEventListener("click", () => {
-    state.step += 1
-    if (apply(agentUpdateMessages(state.step), "updateDataModel + updateComponents")) {
-      appendTrajectory("update", "updateDataModel + updateComponents")
+async function fetchCatalog() {
+  const response = await fetch("/a2ui/catalog.json", { headers: { accept: "application/json" } })
+  if (!response.ok) throw new Error(`catálogo: HTTP ${response.status}`)
+  return await response.json()
+}
+
+/** Sesión guardada si el servidor aún la conoce; si no, una nueva. */
+async function resolveSessionId() {
+  const saved = localStorage.getItem(STORAGE_KEY)
+  if (saved !== null && saved.length > 0) {
+    try {
+      await state.api.getSession(saved)
+      return saved
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error
     }
-  })
-  document.querySelector("#freeze").addEventListener("click", () => {
-    stopLive()
-    state.renderer.freeze(surface)
-    frozenNote.hidden = false
-    appendTrajectory("freeze", "superficie en solo lectura, sin acción asociada")
-  })
-  document.querySelector("#reject").addEventListener("click", reject)
-  document.querySelector("#reset").addEventListener("click", resetFixture)
-  document.querySelector("#live").addEventListener("change", (event) => {
-    if (event.target.checked) startLive()
-    else stopLive()
-  })
+  }
+  const created = await state.api.createSession({})
+  localStorage.setItem(STORAGE_KEY, created.id)
+  return created.id
 }
 
-/** Reinicia el store y vuelve a pintar el fixture desde cero. */
-function resetFixture() {
-  stopLive()
-  document.querySelector("#live").checked = false
+/** Abre una sesión: historial, store de superficies y stream desde el último `seq`. */
+async function openSession(id) {
+  closeStream()
+  resetConversation()
+  state.sessionId = id
+  els.session.textContent = `sesión ${shortId(id)}`
+  els.session.dataset.tone = "ok"
+  const detail = await state.api.getSession(id)
+  state.messages = detail.messages ?? []
+  state.approvals = detail.approvals ?? []
+  state.run = withSequence(runStateFromStatus(detail.status), Number(detail.lastSeq ?? 0))
+  renderTranscript()
+  renderApprovals()
+  updateRunUi()
+  updateFacts()
+  openStream(id, state.run.lastSeq)
+}
+
+function resetConversation() {
   state.store = createSurfaceStore({ catalog: state.catalog })
-  state.step = 0
-  trajectory.replaceChildren()
-  rejection.hidden = true
-  rejectionBody.replaceChildren()
-  snapshotMessage.hidden = true
-  frozenNote.hidden = true
-  if (!apply(fixtureMessages, "createSurface · fixture")) return
-  appendTrajectory("create", `superficie ${SURFACE_ID} creada y dibujada`)
+  state.messages = []
+  state.approvals = []
+  state.streaming = ""
+  state.surfaces.clear()
+  state.calls.clear()
+  els.transcript.replaceChildren()
+  els.approvals.replaceChildren()
+  els.approvals.hidden = true
+  els.empty.hidden = false
+  els.error.hidden = true
+  els.trajectory.replaceChildren()
+}
+
+/** Reconstruye la conversación desde el historial guardado. */
+function renderTranscript() {
+  els.transcript.replaceChildren()
+  for (const message of state.messages) {
+    const node = messageNode(message)
+    if (node !== undefined) els.transcript.append(node)
+  }
+  if (els.transcript.childElementCount > 0) els.empty.hidden = true
+}
+
+/** Agrega un mensaje nuevo del stream y lo pinta. */
+function appendMessage(message) {
+  state.messages.push(message)
+  const node = messageNode(message)
+  if (node !== undefined) {
+    els.transcript.append(node)
+    els.empty.hidden = true
+    stickToTail()
+  }
+  updateFacts()
+}
+
+function messageNode(message) {
+  if (!isRecord(message)) return undefined
+  if (message.role === "system") return undefined
+  if (message.role === "user" && message.source !== undefined) return undefined
+  if (message.role === "user") return userNode(message)
+  if (message.role === "assistant") return assistantNode(message)
+  if (message.role === "tool") return toolNode(message)
+  return undefined
+}
+
+function userNode(message) {
+  const article = el("article", { class: "message message--user" }, [
+    el("p", { class: "message__meta", text: "Tú" }),
+    messageContent(String(message.content ?? "")),
+  ])
+  if (isRecord(message.uiSnapshot)) article.append(snapshotBlock(message.uiSnapshot))
+  return article
+}
+
+function assistantNode(message) {
+  const article = el("article", { class: "message message--agent" }, [
+    el("p", { class: "message__meta", text: "Rorqual" }),
+  ])
+  const content = typeof message.content === "string" ? message.content : ""
+  if (content.length > 0) article.append(messageContent(content))
+  const calls = Array.isArray(message.toolCalls) ? message.toolCalls : []
+  if (calls.length > 0) {
+    const list = el("div", { class: "tool-calls" })
+    for (const call of calls) {
+      if (!isRecord(call) || typeof call.id !== "string") continue
+      const status = el("span", {
+        class: "tool-call__state",
+        text: "pendiente",
+        "data-state": "pending",
+      })
+      list.append(el("div", { class: "tool-call" }, [
+        el("span", { class: "tool-call__name", text: String(call.name ?? "tool") }),
+        status,
+      ]))
+      state.calls.set(call.id, status)
+    }
+    article.append(list)
+  }
+  return article
+}
+
+function toolNode(message) {
+  if (typeof message.toolCallId === "string") {
+    const status = state.calls.get(message.toolCallId)
+    if (status !== undefined) {
+      const rejected = isRecord(message.toolResult) && isRecord(message.toolResult.error)
+      status.textContent = rejected ? "rechazado" : "resultado"
+      status.dataset.state = rejected ? "rejected" : "done"
+    }
+  }
+  const article = el("article", { class: "message message--tool" }, [
+    el("p", { class: "message__meta", text: `Tool · ${String(message.name ?? "?")}` }),
+  ])
+  if (message.name === "render_ui") {
+    article.append(renderUiBlock(message))
+  } else {
+    article.append(el("pre", { class: "tool-output", text: resultText(message) }))
+  }
+  return article
 }
 
 /**
- * Aplica mensajes al store y vuelve a dibujar la superficie.
+ * Bloque de una llamada `render_ui`: aplica el lote al store y dibuja o actualiza sus superficies.
  *
- * @param {readonly unknown[]} messages
- * @param {string} label
+ * La superficie se dibuja inline en el bloque que la creó. Una llamada posterior que la actualiza
+ * deja una nota en su bloque y vuelve a renderizar el bloque original, que es el que conserva el
+ * foco y el estado de los inputs.
  */
-function apply(messages, label) {
-  const result = state.store.applyAll(messages)
-  if (!result.ok) {
-    appendFailure(result.error, label)
-    return false
+function renderUiBlock(message) {
+  const block = el("div", { class: "render-ui" })
+  const result = message.toolResult
+  if (isRecord(result) && isRecord(result.error)) {
+    block.append(failureBlock(result.error))
+    log("reject", `render_ui · ${String(result.error.code)} · ${String(result.error.path)}`)
+    return block
   }
-  const current = state.store.surface(SURFACE_ID)
-  if (current === undefined) return false
-  state.renderer.render(surface, current)
-  return true
+  const messages = isRecord(result) && Array.isArray(result.messages) ? result.messages : undefined
+  if (messages === undefined) {
+    block.append(el("p", { class: "hint", text: resultText(message) }))
+    return block
+  }
+  const projection = typeof message.content === "string" ? message.content : ""
+  if (projection.length > 0) {
+    block.append(el("p", { class: "render-ui__caption", text: projection }))
+  }
+  const applied = state.store.applyAll(messages)
+  if (!applied.ok) {
+    block.append(failureBlock(applied.error))
+    log("reject", `render_ui local · ${applied.error.code} · ${applied.error.path}`)
+    return block
+  }
+  for (const id of surfaceIdsOf(messages)) {
+    const surface = state.store.surface(id)
+    if (surface === undefined) {
+      unmountSurface(id)
+      continue
+    }
+    let entry = state.surfaces.get(id)
+    if (entry === undefined) {
+      const figure = el("figure", { class: "surface" })
+      const container = el("div", { class: "a2ui-surface" })
+      figure.append(container)
+      block.append(figure)
+      entry = { figure, container }
+      state.surfaces.set(id, entry)
+      log("surface", `superficie ${id} dibujada`)
+    } else {
+      block.append(el("p", { class: "hint", text: `Actualizó la superficie ${id}.` }))
+      log("surface", `superficie ${id} actualizada`)
+    }
+    state.renderer.render(entry.container, surface)
+  }
+  updateFacts()
+  return block
 }
 
-/** Data model local: el renderer escribe y el cliente persiste el upsert en el store. */
-function onDataChange(change) {
-  const result = state.store.apply({
-    version: "1.0",
-    updateDataModel: { surfaceId: change.surfaceId, path: change.path, value: change.value },
-  })
-  if (!result.ok) {
-    appendFailure(result.error, `updateDataModel ${change.path}`)
-    return
+/** Superficie congelada de un mensaje `user` con `uiSnapshot` (congelado de producto). */
+function snapshotBlock(snapshot) {
+  const figure = el("figure", { class: "surface surface--snapshot" })
+  const container = el("div", { class: "a2ui-surface" })
+  figure.append(
+    el("figcaption", {
+      class: "surface__caption",
+      text: `Superficie enviada · ${String(snapshot.frozenBy?.name ?? "acción")}`,
+    }),
+    container,
+  )
+  const tree = Array.isArray(snapshot.tree) ? snapshot.tree : []
+  const components = new Map()
+  for (const component of tree) {
+    if (isRecord(component) && typeof component.id === "string") {
+      components.set(component.id, component)
+    }
   }
-  const current = state.store.surface(change.surfaceId)
-  if (current !== undefined) state.renderer.render(surface, current)
+  state.snapshots += 1
+  state.renderer.render(
+    container,
+    {
+      id: `${String(snapshot.surfaceId)}-snapshot-${state.snapshots}`,
+      catalogId: typeof snapshot.catalogId === "string" ? snapshot.catalogId : state.catalog.id,
+      components,
+      dataModel: snapshot.dataModel,
+    },
+    { frozen: true },
+  )
+  return figure
 }
 
-/** Acción de la superficie: el renderer ya congeló; aquí se captura el snapshot del turno. */
+function unmountSurface(id) {
+  const entry = state.surfaces.get(id)
+  if (entry === undefined) return
+  entry.figure.remove()
+  state.surfaces.delete(id)
+  log("surface", `superficie ${id} eliminada`)
+}
+
+/** Acción de una superficie: el renderer ya la congeló; aquí se deja el snapshot local. */
 function onAction(message, detail) {
-  stopLive()
-  document.querySelector("#live").checked = false
-  const current = state.store.surface(detail.surfaceId)
-  if (current === undefined) return
-  const snapshot = createSnapshot(current, {
+  const surface = state.store.surface(detail.surfaceId)
+  if (surface === undefined) return
+  const snapshot = createSnapshot(surface, {
     via: detail.via,
     name: detail.name,
     componentId: detail.componentId,
   })
-  frozenNote.hidden = true
-  snapshotMessage.hidden = false
-  snapshotMessageBody.textContent = message.action.userMessage ??
-    `Acción ${message.action.name} desde ${message.action.sourceComponentId}.`
-  snapshotJson.textContent = JSON.stringify({ message, uiSnapshot: snapshot }, null, 2)
-  appendTrajectory(
-    "action",
-    `${message.action.name} · ${message.action.sourceComponentId}`,
-    JSON.stringify(message.action.context ?? {}),
-  )
+  const action = isRecord(message) && isRecord(message.action) ? message.action : {}
+  const userMessage = typeof action.userMessage === "string"
+    ? action.userMessage
+    : `Acción ${String(action.name ?? detail.name)}`
+  const article = el("article", { class: "message message--action" }, [
+    el("p", { class: "message__meta", text: "Acción de la superficie · local" }),
+    el("p", { class: "message__body", text: userMessage }),
+    el("p", {
+      class: "hint",
+      text:
+        "La superficie quedó congelada con su snapshot. Enviar la acción al agente con su tool call y su aprobación es el corte 4.",
+    }),
+    el("pre", {
+      class: "snapshot",
+      text: JSON.stringify({ message, uiSnapshot: snapshot }, null, 2),
+    }),
+  ])
+  els.transcript.append(article)
+  log("action", `${String(action.name ?? detail.name)} · ${detail.componentId}`)
+  stickToTail()
 }
 
-/** Error del renderer (binding o función): el bloque ya está en la superficie. */
-function onError(error) {
-  appendTrajectory("error", `${error.code} · ${error.path}: ${error.message}`)
-}
-
-/** Prueba el rechazo con un store desechable: la superficie buena no se toca. */
-function reject() {
-  const probe = createSurfaceStore({ catalog: state.catalog })
-  const result = probe.applyAll(invalidMessages)
-  rejection.hidden = false
-  rejectionBody.replaceChildren()
-  if (result.ok) {
-    const paragraph = document.createElement("p")
-    paragraph.className = "message__body"
-    paragraph.textContent = "El lote inválido pasó la validación: revisa el fixture."
-    rejectionBody.append(paragraph)
+/** Data model local: el renderer escribe y el cliente lo persiste en el store del turno. */
+function onDataChange(change) {
+  const result = state.store.apply({
+    version: "1.0",
+    updateDataModel: {
+      surfaceId: change.surfaceId,
+      path: change.path,
+      value: change.value,
+    },
+  })
+  if (!result.ok) {
+    log("reject", `updateDataModel local · ${result.error.code} · ${result.error.path}`)
     return
   }
-  rejectionBody.append(failureBlock(result.error))
-  appendTrajectory("reject", `${result.error.code} · ${result.error.path}`)
-}
-
-function startLive() {
-  stopLive()
-  state.live = setInterval(() => {
-    state.step += 1
-    if (apply(agentUpdateMessages(state.step), "actualización periódica")) {
-      appendTrajectory("update", `actualización periódica ${state.step}`)
-    }
-  }, 2000)
-  appendTrajectory("update", "actualizaciones periódicas activadas")
-}
-
-function stopLive() {
-  if (state.live === 0) return
-  clearInterval(state.live)
-  state.live = 0
-}
-
-/** @param {unknown} result @param {string} label */
-function appendFailure(error, label) {
-  appendTrajectory("reject", `${label}: ${error.code} · ${error.path}`, error.message)
-}
-
-/**
- * @param {string} kind
- * @param {string} title
- * @param {string} [detail]
- */
-function appendTrajectory(kind, title, detail) {
-  const item = document.createElement("li")
-  item.className = `trajectory__item trajectory__item--${kind}`
-  const heading = document.createElement("p")
-  heading.className = "trajectory__title"
-  heading.textContent = title
-  item.append(heading)
-  if (detail !== undefined && detail.length > 0) {
-    const body = document.createElement("p")
-    body.className = "trajectory__detail"
-    body.textContent = detail
-    item.append(body)
+  const entry = state.surfaces.get(change.surfaceId)
+  const surface = state.store.surface(change.surfaceId)
+  if (entry !== undefined && surface !== undefined) {
+    state.renderer.render(entry.container, surface)
   }
-  trajectory.append(item)
-  trajectory.scrollTop = trajectory.scrollHeight
+}
+
+function onError(error) {
+  log("error", `${error.code} · ${error.path}: ${error.message}`)
+}
+
+function openStream(id, since) {
+  if (state.api === undefined) return
+  closeStream()
+  const controller = new AbortController()
+  const generation = ++state.generation
+  state.stream = controller
+  setConnection("conectando", "connecting")
+  updateFacts()
+  void streamEvents({
+    url: state.api.eventsUrl(id),
+    since,
+    signal: controller.signal,
+    onOpen: () => {
+      if (generation !== state.generation) return
+      setConnection("en vivo", "ok")
+      updateFacts()
+    },
+    onClose: () => {
+      if (generation === state.generation) setConnection("reconectando", "connecting")
+    },
+    onError: (error) => {
+      if (generation !== state.generation) return
+      if (error instanceof ApiError && error.status === 401) {
+        controller.abort()
+        setConnection("sin credencial", "bad")
+        showError(error)
+      } else if (error instanceof ApiError && error.status === 404) {
+        controller.abort()
+        setConnection("sesión ausente", "bad")
+        showError(error)
+      } else {
+        setConnection("reconectando", "connecting")
+      }
+    },
+    onFrame: (frame) => {
+      if (state.sessionId === id) handleFrame(frame)
+    },
+  }).finally(() => {
+    if (generation !== state.generation) return
+    state.stream = undefined
+    updateFacts()
+  })
+}
+
+function closeStream() {
+  state.generation += 1
+  if (state.stream === undefined) return
+  state.stream.abort()
+  state.stream = undefined
+}
+
+function handleFrame(frame) {
+  const seq = Number(frame.id)
+  if (Number.isInteger(seq)) state.run = withSequence(state.run, seq)
+  if (frame.event === "ready") {
+    setConnection("en vivo", "ok")
+    return
+  }
+  if (frame.event === "error") {
+    const payload = parseData(frame.data)
+    const code = isRecord(payload) && typeof payload.code === "string" ? ` [${payload.code}]` : ""
+    showError(new Error(`${isRecord(payload) ? payload.message : "stream error"}${code}`))
+    return
+  }
+  const event = parseData(frame.data)
+  if (!isRecord(event) || typeof event.type !== "string") return
+  if (event.type === "run.delta") {
+    state.streaming = reduceStreaming(state.streaming, event)
+    updateStreaming()
+    return
+  }
+  const streamingBefore = state.streaming
+  state.streaming = reduceStreaming(state.streaming, event)
+  if (event.type === "run.message" && isRecord(event.message)) {
+    appendMessage(event.message)
+  }
+  if (state.streaming !== streamingBefore) updateStreaming()
+  if (event.type === "approval.requested" && isRecord(event.request)) {
+    if (!state.approvals.some((pending) => pending.id === event.request.id)) {
+      state.approvals = [...state.approvals, event.request]
+      renderApprovals()
+    }
+  } else if (event.type === "approval.resolved") {
+    state.approvals = state.approvals.filter((pending) => pending.id !== event.approvalId)
+    renderApprovals()
+  }
+  state.run = reduceRunState(state.run, event)
+  updateRunUi()
+  updateFacts()
+  if (TERMINAL_RUN_EVENTS.has(event.type)) void refreshDetail()
+}
+
+/** Sincroniza historial y aprobaciones sin volver a pintar lo ya pintado. */
+async function refreshDetail() {
+  if (state.sessionId === undefined) return
+  const id = state.sessionId
+  try {
+    const detail = await state.api.getSession(id)
+    if (state.sessionId !== id) return
+    for (const message of (detail.messages ?? []).slice(state.messages.length)) {
+      appendMessage(message)
+    }
+    state.approvals = detail.approvals ?? state.approvals
+    renderApprovals()
+    updateFacts()
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return
+    log("error", error instanceof Error ? error.message : String(error))
+  }
+}
+
+function updateStreaming() {
+  const current = els.transcript.querySelector(".message--streaming")
+  if (state.streaming === "") {
+    current?.remove()
+    return
+  }
+  if (current !== null) {
+    const content = current.querySelector(".message-content")
+    if (content !== null) content.textContent = state.streaming
+  } else {
+    els.transcript.append(
+      el("article", { class: "message message--agent message--streaming" }, [
+        el("p", { class: "message__meta", text: "Rorqual" }),
+        el("div", { class: "message-content", text: state.streaming }),
+      ]),
+    )
+  }
+  stickToTail()
+}
+
+async function submit() {
+  const text = els.input.value.trim()
+  if (state.api === undefined || state.sessionId === undefined || text === "") return
+  if (state.run.status === "running") return
+  els.error.hidden = true
+  try {
+    await state.api.sendMessage(state.sessionId, text)
+    els.input.value = ""
+    autoGrow()
+    updateRunUi()
+    if (state.stream === undefined) openStream(state.sessionId, state.run.lastSeq)
+    els.input.focus()
+  } catch (error) {
+    showError(error)
+  }
+}
+
+async function cancel() {
+  if (state.api === undefined || state.sessionId === undefined) return
+  try {
+    await state.api.cancelRun(state.sessionId)
+  } catch (error) {
+    showError(error)
+  }
+}
+
+async function newSession() {
+  if (state.api === undefined) return
+  try {
+    closeStream()
+    const created = await state.api.createSession({})
+    localStorage.setItem(STORAGE_KEY, created.id)
+    await openSession(created.id)
+    els.input.focus()
+  } catch (error) {
+    showError(error)
+  }
+}
+
+function renderApprovals() {
+  if (state.approvals.length === 0) {
+    els.approvals.replaceChildren()
+    els.approvals.hidden = true
+    return
+  }
+  els.approvals.hidden = false
+  els.approvals.replaceChildren(...state.approvals.map(approvalCard))
+}
+
+function approvalCard(request) {
+  const details = formatApprovalDetails(request.details)
+  const card = el("div", { class: "approval-card" }, [
+    el("div", { class: "approval-card__head" }, [
+      el("strong", { text: String(request.tool ?? request.kind) }),
+      el("span", { class: "badge badge--warning", text: String(request.kind) }),
+    ]),
+    el("p", { class: "approval-card__summary", text: String(request.summary) }),
+  ])
+  if (details.length > 0) card.append(el("pre", { class: "approval-card__details", text: details }))
+  card.append(
+    el("div", { class: "approval-card__actions" }, [
+      el("button", {
+        type: "button",
+        class: "shell-btn shell-btn--sm",
+        text: "Permitir una vez",
+        onclick: () => respondApproval(request, "allowed"),
+      }),
+      el("button", {
+        type: "button",
+        class: "shell-btn shell-btn--sm",
+        text: "Denegar",
+        onclick: () => respondApproval(request, "denied"),
+      }),
+    ]),
+  )
+  return card
+}
+
+async function respondApproval(request, outcome) {
+  if (state.api === undefined) return
+  try {
+    await state.api.respondApproval(request.sessionId, request.id, { outcome })
+    state.approvals = state.approvals.filter((pending) => pending.id !== request.id)
+    renderApprovals()
+    log("approval", `${String(request.tool ?? request.kind)} · ${outcome}`)
+  } catch (error) {
+    showError(error)
+  }
+}
+
+function updateRunUi() {
+  const running = state.run.status === "running"
+  els.send.disabled = running || els.input.value.trim() === ""
+  els.cancel.hidden = !running
+  els.input.placeholder = running
+    ? "El agente está trabajando…"
+    : "Pide una superficie: «muéstrame la ficha del pedido A-42»"
+}
+
+function updateFacts() {
+  const facts = [
+    ["sesión", state.sessionId === undefined ? "—" : shortId(state.sessionId)],
+    ["estado", state.run.status],
+    ["mensajes", String(state.messages.length)],
+    ["superficies", String(state.surfaces.size)],
+    ["stream", state.stream === undefined ? "cerrado" : "abierto"],
+  ]
+  els.facts.replaceChildren(...facts.flatMap(([label, value]) => factNodes(label, value)))
 }
 
 function renderCatalog() {
-  facts.replaceChildren(
+  els.catalogFacts.replaceChildren(
     ...[
       ["catálogo", state.catalog.id],
       ["protocolo", state.catalog.protocolVersion],
       ["componentes", String(state.catalog.components.size)],
       ["funciones", String(state.catalog.functions.size)],
-    ].flatMap(([label, value]) => {
-      const dt = document.createElement("dt")
-      dt.textContent = label
-      const dd = document.createElement("dd")
-      dd.textContent = value
-      return [dt, dd]
-    }),
+    ].flatMap(([label, value]) => factNodes(label, value)),
   )
-  components.replaceChildren(
-    ...[...state.catalog.components.keys()].map((name) => {
-      const item = document.createElement("li")
-      item.textContent = name
-      return item
-    }),
+  els.components.replaceChildren(
+    ...[...state.catalog.components.keys()].map((name) => el("li", { text: name })),
   )
+}
+
+function setConnection(text, kind) {
+  els.connection.textContent = text
+  els.connection.dataset.tone = kind
+}
+
+function showError(error) {
+  els.error.hidden = false
+  els.error.textContent = error instanceof Error ? error.message : String(error)
+  log("error", error instanceof Error ? error.message : String(error))
+}
+
+function log(kind, title, detail) {
+  const item = el("li", { class: `trajectory__item trajectory__item--${kind}` }, [
+    el("p", { class: "trajectory__title", text: title }),
+  ])
+  if (typeof detail === "string" && detail.length > 0) {
+    item.append(el("p", { class: "trajectory__detail", text: detail }))
+  }
+  els.trajectory.append(item)
+  while (els.trajectory.childElementCount > 40) els.trajectory.firstElementChild?.remove()
+  els.trajectory.scrollTop = els.trajectory.scrollHeight
+}
+
+function wire() {
+  els.composer.addEventListener("submit", (event) => {
+    event.preventDefault()
+    void submit()
+  })
+  els.input.addEventListener("input", () => {
+    autoGrow()
+    updateRunUi()
+  })
+  els.input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.shiftKey === false) {
+      event.preventDefault()
+      void submit()
+    }
+  })
+  els.cancel.addEventListener("click", () => void cancel())
+  els.newSession.addEventListener("click", () => void newSession())
+}
+
+function autoGrow() {
+  els.input.style.height = "auto"
+  els.input.style.height = `${Math.min(els.input.scrollHeight, 180)}px`
+}
+
+function stickToTail() {
+  els.transcript.lastElementChild?.scrollIntoView({ block: "end", behavior: "smooth" })
+}
+
+function factNodes(label, value) {
+  return [el("dt", { text: label }), el("dd", { text: value })]
+}
+
+function shortId(id) {
+  return id.length <= 12 ? id : `${id.slice(0, 8)}…`
+}
+
+function resultText(message) {
+  if (message.toolResult === undefined) return String(message.content ?? "")
+  if (typeof message.toolResult === "string") return message.toolResult
+  try {
+    return JSON.stringify(message.toolResult, null, 2) ?? ""
+  } catch {
+    return String(message.toolResult)
+  }
+}
+
+function surfaceIdsOf(messages) {
+  const ids = []
+  for (const message of messages) {
+    if (!isRecord(message)) continue
+    const type = Object.keys(message).find((key) => key !== "version")
+    if (type === undefined) continue
+    const payload = message[type]
+    if (
+      isRecord(payload) && typeof payload.surfaceId === "string" && !ids.includes(payload.surfaceId)
+    ) {
+      ids.push(payload.surfaceId)
+    }
+  }
+  return ids
+}
+
+function parseData(data) {
+  try {
+    return JSON.parse(data)
+  } catch {
+    return undefined
+  }
+}
+
+function el(tag, props = {}, children = []) {
+  const node = document.createElement(tag)
+  for (const [key, value] of Object.entries(props)) {
+    if (key === "class") node.className = value
+    else if (key === "text") node.textContent = value
+    else if (key === "onclick") node.addEventListener("click", value)
+    else if (value !== undefined && value !== null) node.setAttribute(key, String(value))
+  }
+  for (const child of children) node.append(child)
+  return node
+}
+
+/** Fábrica para el mapper de markdown: `el()` construye elementos y `create.text` los nodos. */
+function create(tag, props, children) {
+  return el(tag, props, children)
+}
+
+/** Markdown para el modelo; el resto de roles es texto literal. */
+function messageContent(text) {
+  return el("div", { class: "message-content" }, markdownNodes(text, create))
+}
+
+function isRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
 }

@@ -148,6 +148,56 @@ Deno.test("fixture: el store no aliasa el data model de los mensajes", () => {
   assertEquals(order.reason, "")
 })
 
+Deno.test("applyAll es atómico y conserva la identidad de la superficie", () => {
+  const store = storeWith()
+  const before = store.surface(SURFACE_ID)
+  assert(before !== undefined)
+  const result = store.applyAll([
+    {
+      version: "1.0",
+      updateDataModel: { surfaceId: SURFACE_ID, path: "/order/status", value: "mutado" },
+    },
+    {
+      version: "1.0",
+      updateComponents: {
+        surfaceId: SURFACE_ID,
+        components: [{ id: "roto", component: "Boton", text: "no existe" }],
+      },
+    },
+  ])
+  assert(!result.ok)
+  assertEquals(result.error.code, "VALIDATION_FAILED")
+  assertEquals(store.surface(SURFACE_ID), before)
+  const order = before.dataModel.order as { status: string }
+  assertEquals(order.status, "En preparación")
+
+  const fresh = createSurfaceStore({ catalog })
+  const created = fresh.applyAll([
+    {
+      version: "1.0",
+      createSurface: {
+        surfaceId: "s-tmp",
+        catalogId: catalog.id,
+        components: [
+          { id: "root", component: "Card", child: "body" },
+          { id: "body", component: "Text", text: "hola" },
+        ],
+        dataModel: {},
+      },
+    },
+    { version: "1.0", updateDataModel: { surfaceId: "s-tmp", path: "/x", value: 1 } },
+    {
+      version: "1.0",
+      updateComponents: {
+        surfaceId: "s-tmp",
+        components: [{ id: "roto", component: "Boton", text: "no existe" }],
+      },
+    },
+  ])
+  assert(!created.ok)
+  assertEquals(fresh.list().length, 0)
+})
+
 Deno.test("fixture: un tipo fuera de catálogo rechaza con código y path", () => {
   const store = createSurfaceStore({ catalog })
   const result = store.applyAll(invalidMessages)

@@ -201,6 +201,14 @@ test("bun: capabilities monta shell con la allowlist del despliegue", () => {
     list.some((component) => component.provide?.includes("fs")),
     "the deployment must mount the fs capability",
   )
+
+  // A2UI: la composición que usa el modo `web-a2ui` por defecto (D293). Si el arnés no la
+  // registra, el perfil `a2ui` cae al árbol mínimo y el cliente se queda sin `render_ui`.
+  const a2ui = options.sessionCompositions?.find((entry) => entry.name === "a2ui")
+  if (a2ui === undefined) throw new Error("a2ui must be registered with a layout")
+  const a2uiIds = a2ui.build({}).map((node) => node.id)
+  assert(a2uiIds.includes("render-ui"))
+  assert(a2uiIds.indexOf("render-ui") < a2uiIds.indexOf("agent"))
 })
 
 test("bun: rootOptions monta el almacén de reglas persistentes", () => {

@@ -85,8 +85,12 @@ export function createSurfaceStore({ catalog, limits = {} } = {}) {
   }
 
   /**
-   * Aplica un lote y se detiene en el primer error. El llamador que valida usa un store desechable;
-   * el cliente aplica los mensajes a medida que llegan.
+   * Aplica un lote de forma atómica: o entra entero o el store queda como estaba.
+   *
+   * La atomicidad es del contrato, no una comodidad: un lote rechazado no puede dejar una superficie
+   * a medias, porque el mismo lote se reenvía al recargar (replay) y el host valida con este store
+   * antes de devolverlo al modelo. La copia de seguridad preserva la identidad de las superficies
+   * existentes —solo restaura sus campos— para que el renderer no las remonte al descartar un lote.
    *
    * @param {unknown} messages
    * @returns {{ ok: true } | A2uiFailure}
@@ -104,13 +108,33 @@ export function createSurfaceStore({ catalog, limits = {} } = {}) {
     if (bytes > config.maxBytes) {
       return fail("VALIDATION_FAILED", "", "el lote excede el límite de bytes")
     }
+    const saved = new Map()
+    for (const [id, surface] of surfaces) {
+      saved.set(id, {
+        surface,
+        components: new Map(surface.components),
+        dataModel: clone(surface.dataModel),
+      })
+    }
+    /** @param {{ ok: false, error: A2uiError }} failure */
+    const rollback = (failure) => {
+      for (const id of [...surfaces.keys()]) {
+        if (!saved.has(id)) surfaces.delete(id)
+      }
+      for (const [id, entry] of saved) {
+        entry.surface.components = entry.components
+        entry.surface.dataModel = entry.dataModel
+        surfaces.set(id, entry.surface)
+      }
+      return failure
+    }
     for (const message of messages) {
       const result = apply(message)
-      if (!result.ok) return result
+      if (!result.ok) return rollback(result)
     }
     for (const surface of surfaces.values()) {
       const valid = validateSurface(surface, config, { requireRoot: true })
-      if (!valid.ok) return valid
+      if (!valid.ok) return rollback(valid)
     }
     return { ok: true }
   }

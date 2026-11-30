@@ -539,17 +539,18 @@ Un **perfil** es un archivo del home que elige una composición registrada en c�
 opciones que esa composición declara. No aporta módulos, rutas ni secretos: es un dato inerte que el
 lanzador valida antes de montar nada.
 
-Un hogar recién creado arranca con tres perfiles sembrados: **`dev`**, que declara el plugin
+Un hogar recién creado arranca con cuatro perfiles sembrados: **`dev`**, que declara el plugin
 incorporado `capabilities` —`read_file`, `list_dir`, `write_file`, `edit_file`, `remove_path`,
 `make_dir`, `move_path`, `create_symlink`, las tools binarias y `apply_patch`, más `run_command` con
 la allowlist de `shell` del despliegue—, **`minimal`**, que declara la composición `minimal` sin
-herramientas, y **`creator`**, que declara la composición de autoría y despliegue. La siembra ocurre
-en el primer arranque que toca el hogar, es idempotente y no pisa una declaración existente.
+herramientas, **`creator`**, que declara la composición de autoría y despliegue, y **`a2ui`**, que
+declara la composición del agente de trabajo más la tool `render_ui` y es el implícito del modo
+`web-a2ui`. La siembra ocurre en el primer arranque que toca el hogar, es idempotente y no pisa una
+declaración existente.
 
-`web-basic`, `web-a2ui`, `repl` y `acp` aplican `dev` **sin** `--profile`: son los modos en los que
-el agente trabaja sobre el workspace. `ask`, `serve` y `profile` arrancan en `minimal` salvo que el
-operador elija un perfil. Un `--profile` explícito siempre gana, así que `--profile minimal` es la
-vuelta al contexto sin herramientas.
+`web-basic`, `repl` y `acp` aplican `dev` **sin** `--profile`; `web-a2ui` aplica `a2ui`. `ask`,
+`serve` y `profile` arrancan en `minimal` salvo que el operador elija un perfil. Un `--profile`
+explícito siempre gana, así que `--profile minimal` es la vuelta al contexto sin herramientas.
 
 ```text
 <home>/                       # RORQUAL_HOME o ~/.rorqual

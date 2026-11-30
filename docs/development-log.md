@@ -4042,3 +4042,48 @@ foco y cursor conservados y texto en curso intacto, `action.event` congelada e i
 (`catalogId`, `orderId` y `refund` resueltos), rechazo `VALIDATION_FAILED` con `/components/3/component`,
 reinicio que descongela y redibuja, los cinco temas en claro y oscuro con sus tokens, y cero errores
 de consola.
+
+## Prototipo A2UI — `render_ui` y el cliente real (corte 3, D293, D294)
+
+**D293 · `render_ui` es una tool de la composición `a2ui`, y el prompt sale del catálogo.** El canal
+del corte 3 dejó de ser un fixture: el modelo manda el wrapper oficial `{ "messages": [ … ] }` a una
+tool del host. La tool vive en `launcher/src/a2ui/tool.ts` y se registra en un componente de sesión,
+así que el store de superficies es de la sesión y su límite de cuatro superficies no se comparte
+entre conversaciones. La composición `a2ui` envuelve `capabilities` y monta `render-ui` antes del
+agente; el perfil sembrado `a2ui` es el implícito de `web-a2ui`, y los tres arneses registran la
+entrada. Sin esa entrada el perfil cae al árbol mínimo y el cliente no recibe superficies: el fallo
+es visible, no silencioso.
+
+El prompt no es una copia del JSON del catálogo a mano: `launcher/src/a2ui/prompt.ts` lo deriva del
+documento —instrucciones, componentes con props, funciones y un ejemplo— y la suite aplica el ejemplo
+al store real, así que el catálogo y el prompt no pueden separarse. El ejemplo son 6 KB por
+descripción de tool, no por turno. La tool valida el lote con el mismo núcleo puro que usa el
+renderer y devuelve `{ messages }` como `toolResult`; la proyección al modelo es una línea por
+superficie tocada. Un lote rechazado devuelve `{ error: { code, path, message } }`, no una excepción,
+para que el modelo corrija. `applyAll` pasa a ser **atómico** y conserva la identidad de las
+superficies existentes: reenviar el historial no puede dejar una superficie a medias ni remontarla.
+
+**D294 · El cliente `web-a2ui` es una conversación real que reconstruye el historial.** La shell del
+corte 2 se sustituye por un cliente de sesión: crea o reanuda una sesión (localStorage), consume
+`run.message` y los deltas por SSE, pinta markdown y tool calls, y dibuja las superficies del
+`toolResult` de `render_ui` en el bloque que las creó. Una llamada posterior que actualiza la misma
+superficie re-renderiza el bloque original en su sitio, no lo duplica. Al recargar, recorre los
+mensajes guardados, vuelve a aplicar cada `toolResult.messages` y reconstruye la superficie una sola
+vez; un mensaje `user` con `uiSnapshot` se pinta congelado desde su snapshot. Una acción de la
+superficie la congela con su snapshot local (data model incluido) y deja un registro visible en el
+transcript; enviarla al agente con su tool call y su aprobación es el corte 4.
+
+El cliente comparte la capa de transporte y transcript de `web-basic` por URL (`/lib/api.js`,
+`/lib/sse.js`, `/lib/streaming.js`, `/lib/run-state.js`, `/lib/markdown.js`, `/lib/approval.js`): son
+módulos genéricos y estables, y duplicarlos habría creado dos clientes que se separan. Lo propio de
+A2UI —catálogo, store, renderer, temas, transcripción con superficies— vive en `web/a2ui/`.
+
+**Validación.** `deno task check`, `check:no-host`, `check:themes`, `test` (1528) y `test:node`
+(1528) en 0; `test:modes:deno/node/bun` (21/21) y `smoke:web` en 0. La suite nueva cubre prompt,
+tool, proyección, estado entre llamadas, rechazo atómico, composición, perfil sembrado y la
+atomicidad del store. El corte se comprobó de extremo a extremo en Chromium headless por CDP con un
+stub de Chat Completions: el cliente pide una superficie, el stub responde `render_ui`, el host
+ejecuta la tool, el SSE entrega el `toolResult` y la superficie se dibuja inline; tras recargar, la
+misma sesión reconstruye una sola superficie desde el historial; una acción la congela e incluye el
+data model local en el snapshot; cero errores de consola. El `.jsonl` conserva el mensaje `tool` con
+`toolResult.messages` y la proyección en `content`.

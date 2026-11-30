@@ -247,7 +247,8 @@ aportar `containment` y `containmentVerdict`.
   fallback, así que no hay segundo puerto ni CORS del producto. La retirada de `--ui`/`--ui-port`
   cerró P21.
 - `web-a2ui` reutiliza ese carrier y sirve su cliente en `/a2ui/`; la raíz redirige al shell y el
-  catálogo se publica en `/a2ui/catalog.json` (D289, D290).
+  catálogo se publica en `/a2ui/catalog.json` (D289, D290). Su perfil implícito es `a2ui`, que
+  registra la tool `render_ui` y la composición homónima (D293).
 - Con `--profile`, `serve`, `web-basic` y `web-a2ui` montan además la **superficie del perfil**
   (M20, D182): el host de los artefactos con `mount: "profile"`, después del carrier y una sola vez
   por proceso. Sin perfil seleccionado no se monta y el modo arranca como antes.

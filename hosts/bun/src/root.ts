@@ -17,7 +17,7 @@ import {
   type SkillsOptions,
   userSkillsRoots,
 } from "@rorqual/harness"
-import type { LaunchLayout, RootOptions } from "@rorqual/launcher"
+import { a2uiComposition, type LaunchLayout, type RootOptions } from "@rorqual/launcher"
 import { openAiProvider } from "@rorqual/llm-openai"
 import { openRouterProvider } from "@rorqual/llm-openrouter"
 import { anthropicProvider } from "@rorqual/llm-anthropic"
@@ -234,6 +234,20 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     root: `${layout.home}/providers`,
     fileSystem: bunSessionFileSystem,
   })
+  const capabilityOptions = layout === undefined ? undefined : {
+    workspace: layout.workspace,
+    fileSystem: bunFileSystem,
+    pathPort: bunPathPort,
+    instructions,
+    skills,
+    ...SHELL_OPTIONS,
+    web: true,
+    // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
+    // con el transporte del host y se cierran con la sesión.
+    mcp: { stdio: bunMcpStdio, diagnostics: (line: string) => console.error(line) },
+    ...(extensionStore === undefined ? {} : { extensionStore }),
+  }
+
   return {
     // El kernel resuelve modelos por ref (D275) y el plugin aporta ruta, catálogo y dialectos
     // (M1a). La clave se resuelve al usar (M0c), así que `providers login` funciona con el entorno
@@ -283,30 +297,11 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     ...(approvalRules === undefined ? {} : { approvalRules }),
     sessionCompositions: layout === undefined ? [minimalEntry] : [
       minimalEntry,
-      capabilitiesComposition({
-        workspace: layout.workspace,
-        fileSystem: bunFileSystem,
-        pathPort: bunPathPort,
-        instructions,
-        skills,
-        ...SHELL_OPTIONS,
-        web: true,
-        // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
-        // con el transporte del host y se cierran con la sesión.
-        mcp: { stdio: bunMcpStdio, diagnostics: (line: string) => console.error(line) },
-        ...(extensionStore === undefined ? {} : { extensionStore }),
-      }),
-      delegatingComposition({
-        workspace: layout.workspace,
-        fileSystem: bunFileSystem,
-        pathPort: bunPathPort,
-        instructions,
-        skills,
-        ...SHELL_OPTIONS,
-        web: true,
-        mcp: { stdio: bunMcpStdio, diagnostics: (line: string) => console.error(line) },
-        ...(extensionStore === undefined ? {} : { extensionStore }),
-      }),
+      capabilitiesComposition(capabilityOptions!),
+      // A2UI: las mismas capacidades más la tool `render_ui` (D293). Solo la monta el perfil
+      // `a2ui`, que es el implícito del modo `web-a2ui`.
+      a2uiComposition(capabilityOptions!),
+      delegatingComposition(capabilityOptions!),
       // El Creator es una composición registrada, no un modo: el perfil la elige por nombre
       // (D161). Necesita el store del perfil, así que solo existe cuando hay home.
       ...(extensionStore === undefined ? [] : [

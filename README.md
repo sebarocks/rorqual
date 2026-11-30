@@ -255,10 +255,10 @@ despliegue los declara. Los tres arneses declaran `shell` con una allowlist de d
 aprobación por llamada. En Deno, ese perfil necesita además `--allow-run` con la misma lista y
 `bwrap` para el sandbox de procesos.
 
-`web-basic`, `web-a2ui`, `repl` y `acp` aplican `dev` **sin** `--profile`: son los modos donde el
-agente trabaja sobre el workspace. La composición sin herramientas se llama `minimal` y se recupera
-con `--profile minimal`; `ask`, `serve` y `profile` siguen arrancando en `minimal` salvo que el
-operador elija otro perfil.
+`web-basic`, `repl` y `acp` aplican `dev` **sin** `--profile`; `web-a2ui` aplica `a2ui`, que es la
+misma composición de trabajo más la tool `render_ui`. La composición sin herramientas se llama
+`minimal` y se recupera con `--profile minimal`; `ask`, `serve` y `profile` siguen arrancando en
+`minimal` salvo que el operador elija otro perfil.
 
 ## Comandos
 

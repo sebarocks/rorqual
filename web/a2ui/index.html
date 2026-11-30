@@ -11,6 +11,8 @@
     <header class="topbar">
       <h1>Rorqual <span class="product">A2UI</span></h1>
       <div class="topbar__controls">
+        <span id="session" class="status">sin sesión</span>
+        <span id="connection" class="status">desconectado</span>
         <label class="pick">
           <span>Tema</span>
           <select id="tema">
@@ -28,72 +30,50 @@
             <option value="dark">Oscuro</option>
           </select>
         </label>
-        <span id="status" class="status">cargando catálogo</span>
+        <button id="new-session" type="button" class="shell-btn shell-btn--sm">Nueva sesión</button>
       </div>
     </header>
 
-    <main class="layout">
-      <section class="transcript" id="transcript" aria-label="Transcripción del fixture">
-        <article class="message message--user">
-          <p class="message__meta">Tú</p>
-          <p class="message__body">Quiero cancelar el pedido A-42.</p>
-        </article>
-
-        <article class="message message--agent">
-          <p class="message__meta">Rorqual · composición web-a2ui</p>
-          <p class="message__body">
-            Esta es una superficie renderizada desde los mensajes A2UI del fixture, con el catálogo
-            que sirve el host. Revisa los datos y confirma la cancelación.
+    <main class="app">
+      <section class="chat" aria-label="Conversación">
+        <div id="empty" class="empty">
+          <p class="kicker">Superficies generadas</p>
+          <h2>Pide una superficie y el agente la dibuja aquí</h2>
+          <p class="hint">
+            Escribe, por ejemplo, «muéstrame la ficha del pedido A-42 con su total y un botón para
+            cancelarlo». El agente llama a <code>render_ui</code> y la superficie aparece inline,
+            con el kit y el tema elegidos.
           </p>
-          <figure class="surface">
-            <div id="surface" class="a2ui-surface"></div>
-          </figure>
-          <p id="frozen-note" class="frozen-note" hidden>
-            Superficie congelada: quedó como registro del turno y ya no acepta interacción.
-          </p>
-        </article>
-
-        <article id="snapshot-message" class="message message--user" hidden>
-          <p class="message__meta">Tú · acción de la superficie</p>
-          <p id="snapshot-message-body" class="message__body"></p>
-          <pre id="snapshot-json" class="snapshot"></pre>
-        </article>
-
-        <article id="rejection" class="message message--agent" hidden>
-          <p class="message__meta">Host · validación del lote</p>
-          <div id="rejection-body"></div>
-        </article>
+        </div>
+        <div id="transcript" class="transcript" aria-live="polite"></div>
+        <div id="approvals" class="approvals" hidden></div>
+        <p id="error" class="error" role="alert" hidden></p>
+        <form id="composer" class="composer">
+          <textarea
+            id="input"
+            class="composer__input"
+            rows="1"
+            placeholder="Pide una superficie: «muéstrame la ficha del pedido A-42»"
+            aria-label="Mensaje"
+          ></textarea>
+          <button id="send" type="submit" class="composer__send" disabled>Enviar</button>
+          <button id="cancel" type="button" class="composer__cancel" hidden>Detener</button>
+        </form>
       </section>
 
       <aside class="sidebar">
         <section class="panel">
-          <p class="kicker">Corte 2</p>
-          <h2>Controles del fixture</h2>
-          <p class="hint">
-            Con las actualizaciones activas puedes escribir en el motivo: el foco y el cursor no se
-            pierden, porque la superficie se reconcilia sin remontar.
-          </p>
-          <div class="controls">
-            <button id="update" type="button" class="shell-btn">Actualizar desde el agente</button>
-            <label class="toggle">
-              <input id="live" type="checkbox" />
-              <span>Actualizaciones cada 2 s</span>
-            </label>
-            <button id="freeze" type="button" class="shell-btn">Solo lectura</button>
-            <button id="reject" type="button" class="shell-btn">Probar rechazo</button>
-            <button id="reset" type="button" class="shell-btn">Reiniciar fixture</button>
-          </div>
+          <h2>Sesión</h2>
+          <dl id="facts" class="facts"></dl>
         </section>
-
         <section class="panel">
           <h2>Trayectoria</h2>
-          <p class="hint">Lo que el cliente hizo: updates, acciones, congelados y rechazos.</p>
+          <p class="hint">Superficies, acciones y rechazos del turno.</p>
           <ol id="trajectory" class="trajectory"></ol>
         </section>
-
         <section class="panel">
           <h2>Catálogo</h2>
-          <dl id="facts" class="facts"></dl>
+          <dl id="catalog-facts" class="facts"></dl>
           <ul id="components" class="catalog"></ul>
         </section>
       </aside>

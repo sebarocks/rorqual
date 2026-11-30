@@ -9,7 +9,7 @@
 | Sujeto    | Un renderer A2UI con catálogo propio dentro de la conversación, y un cromo de producto con el mismo sistema.                       |
 | No toca   | Stroma, el núcleo, el perfil y el transporte HTTP/SSE. El registro de superficies en el formato de sesión es una pregunta abierta. |
 | Relación  | Reescribe la nota anterior de A2UI. El nivel 2 de pluginización no depende de esta idea; el nivel 3 no la incluye (D206).           |
-| Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. El **renderer vanilla existe** desde el corte 2 (D291): lo descrito es lo que el prototipo prueba y el renderer mide. |
+| Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. El **renderer vanilla y el canal existen** (cortes 2 y 3, D291–D294): el agente ya dibuja superficies y el cliente las reconstruye al recargar; lo descrito es lo que el prototipo prueba. |
 
 Este documento describe la visión y sus decisiones de producto. El compromiso es el del prototipo,
 con contrato propio en [`prototipo.md`](prototipo.md); el prototipo es la **composición
@@ -277,8 +277,10 @@ declara, alguien implementa**. Las recetas cubren composición, no UI rica.
 
 El experimento acotado que el contrato de [`prototipo.md`](prototipo.md) ordena en cinco cortes; ya
 no decide si la idea merece una fase, sino si el renderer y el catálogo sostienen el producto. El
-corte 2 está cerrado: el renderer vanilla dibuja el fixture con el kit y los cinco temas, y la
-reconciliación, el foco, el congelado y el rechazo se comprobaron en un navegador real (D291).
+cortes 2 y 3 están cerrados: el renderer vanilla dibuja el fixture con el kit y los cinco temas, y
+el canal real (`render_ui` + `toolResult`/SSE) entrega superficies del agente que sobreviven a la
+recarga. La reconciliación, el foco, el congelado, el rechazo y la reconstrucción se comprobaron en
+un navegador real (D291–D294).
 
 1. Shell de una página: sidebar, pestañas, canvas y composer, con el sidebar dibujado con las mismas
    primitivas.
