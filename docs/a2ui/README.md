@@ -1,29 +1,28 @@
 # A2UI
 
-Modo web con A2UI: visión de producto, sistema de diseño y kit gráfico.
+Modo web con A2UI: visión de producto, contrato del prototipo, sistema de diseño y kit gráfico.
 
 ## Documentos
 
 | Documento                                    | Qué es                                                                                                                   |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| [`ui-generativa.md`](ui-generativa.md)       | La nota: shell, superficies inline, congelado, sistema de diseño, contrato y persistencia. Idea no comprometida.         |
-| [`prototipo.md`](prototipo.md)               | Propuesta de contrato de datos conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado y orden de los cinco cortes. |
+| [`ui-generativa.md`](ui-generativa.md)       | La nota: shell, superficies inline, congelado, sistema de diseño, contrato y persistencia. Visión de producto.           |
+| [`prototipo.md`](prototipo.md)               | Contrato de datos vigente (D288), conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado y los cinco cortes.       |
 
 El kit gráfico, el laboratorio de paletas, los cinco temas finales y su contrato son artefactos de
 exploración versionados: no forman parte de estos documentos y viven en `research/a2ui/`.
 
 ## Estado
 
-**Idea no comprometida.** Sin plan, sin entregas y sin `D`. La nota fija las decisiones de producto y
-deja una sola pregunta abierta: el renderer, que se decide en el prototipo (§9 y §8 de la nota). El
-kit es el contrato visual de ese prototipo, no el renderer. El contrato de temas está cerrado en
+**Prototipo en curso con contrato fijado (D288).** A2UI sigue fuera del plan del nivel 3
+(D204/D206/D220); lo que cambia es que el camino paralelo ya tiene contrato de datos y un prototipo
+en cortes. El contrato vive en [`prototipo.md`](prototipo.md) y es conforme a A2UI v1.0; el renderer
+elegido es vanilla. La nota conserva las decisiones de producto y su anexo técnico, y su única
+pregunta abierta —el renderer— quedó resuelta a favor de vanilla en el prototipo. El kit es el
+contrato visual de ese prototipo, no el renderer. El contrato de temas está cerrado en
 **v2: 18 roles por modo**, con `danger-ink` para el relleno de peligro y el error auditado en
 [`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md). El laboratorio de paletas
 compara referencias y mide su costo; no fija la paleta.
-
-El contrato de datos del prototipo está **propuesto** en [`prototipo.md`](prototipo.md); el estado
-«no comprometida» no cambia hasta que se acepte. Al aceptarse, el prototipo pasa a «en curso» y se
-actualizan los documentos que enumeran sus §8.
 
 ## Relación
 

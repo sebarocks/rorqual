@@ -233,6 +233,8 @@ grafo que solo contiene artefactos locales.
 **Recomendación.** (b), con una salvedad: si el cliente se decide en la variante declarativa (N3-4c),
 A2UI pasa a ser el contrato de esa vía y deja de ser paralela. Encaja con el nivel 3 porque evita
 plugins de UI con código en la página, pero no lo decide.
+**Después (D288).** El prototipo A2UI se abrió como camino aparte con contrato propio; esta decisión
+no se reabre y el nivel 3 sigue sin A2UI.
 **Fuente.** [`niveles-plugin-first.md`](niveles-plugin-first.md#L235-L240),
 [`niveles-plugin-first.md`](niveles-plugin-first.md#L304).
 
@@ -624,9 +626,10 @@ de rangos se conservan como costura.
 
 ### Fuera de secuencia
 
-Cliente con roster, browser/workers y A2UI como contrato quedan fuera del plan y sin fecha (D203,
-D204, D206); se deciden por su propia vía y no bloquean el cierre del nivel 3. La contención WASM
-tampoco entra (D216, P28).
+Cliente con roster y browser/workers quedan fuera del plan y sin fecha (D203, D204), y A2UI como
+contrato también quedó fuera (D206); se deciden por su propia vía y no bloquean el cierre del nivel
+3. El prototipo A2UI se abrió como camino aparte (D288), con contrato y cortes, y sigue fuera de ese
+cierre. La contención WASM tampoco entra (D216, P28).
 
 ### 7.1 Plan de trabajo confirmado (A2 y B)
 

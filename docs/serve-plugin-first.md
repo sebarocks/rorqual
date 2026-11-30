@@ -251,5 +251,5 @@ independiente de E4.
 - **P19:** el nivel 3 sigue sin comprometerse.
 - **[`cliente-web-borrador.md`](cliente-web-borrador.md):** depende de este plan; consume el
   contrato de superficie y el roster.
-- **A2UI ([`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)):** idea distinta y no comprometida; este
-  plan no la requiere.
+- **A2UI ([`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)):** idea distinta; este plan no la requiere
+  y su prototipo vive aparte (D288).

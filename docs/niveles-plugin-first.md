@@ -50,7 +50,7 @@ punto de partida del documento:
 | **D173 — Fase 14 cerrada**                         | M16.5 (publicación) queda fuera de alcance. P19 (bundler real, multi-archivo, browser/workers, HMR, UI, recolección, nivel 3) y P20 (confirmación tipada) siguen abiertas.                                                                                                    |
 | **`serve` plugin-first**                           | **Hecho en M18 (D179):** `serve` y `web` son composiciones de plugins sobre el carrier; P21 cerrada. Abrir la superficie a artefactos de perfil (`mount: "profile"`) **está hecho desde M20 (D182)**: corre una vez por proceso y registra rutas.                                                                       |
 | **Cliente web borrador**                           | Shell más regiones; los plugins aportan caras, no reemplazan el shell. El plan de `serve` ya existe (M18); el diseño del cliente sigue abierto.                                                                                                                               |
-| **A2UI**                                           | UI declarativa como contrato; encaja con el nivel 3, pero no lo decide.                                                                                                                                                                                                       |
+| **A2UI**                                           | UI declarativa como contrato; encaja con el nivel 3, pero no lo decide; el prototipo lo explora aparte (D288).                                                                                                                                                                |
 
 La comparación también dejó una lección que sigue vigente: DSH pluginiza todo con Cordis y el agente
 instala bundles en el perfil; Rorqual llegó a la misma agencia (B) sin adoptar Cordis. El nivel 3
@@ -241,7 +241,8 @@ puerta abierta a un plugin de UI en el nivel 3.
 [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) propone una UI declarativa como contrato: el agente
 y los plugins describen superficies en JSON y el renderer las dibuja. Encaja con el nivel 3 porque
 evita plugins de UI con código en la página, pero el documento no decide el nivel 3. Es una pieza
-posible, no una entrega.
+posible, no una entrega; el prototipo en curso vive en
+[`a2ui/prototipo.md`](a2ui/prototipo.md) (D288).
 
 ### 7.4 Fase 14
 
@@ -313,7 +314,8 @@ queda una estación por delante del nivel 2.
 4. **Cliente.** ¿El shell con regiones es el destino del nivel 2, o se espera a un plugin de UI del
    nivel 3?
 5. **Publicación.** ¿M16.5 se reabre? D173 la dejó fuera; reabrirla exige una decisión nueva.
-6. **A2UI.** ¿Es una pieza del nivel 3 o una dirección paralela? El documento no la compromete.
+6. **A2UI.** ¿Es una pieza del nivel 3 o una dirección paralela? El documento no la compromete; el
+   prototipo la explora aparte (D288).
 
 ---
 

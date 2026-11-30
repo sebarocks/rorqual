@@ -3904,3 +3904,40 @@ promete un paquete que nadie va a poder probar.
 sin nombre de evento, estado no exitoso, guardas del catálogo, `connect`, proveedor compatible y el
 hash pineado; `llm-google.test.ts` las catorce de la etapa anterior. La suite pasó de 1431 a 1461
 (+30).
+
+## Prototipo A2UI — contrato fijado (D288)
+
+**D288 · A2UI deja de ser una idea no comprometida: hay prototipo y contrato.** D204, D206 y D220
+cerraron el nivel 3 sin A2UI y siguen vigentes: el prototipo no reabre ese plan. Lo que cambia es
+que el camino paralelo deja de estar sin fecha: tiene contrato de datos, catálogo y cortes, y los
+documentos que lo llamaban «no comprometida» ahora apuntan a él.
+
+**El contrato se revisó contra la especificación v1.0 antes de aceptarlo.** El primer borrador
+inventaba un sobre propio (`type` + campos) y una forma de nodo anidada. La revisión de los esquemas
+oficiales lo corrigió: sobre `{ version: "1.0", <tipo>: { … } }` con una sola clave; componente
+`{ id, component, …props }` con `child`/`children` por referencia y `root` obligatorio sobre el
+`Surface` implícito; `@path`/`@call` con `args` objeto; `action.event`/`action.functionCall` y
+mensaje `action` con `sourceComponentId`, `timestamp` y `context`; `error` con los códigos de la
+especificación; catálogo como documento `catalog_definition.json`; `sendDataModel` en la metadata
+(`a2uiRendererDataModel`). La tabla de conformidad de `docs/a2ui/prototipo.md` §3 separa lo que
+cumple, el subconjunto que no se implementa y lo que es capa de producto o de transporte.
+
+**Lo que es nuestro y no pretende ser protocolo.** El congelado y el snapshot (`uiSnapshot`, campo
+aditivo del mensaje `user`), la tool `render_ui` con el resultado por `toolResult` (D257), la
+aprobación de las acciones que resuelven a una tool, el límite de superficies y el catálogo único
+por superficie. El RPC de funciones v1.0 queda fuera del prototipo y se rechaza con un código
+genérico, no se ignora.
+
+**El renderer elegido es vanilla.** Se descartó Lit para el prototipo por encaje con el cliente
+actual —sin bundler, CSP de mismo origen y manifiesto de assets— y porque el catálogo mínimo no pide
+componentes ricos. Lit queda como escape si el prototipo no cubre el catálogo o la accesibilidad
+base, y solo con build aislado.
+
+**Documentación.** El README raíz, `docs/README.md`, `docs/a2ui/README.md` y la nota giran a
+«prototipo en curso»; `nivel-3.md`, `niveles-plugin-first.md`, `serve-plugin-first.md` y
+`mejoras/modo-tui.md` ganan el puntero sin reescribir N3-6 ni D204/D206/D220.
+`cliente-web-borrador.md` y este log quedan como histórico: la decisión nueva es esta.
+
+**Sin código todavía.** El corte 1 fue la revisión del contrato. El siguiente corte es el núcleo
+puro y el renderer vanilla con fixture; la puerta es una superficie inline, actualización sin
+remontar, congelado y rechazo visible.

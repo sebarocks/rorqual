@@ -18,7 +18,8 @@ estado vigente o conserva historia.
 | [`confianza.md`](confianza.md)                       | Postura de confianza: qué contiene el harness, qué no, y la receta de contenedor.        |
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D287): estado por fase, qué se decidió y qué se retiró.       |
+| [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato de datos del prototipo A2UI, conforme a v1.0: mensajes, catálogo v1 y cortes.   |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D288): estado por fase, qué se decidió y qué se retiró.       |
 
 ## Notas de diseño
 
@@ -29,12 +30,14 @@ abiertas y esperan decisión. No añaden entregas por sí solos.
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | [`ptc.md`](ptc.md)                               | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención. Cinco preguntas abiertas, Q22–Q26.                  |
 | [`sdk.md`](sdk.md)                               | SDK de integración: cliente HTTP+SSE, tipos, fachada y publicación. Se discute junto con P10.6 y [`distribucion.md`](distribucion.md). |
-| [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) | Modo web con A2UI: shell, superficies inline, congelado, sistema de diseño y contrato. Idea no comprometida.                           |
+| [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) | Modo web con A2UI: visión, contrato del prototipo en curso y sistema de diseño. Fuera del plan del nivel 3.                             |
 
 El orden de trabajo es **SDK/P10.6 → PTC**. Las notas se discuten en paralelo, pero no comparten
 entregas: el SDK es distribución; PTC es una fase grande que se decide después. La propuesta de TUI
 ([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la nota de A2UI
-([`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)) son independientes y no entran en ese orden.
+([`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)) son independientes y no entran en ese orden; A2UI
+tiene un prototipo en curso con contrato propio ([`a2ui/prototipo.md`](a2ui/prototipo.md)), fuera del
+plan del nivel 3 (D288).
 **M17b** quedó cerrada (D263) y su plan está archivado
 ([`archive/m17b-plan.md`](archive/m17b-plan.md)); ya no es un frente abierto. La propuesta de proveedores tiene decisiones aceptadas (D265–D287) y sus etapas
 M0a–M4 implementadas; solo queda el paquete nativo de Bedrock (P50), que en v1 entra por gateway. El

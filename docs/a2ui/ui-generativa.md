@@ -4,16 +4,17 @@
 
 | Campo     | Valor                                                                                                                              |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Estado    | **Idea no comprometida.** Visión de producto y decisiones de diseño de un brainstorm; no hay plan, entregas ni `D`.                |
+| Estado    | **Visión con contrato de prototipo (D288).** La idea sigue fuera del plan del nivel 3 (D204/D206/D220); el prototipo en curso y su contrato viven en [`prototipo.md`](prototipo.md). |
 | Ámbito    | Cliente web: shell, superficies generadas por el agente, sistema de diseño y contrato de herramientas.                             |
 | Sujeto    | Un renderer A2UI con catálogo propio dentro de la conversación, y un cromo de producto con el mismo sistema.                       |
 | No toca   | Stroma, el núcleo, el perfil y el transporte HTTP/SSE. El registro de superficies en el formato de sesión es una pregunta abierta. |
-| Relación  | Reescribe la nota anterior de A2UI. El nivel 2 de pluginización no depende de esta idea; el nivel 3 la usaría.                     |
-| Evidencia | Brainstorm de producto y lectura de la especificación A2UI v1.0. **Sin prototipo**; lo descrito es una hipótesis.                  |
+| Relación  | Reescribe la nota anterior de A2UI. El nivel 2 de pluginización no depende de esta idea; el nivel 3 no la incluye (D206).           |
+| Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. **Sin implementación todavía**; lo descrito es lo que el prototipo prueba. |
 
-Este documento describe una dirección, no un compromiso. Las secciones de producto son decisiones de
-diseño tomadas en la discusión y todavía revisables; el anexo técnico resume A2UI v1.0 para que la
-propuesta no se apoye en capacidades que el protocolo no tiene.
+Este documento describe la visión y sus decisiones de producto. El compromiso es el del prototipo,
+con contrato propio en [`prototipo.md`](prototipo.md); las secciones de producto siguen siendo
+revisables y el anexo técnico resume A2UI v1.0 para que la propuesta no se apoye en capacidades que
+el protocolo no tiene.
 
 ---
 
@@ -273,7 +274,8 @@ declara, alguien implementa**. Las recetas cubren composición, no UI rica.
 
 ## 8. Prototipo mínimo
 
-No es un plan; es un experimento acotado para decidir si la idea merece una fase.
+El experimento acotado que el contrato de [`prototipo.md`](prototipo.md) ordena en cinco cortes; ya no
+decide si la idea merece una fase, sino si el renderer y el catálogo sostienen el producto.
 
 1. Shell de una página: sidebar, pestañas, canvas y composer, con el sidebar dibujado con las mismas
    primitivas.
@@ -285,8 +287,8 @@ No es un plan; es un experimento acotado para decidir si la idea merece una fase
 5. Trayectoria que muestra los mensajes A2UI, las acciones de superficie con su tool call y los
    rechazos del catálogo.
 6. Persistencia del snapshot y reconstrucción al recargar.
-7. El renderer se elige aquí: vanilla mínimo sobre el kit; si no cubre el catálogo o la accesibilidad
-   base, Lit con el build aislado en este modo.
+7. El renderer se eligió aquí: vanilla mínimo sobre el kit (D288); Lit queda como escape si no cubre
+   el catálogo o la accesibilidad base, y solo con build aislado en este modo.
 
 Criterios de éxito: crear, actualizar y congelar una superficie; una acción ejecutada con aprobación
 y visible como tool call; un componente fuera de catálogo rechazado y visible en la trayectoria; el
@@ -299,8 +301,8 @@ A2UI complementa al modelo de DSH, no lo sustituye.
 
 ## 9. Preguntas abiertas
 
-1. ¿Renderer vanilla, Lit u otro? Se decide en el prototipo; un build solo se acepta si queda aislado
-   en este modo.
+1. ~~¿Renderer vanilla, Lit u otro?~~ Decidido: vanilla en el prototipo (D288). Lit sigue siendo la
+   salida si el prototipo no cubre el catálogo o la accesibilidad base, y solo con build aislado.
 
 El resto de las decisiones de producto quedó fijado en las secciones anteriores.
 
@@ -328,7 +330,8 @@ perfil como lista y los modos como plugins. Ninguno de los dos se decide aquí.
   extensiones; A2UI sería una idea posterior.
 - **Nivel 3 (vigente, sin A2UI):** A2UI es una pieza natural, pero quedó fuera (D206). El catálogo
   es la composición de UI, el renderer es el producto y los plugins aportan superficies y recetas.
-- **Independencia:** se puede prototipar con la API actual sin esperar al nivel 3, y así se valida
+  El prototipo vive aparte y no reabre este plan (D288).
+- **Independencia:** se prototipa con la API actual y sin esperar al nivel 3 (D288), y así se valida
   la idea sin comprometer la arquitectura de plugins.
 
 ---
@@ -378,6 +381,7 @@ semántica por defecto, y `@accessibility` sobrescribe lo inferido.
 - [`plugin-first.md`](../plugin-first.md) — qué queda en el núcleo y qué es un plugin.
 - [`niveles-plugin-first.md`](../niveles-plugin-first.md) — nivel 3 vigente e implementado; nivel 2 histórico.
 - [`cliente-web-borrador.md`](../cliente-web-borrador.md) — historia de la discusión del cliente.
+- [`prototipo.md`](prototipo.md) — contrato de datos del prototipo, conforme a A2UI v1.0, y sus cinco cortes.
 - [`research/a2ui/kit/index.html`](../../research/a2ui/kit/index.html) — kit gráfico y sistema de diseño: tokens, primitivas y recetas.
 - [`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md) — contrato de temas v2: 18 roles por modo, contraste y versionado.
 - [`docs/README.md`](../README.md) — índice y estado de los documentos.

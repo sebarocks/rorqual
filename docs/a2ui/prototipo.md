@@ -4,7 +4,7 @@
 
 | Campo     | Valor                                                                                                              |
 | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| Estado    | **Propuesta de prototipo.** No es una fase ni un compromiso; fija el contrato de datos antes de escribir código. Al aceptarse, pasa a vigente y se actualizan los documentos de §8. |
+| Estado    | **Vigente (D288).** Contrato aceptado; el prototipo está en curso, fuera del plan del nivel 3, y los documentos de §8 ya giraron su estado. |
 | Ámbito    | Renderer vanilla en el cliente web, catálogo de producto y el canal por el que una superficie llega y se congela.  |
 | No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una capacidad de la composición `web`, no del arnés. |
 | Evidencia | [Especificación A2UI v1.0](https://a2ui.org/specification/v1.0-a2ui/), [esquemas v1.0](https://a2ui.org/specification/v1.0/schemas/), kit y contrato de temas v2, y el campo aditivo `toolResult` (D257). |
@@ -340,14 +340,14 @@ Funciones (todas del catálogo básico, implementadas en el renderer): `formatSt
 
 ---
 
-## 8. Actualización de documentos al cerrar el contrato
+## 8. Actualización de documentos al aceptar el contrato
 
-Al aceptarse §2, A2UI deja de ser «idea no comprometida» y pasa a **prototipo en curso con contrato
+Con §2 aceptado, A2UI deja de ser «idea no comprometida» y pasa a **prototipo en curso con contrato
 fijado**. Eso no lo mete en el plan del nivel 3: D204, D206 y D220 siguen diciendo que el cliente y
 A2UI quedaron fuera de ese plan, y el prototipo es un camino aparte, no una entrega del nivel 3.
 
 **Criterio:** una decisión histórica no se reescribe. Se supera con una decisión nueva en el log y se
-deja el puntero donde el texto anterior engañaría.
+deja el puntero donde el texto anterior engañaría. **Estado: aplicado (D288).**
 
 | Documento | Qué cambia |
 | --- | --- |

@@ -125,5 +125,5 @@ nota es empezar inline para no perder copiar/pegar ni los logs.
 - **M22** ([`markdown-cliente-web.md`](../markdown-cliente-web.md)) aporta el `lexer` y las
   decisiones de render del cliente web; esta nota no reutiliza su DOM.
 - **A2UI** ([`a2ui/ui-generativa.md`](../a2ui/ui-generativa.md)) es la visión del modo web; no
-  comparte entregas con la TUI.
+  comparte entregas con la TUI y su prototipo vive aparte (D288).
 - **PTC** ([`ptc.md`](../ptc.md)) y **SDK** ([`sdk.md`](../sdk.md)) son frentes separados.
