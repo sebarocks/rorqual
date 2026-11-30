@@ -5,10 +5,10 @@ contrato del prototipo, sistema de diseño y kit gráfico.
 
 ## Documentos
 
-| Documento                              | Qué es                                                                                                                                                                         |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`ui-generativa.md`](ui-generativa.md) | La nota: shell, superficies inline, congelado, sistema de diseño, contrato y persistencia. Visión de producto.                                                                 |
-| [`prototipo.md`](prototipo.md)         | Contrato de datos vigente (D288–D296), conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado persistido, reenvío `@ui:` y los cinco cortes, con el estado de cada uno. |
+| Documento                              | Qué es                                                                                                                                                                                           |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`ui-generativa.md`](ui-generativa.md) | La nota: shell, superficies inline, congelado, sistema de diseño, contrato y persistencia. Visión de producto.                                                                                   |
+| [`prototipo.md`](prototipo.md)         | Contrato de datos vigente (D288–D296), conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado persistido y los cinco cortes, con el estado de cada uno; el reenvío `@ui:` queda diferido. |
 
 El kit gráfico, el laboratorio de paletas, los cinco temas finales y su contrato son artefactos de
 exploración versionados: no forman parte de estos documentos y viven en `research/a2ui/`.
@@ -49,18 +49,18 @@ el agente, y queda como tool call en el transcript (`RunManager.invokeTool`); si
 con el `userMessage` y el `context` resuelto. El cliente congela, pinta el snapshot del turno y
 muestra el origen en la tarjeta de aprobación. Los cortes 1–4 quedan cerrados.
 
-**Corte 5 cerrado (D296).** El congelado ya sobrevive y se puede reenviar. El cliente manda el
-snapshot dentro del mensaje de acción (`action.uiSnapshot`); el host lo valida con el mismo
+**Corte 5 cerrado (D296).** El congelado sobrevive a la recarga. El cliente manda el snapshot dentro
+del mensaje de acción (`action.uiSnapshot`); el host lo valida con el mismo
 `validateComponents`/`validateSurface` del store —componentes, props y acciones declaradas— y exige
 `surfaceId` y `frozenBy` (nombre, componente y vía) coherentes, con 64 KB de snapshot y 96 KB de
 cuerpo. Lo guarda como campo aditivo del mensaje `user` que abre el turno, tanto en la tool directa
 como en el turno del agente (`RunManager.invokeTool` y `start`), sin entrada nueva ni cambio de
-versión de sesión: para el modelo el turno sigue siendo el texto compuesto. Al recargar, ese turno
-se pinta como bloque congelado e inerte con el data model de la acción. El pie de cada superficie
-ofrece «Reenviar @ui:<id>»: el token entra en el composer con un chip y el modelo lo resuelve
-llamando a `read_ui`, que devuelve el snapshot y una proyección textual para el modelo. Una
-superficie sin acción enviada no se reenvía y el cliente dice por qué. Con eso, los cinco cortes del
-prototipo están cerrados.
+versión de sesión: para el modelo el turno sigue siendo el texto compuesto. Al recargar, el snapshot
+se aplica a la superficie original, que queda inerte bajo una capa gris; el turno de la acción se
+pinta como un recibo compacto (acción, mensaje y contexto), no como una segunda copia de la
+superficie. La referencia `@ui:` del cliente queda **diferida**: no hay botón «Reenviar» ni chip;
+`read_ui` sigue en el host para una versión futura. Con eso, los cinco cortes del prototipo quedan
+cerrados; el reenvío por composer queda diferido.
 
 ## Relación
 

@@ -416,7 +416,7 @@ Deno.test("a2ui: al montar, el host recompone sus superficies y publica el servi
 })
 
 // ---------------------------------------------------------------------------------------------
-// Corte 5 (D296): snapshot congelado persistido y reenvío `@ui:`.
+// Corte 5 (D296): snapshot congelado persistido y lectura de superficies congeladas.
 // ---------------------------------------------------------------------------------------------
 
 Deno.test("a2ui: la acción con snapshot abre el turno y el snapshot viaja al run", async () => {
@@ -515,7 +515,7 @@ Deno.test("a2ui: el snapshot se lee del último turno de esa superficie", () => 
   assertEquals(snapshotIds(messages), ["order-card", "vuelo-7"])
 })
 
-Deno.test("a2ui: read_ui resuelve @ui: con la superficie congelada", () => {
+Deno.test("a2ui: read_ui lee una superficie congelada", () => {
   const snapshot = exampleSnapshot({ dataModel: { order: { id: "A-42", note: "Sin stock" } } })
   const tool = createReadUiTool({
     surfaces: {

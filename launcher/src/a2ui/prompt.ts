@@ -113,10 +113,6 @@ export function catalogPrompt(document = catalogDocument) {
     "  el nombre exacto de una tool de la sesión, el botón la ejecuta sin abrir turno y con la",
     "  aprobación del perfil; si no, la acción abre un turno con el `userMessage` y el `context` y",
     "  tú eliges la tool. Los `@path` del `context` se resuelven con el data model vivo.",
-    "- Un mensaje del usuario puede traer `@ui:<surfaceId>`: es una superficie congelada de esta",
-    "  sesión, reenviada como referencia. Llama a `read_ui` con ese `surfaceId` para leer su",
-    "  contenido resuelto y reconstruirla o variarla con `render_ui`; sin argumentos, `read_ui`",
-    "  lista las superficies congeladas. La superficie enviada no se redibuja ni se edita.",
     "",
   ]
   if (instructions.length > 0) lines.push(instructions.trim(), "")

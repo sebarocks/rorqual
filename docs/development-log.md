@@ -4152,12 +4152,12 @@ entrada), y en Chromium headless por CDP (congelado con el data model local, tar
 permitir una vez, chip y resultado, trayectoria completa, recarga con el turno y el par tool, acción
 sin tool que abre turno y ninguna aprobación, cero errores de consola).
 
-## Prototipo A2UI — el snapshot congelado y el reenvío `@ui:` (corte 5, D296)
+## Prototipo A2UI — el snapshot congelado y el recibo de la acción (corte 5, D296)
 
-**D296 · El snapshot congelado viaja con la acción y se persiste; `@ui:<surfaceId>` lo vuelve a
-leer.** El corte 4 congelaba la superficie y la pintaba en el turno, pero al recargar el turno se
-veía como el texto compuesto y la superficie volvía viva: el congelado no sobrevivía ni se podía
-reenviar. El corte 5 cierra las dos mitades sin abrir transporte nuevo.
+**D296 · El snapshot congelado viaja con la acción y se persiste; el congelado se pinta en su
+sitio.** El corte 4 congelaba la superficie y la pintaba en el turno, pero al recargar el turno se
+veía como el texto compuesto y la superficie volvía viva: el congelado no sobrevivía. El corte 5
+cierra la persistencia y deja el reenvío `@ui:` diferido en el cliente.
 
 **El snapshot es metadato del cliente, no contenido del modelo.** Viaja dentro del mensaje `action`
 (`action.uiSnapshot`) y el host lo recompone con `surfaceOfSnapshot` y el **mismo validador del
@@ -4171,46 +4171,48 @@ inventado, corrupto o desmedido se rechaza con `VALIDATION_FAILED` y `path`, o c
 no puede crecer por esta vía. El host lo escribe como campo aditivo del mensaje `user` que abre el
 turno, por los dos caminos del run manager: `invokeTool` y `start`. `Message.uiSnapshot` es
 opcional, no hay entrada nueva ni cambio de versión de sesión, y el turno que ve el modelo sigue
-siendo el texto compuesto. Al recargar, el cliente pinta ese turno como bloque congelado e inerte
-con el data model de la acción, y la superficie viva continúa porque el snapshot no toca el
-historial de `render_ui`.
+siendo el texto compuesto. Al recargar, el cliente aplica el snapshot a la superficie original, que
+queda inerte bajo una capa gris; el turno de la acción se pinta como un recibo compacto —acción,
+mensaje y contexto— y no como una segunda copia de la superficie.
 
-**El reenvío es texto y una tool, no un sobre nuevo.** El pie de cada superficie ofrece «Reenviar
-@ui:<id>»; el token entra en el composer con un chip, se crea también escribiéndolo a mano y se
-retira borrándolo o con su «×». Al enviar, el modelo resuelve el token llamando a la tool `read_ui`
-(el host solo la expone y busca el último snapshot persistido de esa superficie); la tool devuelve
-el snapshot más una proyección textual (`toText`), no un volcado JSON: el modelo recibe lo que la
-superficie dice y las acciones que declara, y el árbol queda para el cliente, que es quien pinta. Un
-id sin snapshot se rechaza con `INTEGRITY_ERROR` en la tool y el cliente explica que una superficie
-sin acción enviada no está congelada. `toText` deja de lanzar cuando un `@call` no resuelve: un
-componente que el cliente no puede evaluar no vacía la proyección.
+**El reenvío `@ui:` queda diferido.** La tool `read_ui` y el snapshot persistido siguen en el host
+para reabrirlo en una versión futura: busca el último snapshot de una superficie y devuelve el
+snapshot más una proyección textual (`toText`), no un volcado JSON. En esta versión el cliente no
+ofrece «Reenviar» ni chip, y el modelo no recibe la instrucción de `@ui:`. `toText` deja de lanzar
+cuando un `@call` no resuelve: un componente que el cliente no puede evaluar no vacía la proyección.
 
 **Revisión del corte.** La primera versión persistía el snapshot solo en `invokeTool`; el turno del
-agente lo validaba y lo descartaba, así que una acción sin tool perdía el congelado al recargar y no
-podía reenviarse. `AgentRunOptions` y el ciclo del agente ganan el campo opcional `uiSnapshot`, que
-se apunta en el `user` del turno sin interpretarlo, y `start` lo pasa. La validación del snapshot
-reutiliza el validador del store (antes solo comprobaba tipos y grafo), el cuerpo de la acción tiene
-su presupuesto propio y el cliente mide el cuerpo completo antes de mandarlo. La misma revisión
+agente lo validaba y lo descartaba, así que una acción sin tool perdía el congelado al recargar.
+`AgentRunOptions` y el ciclo del agente ganan el campo opcional `uiSnapshot`, que se apunta en el
+`user` del turno sin interpretarlo, y `start` lo pasa. La validación del snapshot reutiliza el
+validador del store (antes solo comprobaba tipos y grafo), el cuerpo de la acción tiene su
+presupuesto propio y el cliente mide el cuerpo completo antes de mandarlo. La misma revisión
 encontró que `snapshot.js` no estaba declarado en el catálogo de assets: el cliente pedía el módulo
 y recibía el shell. Se añadió a `ASSET_ENTRIES` y a las tablas de Deno y Bun; el smoke ahora
 resuelve también los imports absolutos del cliente A2UI —el punto ciego que dejó pasar el fallo— y
 la CDP lo cubre.
 
-**Validación.** `deno task check`, `check:no-host`, `check:themes`, `lint`, `test` (1556),
-`test:node` (1556) y `smoke:web` en 0. Nuevas:
+**Ajuste de producto.** El pie «Reenviar @ui:» y el chip del composer se retiraron: confundían
+«enviar la acción» con «referenciar un snapshot congelado» y ofrecían una referencia sobre
+superficies que todavía no tenían snapshot. La superficie original se congela en su sitio con una
+capa gris translúcida y el turno de la acción muestra un recibo compacto —nombre, `userMessage` y
+contexto resuelto— en vez de duplicar la superficie. El `uiSnapshot` y la tool `read_ui` se
+conservan para reabrir el reenvío en otra versión; el cliente ya no lo expone y el prompt no lo
+anuncia.
+
+**Validación.** `deno task check`, `check:no-host`, `check:themes`, `lint`, `test` (1554),
+`test:node` (1554) y `smoke:web` en 0. Nuevas:
 [`a2ui-renderer.test.ts`](../web/tests/a2ui-renderer.test.ts) cubre la recomposición y la validación
 del snapshot con su `path`, incluidas props no declaradas, `@catalogId` y `dataModel` ausente, el
-tope de bytes y `toText` sin funciones; [`markdown.test.ts`](../web/tests/markdown.test.ts) cubre la
-marca `@ui:` y su degradación a texto; [`a2ui.test.ts`](../launcher/tests/a2ui.test.ts) cubre la
+tope de bytes y `toText` sin funciones; [`a2ui.test.ts`](../launcher/tests/a2ui.test.ts) cubre la
 acción con y sin snapshot, los snapshots inválidos —incluidos `frozenBy.componentId` y
 `frozenBy.via`—, `snapshotIn`/`snapshotIds` y `read_ui` con su esquema estricto;
 [`run-invoke.test.ts`](../rorqual/tests/run-invoke.test.ts) cubre `start` e `invokeTool` escribiendo
 `uiSnapshot` y el rechazo por tamaño sin abrir el run;
 [`session-format.test.ts`](../rorqual/tests/session-format.test.ts) cubre el viaje del `uiSnapshot`
 en el `.jsonl` y su rechazo en un mensaje que no es `user`. El corte se comprobó además contra el
-host servido con un stub de Chat Completions y Chromium headless por CDP, 35 comprobaciones en verde
-y cero errores de consola: el mensaje `user` guarda el snapshot con el data model que escribió la
-persona y `frozenBy`, el texto del turno no arrastra el árbol, tras recargar el bloque congelado
-queda inerte junto a la superficie viva, el chip carga y retira la referencia, una superficie sin
-snapshot no se reenvía con su motivo, `read_ui` proyecta «congelada por write_file (save)» y el
-agente compone con lo leído, y otra recarga conserva el token, el bloque y el `read_ui`.
+host servido con un stub de Chat Completions y Chromium headless por CDP, 21 comprobaciones en
+verde: el mensaje `user` guarda el snapshot con el data model que escribió la persona y `frozenBy`,
+el texto del turno no arrastra el árbol, tras recargar la superficie original queda congelada bajo
+la capa gris y el turno muestra el recibo sin duplicar la superficie, no hay botón «Reenviar» ni
+chip y cero errores de consola.

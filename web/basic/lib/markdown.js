@@ -16,15 +16,6 @@ import { lexer } from "./vendor/marked.esm.js"
 /** Esquemas que un enlace del transcript puede usar. `#` cubre los anclajes locales. */
 const SAFE_HREF = /^(?:https?:\/\/|mailto:|#)/i
 
-/**
- * Referencia a una superficie A2UI congelada dentro del texto: `@ui:<surfaceId>` (corte 5, D296).
- *
- * Es la otra mitad del chip del composer de la composición `web-a2ui`: allí se crea, y aquí se pinta
- * el mismo token como una marca legible en el transcript. El id lo acota la expresión —un prefijo
- * sin id sigue siendo texto— y el marcado es del cliente, no HTML del modelo.
- */
-const SURFACE_REF = /@ui:([A-Za-z0-9._-]+)/g
-
 /** Un lenguaje de fence se usa como clase: solo se admite lo que no puede escapar del atributo. */
 const UNSAFE_LANG = /[^A-Za-z0-9_+-]/g
 const MAX_LANG = 24
@@ -126,7 +117,7 @@ function inlineNode(token, create) {
     case "escape":
     // El HTML crudo del modelo no entra en el pipeline: se pinta literal, como texto.
     case "html":
-      return surfaceRefNodes(textValue(token), create)
+      return [create.text(textValue(token))]
     case "strong":
       return [create("strong", {}, inline(token.tokens, create))]
     case "em":
@@ -301,32 +292,6 @@ function headingDepth(depth) {
  */
 function hasTokens(tokens) {
   return Array.isArray(tokens) && tokens.length > 0
-}
-
-/**
- * Texto de un token, con las referencias `@ui:` convertidas en marcas.
- *
- * Solo se parte el texto: el resto de tokens (código, enlaces, HTML en crudo) se pinta tal cual, así
- * que un `@ui:` dentro de un fragmento de código no se convierte en marca.
- *
- * @param {string} text
- * @param {Create} create
- * @returns {Node[]}
- */
-function surfaceRefNodes(text, create) {
-  if (!text.includes("@ui:")) return [create.text(text)]
-  const nodes = []
-  let last = 0
-  for (const match of text.matchAll(SURFACE_REF)) {
-    const index = match.index ?? 0
-    if (index > last) nodes.push(create.text(text.slice(last, index)))
-    nodes.push(create("span", { class: "md-surface-ref", title: "superficie congelada" }, [
-      create.text(match[0]),
-    ]))
-    last = index + match[0].length
-  }
-  if (last < text.length) nodes.push(create.text(text.slice(last)))
-  return nodes
 }
 
 /**

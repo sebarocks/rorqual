@@ -8,7 +8,8 @@
  *
  * El corte 5 añade las dos lecturas del congelado: `snapshot` valida la superficie congelada que
  * manda el cliente con una acción antes de que el host la escriba en el transcript, y `snapshotOf`
- * devuelve el último snapshot persistido de una superficie, que es lo que resuelve `@ui:<id>`.
+ * devuelve el último snapshot persistido de una superficie para `read_ui` (el reenvío `@ui:` del
+ * cliente queda diferido).
  *
  * La clave `a2ui` se declara aquí con la ampliación que Stroma prevé para las service keys de la
  * aplicación; el arnés no la conoce y no la necesita.
@@ -58,7 +59,7 @@ export interface A2uiSurfaces {
   /**
    * Último snapshot persistido de `surfaceId`, si alguno.
    *
-   * Es la resolución de `@ui:<surfaceId>`: el snapshot es canónico y sobrevive a la recarga, mientras
+   * Es la lectura por id de `read_ui`: el snapshot es canónico y sobrevive a la recarga, mientras
    * que la superficie viva del store puede haber sido rechazada o no existir en esta vida.
    */
   snapshotOf(surfaceId: string): A2uiSnapshot | undefined

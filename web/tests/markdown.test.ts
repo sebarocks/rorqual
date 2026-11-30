@@ -292,22 +292,3 @@ Deno.test("markdown: el contrato de tokens de marked no cambió", () => {
   assertEquals(typeof inline.find((token) => token.type === "image")!.text, "string")
   assertEquals(typeof inline.find((token) => token.type === "link")!.href, "string")
 })
-
-Deno.test("markdown: una referencia @ui: se pinta como marca, no como HTML", () => {
-  const nodes = render("Repite «@ui:order-card» pero compacta")
-  const marks = findAll(nodes, "span")
-  assertEquals(marks.length, 1)
-  assertEquals(marks[0]?.props.class, "md-surface-ref")
-  assertEquals(plain(marks[0]?.children ?? []), "@ui:order-card")
-  // El resto del texto queda intacto alrededor de la marca.
-  assertEquals(plain(nodes), "Repite «@ui:order-card» pero compacta")
-})
-
-Deno.test("markdown: un @ui: sin id o dentro de código sigue siendo texto", () => {
-  assertEquals(findAll(render("el prefijo @ui: suelto"), "span").length, 0)
-  const coded = render("`@ui:order-card`")
-  assertEquals(findAll(coded, "span").length, 0)
-  assertEquals(plain(coded), "@ui:order-card")
-  // Un id con caracteres fuera del alfabeto de superficies no se marca.
-  assertEquals(findAll(render("@ui:<script>"), "span").length, 0)
-})

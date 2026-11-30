@@ -5,21 +5,21 @@ estado vigente o conserva historia.
 
 ## Documentos vigentes
 
-| Documento                                            | Qué es                                                                                                                                           |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`modelo-extensiones.md`](modelo-extensiones.md)     | Despliegue de extensiones por perfil: artefactos, índice, aprobación, recarga y autoría.                                                         |
-| [`guia-uso.md`](guia-uso.md)                         | Guía práctica: requisitos, modos de uso, LLM real, HTTP/SSE, CLI y capacidades.                                                                  |
-| [`smoke-tests.md`](smoke-tests.md)                   | Smoke tests opt-in: qué son, catálogo y diferencia con la suite de pruebas.                                                                      |
-| [`guia-node.md`](guia-node.md)                       | Uso sin Deno: composición, ejemplos y tests en Node.                                                                                             |
-| [`guia-bun.md`](guia-bun.md)                         | Uso sin Deno: composición, ejemplos y tests en Bun.                                                                                              |
-| [`lanzador.md`](lanzador.md)                         | Diseño del lanzador: selección, modos, costuras e invariantes.                                                                                   |
-| [`plugin-first.md`](plugin-first.md)                 | Directriz plugin-first: qué queda en el núcleo y qué es un plugin en cada capacidad.                                                             |
-| [`niveles-plugin-first.md`](niveles-plugin-first.md) | Modelo de los tres niveles: nivel 3 vigente e implementado, nivel 2 histórico.                                                                   |
-| [`confianza.md`](confianza.md)                       | Postura de confianza: qué contiene el harness, qué no, y la receta de contenedor.                                                                |
-| [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                                           |
-| [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.                                                            |
-| [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato de datos del prototipo A2UI, conforme a v1.0: mensajes, catálogo v1, congelado persistido, reenvío `@ui:` y los cinco cortes, cerrados. |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D296): estado por fase, qué se decidió y qué se retiró.                                                               |
+| Documento                                            | Qué es                                                                                                                                                             |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| [`modelo-extensiones.md`](modelo-extensiones.md)     | Despliegue de extensiones por perfil: artefactos, índice, aprobación, recarga y autoría.                                                                           |
+| [`guia-uso.md`](guia-uso.md)                         | Guía práctica: requisitos, modos de uso, LLM real, HTTP/SSE, CLI y capacidades.                                                                                    |
+| [`smoke-tests.md`](smoke-tests.md)                   | Smoke tests opt-in: qué son, catálogo y diferencia con la suite de pruebas.                                                                                        |
+| [`guia-node.md`](guia-node.md)                       | Uso sin Deno: composición, ejemplos y tests en Node.                                                                                                               |
+| [`guia-bun.md`](guia-bun.md)                         | Uso sin Deno: composición, ejemplos y tests en Bun.                                                                                                                |
+| [`lanzador.md`](lanzador.md)                         | Diseño del lanzador: selección, modos, costuras e invariantes.                                                                                                     |
+| [`plugin-first.md`](plugin-first.md)                 | Directriz plugin-first: qué queda en el núcleo y qué es un plugin en cada capacidad.                                                                               |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md) | Modelo de los tres niveles: nivel 3 vigente e implementado, nivel 2 histórico.                                                                                     |
+| [`confianza.md`](confianza.md)                       | Postura de confianza: qué contiene el harness, qué no, y la receta de contenedor.                                                                                  |
+| [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                                                             |
+| [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.                                                                              |
+| [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato de datos del prototipo A2UI, conforme a v1.0: mensajes, catálogo v1, congelado persistido y los cinco cortes, cerrados; el reenvío `@ui:` queda diferido. |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D296): estado por fase, qué se decidió y qué se retiró.                                                                                 |
 
 ## Notas de diseño
 

@@ -21,15 +21,15 @@ Cinco cortes. Cada uno deja algo verificable y no depende del siguiente.
 | 2 | Núcleo puro, cliente `web/a2ui/` y renderer vanilla con fixture | Superficie inline con el kit; actualiza sin remontar; congela; rechaza        | **Hecho (D290, D291, D292)** |
 | 3 | `render_ui`, ruta del catálogo y SSE                            | Una superficie real desde el agente; sobrevive a la recarga                   | **Hecho (D293, D294)**       |
 | 4 | Acción → tool call con aprobación                               | El botón ejecuta la tool con la política del perfil y queda en la trayectoria | **Hecho (D295)**             |
-| 5 | Snapshot congelado y reenvío `@ui:`                             | Congelado reproducible tras recarga y reenviable por el composer              | **Hecho (D296)**             |
+| 5 | Snapshot congelado; reenvío `@ui:` diferido                     | Congelado reproducible tras recarga; el reenvío por composer queda diferido   | **Hecho (D296)**             |
 
 El corte 1 no produjo código: fue la revisión que evitó rehacer los otros cuatro. El corte 2 se
 cerró en D291 con el renderer, el fixture y los temas, y en D292 con la copia propia del store. El
 corte 3 se cerró en D293 con la tool `render_ui` y en D294 con el cliente que dibuja y reconstruye
 las superficies del historial. El corte 4 se cerró en D295: la acción vuelve al host y la tool se
 ejecuta con el mismo ejecutor y la misma política que una llamada del agente. El corte 5 se cerró en
-D296: el snapshot viaja con la acción, el host lo valida y lo guarda en el turno, y
-`@ui:<surfaceId>` lo resuelve la tool `read_ui`.
+D296: el snapshot viaja con la acción, el host lo valida y lo guarda en el turno; el congelado se
+pinta en su sitio y el turno de la acción muestra un recibo. El reenvío `@ui:` queda diferido.
 
 ---
 
@@ -244,7 +244,7 @@ A2UI no tiene «solo lectura» ni «cerrar» una superficie. El congelado es una
 
 - Al enviar un `action.event` —o una función con efectos—, el cliente captura el **snapshot** y deja
   la superficie inerte. Un turno cancelado no genera snapshot.
-- El snapshot es canónico para pintar y reenviar; los mensajes quedan como traza. Se guarda como
+- El snapshot es canónico para pintar el congelado; los mensajes quedan como traza. Se guarda como
   campo aditivo del mensaje `user` que abre el turno, sin entrada nueva ni cambio de versión de
   sesión:
 
@@ -260,9 +260,10 @@ interface Message {
 }
 ```
 
-- El cliente indexa por `surfaceId` y pinta el bloque con el último snapshot; el turno que abrió la
-  acción conserva su propio bloque congelado y la superficie viva sigue en su sitio.
-  `@ui:<surfaceId>` se resuelve con ese snapshot cuando el modelo llama a `read_ui`.
+- El cliente indexa por `surfaceId` y aplica el último snapshot sobre la superficie original, que
+  queda inerte bajo una capa gris. El turno que abrió la acción muestra un **recibo compacto**
+  —acción, mensaje y contexto—, no una segunda copia de la superficie. La referencia `@ui:` está
+  diferida en el cliente; `read_ui` sigue en el host para una versión futura.
 - **Validación (D296).** El cliente manda el snapshot dentro del mensaje de acción
   (`action.uiSnapshot`), como extensión aditiva del producto. El host lo recompone con
   `surfaceOfSnapshot` y el **mismo validador del store** (`validateComponents` y `validateSurface`):
@@ -275,15 +276,12 @@ interface Message {
 - **Persistencia (D296).** El snapshot viaja como campo aditivo del mensaje `user` que abre el
   turno, por los dos caminos del run manager: la tool directa (`invokeTool`) y el turno del agente
   (`start`). No hay entrada nueva ni cambio de versión de sesión: para el modelo el turno sigue
-  siendo el texto compuesto, y el snapshot es metadato del cliente. Al recargar, el turno de la
-  acción se pinta como bloque congelado (superficie inerte, data model de la acción) en vez del
-  texto compuesto, y la superficie viva sigue viva porque el snapshot no cambia el historial de
-  `render_ui`.
-- **Reenvío `@ui:<surfaceId>` (D296).** Es texto del usuario, no un sobre nuevo. El botón «Reenviar
-  @ui:<id>» del pie de cada superficie lo escribe en el composer y un chip lo muestra; al enviar, el
-  modelo resuelve el token llamando a la tool `read_ui` (el host solo la expone), que devuelve el
-  snapshot congelado y una proyección textual (`toText`), no un volcado JSON. Un id que no tiene
-  snapshot se rechaza con un motivo visible en el cliente y con `INTEGRITY_ERROR` en la tool.
+  siendo el texto compuesto, y el snapshot es metadato del cliente. Al recargar, el snapshot se
+  aplica a la superficie original —inerte, con la capa gris y el data model de la acción— y el turno
+  de la acción queda como recibo.
+- **Reenvío `@ui:<surfaceId>` (D296, diferido).** No se expone en esta versión: no hay botón
+  «Reenviar» ni chip en el composer. La tool `read_ui` y el snapshot persistido siguen en el host
+  para reabrirlo en una versión futura; un id sin snapshot devuelve `INTEGRITY_ERROR`.
 
 ### 2.6 Rechazos
 
@@ -449,30 +447,25 @@ en Chromium headless por CDP con un stub de Chat Completions:
   trayectoria registra el envío, el tool call pendiente, el camino (tool directa o turno), la
   decisión y el resultado.
 - Al recargar, la superficie se reconstruye viva desde el historial, el turno de la acción se ve
-  como el texto compuesto y el par `assistant`/`tool` sobrevive. El congelado reproducible y el
-  reenvío son el corte 5.
+  como el texto compuesto y el par `assistant`/`tool` sobrevive. El congelado reproducible es el
+  corte 5; el reenvío queda diferido.
 
 ### 5.3 Aceptación del corte 5
 
 **Estado: cumplida (D296).** Se probó contra el host servido en Chromium headless por CDP, con un
-stub de Chat Completions que dibuja una ficha, lee un archivo y lee la superficie congelada:
+stub de Chat Completions que dibuja una ficha, dispara una tool directa y un turno:
 
 - El mensaje `user` del turno de la acción guarda `uiSnapshot` con la superficie, el catálogo, el
   árbol de componentes, el data model —incluida la nota que escribió la persona en la superficie— y
   `frozenBy`; el texto del turno no arrastra el árbol. La persistencia cubre los dos caminos del run
   manager: la CDP comprobó la tool directa (`write_file`) y la suite cubre el turno del agente
   (`RunManager.start`), que era el que perdía el snapshot en la primera versión.
-- Tras recargar, el turno de la acción se pinta como bloque congelado e inerte con el data model de
-  la acción, y la superficie viva sigue operativa.
-- El botón del pie del bloque carga `@ui:<id>` en el composer con su chip; el chip se crea también
-  escribiendo el token a mano, se retira borrándolo o con su «×», y una superficie sin snapshot no
-  se puede reenviar: el cliente explica por qué.
-- Al enviar, el turno lleva el token en el texto y la trayectoria registra `read_ui` pendiente y
-  resultado. La proyección que pinta el transcript nombra «congelada por write_file (save)» y las
-  acciones declaradas; el agente compone con lo leído una superficie nueva. El composer queda
-  limpio.
-- Tras otra recarga, el token sigue marcado y el bloque congelado y `read_ui` sobreviven. Cero
-  errores de consola.
+- Tras recargar, el snapshot se aplica a la superficie original: queda inerte bajo la capa gris con
+  el data model de la acción. El turno de la acción se pinta como recibo compacto (acción, mensaje y
+  contexto) y no duplica la superficie.
+- No hay botón «Reenviar» ni chip: la referencia `@ui:` está diferida. La tool `read_ui` sigue en el
+  host para una versión futura.
+- Cero errores de consola.
 
 ---
 
@@ -505,14 +498,15 @@ stub de Chat Completions que dibuja una ficha, lee un archivo y lee la superfici
    historial al montar la sesión (`replaySurfaces`), así que el host no monta un store vacío: un
    `updateComponents` sobre una superficie creada antes de reiniciar el proceso funciona, y la ruta
    de acciones resuelve contra una superficie viva.
-6. **Resuelto (D296): puede.** El reenvío es texto (`@ui:<surfaceId>`) más una tool del producto que
-   lee el snapshot persistido, así que no hace falta inventar un sobre `user` ni un transporte
-   nuevo. La proyección es textual porque el modelo solo necesita lo que la superficie dice y hace;
-   el árbol queda para el cliente, que es quien pinta.
+6. **Resuelto (D296): puede, pero queda diferido en el cliente.** El reenvío es texto
+   (`@ui:<surfaceId>`) más una tool del producto que lee el snapshot persistido, así que no hace
+   falta inventar un sobre `user` ni un transporte nuevo. La proyección es textual porque el modelo
+   solo necesita lo que la superficie dice y hace; el árbol queda para el cliente, que es quien
+   pinta. El botón y el chip no se exponen en esta versión.
 7. **Resuelto (D296): sí, con tres presupuestos.** El snapshot se valida con el mismo validador del
    store y se limita a 64 KB; el cuerpo de la acción que lo transporta se limita a 96 KB para el
-   sobre y los escapes; y una sesión antigua sin `uiSnapshot` simplemente no reenvía: el token se
-   marca como referencia no resuelta y el host responde con `INTEGRITY_ERROR`.
+   sobre y los escapes; y una sesión antigua sin `uiSnapshot` no puede referenciar la superficie (la
+   UI está diferida); `read_ui` responde `INTEGRITY_ERROR` si se le pide un id sin snapshot.
 
 ---
 

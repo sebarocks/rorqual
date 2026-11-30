@@ -4,13 +4,13 @@
  * Conversación real contra el host: crea o reanuda una sesión, consume `run.message` por SSE y
  * dibuja las superficies que llegan en el `toolResult` de `render_ui`. Al recargar, reenvía los
  * mensajes guardados al mismo store y reconstruye las superficies; un mensaje `user` con
- * `uiSnapshot` se pinta congelado desde su snapshot.
+ * `uiSnapshot` congela la superficie original en su bloque.
  *
  * Una acción de superficie la congela el renderer; el cliente captura el snapshot, manda el mensaje
- * `action` al host y pinta el turno con el snapshot congelado. El host decide el camino —tool
- * directa con la aprobación del perfil o turno del agente— y lo que vuelve por SSE son los mismos
- * mensajes de siempre: el tool call, la aprobación y su resultado quedan en el transcript y en la
- * trayectoria.
+ * `action` al host y deja en el turno un recibo compacto, no una copia de la superficie. El host
+ * decide el camino —tool directa con la aprobación del perfil o turno del agente— y lo que vuelve
+ * por SSE son los mismos mensajes de siempre: el tool call, la aprobación y su resultado quedan en
+ * el transcript y en la trayectoria.
  *
  * El cliente no es un segundo harness: reutiliza la capa de transporte y transcript de `web-basic`
  * (`/lib/*`) y aporta lo propio de A2UI —catálogo, store, renderer, temas y esta composición—.
@@ -30,13 +30,11 @@ import { reduceStreaming } from "/lib/streaming.js"
 import { compileCatalog } from "/a2ui/lib/a2ui/catalog.js"
 import { createRenderer, failureBlock } from "/a2ui/lib/a2ui/renderer.js"
 import { createSurfaceStore } from "/a2ui/lib/a2ui/surface.js"
-import { checkSnapshotSize, MAX_ACTION_BYTES } from "/a2ui/lib/a2ui/snapshot.js"
+import { checkSnapshotSize, MAX_ACTION_BYTES, surfaceOfSnapshot } from "/a2ui/lib/a2ui/snapshot.js"
 import { createSnapshot } from "/a2ui/lib/a2ui/tree.js"
 
 const STORAGE_KEY = "rorqual.a2ui.session"
 const TERMINAL_RUN_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"])
-/** Mismo alfabeto que el marcado de `@ui:` del transcript: lo que se crea se vuelve a reconocer. */
-const SURFACE_REF = /@ui:([A-Za-z0-9._-]+)/g
 
 const els = {
   session: document.querySelector("#session"),
@@ -47,7 +45,6 @@ const els = {
   approvals: document.querySelector("#approvals"),
   error: document.querySelector("#error"),
   composer: document.querySelector("#composer"),
-  refs: document.querySelector("#refs"),
   input: document.querySelector("#input"),
   send: document.querySelector("#send"),
   cancel: document.querySelector("#cancel"),
@@ -73,13 +70,10 @@ const state = {
   generation: 0,
   surfaces: new Map(),
   calls: new Map(),
-  snapshots: 0,
-  // Acción enviada y aún sin turno en el transcript; su snapshot se pinta al llegar el mensaje.
+  // Acción enviada y aún sin turno en el transcript; su JSON se pinta al llegar el mensaje.
   pendingAction: undefined,
   // Origen del run abierto por una acción, para la tarjeta de aprobación.
   origin: undefined,
-  // Superficies congeladas cargadas como referencia en el composer (`@ui:<id>`, corte 5).
-  refs: [],
 }
 
 // El modo de color es explícito: el cliente se prueba en claro y en oscuro con los cinco temas.
@@ -151,6 +145,9 @@ async function openSession(id) {
   state.approvals = detail.approvals ?? []
   state.run = withSequence(runStateFromStatus(detail.status), Number(detail.lastSeq ?? 0))
   renderTranscript()
+  // El historial trae la superficie original y el snapshot de la acción: se congela en su sitio,
+  // no se pinta una segunda copia en el turno.
+  freezeSnapshottedSurfaces()
   renderApprovals()
   updateRunUi()
   updateFacts()
@@ -166,8 +163,6 @@ function resetConversation() {
   state.calls.clear()
   state.pendingAction = undefined
   state.origin = undefined
-  state.refs = []
-  renderRefs()
   els.transcript.replaceChildren()
   els.approvals.replaceChildren()
   els.approvals.hidden = true
@@ -218,13 +213,13 @@ function messageNode(message, runId) {
   if (message.role === "system") return undefined
   if (message.role === "user" && message.source !== undefined) return undefined
   if (message.role === "user") {
-    // El user del turno que abrió la acción se pinta con su snapshot, no como texto del composer.
+    // El user del turno que abrió la acción se pinta como recibo, no como texto del composer.
     const pending = state.pendingAction
     if (pending !== undefined && (pending.runId === undefined || pending.runId === runId)) {
       state.pendingAction = undefined
       return actionNode(pending)
     }
-    // Al recargar no hay acción pendiente: el turno trae su snapshot persistido (D296).
+    // Al recargar no hay acción pendiente: el recibo se reconstruye del `uiSnapshot` persistido.
     if (isRecord(message.uiSnapshot) && isRecord(message.uiSnapshot.frozenBy)) {
       return snapshotTurnNode(message)
     }
@@ -236,12 +231,10 @@ function messageNode(message, runId) {
 }
 
 function userNode(message) {
-  const article = el("article", { class: "message message--user" }, [
+  return el("article", { class: "message message--user" }, [
     el("p", { class: "message__meta", text: "Tú" }),
     messageContent(String(message.content ?? "")),
   ])
-  if (isRecord(message.uiSnapshot)) article.append(snapshotBlock(message.uiSnapshot))
-  return article
 }
 
 function assistantNode(message) {
@@ -287,7 +280,7 @@ function toolNode(message) {
     article.append(renderUiBlock(message))
   } else if (message.name === "read_ui") {
     // `read_ui` lee una superficie congelada: lo leído es texto para el modelo y se pinta como
-    // proyección legible, con sus referencias `@ui:` marcadas, no como un volcado JSON.
+    // proyección legible, no como un volcado JSON.
     const text = typeof message.content === "string" ? message.content : resultText(message)
     article.append(messageContent(text))
   } else {
@@ -336,20 +329,17 @@ function renderUiBlock(message) {
     if (entry === undefined) {
       const figure = el("figure", { class: "surface" })
       const container = el("div", { class: "a2ui-surface" })
-      // El pie es lo que permite reenviar la superficie por el composer (corte 5): el chip
-      // `@ui:<id>` se crea desde aquí, no escribiendo el id a mano.
-      const refer = el("button", {
-        type: "button",
-        class: "surface__refer shell-btn shell-btn--sm",
-        text: `Reenviar @ui:${id}`,
-        title: "Adjunta esta superficie al mensaje como referencia",
-        onclick: () => referSurface(id),
-      })
-      figure.append(container, el("figcaption", { class: "surface__foot" }, [refer]))
+      figure.append(container)
       block.append(figure)
-      entry = { figure, container }
+      entry = { figure, container, frozen: false }
       state.surfaces.set(id, entry)
       log("surface", `superficie ${id} dibujada`)
+    } else if (entry.frozen === true) {
+      // Una superficie congelada es el registro de la acción: sus actualizaciones posteriores no
+      // se dibujan ni la descongelan.
+      block.append(el("p", { class: "hint", text: `La superficie ${id} está congelada.` }))
+      log("surface", `superficie ${id} congelada; actualización ignorada`)
+      continue
     } else {
       block.append(el("p", { class: "hint", text: `Actualizó la superficie ${id}.` }))
       log("surface", `superficie ${id} actualizada`)
@@ -360,36 +350,39 @@ function renderUiBlock(message) {
   return block
 }
 
-/** Superficie congelada de un mensaje `user` con `uiSnapshot` (congelado de producto). */
-function snapshotBlock(snapshot) {
-  const figure = el("figure", { class: "surface surface--snapshot" })
-  const container = el("div", { class: "a2ui-surface" })
-  figure.append(
-    el("figcaption", {
-      class: "surface__caption",
-      text: `Superficie enviada · ${String(snapshot.frozenBy?.name ?? "acción")}`,
-    }),
-    container,
-  )
-  const tree = Array.isArray(snapshot.tree) ? snapshot.tree : []
-  const components = new Map()
-  for (const component of tree) {
-    if (isRecord(component) && typeof component.id === "string") {
-      components.set(component.id, component)
+/**
+ * Congela en su sitio original las superficies que tienen un snapshot en el historial.
+ *
+ * Al recargar, el `render_ui` del historial dibuja la superficie viva y el turno de la acción trae
+ * su `uiSnapshot`. Pintar otra copia en el turno duplicaba la superficie; en su lugar se aplica el
+ * snapshot sobre el bloque original, que es donde la persona la vio. La marca `frozen` del entry
+ * impide que una actualización posterior la descongele.
+ */
+function freezeSnapshottedSurfaces() {
+  for (const [id, entry] of state.surfaces) {
+    if (entry.frozen === true) continue
+    const snapshot = latestSnapshotOf(id)
+    if (snapshot === undefined) continue
+    const checked = surfaceOfSnapshot(snapshot, { catalog: state.catalog })
+    if (!checked.ok) {
+      log("reject", `snapshot de ${id} · ${checked.error.code} · ${checked.error.path}`)
+      continue
     }
+    state.renderer.render(entry.container, checked.surface, { frozen: true })
+    entry.frozen = true
+    log("surface", `superficie ${id} congelada desde su snapshot`)
   }
-  state.snapshots += 1
-  state.renderer.render(
-    container,
-    {
-      id: `${String(snapshot.surfaceId)}-snapshot-${state.snapshots}`,
-      catalogId: typeof snapshot.catalogId === "string" ? snapshot.catalogId : state.catalog.id,
-      components,
-      dataModel: snapshot.dataModel,
-    },
-    { frozen: true },
-  )
-  return figure
+}
+
+/** Snapshot más reciente de una superficie en los mensajes `user` del historial. */
+function latestSnapshotOf(surfaceId) {
+  for (let index = state.messages.length - 1; index >= 0; index -= 1) {
+    const message = state.messages[index]
+    if (!isRecord(message) || message.role !== "user") continue
+    const snapshot = message.uiSnapshot
+    if (isRecord(snapshot) && snapshot.surfaceId === surfaceId) return snapshot
+  }
+  return undefined
 }
 
 function unmountSurface(id) {
@@ -405,9 +398,9 @@ function unmountSurface(id) {
  * la acción y el turno se pinta cuando llegan sus mensajes por SSE (D295, D296).
  *
  * El snapshot viaja dentro de `action.uiSnapshot`: es la extensión del corte 5, y es lo que permite
- * que el host lo guarde en el mensaje `user` que abre el turno. Con eso el bloque congelado
- * sobrevive a la recarga y `@ui:` tiene algo que leer. Un snapshot que no cabe en el tope del
- * protocolo no se manda: la acción se envía sin él y la superficie sigue congelada en pantalla.
+ * que el host lo guarde en el mensaje `user` que abre el turno. Con eso el congelado sobrevive a la
+ * recarga. Un snapshot que no cabe en el tope del protocolo no se manda: la acción se envía sin él
+ * y la superficie sigue congelada en pantalla.
  */
 async function onAction(message, detail) {
   if (state.api === undefined || state.sessionId === undefined) return
@@ -421,15 +414,21 @@ async function onAction(message, detail) {
   const action = isRecord(message) && isRecord(message.action) ? message.action : {}
   const name = typeof action.name === "string" ? action.name : detail.name
   const userMessage = typeof action.userMessage === "string" ? action.userMessage : `Acción ${name}`
+  const context = isRecord(action.context) ? action.context : {}
   const pending = {
     name,
     userMessage,
+    context,
     surfaceId: detail.surfaceId,
     componentId: detail.componentId,
     snapshot,
     runId: undefined,
   }
   state.pendingAction = pending
+  // El renderer ya congeló la superficie; el entry lo recuerda para que una actualización posterior
+  // no la descongele.
+  const entry = state.surfaces.get(detail.surfaceId)
+  if (entry !== undefined) entry.frozen = true
   // Origen provisional: si la aprobación llega antes de que responda el POST, la tarjeta ya lo
   // muestra; el runId se completa con la respuesta.
   state.origin = {
@@ -490,53 +489,114 @@ async function onAction(message, detail) {
 /** El host no aceptó la acción: la superficie sigue congelada y el motivo queda visible. */
 function appendFailedAction(pending, error) {
   const message = error instanceof Error ? error.message : String(error)
-  els.transcript.append(el("article", { class: "message message--action" }, [
-    el("p", { class: "message__meta", text: `Acción no enviada · ${pending.name}` }),
-    el("p", { class: "message__body", text: pending.userMessage }),
-    el("p", { class: "hint", text: `El host no aceptó la acción: ${message}` }),
-    snapshotBlock(pending.snapshot),
-  ]))
+  els.transcript.append(actionReceipt({
+    ...pending,
+    failed: true,
+    error: `El host no aceptó la acción: ${message}`,
+  }))
   els.empty.hidden = true
   log("reject", `acción ${pending.name} · ${message}`)
 }
 
-/** Turno que abrió una acción: lo que la persona vio, con la superficie congelada. */
-function actionNode(pending) {
-  return el("article", { class: "message message--action" }, [
-    el("p", { class: "message__meta", text: `Acción de superficie · ${pending.name}` }),
-    el("p", { class: "message__body", text: pending.userMessage }),
-    snapshotBlock(pending.snapshot),
+/**
+ * Recibo compacto de una acción de superficie.
+ *
+ * La superficie congelada ya está en su bloque original (con la capa gris); repetirla aquí la
+ * duplicaba y confundía. El recibo cuenta qué se envió: la acción, el mensaje de la persona y el
+ * contexto resuelto, sin volcar el árbol ni el JSON del protocolo.
+ */
+function actionReceipt(action) {
+  const article = el("article", { class: "message message--action" }, [
+    el("p", {
+      class: "message__meta",
+      text: `${
+        action.failed === true ? "Acción no enviada" : "Acción de superficie"
+      } · ${action.name}`,
+    }),
   ])
+  if (typeof action.userMessage === "string" && action.userMessage.length > 0) {
+    article.append(el("p", { class: "message__body", text: action.userMessage }))
+  }
+  const entries = contextEntries(action.context)
+  if (entries.length > 0) article.append(contextList(entries))
+  if (typeof action.error === "string") {
+    article.append(el("p", { class: "hint", text: action.error }))
+  }
+  article.append(el("p", {
+    class: "hint",
+    text: `La superficie original «${action.surfaceId}» está arriba.`,
+  }))
+  return article
+}
+
+/** Turno que abrió una acción: el recibo de lo que se envió. */
+function actionNode(pending) {
+  return actionReceipt(pending)
 }
 
 /**
- * Turno de acción reconstruido del historial: su superficie congelada viene del `uiSnapshot`
- * persistido, no de una acción pendiente en memoria. Es lo que hace reproducible el congelado tras
- * recargar (corte 5): el mismo bloque, con el data model que la persona dejó escrito.
+ * Turno de acción reconstruido del historial. El `uiSnapshot` se aplica a la superficie original;
+ * aquí solo queda el recibo, reconstruido del texto compuesto y del `frozenBy` persistido.
  */
 function snapshotTurnNode(message) {
   const snapshot = message.uiSnapshot
-  const name = String(snapshot.frozenBy.name)
-  return el("article", { class: "message message--action" }, [
-    el("p", { class: "message__meta", text: `Acción de superficie · ${name}` }),
-    el("p", { class: "message__body", text: actionBody(message.content, name) }),
-    snapshotBlock(snapshot),
-  ])
+  const frozenBy = snapshot.frozenBy
+  const parsed = parseActionContent(message.content)
+  return actionReceipt({
+    name: String(frozenBy.name),
+    userMessage: parsed.userMessage,
+    context: parsed.context,
+    surfaceId: String(snapshot.surfaceId),
+  })
 }
 
 /**
- * Cuerpo legible del turno compuesto por el host: la cabecera de la acción y, si existe, el
- * `userMessage`; el `Contexto:` es la última línea y no se pinta. Se conservan los saltos internos
- * del mensaje y, sin mensaje, se cae a `Acción <name>` —igual que la acción en vivo—.
+ * Separa el texto compuesto por el host en mensaje y contexto.
+ *
+ * La primera línea es la cabecera de la acción y la última, si existe, el `Contexto:` resuelto. El
+ * resto es el `userMessage`, que puede tener saltos de línea.
  */
-function actionBody(content, name) {
+function parseActionContent(content) {
   const lines = String(content ?? "").split("\n")
+  lines.shift()
   const last = lines.at(-1)
-  const body = last !== undefined && last.startsWith("Contexto: ")
-    ? lines.slice(1, -1)
-    : lines.slice(1)
-  const text = body.join("\n").trim()
-  return text.length > 0 ? text : `Acción ${name}`
+  const contextLine = last !== undefined && last.startsWith("Contexto: ") ? lines.pop() : undefined
+  let context = {}
+  if (contextLine !== undefined) {
+    try {
+      const parsed = JSON.parse(contextLine.slice("Contexto: ".length))
+      if (isRecord(parsed)) context = parsed
+    } catch {
+      context = {}
+    }
+  }
+  return { context, userMessage: lines.join("\n").trim() }
+}
+
+/** Pares del contexto de la acción, con valores simples y recortados. */
+function contextEntries(context) {
+  if (!isRecord(context)) return []
+  return Object.entries(context).map(([key, value]) => [key, contextValue(value)])
+}
+
+function contextValue(value) {
+  if (typeof value === "string") return value
+  if (value === null) return "null"
+  if (typeof value === "number" || typeof value === "boolean") return String(value)
+  try {
+    const text = JSON.stringify(value)
+    return text.length > 80 ? `${text.slice(0, 77)}…` : text
+  } catch {
+    return String(value)
+  }
+}
+
+function contextList(entries) {
+  const list = el("dl", { class: "action-context" })
+  for (const [key, value] of entries) {
+    list.append(el("dt", { text: key }), el("dd", { text: value }))
+  }
+  return list
 }
 
 /** Si el cuerpo completo de la acción cabe en el canal; un fallo de serialización cuenta como que no. */
@@ -735,9 +795,6 @@ async function submit() {
   try {
     await state.api.sendMessage(state.sessionId, text)
     els.input.value = ""
-    // Los chips ya viajaron en el texto (`@ui:<id>`): el composer queda limpio, como al enviar.
-    state.refs = []
-    renderRefs()
     autoGrow()
     updateRunUi()
     if (state.stream === undefined) openStream(state.sessionId, state.run.lastSeq)
@@ -745,111 +802,6 @@ async function submit() {
   } catch (error) {
     showError(error)
   }
-}
-
-/**
- * Carga una superficie congelada como referencia del composer (corte 5).
- *
- * El reenvío referencia el snapshot, no la receta: el chip es el id —`@ui:<id>`, lo que `read_ui`
- * lee— y el texto del mensaje no arrastra la definición. Un id aparece una sola vez: repetirlo no
- * añade nada y ensucia el turno. La referencia necesita un snapshot persistido —el de una acción ya
- * enviada—, así que una superficie viva que no ha disparado nada se rechaza con un motivo visible.
- */
-function referSurface(surfaceId) {
-  const snapshot = latestSnapshotOf(surfaceId)
-  const text = els.input.value
-  if (snapshot === undefined) {
-    showError(
-      new Error(
-        `La superficie «${surfaceId}» no está congelada en esta sesión: cuando una acción la envía, se congela y se puede reenviar.`,
-      ),
-    )
-    return
-  }
-  if (state.refs.some((ref) => ref.surfaceId === surfaceId)) {
-    log("refer", `@ui:${surfaceId} · ya estaba en el composer`)
-    return
-  }
-  const name = isRecord(snapshot.frozenBy) ? String(snapshot.frozenBy.name) : "acción"
-  state.refs = [...state.refs, { surfaceId, name }]
-  els.input.value = `${text}${text === "" || text.endsWith(" ") ? "" : " "}@ui:${surfaceId} `
-  renderRefs()
-  autoGrow()
-  updateRunUi()
-  els.input.focus()
-  log("refer", `@ui:${surfaceId} · cargada como referencia`)
-}
-
-/** Quita la referencia del composer y su chip del texto; la superficie no cambia. */
-function dropRef(surfaceId) {
-  state.refs = state.refs.filter((ref) => ref.surfaceId !== surfaceId)
-  els.input.value = els.input.value
-    // El límite evita que `@ui:card` borre el prefijo de `@ui:card-2`.
-    .replace(new RegExp(`@ui:${escapeRegExp(surfaceId)}(?![A-Za-z0-9._-])\\s?`, "g"), "")
-    .trimStart()
-  renderRefs()
-  autoGrow()
-  updateRunUi()
-  els.input.focus()
-}
-
-/**
- * Pinta los chips del composer desde el texto: lo que se escribe a mano y lo que se carga con el
- * botón se ven igual, y borrar el `@ui:` del texto retira el chip.
- */
-function renderRefs() {
-  const found = new Set()
-  for (const match of els.input.value.matchAll(SURFACE_REF)) found.add(match[1])
-  state.refs = state.refs.filter((ref) => found.has(ref.surfaceId))
-  for (const id of found) {
-    if (!state.refs.some((ref) => ref.surfaceId === id)) {
-      state.refs.push({ surfaceId: id, name: "" })
-    }
-  }
-  if (state.refs.length === 0) {
-    els.refs.replaceChildren()
-    els.refs.hidden = true
-    return
-  }
-  els.refs.hidden = false
-  els.refs.replaceChildren(...state.refs.map(refChip))
-}
-
-/** Chip de una referencia: el id, la acción que la congeló y su retirada. */
-function refChip(ref) {
-  const snapshot = latestSnapshotOf(ref.surfaceId)
-  const frozenBy = isRecord(snapshot) && isRecord(snapshot.frozenBy)
-    ? String(snapshot.frozenBy.name)
-    : ""
-  const label = frozenBy.length > 0 ? `@ui:${ref.surfaceId} · ${frozenBy}` : `@ui:${ref.surfaceId}`
-  const chip = el("span", { class: "composer__chip" }, [
-    el("span", { class: "composer__chip-label", text: label }),
-    el("button", {
-      type: "button",
-      class: "composer__chip-drop",
-      "aria-label": `Quitar @ui:${ref.surfaceId}`,
-      text: "×",
-      onclick: () => dropRef(ref.surfaceId),
-    }),
-  ])
-  // Una referencia escrita a mano que no resuelve se ve distinta: el host la leerá como texto.
-  if (snapshot === undefined) chip.dataset.state = "unknown"
-  return chip
-}
-
-/** Último snapshot persistido de una superficie, del final del historial al principio. */
-function latestSnapshotOf(surfaceId) {
-  for (let index = state.messages.length - 1; index >= 0; index -= 1) {
-    const message = state.messages[index]
-    if (!isRecord(message) || message.role !== "user") continue
-    const snapshot = message.uiSnapshot
-    if (isRecord(snapshot) && snapshot.surfaceId === surfaceId) return snapshot
-  }
-  return undefined
-}
-
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 }
 
 async function cancel() {
@@ -1003,7 +955,6 @@ function wire() {
   })
   els.input.addEventListener("input", () => {
     autoGrow()
-    renderRefs()
     updateRunUi()
   })
   els.input.addEventListener("keydown", (event) => {

@@ -1,5 +1,5 @@
 /**
- * Tool `render_ui` del host (D293) y `read_ui`, su lectura para `@ui:` (corte 5, D296).
+ * Tool `render_ui` del host (D293) y `read_ui`, lectura de superficies congeladas (corte 5, D296).
  *
  * El canal de A2UI no es un mensaje de protocolo: es una tool. El modelo manda el wrapper oficial
  * `{ "messages": [ … ] }` y el host valida el lote contra el catálogo **antes** de devolverlo; si
@@ -284,7 +284,7 @@ function snapshottedActions(snapshot: A2uiSnapshot): string[] {
  *
  * Se resuelven los bindings contra el data model final del snapshot (con el `toText` del núcleo, el
  * mismo respaldo que usa la trayectoria), y se listan la acción que lo congeló y las acciones que
- * la superficie declaraba. No se manda el JSON: el snapshot se reenvía por id, no como definición.
+ * la superficie declaraba. No se manda el JSON: el snapshot se lee por id, no como definición.
  */
 export function describeSnapshot(snapshot: A2uiSnapshot): string {
   const components = new Map<string, Record<string, unknown>>()
@@ -304,12 +304,12 @@ export function describeSnapshot(snapshot: A2uiSnapshot): string {
 }
 
 /**
- * Definición de `read_ui`: la otra mitad de `@ui:<surfaceId>` (corte 5).
+ * Definición de `read_ui`: lectura de una superficie congelada.
  *
- * El composer reenvía una superficie congelada como **referencia**, no como definición: `@ui:<id>`
- * viaja en el texto del mensaje y esta tool convierte el id en lo que el modelo necesita para
- * reproducirla. Leer no cuesta aprobación ni toca el workspace. Un id sin snapshot devuelve
- * `{ error }` —no lanza—: el modelo corrige o pide otra cosa, como con un lote inválido.
+ * La referencia `@ui:<surfaceId>` del cliente está diferida, así que esta tool queda como lectura
+ * interna para una versión futura; el host la mantiene porque el snapshot persistido ya existe.
+ * Un id sin snapshot devuelve `{ error }` —no lanza—: el modelo corrige o pide otra cosa, como con
+ * un lote inválido.
  */
 export function createReadUiTool(
   options: { readonly surfaces: A2uiSurfaces; readonly messages: () => readonly Message[] },
@@ -318,13 +318,13 @@ export function createReadUiTool(
   return {
     name: "read_ui",
     description:
-      "Lee una superficie A2UI congelada de esta sesión por su id (el de `@ui:<surfaceId>`). Devuelve su contenido resuelto —textos, campos y botones—, la acción que la congeló y las acciones que declaraba, para reenviarla, repetirla con otro dato o pedir una variante. Sin `surfaceId`, lista las superficies congeladas de la sesión. No dibuja nada: para una superficie nueva, `render_ui`.",
+      "Lee una superficie A2UI congelada de esta sesión por su id. Devuelve su contenido resuelto —textos, campos y botones—, la acción que la congeló y las acciones que declaraba, para reproducirla o pedir una variante. Sin `surfaceId`, lista las superficies congeladas de la sesión. No dibuja nada: para una superficie nueva, `render_ui`.",
     inputSchema: {
       type: "object",
       properties: {
         surfaceId: {
           type: "string",
-          description: "Id de la superficie congelada, sin el prefijo `@ui:`.",
+          description: "Id de la superficie congelada.",
         },
       },
       additionalProperties: false,
