@@ -202,25 +202,51 @@ async function executeTool(
   call: ToolCall,
   signal?: AbortSignal,
 ): Promise<void> {
+  await executeToolCall(tools, session, call, signal)
+}
+
+/**
+ * Ejecuta un tool call y lo apunta en el transcript (D295).
+ *
+ * Es el único lugar donde un resultado de tool se convierte en mensaje `tool`: lo usa el ciclo del
+ * agente y lo usa el run manager cuando un llamador externo —una acción de superficie— entrega el
+ * call ya resuelto. Así la proyección al modelo (`modelResult`) y el resultado completo en
+ * `toolResult` (D257) no pueden divergir entre los dos caminos.
+ *
+ * Devuelve el contenido que se apuntó: el `answer` del run de un call externo, que no tiene modelo
+ * del que sacar una respuesta.
+ */
+export async function executeToolCall(
+  tools: ToolSet,
+  session: Session,
+  call: ToolCall,
+  signal?: AbortSignal,
+): Promise<{ readonly content: string }> {
   try {
     const result = await tools.execute(call.name, call.input, signal, call.id)
     // El modelo ve la proyección —un resultado grande no viaja entero—; el resultado completo queda
     // en `toolResult` como metadato de UI, que no se envía al proveedor (D257).
     const projected = tools.definition(call.name)?.modelResult?.(result) ?? result
+    const content = stringifyResult(projected)
     await session.append({
       role: "tool",
       name: call.name,
       toolCallId: call.id,
-      content: stringifyResult(projected),
+      content,
       toolResult: result,
     })
+    return { content }
   } catch (error) {
     if (signal?.aborted) throw error
+    const content = stringifyResult({
+      error: error instanceof Error ? error.message : String(error),
+    })
     await session.append({
       role: "tool",
       name: call.name,
       toolCallId: call.id,
-      content: stringifyResult({ error: error instanceof Error ? error.message : String(error) }),
+      content,
     })
+    return { content }
   }
 }

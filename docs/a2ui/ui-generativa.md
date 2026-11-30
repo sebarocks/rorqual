@@ -9,7 +9,7 @@
 | Sujeto    | Un renderer A2UI con catálogo propio dentro de la conversación, y un cromo de producto con el mismo sistema.                       |
 | No toca   | Stroma, el núcleo, el perfil y el transporte HTTP/SSE. El registro de superficies en el formato de sesión es una pregunta abierta. |
 | Relación  | Reescribe la nota anterior de A2UI. El nivel 2 de pluginización no depende de esta idea; el nivel 3 no la incluye (D206).           |
-| Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. El **renderer vanilla y el canal existen** (cortes 2 y 3, D291–D294): el agente ya dibuja superficies y el cliente las reconstruye al recargar; lo descrito es lo que el prototipo prueba. |
+| Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. El **renderer, el canal y la acción existen** (cortes 2–4, D291–D295): el agente dibuja superficies, el cliente las reconstruye al recargar y una acción ejecuta la tool con la política del perfil; lo descrito es lo que el prototipo prueba. |
 
 Este documento describe la visión y sus decisiones de producto. El compromiso es el del prototipo,
 con contrato propio en [`prototipo.md`](prototipo.md); el prototipo es la **composición
@@ -212,6 +212,10 @@ Reglas:
   a una tool, pasa por el mismo ejecutor y la misma política que una llamada del agente: el perfil
   decide si pide aprobación, la concede o la niega. No hay un régimen de confianza distinto para la
   superficie; hay otro llamador.
+- **El atajo del prototipo (D295).** Mientras el RPC de funciones de v1.0 queda fuera, una
+  `action.event` cuyo `name` es el de una tool de la sesión se ejecuta directo, sin modelo y con la
+  aprobación del perfil; si el nombre no resuelve, la acción abre un turno. Es una regla del
+  prototipo, no del protocolo: la vía general sigue siendo el RPC de funciones.
 - **El tool call es explícito.** Cuando la función resuelve a una tool, no la ejecuta el handler de
   la superficie: la entrega al ejecutor de tools del agente, que la registra como un tool call con
   su origen, sus argumentos y su resultado. El log y el transcript lo muestran como tal; una llamada
@@ -276,11 +280,12 @@ declara, alguien implementa**. Las recetas cubren composición, no UI rica.
 ## 8. Prototipo mínimo
 
 El experimento acotado que el contrato de [`prototipo.md`](prototipo.md) ordena en cinco cortes; ya
-no decide si la idea merece una fase, sino si el renderer y el catálogo sostienen el producto. El
-cortes 2 y 3 están cerrados: el renderer vanilla dibuja el fixture con el kit y los cinco temas, y
+no decide si la idea merece una fase, sino si el renderer y el catálogo sostienen el producto. Los
+cortes 2, 3 y 4 están cerrados: el renderer vanilla dibuja el fixture con el kit y los cinco temas,
 el canal real (`render_ui` + `toolResult`/SSE) entrega superficies del agente que sobreviven a la
-recarga. La reconciliación, el foco, el congelado, el rechazo y la reconstrucción se comprobaron en
-un navegador real (D291–D294).
+recarga, y una acción de superficie ejecuta la tool con el mismo ejecutor y la misma aprobación que
+el agente, o abre un turno si su nombre no resuelve. La reconciliación, el foco, el congelado, el
+rechazo, la reconstrucción y la acción se comprobaron en un navegador real (D291–D295).
 
 1. Shell de una página: sidebar, pestañas, canvas y composer, con el sidebar dibujado con las mismas
    primitivas.
@@ -288,7 +293,8 @@ un navegador real (D291–D294).
 3. `render_ui` con SSE: la superficie se dibuja inline y se congela cuando una acción abre un turno
    o ejecuta una tool con efectos.
 4. Una acción que vuelve como tool call ejecutado por el agente, con su aprobación y su entrada en
-   la trayectoria.
+   la trayectoria. **Hecho en D295:** la tool directa la ejecuta el host con el mismo ejecutor, y el
+   turno lleva la acción al agente.
 5. Trayectoria que muestra los mensajes A2UI, las acciones de superficie con su tool call y los
    rechazos del catálogo.
 6. Persistencia del snapshot y reconstrucción al recargar.

@@ -1,18 +1,98 @@
 /**
- * Corte 3 de A2UI: prompt del catálogo, tool `render_ui` y composición (D293).
+ * Cortes 3 y 4 de A2UI: prompt del catálogo, tool `render_ui`, acciones y composición (D293, D295).
  *
  * La tool se prueba sin montar el árbol: su contrato es el input, el resultado, la proyección al
- * modelo y el estado del store. La composición se prueba por sus nodos; montarla necesita el árbol
- * entero y eso ya lo cubren las pruebas de los arneses.
+ * modelo y el estado del store. La decisión de una acción se prueba con un runtime falso, y el
+ * montaje del componente con una sesión en memoria que ya tiene el historial: así se comprueba el
+ * replay del host y el servicio `a2ui` sin levantar el árbol entero.
  */
-import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert"
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert"
+import { Context } from "@stroma/core"
+import type { Message } from "@rorqual/harness"
+import { HarnessError, memorySessionProvider, toolsProvider } from "@rorqual/harness"
 import catalogDocument from "../src/a2ui/catalog.json" with { type: "json" }
 import { compileCatalog } from "../../web/a2ui/lib/a2ui/catalog.js"
 import { createSurfaceStore } from "../../web/a2ui/lib/a2ui/surface.js"
 import { catalogPrompt, EXAMPLE_MESSAGES } from "../src/a2ui/prompt.ts"
-import { createRenderUiTool } from "../src/a2ui/tool.ts"
+import {
+  createRenderUiTool,
+  renderUiComponent,
+  replaySurfaces,
+  surfaceAction,
+} from "../src/a2ui/tool.ts"
+import {
+  type ActionRuntime,
+  composeActionInput,
+  dispatchAction,
+  readActionMessage,
+} from "../src/a2ui/actions.ts"
+import type { A2uiSurfaces } from "../src/a2ui/service.ts"
 import { a2uiComposition } from "../src/a2ui/composition.ts"
 import { A2UI_PROFILE } from "../src/shipped.ts"
+
+/** Mensaje `action` de A2UI v1.0, como lo manda el renderer. */
+function actionMessage(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    version: "1.0",
+    action: {
+      name: "order.cancel",
+      surfaceId: "order-card",
+      sourceComponentId: "cancel",
+      timestamp: "2026-11-30T12:00:00.000Z",
+      userMessage: "Cancelar el pedido A-42",
+      context: { orderId: "A-42" },
+      ...overrides,
+    },
+  }
+}
+
+/** Superficies vivas de un store con el ejemplo aplicado. */
+function exampleSurfaces() {
+  const store = createSurfaceStore({ catalog })
+  assert(store.applyAll(EXAMPLE_MESSAGES).ok)
+  return {
+    store,
+    actionOf: (surfaceId: string, componentId: string) =>
+      surfaceAction(store, surfaceId, componentId),
+  }
+}
+
+/** Lo que la ruta le dio al run manager: el turno y, si hubo, el call. */
+interface ActionSpy {
+  readonly turns: string[]
+  readonly calls: { readonly input: string; readonly name: string; readonly toolInput: unknown }[]
+}
+
+/** Runtime mínimo para probar la decisión de la ruta sin socket. */
+function actionRuntime(
+  spy: ActionSpy,
+  overrides: Partial<ActionRuntime> = {},
+): ActionRuntime {
+  return {
+    surfaces: exampleSurfaces(),
+    hasTool: () => false,
+    startTurn: (input) => {
+      spy.turns.push(input)
+      return Promise.resolve({ id: "run-turn" })
+    },
+    invokeTool: (input, call) => {
+      spy.calls.push({ input, name: call.name, toolInput: call.input })
+      return Promise.resolve({ id: "run-tool" })
+    },
+    createCallId: () => "surface-call-1",
+    ...overrides,
+  }
+}
+
+function spy(): ActionSpy {
+  return { turns: [], calls: [] }
+}
 
 const catalog = compileCatalog(catalogDocument)
 
@@ -104,13 +184,199 @@ Deno.test("a2ui: la composición monta render-ui antes del agente", () => {
       stat: () => Promise.resolve({ isDirectory: true }),
     } as never,
   })
-  const ids = entry.build({}).map((node) => node.id)
+  const nodes = entry.build({})
+  const ids = nodes.map((node) => node.id)
   assert(ids.includes("render-ui"))
   assert(ids.indexOf("render-ui") < ids.indexOf("agent"))
   assert(ids.includes("fs-tools"))
+  // La ruta de acciones resuelve contra el servicio que publica el componente (D295).
+  const renderUi = nodes.find((node) => node.id === "render-ui")
+  assert(renderUi?.component.provide?.includes("a2ui") === true)
 })
 
 Deno.test("a2ui: el perfil sembrado declara la composición a2ui", () => {
   assertEquals(A2UI_PROFILE.plugins, [{ id: "a2ui" }])
   assertEquals(A2UI_PROFILE.mode, "web-a2ui")
+})
+
+Deno.test("a2ui: el prompt del catálogo explica el camino de una acción", () => {
+  const prompt = catalogPrompt(catalogDocument)
+  assertStringIncludes(prompt, "action.event.name")
+  assertStringIncludes(prompt, "sin abrir turno")
+  assertStringIncludes(prompt, "abre un turno")
+})
+
+Deno.test("a2ui: la acción se lee del sobre y se compone como turno", () => {
+  const action = readActionMessage(actionMessage())
+  assertEquals(action.name, "order.cancel")
+  assertEquals(action.surfaceId, "order-card")
+  assertEquals(action.context, { orderId: "A-42" })
+  assertEquals(
+    composeActionInput(action),
+    [
+      "[Acción de superficie] order.cancel · superficie order-card · componente cancel",
+      "Cancelar el pedido A-42",
+      'Contexto: {"orderId":"A-42"}',
+    ].join("\n"),
+  )
+  // Sin userMessage ni contexto, el turno es solo la acción.
+  const bare = readActionMessage(actionMessage({ userMessage: undefined, context: undefined }))
+  assertEquals(
+    composeActionInput(bare),
+    "[Acción de superficie] order.cancel · superficie order-card · componente cancel",
+  )
+})
+
+Deno.test("a2ui: un mensaje de acción mal formado es invalid_input", () => {
+  const cases: readonly [unknown, string][] = [
+    [undefined, "mensaje A2UI"],
+    [{ version: "2.0", action: {} }, "version"],
+    [actionMessage({ name: "" }), "action.name"],
+    [{ version: "1.0", action: {} }, "action.name"],
+    [actionMessage({ context: [] }), "action.context"],
+    [actionMessage({ userMessage: 3 }), "action.userMessage"],
+    [{ version: "1.0", action: {}, extra: {} }, "una sola clave"],
+  ]
+  for (const [value, fragment] of cases) {
+    assertThrows(
+      () => readActionMessage(value),
+      HarnessError,
+      fragment,
+      `no rechazó ${JSON.stringify(value)}`,
+    )
+  }
+})
+
+Deno.test("a2ui: la superficie viva resuelve la acción del componente", () => {
+  const { actionOf } = exampleSurfaces()
+  assertEquals(actionOf("order-card", "cancel"), { name: "order.cancel", via: "event" })
+  assertEquals(actionOf("order-card", "title"), undefined)
+  assertEquals(actionOf("otra", "cancel"), undefined)
+})
+
+Deno.test("a2ui: el replay del host reconstruye las superficies del historial", () => {
+  const store = createSurfaceStore({ catalog })
+  const messages = [
+    {
+      role: "tool",
+      name: "render_ui",
+      content: "superficie order-card",
+      toolResult: { messages: EXAMPLE_MESSAGES },
+    },
+    // Un lote ilegible no impide montar: se salta y el render_ui siguiente vuelve a validar.
+    {
+      role: "tool",
+      name: "render_ui",
+      content: "",
+      toolResult: { messages: [{ version: "1.0" }] },
+    },
+    { role: "user", content: "hola" },
+  ] as readonly Message[]
+  replaySurfaces(store, messages)
+  assertEquals(store.list().length, 1)
+  assertEquals(surfaceAction(store, "order-card", "cancel")?.name, "order.cancel")
+})
+
+Deno.test("a2ui: sin tool con ese nombre la acción abre un turno", async () => {
+  const records = spy()
+  const outcome = await dispatchAction(
+    readActionMessage(actionMessage()),
+    actionRuntime(records),
+  )
+  assertEquals(outcome, { via: "turn", runId: "run-turn" })
+  assertEquals(records.turns.length, 1)
+  assertStringIncludes(records.turns[0], "order.cancel")
+  assertEquals(records.calls, [])
+})
+
+Deno.test("a2ui: si el nombre es una tool, la acción la invoca con su contexto", async () => {
+  const records = spy()
+  const outcome = await dispatchAction(
+    readActionMessage(actionMessage({ name: "write_file", context: { path: "/workspace/a.txt" } })),
+    actionRuntime(records, {
+      surfaces: { actionOf: () => ({ name: "write_file", via: "event" }) },
+      hasTool: (name) => name === "write_file",
+    }),
+  )
+  assertEquals(outcome, { via: "tool", runId: "run-tool", callId: "surface-call-1" })
+  assertEquals(records.calls, [{
+    input: [
+      "[Acción de superficie] write_file · superficie order-card · componente cancel",
+      "Cancelar el pedido A-42",
+      'Contexto: {"path":"/workspace/a.txt"}',
+    ].join("\n"),
+    name: "write_file",
+    toolInput: { path: "/workspace/a.txt" },
+  }])
+})
+
+Deno.test("a2ui: la acción se rechaza si no es la declarada o la superficie no está viva", async () => {
+  const records = spy()
+  const unknown = await assertRejects(
+    () =>
+      dispatchAction(
+        readActionMessage(actionMessage()),
+        actionRuntime(records, { surfaces: { actionOf: () => undefined } }),
+      ),
+    HarnessError,
+    "no están vivos",
+  )
+  assertEquals((unknown as HarnessError).code, "conflict")
+  const mismatch = await assertRejects(
+    () =>
+      dispatchAction(
+        readActionMessage(actionMessage({ name: "otra" })),
+        actionRuntime(records),
+      ),
+    HarnessError,
+    "no es la declarada",
+  )
+  assertEquals((mismatch as HarnessError).code, "invalid_input")
+  const fn = await assertRejects(
+    () =>
+      dispatchAction(
+        readActionMessage(actionMessage()),
+        actionRuntime(records, {
+          surfaces: { actionOf: () => ({ name: "order.cancel", via: "functionCall" }) },
+        }),
+      ),
+    HarnessError,
+    "función",
+  )
+  assertEquals((fn as HarnessError).code, "invalid_input")
+  const noSurfaces = await assertRejects(
+    () =>
+      dispatchAction(
+        readActionMessage(actionMessage()),
+        actionRuntime(records, { surfaces: undefined }),
+      ),
+    HarnessError,
+    "does not publish A2UI surfaces",
+  )
+  assertEquals((noSurfaces as HarnessError).code, "not_implemented")
+})
+
+Deno.test("a2ui: al montar, el host recompone sus superficies y publica el servicio", async () => {
+  const ctx = Context.create()
+  await ctx.use(toolsProvider([])).await()
+  await ctx.use(memorySessionProvider({
+    initialMessages: [{
+      role: "tool",
+      name: "render_ui",
+      content: "superficie order-card",
+      toolResult: { messages: EXAMPLE_MESSAGES },
+    }],
+  })).await()
+  await ctx.use(renderUiComponent()).await()
+  try {
+    assertEquals(ctx.tools.definition("render_ui")?.name, "render_ui")
+    const surfaces = ctx.get("a2ui") as A2uiSurfaces
+    assertEquals(surfaces.actionOf("order-card", "cancel"), {
+      name: "order.cancel",
+      via: "event",
+    })
+    assertEquals(surfaces.actionOf("order-card", "title"), undefined)
+  } finally {
+    await ctx.fiber.dispose()
+  }
 })

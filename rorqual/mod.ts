@@ -77,6 +77,7 @@ export type {
   ExtensionState,
   ExtensionStore,
   ExtensionStoreFactory,
+  ExternalToolCall,
   FsBackend,
   FsEditIntentRequest,
   FsEditRequest,

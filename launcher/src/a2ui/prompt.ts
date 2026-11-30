@@ -109,6 +109,10 @@ export function catalogPrompt(document = catalogDocument) {
     "  catálogo.",
     "- Límites: 200 nodos por superficie, profundidad 12, 4 superficies vivas, 64 KB por llamada.",
     "- Si el host rechaza el lote, devuelve el código, el `path` y el motivo; corrige y reintenta.",
+    "- Una acción de botón vuelve al host con su `context` ya resuelto. Si `action.event.name` es",
+    "  el nombre exacto de una tool de la sesión, el botón la ejecuta sin abrir turno y con la",
+    "  aprobación del perfil; si no, la acción abre un turno con el `userMessage` y el `context` y",
+    "  tú eliges la tool. Los `@path` del `context` se resuelven con el data model vivo.",
     "",
   ]
   if (instructions.length > 0) lines.push(instructions.trim(), "")

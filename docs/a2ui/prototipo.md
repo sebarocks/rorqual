@@ -4,7 +4,7 @@
 
 | Campo     | Valor                                                                                                              |
 | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| Estado    | **Vigente (D288–D294).** Contrato aceptado; cortes 1–3 cerrados y el corte 4 en curso. El prototipo sigue fuera del plan del nivel 3. |
+| Estado    | **Vigente (D288–D295).** Contrato aceptado; cortes 1–4 cerrados y el corte 5 pendiente. El prototipo sigue fuera del plan del nivel 3. |
 | Ámbito    | Renderer vanilla en el cliente de la composición `web-a2ui`, catálogo de producto y el canal por el que una superficie llega y se congela. |
 | No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una composición `web-a2ui` de primera parte, en paralelo al modo `web-basic`, no una capacidad suya. |
 | Evidencia | [Especificación A2UI v1.0](https://a2ui.org/specification/v1.0-a2ui/), [esquemas v1.0](https://a2ui.org/specification/v1.0/schemas/), kit y contrato de temas v2, y el campo aditivo `toolResult` (D257). |
@@ -20,13 +20,14 @@ Cinco cortes. Cada uno deja algo verificable y no depende del siguiente.
 | 1 | Contrato (este documento) y catálogo v1 | Revisión: sobres, canal, catálogo y límites | **Hecho (D288)** |
 | 2 | Núcleo puro, cliente `web/a2ui/` y renderer vanilla con fixture | Superficie inline con el kit; actualiza sin remontar; congela; rechaza | **Hecho (D290, D291, D292)** |
 | 3 | `render_ui`, ruta del catálogo y SSE | Una superficie real desde el agente; sobrevive a la recarga | **Hecho (D293, D294)** |
-| 4 | Acción → tool call con aprobación | El botón ejecuta la tool con la política del perfil y queda en la trayectoria | Siguiente: la superficie ya congela y deja snapshot local; falta el envío y la aprobación |
+| 4 | Acción → tool call con aprobación | El botón ejecuta la tool con la política del perfil y queda en la trayectoria | **Hecho (D295)** |
 | 5 | Snapshot congelado y reenvío `@ui:` | Congelado reproducible tras recarga y reenviable por el composer | Pendiente: congelado y snapshot ya están; faltan persistencia y reenvío |
 
 El corte 1 no produjo código: fue la revisión que evitó rehacer los otros cuatro. El corte 2 se cerró
 en D291 con el renderer, el fixture y los temas, y en D292 con la copia propia del store. El corte 3
 se cerró en D293 con la tool `render_ui` y en D294 con el cliente que dibuja y reconstruye las
-superficies del historial.
+superficies del historial. El corte 4 se cerró en D295: la acción vuelve al host y la tool se ejecuta
+con el mismo ejecutor y la misma política que una llamada del agente.
 
 ---
 
@@ -123,6 +124,15 @@ Reglas:
   que admiten validación.
 - **Acciones:** `action.event` (`name`, `userMessage?`, `context?`) o `action.functionCall`
   (`@call`, `catalogId?`, `args`). El renderer resuelve los bindings antes de enviar.
+- **Camino de una acción (extensión de producto, D295).** `action.functionCall` se resuelve en el
+  renderer. `action.event` vuelve al host, que resuelve la acción **desde la superficie viva** —no
+  desde el payload— y decide: si `name` es el de una tool registrada en la sesión, la ejecuta directo
+  con el `context` como entrada, sin modelo y con la aprobación del perfil, y queda como tool call en
+  el transcript; si no, abre un turno con el `userMessage` y el `context` resuelto. Un componente o
+  una superficie que el host no tiene se rechazan: no se dispara nada que no exista. El `context`
+  viaja resuelto por el cliente —son los valores que la persona ve y edita— y el host no reescribe
+  sus valores: la aprobación muestra los argumentos con los que la tool se ejecutaría y la tool los
+  valida al ejecutar.
 - **Nada de HTML, CSS ni scripts.** Solo tipos y props del catálogo.
 
 El mensaje de vuelta, cuando el usuario interactúa, también es el de la especificación:
@@ -199,6 +209,17 @@ oficial** [`agent_to_renderer_list_wrapper.json`](https://a2ui.org/specification
   mensajes. El cliente del modo `web-basic` no cambia.
 - **Dibujar no pide aprobación.** Las acciones pasan por la política cuando resuelven a una tool.
 
+El corte 4 añade el otro extremo. `POST /a2ui/sessions/:id/actions` recibe el mensaje `action` tal
+cual (cuerpo acotado a 64 KB), lo valida contra `renderer_to_agent.json` y lo resuelve con
+`launcher/src/a2ui/actions.ts`: `dispatchAction` comprueba que la superficie y el componente estén
+vivos en el host y que la acción sea la declarada por el componente, y elige camino. El store de
+superficies del host se publica como servicio `a2ui` (`A2uiSurfaces.actionOf`) y se reconstruye del
+historial al montar la sesión (`replaySurfaces`), así que la resolución no depende de que el proceso
+haya dibujado la superficie en esta vida. El camino directo entrega el call a
+`RunManager.invokeTool`: apunta `user` + `assistant(toolCalls)` + `tool` en el transcript y ejecuta
+con el mismo `tools.execute`, la misma proyección y la misma política que el agente. El cliente
+pinta el origen de la acción en la tarjeta de aprobación y registra el turno en la trayectoria.
+
 La implementación del corte 3 vive en `launcher/src/a2ui/`: `tool.ts` registra `render_ui` en un
 componente de sesión (store por sesión, límite de cuatro superficies), `prompt.ts` deriva el prompt
 del catálogo —instrucciones, componentes, funciones y un ejemplo que la suite valida— y
@@ -234,6 +255,10 @@ interface Message {
 
 - El cliente indexa por `surfaceId` y pinta el bloque con el último snapshot; la posición del bloque
   no se mueve al historial del usuario. `@ui:<surfaceId>` se resuelve en el host con ese snapshot.
+- **Estado (D295).** El corte 4 captura el snapshot y lo pinta en el turno en vivo, pero todavía no lo
+  persiste: al recargar, el turno se ve como el texto compuesto de la acción y la superficie vuelve
+  viva desde el historial. Guardar `uiSnapshot` en el mensaje `user` y resolverlo para el reenvío
+  `@ui:` es el corte 5.
 
 ### 2.6 Rechazos
 
@@ -293,6 +318,7 @@ producto, no un fallo.
 | Congelado y snapshot | no existe en la especificación | **Extensión de producto** |
 | `render_ui` y `toolResult` | wrapper oficial `agent_to_renderer_list_wrapper.json`; la especificación es agnóstica de transporte | **Binding de transporte** |
 | Aprobación de acciones | no existe en la especificación | **Política del producto** |
+| `action.event` que resuelve a una tool | no existe en la especificación | **Extensión de producto**: el host la resuelve desde la superficie viva y la ejecuta con la política del perfil |
 | Mezcla de catálogos por `@catalogId` | opcional en v1.0 | **Restricción**: un catálogo por superficie |
 | Una superficie principal por turno | no existe en la especificación | **Límite de producto** |
 
@@ -372,14 +398,36 @@ servido, con un stub de Chat Completions que pide `render_ui` y contesta despué
 - Un lote inválido devuelve `{ error }` con código y `path`; el store es atómico y no deja la
   superficie a medias ni pierde la identidad de las existentes.
 - Una acción de la superficie la congela con su snapshot local (data model incluido); enviarla al
-  agente con su tool call y su aprobación es el corte 4.
+  agente con su tool call y su aprobación era el corte 4, cerrado en §5.2.
+
+### 5.2 Aceptación del corte 4
+
+**Estado: cumplida (D295).** La acción se probó contra el host servido, primero por HTTP y después
+en Chromium headless por CDP con un stub de Chat Completions:
+
+- Un botón cuyo `action.event.name` es una tool de la sesión (`write_file`) la ejecuta directo: el
+  host valida la acción contra su superficie, apunta el turno (`user`, `assistant` con el
+  `toolCalls` y `tool`) y pide la aprobación con la política del perfil. Permitirla ejecuta la tool,
+  escribe el archivo con el data model vivo y deja el resultado en el transcript y la trayectoria.
+- Un botón cuyo nombre no es una tool (`order.cancel`) abre un turno: el agente recibe la acción con
+  su `userMessage` y su contexto resuelto, y contesta. No hay tool call ni aprobación.
+- Una acción sobre una superficie que el host no tiene se rechaza con `409`; una acción que no es la
+  declarada por el componente, con `400`. El payload del cliente no elige la tool.
+- El cliente congela la superficie, pinta el bloque de la acción con su snapshot (el data model
+  incluye lo que la persona escribió) y muestra el origen en la tarjeta de aprobación. La
+  trayectoria registra el envío, el tool call pendiente, el camino (tool directa o turno), la
+  decisión y el resultado.
+- Al recargar, la superficie se reconstruye viva desde el historial, el turno de la acción se ve como
+  el texto compuesto y el par `assistant`/`tool` sobrevive. El congelado reproducible y el reenvío
+  siguen siendo el corte 5.
 
 ---
 
 ## 6. Fuera del prototipo
 
 - RPC de funciones v1.0 (`callRendererFunction`, `agentFunctionResponse`, `callAgentFunction`,
-  `rendererFunctionResponse`).
+  `rendererFunctionResponse`). Por eso el camino directo del corte 4 es el **nombre de
+  `action.event`**, no una función del catálogo que resuelva a una tool.
 - Mezcla de catálogos por componente (`@catalogId`).
 - Macros y extensiones (`@metadata.extensions`).
 - Bindings A2A y MCP; el transporte es SSE + POST.
@@ -397,13 +445,13 @@ servido, con un stub de Chat Completions que pide `render_ui` y contesta despué
 3. **Resuelto (D293): no.** `render_ui` solo la monta la composición `a2ui`, que es la del perfil
    implícito de `web-a2ui`; `serve` y `web-basic` siguen en `capabilities`/`dev` y no la tienen. Sin
    renderer la superficie no tiene destino.
-4. ¿La prueba de conformidad vendoriza los cuatro esquemas oficiales o se limita a una comprobación
-   estructural? Vendorizarlos da una garantía real; cuesta un validador JSON Schema de desarrollo.
-   Hoy la suite es estructural (catálogo + store); se decide al abrir el corte 4.
-5. ¿El store del host se reconstruye al abrir una sesión? Hoy el componente monta un store vacío: el
-   cliente recompone las superficies desde el historial, el host no. Un `updateComponents` sobre una
-   superficie creada antes de reiniciar el proceso falla con `INTEGRITY_ERROR`. La propuesta es
-   reaplicar los `toolResult` de `render_ui` al montar la sesión.
+4. **Resuelto (D295): estructural.** Vendorizar los cuatro esquemas oficiales exigiría un validador
+   JSON Schema de desarrollo que no cambia lo que el prototipo decide. La suite sigue comprobando
+   contra el catálogo compilado y el store real, que es donde un tipo o un mensaje inventado falla.
+5. **Resuelto (D295): sí.** El componente `render-ui` reaplica los `toolResult` de `render_ui` del
+   historial al montar la sesión (`replaySurfaces`), así que el host no monta un store vacío: un
+   `updateComponents` sobre una superficie creada antes de reiniciar el proceso funciona, y la ruta
+   de acciones resuelve contra una superficie viva.
 
 ---
 

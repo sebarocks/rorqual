@@ -4087,3 +4087,66 @@ ejecuta la tool, el SSE entrega el `toolResult` y la superficie se dibuja inline
 misma sesión reconstruye una sola superficie desde el historial; una acción la congela e incluye el
 data model local en el snapshot; cero errores de consola. El `.jsonl` conserva el mensaje `tool` con
 `toolResult.messages` y la proyección en `content`.
+
+## Prototipo A2UI — la acción de superficie (corte 4, D295)
+
+**D295 · La acción de una superficie vuelve al host y resuelve a tool o a turno.** El corte 3 dejó la
+superficie congelada con su snapshot local y el envío pendiente. El corte 4 cierra el camino: el
+cliente manda al host el mensaje `action` de A2UI y el host decide. La regla del prototipo es
+determinista: si `action.event.name` es el nombre de una tool registrada en la sesión, se ejecuta
+directo, sin modelo y con la aprobación del perfil; si no, la acción abre un turno con el
+`userMessage` y el `context` resuelto y el agente elige la tool. No hay una tercera vía: el RPC de
+funciones de v1.0 sigue fuera, así que la función del catálogo que resuelve a una tool no existe en
+el prototipo; el camino directo es el nombre del evento.
+
+**La superficie no gana un régimen de confianza.** La acción se resuelve desde la superficie viva del
+host, no desde el payload: una superficie o un componente que el host no tiene se rechazan con `409`
+y una acción que no es la declarada por el componente, con `400`. El `context` ya viene resuelto por
+el renderer con el data model vivo (incluido lo que la persona escribió) y es la entrada de la tool.
+El call entra por el mismo `tools.execute` que una llamada del agente y pasa por la misma política de
+aprobación; la tarjeta muestra el `kind`, el `summary`, los detalles y el origen —superficie,
+componente y acción—, que el cliente pinta porque es quien la disparó. Los valores del `context` son
+los que la persona ve y edita: el host valida la acción y el componente, no reescribe los argumentos,
+y la aprobación enseña los que la tool recibiría.
+
+**`RunManager.invokeTool` es la pieza del núcleo.** Un run cuyo cuerpo no es el modelo sino un tool
+call apuntado por un llamador externo: abre la sesión, toma el lease, publica `run.started`, apunta
+`user` + `assistant(toolCalls)` + `tool` en el transcript, ejecuta con la política y publica
+`run.completed`/`run.settled`. Los eventos, la cancelación y el cupo son los mismos que `start`; el
+turno siguiente del modelo ve el par `assistant`/`tool` como cualquier otro. La ejecución y la
+proyección se comparten con el agente en `executeToolCall`, así que `modelResult` y `toolResult`
+(D257) no pueden divergir entre los dos caminos.
+
+**La ruta vive en el modo, no en el arnés.** `POST /a2ui/sessions/:id/actions` la registra la
+composición `web-a2ui` (`launcher/src/a2ui/routes.ts`) y la decisión está en `actions.ts`, separada
+del socket para poder probarla: `readActionMessage` valida el sobre `{ version, action }` contra
+`renderer_to_agent.json`, `dispatchAction` resuelve y elige, `composeActionInput` escribe el turno.
+El cuerpo se acota a 64 KB. El store de superficies del host se publica como servicio `a2ui`
+(`A2uiSurfaces.actionOf`) y se reconstruye del historial al montar la sesión (`replaySurfaces`): la
+resolución no depende de que este proceso haya dibujado la superficie. Con eso se cierra la pregunta
+abierta §7.5 del contrato, y la §7.4 se decide como **estructural**: vendorizar los cuatro esquemas
+oficiales y un validador JSON Schema no cambia lo que el prototipo decide.
+
+**El cliente envía y pinta el turno.** `onAction` captura el snapshot, manda la acción con
+`POST /a2ui/sessions/:id/actions`, deja el run en curso y, cuando llega el `user` del turno por SSE,
+lo pinta como bloque de acción con la superficie congelada en lugar de como texto del composer. La
+tarjeta de aprobación gana el origen y la trayectoria registra el envío, el tool call pendiente, el
+camino (tool directa o turno), la decisión y el resultado. Un POST rechazado deja un bloque visible
+con el motivo y la superficie sigue congelada: no hay un no-op silencioso.
+
+**Lo que el corte 4 no hace.** El congelado no sobrevive a la recarga: la superficie se reconstruye
+viva desde el historial y el turno se ve como el texto compuesto de la acción; persistir el snapshot
+en `Message.uiSnapshot` y resolverlo para el reenvío `@ui:` es el corte 5.
+
+**Validación.** `deno task check`, `check:no-host`, `check:themes`, `test` (1539) y `test:node`
+(1539) en 0; `test:modes:deno` (21/21) en 0. Nuevas:
+[`run-invoke.test.ts`](../rorqual/tests/run-invoke.test.ts) cubre el turno externo, la aprobación
+concedida y denegada, el error de una tool inexistente y los eventos del run;
+[`a2ui.test.ts`](../launcher/tests/a2ui.test.ts) cubre la lectura y el rechazo del mensaje de acción,
+la composición del turno, la resolución contra la superficie viva, el replay del historial y la
+decisión tool/turno. El corte se comprobó además contra el host servido con un stub de Chat
+Completions: por HTTP (superficie desconocida 409, acción no declarada 400, tool directa con
+aprobación y archivo escrito, superficie resuelta tras el turno y turno con el contexto en la
+entrada), y en Chromium headless por CDP (congelado con el data model local, tarjeta con origen,
+permitir una vez, chip y resultado, trayectoria completa, recarga con el turno y el par tool, acción
+sin tool que abre turno y ninguna aprobación, cero errores de consola).

@@ -119,6 +119,19 @@ export interface ToolCall {
 }
 
 /**
+ * Tool call que entrega un llamador externo al ejecutor de tools de la sesión (D295).
+ *
+ * No viene de una respuesta del modelo: lo produce un componente de la aplicación —una acción de
+ * superficie A2UI es el primer caso— y el run manager lo apunta en el transcript como un turno más.
+ * El `id` lo genera el llamador para correlacionar su resultado y su aprobación.
+ */
+export interface ExternalToolCall {
+  readonly id: string
+  readonly name: string
+  readonly input: unknown
+}
+
+/**
  * Uso de tokens de un paso, tal como lo reporta el proveedor (M8).
  *
  * `input` y `output` son los campos universales de la API de chat; `total` es `input + output`
@@ -2458,6 +2471,16 @@ export interface RunManager {
    * sesión, y el resto de los transportes no necesita conocer esa frontera.
    */
   start(sessionId: string, input: string): Promise<RunHandle>
+  /**
+   * Ejecuta un tool call externo como un turno, sin pasar por el modelo (D295).
+   *
+   * Es el camino de una acción de superficie cuyo nombre resuelve a una tool de la sesión: el
+   * llamador entrega el input ya resuelto, el run apunta el turno en el transcript (`user`, el
+   * `assistant` con el `toolCalls` y el `tool` con el resultado) y ejecuta con el mismo ejecutor y
+   * la misma política que una llamada del agente. `input` es el texto del turno: lo que la persona
+   * vio al disparar la acción. Los eventos del run son los mismos que `start`.
+   */
+  invokeTool(sessionId: string, input: string, call: ExternalToolCall): Promise<RunHandle>
   cancel(sessionId: string): boolean
   active(sessionId: string): RunHandle | undefined
 }

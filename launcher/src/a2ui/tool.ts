@@ -13,12 +13,13 @@
  */
 
 import type { Component } from "@stroma/core"
-import type { ToolDefinition } from "@rorqual/harness"
+import type { Message, ToolDefinition } from "@rorqual/harness"
 import catalogDocument from "./catalog.json" with { type: "json" }
 import { compileCatalog } from "../../../web/a2ui/lib/a2ui/catalog.js"
 import { createSurfaceStore } from "../../../web/a2ui/lib/a2ui/surface.js"
 import { walk } from "../../../web/a2ui/lib/a2ui/tree.js"
 import { catalogPrompt } from "./prompt.ts"
+import type { A2uiActionRef, A2uiSurfaces } from "./service.ts"
 
 type Catalog = ReturnType<typeof compileCatalog>
 type SurfaceStore = ReturnType<typeof createSurfaceStore>
@@ -36,19 +37,71 @@ function description(): string {
  *
  * Va en la composición `a2ui` y no en `capabilities`: sin cliente A2UI la superficie no tiene
  * destino (D293). Como cualquier tool, `render_ui` no pide aprobación: validar y devolver mensajes
- * no toca el workspace. Las acciones de la superficie pasarán por la política cuando resuelvan a
- * una tool (corte 4).
+ * no toca el workspace. Las acciones de la superficie pasan por la política cuando resuelven a una
+ * tool (corte 4).
+ *
+ * El componente publica además `a2ui` —la lectura que usa la ruta de acciones para resolver contra
+ * el host— y reconstruye el store desde el historial al montar (D295): el turno siguiente a un
+ * reinicio del proceso actualiza las mismas superficies en vez de fallar con `INTEGRITY_ERROR`.
  */
 export function renderUiComponent(): Component {
   return {
-    inject: ["tools"],
-    provide: [],
+    inject: ["tools", "session"],
+    provide: ["a2ui"],
     apply: async function* (ctx) {
       const catalog = compileCatalog(catalogDocument)
       const store = createSurfaceStore({ catalog })
+      replaySurfaces(store, ctx.session.messages())
+      const surfaces: A2uiSurfaces = {
+        actionOf: (surfaceId, componentId) => surfaceAction(store, surfaceId, componentId),
+      }
       yield ctx.tools.register(createRenderUiTool({ catalog, store }))
+      yield ctx.provide("a2ui", surfaces)
     },
   }
+}
+
+/**
+ * Reaplica los `toolResult` de `render_ui` del historial sobre un store vacío.
+ *
+ * Es el replay del host: el cliente ya recompone sus superficies desde el mismo historial, y el host
+ * necesita la misma foto para validar actualizaciones y resolver acciones. Un lote que no recompone
+ * se salta —un historial viejo o editado no puede impedir que la sesión monte— y el `render_ui`
+ * siguiente vuelve a validar desde cero.
+ */
+export function replaySurfaces(store: SurfaceStore, messages: readonly Message[]): void {
+  for (const message of messages) {
+    if (message.role !== "tool" || message.name !== "render_ui") continue
+    if (!isRecord(message.toolResult) || !Array.isArray(message.toolResult.messages)) continue
+    store.applyAll(message.toolResult.messages)
+  }
+}
+
+/**
+ * Acción declarada por un componente de una superficie del store.
+ *
+ * Es la resolución que exige el contrato: la acción sale de la superficie viva del host, no del
+ * payload. Un `functionCall` se reporta como tal para que la ruta lo rechace: el renderer lo
+ * resuelve sin volver al host.
+ */
+export function surfaceAction(
+  store: SurfaceStore,
+  surfaceId: string,
+  componentId: string,
+): A2uiActionRef | undefined {
+  const surface = store.surface(surfaceId)
+  if (surface === undefined) return undefined
+  const component = surface.components.get(componentId)
+  if (component === undefined) return undefined
+  const action = isRecord(component.action) ? component.action : undefined
+  if (action === undefined) return undefined
+  if (isRecord(action.event) && typeof action.event.name === "string") {
+    return { name: action.event.name, via: "event" }
+  }
+  if (isRecord(action.functionCall) && typeof action.functionCall["@call"] === "string") {
+    return { name: action.functionCall["@call"], via: "functionCall" }
+  }
+  return undefined
 }
 
 /**

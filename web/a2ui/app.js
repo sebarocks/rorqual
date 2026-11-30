@@ -1,15 +1,19 @@
 /**
- * Cliente de la composición `web-a2ui` (corte 3).
+ * Cliente de la composición `web-a2ui` (corte 4).
  *
  * Conversación real contra el host: crea o reanuda una sesión, consume `run.message` por SSE y
  * dibuja las superficies que llegan en el `toolResult` de `render_ui`. Al recargar, reenvía los
  * mensajes guardados al mismo store y reconstruye las superficies; un mensaje `user` con
  * `uiSnapshot` se pinta congelado desde su snapshot.
  *
+ * Una acción de superficie la congela el renderer; el cliente captura el snapshot, manda el mensaje
+ * `action` al host y pinta el turno con el snapshot congelado. El host decide el camino —tool
+ * directa con la aprobación del perfil o turno del agente— y lo que vuelve por SSE son los mismos
+ * mensajes de siempre: el tool call, la aprobación y su resultado quedan en el transcript y en la
+ * trayectoria.
+ *
  * El cliente no es un segundo harness: reutiliza la capa de transporte y transcript de `web-basic`
- * (`/lib/*`) y aporta lo propio de A2UI —catálogo, store, renderer, temas y esta composición—. El
- * renderer ya congela al disparar una acción; enviarla al agente con su tool call y su aprobación
- * es el corte 4.
+ * (`/lib/*`) y aporta lo propio de A2UI —catálogo, store, renderer, temas y esta composición—.
  */
 
 import { formatApprovalDetails } from "/lib/approval.js"
@@ -66,6 +70,10 @@ const state = {
   surfaces: new Map(),
   calls: new Map(),
   snapshots: 0,
+  // Acción enviada y aún sin turno en el transcript; su snapshot se pinta al llegar el mensaje.
+  pendingAction: undefined,
+  // Origen del run abierto por una acción, para la tarjeta de aprobación.
+  origin: undefined,
 }
 
 // El modo de color es explícito: el cliente se prueba en claro y en oscuro con los cinco temas.
@@ -150,6 +158,8 @@ function resetConversation() {
   state.streaming = ""
   state.surfaces.clear()
   state.calls.clear()
+  state.pendingAction = undefined
+  state.origin = undefined
   els.transcript.replaceChildren()
   els.approvals.replaceChildren()
   els.approvals.hidden = true
@@ -168,23 +178,46 @@ function renderTranscript() {
   if (els.transcript.childElementCount > 0) els.empty.hidden = true
 }
 
-/** Agrega un mensaje nuevo del stream y lo pinta. */
-function appendMessage(message) {
+/** Agrega un mensaje nuevo del stream y lo pinta. `runId` solo viene de los mensajes en vivo. */
+function appendMessage(message, runId) {
   state.messages.push(message)
-  const node = messageNode(message)
+  const node = messageNode(message, runId)
   if (node !== undefined) {
     els.transcript.append(node)
     els.empty.hidden = true
     stickToTail()
   }
+  if (runId !== undefined) logMessage(message)
   updateFacts()
 }
 
-function messageNode(message) {
+/** La trayectoria sigue el ciclo de las tools, que se deriva de los roles (D295). */
+function logMessage(message) {
+  if (!isRecord(message)) return
+  if (message.role === "assistant" && Array.isArray(message.toolCalls)) {
+    for (const call of message.toolCalls) {
+      if (isRecord(call)) log("tool", `${String(call.name ?? "tool")} · pendiente`)
+    }
+    return
+  }
+  if (message.role !== "tool") return
+  const rejected = isRecord(message.toolResult) && isRecord(message.toolResult.error)
+  log("tool", `${String(message.name ?? "tool")} · ${rejected ? "rechazado" : "resultado"}`)
+}
+
+function messageNode(message, runId) {
   if (!isRecord(message)) return undefined
   if (message.role === "system") return undefined
   if (message.role === "user" && message.source !== undefined) return undefined
-  if (message.role === "user") return userNode(message)
+  if (message.role === "user") {
+    // El user del turno que abrió la acción se pinta con su snapshot, no como texto del composer.
+    const pending = state.pendingAction
+    if (pending !== undefined && (pending.runId === undefined || pending.runId === runId)) {
+      state.pendingAction = undefined
+      return actionNode(pending)
+    }
+    return userNode(message)
+  }
   if (message.role === "assistant") return assistantNode(message)
   if (message.role === "tool") return toolNode(message)
   return undefined
@@ -341,8 +374,12 @@ function unmountSurface(id) {
   log("surface", `superficie ${id} eliminada`)
 }
 
-/** Acción de una superficie: el renderer ya la congeló; aquí se deja el snapshot local. */
-function onAction(message, detail) {
+/**
+ * Acción de una superficie: el renderer ya la congeló. Se captura el snapshot, se manda al host y
+ * el turno se pinta cuando llegan sus mensajes por SSE (D295).
+ */
+async function onAction(message, detail) {
+  if (state.api === undefined || state.sessionId === undefined) return
   const surface = state.store.surface(detail.surfaceId)
   if (surface === undefined) return
   const snapshot = createSnapshot(surface, {
@@ -351,25 +388,74 @@ function onAction(message, detail) {
     componentId: detail.componentId,
   })
   const action = isRecord(message) && isRecord(message.action) ? message.action : {}
-  const userMessage = typeof action.userMessage === "string"
-    ? action.userMessage
-    : `Acción ${String(action.name ?? detail.name)}`
-  const article = el("article", { class: "message message--action" }, [
-    el("p", { class: "message__meta", text: "Acción de la superficie · local" }),
-    el("p", { class: "message__body", text: userMessage }),
-    el("p", {
-      class: "hint",
-      text:
-        "La superficie quedó congelada con su snapshot. Enviar la acción al agente con su tool call y su aprobación es el corte 4.",
-    }),
-    el("pre", {
-      class: "snapshot",
-      text: JSON.stringify({ message, uiSnapshot: snapshot }, null, 2),
-    }),
-  ])
-  els.transcript.append(article)
-  log("action", `${String(action.name ?? detail.name)} · ${detail.componentId}`)
+  const name = typeof action.name === "string" ? action.name : detail.name
+  const userMessage = typeof action.userMessage === "string" ? action.userMessage : `Acción ${name}`
+  const pending = {
+    name,
+    userMessage,
+    surfaceId: detail.surfaceId,
+    componentId: detail.componentId,
+    snapshot,
+    runId: undefined,
+  }
+  state.pendingAction = pending
+  // Origen provisional: si la aprobación llega antes de que responda el POST, la tarjeta ya lo
+  // muestra; el runId se completa con la respuesta.
+  state.origin = {
+    runId: undefined,
+    name,
+    surfaceId: detail.surfaceId,
+    componentId: detail.componentId,
+    via: undefined,
+  }
+  renderApprovals()
+  log("action", `${name} · ${detail.surfaceId}/${detail.componentId} · enviando`)
+  try {
+    const sent = await state.api.sendAction(state.sessionId, message)
+    // El user del turno puede haber llegado antes que la respuesta y consumido la acción: el
+    // origen se completa igual, y la acción pendiente solo si sigue siéndolo.
+    if (
+      state.origin !== undefined && state.origin.name === name && state.origin.runId === undefined
+    ) {
+      state.origin = { ...state.origin, runId: sent.runId, via: sent.via }
+    }
+    if (state.pendingAction === pending) pending.runId = sent.runId
+    // El run.started del SSE puede llegar después: el estado ya lo refleja.
+    state.run = reduceRunState(state.run, { type: "run.started", runId: sent.runId })
+    updateRunUi()
+    updateFacts()
+    renderApprovals()
+    log("action", `${name} · ${sent.via === "tool" ? "tool directa" : "turno del agente"}`)
+  } catch (error) {
+    if (state.pendingAction === pending) state.pendingAction = undefined
+    state.origin = undefined
+    renderApprovals()
+    appendFailedAction(pending, error)
+    showError(error)
+  }
   stickToTail()
+}
+
+/** El host no aceptó la acción: la superficie sigue congelada y el motivo queda visible. */
+function appendFailedAction(pending, error) {
+  const message = error instanceof Error ? error.message : String(error)
+  els.transcript.append(el("article", { class: "message message--action" }, [
+    el("p", { class: "message__meta", text: `Acción no enviada · ${pending.name}` }),
+    el("p", { class: "message__body", text: pending.userMessage }),
+    el("p", { class: "hint", text: `El host no aceptó la acción: ${message}` }),
+    snapshotBlock(pending.snapshot),
+  ]))
+  els.empty.hidden = true
+  log("reject", `acción ${pending.name} · ${message}`)
+}
+
+/** Turno que abrió una acción: lo que la persona vio, con la superficie congelada. */
+function actionNode(pending) {
+  return el("article", { class: "message message--action" }, [
+    el("p", { class: "message__meta", text: `Acción de superficie · ${pending.name}` }),
+    el("p", { class: "message__body", text: pending.userMessage }),
+    snapshotBlock(pending.snapshot),
+  ])
 }
 
 /** Data model local: el renderer escribe y el cliente lo persiste en el store del turno. */
@@ -471,7 +557,7 @@ function handleFrame(frame) {
   const streamingBefore = state.streaming
   state.streaming = reduceStreaming(state.streaming, event)
   if (event.type === "run.message" && isRecord(event.message)) {
-    appendMessage(event.message)
+    appendMessage(event.message, event.runId)
   }
   if (state.streaming !== streamingBefore) updateStreaming()
   if (event.type === "approval.requested" && isRecord(event.request)) {
@@ -484,9 +570,32 @@ function handleFrame(frame) {
     renderApprovals()
   }
   state.run = reduceRunState(state.run, event)
+  // `run.started` es cuando el runId del origen se puede comparar con el del run: se repinta la
+  // tarjeta para que la aprobación muestre el origen aunque haya llegado antes que el POST.
+  if (event.type === "run.started" && state.approvals.length > 0) renderApprovals()
   updateRunUi()
   updateFacts()
-  if (TERMINAL_RUN_EVENTS.has(event.type)) void refreshDetail()
+  if (TERMINAL_RUN_EVENTS.has(event.type)) {
+    // El origen y la acción pendiente viven lo que vive su run.
+    if (
+      state.origin !== undefined &&
+      (state.origin.runId === undefined || state.origin.runId === event.runId)
+    ) {
+      state.origin = undefined
+      renderApprovals()
+    }
+    if (
+      state.pendingAction !== undefined &&
+      (state.pendingAction.runId === undefined || state.pendingAction.runId === event.runId)
+    ) {
+      state.pendingAction = undefined
+    }
+    const detail = event.type === "run.failed" && typeof event.error === "string"
+      ? ` · ${event.error}`
+      : ""
+    log("run", `${event.type}${detail}`)
+    void refreshDetail()
+  }
 }
 
 /** Sincroniza historial y aprobaciones sin volver a pintar lo ya pintado. */
@@ -497,7 +606,7 @@ async function refreshDetail() {
     const detail = await state.api.getSession(id)
     if (state.sessionId !== id) return
     for (const message of (detail.messages ?? []).slice(state.messages.length)) {
-      appendMessage(message)
+      appendMessage(message, state.run.runId)
     }
     state.approvals = detail.approvals ?? state.approvals
     renderApprovals()
@@ -586,6 +695,20 @@ function approvalCard(request) {
     ]),
     el("p", { class: "approval-card__summary", text: String(request.summary) }),
   ])
+  // El origen es de la acción que abrió este run, no del payload de la tool. La respuesta del POST
+  // y el run.started del SSE pueden llegar en cualquier orden, así que un runId sin fijar también
+  // cuenta: la tarjeta se vuelve a pintar cuando el origen se completa.
+  if (
+    state.origin !== undefined &&
+    (state.origin.runId === undefined || state.run.runId === undefined ||
+      state.origin.runId === state.run.runId)
+  ) {
+    card.append(el("p", {
+      class: "approval-card__origin",
+      text:
+        `Origen: superficie ${state.origin.surfaceId} · componente ${state.origin.componentId} · acción ${state.origin.name}`,
+    }))
+  }
   if (details.length > 0) card.append(el("pre", { class: "approval-card__details", text: details }))
   card.append(
     el("div", { class: "approval-card__actions" }, [

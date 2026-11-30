@@ -1049,6 +1049,14 @@ textarea.a2ui-input {
   font-size: var(--text-sm);
 }
 
+/* Origen de una acción de superficie: quién disparó la tool, no solo cuál es. */
+.approval-card__origin {
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+}
+
 .approval-card__details {
   max-height: 180px;
   margin: 0;

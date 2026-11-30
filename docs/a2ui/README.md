@@ -15,7 +15,7 @@ exploración versionados: no forman parte de estos documentos y viven en `resear
 
 ## Estado
 
-**Prototipo en curso con contrato fijado (D288–D294).** A2UI sigue fuera del plan del nivel 3
+**Prototipo en curso con contrato fijado (D288–D295).** A2UI sigue fuera del plan del nivel 3
 (D204/D206/D220); lo que cambia es que el camino paralelo ya tiene contrato de datos, un prototipo
 en cortes y una **composición de primera parte** (`launcher/src/modes/web-a2ui.ts`) con cliente
 propio en `web/a2ui/`. El modo `web-basic` no se toca. El contrato vive en
@@ -34,12 +34,20 @@ wrapper completo como `toolResult`, con la proyección al modelo. El prompt del 
 documento (`prompt.ts`) y la composición `a2ui` envuelve `capabilities` en
 `launcher/src/a2ui/composition.ts`; el perfil sembrado `a2ui` es el implícito de `web-a2ui`. El
 cliente es una conversación real: crea o reanuda sesión, consume el SSE y, al recargar, reconstruye
-las superficies desde los `toolResult.messages` del historial. Una acción congela con snapshot local;
-enviarla con su tool call y su aprobación es el corte 4. El kit es el contrato visual de ese
+las superficies desde los `toolResult.messages` del historial. El kit es el contrato visual de ese
 prototipo, no el renderer. El contrato de temas está cerrado en
 **v2: 18 roles por modo**, con `danger-ink` para el relleno de peligro y el error auditado en
 [`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md). El laboratorio de
 paletas compara referencias y mide su costo; no fija la paleta.
+
+**Corte 4 cerrado (D295).** La acción de una superficie vuelve al host: `POST
+/a2ui/sessions/:id/actions` valida el mensaje `action`, resuelve la superficie y el componente contra
+el store del host —reconstruido del historial al montar— y decide. Si el nombre es el de una tool de
+la sesión, la ejecuta sin modelo con el mismo ejecutor y la misma política de aprobación que el
+agente, y queda como tool call en el transcript (`RunManager.invokeTool`); si no, abre un turno con
+el `userMessage` y el `context` resuelto. El cliente congela, pinta el snapshot del turno y muestra
+el origen en la tarjeta de aprobación. El congelado reproducible tras recarga y el reenvío `@ui:` son
+el corte 5.
 
 ## Relación
 
