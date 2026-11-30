@@ -1,18 +1,19 @@
-# Modo web con A2UI — visión de producto
+# Composición `a2ui` — visión de producto
 
 ## Metadatos
 
 | Campo     | Valor                                                                                                                              |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Estado    | **Visión con contrato de prototipo (D288).** La idea sigue fuera del plan del nivel 3 (D204/D206/D220); el prototipo en curso y su contrato viven en [`prototipo.md`](prototipo.md). |
-| Ámbito    | Cliente web: shell, superficies generadas por el agente, sistema de diseño y contrato de herramientas.                             |
+| Estado    | **Visión con contrato de prototipo (D288, D289).** La idea sigue fuera del plan del nivel 3 (D204/D206/D220); el prototipo en curso y su contrato viven en [`prototipo.md`](prototipo.md). |
+| Ámbito    | Cliente de la composición `a2ui`: shell, superficies generadas por el agente, sistema de diseño y contrato de herramientas.      |
 | Sujeto    | Un renderer A2UI con catálogo propio dentro de la conversación, y un cromo de producto con el mismo sistema.                       |
 | No toca   | Stroma, el núcleo, el perfil y el transporte HTTP/SSE. El registro de superficies en el formato de sesión es una pregunta abierta. |
 | Relación  | Reescribe la nota anterior de A2UI. El nivel 2 de pluginización no depende de esta idea; el nivel 3 no la incluye (D206).           |
-| Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. **Sin implementación todavía**; lo descrito es lo que el prototipo prueba. |
+| Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. **Sin renderer todavía**; lo descrito es lo que el prototipo prueba. |
 
 Este documento describe la visión y sus decisiones de producto. El compromiso es el del prototipo,
-con contrato propio en [`prototipo.md`](prototipo.md); las secciones de producto siguen siendo
+con contrato propio en [`prototipo.md`](prototipo.md); el prototipo es la **composición `a2ui`**, en
+paralelo al modo `web` y con cliente propio en `web/a2ui/`. Las secciones de producto siguen siendo
 revisables y el anexo técnico resume A2UI v1.0 para que la propuesta no se apoye en capacidades que
 el protocolo no tiene.
 
@@ -330,7 +331,8 @@ perfil como lista y los modos como plugins. Ninguno de los dos se decide aquí.
   extensiones; A2UI sería una idea posterior.
 - **Nivel 3 (vigente, sin A2UI):** A2UI es una pieza natural, pero quedó fuera (D206). El catálogo
   es la composición de UI, el renderer es el producto y los plugins aportan superficies y recetas.
-  El prototipo vive aparte y no reabre este plan (D288).
+  El prototipo vive aparte, es una composición de primera parte en paralelo al modo `web` (D288,
+  D289) y no reabre este plan.
 - **Independencia:** se prototipa con la API actual y sin esperar al nivel 3 (D288), y así se valida
   la idea sin comprometer la arquitectura de plugins.
 

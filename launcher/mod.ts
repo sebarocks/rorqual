@@ -74,6 +74,7 @@ export {
   renderShowJson,
 } from "./src/render.ts"
 export { defaultModes } from "./src/modes/modes.ts"
+export { a2uiComposition } from "./src/modes/a2ui.ts"
 export { acpComposition } from "./src/modes/acp.ts"
 export { askComposition } from "./src/modes/ask.ts"
 export { replComposition } from "./src/modes/repl.ts"

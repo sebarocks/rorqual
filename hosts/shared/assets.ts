@@ -55,6 +55,17 @@ export const ASSET_ENTRIES: readonly AssetEntry[] = Object.freeze([
   // Tercero vendorizado (M22): solo se sirve. Su procedencia, versión y hash viven en
   // `web/lib/vendor/README.md`; no se edita ni se formatea.
   { route: "/lib/vendor/marked.esm.js", file: "lib/vendor/marked.esm.js", contentType: JS },
+  // Cliente de la composición `a2ui` (D289): modo propio, en paralelo al modo `web`.
+  // El modo `web` no lo usa; el handler normaliza `/a2ui/` a `/a2ui`.
+  { route: "/a2ui", file: "a2ui/index.html", contentType: HTML },
+  { route: "/a2ui/index.html", file: "a2ui/index.html", contentType: HTML },
+  { route: "/a2ui/styles.css", file: "a2ui/styles.css", contentType: CSS },
+  { route: "/a2ui/app.js", file: "a2ui/app.js", contentType: JS },
+  { route: "/a2ui/lib/a2ui/catalog.js", file: "a2ui/lib/a2ui/catalog.js", contentType: JS },
+  { route: "/a2ui/lib/a2ui/binding.js", file: "a2ui/lib/a2ui/binding.js", contentType: JS },
+  { route: "/a2ui/lib/a2ui/tree.js", file: "a2ui/lib/a2ui/tree.js", contentType: JS },
+  { route: "/a2ui/lib/a2ui/protocol.js", file: "a2ui/lib/a2ui/protocol.js", contentType: JS },
+  { route: "/a2ui/lib/a2ui/surface.js", file: "a2ui/lib/a2ui/surface.js", contentType: JS },
 ])
 
 /** Tabla lista para servir: ruta pública → cuerpo y tipo. */

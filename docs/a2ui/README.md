@@ -1,28 +1,30 @@
 # A2UI
 
-Modo web con A2UI: visión de producto, contrato del prototipo, sistema de diseño y kit gráfico.
+Composición `a2ui`: cliente A2UI en paralelo al modo `web`, con visión de producto, contrato del
+prototipo, sistema de diseño y kit gráfico.
 
 ## Documentos
 
 | Documento                                    | Qué es                                                                                                                   |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | [`ui-generativa.md`](ui-generativa.md)       | La nota: shell, superficies inline, congelado, sistema de diseño, contrato y persistencia. Visión de producto.           |
-| [`prototipo.md`](prototipo.md)               | Contrato de datos vigente (D288), conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado y los cinco cortes.       |
+| [`prototipo.md`](prototipo.md)               | Contrato de datos vigente (D288, D289), conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado y los cinco cortes. |
 
 El kit gráfico, el laboratorio de paletas, los cinco temas finales y su contrato son artefactos de
 exploración versionados: no forman parte de estos documentos y viven en `research/a2ui/`.
 
 ## Estado
 
-**Prototipo en curso con contrato fijado (D288).** A2UI sigue fuera del plan del nivel 3
-(D204/D206/D220); lo que cambia es que el camino paralelo ya tiene contrato de datos y un prototipo
-en cortes. El contrato vive en [`prototipo.md`](prototipo.md) y es conforme a A2UI v1.0; el renderer
-elegido es vanilla. La nota conserva las decisiones de producto y su anexo técnico, y su única
-pregunta abierta —el renderer— quedó resuelta a favor de vanilla en el prototipo. El kit es el
-contrato visual de ese prototipo, no el renderer. El contrato de temas está cerrado en
-**v2: 18 roles por modo**, con `danger-ink` para el relleno de peligro y el error auditado en
-[`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md). El laboratorio de paletas
-compara referencias y mide su costo; no fija la paleta.
+**Prototipo en curso con contrato fijado (D288, D289).** A2UI sigue fuera del plan del nivel 3
+(D204/D206/D220); lo que cambia es que el camino paralelo ya tiene contrato de datos, un prototipo
+en cortes y una **composición de primera parte** (`launcher/src/modes/a2ui.ts`) con cliente propio
+en `web/a2ui/`. El modo `web` no se toca. El contrato vive en [`prototipo.md`](prototipo.md) y es
+conforme a A2UI v1.0; el renderer elegido es vanilla. La nota conserva las decisiones de producto y
+su anexo técnico, y su única pregunta abierta —el renderer— quedó resuelta a favor de vanilla en el
+prototipo. El kit es el contrato visual de ese prototipo, no el renderer. El contrato de temas está
+cerrado en **v2: 18 roles por modo**, con `danger-ink` para el relleno de peligro y el error auditado
+en [`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md). El laboratorio de
+paletas compara referencias y mide su costo; no fija la paleta.
 
 ## Relación
 

@@ -58,6 +58,11 @@ Deno.test("assets: el handler sirve la tabla y responde 404 y 405", async () => 
   assertEquals(missing.status, 404)
   assertEquals(missing.headers.get("x-content-type-options"), "nosniff")
 
+  // El cliente `a2ui` se sirve bajo su prefijo; `/a2ui/` se normaliza a `/a2ui`.
+  const a2ui = await handler(new Request("http://127.0.0.1:8787/a2ui/"))
+  assertEquals(a2ui.status, 200)
+  assertEquals(await a2ui.text(), "body:a2ui/index.html")
+
   const method = await handler(new Request("http://127.0.0.1:8787/", { method: "POST" }))
   assertEquals(method.status, 405)
 })

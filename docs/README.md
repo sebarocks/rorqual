@@ -19,7 +19,7 @@ estado vigente o conserva historia.
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
 | [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato de datos del prototipo A2UI, conforme a v1.0: mensajes, catálogo v1 y cortes.   |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D288): estado por fase, qué se decidió y qué se retiró.       |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D289): estado por fase, qué se decidió y qué se retiró.       |
 
 ## Notas de diseño
 
@@ -30,7 +30,7 @@ abiertas y esperan decisión. No añaden entregas por sí solos.
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | [`ptc.md`](ptc.md)                               | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención. Cinco preguntas abiertas, Q22–Q26.                  |
 | [`sdk.md`](sdk.md)                               | SDK de integración: cliente HTTP+SSE, tipos, fachada y publicación. Se discute junto con P10.6 y [`distribucion.md`](distribucion.md). |
-| [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) | Modo web con A2UI: visión, contrato del prototipo en curso y sistema de diseño. Fuera del plan del nivel 3.                             |
+| [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) | Composición `a2ui`: visión, contrato del prototipo y sistema de diseño; en paralelo al modo `web` y fuera del plan del nivel 3.          |
 
 El orden de trabajo es **SDK/P10.6 → PTC**. Las notas se discuten en paralelo, pero no comparten
 entregas: el SDK es distribución; PTC es una fase grande que se decide después. La propuesta de TUI

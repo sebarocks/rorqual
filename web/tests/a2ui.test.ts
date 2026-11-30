@@ -6,11 +6,11 @@
  */
 import { assert, assertEquals, assertThrows } from "@std/assert"
 import catalogDocument from "../../launcher/src/a2ui/catalog.json" with { type: "json" }
-import { BindingError, readPath, resolve, writePath } from "../lib/a2ui/binding.js"
-import { compileCatalog } from "../lib/a2ui/catalog.js"
-import { readEnvelope } from "../lib/a2ui/protocol.js"
-import { createSurfaceStore } from "../lib/a2ui/surface.js"
-import { createSnapshot, toText } from "../lib/a2ui/tree.js"
+import { BindingError, readPath, resolve, writePath } from "../a2ui/lib/a2ui/binding.js"
+import { compileCatalog } from "../a2ui/lib/a2ui/catalog.js"
+import { readEnvelope } from "../a2ui/lib/a2ui/protocol.js"
+import { createSurfaceStore } from "../a2ui/lib/a2ui/surface.js"
+import { createSnapshot, toText } from "../a2ui/lib/a2ui/tree.js"
 
 const catalog = compileCatalog(catalogDocument)
 const functions = {

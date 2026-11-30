@@ -1,0 +1,225 @@
+/* Tokens clásicos del contrato de temas v2 (18 roles).
+ * El renderer cargará los cinco temas; el esqueleto del modo usa el default. */
+:root {
+  color-scheme: light;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --r1: 6px;
+  --r2: 10px;
+  --r3: 14px;
+  --canvas: #f6f4ef;
+  --surface: #fffdf8;
+  --surface-2: #f0ede5;
+  --ink: #1b1a17;
+  --muted: #6a665d;
+  --border: #ddd7ca;
+  --border-strong: #c4bdae;
+  --accent: #0e6b5a;
+  --accent-ink: #ffffff;
+  --accent-weak: #e2f1ec;
+  --danger: #a2352b;
+  --danger-ink: #ffffff;
+  --danger-weak: #f7e5e2;
+  --warning: #8a5a00;
+  --warning-weak: #fbf0d9;
+  --success: #1f6b3a;
+  --success-weak: #e2f2e7;
+  --focus: #0e6b5a;
+  --shadow-1: 0 1px 2px rgb(27 26 23 / 8%), 0 1px 1px rgb(27 26 23 / 4%);
+  --shadow-2: 0 8px 20px rgb(27 26 23 / 10%);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --canvas: #121310;
+    --surface: #1b1d19;
+    --surface-2: #23261f;
+    --ink: #f1eee6;
+    --muted: #a9a498;
+    --border: #34382f;
+    --border-strong: #4a4f42;
+    --accent: #5ac7b0;
+    --accent-ink: #0c201b;
+    --accent-weak: #17362f;
+    --danger: #e88377;
+    --danger-ink: #121310;
+    --danger-weak: #3a211e;
+    --warning: #e0b25c;
+    --warning-weak: #33290f;
+    --success: #7fce9a;
+    --success-weak: #16301f;
+    --focus: #5ac7b0;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / 35%);
+    --shadow-2: 0 10px 24px rgb(0 0 0 / 45%);
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  font: var(--text-md) / 1.5 var(--font-sans);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: var(--s3) var(--s5);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.topbar h1 {
+  margin: 0;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.topbar .product {
+  color: var(--accent);
+}
+
+.badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 var(--s2);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+
+.badge[data-tone="ok"] {
+  background: var(--accent-weak);
+  color: var(--accent);
+}
+
+.badge[data-tone="bad"] {
+  background: var(--danger-weak);
+  color: var(--ink);
+}
+
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--s4);
+  max-width: 960px;
+  margin: 0 auto;
+  padding: var(--s5);
+}
+
+@media (max-width: 720px) {
+  .page {
+    grid-template-columns: 1fr;
+    padding: var(--s3);
+  }
+}
+
+.panel {
+  padding: var(--s5);
+  border: 1px solid var(--border);
+  border-radius: var(--r3);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.panel h2 {
+  margin: 0 0 var(--s3);
+  font-size: var(--text-lg);
+  font-weight: 600;
+}
+
+.kicker {
+  margin: 0 0 var(--s1);
+  color: var(--accent);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.body {
+  margin: 0 0 var(--s4);
+  max-width: 60ch;
+}
+
+.hint {
+  margin: 0 0 var(--s3);
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--s1) var(--s3);
+  margin: 0;
+  padding: var(--s3);
+  border-radius: var(--r2);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+}
+
+.facts dt {
+  color: var(--muted);
+}
+
+.facts dd {
+  margin: 0;
+  font-family: var(--font-mono);
+}
+
+.list {
+  display: grid;
+  gap: var(--s1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  padding: var(--s2) var(--s3);
+  border-bottom: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+}
+
+.list li:last-child {
+  border-bottom: 0;
+}
+
+.error {
+  margin: var(--s3) 0 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r1);
+  background: var(--danger-weak);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}

@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rorqual · A2UI</title>
+    <link rel="stylesheet" href="/a2ui/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <h1>Rorqual <span class="product">A2UI</span></h1>
+      <span id="status" class="badge">cargando catálogo</span>
+    </header>
+
+    <main class="page">
+      <section class="panel">
+        <p class="kicker">Composición a2ui</p>
+        <h2>Un cliente en paralelo al modo web</h2>
+        <p class="body">
+          Este es el esqueleto del corte 2: el modo monta su propio cliente y sirve el catálogo
+          desde el host. El renderer de superficies llega en el corte siguiente; hasta entonces,
+          esta página solo comprueba que el catálogo compila.
+        </p>
+        <dl id="facts" class="facts"></dl>
+        <p id="error" class="error" hidden></p>
+      </section>
+
+      <section class="panel">
+        <h2>Catálogo</h2>
+        <p class="hint">Lo que el agente puede componer en una superficie.</p>
+        <ul id="components" class="list"></ul>
+      </section>
+    </main>
+
+    <script type="module" src="/a2ui/app.js"></script>
+  </body>
+</html>

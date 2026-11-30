@@ -4,9 +4,9 @@
 
 | Campo     | Valor                                                                                                              |
 | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| Estado    | **Vigente (D288).** Contrato aceptado; el prototipo está en curso, fuera del plan del nivel 3, y los documentos de §8 ya giraron su estado. |
-| Ámbito    | Renderer vanilla en el cliente web, catálogo de producto y el canal por el que una superficie llega y se congela.  |
-| No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una capacidad de la composición `web`, no del arnés. |
+| Estado    | **Vigente (D288, D289).** Contrato aceptado; el prototipo está en curso, fuera del plan del nivel 3, y los documentos de §8 ya giraron su estado. |
+| Ámbito    | Renderer vanilla en el cliente de la composición `a2ui`, catálogo de producto y el canal por el que una superficie llega y se congela. |
+| No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una composición `a2ui` de primera parte, en paralelo al modo `web`, no una capacidad suya. |
 | Evidencia | [Especificación A2UI v1.0](https://a2ui.org/specification/v1.0-a2ui/), [esquemas v1.0](https://a2ui.org/specification/v1.0/schemas/), kit y contrato de temas v2, y el campo aditivo `toolResult` (D257). |
 
 ---
@@ -18,7 +18,7 @@ Cinco cortes. Cada uno deja algo verificable y no depende del siguiente.
 | # | Entrega | Puerta de aceptación |
 | - | --- | --- |
 | 1 | Contrato (este documento) y catálogo v1 | Revisión: sobres, canal, catálogo y límites |
-| 2 | Núcleo puro + renderer vanilla con fixture | Superficie inline con el kit; actualiza sin remontar; congela; rechaza |
+| 2 | Núcleo puro, cliente `web/a2ui/` y renderer vanilla con fixture | Superficie inline con el kit; actualiza sin remontar; congela; rechaza |
 | 3 | `render_ui`, ruta del catálogo y SSE | Una superficie real desde el agente; sobrevive a la recarga |
 | 4 | Acción → tool call con aprobación | El botón ejecuta la tool con la política del perfil y queda en la trayectoria |
 | 5 | Snapshot congelado y reenvío `@ui:` | Congelado reproducible tras recarga y reenviable por el composer |
@@ -31,6 +31,13 @@ El corte 1 no produce código: es la revisión que evita rehacer los otros cuatr
 
 El protocolo es el de A2UI v1.0: **no inventamos sobre**. Lo que añadimos vive en el transporte
 (tool result, SSE) y en el producto (congelado, aprobación), y se marca como tal.
+
+**El modo es una composición de primera parte.** `a2ui` vive en
+[`launcher/src/modes/a2ui.ts`](../../launcher/src/modes/a2ui.ts), se registra en `defaultModes` y
+sirve su propio cliente en `web/a2ui/`; sus rutas son `/` → `/a2ui/` y
+`/a2ui/catalog.json`. El modo `web` no se toca: conserva su cliente, su fallback y su tabla de
+assets. La raíz del modo redirige al shell para que el enlace de lanzamiento aterrice en el cliente
+correcto.
 
 ### 2.1 Mensajes
 
@@ -132,8 +139,8 @@ El mensaje de vuelta, cuando el usuario interactúa, también es el de la especi
 
 El catálogo es un **documento JSON Schema** conforme a
 [`catalog_definition.json`](https://a2ui.org/specification/v1_0/catalog_definition.json), no un
-descriptor propio. Es dato del producto y vive en `launcher/src/a2ui/`; el modo `web` lo sirve en
-`GET /a2ui/catalog.json` y el cliente lo descarga una vez.
+descriptor propio. Es dato del producto y vive en `launcher/src/a2ui/`; la composición `a2ui` lo
+sirve en `GET /a2ui/catalog.json` y el cliente lo descarga una vez.
 
 ```json
 {
@@ -184,8 +191,9 @@ oficial** [`agent_to_renderer_list_wrapper.json`](https://a2ui.org/specification
   especificación.
 - El cliente reduce los mensajes con un `MessageProcessor` por conversación, como recomienda la
   [guía de integración](https://a2ui.org/guides/client-integration/).
-- El cliente engancha en `app.js`: si la llamada es `render_ui` y su `toolResult` trae `messages`,
-  pinta la superficie en lugar del JSON crudo. La trayectoria sigue mostrando los mensajes.
+- El cliente engancha en `web/a2ui/app.js`: si la llamada es `render_ui` y su `toolResult` trae
+  `messages`, pinta la superficie en lugar del JSON crudo. La trayectoria sigue mostrando los
+  mensajes. El cliente del modo `web` no cambia.
 - **Dibujar no pide aprobación.** Las acciones pasan por la política cuando resuelven a una tool.
 
 ### 2.5 Congelado (producto, no protocolo)

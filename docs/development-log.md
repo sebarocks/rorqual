@@ -3941,3 +3941,30 @@ base, y solo con build aislado.
 **Sin código todavía.** El corte 1 fue la revisión del contrato. El siguiente corte es el núcleo
 puro y el renderer vanilla con fixture; la puerta es una superficie inline, actualización sin
 remontar, congelado y rechazo visible.
+
+## Composición `a2ui` de primera parte (D289)
+
+**D289 · A2UI es una composición de primera parte, en paralelo al modo `web`.** D288 abrió el
+prototipo; al revisar el encaje se corrige la figura: no es una capacidad de `web` ni un artefacto
+`mount: "mode"`. El modo vive en `launcher/src/modes/a2ui.ts`, se registra en `defaultModes`, sirve
+su cliente en `web/a2ui/` y sus rutas son `/` → `/a2ui/` y `/a2ui/catalog.json`. El modo `web` no se
+toca: conserva su cliente, su fallback y su tabla de assets.
+
+**Por qué no un artefacto.** Un modo artefacto no puede importar `@rorqual/harness`; A2UI necesita
+el carrier, las rutas de sesión, SSE y aprobaciones. Reimplementarlo dentro del artefacto o abrir una
+costura «web como servicio» es un proyecto, no un empaquetado; además el artefacto se instala, se
+aprueba y se activa en el arranque siguiente, sin HMR, y corre con el privilegio del proceso. Queda
+para cuando el modo esté estable y exista esa costura.
+
+**Cliente y assets.** El cliente es `web/a2ui/`, con su shell y el núcleo puro en
+`web/a2ui/lib/a2ui/`; los assets se sirven por el puerto compartido con rutas `/a2ui/…` y el modo
+`web` no cambia. `assetsUiComponent` gana un `fallback` opcional (`/a2ui/`) para que una ruta de SPA
+desconocida no sirva el cliente del modo `web`. La raíz del modo redirige al shell para que el enlace
+de lanzamiento aterrice en el cliente correcto.
+
+**Estado.** El catálogo v1 y el núcleo puro están implementados y probados; el cliente del modo sirve
+su shell y compila el catálogo. El renderer de superficies es el corte siguiente.
+
+**Validación.** `deno check launcher/mod.ts`, `deno lint`, `deno task test` (1512) y
+`deno task test:node` (1512) en 0. La prueba del modo cubre la redirección de la raíz, el shell, el
+catálogo y el fallback de SPA.

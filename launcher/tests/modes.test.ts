@@ -468,6 +468,53 @@ Deno.test("web: --anonymous admite sin cookie y no imprime enlace de lanzamiento
   await handle.stop()
 })
 
+Deno.test("a2ui: sirve su shell, redirige la raíz y publica el catálogo", async () => {
+  const server = fakeServe()
+  const ports = basePorts({
+    serve: server.serve,
+    assets: (request) => {
+      const path = new URL(request.url).pathname
+      if (path === "/a2ui" || path === "/a2ui/") {
+        return Promise.resolve(
+          new Response("<html>a2ui</html>", { headers: { "content-type": "text/html" } }),
+        )
+      }
+      return Promise.resolve(new Response("not found", { status: 404 }))
+    },
+  })
+  const handle = await compose(
+    registry,
+    selectionFor(["a2ui", "--anonymous"]),
+    ports,
+    rootOptions(),
+  )
+  try {
+    // El enlace de lanzamiento aterriza en `/`; el modo lo manda a su shell.
+    const root = await server.fetch(8787, new Request("http://127.0.0.1:8787/"))
+    assertEquals(root.status, 302)
+    assertEquals(root.headers.get("location"), "/a2ui/")
+
+    const shell = await server.fetch(8787, new Request("http://127.0.0.1:8787/a2ui/"))
+    assertEquals(shell.status, 200)
+    assert((await shell.text()).includes("<html>a2ui</html>"))
+
+    const catalog = await server.fetch(
+      8787,
+      new Request("http://127.0.0.1:8787/a2ui/catalog.json"),
+    )
+    assertEquals(catalog.status, 200)
+    const body = await catalog.json() as { readonly catalogId?: string }
+    assertEquals(body.catalogId, "rorqual.dev:a2ui-kit@1")
+
+    // Ruta de SPA desconocida: el fallback del modo sirve su shell, no el del modo web.
+    const spa = await server.fetch(8787, new Request("http://127.0.0.1:8787/a2ui/ruta"))
+    assertEquals(spa.status, 200)
+    assert((await spa.text()).includes("<html>a2ui</html>"))
+  } finally {
+    await handle.stop()
+  }
+})
+
 /**
  * Módulo de superficie para el perfil: publica una key en el árbol del proceso (M19).
  *
