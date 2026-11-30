@@ -26,9 +26,14 @@ export function resolve(specifier, context, next) {
 export async function load(url, context, next) {
   const file = local[url]
   if (file !== undefined) {
+    const source = await readFile(file, "utf8")
+    // Un catálogo A2UI es un documento JSON: se sirve con su formato, no como TypeScript.
+    if (file.endsWith(".json")) {
+      return { format: "json", source, shortCircuit: true }
+    }
     return {
       format: "module-typescript",
-      source: await readFile(file, "utf8"),
+      source,
       shortCircuit: true,
     }
   }

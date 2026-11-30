@@ -233,6 +233,21 @@ Se usa el mensaje `error` de la especificación, con `surfaceId` y `path` (JSON 
 - El host valida como agente y el cliente como renderer: el primero para que el modelo corrija; el
   segundo para no pintar algo que no entiende.
 
+### 2.7 Compatibilidad
+
+El cliente se sirve tal cual, sin bundler ni transpilación. El objetivo es **Project Baseline ·
+Widely available**: nada de polyfills ni sintaxis pensada para navegadores viejos.
+
+- Módulos ESM nativos, `const`/`let`, funciones flecha, clases con campos privados, `?.`, `??`,
+  `Object.hasOwn`, `Array.prototype.at` y `structuredClone`.
+- DOM moderno: `inert` para congelar, `replaceChildren` para reconciliar, `CustomEvent` y
+  `EventTarget`; nada de `innerHTML` con datos del modelo.
+- Sin `var`, sin IIFE, sin `arguments` y sin callbacks de compatibilidad.
+- CSS del kit con `:is()`, `:where()` y `:has()` cuando haga falta; los tokens ya son `:root`.
+
+Un navegador fuera de Baseline no se soporta: el cliente puede no cargar. Es una decisión de
+producto, no un fallo.
+
 ---
 
 ## 3. Conformidad con A2UI v1.0
@@ -310,6 +325,7 @@ Funciones (todas del catálogo básico, implementadas en el renderer): `formatSt
 - Una `action.event` congela: inputs inertes, snapshot en memoria y `userMessage`/`context`
   resueltos.
 - El mismo fixture se ve en claro, en oscuro y con los cinco temas.
+- Sin polyfills ni transpilación: solo APIs y sintaxis de Baseline Widely available.
 - `toText(tree)` devuelve una representación legible (respaldo para CLI/TUI y trayectoria).
 - Pruebas en Deno para protocolo, binding, árbol y congelado; comprobación visual del fixture.
 
