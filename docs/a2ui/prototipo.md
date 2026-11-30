@@ -4,10 +4,10 @@
 
 | Campo     | Valor                                                                                                              |
 | --------- | ------------------------------------------------------------------------------------------------------------------ |
-| Estado    | **Propuesta de prototipo.** No es una fase ni un compromiso; fija el contrato de datos antes de escribir código. Al aceptarse, pasa a vigente y se actualizan los documentos de §7. |
+| Estado    | **Propuesta de prototipo.** No es una fase ni un compromiso; fija el contrato de datos antes de escribir código. Al aceptarse, pasa a vigente y se actualizan los documentos de §8. |
 | Ámbito    | Renderer vanilla en el cliente web, catálogo de producto y el canal por el que una superficie llega y se congela.  |
-| No toca   | Stroma, el núcleo, el perfil y el transporte. A2UI es una capacidad de la composición `web`, no del arnés.         |
-| Evidencia | Nota [`ui-generativa.md`](ui-generativa.md), kit y contrato de temas v2, y el campo aditivo `toolResult` (D257).   |
+| No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una capacidad de la composición `web`, no del arnés. |
+| Evidencia | [Especificación A2UI v1.0](https://a2ui.org/specification/v1.0-a2ui/), [esquemas v1.0](https://a2ui.org/specification/v1.0/schemas/), kit y contrato de temas v2, y el campo aditivo `toolResult` (D257). |
 
 ---
 
@@ -29,193 +29,305 @@ El corte 1 no produce código: es la revisión que evita rehacer los otros cuatr
 
 ## 2. Contrato de datos
 
+El protocolo es el de A2UI v1.0: **no inventamos sobre**. Lo que añadimos vive en el transporte
+(tool result, SSE) y en el producto (congelado, aprobación), y se marca como tal.
+
 ### 2.1 Mensajes
 
-El sobre es nuestro; la semántica sigue A2UI v1.0. Del agente al renderer:
+Cada mensaje es un objeto JSON con `version: "1.0"` y **una sola** clave de tipo. El sobre es el de
+[`agent_to_renderer.json`](https://a2ui.org/specification/v1_0/agent_to_renderer.json): claves extra
+son inválidas.
 
 ```json
-{ "type": "createSurface", "surfaceId": "ui-42", "catalogId": "rorqual/a2ui@1",
-  "components": [ /* nodos */ ], "dataModel": { "order": { "id": "A-42", "total": 680 } } }
+{ "version": "1.0", "createSurface": {
+  "surfaceId": "s-42",
+  "catalogId": "rorqual.dev:a2ui-kit@1",
+  "sendDataModel": true,
+  "components": [ /* lista plana, con id "root" */ ],
+  "dataModel": { "order": { "id": "A-42", "total": 680 } }
+} }
 
-{ "type": "updateComponents", "surfaceId": "ui-42", "components": [ /* nodos por id */ ] }
+{ "version": "1.0", "updateComponents": { "surfaceId": "s-42", "components": [ /* … */ ] } }
 
-{ "type": "updateDataModel", "surfaceId": "ui-42", "path": "/order/status", "value": "cancelled" }
+{ "version": "1.0", "updateDataModel": { "surfaceId": "s-42", "path": "/order/status", "value": "cancelled" } }
 
-{ "type": "deleteSurface", "surfaceId": "ui-42" }
+{ "version": "1.0", "deleteSurface": { "surfaceId": "s-42" } }
 ```
 
-Del renderer al host, cuando el usuario interactúa:
+Reglas que vienen de la especificación:
+
+- **`surfaceId` único por `MessageProcessor`.** El nuestro es uno por conversación. Repetir un
+  `createSurface` es `INTEGRITY_ERROR`; actualizar una superficie que no existe, también.
+- **`createSurface` instancia el contenedor `Surface`** con `child: "root"`; uno de los componentes
+  debe tener `id: "root"`. `Surface` no se envía ni se modifica.
+- **`components` es una lista plana**, no un árbol: los vínculos son referencias por `id`.
+- **`updateComponents` añade o reemplaza por `id`.** Omitir un componente no lo borra: deja de estar
+  referenciado desde `root` y no se dibuja. Para borrar, se cambia el padre o se borra la superficie.
+- **`updateDataModel`** hace upsert en el JSON Pointer `path`; sin `path` o con `/` reemplaza la raíz;
+  `value: null` borra la clave. `value` es obligatorio.
+- **`catalogId`** es opcional en v1.0 y fija el catálogo por defecto de la superficie.
+- **`sendDataModel: true`** hace que el renderer adjunte el data model completo en la metadata de
+  transporte de cada mensaje al agente (`a2uiRendererDataModel` en v1.0).
+- **`metadata.extensions`** es el único hueco de extensión del sobre; nuestro prototipo no lo usa.
+
+### 2.2 Nodo, binding y acciones
+
+Un componente es `{ id, component, …props }`, con las props **en línea** y los hijos por referencia:
 
 ```json
-{ "type": "action", "surfaceId": "ui-42", "componentId": "cancel",
-  "action": { "kind": "event", "name": "order.cancel", "args": { "orderId": "A-42" } },
-  "dataModel": { /* el modelo de la superficie al interactuar */ } }
-```
+{ "id": "root", "component": "Card", "child": "order-body" }
 
-`action.kind` es `event` (abre turno y congela) o `functionCall` (resuelve a una función del
-catálogo; si produce efectos, también congela). El renderer no ejecuta tools: entrega la intención.
+{ "id": "order-body", "component": "Column", "children": ["order-title", "order-total", "cancel"] }
 
-El mensaje que abre el turno es un mensaje `user` normal con un campo aditivo `uiSnapshot` (§2.5).
+{ "id": "order-title", "component": "Text", "text": { "@path": "/order/id" }, "variant": "heading" }
 
-### 2.2 Nodo y binding
+{ "id": "order-total", "component": "KeyValue", "rows": [
+  { "label": "Total", "value": { "@call": "formatCurrency",
+    "args": { "value": { "@path": "/order/total" }, "currency": "EUR" } } }
+] }
 
-```json
-{ "id": "order-card", "type": "card",
-  "props": { "title": { "@path": "/order/id" } },
-  "children": [
-    { "id": "total", "type": "kv", "props": { "rows": [
-      { "label": "Total", "value": { "@call": "format.currency", "args": [{ "@path": "/order/total" }, "EUR"] } }
-    ] } },
-    { "id": "cancel", "type": "button", "props": {
-      "label": "Cancelar pedido", "variant": "danger",
-      "action": { "kind": "event", "name": "order.cancel", "args": { "orderId": { "@path": "/order/id" } } }
-    } }
-  ] }
+{ "id": "cancel", "component": "Button", "child": "cancel-label", "variant": "danger",
+  "action": { "event": {
+    "name": "order.cancel",
+    "userMessage": "Cancelar el pedido A-42",
+    "context": { "orderId": { "@path": "/order/id" } }
+  } } }
+
+{ "id": "cancel-label", "component": "Text", "text": "Cancelar pedido" }
 ```
 
 Reglas:
 
-- **`id`** es único por superficie y estable entre actualizaciones: es la clave de reconciliación.
-- **`type`** tiene que estar en el catálogo. Un tipo desconocido rechaza la superficie entera; no se
-  dibuja a medias.
-- **Binding:** un string es texto literal; `{ "@path": "..." }` resuelve contra el data model;
-  `{ "@call": "fn", "args": [...] }` llama a una función del catálogo. Nada de expresiones ni de
-  código: el evaluador es cerrado.
-- **`children`** es la composición; el catálogo declara qué tipos admite cada padre.
-- **`action`** solo en primitivas interactivas y solo si el catálogo lo permite.
+- **`id`** es único por superficie y estable entre actualizaciones; es la clave del grafo.
+- **`component`** es el nombre del tipo en el catálogo. Un tipo desconocido rechaza la superficie.
+- **Hijos:** `child` (uno) o `children` (`ChildList`: array de ids, o plantilla
+  `{ "path": "/guests", "componentId": "guestRow" }`). Nunca nodos anidados.
+- **`root`** es obligatorio; el renderer dibuja lo alcanzable desde `root`.
+- **Binding:** `{ "@path": "/…" }` (JSON Pointer) o `{ "@call": "fn", "args": { … } }`. `args` es un
+  **objeto** con nombres, no un array. Dentro de una plantilla, `{ "@path": "name" }` es relativo al
+  item y `{ "@call": "@index" }` da el índice.
+- **Dos vías:** los inputs declaran `value: { "@path": … }`; el renderer escribe el data model local
+  al interactuar y el agente lo recibe con `sendDataModel`.
+- **Claves de sobre por componente:** `@catalogId`, `@accessibility` (`label`, `description`,
+  `live`, `hidden`), `@metadata.extensions` y `@checks` (`condition` + `message`) en los componentes
+  que admiten validación.
+- **Acciones:** `action.event` (`name`, `userMessage?`, `context?`) o `action.functionCall`
+  (`@call`, `catalogId?`, `args`). El renderer resuelve los bindings antes de enviar.
+- **Nada de HTML, CSS ni scripts.** Solo tipos y props del catálogo.
+
+El mensaje de vuelta, cuando el usuario interactúa, también es el de la especificación:
+
+```json
+{ "version": "1.0", "action": {
+  "name": "order.cancel",
+  "surfaceId": "s-42",
+  "sourceComponentId": "cancel",
+  "timestamp": "2026-06-08T12:00:00Z",
+  "userMessage": "Cancelar el pedido A-42",
+  "context": { "orderId": "A-42" }
+} }
+```
 
 ### 2.3 Catálogo
 
-El catálogo es **dato del producto**, no del cliente ni del núcleo: vive en
-`launcher/src/a2ui/catalog.ts` y lo consume la composición `web`.
+El catálogo es un **documento JSON Schema** conforme a
+[`catalog_definition.json`](https://a2ui.org/specification/v1_0/catalog_definition.json), no un
+descriptor propio. Es dato del producto y vive en `launcher/src/a2ui/`; el modo `web` lo sirve en
+`GET /a2ui/catalog.json` y el cliente lo descarga una vez.
 
-```ts
-interface A2uiCatalog {
-  readonly id: "rorqual/a2ui@1"
-  readonly version: 1
-  readonly components: Record<string, A2uiComponentSpec>
-  readonly functions: Record<string, A2uiFunctionSpec>
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://rorqual.dev/a2ui/catalogs/kit/v1/catalog.json",
+  "protocolVersion": "1.0",
+  "catalogId": "rorqual.dev:a2ui-kit@1",
+  "title": "Rorqual A2UI Kit",
+  "description": "Primitivas del kit gráfico de Rorqual.",
+  "instructions": "…reglas de composición y del kit, en Markdown…",
+  "components": { "Text": { "…": "…" } },
+  "functions": { "formatCurrency": { "…": "…" } },
+  "$defs": { "anyComponent": { "…": "…" }, "anyFunction": { "…": "…" } }
 }
 ```
 
-- **Una sola fuente.** El modo `web` monta un componente de launcher que registra el catálogo y lo
-  sirve en `GET /a2ui/catalog.json` (mismo origen, cookie, admisión normal). El cliente lo descarga
-  una vez y lo cachea; el cliente no lleva copia propia.
-- **Versión.** `catalogId` viaja en `createSurface`; si el cliente no conoce esa versión, rechaza y
-  lo muestra. Cambiar un tipo o un prop sube el `id`.
-- **Prompt.** El texto que se manda al modelo se deriva del mismo catálogo (nunca el JSON de una
-  superficie). Es la pieza de §5 de la nota; en el prototipo puede ser una descripción compacta en
-  la propia tool.
-- **Límites del renderer:** 200 nodos por superficie, profundidad 12, 4 superficies vivas y 64 KB de
-  mensajes por llamada. Un límite excedido rechaza con motivo, no degrada.
+- **Componentes:** cada uno es un JSON Schema con `component: { "const": "Text" }`, props con `$ref`
+  a `DynamicString`/`DynamicNumber`/`DynamicBoolean`/`DynamicStringList`, hijos con `$ref` a
+  `Child`/`ChildList`, y `allowedParents`/`allowedChildren` cuando aplica. Los validadores usan esos
+  `$ref` para comprobar la integridad del grafo: no se declaran ids como `string` suelto.
+- **Funciones:** `returnType`, `allowedCallers` (`rendererOnly` por defecto) y
+  `requiresUserActivation`; `args` es un esquema de objeto.
+- **`instructions`** es el prompt del catálogo (reglas de diseño), no el JSON de una superficie.
+- **Versión:** `catalogId` es un string estable; si el cliente no conoce el de la superficie,
+  rechaza con `VALIDATION_FAILED`. `protocolVersion: "1.0"`.
+- **Límites del prototipo:** 200 nodos por superficie, profundidad 12, 4 superficies vivas, 64 KB de
+  mensajes por llamada. Un límite excedido rechaza con motivo.
 
-### 2.4 Canal
+### 2.4 Canal (transporte nuestro, no protocolo)
 
-Una superficie no es una entrada nueva del log: viaja en el **resultado de la tool**, con el
-precedente de D257.
+`render_ui` es una tool del host, no un mensaje A2UI. Su entrada y su resultado usan el **wrapper
+oficial** [`agent_to_renderer_list_wrapper.json`](https://a2ui.org/specification/v1_0/agent_to_renderer_list_wrapper.json)
+(`{ "messages": [ … ] }`), y el resultado viaja como metadato de UI (D257):
 
 ```ts
-// definición de render_ui
-modelResult(result) {
-  const { surfaceId, components } = result.a2ui
-  return `superficie ${surfaceId} · ${count(components)} componentes · catálogo ${catalogId}`
-}
+// entrada
+{ "messages": [ { "version": "1.0", "createSurface": { … } } ] }
+
+// salida completa → Message.toolResult (no viaja al modelo)
+{ "messages": [ … ] }
+
+// proyección al modelo
+"superficie s-42 · 7 componentes · catálogo rorqual.dev:a2ui-kit@1"
 ```
 
-- El modelo ve una línea compacta; no paga el JSON de la superficie en el turno siguiente.
-- El resultado completo queda en `Message.toolResult` (aditivo, sin cambiar la versión del `.jsonl`),
-  y por eso el cliente lo recibe en `run.message` y el replay lo reconstruye sin tocar el store.
-- El cliente engancha en `app.js`: si `toolResult.a2ui` existe, el bloque pinta la superficie en
-  lugar del JSON crudo. La pestaña de trayectoria sigue mostrando los mensajes crudos.
-- **Dibujar no pide aprobación.** La tool solo valida y devuelve; las acciones de la superficie
-  pasan por la política cuando resuelven a una tool (§2.6).
+- El host valida cada mensaje contra el catálogo antes de devolver; si falla, devuelve el error
+  estándar (código, `path`, mensaje) para que el modelo corrija. Es el loop generar-validar de la
+  especificación.
+- El cliente reduce los mensajes con un `MessageProcessor` por conversación, como recomienda la
+  [guía de integración](https://a2ui.org/guides/client-integration/).
+- El cliente engancha en `app.js`: si la llamada es `render_ui` y su `toolResult` trae `messages`,
+  pinta la superficie en lugar del JSON crudo. La trayectoria sigue mostrando los mensajes.
+- **Dibujar no pide aprobación.** Las acciones pasan por la política cuando resuelven a una tool.
 
-### 2.5 Congelado
+### 2.5 Congelado (producto, no protocolo)
 
-El snapshot es canónico para pintar y para reenviar; los mensajes quedan como traza.
+A2UI no tiene «solo lectura» ni «cerrar» una superficie. El congelado es una regla nuestra:
+
+- Al enviar un `action.event` —o una función con efectos—, el cliente captura el **snapshot** y deja
+  la superficie inerte. Un turno cancelado no genera snapshot.
+- El snapshot es canónico para pintar y reenviar; los mensajes quedan como traza. Se guarda como
+  campo aditivo del mensaje `user` que abre el turno, sin entrada nueva ni cambio de versión de
+  sesión:
 
 ```ts
 interface Message {
-  /** … */
   readonly uiSnapshot?: {
     readonly surfaceId: string
     readonly catalogId: string
-    readonly tree: readonly A2uiNode[]      // árbol final, sin bindings
-    readonly dataModel: unknown             // modelo final
-    readonly frozenBy: { kind: "event" | "functionCall"; name: string; componentId: string }
+    readonly tree: readonly unknown[]     // componentes finales
+    readonly dataModel: unknown           // modelo final (lo mismo que sendDataModel)
+    readonly frozenBy: { via: "event" | "functionCall"; name: string; componentId: string }
   }
 }
 ```
 
-- Vive en el mensaje `user` que abrió el turno, como `toolResult` vive en el `tool`: aditivo, sin
-  entrada nueva y sin subir la versión de sesión.
-- El cliente lo indexa por `surfaceId`; al pintar el bloque de la superficie busca el último
-  snapshot y lo dibuja congelado. La posición del bloque no se mueve al historial del usuario.
-- Un turno cancelado descarta la superficie parcial y no genera snapshot.
-- El reenvío `@ui:<surfaceId>` lo resuelve el host leyendo el snapshot de la sesión.
+- El cliente indexa por `surfaceId` y pinta el bloque con el último snapshot; la posición del bloque
+  no se mueve al historial del usuario. `@ui:<surfaceId>` se resuelve en el host con ese snapshot.
 
 ### 2.6 Rechazos
 
-Todo rechazo es visible, nunca un no-op:
+Se usa el mensaje `error` de la especificación, con `surfaceId` y `path` (JSON Pointer):
 
-- componente o función fuera de catálogo, padre no permitido, ciclo, `id` duplicado, límite excedido,
-  catálogo desconocido;
-- se muestran en la tarjeta de la tool y en la trayectoria con el motivo;
-- la superficie no se dibuja parcialmente.
+```json
+{ "version": "1.0", "error": {
+  "code": "VALIDATION_FAILED",
+  "surfaceId": "s-42",
+  "path": "/components/3/text",
+  "message": "El tipo «Boton» no está en el catálogo."
+} }
+```
+
+- Códigos de validación: `VALIDATION_FAILED`, `UNALLOWED_PARENT`, `UNALLOWED_CHILD`; de estado:
+  `INTEGRITY_ERROR`; de evaluación: `EXPRESSION_ERROR`. Un mensaje no soportado usa un código
+  genérico (`UNSUPPORTED_MESSAGE`).
+- El host registra el error en la trayectoria y la superficie no se dibuja parcialmente.
+- El host valida como agente y el cliente como renderer: el primero para que el modelo corrija; el
+  segundo para no pintar algo que no entiende.
 
 ---
 
-## 3. Catálogo v1
+## 3. Conformidad con A2UI v1.0
 
-Doce primitivas del kit y tres funciones puras.
+| Pieza | Referencia | Estado |
+| --- | --- | --- |
+| Sobre `{ version, <tipo> }`, una clave | `agent_to_renderer.json` | Cumple |
+| `createSurface` / `updateComponents` / `updateDataModel` / `deleteSurface` | `agent_to_renderer.json` | Cumple |
+| Componente `{ id, component, props }` | `Component` + `ComponentCommon` | Cumple |
+| `root` y contenedor `Surface` | `Surface` | Cumple |
+| `child` / `children` (`ChildList` + plantilla) | `common_types.json` | Cumple |
+| `@path` (JSON Pointer) y `@call` con `args` objeto | `DataBinding` / `FunctionCall` | Cumple |
+| Dos vías en `value` | guía de data binding | Cumple |
+| `action.event` / `action.functionCall` | `Action` | Cumple |
+| Mensaje `action` con `sourceComponentId`, `timestamp`, `context` | `renderer_to_agent.json` | Cumple |
+| `error` con `code`, `surfaceId`, `path`, `message` | `renderer_to_agent.json` | Cumple |
+| Catálogo como documento | `catalog_definition.json` | Cumple |
+| `sendDataModel` → `a2uiRendererDataModel` | `createSurface` + metadata | Cumple |
+| `@catalogId`, `@accessibility`, `@metadata`, `@checks` | `ComponentCommon` | Cumple |
+| RPC de funciones v1.0 | `callRendererFunction`, `agentFunctionResponse`, `callAgentFunction`, `rendererFunctionResponse` | **Subconjunto**: no se implementan; se rechazan con `UNSUPPORTED_MESSAGE` |
+| Congelado y snapshot | no existe en la especificación | **Extensión de producto** |
+| `render_ui` y `toolResult` | wrapper oficial `agent_to_renderer_list_wrapper.json`; la especificación es agnóstica de transporte | **Binding de transporte** |
+| Aprobación de acciones | no existe en la especificación | **Política del producto** |
+| Mezcla de catálogos por `@catalogId` | opcional en v1.0 | **Restricción**: un catálogo por superficie |
+| Una superficie principal por turno | no existe en la especificación | **Límite de producto** |
+
+Lo que era un desvío y ya no lo es: el sobre propio (`type` + campos), el nodo `{ type, props,
+children }` anidado, `args` como array, `action: { kind, name, args }`, `componentId` en el mensaje de
+acción, el catálogo como descriptor propio y la ausencia de `version`/`root`/`@claves`.
+
+---
+
+## 4. Catálogo v1
+
+Trece componentes. Los nombres estándar siguen al catálogo básico; los propios del kit se marcan.
 
 | Tipo | Base del kit | Props |
 | --- | --- | --- |
-| `text` | `p` con variante | `text`, `variant` (`body`\|`heading`\|`muted`\|`code`) |
-| `button` | `.btn` | `label`, `variant` (`primary`\|`secondary`\|`ghost`\|`danger`), `size` (`md`\|`sm`), `action` |
-| `textField` | `.field` + `.input` | `label`, `value`, `placeholder`, `hint`, `error`, `bind` |
-| `checkBox` | `.check-row` | `label`, `checked`, `bind` |
-| `slider` | `.slider` | `label`, `min`, `max`, `value`, `hint`, `bind` |
-| `select` | `.select` | `label`, `options[]`, `value`, `hint`, `bind` |
-| `badge` | `.badge` | `text`, `tone` (`accent`\|`warning`\|`danger`\|`neutral`) |
-| `list` | `.list` | `items[]` de `{ label, value }` |
-| `divider` | `.divider` | — |
-| `card` | `.card` | `title`, `subtitle`, `children` |
-| `row` | `.row` | `children`, `align` (`start`\|`between`) |
-| `kv` | `.kv` | `rows[]` de `{ label, value }` |
+| `Text` | `p` | `text` (req), `variant` (`body`\|`caption`\|`heading`\|`muted`\|`code`), `weight` |
+| `Button` | `.btn` | `child` (un `Text`, req), `variant` (`default`\|`primary`\|`danger`\|`borderless`), `action` (req), `@checks` |
+| `TextField` | `.field` + `.input` | `label` (req), `value` (req, dos vías), `placeholder`, `variant` (`shortText`\|`longText`\|`number`\|`obscured`), `@checks` |
+| `CheckBox` | `.check-row` | `label` (req), `value` (req, dos vías), `@checks` |
+| `Slider` | `.slider` | `label`, `min`, `max` (req), `value` (req, dos vías), `steps`, `@checks` |
+| `Select` | `.select` | `label`, `options` (`[{label, value}]`, req), `value` (req, dos vías) |
+| `Badge` | `.badge` | `text` (req), `tone` (`accent`\|`warning`\|`danger`\|`neutral`) |
+| `List` | `.list` | `children` (req), `direction` (`vertical`\|`horizontal`), `align` |
+| `Divider` | `.divider` | `axis` (`horizontal`\|`vertical`) |
+| `Card` | `.card` | `child` (req) |
+| `Row` | `.row` | `children` (req), `justify`, `align` |
+| `Column` | flujo del kit | `children` (req), `justify`, `align` |
+| `KeyValue` | `.kv` | `rows` (`[{label, value}]`, req) |
 
-Funciones: `format.currency`, `format.date` y `format.number`. Son puras y sin efectos; una función
-con efectos se declara con `requiresUserActivation` y no entra en v1.
+`Select`, `Badge` y `KeyValue` son propios del kit; el resto reutiliza nombres y semántica del
+catálogo básico. Las recetas (tarjeta de pedido, vuelo, formulario, aprobación) **no son tipos del
+catálogo**: son árboles de primitivas que el agente compone.
 
-Las recetas (tarjeta de pedido, vuelo, formulario, aprobación) **no son tipos del catálogo**: son
-árboles de primitivas que el agente compone. Así sigue valiendo «componente = dato».
+Funciones (todas del catálogo básico, implementadas en el renderer): `formatString`,
+`formatCurrency`, `formatDate`, `formatNumber`, `required`, `email`. Las dos últimas devuelven
+`validationResult` y se usan en `@checks`; `formatString` cubre la interpolación `${…}`.
 
 ---
 
-## 4. Aceptación del corte 2
+## 5. Aceptación del corte 2
 
-- Una superficie de fixture se dibuja inline en el transcript con las clases y tokens del kit.
+- Los fixtures de mensajes validan contra los esquemas oficiales v1.0 (`agent_to_renderer.json`,
+  `renderer_to_agent.json`, `common_types.json`, `catalog_definition.json`) en una prueba de
+  conformidad; el alcance de esa prueba (vendorizar los esquemas o comprobación estructural) se
+  decide en §7.4.
+- Una superficie se dibuja inline en el transcript con las clases y tokens del kit, incluido `root`.
 - `updateComponents` y `updateDataModel` actualizan sin remontar: el foco y el texto en curso se
-  conservan.
-- Un tipo fuera de catálogo rechaza con motivo visible y no dibuja nada parcial.
-- Una `action.event` congela: inputs inertes, snapshot en memoria y lo enviado visible.
+  conservan; el data model hace upsert y `null` borra.
+- Una lista con plantilla (`children: { path, componentId }`) repite el item y resuelve `@index`.
+- Un tipo fuera de catálogo, un `id` duplicado o un padre no permitido rechazan con el `error`
+  estándar y su `path`, sin dibujar nada parcial.
+- Una `action.event` congela: inputs inertes, snapshot en memoria y `userMessage`/`context`
+  resueltos.
 - El mismo fixture se ve en claro, en oscuro y con los cinco temas.
-- `toText(tree)` devuelve una representación legible (respaldo para CLI/TUI y para la trayectoria).
+- `toText(tree)` devuelve una representación legible (respaldo para CLI/TUI y trayectoria).
 - Pruebas en Deno para protocolo, binding, árbol y congelado; comprobación visual del fixture.
 
 ---
 
-## 5. Fuera del prototipo
+## 6. Fuera del prototipo
 
-- Escribir recetas como artefactos del perfil con aprobación (el loop de autoría de §1 de la nota).
-- El renderer en CLI o TUI.
-- Adjuntos y composer como superficie.
-- `callRendererFunction` / `rendererFunctionResponse` (v1.0): el prototipo no las necesita.
-- Persistir el catálogo en el perfil: primero es de la composición `web`.
+- RPC de funciones v1.0 (`callRendererFunction`, `agentFunctionResponse`, `callAgentFunction`,
+  `rendererFunctionResponse`).
+- Mezcla de catálogos por componente (`@catalogId`).
+- Macros y extensiones (`@metadata.extensions`).
+- Bindings A2A y MCP; el transporte es SSE + POST.
+- `openUrl` y funciones con `requiresUserActivation`.
+- Tema en `createSurface`: no existe en v1.0; el estilo es 100 % del renderer y los tokens.
 
 ---
 
-## 6. Preguntas abiertas
+## 7. Preguntas abiertas
 
 1. ¿El límite de 4 superficies vivas es por sesión o por turno? Se decide al implementar el store de
    superficies del cliente.
@@ -223,10 +335,12 @@ Las recetas (tarjeta de pedido, vuelo, formulario, aprobación) **no son tipos d
    propuesta es crudo + data model, que es más chico y permite auditar el binding.
 3. ¿La tool `render_ui` se expone también en `serve` (sin cliente)? La propuesta es no: sin renderer,
    la superficie no tiene destino.
+4. ¿La prueba de conformidad vendoriza los cuatro esquemas oficiales o se limita a una comprobación
+   estructural? Vendorizarlos da una garantía real; cuesta un validador JSON Schema de desarrollo.
 
 ---
 
-## 7. Actualización de documentos al cerrar el contrato
+## 8. Actualización de documentos al cerrar el contrato
 
 Al aceptarse §2, A2UI deja de ser «idea no comprometida» y pasa a **prototipo en curso con contrato
 fijado**. Eso no lo mete en el plan del nivel 3: D204, D206 y D220 siguen diciendo que el cliente y
@@ -245,7 +359,6 @@ deja el puntero donde el texto anterior engañaría.
 | [`niveles-plugin-first.md`](../niveles-plugin-first.md) | §7.3 y la pregunta 6: «no la compromete» → «el prototipo la explora aparte» |
 | [`serve-plugin-first.md`](../serve-plugin-first.md) | «idea distinta y no comprometida» → puntero al prototipo |
 | [`mejoras/modo-tui.md`](../mejoras/modo-tui.md) | «visión del modo web; no…» → puntero al prototipo |
-| [`cliente-web-borrador.md`](../cliente-web-borrador.md) | histórico: no se reescribe; el puntero de §8 ya apunta a la nota |
+| [`cliente-web-borrador.md`](../cliente-web-borrador.md) | histórico: no se reescribe; su sección de ideas no comprometidas ya apunta a la nota |
 | [`development-log.md`](../development-log.md) | histórico: no se reescribe; se añade la decisión nueva que abre el prototipo |
 | Este documento | `Estado`: de «Propuesta» a «Vigente» |
-

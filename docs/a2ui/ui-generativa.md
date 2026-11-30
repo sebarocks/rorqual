@@ -345,12 +345,17 @@ Especificación vigente: [protocolo](https://a2ui.org/specification/v1.0-a2ui/),
 **Mensajes del renderer al agente:** `action`, `callAgentFunction`, `rendererFunctionResponse`,
 `error`.
 
+**Forma del hilo:** cada mensaje es `{ "version": "1.0", "<tipo>": { … } }`, con una sola clave de
+tipo; claves extra son inválidas. El sobre es `agent_to_renderer.json` / `renderer_to_agent.json`.
+
 **Catálogo.** Componentes y funciones registrados; el agente solo puede usar lo que existe. Un
 catálogo propio restringe el lenguaje visual al del producto. `@catalogId` permite mezclar catálogos
-por componente.
+por componente. El catálogo es un documento `catalog_definition.json`: componentes como JSON Schema
+con `component: { const: … }`, hijos `Child`/`ChildList`, `allowedParents`/`allowedChildren`, y
+funciones con `returnType`, `allowedCallers` y `requiresUserActivation`.
 
-**Data binding.** `@path` y `@call`; `sendDataModel` adjunta el data model completo en la metadata
-de cada mensaje.
+**Data binding.** `@path` y `@call`; los inputs usan dos vías en `value` y `sendDataModel` adjunta el
+data model completo en la metadata de cada mensaje (`a2uiRendererDataModel` en v1.0).
 
 **Transporte.** Agnóstico: AG-UI, A2A, MCP, SSE + JSON-RPC, WebSocket o REST. Rorqual ya tiene SSE y
 POST; no hace falta inventar un RPC.

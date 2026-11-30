@@ -7,7 +7,7 @@ Modo web con A2UI: visión de producto, sistema de diseño y kit gráfico.
 | Documento                                    | Qué es                                                                                                                   |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | [`ui-generativa.md`](ui-generativa.md)       | La nota: shell, superficies inline, congelado, sistema de diseño, contrato y persistencia. Idea no comprometida.         |
-| [`prototipo.md`](prototipo.md)               | Propuesta de contrato de datos del prototipo: mensajes, catálogo v1, canal, congelado y orden de los cinco cortes.        |
+| [`prototipo.md`](prototipo.md)               | Propuesta de contrato de datos conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado y orden de los cinco cortes. |
 
 El kit gráfico, el laboratorio de paletas, los cinco temas finales y su contrato son artefactos de
 exploración versionados: no forman parte de estos documentos y viven en `research/a2ui/`.
@@ -23,7 +23,7 @@ compara referencias y mide su costo; no fija la paleta.
 
 El contrato de datos del prototipo está **propuesto** en [`prototipo.md`](prototipo.md); el estado
 «no comprometida» no cambia hasta que se acepte. Al aceptarse, el prototipo pasa a «en curso» y se
-actualizan los documentos que enumeran sus §7.
+actualizan los documentos que enumeran sus §8.
 
 ## Relación
 
