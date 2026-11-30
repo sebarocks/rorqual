@@ -1,0 +1,1871 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Rorqual · Paletas para el kit</title>
+    <meta
+      name="description"
+      content="Comparación de trece paletas FOSS orientadas a código, mapeadas a los roles del kit A2UI de Rorqual."
+    />
+    <style>
+      /* ---- Chrome del laboratorio --------------------------------------- */
+      :root {
+        --page: #f3f1ee;
+        --card: #ffffff;
+        --card-2: #faf8f5;
+        --ink: #171614;
+        --ink-2: #56524c;
+        --ink-3: #8b8680;
+        --line: #e5e2dc;
+        --line-2: #d3cec6;
+        --sel: #1b1a18;
+        --ok: #1f7a4d;
+        --warn: #8a6500;
+        --bad: #a83226;
+        --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+        --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+        --shadow: 0 1px 2px rgb(23 22 20 / 5%), 0 10px 28px rgb(23 22 20 / 4%);
+        --r: 12px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        scroll-behavior: smooth;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        html {
+          scroll-behavior: auto;
+        }
+        * {
+          transition: none !important;
+        }
+      }
+
+      body {
+        margin: 0;
+        background: var(--page);
+        color: var(--ink);
+        font: 14px / 1.6 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      [id] {
+        scroll-margin-top: 74px;
+      }
+
+      .wrap {
+        max-width: 1220px;
+        margin: 0 auto;
+        padding-inline: 26px;
+      }
+
+      .skip {
+        position: absolute;
+        left: -9999px;
+        top: 8px;
+        background: var(--sel);
+        color: #fff;
+        padding: 8px 12px;
+        border-radius: 8px;
+        z-index: 100;
+      }
+
+      .skip:focus {
+        left: 12px;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--sel);
+        outline-offset: 2px;
+      }
+
+      code,
+      .mono {
+        font-family: var(--mono);
+        font-size: 0.92em;
+      }
+
+      a {
+        color: inherit;
+      }
+
+      .dim {
+        color: var(--ink-3);
+      }
+
+      /* ---- Cabecera ------------------------------------------------------ */
+      .masthead {
+        padding-top: 54px;
+        padding-bottom: 26px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .kicker {
+        margin: 0 0 18px;
+        font-family: var(--mono);
+        font-size: 11px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(36px, 5.2vw, 56px);
+        line-height: 0.98;
+        letter-spacing: -0.03em;
+        font-weight: 620;
+        max-width: 18ch;
+      }
+
+      .lede {
+        margin: 18px 0 0;
+        max-width: 62ch;
+        font-size: 16.5px;
+        line-height: 1.55;
+        color: var(--ink-2);
+      }
+
+      .facts {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px 34px;
+        margin: 26px 0 0;
+        padding-top: 14px;
+        border-top: 1px solid var(--line);
+      }
+
+      .fact dt {
+        font-family: var(--mono);
+        font-size: 9.5px;
+        letter-spacing: 0.09em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+      }
+
+      .fact dd {
+        margin: 2px 0 0;
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: -0.015em;
+      }
+
+      .toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 16px;
+        margin-top: 22px;
+        font-size: 12.5px;
+        color: var(--ink-2);
+      }
+
+      .toc a {
+        text-decoration: none;
+        border-bottom: 1px solid transparent;
+      }
+
+      .toc a:hover {
+        border-bottom-color: var(--line-2);
+      }
+
+      .toc b {
+        font-family: var(--mono);
+        font-weight: 500;
+        font-size: 10.5px;
+        color: var(--ink-3);
+        margin-right: 4px;
+      }
+
+      /* ---- Barra de filtros --------------------------------------------- */
+      .toolbar {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+        background: rgb(243 241 238 / 92%);
+        backdrop-filter: blur(10px);
+        border-bottom: 1px solid var(--line);
+      }
+
+      .toolbar-inner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 10px 18px;
+        padding-block: 10px;
+      }
+
+      .seg {
+        display: inline-flex;
+        gap: 2px;
+        padding: 2px;
+        background: var(--card);
+        border: 1px solid var(--line-2);
+        border-radius: 999px;
+      }
+
+      .seg button {
+        border: 0;
+        background: transparent;
+        color: var(--ink-2);
+        font: 500 12px var(--sans);
+        padding: 5px 11px;
+        border-radius: 999px;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+
+      .seg button[aria-pressed="true"] {
+        background: var(--sel);
+        color: #fff;
+      }
+
+      .check {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: var(--ink-2);
+        cursor: pointer;
+      }
+
+      .check input {
+        accent-color: var(--sel);
+        margin: 0;
+      }
+
+      #filter-count {
+        margin-left: auto;
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--ink-3);
+      }
+
+      /* ---- Secciones ----------------------------------------------------- */
+      .section {
+        padding: 54px 0 10px;
+        border-top: 1px solid var(--line);
+      }
+
+      #lamina {
+        border-top: 0;
+        padding-top: 40px;
+      }
+
+      .section-head {
+        display: grid;
+        grid-template-columns: 54px minmax(0, 1fr);
+        gap: 16px;
+        margin-bottom: 24px;
+      }
+
+      .section-num {
+        font-family: var(--mono);
+        font-size: 11px;
+        color: var(--ink-3);
+        padding-top: 7px;
+      }
+
+      h2 {
+        margin: 0;
+        font-size: clamp(22px, 2.6vw, 28px);
+        line-height: 1.15;
+        letter-spacing: -0.02em;
+        font-weight: 630;
+        max-width: 32ch;
+      }
+
+      .section-head p {
+        margin: 8px 0 0;
+        max-width: 70ch;
+        font-size: 13.5px;
+        color: var(--ink-2);
+      }
+
+      h3 {
+        margin: 0;
+        font-size: 18px;
+        letter-spacing: -0.01em;
+        font-weight: 620;
+      }
+
+      .cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+        gap: 12px;
+      }
+
+      .note-card {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        padding: 14px 15px;
+      }
+
+      .note-card h3 {
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+        margin-bottom: 7px;
+      }
+
+      .note-card p,
+      .note-card li {
+        font-size: 12.8px;
+        line-height: 1.55;
+        color: var(--ink-2);
+      }
+
+      .note-card p {
+        margin: 0;
+      }
+
+      .note-card p + p {
+        margin-top: 7px;
+      }
+
+      .note-card ul {
+        margin: 0;
+        padding-left: 16px;
+      }
+
+      .note-card li + li {
+        margin-top: 4px;
+      }
+
+      .prose {
+        max-width: 72ch;
+        font-size: 13.8px;
+        color: var(--ink-2);
+      }
+
+      .prose p {
+        margin: 0;
+      }
+
+      .prose p + p {
+        margin-top: 10px;
+      }
+
+      .prose strong {
+        color: var(--ink);
+        font-weight: 600;
+      }
+
+      .table-wrap {
+        overflow-x: auto;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 11.5px;
+      }
+
+      thead th {
+        background: var(--card-2);
+        border-bottom: 1px solid var(--line);
+        padding: 8px 10px;
+        text-align: left;
+        font-family: var(--mono);
+        font-size: 9.5px;
+        letter-spacing: 0.07em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      tbody td {
+        padding: 6px 10px;
+        border-bottom: 1px solid #f1eee9;
+        white-space: nowrap;
+        vertical-align: middle;
+      }
+
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .ok {
+        color: var(--ok);
+      }
+
+      .warn {
+        color: var(--warn);
+      }
+
+      .bad {
+        color: var(--bad);
+        font-weight: 600;
+      }
+
+      .row-bad {
+        background: #fdf2f0;
+      }
+
+      /* ---- Lámina de contacto ------------------------------------------- */
+      .contact {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(166px, 1fr));
+        gap: 10px;
+      }
+
+      .tile {
+        display: block;
+        padding: 9px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        text-decoration: none;
+        color: inherit;
+        transition: transform 120ms ease, box-shadow 120ms ease, border-color 120ms ease;
+      }
+
+      .tile:hover {
+        border-color: var(--line-2);
+        transform: translateY(-1px);
+        box-shadow: var(--shadow);
+      }
+
+      .tile[hidden] {
+        display: none;
+      }
+
+      .tile-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 6px;
+        margin-bottom: 7px;
+      }
+
+      .tile-name {
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .tile-variant {
+        font-family: var(--mono);
+        font-size: 9px;
+        color: var(--ink-3);
+        white-space: nowrap;
+        max-width: 46%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .tile-sample {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        height: 52px;
+        padding: 0 9px;
+        border-radius: 7px;
+        font-size: 20px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .tile-mini {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+        padding: 4px 5px;
+        border: 1px solid;
+        border-radius: 4px;
+      }
+
+      .tile-mini i {
+        display: block;
+        width: 15px;
+        height: 4px;
+        border-radius: 1px;
+      }
+
+      .tile-dots {
+        display: flex;
+        gap: 2px;
+        margin: 7px 0 6px;
+      }
+
+      .tile-dots i {
+        flex: 1;
+        height: 4px;
+        border-radius: 1px;
+      }
+
+      .tile-foot {
+        display: flex;
+        justify-content: space-between;
+        font-family: var(--mono);
+        font-size: 9.5px;
+        color: var(--ink-3);
+      }
+
+      /* ---- Ficha --------------------------------------------------------- */
+      .ficha {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 18px;
+        margin-bottom: 16px;
+        box-shadow: var(--shadow);
+      }
+
+      .ficha[hidden] {
+        display: none;
+      }
+
+      .ficha-head {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+        gap: 4px 28px;
+        margin-bottom: 14px;
+        align-items: start;
+      }
+
+      .ficha-head h3 {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .ficha-head p {
+        margin: 0;
+        font-size: 12.8px;
+        line-height: 1.55;
+        color: var(--ink-2);
+      }
+
+      .ficha-meta {
+        font-family: var(--mono);
+        font-size: 10px !important;
+        color: var(--ink-3) !important;
+        margin: 0 0 4px !important;
+      }
+
+      .ficha-meta a {
+        text-decoration: none;
+        border-bottom: 1px solid var(--line-2);
+      }
+
+      .tag {
+        display: inline-block;
+        vertical-align: 2px;
+        font-family: var(--mono);
+        font-size: 9px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        padding: 3px 6px;
+        border: 1px solid var(--line-2);
+        border-radius: 5px;
+        color: var(--ink-2);
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      .tag--sistema {
+        border-color: #b9c9bd;
+        background: #f0f5f1;
+        color: #2c5140;
+      }
+
+      .tag--temp {
+        border-style: dashed;
+      }
+
+      .scenes {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+        gap: 12px;
+      }
+
+      .ficha--wide .scenes {
+        grid-template-columns: 1fr;
+      }
+
+      /* ---- Escena (el kit en miniatura) --------------------------------- */
+      .scene {
+        container-type: inline-size;
+        border: 1px solid var(--line);
+        border-radius: 11px;
+        overflow: hidden;
+        background: var(--canvas);
+        color: var(--ink);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      .scene:target {
+        outline: 2px solid var(--sel);
+        outline-offset: 2px;
+      }
+
+      .scene-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        font-size: 10.5px;
+      }
+
+      .scene-mode {
+        font-weight: 600;
+        color: var(--ink);
+        white-space: nowrap;
+      }
+
+      .scene-source {
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .scene-score {
+        margin-left: auto;
+        font-family: var(--mono);
+        font-size: 9.5px;
+        white-space: nowrap;
+        color: var(--muted);
+      }
+
+      .scene-score.ok {
+        color: var(--success);
+      }
+
+      .scene-score.warn {
+        color: var(--warning);
+      }
+
+      .scene-score.bad {
+        color: var(--danger);
+      }
+
+      .stage {
+        display: grid;
+        gap: 8px;
+        padding: 9px;
+        align-items: start;
+      }
+
+      /* Solo la escena a ancho completo pone panel y código lado a lado. */
+      @container (min-width: 900px) {
+        .stage {
+          grid-template-columns: 1.15fr 1fr;
+        }
+      }
+
+      .panel {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding: 10px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        min-width: 0;
+      }
+
+      .panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .scene-kicker {
+        font-family: var(--sans);
+        font-size: 8.5px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .panel-title {
+        margin: 0;
+        font-size: 15px;
+        line-height: 1.2;
+        letter-spacing: -0.015em;
+        font-weight: 650;
+        color: var(--ink);
+      }
+
+      .panel-body {
+        margin: 0;
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .panel-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+        margin-top: 1px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        height: 24px;
+        padding: 0 9px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+        cursor: default;
+      }
+
+      .btn--primary {
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+
+      .btn--ghost {
+        background: transparent;
+        border-color: var(--border-strong);
+        color: var(--ink);
+      }
+
+      .field {
+        display: grid;
+        gap: 2px;
+      }
+
+      .field-label {
+        font-size: 8.5px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .input {
+        display: block;
+        padding: 5px 7px;
+        border: 1px solid var(--border-strong);
+        border-radius: 5px;
+        background: var(--surface-2);
+        color: var(--ink);
+        font-family: var(--mono);
+        font-size: 10.5px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px;
+      }
+
+      .chip {
+        padding: 2px 6px;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        background: var(--surface-2);
+        color: var(--ink);
+        font-size: 9.5px;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+
+      .chip--accent {
+        background: var(--accent-weak);
+        border-color: transparent;
+        color: var(--ink);
+      }
+
+      .chip--warning {
+        background: var(--warning-weak);
+        border-color: transparent;
+        color: var(--warning);
+      }
+
+      .chip--danger {
+        background: var(--danger-weak);
+        border-color: transparent;
+        color: var(--danger);
+      }
+
+      .panel-list {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding-top: 5px;
+        border-top: 1px solid var(--border);
+        font-size: 10.5px;
+        color: var(--ink);
+      }
+
+      .codepane {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        overflow: hidden;
+        background: var(--canvas);
+      }
+
+      .scene .dim {
+        color: var(--muted);
+      }
+
+      .codepane-bar {
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+        padding: 6px 8px;
+        background: var(--surface);
+        border-bottom: 1px solid var(--border);
+        font-family: var(--mono);
+        font-size: 9px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .codepane pre {
+        margin: 0;
+        padding: 9px;
+        overflow-x: auto;
+        background: var(--canvas);
+        color: var(--ink);
+        font-family: var(--mono);
+        font-size: 10.5px;
+        line-height: 1.6;
+      }
+
+      .ladder {
+        display: grid;
+        grid-template-columns: repeat(17, 1fr);
+        height: 22px;
+        border-top: 1px solid var(--border);
+      }
+
+      .ladder i {
+        position: relative;
+        display: block;
+        height: 100%;
+      }
+
+      .mark-derived .ladder i[data-derived="true"]::after {
+        content: "";
+        position: absolute;
+        left: 50%;
+        bottom: 4px;
+        width: 3px;
+        height: 3px;
+        margin-left: -1.5px;
+        border-radius: 50%;
+        background: var(--ink);
+        opacity: 0.6;
+      }
+
+      .scene-foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 4px 12px;
+        padding: 6px 10px;
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+        font-size: 9.5px;
+        color: var(--muted);
+      }
+
+      .metric b {
+        font-family: var(--mono);
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .metric--wide {
+        margin-left: auto;
+      }
+
+      .strip-label {
+        padding: 6px 10px 4px;
+        background: var(--surface);
+        border-top: 1px solid var(--border);
+        font-family: var(--mono);
+        font-size: 8px;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .ansi,
+      .ramp {
+        display: flex;
+        gap: 2px;
+        padding: 0 10px 8px;
+        background: var(--surface);
+      }
+
+      .ansi i,
+      .ramp i {
+        flex: 1;
+        display: block;
+        height: 12px;
+        border-radius: 2px;
+      }
+
+      /* ---- Tokens --------------------------------------------------------- */
+      .ficha-tail {
+        margin-top: 12px;
+        border-top: 1px solid var(--line);
+      }
+
+      .tokens summary {
+        cursor: pointer;
+        padding: 9px 0 2px;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--ink-2);
+        list-style: none;
+      }
+
+      .tokens summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .tokens summary::before {
+        content: "+ ";
+        color: var(--ink-3);
+      }
+
+      .tokens[open] summary::before {
+        content: "− ";
+      }
+
+      .tokens-body {
+        padding: 10px 0 4px;
+      }
+
+      .token-table {
+        width: auto;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        overflow: hidden;
+      }
+
+      .token-table tbody th {
+        text-align: left;
+        white-space: nowrap;
+      }
+
+      .token-table th code {
+        margin-left: 4px;
+        color: var(--ink-3);
+        font-size: 9.5px;
+      }
+
+      .token-table th,
+      .token-table td {
+        padding: 4px 8px;
+        font-size: 10.5px;
+        border-bottom: 1px solid #f1eee9;
+      }
+
+      .token-table th {
+        font-family: var(--mono);
+        font-weight: 500;
+        color: var(--ink-2);
+        background: var(--card-2);
+        white-space: nowrap;
+      }
+
+      .token-table td {
+        font-family: var(--mono);
+        white-space: nowrap;
+      }
+
+      .token-table tr:last-child th,
+      .token-table tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .cell-swatch {
+        display: inline-block;
+        width: 10px;
+        height: 10px;
+        margin-right: 6px;
+        border-radius: 2px;
+        vertical-align: -1px;
+        box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+      }
+
+      .mark {
+        color: var(--bad);
+        font-family: var(--mono);
+      }
+
+      .tokens-note {
+        margin: 8px 0 0;
+        font-size: 11px;
+        color: var(--ink-3);
+        max-width: 78ch;
+      }
+
+      .changes {
+        margin: 10px 0 0;
+        padding-left: 16px;
+        font-size: 11px;
+        color: var(--ink-2);
+      }
+
+      .changes li {
+        margin: 2px 0;
+      }
+
+      .changes .mono {
+        color: var(--ink);
+        font-size: 10.5px;
+      }
+
+      .css {
+        margin: 10px 0 0;
+        padding: 10px;
+        overflow: auto;
+        background: var(--card-2);
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        font-family: var(--mono);
+        font-size: 10px;
+        line-height: 1.55;
+        color: var(--ink-2);
+        white-space: pre;
+      }
+
+      /* ---- Tablas de análisis -------------------------------------------- */
+      .harmony-table td,
+      .audit-table td {
+        font-family: var(--mono);
+      }
+
+      .harmony-table .cell-swatch {
+        width: 9px;
+        height: 9px;
+      }
+
+      .cell-name a {
+        text-decoration: none;
+        border-bottom: 1px solid var(--line-2);
+        color: var(--ink);
+      }
+
+      .delta {
+        font-family: var(--mono);
+        font-size: 10px;
+      }
+
+      .delta.same {
+        color: var(--ok);
+      }
+
+      .delta.close {
+        color: var(--ink-2);
+      }
+
+      .delta.off {
+        color: var(--bad);
+        font-weight: 600;
+      }
+
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 16px;
+        margin: 10px 0 0;
+        font-size: 11px;
+        color: var(--ink-3);
+      }
+
+      .legend b {
+        font-family: var(--mono);
+        color: var(--ink-2);
+        font-weight: 500;
+      }
+
+      .callout {
+        display: grid;
+        grid-template-columns: 3px minmax(0, 1fr);
+        gap: 12px;
+        margin: 18px 0 0;
+        padding: 12px 14px;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: var(--r);
+        font-size: 13px;
+        color: var(--ink-2);
+        max-width: 78ch;
+      }
+
+      .callout::before {
+        content: "";
+        background: var(--ink);
+        border-radius: 2px;
+      }
+
+      .callout strong {
+        color: var(--ink);
+      }
+
+      /* ---- Opciones ------------------------------------------------------- */
+      .options {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 12px;
+        margin-top: 14px;
+      }
+
+      .option {
+        position: relative;
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 15px 16px;
+      }
+
+      .option--pick {
+        border-color: var(--sel);
+        box-shadow: 0 0 0 1px var(--sel) inset;
+      }
+
+      .option-flag {
+        font-family: var(--mono);
+        font-size: 9px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--ink-3);
+      }
+
+      .option h3 {
+        margin: 4px 0 8px;
+        font-size: 16px;
+      }
+
+      .option ul {
+        margin: 6px 0 0;
+        padding-left: 15px;
+        font-size: 12.2px;
+        color: var(--ink-2);
+      }
+
+      .option li + li {
+        margin-top: 3px;
+      }
+
+      .option .pill {
+        display: inline-block;
+        margin-top: 10px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: var(--sel);
+        color: #fff;
+        font-family: var(--mono);
+        font-size: 9px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+      }
+
+      .split {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+        gap: 12px;
+        margin-top: 14px;
+      }
+
+      /* ---- Fuentes -------------------------------------------------------- */
+      .sources td {
+        white-space: normal;
+      }
+
+      .sources td:nth-child(1) {
+        white-space: nowrap;
+        font-weight: 600;
+      }
+
+      .sources a {
+        text-decoration: none;
+        border-bottom: 1px solid var(--line-2);
+        color: var(--ink);
+      }
+
+      .sources a:hover {
+        border-bottom-color: var(--ink-3);
+      }
+
+      .foot {
+        margin: 56px 0 40px;
+        padding-top: 18px;
+        border-top: 1px solid var(--line);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 20px;
+        justify-content: space-between;
+        font-family: var(--mono);
+        font-size: 10.5px;
+        color: var(--ink-3);
+      }
+
+      .foot a {
+        color: var(--ink-2);
+        text-decoration: none;
+        border-bottom: 1px solid var(--line-2);
+      }
+
+      @media (max-width: 720px) {
+        .wrap {
+          padding-inline: 16px;
+        }
+        .section-head {
+          grid-template-columns: 1fr;
+          gap: 4px;
+        }
+        .ficha-head {
+          grid-template-columns: 1fr;
+        }
+        .masthead {
+          padding-top: 36px;
+        }
+        .metric--wide {
+          margin-left: 0;
+        }
+        .toolbar-inner {
+          gap: 8px;
+        }
+        #filter-count {
+          margin-left: 0;
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <a class="skip" href="#lamina">Saltar a la lámina de paletas</a>
+
+    <header class="masthead wrap">
+      <p class="kicker">Rorqual · A2UI · kit gráfico</p>
+      <h1>Paletas para el kit</h1>
+      <p class="lede">
+        Trece paletas FOSS que ya se usan en terminales y editores, más el tema actual como línea
+        base, mapeadas a los 17 roles publicados que el kit ya tiene. La pregunta no es cuál se ve
+        mejor: es cuánto hay que mover cada una para que sostenga una UI. El contrato v2 suma un rol
+        derivado, <code>--danger-ink</code>, que ninguna paleta publicada trae; por eso el laboratorio
+        sigue comparando los 17 publicados.
+      </p>
+      <dl class="facts" id="facts">
+        <div class="fact"><dt>familias</dt><dd>14</dd></div>
+        <div class="fact"><dt>escenas</dt><dd>27</dd></div>
+        <div class="fact"><dt>roles publicados</dt><dd>17</dd></div>
+        <div class="fact"><dt>AA tras ajuste</dt><dd>27 / 27</dd></div>
+      </dl>
+      <nav class="toc" aria-label="Secciones">
+        <a href="#lamina"><b>01</b>Lámina</a>
+        <a href="#metodo"><b>02</b>Método</a>
+        <a href="#tres"><b>03</b>La actual y las tres</a>
+        <a href="#otras"><b>04</b>Otras diez</a>
+        <a href="#harmony"><b>05</b>Harmony</a>
+        <a href="#auditoria"><b>06</b>Auditoría</a>
+        <a href="#descarte"><b>07</b>Las que no</a>
+        <a href="#lectura"><b>08</b>Lectura</a>
+        <a href="#fuentes"><b>09</b>Fuentes</a>
+      </nav>
+    </header>
+
+    <div class="toolbar">
+      <div class="wrap toolbar-inner">
+        <div class="seg" role="group" aria-label="Filtrar por tipo de paleta">
+          <button type="button" data-filter-kind="all" aria-pressed="true">Todas</button>
+          <button type="button" data-filter-kind="terminal" aria-pressed="false">Terminal</button>
+          <button type="button" data-filter-kind="sistema" aria-pressed="false">Sistema</button>
+        </div>
+        <div class="seg" role="group" aria-label="Filtrar por temperatura">
+          <button type="button" data-filter-temp="all" aria-pressed="true">Cualquier tono</button>
+          <button type="button" data-filter-temp="cálido" aria-pressed="false">Cálidas</button>
+          <button type="button" data-filter-temp="frío" aria-pressed="false">Frías</button>
+          <button type="button" data-filter-temp="neutro" aria-pressed="false">Neutras</button>
+        </div>
+        <label class="check">
+          <input type="checkbox" id="mark-derived" />
+          Marcar valores derivados
+        </label>
+        <span id="filter-count" aria-live="polite"></span>
+      </div>
+    </div>
+
+    <main class="wrap">
+      <!-- 01 · Lámina -->
+      <section class="section" id="lamina" aria-labelledby="lamina-title">
+        <div class="section-head">
+          <span class="section-num">01</span>
+          <div>
+            <h2 id="lamina-title">La lámina</h2>
+            <p>
+              Todas las variantes a la misma escala. El bloque grande es el lienzo con su texto; el
+              recuadro chico, la superficie con el acento. La barra es el juego ANSI del autor y el
+              número, el peor par de texto después del mapeo (más alto es mejor). Cada pieza lleva
+              a su ficha.
+            </p>
+          </div>
+        </div>
+        <div class="contact" id="contact"></div>
+      </section>
+
+      <!-- 02 · Método -->
+      <section class="section" id="metodo" aria-labelledby="metodo-title">
+        <div class="section-head">
+          <span class="section-num">02</span>
+          <div>
+            <h2 id="metodo-title">Cómo se pasa de 16 ANSI a los 17 roles publicados</h2>
+            <p>
+              Un tema de terminal define fondo, texto y dieciséis colores. No define superficie
+              elevada, borde tenue ni texto sobre insignia. Comparar paletas sin resolver ese paso
+              es comparar peras con manzanas: por eso todas pasan por la misma regla.
+            </p>
+          </div>
+        </div>
+
+        <div class="cards">
+          <div class="note-card">
+            <h3>Dos ligas</h3>
+            <p>
+              <strong>Ghostty, Catppuccin, Rosé Pine, Kanagawa</strong> y compañía son temas de
+              terminal: un fondo y 16 colores. <strong>Harmony, Flexoki y Modus</strong> son paletas
+              de sistema: rampas de once pasos, contraste verificado y roles de UI pensados. Las
+              primeras aportan carácter; las segundas aportan estructura.
+            </p>
+            <p>
+              La página muestra las dos, pero no las trata igual: a las de terminal les deriva los
+              roles que faltan y muestra el costo.
+            </p>
+          </div>
+          <div class="note-card">
+            <h3>La regla</h3>
+            <ul>
+              <li>Lienzo, texto y ANSI: se conservan tal como los publica el autor.</li>
+              <li>Superficies: mezcla en OKLab hacia el texto (4,5% y 8,5%) o hacia blanco (55%).</li>
+              <li>Bordes: mezcla hasta 1,35:1 (claro) o 1,45:1 (oscuro), no un porcentaje fijo.</li>
+              <li>Acento y estados: si no llegan a 4,6:1 o 5,2:1, se mueve la luminosidad y se avisa.</li>
+              <li>En oscuro se usan los ANSI brillantes (9, 10, 11), que es lo que el autor pensó para texto sobre negro.</li>
+            </ul>
+          </div>
+          <div class="note-card">
+            <h3>Los objetivos</h3>
+            <p>
+              Texto 4,5:1 · tenue 4,8:1 · acento 4,6:1 · insignia 4,5:1 · borde 1,35:1 · foco 2 px
+              con offset. Son los del kit, no los de las paletas.
+            </p>
+            <p>
+              El ajuste no es trampa: es el trabajo que habría que hacer igual al pasar de terminal
+              a UI. Lo que cambia entre paletas es <strong>cuánto</strong> hay que mover.
+            </p>
+          </div>
+        </div>
+
+        <div class="table-wrap" style="margin-top: 12px">
+          <table class="method-table">
+            <thead>
+              <tr>
+                <th>rol del kit</th>
+                <th>de dónde sale</th>
+                <th>por qué</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>--canvas</code></td>
+                <td>fondo del tema</td>
+                <td>Es el color que el autor eligió para leer. No se toca.</td>
+              </tr>
+              <tr>
+                <td><code>--ink</code></td>
+                <td>texto del tema</td>
+                <td>Mismo motivo: es el máximo contraste que la paleta declara.</td>
+              </tr>
+              <tr>
+                <td><code>--surface</code> · <code>--surface-2</code></td>
+                <td>mezclas 4,5% / 8,5%</td>
+                <td>Un terminal no tiene elevación; la UI sí. La mezcla conserva el tono del fondo.</td>
+              </tr>
+              <tr>
+                <td><code>--muted</code></td>
+                <td>texto 42% hacia el fondo</td>
+                <td>Jerarquía sin perder AA. Si el tema no tiene margen, el tenue se pega al texto.</td>
+              </tr>
+              <tr>
+                <td><code>--border</code> · <code>--border-strong</code></td>
+                <td>mezcla hasta 1,35:1 / 2,05:1</td>
+                <td>Se define por contraste, no por porcentaje: en negro, un 18% de blanco sigue invisible.</td>
+              </tr>
+              <tr>
+                <td><code>--accent</code> · <code>--accent-weak</code></td>
+                <td>ANSI declarado + tinte 8%</td>
+                <td>El acento es la marca del autor; el tinte es nuevo y sirve de fondo de insignia.</td>
+              </tr>
+              <tr>
+                <td><code>--danger</code> · <code>--warning</code> · <code>--success</code></td>
+                <td>ANSI 1/3/2 (claro) · 9/11/10 (oscuro)</td>
+                <td>Los estados son semántica, no decoración: se garantiza 5,2:1 en claro y 6:1 en oscuro.</td>
+              </tr>
+              <tr>
+                <td><code>--focus</code></td>
+                <td>acento</td>
+                <td>Un solo color de foco en todo el sistema.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 03 · Las tres -->
+      <section class="section" id="tres" aria-labelledby="tres-title">
+        <div class="section-head">
+          <span class="section-num">03</span>
+          <div>
+            <h2 id="tres-title">La actual y las tres</h2>
+            <p>
+              El tema del kit abre la serie como referencia. Después vienen las tres pedidas:
+              Ghostty, Catppuccin y Harmony, que son FOSS y vienen de lugares distintos. Un terminal,
+              una familia de temas y una paleta de UI. Ghostty trae 819 temas en la versión
+              instalada; acá va su default. Catppuccin tiene cuatro variantes y 26 colores con
+              nombre. Harmony no es un tema: es una rampa.
+            </p>
+          </div>
+        </div>
+        <div id="fichas-featured"></div>
+      </section>
+
+      <!-- 04 · Otras -->
+      <section class="section" id="otras" aria-labelledby="otras-title">
+        <div class="section-head">
+          <span class="section-num">04</span>
+          <div>
+            <h2 id="otras-title">Otras diez</h2>
+            <p>
+              Más familias con claro y oscuro, elegidas por temperatura, rampas propias y madurez.
+              Cuatro cálidas, cinco neutras y una fría: el eje que más cambia la lectura de un kit
+              que hoy es papel.
+            </p>
+          </div>
+        </div>
+        <div id="fichas-more"></div>
+      </section>
+
+      <!-- 05 · Harmony -->
+      <section class="section" id="harmony" aria-labelledby="harmony-title">
+        <div class="section-head">
+          <span class="section-num">05</span>
+          <div>
+            <h2 id="harmony-title">El hallazgo: el tema actual ya es Harmony</h2>
+            <p>
+              Contraste cada rol del kit contra los 275 pasos de Harmony (25 familias × 11
+              escalones). El resultado es incómodo de tan cercano: la paleta actual no es pariente
+              de Harmony, es Harmony elegida a mano.
+            </p>
+          </div>
+        </div>
+
+        <div class="prose">
+          <p>
+            El lienzo <code>#f6f4ef</code> es <strong>Stone/100</strong> (<code>#f6f3ee</code>, Δ
+            0,002). El acento <code>#0e6b5a</code> es <strong>Cyan/700</strong>
+            (<code>#177768</code>, Δ 0,040). El tenue es <strong>Sand/700</strong> y el borde
+            fuerte, <strong>Stone/400</strong>. En oscuro, el lienzo <code>#121310</code> cae en
+            <strong>Olive/950</strong> y el acento <code>#5ac7b0</code> en
+            <strong>Cyan/400</strong>.
+          </p>
+          <p>
+            <strong>16 de 17 roles</strong> en claro y <strong>17 de 17</strong> en oscuro quedan a
+            ΔOKLab ≤ 0,05, el umbral donde la diferencia deja de notarse. El único desvío visible es
+            el rojo de peligro: <code>#a2352b</code> es más naranja que <strong>Red/700</strong>
+            (<code>#9b5353</code>, Δ 0,067). El verde de éxito también se mueve, pero dentro del
+            umbral.
+          </p>
+        </div>
+
+        <div class="table-wrap" style="margin-top: 14px" id="harmony-table"></div>
+        <div class="legend">
+          <span><b>Δ ≤ 0,02</b> indistinguible</span>
+          <span><b>Δ ≤ 0,05</b> casi igual</span>
+          <span><b>Δ &gt; 0,05</b> se nota</span>
+          <span>Δ = distancia euclídea en OKLab</span>
+        </div>
+
+        <div class="callout">
+          <div>
+            <strong>No hace falta cambiar de paleta.</strong> Hace falta decidir si la que ya está
+            se formaliza: hoy son dieciséis hex elegidos a ojo, sin escala intermedia, sin P3 y sin
+            pasos para hover. Harmony da eso sin mover la identidad. El costo son dos tonos
+            (peligro y éxito) y una elevación oscura más marcada.
+          </div>
+        </div>
+      </section>
+
+      <!-- 06 · Auditoría -->
+      <section class="section" id="auditoria" aria-labelledby="auditoria-title">
+        <div class="section-head">
+          <span class="section-num">06</span>
+          <div>
+            <h2 id="auditoria-title">Auditoría de contraste</h2>
+            <p>
+              27 escenas, seis pares por escena. Los valores son del rol final, no del color crudo
+              del autor: la columna «ajustes» dice cuántos de los cuatro roles de color hubo que
+              mover para llegar a AA. Ordenado por el peor par. Más alto es mejor.
+            </p>
+          </div>
+        </div>
+        <div class="table-wrap" id="audit-table"></div>
+        <div class="legend">
+          <span>Objetivos: texto 4,5 · tenue 4,5 · acento 4,5 · botón 4,5 · insignia 4,5</span>
+          <span>Borde: 1,3 (elemento no textual)</span>
+          <span>Costo: <b class="ok">0/4</b> nativo · <b class="warn">3–4/4</b> el color del autor cambió</span>
+          <span>Rojo = no cumple (ninguna escena tras el ajuste)</span>
+        </div>
+        <p class="tokens-note" style="margin-top: 12px">
+          Nota: las 27 escenas pasan porque la derivación lo impone. Lo interesante no es el
+          resultado, es el costo: 19 escenas necesitaron 50 ajustes. Everforest claro, por ejemplo,
+          tiene su acento a 1,81:1 y hubo que bajarlo a 4,64:1, con lo que el color deja de ser el
+          del autor.
+        </p>
+      </section>
+
+      <!-- 07 · Las que no -->
+      <section class="section" id="descarte" aria-labelledby="descarte-title">
+        <div class="section-head">
+          <span class="section-num">07</span>
+          <div>
+            <h2 id="descarte-title">Las que no, y por qué</h2>
+            <p>
+              Descartadas por una razón concreta, no por gusto. Si alguna vuelve, que sea con
+              argumento.
+            </p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="sources">
+            <thead>
+              <tr>
+                <th>paleta</th>
+                <th>licencia</th>
+                <th>motivo</th>
+                <th>el número</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Solarized</td>
+                <td>MIT</td>
+                <td>El propio autor fijó el texto por debajo de AA en el tema claro. Selenized existe para corregirlo y ya está en la lista.</td>
+                <td><code>4,13:1</code> texto · <code>3,41:1</code> azul</td>
+              </tr>
+              <tr>
+                <td>Tokyo Night</td>
+                <td>Apache-2.0</td>
+                <td>El día pasa raspando y el acento azul no aguanta como texto; en oscuro está bien resuelto.</td>
+                <td><code>4,52:1</code> texto · <code>3,11:1</code> azul</td>
+              </tr>
+              <tr>
+                <td>Dracula</td>
+                <td>MIT</td>
+                <td>Contraste de sobra, pero seis acentos saturados compitiendo. Choca con la regla del kit: un acento y el resto neutro.</td>
+                <td><code>13,36:1</code> texto · seis acentos &gt; 6:1</td>
+              </tr>
+              <tr>
+                <td>Monokai Pro</td>
+                <td>propietaria</td>
+                <td>De pago y sin licencia libre. El Monokai original tampoco declara licencia. Queda fuera por licencia, no por color.</td>
+                <td><code>13,79:1</code> texto</td>
+              </tr>
+              <tr>
+                <td>Base16 / Base24</td>
+                <td>MIT</td>
+                <td>No es una paleta: es un formato de 16 ranuras con roles fijos. Sirve para portar temas, no para decidir contraste.</td>
+                <td>arquitectura, no paleta</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 08 · Lectura -->
+      <section class="section" id="lectura" aria-labelledby="lectura-title">
+        <div class="section-head">
+          <span class="section-num">08</span>
+          <div>
+            <h2 id="lectura-title">Lectura y recomendación</h2>
+            <p>
+              Lo que dicen los números, traducido a una decisión. El criterio es el del kit: papel
+              cálido, un acento, estados semánticos y contraste que aguante.
+            </p>
+          </div>
+        </div>
+
+        <div class="prose">
+          <p>
+            <strong>Las paletas de terminal no fallan por feas, fallan por incompletas.</strong> Ninguna
+            trae una escala de superficies, y sus acentos están calibrados para glifos monoespaciados
+            sobre un fondo que el autor eligió. Medido con la regla del kit, 19 de las 27 escenas
+            necesitan retoque, y algunas bastante: Everforest claro necesita llevar su acento de
+            1,81:1 a 4,64:1 para llegar a AA. Eso no las invalida: dice que el color del autor es un punto de
+            partida, no un token.
+          </p>
+          <p>
+            <strong>Las paletas de sistema hacen el trabajo inverso.</strong> Harmony trae once pasos
+            por familia, con ocho familias de neutro; Flexoki, más de 600 tonos; y Modus pone 7:1 en
+            el contrato. Con ellas el mapeo es casi una traducción, y el costo se mide en carácter, no
+            en contraste.
+          </p>
+          <p>
+            <strong>En temperatura, el kit ya eligió.</strong> El papel cálido (#f6f4ef) no es un
+            accidente: es lo único que separa a Rorqual de la marea lavanda de Catppuccin y de la
+            marea azul de Nord. Si se abandona, se abandona una decisión de producto, no un gusto.
+            Melange, Flexoki y Harmony son las tres formas de mantenerla; Everforest y Gruvbox la
+            exageran.
+          </p>
+        </div>
+
+        <div class="options">
+          <article class="option option--pick">
+            <span class="option-flag">Opción A</span>
+            <h3>Formalizar Harmony sobre la identidad actual</h3>
+            <ul>
+              <li>La identidad no se mueve: 16 de 17 roles a Δ ≤ 0,05.</li>
+              <li>Once pasos por familia, P3, APCA y salida Tailwind.</li>
+              <li>Los mismos nombres de rol en claro y oscuro, sin hex sueltos.</li>
+              <li>Costo: el peligro pasa de ladrillo a rojo polvoriento y el éxito, a oliva. La elevación oscura sube de 1,10:1 a 1,36:1.</li>
+            </ul>
+            <span class="pill">Recomendada</span>
+          </article>
+          <article class="option">
+            <span class="option-flag">Opción B</span>
+            <h3>Flexoki</h3>
+            <ul>
+              <li>Papel cálido y rampas de 600+ tonos pensadas para código y UI.</li>
+              <li>El cian #24837b mantiene el acento sin sorpresas.</li>
+              <li>El papel es más crema que gris: cambia la sensación de la superficie.</li>
+              <li>Los estados amarillos necesitan dos ajustes.</li>
+            </ul>
+          </article>
+          <article class="option">
+            <span class="option-flag">Opción C</span>
+            <h3>Catppuccin</h3>
+            <ul>
+              <li>Latte y Mocha ya forman un par probado, con 26 colores con nombre.</li>
+              <li>El ecosistema resuelve terminal, editor y docs sin inventar nada.</li>
+              <li>Pierde el papel cálido: el gris lavanda es frío por definición.</li>
+              <li>El mauve de la marca ni siquiera está en los 16 ANSI del tema.</li>
+            </ul>
+          </article>
+        </div>
+
+        <div class="split">
+          <div class="note-card">
+            <h3>Veredicto</h3>
+            <p>
+              <strong>A</strong>, con dos excepciones documentadas: si el rojo ladrillo y el verde
+              del semáforo son parte de la marca, se conservan como overrides con nombre
+              (<code>--danger-brand</code>, <code>--success-brand</code>) y el resto viene de Harmony.
+              Si se busca un cambio visible, <strong>B</strong>: sigue siendo papel, pero se siente
+              otro producto.
+            </p>
+          </div>
+          <div class="note-card">
+            <h3>Lo que no cambiaría</h3>
+            <ul>
+              <li>Papel cálido como lienzo.</li>
+              <li>Un solo acento; el resto, neutro.</li>
+              <li>Estados con rol semántico, nunca decorativos.</li>
+              <li>Tokens por rol (<code>--canvas</code>, no <code>--gray-1</code>).</li>
+              <li>Base 4, tres radios, foco de 2 px.</li>
+            </ul>
+          </div>
+          <div class="note-card">
+            <h3>Siguiente paso</h3>
+            <p>
+              Elegir A, B o C. Con la decisión tomada, reescribir los tokens de
+              <a href="../kit/index.html">kit/index.html</a>, regenerar su
+              <code>preview.png</code> y congelar el catálogo con versión, como pide la nota de
+              diseño.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 09 · Fuentes -->
+      <section class="section" id="fuentes" aria-labelledby="fuentes-title">
+        <div class="section-head">
+          <span class="section-num">09</span>
+          <div>
+            <h2 id="fuentes-title">Fuentes y método</h2>
+            <p>
+              Los hex no están tecleados a mano: se leyeron de los archivos de tema instalados y del
+              <code>source.json</code> de Harmony. Las distancias y los contrastes se calculan en la
+              página con OKLab y WCAG 2.2.
+            </p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="sources">
+            <thead>
+              <tr>
+                <th>familia</th>
+                <th>licencia</th>
+                <th>fuente</th>
+                <th>variantes usadas</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Ghostty</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/ghostty-org/ghostty" target="_blank" rel="noreferrer noopener">ghostty-org/ghostty</a></td>
+                <td>Default Style Dark (de 819 temas instalados)</td>
+              </tr>
+              <tr>
+                <td>Catppuccin</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/catppuccin/catppuccin" target="_blank" rel="noreferrer noopener">catppuccin/catppuccin</a></td>
+                <td>Latte · Mocha</td>
+              </tr>
+              <tr>
+                <td>Harmony</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/evilmartians/harmony" target="_blank" rel="noreferrer noopener">evilmartians/harmony</a></td>
+                <td>Stone · Cyan · Red · Amber · Emerald</td>
+              </tr>
+              <tr>
+                <td>Flexoki</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/kepano/flexoki" target="_blank" rel="noreferrer noopener">kepano/flexoki</a></td>
+                <td>Light · Dark</td>
+              </tr>
+              <tr>
+                <td>Rosé Pine</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/rose-pine/rose-pine" target="_blank" rel="noreferrer noopener">rose-pine/rose-pine</a></td>
+                <td>Dawn · Moon</td>
+              </tr>
+              <tr>
+                <td>Melange</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/savq/melange-nvim" target="_blank" rel="noreferrer noopener">savq/melange-nvim</a></td>
+                <td>Light · Dark</td>
+              </tr>
+              <tr>
+                <td>Kanagawa</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/rebelot/kanagawa.nvim" target="_blank" rel="noreferrer noopener">rebelot/kanagawa.nvim</a></td>
+                <td>Lotus · Wave</td>
+              </tr>
+              <tr>
+                <td>Zenbones</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/mcchrish/zenbones.nvim" target="_blank" rel="noreferrer noopener">mcchrish/zenbones.nvim</a></td>
+                <td>Light · Dark</td>
+              </tr>
+              <tr>
+                <td>Selenized</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/jan-warchol/selenized" target="_blank" rel="noreferrer noopener">jan-warchol/selenized</a></td>
+                <td>Light · Dark</td>
+              </tr>
+              <tr>
+                <td>Everforest</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/sainnhe/everforest" target="_blank" rel="noreferrer noopener">sainnhe/everforest</a></td>
+                <td>Light Med · Dark Med</td>
+              </tr>
+              <tr>
+                <td>Gruvbox</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/morhetz/gruvbox" target="_blank" rel="noreferrer noopener">morhetz/gruvbox</a></td>
+                <td>Light · Dark</td>
+              </tr>
+              <tr>
+                <td>Nord</td>
+                <td>MIT</td>
+                <td><a href="https://github.com/nordtheme/nord" target="_blank" rel="noreferrer noopener">nordtheme/nord</a></td>
+                <td>Light · Dark</td>
+              </tr>
+              <tr>
+                <td>Modus</td>
+                <td>GPL-3.0</td>
+                <td><a href="https://github.com/protesilaos/modus-themes" target="_blank" rel="noreferrer noopener">protesilaos/modus-themes</a></td>
+                <td>Operandi · Vivendi</td>
+              </tr>
+              <tr>
+                <td>Rorqual actual</td>
+                <td>propia</td>
+                <td><a href="../kit/index.html">kit/index.html</a></td>
+                <td>tema claro · tema oscuro</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="cards" style="margin-top: 12px">
+          <div class="note-card">
+            <h3>Método</h3>
+            <p>
+              Hex de los temas: archivos de tema de Ghostty 1.4.0. Harmony:
+              <code>source.json</code> del repositorio. Sin edición manual de valores.
+            </p>
+            <p>
+              Contraste: WCAG 2.2, calculado sobre el rol final. No se recalcula APCA: Harmony publica
+              sus propios valores y acá no se inventan.
+            </p>
+          </div>
+          <div class="note-card">
+            <h3>Licencias, con matices</h3>
+            <p>
+              Rosé Pine y Zenbones declaran MIT en sus implementaciones, no en el repositorio raíz.
+              Gruvbox lo declara en el README, sin archivo <code>LICENSE</code>. Modus es GPL-3.0:
+              los valores de color no son copyrightables, pero se cita igual.
+            </p>
+          </div>
+          <div class="note-card">
+            <h3>Qué no es esta página</h3>
+            <p>
+              No es el contrato visual: eso sigue siendo el kit. Es un laboratorio para decidir, y
+              una herramienta: si algún día se adopta una familia, la regla de derivación de acá es
+              el punto de partida, no la excusa para no revisar a ojo.
+            </p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="wrap foot">
+      <span>Página estática, sin build · <a href="../kit/index.html">Kit gráfico A2UI</a> · <a href="../temas/index.html">Cinco temas finales</a> · <a href="../../../docs/a2ui/ui-generativa.md">Nota de diseño</a></span>
+      <span>Rorqual · laboratorio de paletas</span>
+    </footer>
+
+    <script src="data.js"></script>
+    <script src="core.js"></script>
+    <script src="render.js"></script>
+  </body>
+</html>

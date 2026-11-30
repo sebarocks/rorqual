@@ -374,4 +374,5 @@ semántica por defecto, y `@accessibility` sobrescribe lo inferido.
 - [`niveles-plugin-first.md`](../niveles-plugin-first.md) — nivel 3 vigente e implementado; nivel 2 histórico.
 - [`cliente-web-borrador.md`](../cliente-web-borrador.md) — historia de la discusión del cliente.
 - [`research/a2ui/kit/index.html`](../../research/a2ui/kit/index.html) — kit gráfico y sistema de diseño: tokens, primitivas y recetas.
+- [`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md) — contrato de temas v2: 18 roles por modo, contraste y versionado.
 - [`docs/README.md`](../README.md) — índice y estado de los documentos.

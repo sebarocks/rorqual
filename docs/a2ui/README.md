@@ -8,15 +8,17 @@ Modo web con A2UI: visión de producto, sistema de diseño y kit gráfico.
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
 | [`ui-generativa.md`](ui-generativa.md)       | La nota: shell, superficies inline, congelado, sistema de diseño, contrato y persistencia. Idea no comprometida.         |
 
-El kit gráfico, el laboratorio de paletas, los cinco temas finales y su contrato son artefactos de exploración:
-no forman parte de estos documentos y viven en `research/a2ui/`.
+El kit gráfico, el laboratorio de paletas, los cinco temas finales y su contrato son artefactos de
+exploración versionados: no forman parte de estos documentos y viven en `research/a2ui/`.
 
 ## Estado
 
 **Idea no comprometida.** Sin plan, sin entregas y sin `D`. La nota fija las decisiones de producto y
 deja una sola pregunta abierta: el renderer, que se decide en el prototipo (§9 y §8 de la nota). El
-kit es el contrato visual de ese prototipo, no el renderer. El laboratorio de paletas compara
-referencias y mide su costo; no fija la paleta.
+kit es el contrato visual de ese prototipo, no el renderer. El contrato de temas está cerrado en
+**v2: 18 roles por modo**, con `danger-ink` para el relleno de peligro y el error auditado en
+[`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md). El laboratorio de paletas
+compara referencias y mide su costo; no fija la paleta.
 
 ## Relación
 
