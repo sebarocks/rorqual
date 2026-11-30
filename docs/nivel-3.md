@@ -568,7 +568,7 @@ monta desde el cierre, no desde la lista de código. **La identidad es la de hoy
 del módulo—: A1 no toca el store, el descriptor ni el índice. Sin artefactos de terceros, sin tarjeta
 de plan y sin confianza nueva.
 
-- **Puerta de salida.** El cierre sustituye a la lista de código en `capabilities` y `default` sin
+- **Puerta de salida.** El cierre sustituye a la lista de código en `capabilities` y `minimal` sin
   cambiar la superficie observable; `--show` y `--list-modes` siguen funcionando sin perfil; la suite
   no pierde contratos ni modos; un `consumes` no satisfecho y un ciclo fallan como error del plan.
 - **Decisiones necesarias antes de empezar.** N3-A3, N3-A4, N3-A10, N3-A11, la regla de N3-A15 (el

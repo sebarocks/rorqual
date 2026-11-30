@@ -52,7 +52,7 @@ No hay un documento canónico que numere los niveles. Las definiciones están di
 citarlas tal como están:
 
 - **Nivel 2** — plugins de host con el perfil como unidad de despliegue y aprobación humana
-  ([a2ui-ui-generativa.md §11](a2ui-ui-generativa.md)). Es el modelo vigente (M14/M16).
+  ([a2ui/ui-generativa.md §11](a2ui/ui-generativa.md)). Es el modelo vigente (M14/M16).
 - **Nivel 3** — «todo es plugin, incluidos los modos, el transporte y el cliente; el perfil como
   lista de plugins con dependencias» ([fase-14-plan.md:359](archive/fase-14-plan.md#L359)),
   registrado como **dirección no comprometida** por D163
@@ -251,5 +251,5 @@ independiente de E4.
 - **P19:** el nivel 3 sigue sin comprometerse.
 - **[`cliente-web-borrador.md`](cliente-web-borrador.md):** depende de este plan; consume el
   contrato de superficie y el roster.
-- **A2UI ([`a2ui-ui-generativa.md`](a2ui-ui-generativa.md)):** idea distinta y no comprometida; este
+- **A2UI ([`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)):** idea distinta y no comprometida; este
   plan no la requiere.

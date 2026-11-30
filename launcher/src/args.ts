@@ -295,7 +295,7 @@ function parseModeFlags<P extends LauncherPorts>(
     root,
     options,
     source: seed?.source ?? { kind: "argv" },
-    composition: seed?.composition ?? "default",
+    composition: seed?.composition ?? "minimal",
     ...(seed?.capabilities === undefined ? {} : { capabilities: seed.capabilities }),
   }
   composition.validate?.(selection.options, secrets)
@@ -440,4 +440,32 @@ export function readProfileRequest(argv: readonly string[]): ProfileRequest | un
 /** ¿La línea de comandos pide solo presentación? */
 export function isPresentation(argv: readonly string[]): boolean {
   return PRESENTATION.some((flag) => argv.includes(flag))
+}
+
+/**
+ * Modo que la línea de comandos selecciona, sin interpretar sus flags.
+ *
+ * Se usa para resolver un perfil implícito **antes** del parse: un modo declara su `defaultProfile`
+ * y el lanzador necesita saber qué modo se pidió para cargarlo. No valida la línea —eso es de
+ * `parse`— y devuelve `undefined` en presentaciones, en el comando `providers` y cuando no hay
+ * modo. Un flag raíz con valor se salta para no confundir su valor con el modo.
+ */
+export function readModeRequest(argv: readonly string[]): string | undefined {
+  for (let index = 0; index < argv.length; index++) {
+    const token = argv[index]
+    if (!token.startsWith("-")) return token === "providers" ? undefined : token
+    if ((PRESENTATION as readonly string[]).includes(token)) return undefined
+    if (token === "--show") {
+      const mode = argv[index + 1]
+      return mode === undefined || mode.startsWith("-") ? undefined : mode
+    }
+    const equals = token.indexOf("=")
+    const name = equals === -1 ? token.slice(2) : token.slice(2, equals)
+    const spec = ROOT_FLAGS.find((candidate) => candidate.name === name)
+    if (spec === undefined) return undefined
+    if (spec.kind === "boolean" || equals !== -1) continue
+    // Un flag raíz de valor consume el token siguiente; si falta, el parse lo reportará.
+    index += 1
+  }
+  return undefined
 }

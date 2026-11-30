@@ -426,7 +426,7 @@ function fakePorts(host: string): FakePorts {
 /** Lector de perfiles falso: el contrato no toca el home del host. */
 function fakeProfiles(extra: Readonly<Record<string, string>> = {}): ProfileReader {
   const files = new Map<string, string>([
-    ["dev", '{"v":2,"plugins":[{"id":"default"}]}'],
+    ["dev", '{"v":2,"plugins":[{"id":"minimal"}]}'],
     ...Object.entries(extra),
   ])
   return {

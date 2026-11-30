@@ -48,7 +48,7 @@ Deno.test("modo de mensajería: un mensaje del chat autorizado es un turno y la 
     root: {},
     options: { chat: "42", api: "https://messaging.test" },
     source: { kind: "argv" as const },
-    composition: "default",
+    composition: "minimal",
   }
   const handle = await compose(
     modes,
@@ -98,7 +98,7 @@ Deno.test("modo de mensajería: un chat distinto se ignora y no crea sesión", a
     root: {},
     options: { chat: "42", api: "https://messaging.test" },
     source: { kind: "argv" as const },
-    composition: "default",
+    composition: "minimal",
   }
   const handle = await compose(
     modes,

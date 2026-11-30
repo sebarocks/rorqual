@@ -23,23 +23,23 @@ async function rejects(promise: Promise<unknown>): Promise<LauncherError> {
 }
 
 Deno.test("profile: una declaración mínima se valida y produce un digest", async () => {
-  const validated = await validateProfile(profile({ v: 2, plugins: [{ id: "default" }] }), "dev")
+  const validated = await validateProfile(profile({ v: 2, plugins: [{ id: "minimal" }] }), "dev")
   assertEquals(validated.name, "dev")
-  assertEquals(validated.profile, { v: 2, plugins: [{ id: "default" }] })
+  assertEquals(validated.profile, { v: 2, plugins: [{ id: "minimal" }] })
   assertEquals(/^[0-9a-f]{64}$/.test(validated.digest), true)
 })
 
 Deno.test("profile: el digest es estable ante el orden y cambia con el contenido", async () => {
   const first = await validateProfile(
-    profile({ v: 2, plugins: [{ id: "default" }], mode: "repl" }),
+    profile({ v: 2, plugins: [{ id: "minimal" }], mode: "repl" }),
     "dev",
   )
   const reordered = await validateProfile(
-    profile({ mode: "repl", plugins: [{ id: "default" }], v: 2 }),
+    profile({ mode: "repl", plugins: [{ id: "minimal" }], v: 2 }),
     "dev",
   )
   const changed = await validateProfile(
-    profile({ v: 2, plugins: [{ id: "default" }], mode: "serve" }),
+    profile({ v: 2, plugins: [{ id: "minimal" }], mode: "serve" }),
     "dev",
   )
   assertEquals(first.digest, reordered.digest)
@@ -51,7 +51,7 @@ Deno.test("profile: JSON inválido, forma o versión se rechazan nombrando el ca
   assertEquals((await rejects(validateProfile("[]", "dev"))).code, "invalid_profile")
   assertEquals((await rejects(validateProfile("null", "dev"))).code, "invalid_profile")
   const version = await rejects(
-    validateProfile(profile({ v: 3, plugins: [{ id: "default" }] }), "dev"),
+    validateProfile(profile({ v: 3, plugins: [{ id: "minimal" }] }), "dev"),
   )
   assertEquals(version.code, "invalid_profile")
   assertEquals(version.message.includes('"v"'), true)
@@ -59,7 +59,7 @@ Deno.test("profile: JSON inválido, forma o versión se rechazan nombrando el ca
 
 Deno.test("profile: una clave desconocida es error y la nombra", async () => {
   const error = await rejects(
-    validateProfile(profile({ v: 2, plugins: [{ id: "default" }], sessions: "/tmp" }), "dev"),
+    validateProfile(profile({ v: 2, plugins: [{ id: "minimal" }], sessions: "/tmp" }), "dev"),
   )
   assertEquals(error.code, "invalid_profile")
   assertEquals(error.message.includes("sessions"), true)
@@ -75,14 +75,14 @@ Deno.test("profile: el id del plugin, el modo y la plataforma son claves, no rut
   }
   assertEquals(
     (await rejects(
-      validateProfile(profile({ v: 2, plugins: [{ id: "default" }], mode: "A" }), "dev"),
+      validateProfile(profile({ v: 2, plugins: [{ id: "minimal" }], mode: "A" }), "dev"),
     ))
       .message.includes("mode"),
     true,
   )
   assertEquals(
     (await rejects(
-      validateProfile(profile({ v: 2, plugins: [{ id: "default" }], platform: "no va" }), "dev"),
+      validateProfile(profile({ v: 2, plugins: [{ id: "minimal" }], platform: "no va" }), "dev"),
     )).message.includes("platform"),
     true,
   )
@@ -91,14 +91,14 @@ Deno.test("profile: el id del plugin, el modo y la plataforma son claves, no rut
 Deno.test("profile: executionMode admite los tres modos y rechaza el resto", async () => {
   for (const executionMode of ["read-only", "workspace-write", "full"]) {
     const validated = await validateProfile(
-      profile({ v: 2, plugins: [{ id: "default" }], executionMode }),
+      profile({ v: 2, plugins: [{ id: "minimal" }], executionMode }),
       "dev",
     )
     assertEquals(validated.profile.executionMode, executionMode)
   }
   const error = await rejects(
     validateProfile(
-      profile({ v: 2, plugins: [{ id: "default" }], executionMode: "sandbox" }),
+      profile({ v: 2, plugins: [{ id: "minimal" }], executionMode: "sandbox" }),
       "dev",
     ),
   )
@@ -109,7 +109,7 @@ Deno.test("profile: capabilities es un objeto de objetos con nombres válidos", 
   const validated = await validateProfile(
     profile({
       v: 2,
-      plugins: [{ id: "default" }],
+      plugins: [{ id: "minimal" }],
       capabilities: { compaction: { reserveTokens: 1024 }, meter: {} },
     }),
     "dev",
@@ -117,14 +117,14 @@ Deno.test("profile: capabilities es un objeto de objetos con nombres válidos", 
   assertEquals(validated.profile.capabilities, { compaction: { reserveTokens: 1024 }, meter: {} })
   assertEquals(
     (await rejects(
-      validateProfile(profile({ v: 2, plugins: [{ id: "default" }], capabilities: [] }), "dev"),
+      validateProfile(profile({ v: 2, plugins: [{ id: "minimal" }], capabilities: [] }), "dev"),
     )).code,
     "invalid_profile",
   )
   assertEquals(
     (await rejects(
       validateProfile(
-        profile({ v: 2, plugins: [{ id: "default" }], capabilities: { compaction: 4 } }),
+        profile({ v: 2, plugins: [{ id: "minimal" }], capabilities: { compaction: 4 } }),
         "dev",
       ),
     )).code,
@@ -133,7 +133,7 @@ Deno.test("profile: capabilities es un objeto de objetos con nombres válidos", 
   assertEquals(
     (await rejects(
       validateProfile(
-        profile({ v: 2, plugins: [{ id: "default" }], capabilities: { Compaction: {} } }),
+        profile({ v: 2, plugins: [{ id: "minimal" }], capabilities: { Compaction: {} } }),
         "dev",
       ),
     )).code,
@@ -145,7 +145,7 @@ Deno.test("profile: approval exige scope profile y valores que no autoricen de m
   const validated = await validateProfile(
     profile({
       v: 2,
-      plugins: [{ id: "default" }],
+      plugins: [{ id: "minimal" }],
       approval: {
         scope: "profile",
         policy: { shell: "ask" },
@@ -159,7 +159,7 @@ Deno.test("profile: approval exige scope profile y valores que no autoricen de m
 
   const badScope = await rejects(
     validateProfile(
-      profile({ v: 2, plugins: [{ id: "default" }], approval: { scope: "session" } }),
+      profile({ v: 2, plugins: [{ id: "minimal" }], approval: { scope: "session" } }),
       "dev",
     ),
   )
@@ -174,7 +174,7 @@ Deno.test("profile: approval exige scope profile y valores que no autoricen de m
     ]
   ) {
     const error = await rejects(
-      validateProfile(profile({ v: 2, plugins: [{ id: "default" }], approval }), "dev"),
+      validateProfile(profile({ v: 2, plugins: [{ id: "minimal" }], approval }), "dev"),
     )
     assertEquals(error.code, "invalid_profile")
   }
@@ -182,7 +182,7 @@ Deno.test("profile: approval exige scope profile y valores que no autoricen de m
 
 Deno.test("profile: un nombre de archivo inválido se rechaza antes de leer", async () => {
   assertEquals(
-    (await rejects(validateProfile(profile({ v: 2, plugins: [{ id: "default" }] }), "Dev")))
+    (await rejects(validateProfile(profile({ v: 2, plugins: [{ id: "minimal" }] }), "Dev")))
       .code,
     "invalid_profile",
   )
@@ -190,9 +190,9 @@ Deno.test("profile: un nombre de archivo inválido se rechaza antes de leer", as
 
 Deno.test("profile: la semilla solo lleva lo que la declaración fija", async () => {
   const minimal = seedFromProfile(
-    await validateProfile(profile({ v: 2, plugins: [{ id: "default" }] }), "dev"),
+    await validateProfile(profile({ v: 2, plugins: [{ id: "minimal" }] }), "dev"),
   )
-  assertEquals(minimal.composition, "default")
+  assertEquals(minimal.composition, "minimal")
   assertEquals(minimal.mode, undefined)
   assertEquals(minimal.root, undefined)
   assertEquals(minimal.capabilities, undefined)
@@ -224,7 +224,7 @@ Deno.test("profile: loadProfile sin lector, sin perfil o con otra plataforma fal
   const missing = await rejects(
     loadProfile(
       "dev",
-      fakeProfiles({ prod: profile({ v: 2, plugins: [{ id: "default" }] }) }),
+      fakeProfiles({ prod: profile({ v: 2, plugins: [{ id: "minimal" }] }) }),
       "deno",
     ),
   )
@@ -234,7 +234,7 @@ Deno.test("profile: loadProfile sin lector, sin perfil o con otra plataforma fal
   const mismatch = await rejects(
     loadProfile(
       "dev",
-      fakeProfiles({ dev: profile({ v: 2, plugins: [{ id: "default" }], platform: "node" }) }),
+      fakeProfiles({ dev: profile({ v: 2, plugins: [{ id: "minimal" }], platform: "node" }) }),
       "deno",
     ),
   )
@@ -245,8 +245,8 @@ Deno.test("profile: loadProfile sin lector, sin perfil o con otra plataforma fal
 
 Deno.test("profile: loadProfile acepta inherit y la plataforma propia", async () => {
   const files = {
-    inherit: profile({ v: 2, plugins: [{ id: "default" }], platform: "inherit" }),
-    deno: profile({ v: 2, plugins: [{ id: "default" }], platform: "deno" }),
+    inherit: profile({ v: 2, plugins: [{ id: "minimal" }], platform: "inherit" }),
+    deno: profile({ v: 2, plugins: [{ id: "minimal" }], platform: "deno" }),
   }
   const reader = fakeProfiles(files)
   assertEquals((await loadProfile("inherit", reader, "deno")).name, "inherit")
@@ -269,7 +269,7 @@ Deno.test("profile: plugins exige lista y un único incorporado", async () => {
   const empty = await rejects(validateProfile(profile({ v: 2, plugins: [] }), "dev"))
   assertEquals(empty.message.includes("at least one"), true)
   const twice = await rejects(
-    validateProfile(profile({ v: 2, plugins: [{ id: "default" }, { id: "default" }] }), "dev"),
+    validateProfile(profile({ v: 2, plugins: [{ id: "minimal" }, { id: "minimal" }] }), "dev"),
   )
   assertEquals(twice.message.includes("twice"), true)
   const none = await rejects(
@@ -284,12 +284,12 @@ Deno.test("profile: plugins exige lista y un único incorporado", async () => {
 
 Deno.test("profile: el incorporado no se deshabilita y el hash es de 16 hex", async () => {
   const disabled = await rejects(
-    validateProfile(profile({ v: 2, plugins: [{ id: "default", disabled: true }] }), "dev"),
+    validateProfile(profile({ v: 2, plugins: [{ id: "minimal", disabled: true }] }), "dev"),
   )
   assertEquals(disabled.message.includes("cannot be disabled"), true)
   for (const hash of ["", "ABCDEF0123456789", "0123", "0123456789abcdef0"]) {
     const error = await rejects(
-      validateProfile(profile({ v: 2, plugins: [{ id: "default" }, { id: "ext", hash }] }), "dev"),
+      validateProfile(profile({ v: 2, plugins: [{ id: "minimal" }, { id: "ext", hash }] }), "dev"),
     )
     assertEquals(error.message.includes("hash"), true)
   }
@@ -297,7 +297,7 @@ Deno.test("profile: el incorporado no se deshabilita y el hash es de 16 hex", as
 
 Deno.test("profile: una entrada de plugins no admite claves de más", async () => {
   const error = await rejects(
-    validateProfile(profile({ v: 2, plugins: [{ id: "default", scope: "profile" }] }), "dev"),
+    validateProfile(profile({ v: 2, plugins: [{ id: "minimal", scope: "profile" }] }), "dev"),
   )
   assertEquals(error.code, "invalid_profile")
   assertEquals(error.message.includes("scope"), true)
@@ -321,7 +321,7 @@ Deno.test("profile: llm declara provider, model y dialecto y viaja en la semilla
   const validated = await validateProfile(
     profile({
       v: 2,
-      plugins: [{ id: "default" }],
+      plugins: [{ id: "minimal" }],
       llm: { provider: "openai", model: "gpt-5.2", dialect: "openai-chat" },
     }),
     "dev",
@@ -334,7 +334,7 @@ Deno.test("profile: llm declara provider, model y dialecto y viaja en la semilla
   assertEquals(seedFromProfile(validated).root?.llm, validated.profile.llm)
 
   const simple = await validateProfile(
-    profile({ v: 2, plugins: [{ id: "default" }], llm: { provider: "openai", model: "gpt-5.2" } }),
+    profile({ v: 2, plugins: [{ id: "minimal" }], llm: { provider: "openai", model: "gpt-5.2" } }),
     "dev",
   )
   assertEquals(seedFromProfile(simple).root?.llm, { provider: "openai", model: "gpt-5.2" })
@@ -352,7 +352,7 @@ Deno.test("profile: un llm incompleto o con claves de más se rechaza", async ()
     ]
   ) {
     const error = await rejects(
-      validateProfile(profile({ v: 2, plugins: [{ id: "default" }], llm }), "dev"),
+      validateProfile(profile({ v: 2, plugins: [{ id: "minimal" }], llm }), "dev"),
     )
     assertEquals(error.code, "invalid_profile")
     assertEquals(error.message.includes("llm"), true)
@@ -361,11 +361,11 @@ Deno.test("profile: un llm incompleto o con claves de más se rechaza", async ()
 
 Deno.test("profile: el llm cambia el digest", async () => {
   const a = await validateProfile(
-    profile({ v: 2, plugins: [{ id: "default" }], llm: { provider: "openai", model: "a" } }),
+    profile({ v: 2, plugins: [{ id: "minimal" }], llm: { provider: "openai", model: "a" } }),
     "dev",
   )
   const b = await validateProfile(
-    profile({ v: 2, plugins: [{ id: "default" }], llm: { provider: "openai", model: "b" } }),
+    profile({ v: 2, plugins: [{ id: "minimal" }], llm: { provider: "openai", model: "b" } }),
     "dev",
   )
   assertEquals(a.digest === b.digest, false)

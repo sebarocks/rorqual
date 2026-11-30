@@ -107,7 +107,7 @@ política del host.
 - Búsqueda en el transcript, enlaces directos `#/s/<id>`, atajos y paleta.
 - Adjuntos e imágenes (requiere contrato del servidor).
 - Tema claro y varios idiomas.
-- A2UI como capa generativa: idea aparte, en [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md).
+- A2UI como capa generativa: idea aparte, en [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md).
 
 Nada de esto entra en el primer corte.
 

@@ -94,9 +94,10 @@ deno task rorqual --profile dev web
 
 Los `deno run …` de arriba siguen disponibles para ajustar los permisos a mano.
 
-El primer arranque siembra `profiles/dev/profile.json` en el home. `--profile dev` abre el repl con
-`read_file`, `write_file`, `edit_file` y `run_command` —la allowlist de `shell` del despliegue, con
-aprobación por llamada—; sin el flag rige la composición `default`. En Deno ese perfil necesita el
+El primer arranque siembra `profiles/dev/profile.json` en el home. `repl` aplica `dev` sin
+`--profile`: `read_file`, `write_file`, `edit_file` y `run_command` —la allowlist de `shell` del
+despliegue, con aprobación por llamada—. `--profile minimal` rige la composición `minimal`, sin
+herramientas. En Deno ese perfil necesita el
 permiso de ejecución:
 
 ```bash

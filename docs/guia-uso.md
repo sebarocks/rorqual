@@ -232,9 +232,11 @@ aditivos: no suben la versión del formato y un binario anterior los aparta en c
 corromperlos. El historial completo se conserva; la compactación solo cambia el **contexto que ve el
 modelo**.
 
-> La composición `default` de [`hosts/deno/bin.ts`](../hosts/deno/bin.ts) **no** monta
-> `approvalComponent`, así que `/approve` y `/deny` no tienen efecto con ella. La composición
-> `capabilities`, que se elige con un perfil, sí lo monta junto con `fs` y las extensiones. `/help`
+> La composición `minimal` de [`hosts/deno/bin.ts`](../hosts/deno/bin.ts) **no** monta
+> `approvalComponent`, así que `/approve` y `/deny` no tienen efecto con ella. `repl` aplica el
+> perfil `dev` cuando no se pasa `--profile`, y esa composición —`capabilities`— sí monta
+> `approval`, `fs` y las extensiones. `--profile minimal` recupera el árbol sin herramientas.
+> `/help`
 > oculta `/rules` y `/revoke` cuando la composición no provee `approvalRules`. La tool `calculate`
 > tampoco pide autorización.
 >
@@ -294,21 +296,28 @@ curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"  # 204
 
 Rutas:
 
-| Método    | Ruta                                  | Éxito                                                                      |
-| --------- | ------------------------------------- | -------------------------------------------------------------------------- |
-| `GET`     | `/health`                             | `200 {status}`                                                             |
-| `POST`    | `/sessions`                           | `201 {id, createdAt, workspace?, containment}`; cuerpo opcional `{ mode }` |
-| `GET`     | `/sessions`                           | `200 {groups, quarantined}`; `workspace: null` es «sin agrupar»            |
-| `GET`     | `/sessions/:id`                       | `200` vista de sesión (ver abajo)                                          |
-| `DELETE`  | `/sessions/:id`                       | `204`                                                                      |
-| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                              |
-| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                                          |
-| `POST`    | `/sessions/:id/compact`               | `200 {status, reason?, firstKeptEntryId?, tokensBefore?}`; 409 si corre    |
-| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                                    |
-| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                                      |
-| `GET`     | `/approval-rules`                     | `200 {rules}` (solo con almacén de reglas)                                 |
-| `DELETE`  | `/approval-rules/:ruleId`             | `200 {revoked, ruleId}` (solo con almacén de reglas)                       |
-| `OPTIONS` | cualquier ruta registrada             | `204` preflight (solo con allowlist)                                       |
+| Método    | Ruta                                  | Éxito                                                                          |
+| --------- | ------------------------------------- | ------------------------------------------------------------------------------ |
+| `GET`     | `/health`                             | `200 {status}`                                                                 |
+| `GET`     | `/execution-modes`                    | `200 {default, modes}`; cada modo dice `available` y su enforcement            |
+| `GET`     | `/models`                             | `200 {default?, providers}`; catálogo declarado, sin red                       |
+| `POST`    | `/sessions`                           | `201 {id, createdAt, workspace?, containment}`; cuerpo opcional `{ mode, model }` |
+| `GET`     | `/sessions`                           | `200 {groups, quarantined}`; `workspace: null` es «sin agrupar»                |
+| `GET`     | `/sessions/:id`                       | `200` vista de sesión (ver abajo)                                              |
+| `DELETE`  | `/sessions/:id`                       | `204`                                                                          |
+| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                                  |
+| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                                              |
+| `POST`    | `/sessions/:id/compact`               | `200 {status, reason?, firstKeptEntryId?, tokensBefore?}`; 409 si corre        |
+| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                                        |
+| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                                          |
+| `GET`     | `/approval-rules`                     | `200 {rules}` (solo con almacén de reglas)                                     |
+| `DELETE`  | `/approval-rules/:ruleId`             | `200 {revoked, ruleId}` (solo con almacén de reglas)                           |
+| `OPTIONS` | cualquier ruta registrada             | `204` preflight (solo con allowlist)                                           |
+
+`POST /sessions` acepta `{ mode, model }` y ambos quedan fijos en la cabecera: no hay ruta para
+cambiarlos. `mode` inválido responde `400`; un modo que este despliegue no puede aplicar responde
+`501`. `model` es `{ provider, model }` y se valida contra `GET /models`; una ref desconocida
+responde `400` (`invalid_input`).
 
 Los errores usan un sobre común: `{"error":{"code":"conflict","message":"…"}}`. Códigos: `not_found`
 (404), `conflict` (409), `invalid_input` (400), `payload_too_large` (413), `request_timeout` (408),
@@ -321,7 +330,8 @@ El servidor **falla cerrado**: sin `--token` (y sin `--anonymous`) no arranca; e
 loopback; la única ruta sin autenticación es `GET /health`.
 
 **Vista de sesión (M6, M8, M9).** `GET /sessions/:id` devuelve una proyección con `id`, `createdAt`,
-`workspace?`, `mode`, `status`, `messages`, `lastSeq`, `approvals`, `approvalScopes`,
+`workspace?`, `profile?`, `model?`, `catalog?`, `mode`, `status`, `messages`, `lastSeq`,
+`approvals`, `approvalScopes`,
 `containment?`, `usage?`, `compaction?` y `prompt?`, que reúne lo que un cliente necesita sin
 conocer la composición del árbol. `usage` es la estimación del contexto y los totales de tokens del
 historial; `compaction` la última frontera; `prompt` las secciones replegadas. No monta la sesión:
@@ -364,8 +374,10 @@ bearer.
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual,." hosts/deno/bin.ts web
+deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.agents,$HOME/.rorqual,." \
+  --allow-write="$HOME/.rorqual,." \
+  --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+  hosts/deno/bin.ts web
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web
@@ -376,6 +388,11 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web
 # -> Abre el cliente con el enlace de lanzamiento (un solo uso):
 #    http://127.0.0.1:8787/auth/launch?t=…
 ```
+
+`web` aplica el perfil `dev` cuando no se pasa `--profile`, así que las sesiones nacen con `fs`,
+`run_command` y `http_fetch`, y con aprobación por llamada. En Deno eso exige `--allow-run` con la
+allowlist del despliegue y `bwrap` para `workspace-write`; sin ellos las tools de proceso fallan
+cerradas. `--profile minimal` arranca el cliente sin herramientas.
 
 Atajo de desarrollo: `deno task example:<host>:ui`.
 
@@ -388,7 +405,19 @@ estable entre reinicios, pasa `--token` y usa `POST /auth/exchange` desde un scr
 
 Desde el cliente: barra lateral de sesiones agrupadas por workspace (crear, seleccionar, borrar en
 dos pasos, cuarentena de archivos ilegibles), panel de conversación con historial, tool calls,
-aprobaciones con sus ámbitos, texto en vuelo de `run.delta`, envío y cancelación del run. El stream
+aprobaciones con sus ámbitos, texto en vuelo de `run.delta`, envío y cancelación del run. **Nueva**
+abre un diálogo que elige el **modo de ejecución** (`read-only`, `workspace-write`, `full`) y el
+**proveedor y modelo**; ambos se fijan al crear la sesión y no se cambian en caliente.
+
+El catálogo de modelos se carga (`GET /models`) pero **no se pinta entero**: la tarjeta lista solo
+los ids que la persona agrega a mano, un campo de texto por vez. La validación es de cliente contra
+el catálogo ya cargado; una ruta sin catálogo (`openai-compatible`) acepta el id tal cual. La lista
+corta se guarda en `localStorage`, bajo `rorqual.models.v1`, y no es una credencial ni viaja al
+servidor. El diálogo no ofrece «modelo predeterminado»: hay que agregar y elegir uno; el default del
+despliegue sigue existiendo para la CLI, `serve` y los clientes que omiten el modelo. El botón
+**Detalles** muestra id, workspace, perfil, modelo, modo, contención, uso, compactación y prompt de
+la sesión activa. `GET /execution-modes` y `GET /models` son las rutas que alimentan el diálogo; el
+alta manda `{ mode, model }` en `POST /sessions`. El stream
 se consume con `fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en
 vez de reintentar.
 
@@ -427,12 +456,13 @@ Tres cosas que conviene saber antes de configurarlo:
 - **Un proceso por workspace.** La raíz de `fs`, el `cwd` de `shell` y el `cwd` que pide el editor
   tienen que coincidir. Un `session/new` con otro directorio se rechaza con `-32602` y un mensaje
   que dice cuál es el workspace del proceso; no se finge. `additionalDirectories` tampoco se admite.
-- **Las aprobaciones necesitan una composición que las monte.** Con el perfil `default` no hay nada
-  que aprobar ni archivos que escribir; el agente avisa por `stderr`. Para trabajar de verdad, usa
-  un perfil cuya composición sea `capabilities`:
+- **Las aprobaciones necesitan una composición que las monte.** Con `--profile minimal` no hay nada
+  que aprobar ni archivos que escribir; el agente avisa por `stderr`. El modo `acp` aplica `dev`
+  sin `--profile`, así que el caso normal ya monta `capabilities`:
 
   ```bash
-  rorqual --profile dev acp      # dev declara la composición capabilities
+  rorqual acp                    # aplica dev (capabilities)
+  rorqual --profile minimal acp  # contexto sin herramientas
   ```
 
 - **El plazo de la aprobación pasa al máximo.** En un editor la tarjeta la cierra una persona, y el
@@ -508,19 +538,24 @@ Un **perfil** es un archivo del home que elige una composición registrada en c�
 opciones que esa composición declara. No aporta módulos, rutas ni secretos: es un dato inerte que el
 lanzador valida antes de montar nada.
 
-Un hogar recién creado arranca con dos perfiles sembrados: **`dev`**, que declara el plugin
+Un hogar recién creado arranca con tres perfiles sembrados: **`dev`**, que declara el plugin
 incorporado `capabilities` —`read_file`, `list_dir`, `write_file`, `edit_file`, `remove_path`,
 `make_dir`, `move_path`, `create_symlink`, las tools binarias y `apply_patch`, más `run_command` con
-la allowlist de `shell` del despliegue—, y **`creator`**, que declara la composición de autoría
-y despliegue. Ninguno se aplica solo: sin `--profile dev` o `--profile creator` el arranque sigue
-siendo `default`. La siembra ocurre en el primer arranque que toca el hogar, es idempotente y no
-pisa una declaración existente.
+la allowlist de `shell` del despliegue—, **`minimal`**, que declara la composición `minimal` sin
+herramientas, y **`creator`**, que declara la composición de autoría y despliegue. La siembra ocurre
+en el primer arranque que toca el hogar, es idempotente y no pisa una declaración existente.
+
+`web`, `repl` y `acp` aplican `dev` **sin** `--profile`: son los modos en los que el agente trabaja
+sobre el workspace. `ask`, `serve` y `profile` arrancan en `minimal` salvo que el operador elija un
+perfil. Un `--profile` explícito siempre gana, así que `--profile minimal` es la vuelta al contexto
+sin herramientas.
 
 ```text
 <home>/                       # RORQUAL_HOME o ~/.rorqual
   sessions/<id>.jsonl
   extensions/<id>/
   profiles/dev/profile.json       # sembrado al primer arranque
+  profiles/minimal/profile.json   # sembrado al primer arranque
   profiles/creator/profile.json   # sembrado al primer arranque
   profiles/dev/extensions/index.jsonl
   profiles/dev/extensions/approvals.jsonl
@@ -561,13 +596,15 @@ Reglas que conviene conocer:
 - **`approval.policy` es una tabla por clase de operación** (`shell`, `fs.write`, `fs.delete`,
   `fs.patch`, `web.fetch`, `web.mutate`, `extension.install`, las que declare el despliegue). Lo
   omitido decide `ask`; la política decide primero y las reglas persistentes solo afinan el `ask`.
-- **La composición por defecto sigue siendo `default`.** Un perfil es la forma de elegir
+- **La composición por defecto es `minimal`.** Un perfil es la forma de elegir
   `capabilities`, que monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay
   store. `delegating` es la misma composición más subagentes (M11): registra `subagent_explore`
   —solo lectura— y `subagent_work` —escribe con la política degradada del hijo— y no cambia la
-  superficie de quien no la elige.
-- **Los perfiles de fábrica se siembran, no se imponen.** `profiles/dev/profile.json` y
-  `profiles/creator/profile.json` se escriben solo si faltan; si ya existen no se tocan, aunque no
+  superficie de quien no la elige. Hasta M19 la composición base se llamaba `default`: un perfil que
+  todavía la nombre falla cerrado, y el mensaje trae la reescritura.
+- **Los perfiles de fábrica se siembran, no se imponen.** `profiles/dev/profile.json`,
+  `profiles/minimal/profile.json` y `profiles/creator/profile.json` se escriben solo si faltan; si
+  ya existen no se tocan, aunque no
   validen. En Deno, `run_command` necesita además el permiso de ejecución con la allowlist del
   despliegue:
 

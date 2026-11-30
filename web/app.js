@@ -5,7 +5,8 @@
  * observa y opera el harness por HTTP y SSE, pero no compone componentes ni ejecuta el agente.
  *
  * Es de mismo origen: la cookie `HttpOnly` que deja el enlace de lanzamiento viaja sola en cada
- * petición, así que aquí no hay token, ni base URL configurable, ni `sessionStorage`. El stream se
+ * petición, así que aquí no hay token, ni base URL configurable, ni `sessionStorage`. La lista de
+ * ids de modelo agregados a mano usa `localStorage`; no guarda credenciales. El stream se
  * consume con `fetch` y no con `EventSource` porque así el cliente conoce el estado HTTP —un 401
  * significa que falta el enlace de lanzamiento— y elige el punto de reanudación (`lastSeq`).
  */
@@ -13,6 +14,16 @@ import { ApiError, createApi } from "./lib/api.js"
 import { formatApprovalDetails } from "./lib/approval.js"
 import { createConfirmation } from "./lib/confirm.js"
 import { markdownNodes } from "./lib/markdown.js"
+import {
+  acceptsModel,
+  addModel,
+  catalogModel,
+  MODEL_STORAGE_KEY,
+  modelsFor,
+  parseAddedModels,
+  removeModel,
+  serializeAddedModels,
+} from "./lib/model-catalog.js"
 import {
   initialRunState,
   reduceRunState,
@@ -34,13 +45,29 @@ const els = {
   newSession: document.querySelector("#new-session"),
   quarantine: document.querySelector("#quarantine"),
   title: document.querySelector("#session-title"),
+  meta: document.querySelector("#session-meta"),
   runStatus: document.querySelector("#run-status"),
+  details: document.querySelector("#details"),
   cancel: document.querySelector("#cancel"),
   approvals: document.querySelector("#approvals"),
   transcript: document.querySelector("#transcript"),
   composer: document.querySelector("#composer"),
   input: document.querySelector("#input"),
   send: document.querySelector("#send"),
+  createDialog: document.querySelector("#new-session-dialog"),
+  createMode: document.querySelector("#create-mode"),
+  createModeHelp: document.querySelector("#create-mode-help"),
+  createProvider: document.querySelector("#create-provider"),
+  createModel: document.querySelector("#create-model"),
+  createModelInput: document.querySelector("#create-model-input"),
+  createModelAdd: document.querySelector("#create-model-add"),
+  createModelRemove: document.querySelector("#create-model-remove"),
+  createModelHelp: document.querySelector("#create-model-help"),
+  createCancel: document.querySelector("#create-cancel"),
+  createConfirm: document.querySelector("#create-confirm"),
+  detailsDialog: document.querySelector("#details-dialog"),
+  detailsBody: document.querySelector("#details-body"),
+  detailsClose: document.querySelector("#details-close"),
 }
 
 const state = {
@@ -76,6 +103,34 @@ const state = {
    * @type {ReadonlyArray<"once" | "workspace">}
    */
   approvalScopes: [],
+  /**
+   * Modos de ejecución que el despliegue puede aplicar (`GET /execution-modes`) y default del
+   * store. Se cargan una vez, al abrir el diálogo de alta.
+   *
+   * @type {ReadonlyArray<{ mode: string, available: boolean, enforcement?: string, backend?: string }>}
+   */
+  modes: [],
+  /** @type {string | undefined} */
+  defaultMode: undefined,
+  /**
+   * Catálogo de modelos por ruta (`GET /models`). No se pinta entero: la tarjeta lista solo los
+   * ids que la persona agrega, y este catálogo se usa para validarlos y para leer su metadata.
+   *
+   * @type {ReadonlyArray<{ route: string, dialect: string, source: string, models: ReadonlyArray<{ provider: string, model: string, contextWindow?: number }> }>}
+   */
+  providers: [],
+  /**
+   * Ids agregados a mano por ruta, persistidos en `localStorage` (no en el servidor).
+   *
+   * @type {Readonly<Record<string, readonly string[]>>}
+   */
+  addedModels: {},
+  /**
+   * Detalle vivo de la sesión seleccionada, para la cabecera y el diálogo de detalles.
+   *
+   * @type {Record<string, unknown> | undefined}
+   */
+  detail: undefined,
   /** @type {AbortController | undefined} */
   stream: undefined,
   connection: "conectando",
@@ -109,8 +164,62 @@ const deleteConfirmations = createConfirmation({ onExpire: () => renderSessions(
  */
 const expandedResults = new Set()
 
+/**
+ * Presentación de los modos de ejecución.
+ *
+ * El texto es parte de la promesa: `read-only` no ejecuta procesos (no es «shell de solo lectura»)
+ * y `full` no es «sin límites» (el fs sigue acotado al workspace y la aprobación sigue activa).
+ */
+const MODE_TEXT = Object.freeze({
+  "read-only": {
+    label: "Solo lectura",
+    help: "No escribe archivos ni ejecuta procesos. La red sigue disponible: no es una jaula.",
+  },
+  "workspace-write": {
+    label: "Escritura en el workspace",
+    help: "Los procesos corren aislados y solo escriben dentro del workspace.",
+  },
+  "full": {
+    label: "Acceso total (sin sandbox)",
+    help:
+      "Sin aislamiento de procesos. El fs sigue acotado al workspace y cada llamada sigue pasando por aprobación.",
+  },
+})
+
+function modeLabel(mode) {
+  return MODE_TEXT[mode]?.label ?? mode
+}
+
+function modeHelp(mode) {
+  return MODE_TEXT[mode]?.help ?? "Modo de ejecución del despliegue."
+}
+
 els.refresh.addEventListener("click", () => void loadSessions())
-els.newSession.addEventListener("click", () => void createSession())
+els.newSession.addEventListener("click", () => void openCreateDialog())
+els.details.addEventListener("click", () => void openDetails())
+els.detailsClose.addEventListener("click", () => els.detailsDialog.close())
+els.createCancel.addEventListener("click", () => els.createDialog.close())
+// Un clic en el fondo del diálogo (el propio `<dialog>`) lo cierra, como Escape.
+els.createDialog.addEventListener("click", (event) => {
+  if (event.target === els.createDialog) els.createDialog.close()
+})
+els.detailsDialog.addEventListener("click", (event) => {
+  if (event.target === els.detailsDialog) els.detailsDialog.close()
+})
+els.createConfirm.addEventListener("click", () => void createSession())
+els.createMode.addEventListener("change", () => {
+  els.createModeHelp.textContent = modeHelp(els.createMode.value)
+})
+els.createProvider.addEventListener("change", () => renderCreateModels())
+els.createModel.addEventListener("change", () => updateCreateModelHelp())
+els.createModelAdd.addEventListener("click", () => addCreateModel())
+els.createModelRemove.addEventListener("click", () => removeCreateModel())
+els.createModelInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault()
+    addCreateModel()
+  }
+})
 els.cancel.addEventListener("click", () => void cancelRun())
 els.composer.addEventListener("submit", (event) => {
   event.preventDefault()
@@ -155,10 +264,212 @@ async function loadSessions() {
   }
 }
 
+/**
+ * Abre el alta de sesión y carga lo que el selector necesita.
+ *
+ * El modo y el modelo se eligen **una vez**: viajan en `POST /sessions` y la cabecera los conserva.
+ * No hay ruta para cambiarlos después, así que la UI no finge lo contrario.
+ */
+async function openCreateDialog() {
+  if (!state.api) return
+  clearError()
+  try {
+    await loadCreateOptions()
+    renderCreateForm()
+    if (!els.createDialog.open) els.createDialog.showModal()
+  } catch (error) {
+    noteError(error)
+  }
+}
+
+async function loadCreateOptions() {
+  if (!state.api) return
+  const [modes, models] = await Promise.all([
+    state.api.executionModes(),
+    state.api.listModels(),
+  ])
+  state.modes = Array.isArray(modes?.modes) ? modes.modes : []
+  state.defaultMode = typeof modes?.default === "string" ? modes.default : undefined
+  // El catálogo entero se carga para validar los ids, pero no se pinta: la tarjeta lista solo los
+  // modelos que la persona agregó. Un proveedor sin catálogo (`openai-compatible`) se conserva
+  // porque acepta ids opacos.
+  state.providers = Array.isArray(models?.providers) ? models.providers : []
+  state.addedModels = readAddedModels()
+}
+
+/** Pinta el formulario: modo, proveedor y la lista corta de modelos agregados. */
+function renderCreateForm() {
+  const available = state.modes.filter((entry) => entry.available)
+  const fallback = available.find((entry) => entry.mode === state.defaultMode)?.mode ??
+    available[0]?.mode ?? "full"
+  els.createMode.replaceChildren(
+    ...state.modes.map((entry) =>
+      el("option", {
+        value: entry.mode,
+        text: entry.available ? modeLabel(entry.mode) : `${modeLabel(entry.mode)} (no disponible)`,
+        ...(entry.available ? {} : { disabled: "" }),
+        ...(entry.mode === fallback ? { selected: "" } : {}),
+      })
+    ),
+  )
+  els.createMode.value = fallback
+  els.createModeHelp.textContent = modeHelp(fallback)
+
+  els.createProvider.replaceChildren(
+    el("option", { value: "", text: "Elige un proveedor" }),
+    ...state.providers.map((provider) =>
+      el("option", {
+        value: provider.route,
+        text: providerLabel(provider),
+      })
+    ),
+  )
+  els.createProvider.value = ""
+  els.createModelInput.value = ""
+  renderCreateModels()
+}
+
+/** Rótulo del proveedor; un catálogo vacío se dice, porque habilita ids opacos. */
+function providerLabel(provider) {
+  const catalog = Array.isArray(provider.models) ? provider.models : []
+  return `${provider.route} (${provider.dialect})${catalog.length === 0 ? " · sin catálogo" : ""}`
+}
+
+/** Ruta seleccionada en el diálogo, si hay una. */
+function selectedCreateProvider() {
+  return state.providers.find((entry) => entry.route === els.createProvider.value)
+}
+
+/**
+ * Pinta los modelos agregados del proveedor elegido.
+ *
+ * Sin proveedor no hay lista; con proveedor, el selector solo contiene los ids guardados en este
+ * navegador. Un modelo que ya no está en el catálogo se muestra marcado: el servidor lo rechazaría.
+ */
+function renderCreateModels() {
+  const provider = selectedCreateProvider()
+  const models = provider === undefined ? [] : modelsFor(state.addedModels, provider.route)
+  els.createModel.replaceChildren(
+    el("option", {
+      value: "",
+      text: provider === undefined
+        ? "Elige un proveedor primero"
+        : models.length === 0
+        ? "Sin modelos agregados"
+        : "Elige un modelo",
+      disabled: "",
+      selected: "",
+    }),
+    ...models.map((model) =>
+      el("option", { value: model, text: modelOptionLabel(provider, model) })
+    ),
+  )
+  // Con modelos disponibles, el primero queda elegido; agregar uno también lo selecciona.
+  if (models.length > 0) els.createModel.value = models[0]
+  els.createModel.disabled = models.length === 0
+  els.createModelRemove.disabled = els.createModel.value === ""
+  els.createModelInput.disabled = provider === undefined
+  els.createModelAdd.disabled = provider === undefined
+  updateCreateModelHelp()
+}
+
+/** Rótulo de un id agregado: metadata del catálogo o aviso de que ya no está. */
+function modelOptionLabel(provider, model) {
+  const info = catalogModel(state.providers, provider.route, model)
+  if (info === undefined) {
+    return provider.models.length === 0 ? model : `${model} (fuera del catálogo)`
+  }
+  return info.contextWindow === undefined ? model : `${model} · ${info.contextWindow} tokens`
+}
+
+/** Texto de ayuda del modelo y estado del botón Crear. */
+function updateCreateModelHelp() {
+  const provider = selectedCreateProvider()
+  const model = els.createModel.value
+  let text
+  let error = false
+  if (provider === undefined) {
+    text = "Elige un proveedor y agrega al menos un modelo por id."
+  } else if (model === "") {
+    text = provider.models.length === 0
+      ? "Este proveedor no declara catálogo: agrega el id exacto y se envía tal cual."
+      : "Agrega un modelo por id; la lista se guarda en este navegador."
+  } else if (!acceptsModel(provider, model)) {
+    text = `El modelo no está en el catálogo de ${provider.route}: quítalo o actualiza el id.`
+    error = true
+  } else {
+    const info = catalogModel(state.providers, provider.route, model)
+    text = info?.contextWindow === undefined
+      ? `Se enviará ${provider.route} / ${model}.`
+      : `Se enviará ${provider.route} / ${model} · ${info.contextWindow} tokens.`
+  }
+  els.createModelHelp.textContent = text
+  els.createModelHelp.classList.toggle("error", error)
+  els.createConfirm.disabled = provider === undefined || model === "" || error
+}
+
+/** Agrega el id escrito; valida contra el catálogo antes de guardarlo. */
+function addCreateModel() {
+  const provider = els.createProvider.value
+  const result = addModel(state.addedModels, provider, els.createModelInput.value, state.providers)
+  if (!result.ok) {
+    els.createModelHelp.textContent = result.error
+    els.createModelHelp.classList.add("error")
+    return
+  }
+  state.addedModels = result.added
+  persistAddedModels()
+  els.createModelInput.value = ""
+  renderCreateModels()
+  els.createModel.value = result.model
+  updateCreateModelHelp()
+}
+
+/** Quita el modelo seleccionado de la lista guardada. */
+function removeCreateModel() {
+  const provider = els.createProvider.value
+  const model = els.createModel.value
+  if (provider === "" || model === "") return
+  state.addedModels = removeModel(state.addedModels, provider, model)
+  persistAddedModels()
+  renderCreateModels()
+}
+
+/** `localStorage` puede faltar o fallar (modo privado); el diálogo sigue funcionando sin persistir. */
+function readAddedModels() {
+  try {
+    return parseAddedModels(globalThis.localStorage?.getItem(MODEL_STORAGE_KEY))
+  } catch {
+    return {}
+  }
+}
+
+function persistAddedModels() {
+  try {
+    globalThis.localStorage?.setItem(
+      MODEL_STORAGE_KEY,
+      serializeAddedModels(state.addedModels),
+    )
+  } catch {
+    // Sin persistencia el modelo vale para esta sesión de la página; no es un error de la UI.
+  }
+}
+
+/** Alta con los valores elegidos; sin proveedor o modelo no se manda nada. */
 async function createSession() {
   if (!state.api) return
+  const route = selectedCreateProvider()
+  const model = els.createModel.value
+  if (route === undefined || model === "" || !acceptsModel(route, model)) {
+    updateCreateModelHelp()
+    return
+  }
   try {
-    const created = await state.api.createSession()
+    const created = await state.api.createSession({
+      mode: els.createMode.value === "" ? undefined : els.createMode.value,
+      model: { provider: route.route, model },
+    })
+    els.createDialog.close()
     clearError()
     await loadSessions()
     await selectSession(created.id)
@@ -182,6 +493,7 @@ async function deleteSession(id) {
       state.messages = []
       state.approvals = []
       state.approvalScopes = []
+      state.detail = undefined
       state.run = initialRunState()
       state.streaming = ""
       expandedResults.clear()
@@ -213,6 +525,7 @@ async function selectSession(id) {
   state.messages = []
   state.approvals = []
   state.approvalScopes = []
+  state.detail = undefined
   state.run = initialRunState()
   state.streaming = ""
   expandedResults.clear()
@@ -224,6 +537,7 @@ async function selectSession(id) {
   try {
     const detail = await state.api.getSession(id)
     if (state.selectedId !== id) return
+    state.detail = detail
     state.messages = detail.messages ?? []
     // El detalle trae lo que espera decisión: el stream reanudado desde `lastSeq` no reproduce una
     // solicitud publicada antes de la suscripción, así que un cliente que llega tarde (o recarga)
@@ -232,6 +546,7 @@ async function selectSession(id) {
     state.approvalScopes = detail.approvalScopes ?? []
     state.usage = detail.usage
     state.compaction = detail.compaction
+    renderTitle()
     renderApprovals()
     // El detalle dice si la sesión corre; el estado del run debe nacer de ahí y no de `idle`, o
     // una sesión viva se ve parada y sin cancelación hasta el próximo evento (F3).
@@ -253,9 +568,11 @@ async function refreshDetail() {
   try {
     const detail = await state.api.getSession(id)
     if (state.selectedId !== id) return
+    state.detail = detail
     state.messages = detail.messages ?? []
     state.usage = detail.usage
     state.compaction = detail.compaction
+    renderTitle()
     renderTranscript()
     renderRun()
   } catch (error) {
@@ -729,14 +1046,142 @@ function renderRun() {
   // el envío mientras corre y se deja el compositor para escribir el siguiente mensaje.
   const running = state.run.status === "running"
   els.cancel.disabled = !hasSession || !running
+  els.details.disabled = !hasSession
   els.input.disabled = !hasSession
   els.send.disabled = !hasSession || running
   els.send.title = running ? "Espera a que termine el run o cancélalo" : ""
 }
 
+/**
+ * Título y metadatos de la sesión activa.
+ *
+ * El modo y el modelo salen del detalle: son la frontera y el motor de esta sesión, y no cambian
+ * después del alta. El título del nodo conserva la ruta completa cuando hay `workspace`.
+ */
 function renderTitle() {
   els.title.textContent = state.selectedId ?? "Sin sesión"
-  els.title.title = state.selectedId ?? ""
+  els.title.title = state.detail?.workspace ?? state.selectedId ?? ""
+  els.meta.replaceChildren()
+  if (state.selectedId === undefined) {
+    els.details.disabled = true
+    return
+  }
+  const detail = state.detail
+  if (detail?.mode !== undefined) {
+    els.meta.append(
+      el("span", {
+        class: "badge badge-mode",
+        text: modeLabel(detail.mode),
+        title: modeHelp(detail.mode),
+      }),
+    )
+  }
+  const model = formatModel(detail?.model)
+  if (model !== undefined) {
+    els.meta.append(
+      el("span", { class: "session-model", text: model, title: "Modelo de la sesión" }),
+    )
+  }
+  els.details.disabled = false
+}
+
+/** `provider / modelo` de una ref, o `undefined` si la sesión no declara ninguna. */
+function formatModel(model) {
+  if (typeof model !== "object" || model === null) return undefined
+  const provider = typeof model.provider === "string" ? model.provider : ""
+  const name = typeof model.model === "string" ? model.model : ""
+  if (provider === "" && name === "") return undefined
+  return `${provider} / ${name}`
+}
+
+/**
+ * Abre el detalle de la sesión activa.
+ *
+ * Se relee la vista para que el diálogo no muestre un estado viejo: el stream solo trae eventos, y
+ * el uso, la compactación o el modo registrado no viajan en cada frame.
+ */
+async function openDetails() {
+  if (!state.api || state.selectedId === undefined) return
+  const id = state.selectedId
+  try {
+    const detail = await state.api.getSession(id)
+    if (state.selectedId !== id) return
+    state.detail = detail
+    renderTitle()
+    renderDetails(detail)
+    if (!els.detailsDialog.open) els.detailsDialog.showModal()
+  } catch (error) {
+    noteError(error)
+  }
+}
+
+/** Cuerpo del diálogo de detalles; todo es texto, no HTML del modelo. */
+function renderDetails(detail) {
+  const usage = detail.usage
+  const containment = detail.containment
+  const rows = [
+    ["Sesión", detail.id],
+    ["Creada", formatDate(detail.createdAt)],
+    ["Workspace", detail.workspace ?? "sin declarar"],
+    ["Perfil", detail.profile ?? "el del lanzamiento"],
+    ["Modelo", formatModel(detail.model) ?? "predeterminado del despliegue"],
+    ["Modo", `${modeLabel(detail.mode)} (${detail.mode})`],
+    [
+      "Enforcement",
+      containment === undefined
+        ? "no disponible en este binario"
+        : `${containment.enforcement} · backend ${containment.backend}`,
+    ],
+    ["Estado", `${detail.status} · ${detail.lastSeq ?? 0} evento(s)`],
+    [
+      "Aprobaciones",
+      `${Array.isArray(detail.approvals) ? detail.approvals.length : 0} pendiente(s) · ámbitos ${
+        (detail.approvalScopes ?? []).join(", ") || "—"
+      }`,
+    ],
+    [
+      "Uso",
+      usage === undefined
+        ? "sin medición"
+        : `contexto ~${usage.contextTokens}${
+          usage.limit === undefined ? "" : ` / ${usage.limit}`
+        } · input ${usage.inputTokens} · output ${usage.outputTokens}`,
+    ],
+    [
+      "Compactación",
+      detail.compaction === undefined
+        ? "sin compactaciones"
+        : `corte en ${detail.compaction.tokensBefore} tokens`,
+    ],
+    [
+      "Prompt",
+      Array.isArray(detail.prompt?.sections) && detail.prompt.sections.length > 0
+        ? detail.prompt.sections.map((section) => section.name).join(", ")
+        : "sin prompt",
+    ],
+    ["Mensajes", String(Array.isArray(detail.messages) ? detail.messages.length : 0)],
+  ]
+  els.detailsBody.replaceChildren(
+    el(
+      "dl",
+      { class: "details-list" },
+      rows.flatMap(([term, value]) => [
+        el("dt", { text: term }),
+        el("dd", { text: String(value) }),
+      ]),
+    ),
+    el("p", {
+      class: "details-note",
+      text:
+        "El modo y el modelo se fijan al crear la sesión: no se cambian en caliente. Para otra frontera, crea una sesión nueva.",
+    }),
+  )
+}
+
+function formatDate(value) {
+  if (typeof value !== "string") return "—"
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
 function setConnection(text, kind) {

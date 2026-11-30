@@ -4,7 +4,6 @@ import {
   capabilitiesComposition,
   creatorComposition,
   credentialService,
-  defaultCompositionEntry,
   delegatingComposition,
   fileCredentialStore,
   homeLayout,
@@ -12,6 +11,7 @@ import {
   jsonlApprovalRuleStore,
   llmCache,
   llmTransport,
+  minimalCompositionEntry,
   modelService,
   resolveUserDirectory,
   type SkillsOptions,
@@ -129,11 +129,13 @@ export interface RootEnvironment {
  * Sin `OPENAI_API_KEY` y `OPENAI_MODEL` el LLM falla al primer mensaje, pero `--help`, `--show`,
  * `serve` y `/health` siguen funcionando: la falta de credencial no impide arrancar.
  *
- * Registra dos composiciones: `default`, la de M15, y `capabilities`, la del agente de trabajo. La
- * segunda solo existe cuando hay layout, porque necesita el workspace y —si hay home— el store de
- * extensiones. Con layout monta también las reglas persistentes en `layout.rules` (el home o, con
+ * Registra las composiciones `minimal` (contexto sin herramientas), `capabilities` (agente de
+ * trabajo), `delegating` (con subagentes) y `creator` (autoría y despliegue). Solo `minimal` existe
+ * sin layout: las otras tres necesitan el workspace, y `creator` necesita además el store del perfil
+ * del home. Con layout monta también las reglas persistentes en `layout.rules` (el home o, con
  * `--local`, `<workspace>/.rorqual`); sin esa raíz, `a`/`/approve workspace` falla cerrado. El
- * perfil elige por nombre; sin perfil rige `default`.
+ * perfil elige por nombre; sin perfil rige el implícito del modo (`dev` en web, repl y acp) o
+ * `minimal` cuando el modo no declara uno.
  */
 export function rootOptions(environment: RootEnvironment = {}): RootOptions {
   const {
@@ -194,8 +196,8 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     workspace: layout.workspace,
     fileSystem: nodeSessionFileSystem,
   })
-  // La entrada `default` se comparte por las dos ramas: sólo una se usa.
-  const defaultEntry = defaultCompositionEntry({ instructions, skills })
+  // La entrada `minimal` se comparte por las dos ramas: sólo una se usa.
+  const minimalEntry = minimalCompositionEntry({ instructions, skills })
   // Credenciales (M0c): almacén en `<home>/credentials.json`, archivo y entorno. El valor no entra
   // al perfil, al `.jsonl` ni a `--show`; el servicio no se publica como key del árbol.
   const credentials = credentialService({
@@ -279,8 +281,8 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     ...(containment?.backend === undefined ? {} : { containment: containment.backend }),
     ...(containment === undefined ? {} : { containmentVerdict: containment.verdict }),
     ...(approvalRules === undefined ? {} : { approvalRules }),
-    sessionCompositions: layout === undefined ? [defaultEntry] : [
-      defaultEntry,
+    sessionCompositions: layout === undefined ? [minimalEntry] : [
+      minimalEntry,
       capabilitiesComposition({
         workspace: layout.workspace,
         fileSystem: nodeFileSystem,

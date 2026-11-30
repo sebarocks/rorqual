@@ -82,7 +82,7 @@ function selection(mode: string): Selection {
     root: {},
     options: {},
     source: { kind: "profile", name: "dev", digest: "digest" },
-    composition: "default",
+    composition: "minimal",
   }
 }
 

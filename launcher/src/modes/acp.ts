@@ -33,6 +33,9 @@ const FLAGS: readonly FlagSpec[] = [
 export const acpComposition: Composition<LauncherPorts> = {
   name: "acp",
   description: "Agente ACP v1 por stdin/stdout para un editor.",
+  // El editor espera un agente que edite archivos: sin `--profile` se aplica `dev`. Un despliegue
+  // que quiera solo lectura pasa `--profile minimal` o su propio perfil.
+  defaultProfile: "dev",
   flags: FLAGS,
   components: () => ["acp-server"],
   ports: ["stdin"],

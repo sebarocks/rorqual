@@ -6,7 +6,7 @@
 | Origen       | **S3** y **S4** de M17b, separadas al reclasificar la entrega (b) (D262); preguntas **T2–T4**.                                                                                                          |
 | Ámbito       | Modo `tui`: entrada cruda, editor de línea, historial, multilínea, pegado, renderer, layout y aprobaciones.                                                                                            |
 | Decisiones   | Ninguna. Preguntas abiertas: **T2**, **T3** y **T4**.                                                                                                                                                    |
-| Documentos   | [`archive/m17b-plan.md`](../archive/m17b-plan.md), [`development-log.md`](../development-log.md), [`lanzador.md`](../lanzador.md), [`markdown-cliente-web.md`](../markdown-cliente-web.md), [`a2ui-ui-generativa.md`](../a2ui-ui-generativa.md). |
+| Documentos   | [`archive/m17b-plan.md`](../archive/m17b-plan.md), [`development-log.md`](../development-log.md), [`lanzador.md`](../lanzador.md), [`markdown-cliente-web.md`](../markdown-cliente-web.md), [`a2ui/ui-generativa.md`](../a2ui/ui-generativa.md). |
 | Verificación | No aplica: no hay código.                                                                                                                                                                              |
 
 El REPL es **línea entra, línea sale**: pipeable, sin modo crudo, sin historial y sin redibujo. Esta
@@ -124,6 +124,6 @@ nota es empezar inline para no perder copiar/pegar ni los logs.
 - **P16** queda reducida a los bins publicados, que es publicación; la TUI vive aquí.
 - **M22** ([`markdown-cliente-web.md`](../markdown-cliente-web.md)) aporta el `lexer` y las
   decisiones de render del cliente web; esta nota no reutiliza su DOM.
-- **A2UI** ([`a2ui-ui-generativa.md`](../a2ui-ui-generativa.md)) es la visión del modo web; no
+- **A2UI** ([`a2ui/ui-generativa.md`](../a2ui/ui-generativa.md)) es la visión del modo web; no
   comparte entregas con la TUI.
 - **PTC** ([`ptc.md`](../ptc.md)) y **SDK** ([`sdk.md`](../sdk.md)) son frentes separados.

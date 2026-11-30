@@ -1420,6 +1420,13 @@ export interface SessionStore {
   /** Archivos apartados por no poder leerse; nunca abortan el arranque. */
   quarantined(): readonly QuarantinedSession[]
   remove(id: string): Promise<boolean>
+  /**
+   * Modos de ejecución que este despliegue puede aplicar, con el default de las sesiones nuevas.
+   *
+   * Es opcional para que un store mínimo —o un doble de prueba— no tenga que resolver contención;
+   * el transporte que no lo encuentra solo declara `full`.
+   */
+  executionModes?(): ExecutionModesReport
 }
 
 /**
@@ -3634,6 +3641,18 @@ export function readPlatformCapabilities(value: unknown): PlatformCapabilities {
 export type ExecutionMode = "read-only" | "workspace-write" | "full"
 
 /**
+ * Modos de ejecución en orden de menor a mayor alcance.
+ *
+ * El orden es contrato de presentación y de política: el selector los muestra en este orden y un
+ * tope de despliegue compara por índice.
+ */
+export const EXECUTION_MODES: readonly ExecutionMode[] = Object.freeze([
+  "read-only",
+  "workspace-write",
+  "full",
+])
+
+/**
  * Grado de contención que un backend aplica a un modo.
  *
  * - `full`: el backend cubre todo lo que el modo promete.
@@ -3734,6 +3753,25 @@ export interface ContainmentReport {
   readonly enforcement: ContainmentEnforcement
   /** Nombre del backend, o `"none"` cuando la sesión corre con el comportamiento histórico. */
   readonly backend: string
+}
+
+/**
+ * Un modo de ejecución y si este despliegue puede aplicarlo (M3).
+ *
+ * Lo consume el selector del cliente: `available: false` explica por qué no se ofrece en vez de
+ * dejar que el alta falle con `501`. `enforcement` y `backend` acompañan al modo disponible.
+ */
+export interface ExecutionModeAvailability {
+  readonly mode: ExecutionMode
+  readonly available: boolean
+  readonly enforcement?: ContainmentEnforcement
+  readonly backend?: string
+}
+
+/** Modos que el despliegue puede aplicar y el default de las sesiones nuevas. */
+export interface ExecutionModesReport {
+  readonly defaultMode: ExecutionMode
+  readonly modes: readonly ExecutionModeAvailability[]
 }
 
 /**

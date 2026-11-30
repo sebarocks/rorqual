@@ -62,15 +62,24 @@ export function invalidProfileError(message: string): LauncherError {
   return new LauncherError("invalid_profile", message)
 }
 
-/** Una composición que el registro del arnés no declara. */
+/**
+ * Una composición que el registro del arnés no declara.
+ *
+ * `default` fue el nombre de la composición base hasta M19, cuando pasó a `minimal`. Un perfil que
+ * todavía la nombre falla cerrado —no se traduce en silencio—, pero el mensaje dice la reescritura
+ * en vez de dejar que la persona adivine qué desapareció.
+ */
 export function unknownCompositionError(
   name: string,
   known: readonly string[],
 ): LauncherError {
   const list = known.length === 0 ? "none" : known.join(", ")
+  const hint = name === "default" && known.includes("minimal")
+    ? '; "default" is now "minimal": rewrite the profile'
+    : ""
   return new LauncherError(
     "unknown_composition",
-    `unknown composition "${name}"; known compositions: ${list}`,
+    `unknown composition "${name}"; known compositions: ${list}${hint}`,
   )
 }
 

@@ -18,7 +18,7 @@ cuál fue una dirección. No es un plan de implementación: las entregas viven e
 
 Las definiciones de los niveles estaban dispersas:
 [`serve-plugin-first.md`](serve-plugin-first.md#L44-L80) las cita para justificar que su plan se
-queda en el nivel 2, [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md) §11 las usa para situar la UI,
+queda en el nivel 2, [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) §11 las usa para situar la UI,
 y [`archive/fase-14-plan.md`](archive/fase-14-plan.md#L357-L371) registra el nivel 3 como dirección
 no comprometida. Faltaba un documento que las reuniera y dijera, sin ambigüedad, qué es cada una.
 
@@ -238,7 +238,7 @@ puerta abierta a un plugin de UI en el nivel 3.
 
 ### 7.3 A2UI
 
-[`a2ui-ui-generativa.md`](a2ui-ui-generativa.md) propone una UI declarativa como contrato: el agente
+[`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) propone una UI declarativa como contrato: el agente
 y los plugins describen superficies en JSON y el renderer las dibuja. Encaja con el nivel 3 porque
 evita plugins de UI con código en la página, pero el documento no decide el nivel 3. Es una pieza
 posible, no una entrega.
@@ -321,7 +321,7 @@ queda una estación por delante del nivel 2.
 
 - Plugin-first y niveles: [`plugin-first.md`](plugin-first.md), D131;
   [`serve-plugin-first.md`](serve-plugin-first.md) §3;
-  [`a2ui-ui-generativa.md`](a2ui-ui-generativa.md) §11.
+  [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) §11.
 - Nivel 2 histórico: [`modelo-extensiones.md`](modelo-extensiones.md),
   [`archive/fase-14-plan.md`](archive/fase-14-plan.md), [`development-log.md`](development-log.md)
   D156–D173.

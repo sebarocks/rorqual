@@ -185,7 +185,7 @@ export interface Selection {
   /** Opciones del modo, ya validadas por sus flags. */
   readonly options: Readonly<Record<string, unknown>>
   readonly source: SelectionSource
-  /** Composición de sesión elegida; `default` cuando nadie la declara. */
+  /** Composición de sesión elegida; `minimal` cuando nadie la declara (M19). */
   readonly composition: string
   /** Opciones por capacidad declaradas por el perfil; el registro las valida (M13.3). */
   readonly capabilities?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
@@ -262,6 +262,16 @@ export interface Composition<P extends LauncherPorts> {
   readonly name: string
   readonly description: string
   readonly flags: readonly FlagSpec[]
+  /**
+   * Perfil que se aplica cuando la línea de comandos no trae `--profile` y este es el modo
+   * seleccionado.
+   *
+   * Es un nombre del home, no una composición: el lanzador lo carga como cualquier perfil, con su
+   * declaración y sus artefactos. Si el home no tiene lector o el perfil no existe, el arranque
+   * sigue con la composición `minimal` y lo informa por diagnóstico. Un `--profile` explícito
+   * siempre gana.
+   */
+  readonly defaultProfile?: string
   /**
    * Claves que los componentes del modo publican en el árbol del proceso.
    *
@@ -386,7 +396,7 @@ export interface RootOptions {
   readonly events?: {
     readonly onError?: (error: unknown, source: ObserverSource) => void
   }
-  /** Azúcar: una composición sin nombre que el registro expone como `default`. */
+  /** Azúcar: una composición sin nombre que el registro expone como `minimal`. */
   readonly sessionComposition?: Component | readonly Component[]
   /** Composiciones de sesión registradas en código; el perfil elige una por nombre (M13.3). */
   readonly sessionCompositions?: readonly SessionCompositionEntry[]

@@ -1,6 +1,6 @@
 /** Gramática del lanzador: modos, flags, secretos y comandos de presentación (M15.1). */
 import { assertEquals, assertThrows } from "@std/assert"
-import { parse, ROOT_FLAGS } from "../src/args.ts"
+import { parse, readModeRequest, ROOT_FLAGS } from "../src/args.ts"
 import { LauncherError } from "../src/errors.ts"
 import { defaultModes } from "../src/modes/modes.ts"
 import type { Parsed, Selection, SelectionSeed } from "../src/contracts.ts"
@@ -39,8 +39,21 @@ Deno.test("parse: repl arranca con los defaults del lanzador", () => {
     root: { executionMode: "full", local: false },
     options: {},
     source: { kind: "argv" },
-    composition: "default",
+    composition: "minimal",
   })
+})
+
+Deno.test("readModeRequest: encuentra el modo y salta los flags raíz con valor", () => {
+  assertEquals(readModeRequest(["web"]), "web")
+  assertEquals(readModeRequest(["--execution-mode", "workspace-write", "web"]), "web")
+  assertEquals(readModeRequest(["--execution-mode=workspace-write", "web"]), "web")
+  assertEquals(readModeRequest(["--local", "repl"]), "repl")
+  assertEquals(readModeRequest(["--show", "repl", "--json"]), "repl")
+  assertEquals(readModeRequest(["--show"]), undefined)
+  assertEquals(readModeRequest(["--help"]), undefined)
+  assertEquals(readModeRequest(["--list-modes"]), undefined)
+  assertEquals(readModeRequest(["providers", "list"]), undefined)
+  assertEquals(readModeRequest([]), undefined)
 })
 
 Deno.test("parse: --local aterriza en root y es el único cambio", () => {

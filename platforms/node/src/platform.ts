@@ -555,7 +555,16 @@ export const nodeEnvironment = (): Readonly<Record<string, string>> => {
  */
 export const nodeServe: ServeFn = (options, handler) => {
   const server: Server = createServer((request, response) => {
-    void respond(request, response, handler)
+    // Un rechazo sin manejar de `respond` tumba el proceso: el caso normal es que el navegador
+    // cierre un stream SSE a medias y `pipeline` rechace con `ERR_STREAM_PREMATURE_CLOSE`. Eso no
+    // es un fallo del servidor, así que se absorbe; un error real sí se informa y corta la
+    // respuesta.
+    void respond(request, response, handler).catch((error: unknown) => {
+      if (isClientAbort(error)) return
+      console.error("http: response failed:", error)
+      if (!response.headersSent) response.statusCode = 500
+      response.destroy(error instanceof Error ? error : undefined)
+    })
   })
 
   const closed = new Promise<void>((resolve) => server.once("close", () => resolve()))
@@ -585,6 +594,19 @@ export const nodeServe: ServeFn = (options, handler) => {
   })
 
   return { shutdown }
+}
+
+/**
+ * ¿El fallo es el cliente que se fue?
+ *
+ * `pipeline` informa `ERR_STREAM_PREMATURE_CLOSE` cuando la respuesta se corta a medias —un stream
+ * SSE cuyo navegador cerró la pestaña— y `ECONNRESET`/`EPIPE` cuando el socket ya no está. Ninguno
+ * es un error del servidor: se absorben en vez de tumbar el proceso.
+ */
+function isClientAbort(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  const code = (error as { readonly code?: unknown }).code
+  return code === "ERR_STREAM_PREMATURE_CLOSE" || code === "ECONNRESET" || code === "EPIPE"
 }
 
 /** Traduce una petición de Node a `Request` y el `Response` de la capacidad a la respuesta. */

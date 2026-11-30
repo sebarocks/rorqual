@@ -99,8 +99,38 @@ export function createApi(options) {
      * sesiones siguen planas en el almacenamiento; el grupo es una proyección de la cabecera.
      */
     listSessions: () => request("/sessions"),
-    /** `POST /sessions` — `{ id, createdAt, workspace?, containment }`. */
-    createSession: () => request("/sessions", { method: "POST" }),
+    /**
+     * `POST /sessions` — `{ id, createdAt, workspace?, containment }`.
+     *
+     * `options.mode` y `options.model` se fijan al crear y no se pueden cambiar después: la
+     * cabecera de la sesión los conserva. Sin cuerpo, el servidor aplica sus defaults.
+     *
+     * @param {{ mode?: string, model?: { provider: string, model: string } }} [options]
+     */
+    createSession: (options = {}) => {
+      const body = {
+        ...(options.mode === undefined ? {} : { mode: options.mode }),
+        ...(options.model === undefined ? {} : { model: options.model }),
+      }
+      return request("/sessions", {
+        method: "POST",
+        ...(Object.keys(body).length === 0 ? {} : { body }),
+      })
+    },
+    /**
+     * `GET /execution-modes` — `{ default, modes: [{ mode, available, enforcement?, backend? }] }`.
+     *
+     * Los modos que este despliegue puede aplicar. Un modo con `available: false` no se ofrece:
+     * el alta fallaría cerrada.
+     */
+    executionModes: () => request("/execution-modes"),
+    /**
+     * `GET /models` — `{ default?, providers: [{ route, dialect, source, models }] }`.
+     *
+     * Catálogo navegable, sin red: lo que las rutas registradas declaran. Un proveedor sin
+     * catálogo aparece con `models: []` y no se ofrece en el selector.
+     */
+    listModels: () => request("/models"),
     /**
      * `GET /sessions/:id` — la vista de sesión (M6): `{ id, createdAt, workspace?, mode, status,
      * messages, lastSeq, approvals, approvalScopes, containment? }`.

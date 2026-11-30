@@ -46,7 +46,8 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
 - **La composición `capabilities` (M13)** monta `approval` con política `ask`, `fs` **escribible**
   con sus tools y el host de extensiones cuando hay store. Las puertas de la escritura siguen siendo
   el modo de la sesión y la aprobación por llamada, pero la composición decide que la capacidad
-  **puede** escribir: sin perfil rige `default`, que no la monta.
+  **puede** escribir: `web`, `repl` y `acp` aplican `dev` sin `--profile`; `ask`, `serve` y el resto
+  rigen `minimal`, que no la monta.
 - **La tabla de aprobación del perfil (M13)** permite fijar `allow`, `ask` o `deny` por clase de
   operación. La política decide primero y las reglas del workspace solo afinan el `ask`, así que un
   `deny` del perfil no lo revierte una regla. Es una palanca real, visible en `--show` y en el
@@ -206,6 +207,24 @@ workspace en las dos: sin ella, `write_file` falla con `NotCapable` aunque la ra
 permita. Por eso las tareas `example:deno:*` y la guía conceden `--allow-write="$HOME/.rorqual,."`,
 mientras que la receta de contenedor de §4 la deja fuera a propósito: ahí el workspace se monta como
 autoridad de solo lectura y el estado vive en el home.
+
+**El modo no cambia en caliente.** Se elige al crear la sesión y la cabecera lo conserva; no hay
+ruta HTTP ni método del store para cambiarlo. DSH sí lo hace: `setSandboxMode(session, mode)` anexa
+un evento `sandbox/mode` al log de la sesión, la política efectiva es
+`grant explícito ?? fold(eventos) ?? default del despliegue`, se aplica en la **siguiente** llamada
+confinada y sobrevive al reinicio por replay; el selector de permisos de su Web GUI empaqueta sandbox
+y política de aprobación, y `full` pide una confirmación de riesgo. Portarlo a Rorqual no es un
+cambio de UI: hoy `containment` es un servicio congelado que `fs` y `shell` consultan por llamada, el
+modo está en la cabecera v3, las tools MCP se filtran al montar y los subagentes heredan la frontera
+por valor. Hacerlo bien exige un registro de modo durable (con subida de versión del `.jsonl`), un
+servicio derivado en vez de congelado, filtrado MCP por llamada y una ruta de cambio. Queda como
+trabajo aparte; el selector actual es inmutable al crear a propósito.
+
+**El selector no es un tope.** `POST /sessions` acepta `{ mode }` de cualquier principal
+autenticado y no lo compara con el `--execution-mode` del despliegue: ese flag es el **default** de
+las sesiones nuevas, no un máximo. Un cliente con cookie o bearer puede crear una sesión `full`
+aunque el proceso se arrancara con otro modo. Si el despliegue necesita un techo, hoy no hay un flag
+que lo fije; es una decisión pendiente, no una promesa de este documento.
 
 ## 6. Recomendaciones
 

@@ -153,6 +153,36 @@ Deno.test("createApi manda Bearer y devuelve el JSON", async () => {
   assertEquals(new Headers(calls[0].init?.headers).get("authorization"), "Bearer tok")
 })
 
+Deno.test("createApi manda modo y modelo en el alta y conserva el cuerpo vacío", async () => {
+  const bodies: Array<string | undefined> = []
+  const fetchImpl = (_input: string | URL | Request, init?: RequestInit) => {
+    bodies.push(typeof init?.body === "string" ? init.body : undefined)
+    return Promise.resolve(new Response('{"id":"a","createdAt":"now"}', { status: 201 }))
+  }
+  const api = createApi({ baseUrl: "http://harness.test", token: "tok", fetchImpl })
+  await api.createSession()
+  await api.createSession({ mode: "workspace-write" })
+  await api.createSession({ mode: "read-only", model: { provider: "p", model: "m" } })
+  assertEquals(bodies[0], undefined)
+  assertEquals(JSON.parse(bodies[1] as string), { mode: "workspace-write" })
+  assertEquals(JSON.parse(bodies[2] as string), {
+    mode: "read-only",
+    model: { provider: "p", model: "m" },
+  })
+})
+
+Deno.test("createApi pide modos y catálogo de modelos por sus rutas", async () => {
+  const urls: string[] = []
+  const fetchImpl = (input: string | URL | Request) => {
+    urls.push(String(input))
+    return Promise.resolve(new Response("{}", { status: 200 }))
+  }
+  const api = createApi({ baseUrl: "http://harness.test", token: "tok", fetchImpl })
+  await api.executionModes()
+  await api.listModels()
+  assertEquals(urls, ["http://harness.test/execution-modes", "http://harness.test/models"])
+})
+
 Deno.test("createApi mapea el sobre de error a ApiError", async () => {
   const fetchImpl = () =>
     Promise.resolve(

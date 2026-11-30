@@ -652,3 +652,163 @@ textarea:focus {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/*
+ * Diálogos del shell (M19): alta de sesión y detalle. `dialog` nativo para que Escape y el foco
+ * funcionen sin un modal propio; el fondo usa `::backdrop`.
+ */
+.dialog {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  padding: 0;
+  width: min(32rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.dialog-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1rem;
+  overflow: auto;
+  max-height: calc(100dvh - 2rem);
+}
+
+.dialog-form h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.dialog-note,
+.details-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.field select {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.5rem;
+}
+
+.field select:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.field-help {
+  margin: -0.25rem 0 0.25rem;
+  min-height: 1.1rem;
+  color: var(--muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+
+button.primary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* Metadatos de la sesión: modo y modelo junto al título, sin competir con el estado del run. */
+.session-meta {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.session-model {
+  font-family: ui-monospace, monospace;
+  font-size: 0.72rem;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 18rem;
+}
+
+.badge-mode {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
+.details-body {
+  overflow: auto;
+}
+
+.details-list {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.3rem 0.8rem;
+  margin: 0 0 0.8rem;
+  font-size: 0.82rem;
+}
+
+.details-list dt {
+  color: var(--muted);
+}
+
+.details-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, monospace;
+}
+
+/* Fila de campo con control y acción: modelo + Quitar, id + Agregar. */
+.field-row {
+  display: flex;
+  gap: 0.4rem;
+  align-items: stretch;
+}
+
+.field-row select,
+.field-row input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 0.35rem 0.5rem;
+}
+
+.field-row button {
+  flex: none;
+}
+
+.field-help.error {
+  color: var(--danger);
+}
+
+/* La selección de modelo lista solo los ids agregados; el texto largo se recorta. */
+.field-row select {
+  text-overflow: ellipsis;
+}

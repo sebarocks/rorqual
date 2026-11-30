@@ -1,6 +1,7 @@
 // Rorqual: el harness y el agente, construido sobre la API pública de Stroma.
 export {
   asFsVersion,
+  EXECUTION_MODES,
   isJsonSerializable,
   isVeto,
   PLATFORM_CAPABILITIES,
@@ -59,6 +60,8 @@ export type {
   DispatchMode,
   EventStreamOptions,
   ExecutionMode,
+  ExecutionModeAvailability,
+  ExecutionModesReport,
   ExtensionDeployInfo,
   ExtensionDeployment,
   ExtensionFormat,
@@ -270,10 +273,10 @@ export {
   type CapabilityOptions,
   creatorComposition,
   defaultComposition,
-  defaultCompositionEntry,
   type DefaultCompositionOptions,
   defaultNodes,
   delegatingComposition,
+  minimalCompositionEntry,
   SESSION_STORE_KEYS,
   type SessionCompositionEntry,
   type SessionNode,

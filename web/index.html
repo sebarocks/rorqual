@@ -30,7 +30,9 @@
       <section class="conversation">
         <header class="conversation-head">
           <h2 id="session-title">Sin sesión</h2>
+          <span id="session-meta" class="session-meta"></span>
           <span id="run-status" class="badge badge-idle">idle</span>
+          <button id="details" type="button" disabled>Detalles</button>
           <button id="cancel" type="button" disabled>Cancelar</button>
         </header>
         <section id="approvals" class="approvals" hidden></section>
@@ -44,6 +46,60 @@
         </form>
       </section>
     </main>
+
+    <dialog id="new-session-dialog" class="dialog">
+      <div class="dialog-form">
+        <h2>Nueva sesión</h2>
+        <p class="dialog-note">
+          El modo y el modelo se fijan al crear la sesión y no se pueden cambiar después.
+        </p>
+        <label class="field">
+          <span>Modo de ejecución</span>
+          <select id="create-mode"></select>
+        </label>
+        <p id="create-mode-help" class="field-help"></p>
+        <label class="field">
+          <span>Proveedor</span>
+          <select id="create-provider"></select>
+        </label>
+        <label class="field">
+          <span>Modelo</span>
+          <div class="field-row">
+            <select id="create-model"></select>
+            <button id="create-model-remove" type="button" disabled>Quitar</button>
+          </div>
+        </label>
+        <label class="field">
+          <span>Agregar modelo por id</span>
+          <div class="field-row">
+            <input
+              id="create-model-input"
+              type="text"
+              placeholder="id exacto del modelo"
+              autocomplete="off"
+              spellcheck="false"
+              disabled
+            />
+            <button id="create-model-add" type="button" disabled>Agregar</button>
+          </div>
+        </label>
+        <p id="create-model-help" class="field-help"></p>
+        <div class="dialog-actions">
+          <button id="create-cancel" type="button">Cancelar</button>
+          <button id="create-confirm" type="button" class="primary" disabled>Crear</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="details-dialog" class="dialog">
+      <div class="dialog-form">
+        <h2>Detalles de la sesión</h2>
+        <div id="details-body" class="details-body"></div>
+        <div class="dialog-actions">
+          <button id="details-close" type="button">Cerrar</button>
+        </div>
+      </div>
+    </dialog>
 
     <script type="module" src="./app.js"></script>
   </body>

@@ -15,9 +15,12 @@ import {
   type ApprovalDecision,
   type ApprovalRequest,
   type ApprovalRuleStore,
+  type ExecutionMode,
   type HttpSurfaceRoute,
   type HttpWire,
   isJsonSerializable,
+  type ModelRef,
+  type ModelService,
   type SessionCreateOptions,
   UNSERIALIZABLE,
 } from "./contracts.ts"
@@ -60,20 +63,82 @@ export function sessionRoutesComponent(options: SessionRoutesOptions = {}): Comp
   const body = resolveBodyOptions(options)
   return {
     inject: ["http", "http.wire", "sessionStore", "sessionRuns", "runManager"],
+    // `models` es del kernel y puede faltar en una composición mínima: el catálogo de modelos se
+    // publica solo si está, y el alta sigue aceptando un cuerpo sin modelo.
+    optional: ["models"],
     provide: [],
     apply: async function* (ctx) {
       const wire = ctx.get("http.wire") as HttpWire
+      const models = ctx.get("models", false) as ModelService | undefined
       const routes: readonly HttpSurfaceRoute[] = [
+        {
+          method: "GET",
+          path: "/execution-modes",
+          access: "principal",
+          handler: () => {
+            // El selector del cliente necesita saber qué modos aplica **este** despliegue antes de
+            // ofrecerlos: pedir uno imposible falla cerrado en el alta, pero un selector que
+            // ofrece una opción que responde 501 es una trampa. `executionModes` es opcional para
+            // no romper un store que no lo implemente: en ese caso solo se declara `full`.
+            const report = ctx.sessionStore.executionModes?.() ?? {
+              defaultMode: "full" as const,
+              modes: [{
+                mode: "full" as const,
+                available: true,
+                enforcement: "none" as const,
+                backend: "none",
+              }],
+            }
+            return wire.json(200, {
+              default: report.defaultMode,
+              modes: report.modes.map((entry) =>
+                entry.available
+                  ? {
+                    mode: entry.mode,
+                    available: true,
+                    ...(entry.enforcement === undefined ? {} : { enforcement: entry.enforcement }),
+                    ...(entry.backend === undefined ? {} : { backend: entry.backend }),
+                  }
+                  : { mode: entry.mode, available: false }
+              ),
+            })
+          },
+        },
+        {
+          method: "GET",
+          path: "/models",
+          access: "principal",
+          handler: () => {
+            if (models === undefined) return wire.json(200, { providers: [] })
+            const defaultRef = models.default
+            return wire.json(200, {
+              ...(defaultRef === undefined ? {} : { default: defaultRef }),
+              providers: models.providers().map((provider) => ({
+                route: provider.route,
+                dialect: provider.dialect,
+                source: provider.source,
+                models: provider.models.map((info) => ({
+                  provider: info.ref.provider,
+                  model: info.ref.model,
+                  ...(info.contextWindow === undefined
+                    ? {}
+                    : { contextWindow: info.contextWindow }),
+                })),
+              })),
+            })
+          },
+        },
         {
           method: "POST",
           path: "/sessions",
           access: "principal",
           handler: async (request) => {
-            // El modo es opcional: un cliente sin cuerpo crea la sesión con el default del
-            // store. Se lee el cuerpo solo para aceptar `{ mode }`.
+            // El modo y el modelo son opcionales: un cliente sin cuerpo crea la sesión con los
+            // defaults del store. El cuerpo elige lo que es inmutable al crear.
             const session = await ctx.sessionStore.create(
               readSessionCreate(
                 await readJsonBody(request, body.maxBodyBytes, body.bodyTimeoutMs),
+                models,
               ),
             )
             // El reporte viaja proyectado: el servicio del árbol lleva `confine` y firmas, que no
@@ -379,21 +444,74 @@ function readApprovalDecision(body: unknown): ApprovalDecision {
   }
 }
 
-/** Valida el cuerpo del alta de sesión (M3). */
-function readSessionCreate(body: unknown): SessionCreateOptions {
+/**
+ * Valida el cuerpo del alta de sesión (M3).
+ *
+ * `mode` y `model` son inmutables para la sesión: se eligen aquí y la cabecera los conserva. El
+ * resto del cuerpo se ignora a propósito; un cliente no decide la composición ni el workspace.
+ */
+function readSessionCreate(body: unknown, models?: ModelService): SessionCreateOptions {
   if (body === undefined || body === null) return {}
   if (!isRecord(body)) {
-    throw new HarnessError("invalid_input", "Body must be JSON of the form { mode }")
+    throw new HarnessError("invalid_input", "Body must be JSON of the form { mode, model }")
   }
-  if (body.mode === undefined) return {}
+  const mode = body.mode === undefined ? undefined : readSessionMode(body.mode)
+  const model = body.model === undefined ? undefined : readSessionModel(body.model, models)
+  return {
+    ...(mode === undefined ? {} : { mode }),
+    ...(model === undefined ? {} : { model }),
+  }
+}
+
+function readSessionMode(value: unknown): ExecutionMode {
   try {
-    return { mode: readExecutionMode(body.mode) }
+    return readExecutionMode(value)
   } catch {
     throw new HarnessError(
       "invalid_input",
       "mode must be 'read-only', 'workspace-write' or 'full'",
     )
   }
+}
+
+/**
+ * Ref de modelo del alta, validada contra el catálogo vigente.
+ *
+ * La forma se valida siempre; la pertenencia, solo cuando hay servicio y la ruta declara catálogo.
+ * Una ruta sin catálogo acepta el string exacto —el plugin puede resolver modelos opacos— y la
+ * sesión falla cerrada al montar si no lo conoce. Sin servicio, la ref viaja y el store decide.
+ */
+function readSessionModel(value: unknown, models?: ModelService): ModelRef {
+  if (!isRecord(value)) {
+    throw new HarnessError(
+      "invalid_input",
+      "model must be an object of the form { provider, model }",
+    )
+  }
+  const provider = value.provider
+  const model = value.model
+  if (typeof provider !== "string" || provider.length === 0) {
+    throw new HarnessError("invalid_input", "model.provider must be a non-empty string")
+  }
+  if (typeof model !== "string" || model.length === 0) {
+    throw new HarnessError("invalid_input", "model.model must be a non-empty string")
+  }
+  const ref: ModelRef = { provider, model }
+  if (models === undefined) return ref
+  const route = models.providers().find((candidate) => candidate.route === provider)
+  if (route === undefined) {
+    throw new HarnessError("invalid_input", `unknown provider "${provider}"`)
+  }
+  if (
+    route.models.length > 0 &&
+    !route.models.some((candidate) => candidate.ref.model === model)
+  ) {
+    throw new HarnessError(
+      "invalid_input",
+      `model "${model}" is not in the catalog of provider "${provider}"`,
+    )
+  }
+  return ref
 }
 
 /**

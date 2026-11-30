@@ -46,6 +46,7 @@ export const ASSET_ENTRIES: readonly AssetEntry[] = Object.freeze([
   { route: "/lib/approval.js", file: "lib/approval.js", contentType: JS },
   { route: "/lib/confirm.js", file: "lib/confirm.js", contentType: JS },
   { route: "/lib/markdown.js", file: "lib/markdown.js", contentType: JS },
+  { route: "/lib/model-catalog.js", file: "lib/model-catalog.js", contentType: JS },
   { route: "/lib/run-state.js", file: "lib/run-state.js", contentType: JS },
   { route: "/lib/sse.js", file: "lib/sse.js", contentType: JS },
   { route: "/lib/streaming.js", file: "lib/streaming.js", contentType: JS },

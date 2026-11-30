@@ -93,6 +93,10 @@ const FLAGS: readonly FlagSpec[] = [
 export const webComposition: Composition<LauncherPorts> = {
   name: "web",
   description: "API HTTP, stream SSE y cliente web en el mismo origen.",
+  // El cliente web trabaja sobre el workspace: sin perfil explícito se aplica `dev` para que las
+  // sesiones nazcan con `fs`, `run_command` y `http_fetch`. `--profile minimal` recupera el árbol
+  // sin herramientas.
+  defaultProfile: "dev",
   flags: FLAGS,
   // El carrier publica `http`; el plan del perfil lo cuenta como disponible del ámbito `profile`
   // para que una superficie que lo inyecta se resuelva (A2.2).

@@ -14,6 +14,7 @@ import {
   nodeEnvironment,
   nodeFileSystem,
   nodePathStyle,
+  nodeServe,
   nodeTerminal,
   translateSystemError,
 } from "../mod.ts"
@@ -107,3 +108,54 @@ test("nodeCredentialFileSystem crea el secreto con 0600 y lo publica atómicamen
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test("nodeServe absorbe el cierre de un stream del cliente", async () => {
+  const server = new AbortController()
+  const addresses: Array<{ hostname: string; port: number }> = []
+  const handle = nodeServe({
+    hostname: "127.0.0.1",
+    port: 0,
+    signal: server.signal,
+    onListen: (address) => addresses.push(address as { hostname: string; port: number }),
+  }, (request) => {
+    if (new URL(request.url).pathname !== "/stream") {
+      return Promise.resolve(new Response("ok"))
+    }
+    // Un cuerpo que entrega un trozo y no cierra: el cliente corta a medias y `pipeline` rechaza
+    // con `ERR_STREAM_PREMATURE_CLOSE`. El servidor debe seguir vivo.
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode("data: hola\n\n"))
+      },
+    })
+    return Promise.resolve(
+      new Response(body, { headers: { "content-type": "text/event-stream" } }),
+    )
+  })
+  try {
+    await waitFor(() => addresses.length === 1)
+    const base = `http://127.0.0.1:${addresses[0]!.port}`
+    const client = new AbortController()
+    const response = await fetch(`${base}/stream`, { signal: client.signal })
+    const reader = response.body!.getReader()
+    await reader.read()
+    client.abort()
+    await reader.cancel().catch(() => undefined)
+    // Sin el manejo del rechazo, el proceso de Node caería aquí.
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const again = await fetch(`${base}/health`)
+    assertEquals(again.status, 200)
+    assertEquals(await again.text(), "ok")
+  } finally {
+    server.abort()
+    await handle.shutdown()
+  }
+})
+
+async function waitFor(predicate: () => boolean): Promise<void> {
+  for (let attempt = 0; attempt < 200; attempt++) {
+    if (predicate()) return
+    await new Promise((resolve) => setTimeout(resolve, 5))
+  }
+  throw new Error("timed out waiting for the server to listen")
+}

@@ -70,7 +70,10 @@ export interface DefaultCompositionOptions {
 }
 
 /**
- * Devuelve la composición de sesión recomendada: prompt, entorno, instrucciones y agente.
+ * Devuelve el árbol base de sesión: prompt, entorno, instrucciones y agente.
+ *
+ * Lo comparten `minimal`, `capabilities`, `delegating` y `creator`; `default` no es un nombre
+ * registrado desde M19, cuando la composición base pasó a llamarse `minimal`.
  *
  * La compactación se monta por defecto porque requiere el árbol durable del store: una composición
  * sobre `memorySessionProvider` falla cerrado en vez de fingir que compacta.
@@ -156,13 +159,19 @@ export interface SessionCompositionEntry {
   readonly build: (options: CapabilityOptions) => readonly SessionNode[]
 }
 
-/** Entrada `default`: el contexto del entrypoint, sin opciones por capacidad. */
-export function defaultCompositionEntry(
+/**
+ * Entrada `minimal`: el contexto del entrypoint, sin opciones por capacidad.
+ *
+ * Es la composición que queda cuando no hay perfil, y su nombre dice lo que monta. El perfil
+ * implícito lo decide el lanzador: `web`, `repl` y `acp` aplican `dev` cuando no se pasa
+ * `--profile` (M19).
+ */
+export function minimalCompositionEntry(
   options: DefaultCompositionOptions = {},
   description =
     "Contexto de sesión: prompt, entorno, instrucciones, medidor, compactación y agente.",
 ): SessionCompositionEntry {
-  return { name: "default", description, build: () => defaultNodes(options) }
+  return { name: "minimal", description, build: () => defaultNodes(options) }
 }
 
 /** Lo que el despliegue aporta a la composición de capacidades. */

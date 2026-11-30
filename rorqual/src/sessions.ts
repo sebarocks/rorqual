@@ -1,4 +1,5 @@
 import { type Component, Context, type Services } from "@stroma/core"
+import { EXECUTION_MODES } from "./contracts.ts"
 import type {
   Agent,
   ApprovalAudit,
@@ -7,6 +8,7 @@ import type {
   CompactionInfo,
   ContainmentService,
   ExecutionMode,
+  ExecutionModesReport,
   ExtensionDeployInfo,
   ExtensionDeployment,
   ExtensionMount,
@@ -933,6 +935,28 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
    * son los vivos; si no, las aprobaciones están vacías porque no hay servicio al que preguntar y
    * una lectura no debe materializar la sesión (D61).
    */
+  /**
+   * Modos que este despliegue puede aplicar y el default del store (M3).
+   *
+   * El selector del cliente lo lee antes de crear: ofrecer un modo que el alta rechazaría con
+   * `501` sería una trampa. Se calcula con el backend, no con el store montado, así que no
+   * materializa ninguna sesión.
+   */
+  executionModes(): ExecutionModesReport {
+    return {
+      defaultMode: this.#defaultContainment.mode,
+      modes: EXECUTION_MODES.map((mode) => {
+        const containment = resolveContainment(mode, this.#sandbox)
+        return containment === undefined ? { mode, available: false } : {
+          mode,
+          available: true,
+          enforcement: containment.enforcement,
+          backend: containment.backend,
+        }
+      }),
+    }
+  }
+
   view(id: string): SessionView | undefined {
     const entry = this.#sessions.get(id)
     if (entry === undefined) return undefined

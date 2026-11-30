@@ -123,7 +123,7 @@ const selection: Selection = {
     "no-sse": true,
   },
   source: { kind: "profile", name: PROFILE, digest: "smoke" },
-  composition: "default",
+  composition: "minimal",
 }
 
 const ports: LauncherPorts = {

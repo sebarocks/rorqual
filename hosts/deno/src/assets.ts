@@ -13,6 +13,7 @@ import apiJs from "../../../web/lib/api.js" with { type: "text" }
 import approvalJs from "../../../web/lib/approval.js" with { type: "text" }
 import confirmJs from "../../../web/lib/confirm.js" with { type: "text" }
 import markdownJs from "../../../web/lib/markdown.js" with { type: "text" }
+import modelCatalogJs from "../../../web/lib/model-catalog.js" with { type: "text" }
 import runStateJs from "../../../web/lib/run-state.js" with { type: "text" }
 import sseJs from "../../../web/lib/sse.js" with { type: "text" }
 import streamingJs from "../../../web/lib/streaming.js" with { type: "text" }
@@ -29,6 +30,7 @@ const TABLE: AssetTable = assetTableFromTexts({
   "lib/approval.js": approvalJs,
   "lib/confirm.js": confirmJs,
   "lib/markdown.js": markdownJs,
+  "lib/model-catalog.js": modelCatalogJs,
   "lib/run-state.js": runStateJs,
   "lib/sse.js": sseJs,
   "lib/streaming.js": streamingJs,

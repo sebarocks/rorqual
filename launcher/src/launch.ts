@@ -4,7 +4,7 @@
  * `launch` no llama a `exit`: devuelve el código de salida y el bin lo asigna. Los errores de uso
  * imprimen la ayuda, y los de composición nombran el host.
  */
-import { isPresentation, parse, readProfileRequest } from "./args.ts"
+import { isPresentation, parse, readModeRequest, readProfileRequest } from "./args.ts"
 import { resolveModeRegistry } from "./mode-plugin.ts"
 import { compose, resolveComposition, resolveLaunchPlan, resolveSelectionModel } from "./compose.ts"
 import { readExtensionIndex, resolveContainment } from "@rorqual/harness"
@@ -36,6 +36,7 @@ import type {
   LaunchConfig,
   LauncherPorts,
   LaunchLayout,
+  ModeRegistry,
   Parsed,
   RootOptions,
   RootOptionsSource,
@@ -62,12 +63,32 @@ export async function launch<P extends LauncherPorts>(
     // El perfil se lee si la línea de comandos lo pide y no es una presentación, o si la
     // presentación necesita el registro de modos (`--list-modes` y `--help <modo>`): un modo de
     // terceros aporta sus flags y su ayuda.
+    //
+    // Sin `--profile`, un modo puede declarar un perfil implícito (`web`, `repl` y `acp` aplican
+    // `dev`). Se carga antes del parse porque su declaración aporta la composición, el modo y las
+    // capacidades; un `--profile` explícito siempre gana.
     const request = readProfileRequest(config.argv)
+    const implicitProfile = request === undefined && !isPresentation(config.argv)
+      ? defaultProfileFor(config.argv, config.registry)
+      : undefined
     if (
       request !== undefined &&
       (!isPresentation(config.argv) || presentationUsesModes(config.argv))
     ) {
       loaded = await loadProfile(request.name, config.profiles, config.host)
+    } else if (implicitProfile !== undefined) {
+      try {
+        loaded = await loadProfile(implicitProfile, config.profiles, config.host)
+      } catch (error) {
+        // El perfil implícito es una comodidad del despliegue, no una exigencia de la línea: si el
+        // home no lo tiene, el modo sigue con `minimal`. El aviso va solo al puerto de diagnóstico
+        // (nunca a `output`, que en `--show --json` y en `acp` es protocolo).
+        config.ports.diagnostics?.(
+          `${config.host}: default profile "${implicitProfile}" is unavailable: ${
+            describe(error)
+          }; using the minimal composition`,
+        )
+      }
     }
     if (loaded !== undefined) {
       let index: string | undefined
@@ -134,7 +155,7 @@ export async function launch<P extends LauncherPorts>(
       root: {},
       options: {},
       source: { kind: "argv" },
-      composition: "default",
+      composition: "minimal",
     }
     try {
       const layout = resolveLayout(layoutSelection, config.ports)
@@ -298,7 +319,7 @@ function skipsHome(argv: readonly string[]): boolean {
  * Siembra el home con los perfiles de fábrica.
  *
  * Un home que no admite escritura no impide arrancar: sin perfiles de fábrica se sigue con
- * `default`, que es el comportamiento anterior, así que el fallo no cambia el código de salida.
+ * `minimal` —el default de la selección—, así que el fallo no cambia el código de salida.
  * Un `TypeError` sí sube: es un defecto de la declaración sembrada (por ejemplo, un nombre
  * inválido), no una condición del entorno.
  */
@@ -477,4 +498,18 @@ function asLauncherError(error: unknown): LauncherError | undefined {
 
 function describe(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+/**
+ * Perfil implícito del modo seleccionado, si la línea trae uno.
+ *
+ * Solo mira el registro base: un modo de terceros que llega con el perfil no puede ser el que
+ * decide qué perfil cargar (sería circular). Un modo sin `defaultProfile` conserva `minimal`.
+ */
+function defaultProfileFor<P extends LauncherPorts>(
+  argv: readonly string[],
+  registry: ModeRegistry<P>,
+): string | undefined {
+  const mode = readModeRequest(argv)
+  return mode === undefined ? undefined : registry.get(mode)?.defaultProfile
 }

@@ -32,6 +32,11 @@ const STATUS_BY_CODE: Readonly<Record<string, number>> = {
   timeout: 504,
   unsupported_format: 400,
   unsupported_scope: 400,
+  // Modelo o ruta que el despliegue no conoce: es una entrada inválida del alta, no un fallo
+  // interno. Sin esta fila, `POST /sessions` con una ref desconocida respondía `500`.
+  unknown_provider: 400,
+  unknown_model: 400,
+  dialect_unsupported: 400,
   // Transporte de la superficie (antes en el runtime HTTP, D68).
   unauthorized: 401,
   rate_limited: 429,

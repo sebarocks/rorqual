@@ -58,7 +58,8 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 - Contención `read-only`, `workspace-write` y `full` con reporte de enforcement; en Linux,
   `workspace-write` envuelve los procesos de `shell` en `bwrap`.
 - Modos `acp` (agente para editores), `ask`, `repl`, `serve`, `web` y `profile`, con API HTTP+SSE.
-- Cliente web estático: sesiones, markdown, tool results plegados y aprobaciones.
+- Cliente web estático: sesiones, markdown, tool results plegados, aprobaciones, alta con modo y
+  modelo, y detalle de sesión.
 - Deno, Node y Bun con el mismo contrato de plataforma.
 
 ## Verificación rápida
@@ -245,13 +246,17 @@ rorqual --show repl --profile dev    # selección validada, sin montar
 
 La composición `capabilities` monta `approval`, `fs` escribible con sus tools —lectura, escritura,
 mutaciones, bytes y `apply_patch`— y las extensiones cuando hay store; `shell` y `web` solo si el
-despliegue declara su allowlist. Los tres arneses declaran ya `shell` con una allowlist de desarrollo
-(`cat`, `cp`, `find`, `git`, `grep`, `head`, `ls`, `mkdir`, `mv`, `rg`, `rm`, `sed`, `tail`, `wc`),
-así que `--profile dev` da las tools de `fs` y `run_command` con aprobación por llamada; `web` sigue
-sin declararse. En
+despliegue los declara. Los tres arneses declaran `shell` con una allowlist de desarrollo
+(`cat`, `cp`, `find`, `git`, `grep`, `head`, `ls`, `mkdir`, `mv`, `rg`, `rm`, `sed`, `tail`, `wc`) y
+`web: true`, así que `--profile dev` da las tools de `fs`, `run_command` y `http_fetch` con
+aprobación por llamada. En
 Deno, ese perfil necesita además `--allow-run` con la misma lista y `bwrap` para el sandbox de
-procesos. Sin perfil rige `default`, que es
-la de M15.
+procesos.
+
+`web`, `repl` y `acp` aplican `dev` **sin** `--profile`: son los modos donde el agente trabaja sobre
+el workspace. La composición sin herramientas se llama `minimal` y se recupera con
+`--profile minimal`; `ask`, `serve` y `profile` siguen arrancando en `minimal` salvo que el operador
+elija otro perfil.
 
 ## Comandos
 
@@ -313,8 +318,8 @@ documentos vivos son:
 - [`docs/sdk.md`](docs/sdk.md) — nota del SDK de integración, atada a P10.6 y a `distribucion.md`.
 - [`docs/mejoras/modo-tui.md`](docs/mejoras/modo-tui.md) — propuesta (no comprometida) de modo TUI:
   entrada cruda, historial, multilínea y markdown.
-- [`docs/a2ui-ui-generativa.md`](docs/a2ui-ui-generativa.md) — visión (no comprometida) del modo web
-  con A2UI: shell, superficies y sistema de diseño.
+- [`docs/a2ui/ui-generativa.md`](docs/a2ui/ui-generativa.md) — visión (no comprometida) del modo
+  web con A2UI: shell, superficies y sistema de diseño.
 - [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.
 - [`examples/README.md`](examples/README.md) — las cuatro formas de uso y los smokes.
 

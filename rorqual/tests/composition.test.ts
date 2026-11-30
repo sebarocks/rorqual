@@ -13,13 +13,13 @@ import {
   type CapabilitiesCompositionOptions,
   creatorComposition,
   defaultComposition,
-  defaultCompositionEntry,
   eventsComponent,
   type ExtensionStore,
   type ExtensionStoreFactory,
   llmProvider,
   localFileSystemBackend,
   type LocalFileSystemPort,
+  minimalCompositionEntry,
   modelsProvider,
   runManagerComponent,
   type SessionCompositionEntry,
@@ -102,9 +102,9 @@ Deno.test("composición: el contexto por defecto puede montarse sin agente", () 
   assertEquals(provided(defaultComposition({ agent: false })).includes("agent"), false)
 })
 
-Deno.test("composición: la entrada default se llama default y no acepta opciones", () => {
-  const base = defaultCompositionEntry({ agent: false })
-  assertEquals(base.name, "default")
+Deno.test("composición: la entrada minimal se llama minimal y no acepta opciones", () => {
+  const base = minimalCompositionEntry({ agent: false })
+  assertEquals(base.name, "minimal")
   assertEquals(base.options, undefined)
   assertEquals(provided(componentsOf(base)).includes("agent"), false)
 })

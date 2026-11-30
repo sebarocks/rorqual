@@ -198,7 +198,7 @@ diseño y no en una lista de deseos.
 | Key             | Qué aporta                                                                 | Si falta                            |
 | --------------- | -------------------------------------------------------------------------- | ----------------------------------- |
 | `http`          | Carrier: bind, compresión, tabla de rutas, fallback, `read`, ciclo de vida | No hay superficie: no arranca       |
-| `sessions.api`  | Las rutas del contrato de sesión                                           | Sin API de sesiones; el resto sigue |
+| `sessions.api`  | Rutas del contrato de sesión, más `GET /execution-modes` y `GET /models` para el alta | Sin API de sesiones; el resto sigue |
 | `approvals.api` | Rutas de aprobación                                                        | Sin aprobación por HTTP             |
 | `rules.api`     | Rutas de reglas persistentes                                               | Sin reglas                          |
 | `events.sse`    | Stream de eventos                                                          | Sin streaming                       |

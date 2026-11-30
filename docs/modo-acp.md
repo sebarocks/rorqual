@@ -305,8 +305,9 @@ razonable, pero no se hace por adelantado: el peer de MCP no la necesita y tocar
 
 ### 5.3 Arranque
 
-`rorqual --profile dev acp`. El perfil `capabilities` es el que monta `approval`, `fs` y, si el
-despliegue los declara, `shell` y `web`; el perfil `default` no tiene nada que aprobar, así que el
+`rorqual acp` aplica el perfil `dev` sin `--profile`. El perfil `capabilities` es el que monta
+`approval`, `fs` y, si el despliegue los declara, `shell` y `web`; `--profile minimal` no tiene nada
+que aprobar, así que el
 modo avisa por `diagnostics` cuando la composición de sesión no publica `approval`: es un despliegue
 sin permisos, no un fallo de ACP. El modo en sí
 no abre red ni procesos: necesita lectura y escritura sobre el home y el workspace, y hereda

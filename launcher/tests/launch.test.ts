@@ -171,14 +171,62 @@ Deno.test("launch: --show con perfil registra el origen y la composición", asyn
     ...common,
     argv: ["--show", "repl", "--profile", "dev"],
     ports,
-    profiles: fakeProfiles({ dev: '{"v":2,"plugins":[{"id":"default"}]}' }),
+    profiles: fakeProfiles({ dev: '{"v":2,"plugins":[{"id":"minimal"}]}' }),
     driver: unreachable,
   })
   assertEquals(code, 0)
   const text = ports.lines.join("\n")
   assertEquals(text.includes("origen: perfil dev@"), true)
-  assertEquals(text.includes("composición: default"), true)
+  assertEquals(text.includes("composición: minimal"), true)
   assertEquals(text.includes("capacidades: ninguna"), true)
+})
+
+Deno.test("launch: web, repl y acp aplican `dev` sin --profile; serve no", async () => {
+  const root = rootOptions({
+    sessionCompositions: [
+      { name: "minimal", description: "contexto", build: () => [] },
+      { name: "capabilities", description: "agente", build: () => [] },
+    ],
+  })
+  const profiles = fakeProfiles({
+    dev: '{"v":2,"plugins":[{"id":"capabilities"}]}',
+    minimal: '{"v":2,"plugins":[{"id":"minimal"}]}',
+  })
+  const show = async (argv: readonly string[]): Promise<string> => {
+    const ports = basePorts()
+    const code = await launch({ ...common, root, argv, ports, profiles, driver: unreachable })
+    assertEquals(code, 0)
+    return ports.lines.join("\n")
+  }
+
+  for (const mode of ["web", "repl", "acp"]) {
+    const text = await show(["--show", mode])
+    assertEquals(text.includes("origen: perfil dev@"), true, `${mode} should use dev`)
+    assertEquals(text.includes("composición: capabilities"), true)
+  }
+
+  const serve = await show(["--show", "serve"])
+  assertEquals(serve.includes("origen: argv"), true)
+  assertEquals(serve.includes("composición: minimal"), true)
+
+  // Un `--profile` explícito gana al implícito.
+  const explicit = await show(["--show", "web", "--profile", "minimal"])
+  assertEquals(explicit.includes("origen: perfil minimal@"), true)
+  assertEquals(explicit.includes("composición: minimal"), true)
+})
+
+Deno.test("launch: sin lector de perfiles el modo sigue con `minimal`", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    argv: ["--show", "web"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  const text = ports.lines.join("\n")
+  assertEquals(text.includes("origen: argv"), true)
+  assertEquals(text.includes("composición: minimal"), true)
 })
 
 Deno.test("launch: --show imprime el cierre con su huella y sus nodos", async () => {
@@ -187,7 +235,7 @@ Deno.test("launch: --show imprime el cierre con su huella y sus nodos", async ()
     ...common,
     root: rootOptions({
       sessionCompositions: [{
-        name: "default",
+        name: "minimal",
         description: "base",
         build: () => [
           { id: "consumidor", component: keyed(["fs"], []) },
@@ -233,7 +281,7 @@ Deno.test("launch: un cierre que no se resuelve devuelve 1 y no monta", async ()
     ...common,
     root: rootOptions({
       sessionCompositions: [{
-        name: "default",
+        name: "minimal",
         description: "base",
         build: () => [{ id: "solo", component: keyed(["compaction"], []) }],
       }],
@@ -305,7 +353,7 @@ Deno.test("launch: el perfil aporta el modo cuando la CLI no lo da", async () =>
     argv: ["--profile", "dev"],
     ports,
     profiles: fakeProfiles({
-      dev: JSON.stringify({ v: 2, plugins: [{ id: "default" }], mode: "repl" }),
+      dev: JSON.stringify({ v: 2, plugins: [{ id: "minimal" }], mode: "repl" }),
     }),
     driver: async (handle) => {
       await handle.start?.()
@@ -322,7 +370,7 @@ Deno.test("launch: --list-profiles lista nombre, composición y plataforma", asy
     argv: ["--list-profiles"],
     ports,
     profiles: fakeProfiles({
-      dev: '{"v":2,"plugins":[{"id":"default"}],"platform":"inherit"}',
+      dev: '{"v":2,"plugins":[{"id":"minimal"}],"platform":"inherit"}',
       roto: "{",
     }),
     driver: unreachable,
@@ -330,7 +378,7 @@ Deno.test("launch: --list-profiles lista nombre, composición y plataforma", asy
   assertEquals(code, 0)
   const text = ports.lines.join("\n")
   assertEquals(text.includes("dev"), true)
-  assertEquals(text.includes("default"), true)
+  assertEquals(text.includes("minimal"), true)
   assertEquals(text.includes("inherit"), true)
   assertEquals(text.includes("<inválido:"), true)
 })
@@ -354,7 +402,7 @@ Deno.test("launch: un perfil ausente o de otra plataforma devuelve 2", async () 
     ...common,
     argv: ["repl", "--profile", "nope"],
     ports,
-    profiles: fakeProfiles({ dev: '{"v":2,"plugins":[{"id":"default"}]}' }),
+    profiles: fakeProfiles({ dev: '{"v":2,"plugins":[{"id":"minimal"}]}' }),
     driver: unreachable,
   })
   assertEquals(missing, 2)
@@ -366,7 +414,7 @@ Deno.test("launch: un perfil ausente o de otra plataforma devuelve 2", async () 
     argv: ["repl", "--profile", "dev"],
     ports,
     profiles: fakeProfiles({
-      dev: '{"v":2,"plugins":[{"id":"default"}],"platform":"node"}',
+      dev: '{"v":2,"plugins":[{"id":"minimal"}],"platform":"node"}',
     }),
     driver: unreachable,
   })
@@ -533,6 +581,13 @@ Deno.test("launch: siembra los perfiles de fábrica en un home nuevo", async () 
   const creatorDeclaration = JSON.parse(creator) as Record<string, unknown>
   assertEquals(creatorDeclaration.plugins, [{ id: "creator" }])
   assertEquals(creatorDeclaration.mode, "repl")
+
+  const minimal = await ports.sessionFileSystem.readTextFile(
+    `${ports.home}/profiles/minimal/profile.json`,
+  )
+  if (minimal === undefined) throw new Error("the minimal profile must be seeded")
+  const minimalDeclaration = JSON.parse(minimal) as Record<string, unknown>
+  assertEquals(minimalDeclaration.plugins, [{ id: "minimal" }])
 })
 
 Deno.test("launch: el perfil creator sembrado se puede usar con --profile", async () => {
@@ -580,13 +635,13 @@ Deno.test("launch: el perfil sembrado se puede usar con --profile", async () => 
 Deno.test("launch: la siembra no pisa un perfil existente ni se repite", async () => {
   const ports = basePorts()
   const file = `${ports.home}/profiles/dev/profile.json`
-  await ports.sessionFileSystem.appendTextFile(file, '{"v":2,"plugins":[{"id":"default"}]}\n')
+  await ports.sessionFileSystem.appendTextFile(file, '{"v":2,"plugins":[{"id":"minimal"}]}\n')
   const seed = () => launch({ ...common, argv: ["--show", "repl"], ports, driver: unreachable })
   assertEquals(await seed(), 0)
   assertEquals(await seed(), 0)
   assertEquals(
     await ports.sessionFileSystem.readTextFile(file),
-    '{"v":2,"plugins":[{"id":"default"}]}\n',
+    '{"v":2,"plugins":[{"id":"minimal"}]}\n',
   )
 })
 
@@ -611,7 +666,7 @@ Deno.test("launch: un home de solo lectura no impide arrancar", async () => {
     await launch({ ...common, argv: ["--show", "repl"], ports, driver: unreachable }),
     0,
   )
-  assertEquals(ports.lines.join("\n").includes("composición: default"), true)
+  assertEquals(ports.lines.join("\n").includes("composición: minimal"), true)
 })
 
 /** Backend de contención falso: aplica los modos y no envuelve. */

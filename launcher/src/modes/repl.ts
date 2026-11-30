@@ -13,6 +13,9 @@ import { missingPortError } from "../errors.ts"
 export const replComposition: Composition<LauncherPorts> = {
   name: "repl",
   description: "Sesión interactiva por entrada estándar.",
+  // El REPL es el agente de trabajo: sin `--profile`, arranca con la composición `dev` para tener
+  // `fs` y `run_command` con aprobación por llamada. `--profile minimal` deja el contexto solo.
+  defaultProfile: "dev",
   flags: [],
   components: () => ["core-commands", "cli"],
   ports: ["stdin"],

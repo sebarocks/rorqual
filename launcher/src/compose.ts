@@ -252,7 +252,7 @@ function readPorts(ports: LauncherPorts, mode: string): void {
  *
  * El registro se inyecta: el lanzador no enumera composiciones ni conoce capacidades. Sin registro,
  * la única entrada es la del entrypoint —`sessionComposition` o `defaultComposition()`— con el
- * nombre `default`, que es el comportamiento de M15.
+ * nombre `minimal`, que es el default de la selección desde M19.
  *
  * Las opciones se validan aquí, antes de construir nada: una capacidad que la entrada no monta o
  * una opción que no declara es `invalid_selection` con el mensaje del validador.
@@ -344,20 +344,27 @@ function availableKeys<P extends LauncherPorts>(
   return [...keys]
 }
 
-/** Entradas del despliegue, con el azúcar de `sessionComposition` como `default`. */
+/** Entradas del despliegue, con el azúcar de `sessionComposition` como `minimal`. */
 function compositionEntries(root: RootOptions): readonly SessionCompositionEntry[] {
   const explicit = root.sessionCompositions ?? []
   if (explicit.length === 0) {
     return [sugarEntry(root.sessionComposition ?? defaultComposition())]
   }
   if (root.sessionComposition === undefined) return explicit
-  if (explicit.some((entry) => entry.name === "default")) return explicit
+  if (explicit.some((entry) => entry.name === "minimal")) return explicit
   return [...explicit, sugarEntry(root.sessionComposition)]
 }
 
+/**
+ * El azúcar del entrypoint, registrada con el nombre que la selección usa por defecto.
+ *
+ * El nombre dice cuál es el default del lanzador, no qué monta el árbol: un despliegue que pase por
+ * aquí algo más que el contexto base —`approval`, `fs`— queda etiquetado `minimal` en `--show`. Para
+ * un árbol así se registra en `sessionCompositions`, que es donde el nombre es una decisión.
+ */
 function sugarEntry(tree: Component | readonly Component[]): SessionCompositionEntry {
   return {
-    name: "default",
+    name: "minimal",
     description: "Composición del entrypoint.",
     build: () => sessionNodes(tree),
   }

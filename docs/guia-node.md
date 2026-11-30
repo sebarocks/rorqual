@@ -123,9 +123,9 @@ Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/d
 `/approve [once|workspace] [reason]`, `/deny [once|workspace] [reason]`, `/quit`.
 
 Las sesiones se persisten en el **home** (`RORQUAL_HOME` o `$HOME/.rorqual/sessions`); con `--local`
-van a `<workspace>/.rorqual/sessions`. La composición `default` del bin no monta
-`approvalComponent`, así que `/approve` y `/deny` solo tienen efecto en una composición que incluya
-la capacidad: la `capabilities`, que se elige con un perfil (M13). Cuando una tool pide
+van a `<workspace>/.rorqual/sessions`. `repl` aplica el perfil `dev` sin `--profile`, así que monta
+`approval`, `fs` y las tools de proceso; `--profile minimal` arranca el contexto sin herramientas y
+sin nada que aprobar. Cuando una tool pide
 autorización, el REPL espera `y` (permitir una vez), `n` (denegar) o `a` (recordar en el workspace);
 `/quit` y Ctrl-C cancelan la solicitud pendiente.
 

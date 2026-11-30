@@ -88,7 +88,7 @@ function stopperSelection(): Selection {
     root: {},
     options: {},
     source: { kind: "argv" },
-    composition: "default",
+    composition: "minimal",
   }
 }
 
@@ -310,7 +310,7 @@ Deno.test("readSelection: valida la forma antes de montar", () => {
     root: {},
     options: {},
     source: { kind: "argv" },
-    composition: "default",
+    composition: "minimal",
   }
   const badMode = { ...base, mode: "" } as Selection
   const badOptions = { ...base, options: [] } as unknown as Selection
@@ -344,13 +344,13 @@ Deno.test("compose: el serve falso atiende el puerto configurado", async () => {
   await handle.stop()
 })
 
-Deno.test("compose: sin registro, la composición del entrypoint es `default`", async () => {
+Deno.test("compose: sin registro, la composición del entrypoint es `minimal`", async () => {
   const tree = [marker()]
   const resolved = await resolve(
     rootOptions({ sessionComposition: tree }),
     selectionFor(["repl"]),
   )
-  assertEquals(resolved.name, "default")
+  assertEquals(resolved.name, "minimal")
   assertEquals(resolved.tree, tree)
   assertEquals(resolved.options, {})
 })
@@ -359,7 +359,7 @@ Deno.test("compose: el registro resuelve por nombre y pasa las opciones al build
   const built: unknown[] = []
   const root: RootOptions = rootOptions({
     sessionCompositions: [
-      { name: "default", description: "base", build: () => [] },
+      { name: "minimal", description: "base", build: () => [] },
       {
         name: "capabilities",
         description: "rica",
@@ -381,12 +381,22 @@ Deno.test("compose: el registro resuelve por nombre y pasa las opciones al build
 
 Deno.test("compose: una composición desconocida nombra las registradas", async () => {
   const root: RootOptions = rootOptions({
-    sessionCompositions: [{ name: "default", description: "base", build: () => [] }],
+    sessionCompositions: [{ name: "minimal", description: "base", build: () => [] }],
   })
   const selection: Selection = { ...selectionFor(["repl"]), composition: "nope" }
   const error = await launcherFailureOf(() => resolve(root, selection))
   assertEquals(error.code, "unknown_composition")
-  assertEquals(error.message.includes("default"), true)
+  assertEquals(error.message.includes("minimal"), true)
+})
+
+Deno.test("compose: el nombre renombrado dice la reescritura", async () => {
+  const root: RootOptions = rootOptions({
+    sessionCompositions: [{ name: "minimal", description: "base", build: () => [] }],
+  })
+  const selection: Selection = { ...selectionFor(["repl"]), composition: "default" }
+  const error = await launcherFailureOf(() => resolve(root, selection))
+  assertEquals(error.code, "unknown_composition")
+  assertEquals(error.message.includes('"default" is now "minimal"'), true)
 })
 
 Deno.test("compose: capacidades en una entrada sin validador son un error", async () => {
@@ -402,7 +412,7 @@ Deno.test("compose: capacidades en una entrada sin validador son un error", asyn
 Deno.test("compose: un validador que rechaza las opciones sale como invalid_selection", async () => {
   const root: RootOptions = rootOptions({
     sessionCompositions: [{
-      name: "default",
+      name: "minimal",
       description: "base",
       options: () => {
         throw new TypeError('this composition does not mount "shell"')
@@ -419,14 +429,14 @@ Deno.test("compose: un validador que rechaza las opciones sale como invalid_sele
   assertEquals(error.message.includes("shell"), true)
 })
 
-Deno.test("compose: una entrada `default` explícita gana al azúcar", async () => {
+Deno.test("compose: una entrada `minimal` explícita gana al azúcar", async () => {
   const sugar = [marker()]
   const explicit = [marker()]
   const resolved = await resolve(
     rootOptions({
       sessionComposition: sugar,
       sessionCompositions: [{
-        name: "default",
+        name: "minimal",
         description: "base",
         build: () => sessionNodes(explicit),
       }],
