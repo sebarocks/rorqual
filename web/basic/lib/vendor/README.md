@@ -1,8 +1,8 @@
 # marked (vendorizado)
 
-Tercero de `vendor/` del cliente web: **solo el `lexer`**, usado por `web/lib/markdown.js` (M22,
-D183). No se usa `parse`, ni `Renderer`, ni `use`: el render —tokens a nodos— es propio, para no
-construir HTML del modelo.
+Tercero de `vendor/` del cliente `web-basic`: **solo el `lexer`**, usado por
+`web/basic/lib/markdown.js` (M22, D183, D290). No se usa `parse`, ni `Renderer`, ni `use`: el render
+—tokens a nodos— es propio, para no construir HTML del modelo.
 
 | Dato         | Valor                                                                 |
 | ------------ | --------------------------------------------------------------------- |

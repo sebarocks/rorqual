@@ -6,7 +6,7 @@
  * La tarjeta de `app.js` y los estilos no se prueban: la suite no tiene DOM.
  */
 import { assert, assertEquals } from "@std/assert"
-import { describeToolResult } from "../lib/tool-result.js"
+import { describeToolResult } from "../basic/lib/tool-result.js"
 
 Deno.test("tool-result: un texto plano se resume en líneas y bytes", () => {
   assertEquals(describeToolResult("read_file", "hola\nmundo\n"), {

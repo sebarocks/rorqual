@@ -70,10 +70,10 @@ Los tests usan puertos falsos (procesos, `fetch`, resolvedor). Estos smokes cubr
 sistemas reales y son la mejor prueba de que todo el stack funciona:
 
 | Comando                      | Qué ejercita                                                    | Permisos que declara la tarea   |
-| ---------------------------- | --------------------------------------------------------------- | ------------------------------- |
+| ---------------------------- | --------------------------------------------------------------------- | ------------------------------- |
 | `deno task smoke:store`      | persistencia JSONL, cuarentena, tumbas, borrado                 | `.rorqual`                      |
 | `deno task smoke:http`       | servidor HTTP/SSE contra un socket real (17 comprobaciones)     | `127.0.0.1`                     |
-| `deno task smoke:web`        | las mismas `web/lib/*.js` del navegador, con approval y `since` | `127.0.0.1`                     |
+| `deno task smoke:web`        | las mismas `web/basic/lib/*.js` del navegador, con approval y `since` | `127.0.0.1`                     |
 | `deno task smoke:surface`    | `serve` real con un artefacto `mount: "profile"` y su ruta      | `127.0.0.1`                     |
 | `deno task smoke:shell`      | `Deno.Command` real: salida, código, stderr, plazo, `cwd`, veto | `--allow-run`, `--allow-read=.` |
 | `deno task smoke:web-cap`    | `fetch` real: cabeceras, tope, plazo, allowlist                 | `127.0.0.1`                     |
@@ -236,9 +236,8 @@ modelo**.
 > `approvalComponent`, así que `/approve` y `/deny` no tienen efecto con ella. `repl` aplica el
 > perfil `dev` cuando no se pasa `--profile`, y esa composición —`capabilities`— sí monta
 > `approval`, `fs` y las extensiones. `--profile minimal` recupera el árbol sin herramientas.
-> `/help`
-> oculta `/rules` y `/revoke` cuando la composición no provee `approvalRules`. La tool `calculate`
-> tampoco pide autorización.
+> `/help` oculta `/rules` y `/revoke` cuando la composición no provee `approvalRules`. La tool
+> `calculate` tampoco pide autorización.
 >
 > **Aprobaciones interactivas.** Cuando una tool pide autorización, el REPL imprime la tarjeta y
 > espera `y` (permitir esta vez), `n` (denegar) o `a` (permitir y recordar en el workspace). El
@@ -297,7 +296,7 @@ curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"  # 204
 Rutas:
 
 | Método    | Ruta                                  | Éxito                                                                          |
-| --------- | ------------------------------------- | ------------------------------------------------------------------------------ |
+| --------- | ------------------------------------- | --------------------------------------------------------------------------------- |
 | `GET`     | `/health`                             | `200 {status}`                                                                 |
 | `GET`     | `/execution-modes`                    | `200 {default, modes}`; cada modo dice `available` y su enforcement            |
 | `GET`     | `/models`                             | `200 {default?, providers}`; catálogo declarado, sin red                       |
@@ -331,13 +330,12 @@ loopback; la única ruta sin autenticación es `GET /health`.
 
 **Vista de sesión (M6, M8, M9).** `GET /sessions/:id` devuelve una proyección con `id`, `createdAt`,
 `workspace?`, `profile?`, `model?`, `catalog?`, `mode`, `status`, `messages`, `lastSeq`,
-`approvals`, `approvalScopes`,
-`containment?`, `usage?`, `compaction?` y `prompt?`, que reúne lo que un cliente necesita sin
-conocer la composición del árbol. `usage` es la estimación del contexto y los totales de tokens del
-historial; `compaction` la última frontera; `prompt` las secciones replegadas. No monta la sesión:
-si no está abierta, las aprobaciones vienen vacías porque no hay servicio vivo que consultar.
-`GET /sessions` sirve el listado agrupado por `workspace`, con el estado de cada sesión; agrupar no
-crea directorios ni mueve archivos (D119/D126).
+`approvals`, `approvalScopes`, `containment?`, `usage?`, `compaction?` y `prompt?`, que reúne lo que
+un cliente necesita sin conocer la composición del árbol. `usage` es la estimación del contexto y
+los totales de tokens del historial; `compaction` la última frontera; `prompt` las secciones
+replegadas. No monta la sesión: si no está abierta, las aprobaciones vienen vacías porque no hay
+servicio vivo que consultar. `GET /sessions` sirve el listado agrupado por `workspace`, con el
+estado de cada sesión; agrupar no crea directorios ni mueve archivos (D119/D126).
 
 **Unir historial y stream sin perder eventos:** lee `GET /sessions/:id`, quédate con `lastSeq` y
 abre `events?since=<lastSeq>`. Para reanudar tras una desconexión, el valor autoritativo es el `id`
@@ -368,38 +366,42 @@ cerrado; la CLI sigue imprimiendo el mensaje cerrado, porque su salida es por l�
 
 ### 4.3 Cliente web
 
-El cliente (`web/`) es estático y **sin build**: el modo `web` monta la API y el cliente en el mismo
-puerto y mismo origen, con identidad por cookie. El modo `serve` monta solo la API con identidad
-bearer.
+El cliente (`web/basic/`) es estático y **sin build**: el modo `web-basic` monta la API y el cliente
+en el mismo puerto y mismo origen, con identidad por cookie. El modo `serve` monta solo la API con
+identidad bearer.
 
 ```bash
 # Deno
 deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.agents,$HOME/.rorqual,." \
   --allow-write="$HOME/.rorqual,." \
   --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
-  hosts/deno/bin.ts web
+  hosts/deno/bin.ts web-basic
 
 # Node
-node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web-basic
 
 # Bun
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web
-# -> Rorqual web on http://127.0.0.1:8787/
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web-basic
+# -> Rorqual web-basic on http://127.0.0.1:8787/
 # -> Abre el cliente con el enlace de lanzamiento (un solo uso):
 #    http://127.0.0.1:8787/auth/launch?t=…
 ```
 
-`web` aplica el perfil `dev` cuando no se pasa `--profile`, así que las sesiones nacen con `fs`,
-`run_command` y `http_fetch`, y con aprobación por llamada. En Deno eso exige `--allow-run` con la
-allowlist del despliegue y `bwrap` para `workspace-write`; sin ellos las tools de proceso fallan
-cerradas. `--profile minimal` arranca el cliente sin herramientas.
+`web-basic` aplica el perfil `dev` cuando no se pasa `--profile`, así que las sesiones nacen con
+`fs`, `run_command` y `http_fetch`, y con aprobación por llamada. En Deno eso exige `--allow-run`
+con la allowlist del despliegue y `bwrap` para `workspace-write`; sin ellos las tools de proceso
+fallan cerradas. `--profile minimal` arranca el cliente sin herramientas.
 
 Atajo de desarrollo: `deno task example:<host>:ui`.
+
+`web-a2ui` es la composición en paralelo: reutiliza el carrier y sirve su cliente en `web/a2ui/`,
+con el catálogo en `/a2ui/catalog.json`. Arranca con `hosts/deno/bin.ts web-a2ui` (o
+`deno task rorqual web-a2ui`); la raíz redirige a `/a2ui/`.
 
 Abre el **enlace de lanzamiento** que imprime el bin: deja la cookie `HttpOnly` y redirige al
 cliente. Es de un solo uso y vive en memoria del proceso, así que reiniciar emite uno nuevo; el
 token del operador nunca viaja en la URL ni lo lee la página. La entrada no es un formulario: no hay
-token en la página, ni base URL configurable, ni `sessionStorage`. `web` no hereda
+token en la página, ni base URL configurable, ni `sessionStorage`. `web-basic` no hereda
 `RORQUAL_HTTP_TOKEN` (el bin solo traduce el entorno a flags en `serve`); si quieres una credencial
 estable entre reinicios, pasa `--token` y usa `POST /auth/exchange` desde un script.
 
@@ -417,15 +419,14 @@ servidor. El diálogo no ofrece «modelo predeterminado»: hay que agregar y ele
 despliegue sigue existiendo para la CLI, `serve` y los clientes que omiten el modelo. El botón
 **Detalles** muestra id, workspace, perfil, modelo, modo, contención, uso, compactación y prompt de
 la sesión activa. `GET /execution-modes` y `GET /models` son las rutas que alimentan el diálogo; el
-alta manda `{ mode, model }` en `POST /sessions`. El stream
-se consume con `fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en
-vez de reintentar.
+alta manda `{ mode, model }` en `POST /sessions`. El stream se consume con `fetch` y reanuda desde
+`lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en vez de reintentar.
 
 El catálogo de assets es único para los tres arneses (`hosts/shared/assets.ts`): Deno y Bun importan
-`web/` como texto y Node lo lee con `node:fs`, pero las rutas, los tipos de contenido y la CSP viven
-en un solo sitio. La CSP es de mismo origen (`default-src 'self'`, `connect-src 'self'`).
+`web/basic/` como texto y Node lo lee con `node:fs`, pero las rutas, los tipos de contenido y la CSP
+viven en un solo sitio. La CSP es de mismo origen (`default-src 'self'`, `connect-src 'self'`).
 
-`web` no monta CORS: cliente y API comparten origen. En `serve`, un cliente servido desde otro
+`web-basic` no monta CORS: cliente y API comparten origen. En `serve`, un cliente servido desde otro
 origen pasa por `--origins` (`RORQUAL_HTTP_ORIGINS` en el bin).
 
 ### 4.4 Agente en un editor (ACP)
@@ -457,8 +458,8 @@ Tres cosas que conviene saber antes de configurarlo:
   tienen que coincidir. Un `session/new` con otro directorio se rechaza con `-32602` y un mensaje
   que dice cuál es el workspace del proceso; no se finge. `additionalDirectories` tampoco se admite.
 - **Las aprobaciones necesitan una composición que las monte.** Con `--profile minimal` no hay nada
-  que aprobar ni archivos que escribir; el agente avisa por `stderr`. El modo `acp` aplica `dev`
-  sin `--profile`, así que el caso normal ya monta `capabilities`:
+  que aprobar ni archivos que escribir; el agente avisa por `stderr`. El modo `acp` aplica `dev` sin
+  `--profile`, así que el caso normal ya monta `capabilities`:
 
   ```bash
   rorqual acp                    # aplica dev (capabilities)
@@ -545,10 +546,10 @@ la allowlist de `shell` del despliegue—, **`minimal`**, que declara la composi
 herramientas, y **`creator`**, que declara la composición de autoría y despliegue. La siembra ocurre
 en el primer arranque que toca el hogar, es idempotente y no pisa una declaración existente.
 
-`web`, `repl` y `acp` aplican `dev` **sin** `--profile`: son los modos en los que el agente trabaja
-sobre el workspace. `ask`, `serve` y `profile` arrancan en `minimal` salvo que el operador elija un
-perfil. Un `--profile` explícito siempre gana, así que `--profile minimal` es la vuelta al contexto
-sin herramientas.
+`web-basic`, `web-a2ui`, `repl` y `acp` aplican `dev` **sin** `--profile`: son los modos en los que
+el agente trabaja sobre el workspace. `ask`, `serve` y `profile` arrancan en `minimal` salvo que el
+operador elija un perfil. Un `--profile` explícito siempre gana, así que `--profile minimal` es la
+vuelta al contexto sin herramientas.
 
 ```text
 <home>/                       # RORQUAL_HOME o ~/.rorqual
@@ -596,17 +597,16 @@ Reglas que conviene conocer:
 - **`approval.policy` es una tabla por clase de operación** (`shell`, `fs.write`, `fs.delete`,
   `fs.patch`, `web.fetch`, `web.mutate`, `extension.install`, las que declare el despliegue). Lo
   omitido decide `ask`; la política decide primero y las reglas persistentes solo afinan el `ask`.
-- **La composición por defecto es `minimal`.** Un perfil es la forma de elegir
-  `capabilities`, que monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay
-  store. `delegating` es la misma composición más subagentes (M11): registra `subagent_explore`
-  —solo lectura— y `subagent_work` —escribe con la política degradada del hijo— y no cambia la
-  superficie de quien no la elige. Hasta M19 la composición base se llamaba `default`: un perfil que
-  todavía la nombre falla cerrado, y el mensaje trae la reescritura.
+- **La composición por defecto es `minimal`.** Un perfil es la forma de elegir `capabilities`, que
+  monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay store. `delegating`
+  es la misma composición más subagentes (M11): registra `subagent_explore` —solo lectura— y
+  `subagent_work` —escribe con la política degradada del hijo— y no cambia la superficie de quien no
+  la elige. Hasta M19 la composición base se llamaba `default`: un perfil que todavía la nombre
+  falla cerrado, y el mensaje trae la reescritura.
 - **Los perfiles de fábrica se siembran, no se imponen.** `profiles/dev/profile.json`,
   `profiles/minimal/profile.json` y `profiles/creator/profile.json` se escriben solo si faltan; si
-  ya existen no se tocan, aunque no
-  validen. En Deno, `run_command` necesita además el permiso de ejecución con la allowlist del
-  despliegue:
+  ya existen no se tocan, aunque no validen. En Deno, `run_command` necesita además el permiso de
+  ejecución con la allowlist del despliegue:
 
   ```bash
   deno run --env-file=.env --allow-env --allow-net \
@@ -684,9 +684,10 @@ fijo, así que la tool queda disponible en el **siguiente arranque**, no en la r
 el `execute` resuelven el plan «después» antes de escribir: un manifiesto cuyo `consumes` no se
 satisface se rechaza y no deja índice, declaración, aprobación ni cierre. Instalar en **otro**
 perfil pide una segunda confirmación; si el destino declara extensiones, su plan se verifica contra
-las claves de su último cierre y se sella con ellas, y si declara y no tiene cierre se rechaza pidiendo
-arrancarlo una vez. Un destino sin declaración recibe el artefacto inerte (`declared: false`). Quitar
-reduce privilegios: `remove_extension` confirma por el canal y no pide la aprobación de instalación.
+las claves de su último cierre y se sella con ellas, y si declara y no tiene cierre se rechaza
+pidiendo arrancarlo una vez. Un destino sin declaración recibe el artefacto inerte
+(`declared: false`). Quitar reduce privilegios: `remove_extension` confirma por el canal y no pide
+la aprobación de instalación.
 
 La cabecera v6 graba `profile` como metadata informativa (D158): el montaje lo decide el
 lanzamiento, así que abrir sin `--profile` usa la composición por defecto. Para aplicar una
@@ -891,13 +892,13 @@ Sin política montada, o sin decisión de la política, la escritura falla cerra
 sincroniza y lo publica con `link` (creación sin pisar) o `rename` (reemplazo). Un lector ve el
 contenido viejo o el nuevo completo, nunca un prefijo; no quedan temporales tras un fallo; el modo
 POSIX se conserva. No se promete `fsync` del directorio: la durabilidad ante un corte de energía no
-es parte de la garantía. En Windows la DACL no se preserva y el enlace a directorio exige
-privilegio (**P44**).
+es parte de la garantía. En Windows la DACL no se preserva y el enlace a directorio exige privilegio
+(**P44**).
 
 **Herramientas nuevas.**
 
 | Tool                 | Hace                                                              | Aprobación |
-| -------------------- | ----------------------------------------------------------------- | ---------- |
+| ------------------- | --------------------------------------------------------------- | ----------- |
 | `make_dir`           | Crea un directorio; `parents` por defecto `true`                  | `fs.write` |
 | `remove_path`        | Borra un archivo o un directorio **vacío**                        | `fs.delete` |
 | `move_path`          | Mueve sin sobrescribir; cruzar dispositivos es `invalid_input`    | `fs.delete` |
@@ -943,9 +944,9 @@ parche, después de pre-validar y antes de escribir:
   aplicado queda y el resultado lo dice con `partial: true`, `applied` y `failed`; no hay rollback.
 - `*** Environment ID:` se rechaza y la gramática no admite binarios, symlinks ni directorios.
 
-El resultado para el modelo es compacto (`{ path, operation, bytes, version?, replacements? }` y,
-en el parche, `{ files, additions, deletions, partial? }`): el diff queda en `toolResult` del
-mensaje como metadato de UI y no viaja al proveedor (D257).
+El resultado para el modelo es compacto (`{ path, operation, bytes, version?, replacements? }` y, en
+el parche, `{ files, additions, deletions, partial? }`): el diff queda en `toolResult` del mensaje
+como metadato de UI y no viaja al proveedor (D257).
 
 ```ts
 await ctx.fs.writeTextFile("notes.txt", "nueva versión") // tras ctx.fs.readTextFile("notes.txt")
@@ -1410,7 +1411,7 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 ## 7. Dónde seguir
 
 | Documento                                                       | Contenido                                                       |
-| --------------------------------------------------------------- | --------------------------------------------------------------- |
+| ------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | [`docs/README.md`](README.md)                                   | Índice de la documentación y estado de cada documento.          |
 | [`docs/smoke-tests.md`](smoke-tests.md)                         | Smoke tests opt-in y su diferencia con la suite.                |
 | [`docs/archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md) | Diseño y tesis de las dos capas (histórico).          |

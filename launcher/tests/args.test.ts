@@ -44,9 +44,9 @@ Deno.test("parse: repl arranca con los defaults del lanzador", () => {
 })
 
 Deno.test("readModeRequest: encuentra el modo y salta los flags raíz con valor", () => {
-  assertEquals(readModeRequest(["web"]), "web")
-  assertEquals(readModeRequest(["--execution-mode", "workspace-write", "web"]), "web")
-  assertEquals(readModeRequest(["--execution-mode=workspace-write", "web"]), "web")
+  assertEquals(readModeRequest(["web-basic"]), "web-basic")
+  assertEquals(readModeRequest(["--execution-mode", "workspace-write", "web-basic"]), "web-basic")
+  assertEquals(readModeRequest(["--execution-mode=workspace-write", "web-basic"]), "web-basic")
   assertEquals(readModeRequest(["--local", "repl"]), "repl")
   assertEquals(readModeRequest(["--show", "repl", "--json"]), "repl")
   assertEquals(readModeRequest(["--show"]), undefined)

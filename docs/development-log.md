@@ -3968,3 +3968,27 @@ su shell y compila el catálogo. El renderer de superficies es el corte siguient
 **Validación.** `deno check launcher/mod.ts`, `deno lint`, `deno task test` (1512) y
 `deno task test:node` (1512) en 0. La prueba del modo cubre la redirección de la raíz, el shell, el
 catálogo y el fallback de SPA.
+
+## Modos `web-basic` y `web-a2ui`; assets en `web/basic/` (D290)
+
+**D290 · Los modos de cliente se llaman `web-basic` y `web-a2ui`, y los assets del básico viven en
+`web/basic/`.** El renombre separa la familia web y deja un árbol de assets por cliente: `web/basic/`
+para el cliente clásico y `web/a2ui/` para el A2UI. Las rutas públicas no cambian: `/` para el
+básico y `/a2ui/` para el A2UI.
+
+**Contrato.** `webComposition` pasa a `webBasicComposition` (`launcher/src/modes/web-basic.ts`) y
+`a2uiComposition` a `webA2uiComposition` (`launcher/src/modes/web-a2ui.ts`); `defaultModes` registra
+`web-basic` y `web-a2ui`. El comportamiento de D179–D181 no cambia: el modo básico conserva su
+cliente, su fallback y su tabla; el A2UI añade su shell, su redirección de raíz y su catálogo.
+
+**Assets.** La tabla compartida mueve los archivos del básico a `basic/…` y deja los del A2UI en
+`a2ui/…`; las rutas públicas son las mismas. Los hosts Deno y Bun actualizan sus imports de texto y
+el host Node sigue leyendo por el catálogo; el smoke del cliente básico sigue pasando.
+
+**Documentación.** Los documentos vivos pasan a `web-basic`/`web-a2ui` y a `web/basic/`; D289 queda
+como registro de la decisión de la composición y este `D290` corrige los nombres. El histórico
+—`archive/` y las etapas anteriores del log— no se reescribe.
+
+**Validación.** `deno check` de entrypoints, `deno lint`, `deno task test` (1512), `deno task
+test:node` (1512), `test:modes:deno/node/bun` (21/21) y `deno task smoke:web` en 0. La tabla de
+assets de los tres hosts se comprobó con `/`, `/app.js` y `/a2ui/`.

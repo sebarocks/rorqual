@@ -4,12 +4,12 @@
  *   deno task smoke:web
  *
  * Levanta el harness en `127.0.0.1` con un puerto libre, un LLM de mentira y un filesystem en
- * memoria, y ejercita las **mismas** `web/lib/*.js` que usa el navegador: alta de sesión, run,
+ * memoria, y ejercita las **mismas** `web/basic/lib/*.js` que usa el navegador: alta de sesión, run,
  * stream SSE reanudado desde `lastSeq`, transcript derivado, ciclo de approval —el stream anuncia la
  * solicitud y el cliente la contesta con `respondApproval`— y borrado.
  *
  * La composición es de bearer y CORS porque Deno no tiene tarro de cookies: el flujo de lanzamiento
- * y cookie del modo `web` se prueba en `launcher/tests/modes.test.ts`, con el servidor falso. Lo que
+ * y cookie del modo `web-basic` se prueba en `launcher/tests/modes.test.ts`, con el servidor falso. Lo que
  * sí comprueba este smoke es el cliente: que todos los assets del catálogo se sirvan y que cada
  * import relativo de cualquier módulo servido responda 200 (el fallo que dejó la página en blanco).
  */
@@ -42,9 +42,9 @@ import {
   trustComponent,
 } from "@rorqual/harness"
 import { denoServe } from "@rorqual/platform-deno"
-import { ApiError, createApi } from "../web/lib/api.js"
-import { streamEvents } from "../web/lib/sse.js"
-import { deriveTranscript } from "../web/lib/transcript.js"
+import { ApiError, createApi } from "../web/basic/lib/api.js"
+import { streamEvents } from "../web/basic/lib/sse.js"
+import { deriveTranscript } from "../web/basic/lib/transcript.js"
 import { createAssetHandler } from "../hosts/deno/src/assets.ts"
 import { ASSET_ENTRIES } from "../hosts/shared/assets.ts"
 

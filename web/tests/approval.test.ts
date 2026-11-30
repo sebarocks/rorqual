@@ -5,7 +5,7 @@
  * todos los nodos con poder sobre el proceso tienen que estar a la vista (D202).
  */
 import { assertEquals } from "@std/assert"
-import { formatApprovalDetails, formatPlanDetails } from "../lib/approval.js"
+import { formatApprovalDetails, formatPlanDetails } from "../basic/lib/approval.js"
 
 const plan = {
   fingerprint: "a".repeat(64),

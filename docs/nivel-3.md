@@ -64,7 +64,7 @@ rúbrica de cierre y los numera para poder citarlos:
 | **Composición**      | código: `SessionCompositionEntry.build()` devuelve **nodos** con id y el cierre de sesión los ordena (A1, [`composition.ts`](../rorqual/src/composition.ts#L87-L110)); los artefactos se siguen montando del índice | que el artefacto sea un árbol y que el plan del perfil gobierne el montaje (A2) |
 | **Loader**           | **existe**: entradas declarativas ([`configuration.ts`](../stroma/packages/core/src/loader/configuration.ts#L15-L29)) y `reconcile()` transaccional ([`loader.ts`](../stroma/packages/core/src/loader/loader.ts#L96-L212), [`reconcile.ts`](../stroma/packages/core/src/loader/reconcile.ts#L21-L57)) | usarlo para sesión, raíz y modo; hoy solo monta artefactos ([`extensions.ts`](../rorqual/src/capabilities/extensions.ts#L105), [`profile-extension-host.ts`](../rorqual/src/capabilities/profile-extension-host.ts#L73)) |
 | **Modos**            | contrato de valor `Composition` con `mount`/`start` ([`contracts.ts`](../launcher/src/contracts.ts#L195-L262)) y registro `ReadonlyMap` que inyecta el arnés ([`modes.ts`](../launcher/src/modes/modes.ts#L10-L20), [`contracts.ts`](../launcher/src/contracts.ts#L309)) | registro resoluble en runtime, `ports` declarados, `stop` explícito        |
-| **Transporte**       | carrier con contrato y `register` dinámico ([`contracts.ts`](../rorqual/src/contracts.ts#L1827-L1835), [`http-carrier.ts`](../rorqual/src/http-carrier.ts#L179-L192)); `serve`/`web` ya son composiciones (D179) | carrier y pipeline sustituibles por artefacto                             |
+| **Transporte**       | carrier con contrato y `register` dinámico ([`contracts.ts`](../rorqual/src/contracts.ts#L1827-L1835), [`http-carrier.ts`](../rorqual/src/http-carrier.ts#L179-L192)); `serve`/`web-basic` ya son composiciones (D179) | carrier y pipeline sustituibles por artefacto                             |
 | **Cliente**          | catálogo estático único, cliente de producto ([`assets.ts`](../hosts/shared/assets.ts#L40-L60))                                                               | tipo de artefacto de cliente y mecanismo de servicio                      |
 | **Empaquetado**      | árbol con raíz de 16 hex y store global content-addressed (A2.1, [`artifact-tree.ts`](../rorqual/src/capabilities/artifact-tree.ts)); `format`/`link` en el manifiesto y el índice, y `deps` como etiquetas libres ([`extension-manifest.ts`](../rorqual/src/capabilities/extension-manifest.ts)); recolección con raíces (A2.3) | — |
 | **Aprobación**       | plan resuelto y re-verificado contra `closure.json` (A2.2); tarjeta de plan con diff, privilegio y re-verificación al ejecutar (B.3) | P20 (confirmación tipada de operaciones peligrosas) |
@@ -398,7 +398,7 @@ solo técnico: cambia qué se puede afirmar de un despliegue.
 
 ### N3-A11 · Modos actuales como plugins de primera parte
 
-**Pregunta.** Los seis modos (`repl`, `ask`, `serve`, `web`, `acp`, `profile`) ¿se externalizan?
+**Pregunta.** Los modos (`repl`, `ask`, `serve`, `web-basic`, `web-a2ui`, `acp`, `profile`) ¿se externalizan?
 **Recomendación.** **Incorporados y registrados por el arnés**; el perfil puede además declarar
 plugins de terceros.
 **Por qué.** El arranque sin perfil tiene que seguir funcionando y `check:no-host` tiene que seguir

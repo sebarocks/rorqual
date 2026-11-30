@@ -97,8 +97,7 @@ Los `deno run …` de arriba siguen disponibles para ajustar los permisos a mano
 El primer arranque siembra `profiles/dev/profile.json` en el home. `repl` aplica `dev` sin
 `--profile`: `read_file`, `write_file`, `edit_file` y `run_command` —la allowlist de `shell` del
 despliegue, con aprobación por llamada—. `--profile minimal` rige la composición `minimal`, sin
-herramientas. En Deno ese perfil necesita el
-permiso de ejecución:
+herramientas. En Deno ese perfil necesita el permiso de ejecución:
 
 ```bash
 deno run --env-file=.env --allow-env --allow-net \
@@ -286,11 +285,12 @@ Atajo de desarrollo: `deno task example:<host>:ui` (la tarea conserva el nombre 
 deno task smoke:web
 ```
 
-Levanta el harness con la allowlist CORS y un LLM falso, y ejercita las **mismas** `web/lib/*.js`
-que usa el navegador contra un socket real: preflight, alta de sesión, run, stream reanudado con
-`lastSeq`, transcript derivado, ciclo de approval (el stream anuncia la solicitud y el cliente la
-contesta con `respondApproval`) y borrado. Comprueba además que el servidor de desarrollo sirve
-todos los assets declarados. No necesita credenciales, red externa ni navegador.
+Levanta el harness con la allowlist CORS y un LLM falso, y ejercita las **mismas**
+`web/basic/lib/*.js` que usa el navegador contra un socket real: preflight, alta de sesión, run,
+stream reanudado con `lastSeq`, transcript derivado, ciclo de approval (el stream anuncia la
+solicitud y el cliente la contesta con `respondApproval`) y borrado. Comprueba además que el
+servidor de desarrollo sirve todos los assets declarados. No necesita credenciales, red externa ni
+navegador.
 
 ### `profile-surface-smoke.ts` — smoke de la superficie de perfil (M20)
 
@@ -324,8 +324,8 @@ deno task smoke:containment
 ```
 
 Los tests del backend prueban el `argv` con un runner falso; este smoke cruza el kernel. Monta una
-sesión `workspace-write` con el backend `bwrap` y los puertos de Deno: escribe dentro del workspace y
-la escritura fuera se deniega y se clasifica con la marca `[sandbox: bwrap]`, `read-only` no lanza
+sesión `workspace-write` con el backend `bwrap` y los puertos de Deno: escribe dentro del workspace
+y la escritura fuera se deniega y se clasifica con la marca `[sandbox: bwrap]`, `read-only` no lanza
 procesos y el plazo mata el árbol del sandbox. Sin `bwrap` —o con namespaces de usuario
 deshabilitados— se omite con el motivo del probe, no finge una contención que no se aplicó. Requiere
 `--allow-run` (lanza `bwrap`), `--allow-read=.` y `--allow-write=.` para el workspace y las sesiones
@@ -399,16 +399,17 @@ OPENAI_API_KEY=... OPENAI_MODEL=... deno task smoke:authoring-open
 ```
 
 El prompt no trae el código: el modelo lee `AUTHORING.md` del workspace y escribe una extensión
-`slugify` que debe pasar cuatro casos fijos. Exige el mismo recorrido —índice, objeto, recarga,
-tool montada y salidas correctas—, pero puede fallar por el modelo, el prompt o la documentación:
-es un canario de capacidad, no una puerta de CI. El smoke guiado sigue siendo el que aísla el
-harness. Detalle y diferencia en [`docs/smoke-tests.md`](../docs/smoke-tests.md).
+`slugify` que debe pasar cuatro casos fijos. Exige el mismo recorrido —índice, objeto, recarga, tool
+montada y salidas correctas—, pero puede fallar por el modelo, el prompt o la documentación: es un
+canario de capacidad, no una puerta de CI. El smoke guiado sigue siendo el que aísla el harness.
+Detalle y diferencia en [`docs/smoke-tests.md`](../docs/smoke-tests.md).
 
 ### `skills/release-notes/` — skill de ejemplo y `skills-smoke.ts` (M24)
 
-Una skill completa en el formato Agent Skills: frontmatter con `license`, `compatibility`, `metadata`
-y `allowed-tools`, cuerpo Markdown y dos recursos (`references/format.md`, `scripts/collect.sh`). Su
-`description` es la que el modelo ve en el catálogo; el cuerpo sólo viaja cuando hace falta.
+Una skill completa en el formato Agent Skills: frontmatter con `license`, `compatibility`,
+`metadata` y `allowed-tools`, cuerpo Markdown y dos recursos (`references/format.md`,
+`scripts/collect.sh`). Su `description` es la que el modelo ve en el catálogo; el cuerpo sólo viaja
+cuando hace falta.
 
 ```bash
 deno task smoke:skills
@@ -419,8 +420,8 @@ comprueba que el catálogo anuncia `release-notes` sin filtrar el cuerpo, y acti
 `load_skill`: el resultado trae el cuerpo, el directorio base y los recursos listados. No usa red ni
 credenciales.
 
-La skill se valida con la herramienta de referencia del estándar (requiere `uv`; el comando se ejecuta
-a mano, no forma parte de `deno task verify`):
+La skill se valida con la herramienta de referencia del estándar (requiere `uv`; el comando se
+ejecuta a mano, no forma parte de `deno task verify`):
 
 ```bash
 uvx --from skills-ref agentskills validate examples/skills/release-notes
@@ -653,23 +654,23 @@ plazo); el badge del run muestra `approval` mientras espera.
 La tabla es de Deno: Node y Bun no tienen un modelo de permisos y solo necesitan sus variables de
 entorno.
 
-| Ejemplo                    | Red         | Entorno | Disco                               |
-| -------------------------- | ----------- | ------- | ----------------------------------- |
-| `hello.ts`                 | —           | —       | —                                   |
-| `loader.ts`                | —           | —       | —                                   |
-| `agent.ts`                 | —           | —       | —                                   |
-| `openai-agent.ts`          | sí          | sí      | —                                   |
-| `hosts/*/bin.ts` (`repl`)  | sí          | sí      | `.rorqual/sessions`                 |
-| `session-store.ts`         | —           | —       | `.rorqual` (vía `smoke:store`)      |
-| `hosts/*/bin.ts` (`serve`) | sí          | sí      | `.rorqual/sessions`                 |
-| `http-smoke.ts`            | `127.0.0.1` | —       | —                                   |
-| `hosts/*/bin.ts` (`web`)   | `127.0.0.1` | sí      | lectura de `web/` (solo Node)       |
-| `web-smoke.ts`             | `127.0.0.1` | —       | —                                   |
-| `profile-surface-smoke.ts` | `127.0.0.1` | —       | —                                   |
-| `shell-smoke.ts`           | —           | —       | lectura (vía `smoke:shell`)         |
-| `containment-smoke.ts`     | —           | sí      | `.scratch` (smoke:containment)      |
-| `web-capability-smoke.ts`  | `127.0.0.1` | —       | —                                   |
-| `deployment-smoke.ts`      | —           | —       | `.rorqual` (vía `smoke:deployment`) |
-| `authoring-smoke.ts`       | sí          | sí      | `.scratch` (vía `smoke:authoring`)  |
+| Ejemplo                    | Red         | Entorno | Disco                                   |
+| -------------------------- | ----------- | ------- | --------------------------------------- |
+| `hello.ts`                 | —           | —       | —                                       |
+| `loader.ts`                | —           | —       | —                                       |
+| `agent.ts`                 | —           | —       | —                                       |
+| `openai-agent.ts`          | sí          | sí      | —                                       |
+| `hosts/*/bin.ts` (`repl`)  | sí          | sí      | `.rorqual/sessions`                     |
+| `session-store.ts`         | —           | —       | `.rorqual` (vía `smoke:store`)          |
+| `hosts/*/bin.ts` (`serve`) | sí          | sí      | `.rorqual/sessions`                     |
+| `http-smoke.ts`            | `127.0.0.1` | —       | —                                       |
+| `hosts/*/bin.ts` (`web`)   | `127.0.0.1` | sí      | lectura de `web/` (solo Node)           |
+| `web-smoke.ts`             | `127.0.0.1` | —       | —                                       |
+| `profile-surface-smoke.ts` | `127.0.0.1` | —       | —                                       |
+| `shell-smoke.ts`           | —           | —       | lectura (vía `smoke:shell`)             |
+| `containment-smoke.ts`     | —           | sí      | `.scratch` (smoke:containment)          |
+| `web-capability-smoke.ts`  | `127.0.0.1` | —       | —                                       |
+| `deployment-smoke.ts`      | —           | —       | `.rorqual` (vía `smoke:deployment`)     |
+| `authoring-smoke.ts`       | sí          | sí      | `.scratch` (vía `smoke:authoring`)      |
 | `authoring-open-smoke.ts`  | sí          | sí      | `.scratch` (vía `smoke:authoring-open`) |
-| `skills-smoke.ts`          | —           | —       | lectura de `examples/skills`        |
+| `skills-smoke.ts`          | —           | —       | lectura de `examples/skills`            |

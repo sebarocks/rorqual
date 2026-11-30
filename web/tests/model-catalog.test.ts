@@ -13,7 +13,7 @@ import {
   parseAddedModels,
   removeModel,
   serializeAddedModels,
-} from "../lib/model-catalog.js"
+} from "../basic/lib/model-catalog.js"
 
 const providers = [
   {

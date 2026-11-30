@@ -52,26 +52,30 @@ export function runModesContract<P extends LauncherPorts>(
   }
 
   register(
-    `${host}: el registro declara acp, ask, profile, repl, serve y web y cada modo tiene componentes`,
+    `${host}: el registro declara acp, ask, profile, repl, serve, web-basic y web-a2ui y cada modo tiene componentes`,
     () => {
       const acp = modes.get("acp")
       const ask = modes.get("ask")
       const profile = modes.get("profile")
       const repl = modes.get("repl")
       const serve = modes.get("serve")
-      const web = modes.get("web")
+      const webBasic = modes.get("web-basic")
+      const webA2ui = modes.get("web-a2ui")
       if (
         acp === undefined || ask === undefined || profile === undefined || repl === undefined ||
-        serve === undefined || web === undefined
+        serve === undefined || webBasic === undefined || webA2ui === undefined
       ) {
-        throw new Error("the registry must declare acp, ask, profile, repl, serve and web")
+        throw new Error(
+          "the registry must declare acp, ask, profile, repl, serve, web-basic and web-a2ui",
+        )
       }
       assert(acp.components({}).length > 0, "acp must declare at least one component")
       assert(ask.components({}).length === 0, "ask must not mount components")
       assert(profile.components({}).length === 0, "profile must not mount components")
       assert(repl.components({}).length > 0, "repl must declare at least one component")
       assert(serve.components({}).length > 0, "serve must declare at least one component")
-      assert(web.components({}).length > 0, "web must declare at least one component")
+      assert(webBasic.components({}).length > 0, "web-basic must declare at least one component")
+      assert(webA2ui.components({}).length > 0, "web-a2ui must declare at least one component")
     },
   )
 

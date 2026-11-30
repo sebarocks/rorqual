@@ -19,7 +19,7 @@ estado vigente o conserva historia.
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                   |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.    |
 | [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato de datos del prototipo A2UI, conforme a v1.0: mensajes, catálogo v1 y cortes.   |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D289): estado por fase, qué se decidió y qué se retiró.       |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D290): estado por fase, qué se decidió y qué se retiró.       |
 
 ## Notas de diseño
 
@@ -27,21 +27,21 @@ Documentos de trabajo que **no** son planes ni compromisos: separan un frente, f
 abiertas y esperan decisión. No añaden entregas por sí solos.
 
 | Nota                                             | Qué discute                                                                                                                            |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | [`ptc.md`](ptc.md)                               | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención. Cinco preguntas abiertas, Q22–Q26.                  |
 | [`sdk.md`](sdk.md)                               | SDK de integración: cliente HTTP+SSE, tipos, fachada y publicación. Se discute junto con P10.6 y [`distribucion.md`](distribucion.md). |
-| [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) | Composición `a2ui`: visión, contrato del prototipo y sistema de diseño; en paralelo al modo `web` y fuera del plan del nivel 3.          |
+| [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) | Composición `web-a2ui`: visión, contrato del prototipo y sistema de diseño; en paralelo al modo `web-basic` y fuera del plan del nivel 3. |
 
 El orden de trabajo es **SDK/P10.6 → PTC**. Las notas se discuten en paralelo, pero no comparten
 entregas: el SDK es distribución; PTC es una fase grande que se decide después. La propuesta de TUI
 ([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la nota de A2UI
 ([`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)) son independientes y no entran en ese orden; A2UI
-tiene un prototipo en curso con contrato propio ([`a2ui/prototipo.md`](a2ui/prototipo.md)), fuera del
-plan del nivel 3 (D288).
-**M17b** quedó cerrada (D263) y su plan está archivado
-([`archive/m17b-plan.md`](archive/m17b-plan.md)); ya no es un frente abierto. La propuesta de proveedores tiene decisiones aceptadas (D265–D287) y sus etapas
-M0a–M4 implementadas; solo queda el paquete nativo de Bedrock (P50), que en v1 entra por gateway. El
-detalle vive en [`proveedores.md`](proveedores.md).
+tiene un prototipo en curso con contrato propio ([`a2ui/prototipo.md`](a2ui/prototipo.md)), fuera
+del plan del nivel 3 (D288–D290). **M17b** quedó cerrada (D263) y su plan está archivado
+([`archive/m17b-plan.md`](archive/m17b-plan.md)); ya no es un frente abierto. La propuesta de
+proveedores tiene decisiones aceptadas (D265–D287) y sus etapas M0a–M4 implementadas; solo queda el
+paquete nativo de Bedrock (P50), que en v1 entra por gateway. El detalle vive en
+[`proveedores.md`](proveedores.md).
 
 ## Estudios y propuestas
 
@@ -62,7 +62,7 @@ Análisis de deuda y propuestas que **no** son planes: no comprometen decisiones
 | Documento                                                                | Estado                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | [`nivel-3.md`](nivel-3.md)                                               | **Implementado y vigente; A1, A2 y B (B.1–B.4) hechas:** paso del nivel 2 al nivel 3, las 24 decisiones con su `D` y el plan de trabajo de §7.1 —A2.1–A2.3 y B.1–B.4—. La Etapa C salió del plan (D205).                                                                                                                                                                                                                                                           |
-| [`modo-serve.md`](modo-serve.md)                                         | **Implementado (M18–M20, D179–D182):** `serve` y `web` como composiciones de plugins, `web` operable y superficie por perfil (S3-lite). El roster `plugins.ui` no se compromete (D180).                                                                                                                                                                                                                                                                            |
+| [`modo-serve.md`](modo-serve.md)                                         | **Implementado (M18–M20, D179–D182):** `serve` y `web-basic` como composiciones de plugins, `web-basic` operable y superficie por perfil (S3-lite). El roster `plugins.ui` no se compromete (D180).                                                                                                                                                                                                                                                                |
 | [`modo-acp.md`](modo-acp.md)                                             | **Implementado (M21.0–M21.6, D184–D192):** modo `acp` como transporte para editores, con permisos, tools, diffs y `session/load`; `available_commands_update` descartado.                                                                                                                                                                                                                                                                                          |
 | [`markdown-cliente-web.md`](markdown-cliente-web.md)                     | **Implementado (M22, D183):** markdown en los mensajes del cliente web con el `lexer` de marked vendorizado y mapper propio; opciones evaluadas, decisión y entregas M22.1–M22.3 cerradas.                                                                                                                                                                                                                                                                         |
 | [`serve-plugin-first.md`](serve-plugin-first.md)                         | **Superado** por [`modo-serve.md`](modo-serve.md); se conserva como historia de la discusión.                                                                                                                                                                                                                                                                                                                                                                      |

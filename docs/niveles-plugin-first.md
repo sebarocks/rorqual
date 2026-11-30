@@ -4,7 +4,7 @@
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estado      | **Arquitectura.** El nivel 3 es el vigente e implementado (A1, A2 y B, D201–D225); el nivel 2 queda como histórico ([`nivel-3.md`](nivel-3.md)). |
 | Ámbito      | Modelo de pluginización de Rorqual: composición, perfiles, modos, despliegue de extensiones y cliente.                                          |
-| Decisiones  | D131 (plugin-first), D156–D173 (M16 y cierre de Fase 14), D179 (M18: `serve`/`web` como plugins) y D201–D225 (nivel 3).                      |
+| Decisiones  | D131 (plugin-first), D156–D173 (M16 y cierre de Fase 14), D179 (M18: `serve`/`web-basic` como plugins) y D201–D225 (nivel 3).                      |
 | Documentos  | [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`nivel-3.md`](nivel-3.md), [`README.md`](README.md). |
 | Comparativa | La comparativa de autoextensión.                              |
 
@@ -48,9 +48,9 @@ punto de partida del documento:
 | **D158 — sin generación**                          | La cabecera v6 no lleva `generation` ni `profileDigest`; `profile` es metadata informativa. Se retiran snapshot, verificación y declaración archivada.                                                                                                                        |
 | **D162 — formato v6 sin compatibilidad**           | v4 y v5 se rechazan; el producto empieza en 1.0.0.                                                                                                                                                                                                                            |
 | **D173 — Fase 14 cerrada**                         | M16.5 (publicación) queda fuera de alcance. P19 (bundler real, multi-archivo, browser/workers, HMR, UI, recolección, nivel 3) y P20 (confirmación tipada) siguen abiertas.                                                                                                    |
-| **`serve` plugin-first**                           | **Hecho en M18 (D179):** `serve` y `web` son composiciones de plugins sobre el carrier; P21 cerrada. Abrir la superficie a artefactos de perfil (`mount: "profile"`) **está hecho desde M20 (D182)**: corre una vez por proceso y registra rutas.                                                                       |
+| **`serve` plugin-first**                           | **Hecho en M18 (D179):** `serve` y `web-basic` son composiciones de plugins sobre el carrier; P21 cerrada. Abrir la superficie a artefactos de perfil (`mount: "profile"`) **está hecho desde M20 (D182)**: corre una vez por proceso y registra rutas.                                                                       |
 | **Cliente web borrador**                           | Shell más regiones; los plugins aportan caras, no reemplazan el shell. El plan de `serve` ya existe (M18); el diseño del cliente sigue abierto.                                                                                                                               |
-| **A2UI**                                           | UI declarativa como contrato; encaja con el nivel 3, pero no lo decide; el prototipo lo explora aparte (D288).                                                                                                                                                                |
+| **A2UI**                                           | UI declarativa como contrato; encaja con el nivel 3, pero no lo decide; el prototipo lo explora aparte en `web-a2ui` (D288–D290).                                                                                                                                                                |
 
 La comparación también dejó una lección que sigue vigente: DSH pluginiza todo con Cordis y el agente
 instala bundles en el perfil; Rorqual llegó a la misma agencia (B) sin adoptar Cordis. El nivel 3

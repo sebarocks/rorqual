@@ -1,7 +1,7 @@
 # Modo TUI — propuesta
 
 | Campo        | Valor                                                                                                                                                                                                 |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Estado       | **Propuesta no comprometida.** No hay plan aprobado ni `D`; no se implementa ahora.                                                                                                                     |
 | Origen       | **S3** y **S4** de M17b, separadas al reclasificar la entrega (b) (D262); preguntas **T2–T4**.                                                                                                          |
 | Ámbito       | Modo `tui`: entrada cruda, editor de línea, historial, multilínea, pegado, renderer, layout y aprobaciones.                                                                                            |
@@ -39,7 +39,7 @@ destino es este documento.
 ## 2. Qué incluye
 
 | Entrega | Qué hace                                                                                                   | Tamaño | Depende de |
-| ------- | ---------------------------------------------------------------------------------------------------------- | ------ | ---------- |
+| ------- | ------------------------------------------------------------------------------------------ | ------- | ---------- |
 | **S3**  | Edición de línea, historial local, multilínea y pegado; puerto de entrada cruda por host                    | Mediana | T2         |
 | **S4**  | Markdown y presentación: render por bloques o al cerrar, ancho, code fences y estilos ANSI                 | Mediana | T3         |
 
@@ -82,9 +82,9 @@ markdown no puede cambiar la salida no interactiva.
   piping. Es una decisión legítima, pero hay que escribirla.
 
 **Qué decide.** Si se invierte en un puerto de entrada cruda por plataforma, si la TUI compite con
-el cliente web y cuándo se considera terminada la superficie. También decide si el modo es **inline**
-(transcript en el scrollback y prompt abajo) o de **pantalla alternativa**; la recomendación de esta
-nota es empezar inline para no perder copiar/pegar ni los logs.
+el cliente web y cuándo se considera terminada la superficie. También decide si el modo es
+**inline** (transcript en el scrollback y prompt abajo) o de **pantalla alternativa**; la
+recomendación de esta nota es empezar inline para no perder copiar/pegar ni los logs.
 
 ## 4. Criterios si se aprueba
 
@@ -124,6 +124,7 @@ nota es empezar inline para no perder copiar/pegar ni los logs.
 - **P16** queda reducida a los bins publicados, que es publicación; la TUI vive aquí.
 - **M22** ([`markdown-cliente-web.md`](../markdown-cliente-web.md)) aporta el `lexer` y las
   decisiones de render del cliente web; esta nota no reutiliza su DOM.
-- **A2UI** ([`a2ui/ui-generativa.md`](../a2ui/ui-generativa.md)) es la composición `a2ui`, en
-  paralelo al modo web; no comparte entregas con la TUI y su prototipo vive aparte (D288, D289).
+- **A2UI** ([`a2ui/ui-generativa.md`](../a2ui/ui-generativa.md)) es la composición `web-a2ui`, en
+  paralelo al modo `web-basic`; no comparte entregas con la TUI y su prototipo vive aparte (D288,
+  D289, D290).
 - **PTC** ([`ptc.md`](../ptc.md)) y **SDK** ([`sdk.md`](../sdk.md)) son frentes separados.

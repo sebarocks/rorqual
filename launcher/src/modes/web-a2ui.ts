@@ -1,10 +1,10 @@
 /**
- * Modo `a2ui`: cliente A2UI en paralelo al modo `web` (D289).
+ * Modo `web-a2ui`: cliente A2UI en paralelo al modo `web-basic` (D289, D290).
  *
- * Comparte el carrier, la identidad y las rutas de sesión con `web`, pero sirve su propio cliente
- * bajo `/a2ui/` y publica el catálogo en `/a2ui/catalog.json`. La raíz redirige al shell para que
- * el enlace de lanzamiento aterrice en el cliente correcto. El modo `web` no cambia: su fallback,
- * su tabla de assets y su cliente siguen siendo los mismos.
+ * Comparte el carrier, la identidad y las rutas de sesión con `web-basic`, pero sirve su propio
+ * cliente bajo `/a2ui/` y publica el catálogo en `/a2ui/catalog.json`. La raíz redirige al shell para
+ * que el enlace de lanzamiento aterrice en el cliente correcto. El modo `web-basic` no cambia: su
+ * fallback, su tabla de assets y su cliente siguen siendo los mismos.
  *
  * Es una composición de primera parte; el artefacto `mount: "mode"` queda fuera porque no puede
  * importar el carrier del arnés y A2UI lo necesita entero.
@@ -90,9 +90,9 @@ const FLAGS: readonly FlagSpec[] = [
   },
 ]
 
-export const a2uiComposition: Composition<LauncherPorts> = {
-  name: "a2ui",
-  description: "Cliente A2UI con catálogo propio, en paralelo al modo web.",
+export const webA2uiComposition: Composition<LauncherPorts> = {
+  name: "web-a2ui",
+  description: "Cliente A2UI con catálogo propio, en paralelo al modo web-basic.",
   defaultProfile: "dev",
   flags: FLAGS,
   provides: ["http"],
@@ -128,8 +128,8 @@ export const a2uiComposition: Composition<LauncherPorts> = {
     }
   },
   mount: (_ctx, ports, options, secrets, selection, plan) => {
-    if (ports.serve === undefined) throw missingPortError("serve", "a2ui")
-    if (ports.assets === undefined) throw missingPortError("assets", "a2ui")
+    if (ports.serve === undefined) throw missingPortError("serve", "web-a2ui")
+    if (ports.assets === undefined) throw missingPortError("assets", "web-a2ui")
     const hostname = String(options.hostname)
     const port = Number(options.port)
     const anonymous = options.anonymous === true
@@ -177,7 +177,7 @@ function announce(
   launchToken: string | undefined,
 ): void {
   const origin = `http://${address.hostname}:${address.port}`
-  ports.output(`Rorqual a2ui on ${origin}/a2ui/`)
+  ports.output(`Rorqual web-a2ui on ${origin}/a2ui/`)
   if (launchToken === undefined) {
     ports.output("Autenticación desactivada (--anonymous): abre la URL directamente.")
     return

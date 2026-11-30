@@ -1,18 +1,21 @@
-# `serve` y `web`: la superficie como plugins
+# `serve` y `web-basic`: la superficie como plugins
 
 | Campo      | Valor                                                                                                                                                                                                                                                                               |
-| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Implementado (M18.1, D179; `web` operable en M19, D181).** Decisiones 1–5 y A cerradas y registradas. `serve` y `web` son composiciones de plugins; el corte provisional de `web` se cerró con enlace de lanzamiento, cliente básico y catálogo único. El roster `plugins.ui` no se compromete (D180). |
+| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado     | **Implementado (M18.1, D179; `web-basic` operable en M19, D181).** Decisiones 1–5 y A cerradas y registradas. `serve` y `web-basic` son composiciones de plugins; el corte provisional de `web-basic` se cerró con enlace de lanzamiento, cliente básico y catálogo único. El roster `plugins.ui` no se compromete (D180). |
 | Ámbito     | La superficie HTTP del harness, el lanzador, los hosts y el cliente web.                                                                                                                                                                                                            |
-| Sujeto     | Reescribir `serve` como una composición de plugins sobre un sustrato mínimo, sin runtime privilegiado, y separar el cliente en una composición hermana `web`.                                                                                                                       |
+| Sujeto     | Reescribir `serve` como una composición de plugins sobre un sustrato mínimo, sin runtime privilegiado, y separar el cliente en una composición hermana `web-basic`.                                                                                                                                                        |
 | No toca    | `@stroma/core`, el modelo de sesión, el formato `.jsonl`, los paths y el JSON del contrato HTTP, los puertos de plataforma y el nivel 3.                                                                                                                                            |
 | Sustituye  | [`serve-plugin-first.md`](serve-plugin-first.md) y [`cliente-web-borrador.md`](cliente-web-borrador.md), que quedan superados.                                                                                                                                                      |
-| Decisiones | **1.** `serve` sin cliente; `web` como composición hermana. **2.** Cookie de navegador en `web`, bearer en `serve`, `none` solo explícito. **3.** El contrato HTTP actual se conserva. **4.** Fence de confianza siempre montado (opción A). **5.** Roster por inyección de índice. |
+| Decisiones | **1.** `serve` sin cliente; `web-basic` como composición hermana. **2.** Cookie de navegador en `web-basic`, bearer en `serve`, `none` solo explícito. **3.** El contrato HTTP actual se conserva. **4.** Fence de confianza siempre montado (opción A). **5.** Roster por inyección de índice.                            |
 | Evidencia  | DSH: carrier sin auth ni CORS, identidad en un plugin que registra sus rutas, autorización en otro plugin y SPA en el asiento fallback.                                                                                                               |
 
 ## 1. Principio
 
 **Todo lo que se ejecuta es un plugin; lo único que no lo es, es lo que decide qué se ejecuta.**
+
+El cliente básico vive en `web/basic/` y el modo se llama `web-basic`; `web-a2ui` reutiliza este
+carrier y sirve su cliente en `web/a2ui/` (D289, D290).
 
 El enunciado tiene dos mitades y las dos importan:
 
@@ -196,7 +199,7 @@ diseño y no en una lista de deseos.
 ### 5.1 Superficie: qué responde
 
 | Key             | Qué aporta                                                                 | Si falta                            |
-| --------------- | -------------------------------------------------------------------------- | ----------------------------------- |
+| --------------- | ------------------------------------------------------------------------------------- | ----------------------------------- |
 | `http`          | Carrier: bind, compresión, tabla de rutas, fallback, `read`, ciclo de vida | No hay superficie: no arranca       |
 | `sessions.api`  | Rutas del contrato de sesión, más `GET /execution-modes` y `GET /models` para el alta | Sin API de sesiones; el resto sigue |
 | `approvals.api` | Rutas de aprobación                                                        | Sin aprobación por HTTP             |
@@ -233,8 +236,8 @@ comparten key y la composición elige una. Dos proveedores de la misma key no ar
 | `http.cors` | Cabeceras y preflight para orígenes de terceros                                | Solo mismo origen                  |
 
 `http.wire` no es un interceptor: es el renderizador que el carrier usa para todo veredicto y todo
-error. `http.cors` sí lo es, y no se monta en el producto: con `web` sirviendo la SPA desde el mismo
-carrier no hay origen cruzado. Existe para un cliente de terceros.
+error. `http.cors` sí lo es, y no se monta en el producto: con `web-basic` sirviendo la SPA desde el
+mismo carrier no hay origen cruzado. Existe para un cliente de terceros.
 
 ### 5.4 Observación
 
@@ -310,16 +313,16 @@ nombra la key o el campo.
 
 El invariante 10 no vive en el validador de composición —las rutas de un artefacto no existen cuando
 la composición se valida— sino en dos puntos de ejecución: `carrier.register` rechaza una ruta sin
-`access` (`assertSurfaceRoute`), y el host de superficie verifica el hash del módulo contra la versión
-del índice antes de importarlo. El `mount` declarado en la tarjeta es el que corre; cambiarlo exige
-la misma autoridad que instalar, porque el índice es la declaración vigente.
+`access` (`assertSurfaceRoute`), y el host de superficie verifica el hash del módulo contra la
+versión del índice antes de importarlo. El `mount` declarado en la tarjeta es el que corre;
+cambiarlo exige la misma autoridad que instalar, porque el índice es la declaración vigente.
 
 ## 8. Las dos composiciones
 
 `serve` deja de tener cliente. Hay dos composiciones hermanas sobre el mismo catálogo de plugins:
 
-|                     | `serve`                                                              | `web`                                   |
-| ------------------- | -------------------------------------------------------------------- | --------------------------------------- |
+|                     | `serve`                                                              | `web-basic`                            |
+| ------------------- | -------------------------------------------------------------------- | -------------------------------------- |
 | Superficie          | `sessions.api`, `approvals.api`, `rules.api`, `events.sse`, `health` | Lo mismo más `assets.ui`                |
 | Identidad           | Bearer en `Authorization`                                            | Cookie de navegador                     |
 | Canje de credencial | No aplica                                                            | Token de lanzamiento → cookie, una vez  |
@@ -327,19 +330,20 @@ la misma autoridad que instalar, porque el índice es la declaración vigente.
 | CORS                | No se monta                                                          | No se monta                             |
 | `--ui`              | No existe                                                            | No existe                               |
 
-El flujo de `web` es el de un enlace, no el de una credencial en la página: el host imprime una URL
-con un token de lanzamiento de un solo uso, `GET /auth/launch` la cambia por una cookie `HttpOnly` y
-redirige a `/`. En ese flujo el cliente nunca ve el token, nunca lo guarda y no hay `sessionStorage`.
-`serve` conserva el bearer para que `curl` y un SDK sigan siendo triviales.
+El flujo de `web-basic` es el de un enlace, no el de una credencial en la página: el host imprime
+una URL con un token de lanzamiento de un solo uso, `GET /auth/launch` la cambia por una cookie
+`HttpOnly` y redirige a `/`. En ese flujo el cliente nunca ve el token, nunca lo guarda y no hay
+`sessionStorage`. `serve` conserva el bearer para que `curl` y un SDK sigan siendo triviales.
 
-Con `web` en el mismo origen, `http.cors` no se monta; con él desaparecen el segundo puerto, el mapa
-de assets triplicado por host y la allowlist de orígenes del producto.
+Con `web-basic` en el mismo origen, `http.cors` no se monta; con él desaparecen el segundo puerto,
+el mapa de assets triplicado por host y la allowlist de orígenes del producto.
 
-**Estado implementado (M19).** El corte provisional de M18.1 quedó cerrado: `web` monta el enlace de
-lanzamiento, el cliente es de dos paneles y de mismo origen —sin formulario de token ni base URL—, el
-catálogo de assets es uno solo para los tres arneses y la CSP ya no abre destinos externos. Queda
-fuera del producto, y **no comprometido**, el roster `plugins.ui`: es el camino 1 del replanteo, que
-no se tomó (D180). El camino 2 —superficie por perfil, S3-lite— está implementado en M20 (D182).
+**Estado implementado (M19).** El corte provisional de M18.1 quedó cerrado: `web-basic` monta el
+enlace de lanzamiento, el cliente es de dos paneles y de mismo origen —sin formulario de token ni
+base URL—, el catálogo de assets es uno solo para los tres arneses y la CSP ya no abre destinos
+externos. Queda fuera del producto, y **no comprometido**, el roster `plugins.ui`: es el camino 1
+del replanteo, que no se tomó (D180). El camino 2 —superficie por perfil, S3-lite— está implementado
+en M20 (D182).
 
 ## 9. Seguridad y confianza
 
@@ -414,21 +418,21 @@ puertos de plataforma, el REPL y la CLI. El paquete del harness deja de ser un r
 
 **Implementado (M18.1).** Contratos y validador de los 9 invariantes (`http-validate.ts`); carrier,
 wire y `health`; las superficies de sesión, aprobación y reglas; la admisión (`trust`, identidad
-bearer/cookie/`none`, acceso y cuota); CORS y observación; las composiciones `serve` y `web`; y la
-retirada completa de la implementación anterior (cierre de P21). La entrega se registró en
+bearer/cookie/`none`, acceso y cuota); CORS y observación; las composiciones `serve` y `web-basic`;
+y la retirada completa de la implementación anterior (cierre de P21). La entrega se registró en
 [`development-log.md`](development-log.md) como **D179**.
 
-**Cerrado (M19): `web` operable.** El corte provisional se terminó de pagar: enlace de lanzamiento de
-un solo uso (`GET /auth/launch`), cliente básico de dos paneles y de mismo origen —sin token, sin
-base URL y sin `sessionStorage`—, catálogo único de assets para los tres arneses, CSP de mismo origen
-y CORS fuera de `web`. La entrega se registró como **D181**. Al cerrar el catálogo apareció el fallo
-que dejaba la página en blanco: `app.js` importaba `lib/streaming.js` y ningún host lo servía; el
-smoke ahora comprueba cada import contra el catálogo.
+**Cerrado (M19): `web-basic` operable.** El corte provisional se terminó de pagar: enlace de
+lanzamiento de un solo uso (`GET /auth/launch`), cliente básico de dos paneles y de mismo origen
+—sin token, sin base URL y sin `sessionStorage`—, catálogo único de assets para los tres arneses,
+CSP de mismo origen y CORS fuera de `web-basic`. La entrega se registró como **D181**. Al cerrar el
+catálogo apareció el fallo que dejaba la página en blanco: `app.js` importaba `lib/streaming.js` y
+ningún host lo servía; el smoke ahora comprueba cada import contra el catálogo.
 
 **Implementado (M20): superficie por perfil (S3-lite, D182).** Un artefacto con `mount: "profile"`
 corre una sola vez por proceso en el árbol del proceso y registra rutas en el carrier; `serve` y
-`web` montan el host después del carrier y el host de sesión lo omite. La aprobación muestra el
-`mount` y el índice lo guarda; el efecto llega en el siguiente arranque, sin HMR. La prueba va de
+`web-basic` montan el host después del carrier y el host de sesión lo omite. La aprobación muestra
+el `mount` y el índice lo guarda; el efecto llega en el siguiente arranque, sin HMR. La prueba va de
 punta a punta: `smoke:surface` levanta `serve` con un socket real, el artefacto montado responde su
 ruta y una ruta que nadie registró sigue siendo 404 con el sobre.
 

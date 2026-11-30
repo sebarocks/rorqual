@@ -199,7 +199,7 @@ Deno.test("launch: web, repl y acp aplican `dev` sin --profile; serve no", async
     return ports.lines.join("\n")
   }
 
-  for (const mode of ["web", "repl", "acp"]) {
+  for (const mode of ["web-basic", "repl", "acp"]) {
     const text = await show(["--show", mode])
     assertEquals(text.includes("origen: perfil dev@"), true, `${mode} should use dev`)
     assertEquals(text.includes("composición: capabilities"), true)
@@ -210,7 +210,7 @@ Deno.test("launch: web, repl y acp aplican `dev` sin --profile; serve no", async
   assertEquals(serve.includes("composición: minimal"), true)
 
   // Un `--profile` explícito gana al implícito.
-  const explicit = await show(["--show", "web", "--profile", "minimal"])
+  const explicit = await show(["--show", "web-basic", "--profile", "minimal"])
   assertEquals(explicit.includes("origen: perfil minimal@"), true)
   assertEquals(explicit.includes("composición: minimal"), true)
 })
@@ -219,7 +219,7 @@ Deno.test("launch: sin lector de perfiles el modo sigue con `minimal`", async ()
   const ports = basePorts()
   const code = await launch({
     ...common,
-    argv: ["--show", "web"],
+    argv: ["--show", "web-basic"],
     ports,
     driver: unreachable,
   })
@@ -809,7 +809,7 @@ Deno.test("launch: --help no resuelve la fuente de RootOptions", async () => {
     ...common,
     argv: ["--help"],
     ports,
-    root: async () => {
+    root: () => {
       calls += 1
       return rootOptions()
     },

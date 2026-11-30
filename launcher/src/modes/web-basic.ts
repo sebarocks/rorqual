@@ -1,10 +1,11 @@
 /**
- * Modo `web`: API HTTP, stream SSE y cliente web en el mismo origen (modo-serve.md,
- * §6, §8; D179, M19).
+ * Modo `web-basic`: API HTTP, stream SSE y cliente básico en el mismo origen (modo-serve.md,
+ * §6, §8; D179, M19, D290).
  *
  * Composición hermana de `serve`: wire, fence, identidad `cookie`, acceso, cuota, observación,
- * carrier, health, superficies, SSE y el fallback con los assets. No monta CORS: el cliente y la API
- * comparten origen, así que no hay preflight ni allowlist que mantener.
+ * carrier, health, superficies, SSE y el fallback con los assets. El cliente vive en `web/basic/` y
+ * se sirve en `/`. No monta CORS: el cliente y la API comparten origen, así que no hay preflight ni
+ * allowlist que mantener.
  *
  * La credencial no se pide en la página: el proceso imprime un enlace de lanzamiento de un solo uso
  * (`GET /auth/launch?t=…`) que deja la cookie `HttpOnly` y redirige al cliente. `--anonymous` monta
@@ -90,10 +91,10 @@ const FLAGS: readonly FlagSpec[] = [
   },
 ]
 
-export const webComposition: Composition<LauncherPorts> = {
-  name: "web",
-  description: "API HTTP, stream SSE y cliente web en el mismo origen.",
-  // El cliente web trabaja sobre el workspace: sin perfil explícito se aplica `dev` para que las
+export const webBasicComposition: Composition<LauncherPorts> = {
+  name: "web-basic",
+  description: "API HTTP, stream SSE y cliente básico en el mismo origen.",
+  // El cliente básico trabaja sobre el workspace: sin perfil explícito se aplica `dev` para que las
   // sesiones nazcan con `fs`, `run_command` y `http_fetch`. `--profile minimal` recupera el árbol
   // sin herramientas.
   defaultProfile: "dev",
@@ -132,8 +133,8 @@ export const webComposition: Composition<LauncherPorts> = {
     }
   },
   mount: (_ctx, ports, options, secrets, selection, plan) => {
-    if (ports.serve === undefined) throw missingPortError("serve", "web")
-    if (ports.assets === undefined) throw missingPortError("assets", "web")
+    if (ports.serve === undefined) throw missingPortError("serve", "web-basic")
+    if (ports.assets === undefined) throw missingPortError("assets", "web-basic")
     const hostname = String(options.hostname)
     const port = Number(options.port)
     const anonymous = options.anonymous === true
@@ -185,7 +186,7 @@ function announce(
   launchToken: string | undefined,
 ): void {
   const origin = `http://${address.hostname}:${address.port}`
-  ports.output(`Rorqual web on ${origin}/`)
+  ports.output(`Rorqual web-basic on ${origin}/`)
   if (launchToken === undefined) {
     ports.output("Autenticación desactivada (--anonymous): abre la URL directamente.")
     return

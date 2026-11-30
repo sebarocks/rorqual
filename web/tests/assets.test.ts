@@ -30,17 +30,17 @@ Deno.test("assets: el catálogo no repite rutas y cada archivo tiene entrada", (
 
 Deno.test("assets: la tabla falla si al host le falta un archivo del catálogo", () => {
   const incomplete = texts()
-  delete incomplete["lib/streaming.js"]
+  delete incomplete["basic/lib/streaming.js"]
   const error = assertThrows(() => assetTableFromTexts(incomplete), TypeError)
-  assert(error.message.includes("lib/streaming.js"))
+  assert(error.message.includes("basic/lib/streaming.js"))
 })
 
 Deno.test("assets: la tabla falla si el host declara un archivo que el catálogo no sirve", () => {
   const error = assertThrows(
-    () => assetTableFromTexts({ ...texts(), "lib/olvidado.js": "x" }),
+    () => assetTableFromTexts({ ...texts(), "basic/lib/olvidado.js": "x" }),
     TypeError,
   )
-  assert(error.message.includes("lib/olvidado.js"))
+  assert(error.message.includes("basic/lib/olvidado.js"))
 })
 
 Deno.test("assets: el handler sirve la tabla y responde 404 y 405", async () => {
@@ -48,7 +48,7 @@ Deno.test("assets: el handler sirve la tabla y responde 404 y 405", async () => 
   const served = await handler(new Request("http://127.0.0.1:8787/app.js"))
   assertEquals(served.status, 200)
   assertEquals(served.headers.get("content-type"), "text/javascript; charset=utf-8")
-  assertEquals(await served.text(), "body:app.js")
+  assertEquals(await served.text(), "body:basic/app.js")
 
   const head = await handler(new Request("http://127.0.0.1:8787/", { method: "HEAD" }))
   assertEquals(head.status, 200)

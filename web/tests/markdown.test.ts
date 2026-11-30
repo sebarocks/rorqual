@@ -7,8 +7,8 @@
  * este módulo no haya decidido.
  */
 import { assertEquals, assertExists } from "@std/assert"
-import { lexer } from "../lib/vendor/marked.esm.js"
-import { markdownNodes } from "../lib/markdown.js"
+import { lexer } from "../basic/lib/vendor/marked.esm.js"
+import { markdownNodes } from "../basic/lib/markdown.js"
 
 /** Un nodo del árbol falso: o texto, o un elemento con props y hijos. */
 type Fake = { text: string } | { tag: string; props: Record<string, string>; children: Fake[] }

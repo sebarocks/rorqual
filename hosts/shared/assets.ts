@@ -38,25 +38,26 @@ const JS = "text/javascript; charset=utf-8"
  * carrier sirve el shell en el asiento fallback.
  */
 export const ASSET_ENTRIES: readonly AssetEntry[] = Object.freeze([
-  { route: "/", file: "index.html", contentType: HTML },
-  { route: "/index.html", file: "index.html", contentType: HTML },
-  { route: "/styles.css", file: "styles.css", contentType: CSS },
-  { route: "/app.js", file: "app.js", contentType: JS },
-  { route: "/lib/api.js", file: "lib/api.js", contentType: JS },
-  { route: "/lib/approval.js", file: "lib/approval.js", contentType: JS },
-  { route: "/lib/confirm.js", file: "lib/confirm.js", contentType: JS },
-  { route: "/lib/markdown.js", file: "lib/markdown.js", contentType: JS },
-  { route: "/lib/model-catalog.js", file: "lib/model-catalog.js", contentType: JS },
-  { route: "/lib/run-state.js", file: "lib/run-state.js", contentType: JS },
-  { route: "/lib/sse.js", file: "lib/sse.js", contentType: JS },
-  { route: "/lib/streaming.js", file: "lib/streaming.js", contentType: JS },
-  { route: "/lib/tool-result.js", file: "lib/tool-result.js", contentType: JS },
-  { route: "/lib/transcript.js", file: "lib/transcript.js", contentType: JS },
+  // Cliente del modo `web-basic` (D290): los archivos viven en `web/basic/` y se sirven en `/`.
+  { route: "/", file: "basic/index.html", contentType: HTML },
+  { route: "/index.html", file: "basic/index.html", contentType: HTML },
+  { route: "/styles.css", file: "basic/styles.css", contentType: CSS },
+  { route: "/app.js", file: "basic/app.js", contentType: JS },
+  { route: "/lib/api.js", file: "basic/lib/api.js", contentType: JS },
+  { route: "/lib/approval.js", file: "basic/lib/approval.js", contentType: JS },
+  { route: "/lib/confirm.js", file: "basic/lib/confirm.js", contentType: JS },
+  { route: "/lib/markdown.js", file: "basic/lib/markdown.js", contentType: JS },
+  { route: "/lib/model-catalog.js", file: "basic/lib/model-catalog.js", contentType: JS },
+  { route: "/lib/run-state.js", file: "basic/lib/run-state.js", contentType: JS },
+  { route: "/lib/sse.js", file: "basic/lib/sse.js", contentType: JS },
+  { route: "/lib/streaming.js", file: "basic/lib/streaming.js", contentType: JS },
+  { route: "/lib/tool-result.js", file: "basic/lib/tool-result.js", contentType: JS },
+  { route: "/lib/transcript.js", file: "basic/lib/transcript.js", contentType: JS },
   // Tercero vendorizado (M22): solo se sirve. Su procedencia, versión y hash viven en
-  // `web/lib/vendor/README.md`; no se edita ni se formatea.
-  { route: "/lib/vendor/marked.esm.js", file: "lib/vendor/marked.esm.js", contentType: JS },
-  // Cliente de la composición `a2ui` (D289): modo propio, en paralelo al modo `web`.
-  // El modo `web` no lo usa; el handler normaliza `/a2ui/` a `/a2ui`.
+  // `web/basic/lib/vendor/README.md`; no se edita ni se formatea.
+  { route: "/lib/vendor/marked.esm.js", file: "basic/lib/vendor/marked.esm.js", contentType: JS },
+  // Cliente del modo `web-a2ui` (D290), en paralelo a `web-basic`.
+  // El modo `web-basic` no lo usa; el handler normaliza `/a2ui/` a `/a2ui`.
   { route: "/a2ui", file: "a2ui/index.html", contentType: HTML },
   { route: "/a2ui/index.html", file: "a2ui/index.html", contentType: HTML },
   { route: "/a2ui/styles.css", file: "a2ui/styles.css", contentType: CSS },

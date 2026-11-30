@@ -6,18 +6,18 @@
  * prueban en Deno. El flujo completo contra un socket cross-origin lo hace `deno task smoke:web`.
  */
 import { assert, assertEquals, assertRejects } from "@std/assert"
-import { ApiError, createApi } from "../lib/api.js"
-import { formatApprovalDetails, MAX_DETAILS_CHARS } from "../lib/approval.js"
-import { createConfirmation } from "../lib/confirm.js"
-import { readFrames, SseParser, streamEvents } from "../lib/sse.js"
-import { reduceStreaming } from "../lib/streaming.js"
-import { deriveTranscript, hasPendingCalls } from "../lib/transcript.js"
+import { ApiError, createApi } from "../basic/lib/api.js"
+import { formatApprovalDetails, MAX_DETAILS_CHARS } from "../basic/lib/approval.js"
+import { createConfirmation } from "../basic/lib/confirm.js"
+import { readFrames, SseParser, streamEvents } from "../basic/lib/sse.js"
+import { reduceStreaming } from "../basic/lib/streaming.js"
+import { deriveTranscript, hasPendingCalls } from "../basic/lib/transcript.js"
 import {
   initialRunState,
   reduceRunState,
   runStateFromStatus,
   withSequence,
-} from "../lib/run-state.js"
+} from "../basic/lib/run-state.js"
 
 const encoder = new TextEncoder()
 

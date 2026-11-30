@@ -1,5 +1,5 @@
 /**
- * Cliente de la composición `a2ui`: comprueba que el catálogo se sirve y compila.
+ * Cliente de la composición `web-a2ui`: comprueba que el catálogo se sirve y compila.
  *
  * No es el renderer todavía; el corte 2 monta el modo y su cliente. El catálogo es el mismo
  * documento que valida el host, servido en `/a2ui/catalog.json`.

@@ -141,7 +141,8 @@ de «instalar en otro perfil» se conserva, con `declared: false` en el resultad
 - Incluir el error del plan en el `summary` de la tarjeta (sufijo corto) y en `details.planError`
   (completo). Los presentadores deben mostrar la línea **aunque no haya `details.plan`**: hoy
   `formatPlanDetails` y `planCardLines` solo pintan la tarjeta si hay plan, y el error queda
-  sepultado en un JSON truncado ([`web/lib/approval.js:56-84`](../../web/lib/approval.js#L56-L84),
+  sepultado en un JSON truncado
+  ([`web/basic/lib/approval.js:56-84`](../../web/basic/lib/approval.js#L56-L84),
   [`presenter.ts:257-285`](../../rorqual/src/presenter.ts#L257-L285)).
 - El `execute` de C1 es la barrera real; la tarjeta es para que el humano no apruebe a ciegas.
 
@@ -226,7 +227,7 @@ ausencia**. Ese es el arreglo de veracidad.
 **Dónde.**
 [`extension-tools.ts:431-460`](../../rorqual/src/capabilities/extension-tools.ts#L431-L460),
 [`presenter.ts:200-208`](../../rorqual/src/presenter.ts#L200-L208),
-[`web/lib/approval.js:26-84`](../../web/lib/approval.js#L26-L84).
+[`web/basic/lib/approval.js:26-84`](../../web/basic/lib/approval.js#L26-L84).
 
 **Aceptación.** La tarjeta de una fuente limpia muestra `fs: false (unverified)` y no
 `fs: false (verified)`; la de `ctx.fs.readTextFile` muestra `fs: true (verified)`; `surface` nombra

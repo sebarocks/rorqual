@@ -393,13 +393,13 @@ Deno.test("serve: --no-sse no monta el stream", async () => {
   await handle.stop()
 })
 
-Deno.test("web: el enlace de lanzamiento deja la cookie y sirve el cliente", async () => {
+Deno.test("web-basic: el enlace de lanzamiento deja la cookie y sirve el cliente", async () => {
   const server = fakeServe()
   const ports = basePorts({
     serve: server.serve,
     assets: () => Promise.resolve(new Response("<html>shell</html>")),
   })
-  const parsed = parse(["web", "--token", "secreto"], registry)
+  const parsed = parse(["web-basic", "--token", "secreto"], registry)
   if (parsed.kind !== "selection") throw new Error("expected selection")
   const handle = await compose(registry, parsed.selection, ports, rootOptions(), parsed.secrets)
 
@@ -447,7 +447,7 @@ Deno.test("web: el enlace de lanzamiento deja la cookie y sirve el cliente", asy
   await handle.stop()
 })
 
-Deno.test("web: --anonymous admite sin cookie y no imprime enlace de lanzamiento", async () => {
+Deno.test("web-basic: --anonymous admite sin cookie y no imprime enlace de lanzamiento", async () => {
   const server = fakeServe()
   const ports = basePorts({
     serve: server.serve,
@@ -455,7 +455,7 @@ Deno.test("web: --anonymous admite sin cookie y no imprime enlace de lanzamiento
   })
   const handle = await compose(
     registry,
-    selectionFor(["web", "--anonymous"]),
+    selectionFor(["web-basic", "--anonymous"]),
     ports,
     rootOptions(),
   )
@@ -468,7 +468,7 @@ Deno.test("web: --anonymous admite sin cookie y no imprime enlace de lanzamiento
   await handle.stop()
 })
 
-Deno.test("a2ui: sirve su shell, redirige la raíz y publica el catálogo", async () => {
+Deno.test("web-a2ui: sirve su shell, redirige la raíz y publica el catálogo", async () => {
   const server = fakeServe()
   const ports = basePorts({
     serve: server.serve,
@@ -484,7 +484,7 @@ Deno.test("a2ui: sirve su shell, redirige la raíz y publica el catálogo", asyn
   })
   const handle = await compose(
     registry,
-    selectionFor(["a2ui", "--anonymous"]),
+    selectionFor(["web-a2ui", "--anonymous"]),
     ports,
     rootOptions(),
   )
@@ -506,7 +506,7 @@ Deno.test("a2ui: sirve su shell, redirige la raíz y publica el catálogo", asyn
     const body = await catalog.json() as { readonly catalogId?: string }
     assertEquals(body.catalogId, "rorqual.dev:a2ui-kit@1")
 
-    // Ruta de SPA desconocida: el fallback del modo sirve su shell, no el del modo web.
+    // Ruta de SPA desconocida: el fallback del modo sirve su shell, no el del modo web-basic.
     const spa = await server.fetch(8787, new Request("http://127.0.0.1:8787/a2ui/ruta"))
     assertEquals(spa.status, 200)
     assert((await spa.text()).includes("<html>a2ui</html>"))

@@ -1,5 +1,5 @@
 /**
- * Rutas propias de la composición `a2ui` (D289).
+ * Rutas propias de la composición `web-a2ui` (D289, D290).
  *
  * El modo es un cliente en paralelo al modo `web`: sirve su shell bajo `/a2ui/` y publica el
  * catálogo que el cliente compila. La raíz redirige al shell para que el enlace de lanzamiento

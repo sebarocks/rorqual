@@ -57,7 +57,8 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 - Aprobación `allow`/`deny`/`ask`, reglas por workspace y auditoría durable.
 - Contención `read-only`, `workspace-write` y `full` con reporte de enforcement; en Linux,
   `workspace-write` envuelve los procesos de `shell` en `bwrap`.
-- Modos `acp` (agente para editores), `ask`, `repl`, `serve`, `web` y `profile`, con API HTTP+SSE.
+- Modos `acp` (agente para editores), `ask`, `repl`, `serve`, `web-basic` (cliente básico),
+  `web-a2ui` (cliente A2UI) y `profile`, con API HTTP+SSE.
 - Cliente web estático: sesiones, markdown, tool results plegados, aprobaciones, alta con modo y
   modelo, y detalle de sesión.
 - Deno, Node y Bun con el mismo contrato de plataforma.
@@ -162,10 +163,12 @@ await ctx.use(healthComponent()).await()
 await ctx.use(sessionRoutesComponent()).await()
 ```
 
-`web` es la composición hermana: cambia `bearerIdentityComponent` por `cookieIdentityComponent` más
-`authLaunchComponent` y `authExchangeComponent`, y añade `assetsUiComponent` para servir el cliente
-en el mismo origen. Las dos viven en el lanzador y comparten el catálogo; el enlace de lanzamiento y
-el cliente básico son de M19 (D180–D181), y ver [`docs/modo-serve.md`](docs/modo-serve.md) §8.
+`web-basic` es la composición hermana: cambia `bearerIdentityComponent` por
+`cookieIdentityComponent` más `authLaunchComponent` y `authExchangeComponent`, y añade
+`assetsUiComponent` para servir el cliente en el mismo origen. El cliente vive en `web/basic/`. Las
+dos viven en el lanzador y comparten el catálogo; el enlace de lanzamiento y el cliente básico son
+de M19 (D180–D181), y ver [`docs/modo-serve.md`](docs/modo-serve.md) §8. `web-a2ui` reutiliza el
+carrier y sirve su cliente en `web/a2ui/` (D289, D290).
 
 El mismo harness se monta con `@rorqual/platform-node` o `@rorqual/platform-bun` cambiando solo los
 puertos. Ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md).
@@ -214,9 +217,9 @@ deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,."
 `bwrap` en `--allow-run` es lo que habilita el sandbox de procesos: sin ese permiso, el probe del
 host falla, `workspace-write` no se monta y el arranque lo dice con la acción a mano.
 
-Cambia `repl` por `serve` (API) o `web` (API y cliente en el mismo origen; el bin imprime el enlace
-de lanzamiento). `rorqual ask` abre un prompt de una sola pregunta y responde sin crear sesión ni
-usar tools; también acepta una línea por `stdin`:
+Cambia `repl` por `serve` (API) o `web-basic` (API y cliente en el mismo origen; el bin imprime el
+enlace de lanzamiento). `web-a2ui` es el cliente A2UI, en paralelo. `rorqual ask` abre un prompt de
+una sola pregunta y responde sin crear sesión ni usar tools; también acepta una línea por `stdin`:
 `printf '¿cómo veo los archivos ocultos?\n' | rorqual ask`. Para instalar un artefacto en un perfil
 existente, `--profile dev profile --install manifiesto.json` pide confirmación por terminal y no
 crea sesión. Hasta P10.6, Node y Bun usan el loader y el `tsconfig` del repo; cuando los paquetes se
@@ -246,22 +249,21 @@ rorqual --show repl --profile dev    # selección validada, sin montar
 
 La composición `capabilities` monta `approval`, `fs` escribible con sus tools —lectura, escritura,
 mutaciones, bytes y `apply_patch`— y las extensiones cuando hay store; `shell` y `web` solo si el
-despliegue los declara. Los tres arneses declaran `shell` con una allowlist de desarrollo
-(`cat`, `cp`, `find`, `git`, `grep`, `head`, `ls`, `mkdir`, `mv`, `rg`, `rm`, `sed`, `tail`, `wc`) y
+despliegue los declara. Los tres arneses declaran `shell` con una allowlist de desarrollo (`cat`,
+`cp`, `find`, `git`, `grep`, `head`, `ls`, `mkdir`, `mv`, `rg`, `rm`, `sed`, `tail`, `wc`) y
 `web: true`, así que `--profile dev` da las tools de `fs`, `run_command` y `http_fetch` con
-aprobación por llamada. En
-Deno, ese perfil necesita además `--allow-run` con la misma lista y `bwrap` para el sandbox de
-procesos.
+aprobación por llamada. En Deno, ese perfil necesita además `--allow-run` con la misma lista y
+`bwrap` para el sandbox de procesos.
 
-`web`, `repl` y `acp` aplican `dev` **sin** `--profile`: son los modos donde el agente trabaja sobre
-el workspace. La composición sin herramientas se llama `minimal` y se recupera con
-`--profile minimal`; `ask`, `serve` y `profile` siguen arrancando en `minimal` salvo que el operador
-elija otro perfil.
+`web-basic`, `web-a2ui`, `repl` y `acp` aplican `dev` **sin** `--profile`: son los modos donde el
+agente trabaja sobre el workspace. La composición sin herramientas se llama `minimal` y se recupera
+con `--profile minimal`; `ask`, `serve` y `profile` siguen arrancando en `minimal` salvo que el
+operador elija otro perfil.
 
 ## Comandos
 
 | Comando                           | Qué hace                                                                        |
-| --------------------------------- | ------------------------------------------------------------------------------- |
+| --------------------------------- | ------------------------------------------------------------------------------------- |
 | `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (1235).                       |
 | `deno task test:node`             | La misma suite bajo Node (1235).                                                |
 | `deno task test:platform:deno`    | Contrato de plataforma Deno (26).                                               |
@@ -274,7 +276,7 @@ elija otro perfil.
 | `deno task check`                 | Type-check de entrypoints, arneses y ejemplos.                                  |
 | `deno task check:no-host`         | Falla si el núcleo o el harness nombran un host.                                |
 | `deno task rorqual <modo>`        | Arranca el bin de Deno con permisos, `.env` y `--no-prompt`.                    |
-| `deno task example:<host>:<modo>` | Atajo de desarrollo para `ask`, `repl`, `serve` y `web` (tarea `example:*:ui`). |
+| `deno task example:<host>:<modo>` | Atajo de desarrollo para `ask`, `repl`, `serve` y `web-basic` (tarea `example:*:ui`). |
 | `deno task smoke:<nombre>`        | Smokes contra sistemas reales: `store`, `http`, `web`, `mcp`, `containment`, etc. |
 | `deno lint` / `deno fmt --check`  | Lint y formato.                                                                 |
 
@@ -312,17 +314,17 @@ documentos vivos son:
   la portabilidad completa.
 - [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
   procedimiento de release.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D289) y deuda,
+- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D290) y deuda,
   fase por fase.
 - [`docs/ptc.md`](docs/ptc.md) — nota de diseño del modo código/PTC, con cinco preguntas abiertas.
 - [`docs/sdk.md`](docs/sdk.md) — nota del SDK de integración, atada a P10.6 y a `distribucion.md`.
 - [`docs/mejoras/modo-tui.md`](docs/mejoras/modo-tui.md) — propuesta (no comprometida) de modo TUI:
   entrada cruda, historial, multilínea y markdown.
-- [`docs/a2ui/ui-generativa.md`](docs/a2ui/ui-generativa.md) — visión de la composición `a2ui`, en
-  paralelo al modo web, y contrato del prototipo en curso (D288, D289): shell, superficies y sistema
-  de diseño.
-- [`docs/a2ui/prototipo.md`](docs/a2ui/prototipo.md) — contrato de datos del prototipo A2UI, conforme
-  a v1.0, con el catálogo v1 y sus cinco cortes.
+- [`docs/a2ui/ui-generativa.md`](docs/a2ui/ui-generativa.md) — visión de la composición `web-a2ui`,
+  en paralelo al modo `web-basic`, y contrato del prototipo en curso (D288–D290): shell, superficies
+  y sistema de diseño.
+- [`docs/a2ui/prototipo.md`](docs/a2ui/prototipo.md) — contrato de datos del prototipo A2UI,
+  conforme a v1.0, con el catálogo v1 y sus cinco cortes.
 - [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.
 - [`examples/README.md`](examples/README.md) — las cuatro formas de uso y los smokes.
 
@@ -330,8 +332,8 @@ Los planes de las fases cerradas, la tesis, el backlog archivado y el registro d
 en [`docs/archive/`](docs/archive/): se conservan como historia de diseño, no como estado vigente.
 La tesis de composición espaciotemporal está en
 [`docs/archive/tesis-stroma-rorqual.md`](docs/archive/tesis-stroma-rorqual.md) y el plan de M17b, ya
-implementado (D263), en [`docs/archive/m17b-plan.md`](docs/archive/m17b-plan.md). El backlog M1–M24 y
-la deuda P1–P40 se conservan en
+implementado (D263), en [`docs/archive/m17b-plan.md`](docs/archive/m17b-plan.md). El backlog M1–M24
+y la deuda P1–P40 se conservan en
 [`docs/archive/mejoras-pendientes.md`](docs/archive/mejoras-pendientes.md), **archivado por D239**.
 
 ## Principios

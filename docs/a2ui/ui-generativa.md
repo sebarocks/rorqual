@@ -1,21 +1,21 @@
-# Composición `a2ui` — visión de producto
+# Composición `web-a2ui` — visión de producto
 
 ## Metadatos
 
 | Campo     | Valor                                                                                                                              |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Estado    | **Visión con contrato de prototipo (D288, D289).** La idea sigue fuera del plan del nivel 3 (D204/D206/D220); el prototipo en curso y su contrato viven en [`prototipo.md`](prototipo.md). |
-| Ámbito    | Cliente de la composición `a2ui`: shell, superficies generadas por el agente, sistema de diseño y contrato de herramientas.      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Estado    | **Visión con contrato de prototipo (D288, D289, D290).** La idea sigue fuera del plan del nivel 3 (D204/D206/D220); el prototipo en curso y su contrato viven en [`prototipo.md`](prototipo.md). |
+| Ámbito    | Cliente de la composición `web-a2ui`: shell, superficies generadas por el agente, sistema de diseño y contrato de herramientas.                                                                  |
 | Sujeto    | Un renderer A2UI con catálogo propio dentro de la conversación, y un cromo de producto con el mismo sistema.                       |
 | No toca   | Stroma, el núcleo, el perfil y el transporte HTTP/SSE. El registro de superficies en el formato de sesión es una pregunta abierta. |
 | Relación  | Reescribe la nota anterior de A2UI. El nivel 2 de pluginización no depende de esta idea; el nivel 3 no la incluye (D206).           |
 | Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. **Sin renderer todavía**; lo descrito es lo que el prototipo prueba. |
 
 Este documento describe la visión y sus decisiones de producto. El compromiso es el del prototipo,
-con contrato propio en [`prototipo.md`](prototipo.md); el prototipo es la **composición `a2ui`**, en
-paralelo al modo `web` y con cliente propio en `web/a2ui/`. Las secciones de producto siguen siendo
-revisables y el anexo técnico resume A2UI v1.0 para que la propuesta no se apoye en capacidades que
-el protocolo no tiene.
+con contrato propio en [`prototipo.md`](prototipo.md); el prototipo es la **composición
+`web-a2ui`**, en paralelo al modo `web-basic` y con cliente propio en `web/a2ui/`. Las secciones de
+producto siguen siendo revisables y el anexo técnico resume A2UI v1.0 para que la propuesta no se
+apoye en capacidades que el protocolo no tiene.
 
 ---
 
@@ -128,10 +128,10 @@ atención y layout, no de protocolo.
 ### 3.3 Congelado
 
 **Es un requisito de producto, no una primitiva de A2UI.** Una superficie es interactiva mientras
-está viva. Cuando una interacción la deja atrás —abre un turno o ejecuta una tool con efectos—,
-deja de ser un formulario vivo y pasa a ser el registro de lo que se envió. Una
-función que solo actualiza el data model no la congela: la superficie sigue siendo el sitio donde el
-usuario busca, filtra o corrige.
+está viva. Cuando una interacción la deja atrás —abre un turno o ejecuta una tool con efectos—, deja
+de ser un formulario vivo y pasa a ser el registro de lo que se envió. Una función que solo
+actualiza el data model no la congela: la superficie sigue siendo el sitio donde el usuario busca,
+filtra o corrige.
 
 **A2UI no lo trae.** No hay «solo lectura» ni «cerrar» una superficie: sigue mutable hasta que se
 borra. El congelado se construye en el producto: la superficie usada se fija como **snapshot** de lo
@@ -207,11 +207,11 @@ Reglas:
   visible en la trayectoria. Nada de HTML ni JS. Una función con efectos declara
   `requiresUserActivation`, y `callAgentFunction` pasa por la política del host: dibujar no autoriza
   una operación.
-- **Una acción puede ser un turno o una función.** `action.event` abre un turno y el agente elige
-  la tool; `action.functionCall` ejecuta una función del catálogo sin turno. Cuando la función
-  resuelve a una tool, pasa por el mismo ejecutor y la misma política que una llamada del agente: el
-  perfil decide si pide aprobación, la concede o la niega. No hay un régimen de confianza distinto
-  para la superficie; hay otro llamador.
+- **Una acción puede ser un turno o una función.** `action.event` abre un turno y el agente elige la
+  tool; `action.functionCall` ejecuta una función del catálogo sin turno. Cuando la función resuelve
+  a una tool, pasa por el mismo ejecutor y la misma política que una llamada del agente: el perfil
+  decide si pide aprobación, la concede o la niega. No hay un régimen de confianza distinto para la
+  superficie; hay otro llamador.
 - **El tool call es explícito.** Cuando la función resuelve a una tool, no la ejecuta el handler de
   la superficie: la entrega al ejecutor de tools del agente, que la registra como un tool call con
   su origen, sus argumentos y su resultado. El log y el transcript lo muestran como tal; una llamada
@@ -242,18 +242,18 @@ Reglas:
 ## 6. Persistencia, replay y versionado
 
 El log de sesión debe poder guardar los mensajes A2UI, el snapshot final congelado, la acción que lo
-congeló y el tool call que disparó, con los identificadores de catálogo y del artefacto de diseño con
-los que nació la superficie. Con eso, recargar, `fork` y `clone` reconstruyen el canvas sin volver a
-pedirle nada al modelo. **El snapshot es canónico**: es lo que se pinta al recargar y lo que se
-reenvía; los mensajes quedan como traza para la trayectoria. Un turno cancelado no produce snapshot
-(§3.5).
+congeló y el tool call que disparó, con los identificadores de catálogo y del artefacto de diseño
+con los que nació la superficie. Con eso, recargar, `fork` y `clone` reconstruyen el canvas sin
+volver a pedirle nada al modelo. **El snapshot es canónico**: es lo que se pinta al recargar y lo
+que se reenvía; los mensajes quedan como traza para la trayectoria. Un turno cancelado no produce
+snapshot (§3.5).
 
 - **Cómo se registra.** Entrada propia o resultado de `render_ui` es decisión de implementación; la
   nota fija el snapshot como canónico, no la forma ni la versión de la entrada.
 - **Versionado.** El `catalogId` incluye versión y los tokens están versionados. Una superficie
   congelada se renderiza con el catálogo y el artefacto de diseño con los que nació; el renderer
-  garantiza compatibilidad hacia delante. Si una primitiva desaparece, la superficie muestra un hueco
-  visible, no un fallo. Es reproducible en datos y composición, no necesariamente en píxeles.
+  garantiza compatibilidad hacia delante. Si una primitiva desaparece, la superficie muestra un
+  hueco visible, no un fallo. Es reproducible en datos y composición, no necesariamente en píxeles.
 
 ---
 
@@ -275,16 +275,16 @@ declara, alguien implementa**. Las recetas cubren composición, no UI rica.
 
 ## 8. Prototipo mínimo
 
-El experimento acotado que el contrato de [`prototipo.md`](prototipo.md) ordena en cinco cortes; ya no
-decide si la idea merece una fase, sino si el renderer y el catálogo sostienen el producto.
+El experimento acotado que el contrato de [`prototipo.md`](prototipo.md) ordena en cinco cortes; ya
+no decide si la idea merece una fase, sino si el renderer y el catálogo sostienen el producto.
 
 1. Shell de una página: sidebar, pestañas, canvas y composer, con el sidebar dibujado con las mismas
    primitivas.
 2. Catálogo base de ~10 primitivas y ~5 recetas.
 3. `render_ui` con SSE: la superficie se dibuja inline y se congela cuando una acción abre un turno
    o ejecuta una tool con efectos.
-4. Una acción que vuelve como tool call ejecutado por el agente, con su aprobación y su entrada en la
-   trayectoria.
+4. Una acción que vuelve como tool call ejecutado por el agente, con su aprobación y su entrada en
+   la trayectoria.
 5. Trayectoria que muestra los mensajes A2UI, las acciones de superficie con su tool call y los
    rechazos del catálogo.
 6. Persistencia del snapshot y reconstrucción al recargar.
@@ -331,8 +331,8 @@ perfil como lista y los modos como plugins. Ninguno de los dos se decide aquí.
   extensiones; A2UI sería una idea posterior.
 - **Nivel 3 (vigente, sin A2UI):** A2UI es una pieza natural, pero quedó fuera (D206). El catálogo
   es la composición de UI, el renderer es el producto y los plugins aportan superficies y recetas.
-  El prototipo vive aparte, es una composición de primera parte en paralelo al modo `web` (D288,
-  D289) y no reabre este plan.
+  El prototipo vive aparte, es una composición de primera parte en paralelo al modo `web-basic`
+  (D288, D289) y no reabre este plan.
 - **Independencia:** se prototipa con la API actual y sin esperar al nivel 3 (D288), y así se valida
   la idea sin comprometer la arquitectura de plugins.
 
@@ -359,8 +359,8 @@ por componente. El catálogo es un documento `catalog_definition.json`: componen
 con `component: { const: … }`, hijos `Child`/`ChildList`, `allowedParents`/`allowedChildren`, y
 funciones con `returnType`, `allowedCallers` y `requiresUserActivation`.
 
-**Data binding.** `@path` y `@call`; los inputs usan dos vías en `value` y `sendDataModel` adjunta el
-data model completo en la metadata de cada mensaje (`a2uiRendererDataModel` en v1.0).
+**Data binding.** `@path` y `@call`; los inputs usan dos vías en `value` y `sendDataModel` adjunta
+el data model completo en la metadata de cada mensaje (`a2uiRendererDataModel` en v1.0).
 
 **Transporte.** Agnóstico: AG-UI, A2A, MCP, SSE + JSON-RPC, WebSocket o REST. Rorqual ya tiene SSE y
 POST; no hace falta inventar un RPC.
@@ -377,13 +377,17 @@ semántica por defecto, y `@accessibility` sobrescribe lo inferido.
 
 ## 13. Relación y evidencia
 
-- [`modo-serve.md`](../modo-serve.md) — `serve` y `web` como composiciones de plugins.
+- [`modo-serve.md`](../modo-serve.md) — `serve` y `web-basic` como composiciones de plugins.
 - [`modelo-extensiones.md`](../modelo-extensiones.md) — artefactos, perfil, aprobación y recarga: el
   sustrato de las recetas y su aprobación.
 - [`plugin-first.md`](../plugin-first.md) — qué queda en el núcleo y qué es un plugin.
-- [`niveles-plugin-first.md`](../niveles-plugin-first.md) — nivel 3 vigente e implementado; nivel 2 histórico.
+- [`niveles-plugin-first.md`](../niveles-plugin-first.md) — nivel 3 vigente e implementado; nivel 2
+  histórico.
 - [`cliente-web-borrador.md`](../cliente-web-borrador.md) — historia de la discusión del cliente.
-- [`prototipo.md`](prototipo.md) — contrato de datos del prototipo, conforme a A2UI v1.0, y sus cinco cortes.
-- [`research/a2ui/kit/index.html`](../../research/a2ui/kit/index.html) — kit gráfico y sistema de diseño: tokens, primitivas y recetas.
-- [`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md) — contrato de temas v2: 18 roles por modo, contraste y versionado.
+- [`prototipo.md`](prototipo.md) — contrato de datos del prototipo, conforme a A2UI v1.0, y sus
+  cinco cortes.
+- [`research/a2ui/kit/index.html`](../../research/a2ui/kit/index.html) — kit gráfico y sistema de
+  diseño: tokens, primitivas y recetas.
+- [`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md) — contrato de temas v2:
+  18 roles por modo, contraste y versionado.
 - [`docs/README.md`](../README.md) — índice y estado de los documentos.
