@@ -4216,3 +4216,48 @@ verde: el mensaje `user` guarda el snapshot con el data model que escribió la p
 el texto del turno no arrastra el árbol, tras recargar la superficie original queda congelada bajo
 la capa gris y el turno muestra el recibo sin duplicar la superficie, no hay botón «Reenviar» ni
 chip y cero errores de consola.
+
+## Ajustes y temas del kit en `web-basic` (D297)
+
+**D297 · El modelo sale del alta y vive en Ajustes; el cliente básico adopta el kit de A2UI.** El
+alta de sesión había ganado un selector de proveedor/modelo con una lista de ids agregados a mano.
+La lista era corta de mantener y el diálogo mezclaba dos decisiones: el modo —que Rorqual congela al
+crear— y el modelo —que también es inmutable, pero se elige poco y no en cada alta—. Ajustes es un
+modal con pestañas a la izquierda —por ahora **Modelos** y **Tema**— y el alta conserva solo el
+selector de modo con un resumen del modelo y un atajo **Cambiar**.
+
+**El catálogo se autodetecta, no se escribe a mano.** `GET /models` ya publica cada ruta con su
+dialecto, la procedencia del snapshot (`pinned`, `connected`, `deployment` o `none`) y los modelos
+que esa ruta cargó. La pestaña Modelos elige la ruta y lista ese catálogo con buscador; el orden es
+el del servidor y no se consulta la red desde el cliente. La primera opción es **Predeterminado del
+despliegue**, con la ref de `default` en la etiqueta: si se elige, el alta omite `model` y el
+servidor aplica su default. Una ruta sin catálogo (`openai-compatible`) conserva el campo de id
+exacto, porque el servidor resuelve strings opacos; una ruta con catálogo no acepta ids fuera de él,
+igual que `POST /sessions`. La ref elegida se guarda en `localStorage` bajo `rorqual.model.v1` y se
+contrata contra el catálogo al cargar: una ruta o un id que ya no existe se descarta en vez de
+mandar un alta condenada al 400. `lib/model-catalog.js` deja de administrar listas por proveedor y
+pasa a normalizar, validar, filtrar y serializar una sola ref; el alta manda `{ mode, model }` o
+`{ mode }` si quedó el predeterminado.
+
+**El tema es el kit de A2UI.** `web/basic/themes.css` y `web/basic/themes.js` son copias fieles del
+contrato v2 generado en `research/a2ui/temas/`; `check:themes` ahora compara las copias de los dos
+clientes y el catálogo, y comprueba que el shell cargue el contrato y el boot. La pestaña Tema
+muestra las cinco paletas con su procedencia y el modo claro/oscuro como decisiones independientes,
+como el contrato: `data-tema` elige la paleta y `data-theme` el modo. `theme.js` es un script
+clásico del `<head>` —la CSP no permite scripts en línea— que aplica el par guardado antes del
+primer pintado; las claves son `rorqual-tema` (la del kit) y `rorqual-tema-modo`. `styles.css` adopta
+los tokens del kit —tipografía, espaciado, radios, sombras— y los roles de color, con alias locales
+para no reescribir las reglas; los colores literales del shell pasan a los roles (`danger-weak`,
+`warning-weak`, `accent-weak`, `shadow-1/2`). El alta, el detalle y Ajustes usan el mismo diálogo
+nativo y el mismo kit.
+
+**Validación.** `deno task check`, `check:themes`, `test` (1557), `test:node` (1557) y `smoke:web`
+(36 comprobaciones) en 0. `deno lint` de los archivos tocados en 0; el lint completo sigue
+reportando dos avisos preexistentes en `rorqual/tests/http-admission.test.ts` y
+`rorqual/tests/install-plan.test.ts`, ajenos a este cambio.
+[`model-catalog.test.ts`](../web/tests/model-catalog.test.ts) cubre la normalización de la ref, el
+JSON guardado, la contratación contra el catálogo, el filtro y la ruta sin catálogo. Además se
+comprobó en Chromium headless por CDP con un stub de la API: 25 comprobaciones en verde —pestañas a
+la izquierda, catálogo autodetectado y filtrado, campo opaco para la ruta sin catálogo, persistencia
+y recarga del tema, modal responsive y el `POST /sessions` con el modelo elegido— y cero errores de
+consola.

@@ -21,6 +21,9 @@ import toolResultJs from "../../../web/basic/lib/tool-result.js" with { type: "t
 import transcriptJs from "../../../web/basic/lib/transcript.js" with { type: "text" }
 import markedEsm from "../../../web/basic/lib/vendor/marked.esm.js" with { type: "text" }
 import stylesCss from "../../../web/basic/styles.css" with { type: "text" }
+import themesCss from "../../../web/basic/themes.css" with { type: "text" }
+import themesJs from "../../../web/basic/themes.js" with { type: "text" }
+import themeJs from "../../../web/basic/theme.js" with { type: "text" }
 import a2uiApp from "../../../web/a2ui/app.js" with { type: "text" }
 import a2uiBinding from "../../../web/a2ui/lib/a2ui/binding.js" with { type: "text" }
 import a2uiCatalog from "../../../web/a2ui/lib/a2ui/catalog.js" with { type: "text" }
@@ -38,6 +41,9 @@ import a2uiTree from "../../../web/a2ui/lib/a2ui/tree.js" with { type: "text" }
 const TABLE: AssetTable = assetTableFromTexts({
   "basic/index.html": indexHtml,
   "basic/styles.css": stylesCss,
+  "basic/themes.css": themesCss,
+  "basic/themes.js": themesJs,
+  "basic/theme.js": themeJs,
   "basic/app.js": appJs,
   "basic/lib/api.js": apiJs,
   "basic/lib/approval.js": approvalJs,

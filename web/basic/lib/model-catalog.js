@@ -1,129 +1,113 @@
 /**
- * Modelos agregados a mano por proveedor (M19).
+ * Catálogo de modelos y modelo elegido para las sesiones nuevas (M19, D297).
  *
- * El catálogo del servidor se sigue cargando, pero la interfaz no lo vuelca en un `<select>`: sería
- * una lista enorme, sobre todo en OpenRouter. La persona agrega los ids que le interesan y la lista
- * corta vive en el navegador (`localStorage`), no en la sesión ni en el servidor.
+ * `GET /models` publica cada ruta con su dialecto, su procedencia y el catálogo que ese despliegue
+ * ya cargó: la interfaz no inventa ids ni consulta la red por su cuenta. Ajustes lista ese catálogo
+ * —filtrable— para la ruta elegida y guarda la ref en `localStorage`, no en el servidor.
  *
  * La validación es de cliente y usa el catálogo ya cargado: un id que no está en la ruta se rechaza
  * antes de crear la sesión. Una ruta sin catálogo —`openai-compatible`, por ejemplo— acepta
  * cualquier id, porque el servidor también lo resuelve como opaco. La decisión final sigue siendo
  * del servidor: `POST /sessions` valida otra vez.
  *
- * Este módulo es puro: no toca el DOM ni `localStorage`. El shell le pasa el texto y la lista de
- * proveedores, y él devuelve el siguiente estado o el error.
+ * Este módulo es puro: no toca el DOM ni `localStorage`. El shell le pasa el texto guardado y el
+ * catálogo, y él devuelve la ref normalizada o la lista filtrada.
  */
 
 /** Clave de `localStorage`; la versión permite migrar el formato sin adivinar. */
-export const MODEL_STORAGE_KEY = "rorqual.models.v1"
+export const MODEL_CHOICE_KEY = "rorqual.model.v1"
+
+/** @typedef {{ readonly provider: string, readonly model: string }} ModelChoice */
+/** @typedef {{ readonly route: string, readonly dialect: string, readonly source?: string, readonly models: readonly ModelView[] }} ProviderView */
+/** @typedef {{ readonly provider: string, readonly model: string, readonly contextWindow?: number }} ModelView */
 
 /**
- * @typedef {Readonly<Record<string, readonly string[]>>} AddedModels
- */
-
-/**
- * Lee el JSON guardado y lo normaliza.
+ * Normaliza una ref de modelo.
  *
- * Un valor ilegible, una clave que no es un arreglo o un id vacío se descartan en vez de romper el
- * diálogo: el almacenamiento del navegador es de quien lo usa y puede venir de una versión anterior.
+ * Acepta la forma que publica `GET /models` (`{ provider, model }`) y descarta cualquier otra. Los
+ * ids con espacios no son válidos: el catálogo tampoco los publica y el servidor los rechazaría.
+ *
+ * @param {unknown} value
+ * @returns {ModelChoice | undefined}
+ */
+export function modelChoice(value) {
+  if (!isRecord(value)) return undefined
+  const provider = typeof value.provider === "string" ? value.provider.trim() : ""
+  const model = typeof value.model === "string" ? value.model.trim() : ""
+  if (provider === "" || model === "" || /\s/.test(model)) return undefined
+  return { provider, model }
+}
+
+/**
+ * Lee la ref guardada en `localStorage`.
+ *
+ * Un valor ilegible o incompleto se descarta en vez de romper Ajustes: el almacenamiento del
+ * navegador es de quien lo usa y puede venir de otra versión.
  *
  * @param {string | null | undefined} raw
- * @returns {AddedModels}
+ * @returns {ModelChoice | undefined}
  */
-export function parseAddedModels(raw) {
-  if (typeof raw !== "string" || raw.trim() === "") return {}
+export function parseModelChoice(raw) {
+  if (typeof raw !== "string" || raw.trim() === "") return undefined
   let value
   try {
     value = JSON.parse(raw)
   } catch {
-    return {}
+    return undefined
   }
-  if (!isRecord(value)) return {}
-  const added = {}
-  for (const [provider, models] of Object.entries(value)) {
-    if (typeof provider !== "string" || provider === "" || !Array.isArray(models)) continue
-    const clean = uniqueModels(models)
-    if (clean.length > 0) added[provider] = clean
-  }
-  return added
+  return modelChoice(value)
 }
 
 /**
- * Serializa el estado para `localStorage`.
+ * Serializa la ref para `localStorage`; `""` significa «sin modelo explícito».
  *
- * Ordena las rutas para que el texto sea estable entre escrituras; los ids conservan el orden en
- * que se agregaron.
- *
- * @param {AddedModels} added
+ * @param {ModelChoice | undefined} choice
  * @returns {string}
  */
-export function serializeAddedModels(added) {
-  const out = {}
-  for (const provider of Object.keys(added).sort()) {
-    const models = uniqueModels(added[provider])
-    if (models.length > 0) out[provider] = models
-  }
-  return JSON.stringify(out)
+export function serializeModelChoice(choice) {
+  if (choice === undefined) return ""
+  return JSON.stringify({ provider: choice.provider, model: choice.model })
 }
 
 /**
- * Modelos agregados de una ruta, en el orden en que se agregaron.
+ * Contrata la ref guardada contra el catálogo vigente.
  *
- * @param {AddedModels} added
- * @param {string} provider
- * @returns {readonly string[]}
- */
-export function modelsFor(added, provider) {
-  const models = added[provider]
-  return Array.isArray(models) ? models : []
-}
-
-/**
- * Agrega un id validándolo contra el catálogo de la ruta.
+ * Una ruta que ya no existe o un id que salió del catálogo dejan la ref en `undefined`: Ajustes cae
+ * al predeterminado del despliegue en vez de mandar un alta que el servidor rechazaría.
  *
- * No lanza: devuelve `{ ok: false, error }` con el texto que la tarjeta muestra. Un id repetido no
- * es un error de la operación anterior, pero tampoco se duplica.
- *
- * @param {AddedModels} added
- * @param {string} provider
- * @param {string} id
+ * @param {ModelChoice | undefined} choice
  * @param {readonly ProviderView[]} providers
- * @returns {{ ok: true, added: AddedModels, model: string } | { ok: false, error: string }}
+ * @returns {ModelChoice | undefined}
  */
-export function addModel(added, provider, id, providers) {
-  const model = typeof id === "string" ? id.trim() : ""
-  if (provider === "") return { ok: false, error: "Elige un proveedor antes de agregar un modelo." }
-  if (model === "") return { ok: false, error: "Escribe el id del modelo." }
-  if (/\s/.test(model)) return { ok: false, error: "El id del modelo no puede tener espacios." }
-  const route = providers.find((candidate) => candidate.route === provider)
-  if (route === undefined) return { ok: false, error: `Proveedor desconocido: ${provider}.` }
-  if (!acceptsModel(route, model)) {
-    return { ok: false, error: `El modelo no está en el catálogo de ${provider}.` }
-  }
-  if (modelsFor(added, provider).includes(model)) {
-    return { ok: false, error: "Ese modelo ya está agregado." }
-  }
-  return {
-    ok: true,
-    model,
-    added: { ...added, [provider]: [...modelsFor(added, provider), model] },
-  }
+export function resolveModelChoice(choice, providers) {
+  if (choice === undefined) return undefined
+  const route = providers.find((candidate) => candidate.route === choice.provider)
+  if (route === undefined || !acceptsModel(route, choice.model)) return undefined
+  return choice
 }
 
 /**
- * Quita un id de una ruta; borra la ruta del mapa cuando queda vacía.
+ * Catálogo de una ruta, en el orden que publica el servidor.
  *
- * @param {AddedModels} added
- * @param {string} provider
- * @param {string} id
- * @returns {AddedModels}
+ * @param {readonly ProviderView[]} providers
+ * @param {string} route
+ * @returns {readonly ModelView[]}
  */
-export function removeModel(added, provider, id) {
-  const remaining = modelsFor(added, provider).filter((model) => model !== id)
-  const next = { ...added }
-  if (remaining.length === 0) delete next[provider]
-  else next[provider] = remaining
-  return next
+export function providerModels(providers, route) {
+  return providers.find((candidate) => candidate.route === route)?.models ?? []
+}
+
+/**
+ * Filtra por id sin distinguir mayúsculas; un filtro vacío deja la lista intacta.
+ *
+ * @param {readonly ModelView[]} models
+ * @param {string | null | undefined} query
+ * @returns {readonly ModelView[]}
+ */
+export function filterModels(models, query) {
+  const needle = typeof query === "string" ? query.trim().toLowerCase() : ""
+  if (needle === "") return models
+  return models.filter((entry) => entry.model.toLowerCase().includes(needle))
 }
 
 /**
@@ -132,7 +116,7 @@ export function removeModel(added, provider, id) {
  * Con catálogo, el id tiene que ser una de sus entradas. Sin catálogo, la ruta resuelve el string
  * como opaco —el servidor hace lo mismo— y el cliente no puede validarlo.
  *
- * @param {ProviderView} route
+ * @param {ProviderView | undefined | null} route
  * @param {string} model
  * @returns {boolean}
  */
@@ -156,26 +140,7 @@ export function catalogModel(providers, provider, id) {
   return route?.models?.find((entry) => entry.model === id)
 }
 
-/**
- * @typedef {{ readonly route: string, readonly dialect: string, readonly models: readonly ModelView[] }} ProviderView
- * @typedef {{ readonly model: string, readonly contextWindow?: number }} ModelView
- */
-
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 function isRecord(value) {
   return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-/** @param {readonly unknown[]} models @returns {string[]} */
-function uniqueModels(models) {
-  const seen = new Set()
-  const clean = []
-  for (const model of models) {
-    if (typeof model !== "string") continue
-    const id = model.trim()
-    if (id === "" || /\s/.test(id) || seen.has(id)) continue
-    seen.add(id)
-    clean.push(id)
-  }
-  return clean
 }

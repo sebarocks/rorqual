@@ -1,24 +1,28 @@
 /**
- * Lista corta de modelos elegidos a mano (M19).
+ * Modelo elegido para las sesiones nuevas (M19, D297).
  *
- * El catálogo del servidor se usa para validar, no para pintar un `<select>` enorme. Estas pruebas
- * cubren el formato guardado, la validación contra el catálogo y el caso de una ruta sin catálogo.
+ * El catálogo del servidor se lista en Ajustes y se usa para validar la ref guardada. Estas pruebas
+ * cubren el formato persistido, la contratación contra el catálogo, el filtro de la lista y el caso
+ * de una ruta sin catálogo, que acepta ids opacos.
  */
 import { assertEquals } from "@std/assert"
 import {
   acceptsModel,
-  addModel,
   catalogModel,
-  modelsFor,
-  parseAddedModels,
-  removeModel,
-  serializeAddedModels,
+  filterModels,
+  MODEL_CHOICE_KEY,
+  modelChoice,
+  parseModelChoice,
+  providerModels,
+  resolveModelChoice,
+  serializeModelChoice,
 } from "../basic/lib/model-catalog.js"
 
 const providers = [
   {
     route: "openai",
     dialect: "openai-auto",
+    source: "pinned",
     models: [
       { provider: "openai", model: "gpt-5.2", contextWindow: 400000 },
       { provider: "openai", model: "gpt-5-mini" },
@@ -27,81 +31,85 @@ const providers = [
   {
     route: "openai-compatible",
     dialect: "openai-auto",
+    source: "deployment",
     models: [],
   },
 ]
 
-Deno.test("model-catalog: el JSON guardado se normaliza y descarta basura", () => {
-  assertEquals(parseAddedModels(undefined), {})
-  assertEquals(parseAddedModels(""), {})
-  assertEquals(parseAddedModels("no es json"), {})
-  assertEquals(parseAddedModels("[]"), {})
+Deno.test("model-catalog: la clave guardada conserva la versión", () => {
+  assertEquals(MODEL_CHOICE_KEY, "rorqual.model.v1")
+})
+
+Deno.test("model-catalog: normaliza una ref y descarta formas inválidas", () => {
+  assertEquals(modelChoice({ provider: " openai ", model: " gpt-5.2 " }), {
+    provider: "openai",
+    model: "gpt-5.2",
+  })
+  assertEquals(modelChoice(undefined), undefined)
+  assertEquals(modelChoice(null), undefined)
+  assertEquals(modelChoice([]), undefined)
+  assertEquals(modelChoice({ provider: "", model: "gpt-5.2" }), undefined)
+  assertEquals(modelChoice({ provider: "openai", model: "  " }), undefined)
+  assertEquals(modelChoice({ provider: "openai", model: "gpt 5" }), undefined)
+  assertEquals(modelChoice({ provider: 7, model: "gpt-5.2" }), undefined)
+})
+
+Deno.test("model-catalog: el JSON guardado se ignora si no es una ref válida", () => {
+  assertEquals(parseModelChoice(undefined), undefined)
+  assertEquals(parseModelChoice(""), undefined)
+  assertEquals(parseModelChoice("no es json"), undefined)
+  assertEquals(parseModelChoice("[]"), undefined)
+  assertEquals(parseModelChoice('{"provider":"openai"}'), undefined)
   assertEquals(
-    parseAddedModels(
-      JSON.stringify({
-        openai: ["gpt-5.2", "gpt-5.2", " gpt-5-mini ", "", 7, "con espacio"],
-        "openai-compatible": ["llama-3.3"],
-        vacio: [],
-      }),
-    ),
-    { openai: ["gpt-5.2", "gpt-5-mini"], "openai-compatible": ["llama-3.3"] },
+    parseModelChoice('{"provider":"openai","model":"gpt-5.2"}'),
+    { provider: "openai", model: "gpt-5.2" },
   )
 })
 
-Deno.test("model-catalog: la serialización es estable y conserva el orden agregado", () => {
-  const added = { openai: ["gpt-5-mini", "gpt-5.2"], empty: [] }
-  assertEquals(serializeAddedModels(added), '{"openai":["gpt-5-mini","gpt-5.2"]}')
-  assertEquals(parseAddedModels(serializeAddedModels(added)), {
-    openai: ["gpt-5-mini", "gpt-5.2"],
-  })
+Deno.test("model-catalog: la serialización es estable y vacía el default", () => {
+  assertEquals(serializeModelChoice(undefined), "")
+  const choice = { provider: "openai", model: "gpt-5.2" }
+  assertEquals(serializeModelChoice(choice), '{"provider":"openai","model":"gpt-5.2"}')
+  assertEquals(parseModelChoice(serializeModelChoice(choice)), choice)
 })
 
-Deno.test("model-catalog: agrega solo ids del catálogo y avisa del resto", () => {
-  const empty = {}
-  const ok = addModel(empty, "openai", "gpt-5.2", providers)
-  assertEquals(ok.ok, true)
-  if (!ok.ok) throw new Error("expected ok")
-  assertEquals(ok.model, "gpt-5.2")
-  assertEquals(modelsFor(ok.added, "openai"), ["gpt-5.2"])
-
-  const unknown = addModel(empty, "openai", "gpt-9", providers)
-  assertEquals(unknown, {
-    ok: false,
-    error: "El modelo no está en el catálogo de openai.",
-  })
-
-  const missingProvider = addModel(empty, "", "gpt-5.2", providers)
-  assertEquals(missingProvider.ok, false)
-
-  const emptyId = addModel(empty, "openai", "   ", providers)
-  assertEquals(emptyId.ok, false)
-
-  const spaces = addModel(empty, "openai", "gpt 5", providers)
-  assertEquals(spaces.ok, false)
-  if (!spaces.ok) assertEquals(spaces.error.includes("espacios"), true)
-
-  const duplicate = addModel(ok.added, "openai", "gpt-5.2", providers)
-  assertEquals(duplicate.ok, false)
-  if (!duplicate.ok) assertEquals(duplicate.error.includes("ya está"), true)
+Deno.test("model-catalog: la ref se contrata contra el catálogo vigente", () => {
+  assertEquals(
+    resolveModelChoice({ provider: "openai", model: "gpt-5.2" }, providers),
+    { provider: "openai", model: "gpt-5.2" },
+  )
+  assertEquals(
+    resolveModelChoice({ provider: "openai-compatible", model: "llama-3.3" }, providers),
+    { provider: "openai-compatible", model: "llama-3.3" },
+  )
+  assertEquals(resolveModelChoice({ provider: "openai", model: "gpt-9" }, providers), undefined)
+  assertEquals(resolveModelChoice({ provider: "nope", model: "gpt-5.2" }, providers), undefined)
+  assertEquals(resolveModelChoice(undefined, providers), undefined)
 })
 
 Deno.test("model-catalog: una ruta sin catálogo acepta el id tal cual", () => {
   assertEquals(acceptsModel(providers[1]!, "cualquier-cosa"), true)
-  const ok = addModel({}, "openai-compatible", "llama-3.3", providers)
-  assertEquals(ok.ok, true)
-  if (ok.ok) assertEquals(modelsFor(ok.added, "openai-compatible"), ["llama-3.3"])
+  assertEquals(acceptsModel(providers[0]!, "gpt-9"), false)
+  assertEquals(acceptsModel(providers[0]!, "gpt-5.2"), true)
+  assertEquals(acceptsModel(undefined, "gpt-5.2"), false)
 })
 
-Deno.test("model-catalog: quitar borra la ruta vacía y conserva las demás", () => {
-  const added = { openai: ["gpt-5.2", "gpt-5-mini"], "openai-compatible": ["llama-3.3"] }
-  assertEquals(removeModel(added, "openai", "gpt-5.2"), {
-    openai: ["gpt-5-mini"],
-    "openai-compatible": ["llama-3.3"],
-  })
-  assertEquals(removeModel(added, "openai-compatible", "llama-3.3"), {
-    openai: ["gpt-5.2", "gpt-5-mini"],
-  })
-  assertEquals(removeModel(added, "openai", "nope"), added)
+Deno.test("model-catalog: el catálogo de la ruta sale del payload del servidor", () => {
+  assertEquals(providerModels(providers, "openai").map((entry) => entry.model), [
+    "gpt-5.2",
+    "gpt-5-mini",
+  ])
+  assertEquals(providerModels(providers, "openai-compatible"), [])
+  assertEquals(providerModels(providers, "nope"), [])
+})
+
+Deno.test("model-catalog: el filtro ignora mayúsculas y espacios", () => {
+  const models = providerModels(providers, "openai")
+  assertEquals(filterModels(models, "").length, 2)
+  assertEquals(filterModels(models, "   ").length, 2)
+  assertEquals(filterModels(models, "GPT-5-M").map((entry) => entry.model), ["gpt-5-mini"])
+  assertEquals(filterModels(models, "5.2").map((entry) => entry.model), ["gpt-5.2"])
+  assertEquals(filterModels(models, "claude").length, 0)
 })
 
 Deno.test("model-catalog: la metadata sale del catálogo, no del id", () => {

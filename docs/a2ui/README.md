@@ -27,7 +27,8 @@ renderer vanilla en `web/a2ui/lib/a2ui/renderer.js`: reconciliación por instanc
 model, `@checks`, plantillas con `@index`, congelado con `inert` y rechazo visible con código y
 `path`. Las seis funciones del catálogo viven en `functions.js`. Los cinco temas v2 se sirven desde
 `web/a2ui/themes.css`, copia del contrato generado en `research/a2ui/temas/` que vigila
-`deno task check:themes`.
+`deno task check:themes`; el modo `web-basic` incorporó el mismo kit en D297 (`web/basic/themes.css`
+y la pestaña Tema de Ajustes).
 
 **Corte 3 cerrado (D293, D294).** El agente ya dibuja superficies reales: la tool `render_ui`
 (`launcher/src/a2ui/tool.ts`) valida el lote contra el catálogo con un store por sesión y devuelve

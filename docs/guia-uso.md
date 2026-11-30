@@ -408,19 +408,27 @@ estable entre reinicios, pasa `--token` y usa `POST /auth/exchange` desde un scr
 Desde el cliente: barra lateral de sesiones agrupadas por workspace (crear, seleccionar, borrar en
 dos pasos, cuarentena de archivos ilegibles), panel de conversación con historial, tool calls,
 aprobaciones con sus ámbitos, texto en vuelo de `run.delta`, envío y cancelación del run. **Nueva**
-abre un diálogo que elige el **modo de ejecución** (`read-only`, `workspace-write`, `full`) y el
-**proveedor y modelo**; ambos se fijan al crear la sesión y no se cambian en caliente.
+abre un diálogo que elige el **modo de ejecución** (`read-only`, `workspace-write`, `full`); el modo
+se fija al crear la sesión y no se cambia en caliente. El pie de la barra lateral tiene **Ajustes**,
+un modal con pestañas a la izquierda y, por ahora, dos: **Modelos** y **Tema**.
 
-El catálogo de modelos se carga (`GET /models`) pero **no se pinta entero**: la tarjeta lista solo
-los ids que la persona agrega a mano, un campo de texto por vez. La validación es de cliente contra
-el catálogo ya cargado; una ruta sin catálogo (`openai-compatible`) acepta el id tal cual. La lista
-corta se guarda en `localStorage`, bajo `rorqual.models.v1`, y no es una credencial ni viaja al
-servidor. El diálogo no ofrece «modelo predeterminado»: hay que agregar y elegir uno; el default del
-despliegue sigue existiendo para la CLI, `serve` y los clientes que omiten el modelo. El botón
+**Modelos** elige la ruta de la API y lista el catálogo que esa ruta ya cargó (`GET /models`), con
+buscador: no hay que agregar ids a mano salvo en una ruta sin catálogo (`openai-compatible`), que
+acepta el id exacto. La opción **Predeterminado del despliegue** deja que el servidor aplique su
+`default`, con la ref visible en la etiqueta. La elección se guarda en `localStorage`
+(`rorqual.model.v1`), no viaja hasta el alta y no es una credencial. El modelo se fija al crear la
+sesión, así que un cambio en Ajustes aplica a las sesiones nuevas, no a las existentes; el alta
+resume la ref elegida y ofrece **Cambiar** para abrir Ajustes. **Tema** incorpora el kit de A2UI:
+las cinco paletas del contrato v2 (Classic, Zenbones, Nord, Catppuccin y Rosé Pine) y el modo claro
+u oscuro, independientes entre sí. `theme.js` aplica el par `data-tema`/`data-theme` antes del
+primer pintado y lo recuerda en `localStorage` (`rorqual-tema` y `rorqual-tema-modo`); los colores
+salen de `web/basic/themes.css`, copia fiel del contrato generado que vigila `check:themes`.
+
 **Detalles** muestra id, workspace, perfil, modelo, modo, contención, uso, compactación y prompt de
-la sesión activa. `GET /execution-modes` y `GET /models` son las rutas que alimentan el diálogo; el
-alta manda `{ mode, model }` en `POST /sessions`. El stream se consume con `fetch` y reanuda desde
-`lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en vez de reintentar.
+la sesión activa. `GET /execution-modes` y `GET /models` son las rutas que alimentan el alta y
+Ajustes; el alta manda `{ mode, model }` en `POST /sessions` —sin `model` si se dejó el
+predeterminado—. El stream se consume con `fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin
+cookie, la página lo dice en vez de reintentar.
 
 El catálogo de assets es único para los tres arneses (`hosts/shared/assets.ts`): Deno y Bun importan
 `web/basic/` como texto y Node lo lee con `node:fs`, pero las rutas, los tipos de contenido y la CSP

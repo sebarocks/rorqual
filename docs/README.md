@@ -19,7 +19,7 @@ estado vigente o conserva historia.
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                                                             |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.                                                                              |
 | [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato de datos del prototipo A2UI, conforme a v1.0: mensajes, catálogo v1, congelado persistido y los cinco cortes, cerrados; el reenvío `@ui:` queda diferido. |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D296): estado por fase, qué se decidió y qué se retiró.                                                                                 |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D297): estado por fase, qué se decidió y qué se retiró.                                                                                 |
 
 ## Notas de diseño
 

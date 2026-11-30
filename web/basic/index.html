@@ -1,9 +1,11 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-tema="classic" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Rorqual</title>
+    <script src="./theme.js"></script>
+    <link rel="stylesheet" href="./themes.css" />
     <link rel="stylesheet" href="./styles.css" />
   </head>
   <body>
@@ -25,6 +27,28 @@
         </div>
         <ul id="sessions" class="sessions"></ul>
         <p id="quarantine" class="quarantine" hidden></p>
+        <footer class="sidebar-foot">
+          <button id="settings" type="button" class="sidebar-settings">
+            <svg
+              viewBox="0 0 24 24"
+              width="16"
+              height="16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.8"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <circle cx="12" cy="12" r="3"></circle>
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"
+              ></path>
+            </svg>
+            <span>Ajustes</span>
+          </button>
+        </footer>
       </aside>
 
       <section class="conversation">
@@ -51,43 +75,132 @@
       <div class="dialog-form">
         <h2>Nueva sesión</h2>
         <p class="dialog-note">
-          El modo y el modelo se fijan al crear la sesión y no se pueden cambiar después.
+          El modo se fija al crear la sesión y no se puede cambiar después. El modelo se elige en
+          Ajustes.
         </p>
         <label class="field">
           <span>Modo de ejecución</span>
           <select id="create-mode"></select>
         </label>
         <p id="create-mode-help" class="field-help"></p>
-        <label class="field">
-          <span>Proveedor</span>
-          <select id="create-provider"></select>
-        </label>
-        <label class="field">
-          <span>Modelo</span>
-          <div class="field-row">
-            <select id="create-model"></select>
-            <button id="create-model-remove" type="button" disabled>Quitar</button>
-          </div>
-        </label>
-        <label class="field">
-          <span>Agregar modelo por id</span>
-          <div class="field-row">
-            <input
-              id="create-model-input"
-              type="text"
-              placeholder="id exacto del modelo"
-              autocomplete="off"
-              spellcheck="false"
-              disabled
-            />
-            <button id="create-model-add" type="button" disabled>Agregar</button>
-          </div>
-        </label>
-        <p id="create-model-help" class="field-help"></p>
+        <div class="create-model">
+          <span class="create-model-label">Modelo</span>
+          <strong id="create-model-name">…</strong>
+          <button id="create-model-settings" type="button" class="ghost">Cambiar</button>
+        </div>
         <div class="dialog-actions">
           <button id="create-cancel" type="button">Cancelar</button>
           <button id="create-confirm" type="button" class="primary" disabled>Crear</button>
         </div>
+      </div>
+    </dialog>
+
+    <dialog id="settings-dialog" class="dialog dialog-settings">
+      <div class="settings">
+        <header class="settings-head">
+          <h2>Ajustes</h2>
+          <button id="settings-close" type="button" class="ghost">Cerrar</button>
+        </header>
+        <div class="settings-body">
+          <div
+            id="settings-tabs"
+            class="settings-tabs"
+            role="tablist"
+            aria-label="Opciones"
+            aria-orientation="vertical"
+          >
+            <button
+              id="settings-tab-models"
+              class="settings-tab"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="settings-models"
+            >
+              Modelos
+            </button>
+            <button
+              id="settings-tab-theme"
+              class="settings-tab"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="settings-theme"
+              tabindex="-1"
+            >
+              Tema
+            </button>
+          </div>
+          <section
+            id="settings-models"
+            class="settings-panel"
+            role="tabpanel"
+            aria-labelledby="settings-tab-models"
+          >
+            <h3>Modelo de las sesiones nuevas</h3>
+            <p class="settings-note">
+              Se fija al crear la sesión y no se cambia en caliente. Ajustes no toca las sesiones
+              que ya existen.
+            </p>
+            <label class="field">
+              <span>Ruta de la API</span>
+              <select id="settings-provider"></select>
+            </label>
+            <label id="settings-filter-field" class="field" hidden>
+              <span>Buscar modelo</span>
+              <input
+                id="settings-model-filter"
+                type="search"
+                placeholder="Filtra por nombre o id…"
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </label>
+            <div
+              id="settings-models-list"
+              class="model-list"
+              role="radiogroup"
+              aria-label="Modelos de la ruta"
+            ></div>
+            <div id="settings-opaque" class="field" hidden>
+              <span>Id exacto del modelo</span>
+              <div class="field-row">
+                <input
+                  id="settings-opaque-input"
+                  type="text"
+                  placeholder="id del modelo"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button id="settings-opaque-set" type="button">Usar</button>
+              </div>
+            </div>
+            <p id="settings-model-help" class="field-help">Cargando catálogo…</p>
+          </section>
+          <section
+            id="settings-theme"
+            class="settings-panel"
+            role="tabpanel"
+            aria-labelledby="settings-tab-theme"
+            hidden
+          >
+            <h3>Tema de la interfaz</h3>
+            <p class="settings-note">
+              El kit de A2UI: cinco paletas y un modo independiente. Se aplica en el acto y se
+              recuerda en este navegador.
+            </p>
+            <p id="settings-theme-current" class="theme-current"></p>
+            <h4>Paleta</h4>
+            <div id="settings-theme-grid" class="theme-grid"></div>
+            <h4>Modo</h4>
+            <div id="settings-mode" class="theme-mode" role="group"
+              aria-label="Modo de color"></div>
+          </section>
+        </div>
+        <footer class="settings-foot">
+          <p class="settings-note">Se guarda solo en este navegador; no viaja al servidor.</p>
+          <button id="settings-done" type="button" class="primary">Listo</button>
+        </footer>
       </div>
     </dialog>
 
@@ -101,6 +214,7 @@
       </div>
     </dialog>
 
+    <script src="./themes.js"></script>
     <script type="module" src="./app.js"></script>
   </body>
 </html>

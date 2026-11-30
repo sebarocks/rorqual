@@ -42,6 +42,11 @@ export const ASSET_ENTRIES: readonly AssetEntry[] = Object.freeze([
   { route: "/", file: "basic/index.html", contentType: HTML },
   { route: "/index.html", file: "basic/index.html", contentType: HTML },
   { route: "/styles.css", file: "basic/styles.css", contentType: CSS },
+  // Tema v2 del kit A2UI (D297): copias fieles del contrato generado y el boot que las aplica
+  // antes del primer pintado. `check:themes` vigila que las copias no diverjan.
+  { route: "/themes.css", file: "basic/themes.css", contentType: CSS },
+  { route: "/themes.js", file: "basic/themes.js", contentType: JS },
+  { route: "/theme.js", file: "basic/theme.js", contentType: JS },
   { route: "/app.js", file: "basic/app.js", contentType: JS },
   { route: "/lib/api.js", file: "basic/lib/api.js", contentType: JS },
   { route: "/lib/approval.js", file: "basic/lib/approval.js", contentType: JS },
