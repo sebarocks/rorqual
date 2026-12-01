@@ -151,11 +151,17 @@ docker run --rm -it \
   --tmpfs /tmp \
   --cap-drop=ALL \
   --security-opt no-new-privileges \
-  -u "$(id -u):$(id -g)" \
+  -v rorqual-home:/home/deno/.rorqual \
   -v "$PWD:/workspace:rw" \
-  -e OPENAI_API_KEY -e OPENAI_MODEL -e RORQUAL_HTTP_TOKEN \
+  -e RORQUAL_HTTP_TOKEN \
   rorqual:local
 ```
+
+El home va en un volumen porque también guarda la configuración de proveedores: `providers.json` y
+`credentials.json` (0600), además de sesiones y perfiles. Dentro del contenedor, configura las rutas
+con `rorqual config` o el onboarding web; `OPENAI_API_KEY` y las demás variables de proveedor solo
+sirven para que esos flujos detecten e importen la credencial al almacén, no como configuración
+persistente. El catálogo se descubre con `connect` y vive en el mismo home.
 
 Qué cubre y qué no:
 

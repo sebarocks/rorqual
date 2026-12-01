@@ -6,8 +6,9 @@
  * segmentos. La escritura es atómica: un temporal del mismo directorio y `rename`, así que un
  * snapshot a medio escribir no reemplaza al anterior.
  *
- * La raíz la decide el host —en el despliegue, `<home>/providers`— y el filesystem es el puerto de
- * sesiones, que ya tiene `ensureDirectory`, `rename` y `remove`. El kernel no conoce ninguna ruta.
+ * La raíz la decide el host —en el despliegue, `<home>`; el namespace `providers` deja los snapshots
+ * en `<home>/providers/<id>/models.json`— y el filesystem es el puerto de sesiones, que ya tiene
+ * `ensureDirectory`, `rename` y `remove`. El kernel no conoce ninguna ruta.
  */
 import type { Component } from "@stroma/core"
 import type { LlmCache } from "./contracts.ts"
@@ -23,7 +24,7 @@ export interface CacheFileSystem {
 }
 
 export interface LlmCacheOptions {
-  /** Directorio raíz del almacén; el host lo resuelve (p. ej. `<home>/providers`). */
+  /** Directorio raíz del almacén; el host lo resuelve (p. ej. el home del despliegue). */
   readonly root: string
   readonly fileSystem: CacheFileSystem
   /** Generador del sufijo del temporal; se inyecta para que las pruebas sean deterministas. */
@@ -77,7 +78,11 @@ export function llmCache(options: LlmCacheOptions): LlmCache {
       }
     },
     async remove(namespace, key) {
-      await fileSystem.remove(pathFor(namespace, key))
+      const path = pathFor(namespace, key)
+      // Borrar una clave ausente no es un error: invalidar un snapshot o un marcador de fallo que
+      // todavía no existe es una operación normal del alta y del `connect`.
+      if (await fileSystem.readTextFile(path) === undefined) return
+      await fileSystem.remove(path)
     },
   }
 }

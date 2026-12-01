@@ -39,12 +39,13 @@ export const acpComposition: Composition<LauncherPorts> = {
   flags: FLAGS,
   components: () => ["acp-server"],
   ports: ["stdin"],
-  mount: (_ctx, ports, options) => {
+  mount: (_ctx, ports, options, _secrets, _selection, _plan, _admin, preflightError) => {
     if (ports.stdin === undefined) throw missingPortError("stdin", "acp")
     return [
       acpServerComponent({
         stdin: ports.stdin,
         output: ports.output,
+        ...(preflightError === undefined ? {} : { preflightError }),
         // Sin canal de diagnóstico el modo sigue funcionando y no avisa: es preferible perder un
         // aviso a escribirlo en el flujo del protocolo.
         ...(ports.diagnostics === undefined ? {} : { diagnostics: ports.diagnostics }),

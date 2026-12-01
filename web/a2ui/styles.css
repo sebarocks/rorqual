@@ -1183,3 +1183,49 @@ textarea.a2ui-input {
   background: var(--warning-weak);
   color: var(--ink);
 }
+
+/* Administración compartida de proveedores */
+.provider-dialog {
+  width: min(48rem, 94vw);
+  max-height: 90vh;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 1.4rem;
+}
+.provider-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+.provider-body {
+  display: grid;
+  gap: .7rem;
+}
+.provider-body label {
+  display: grid;
+  gap: .25rem;
+}
+.provider-body input,
+.provider-body select {
+  width: 100%;
+  padding: .5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+}
+.provider-body button {
+  justify-self: start;
+  margin: .2rem;
+}
+.provider-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: .8rem;
+  display: grid;
+  gap: .35rem;
+}
+.provider-card h4,
+.provider-card p {
+  margin: 0;
+}

@@ -25,6 +25,7 @@ import {
   noneIdentityComponent,
   observeComponent,
   ownerAccessComponent,
+  providerRoutesComponent,
   sessionRoutesComponent,
   sseComponent,
   trustComponent,
@@ -33,6 +34,7 @@ import type { Composition, FlagSpec, LauncherPorts, Secrets } from "../contracts
 import { a2uiRoutesComponent } from "../a2ui/routes.ts"
 import { missingPortError, usageError } from "../errors.ts"
 import { profileSurfaceComponents } from "../profile-surface.ts"
+import { requireWebDefault } from "../provider-preflight.ts"
 import { createToken } from "../token.ts"
 
 const FLAGS: readonly FlagSpec[] = [
@@ -127,7 +129,7 @@ export const webA2uiComposition: Composition<LauncherPorts> = {
       throw usageError("--anonymous requires a loopback --hostname")
     }
   },
-  mount: (_ctx, ports, options, secrets, selection, plan) => {
+  mount: (_ctx, ports, options, secrets, selection, plan, admin) => {
     if (ports.serve === undefined) throw missingPortError("serve", "web-a2ui")
     if (ports.assets === undefined) throw missingPortError("assets", "web-a2ui")
     const hostname = String(options.hostname)
@@ -155,7 +157,12 @@ export const webA2uiComposition: Composition<LauncherPorts> = {
         onListen: (address) => announce(ports, address, launchToken),
       }),
       healthComponent(),
-      sessionRoutesComponent(),
+      sessionRoutesComponent(
+        admin === undefined
+          ? {}
+          : { beforeCreate: (selection) => requireWebDefault(admin, selection.model) },
+      ),
+      ...(admin === undefined ? [] : [providerRoutesComponent(admin)]),
       approvalRoutesComponent(),
       approvalRulesRoutesComponent(),
       ...profileSurfaceComponents(ports, selection, plan),

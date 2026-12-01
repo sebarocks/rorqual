@@ -1,6 +1,7 @@
 // `llm-google`: plugin de proveedor de primera parte para el kernel de proveedores de Rorqual.
 export { connectGoogle, GOOGLE_CONNECT_SOURCE, type GoogleConnectOptions } from "./src/connect.ts"
 export { type GoogleDialectOptions, googleGenerateContentDialect } from "./src/dialect.ts"
+export { googleDialects, googleTemplate } from "./src/templates.ts"
 export {
   GOOGLE_BASE_URL,
   GOOGLE_CREDENTIAL,

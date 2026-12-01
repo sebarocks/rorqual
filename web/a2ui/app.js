@@ -19,6 +19,7 @@
 import { formatApprovalDetails } from "/lib/approval.js"
 import { ApiError, createApi } from "/lib/api.js"
 import { markdownNodes } from "/lib/markdown.js"
+import { mountProviderSettings } from "/lib/model-catalog.js"
 import {
   initialRunState,
   reduceRunState,
@@ -40,6 +41,7 @@ const els = {
   session: document.querySelector("#session"),
   connection: document.querySelector("#connection"),
   newSession: document.querySelector("#new-session"),
+  providerSettings: document.querySelector("#provider-settings"),
   empty: document.querySelector("#empty"),
   transcript: document.querySelector("#transcript"),
   approvals: document.querySelector("#approvals"),
@@ -58,6 +60,9 @@ const els = {
 
 const state = {
   api: undefined,
+  agentReady: false,
+  openingSession: false,
+  providerSettings: undefined,
   catalog: undefined,
   renderer: undefined,
   store: undefined,
@@ -108,7 +113,29 @@ async function boot() {
   })
   state.api = createApi({ baseUrl: globalThis.location.origin })
   renderCatalog()
-  await openSession(await resolveSessionId())
+  state.providerSettings = mountProviderSettings({
+    api: state.api.providers,
+    onChange: ({ ready }) => {
+      state.agentReady = ready
+      els.newSession.disabled = !ready
+      updateRunUi()
+      if (ready && state.sessionId === undefined) void openInitialSession()
+    },
+  })
+  await state.providerSettings.init()
+}
+
+async function openInitialSession() {
+  if (!state.agentReady || state.openingSession || state.sessionId !== undefined) return
+  state.openingSession = true
+  try {
+    const id = await resolveSessionId()
+    if (state.agentReady) await openSession(id)
+  } catch (error) {
+    showError(error)
+  } finally {
+    state.openingSession = false
+  }
 }
 
 async function fetchCatalog() {
@@ -403,7 +430,7 @@ function unmountSurface(id) {
  * y la superficie sigue congelada en pantalla.
  */
 async function onAction(message, detail) {
-  if (state.api === undefined || state.sessionId === undefined) return
+  if (state.api === undefined || !state.agentReady || state.sessionId === undefined) return
   const surface = state.store.surface(detail.surfaceId)
   if (surface === undefined) return
   const snapshot = createSnapshot(surface, {
@@ -789,7 +816,9 @@ function updateStreaming() {
 
 async function submit() {
   const text = els.input.value.trim()
-  if (state.api === undefined || state.sessionId === undefined || text === "") return
+  if (
+    state.api === undefined || !state.agentReady || state.sessionId === undefined || text === ""
+  ) return
   if (state.run.status === "running") return
   els.error.hidden = true
   try {
@@ -814,7 +843,7 @@ async function cancel() {
 }
 
 async function newSession() {
-  if (state.api === undefined) return
+  if (state.api === undefined || !state.agentReady) return
   try {
     closeStream()
     const created = await state.api.createSession({})
@@ -893,9 +922,12 @@ async function respondApproval(request, outcome) {
 
 function updateRunUi() {
   const running = state.run.status === "running"
-  els.send.disabled = running || els.input.value.trim() === ""
+  els.input.disabled = !state.agentReady || state.sessionId === undefined
+  els.send.disabled = els.input.disabled || running || els.input.value.trim() === ""
   els.cancel.hidden = !running
-  els.input.placeholder = running
+  els.input.placeholder = !state.agentReady
+    ? "Configura un proveedor para usar el agente"
+    : running
     ? "El agente está trabajando…"
     : "Pide una superficie: «muéstrame la ficha del pedido A-42»"
 }
@@ -965,6 +997,7 @@ function wire() {
   })
   els.cancel.addEventListener("click", () => void cancel())
   els.newSession.addEventListener("click", () => void newSession())
+  els.providerSettings.addEventListener("click", () => void state.providerSettings?.open())
 }
 
 function autoGrow() {

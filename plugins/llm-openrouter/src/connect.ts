@@ -14,6 +14,7 @@ import {
   type ModelCatalogEntry,
   type ProviderConnectContext,
   type ProviderConnectResult,
+  readContextWindow,
 } from "@rorqual/harness"
 import { openRouterCatalogEntries } from "./table.ts"
 import { endpointUrl, failStatus, readJsonBody, requireTransport } from "./transport.ts"
@@ -45,6 +46,7 @@ export function connectOpenRouter(
     const publicRoute = { ...context.route, credential: undefined }
     const response = await transport.send({
       route: publicRoute,
+      method: "GET",
       url: endpointUrl(context.route, "models"),
       headers: { accept: "application/json" },
       framing: "json",
@@ -113,7 +115,9 @@ function entryOf(model: OpenRouterModel, known: ModelCatalogEntry | undefined): 
   const source = (field: string): void => {
     provenance[field] = OPENROUTER_CONNECT_SOURCE
   }
-  const contextWindow = positiveInteger(model.context_length)
+  // Algunas entradas declaran la ventana en `top_provider.context_length` y no en el nivel raíz.
+  const contextWindow = readContextWindow(model.context_length) ??
+    readContextWindow(nested(model.top_provider, "context_length"))
   if (contextWindow !== undefined) source("contextWindow")
   const maxOutput = positiveInteger(nested(model.top_provider, "max_completion_tokens"))
   if (maxOutput !== undefined) source("maxOutput")

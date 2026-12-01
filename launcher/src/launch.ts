@@ -11,6 +11,8 @@ import { readExtensionIndex, resolveContainment } from "@rorqual/harness"
 import type { ExecutionMode } from "@rorqual/harness"
 import { LauncherError } from "./errors.ts"
 import { resolveLayout } from "./layout.ts"
+import { runProviderConfig } from "./modes/config.ts"
+import { PROVIDER_PREFLIGHT_MESSAGE } from "./provider-preflight.ts"
 import {
   builtinComposition,
   loadProfile,
@@ -50,7 +52,8 @@ export async function launch<P extends LauncherPorts>(
   const output = config.ports.output
   // Un modo puede reclamar `output` como canal exclusivo de protocolo (`acp`): lo que informa de un
   // problema va por `diagnostics`, y las presentaciones que el usuario pidió siguen por `output`.
-  const report = config.ports.diagnostics ?? output
+  const report = config.ports.diagnostics ??
+    (readModeRequest(config.argv) === "acp" ? () => {} : output)
   // El home se siembra antes de leer ningún perfil, así que `--profile dev` y `--profile creator`
   // funcionan en un home recién creado. La siembra es idempotente y no pisa declaraciones; las
   // presentaciones que no describen el home —ayuda, versión y lista de modos— no escriben nada.
@@ -163,6 +166,16 @@ export async function launch<P extends LauncherPorts>(
       if (parsed.command === "list") {
         const providers = root.models.providers()
         output(renderProviders(providers, await credentialStatuses(root, providers)))
+        if (root.providerAdmin !== undefined) {
+          const view = await root.providerAdmin.list()
+          for (const route of view.routes) {
+            output(
+              `${route.id}: ${route.readiness.state}${
+                route.connect?.error ? ` (${route.connect.error})` : ""
+              }`,
+            )
+          }
+        }
         return 0
       }
       if (parsed.id === undefined) {
@@ -171,6 +184,15 @@ export async function launch<P extends LauncherPorts>(
       }
       if (parsed.command === "login" || parsed.command === "logout") {
         return await manageCredential(config, root, parsed.command, parsed.id, output, report)
+      }
+      if (root.providerAdmin !== undefined) {
+        const route = await root.providerAdmin.connect(parsed.id)
+        output(
+          `${route.id}: ${route.readiness.state}${
+            route.connect?.error ? ` (${route.connect.error})` : ""
+          }`,
+        )
+        return route.readiness.state === "ready" ? 0 : 1
       }
       if (root.models.connect === undefined) {
         report(
@@ -259,19 +281,43 @@ export async function launch<P extends LauncherPorts>(
     )
   }
   let handle: Handle
+  let deferredPreflight = false
   try {
     const layout = resolveLayout(parsed.selection, config.ports)
     const root = await resolveRoot(config.root, layout)
+    const mode = parsed.selection.mode
+    if (mode === "config") {
+      if (root.providerAdmin === undefined) {
+        report(`${config.host}: provider administration is unavailable`)
+        return 1
+      }
+      await runProviderConfig(root.providerAdmin, config.ports)
+      return 0
+    }
+    const needsPreflight = ["ask", "repl", "serve", "acp"].includes(mode)
+    const failure = needsPreflight && root.providerAdmin !== undefined &&
+      !await usableSelection(root, parsed.selection)
+    if (failure && mode !== "acp") {
+      report(`${config.host}: ${PROVIDER_PREFLIGHT_MESSAGE}`)
+      return 1
+    }
+    deferredPreflight = failure && mode === "acp"
     // El modo pedido se comprueba con el veredicto del host **antes** de componer: el store también
     // falla cerrado, pero aquí el mensaje puede decir qué instalar y cómo arrancar sin contención.
     assertContainmentAvailable(root, parsed.selection.root.executionMode ?? "full")
+    // ACP debe poder abrir el protocolo incluso si la selección parcial no se puede resolver.
+    const { llm: _ignoredModel, ...rootWithoutModel } = parsed.selection.root
+    const compositionSelection = deferredPreflight
+      ? { ...parsed.selection, root: rootWithoutModel }
+      : parsed.selection
     handle = await compose(
       registry,
-      parsed.selection,
+      compositionSelection,
       config.ports,
       root,
       parsed.secrets,
       loaded,
+      deferredPreflight ? PROVIDER_PREFLIGHT_MESSAGE : undefined,
     )
   } catch (error) {
     // Un fallo de composición se informa igual que uno del driver: `LaunchError` decide el código
@@ -288,7 +334,12 @@ export async function launch<P extends LauncherPorts>(
     await handle.stop()
     return 0
   } catch (error) {
-    report(`${config.host}: ${describe(error)}`)
+    // ACP ya emitió el diagnóstico junto a la respuesta JSON-RPC; stdout es protocolo.
+    if (!deferredPreflight) {
+      if (parsed.selection.mode === "acp") {
+        config.ports.diagnostics?.(`${config.host}: ${describe(error)}`)
+      } else report(`${config.host}: ${describe(error)}`)
+    }
     await handle.stop().catch(() => undefined)
     return 1
   }
@@ -388,7 +439,28 @@ async function resolveRoot(
   source: RootOptionsSource,
   layout: LaunchLayout,
 ): Promise<RootOptions> {
-  return typeof source === "function" ? await source(layout) : source
+  const root = typeof source === "function" ? await source(layout) : source
+  // Carga las rutas y snapshots antes de consultar el default o montar cualquier modo.
+  await root.providerAdmin?.list()
+  return root
+}
+
+/** Las flags mandan sobre el default, pero nunca evitan verificar readiness y catálogo. */
+async function usableSelection(root: RootOptions, selection: Selection): Promise<boolean> {
+  const admin = root.providerAdmin
+  if (admin === undefined) return true
+  let resolved: Selection
+  try {
+    resolved = resolveSelectionModel(selection, root.models)
+  } catch {
+    return false
+  }
+  const ref = resolved.root.llm ?? root.models.default
+  if (ref?.provider === undefined || ref.model === undefined) return false
+  const view = await admin.list()
+  const route = view.routes.find((entry) => entry.id === ref.provider)
+  return route?.readiness.state === "ready" &&
+    route.models.some((model) => model.ref.model === ref.model)
 }
 
 /**
@@ -473,7 +545,8 @@ async function manageCredential<P extends LauncherPorts>(
     return 1
   }
   if (command === "logout") {
-    await root.credentials.remove(store)
+    if (root.providerAdmin !== undefined) await root.providerAdmin.logout(id)
+    else await root.credentials.remove(store)
     output(`credencial borrada para "${id}" (almacén "${store}")`)
     return 0
   }
@@ -487,7 +560,8 @@ async function manageCredential<P extends LauncherPorts>(
     report(`${config.host}: no credential was provided; nothing was stored`)
     return 1
   }
-  await root.credentials.save(store, secret)
+  if (root.providerAdmin !== undefined) await root.providerAdmin.login(id, secret)
+  else await root.credentials.save(store, secret)
   output(`credencial guardada para "${id}" (almacén "${store}")`)
   return 0
 }

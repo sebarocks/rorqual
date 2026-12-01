@@ -12,16 +12,12 @@ import {
   llmCache,
   llmTransport,
   minimalCompositionEntry,
-  modelService,
   resolveUserDirectory,
   type SkillsOptions,
   userSkillsRoots,
 } from "@rorqual/harness"
 import { a2uiComposition, type LaunchLayout, type RootOptions } from "@rorqual/launcher"
-import { openAiProvider } from "@rorqual/llm-openai"
-import { openRouterProvider } from "@rorqual/llm-openrouter"
-import { anthropicProvider } from "@rorqual/llm-anthropic"
-import { googleProvider } from "@rorqual/llm-google"
+import { providerDeployment } from "../../shared/provider-deployment.ts"
 import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
 import {
   denoCommandRunner,
@@ -92,29 +88,6 @@ const SHELL_OPTIONS = Object.freeze({
 })
 
 export interface RootEnvironment {
-  readonly apiKey?: string
-  readonly model?: string
-  readonly baseUrl?: string
-  /** Credencial de la ruta `openrouter`; el valor nunca entra al perfil ni a `--show` (M3). */
-  readonly openRouterApiKey?: string
-  /** Modelo del despliegue para OpenRouter (`OPENROUTER_MODEL`). */
-  readonly openRouterModel?: string
-  /** Endpoint de OpenRouter (`OPENROUTER_BASE_URL`). */
-  readonly openRouterBaseUrl?: string
-  /** Credencial de la ruta `anthropic` (`ANTHROPIC_API_KEY`); el valor no entra a `--show` (M4). */
-  readonly anthropicApiKey?: string
-  /** Modelo del despliegue para Anthropic (`ANTHROPIC_MODEL`). */
-  readonly anthropicModel?: string
-  /** Endpoint de Anthropic (`ANTHROPIC_BASE_URL`); apunta la ruta a un proveedor compatible. */
-  readonly anthropicBaseUrl?: string
-  /** Credencial de la ruta `google` (`GOOGLE_API_KEY` o `GEMINI_API_KEY`). */
-  readonly googleApiKey?: string
-  /** Modelo del despliegue para Google (`GOOGLE_MODEL`). */
-  readonly googleModel?: string
-  /** Endpoint de Google (`GOOGLE_BASE_URL`). */
-  readonly googleBaseUrl?: string
-  /** Ventana de contexto del modelo, en tokens (M21.6): sin ella no hay indicador de uso. */
-  readonly contextWindow?: string
   /**
    * Layout resuelto por el lanzador.
    *
@@ -133,10 +106,9 @@ export interface RootEnvironment {
 }
 
 /**
- * Construye las `RootOptions` desde el entorno del host.
- *
- * Sin `OPENAI_API_KEY` y `OPENAI_MODEL` el LLM falla al primer mensaje, pero `--help`, `--show`,
- * `serve` y `/health` siguen funcionando: la falta de credencial no impide arrancar.
+ * Construye las `RootOptions` del host. Las rutas solo salen de `providers.json`; sin el archivo,
+ * el registro queda vacío. Los modos de agente aplican preflight y la web puede arrancar para ofrecer
+ * onboarding.
  *
  * Registra las composiciones `minimal` (contexto sin herramientas), `capabilities` (agente de
  * trabajo), `delegating` (con subagentes) y `creator` (autoría y despliegue). Solo `minimal` existe
@@ -147,34 +119,7 @@ export interface RootEnvironment {
  * `minimal` cuando el modo no declara uno.
  */
 export function rootOptions(environment: RootEnvironment = {}): RootOptions {
-  const {
-    apiKey,
-    model,
-    baseUrl,
-    openRouterApiKey,
-    openRouterModel,
-    openRouterBaseUrl,
-    anthropicApiKey,
-    anthropicModel,
-    anthropicBaseUrl,
-    googleApiKey,
-    googleModel,
-    googleBaseUrl,
-    contextWindow,
-    layout,
-    containment,
-  } = environment
-  const window = readContextWindow(contextWindow)
-  // El default del despliegue: la primera ruta con modelo declarado, en el orden de llegada.
-  const defaultRef = model !== undefined
-    ? { provider: "openai", model }
-    : openRouterModel !== undefined
-    ? { provider: "openrouter", model: openRouterModel }
-    : anthropicModel !== undefined
-    ? { provider: "anthropic", model: anthropicModel }
-    : googleModel !== undefined
-    ? { provider: "google", model: googleModel }
-    : undefined
+  const { layout, containment } = environment
   const instructions: InstructionsOptions = {
     fileSystem: denoFileSystem,
     ...(layout?.home === undefined
@@ -217,13 +162,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       }),
     }),
     fileSystem: denoCredentialFileSystem,
-    environment: {
-      ...shellEnvironment(),
-      ...(apiKey === undefined ? {} : { OPENAI_API_KEY: apiKey }),
-      ...(openRouterApiKey === undefined ? {} : { OPENROUTER_API_KEY: openRouterApiKey }),
-      ...(anthropicApiKey === undefined ? {} : { ANTHROPIC_API_KEY: anthropicApiKey }),
-      ...(googleApiKey === undefined ? {} : { GOOGLE_API_KEY: googleApiKey }),
-    },
+    environment: shellEnvironment(),
   })
   // Transporte y caché son del kernel (M0b): el host solo aporta `fetch`, el entorno del que sale
   // la credencial por referencia y la raíz de snapshots. Sin home no hay caché y `connect` no
@@ -240,7 +179,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
       ),
   })
   const cache = layout?.home === undefined ? undefined : llmCache({
-    root: `${layout.home}/providers`,
+    root: layout.home,
     fileSystem: denoSessionFileSystem,
   })
   const capabilityOptions = layout === undefined ? undefined : {
@@ -257,46 +196,18 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     ...(extensionStore === undefined ? {} : { extensionStore }),
   }
 
+  const deployment = providerDeployment({
+    home: layout?.home,
+    environment: shellEnvironment(),
+    fileSystem: denoCredentialFileSystem,
+    credentials,
+    transport,
+    cache,
+  })
+
   return {
-    // El kernel resuelve modelos por ref (D275) y el plugin aporta ruta, catálogo y dialectos
-    // (M1a). La clave se resuelve al usar (M0c), así que `providers login` funciona con el entorno
-    // vacío; sin modelo no hay default y la sesión abre igual: el primer mensaje explica qué
-    // configurar.
-    models: modelService({
-      providers: [
-        ...openAiProvider({
-          ...(model === undefined ? {} : { model }),
-          ...(baseUrl === undefined ? {} : { baseUrl }),
-          ...(window === undefined ? {} : { contextWindow: window }),
-          onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
-        }),
-        openRouterProvider({
-          ...(openRouterModel === undefined ? {} : { model: openRouterModel }),
-          ...(openRouterBaseUrl === undefined ? {} : { baseUrl: openRouterBaseUrl }),
-          onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
-        }),
-        anthropicProvider({
-          ...(anthropicModel === undefined ? {} : { model: anthropicModel }),
-          ...(anthropicBaseUrl === undefined ? {} : { baseUrl: anthropicBaseUrl }),
-          ...(window === undefined ? {} : { contextWindow: window }),
-          onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
-        }),
-        googleProvider({
-          ...(googleModel === undefined ? {} : { model: googleModel }),
-          ...(googleBaseUrl === undefined ? {} : { baseUrl: googleBaseUrl }),
-          ...(window === undefined ? {} : { contextWindow: window }),
-          onResponseError: ({ status, body }) => console.error(`llm: HTTP ${status} ${body}`),
-        }),
-      ],
-      transport,
-      ...(cache === undefined ? {} : { cache }),
-      // El default conserva el flujo de OpenAI y después prueba las rutas nuevas en el orden en que
-      // entraron (M4): OpenRouter, Anthropic y Google. El par se puede pedir con
-      // `--provider`/`--model`; sin ninguna de las cuatro, la sesión abre y el primer mensaje falla.
-      ...(defaultRef === undefined ? {} : { default: defaultRef }),
-      missing:
-        "Set OPENAI_MODEL, OPENROUTER_MODEL, ANTHROPIC_MODEL or GOOGLE_MODEL (and a credential with `providers login <route>`) before sending",
-    }),
+    models: deployment.models,
+    providerAdmin: deployment.admin,
     transport,
     ...(cache === undefined ? {} : { cache }),
     credentials,
@@ -355,22 +266,4 @@ export function containmentProbe(options: ContainmentProbeOptions): Promise<Sand
     cwd: options.cwd,
     timeoutMs: options.timeoutMs,
   })
-}
-
-/**
- * Ventana de contexto declarada por el despliegue (M21.6).
- *
- * El harness no tiene catálogo de modelos: la ventana es un dato del operador. Un valor que no sea
- * un entero positivo se ignora —la sesión sigue sin indicador de uso— en vez de romper el arranque,
- * y **no se adivina**: un número mayor que el real retrasa la compactación y la petición al modelo
- * acaba fallando.
- */
-function readContextWindow(raw: string | undefined): number | undefined {
-  if (raw === undefined) return undefined
-  const value = Number(raw)
-  if (!Number.isInteger(value) || value < 1) {
-    console.error(`llm: RORQUAL_CONTEXT_WINDOW must be a positive integer, got "${raw}"`)
-    return undefined
-  }
-  return value
 }

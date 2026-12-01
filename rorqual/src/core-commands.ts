@@ -511,8 +511,17 @@ const HELP: CliCommand = {
  * `/help` va el último a propósito: lee el registro completo, incluidos los comandos que añada un
  * plugin de raíz.
  */
+const CONFIG: CliCommand = {
+  name: "/config",
+  description: "Configure providers outside the REPL",
+  run: (_ctx, _invocation, surface) => {
+    surface.line("Sal de la sesión y ejecuta `rorqual config` para configurar proveedores.")
+  },
+}
+
 const CORE_COMMANDS: readonly CliCommand[] = [
   NEW,
+  CONFIG,
   SESSIONS,
   USE,
   HISTORY,

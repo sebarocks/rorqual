@@ -2,7 +2,7 @@
 
 | Campo      | Valor                                                                                                                                                                                                                                                                            |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado     | **Aprobado; pendiente de implementación.** Sustituye el alta implícita de rutas y el uso del entorno como fuente de verdad de proveedores.                                                                                                                                       |
+| Estado     | **Aprobado e implementado.** Sustituye el alta implícita de rutas y el uso del entorno como fuente de verdad de proveedores.                                                                                                                                                     |
 | Ámbito     | Kernel de proveedores, lanzador, hosts, modos `ask`/`repl`/`serve`/`acp`/`web-basic`/`web-a2ui`, modo nuevo `config`, cliente web y documentación.                                                                                                                               |
 | Sujeto     | Que un proveedor exista porque fue configurado, con credencial resuelta y catálogo descubierto, y que el primer arranque tenga una superficie explícita para crearlo.                                                                                                            |
 | No toca    | El formato `.jsonl`, el contrato HTTP de sesiones, el ciclo del agente, el formato del almacén de credenciales (`<home>/credentials.json`) y el modelo de extensiones por perfil.                                                                                                |
@@ -185,6 +185,14 @@ Crear o cambiar una ruta incluye `connect`:
    `<home>/providers/<id>/models.json`.
 4. La ruta queda lista solo si el snapshot tiene al menos un modelo.
 
+La ventana de contexto forma parte del descubrimiento, junto con el id: cada entrada guarda
+`contextWindow` cuando el listado la declara. Los conectores de OpenAI-compatible y Anthropic leen
+los campos habituales del listado (`context_length`, `max_model_len`, `context_window`,
+`max_context_length`, `max_input_tokens`); Google y OpenRouter ya la traen en su metadata. Un valor
+inválido —no entero positivo o fuera de un rango creíble— se descarta, y la completan la tabla
+pineada del plugin y models.dev. Si ninguna de las dos la declara, el modelo queda sin ventana: no
+se adivina. El medidor y la compactación usan esa ventana; el preflight no depende de ella.
+
 No hay `models` estáticos en la configuración. Las tablas pineadas de los plugins y models.dev son
 metadata de **enriquecimiento** del snapshot descubierto; no son una lista de modelos elegibles. Un
 modelo que el listado vivo no devuelve no se ofrece.
@@ -216,7 +224,7 @@ Estados:
 La proyección es la misma para CLI y HTTP:
 
 - `id`, plantilla/dialecto, `baseUrl` (o al menos su origen), procedencia del snapshot, modelos y
-  `default`.
+  `default`. Cada modelo publica su ventana de contexto descubierta o completada por models.dev.
 - `credential`: `{ required, configured, source?, writable, store?, env? }`; nunca el valor.
 - `readiness`: estado e issues; la UI muestra el primer bloqueo y el detalle.
 - `connect`: último error, si lo hubo, sin cuerpos que puedan contener secretos.
@@ -294,7 +302,8 @@ Flujo:
 6. **Default**: elegir un modelo del catálogo descubierto; si hay uno solo, proponerlo.
 7. **Credenciales**: `login`/`logout` con lectura sin eco; nunca mostrar el valor.
 8. **Reconexión**: reintentar `connect` de una ruta no lista.
-9. **Salida**: completar o abandonar sin cambios.
+9. **Salida**: terminar. Cada cambio confirmado ya está guardado; no hay transacción pendiente que
+   revertir al salir.
 
 Puertos del host: `stdin`, `terminal`, `readSecret`, `output`, `diagnostics`, `home`, `fetch`. Sin
 home, el modo falla cerrado: no hay dónde persistir. La administración de proveedores se recibe como
@@ -321,19 +330,21 @@ Se habilita en `web-basic` y `web-a2ui`.
 - **Default automático**: si queda exactamente un modelo listo, se propone como default y se
   informa. Con varios, hay que elegir; no se adivina.
 
-Endpoints propuestos, todos con la identidad y el acceso del carrier:
+Endpoints implementados, todos con la identidad y el acceso del carrier:
 
-| Método   | Ruta                        | Qué hace                                                             |
-| -------- | --------------------------- | -------------------------------------------------------------------- |
-| `GET`    | `/providers`                | Rutas, readiness, default, plantillas, estado del onboarding.        |
-| `GET`    | `/providers/detect`         | Candidatos detectados; no crea nada.                                 |
-| `POST`   | `/providers`                | Crea una ruta; opcionalmente importa credencial y ejecuta `connect`. |
-| `PATCH`  | `/providers/:id`            | Cambia `baseUrl`, credencial, headers o defaults.                    |
-| `DELETE` | `/providers/:id`            | Elimina la ruta; limpia el default si apuntaba a ella.               |
-| `POST`   | `/providers/:id/connect`    | Reintenta el descubrimiento.                                         |
-| `PUT`    | `/providers/default`        | Fija o limpia el default.                                            |
-| `PUT`    | `/providers/:id/credential` | Escribe una credencial; write-only, sin eco.                         |
-| `POST`   | `/onboarding/complete`      | Marca el onboarding como completado.                                 |
+| Método   | Ruta                          | Qué hace                                                               |
+| -------- | ----------------------------- | ---------------------------------------------------------------------- |
+| `GET`    | `/providers`                  | Rutas, readiness, default, plantillas, estado del onboarding.          |
+| `GET`    | `/providers/detect`           | Candidatos detectados; no crea nada.                                   |
+| `POST`   | `/providers`                  | Crea una ruta; opcionalmente importa credencial y ejecuta `connect`.   |
+| `PATCH`  | `/providers/:id`              | Cambia `baseUrl`, credencial, headers o defaults.                      |
+| `DELETE` | `/providers/:id`              | Elimina la ruta; limpia el default si apuntaba a ella.                 |
+| `POST`   | `/providers/:id/connect`      | Reintenta el descubrimiento.                                           |
+| `PUT`    | `/providers/default`          | Fija o limpia el default.                                              |
+| `PUT`    | `/providers/:id/credential`   | Escribe una credencial; write-only, sin eco.                           |
+| `DELETE` | `/providers/:id/credential`   | Borra la credencial del almacén de la ruta.                            |
+| `POST`   | `/onboarding/start`           | Detecta sin intervención: crea, importa, conecta y devuelve el reporte. |
+| `POST`   | `/onboarding/complete`        | Marca el onboarding como completado.                                   |
 
 La web no guarda el modelo en `localStorage`. El tema sigue ahí porque es preferencia visual.
 
@@ -349,8 +360,8 @@ La web no guarda el modelo en `localStorage`. El tema sigue ahí porque es prefe
 - plantillas (dialecto, `baseUrl`, credencial sugerida, conector);
 - entorno para detección.
 
-Operaciones: `list`, `detect`, `create`, `update`, `remove`, `connect`, `setDefault`, `login`,
-`logout`. No expone valores de credenciales.
+Operaciones: `list`, `detect`, `autoDetect`, `create`, `update`, `remove`, `connect`, `setDefault`,
+`login`, `logout`, `complete`. No expone valores de credenciales.
 
 **No es un servicio del árbol.** Se pasa como handle de confianza al `mount` de los modos que lo
 necesitan (`config`, web) y de ahí a las rutas de onboarding. Ningún artefacto de sesión puede
@@ -386,9 +397,15 @@ sesión ni se ofrece como modo de agente. Los modos existentes conservan sus nom
 
 - La configuración guarda referencias, nunca valores.
 - Las credenciales viven en `<home>/credentials.json` (0600 y escritura atómica) o en el entorno
-  explícito de una ruta; nunca en `providers.json`, en la web, en `localStorage` ni en logs.
-- `config` lee secretos con `readSecret`, sin eco. La web solo escribe credenciales por el endpoint
-  write-only, con la identidad y el acceso del carrier; la respuesta no las devuelve.
+  explícito de una ruta; nunca se persisten en `providers.json`, `localStorage` ni logs.
+- `config` lee secretos con `readSecret`, sin eco. La web los transmite al endpoint write-only con
+  la identidad y el acceso del carrier; no los guarda ni los devuelve. En redes no confiables, sirve
+  la web detrás de TLS; el HTTP integrado no cifra el tráfico.
+- `baseUrl` puede apuntar a loopback o a una red privada para permitir proveedores locales/LAN. El
+  backend consulta la URL configurada; por eso el acceso administrativo debe reservarse a operadores
+  confiables. En despliegues con operadores no confiables, restringe el acceso a estas rutas y la
+  salida de red mediante el carrier/proxy y controles de egress. El transporte sí impide que un
+  conector redirija a un origen no declarado.
 - El error de un conector no incluye cabeceras ni cuerpos que puedan contener secretos.
 - `ProviderAdmin` no se publica en el árbol; los artefactos de sesión no pueden resolver
   credenciales ni escribir configuración.
@@ -397,26 +414,27 @@ sesión ni se ofrece como modo de agente. Los modos existentes conservan sus nom
 
 ## 13. Migración y deuda de `.env`
 
-1. **Quitar rutas built-in** de `hosts/*/src/root.ts` y de los helpers que las montan por defecto.
-2. **Separar dialectos de rutas** en los plugins: el host registra dialectos y plantillas; las rutas
-   se crean desde la configuración.
-3. **Quitar la lectura de variables de proveedor** como fuente de verdad. El onboarding las detecta
-   una vez y las importa al almacén.
-4. **Quitar la selección de modelo del cliente web**: `localStorage` deja de guardar la ref; el
-   default vive en `providers.json`.
-5. **Migrar usuarios existentes**: si hay `.env` cargado en el primer onboarding, se detecta y se
-   importa; si no, la instalación queda vacía y el onboarding guía el alta.
-6. **Auditar `.env` en tareas y guías**. La observación es correcta: buena parte del uso viene de
-   `deno.json` (`--env-file=.env`, `--allow-env`) y de las guías. No todo es configuración de
-   proveedores: `RORQUAL_HTTP_TOKEN` y otros datos del despliegue pueden seguir. La auditoría debe
-   separar:
-   - variables de proveedor (`OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL`, etc.) que el
-     onboarding reemplaza;
-   - token HTTP y otros datos que no son proveedores;
-   - ejemplos de tareas que conviene reescribir para `rorqual config` o la web. Referencias
-     iniciales: `deno.json` tasks 60 y 88–98; `docs/guia-uso.md` §2 y ejemplos de modos;
-     `docs/guia-node.md`; `docs/guia-bun.md`; `README.md`.
-7. **Actualizar la documentación** de proveedores y la guía de uso cuando el código esté aplicado.
+La migración está aplicada en los hosts y guías:
+
+- Los hosts estándar ya no crean rutas desde variables `OPENAI_*`, `OPENROUTER_*`, `ANTHROPIC_*` ni
+  `GOOGLE_*`. El entorno solo se consulta en el onboarding web o al ejecutar `rorqual config`.
+- Las tareas Deno ya no cargan `.env` obligatoriamente. Bun puede cargarlo según su mecanismo de
+  ejecución; eso no convierte sus variables de proveedor en configuración persistente.
+- `RORQUAL_HTTP_TOKEN` y otros datos del despliegue no relacionados con proveedores siguen siendo
+  variables de entorno válidas.
+- La selección antigua guardada por web-basic en `localStorage` se elimina al iniciar; el cliente
+  A2UI conserva su clave de sesión, que no es una selección de modelo.
+- Los snapshots conectados que estaban en `<home>/providers/providers/<id>/models.json` se migran al
+  leerlos a `<home>/providers/<id>/models.json`; al borrar o reemplazar una ruta también se invalida
+  la ubicación antigua. Los snapshots no sustituyen a un `connect` exitoso de una ruta configurada.
+- Si `providers.json` falta al iniciar, se trata como configuración vacía. La web abre el onboarding
+  por ausencia de `onboarding.completedAt`; para forzarlo manualmente, detén y reinicia el host tras
+  quitar ese marcador. Un archivo presente pero inválido falla cerrado con ruta y motivo
+  sanitizados.
+
+Las guías actualizadas son `README.md`, `docs/guia-uso.md`, `docs/guia-node.md`,
+`docs/guia-bun.md`, `docs/proveedores.md`, `docs/modo-acp.md`, `docs/confianza.md` y
+`docs/smoke-tests.md`.
 
 ## 14. Cortes de aplicación
 
@@ -432,15 +450,19 @@ sesión ni se ofrece como modo de agente. Los modos existentes conservan sus nom
 ## 15. Pruebas
 
 - **Unitarias**: parser, validaciones, ids duplicados, `models` estático rechazado, detección por
-  plantilla, importación al almacén, readiness, precedencia del default, proyección sin secretos.
+  plantilla, importación al almacén, readiness, precedencia del default, proyección sin secretos,
+  ventana de contexto descubierta y descarte de un valor inválido con relleno desde models.dev.
 - **Integración**: dos rutas `openai-compatible` con transporte falso; cada `connect` pega en su
   `baseUrl`; cada resolución usa su credencial; un `connect` fallido deja la ruta no lista; un
-  default inválido no arranca.
+  default inválido no arranca. Un test de host con filesystem real crea, conecta, elige default y
+  reinicia releyendo `providers.json` y el snapshot.
 - **Modos**: `ask`, `repl`, `serve` y `acp` sin configuración; con default; con flags. ACP verifica
   JSON-RPC y stderr. `config` con stdin/terminal falso crea, conecta y persiste.
-- **Web**: CDP de primer arranque, detección, auto-creación, reporte, dos rutas manuales, default,
-  recarga, reapertura, ausencia de secretos y de `localStorage` de modelo.
-- **Tareas y docs**: `deno task` sin `.env` de proveedor; guías actualizadas; smoke del cliente.
+- **Web**: CDP de primer arranque en ambos clientes, alta manual, default, recarga, autodetección
+  desde el entorno con importación al almacén, reporte y ausencia de secretos en la proyección y en
+  `localStorage`.
+- **Tareas y docs**: `deno task` sin `.env` de proveedor; guías actualizadas; `smoke:web` y
+  `smoke:web-onboarding-cdp` documentados.
 - **Regresión**: `check`, `test`, `test:node`, modos Deno/Node/Bun, `smoke:web`.
 
 ## 16. Decisiones cerradas y abiertas
@@ -455,11 +477,21 @@ Cerradas:
 - `acp` responde por JSON-RPC y por stderr, y sale con error.
 - `ProviderAdmin` fuera del árbol.
 
-Abiertas para el corte 0:
+Cerradas durante la implementación:
 
-- Nombre exacto del campo que elige el conector cuando una ruta no usa una plantilla conocida.
-- Dónde viven las plantillas: exportadas por los plugins o en un manifiesto del host.
-- Si la proyección HTTP incluye el `baseUrl` completo o solo su origen.
-- Si el onboarding web puede escribir credenciales en v1 o solo `config`/CLI; la propuesta es que
-  pueda, por el endpoint write-only, pero es la decisión de seguridad más sensible.
-- Cómo se limpia el onboarding cuando se borra `providers.json` a mano y qué se informa.
+- Las cinco plantillas built-in se exportan desde plugins; cada una aporta una fábrica por ruta y
+  `connect`. El dialecto de una ruta sin template no se admite en v1.
+- La proyección HTTP incluye solo el origen de `baseUrl`; nunca usuario, contraseña, path o query.
+- La web puede escribir credenciales en v1 mediante endpoints write-only autenticados; si el acceso
+  cruza redes no confiables, el despliegue debe cifrarse con TLS.
+- El onboarding se fuerza quitando `onboarding.completedAt` y reiniciando el host. Si falta
+  `providers.json`, el host carga configuración vacía y la web abre onboarding. Un archivo inválido
+  no se reemplaza automáticamente: se informa ruta/motivo y se corrige fuera del proceso.
+- Los endpoints de proveedor pueden usar loopback o redes privadas para permitir modelos locales; el
+  operador autenticado es de confianza. El carrier acota origen/redirecciones, pero no aplica una
+  allowlist SSRF de destino al `baseUrl` configurado. En despliegues multiusuario se requiere
+  aislamiento/egress adicional.
+- La ventana de contexto se descubre con el id del listado; un valor inválido o ausente se completa
+  con la tabla pineada y models.dev (D299). El borrado de una clave ausente en el caché es una
+  operación válida: invalidar un snapshot que todavía no existe no puede dejar la configuración a
+  medias (D300). La configuración persistente, la detección y el preflight se cierran en D298.

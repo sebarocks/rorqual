@@ -1,9 +1,11 @@
 /**
  * `connect` del plugin `llm-anthropic` (M4, D279).
  *
- * `GET /v1/models` entrega `id`, `display_name` y `created_at`; la ventana y la salida máxima no
- * viajan en el listado, así que el plugin cruza los ids con su tabla pineada y deja `{ id }` para lo
- * que la tabla no conoce. Nadie inventa una ventana: models.dev podrá completar lo que sepa.
+ * `GET /v1/models` entrega `id`, `display_name` y `created_at`; la ventana de contexto no forma
+ * parte del contrato, pero un endpoint compatible puede declararla (`max_input_tokens`,
+ * `context_window`, `context_length` o `max_model_len`). Cuando la declara, esa ventana gana sobre
+ * la tabla pineada; un valor ausente o no creíble se descarta para que la tabla y models.dev
+ * completen el hueco. La salida máxima no viaja en el listado.
  *
  * El plugin no escribe ni hace red: usa `llm.transport`, que acota el origen e inyecta la
  * credencial. La cabecera `anthropic-version` viaja en la ruta, así que vale también para un
@@ -14,6 +16,7 @@ import {
   type ModelCatalogEntry,
   type ProviderConnectContext,
   type ProviderConnectResult,
+  readContextWindow,
 } from "@rorqual/harness"
 import { anthropicCatalogEntries } from "./table.ts"
 import { endpointUrl, failStatus, readJsonBody, requireTransport } from "./transport.ts"
@@ -43,6 +46,7 @@ export function connectAnthropic(
     const transport = requireTransport(context.transport, context.route)
     const response = await transport.send({
       route: context.route,
+      method: "GET",
       url: endpointUrl(context.route, "v1/models?limit=1000"),
       headers: { accept: "application/json" },
       framing: "json",
@@ -51,9 +55,9 @@ export function connectAnthropic(
     if (response.status < 200 || response.status >= 300) {
       failStatus(response, body, options.onResponseError)
     }
-    const ids = readModelIds(body)
+    const live = readModels(body)
     const known = new Map(anthropicCatalogEntries(options).map((entry) => [entry.id, entry]))
-    const entries: ModelCatalogEntry[] = ids.map((id) => known.get(id) ?? { id })
+    const entries: ModelCatalogEntry[] = live.map((model) => entryOf(model, known.get(model.id)))
     return {
       entries,
       provenance: ANTHROPIC_CONNECT_SOURCE,
@@ -62,8 +66,22 @@ export function connectAnthropic(
   }
 }
 
-/** Ids del listado de Anthropic, sin normalizar y en el orden del proveedor. */
-function readModelIds(body: string): readonly string[] {
+/** Modelo del listado vivo, con el id y la ventana cuando el endpoint la declara. */
+interface LiveAnthropicModel {
+  readonly id: string
+  readonly contextWindow?: number
+}
+
+/** Campos que un endpoint compatible puede usar para declarar la ventana. */
+const CONTEXT_WINDOW_FIELDS = [
+  "max_input_tokens",
+  "context_window",
+  "context_length",
+  "max_model_len",
+] as const
+
+/** Modelos del listado de Anthropic, sin normalizar y en el orden del proveedor. */
+function readModels(body: string): readonly LiveAnthropicModel[] {
   let payload: unknown
   try {
     payload = JSON.parse(body)
@@ -87,6 +105,39 @@ function readModelIds(body: string): readonly string[] {
     if (id.length === 0) {
       throw new HarnessError("invalid_input", "GET /v1/models returned an empty model id")
     }
-    return id
+    const record = item as Record<string, unknown>
+    let contextWindow: number | undefined
+    for (const field of CONTEXT_WINDOW_FIELDS) {
+      contextWindow = readContextWindow(record[field])
+      if (contextWindow !== undefined) break
+    }
+    return contextWindow === undefined ? { id } : { id, contextWindow }
   })
+}
+
+/**
+ * Proyecta un modelo vivo sobre la fila pineada.
+ *
+ * La ventana que declara el listado gana sobre la tabla; la tabla (y después models.dev) completa lo
+ * que el listado no reporta.
+ */
+function entryOf(
+  model: LiveAnthropicModel,
+  known: ModelCatalogEntry | undefined,
+): ModelCatalogEntry {
+  if (known === undefined) {
+    return {
+      id: model.id,
+      ...(model.contextWindow === undefined ? {} : { contextWindow: model.contextWindow }),
+      ...(model.contextWindow === undefined
+        ? {}
+        : { provenance: { contextWindow: ANTHROPIC_CONNECT_SOURCE } }),
+    }
+  }
+  if (model.contextWindow === undefined) return known
+  return {
+    ...known,
+    contextWindow: model.contextWindow,
+    provenance: { ...known.provenance, contextWindow: ANTHROPIC_CONNECT_SOURCE },
+  }
 }

@@ -30,7 +30,10 @@
             <option value="dark">Oscuro</option>
           </select>
         </label>
-        <button id="new-session" type="button" class="shell-btn shell-btn--sm">Nueva sesión</button>
+        <button id="provider-settings" type="button"
+          class="shell-btn shell-btn--sm">Proveedores</button>
+        <button id="new-session" type="button" class="shell-btn shell-btn--sm"
+          disabled>Nueva sesión</button>
       </div>
     </header>
 
@@ -55,6 +58,7 @@
             rows="1"
             placeholder="Pide una superficie: «muéstrame la ficha del pedido A-42»"
             aria-label="Mensaje"
+            disabled
           ></textarea>
           <button id="send" type="submit" class="composer__send" disabled>Enviar</button>
           <button id="cancel" type="button" class="composer__cancel" hidden>Detener</button>

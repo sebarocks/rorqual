@@ -522,6 +522,49 @@ Deno.test("llm-google: connect traduce el listado vivo y persiste el snapshot", 
   assertEquals(cache.files.has("providers/google/models.json"), true)
 })
 
+Deno.test("llm-google: una ventana inválida se descarta y la tabla completa el hueco", async () => {
+  const captured = capture(() =>
+    jsonResponse({
+      models: [
+        {
+          name: "models/gemini-2.5-pro",
+          inputTokenLimit: -1,
+          outputTokenLimit: 8_192,
+          supportedGenerationMethods: ["generateContent"],
+        },
+        {
+          name: "models/gemini-nuevo",
+          inputTokenLimit: 0,
+          outputTokenLimit: 4_096,
+          supportedGenerationMethods: ["generateContent"],
+        },
+      ],
+    })
+  )
+  const cache = memoryCache()
+  const models = modelService({
+    providers: [googleProvider()],
+    transport: llmTransport({
+      fetch: captured.fetch,
+      credential: () => Promise.resolve("goog-test"),
+    }),
+    cache,
+  })
+  const diff = await models.connect!("google")
+  assertEquals(diff.added, ["gemini-nuevo"])
+
+  // La tabla pineada completa la ventana que el listado declara mal.
+  const pro = models.resolve({ provider: "google", model: "gemini-2.5-pro" }).info
+  assertEquals(pro.contextWindow, 1_048_576)
+  assertEquals(pro.provenance?.contextWindow, GOOGLE_TABLE_SOURCE)
+
+  // Sin tabla ni models.dev para un id nuevo, no se inventa una ventana; la salida válida sí viaja.
+  const fresh = models.resolve({ provider: "google", model: "gemini-nuevo" }).info
+  assertEquals(fresh.contextWindow, undefined)
+  assertEquals(fresh.maxOutput, 4_096)
+  assertEquals(cache.files.has("providers/google/models.json"), true)
+})
+
 Deno.test("llm-google: un listado inválido no se persiste", async () => {
   const captured = capture(() => jsonResponse({ models: [{ nombre: "sin-name" }] }))
   const cache = memoryCache()

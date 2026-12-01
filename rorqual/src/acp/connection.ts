@@ -58,12 +58,17 @@ export class AcpError extends Error {
   }
 }
 
+/** Error que cierra la conexión solo después de escribir su respuesta JSON-RPC. */
+export class AcpFatalError extends AcpError {}
+
 export interface AcpConnectionOptions {
   /** Escritura de una línea completa: el canal de frames del modo. */
   readonly output: (line: string) => void
   readonly dispatcher: AcpDispatcher
   /** Avisos que no son protocolo (una respuesta tardía descartada, un error de observador). */
   readonly diagnostics?: (line: string) => void
+  /** Interrumpe la lectura después de responder a un error fatal. */
+  readonly onFatal?: (error: AcpFatalError) => void
   /**
    * Tope de una línea entrante, en bytes UTF-8.
    *
@@ -95,6 +100,8 @@ export class AcpConnection {
   readonly #dispatcher: AcpDispatcher
   readonly #diagnostics: (line: string) => void
   readonly #maxLineBytes: number
+  readonly #onFatal: (error: AcpFatalError) => void
+  #fatal: AcpFatalError | undefined
   /** Peticiones entrantes en vuelo, por id: `$ /cancel_request` las aborta. */
   readonly #incoming = new Map<AcpRequestId, AbortController>()
   /** Peticiones salientes en vuelo, por id. */
@@ -110,6 +117,7 @@ export class AcpConnection {
     this.#output = options.output
     this.#dispatcher = options.dispatcher
     this.#diagnostics = options.diagnostics ?? (() => {})
+    this.#onFatal = options.onFatal ?? (() => {})
     this.#maxLineBytes = options.maxLineBytes ?? DEFAULT_MAX_LINE_BYTES
   }
 
@@ -127,10 +135,13 @@ export class AcpConnection {
   async run(lines: AsyncIterable<string>): Promise<void> {
     try {
       for await (const line of lines) {
-        if (this.#closed) return
+        if (this.#closed) break
         if (line.length === 0) continue
         this.#accept(line)
       }
+    } catch (error) {
+      // Un puerto puede rechazar la lectura al abortarla; prevalece el error fatal ya respondido.
+      if (this.#fatal === undefined) throw error
     } finally {
       // Un cliente puede cerrar la entrada con una petición todavía en vuelo —un editor que sale a
       // mitad de turno, o una prueba que escribe dos líneas y cierra—: la respuesta se escribe antes
@@ -138,6 +149,7 @@ export class AcpConnection {
       await this.#drain()
       this.close()
     }
+    if (this.#fatal !== undefined) throw this.#fatal
   }
 
   /** Espera a que las respuestas en vuelo se hayan escrito. */
@@ -287,6 +299,11 @@ export class AcpConnection {
         id,
         error: { code: errorCode(error), message: describe(error) },
       })
+      if (error instanceof AcpFatalError) {
+        this.#fatal = error
+        this.close()
+        this.#onFatal(error)
+      }
     } finally {
       this.#incoming.delete(id)
     }

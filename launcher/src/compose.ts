@@ -68,6 +68,7 @@ export async function compose<P extends LauncherPorts>(
   root: RootOptions,
   secrets: Secrets = EMPTY_SECRETS,
   profile?: ValidatedProfile,
+  preflightError?: string,
 ): Promise<Handle> {
   readSelection(selection)
   selection = resolveSelectionModel(selection, root.models)
@@ -109,6 +110,8 @@ export async function compose<P extends LauncherPorts>(
         secrets,
         selection,
         plan,
+        root.providerAdmin,
+        preflightError,
       )
     ) {
       await ctx.use(component).await()

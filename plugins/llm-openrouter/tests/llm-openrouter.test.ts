@@ -483,6 +483,43 @@ Deno.test("llm-openrouter: connect es público, traduce el listado y persiste el
   assertEquals(cache.files.has("providers/openrouter/models.json"), true)
 })
 
+Deno.test("llm-openrouter: la ventana cae en top_provider y un valor inválido se descarta", async () => {
+  const captured = capture(() =>
+    jsonResponse({
+      data: [
+        { id: "solo-anidada", top_provider: { context_length: 64_000 } },
+        { id: "raiz-rota", context_length: -1, top_provider: { context_length: 32_000 } },
+        { id: "raiz-texto", context_length: "128000" },
+      ],
+    })
+  )
+  const models = modelService({
+    providers: [openRouterProvider()],
+    transport: llmTransport({
+      fetch: captured.fetch,
+      credential: () => Promise.resolve("sk"),
+    }),
+    modelsDev: {
+      source: "models.dev@test",
+      providers: { openrouter: { "raiz-texto": { contextWindow: 777 } } },
+    },
+  })
+  await models.connect!("openrouter")
+
+  const nested = models.resolve({ provider: "openrouter", model: "solo-anidada" }).info
+  assertEquals(nested.contextWindow, 64_000)
+  assertEquals(nested.provenance?.contextWindow, "openrouter@connect")
+
+  // El valor raíz inválido no impide usar el anidado válido.
+  const fallback = models.resolve({ provider: "openrouter", model: "raiz-rota" }).info
+  assertEquals(fallback.contextWindow, 32_000)
+
+  // Sin ventana creíble en el listado, models.dev completa.
+  const text = models.resolve({ provider: "openrouter", model: "raiz-texto" }).info
+  assertEquals(text.contextWindow, 777)
+  assertEquals(text.provenance?.contextWindow, "models.dev@test")
+})
+
 Deno.test("llm-openrouter: un listado inválido no se persiste", async () => {
   const captured = capture(() => jsonResponse({ data: [{ nombre: "sin-id" }] }))
   const cache = memoryCache()

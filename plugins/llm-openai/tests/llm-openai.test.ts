@@ -506,6 +506,58 @@ Deno.test("llm-openai: connect cruza el listado vivo con la tabla y models.dev c
   assertEquals(cache.files.has("providers/openai/models.json"), true)
 })
 
+Deno.test("llm-openai: connect detecta la ventana del listado y models.dev completa el hueco", async () => {
+  const captured = capture(() =>
+    jsonResponse({
+      data: [
+        { id: "gpt-5.2", context_length: 8_192 },
+        { id: "nuevo", max_model_len: 32_768 },
+        { id: "sin-ventana" },
+        { id: "rota", context_length: -5 },
+        { id: "texto", max_input_tokens: "128000" },
+      ],
+    })
+  )
+  const cache = memoryCache()
+  const models = modelService({
+    providers: openAiProvider(),
+    transport: llmTransport({
+      fetch: captured.fetch,
+      credential: () => Promise.resolve("sk-test"),
+    }),
+    cache,
+    modelsDev: {
+      source: "models.dev@test",
+      providers: {
+        openai: {
+          "sin-ventana": { contextWindow: 123 },
+          rota: { contextWindow: 999 },
+          texto: { contextWindow: 777 },
+        },
+      },
+    },
+  })
+  await models.connect!("openai")
+
+  // La ventana que declara el listado gana sobre la tabla pineada.
+  const known = models.resolve({ provider: "openai", model: "gpt-5.2" }).info
+  assertEquals(known.contextWindow, 8_192)
+  assertEquals(known.provenance?.contextWindow, "openai@connect")
+
+  // Un id nuevo conserva la ventana que reporta el gateway, sin tabla que la complete.
+  const fresh = models.resolve({ provider: "openai", model: "nuevo" }).info
+  assertEquals(fresh.contextWindow, 32_768)
+  assertEquals(fresh.provenance?.contextWindow, "openai@connect")
+
+  // Sin ventana en el listado, models.dev completa; un valor inválido se descarta y también completa.
+  for (const [model, expected] of [["sin-ventana", 123], ["rota", 999], ["texto", 777]] as const) {
+    const info = models.resolve({ provider: "openai", model }).info
+    assertEquals(info.contextWindow, expected)
+    assertEquals(info.provenance?.contextWindow, "models.dev@test")
+  }
+  assertEquals(cache.files.has("providers/openai/models.json"), true)
+})
+
 Deno.test("llm-openai: un listado inválido no se persiste", async () => {
   const captured = capture(() => jsonResponse({ data: [{ nombre: "sin-id" }] }))
   const cache = memoryCache()

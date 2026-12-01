@@ -86,7 +86,7 @@ anunciarlos; Rorqual no los usa.
 | `session/delete`         | `sessionStore.remove(id)`.                                                                                                 |
 | `tool_call`              | `run.message` con `toolCalls: ToolCall[]` → un `tool_call` por llamada, con `status: "in_progress"` y antes de que la tool corra ([`contracts.ts`](../rorqual/src/contracts.ts#L35)). |
 | `tool_call_update`       | Mensaje `role: "tool"` con `toolCallId` → `tool_call_update` con `status` y `content`/`diff`.                              |
-| `usage_update`           | Medición del medidor de tokens; se emite solo si el despliegue declara la ventana (`RORQUAL_CONTEXT_WINDOW`), porque sin denominador no hay porcentaje. |
+| `usage_update`           | Medición del medidor de tokens; se emite solo si el modelo declara su ventana en el catálogo descubierto (o la completa models.dev), porque sin denominador no hay porcentaje. |
 | `available_commands_update` | Servicio `commands` (opcional, M21.6).                                                                                  |
 
 No hay que inventar almacenamiento, ni formato, ni auditoría: ACP es **otra vista** de lo que el

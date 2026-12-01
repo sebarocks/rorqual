@@ -58,6 +58,7 @@ resto sigue la receta de su tarea.
 | `smoke:store`          | El store de sesiones persiste y reabre un `.jsonl` real.         | `.rorqual`                  |
 | `smoke:http`           | HTTP/SSE contra un socket real, con admisión y reanudación.      | Loopback                    |
 | `smoke:web`            | El cliente web y la API en el mismo origen.                      | Loopback                    |
+| `smoke:web-onboarding-cdp` | Onboarding real en ambos clientes; alta, detección y recarga. | Navegador CDP y loopback    |
 | `smoke:surface`        | La superficie de perfil en `serve`.                              | Loopback                    |
 | `smoke:mcp`            | MCP por stdio contra un servidor hijo.                           | Proceso hijo                |
 | `smoke:mcp-http`       | MCP por HTTP con sesión y SSE.                                   | Loopback                    |
@@ -69,7 +70,7 @@ resto sigue la receta de su tarea.
 | `smoke:deployment`     | Instalar, montar y usar una extensión con el store real de Deno. | `.rorqual`                  |
 | `smoke:authoring`      | Un LLM real escribe, construye e instala una extensión.          | `OPENAI_*`, red, `.scratch` |
 | `smoke:authoring-open` | Un LLM real escribe la extensión desde una especificación.       | `OPENAI_*`, red, `.scratch` |
-| `smoke:providers`      | Un turno real por ruta con credencial en el entorno.             | `ANTHROPIC_*`, red          |
+| `smoke:providers`      | Un turno real por ruta (ejemplo de plugins).                     | `ANTHROPIC_*`, red          |
 
 La receta detallada de cada smoke está en [`examples/README.md`](../examples/README.md).
 
@@ -139,7 +140,24 @@ el abierto prueba la promesa completa de autoría, con la incertidumbre del mode
 se complementan: si el guiado falla, es más probable que sea el harness; si solo falla el abierto,
 es más probable que sea el modelo, el prompt o la documentación.
 
-## 7. Deuda: eval de autoría (P49)
+## 7. Smoke de onboarding web: `smoke:web-onboarding-cdp`
+
+```bash
+BROWSER=chromium deno task smoke:web-onboarding-cdp
+```
+
+Arranca `web-basic` y `web-a2ui` con un home temporal y un proveedor local falso, y los conduce por
+CDP en un navegador headless. Comprueba el primer arranque y el cierre del onboarding, el alta manual
+con `connect` y la ventana de contexto descubierta, el default persistido, la recarga, el alta de una
+sesión y la ausencia de secretos en la proyección. Después repite el arranque con `OPENAI_API_KEY` y
+`OPENAI_BASE_URL` en el entorno para ejercitar la detección, la importación al almacén (0600) y la
+elección automática del único modelo listo.
+
+Requiere un Chromium compatible con CDP (`BROWSER`, por defecto `microsoft-edge`), `DENO_DIR`
+apuntando a una caché ya poblada y permiso para lanzar procesos. No usa claves reales y borra el
+home temporal al terminar.
+
+## 8. Deuda: eval de autoría (P49)
 
 Un **eval** mide calidad, no cableado: varias tareas de autoría, varios modelos, varias repeticiones
 y métricas —instalaciones correctas, fuente portable, secuencia de tools, tokens, latencia y coste—.
@@ -149,7 +167,7 @@ No está implementado y no entra en `verify`.
 resuelven, con qué fiabilidad y a qué coste. Se decide después de ver el resultado de
 `smoke:authoring` y `smoke:authoring-open`; un smoke solo dice si el camino funciona una vez.
 
-## 8. Cuándo añadir uno
+## 9. Cuándo añadir uno
 
 Un smoke nuevo se justifica cuando hay una pieza real que los dobles no pueden representar —un
 socket, un proceso, una credencial, un backend del sistema operativo— y un recorrido corto que diga

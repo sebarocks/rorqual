@@ -20,7 +20,13 @@ import type { AcpServer } from "../contracts.ts"
 import type { StdinPort } from "../cli.ts"
 import type { OutputPort } from "../presenter.ts"
 import type { PathPort, PathStyle } from "../capabilities/paths.ts"
-import { AcpConnection, AcpError, type AcpIncomingRequest, methodNotFound } from "./connection.ts"
+import {
+  AcpConnection,
+  AcpError,
+  AcpFatalError,
+  type AcpIncomingRequest,
+  methodNotFound,
+} from "./connection.ts"
 import { AcpSessions } from "./session.ts"
 import {
   ACP_PROTOCOL_VERSION,
@@ -28,6 +34,7 @@ import {
   type AgentCapabilities,
   type ContentBlock,
   type InitializeResponse,
+  JSON_RPC_INTERNAL_ERROR,
   JSON_RPC_INVALID_PARAMS,
   type ListSessionsResponse,
   type PromptResponse,
@@ -40,6 +47,12 @@ export interface AcpServerOptions {
   readonly output: OutputPort
   /** Avisos que no son protocolo. Sin él, el modo no informa de nada. */
   readonly diagnostics?: (line: string) => void
+  /**
+   * Fallo de preflight ya resuelto por el lanzador, con mensaje accionable y sin secretos.
+   * Se responde al primer new/load/resume/prompt, se diagnostica y `run()` rechaza con error.
+   * La entrada debe respetar la señal de abort de `StdinPort`. Sin esta opción no cambia nada.
+   */
+  readonly preflightError?: string
   /** Workspace del proceso; el `cwd` de cada sesión tiene que ser este. */
   readonly workspace: string
   readonly pathStyle: PathStyle
@@ -81,9 +94,17 @@ export function acpServerComponent(options: AcpServerOptions): Component {
     apply: async function* (ctx) {
       // La conexión se guarda en el componente y no en el árbol de sesiones: una recomposición
       // futura del grafo no debe arrastrarla (Anexo A.5 del plan).
+      let abortInput = (): void => {}
       const connection = new AcpConnection({
         output: (line) => options.output(line),
         diagnostics,
+        onFatal: (error) => {
+          try {
+            diagnostics(error.message)
+          } finally {
+            abortInput()
+          }
+        },
         ...(options.maxLineBytes === undefined ? {} : { maxLineBytes: options.maxLineBytes }),
         dispatcher: {
           request: (request) => dispatch(request),
@@ -105,6 +126,14 @@ export function acpServerComponent(options: AcpServerOptions): Component {
 
       /** Atiende una petición del cliente. */
       async function dispatch(request: AcpIncomingRequest): Promise<unknown> {
+        if (
+          options.preflightError !== undefined &&
+          ["session/new", "session/load", "session/resume", "session/prompt"].includes(
+            request.method,
+          )
+        ) {
+          throw new AcpFatalError(JSON_RPC_INTERNAL_ERROR, options.preflightError)
+        }
         const params = asRecord(request.params)
         switch (request.method) {
           case "initialize":
@@ -199,6 +228,7 @@ export function acpServerComponent(options: AcpServerOptions): Component {
       const server: AcpServer = {
         async run() {
           const controller = new AbortController()
+          abortInput = () => controller.abort()
           const stop = ctx.effect(() => () => controller.abort())
           try {
             await connection.run(options.stdin(controller.signal))

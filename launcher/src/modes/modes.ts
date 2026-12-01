@@ -13,6 +13,13 @@ export function defaultModes(): Map<string, Composition<LauncherPorts>> {
   return new Map<string, Composition<LauncherPorts>>([
     [acpComposition.name, acpComposition],
     [askComposition.name, askComposition],
+    ["config", {
+      name: "config",
+      description: "Configura proveedores y el modelo por defecto.",
+      flags: [],
+      components: () => [],
+      mount: () => [],
+    }],
     [profileComposition.name, profileComposition],
     [replComposition.name, replComposition],
     [serveComposition.name, serveComposition],

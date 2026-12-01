@@ -55,7 +55,10 @@ interface Harness {
   readonly executed: string[]
   /** Avisos escritos por el canal de diagnóstico, que es `stderr` en el proceso real. */
   readonly diagnostics: string[]
+  /** Desenlace del servidor, capturado inmediatamente para evitar rechazos sin observar. */
+  readonly outcome: Promise<unknown>
   send(message: unknown): void
+  endInput(): void
   next(predicate?: (frame: Frame) => boolean): Promise<Frame>
   request(id: number, method: string, params: unknown): void
   initialize(): Promise<Frame>
@@ -111,6 +114,7 @@ interface MountOptions {
   readonly rules?: MemoryRuleStore
   /** Habilita el montaje de los servidores MCP del cliente (M23). */
   readonly clientMcp?: boolean
+  readonly preflightError?: string
   /** Ventana de agrupación del texto en vuelo (M21.5). */
   readonly flushMs?: number
 }
@@ -154,7 +158,10 @@ async function mount(options: MountOptions): Promise<Harness> {
   })).await()
   await ctx.use(runManagerComponent()).await()
   await ctx.use(acpServerComponent({
-    stdin: () => input.lines,
+    stdin: (abortSignal) => {
+      abortSignal.addEventListener("abort", input.end, { once: true })
+      return input.lines
+    },
     output: (line) => {
       lines.push(line)
       signal()
@@ -163,10 +170,11 @@ async function mount(options: MountOptions): Promise<Harness> {
     workspace: WORKSPACE,
     pathStyle: "posix",
     clientMcp: options.clientMcp === true,
+    ...(options.preflightError === undefined ? {} : { preflightError: options.preflightError }),
     ...(options.flushMs === undefined ? {} : { flushMs: options.flushMs }),
   })).await()
 
-  const running = ctx.acp.run()
+  const outcome = ctx.acp.run().then(() => undefined, (error: unknown) => error)
 
   const next = async (predicate?: (frame: Frame) => boolean): Promise<Frame> => {
     while (true) {
@@ -193,7 +201,9 @@ async function mount(options: MountOptions): Promise<Harness> {
     lines,
     executed,
     diagnostics,
+    outcome,
     send,
+    endInput: input.end,
     next: (predicate) => withTimeout(next(predicate)),
     request: (id, method, params) => send({ jsonrpc: "2.0", id, method, params }),
     async initialize() {
@@ -225,8 +235,9 @@ async function mount(options: MountOptions): Promise<Harness> {
     },
     async dispose() {
       input.end()
-      await running
+      const result = await outcome
       await ctx.fiber.dispose()
+      if (result !== undefined && options.preflightError === undefined) throw result
     },
   }
   return harness
@@ -290,6 +301,49 @@ Deno.test("initialize anuncia ACP v1 sin fork y con las capacidades del subconju
     )
     assertEquals(result.agentCapabilities.loadSession, true)
     assert(!("fork" in (result.agentCapabilities.sessionCapabilities as object)))
+  } finally {
+    await harness.dispose()
+  }
+})
+
+Deno.test("preflight responde al primer método de agente y termina sin esperar EOF", async () => {
+  const message = "Configura un proveedor con rorqual config"
+  for (const method of ["session/new", "session/load", "session/resume", "session/prompt"]) {
+    const harness = await mount({ llm: plainLlm("hola"), preflightError: message })
+    try {
+      assertEquals((await harness.initialize()).error, undefined)
+      harness.request(2, "session/list", {})
+      assertEquals((await harness.next((frame) => frame.id === 2)).result?.sessions, [])
+      // Una notificación no tiene respuesta y no consume el fallo.
+      harness.send({ jsonrpc: "2.0", method: "session/cancel", params: { sessionId: "x" } })
+      harness.send({ jsonrpc: "2.0", id: "fallo", method, params: {} })
+      const response = await harness.next((frame) => frame.id === "fallo")
+      assertEquals(response.error, { code: -32603, message })
+      const error = await withTimeout(harness.outcome)
+      assert(error instanceof Error)
+      assertEquals(error.message, message)
+      assertEquals(harness.diagnostics, [message])
+      assertEquals(harness.lines.map((line) => JSON.parse(line).jsonrpc), ["2.0", "2.0", "2.0"])
+    } finally {
+      await harness.dispose()
+    }
+  }
+})
+
+Deno.test("preflight responde aunque el cliente cierre la entrada inmediatamente", async () => {
+  const message = "Configura un proveedor con rorqual config"
+  const harness = await mount({ llm: plainLlm("hola"), preflightError: message })
+  try {
+    harness.request(1, "initialize", { protocolVersion: 1 })
+    harness.request(2, "session/new", { cwd: WORKSPACE })
+    harness.endInput()
+    const error = await withTimeout(harness.outcome)
+    assert(error instanceof Error)
+    assertEquals(error.message, message)
+    const frames = harness.lines.map((line) => JSON.parse(line) as Frame)
+    assertEquals(frames.find((frame) => frame.id === 1)?.result?.protocolVersion, 1)
+    assertEquals(frames.find((frame) => frame.id === 2)?.error, { code: -32603, message })
+    assertEquals(harness.diagnostics, [message])
   } finally {
     await harness.dispose()
   }

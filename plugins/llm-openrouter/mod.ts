@@ -1,6 +1,7 @@
 // `llm-openrouter`: plugin de proveedor de primera parte para el kernel de proveedores de Rorqual.
 export { connectOpenRouter, OPENROUTER_CONNECT_SOURCE } from "./src/connect.ts"
 export { openRouterChatDialect, type OpenRouterDialectOptions } from "./src/dialect.ts"
+export { openRouterDialects, openRouterTemplate } from "./src/templates.ts"
 export {
   OPENROUTER_BASE_URL,
   OPENROUTER_CREDENTIAL,

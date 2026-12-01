@@ -17,8 +17,10 @@ import {
 } from "@std/assert"
 import {
   canonicalJson,
+  type LlmCache,
   llmTransport,
   type Message,
+  type ModelsDevCatalog,
   type ModelService,
   modelService,
   type TokenUsage,
@@ -90,6 +92,8 @@ interface ServiceOptions {
   readonly baseUrl?: string
   readonly contextWindow?: number
   readonly params?: Readonly<Record<string, unknown>>
+  readonly cache?: LlmCache
+  readonly modelsDev?: ModelsDevCatalog
 }
 
 function service(
@@ -108,6 +112,8 @@ function service(
         fetch: options.captureFetch ?? captured.fetch,
         credential: () => Promise.resolve("sk-ant-test"),
       }),
+      ...(options.cache === undefined ? {} : { cache: options.cache }),
+      ...(options.modelsDev === undefined ? {} : { modelsDev: options.modelsDev }),
     }),
     calls: captured.calls,
   }
@@ -440,6 +446,55 @@ Deno.test("llm-anthropic: connect cruza el listado vivo con la tabla y no escrib
     captured.calls[0].url,
     "https://api.anthropic.com/v1/models?limit=1000",
   )
+})
+
+Deno.test("llm-anthropic: connect detecta la ventana del listado y models.dev completa el hueco", async () => {
+  const captured = capture(() =>
+    jsonResponse({
+      data: [
+        { id: "claude-sonnet-4.5", max_input_tokens: 200_000 },
+        { id: "claude-fable-5.2" },
+        { id: "claude-nuevo-9", context_window: 320_000 },
+        { id: "claude-roto", max_input_tokens: 0 },
+        { id: "claude-texto", context_length: "128000" },
+      ],
+      has_more: false,
+    })
+  )
+  const { models } = service({
+    captureFetch: captured.fetch,
+    modelsDev: {
+      source: "models.dev@test",
+      providers: {
+        anthropic: {
+          "claude-roto": { contextWindow: 999 },
+          "claude-texto": { contextWindow: 777 },
+        },
+      },
+    },
+  })
+  await models.connect?.("anthropic")
+
+  // La ventana del listado gana sobre la tabla.
+  const sonnet = models.resolve({ provider: "anthropic", model: "claude-sonnet-4.5" }).info
+  assertEquals(sonnet.contextWindow, 200_000)
+  assertEquals(sonnet.provenance?.contextWindow, "anthropic@connect")
+
+  // Lo que el listado no reporta lo completa la tabla pineada.
+  const fable = models.resolve({ provider: "anthropic", model: "claude-fable-5.2" }).info
+  assertEquals(fable.contextWindow, 1_000_000)
+  assertEquals(fable.provenance?.contextWindow, ANTHROPIC_TABLE_SOURCE)
+
+  const nuevo = models.resolve({ provider: "anthropic", model: "claude-nuevo-9" }).info
+  assertEquals(nuevo.contextWindow, 320_000)
+  assertEquals(nuevo.provenance?.contextWindow, "anthropic@connect")
+
+  // Un valor inválido no tumba el descubrimiento: models.dev completa la ventana.
+  for (const [model, expected] of [["claude-roto", 999], ["claude-texto", 777]] as const) {
+    const info = models.resolve({ provider: "anthropic", model }).info
+    assertEquals(info.contextWindow, expected)
+    assertEquals(info.provenance?.contextWindow, "models.dev@test")
+  }
 })
 
 Deno.test("llm-anthropic: connect rechaza un cuerpo que no es un listado", async () => {

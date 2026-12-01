@@ -2,10 +2,13 @@
 /**
  * Bin de Rorqual para Deno.
  *
- *   deno run --allow-env=OPENAI_API_KEY,OPENAI_MODEL,OPENAI_BASE_URL,OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_BASE_URL,ANTHROPIC_API_KEY,ANTHROPIC_MODEL,ANTHROPIC_BASE_URL,GOOGLE_API_KEY,GEMINI_API_KEY,GOOGLE_MODEL,GOOGLE_BASE_URL,RORQUAL_HOME,HOME,USERPROFILE \
- *     --allow-net --allow-read="$HOME/.rorqual" --allow-write="$HOME/.rorqual" \
+ *   deno run --allow-env --allow-net --allow-read="$HOME/.rorqual" --allow-write="$HOME/.rorqual" \
  *     --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
  *     hosts/deno/bin.ts serve
+ *
+ * Los proveedores salen de `providers.json`; el entorno solo se consulta en el modo `config` y en
+ * el onboarding web para detectar e importar credenciales. `RORQUAL_HOME`, `RORQUAL_HTTP_TOKEN` y
+ * las demás variables del despliegue no son configuración de proveedores.
  *
  * Las sesiones y las extensiones viven en el home (D117): `RORQUAL_HOME` o `~/.rorqual`. `--local`
  * las mueve a `<workspace>/.rorqual` y `--sessions` fija la raíz de sesiones. `--allow-run` solo
@@ -76,19 +79,6 @@ Deno.exitCode = await launch({
   // no resuelven el root, así que no pagan la prueba del sandbox.
   root: async (layout) =>
     rootOptions({
-      apiKey: env("OPENAI_API_KEY"),
-      model: env("OPENAI_MODEL"),
-      contextWindow: env("RORQUAL_CONTEXT_WINDOW"),
-      baseUrl: env("OPENAI_BASE_URL"),
-      openRouterApiKey: env("OPENROUTER_API_KEY"),
-      openRouterModel: env("OPENROUTER_MODEL"),
-      openRouterBaseUrl: env("OPENROUTER_BASE_URL"),
-      anthropicApiKey: env("ANTHROPIC_API_KEY"),
-      anthropicModel: env("ANTHROPIC_MODEL"),
-      anthropicBaseUrl: env("ANTHROPIC_BASE_URL"),
-      googleApiKey: env("GOOGLE_API_KEY") ?? env("GEMINI_API_KEY"),
-      googleModel: env("GOOGLE_MODEL"),
-      googleBaseUrl: env("GOOGLE_BASE_URL"),
       layout,
       containment: await containmentProbe({
         binary: env("RORQUAL_BWRAP"),

@@ -14,12 +14,13 @@ plugins por proveedor. El objetivo no es «soportar más APIs»: es que agregar 
 instalar un plugin, y que el núcleo no vuelva a saber de OpenAI, de OpenRouter ni de ningún
 protocolo.
 
-> **Rediseño de configuración (aprobado, pendiente de implementación).** Este documento conserva el
-> contrato del kernel y de los plugins. La configuración de proveedores cambia según
-> [`onboarding.md`](onboarding.md): no hay rutas built-in, el catálogo se descubre siempre por
-> `connect`, la detección de variables es explícita y se importa al almacén, y hay un modo `config`
-> más onboarding web. Las secciones que describen `openai-compatible` o las rutas de los hosts como
-> estado vigente se leen como el estado anterior al rediseño.
+> **Rediseño de configuración (implementado).** Este documento conserva el contrato del kernel y de
+> los plugins. La configuración de proveedores se rige por [`onboarding.md`](onboarding.md): no hay
+> rutas built-in, el catálogo se descubre siempre por `connect`, la ventana de contexto se captura
+> con el id y se completa desde models.dev cuando falta o es inválida, la detección de variables es
+> explícita y se importa al almacén, y hay un modo `config` más onboarding web. Las secciones que
+> describen `openai-compatible` o las rutas de los hosts como estado vigente se leen como el estado
+> anterior al rediseño; la configuración actual vive en `<home>/providers.json`.
 
 > **Numeración.** Una versión anterior de esta propuesta usaba D233–D242. Esos números ya están
 > tomados por el cierre de la Fase 16 (D233–D238) y por la etapa 27 (D240–D261), así que el diseño
@@ -53,10 +54,10 @@ sin poder elegir un endpoint ni una credencial; y un contrato que puede nombrar 
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Contrato        | [`contracts.ts`](../rorqual/src/contracts.ts#L378-L403)                                                                                                        | `Llm` con `model?`, `complete` y `stream?`; sin modelo ni proveedor en la petición.                                                                                                                                        |
 | Implementación  | [`providers.ts`](../rorqual/src/providers.ts#L22-L125)                                                                                                         | `openAiCompatibleLlm`: `POST /chat/completions`, `Bearer`, tools en `parameters`, `stream_options.include_usage`.                                                                                                          |
-| Instancia       | [`contracts.ts`](../launcher/src/contracts.ts#L329-L330), [`compose.ts`](../launcher/src/compose.ts#L421-L428)                                                 | Un `llm` obligatorio por proceso, montado en la raíz.                                                                                                                                                                      |
-| Entorno         | [`bin.ts`](../hosts/node/bin.ts#L63-L66), [`root.ts`](../hosts/node/src/root.ts#L112-L158)                                                                     | `OPENAI_API_KEY`, `OPENAI_MODEL`, `OPENAI_BASE_URL`, `RORQUAL_CONTEXT_WINDOW`.                                                                                                                                             |
+| Instancia       | [`contracts.ts`](../launcher/src/contracts.ts#L329-L330), [`compose.ts`](../launcher/src/compose.ts#L421-L428)                                                 | `models` en la raíz; cada consumidor resuelve su ref y la sesión proyecta el `llm` atado a ella.                                                                                                                           |
+| Entorno         | [`root.ts`](../hosts/node/src/root.ts), [`provider-deployment.ts`](../hosts/shared/provider-deployment.ts)                                                     | `providers.json` es la fuente de verdad; el entorno solo se consulta en `config` y en el onboarding web para detectar e importar credenciales.                                                                          |
 | Sesión          | [`sessions.ts`](../rorqual/src/sessions.ts#L1210), [`sessions.ts`](../rorqual/src/sessions.ts#L1461)                                                           | Cada sesión crea su árbol Stroma y republica el mismo `Llm`; la estructura permite resolver uno distinto por sesión, pero no se usa.                                                                                       |
-| Medidor         | [`meter.ts`](../rorqual/src/capabilities/meter.ts#L56-L58)                                                                                                     | Lee `llm.model.contextWindow`; no hay catálogo.                                                                                                                                                                            |
+| Medidor         | [`meter.ts`](../rorqual/src/capabilities/meter.ts#L56-L58)                                                                                                     | Lee `llm.model.contextWindow`, que viene del catálogo descubierto o de models.dev.                                                                                                                                         |
 | Perfil          | [`profile.ts`](../launcher/src/profile.ts#L27-L37), [`profile.ts`](../launcher/src/profile.ts#L56-L70), [`composition.ts`](../rorqual/src/composition.ts#L106) | Claves de perfil cerradas y `capabilities` como opciones de la composición de sesión; sin sitio para proveedor, y el perfil no lleva rutas ni secretos (R2 de [`modelo-extensiones.md`](modelo-extensiones.md#L113-L120)). |
 | Formato durable | [`contracts.ts`](../rorqual/src/contracts.ts#L8-L41)                                                                                                           | `Message.content` es un string; sin bloques, imágenes ni estado opaco del proveedor.                                                                                                                                       |
 
@@ -390,13 +391,15 @@ entra al perfil, al `.jsonl` ni a `--show`.
 - **Razonamiento fuera de v1** (D286): se envía `thinking: { type: "disabled" }` salvo override y no
   se produce sobre de replay; reenviar firmas de `thinking` sin sobre versionado rompería el segundo
   turno (P54).
-- **Catálogo**: `GET /v1/models` entrega id, `display_name` y `created_at`, **no** ventana ni salida
-  máxima: la tabla pineada es la única fuente de esos dos campos y `connect` no los inventa. El
-  listado vivo refleja altas y bajas, y el diff del kernel las muestra antes de confiar en él.
-- **Proveedor compatible**: `ANTHROPIC_BASE_URL=https://api.deepseek.com/anthropic` y
-  `ANTHROPIC_MODEL=deepseek-flash` resuelven con el mismo dialecto, porque endpoint y modelo son
-  dato del despliegue. El modelo declarado entra al catálogo con la ventana que declare
-  `RORQUAL_CONTEXT_WINDOW`. Es la forma de ejercitar el dialecto sin cuenta de Anthropic.
+- **Catálogo**: `GET /v1/models` entrega id, `display_name` y `created_at`; la ventana puede venir en
+  un endpoint compatible (`max_input_tokens`, `context_window`, `context_length` o `max_model_len`),
+  y si falta o no es creíble la completan la tabla pineada y models.dev. La salida máxima sigue
+  viniendo de la tabla; `connect` no la inventa. El listado vivo refleja altas y bajas, y el diff del
+  kernel las muestra antes de confiar en él.
+- **Proveedor compatible**: crea una ruta con plantilla `anthropic` y `baseUrl`
+  `https://api.deepseek.com/anthropic` desde `config` o el onboarding web, y elige como default uno
+  de los modelos descubiertos. La ventana sale del listado o de models.dev; `RORQUAL_CONTEXT_WINDOW`
+  ya no existe. Es la forma de ejercitar el dialecto sin cuenta de Anthropic.
 
 ### 6.4 `llm-google`
 

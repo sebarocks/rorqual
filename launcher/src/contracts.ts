@@ -20,6 +20,7 @@ import type {
   PathPort,
   PathStyle,
   ProfileReader,
+  ProviderAdmin,
   SandboxBackend,
   SandboxVerdict,
   ServeFn,
@@ -307,6 +308,10 @@ export interface Composition<P extends LauncherPorts> {
     selection: Selection,
     /** Plan del perfil y claves de base; ausente sin perfil (A2.2). */
     plan?: LaunchPlan,
+    /** Administración de despliegue confiable; nunca se publica en el árbol. */
+    providerAdmin?: ProviderAdmin,
+    /** Error de preflight diferido para modos con protocolo propio. */
+    preflightError?: string,
   ) => readonly Component[] | Promise<readonly Component[]>
   /**
    * Bucle del modo, si lo tiene. Recibe los puertos además de las opciones: un modo one-shot
@@ -392,6 +397,8 @@ export interface RootOptions {
    * una key de Stroma**: no se publica en el árbol y ningún artefacto puede resolverlo.
    */
   readonly credentials?: Credentials
+  /** Handle de mantenimiento confiable; no es servicio del árbol. */
+  readonly providerAdmin?: ProviderAdmin
   readonly tools?: readonly ToolDefinition[]
   readonly events?: {
     readonly onError?: (error: unknown, source: ObserverSource) => void

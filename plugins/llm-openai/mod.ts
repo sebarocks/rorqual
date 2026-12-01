@@ -9,6 +9,7 @@ export {
   type OpenAiProviderOptions,
 } from "./src/plugin.ts"
 export { openAiResponsesDialect, type OpenAiResponsesOptions } from "./src/responses.ts"
+export { openAiCompatibleTemplate, openAiDialects, openAiTemplate } from "./src/templates.ts"
 export {
   type ChatPartialCall,
   type ChatToolCallFragment,

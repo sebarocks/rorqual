@@ -15,8 +15,9 @@ Para Node, ver [`guia-node.md`](guia-node.md). Para el harness en general y las 
 
 - Bun 1.4.3 o superior (`bun --version`).
 - Estar en la raíz del repo.
-- Para la CLI y el servidor HTTP: `.env` con `OPENAI_API_KEY`, `OPENAI_MODEL` y `RORQUAL_HTTP_TOKEN`
-  (y `OPENAI_BASE_URL` si usas un gateway compatible). Bun **carga `.env` solo**.
+- Para `ask`, `repl` y `serve`, configura primero una ruta lista y un modelo por defecto.
+- Bun carga `.env` automáticamente desde el directorio de trabajo, pero no es obligatorio para usar
+  un proveedor ya configurado.
 - No hace falta Deno.
 
 ---
@@ -79,10 +80,10 @@ await ctx.use(sseComponent()).await()
 ```
 
 Es el mismo catálogo de plugins que montan las composiciones `serve` y `web` del lanzador: la
-diferencia entre runtimes son los puertos (`bunServe`, `bunSessionFileSystem`). `web` cambia la
-identidad por `cookieIdentityComponent` más `authLaunchComponent` y `authExchangeComponent`, y añade
-`assetsUiComponent`; el catálogo de assets y la CSP viven en `hosts/shared/assets.ts`, compartido por
-los tres arneses (M19, D181).
+diferencia entre runtimes son los puertos (`bunServe`, `bunSessionFileSystem`). `web-basic` cambia
+la identidad por `cookieIdentityComponent` más `authLaunchComponent` y `authExchangeComponent`, y
+añade `assetsUiComponent`; el catálogo de assets y la CSP viven en `hosts/shared/assets.ts`,
+compartido por los tres arneses (M19, D181).
 
 Para `shell` añade `shellProvider` con `bunCommandRunner`, `bunPathPort` y `bunEnvironment`; para
 `web`, `webProvider`. La CLI se monta con `cliComponent` y `bunStdin`. El patrón completo está en
@@ -116,21 +117,49 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json examples/agent.ts
 
 `examples/hello.ts` (Stroma puro) y `examples/loader.ts` (loader declarativo) se ejecutan igual.
 
+### Configuración inicial de proveedores
+
+```bash
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts config
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts providers list
+```
+
+`config` muestra el estado y detecta variables de proveedor presentes en el entorno; pide
+confirmación antes de crear una ruta e importar la credencial al almacén. También permite alta
+manual, login sin eco, reconexión y elección del modelo predeterminado. Los cambios confirmados se
+guardan inmediatamente; salir no los revierte. Bun puede cargar `.env` automáticamente, pero eso no
+crea proveedores al ejecutar `repl` o `serve`. No pongas secretos reales en ejemplos ni los subas al
+repositorio.
+
+Las rutas viven en `RORQUAL_HOME/providers.json` (o `$HOME/.rorqual/providers.json` por defecto);
+`RORQUAL_PROVIDERS_FILE` permite indicar otro archivo, por ejemplo en CI. No hay rutas montadas por
+defecto ni modelos estáticos configurables: `connect` descubre el catálogo y lo guarda en el caché
+del home. Una ruta `openai-compatible` necesita una `baseUrl` HTTP(S) explícita; se pueden crear
+varias con identificadores y endpoints distintos. El archivo guarda referencias de credencial
+`store`, `file` o `env`, no valores. Una referencia `env` explícita sí se resuelve desde el entorno
+en cada uso; la detección normal importa al almacén. Un endpoint sin autenticación puede omitir la
+credencial. `OPENAI_MODEL` no establece el predeterminado: selecciónalo en `config` o la web.
+
+`ask`, `repl` y `serve` verifican antes de arrancar que el default o la pareja explícita
+`--provider` y `--model` indique una ruta lista y un modelo descubierto. ACP comunica el fallo por
+JSON-RPC y stderr. La web sí arranca sin proveedor para configurar uno, pero no permite crear
+sesiones hasta tener un default utilizable. Consulta los detalles en [`guia-uso.md`](guia-uso.md).
+
 ### 3.2 CLI interactiva
 
 ```bash
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
-Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/delete <id>`,
-`/approve [once|workspace] [reason]`, `/deny [once|workspace] [reason]`, `/quit`.
+Comandos: `/config`, `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`,
+`/delete <id>`, `/approve [once|workspace] [reason]`, `/deny [once|workspace] [reason]`, `/quit`.
 
 Las sesiones se persisten en el **home** (`RORQUAL_HOME` o `$HOME/.rorqual/sessions`); con `--local`
 van a `<workspace>/.rorqual/sessions`. `repl` aplica el perfil `dev` sin `--profile`, así que monta
 `approval`, `fs` y las tools de proceso; `--profile minimal` arranca el contexto sin herramientas y
-sin nada que aprobar. Cuando una tool pide
-autorización, el REPL espera `y` (permitir una vez), `n` (denegar) o `a` (recordar en el workspace);
-`/quit` y Ctrl-C cancelan la solicitud pendiente.
+sin nada que aprobar. Cuando una tool pide autorización, el REPL espera `y` (permitir una vez), `n`
+(denegar) o `a` (recordar en el workspace); `/quit` y Ctrl-C cancelan la solicitud pendiente.
+`/config` indica salir y ejecutar el modo `config`; no cambia de modo dentro del REPL.
 
 ```bash
 # El home siembra profiles/dev y profiles/creator en el primer arranque: no hace falta crearlos.
@@ -154,32 +183,35 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve
 Comprobación rápida:
 
 ```bash
-TOKEN="$(grep '^RORQUAL_HTTP_TOKEN=' .env | cut -d= -f2-)"
+# Usa en esta terminal el mismo RORQUAL_HTTP_TOKEN que recibió serve.
+: "${RORQUAL_HTTP_TOKEN:?Define el token del servidor en el entorno}"
 curl -s http://127.0.0.1:8787/health
-curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8787/sessions
+curl -s -H "Authorization: Bearer $RORQUAL_HTTP_TOKEN" http://127.0.0.1:8787/sessions
 ```
 
-`--port 8790` cambia el puerto (`RORQUAL_HTTP_PORT` del entorno también se traduce a `--port`). La
-credencial se resuelve con `--token`, `RORQUAL_HTTP_TOKEN` o una generada que el bin imprime;
-`--anonymous` solo vale para desarrollo. Las rutas están en
+`--port 8790` cambia el puerto (`RORQUAL_HTTP_PORT` del entorno también se traduce a `--port`). El
+token HTTP de `serve` (distinto de una credencial de proveedor) se resuelve con `--token`,
+`RORQUAL_HTTP_TOKEN` o uno generado que el bin imprime; `--anonymous` solo vale para desarrollo. Un
+`.env` puede seguir aportando `RORQUAL_HTTP_TOKEN` si el runtime lo carga; es independiente de la
+configuración de proveedores. Las rutas están en
 [`guia-uso.md`](guia-uso.md#42-servidor-http--sse-con-curl).
 
 ### 3.4 Cliente web
 
-El cliente (`web/`) es estático y sin build: `web` monta la API y el cliente **en el mismo puerto y
-el mismo origen**, con identidad por cookie.
+Los modos `web-basic` y `web-a2ui` montan la API y su cliente **en el mismo puerto y el mismo
+origen**, con identidad por cookie. El cliente básico es estático y sin build.
 
 ```bash
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web
-# -> Rorqual HTTP on http://127.0.0.1:8787
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web-basic
+# -> Rorqual web-basic on http://127.0.0.1:8787/
 ```
 
-Bun importa `web/` como texto (`with { type: "text" }`); no necesita bundler ni permisos de disco.
-Abre el **enlace de lanzamiento** que imprime el bin (`http://127.0.0.1:8787/auth/launch?t=…`): deja
-la cookie `HttpOnly` y redirige al cliente. Es de un solo uso y no muestra el token del operador;
-reiniciar emite otro. `web` no hereda `RORQUAL_HTTP_TOKEN`; para una credencial estable entre
-reinicios, `--token` más `POST /auth/exchange`. Al ser el mismo origen no hay CORS que configurar y
-no existe `--ui-port`.
+Bun importa los assets web como texto (`with { type: "text" }`); no necesita bundler ni permisos de
+disco. Abre el **enlace de lanzamiento** que imprime el bin
+(`http://127.0.0.1:8787/auth/launch?t=…`): deja la cookie `HttpOnly` y redirige al cliente. Es de un
+solo uso y no muestra el token del operador; reiniciar emite otro. `web-basic` y `web-a2ui` no
+heredan `RORQUAL_HTTP_TOKEN`; para una credencial estable entre reinicios, `--token` más
+`POST /auth/exchange`. Al ser el mismo origen no hay CORS que configurar y no existe `--ui-port`.
 
 ---
 
@@ -189,7 +221,7 @@ no existe `--ui-port`.
 bun test --tsconfig-override ./tools/bun/tsconfig.json ./platforms/bun/tests
 ```
 
-Son **28 tests**: los 24 del contrato compartido y 4 propios de Bun. No necesitan Deno: usan
+Son **30 tests**: los 26 del contrato compartido y 4 propios de Bun. No necesitan Deno: usan
 `bun:test` y las aserciones locales del contrato.
 
 Los tests propios cubren `bunPathStyle`, el entorno del proceso y que `Bun.serve` informe la
@@ -232,16 +264,16 @@ harness. Los tests de plataforma no lo necesitan: importan `bun:test` directamen
 
 ## 7. Problemas comunes
 
-| Síntoma                                       | Causa y solución                                                                              |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `Cannot find module '@rorqual/platform-node'` | Falta `--tsconfig-override ./tools/bun/tsconfig.json`.                                        |
-| `Cannot find module '@rorqual/harness'`       | Falta el mismo override; ejecuta desde la raíz del repo.                                      |
-| `EADDRINUSE`                                  | Cambia `--port` (o `RORQUAL_HTTP_PORT`).                                                      |
-| `401` en la API                               | Token incorrecto o falta `Authorization: Bearer`.                                             |
-| El navegador no conecta                       | En `web`, abre el enlace de lanzamiento que imprime el bin; en `serve` desde otro origen, `--origins`. |
-| Las variables de `.env` no llegan             | Bun las carga desde el directorio de trabajo; ejecuta desde la raíz.                          |
-| `bun test` de la suite completa falla         | Es esperado: los tests del harness importan `@std/assert` (JSR). Usa los tests de plataforma. |
-| Un `run_command` no mata a los descendientes  | `Bun.spawn` no expone grupos de procesos (**P10.5**).                                         |
+| Síntoma                                       | Causa y solución                                                                                                          |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `Cannot find module '@rorqual/platform-node'` | Falta `--tsconfig-override ./tools/bun/tsconfig.json`.                                                                    |
+| `Cannot find module '@rorqual/harness'`       | Falta el mismo override; ejecuta desde la raíz del repo.                                                                  |
+| `EADDRINUSE`                                  | Cambia `--port` (o `RORQUAL_HTTP_PORT`).                                                                                  |
+| `401` en la API                               | Token incorrecto o falta `Authorization: Bearer`.                                                                         |
+| El navegador no conecta                       | En `web-basic` o `web-a2ui`, abre el enlace de lanzamiento que imprime el bin; en `serve` desde otro origen, `--origins`. |
+| Las variables de `.env` no llegan             | Bun las carga desde el directorio de trabajo; ejecuta desde la raíz.                                                      |
+| `bun test` de la suite completa falla         | Es esperado: los tests del harness importan `@std/assert` (JSR). Usa los tests de plataforma.                             |
+| Un `run_command` no mata a los descendientes  | `Bun.spawn` no expone grupos de procesos (**P10.5**).                                                                     |
 
 ---
 

@@ -29,6 +29,30 @@ Deno.test("caché: escribe y lee bajo el namespace sin tocar fuera de la raíz",
   assertEquals(await cache.read("providers", "fake/models.json"), undefined)
 })
 
+Deno.test("caché: borrar una clave ausente no es un error", async () => {
+  const memory = new MemorySessionFileSystem()
+  // El puerto real de sesiones lanza `NotFound` si el archivo no existe; el caché debe tolerarlo
+  // porque invalidar un snapshot o un marcador de fallo que aún no existe es parte del alta.
+  const cache = llmCache({
+    root: "/home/test/providers",
+    createTemp: () => "tmp",
+    fileSystem: {
+      ensureDirectory: (path) => memory.ensureDirectory(path),
+      readTextFile: (path) => memory.readTextFile(path),
+      appendTextFile: (path, content) => memory.appendTextFile(path, content),
+      rename: (from, to) => memory.rename(from, to),
+      remove: async (path) => {
+        if (await memory.readTextFile(path) === undefined) throw new Error(`NotFound: ${path}`)
+        await memory.remove(path)
+      },
+    },
+  })
+  await cache.remove("providers", "fake/models.json")
+  await cache.write("providers", "fake/models.json", encoder.encode("{}"))
+  await cache.remove("providers", "fake/models.json")
+  assertEquals(await cache.read("providers", "fake/models.json"), undefined)
+})
+
 Deno.test("caché: un segmento inválido falla con invalid_input", async () => {
   const cache = store()
   for (

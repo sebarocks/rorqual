@@ -357,6 +357,7 @@ function resolveModel(
   options: ModelResolveOptions = {},
   transport?: LlmTransport,
   modelsDev: ModelsDevCatalog = MODELS_DEV_SNAPSHOT,
+  strictCatalog = false,
 ): { llm: Llm; info: ModelInfo } {
   const wanted = assertModelRef(ref)
   const route = registry.routes.get(wanted.provider)
@@ -392,7 +393,7 @@ function resolveModel(
     : entries.find((candidate) => candidate.id === catalogId)
   // Un id que no está en el catálogo falla cerrado; un plugin puede aceptar el string sin entrada
   // —un preset opaco— y entonces la metadata viaja vacía (M3).
-  if (entries !== undefined && catalogId !== undefined && entry === undefined) {
+  if (entries !== undefined && entry === undefined && (strictCatalog || catalogId !== undefined)) {
     throw new HarnessError(
       "unknown_model",
       `model "${wanted.model}" is not in the catalog of route "${route.id}"`,
@@ -417,6 +418,28 @@ function resolveModel(
     chosen,
   )
   return { llm: projectLlm(llm, info), info }
+}
+
+/**
+ * Tope defensivo para una ventana descubierta.
+ *
+ * Un listado vivo puede traer cualquier cosa; un valor fuera de rango probablemente sea un campo
+ * mal etiquetado (una fecha, un precio) y no una ventana. En ese caso se ignora y models.dev
+ * completa el hueco, si conoce el modelo.
+ */
+const MAX_CONTEXT_WINDOW = 10_000_000
+
+/**
+ * Ventana de contexto declarada por un listado vivo, o `undefined` si el valor no es creíble.
+ *
+ * Los conectores lo usan antes de armar la entrada: un valor inválido se descarta para que la tabla
+ * pineada y models.dev puedan completarlo. Un número que no sea entero positivo dentro del tope no
+ * es una ventana.
+ */
+export function readContextWindow(value: unknown): number | undefined {
+  if (typeof value !== "number" || !Number.isInteger(value)) return undefined
+  if (value < 1 || value > MAX_CONTEXT_WINDOW) return undefined
+  return value
 }
 
 /** Campos de catálogo que viajan a `ModelInfo`, sin `id`. */
@@ -793,6 +816,201 @@ export function modelService(options: {
   }
 }
 
+/** Opciones del servicio administrado; la hidratación del caché siempre es explícita. */
+export interface ManagedModelServiceOptions {
+  readonly providers?: readonly ProviderContribution[]
+  readonly default?: ModelRef
+  readonly missing?: string
+  readonly cache?: LlmCache
+  readonly transport?: LlmTransport
+  readonly now?: () => Date
+  readonly modelsDev?: ModelsDevCatalog
+}
+
+export interface ManagedModelReplacement {
+  /** El conjunto completo de contribuciones, no un delta. */
+  readonly providers: readonly ProviderContribution[]
+  /** El nuevo default; omitirlo lo limpia. La validación de elegibilidad corresponde al host. */
+  readonly default?: ModelRef
+  /** Invalida también rutas cuyo preset no cambió (p. ej. cambió su conector). */
+  readonly invalidate?: readonly string[]
+}
+
+export interface ManagedModelService {
+  readonly models: ModelService
+  /** Publica el reemplazo y espera la invalidación persistente del caché afectado. */
+  replace(replacement: ManagedModelReplacement): Promise<void>
+  /** Lee explícitamente los snapshots del caché para las rutas actuales. */
+  hydrate(): Promise<void>
+}
+
+/**
+ * Servicio estable con registros intercambiables. Los presets se comparan por contenido; el host
+ * debe usar `invalidate` cuando cambie la semántica del conector sin cambiar el preset. Las rutas
+ * añadidas empiezan vacías y pueden hidratarse explícitamente; al quitarlas se borra su caché.
+ * Un fallo al borrar caché se reporta y bloquea la hidratación/escritura de esa ruta hasta que otra
+ * invalidación se complete. La configuración ya publicada no se revierte.
+ */
+export function managedModelService(options: ManagedModelServiceOptions = {}): ManagedModelService {
+  const build = (providers: readonly ProviderContribution[]) => {
+    const registry = createRegistries()
+    for (const provider of providers) addContribution(registry, provider)
+    return registry
+  }
+  const signatures = (registry: Registry) =>
+    new Map(registry.routes.list().map((route) => [route.id, canonicalJson(route)]))
+  let registry = build(options.providers ?? [])
+  let routeSignatures = signatures(registry)
+  let fallback = options.default === undefined ? undefined : { ...assertModelRef(options.default) }
+  const snapshots = new Map<string, CatalogSnapshot>()
+  const versions = new Map<string, number>()
+  const blocked = new Set<string>()
+  const pending = new Map<string, Promise<void>>()
+  const modelsDev = options.modelsDev ?? MODELS_DEV_SNAPSHOT
+  const now = options.now ?? (() => new Date())
+  const version = (id: string) => versions.get(id) ?? 0
+  const bump = (id: string) => versions.set(id, version(id) + 1)
+  // Solo los accesos al caché se serializan: una llamada de red no bloquea editar una ruta.
+  const queue = (id: string, work: () => Promise<void>): Promise<void> => {
+    const next = (pending.get(id) ?? Promise.resolve()).catch(() => {}).then(work)
+    pending.set(id, next)
+    void next.then(
+      () => {
+        if (pending.get(id) === next) pending.delete(id)
+      },
+      () => {
+        if (pending.get(id) === next) pending.delete(id)
+      },
+    )
+    return next
+  }
+  const stale = (id: string) =>
+    new HarnessError("invalid_input", `route "${id}" changed while the operation was running`)
+  const models: ModelService = {
+    get default() {
+      return fallback
+    },
+    ...(options.missing === undefined ? {} : { missing: options.missing }),
+    catalog: () => catalogOf(registry, snapshots, modelsDev),
+    providers: () => providersOf(registry, snapshots, modelsDev),
+    // En el servicio administrado ningún preset opaco elude el catálogo descubierto.
+    resolve: (ref, resolveOptions) =>
+      resolveModel(registry, ref, snapshots, resolveOptions, options.transport, modelsDev, true),
+    connect: async (id) => {
+      const route = registry.routes.get(id)
+      if (route === undefined) {
+        throw new HarnessError("unknown_provider", `unknown provider "${id}"`)
+      }
+      bump(id)
+      const current = version(id)
+      const result = await connectRoute({
+        provider: id,
+        route,
+        source: registry.catalog.get(id),
+        connect: registry.catalog.getConnect(id),
+        transport: options.transport,
+        cache: options.cache,
+        previous: snapshots.get(id),
+        now,
+        persist: false,
+      })
+      await queue(id, async () => {
+        if (version(id) !== current) throw stale(id)
+        if (blocked.has(id)) {
+          throw new HarnessError("invalid_input", `cache invalidation failed for route "${id}"`)
+        }
+        if (options.cache !== undefined) {
+          await options.cache.write(
+            "providers",
+            snapshotKey(id),
+            new TextEncoder().encode(JSON.stringify(result.snapshot)),
+          )
+        }
+        if (version(id) !== current) {
+          // Un reemplazo o un connect posterior ocurrió durante la escritura: nunca dejar el
+          // resultado obsoleto persistido, aunque la operación más reciente falle.
+          if (options.cache !== undefined) {
+            try {
+              await options.cache.remove("providers", snapshotKey(id))
+            } catch (error) {
+              blocked.add(id)
+              throw error
+            }
+          }
+          throw stale(id)
+        }
+        snapshots.set(id, result.snapshot)
+      })
+      return result.diff
+    },
+  }
+  return {
+    models,
+    async replace(replacement) {
+      // Construir todo antes de publicar evita dejar registros parcialmente actualizados.
+      const next = build(replacement.providers)
+      const nextFallback = replacement.default === undefined
+        ? undefined
+        : { ...assertModelRef(replacement.default) }
+      const nextSignatures = signatures(next)
+      const changed = new Set(replacement.invalidate ?? [])
+      for (const id of changed) assertProviderId(id, "route")
+      for (const id of new Set([...routeSignatures.keys(), ...nextSignatures.keys()])) {
+        if (
+          routeSignatures.has(id) &&
+          (!nextSignatures.has(id) || routeSignatures.get(id) !== nextSignatures.get(id))
+        ) changed.add(id)
+      }
+      registry = next
+      routeSignatures = nextSignatures
+      fallback = nextFallback
+      const removals: Promise<void>[] = []
+      for (const id of changed) {
+        bump(id)
+        snapshots.delete(id)
+        if (options.cache !== undefined) {
+          blocked.add(id)
+          removals.push(queue(id, async () => {
+            try {
+              await options.cache!.remove("providers", snapshotKey(id))
+              blocked.delete(id)
+            } catch (error) {
+              blocked.add(id)
+              throw error
+            }
+          }))
+        }
+      }
+      await Promise.all(removals)
+    },
+    async hydrate() {
+      await Promise.all(
+        registry.routes.list().map((route) => {
+          const current = version(route.id)
+          return queue(route.id, async () => {
+            if (
+              blocked.has(route.id) || version(route.id) !== current || snapshots.has(route.id)
+            ) return
+            const loaded = await loadSnapshots(options.cache, [route])
+            const snapshot = loaded.get(route.id)
+            if (snapshot === undefined || snapshot.provider !== route.id) return
+            try {
+              validateConnected(route.id, snapshot.entries)
+            } catch {
+              return
+            }
+            if (
+              version(route.id) === current && !blocked.has(route.id) && !snapshots.has(route.id)
+            ) {
+              snapshots.set(route.id, snapshot)
+            }
+          })
+        }),
+      )
+    },
+  }
+}
+
 /**
  * Catálogo por ruta con su procedencia: `connected` si hay snapshot, `pinned` si el plugin declara
  * hash, `deployment` si es una tabla fija y `none` si la ruta no declara catálogo.
@@ -969,6 +1187,8 @@ interface ConnectInput {
   readonly cache?: LlmCache
   readonly previous?: CatalogSnapshot
   readonly now: () => Date
+  /** El servicio administrado serializa la persistencia por ruta por separado. */
+  readonly persist?: boolean
 }
 
 /**
@@ -1012,7 +1232,7 @@ async function connectRoute(
   }
   const previousEntries = input.previous?.entries ?? input.source?.entries ?? []
   const diff = diffCatalog(input.provider, hash, previousEntries, snapshot.entries)
-  if (input.cache !== undefined) {
+  if (input.cache !== undefined && input.persist !== false) {
     await input.cache.write(
       "providers",
       snapshotKey(input.provider),

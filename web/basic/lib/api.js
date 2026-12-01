@@ -131,6 +131,26 @@ export function createApi(options) {
      * catálogo aparece con `models: []` y no se ofrece en el selector.
      */
     listModels: () => request("/models"),
+    // Contrato provisional de administración. Solo este adaptador conoce las rutas HTTP.
+    providers: {
+      list: () => request("/providers"),
+      detect: () => request("/providers/detect"),
+      create: (route, options = {}) =>
+        request("/providers", { method: "POST", body: { route, ...options } }),
+      update: (id, patch) =>
+        request(`/providers/${encodeURIComponent(id)}`, { method: "PATCH", body: { patch } }),
+      remove: (id) => request(`/providers/${encodeURIComponent(id)}`, { method: "DELETE" }),
+      connect: (id) => request(`/providers/${encodeURIComponent(id)}/connect`, { method: "POST" }),
+      setDefault: (value) =>
+        request("/providers/default", { method: "PUT", body: { default: value } }),
+      credential: (id, secret) =>
+        request(`/providers/${encodeURIComponent(id)}/credential`, {
+          method: "PUT",
+          body: { secret },
+        }),
+      start: () => request("/onboarding/start", { method: "POST" }),
+      complete: () => request("/onboarding/complete", { method: "POST" }),
+    },
     /**
      * `GET /sessions/:id` — la vista de sesión (M6): `{ id, createdAt, workspace?, mode, status,
      * messages, lastSeq, approvals, approvalScopes, containment? }`.

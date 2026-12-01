@@ -319,9 +319,9 @@ export const nodeCredentialFileSystem: CredentialFileSystem = {
 /**
  * Lee un secreto sin eco.
  *
- * Con un terminal activa el modo crudo y no escribe los caracteres; sin terminal lee una línea. El
- * EOF y Ctrl-C se informan como ausente y el prompt va por `stderr`, para no mezclarse con la salida
- * del comando. El modo anterior se restaura siempre, aunque la lectura falle.
+ * Con un terminal activa el modo crudo antes de leer; si falla, rechaza sin consumir entrada. Sin
+ * terminal lee una línea de la tubería. Ctrl-C y Ctrl-D se informan como ausente; EOF devuelve lo
+ * leído, si hay algo. El prompt va por `stderr` y se restaura el modo crudo anterior.
  */
 export function nodeReadSecret(prompt: string): Promise<string | undefined> {
   const stdin = process.stdin
@@ -329,25 +329,32 @@ export function nodeReadSecret(prompt: string): Promise<string | undefined> {
   return new Promise((resolve, reject) => {
     let value = ""
     let settled = false
+    let rawAttempted = false
+    let reading = false
     const terminal = stdin.isTTY === true
+    const wasRaw = terminal && stdin.isRaw === true
     const cleanup = (): void => {
       stdin.off("data", onData)
+      stdin.off("end", onEnd)
       stdin.off("error", onError)
-      stdin.pause()
-      if (terminal) {
-        try {
-          stdin.setRawMode(false)
-        } catch {
-          // Un terminal que ya no acepta el cambio no impide devolver el secreto leído.
-        }
+      if (reading) stdin.pause()
+      try {
+        if (rawAttempted) stdin.setRawMode(wasRaw)
+      } finally {
+        process.stderr.write("\n")
       }
-      process.stderr.write("\n")
     }
-    const finish = (secret: string | undefined): void => {
+    const finish = (secret: string | undefined, failed = false, error?: unknown): void => {
       if (settled) return
       settled = true
-      cleanup()
-      resolve(secret)
+      try {
+        cleanup()
+      } catch (cleanupError) {
+        reject(failed ? error : cleanupError)
+        return
+      }
+      if (failed) reject(error)
+      else resolve(secret)
     }
     const onData = (chunk: Buffer | string): void => {
       const text = typeof chunk === "string" ? chunk : chunk.toString("utf8")
@@ -361,29 +368,29 @@ export function nodeReadSecret(prompt: string): Promise<string | undefined> {
           return
         }
         if (char === "\u007f" || char === "\b") {
-          value = value.slice(0, -1)
+          value = Array.from(value).slice(0, -1).join("")
           continue
         }
         value += char
       }
     }
-    const onError = (error: unknown): void => {
-      if (settled) return
-      settled = true
-      cleanup()
-      reject(error)
-    }
-    if (terminal) {
-      try {
+    const onEnd = (): void => finish(value.length === 0 ? undefined : value)
+    const onError = (error: unknown): void => finish(undefined, true, error)
+    try {
+      if (terminal) {
+        rawAttempted = true
         stdin.setRawMode(true)
-      } catch {
-        // Sin modo crudo la entrada sigue sirviendo: el eco no es parte del contrato.
       }
+      stdin.setEncoding("utf8")
+      stdin.on("data", onData)
+      stdin.on("end", onEnd)
+      stdin.on("error", onError)
+      reading = true
+      if (stdin.readableEnded) onEnd()
+      else stdin.resume()
+    } catch (error) {
+      finish(undefined, true, error)
     }
-    stdin.resume()
-    stdin.setEncoding("utf8")
-    stdin.on("data", onData)
-    stdin.on("error", onError)
   })
 }
 

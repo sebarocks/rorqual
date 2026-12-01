@@ -22,12 +22,13 @@
           <h2>Sesiones</h2>
           <div class="actions">
             <button id="refresh" type="button">Refrescar</button>
-            <button id="new-session" type="button">Nueva</button>
+            <button id="new-session" type="button" disabled>Nueva</button>
           </div>
         </div>
         <ul id="sessions" class="sessions"></ul>
         <p id="quarantine" class="quarantine" hidden></p>
         <footer class="sidebar-foot">
+          <button id="provider-settings" type="button">Proveedores</button>
           <button id="settings" type="button" class="sidebar-settings">
             <svg
               viewBox="0 0 24 24"
@@ -75,8 +76,7 @@
       <div class="dialog-form">
         <h2>Nueva sesión</h2>
         <p class="dialog-note">
-          El modo se fija al crear la sesión y no se puede cambiar después. El modelo se elige en
-          Ajustes.
+          El modo se fija al crear la sesión. El servidor aplica el modelo predeterminado.
         </p>
         <label class="field">
           <span>Modo de ejecución</span>
@@ -102,87 +102,9 @@
           <button id="settings-close" type="button" class="ghost">Cerrar</button>
         </header>
         <div class="settings-body">
-          <div
-            id="settings-tabs"
-            class="settings-tabs"
-            role="tablist"
-            aria-label="Opciones"
-            aria-orientation="vertical"
-          >
-            <button
-              id="settings-tab-models"
-              class="settings-tab"
-              type="button"
-              role="tab"
-              aria-selected="true"
-              aria-controls="settings-models"
-            >
-              Modelos
-            </button>
-            <button
-              id="settings-tab-theme"
-              class="settings-tab"
-              type="button"
-              role="tab"
-              aria-selected="false"
-              aria-controls="settings-theme"
-              tabindex="-1"
-            >
-              Tema
-            </button>
-          </div>
-          <section
-            id="settings-models"
-            class="settings-panel"
-            role="tabpanel"
-            aria-labelledby="settings-tab-models"
-          >
-            <h3>Modelo de las sesiones nuevas</h3>
-            <p class="settings-note">
-              Se fija al crear la sesión y no se cambia en caliente. Ajustes no toca las sesiones
-              que ya existen.
-            </p>
-            <label class="field">
-              <span>Ruta de la API</span>
-              <select id="settings-provider"></select>
-            </label>
-            <label id="settings-filter-field" class="field" hidden>
-              <span>Buscar modelo</span>
-              <input
-                id="settings-model-filter"
-                type="search"
-                placeholder="Filtra por nombre o id…"
-                autocomplete="off"
-                spellcheck="false"
-              />
-            </label>
-            <div
-              id="settings-models-list"
-              class="model-list"
-              role="radiogroup"
-              aria-label="Modelos de la ruta"
-            ></div>
-            <div id="settings-opaque" class="field" hidden>
-              <span>Id exacto del modelo</span>
-              <div class="field-row">
-                <input
-                  id="settings-opaque-input"
-                  type="text"
-                  placeholder="id del modelo"
-                  autocomplete="off"
-                  spellcheck="false"
-                />
-                <button id="settings-opaque-set" type="button">Usar</button>
-              </div>
-            </div>
-            <p id="settings-model-help" class="field-help">Cargando catálogo…</p>
-          </section>
           <section
             id="settings-theme"
             class="settings-panel"
-            role="tabpanel"
-            aria-labelledby="settings-tab-theme"
-            hidden
           >
             <h3>Tema de la interfaz</h3>
             <p class="settings-note">
@@ -198,7 +120,8 @@
           </section>
         </div>
         <footer class="settings-foot">
-          <p class="settings-note">Se guarda solo en este navegador; no viaja al servidor.</p>
+          <button id="settings-providers" type="button">Configurar proveedores</button>
+          <p class="settings-note">El tema se guarda solo en este navegador.</p>
           <button id="settings-done" type="button" class="primary">Listo</button>
         </footer>
       </div>

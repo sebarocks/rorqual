@@ -1,8 +1,7 @@
 # Guía de uso de Rorqual
 
-Guía práctica para probar el proyecto. Todos los comandos de este documento se ejecutaron y
-verificaron contra el árbol actual (Deno 2.9.7, 930 tests en verde y los ocho smokes en verde; las
-pruebas de plataforma corren además en Node 24.15 y 26.12, y en Bun 1.4.3).
+Guía práctica para probar el proyecto. Las rutas de proveedor y el modelo predeterminado deben
+configurarse antes de ejecutar los modos de agente no interactivos.
 
 - **Stroma** es el runtime de composición (componentes, fibers, efectos revertibles, coeffectos
   reactivos). Vive en `stroma/packages/core`.
@@ -27,13 +26,13 @@ node --version    # opcional, para la plataforma Node (24.15 LTS o 26.12)
 bun --version     # opcional, para la plataforma Bun (1.4.3)
 ```
 
-Para los recorridos con LLM real hacen falta `OPENAI_API_KEY` y `OPENAI_MODEL` (y opcionalmente
-`OPENAI_BASE_URL` para un gateway compatible). El resto —runtime, tests y smokes— no necesita ni
-credenciales ni red externa.
+Para usar un LLM real en los hosts, configura una ruta, descubre modelos con `connect` y elige un
+default, como se explica en la sección 3. Los ejemplos con LLM simulado no necesitan credenciales ni
+red externa. Algunos smokes optativos sí usan red o variables específicas.
 
-Este árbol ya trae un [`.env`](../.env) con el proveedor configurado (OpenRouter) y su token de
-servidor. Deno **no** carga `.env` solo: hay que pasarlo con `--env-file=.env` y declarar
-`--allow-env`.
+Deno y Node no cargan `.env` automáticamente: se puede pasar `--env-file=.env` cuando exista, o
+exportar las variables; Deno también necesita `--allow-env`. Bun carga `.env` automáticamente. No se
+presupone que exista ningún `.env` ni que contenga secretos.
 
 ---
 
@@ -69,15 +68,15 @@ Transcripción:
 Los tests usan puertos falsos (procesos, `fetch`, resolvedor). Estos smokes cubren ese hueco contra
 sistemas reales y son la mejor prueba de que todo el stack funciona:
 
-| Comando                      | Qué ejercita                                                    | Permisos que declara la tarea   |
+| Comando                      | Qué ejercita                                                          | Permisos que declara la tarea   |
 | ---------------------------- | --------------------------------------------------------------------- | ------------------------------- |
-| `deno task smoke:store`      | persistencia JSONL, cuarentena, tumbas, borrado                 | `.rorqual`                      |
-| `deno task smoke:http`       | servidor HTTP/SSE contra un socket real (17 comprobaciones)     | `127.0.0.1`                     |
+| `deno task smoke:store`      | persistencia JSONL, cuarentena, tumbas, borrado                       | `.rorqual`                      |
+| `deno task smoke:http`       | servidor HTTP/SSE contra un socket real (17 comprobaciones)           | `127.0.0.1`                     |
 | `deno task smoke:web`        | las mismas `web/basic/lib/*.js` del navegador, con approval y `since` | `127.0.0.1`                     |
-| `deno task smoke:surface`    | `serve` real con un artefacto `mount: "profile"` y su ruta      | `127.0.0.1`                     |
-| `deno task smoke:shell`      | `Deno.Command` real: salida, código, stderr, plazo, `cwd`, veto | `--allow-run`, `--allow-read=.` |
-| `deno task smoke:web-cap`    | `fetch` real: cabeceras, tope, plazo, allowlist                 | `127.0.0.1`                     |
-| `deno task smoke:deployment` | despliegue: perfil → sesión → tool → recarga tras retirar       | `.rorqual`                      |
+| `deno task smoke:surface`    | `serve` real con un artefacto `mount: "profile"` y su ruta            | `127.0.0.1`                     |
+| `deno task smoke:shell`      | `Deno.Command` real: salida, código, stderr, plazo, `cwd`, veto       | `--allow-run`, `--allow-read=.` |
+| `deno task smoke:web-cap`    | `fetch` real: cabeceras, tope, plazo, allowlist                       | `127.0.0.1`                     |
+| `deno task smoke:deployment` | despliegue: perfil → sesión → tool → recarga tras retirar             | `.rorqual`                      |
 
 ### Plataformas Node y Bun
 
@@ -85,36 +84,121 @@ Los paquetes de plataforma tienen su propia suite; no necesitan que la suite del
 runtime:
 
 ```bash
-deno task test:platform:node                    # 30 tests con Node 24 o 26
-deno task test:platform:bun                     # 29 tests con Bun 1.4
+deno task test:platform:node                    # 38 tests con Node 24 o 26
+deno task test:platform:bun                     # 30 tests con Bun 1.4
 ```
 
 ---
 
-## 3. Hablar con un LLM de verdad
+## 3. Configurar proveedores
 
-Sin montar servidor, el camino más corto:
+Los hosts estándar no montan rutas built-in. Una plantilla instalada no es un proveedor listo:
+primero crea una ruta, resuelve su credencial si la requiere, ejecuta `connect` y elige un modelo
+del catálogo como default. La configuración vive en `<home>/providers.json`, con home en
+`RORQUAL_HOME` o `~/.rorqual`. `RORQUAL_PROVIDERS_FILE` permite indicar otro archivo; el caché de
+modelos permanece en `<home>/providers/<id>/models.json`.
 
 ```bash
-deno run --env-file=.env --allow-env --allow-net examples/openai-agent.ts
+deno task rorqual config
+deno task rorqual providers list
+deno task rorqual providers connect ID_DE_RUTA
+deno task rorqual providers login ID_DE_RUTA   # lectura interactiva sin eco, si usa store
 ```
 
-Variables que entienden los ejemplos:
-
-| Variable                 | Para qué sirve                                                                                                                                                                     |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OPENAI_API_KEY`         | Credencial del proveedor OpenAI-compatible.                                                                                                                                        |
-| `OPENAI_MODEL`           | Modelo a invocar (aquí, `openai/gpt-6-luna` vía OpenRouter).                                                                                                                       |
-| `OPENAI_BASE_URL`        | Endpoint alternativo; por defecto `https://api.openai.com/v1`.                                                                                                                     |
-| `RORQUAL_CONTEXT_WINDOW` | Ventana de contexto del modelo, en tokens (p. ej. `1050000`). Sin ella no hay medidor de contexto ni indicador de uso en el editor, y la compactación usa su criterio conservador. |
-| `RORQUAL_HTTP_TOKEN`     | Token `Bearer` que autentica a los clientes del servidor HTTP.                                                                                                                     |
-| `RORQUAL_HTTP_PORT`      | Puerto del servidor; por defecto `8787` (`0` pide uno libre).                                                                                                                      |
-| `RORQUAL_HTTP_ORIGINS`   | Orígenes CORS separados por comas; vacío = solo mismo origen.                                                                                                                      |
-
-Si necesitas un token nuevo (es una cadena opaca, no se firma ni se deriva de nada):
+`config` presenta el estado y detecta variables de credenciales presentes en el entorno. Pide
+confirmación antes de crear una ruta detectada e importar el valor al almacén; intenta conectarla.
+Sus acciones permiten crear, editar o borrar rutas, reintentar `connect`, login/logout y elegir el
+default. Los cambios confirmados son inmediatos, no se revierten al salir. También se puede iniciar
+`web-basic` o `web-a2ui` y abrir el enlace de lanzamiento: al inicializar el cliente sin marca de
+onboarding, detecta credenciales, crea automáticamente las rutas faltantes, importa sus valores al
+almacén, intenta conectarlas y muestra los resultados. Si no hay default y hay exactamente un modelo
+listo, lo elige; si hay varios, hay que elegir. Esto es distinto de la confirmación previa en
+`config`. La detección consulta el entorno del proceso, no lee `.env` por su cuenta. Para incluirlo
+en Deno, por ejemplo:
 
 ```bash
-deno task token          # 32 bytes en hexadecimal
+deno run --env-file=.env --allow-env --allow-net \
+  --allow-read="$HOME/.agents,$HOME/.rorqual,." --allow-write="$HOME/.rorqual,." \
+  --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+  hosts/deno/bin.ts web-basic  # o config / web-a2ui
+```
+
+Node requiere su propia opción `--env-file`; Bun lo carga automáticamente. La mera presencia de
+variables no crea rutas al arrancar `ask`, `repl`, `serve` o `acp`. Después de la importación no se
+necesita el `.env` para esa credencial, salvo que la ruta use explícitamente una referencia `env`.
+
+Se detectan `OPENAI_API_KEY`, `OPENROUTER_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY` o
+`GEMINI_API_KEY`; la URL de la plantilla correspondiente, si está definida, se persiste al crear.
+`OPENAI_MODEL` y similares no fijan el default del host. Las rutas `openai-compatible` se crean a
+mano con una `baseUrl` absoluta HTTP(S), sin credenciales, consulta ni fragmento; distintas rutas
+pueden tener distintos endpoints. `connect` necesita que el proveedor liste modelos: si falla o la
+lista está vacía, la ruta no está lista y no hay fallback manual. La ventana de contexto se guarda
+con cada modelo descubierto: si el listado la declara (`context_length`, `max_model_len`,
+`context_window`, `max_context_length` o `max_input_tokens` en un endpoint compatible) se usa esa; si
+falta o no es un entero positivo creíble, la completa la tabla del plugin y models.dev. Para un
+modelo local que no declare ventana y no esté en models.dev, el medidor no muestra porcentaje.
+`providers.json` rechaza un campo
+`models` estático; consulta `providers list` o reintenta `providers connect <id>`. Una ruta `ready`
+tiene endpoint, credencial resuelta si la requiere y al menos un modelo descubierto. La edición o
+cambio de configuración conserva la ref default; si una edición la vuelve inválida, el preflight la
+rechaza hasta elegir otra. Eliminar su ruta sí limpia el default.
+
+`providers.json` contiene referencias, nunca secretos: `{"store":"nombre"}` usa
+`<home>/credentials.json`; `{"file":{"path":"/ruta/privada"}}` lee otro archivo;
+`{"env":["MI_API_KEY"]}` permite una variable inyectada deliberadamente, útil en CI. Si una
+referencia combina fuentes, se prueban en orden `store`, `file`, `env`. No pongas secretos en
+`headers`, ejemplos, logs ni archivos versionados. `providers login` y `logout` requieren una ruta
+con referencia `store`. La ruta puede omitir `credential` si el endpoint no la requiere.
+
+Ejemplo de archivo de despliegue para CI, sin secretos ni modelos estáticos:
+
+```json
+{
+  "version": 1,
+  "routes": [{
+    "id": "gateway-ci",
+    "template": "openai-compatible",
+    "baseUrl": "https://gateway.example.test/v1",
+    "credential": { "env": ["CI_LLM_API_KEY"] }
+  }]
+}
+```
+
+Guárdalo en una ruta elegida y establece `RORQUAL_PROVIDERS_FILE` a esa ruta. Inyecta
+`CI_LLM_API_KEY` desde el gestor de secretos del CI, proporciona un home/caché accesible y ejecuta
+`deno task rorqual providers connect gateway-ci`, comprueba con `providers list` los modelos
+obtenidos y pasa `--provider gateway-ci --model <id-descubierto>` al modo, o selecciona un default
+descubierto mediante `config` o la web. Las flags no necesitan default persistido en `ask`, `repl`,
+`serve` y `acp`, pero no eluden el preflight; `--provider` exige `--model`, mientras que `--model`
+solo usa la ruta del default existente. Por ejemplo:
+
+```bash
+# Sustituye el identificador por uno del catálogo descubierto.
+deno task rorqual ask --provider gateway-ci --model ID_DESCUBIERTO
+```
+
+El endpoint es ilustrativo y no funciona sin un gateway real. Deno necesita permisos de
+lectura/escritura para las rutas elegidas y de red para `connect`; la tarea `rorqual` solo autoriza
+`$HOME/.rorqual` y el workspace para escritura, por lo que un archivo o home fuera de esos
+directorios requiere un `deno run` con permisos ajustados. No imprimas ni versiones el secreto.
+
+`ask`, `repl` y `serve` comprueban antes de arrancar que el default o la selección explícita sea una
+ruta lista y un modelo de su catálogo; en caso contrario salen con error. ACP difiere el error a la
+primera petición que requiere el agente, lo informa por JSON-RPC y stderr y termina con error. Las
+webs arrancan sin default para permitir la configuración, pero bloquean el alta de sesiones hasta
+que el default persistido sea utilizable, incluso si se solicita otro modelo explícitamente.
+`/config` en el REPL solo indica salir y ejecutar `rorqual config`.
+
+`RORQUAL_HTTP_TOKEN` es distinto: autentica los clientes de `serve`, no configura un proveedor. El
+bin de `serve` también interpreta `RORQUAL_HTTP_PORT` y `RORQUAL_HTTP_ORIGINS`. Para generar un
+token HTTP local usa `deno task token` y protégelo como secreto.
+
+El ejemplo independiente `examples/openai-agent.ts` usa otra composición: lee directamente
+`OPENAI_API_KEY`, `OPENAI_MODEL` y opcionalmente `OPENAI_BASE_URL`, y no usa `providers.json`.
+
+```bash
+# Tras exportar las variables para ese ejemplo independiente:
+deno run --allow-env --allow-net examples/openai-agent.ts
 ```
 
 ---
@@ -135,7 +219,7 @@ Mientras los paquetes no se publiquen (P10.6), Node necesita el loader estático
 desarrollo** que envuelven exactamente estos comandos; no son la forma de ejecutar otro runtime.
 
 En Deno el camino corto es la tarea **`rorqual`**: envuelve el bin con los permisos del despliegue,
-carga `.env` y entrega al lanzador el modo y los flags tal como los escribas, sin una tarea por
+no carga `.env` y entrega al lanzador el modo y los flags tal como los escribas, sin una tarea por
 modo. Además corre con `--no-prompt`, así que un permiso faltante falla en el acto en vez de
 preguntar a mitad de la ejecución:
 
@@ -153,11 +237,11 @@ los permisos a mano.
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net \
+deno run --allow-env --allow-net \
   --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual,." hosts/deno/bin.ts repl
 
 # Node
-node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
+node --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 
 # Bun (`.env` lo carga solo)
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
@@ -254,11 +338,11 @@ modelo**.
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+deno run --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
   --allow-write="$HOME/.rorqual,." hosts/deno/bin.ts serve
 
 # Node
-node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve
+node --import ./tools/node/examples.mjs hosts/node/bin.ts serve
 
 # Bun
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve
@@ -267,11 +351,12 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve
 
 Atajo de desarrollo: `deno task example:<host>:serve`.
 
-Recorrido mínimo (usa el token que ya está en `.env`; el bin lo traduce a `--token` si no pasas
-`--token` ni `--anonymous`):
+Recorrido mínimo (exporta `RORQUAL_HTTP_TOKEN` de forma segura antes de arrancar `serve` y usa el
+mismo valor en esta terminal; si no se proporciona, el bin genera e imprime uno):
 
 ```bash
-TOKEN="$(grep '^RORQUAL_HTTP_TOKEN=' .env | cut -d= -f2-)"
+: "${RORQUAL_HTTP_TOKEN:?Define el token HTTP del servidor}"
+TOKEN="$RORQUAL_HTTP_TOKEN"
 BASE="http://127.0.0.1:8787"
 AUTH="Authorization: Bearer $TOKEN"
 
@@ -295,23 +380,23 @@ curl -s -X DELETE -H "$AUTH" "$BASE/sessions/$SESSION"  # 204
 
 Rutas:
 
-| Método    | Ruta                                  | Éxito                                                                          |
+| Método    | Ruta                                  | Éxito                                                                             |
 | --------- | ------------------------------------- | --------------------------------------------------------------------------------- |
-| `GET`     | `/health`                             | `200 {status}`                                                                 |
-| `GET`     | `/execution-modes`                    | `200 {default, modes}`; cada modo dice `available` y su enforcement            |
-| `GET`     | `/models`                             | `200 {default?, providers}`; catálogo declarado, sin red                       |
+| `GET`     | `/health`                             | `200 {status}`                                                                    |
+| `GET`     | `/execution-modes`                    | `200 {default, modes}`; cada modo dice `available` y su enforcement               |
+| `GET`     | `/models`                             | `200 {default?, providers}`; snapshot del catálogo descubierto, sin red           |
 | `POST`    | `/sessions`                           | `201 {id, createdAt, workspace?, containment}`; cuerpo opcional `{ mode, model }` |
-| `GET`     | `/sessions`                           | `200 {groups, quarantined}`; `workspace: null` es «sin agrupar»                |
-| `GET`     | `/sessions/:id`                       | `200` vista de sesión (ver abajo)                                              |
-| `DELETE`  | `/sessions/:id`                       | `204`                                                                          |
-| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                                  |
-| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                                              |
-| `POST`    | `/sessions/:id/compact`               | `200 {status, reason?, firstKeptEntryId?, tokensBefore?}`; 409 si corre        |
-| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                                        |
-| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                                          |
-| `GET`     | `/approval-rules`                     | `200 {rules}` (solo con almacén de reglas)                                     |
-| `DELETE`  | `/approval-rules/:ruleId`             | `200 {revoked, ruleId}` (solo con almacén de reglas)                           |
-| `OPTIONS` | cualquier ruta registrada             | `204` preflight (solo con allowlist)                                           |
+| `GET`     | `/sessions`                           | `200 {groups, quarantined}`; `workspace: null` es «sin agrupar»                   |
+| `GET`     | `/sessions/:id`                       | `200` vista de sesión (ver abajo)                                                 |
+| `DELETE`  | `/sessions/:id`                       | `204`                                                                             |
+| `POST`    | `/sessions/:id/messages`              | `202 {runId}`                                                                     |
+| `POST`    | `/sessions/:id/cancel`                | `200 {cancelled}`                                                                 |
+| `POST`    | `/sessions/:id/compact`               | `200 {status, reason?, firstKeptEntryId?, tokensBefore?}`; 409 si corre           |
+| `GET`     | `/sessions/:id/events`                | `200 text/event-stream`                                                           |
+| `POST`    | `/sessions/:id/approvals/:approvalId` | `200 {resolved, approvalId, outcome}`                                             |
+| `GET`     | `/approval-rules`                     | `200 {rules}` (solo con almacén de reglas)                                        |
+| `DELETE`  | `/approval-rules/:ruleId`             | `200 {revoked, ruleId}` (solo con almacén de reglas)                              |
+| `OPTIONS` | cualquier ruta registrada             | `204` preflight (solo con allowlist)                                              |
 
 `POST /sessions` acepta `{ mode, model }` y ambos quedan fijos en la cabecera: no hay ruta para
 cambiarlos. `mode` inválido responde `400`; un modo que este despliegue no puede aplicar responde
@@ -324,9 +409,9 @@ Los errores usan un sobre común: `{"error":{"code":"conflict","message":"…"}}
 `permission_denied` (403), `timeout` (504), `unauthorized` (401), `rate_limited` (429), `internal`
 (500).
 
-El servidor **falla cerrado**: sin `--token` (y sin `--anonymous`) no arranca; el bin traduce
-`RORQUAL_HTTP_TOKEN` a `--token` si no lo pasas. `--anonymous` es solo para desarrollo y exige
-loopback; la única ruta sin autenticación es `GET /health`.
+El servidor usa `--token` o `RORQUAL_HTTP_TOKEN`; sin ninguno genera un token y lo imprime.
+`--anonymous` es solo para desarrollo y exige loopback; la única ruta sin autenticación es
+`GET /health`. El preflight de proveedor se realiza antes del bind.
 
 **Vista de sesión (M6, M8, M9).** `GET /sessions/:id` devuelve una proyección con `id`, `createdAt`,
 `workspace?`, `profile?`, `model?`, `catalog?`, `mode`, `status`, `messages`, `lastSeq`,
@@ -372,13 +457,13 @@ identidad bearer.
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.agents,$HOME/.rorqual,." \
+deno run --allow-env --allow-net --allow-read="$HOME/.agents,$HOME/.rorqual,." \
   --allow-write="$HOME/.rorqual,." \
   --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
   hosts/deno/bin.ts web-basic
 
 # Node
-node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web-basic
+node --import ./tools/node/examples.mjs hosts/node/bin.ts web-basic
 
 # Bun
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web-basic
@@ -412,23 +497,19 @@ abre un diálogo que elige el **modo de ejecución** (`read-only`, `workspace-wr
 se fija al crear la sesión y no se cambia en caliente. El pie de la barra lateral tiene **Ajustes**,
 un modal con pestañas a la izquierda y, por ahora, dos: **Modelos** y **Tema**.
 
-**Modelos** elige la ruta de la API y lista el catálogo que esa ruta ya cargó (`GET /models`), con
-buscador: no hay que agregar ids a mano salvo en una ruta sin catálogo (`openai-compatible`), que
-acepta el id exacto. La opción **Predeterminado del despliegue** deja que el servidor aplique su
-`default`, con la ref visible en la etiqueta. La elección se guarda en `localStorage`
-(`rorqual.model.v1`), no viaja hasta el alta y no es una credencial. El modelo se fija al crear la
-sesión, así que un cambio en Ajustes aplica a las sesiones nuevas, no a las existentes; el alta
-resume la ref elegida y ofrece **Cambiar** para abrir Ajustes. **Tema** incorpora el kit de A2UI:
-las cinco paletas del contrato v2 (Classic, Zenbones, Nord, Catppuccin y Rosé Pine) y el modo claro
-u oscuro, independientes entre sí. `theme.js` aplica el par `data-tema`/`data-theme` antes del
-primer pintado y lo recuerda en `localStorage` (`rorqual-tema` y `rorqual-tema-modo`); los colores
-salen de `web/basic/themes.css`, copia fiel del contrato generado que vigila `check:themes`.
+**Modelos** permite administrar rutas y elegir como predeterminado un modelo descubierto de una ruta
+lista. El default se guarda en `providers.json`, no en `localStorage`. El primer onboarding muestra
+detecciones y permite crear rutas y reintentar la conexión; también puede reabrirse desde Ajustes.
+Al cerrar con un default listo se marca como completado; si se cierra sin él, se advierte que el
+agente seguirá deshabilitado. El modelo se fija al crear la sesión, así que cambiar el default
+afecta sesiones nuevas. **Tema** conserva sus preferencias visuales en `localStorage`; no contiene
+credenciales.
 
 **Detalles** muestra id, workspace, perfil, modelo, modo, contención, uso, compactación y prompt de
 la sesión activa. `GET /execution-modes` y `GET /models` son las rutas que alimentan el alta y
-Ajustes; el alta manda `{ mode, model }` en `POST /sessions` —sin `model` si se dejó el
-predeterminado—. El stream se consume con `fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin
-cookie, la página lo dice en vez de reintentar.
+Ajustes; el alta usa el predeterminado del despliegue al crear una sesión. El stream se consume con
+`fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en vez de
+reintentar.
 
 El catálogo de assets es único para los tres arneses (`hosts/shared/assets.ts`): Deno y Bun importan
 `web/basic/` como texto y Node lo lee con `node:fs`, pero las rutas, los tipos de contenido y la CSP
@@ -445,12 +526,12 @@ llamadas de tools, diffs y aprobaciones (M21).
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net \
+deno run --allow-env --allow-net \
   --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual,." \
   --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc hosts/deno/bin.ts acp
 
 # Node
-node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts acp
+node --import ./tools/node/examples.mjs hosts/node/bin.ts acp
 
 # Bun
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts acp
@@ -618,7 +699,7 @@ Reglas que conviene conocer:
   ejecución con la allowlist del despliegue:
 
   ```bash
-  deno run --env-file=.env --allow-env --allow-net \
+  deno run --allow-env --allow-net \
     --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
     --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual,." \
     hosts/deno/bin.ts --profile dev repl
@@ -631,7 +712,7 @@ Reglas que conviene conocer:
   (`capabilities`). Para instalar un artefacto:
 
   ```bash
-  deno run --env-file=.env --allow-env --allow-net \
+  deno run --allow-env --allow-net \
     --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" \
     hosts/deno/bin.ts --profile dev profile --install ./manifiesto.json
   ```
@@ -652,7 +733,7 @@ Reglas que conviene conocer:
   negativa no escribe nada. Para retirarlo:
 
   ```bash
-  deno run --env-file=.env --allow-env --allow-net \
+  deno run --allow-env --allow-net \
     --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" \
     hosts/deno/bin.ts --profile dev profile --remove line_count
   ```
@@ -676,7 +757,7 @@ mismo que `capabilities` más el host de extensiones, las tools `build_extension
 El perfil `creator` se siembra en el home al primer arranque, así que basta con elegirlo:
 
 ```bash
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+deno run --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
   --allow-write="$HOME/.rorqual,." hosts/deno/bin.ts repl --profile creator
 ```
 
@@ -712,11 +793,11 @@ tools y no lee archivos del proyecto; el modelo solo recibe los hechos allowlist
 (sistema, shell, terminal y locale). Es útil para una duda puntual sin entrar en el `repl`.
 
 ```bash
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+deno run --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
   --allow-write="$HOME/.rorqual" hosts/deno/bin.ts ask
 
 printf '¿cómo veo los archivos ocultos?\n' | \
-  deno run --env-file=.env --allow-env --allow-net \
+  deno run --allow-env --allow-net \
     --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" hosts/deno/bin.ts ask
 ```
 
@@ -906,15 +987,15 @@ es parte de la garantía. En Windows la DACL no se preserva y el enlace a direct
 
 **Herramientas nuevas.**
 
-| Tool                 | Hace                                                              | Aprobación |
+| Tool                | Hace                                                            | Aprobación  |
 | ------------------- | --------------------------------------------------------------- | ----------- |
-| `make_dir`           | Crea un directorio; `parents` por defecto `true`                  | `fs.write` |
-| `remove_path`        | Borra un archivo o un directorio **vacío**                        | `fs.delete` |
-| `move_path`          | Mueve sin sobrescribir; cruzar dispositivos es `invalid_input`    | `fs.delete` |
-| `create_symlink`     | Crea un enlace; los dos extremos deben caer dentro de los roots   | `fs.write` |
-| `read_binary_file`   | Lee bytes como base64; tope `maxBytes`                            | —          |
-| `write_binary_file`  | Escribe bytes desde base64; base = lectura de la misma llamada    | `fs.write` |
-| `apply_patch`        | Aplica un parche de varios archivos (ver abajo)                   | `fs.patch` |
+| `make_dir`          | Crea un directorio; `parents` por defecto `true`                | `fs.write`  |
+| `remove_path`       | Borra un archivo o un directorio **vacío**                      | `fs.delete` |
+| `move_path`         | Mueve sin sobrescribir; cruzar dispositivos es `invalid_input`  | `fs.delete` |
+| `create_symlink`    | Crea un enlace; los dos extremos deben caer dentro de los roots | `fs.write`  |
+| `read_binary_file`  | Lee bytes como base64; tope `maxBytes`                          | —           |
+| `write_binary_file` | Escribe bytes desde base64; base = lectura de la misma llamada  | `fs.write`  |
+| `apply_patch`       | Aplica un parche de varios archivos (ver abajo)                 | `fs.patch`  |
 
 `remove_path` y `move_path` rechazan un root declarado; un directorio con entradas no se borra
 (recursivo en **P45**). El servicio expone los mismos métodos y aplica las mismas puertas:
@@ -1400,8 +1481,8 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 | ------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Requires read access to "examples/components/…"`             | `loader.ts` necesita `--allow-read=.`.                                                                                                                                       |
 | Las variables de `.env` no llegan al proceso                  | Deno no carga `.env` solo: usa `--env-file=.env` **y** `--allow-env`. Node tampoco: `--env-file=.env` o expórtalas. Bun lo carga solo.                                       |
-| El servidor no arranca y dice que falta el token              | El carrier falla cerrado: pasa `--token`, define `RORQUAL_HTTP_TOKEN` o usa `--anonymous` solo en desarrollo.                                                                |
-| El navegador no conecta con la API                            | En `web`, abre el enlace de lanzamiento que imprime el bin; no hay CORS que configurar (mismo origen y cookie). En `serve`, un cliente de otro origen necesita `--origins`.  |
+| El servidor no arranca por el modelo                          | Configura y conecta una ruta y elige un default, o pasa `--provider` y `--model` descubiertos.                                                                               |
+| El navegador no conecta con la API                            | En `web-basic` o `web-a2ui`, abre el enlace de lanzamiento del bin. En `serve`, un cliente de otro origen necesita `--origins`.                                              |
 | `429` en vez de `401` al probar tokens                        | El límite por credencial se aplica **antes** de autenticar: los intentos inválidos se cobran a una cubeta compartida.                                                        |
 | Un `run_command` que debería funcionar da `permission_denied` | El binario no está en `commands`; además Deno exige `--allow-run`, y `--allow-read` para canonicalizar los `cwdRoots`.                                                       |
 | El stream termina con `stream_overflow`                       | Presupuesto de bytes en vuelo (1 MiB por defecto): el cliente no drena. Un frame que por sí solo excede el presupuesto se descarta y el hueco se ve en el `id` de secuencia. |
@@ -1419,26 +1500,27 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 
 ## 7. Dónde seguir
 
-| Documento                                                       | Contenido                                                       |
-| ------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| [`docs/README.md`](README.md)                                   | Índice de la documentación y estado de cada documento.          |
-| [`docs/smoke-tests.md`](smoke-tests.md)                         | Smoke tests opt-in y su diferencia con la suite.                |
-| [`docs/archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md) | Diseño y tesis de las dos capas (histórico).          |
-| [`docs/modelo-extensiones.md`](modelo-extensiones.md)           | Modelo de despliegue de extensiones por perfil.                 |
-| [`docs/development-log.md`](development-log.md)                 | Decisiones de diseño (D1–D264), fase por fase.                  |
-| [`docs/guia-node.md`](guia-node.md)                             | Guía de Node: composición, ejemplos y tests.                    |
-| [`docs/guia-bun.md`](guia-bun.md)                               | Guía de Bun: composición, ejemplos y tests.                     |
-| [`docs/lanzador.md`](lanzador.md)                               | Diseño del lanzador: selección, modos y costuras.               |
-| [`docs/plugin-first.md`](plugin-first.md)                       | Qué queda en el núcleo y qué es un plugin en cada capacidad.    |
-| [`docs/confianza.md`](confianza.md)                             | Postura de confianza y receta de contenedor.                    |
-| [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)         | Plan y estado de la portabilidad entre runtimes.                |
-| [`docs/distribucion.md`](distribucion.md)                       | Publicación dual JSR + npm.                                     |
-| [`docs/archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md) | Backlog histórico (archivado por D239).                    |
-| [`docs/ptc.md`](ptc.md)                                         | Nota de diseño del modo código/PTC (Q22–Q26).                   |
-| [`docs/sdk.md`](sdk.md)                                         | Nota del SDK de integración (P10.6).                            |
-| [`docs/archive/m17b-plan.md`](archive/m17b-plan.md)             | Plan histórico de M17b (D263): cola y comandos.                 |
-| [`docs/mejoras/modo-tui.md`](mejoras/modo-tui.md)               | Propuesta de modo TUI (no comprometida).                        |
-| [`examples/README.md`](../examples/README.md)                   | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo. |
-| [`platforms/README.md`](../platforms/README.md)                 | Paquetes de plataforma, sus ejemplos y sus tests.               |
-| [`rorqual/mod.ts`](../rorqual/mod.ts)                           | Superficie pública del harness.                                 |
-| [`stroma/packages/core/mod.ts`](../stroma/packages/core/mod.ts) | Superficie pública del runtime.                                 |
+| Documento                                                                 | Contenido                                                         |
+| ------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| [`docs/README.md`](README.md)                                             | Índice de la documentación y estado de cada documento.            |
+| [`docs/onboarding.md`](onboarding.md)                                     | Onboarding y configuración de proveedores (implementado).         |
+| [`docs/smoke-tests.md`](smoke-tests.md)                                   | Smoke tests opt-in y su diferencia con la suite.                  |
+| [`docs/archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md) | Diseño y tesis de las dos capas (histórico).                      |
+| [`docs/modelo-extensiones.md`](modelo-extensiones.md)                     | Modelo de despliegue de extensiones por perfil.                   |
+| [`docs/development-log.md`](development-log.md)                           | Decisiones de diseño (D1–D264), fase por fase.                    |
+| [`docs/guia-node.md`](guia-node.md)                                       | Guía de Node: composición, ejemplos y tests.                      |
+| [`docs/guia-bun.md`](guia-bun.md)                                         | Guía de Bun: composición, ejemplos y tests.                       |
+| [`docs/lanzador.md`](lanzador.md)                                         | Diseño del lanzador: selección, modos y costuras.                 |
+| [`docs/plugin-first.md`](plugin-first.md)                                 | Qué queda en el núcleo y qué es un plugin en cada capacidad.      |
+| [`docs/confianza.md`](confianza.md)                                       | Postura de confianza y receta de contenedor.                      |
+| [`docs/stroma-portabilidad.md`](stroma-portabilidad.md)                   | Plan y estado de la portabilidad entre runtimes.                  |
+| [`docs/distribucion.md`](distribucion.md)                                 | Publicación dual JSR + npm.                                       |
+| [`docs/archive/mejoras-pendientes.md`](archive/mejoras-pendientes.md)     | Backlog histórico (archivado por D239).                           |
+| [`docs/ptc.md`](ptc.md)                                                   | Nota de diseño del modo código/PTC (Q22–Q26).                     |
+| [`docs/sdk.md`](sdk.md)                                                   | Nota del SDK de integración (P10.6).                              |
+| [`docs/archive/m17b-plan.md`](archive/m17b-plan.md)                       | Plan histórico de M17b (D263): cola y comandos.                   |
+| [`docs/mejoras/modo-tui.md`](mejoras/modo-tui.md)                         | Propuesta de modo TUI (no comprometida).                          |
+| [`examples/README.md`](../examples/README.md)                             | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo.   |
+| [`platforms/README.md`](../platforms/README.md)                           | Paquetes de plataforma, sus ejemplos y sus tests.                 |
+| [`rorqual/mod.ts`](../rorqual/mod.ts)                                     | Superficie pública del harness.                                   |
+| [`stroma/packages/core/mod.ts`](../stroma/packages/core/mod.ts)           | Superficie pública del runtime.                                   |

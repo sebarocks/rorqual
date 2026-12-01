@@ -103,7 +103,10 @@ test("node: un perfil con la composición rica monta fs, aprobación y extension
             yield "/quit"
           })(),
       },
-      root: (layout) => rootOptions({ layout }),
+      root: (layout) => {
+        const root = rootOptions({ layout })
+        return { ...root, providerAdmin: undefined }
+      },
       registry: harness.modes,
       driver: harness.driver,
       ...(harness.profiles === undefined ? {} : { profiles: harness.profiles }),
@@ -141,7 +144,10 @@ test("node: un perfil creator monta el despliegue y la autoría", async () => {
             yield "/quit"
           })(),
       },
-      root: (layout) => rootOptions({ layout }),
+      root: (layout) => {
+        const root = rootOptions({ layout })
+        return { ...root, providerAdmin: undefined }
+      },
       registry: harness.modes,
       driver: harness.driver,
       ...(harness.profiles === undefined ? {} : { profiles: harness.profiles }),

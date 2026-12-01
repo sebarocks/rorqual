@@ -649,6 +649,21 @@ solicitudes de approval de la sesión seleccionada aparecen sobre el transcript 
 **Permitir** y **Denegar**, y se retiran cuando se resuelven (por la UI, por otro cliente o por
 plazo); el badge del run muestra `approval` mientras espera.
 
+## Smoke de onboarding web con CDP
+
+`web-onboarding-cdp-smoke.ts` conduce `web-basic` y `web-a2ui` en un Chromium headless por CDP,
+contra un home temporal y un proveedor local falso. Comprueba el primer arranque, el alta manual con
+`connect` y su ventana de contexto, el default persistido, la recarga, el alta de sesión y la
+ausencia de secretos en la proyección; después arranca con `OPENAI_API_KEY` y `OPENAI_BASE_URL` para
+probar la detección, la importación al almacén y la elección automática del único modelo listo.
+
+```bash
+BROWSER=chromium deno task smoke:web-onboarding-cdp
+```
+
+Necesita un Chromium compatible con CDP (`BROWSER`, por defecto `microsoft-edge`), `DENO_DIR`
+poblado y permiso para lanzar procesos. No usa claves reales y borra el home temporal al terminar.
+
 ## Permisos por ejemplo
 
 La tabla es de Deno: Node y Bun no tienen un modelo de permisos y solo necesitan sus variables de
@@ -666,6 +681,7 @@ entorno.
 | `http-smoke.ts`            | `127.0.0.1` | —       | —                                       |
 | `hosts/*/bin.ts` (`web`)   | `127.0.0.1` | sí      | lectura de `web/` (solo Node)           |
 | `web-smoke.ts`             | `127.0.0.1` | —       | —                                       |
+| `web-onboarding-cdp-smoke.ts` | `127.0.0.1` | sí    | home temporal, lanza navegador y host   |
 | `profile-surface-smoke.ts` | `127.0.0.1` | —       | —                                       |
 | `shell-smoke.ts`           | —           | —       | lectura (vía `smoke:shell`)             |
 | `containment-smoke.ts`     | —           | sí      | `.scratch` (smoke:containment)          |

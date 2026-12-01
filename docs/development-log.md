@@ -4261,3 +4261,42 @@ comprobó en Chromium headless por CDP con un stub de la API: 25 comprobaciones 
 la izquierda, catálogo autodetectado y filtrado, campo opaco para la ruta sin catálogo, persistencia
 y recarga del tema, modal responsive y el `POST /sessions` con el modelo elegido— y cero errores de
 consola.
+
+## Onboarding y configuración de proveedores (D298–D300)
+
+**D298 · Un proveedor existe porque fue configurado; el catálogo se descubre siempre por
+`connect`.** El host ya no monta rutas built-in ni lee variables de proveedor: monta dialectos y
+plantillas, carga `<home>/providers.json` (o `RORQUAL_PROVIDERS_FILE`) y publica `models` con las
+rutas configuradas. `ProviderAdmin` —store atómico, plantillas, credenciales, detección y
+`connect`— se entrega como handle de confianza al `mount`, nunca como servicio del árbol. `ask`,
+`repl`, `serve` y `acp` ejecutan el preflight compartido antes de abrir su bucle, bind o protocolo;
+`web-basic` y `web-a2ui` arrancan sin default para ofrecer onboarding y bloquean el alta de sesiones
+hasta que la selección sea un modelo descubierto y listo. El modo `config` reutiliza el mismo motor,
+aplica cada cambio confirmado y no redirige desde el REPL: `/config` solo imprime la instrucción.
+
+**D299 · La ventana de contexto se descubre junto con el id.** Los conectores que reciben listados
+vivos leen la ventana cuando el endpoint la declara: OpenRouter (`context_length` y
+`top_provider.context_length`), Google (`inputTokenLimit`), OpenAI-compatible (`context_length`,
+`max_model_len`, `context_window`, `max_context_length`, `max_input_tokens`) y Anthropic-compatible
+(`max_input_tokens`, `context_window`, `context_length`, `max_model_len`). Un valor que no es un
+entero positivo dentro de un tope creíble se descarta en lugar de tumbar el descubrimiento; la tabla
+pineada del plugin y models.dev completan el hueco campo a campo. El kernel conserva
+`readContextWindow` como única validación y `validateConnected` sigue rechazando una ventana
+inválida que llegue de un plugin. La proyección, el medidor y la compactación usan el valor
+resultante; sin ninguna fuente, el modelo queda sin ventana y no se adivina.
+
+**D300 · Borrar una clave ausente del caché no es un error.** El alta invalida snapshots y
+marcadores de `connect` que todavía no existen, y el puerto de sesiones lanza `NotFound` al borrar un
+archivo ausente. `llmCache.remove` comprueba la presencia antes de borrar, de modo que
+`create`/`update`/`remove` y el `connect` exitoso informan éxito en un host real en vez de responder
+500 después de haber aplicado el cambio. El smoke CDP y el test de host con filesystem real cubren
+ese camino; los dobles anteriores borraban sin error y ocultaban el fallo.
+
+**Validación.** `deno task check`, `check:no-host`, `check:version`, `check:themes`, `test` (1611),
+`test:node`, `test:platform:*`, `test:modes:*` y `smoke:web` en 0; `deno lint` y `deno fmt --check`
+de los archivos nuevos en 0. `smoke:web-onboarding-cdp` con `web-basic` y `web-a2ui` comprueba el
+alta manual (aviso de éxito, proyección lista y ventana descubierta), el default persistido, la
+recarga, el alta de sesión y la autodetección desde el entorno con importación al almacén `0600` y
+selección automática del único modelo listo. Un test de `hosts/deno` repite alta, `connect`, default
+y reinicio con `providers.json` y el caché reales, y fija la ventana descubierta y el relleno desde
+models.dev.

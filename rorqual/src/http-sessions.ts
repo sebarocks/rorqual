@@ -32,6 +32,8 @@ export interface SessionRoutesOptions {
   readonly maxBodyBytes?: number
   /** Plazo máximo para leer el cuerpo de una petición. Por defecto, 30 s. */
   readonly bodyTimeoutMs?: number
+  /** Comprobación de despliegue antes de crear una sesión; no se publica como servicio. */
+  readonly beforeCreate?: (options: SessionCreateOptions) => Promise<ModelRef | void>
 }
 
 interface ResolvedBodyOptions {
@@ -135,11 +137,15 @@ export function sessionRoutesComponent(options: SessionRoutesOptions = {}): Comp
           handler: async (request) => {
             // El modo y el modelo son opcionales: un cliente sin cuerpo crea la sesión con los
             // defaults del store. El cuerpo elige lo que es inmutable al crear.
+            const selection = readSessionCreate(
+              await readJsonBody(request, body.maxBodyBytes, body.bodyTimeoutMs),
+              models,
+            )
+            const activeModel = await options.beforeCreate?.(selection)
             const session = await ctx.sessionStore.create(
-              readSessionCreate(
-                await readJsonBody(request, body.maxBodyBytes, body.bodyTimeoutMs),
-                models,
-              ),
+              activeModel === undefined || selection.model !== undefined
+                ? selection
+                : { ...selection, model: activeModel },
             )
             // El reporte viaja proyectado: el servicio del árbol lleva `confine` y firmas, que no
             // son serializables ni forman parte del contrato del transporte.
@@ -251,6 +257,8 @@ export function sessionRoutesComponent(options: SessionRoutesOptions = {}): Comp
                 "Body must be JSON of the form { message: string }",
               )
             }
+            const selected = ctx.sessionStore.view(params.id)
+            if (selected !== undefined) await options.beforeCreate?.({ model: selected.model })
             const run = await ctx.runManager.start(params.id, bodyJson.message)
             return wire.json(202, { runId: run.id })
           },
@@ -276,6 +284,8 @@ export function sessionRoutesComponent(options: SessionRoutesOptions = {}): Comp
               }
               instructions = bodyJson.instructions as string | undefined
             }
+            const selected = ctx.sessionStore.view(params.id)
+            if (selected !== undefined) await options.beforeCreate?.({ model: selected.model })
             const status = ctx.sessionRuns.status(params.id)
             if (status === "missing") {
               throw new HarnessError("not_found", `Unknown session: ${params.id}`)

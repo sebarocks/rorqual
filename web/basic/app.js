@@ -5,8 +5,8 @@
  * observa y opera el harness por HTTP y SSE, pero no compone componentes ni ejecuta el agente.
  *
  * Es de mismo origen: la cookie `HttpOnly` que deja el enlace de lanzamiento viaja sola en cada
- * petición, así que aquí no hay token, ni base URL configurable, ni `sessionStorage`. El modelo y
- * el tema elegidos en Ajustes usan `localStorage`; no guardan credenciales. El stream se
+ * petición, así que aquí no hay token, ni base URL configurable, ni `sessionStorage`. El tema
+ * usa `localStorage`; el modelo predeterminado vive en el servidor. El stream se
  * consume con `fetch` y no con `EventSource` porque así el cliente conoce el estado HTTP —un 401
  * significa que falta el enlace de lanzamiento— y elige el punto de reanudación (`lastSeq`).
  */
@@ -14,16 +14,7 @@ import { ApiError, createApi } from "./lib/api.js"
 import { formatApprovalDetails } from "./lib/approval.js"
 import { createConfirmation } from "./lib/confirm.js"
 import { markdownNodes } from "./lib/markdown.js"
-import {
-  catalogModel,
-  filterModels,
-  MODEL_CHOICE_KEY,
-  modelChoice,
-  parseModelChoice,
-  providerModels,
-  resolveModelChoice,
-  serializeModelChoice,
-} from "./lib/model-catalog.js"
+import { mountProviderSettings } from "./lib/model-catalog.js"
 import {
   initialRunState,
   reduceRunState,
@@ -65,19 +56,6 @@ const els = {
   settingsDialog: document.querySelector("#settings-dialog"),
   settingsClose: document.querySelector("#settings-close"),
   settingsDone: document.querySelector("#settings-done"),
-  settingsTabs: document.querySelector("#settings-tabs"),
-  settingsTabModels: document.querySelector("#settings-tab-models"),
-  settingsTabTheme: document.querySelector("#settings-tab-theme"),
-  settingsModels: document.querySelector("#settings-models"),
-  settingsTheme: document.querySelector("#settings-theme"),
-  settingsProvider: document.querySelector("#settings-provider"),
-  settingsFilterField: document.querySelector("#settings-filter-field"),
-  settingsModelFilter: document.querySelector("#settings-model-filter"),
-  settingsModelsList: document.querySelector("#settings-models-list"),
-  settingsModelHelp: document.querySelector("#settings-model-help"),
-  settingsOpaque: document.querySelector("#settings-opaque"),
-  settingsOpaqueInput: document.querySelector("#settings-opaque-input"),
-  settingsOpaqueSet: document.querySelector("#settings-opaque-set"),
   settingsThemeGrid: document.querySelector("#settings-theme-grid"),
   settingsThemeCurrent: document.querySelector("#settings-theme-current"),
   settingsMode: document.querySelector("#settings-mode"),
@@ -89,6 +67,7 @@ const els = {
 const state = {
   /** @type {ReturnType<typeof createApi> | undefined} */
   api: undefined,
+  agentReady: false,
   /**
    * Sesiones agrupadas por workspace (M6). El grupo `workspace: null` es «sin agrupar» y lo forman
    * las sesiones v0–v2 y las que el entrypoint no declaró.
@@ -130,31 +109,8 @@ const state = {
   defaultMode: undefined,
   /** `GET /execution-modes` se pidió una vez; los modos de un despliegue no cambian en caliente. */
   modesLoaded: false,
-  /**
-   * Catálogo de modelos por ruta (`GET /models`): la ruta, su dialecto, la procedencia del snapshot
-   * y los modelos que ya cargó. Ajustes lista el de la ruta elegida; no descubre nada en red.
-   *
-   * @type {ReadonlyArray<{ route: string, dialect: string, source?: string, models: ReadonlyArray<{ provider: string, model: string, contextWindow?: number }> }>}
-   */
-  providers: [],
-  /** Ref que el despliegue declara como default (`GET /models` → `default`), si la hay. */
   /** @type {{ provider: string, model: string } | undefined} */
   defaultModel: undefined,
-  /**
-   * Modelo de las sesiones nuevas, elegido en Ajustes. `undefined` significa que el alta omite
-   * `model` y el servidor aplica su predeterminado.
-   *
-   * @type {{ provider: string, model: string } | undefined}
-   */
-  modelChoice: undefined,
-  /** Ruta que Ajustes está mostrando; puede no tener modelo elegido todavía. */
-  modelRoute: "",
-  /** Filtro de la lista de modelos; se descarta al cambiar de ruta. */
-  modelFilter: "",
-  /** El catálogo se pidió una vez; una sesión nueva no necesita volver a bajarlo. */
-  modelsLoaded: false,
-  /** Pestaña visible de Ajustes (`models` o `theme`). */
-  settingsTab: "models",
   /**
    * Detalle vivo de la sesión seleccionada, para la cabecera y el diálogo de detalles.
    *
@@ -229,38 +185,24 @@ els.newSession.addEventListener("click", () => void openCreateDialog())
 els.details.addEventListener("click", () => void openDetails())
 els.detailsClose.addEventListener("click", () => els.detailsDialog.close())
 els.createCancel.addEventListener("click", () => els.createDialog.close())
-els.createModelSettings.addEventListener("click", () => void openSettings("models"))
+els.createModelSettings.addEventListener("click", () => void providerSettings.open())
+document.querySelector("#provider-settings").addEventListener(
+  "click",
+  () => void providerSettings.open(),
+)
 // Un clic en el fondo del diálogo (el propio `<dialog>`) lo cierra, como Escape.
 els.createDialog.addEventListener("click", (event) => {
   if (event.target === els.createDialog) els.createDialog.close()
 })
 els.settingsButton.addEventListener("click", () => void openSettings())
+document.querySelector("#settings-providers").addEventListener("click", () => {
+  els.settingsDialog.close()
+  void providerSettings.open()
+})
 els.settingsClose.addEventListener("click", () => els.settingsDialog.close())
 els.settingsDone.addEventListener("click", () => els.settingsDialog.close())
 els.settingsDialog.addEventListener("click", (event) => {
   if (event.target === els.settingsDialog) els.settingsDialog.close()
-})
-els.settingsTabModels.addEventListener("click", () => showSettingsTab("models"))
-els.settingsTabTheme.addEventListener("click", () => showSettingsTab("theme"))
-els.settingsTabs.addEventListener("keydown", (event) => {
-  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
-  event.preventDefault()
-  const next = state.settingsTab === "models" ? "theme" : "models"
-  showSettingsTab(next)
-  const target = next === "models" ? els.settingsTabModels : els.settingsTabTheme
-  target.focus()
-})
-els.settingsProvider.addEventListener("change", () => changeSettingsRoute())
-els.settingsModelFilter.addEventListener("input", () => {
-  state.modelFilter = els.settingsModelFilter.value
-  renderModelList()
-})
-els.settingsOpaqueSet.addEventListener("click", () => setOpaqueModel())
-els.settingsOpaqueInput.addEventListener("keydown", (event) => {
-  if (event.key === "Enter") {
-    event.preventDefault()
-    setOpaqueModel()
-  }
 })
 els.detailsDialog.addEventListener("click", (event) => {
   if (event.target === els.detailsDialog) els.detailsDialog.close()
@@ -289,6 +231,21 @@ globalThis.addEventListener("beforeunload", () => closeStream())
 // Mismo origen (D179): la cookie viaja sola. Sin `--anonymous`, sin cookie no hay API y la página
 // lo dice; el enlace de lanzamiento es lo que se abre, no esta URL.
 state.api = createApi({ baseUrl: globalThis.location.origin })
+// Elimina únicamente la selección antigua; no se tocan tema ni sesiones.
+try {
+  globalThis.localStorage?.removeItem("rorqual.model.v1")
+} catch { /* almacenamiento no disponible */ }
+const providerSettings = mountProviderSettings({
+  api: state.api.providers,
+  onChange: ({ ready, defaultModel }) => {
+    state.agentReady = ready
+    state.defaultModel = defaultModel
+    els.newSession.disabled = !ready
+    renderRun()
+    renderCreateModelSummary()
+  },
+})
+void providerSettings.init()
 renderConnection()
 renderRun()
 void loadSessions()
@@ -321,10 +278,10 @@ async function loadSessions() {
  * No hay ruta para cambiarlos después, así que la UI no finge lo contrario.
  */
 async function openCreateDialog() {
-  if (!state.api) return
+  if (!state.api || !state.agentReady) return
   clearError()
   try {
-    await Promise.all([ensureModes(), ensureModels()])
+    await ensureModes()
     renderCreateForm()
     if (!els.createDialog.open) els.createDialog.showModal()
   } catch (error) {
@@ -339,24 +296,6 @@ async function ensureModes() {
   state.modes = Array.isArray(payload?.modes) ? payload.modes : []
   state.defaultMode = typeof payload?.default === "string" ? payload.default : undefined
   state.modesLoaded = true
-}
-
-/**
- * Carga una vez el catálogo de modelos y contrata la ref guardada.
- *
- * `GET /models` ya trae lo que cada ruta cargó —pinned, connected o deployment—, así que el cliente
- * no descubre modelos por su cuenta. Una ref guardada que dejó de existir se descarta en vez de
- * dejar un alta condenada al 400 del servidor.
- */
-async function ensureModels() {
-  if (!state.api || state.modelsLoaded) return
-  const payload = await state.api.listModels()
-  state.providers = Array.isArray(payload?.providers) ? payload.providers : []
-  state.defaultModel = modelChoice(payload?.default)
-  const stored = readModelChoice()
-  state.modelChoice = resolveModelChoice(stored, state.providers)
-  if (stored !== undefined && state.modelChoice === undefined) persistModelChoice()
-  state.modelsLoaded = true
 }
 
 /** Pinta el alta: el modo y el modelo que Ajustes dejó elegido. */
@@ -380,221 +319,17 @@ function renderCreateForm() {
   els.createConfirm.disabled = false
 }
 
-/** Resume el modelo de Ajustes; el alta no lo elige. */
+/** El default compartido lo aplica el servidor al crear la sesión. */
 function renderCreateModelSummary() {
-  const choice = state.modelChoice
-  const name = choice !== undefined
+  const choice = state.defaultModel
+  els.createModelName.textContent = choice
     ? `${choice.provider} / ${choice.model}`
-    : state.defaultModel === undefined
-    ? "predeterminado del despliegue"
-    : `predeterminado del despliegue · ${state.defaultModel.provider} / ${state.defaultModel.model}`
-  els.createModelName.textContent = name
-  els.createModelName.title = choice === undefined
-    ? "El servidor aplica el modelo predeterminado del despliegue"
-    : "Modelo elegido en Ajustes"
+    : "No disponible"
 }
 
-/**
- * Abre Ajustes en la pestaña pedida y refresca el catálogo.
- *
- * No cierra el alta si está abierta: los dos diálogos son modales y Ajustes queda encima, así que
- * «Cambiar» devuelve al alta al cerrar. El catálogo se pide una sola vez por página.
- */
-async function openSettings(tab = "models") {
-  if (!state.api) return
-  clearError()
-  showSettingsTab(tab)
+function openSettings() {
   renderSettingsTheme()
   if (!els.settingsDialog.open) els.settingsDialog.showModal()
-  try {
-    await ensureModels()
-    state.modelRoute = state.modelChoice?.provider ?? ""
-    state.modelFilter = ""
-    els.settingsModelFilter.value = ""
-    renderSettingsModels()
-  } catch (error) {
-    // El banner vive detrás del modal: el panel también dice que el catálogo no llegó.
-    els.settingsModelHelp.textContent = error instanceof Error
-      ? error.message
-      : "No se pudo cargar el catálogo."
-    els.settingsModelHelp.classList.add("error")
-    noteError(error)
-  }
-}
-
-/** Cambia de pestaña: los dos paneles existen y solo se oculta uno. */
-function showSettingsTab(tab) {
-  state.settingsTab = tab
-  const models = tab === "models"
-  els.settingsTabModels.setAttribute("aria-selected", String(models))
-  els.settingsTabTheme.setAttribute("aria-selected", String(!models))
-  els.settingsTabModels.tabIndex = models ? 0 : -1
-  els.settingsTabTheme.tabIndex = models ? -1 : 0
-  els.settingsModels.hidden = !models
-  els.settingsTheme.hidden = models
-}
-
-/** Rótulo de la ruta; la procedencia del snapshot dice de dónde salió el catálogo. */
-function providerLabel(provider) {
-  const catalog = Array.isArray(provider.models) ? provider.models : []
-  const source = typeof provider.source === "string" && provider.source !== ""
-    ? ` · ${providerSourceLabel(provider.source)}`
-    : ""
-  return `${provider.route} (${provider.dialect}${source})${
-    catalog.length === 0 ? " · sin catálogo" : ` · ${catalog.length} modelo(s)`
-  }`
-}
-
-function providerSourceLabel(source) {
-  if (source === "pinned") return "snapshot del paquete"
-  if (source === "connected") return "catálogo conectado"
-  if (source === "deployment") return "tabla del despliegue"
-  return "sin procedencia"
-}
-
-/** Texto de la opción sin modelo explícito; nombra el default si el despliegue lo declara. */
-function defaultRouteLabel() {
-  const choice = state.defaultModel
-  return choice === undefined
-    ? "Predeterminado del despliegue"
-    : `Predeterminado del despliegue · ${choice.provider} / ${choice.model}`
-}
-
-function renderSettingsModels() {
-  els.settingsProvider.replaceChildren(
-    el("option", { value: "", text: defaultRouteLabel() }),
-    ...state.providers.map((provider) =>
-      el("option", { value: provider.route, text: providerLabel(provider) })
-    ),
-  )
-  els.settingsProvider.value = state.modelRoute
-  renderModelList()
-}
-
-/**
- * Pinta la lista de la ruta elegida, el campo de id opaco o el aviso de «sin modelo».
- *
- * El catálogo se filtra en cliente: una ruta como OpenRouter publica cientos de ids y el buscador
- * es lo que vuelve navegable la lista. El orden es el que publica el servidor.
- */
-function renderModelList() {
-  const route = state.modelRoute
-  const provider = state.providers.find((candidate) => candidate.route === route)
-  const models = provider === undefined ? [] : providerModels(state.providers, route)
-  const hasCatalog = provider !== undefined && models.length > 0
-  els.settingsFilterField.hidden = !hasCatalog
-  els.settingsOpaque.hidden = provider === undefined || models.length > 0
-  els.settingsModelFilter.disabled = !hasCatalog
-  if (!hasCatalog) {
-    state.modelFilter = ""
-    els.settingsModelFilter.value = ""
-  }
-  els.settingsModelsList.replaceChildren()
-  if (!hasCatalog) {
-    els.settingsModelsList.hidden = true
-    els.settingsOpaqueInput.value = state.modelChoice?.provider === route
-      ? state.modelChoice.model
-      : ""
-  } else {
-    els.settingsModelsList.hidden = false
-    const visible = filterModels(models, state.modelFilter)
-    if (visible.length === 0) {
-      els.settingsModelsList.append(
-        el("p", { class: "model-empty", text: "Ningún modelo coincide con el filtro." }),
-      )
-    } else {
-      els.settingsModelsList.append(...visible.map((entry) => modelOption(route, entry)))
-    }
-  }
-  renderSettingsModelHelp()
-}
-
-/** Fila de la lista: el id, su ventana de contexto y el radio que lo elige. */
-function modelOption(route, entry) {
-  const selected = state.modelChoice?.provider === route &&
-    state.modelChoice.model === entry.model
-  return el("label", { class: "model-option" }, [
-    el("input", {
-      type: "radio",
-      name: "settings-model",
-      value: entry.model,
-      ...(selected ? { checked: "" } : {}),
-      onchange: () => chooseModel(route, entry.model),
-    }),
-    el("span", { class: "model-option-name", text: entry.model }),
-    ...(entry.contextWindow === undefined ? [] : [
-      el("span", {
-        class: "model-option-meta",
-        text: `${entry.contextWindow.toLocaleString()} tokens`,
-      }),
-    ]),
-  ])
-}
-
-/** Ayuda del panel: dice qué se enviará o qué falta para poder elegir. */
-function renderSettingsModelHelp() {
-  const route = state.modelRoute
-  const provider = state.providers.find((candidate) => candidate.route === route)
-  const models = provider === undefined ? [] : providerModels(state.providers, route)
-  const choice = state.modelChoice?.provider === route ? state.modelChoice : undefined
-  let text
-  if (route === "") {
-    text = state.defaultModel === undefined
-      ? "La sesión se crea sin modelo explícito: el servidor decide el predeterminado."
-      : `La sesión se crea sin modelo explícito: el servidor aplica ${state.defaultModel.provider} / ${state.defaultModel.model}.`
-  } else if (provider === undefined) {
-    text = "Elige una ruta de la API."
-  } else if (models.length === 0) {
-    text = choice === undefined
-      ? `La ruta ${route} no declara catálogo: escribe el id exacto del modelo.`
-      : `Se enviará ${route} / ${choice.model}; la ruta no declara catálogo.`
-  } else if (choice === undefined) {
-    text = `Elige un modelo del catálogo de ${route} (${models.length} disponible(s)).`
-  } else {
-    const info = catalogModel(state.providers, route, choice.model)
-    text = info?.contextWindow === undefined
-      ? `Se enviará ${route} / ${choice.model}.`
-      : `Se enviará ${route} / ${choice.model} · ${info.contextWindow.toLocaleString()} tokens.`
-  }
-  els.settingsModelHelp.textContent = text
-  els.settingsModelHelp.classList.remove("error")
-}
-
-/**
- * Cambia la ruta que Ajustes muestra.
- *
- * Explorar otra ruta no borra el modelo ya elegido: la ref guardada sigue vigente y solo cambia
- * cuando se elige un modelo de otra ruta o cuando se vuelve al predeterminado del despliegue.
- */
-function changeSettingsRoute() {
-  state.modelRoute = els.settingsProvider.value
-  if (state.modelRoute === "" && state.modelChoice !== undefined) {
-    state.modelChoice = undefined
-    persistModelChoice()
-    renderCreateModelSummary()
-  }
-  state.modelFilter = ""
-  els.settingsModelFilter.value = ""
-  renderModelList()
-}
-
-/** Elige un id de la ruta y lo guarda; el alta lo leerá del estado. */
-function chooseModel(route, model) {
-  state.modelChoice = { provider: route, model }
-  persistModelChoice()
-  renderCreateModelSummary()
-  renderSettingsModelHelp()
-}
-
-/** Id opaco para una ruta sin catálogo; valida forma, no pertenencia. */
-function setOpaqueModel() {
-  const model = els.settingsOpaqueInput.value.trim()
-  if (model === "" || /\s/.test(model)) {
-    els.settingsModelHelp.textContent = "Escribe un id sin espacios."
-    els.settingsModelHelp.classList.add("error")
-    return
-  }
-  chooseModel(state.modelRoute, model)
 }
 
 /** Pinta las cinco paletas y el modo con el catálogo generado del contrato v2. */
@@ -659,35 +394,15 @@ function themeModeButton(theme, mode, label, current) {
   }, [el("span", { text: label })])
 }
 
-/** `localStorage` puede faltar o fallar (modo privado); Ajustes sigue funcionando sin persistir. */
-function readModelChoice() {
-  try {
-    return parseModelChoice(globalThis.localStorage?.getItem(MODEL_CHOICE_KEY))
-  } catch {
-    return undefined
-  }
-}
-
-function persistModelChoice() {
-  try {
-    const text = serializeModelChoice(state.modelChoice)
-    if (text === "") globalThis.localStorage?.removeItem(MODEL_CHOICE_KEY)
-    else globalThis.localStorage?.setItem(MODEL_CHOICE_KEY, text)
-  } catch {
-    // Sin persistencia la elección vale para esta página; no es un error de la UI.
-  }
-}
-
 /**
  * Alta con el modo elegido. Sin modelo en Ajustes se omite `model`: el servidor aplica el default
  * del despliegue, que es una opción explícita de la pestaña Modelos.
  */
 async function createSession() {
-  if (!state.api) return
+  if (!state.api || !state.agentReady) return
   try {
     const created = await state.api.createSession({
       mode: els.createMode.value === "" ? undefined : els.createMode.value,
-      ...(state.modelChoice === undefined ? {} : { model: state.modelChoice }),
     })
     els.createDialog.close()
     clearError()
@@ -931,7 +646,7 @@ function handleFrame(frame) {
 
 async function sendMessage() {
   const text = els.input.value.trim()
-  if (!state.api || !state.selectedId || !text) return
+  if (!state.api || !state.agentReady || !state.selectedId || !text) return
   // El envío por Enter no pasa por el botón deshabilitado: el guardia es el estado del run.
   if (state.run.status === "running") return
   try {
@@ -1267,8 +982,8 @@ function renderRun() {
   const running = state.run.status === "running"
   els.cancel.disabled = !hasSession || !running
   els.details.disabled = !hasSession
-  els.input.disabled = !hasSession
-  els.send.disabled = !hasSession || running
+  els.input.disabled = !hasSession || !state.agentReady
+  els.send.disabled = !hasSession || !state.agentReady || running
   els.send.title = running ? "Espera a que termine el run o cancélalo" : ""
 }
 

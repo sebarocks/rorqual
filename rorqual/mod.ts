@@ -738,3 +738,39 @@ export {
 } from "./src/sessions.ts"
 export { sseComponent, type SseOptions } from "./src/sse.ts"
 export { calculateTool } from "./src/tools.ts"
+export {
+  fileProviderConfigStore,
+  type FileProviderConfigStoreOptions,
+  parseProviderConfig,
+  PROVIDER_TEMPLATES,
+  type ProviderConfig,
+  ProviderConfigError,
+  type ProviderConfigStore,
+  type ProviderRouteConfig,
+  type ProviderTemplate,
+  validateProviderConfig,
+} from "./src/provider-config.ts"
+export {
+  type ManagedModelReplacement,
+  type ManagedModelService,
+  managedModelService,
+  type ManagedModelServiceOptions,
+  readContextWindow,
+} from "./src/models.ts"
+export {
+  type ProviderAdmin,
+  providerAdmin,
+  type ProviderAdminModels,
+  type ProviderAdminOptions,
+  type ProviderAdminRoute,
+  type ProviderAdminTemplate,
+  type ProviderAdminTemplateInfo,
+  type ProviderAdminView,
+  type ProviderAutoDetectReport,
+  type ProviderCreateOptions,
+  type ProviderDetection,
+  type ProviderMutationOptions,
+  type ProviderReadiness,
+  type ProviderRoutePatch,
+} from "./src/provider-admin.ts"
+export { providerRoutesComponent, type ProviderRoutesOptions } from "./src/http-providers.ts"

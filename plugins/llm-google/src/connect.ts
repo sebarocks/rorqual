@@ -3,7 +3,8 @@
  *
  * `GET /v1beta/models` de Google entrega, por modelo, `inputTokenLimit`, `outputTokenLimit`,
  * `supportedGenerationMethods` y `thinking`. Este módulo lo traduce a `ModelCatalogEntry`; el kernel
- * valida, hashea, diffea y persiste.
+ * valida, hashea, diffea y persiste. Una ventana que no sea un entero positivo creíble se descarta:
+ * la tabla pineada y models.dev la completan.
  *
  * A diferencia del listado de OpenRouter, el de Google **exige** la credencial de la ruta: se usa la
  * misma que el dialecto, resuelta por el transporte. El id del catálogo es el `baseModelId` cuando
@@ -14,6 +15,7 @@ import {
   type ModelCatalogEntry,
   type ProviderConnectContext,
   type ProviderConnectResult,
+  readContextWindow,
 } from "@rorqual/harness"
 import { googleCatalogEntries } from "./table.ts"
 import { endpointUrl, failStatus, readJsonBody, requireTransport } from "./transport.ts"
@@ -51,6 +53,7 @@ export function connectGoogle(
     const transport = requireTransport(context.transport, context.route)
     const response = await transport.send({
       route: context.route,
+      method: "GET",
       url: endpointUrl(context.route, `v1beta/models?pageSize=${PAGE_SIZE}`),
       headers: { accept: "application/json" },
       framing: "json",
@@ -119,11 +122,9 @@ function readModels(body: string): readonly GoogleModel[] {
         `GET /v1beta/models returned an invalid baseModelId for "${item.name}"`,
       )
     }
-    const inputTokenLimit = positiveInteger(
-      item.inputTokenLimit ?? undefined,
-      item.name,
-      "inputTokenLimit",
-    )
+    // La ventana es la única metadata que se tolera inválida: se descarta para que la tabla
+    // pineada y models.dev la completen, en vez de tumbar el descubrimiento entero.
+    const inputTokenLimit = readContextWindow(item.inputTokenLimit ?? undefined)
     const outputTokenLimit = positiveInteger(
       item.outputTokenLimit ?? undefined,
       item.name,

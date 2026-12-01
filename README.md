@@ -195,24 +195,55 @@ un atajo de desarrollo. Los comandos directos, las cuatro formas de uso y los at
 [`examples/README.md`](examples/README.md) y [`docs/guia-uso.md`](docs/guia-uso.md):
 
 ```bash
+deno task rorqual config               # configura antes de usar el agente
+deno task rorqual web-basic            # alternativa: onboarding en el navegador
+# También disponible: deno task rorqual web-a2ui
+deno task rorqual providers list
 deno task rorqual repl
 deno task rorqual serve --port 0
-deno task rorqual --profile dev repl
-node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
+node --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
 ```
 
-En Deno, la tarea `rorqual` reúne los permisos del despliegue, `.env` y `--no-prompt` en un solo
-comando, y deja pasar cualquier modo y sus flags tal cual (`deno task rorqual <modo> [flags]`). Como
-no fija el modo, no hay una tarea por modo que recordar; y `--no-prompt` hace que un permiso
-faltante falle al instante en vez de preguntar a mitad de la ejecución. Los comandos `deno run`
-directos siguen disponibles para el control fino de permisos:
+En Deno, la tarea `rorqual` reúne los permisos del despliegue y `--no-prompt` en un solo comando, y
+deja pasar cualquier modo y sus flags tal cual (`deno task rorqual <modo> [flags]`). No carga
+`.env`: exporta las variables necesarias o usa `deno run --env-file=.env` explícitamente. Como no
+fija el modo, no hay una tarea por modo que recordar; y `--no-prompt` hace que un permiso faltante
+falle al instante en vez de preguntar a mitad de la ejecución. Los comandos `deno run` directos
+siguen disponibles para el control fino de permisos:
 
 ```bash
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
+deno run --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
   --allow-write="$HOME/.rorqual,." --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm \
   hosts/deno/bin.ts repl
 ```
+
+**Proveedores.** No hay rutas preconfiguradas. `config` detecta credenciales de proveedor en el
+entorno, pide confirmación y las importa al almacén; también permite crear rutas, iniciar sesión sin
+eco, ejecutar `connect` y elegir el modelo predeterminado. Las webs `web-basic` y `web-a2ui` pueden
+arrancar sin proveedor y ofrecen onboarding: al abrir el cliente por primera vez detectan e importan
+credenciales de rutas faltantes automáticamente e informan el resultado. `ask`, `repl` y `serve`
+exigen una selección lista antes de arrancar; `acp` comunica el error por JSON-RPC y stderr en la
+primera petición que requiere el agente. En `repl`, `/config` pide salir y ejecutar el modo
+`config`; no cambia de modo.
+
+Las rutas y el default se guardan en `<home>/providers.json` (`RORQUAL_HOME` o `~/.rorqual`);
+`RORQUAL_PROVIDERS_FILE` permite otro archivo, por ejemplo en CI. El catálogo se descubre con
+`connect` y se guarda en el caché del home, no se enumeran modelos en `providers.json`. La ventana de
+contexto viaja con cada modelo descubierto; si el listado no la declara o el valor no es creíble, la
+completa models.dev. Una ruta
+`openai-compatible` exige `baseUrl` explícita y permite varias instancias con ids y endpoints
+propios. Las credenciales son referencias `store`, `file` o `env`, nunca valores en la
+configuración; `env` explícito sigue resolviéndose desde el entorno. En CI inyecta el secreto por un
+mecanismo seguro y permite acceso al archivo de configuración y al caché. `OPENAI_MODEL` no
+selecciona el default de los hosts; usa `config` o la web. Los flags `--provider` y `--model` pueden
+elegir otra ruta y modelo descubiertos para una ejecución, sin eludir el preflight.
+
+Un `.env` cargado puede aportar variables para la detección en `config` o el primer onboarding web;
+por sí solo no crea rutas en otros modos. `RORQUAL_HTTP_TOKEN` es independiente: autentica clientes
+de `serve`, no es una credencial de proveedor. Node requiere `--env-file=.env` para cargarlo; Bun lo
+carga automáticamente. No guardes secretos reales en ejemplos ni en el repositorio. Ver la
+[`guía de uso`](docs/guia-uso.md) para detalles y comandos.
 
 `bwrap` en `--allow-run` es lo que habilita el sandbox de procesos: sin ese permiso, el probe del
 host falla, `workspace-write` no se monta y el arranque lo dice con la acción a mano.
@@ -225,12 +256,13 @@ existente, `--profile dev profile --install manifiesto.json` pide confirmación 
 crea sesión. Hasta P10.6, Node y Bun usan el loader y el `tsconfig` del repo; cuando los paquetes se
 publiquen, el bin se instala y no necesita el repo.
 
-**Home y perfiles.** El estado durable —sesiones, extensiones y perfiles— vive en el **home**:
-`RORQUAL_HOME` o `~/.rorqual`. `--local` lo mueve a `<workspace>/.rorqual` (D119) y `--sessions`
-fija la raíz de sesiones. Un **perfil** es un archivo del home que elige una composición registrada
-en código y fija opciones que esa composición declara (M13). Un home nuevo trae
-`profiles/dev/profile.json`, sembrado en el primer arranque que lo toca y nunca reescrito: elige
-`capabilities` y `repl`, y **no se aplica sin `--profile dev`**:
+**Home y perfiles.** El estado durable vive normalmente en el **home**: `RORQUAL_HOME` o
+`~/.rorqual`. `--local` mueve sesiones, extensiones y reglas a `<workspace>/.rorqual` (D119), pero
+no cambia el home de perfiles, proveedores ni credenciales; `--sessions` fija la raíz de sesiones.
+Un **perfil** es un archivo del home que elige una composición registrada en código y fija opciones
+que esa composición declara (M13). Un home nuevo trae `profiles/dev/profile.json`, sembrado en el
+primer arranque que lo toca y nunca reescrito: elige `capabilities` y `repl`, y **no se aplica sin
+`--profile dev`**:
 
 ```json
 {
@@ -262,23 +294,23 @@ misma composición de trabajo más la tool `render_ui`. La composición sin herr
 
 ## Comandos
 
-| Comando                           | Qué hace                                                                        |
+| Comando                           | Qué hace                                                                              |
 | --------------------------------- | ------------------------------------------------------------------------------------- |
-| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (1235).                       |
-| `deno task test:node`             | La misma suite bajo Node (1235).                                                |
-| `deno task test:platform:deno`    | Contrato de plataforma Deno (26).                                               |
-| `deno task test:platform:node`    | Contrato de plataforma Node (27).                                               |
-| `deno task test:platform:bun`     | Contrato de plataforma Bun (26).                                                |
-| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (21).                                       |
-| `deno task test:modes:node`       | Contrato de modos del arnés de Node (21).                                       |
-| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (21).                                        |
-| `deno task verify`                | Todo lo anterior más `check` y `check:no-host`.                                 |
-| `deno task check`                 | Type-check de entrypoints, arneses y ejemplos.                                  |
-| `deno task check:no-host`         | Falla si el núcleo o el harness nombran un host.                                |
-| `deno task rorqual <modo>`        | Arranca el bin de Deno con permisos, `.env` y `--no-prompt`.                    |
+| `deno task test`                  | Suite del harness, Stroma, lanzador y cliente web (1235).                             |
+| `deno task test:node`             | La misma suite bajo Node (1235).                                                      |
+| `deno task test:platform:deno`    | Contrato de plataforma Deno (26).                                                     |
+| `deno task test:platform:node`    | Contrato de plataforma Node (27).                                                     |
+| `deno task test:platform:bun`     | Contrato de plataforma Bun (26).                                                      |
+| `deno task test:modes:deno`       | Contrato de modos del arnés de Deno (21).                                             |
+| `deno task test:modes:node`       | Contrato de modos del arnés de Node (21).                                             |
+| `deno task test:modes:bun`        | Contrato de modos del arnés de Bun (21).                                              |
+| `deno task verify`                | Todo lo anterior más `check` y `check:no-host`.                                       |
+| `deno task check`                 | Type-check de entrypoints, arneses y ejemplos.                                        |
+| `deno task check:no-host`         | Falla si el núcleo o el harness nombran un host.                                      |
+| `deno task rorqual <modo>`        | Arranca el bin de Deno con permisos y `--no-prompt`, sin cargar `.env`.               |
 | `deno task example:<host>:<modo>` | Atajo de desarrollo para `ask`, `repl`, `serve` y `web-basic` (tarea `example:*:ui`). |
-| `deno task smoke:<nombre>`        | Smokes contra sistemas reales: `store`, `http`, `web`, `mcp`, `containment`, etc. |
-| `deno lint` / `deno fmt --check`  | Lint y formato.                                                                 |
+| `deno task smoke:<nombre>`        | Smokes contra sistemas reales: `store`, `http`, `web`, `mcp`, `containment`, etc.     |
+| `deno lint` / `deno fmt --check`  | Lint y formato.                                                                       |
 
 ## Plataformas
 
@@ -302,6 +334,8 @@ documentos vivos son:
 - [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — despliegue de perfil: artefactos,
   índice, aprobación, recarga y contrato de autoría.
 - [`docs/guia-uso.md`](docs/guia-uso.md) — guía práctica, comandos, LLM real, HTTP/SSE y CLI.
+- [`docs/onboarding.md`](docs/onboarding.md) — implementación del onboarding y la configuración de
+  proveedores: rutas, catálogo, credenciales, default y preflight.
 - [`docs/smoke-tests.md`](docs/smoke-tests.md) — smoke tests opt-in: qué son, catálogo y diferencia
   con la suite.
 - [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md) — uso sin Deno.

@@ -8,12 +8,14 @@ import { test } from "node:test"
 import { chmod, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { PassThrough } from "node:stream"
 import { assert, assertEquals } from "../../../tools/platform-contract/assert.ts"
 import {
   nodeCredentialFileSystem,
   nodeEnvironment,
   nodeFileSystem,
   nodePathStyle,
+  nodeReadSecret,
   nodeServe,
   nodeTerminal,
   translateSystemError,
@@ -107,6 +109,126 @@ test("nodeCredentialFileSystem crea el secreto con 0600 y lo publica atómicamen
   } finally {
     await rm(directory, { recursive: true, force: true })
   }
+})
+
+class SecretInput extends PassThrough {
+  isTTY = true
+  isRaw = false
+  rawCalls: boolean[] = []
+  rawFailure: Error | undefined
+  restoreFailure: Error | undefined
+  resumeCalls = 0
+
+  setRawMode(raw: boolean): this {
+    this.rawCalls.push(raw)
+    if (raw && this.rawFailure) throw this.rawFailure
+    if (!raw && this.restoreFailure) throw this.restoreFailure
+    this.isRaw = raw
+    return this
+  }
+
+  override resume(): this {
+    this.resumeCalls++
+    return super.resume()
+  }
+}
+
+async function withSecretInput(
+  input: SecretInput,
+  action: (output: string[]) => Promise<void>,
+): Promise<void> {
+  const stdin = Object.getOwnPropertyDescriptor(process, "stdin")!
+  const stderr = Object.getOwnPropertyDescriptor(process, "stderr")!
+  const output: string[] = []
+  Object.defineProperty(process, "stdin", { configurable: true, value: input })
+  Object.defineProperty(process, "stderr", {
+    configurable: true,
+    value: { write: (text: string) => output.push(text) },
+  })
+  try {
+    await action(output)
+  } finally {
+    Object.defineProperty(process, "stdin", stdin)
+    Object.defineProperty(process, "stderr", stderr)
+    input.destroy()
+  }
+}
+
+test("nodeReadSecret falla cerrado si no puede desactivar el eco", async () => {
+  const input = new SecretInput()
+  const failure = new Error("raw mode unavailable")
+  input.rawFailure = failure
+  await withSecretInput(input, async (output) => {
+    const error = await nodeReadSecret("Clave: ").then(() => undefined, (error: unknown) => error)
+    assert(error === failure, "the raw-mode failure must propagate")
+    assertEquals(input.resumeCalls, 0)
+    assertEquals(input.listenerCount("data"), 0)
+    assertEquals(input.rawCalls, [true, false])
+    assertEquals(output.join(""), "Clave: \n")
+  })
+})
+
+test("nodeReadSecret no repite el secreto y restaura el modo anterior", async () => {
+  for (const wasRaw of [false, true]) {
+    const input = new SecretInput()
+    input.isRaw = wasRaw
+    await withSecretInput(input, async (output) => {
+      const secret = nodeReadSecret("Clave: ")
+      input.write("a😀\u007fb\n")
+      assertEquals(await secret, "ab")
+      assertEquals(input.rawCalls, [true, wasRaw])
+      assertEquals(output.join(""), "Clave: \n")
+      assertEquals(input.listenerCount("data"), 0)
+      assertEquals(input.listenerCount("end"), 0)
+      assertEquals(input.listenerCount("error"), 0)
+    })
+  }
+})
+
+test("nodeReadSecret resuelve EOF y cancela con Ctrl-C o Ctrl-D", async () => {
+  const cases = [
+    ["", undefined],
+    ["abc", "abc"],
+    ["abc\u0003", undefined],
+    ["abc\u0004", undefined],
+  ] as const
+  for (const [text, expected] of cases) {
+    const input = new SecretInput()
+    input.isTTY = false
+    await withSecretInput(input, async (output) => {
+      const secret = nodeReadSecret("Clave: ")
+      input.end(text)
+      assertEquals(await secret, expected)
+      assertEquals(input.rawCalls, [])
+      assertEquals(output.join(""), "Clave: \n")
+    })
+  }
+})
+
+test("nodeReadSecret restaura el terminal cuando falla la lectura", async () => {
+  const input = new SecretInput()
+  await withSecretInput(input, async () => {
+    const failure = new Error("read failed")
+    const secret = nodeReadSecret("Clave: ")
+    input.emit("error", failure)
+    assert(await secret.then(() => false, (error: unknown) => error === failure))
+    assertEquals(input.rawCalls, [true, false])
+    assertEquals(input.listenerCount("data"), 0)
+  })
+})
+
+test("nodeReadSecret informa si falla restaurar el terminal", async () => {
+  const input = new SecretInput()
+  const failure = new Error("cannot restore terminal")
+  input.restoreFailure = failure
+  await withSecretInput(input, async (output) => {
+    const secret = nodeReadSecret("Clave: ")
+    input.write("secreto\n")
+    assert(await secret.then(() => false, (error: unknown) => error === failure))
+    assertEquals(input.rawCalls, [true, false])
+    assertEquals(output.join(""), "Clave: \n")
+    assertEquals(input.listenerCount("data"), 0)
+  })
 })
 
 test("nodeServe absorbe el cierre de un stream del cliente", async () => {

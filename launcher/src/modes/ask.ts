@@ -27,18 +27,22 @@ export const askComposition: Composition<LauncherPorts> = {
     if (ports.terminal === undefined) throw missingPortError("terminal", "ask")
     return []
   },
-  start: async (ctx, _options, ports) => {
+  start: async (ctx, _options, ports, selection) => {
     const terminal = ports.terminal
     if (terminal === undefined) throw missingPortError("terminal", "ask")
-    // El modo resuelve su propia ref (D275): no hay `llm` ambiental que heredar. Sin default, el
-    // modo sigue abriendo el prompt y falla al responder, con el mismo mensaje que una sesión.
-    const ref = ctx.models.default
+    // Los flags explícitos tienen prioridad sobre el default del despliegue.
+    const chosen = selection.root.llm
+    const ref = chosen?.provider !== undefined && chosen.model !== undefined
+      ? { provider: chosen.provider, model: chosen.model }
+      : ctx.models.default
     const controller = new AbortController()
     const stop = ctx.effect(() => () => controller.abort())
     try {
       const question = await terminal.ask(PROMPT, controller.signal)
       if (question === undefined || question.trim().length === 0) return
-      const { llm } = ref === undefined ? { llm: missingModelLlm() } : ctx.models.resolve(ref)
+      const { llm } = ref === undefined ? { llm: missingModelLlm() } : ctx.models.resolve(ref, {
+        ...(chosen?.dialect === undefined ? {} : { dialect: chosen.dialect }),
+      })
       const response = await llm.complete({
         messages: [
           { role: "system", content: systemPrompt(terminal) },

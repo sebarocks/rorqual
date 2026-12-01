@@ -1,6 +1,7 @@
 // `llm-anthropic`: plugin de proveedor de primera parte para el kernel de proveedores de Rorqual.
 export { ANTHROPIC_CONNECT_SOURCE, connectAnthropic } from "./src/connect.ts"
 export { type AnthropicDialectOptions, anthropicMessagesDialect } from "./src/dialect.ts"
+export { anthropicDialects, anthropicTemplate } from "./src/templates.ts"
 export {
   ANTHROPIC_BASE_URL,
   ANTHROPIC_CREDENTIAL,
