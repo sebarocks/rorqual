@@ -13,6 +13,7 @@
  */
 import {
   HarnessError,
+  type LlmReplay,
   type LlmRequest,
   type LlmResponse,
   type LlmServed,
@@ -48,6 +49,8 @@ const BLOCKED_FINISH_REASONS: readonly string[] = [
 /** Contexto mínimo para armar el cuerpo. */
 export interface GoogleWireContext {
   readonly params: Readonly<Record<string, unknown>>
+  /** Id normalizado del modelo; descarta un sobre de replay de otro modelo. */
+  readonly model?: string
   /** Salida máxima declarada por el catálogo; es el default de `maxOutputTokens`. */
   readonly maxOutput?: number
 }
@@ -79,7 +82,7 @@ export function googleGenerateContentBody(input: {
   const generationConfig = configOf(context.params, context.maxOutput)
   return {
     ...(system.length > 0 ? { systemInstruction: { parts: [{ text: system }] } } : {}),
-    contents: googleContents(request.messages),
+    contents: googleContents(request.messages, context.model),
     ...(request.tools.length > 0
       ? { tools: [{ functionDeclarations: request.tools.map(toFunctionDeclaration) }] }
       : {}),
@@ -94,19 +97,50 @@ export function googleGenerateContentBody(input: {
  * Los mensajes consecutivos del mismo rol se funden en un solo turno, que es como Gemini espera una
  * secuencia de resultados de tools: varios `functionResponse` en el mismo turno `user`.
  */
-export function googleContents(messages: readonly Message[]): readonly GoogleTurn[] {
+export function googleContents(
+  messages: readonly Message[],
+  model?: string,
+): readonly GoogleTurn[] {
   const names = callNames(messages)
   const turns: { role: "user" | "model"; parts: Record<string, unknown>[] }[] = []
   for (const message of messages) {
     if (message.role === "system") continue
     const role = message.role === "assistant" ? "model" : "user"
-    const parts = partsOf(message, names)
+    const parts = message.role === "assistant"
+      ? assistantParts(message, model, names)
+      : partsOf(message, names)
     if (parts.length === 0) continue
     const last = turns[turns.length - 1]
     if (last !== undefined && last.role === role) last.parts.push(...parts)
     else turns.push({ role, parts })
   }
   return turns
+}
+
+/** El sobre de replay sirve solo si lo escribió este dialecto para este modelo exacto. */
+function usableReplay(message: Message, model: string): LlmReplay | undefined {
+  const replay = message.replay
+  if (replay === undefined) return undefined
+  if (replay.dialect !== GOOGLE_GENERATE_CONTENT || replay.model !== model) return undefined
+  return replay
+}
+
+/**
+ * Partes del turno `assistant`: el sobre de replay manda cuando existe.
+ *
+ * Gemini 4 y 3 exigen devolver la parte con `thoughtSignature` en la llamada siguiente; el sobre
+ * conserva las partes crudas —texto, pensamiento y `functionCall` con su firma— y aquí se reenvían
+ * tal cual. Sin sobre, el turno se reconstruye desde el transcript.
+ */
+function assistantParts(
+  message: Message,
+  model: string | undefined,
+  names: ReadonlyMap<string, string>,
+): Record<string, unknown>[] {
+  const replay = model === undefined ? undefined : usableReplay(message, model)
+  const replayed = replay?.items?.filter((item) => isRecord(item))
+  if (replayed !== undefined && replayed.length > 0) return replayed
+  return partsOf(message, names)
 }
 
 /**
@@ -176,17 +210,85 @@ function functionResponseOf(
 }
 
 /**
- * Resultado de la tool como objeto: un JSON de objeto o de lista se reenvía tal cual y cualquier otra
- * cosa se envuelve en `{ result }`, porque `functionResponse.response` es un Struct y no un string.
+ * Resultado de la tool como objeto.
+ *
+ * `functionResponse.response` es un `Struct` (un objeto JSON), no un valor arbitrario: un objeto se
+ * reenvía tal cual y cualquier otra cosa —lista, escalar o texto— se envuelve en `{ result }`. Una
+ * lista en la raíz sería un payload inválido para Google.
  */
 function toolResponse(content: string): unknown {
+  let parsed: unknown
   try {
-    const parsed: unknown = JSON.parse(content)
-    if (typeof parsed === "object" && parsed !== null) return parsed
+    parsed = JSON.parse(content)
   } catch {
     // No era JSON: se proyecta como texto, que es lo que el modelo puede leer.
+    return { result: content }
   }
-  return { result: content }
+  if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) return parsed
+  return { result: parsed }
+}
+
+/**
+ * Campos que acepta `Schema` de Gemini: un subconjunto de OpenAPI 3.0.
+ *
+ * La lista sale de la interfaz `Schema` oficial del SDK (`anyOf`, `default`, `description`,
+ * `enum`, `example`, `format`, `items`, `maxItems`, `maxLength`, `maxProperties`, `maximum`,
+ * `minItems`, `minLength`, `minProperties`, `minimum`, `nullable`, `pattern`, `properties`,
+ * `propertyOrdering`, `required`, `title`, `type`). `additionalProperties`, `$ref`, `oneOf`,
+ * `allOf`, `const` y demás claves de JSON Schema no forman parte del subconjunto y Gemini
+ * responde 400 INVALID_ARGUMENT si viajan.
+ */
+const GOOGLE_SCHEMA_FIELDS = new Set([
+  "anyOf",
+  "default",
+  "description",
+  "enum",
+  "example",
+  "format",
+  "items",
+  "maxItems",
+  "maxLength",
+  "maxProperties",
+  "maximum",
+  "minItems",
+  "minLength",
+  "minProperties",
+  "minimum",
+  "nullable",
+  "pattern",
+  "properties",
+  "propertyOrdering",
+  "required",
+  "title",
+  "type",
+])
+
+/**
+ * Convierte un esquema de tool al subconjunto que Gemini acepta, sin mutar el original.
+ *
+ * La tool sigue validando con su esquema JSON Schema completo; esto solo filtra lo que ve el
+ * modelo. Un objeto con `additionalProperties` (un mapa) conserva su `type: object` y pierde la
+ * restricción, que Gemini no sabe expresar.
+ */
+function googleSchema(value: unknown): Record<string, unknown> {
+  if (!isRecord(value)) return { type: "object", properties: {} }
+  const result: Record<string, unknown> = {}
+  for (const [key, child] of Object.entries(value)) {
+    if (!GOOGLE_SCHEMA_FIELDS.has(key)) continue
+    if (key === "properties") {
+      if (!isRecord(child)) continue
+      result.properties = Object.fromEntries(
+        Object.entries(child).map(([name, schema]) => [name, googleSchema(schema)]),
+      )
+    } else if (key === "items") {
+      result.items = googleSchema(child)
+    } else if (key === "anyOf") {
+      if (Array.isArray(child)) result.anyOf = child.map(googleSchema)
+    } else {
+      result[key] = child
+    }
+  }
+  return result
 }
 
 /** Una tool del request como `functionDeclaration`; sin esquema se declara un objeto vacío. */
@@ -194,7 +296,7 @@ function toFunctionDeclaration(tool: ToolSummary): Record<string, unknown> {
   return {
     name: tool.name,
     ...(tool.description === undefined ? {} : { description: tool.description }),
-    parameters: tool.inputSchema ?? { type: "object", properties: {} },
+    parameters: googleSchema(tool.inputSchema ?? { type: "object", properties: {} }),
   }
 }
 
@@ -268,13 +370,35 @@ function isModelCallId(value: unknown): value is string {
 }
 
 /**
+ * Sobre de replay con las partes crudas del modelo.
+ *
+ * Solo se emite si alguna parte trae `thoughtSignature`: Gemini 4 y 3 la exigen en la llamada
+ * siguiente y sin ella la petición falla con 4xx. El contenido neutral (texto y `toolCalls`) sigue
+ * siendo la fuente para la UI y las tools; esto es estado opaco del proveedor.
+ */
+export function googleReplay(
+  parts: readonly unknown[],
+  model: string,
+  responseId?: string,
+): LlmReplay | undefined {
+  const items = parts.filter((part) => isRecord(part))
+  if (!items.some((part) => typeof part.thoughtSignature === "string")) return undefined
+  return {
+    dialect: GOOGLE_GENERATE_CONTENT,
+    model,
+    ...(responseId === undefined ? {} : { responseId }),
+    items,
+  }
+}
+
+/**
  * Convierte una respuesta completa de Gemini al contrato neutral.
  *
  * Un `error` en el cuerpo o un `promptFeedback.blockReason` son fallos aunque el estado sea 2xx. Un
  * `finishReason` de bloqueo sin contenido también: una respuesta vacía por seguridad no es una
  * respuesta. `served` lleva el `responseId` como id de generación y no se emite replay (P54).
  */
-export function fromGooglePayload(payload: unknown): LlmResponse {
+export function fromGooglePayload(payload: unknown, model?: string): LlmResponse {
   if (!isRecord(payload)) throw new Error("LLM response was not an object")
   assertNotBlocked(payload)
   const candidate = firstCandidate(payload)
@@ -291,11 +415,17 @@ export function fromGooglePayload(payload: unknown): LlmResponse {
   }
   const usage = readGoogleUsage(payload)
   const served = readGoogleServed(payload)
+  const replay = model === undefined ? undefined : googleReplay(
+    Array.isArray(parts) ? parts : [],
+    model,
+    served?.generationId,
+  )
   return {
     content: text.length > 0 ? text : null,
     ...(toolCalls.length > 0 ? { toolCalls } : {}),
     ...(usage === undefined ? {} : { usage }),
     ...(served === undefined ? {} : { served }),
+    ...(replay === undefined ? {} : { replay }),
   }
 }
 

@@ -21,9 +21,12 @@ import {
   modelService,
 } from "@rorqual/harness"
 import {
+  fromGooglePayload,
   generateContentUrl,
+  GOOGLE_GENERATE_CONTENT,
   GOOGLE_TABLE_HASH,
   GOOGLE_TABLE_SOURCE,
+  googleGenerateContentBody,
   googlePinnedEntries,
   googleProvider,
   normalizeGoogleModel,
@@ -306,7 +309,7 @@ Deno.test("llm-google: el stream ignora pensamientos y cierra con un solo done",
       'data: {"responseId":"resp-s","candidates":[{"content":{"parts":[{"text":"ho","thought":true}]}}]}\n\n',
       'data: {"candidates":[{"content":{"parts":[{"text":"ho"}]}}]}\n\n',
       'data: {"candidates":[{"content":{"parts":[{"text":"la"}]}}]}\n\n',
-      'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"buscar","args":{"q":"x"},"id":"call_s"}}]}}]}\n\n',
+      'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"buscar","args":{"q":"x"},"id":"call_s"},"thoughtSignature":"sig-stream"}]}}]}\n\n',
       'data: {"responseId":"resp-s","candidates":[{"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":2}}\n\n',
     ])
   )
@@ -320,6 +323,7 @@ Deno.test("llm-google: el stream ignora pensamientos y cierra con un solo done",
       readonly toolCalls?: readonly { id: string; name: string; input?: unknown }[]
       readonly usage?: { input: number; output: number }
       readonly served?: { generationId?: string }
+      readonly replay?: { readonly items?: readonly unknown[] }
     }
     | undefined
   for await (
@@ -336,6 +340,11 @@ Deno.test("llm-google: el stream ignora pensamientos y cierra con un solo done",
   assertEquals(done?.toolCalls, [{ id: "call_s", name: "buscar", input: { q: "x" } }])
   assertEquals(done?.usage, { input: 1, output: 2 })
   assertEquals(done?.served, { generationId: "resp-s" })
+  assert(
+    done?.replay?.items?.some((part) =>
+      (part as { readonly thoughtSignature?: string }).thoughtSignature === "sig-stream"
+    ),
+  )
   assertEquals(
     captured.calls[0].url,
     "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
@@ -580,4 +589,130 @@ Deno.test("llm-google: un listado inválido no se persiste", async () => {
   assertEquals((error as { code?: string }).code, "invalid_input")
   assertEquals(cache.files.size, 0)
   assertEquals(models.providers()[0]?.source, "pinned")
+})
+
+Deno.test("llm-google: las declaraciones usan el subconjunto de Schema de Gemini", () => {
+  const inputSchema = {
+    type: "object",
+    additionalProperties: false,
+    properties: {
+      mode: { type: "string", enum: ["a", "b"], description: "modo" },
+      nested: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          value: { type: "string", additionalProperties: { type: "string" } },
+        },
+        required: ["value"],
+      },
+      list: {
+        type: "array",
+        items: {
+          type: "object",
+          additionalProperties: false,
+          properties: { id: { type: "string" } },
+        },
+      },
+    },
+    required: ["mode"],
+  }
+  const body = googleGenerateContentBody({
+    request: {
+      messages: [{ role: "user", content: "x" }],
+      tools: [{ name: "t", inputSchema }],
+    },
+    context: { params: {}, model: "gemini-4-hydrogen" },
+  })
+  const declarations =
+    (body.tools as { functionDeclarations: Record<string, unknown>[] }[])[0].functionDeclarations
+  const parameters = declarations[0].parameters as Record<string, unknown>
+  assertEquals(JSON.stringify(parameters).includes("additionalProperties"), false)
+  assertEquals(parameters.type, "object")
+  assertEquals(parameters.required, ["mode"])
+  const properties = parameters.properties as Record<string, Record<string, unknown>>
+  assertEquals(properties.mode.enum, ["a", "b"])
+  assertEquals(properties.nested.required, ["value"])
+  const nestedProperties = properties.nested.properties as Record<string, Record<string, unknown>>
+  assertEquals(nestedProperties.value.type, "string")
+  const items = properties.list.items as Record<string, unknown>
+  assertEquals(items.type, "object")
+  // El esquema de la tool queda intacto: la validación sigue siendo JSON Schema completo.
+  assertEquals(inputSchema.additionalProperties, false)
+  assertEquals(inputSchema.properties.nested.additionalProperties, false)
+  assertEquals(inputSchema.properties.nested.properties.value.additionalProperties, {
+    type: "string",
+  })
+})
+
+Deno.test("llm-google: el replay devuelve el thoughtSignature en el turno siguiente", () => {
+  const parts = [
+    { text: "pensando", thought: true, thoughtSignature: "sig-1" },
+    {
+      functionCall: { name: "buscar", args: { q: "x" }, id: "call_1" },
+      thoughtSignature: "sig-1",
+    },
+  ]
+  const response = fromGooglePayload({
+    responseId: "resp-1",
+    candidates: [{ content: { parts }, finishReason: "STOP" }],
+    usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 2 },
+  }, "gemini-4-hydrogen")
+  assertEquals(response.replay?.dialect, GOOGLE_GENERATE_CONTENT)
+  assertEquals(response.replay?.model, "gemini-4-hydrogen")
+  assertEquals(response.replay?.responseId, "resp-1")
+  assertEquals(response.replay?.items, parts)
+
+  const request = {
+    messages: [
+      { role: "user" as const, content: "x" },
+      {
+        role: "assistant" as const,
+        content: "",
+        toolCalls: [{ id: "call_1", name: "buscar", input: { q: "x" } }],
+        replay: response.replay!,
+      },
+      { role: "tool" as const, content: '{"ok":true}', toolCallId: "call_1" },
+    ],
+    tools: [TOOL],
+  }
+  const body = googleGenerateContentBody({
+    request,
+    context: { params: {}, model: "gemini-4-hydrogen" },
+  })
+  assertEquals(body.contents, [
+    { role: "user", parts: [{ text: "x" }] },
+    { role: "model", parts },
+    {
+      role: "user",
+      parts: [{ functionResponse: { name: "buscar", response: { ok: true }, id: "call_1" } }],
+    },
+  ])
+
+  // Un sobre de otro modelo se descarta y el turno se reconstruye sin la firma.
+  const other = googleGenerateContentBody({
+    request,
+    context: { params: {}, model: "gemini-4-neon" },
+  })
+  assertEquals(JSON.stringify(other.contents).includes("sig-1"), false)
+})
+
+Deno.test("llm-google: un resultado de tool con lista se envuelve en un objeto", () => {
+  const body = googleGenerateContentBody({
+    request: {
+      messages: [
+        { role: "user", content: "lista" },
+        {
+          role: "assistant",
+          content: "",
+          toolCalls: [{ id: "call_list", name: "listar", input: {} }],
+        },
+        { role: "tool", content: '["a","b"]', toolCallId: "call_list" },
+      ],
+      tools: [{ name: "listar", inputSchema: { type: "object", properties: {} } }],
+    },
+    context: { params: {}, model: "gemini-4-hydrogen" },
+  })
+  const contents = body.contents as { role: string; parts: Record<string, unknown>[] }[]
+  const response = contents[2].parts[0].functionResponse as Record<string, unknown>
+  assertEquals(response, { name: "listar", response: { result: ["a", "b"] }, id: "call_list" })
 })

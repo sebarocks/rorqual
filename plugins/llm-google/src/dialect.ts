@@ -31,6 +31,7 @@ import {
   fromGooglePayload,
   GOOGLE_GENERATE_CONTENT,
   googleGenerateContentBody,
+  googleReplay,
   type GoogleWireContext,
   isRecord,
   mergeServed,
@@ -62,6 +63,7 @@ export function googleGenerateContentDialect(
       const model = normalizeGoogleModel(context.ref.model)
       const wire: GoogleWireContext = {
         params,
+        model,
         ...(context.info.maxOutput === undefined ? {} : { maxOutput: context.info.maxOutput }),
       }
       const body = (request: LlmRequest): string =>
@@ -86,7 +88,7 @@ export function googleGenerateContentDialect(
           if (response.status < 200 || response.status >= 300) {
             failStatus(response, raw, options.onResponseError)
           }
-          return fromGooglePayload(parseJson(raw, "LLM response was not valid JSON"))
+          return fromGooglePayload(parseJson(raw, "LLM response was not valid JSON"), model)
         },
         stream(request) {
           return (async function* (): AsyncGenerator<LlmStreamEvent> {
@@ -99,6 +101,8 @@ export function googleGenerateContentDialect(
             let usage: LlmResponse["usage"]
             let served: LlmResponse["served"]
             const toolCalls: ToolCall[] = []
+            // Las partes crudas conservan `thoughtSignature`, que Gemini 4 y 3 exigen devolver.
+            const replayParts: Record<string, unknown>[] = []
             for await (const frame of response.frames()) {
               const data = frame.data.trim()
               if (data === "") continue
@@ -108,11 +112,16 @@ export function googleGenerateContentDialect(
               assertNotBlocked(payload)
               usage = readGoogleUsage(payload) ?? usage
               served = mergeServed(served, readGoogleServed(payload))
-              const delta = readGoogleParts(candidateParts(payload), toolCalls.length)
+              const parts = candidateParts(payload)
+              if (Array.isArray(parts)) {
+                for (const part of parts) if (isRecord(part)) replayParts.push(part)
+              }
+              const delta = readGoogleParts(parts, toolCalls.length)
               content = (content ?? "") + delta.text
               if (delta.text.length > 0) yield { type: "content", text: delta.text }
               toolCalls.push(...delta.toolCalls)
             }
+            const replay = googleReplay(replayParts, model, served?.generationId)
             yield {
               type: "done",
               response: {
@@ -120,6 +129,7 @@ export function googleGenerateContentDialect(
                 ...(toolCalls.length === 0 ? {} : { toolCalls }),
                 ...(usage === undefined ? {} : { usage }),
                 ...(served === undefined ? {} : { served }),
+                ...(replay === undefined ? {} : { replay }),
               },
             }
           })()
