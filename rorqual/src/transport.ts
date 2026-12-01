@@ -93,14 +93,41 @@ export function llmTransport(options: TransportOptions): LlmTransport {
         throw translateAbort(error, signal, timeoutMs)
       }
       audit(response.status)
+      // Un error puede venir con framing SSE y sin frames: se lee su cuerpo aparte para el
+      // observador del despliegue. El clon evita consumir el cuerpo que el dialecto todavía lee.
+      const errorBody = response.status < 200 || response.status >= 300
+        ? await readErrorBody(response.clone()).catch(() => undefined)
+        : undefined
       const result: TransportResponse = {
         status: response.status,
         headers: Object.fromEntries(response.headers.entries()),
         frames: () => framesOf(response, request.framing, signal, timeoutMs),
+        ...(errorBody === undefined || errorBody.length === 0 ? {} : { errorBody }),
       }
       return result
     },
   }
+}
+
+/** Cuerpo de un error, acotado: no se deja que un proveedor vuelque un cuerpo enorme en el log. */
+async function readErrorBody(response: Response): Promise<string> {
+  const body = response.body
+  if (body === null) return ""
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let text = ""
+  let bytes = 0
+  try {
+    while (bytes < 8_192) {
+      const { value, done } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+      text += decoder.decode(value, { stream: true })
+    }
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+  return text.slice(0, 8_192)
 }
 
 /** Componente que publica `llm.transport`; los plugins lo consumen y nunca usan `fetch`. */

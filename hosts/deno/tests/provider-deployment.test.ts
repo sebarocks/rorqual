@@ -122,6 +122,25 @@ Deno.test("deno: alta, connect, default y reinicio con el filesystem real", asyn
     }
     assert(errors.some((line) => line.includes("HTTP 400") && line.includes("model_not_found")))
 
+    // El camino de streaming no entrega frames en un error: el cuerpo se lee aparte y se registra.
+    errors.length = 0
+    console.error = (...args: unknown[]) => {
+      errors.push(args.map((value) => String(value)).join(" "))
+    }
+    try {
+      const { llm } = restarted.models.resolve({ provider: "local", model: "gpt-5.2" })
+      const stream = llm.stream?.({ messages: [{ role: "user", content: "hola" }], tools: [] })
+      assert(stream !== undefined)
+      await assertRejects(async () => {
+        for await (const _event of stream) {
+          // El error se espera antes del primer frame.
+        }
+      })
+    } finally {
+      console.error = original
+    }
+    assert(errors.some((line) => line.includes("HTTP 400") && line.includes("model_not_found")))
+
     // El conector también registra el cuerpo del listado; la ruta queda no lista sin filtrar el cuerpo.
     errors.length = 0
     console.error = (...args: unknown[]) => {

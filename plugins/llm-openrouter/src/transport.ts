@@ -55,7 +55,11 @@ export function failStatus(
   body: string,
   onResponseError?: (info: { readonly status: number; readonly body: string }) => void,
 ): never {
-  onResponseError?.({ status: response.status, body })
+  onResponseError?.({
+    status: response.status,
+    // Un error con framing SSE no llega como frames; el transporte conserva el cuerpo aparte.
+    body: body.length > 0 ? body : (response.errorBody ?? ""),
+  })
   throw new Error(`LLM request failed: HTTP ${response.status}`)
 }
 

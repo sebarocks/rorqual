@@ -909,6 +909,14 @@ export interface TransportResponse {
   readonly status: number
   readonly headers: Readonly<Record<string, string>>
   frames(): AsyncIterable<TransportFrame>
+  /**
+   * Cuerpo de un error HTTP (solo no 2xx), ya recortado.
+   *
+   * Lo lee el transporte para diagnóstico; un fallo de streaming no entrega frames, así que sin
+   * esto el observador del despliegue recibía el estado 400 con el cuerpo vacío. Nunca se publica
+   * en la proyección ni en el error del run.
+   */
+  readonly errorBody?: string
 }
 
 /**

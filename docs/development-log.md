@@ -4275,7 +4275,9 @@ hasta que la selección sea un modelo descubierto y listo. El modo `config` reut
 aplica cada cambio confirmado y no redirige desde el REPL: `/config` solo imprime la instrucción. El
 despliegue pasa `onResponseError` a los cuatro dialectos y a las plantillas de `connect`: un 400 o 500
 del proveedor se registra en la salida del host con su estado y cuerpo recortado, nunca en el error
-del run ni en la proyección HTTP; sin ese dato, una petición inválida quedaba solo como «HTTP 400».
+del run ni en la proyección HTTP. El transporte conserva ese cuerpo al margen de los frames, así que
+también se ve en una petición de streaming; sin ese dato, una petición inválida quedaba solo como
+«HTTP 400».
 
 **D299 · La ventana de contexto se descubre junto con el id.** Los conectores que reciben listados
 vivos leen la ventana cuando el endpoint la declara: OpenRouter (`context_length` y
