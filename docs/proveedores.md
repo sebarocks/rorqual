@@ -403,6 +403,10 @@ entra al perfil, al `.jsonl` ni a `--show`.
 
 ### 6.4 `llm-google`
 
+> **Error de diseño corregido.** La implementación usó GenerateContent, que Google considera
+> legacy. Se elimina y se reemplaza por Interactions; la decisión y el plan están en
+> [`proveedor-google-interactions.md`](proveedor-google-interactions.md).
+
 - **Dialecto**: `google-generate-content`, API nativa de AI Studio. El id del modelo va **en la
   ruta** (`:generateContent` o `:streamGenerateContent?alt=sse`), no en el cuerpo; la credencial
   viaja en `x-goog-api-key` cruda y el origen es `https://generativelanguage.googleapis.com`.
