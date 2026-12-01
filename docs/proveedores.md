@@ -113,14 +113,15 @@ el stream, cómo se cuenta el uso y qué estado hay que devolver en el turno sig
 | OpenAI Chat      | Línea base: `messages`, tools en `parameters`, SSE anónimo con `[DONE]`.                                          |
 | OpenAI Responses | Items en vez de mensajes; `function_call`/`function_call_output`; eventos con nombre; `phase`.                    |
 | Anthropic        | `system` de primer nivel, `tool_result` dentro de un turno `user`, `input_schema`, firmas de `thinking`.          |
-| Gemini           | `contents`/`parts`, `systemInstruction`, `functionResponse`, sufijo `generateContent`, uso con _thoughts_ aparte. |
+| Gemini           | `input` con pasos, `system_instruction`, `function` como tool, uso con `total_*` y eventos `step.*`.              |
 | Bedrock Converse | Host regional, SigV4, framing binario de AWS, errores dentro del stream.                                          |
 | Ollama nativo    | NDJSON en vez de SSE; argumentos ya como objeto; `prompt_eval_count`/`eval_count`.                                |
 
 La consecuencia de diseño más importante: **el estado de razonamiento no es portable**. La firma de
-Anthropic, el `encrypted_content` de Responses y el `thoughtSignature` de Gemini solo valen para el
+Anthropic, el `encrypted_content` de Responses y el paso `thought` de Interactions solo valen para el
 mismo modelo. O se guarda un sobre de replay, o se desactiva el razonamiento. Este documento adopta
-el sobre para Responses y deja el razonamiento fuera del alcance de los demás dialectos en v1.
+el sobre para Responses y para los pasos `thought` de Google (D302), y deja el razonamiento fuera del
+alcance de Anthropic en v1.
 
 Para el detalle de cada protocolo y de sus costuras de adaptación, véase el apéndice y la
 [comparativa de harnesses](../research/comparativa-harnesses.md).
@@ -264,7 +265,9 @@ un iterador de frames. El kernel:
   resolvedor del host combina almacén, archivo y entorno (M0c, D281);
 - aplica timeout y abort; **no reintenta** (D280);
 - ofrece framing `sse`, `ndjson` y `json`; `aws-eventstream` llega con Bedrock (M4/P50);
-- escribe una línea de auditoría por petición —ruta, origen, modelo, estado— sin el cuerpo (D280);
+- escribe una línea de auditoría por petición —ruta, origen, modelo, estado— sin el cuerpo (D280),
+  pero el host solo conecta ese sumidero con `--verbose` (D303): sin el flag no hay línea y la
+  salida del modo queda limpia;
   el sumidero es un puerto del host y el kernel no escribe en `stdout` ni en el `.jsonl`.
 
 Con eso, un dialecto de terceros puede traducir y parsear, pero no exfiltrar el transcript ni leer
@@ -407,26 +410,39 @@ entra al perfil, al `.jsonl` ni a `--show`.
 > legacy. Se elimina y se reemplaza por Interactions; la decisión y el plan están en
 > [`proveedor-google-interactions.md`](proveedor-google-interactions.md).
 
-- **Dialecto**: `google-generate-content`, API nativa de AI Studio. El id del modelo va **en la
-  ruta** (`:generateContent` o `:streamGenerateContent?alt=sse`), no en el cuerpo; la credencial
-  viaja en `x-goog-api-key` cruda y el origen es `https://generativelanguage.googleapis.com`.
-- **Cuerpo**: `systemInstruction` desde el plegado común, `contents` con roles `user`/`model`, tools
-  como `functionDeclarations` con `parameters`, y `generationConfig` solo con lo que el despliegue
-  declara (más `maxOutputTokens` desde la salida máxima del catálogo). Los `tool` consecutivos se
-  funden en un turno `user` con varios `functionResponse`.
-- **Sin id de tool call** (D285): se usa el `id` del modelo cuando viene; si no, el dialecto
-  sintetiza `gcall_<n>`. El resultado se empareja por `name` y un id sintético no se reenvía, así
-  que dos llamadas con el mismo nombre en un turno son ambiguas: es una limitación del protocolo, no
-  del transcript.
-- **Stream**: cada frame es un `GenerateContentResponse` completo, sin `[DONE]`; las partes con
-  `thought: true` no son contenido y `usageMetadata` se queda con el último valor reportado. Un
-  `promptFeedback.blockReason` o un `error` en el cuerpo se tratan como fallo, no como respuesta.
-- **Catálogo**: `GET /v1beta/models` sí declara `inputTokenLimit`, `outputTokenLimit`, `thinking` y
-  `supportedGenerationMethods`; `connect` los usa, descarta lo que no ofrece `generateContent` y
-  toma el id de `baseModelId`. Es el único de los dos plugins nuevos que puede refrescar la ventana
-  desde el proveedor.
-- **Razonamiento fuera de v1** (D286): no se pide `thinkingConfig` ni se reenvían firmas de
-  pensamiento; queda con el resto del replay en P54.
+- **Dialecto**: `google-interactions`, `POST /v1/interactions` de la versión estable `v1` (D302). El
+  id del modelo va **en el cuerpo**, no en la ruta; la credencial viaja en `x-goog-api-key` cruda y
+  el origen es `https://generativelanguage.googleapis.com`.
+- **Modo stateless**: `store: false` y la historia completa en `input`, como pasos (`user_input`,
+  `model_output`, `function_call`, `function_result`, `thought`). El transcript sigue siendo del
+  harness: no se manda `previous_interaction_id` y Google no retiene nada.
+- **Cuerpo**: `system_instruction` desde el plegado común (un string, no partes), tools como
+  `[{ type: "function", name, description, parameters }]` con el esquema filtrado al subconjunto de
+  `Schema`, y `generation_config` solo con lo que el despliegue declara: `seed`, `stop_sequences`,
+  `max_output_tokens` (o la salida máxima del catálogo), `thinking_level`, `thinking_summaries` y
+  `tool_choice`. `temperature`, `topP` y `topK` **no viajan**: la API no los declara y Google pide
+  quitarlos para Gemini 4 y 3.6+.
+- **Tool calls con id del proveedor**: el paso `function_call` trae `id`, `name` y `arguments`, y
+  `function_result` viaja con `call_id`, `name` y `result` como bloque de texto. Un mensaje `tool`
+  sin `toolCallId` falla cerrado antes de salir. Esto retira D285: ya no hay ids sintéticos ni
+  emparejamiento por nombre.
+- **Stream**: el mismo endpoint con `stream: true`; los eventos llevan nombre
+  (`interaction.created`, `step.start`, `step.delta`, `step.stop`, `interaction.completed`,
+  `error`). Se traduce el `step.delta` de texto y los fragmentos de `arguments_delta`;
+  `interaction.completed` aporta pasos, estado y uso, y un stream que termina sin ese cierre falla
+  cerrado. Un `event_type: "error"` va al log del host con su cuerpo y al run solo le llega el
+  mensaje.
+- **Razonamiento**: los pasos `thought` llevan `signature` y hay que devolverlos tal como llegaron.
+  El sobre de replay guarda **solo** esos pasos; el texto y las llamadas se reconstruyen desde el
+  transcript, así que el `.jsonl` no duplica el contenido. Corrige D286 para Google.
+- **Catálogo**: `GET /v1/models` declara `inputTokenLimit`, `outputTokenLimit`, `thinking` y
+  `supportedGenerationMethods`; `connect` los usa, descarta lo que no genera texto —acepta el método
+  viejo `generateContent` y los nombres nuevos de Interactions— y toma el id de `baseModelId`. Es el
+  único de los dos plugins de M4 que refresca la ventana desde el proveedor.
+- **Configuración vieja**: `dialect: "google-generate-content"` sigue registrado como dialecto
+  retirado. No habla ninguna API: al resolver la ruta falla con `dialect_unsupported` y un mensaje
+  que dice borrar el campo o usar `google-interactions`. La plantilla `google` y el modo `config` ya
+  no lo ofrecen.
 
 ## 7. Catálogo
 
@@ -556,7 +572,7 @@ en minúsculas como el resto.
 | M1b   | `openai-responses`: items, `phase` y sobre de replay.                                                                                                                                                                                       | Tool calls en el segundo turno conservan continuidad; el sobre se descarta al cambiar de modelo.                                                                               |
 | M2    | `connect` y catálogo: snapshot, refresco, diff, caché con hash, fallback a models.dev, procedencia en `--show`; perfil y cabecera en su primera versión.                                                                                    | Refrescar muestra el diff; reabrir conserva modelo y hash; dos sesiones con modelos distintos.                                                                                 |
 | M3    | `llm-openrouter`: dialecto `openrouter-chat`, ruta, snapshot con variantes de catálogo, ruteo validado, presets como string opaco, `usage.cost`, `provider` y `service_tier` en el transcript.                                              | `openrouter:openai/gpt-5.2:nitro:exacto` resuelve contra `openai/gpt-5.2`; `:free` usa su entrada; `@preset/foo` se registra.                                                  |
-| M4a   | `llm-google`: paquete aparte con dialecto `google-generate-content`, ruta `google`, tabla pineada y `connect` sobre `/v1beta/models`.                                                                                                       | Un flujo con `GOOGLE_*` manda `systemInstruction`, traduce `functionCall`/`functionResponse` y `connect` refresca la ventana desde el listado vivo.                            |
+| M4a   | `llm-google`: paquete aparte con dialecto `google-interactions`, ruta `google`, tabla pineada y `connect` sobre `/v1/models`.                                                                                                               | Un flujo con `GOOGLE_*` manda `system_instruction` e `input` con pasos y traduce `function_call`/`function_result`.                                                            |
 | M4b   | `llm-anthropic`: paquete aparte con dialecto `anthropic-messages`, ruta `anthropic`, `tool_result` fusionados y `connect` sobre `/v1/models`.                                                                                               | Un flujo con `ANTHROPIC_*` —o la ruta apuntada a la API Anthropic de DeepSeek— usa `messages`, funde los `tool_result` y conserva `generationId`; el diff del kernel es vacío. |
 
 M0a–M4 están implementadas (Etapas 34–42 del [`development-log.md`](development-log.md)).
@@ -589,14 +605,16 @@ framing `aws-eventstream`— queda en P50, sin cuenta de AWS con la que validarl
 | D277 | Una sola fuente de metadata                | `ModelInfo` es la fuente; `llm.model` es su proyección (`name`, `contextWindow`); `maxOutput` no se duplica.                                                                                                                                                                                                                                       |
 | D278 | La credencial falla al usar                | `CredentialRef` con orden de variables; sin ninguna, `missing_credential` las nombra; la ruta sigue registrada y el catálogo navegable; reabrir sin plugin lee el historial y falla al correr.                                                                                                                                                     |
 | D279 | `providers` es un comando, no un modo      | `providers list` y `providers connect <id>` antes del modo; posicionales acotados a comandos; la superficie no escribe: `models.connect` persiste en `llm.cache`.                                                                                                                                                                                  |
-| D280 | El transporte no reintenta                 | Timeout, abort, framing y una línea de auditoría por petición, sin cuerpo ni aprobación por llamada; el reintento es una capacidad aparte.                                                                                                                                                                                                         |
+| D280 | El transporte no reintenta                 | Timeout, abort, framing y una línea de auditoría por petición, sin cuerpo ni aprobación por llamada; el reintento es una capacidad aparte. El sumidero de la línea es del host y solo se conecta con `--verbose` (D303).                                                                                                                           |
 | D281 | Credenciales guardadas                     | `CredentialRef { store?, file?, env? }` resuelta en ese orden; almacén en `<home>/credentials.json` con `0600` y escritura atómica; `providers login`/`logout`; el almacén es puerto del host y nunca servicio del árbol; `--show` y `providers list` no muestran el valor; keychain y OAuth quedan en P57.                                        |
 | D282 | `--routing` es azúcar de línea de comandos | Agrega sufijos al string exacto de `--model` y no se persiste como campo aparte; el lanzador solo compone y el plugin valida el conjunto cerrado (D269). `--routing` sin `--model` es error de uso.                                                                                                                                                |
 | D283 | El transcript sella cada turno             | `LlmResponse.served` lo aporta el dialecto (proveedor servido, tier, coste, generación); el resolutor lo sella en `LlmResponse.turn` con la ref pedida y el dialecto, y el loop lo copia a `Message.turn`. Ausente es «no reportado», nunca cero; el coste no se recalcula con una tabla (P55).                                                    |
-| D285 | Sin id de tool call en Gemini              | El dialecto usa el `id` del modelo cuando viene y si no sintetiza `gcall_<n>`; el `functionResponse` se empareja por `name` y un id sintético no se reenvía. Dos llamadas con el mismo nombre en un turno son ambiguas, y se documenta como límite del protocolo.                                                                                  |
-| D286 | Razonamiento fuera de v1 en M4             | `anthropic-messages` envía `thinking: { type: "disabled" }` salvo override y `google-generate-content` no pide `thinkingConfig`; ninguno produce sobre de replay. Reenviar firmas sin sobre versionado rompería el turno siguiente (P54).                                                                                                          |
+| D285 | Sin id de tool call en Gemini              | **Retirada por D302.** El dialecto usa el `id` del modelo cuando viene y si no sintetiza `gcall_<n>`; el `functionResponse` se empareja por `name`. Interactions siempre entrega `id` y la retira.                                                                                                                                                 |
+| D286 | Razonamiento fuera de v1 en M4             | `anthropic-messages` envía `thinking: { type: "disabled" }` salvo override y no produce sobre de replay (P54). Google sale de esta decisión con D302: sus pasos `thought` sí viajan en un sobre.                                                                                                                                                   |
 | D287 | Bedrock entra por gateway                  | La ruta `openai-compatible` contra un gateway cubre Bedrock en v1; el paquete nativo con SigV4 y `aws-eventstream` queda en P50 y no se promete. Cierra la contradicción entre §10 y la deuda P50.                                                                                                                                                 |
 | D284 | El plugin puede resolver sin entrada       | `ModelCatalogSource.entryFor` devuelve `undefined` para un string que el plugin acepta sin metadata —un preset opaco— y `warnings(model)` aporta avisos que no cambian la resolución (`:online`, `:thinking`, `:extended`, presets). Sin esa vía, un preset fallaría con `unknown_model`; una variante de catálogo ausente sigue fallando cerrada. |
+| D302 | Google habla Interactions stateless        | `google-interactions` sobre `POST /v1/interactions`, `store: false` y la historia en `input` como pasos; tools `{type: "function"}`; `function_call`/`function_result` con id del proveedor; stream con `step.delta` e `interaction.completed`; replay solo con los pasos `thought`. Retira GenerateContent y D285; corrige D286.                  |
+| D303 | La auditoría es opt-in                     | La línea de auditoría del transporte solo se imprime con `--verbose`: es un flag raíz del lanzador que llega al host por el layout. Sin él competía con la conversación en `repl`, `ask`, `serve` y el web. Los errores HTTP siguen yendo al log con `onResponseError`.                                                                            |
 
 ## 12. Riesgos
 
@@ -638,7 +656,7 @@ de alcance, que no bloquean M0:
 | P51   | Contenido multimodal en `Message` (bloques, imágenes) y el siguiente formato de sesión.                                            |
 | P52   | Montar el host de perfil en `repl` y `acp`, para dialectos instalables en todos los modos.                                         |
 | P53   | Inspección de presets de OpenRouter con management key.                                                                            |
-| P54   | Replay de razonamiento para Anthropic y Gemini; portabilidad del estado entre modelos. En v1 ambos dialectos lo desactivan (D286). |
+| P54   | Replay de razonamiento para Anthropic; portabilidad del estado entre modelos. Google ya reenvía sus pasos `thought` (D302).        |
 | P55   | Coste por sesión y facturación desde el catálogo.                                                                                  |
 | P56   | Reintento de llamadas como capacidad aparte: el transporte no reintenta (D280).                                                    |
 | P57   | Keychain o secret service del SO y OAuth para credenciales; hoy el almacén es un archivo `0600`.                                   |

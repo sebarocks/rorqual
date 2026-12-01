@@ -676,6 +676,7 @@ explícito siempre gana, así que `--profile minimal` es la vuelta al contexto s
 | `--show <modo> --profile <nombre>` | Valida la selección y el cierre **sin montar**; `--json` lo da como dato. |
 | `--local`                          | Mueve sesiones, extensiones y reglas a `<workspace>/.rorqual`.            |
 | `--sessions <dir>`                 | Fija la raíz de sesiones; gana al perfil y al home.                       |
+| `--verbose`                        | Imprime la auditoría de cada petición al proveedor: ruta, origen, estado. |
 
 Reglas que conviene conocer:
 

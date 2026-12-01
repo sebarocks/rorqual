@@ -1,7 +1,7 @@
 /**
  * `connect` de `llm-google` (M4, D279).
  *
- * `GET /v1beta/models` de Google entrega, por modelo, `inputTokenLimit`, `outputTokenLimit`,
+ * `GET /v1/models` de Google entrega, por modelo, `inputTokenLimit`, `outputTokenLimit`,
  * `supportedGenerationMethods` y `thinking`. Este módulo lo traduce a `ModelCatalogEntry`; el kernel
  * valida, hashea, diffea y persiste. Una ventana que no sea un entero positivo creíble se descarta:
  * la tabla pineada y models.dev la completan.
@@ -54,7 +54,7 @@ export function connectGoogle(
     const response = await transport.send({
       route: context.route,
       method: "GET",
-      url: endpointUrl(context.route, `v1beta/models?pageSize=${PAGE_SIZE}`),
+      url: endpointUrl(context.route, `v1/models?pageSize=${PAGE_SIZE}`),
       headers: { accept: "application/json" },
       framing: "json",
     })
@@ -93,23 +93,23 @@ function readModels(body: string): readonly GoogleModel[] {
   try {
     payload = JSON.parse(body)
   } catch {
-    throw new HarnessError("invalid_input", "GET /v1beta/models did not return valid JSON")
+    throw new HarnessError("invalid_input", "GET /v1/models did not return valid JSON")
   }
   if (!isRecord(payload)) {
-    throw new HarnessError("invalid_input", "GET /v1beta/models did not return a JSON object")
+    throw new HarnessError("invalid_input", "GET /v1/models did not return a JSON object")
   }
   const models = payload.models
   if (!Array.isArray(models)) {
-    throw new HarnessError("invalid_input", 'GET /v1beta/models did not return a "models" list')
+    throw new HarnessError("invalid_input", 'GET /v1/models did not return a "models" list')
   }
   return models.map((item) => {
     if (!isRecord(item)) {
-      throw new HarnessError("invalid_input", "GET /v1beta/models returned a non-object entry")
+      throw new HarnessError("invalid_input", "GET /v1/models returned a non-object entry")
     }
     if (typeof item.name !== "string" || item.name.length === 0) {
       throw new HarnessError(
         "invalid_input",
-        "GET /v1beta/models returned a model without a string name",
+        "GET /v1/models returned a model without a string name",
       )
     }
     // Un campo opcional ausente o `null` cuenta como no reportado; el resto se valida.
@@ -119,7 +119,7 @@ function readModels(body: string): readonly GoogleModel[] {
     ) {
       throw new HarnessError(
         "invalid_input",
-        `GET /v1beta/models returned an invalid baseModelId for "${item.name}"`,
+        `GET /v1/models returned an invalid baseModelId for "${item.name}"`,
       )
     }
     // La ventana es la única metadata que se tolera inválida: se descarta para que la tabla
@@ -138,7 +138,7 @@ function readModels(body: string): readonly GoogleModel[] {
       ) {
         throw new HarnessError(
           "invalid_input",
-          `GET /v1beta/models returned invalid supportedGenerationMethods for "${item.name}"`,
+          `GET /v1/models returned invalid supportedGenerationMethods for "${item.name}"`,
         )
       }
       methods = rawMethods.filter((entry): entry is string => typeof entry === "string")
@@ -147,7 +147,7 @@ function readModels(body: string): readonly GoogleModel[] {
     if (thinking !== undefined && typeof thinking !== "boolean") {
       throw new HarnessError(
         "invalid_input",
-        `GET /v1beta/models returned an invalid thinking flag for "${item.name}"`,
+        `GET /v1/models returned an invalid thinking flag for "${item.name}"`,
       )
     }
     return {
@@ -172,21 +172,25 @@ function positiveInteger(value: unknown, name: string, field: string): number | 
   if (typeof value !== "number" || !Number.isInteger(value) || value <= 0) {
     throw new HarnessError(
       "invalid_input",
-      `GET /v1beta/models returned an invalid ${field} for "${name}"`,
+      `GET /v1/models returned an invalid ${field} for "${name}"`,
     )
   }
   return value
 }
 
 /**
- * `true` si el modelo sirve `generateContent`.
+ * `true` si el modelo sirve generación por texto.
  *
  * Sin `supportedGenerationMethods` no se descarta nada: el campo es opcional y su ausencia no es una
  * negativa. Con el campo presente, un modelo que solo hace `embedContent` no pertenece al catálogo
- * de un dialecto de generación.
+ * de un dialecto de generación. El listado sigue publicando el método viejo (`generateContent`) para
+ * los mismos modelos que atiende Interactions, así que se acepta cualquiera de los dos nombres.
  */
 function generationCapable(methods: readonly string[] | undefined): boolean {
-  return methods === undefined || methods.includes("generateContent")
+  if (methods === undefined) return true
+  return methods.some((method) =>
+    method === "generateContent" || method === "createInteraction" || method === "interactions"
+  )
 }
 
 /**

@@ -1,10 +1,10 @@
 /**
- * Costuras del transporte para `llm-google` (M4).
+ * Costuras del transporte para `llm-google` (M4, D302).
  *
  * El dialecto no hace `fetch`: pide al kernel que envíe y lee frames. Aquí se arma la URL —mismo
- * origen que el `baseUrl` de la ruta, con el modelo en la ruta y no en el cuerpo— y se traduce un
- * estado no exitoso a un error sin el cuerpo crudo, que puede citar credenciales o detalles
- * internos.
+ * origen que el `baseUrl` de la ruta, con la versión estable y el recurso `interactions`— y se
+ * traduce un estado no exitoso a un error sin el cuerpo crudo, que puede citar credenciales o
+ * detalles internos.
  */
 import {
   HarnessError,
@@ -39,7 +39,7 @@ export function requireTransport(
 }
 
 /**
- * Id del modelo tal como viaja en la ruta: sin el prefijo `models/`.
+ * Id del modelo tal como viaja en el cuerpo: sin el prefijo `models/`.
  *
  * El listado de Google devuelve `models/gemini-2.5-pro`, pero las peticiones y el catálogo usan
  * `gemini-2.5-pro`. Quitar el prefijo es idempotente: `gemini-2.5-pro` se queda igual.
@@ -50,16 +50,15 @@ export function normalizeGoogleModel(model: string): string {
 }
 
 /**
- * URL de `generateContent` o de `streamGenerateContent`.
+ * URL de `POST /v1/interactions`.
  *
- * El id del modelo se codifica —un id con `/` no debe abrir un segmento nuevo— y el stream pide
- * `alt=sse`, que es el único framing de eventos que este dialecto lee.
+ * La versión estable es `v1` (corte 0): la referencia de `v1` declara los mismos campos que usa el
+ * dialecto —`input` con pasos, `system_instruction`, `tools`, `generation_config`, `stream`,
+ * `store`— y los mismos eventos de stream. El stream no cambia de endpoint: pide `stream: true` en
+ * el cuerpo. `baseUrl` sigue permitiendo un proxy del despliegue.
  */
-export function generateContentUrl(route: RoutePreset, model: string, stream: boolean): string {
-  const id = encodeURIComponent(normalizeGoogleModel(model))
-  const method = stream ? "streamGenerateContent" : "generateContent"
-  const query = stream ? "?alt=sse" : ""
-  return endpointUrl(route, `v1beta/models/${id}:${method}${query}`)
+export function interactionsUrl(route: RoutePreset): string {
+  return endpointUrl(route, "v1/interactions")
 }
 
 /** Cuerpo completo de una respuesta ya enmarcada como `json`. */

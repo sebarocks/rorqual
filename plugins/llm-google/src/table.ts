@@ -1,11 +1,11 @@
 /**
  * Snapshot pineado de `llm-google` (M4, D270).
  *
- * `GET /v1beta/models` de Google entrega el listado vivo con `inputTokenLimit` y
- * `outputTokenLimit`; este snapshot es el piso que existe sin red y sin credencial. La tabla agrega
- * lo que el listado no dice —precio de referencia, modalidades, estado y fecha de publicación— y
- * declara `endpoints: ["generateContent"]` porque el dialecto nativo no habla Chat Completions ni
- * Responses.
+ * `GET /v1/models` de Google entrega el listado vivo con `inputTokenLimit` y `outputTokenLimit`;
+ * este snapshot es el piso que existe sin red y sin credencial. La tabla agrega lo que el listado no
+ * dice —precio de referencia, modalidades, estado y fecha de publicación— y declara
+ * `endpoints: ["interactions"]` porque el dialecto del paquete no habla Chat Completions,
+ * Responses ni el GenerateContent retirado.
  *
  * La tabla no es la identidad del modelo: un modelo declarado por el despliegue que no figure aquí
  * se agrega con la metadata que el operador conozca, y un id desconocido sin declaración falla
@@ -23,14 +23,14 @@ export const GOOGLE_TABLE_SOURCE = "llm-google@0.1.0"
  * su cabecera y `providers list` lo publica. Una prueba del paquete comprueba que corresponde a las
  * filas actuales; regenerarlo es parte del release.
  */
-export const GOOGLE_TABLE_HASH = "fea3dab27fcd6d19639f26687e87dff0d16dc760af1f819cae9739499e366809"
+export const GOOGLE_TABLE_HASH = "ba2fa2c095e14ed88124f85a4cb6e1637eadcb584a3e87a841c8798a0de2ad6a"
 
 /** Una fila del snapshot: el id exacto que Gemini entiende y su metadata declarada. */
 export interface GoogleModelRow {
   readonly id: string
   readonly contextWindow: number
   readonly maxOutput: number
-  /** Dialectos del modelo; `generateContent` es el único que este paquete habla. */
+  /** Dialectos del modelo; `interactions` es el único que este paquete habla. */
   readonly endpoints: readonly string[]
   readonly inputModalities?: readonly string[]
   readonly tools: boolean
@@ -47,7 +47,7 @@ const ROWS: readonly GoogleModelRow[] = [
     id: "gemini-2.5-pro",
     contextWindow: 1_048_576,
     maxOutput: 65_536,
-    endpoints: ["generateContent"],
+    endpoints: ["interactions"],
     inputModalities: ["text", "image", "file", "audio", "video"],
     tools: true,
     reasoning: true,
@@ -59,7 +59,7 @@ const ROWS: readonly GoogleModelRow[] = [
     id: "gemini-2.5-flash",
     contextWindow: 1_048_576,
     maxOutput: 65_536,
-    endpoints: ["generateContent"],
+    endpoints: ["interactions"],
     inputModalities: ["text", "image", "file", "audio", "video"],
     tools: true,
     reasoning: true,
@@ -71,7 +71,7 @@ const ROWS: readonly GoogleModelRow[] = [
     id: "gemini-4-neon",
     contextWindow: 1_048_576,
     maxOutput: 943_718,
-    endpoints: ["generateContent"],
+    endpoints: ["interactions"],
     inputModalities: ["audio", "file", "image", "text", "video"],
     tools: true,
     reasoning: true,
@@ -143,7 +143,7 @@ function deploymentEntry(
     id,
     ...(options.contextWindow === undefined ? {} : { contextWindow: options.contextWindow }),
     ...(options.maxOutput === undefined ? {} : { maxOutput: options.maxOutput }),
-    endpoints: ["generateContent"],
+    endpoints: ["interactions"],
     provenance: {
       ...(options.contextWindow === undefined ? {} : { contextWindow: "deployment" }),
       ...(options.maxOutput === undefined ? {} : { maxOutput: "deployment" }),

@@ -51,6 +51,12 @@ export const ROOT_FLAGS: readonly FlagSpec[] = [
     default: false,
   },
   {
+    name: "verbose",
+    kind: "boolean",
+    description: "Diagnóstico de proveedores: imprime ruta, origen y estado de cada petición",
+    default: false,
+  },
+  {
     name: "provider",
     kind: "string",
     description: "Ruta (proveedor) del modelo; forma par con --model (D275)",
@@ -347,6 +353,7 @@ function readRoot(
       seed?.root?.executionMode ??
       executionMode) as ExecutionMode,
     local: provided.get("local") === true,
+    verbose: provided.get("verbose") === true,
     ...(llm === undefined ? {} : { llm }),
   }
 }

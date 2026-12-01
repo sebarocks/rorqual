@@ -1,10 +1,15 @@
 /**
- * Pruebas de `llm-google` (M4).
+ * Pruebas de `llm-google` (M4, D302).
  *
  * Cubren el criterio de la etapa sin red real: el catálogo pineado resuelve una ref y falla cerrado
- * con un id desconocido, el cuerpo traduce turnos y tools al cable de Gemini, el stream ignora los
- * pensamientos y cierra con un único `done`, y `connect` traduce el listado vivo sin persistir nada
- * cuando el esquema no cuadra. El transporte es del kernel y aquí se sustituye su `fetch`.
+ * con un id desconocido; el cuerpo es una interacción stateless (`store: false`, historia completa
+ * en `input`); el stream traduce los eventos de la API y cierra con `interaction.completed`; el
+ * dialecto retirado falla con un mensaje accionable; y `connect` traduce el listado vivo sin
+ * persistir nada cuando el esquema no cuadra. El transporte es del kernel y aquí se sustituye su
+ * `fetch`.
+ *
+ * Los cuerpos y eventos de las pruebas siguen la forma de la referencia oficial de la API
+ * (`/v1/interactions` y `/v1/models`), no una invención del dialecto.
  */
 import {
   assert,
@@ -21,14 +26,17 @@ import {
   modelService,
 } from "@rorqual/harness"
 import {
-  fromGooglePayload,
-  generateContentUrl,
+  fromGoogleInteraction,
   GOOGLE_GENERATE_CONTENT,
+  GOOGLE_INTERACTIONS,
   GOOGLE_TABLE_HASH,
   GOOGLE_TABLE_SOURCE,
-  googleGenerateContentBody,
+  googleDialects,
+  googleInputSteps,
+  googleInteractionsBody,
   googlePinnedEntries,
   googleProvider,
+  interactionsUrl,
   normalizeGoogleModel,
 } from "../mod.ts"
 
@@ -40,6 +48,13 @@ const TOOL = {
     properties: { q: { type: "string" } },
     required: ["q"],
   },
+}
+
+/** Paso `thought` de la fixture: es el único estado opaco que viaja en el sobre. */
+const THOUGHT = {
+  type: "thought",
+  signature: "sig-1",
+  summary: [{ type: "text", text: "pensando" }],
 }
 
 interface Captured {
@@ -80,6 +95,11 @@ function sseResponse(events: readonly string[]): Response {
   })
 }
 
+/** Un frame SSE con nombre de evento y JSON; el nombre se repite dentro del cuerpo. */
+function sse(event: string, payload: Record<string, unknown>): string {
+  return `event: ${event}\ndata: ${JSON.stringify({ ...payload, event_type: event })}\n\n`
+}
+
 function service(
   options: {
     readonly captureFetch?: typeof globalThis.fetch
@@ -91,7 +111,7 @@ function service(
     readonly onResponseError?: (info: { readonly status: number; readonly body: string }) => void
   } = {},
 ): { readonly models: ModelService; readonly calls: Captured[] } {
-  const captured = capture(() => jsonResponse({ candidates: [] }))
+  const captured = capture(() => jsonResponse({ id: "int_0", status: "completed", steps: [] }))
   return {
     models: modelService({
       providers: [googleProvider({
@@ -118,7 +138,7 @@ Deno.test("llm-google: el catálogo pineado resuelve la ref y publica su ruta", 
   assertEquals(pro.catalogId, "gemini-2.5-pro")
   assertEquals(pro.contextWindow, 1_048_576)
   assertEquals(pro.maxOutput, 65_536)
-  assertEquals(pro.endpoints, ["generateContent"])
+  assertEquals(pro.endpoints, ["interactions"])
   assertEquals(pro.inputModalities, ["text", "image", "file", "audio", "video"])
   assertEquals(pro.supportsTools, true)
   assertEquals(pro.supportsReasoning, true)
@@ -134,7 +154,7 @@ Deno.test("llm-google: el catálogo pineado resuelve la ref y publica su ruta", 
   const route = models.providers().find((candidate) => candidate.route === "google")
   assertEquals(route?.source, "pinned")
   assertEquals(route?.hash, GOOGLE_TABLE_HASH)
-  assertEquals(route?.dialect, "google-generate-content")
+  assertEquals(route?.dialect, GOOGLE_INTERACTIONS)
   assertEquals(route?.baseUrl, "https://generativelanguage.googleapis.com")
   assertEquals(route?.credential?.store, "google")
   assertEquals(route?.credential?.env, ["GOOGLE_API_KEY", "GEMINI_API_KEY"])
@@ -156,7 +176,7 @@ Deno.test("llm-google: un id fuera de la tabla falla cerrado y el despliegue lo 
   assertEquals(added.contextWindow, 123_456)
   assertEquals(added.maxOutput, undefined)
   assertEquals(added.provenance?.contextWindow, "deployment")
-  assertEquals(added.endpoints, ["generateContent"])
+  assertEquals(added.endpoints, ["interactions"])
 
   // El operador también pisa la ventana de una fila conocida.
   const overridden = service({ model: "gemini-2.5-pro", maxOutput: 4_096 })
@@ -166,11 +186,11 @@ Deno.test("llm-google: un id fuera de la tabla falla cerrado y el despliegue lo 
   assertEquals(row.contextWindow, 1_048_576)
 })
 
-Deno.test("llm-google: generateContent arma el cuerpo y funde los turnos", async () => {
-  const captured = capture(() => jsonResponse({ candidates: [{ content: { parts: [] } }] }))
+Deno.test("llm-google: el cuerpo es una interacción stateless con pasos y tools", async () => {
+  const captured = capture(() => jsonResponse({ id: "int_1", status: "completed", steps: [] }))
   const { models } = service({
     captureFetch: captured.fetch,
-    params: { temperature: 0.2, maxOutputTokens: 100 },
+    params: { temperature: 0.2, max_output_tokens: 100 },
   })
   const { llm } = models.resolve({ provider: "google", model: "gemini-2.5-pro" })
   await llm.complete({
@@ -180,62 +200,61 @@ Deno.test("llm-google: generateContent arma el cuerpo y funde los turnos", async
       {
         role: "assistant",
         content: "",
-        toolCalls: [
-          { id: "call_abc", name: "buscar", input: { q: "x" } },
-          { id: "gcall_2", name: "buscar", input: { q: "y" } },
-        ],
+        toolCalls: [{ id: "call_abc", name: "buscar", input: { q: "x" } }],
       },
       { role: "tool", content: '{"ok":true}', toolCallId: "call_abc" },
-      { role: "tool", content: "listo", toolCallId: "gcall_2" },
     ],
     tools: [TOOL],
   })
 
   const call = captured.calls[0]
-  assertEquals(
-    call.url,
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent",
-  )
+  assertEquals(call.url, "https://generativelanguage.googleapis.com/v1/interactions")
   assertEquals(call.headers["x-goog-api-key"], "goog-test")
   assertEquals(call.headers.authorization, undefined)
   assertEquals(call.headers.accept, "application/json")
-  assertEquals(call.body.systemInstruction, { parts: [{ text: "eres útil" }] })
-  // El id del modelo lo declaró el modelo y se conserva; el sintetizado no se repite, y el
-  // `functionResponse` viaja sin id cuando el id era inventado (se empareja por nombre).
-  assertEquals(call.body.contents, [
-    { role: "user", parts: [{ text: "busca" }] },
+  assertEquals(call.body.model, "gemini-2.5-pro")
+  assertEquals(call.body.store, false)
+  assertEquals(call.body.stream, undefined)
+  assertEquals(call.body.system_instruction, "eres útil")
+  // La historia viaja completa en `input`: user_input, la llamada y su resultado con `call_id`.
+  assertEquals(call.body.input, [
+    { type: "user_input", content: [{ type: "text", text: "busca" }] },
+    { type: "function_call", id: "call_abc", name: "buscar", arguments: { q: "x" } },
     {
-      role: "model",
-      parts: [
-        { functionCall: { name: "buscar", args: { q: "x" }, id: "call_abc" } },
-        { functionCall: { name: "buscar", args: { q: "y" } } },
-      ],
-    },
-    {
-      role: "user",
-      parts: [
-        { functionResponse: { name: "buscar", response: { ok: true }, id: "call_abc" } },
-        { functionResponse: { name: "buscar", response: { result: "listo" } } },
-      ],
+      type: "function_result",
+      name: "buscar",
+      call_id: "call_abc",
+      result: [{ type: "text", text: '{"ok":true}' }],
     },
   ])
   assertEquals(call.body.tools, [{
-    functionDeclarations: [{
-      name: "buscar",
-      description: "Busca en el proyecto",
-      parameters: TOOL.inputSchema,
-    }],
+    type: "function",
+    name: "buscar",
+    description: "Busca en el proyecto",
+    parameters: TOOL.inputSchema,
   }])
-  assertEquals(call.body.generationConfig, { temperature: 0.2, maxOutputTokens: 100 })
-  assertEquals(call.body.model, undefined)
-  assertEquals(call.body.stream, undefined)
+  // `temperature` no viaja: la API no la declara y Gemini 4 la ignora.
+  assertEquals(call.body.generation_config, { max_output_tokens: 100 })
 })
 
-Deno.test("llm-google: un resultado de tool sin nombre ni llamada previa falla explícito", async () => {
-  const captured = capture(() => jsonResponse({ candidates: [{ content: { parts: [] } }] }))
+Deno.test("llm-google: un resultado de tool sin id o sin nombre falla explícito", async () => {
+  const captured = capture(() => jsonResponse({ id: "int_1", status: "completed", steps: [] }))
   const { models } = service({ captureFetch: captured.fetch })
   const { llm } = models.resolve({ provider: "google", model: "gemini-2.5-pro" })
-  const error = await assertRejects(() =>
+
+  const noId = await assertRejects(() =>
+    llm.complete({
+      messages: [
+        { role: "user", content: "x" },
+        { role: "tool", content: "listo" },
+      ],
+      tools: [],
+    })
+  ) as Error
+  assertEquals((noId as { code?: string }).code, "invalid_input")
+  assertStringIncludes(noId.message, "toolCallId")
+
+  const unknown = await assertRejects(() =>
     llm.complete({
       messages: [
         { role: "user", content: "x" },
@@ -244,40 +263,36 @@ Deno.test("llm-google: un resultado de tool sin nombre ni llamada previa falla e
       tools: [],
     })
   ) as Error
-  assertEquals((error as { code?: string }).code, "invalid_input")
-  assertStringIncludes(error.message, "call_desconocido")
+  assertEquals((unknown as { code?: string }).code, "invalid_input")
+  assertStringIncludes(unknown.message, "call_desconocido")
   assertEquals(captured.calls.length, 0)
 })
 
-Deno.test("llm-google: sin overrides el maxOutputTokens sale del catálogo", async () => {
-  const captured = capture(() => jsonResponse({ candidates: [{ content: { parts: [] } }] }))
+Deno.test("llm-google: sin overrides el max_output_tokens sale del catálogo", async () => {
+  const captured = capture(() => jsonResponse({ id: "int_1", status: "completed", steps: [] }))
   const { models } = service({ captureFetch: captured.fetch })
   const { llm } = models.resolve({ provider: "google", model: "gemini-4-neon" })
   await llm.complete({ messages: [{ role: "user", content: "x" }], tools: [] })
-  assertEquals(captured.calls[0].body.generationConfig, { maxOutputTokens: 943_718 })
+  assertEquals(captured.calls[0].body.generation_config, { max_output_tokens: 943_718 })
   assertEquals(captured.calls[0].body.tools, undefined)
-  assertEquals(captured.calls[0].body.systemInstruction, undefined)
+  assertEquals(captured.calls[0].body.system_instruction, undefined)
 })
 
-Deno.test("llm-google: la respuesta completa trae texto, tools, uso y el turno", async () => {
+Deno.test("llm-google: la respuesta completa trae pasos, uso, id y sobre de replay", async () => {
   const captured = capture(() =>
     jsonResponse({
-      responseId: "resp-1",
-      candidates: [{
-        content: {
-          parts: [
-            { text: "voy" },
-            { functionCall: { name: "buscar", args: { q: "x" }, id: "call_abc" } },
-            { functionCall: { name: "buscar", args: { q: "y" } } },
-          ],
-        },
-        finishReason: "STOP",
-      }],
-      usageMetadata: {
-        promptTokenCount: 3,
-        candidatesTokenCount: 4,
-        cachedContentTokenCount: 1,
-        thoughtsTokenCount: 2,
+      id: "int_1",
+      status: "requires_action",
+      steps: [
+        THOUGHT,
+        { type: "model_output", content: [{ type: "text", text: "voy" }] },
+        { type: "function_call", id: "fc_1", name: "buscar", arguments: { q: "x" } },
+      ],
+      usage: {
+        total_input_tokens: 3,
+        total_output_tokens: 4,
+        total_cached_tokens: 1,
+        total_thought_tokens: 2,
       },
     })
   )
@@ -288,29 +303,97 @@ Deno.test("llm-google: la respuesta completa trae texto, tools, uso y el turno",
     tools: [TOOL],
   })
   assertEquals(response.content, "voy")
-  assertEquals(response.toolCalls, [
-    { id: "call_abc", name: "buscar", input: { q: "x" } },
-    { id: "gcall_2", name: "buscar", input: { q: "y" } },
-  ])
-  // `total` no se emite: Gemini no lo reporta.
+  assertEquals(response.toolCalls, [{ id: "fc_1", name: "buscar", input: { q: "x" } }])
+  // `total` no se emite: el contrato lo deja opcional y el dialecto no lo inventa.
   assertEquals(response.usage, { input: 3, output: 4, cachedInput: 1, reasoning: 2 })
-  assertEquals(response.served, { generationId: "resp-1" })
-  assertEquals(response.replay, undefined)
+  assertEquals(response.served, { generationId: "int_1" })
+  // El sobre guarda solo el paso opaco: el texto y la llamada se reconstruyen del transcript.
+  assertEquals(response.replay, {
+    dialect: GOOGLE_INTERACTIONS,
+    model: "gemini-2.5-pro",
+    responseId: "int_1",
+    items: [THOUGHT],
+  })
   assertEquals(response.turn, {
     model: { provider: "google", model: "gemini-2.5-pro" },
-    dialect: "google-generate-content",
-    generationId: "resp-1",
+    dialect: "google-interactions",
+    generationId: "int_1",
   })
 })
 
-Deno.test("llm-google: el stream ignora pensamientos y cierra con un solo done", async () => {
+Deno.test("llm-google: el replay reenvía el pensamiento y no duplica el texto", () => {
+  const items = [
+    { type: "user_input", content: [{ type: "text", text: "busca" }] },
+    THOUGHT,
+    { type: "model_output", content: [{ type: "text", text: "voy" }] },
+    { type: "function_call", id: "fc_1", name: "buscar", arguments: { q: "x" } },
+    {
+      type: "function_result",
+      name: "buscar",
+      call_id: "fc_1",
+      result: [{ type: "text", text: '{"ok":true}' }],
+    },
+  ]
+  const replay = {
+    dialect: GOOGLE_INTERACTIONS,
+    model: "gemini-2.5-pro",
+    responseId: "int_1",
+    items: [THOUGHT],
+  }
+
+  const steps = googleInputSteps([
+    { role: "system", content: "eres útil" },
+    { role: "user", content: "busca" },
+    {
+      role: "assistant",
+      content: "voy",
+      toolCalls: [{ id: "fc_1", name: "buscar", input: { q: "x" } }],
+      replay,
+    },
+    { role: "tool", content: '{"ok":true}', toolCallId: "fc_1" },
+  ], "gemini-2.5-pro")
+  assertEquals(steps, items)
+
+  // Un sobre de otro modelo se descarta; el turno se reconstruye sin el paso de pensamiento.
+  const other = googleInputSteps([
+    { role: "user", content: "busca" },
+    {
+      role: "assistant",
+      content: "voy",
+      toolCalls: [{ id: "fc_1", name: "buscar", input: { q: "x" } }],
+      replay,
+    },
+  ], "gemini-4-neon")
+  assertEquals(other, [
+    { type: "user_input", content: [{ type: "text", text: "busca" }] },
+    { type: "model_output", content: [{ type: "text", text: "voy" }] },
+    { type: "function_call", id: "fc_1", name: "buscar", arguments: { q: "x" } },
+  ])
+})
+
+Deno.test("llm-google: el stream traduce texto, uso, id y pensamiento", async () => {
   const captured = capture(() =>
     sseResponse([
-      'data: {"responseId":"resp-s","candidates":[{"content":{"parts":[{"text":"ho","thought":true}]}}]}\n\n',
-      'data: {"candidates":[{"content":{"parts":[{"text":"ho"}]}}]}\n\n',
-      'data: {"candidates":[{"content":{"parts":[{"text":"la"}]}}]}\n\n',
-      'data: {"candidates":[{"content":{"parts":[{"functionCall":{"name":"buscar","args":{"q":"x"},"id":"call_s"},"thoughtSignature":"sig-stream"}]}}]}\n\n',
-      'data: {"responseId":"resp-s","candidates":[{"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":1,"candidatesTokenCount":2}}\n\n',
+      sse("interaction.created", { interaction: { id: "int_s", status: "in_progress" } }),
+      sse("step.start", { index: 0, step: { type: "thought" } }),
+      sse("step.delta", {
+        index: 0,
+        delta: { type: "thought_summary", content: { type: "text", text: "pensando" } },
+      }),
+      sse("step.delta", { index: 0, delta: { type: "thought_signature", signature: "sig-1" } }),
+      sse("step.stop", { index: 0 }),
+      sse("step.start", { index: 1, step: { type: "model_output" } }),
+      sse("step.delta", { index: 1, delta: { type: "text", text: "ho" } }),
+      sse("step.delta", { index: 1, delta: { type: "text", text: "la" } }),
+      sse("step.stop", { index: 1 }),
+      sse("interaction.completed", {
+        interaction: {
+          id: "int_s",
+          status: "completed",
+          usage: { total_input_tokens: 4, total_output_tokens: 2 },
+          steps: [THOUGHT, { type: "model_output", content: [{ type: "text", text: "hola" }] }],
+        },
+      }),
     ])
   )
   const { models } = service({ captureFetch: captured.fetch })
@@ -320,7 +403,6 @@ Deno.test("llm-google: el stream ignora pensamientos y cierra con un solo done",
   let done:
     | {
       readonly content?: string | null
-      readonly toolCalls?: readonly { id: string; name: string; input?: unknown }[]
       readonly usage?: { input: number; output: number }
       readonly served?: { generationId?: string }
       readonly replay?: { readonly items?: readonly unknown[] }
@@ -337,19 +419,108 @@ Deno.test("llm-google: el stream ignora pensamientos y cierra con un solo done",
   }
   assertEquals(deltas, ["ho", "la"])
   assertEquals(done?.content, "hola")
-  assertEquals(done?.toolCalls, [{ id: "call_s", name: "buscar", input: { q: "x" } }])
-  assertEquals(done?.usage, { input: 1, output: 2 })
-  assertEquals(done?.served, { generationId: "resp-s" })
-  assert(
-    done?.replay?.items?.some((part) =>
-      (part as { readonly thoughtSignature?: string }).thoughtSignature === "sig-stream"
-    ),
-  )
-  assertEquals(
-    captured.calls[0].url,
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:streamGenerateContent?alt=sse",
-  )
+  assertEquals(done?.usage, { input: 4, output: 2 })
+  assertEquals(done?.served, { generationId: "int_s" })
+  assertEquals(done?.replay?.items, [THOUGHT])
+  assertEquals(captured.calls[0].url, "https://generativelanguage.googleapis.com/v1/interactions")
+  assertEquals(captured.calls[0].body.stream, true)
   assertEquals(captured.calls[0].headers.accept, "text/event-stream")
+})
+
+Deno.test("llm-google: el stream arma la llamada desde arguments_delta si el cierre no trae pasos", async () => {
+  const captured = capture(() =>
+    sseResponse([
+      sse("step.start", {
+        index: 0,
+        step: { type: "function_call", id: "fc_9", name: "buscar" },
+      }),
+      sse("step.delta", { index: 0, delta: { type: "arguments_delta", arguments: '{"q":' } }),
+      sse("step.delta", { index: 0, delta: { type: "arguments_delta", arguments: '"x"}' } }),
+      sse("interaction.completed", {
+        interaction: {
+          id: "int_call",
+          status: "requires_action",
+          usage: { total_input_tokens: 2, total_output_tokens: 3 },
+        },
+      }),
+    ])
+  )
+  const { models } = service({ captureFetch: captured.fetch })
+  const { llm } = models.resolve({ provider: "google", model: "gemini-2.5-pro" })
+  let done:
+    | { readonly content?: string | null; readonly toolCalls?: readonly unknown[] }
+    | undefined
+  for await (const event of llm.stream!({ messages: [], tools: [TOOL] })) {
+    if (event.type === "done") done = event.response
+  }
+  assertEquals(done?.content, null)
+  assertEquals(done?.toolCalls, [{ id: "fc_9", name: "buscar", input: { q: "x" } }])
+})
+
+Deno.test("llm-google: el texto sin step.start se entrega y el de un pensamiento no", async () => {
+  const captured = capture(() =>
+    sseResponse([
+      // Un servidor que no anuncia el paso de salida igual manda el texto: no se pierde.
+      sse("step.delta", { index: 0, delta: { type: "text", text: "sin " } }),
+      sse("step.delta", { index: 0, delta: { type: "text", text: "paso" } }),
+      // El texto de un paso de pensamiento no es contenido del contrato.
+      sse("step.start", { index: 1, step: { type: "thought" } }),
+      sse("step.delta", { index: 1, delta: { type: "text", text: "razonamiento" } }),
+      sse("interaction.completed", {
+        interaction: { id: "int_fallback", status: "completed" },
+      }),
+    ])
+  )
+  const { models } = service({ captureFetch: captured.fetch })
+  const { llm } = models.resolve({ provider: "google", model: "gemini-2.5-pro" })
+  const deltas: string[] = []
+  let content: string | null | undefined
+  for await (const event of llm.stream!({ messages: [], tools: [] })) {
+    if (event.type === "content") deltas.push(event.text)
+    else content = event.response.content
+  }
+  assertEquals(deltas, ["sin ", "paso"])
+  assertEquals(content, "sin paso")
+})
+
+Deno.test("llm-google: un stream sin interaction.completed falla cerrado", async () => {
+  const captured = capture(() =>
+    sseResponse([
+      sse("step.start", { index: 0, step: { type: "model_output" } }),
+      sse("step.delta", { index: 0, delta: { type: "text", text: "parcial" } }),
+    ])
+  )
+  const { models } = service({ captureFetch: captured.fetch })
+  const { llm } = models.resolve({ provider: "google", model: "gemini-2.5-pro" })
+  const error = await assertRejects(async () => {
+    for await (const _ of llm.stream!({ messages: [], tools: [] })) {
+      // El texto parcial se entrega; el cierre falta.
+    }
+  }) as Error
+  assertStringIncludes(error.message, "interaction.completed")
+})
+
+Deno.test("llm-google: unos argumentos de tool inválidos en el stream fallan cerrado", async () => {
+  const captured = capture(() =>
+    sseResponse([
+      sse("step.start", {
+        index: 0,
+        step: { type: "function_call", id: "fc_1", name: "buscar" },
+      }),
+      sse("step.delta", { index: 0, delta: { type: "arguments_delta", arguments: "{roto" } }),
+      sse("interaction.completed", {
+        interaction: { id: "int_x", status: "requires_action" },
+      }),
+    ])
+  )
+  const { models } = service({ captureFetch: captured.fetch })
+  const { llm } = models.resolve({ provider: "google", model: "gemini-2.5-pro" })
+  const error = await assertRejects(async () => {
+    for await (const _ of llm.stream!({ messages: [], tools: [] })) {
+      // sin texto: el fallo llega al cerrar
+    }
+  }) as Error
+  assertStringIncludes(error.message, "invalid JSON arguments")
 })
 
 Deno.test("llm-google: un estado no exitoso falla sin propagar el cuerpo", async () => {
@@ -368,18 +539,14 @@ Deno.test("llm-google: un estado no exitoso falla sin propagar el cuerpo", async
   assertEquals(seen, [{ status: 429, body: JSON.stringify({ error: { message: "cuota" } }) }])
 })
 
-Deno.test("llm-google: un error o un bloqueo en el cuerpo es un fallo", async () => {
+Deno.test("llm-google: un error o un estado terminal en el cuerpo es un fallo", async () => {
   const cases: readonly { payload: unknown; expected: string }[] = [
     { payload: { error: { message: "API key not valid" } }, expected: "API key not valid" },
+    { payload: { id: "int_x", status: "failed" }, expected: "LLM interaction failed" },
+    { payload: { id: "int_x", status: "cancelled" }, expected: "was cancelled" },
     {
-      payload: { promptFeedback: { blockReason: "SAFETY" } },
-      expected: "blocked: SAFETY",
-    },
-    {
-      payload: {
-        candidates: [{ content: { parts: [] }, finishReason: "SAFETY" }],
-      },
-      expected: "blocked: SAFETY",
+      payload: { id: "int_x", status: "completed" },
+      expected: "did not contain steps",
     },
   ]
   for (const item of cases) {
@@ -391,19 +558,30 @@ Deno.test("llm-google: un error o un bloqueo en el cuerpo es un fallo", async ()
     ) as Error
     assertStringIncludes(error.message, item.expected)
   }
+})
 
-  // Un bloqueo también puede llegar dentro del stream, con estado 200.
+Deno.test("llm-google: el evento error del stream va al log y no al error del run", async () => {
+  const seen: { status: number; body: string }[] = []
   const captured = capture(() =>
-    sseResponse(['data: {"promptFeedback":{"blockReason":"PROHIBITED_CONTENT"}}\n\n'])
+    sseResponse([
+      sse("error", {
+        error: { code: "not_found", message: "Failed to get completed interaction." },
+      }),
+    ])
   )
-  const { models } = service({ captureFetch: captured.fetch })
+  const { models } = service({
+    captureFetch: captured.fetch,
+    onResponseError: (info) => seen.push({ status: info.status, body: info.body }),
+  })
   const { llm } = models.resolve({ provider: "google", model: "gemini-2.5-pro" })
   const error = await assertRejects(async () => {
     for await (const _ of llm.stream!({ messages: [], tools: [] })) {
       throw new Error("no debe entregar eventos")
     }
   }) as Error
-  assertStringIncludes(error.message, "PROHIBITED_CONTENT")
+  assertStringIncludes(error.message, "LLM request failed: Failed to get completed interaction.")
+  assertEquals(seen.length, 1)
+  assertStringIncludes(seen[0].body, "Failed to get completed interaction.")
 })
 
 Deno.test("llm-google: sin credencial la llamada falla nombrando el almacén y las variables", async () => {
@@ -418,22 +596,19 @@ Deno.test("llm-google: sin credencial la llamada falla nombrando el almacén y l
   assertStringIncludes(error.message, "$GEMINI_API_KEY")
 })
 
-Deno.test("llm-google: el id del modelo se normaliza y se codifica en la ruta", () => {
+Deno.test("llm-google: la URL es la de la versión estable y el modelo no viaja en ella", () => {
   assertEquals(normalizeGoogleModel("models/gemini-2.5-pro"), "gemini-2.5-pro")
   assertEquals(normalizeGoogleModel("gemini-2.5-pro"), "gemini-2.5-pro")
   const route = {
     id: "google",
-    dialect: "google-generate-content",
+    dialect: GOOGLE_INTERACTIONS,
     baseUrl: "https://generativelanguage.googleapis.com/",
   }
   assertEquals(
-    generateContentUrl(route, "models/gemini-2.5-pro", false),
-    "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent",
+    interactionsUrl(route),
+    "https://generativelanguage.googleapis.com/v1/interactions",
   )
-  assertEquals(
-    generateContentUrl(route, "models/tuned/a", true),
-    "https://generativelanguage.googleapis.com/v1beta/models/tuned%2Fa:streamGenerateContent?alt=sse",
-  )
+  assertEquals(interactionsUrl(route).includes("gemini"), false)
 })
 
 /** Caché en memoria para el snapshot de `connect`; el kernel decide cuándo escribe. */
@@ -479,10 +654,10 @@ Deno.test("llm-google: connect traduce el listado vivo y persiste el snapshot", 
           supportedGenerationMethods: ["embedContent"],
         },
         {
-          name: "models/gemini-nuevo",
+          name: "models/gemini-interacciones",
           inputTokenLimit: 128_000,
           outputTokenLimit: 8_192,
-          supportedGenerationMethods: ["generateContent"],
+          supportedGenerationMethods: ["createInteraction"],
           thinking: false,
         },
       ],
@@ -504,11 +679,11 @@ Deno.test("llm-google: connect traduce el listado vivo y persiste el snapshot", 
   const diff = await models.connect!("google")
   assertEquals(
     captured.calls[0]?.url,
-    "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000",
+    "https://generativelanguage.googleapis.com/v1/models?pageSize=1000",
   )
   assertEquals(captured.calls[0]?.headers["x-goog-api-key"], "goog-test")
-  // El listado descarta lo que no sirve `generateContent` y agrega el id nuevo con lo que reporta.
-  assertEquals(diff.added, ["gemini-nuevo"])
+  // El listado descarta lo que no genera texto y agrega el id nuevo con lo que reporta.
+  assertEquals(diff.added, ["gemini-interacciones"])
   assertEquals(diff.removed.includes("gemini-2.5-flash"), true)
   assertEquals(diff.changed, [{ id: "gemini-2.5-pro", fields: ["contextWindow"] }])
 
@@ -522,7 +697,7 @@ Deno.test("llm-google: connect traduce el listado vivo y persiste el snapshot", 
   assertEquals(pro.provenance?.contextWindow, "google@connect")
   assertEquals(pro.cost, { input: 1.25, output: 10 })
 
-  const fresh = models.resolve({ provider: "google", model: "gemini-nuevo" }).info
+  const fresh = models.resolve({ provider: "google", model: "gemini-interacciones" }).info
   assertEquals(fresh.contextWindow, 128_000)
   assertEquals(fresh.maxOutput, 8_192)
   assertEquals(fresh.provenance?.contextWindow, "google@connect")
@@ -591,7 +766,7 @@ Deno.test("llm-google: un listado inválido no se persiste", async () => {
   assertEquals(models.providers()[0]?.source, "pinned")
 })
 
-Deno.test("llm-google: las declaraciones usan el subconjunto de Schema de Gemini", () => {
+Deno.test("llm-google: las declaraciones usan el subconjunto de Schema de Google", () => {
   const inputSchema = {
     type: "object",
     additionalProperties: false,
@@ -616,15 +791,16 @@ Deno.test("llm-google: las declaraciones usan el subconjunto de Schema de Gemini
     },
     required: ["mode"],
   }
-  const body = googleGenerateContentBody({
+  const body = googleInteractionsBody({
     request: {
       messages: [{ role: "user", content: "x" }],
       tools: [{ name: "t", inputSchema }],
     },
     context: { params: {}, model: "gemini-4-hydrogen" },
+    stream: false,
   })
-  const declarations =
-    (body.tools as { functionDeclarations: Record<string, unknown>[] }[])[0].functionDeclarations
+  const declarations = body.tools as Record<string, unknown>[]
+  assertEquals(declarations[0].type, "function")
   const parameters = declarations[0].parameters as Record<string, unknown>
   assertEquals(JSON.stringify(parameters).includes("additionalProperties"), false)
   assertEquals(parameters.type, "object")
@@ -644,75 +820,41 @@ Deno.test("llm-google: las declaraciones usan el subconjunto de Schema de Gemini
   })
 })
 
-Deno.test("llm-google: el replay devuelve el thoughtSignature en el turno siguiente", () => {
-  const parts = [
-    { text: "pensando", thought: true, thoughtSignature: "sig-1" },
-    {
-      functionCall: { name: "buscar", args: { q: "x" }, id: "call_1" },
-      thoughtSignature: "sig-1",
-    },
-  ]
-  const response = fromGooglePayload({
-    responseId: "resp-1",
-    candidates: [{ content: { parts }, finishReason: "STOP" }],
-    usageMetadata: { promptTokenCount: 1, candidatesTokenCount: 2 },
-  }, "gemini-4-hydrogen")
-  assertEquals(response.replay?.dialect, GOOGLE_GENERATE_CONTENT)
-  assertEquals(response.replay?.model, "gemini-4-hydrogen")
-  assertEquals(response.replay?.responseId, "resp-1")
-  assertEquals(response.replay?.items, parts)
-
-  const request = {
-    messages: [
-      { role: "user" as const, content: "x" },
+Deno.test("llm-google: una configuración con el dialecto retirado falla con mensaje accionable", () => {
+  const models = modelService({
+    providers: [
+      googleDialects(),
       {
-        role: "assistant" as const,
-        content: "",
-        toolCalls: [{ id: "call_1", name: "buscar", input: { q: "x" } }],
-        replay: response.replay!,
+        id: "legacy",
+        routes: [{
+          id: "google-vieja",
+          dialect: GOOGLE_GENERATE_CONTENT,
+          baseUrl: "https://generativelanguage.googleapis.com",
+        }],
       },
-      { role: "tool" as const, content: '{"ok":true}', toolCallId: "call_1" },
     ],
-    tools: [TOOL],
-  }
-  const body = googleGenerateContentBody({
-    request,
-    context: { params: {}, model: "gemini-4-hydrogen" },
+    transport: llmTransport({
+      fetch: () => Promise.resolve(jsonResponse({})),
+      credential: () => Promise.resolve("goog-test"),
+    }),
   })
-  assertEquals(body.contents, [
-    { role: "user", parts: [{ text: "x" }] },
-    { role: "model", parts },
-    {
-      role: "user",
-      parts: [{ functionResponse: { name: "buscar", response: { ok: true }, id: "call_1" } }],
-    },
-  ])
-
-  // Un sobre de otro modelo se descarta y el turno se reconstruye sin la firma.
-  const other = googleGenerateContentBody({
-    request,
-    context: { params: {}, model: "gemini-4-neon" },
-  })
-  assertEquals(JSON.stringify(other.contents).includes("sig-1"), false)
+  const error = assertThrows(() =>
+    models.resolve({ provider: "google-vieja", model: "gemini-2.5-pro" })
+  ) as Error
+  assertEquals((error as { code?: string }).code, "dialect_unsupported")
+  assertStringIncludes(error.message, GOOGLE_GENERATE_CONTENT)
+  assertStringIncludes(error.message, GOOGLE_INTERACTIONS)
+  assertStringIncludes(error.message, "providers.json")
 })
 
-Deno.test("llm-google: un resultado de tool con lista se envuelve en un objeto", () => {
-  const body = googleGenerateContentBody({
-    request: {
-      messages: [
-        { role: "user", content: "lista" },
-        {
-          role: "assistant",
-          content: "",
-          toolCalls: [{ id: "call_list", name: "listar", input: {} }],
-        },
-        { role: "tool", content: '["a","b"]', toolCallId: "call_list" },
-      ],
-      tools: [{ name: "listar", inputSchema: { type: "object", properties: {} } }],
-    },
-    context: { params: {}, model: "gemini-4-hydrogen" },
-  })
-  const contents = body.contents as { role: string; parts: Record<string, unknown>[] }[]
-  const response = contents[2].parts[0].functionResponse as Record<string, unknown>
-  assertEquals(response, { name: "listar", response: { result: ["a", "b"] }, id: "call_list" })
+Deno.test("llm-google: una respuesta sin pasos de pensamiento no produce sobre", () => {
+  const response = fromGoogleInteraction({
+    id: "int_1",
+    status: "completed",
+    steps: [{ type: "model_output", content: [{ type: "text", text: "hola" }] }],
+    usage: { total_input_tokens: 1, total_output_tokens: 1 },
+  }, "gemini-2.5-pro")
+  assertEquals(response.replay, undefined)
+  assertEquals(response.content, "hola")
+  assertEquals(response.usage, { input: 1, output: 1 })
 })

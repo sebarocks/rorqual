@@ -1,15 +1,18 @@
 /**
- * Traducción del cable de Gemini (M4).
+ * Traducción del cable de Google Interactions (M4, D302).
  *
- * Gemini no es «otra URL de chat»: el turno vive en `contents` con `parts`, el prompt de sistema es
- * un campo de primer nivel (`systemInstruction`), las tools se declaran como `functionDeclarations`
- * con esquema OpenAPI y el resultado de una tool vuelve dentro de un turno `user` como
- * `functionResponse`. Este módulo traduce en las dos direcciones y **no hace red**: el dialecto
- * entrega el cuerpo al transporte del kernel.
+ * Google considera `generateContent` legacy y recomienda Interactions para proyectos nuevos: el
+ * turno ya no es `contents` con `parts`, sino una **lista de pasos** (`user_input`, `model_output`,
+ * `function_call`, `function_result`, `thought`). El prompt de sistema es `system_instruction`, las
+ * tools son `{ type: "function", parameters }` y la configuración es `generation_config`. Este
+ * módulo traduce en las dos direcciones y **no hace red**: el dialecto entrega el cuerpo al
+ * transporte del kernel.
  *
- * El estado de razonamiento (`thought`, `thoughtSignature`) no se reenvía: el replay de Gemini queda
- * fuera de v1 (P54), así que las partes marcadas como pensamiento se ignoran al leer la respuesta y
- * la firma del pensamiento no se guarda en el transcript.
+ * El modo es **stateless** (`store: false`): la historia completa viaja en `input` y el transcript
+ * sigue siendo propiedad del harness. En stateless Google exige devolver los pasos del modelo tal
+ * como llegaron —incluido el paso `thought`, que lleva la firma del razonamiento—, así que el sobre
+ * de replay conserva solo esos pasos opacos; el texto y las llamadas se reconstruyen desde el
+ * transcript, que es la fuente neutral.
  */
 import {
   HarnessError,
@@ -25,40 +28,24 @@ import {
   type ToolSummary,
 } from "@rorqual/harness"
 
-/** Dialecto que este paquete aporta; el sobre de replay no se usa (P54). */
-export const GOOGLE_GENERATE_CONTENT = "google-generate-content"
+/** Dialecto que este paquete aporta y que nombra el sobre de replay. */
+export const GOOGLE_INTERACTIONS = "google-interactions"
 
 /**
- * Prefijo de los ids de tool call que el dialecto sintetiza.
+ * Dialecto retirado.
  *
- * Gemini puede omitir el `id` del `functionCall`; sin id no hay forma de emparejar el resultado
- * salvo por nombre, y dos llamadas al mismo nombre en un turno son ambiguas al reenviarlo. El
- * prefijo distingue un id inventado de uno del modelo: solo los del modelo se devuelven en el
- * `functionResponse` y solo esos se repiten en el `functionCall` del turno `assistant`.
+ * Ya no habla ninguna API: el paquete lo registra solo para que una `providers.json` vieja falle
+ * con un mensaje accionable en vez de con «dialecto no registrado».
  */
-export const GOOGLE_SYNTHETIC_CALL_PREFIX = "gcall_"
-
-/** Razones de cierre que, sin contenido, son un fallo y no una respuesta vacía. */
-const BLOCKED_FINISH_REASONS: readonly string[] = [
-  "SAFETY",
-  "BLOCKLIST",
-  "PROHIBITED_CONTENT",
-  "RECITATION",
-]
+export const GOOGLE_GENERATE_CONTENT = "google-generate-content"
 
 /** Contexto mínimo para armar el cuerpo. */
 export interface GoogleWireContext {
   readonly params: Readonly<Record<string, unknown>>
-  /** Id normalizado del modelo; descarta un sobre de replay de otro modelo. */
-  readonly model?: string
-  /** Salida máxima declarada por el catálogo; es el default de `maxOutputTokens`. */
+  /** Id normalizado del modelo; viaja en el cuerpo y descarta un sobre de replay de otro modelo. */
+  readonly model: string
+  /** Salida máxima declarada por el catálogo; es el default de `max_output_tokens`. */
   readonly maxOutput?: number
-}
-
-/** Un turno de `contents`; los mensajes consecutivos del mismo rol se funden en uno solo. */
-export interface GoogleTurn {
-  readonly role: "user" | "model"
-  readonly parts: readonly Record<string, unknown>[]
 }
 
 /** El prompt de sistema plegado: `renderPrompt(replayPrompt(messages))`. */
@@ -67,86 +54,95 @@ export function foldPrompt(messages: readonly Message[]): string {
 }
 
 /**
- * Cuerpo de `POST /v1beta/models/{model}:generateContent`.
+ * Cuerpo de `POST /v1/interactions`.
  *
- * El modelo no viaja aquí: Gemini lo lleva en la ruta. `generationConfig` solo se emite con lo que
- * el catálogo o el operador declararon —más el `maxOutputTokens` por defecto del catálogo—, porque
- * la API completa con sus propios defaults lo que no se declara.
+ * `store: false` es explícito y no se negocia: el transcript es del harness y el modo stateful con
+ * `previous_interaction_id` queda fuera de este cambio. `generation_config` solo se emite con lo que
+ * el catálogo o el operador declararon —más el `max_output_tokens` por defecto del catálogo—,
+ * porque la API completa con sus propios defaults lo que no se declara.
  */
-export function googleGenerateContentBody(input: {
+export function googleInteractionsBody(input: {
   readonly request: LlmRequest
   readonly context: GoogleWireContext
+  readonly stream: boolean
 }): Record<string, unknown> {
   const { request, context } = input
   const system = foldPrompt(request.messages)
   const generationConfig = configOf(context.params, context.maxOutput)
   return {
-    ...(system.length > 0 ? { systemInstruction: { parts: [{ text: system }] } } : {}),
-    contents: googleContents(request.messages, context.model),
-    ...(request.tools.length > 0
-      ? { tools: [{ functionDeclarations: request.tools.map(toFunctionDeclaration) }] }
-      : {}),
-    ...(generationConfig === undefined ? {} : { generationConfig }),
+    model: context.model,
+    store: false,
+    input: googleInputSteps(request.messages, context.model),
+    ...(system.length > 0 ? { system_instruction: system } : {}),
+    ...(request.tools.length > 0 ? { tools: request.tools.map(toGoogleTool) } : {}),
+    ...(generationConfig === undefined ? {} : { generation_config: generationConfig }),
+    ...(input.stream ? { stream: true } : {}),
   }
 }
 
 /**
- * Turnos de `contents`: se descarta el `system`, el asistente se llama `model` y el resultado de una
- * tool es un turno `user` con `functionResponse`.
+ * Historia del turno como pasos de Interactions.
  *
- * Los mensajes consecutivos del mismo rol se funden en un solo turno, que es como Gemini espera una
- * secuencia de resultados de tools: varios `functionResponse` en el mismo turno `user`.
+ * El `system` no viaja aquí (va en `system_instruction`). Un mensaje `user` es un paso
+ * `user_input`; un mensaje `tool` es un paso `function_result`; el turno `assistant` reenvía sus
+ * pasos `thought` del sobre y reconstruye `model_output` y `function_call` desde el transcript. Un
+ * mensaje que no aporta nada al modelo —texto vacío— no genera paso.
  */
-export function googleContents(
+export function googleInputSteps(
   messages: readonly Message[],
-  model?: string,
-): readonly GoogleTurn[] {
+  model: string,
+): readonly Record<string, unknown>[] {
   const names = callNames(messages)
-  const turns: { role: "user" | "model"; parts: Record<string, unknown>[] }[] = []
+  const steps: Record<string, unknown>[] = []
   for (const message of messages) {
     if (message.role === "system") continue
-    const role = message.role === "assistant" ? "model" : "user"
-    const parts = message.role === "assistant"
-      ? assistantParts(message, model, names)
-      : partsOf(message, names)
-    if (parts.length === 0) continue
-    const last = turns[turns.length - 1]
-    if (last !== undefined && last.role === role) last.parts.push(...parts)
-    else turns.push({ role, parts })
+    if (message.role === "user") {
+      if (message.content.length > 0) {
+        steps.push({ type: "user_input", content: [{ type: "text", text: message.content }] })
+      }
+      continue
+    }
+    if (message.role === "tool") {
+      steps.push(functionResultOf(message, names))
+      continue
+    }
+    steps.push(...replayedThoughts(message, model))
+    if (message.content.length > 0) {
+      steps.push({ type: "model_output", content: [{ type: "text", text: message.content }] })
+    }
+    for (const call of message.toolCalls ?? []) steps.push(functionCallOf(call))
   }
-  return turns
+  return steps
 }
 
 /** El sobre de replay sirve solo si lo escribió este dialecto para este modelo exacto. */
 function usableReplay(message: Message, model: string): LlmReplay | undefined {
   const replay = message.replay
   if (replay === undefined) return undefined
-  if (replay.dialect !== GOOGLE_GENERATE_CONTENT || replay.model !== model) return undefined
+  if (replay.dialect !== GOOGLE_INTERACTIONS || replay.model !== model) return undefined
   return replay
 }
 
 /**
- * Partes del turno `assistant`: el sobre de replay manda cuando existe.
+ * Pasos opacos de un turno `assistant`.
  *
- * Gemini 4 y 3 exigen devolver la parte con `thoughtSignature` en la llamada siguiente; el sobre
- * conserva las partes crudas —texto, pensamiento y `functionCall` con su firma— y aquí se reenvían
- * tal cual. Sin sobre, el turno se reconstruye desde el transcript.
+ * Solo se reenvían los pasos `thought`: son los que llevan la firma del razonamiento y no se pueden
+ * reconstruir desde el transcript. Cualquier otro paso del sobre se descarta para no duplicar el
+ * texto del mensaje, que ya se reconstruye aquí. Viajan antes del texto y de las llamadas del turno:
+ * en la línea de tiempo de Google el pensamiento precede a la salida que firma.
  */
-function assistantParts(
-  message: Message,
-  model: string | undefined,
-  names: ReadonlyMap<string, string>,
-): Record<string, unknown>[] {
-  const replay = model === undefined ? undefined : usableReplay(message, model)
-  const replayed = replay?.items?.filter((item) => isRecord(item))
-  if (replayed !== undefined && replayed.length > 0) return replayed
-  return partsOf(message, names)
+function replayedThoughts(message: Message, model: string): Record<string, unknown>[] {
+  const replay = usableReplay(message, model)
+  if (replay?.items === undefined) return []
+  return replay.items.filter((item): item is Record<string, unknown> =>
+    isRecord(item) && item.type === "thought"
+  )
 }
 
 /**
  * Mapa id → nombre de los `toolCalls` del propio transcript.
  *
- * Es la única vía para nombrar un `functionResponse` cuando el mensaje `tool` no trae `name`: el
+ * Es la única vía para nombrar un `function_result` cuando el mensaje `tool` no trae `name`: el
  * nombre lo declaró el turno `assistant` que pidió la llamada.
  */
 function callNames(messages: readonly Message[]): ReadonlyMap<string, string> {
@@ -158,84 +154,58 @@ function callNames(messages: readonly Message[]): ReadonlyMap<string, string> {
   return names
 }
 
-/** Partes de un mensaje del transcript; vacío si el mensaje no aporta nada al modelo. */
-function partsOf(
-  message: Message,
-  names: ReadonlyMap<string, string>,
-): Record<string, unknown>[] {
-  if (message.role === "user") return [{ text: message.content }]
-  if (message.role === "tool") return [functionResponseOf(message, names)]
-  const parts: Record<string, unknown>[] = []
-  if (message.content.length > 0) parts.push({ text: message.content })
-  for (const call of message.toolCalls ?? []) parts.push({ functionCall: functionCallOf(call) })
-  return parts
-}
-
-/**
- * `functionCall` del turno `assistant`, con el id del modelo cuando lo hubo.
- *
- * Un id sintetizado no se repite: el `functionResponse` tampoco lo lleva y el emparejamiento es por
- * nombre, así que devolverlo aquí inventaría una correspondencia que el modelo no declaró.
- */
+/** `function_call` de un turno `assistant`; el id lo declaró el modelo y se conserva. */
 function functionCallOf(call: ToolCall): Record<string, unknown> {
   return {
+    type: "function_call",
+    id: call.id,
     name: call.name,
-    args: call.input ?? {},
-    ...(isModelCallId(call.id) ? { id: call.id } : {}),
+    arguments: isRecord(call.input) ? call.input : {},
   }
 }
 
-/** `functionResponse` de un mensaje `tool`, dentro del turno `user` que espera Gemini. */
-function functionResponseOf(
+/**
+ * `function_result` de un mensaje `tool`.
+ *
+ * `call_id` es obligatorio en la API y es lo que empareja el resultado con su llamada; un mensaje
+ * `tool` sin id es un defecto del transcript y falla cerrado en vez de mandar un id vacío. El
+ * resultado viaja como un bloque de texto: la API acepta contenido estructurado, pero el contrato
+ * neutral solo transporta el string que produjo la tool.
+ */
+function functionResultOf(
   message: Message,
   names: ReadonlyMap<string, string>,
 ): Record<string, unknown> {
   const id = message.toolCallId
-  const name = message.name ?? (id === undefined ? undefined : names.get(id))
+  if (id === undefined || id.length === 0) {
+    throw new HarnessError(
+      "invalid_input",
+      "a tool result without toolCallId cannot be sent to Google Interactions",
+    )
+  }
+  const name = message.name ?? names.get(id)
   if (name === undefined || name.length === 0) {
     throw new HarnessError(
       "invalid_input",
-      `tool result${
-        id === undefined ? "" : ` "${id}"`
-      } cannot be matched to a function call: it has no name and no assistant turn declared one`,
+      `tool result "${id}" cannot be matched to a function call: it has no name and no assistant turn declared one`,
     )
   }
   return {
-    functionResponse: {
-      name,
-      response: toolResponse(message.content),
-      ...(id !== undefined && isModelCallId(id) ? { id } : {}),
-    },
+    type: "function_result",
+    name,
+    call_id: id,
+    result: [{ type: "text", text: message.content }],
   }
 }
 
 /**
- * Resultado de la tool como objeto.
- *
- * `functionResponse.response` es un `Struct` (un objeto JSON), no un valor arbitrario: un objeto se
- * reenvía tal cual y cualquier otra cosa —lista, escalar o texto— se envuelve en `{ result }`. Una
- * lista en la raíz sería un payload inválido para Google.
- */
-function toolResponse(content: string): unknown {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(content)
-  } catch {
-    // No era JSON: se proyecta como texto, que es lo que el modelo puede leer.
-    return { result: content }
-  }
-  if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) return parsed
-  return { result: parsed }
-}
-
-/**
- * Campos que acepta `Schema` de Gemini: un subconjunto de OpenAPI 3.0.
+ * Campos que acepta `Schema` de Google: un subconjunto de OpenAPI 3.0.
  *
  * La lista sale de la interfaz `Schema` oficial del SDK (`anyOf`, `default`, `description`,
  * `enum`, `example`, `format`, `items`, `maxItems`, `maxLength`, `maxProperties`, `maximum`,
  * `minItems`, `minLength`, `minProperties`, `minimum`, `nullable`, `pattern`, `properties`,
  * `propertyOrdering`, `required`, `title`, `type`). `additionalProperties`, `$ref`, `oneOf`,
- * `allOf`, `const` y demás claves de JSON Schema no forman parte del subconjunto y Gemini
+ * `allOf`, `const` y demás claves de JSON Schema no forman parte del subconjunto y Google
  * responde 400 INVALID_ARGUMENT si viajan.
  */
 const GOOGLE_SCHEMA_FIELDS = new Set([
@@ -264,11 +234,11 @@ const GOOGLE_SCHEMA_FIELDS = new Set([
 ])
 
 /**
- * Convierte un esquema de tool al subconjunto que Gemini acepta, sin mutar el original.
+ * Convierte un esquema de tool al subconjunto que Google acepta, sin mutar el original.
  *
  * La tool sigue validando con su esquema JSON Schema completo; esto solo filtra lo que ve el
  * modelo. Un objeto con `additionalProperties` (un mapa) conserva su `type: object` y pierde la
- * restricción, que Gemini no sabe expresar.
+ * restricción, que el `Schema` de Google no sabe expresar.
  */
 function googleSchema(value: unknown): Record<string, unknown> {
   if (!isRecord(value)) return { type: "object", properties: {} }
@@ -291,9 +261,10 @@ function googleSchema(value: unknown): Record<string, unknown> {
   return result
 }
 
-/** Una tool del request como `functionDeclaration`; sin esquema se declara un objeto vacío. */
-function toFunctionDeclaration(tool: ToolSummary): Record<string, unknown> {
+/** Una tool del request como declaración `function`; sin esquema se declara un objeto vacío. */
+function toGoogleTool(tool: ToolSummary): Record<string, unknown> {
   return {
+    type: "function",
     name: tool.name,
     ...(tool.description === undefined ? {} : { description: tool.description }),
     parameters: googleSchema(tool.inputSchema ?? { type: "object", properties: {} }),
@@ -301,175 +272,363 @@ function toFunctionDeclaration(tool: ToolSummary): Record<string, unknown> {
 }
 
 /**
- * `generationConfig` con lo declarado, y nada más.
+ * `generation_config` con lo declarado, y nada más.
  *
- * Las claves son las de la API (`temperature`, `topP`, `topK`, `maxOutputTokens`, `stopSequences`)
- * y se copian solo si tienen el tipo correcto: el operador declara, el dialecto no coacciona.
- * `maxOutputTokens` cae al `maxOutput` del catálogo cuando no hay override.
+ * Las claves son las de la API (`seed`, `stop_sequences`, `max_output_tokens`, `thinking_level`,
+ * `thinking_summaries`, `tool_choice`) y se copian solo si tienen el tipo correcto: el operador
+ * declara, el dialecto no coacciona. `temperature`, `topP` y `topK` **no viajan**: la API no los
+ * declara y Gemini 4 los ignora, así que enviarlos solo puede romper la petición. El
+ * `max_output_tokens` cae al `maxOutput` del catálogo cuando no hay override.
  */
 function configOf(
   params: Readonly<Record<string, unknown>>,
   maxOutput: number | undefined,
 ): Record<string, unknown> | undefined {
   const config: Record<string, unknown> = {}
-  for (const key of ["temperature", "topP", "topK"] as const) {
+  const seed = params.seed
+  if (typeof seed === "number" && Number.isInteger(seed)) config.seed = seed
+  const stopSequences = stringList(params.stop_sequences)
+  if (stopSequences !== undefined) config.stop_sequences = stopSequences
+  for (const key of ["thinking_level", "thinking_summaries"] as const) {
     const value = params[key]
-    if (typeof value === "number" && Number.isFinite(value)) config[key] = value
+    if (typeof value === "string" && value.length > 0) config[key] = value
   }
-  const maxOutputTokens = params.maxOutputTokens
-  if (typeof maxOutputTokens === "number" && Number.isInteger(maxOutputTokens)) {
-    config.maxOutputTokens = maxOutputTokens
+  const toolChoice = params.tool_choice
+  if (typeof toolChoice === "string" || isRecord(toolChoice)) config.tool_choice = toolChoice
+  const maxOutputTokens = params.max_output_tokens ?? params.maxOutputTokens
+  if (
+    typeof maxOutputTokens === "number" && Number.isInteger(maxOutputTokens) &&
+    maxOutputTokens > 0
+  ) {
+    config.max_output_tokens = maxOutputTokens
   } else if (maxOutput !== undefined) {
-    config.maxOutputTokens = maxOutput
-  }
-  const stopSequences = params.stopSequences
-  if (Array.isArray(stopSequences)) {
-    const values = stopSequences.filter((value): value is string => typeof value === "string")
-    if (values.length > 0) config.stopSequences = values
+    config.max_output_tokens = maxOutput
   }
   return Object.keys(config).length === 0 ? undefined : config
 }
 
 /**
- * Lee las partes de un candidato: texto concatenado y `functionCall`.
+ * Sobre de replay con los pasos `thought` del modelo.
  *
- * Las partes con `thought: true` son el razonamiento del modelo y no se entregan como contenido; la
- * firma del pensamiento tampoco se conserva (P54). `firstCallIndex` mantiene correlativos los ids
- * sintetizados cuando la respuesta llega repartida en varios frames de un stream.
- */
-export function readGoogleParts(
-  parts: unknown,
-  firstCallIndex = 0,
-): { readonly text: string; readonly toolCalls: readonly ToolCall[] } {
-  const list = Array.isArray(parts) ? parts : []
-  let text = ""
-  const toolCalls: ToolCall[] = []
-  for (const [index, part] of list.entries()) {
-    if (!isRecord(part) || part.thought === true) continue
-    if (typeof part.text === "string") text += part.text
-    if (isRecord(part.functionCall)) {
-      toolCalls.push(toolCallOf(part.functionCall, firstCallIndex + index))
-    }
-  }
-  return { text, toolCalls }
-}
-
-/** Un `functionCall` como `ToolCall`; sin id del modelo se sintetiza uno con el prefijo propio. */
-function toolCallOf(call: Record<string, unknown>, index: number): ToolCall {
-  if (typeof call.name !== "string" || call.name.length === 0) {
-    throw new Error("LLM response contained a function call without a name")
-  }
-  const id = isModelCallId(call.id) ? String(call.id) : `${GOOGLE_SYNTHETIC_CALL_PREFIX}${index}`
-  return { id, name: call.name, input: call.args ?? {} }
-}
-
-/** `true` si el id lo declaró el modelo y no lo sintetizó este dialecto. */
-function isModelCallId(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 &&
-    !value.startsWith(GOOGLE_SYNTHETIC_CALL_PREFIX)
-}
-
-/**
- * Sobre de replay con las partes crudas del modelo.
- *
- * Solo se emite si alguna parte trae `thoughtSignature`: Gemini 4 y 3 la exigen en la llamada
- * siguiente y sin ella la petición falla con 4xx. El contenido neutral (texto y `toolCalls`) sigue
- * siendo la fuente para la UI y las tools; esto es estado opaco del proveedor.
+ * El razonamiento viaja dentro de pasos dedicados y su firma solo se conserva ahí; sin sobre, el
+ * turno siguiente se reconstruye sin ella y el modelo pierde continuidad. El texto y las llamadas
+ * no se guardan: se reconstruyen desde el transcript.
  */
 export function googleReplay(
-  parts: readonly unknown[],
+  thoughts: readonly Record<string, unknown>[],
   model: string,
   responseId?: string,
 ): LlmReplay | undefined {
-  const items = parts.filter((part) => isRecord(part))
-  if (!items.some((part) => typeof part.thoughtSignature === "string")) return undefined
+  if (thoughts.length === 0) return undefined
   return {
-    dialect: GOOGLE_GENERATE_CONTENT,
+    dialect: GOOGLE_INTERACTIONS,
     model,
     ...(responseId === undefined ? {} : { responseId }),
-    items,
+    items: thoughts,
   }
 }
 
 /**
- * Convierte una respuesta completa de Gemini al contrato neutral.
+ * Convierte una interacción completa al contrato neutral.
  *
- * Un `error` en el cuerpo o un `promptFeedback.blockReason` son fallos aunque el estado sea 2xx. Un
- * `finishReason` de bloqueo sin contenido también: una respuesta vacía por seguridad no es una
- * respuesta. `served` lleva el `responseId` como id de generación y no se emite replay (P54).
+ * `failed` y `cancelled` son fallos aunque el estado HTTP sea 2xx: una interacción cancelada no es
+ * una respuesta. `incomplete` sí lo es —el modelo se quedó sin salida, pero lo producido es válido—.
+ * Los pasos son la fuente del contenido: `model_output` aporta texto, `function_call` las llamadas
+ * y `thought` el sobre de replay.
  */
-export function fromGooglePayload(payload: unknown, model?: string): LlmResponse {
+export function fromGoogleInteraction(payload: unknown, model: string): LlmResponse {
   if (!isRecord(payload)) throw new Error("LLM response was not an object")
-  assertNotBlocked(payload)
-  const candidate = firstCandidate(payload)
-  const content = isRecord(candidate.content) ? candidate.content : undefined
-  const parts = content === undefined ? undefined : content.parts
-  const { text, toolCalls } = readGoogleParts(parts)
-  if (
-    typeof candidate.finishReason === "string" &&
-    BLOCKED_FINISH_REASONS.includes(candidate.finishReason) &&
-    text.length === 0 &&
-    toolCalls.length === 0
-  ) {
-    throw new Error(`LLM response was blocked: ${candidate.finishReason}`)
-  }
+  if (isRecord(payload.error)) throw new Error(providerError(payload.error))
+  const status = payload.status
+  if (status === "failed") throw new Error("LLM interaction failed")
+  if (status === "cancelled") throw new Error("LLM interaction was cancelled")
+  if (!Array.isArray(payload.steps)) throw new Error("LLM response did not contain steps")
+  const read = readSteps(payload.steps)
   const usage = readGoogleUsage(payload)
   const served = readGoogleServed(payload)
-  const replay = model === undefined ? undefined : googleReplay(
-    Array.isArray(parts) ? parts : [],
-    model,
-    served?.generationId,
-  )
+  const replay = googleReplay(read.thoughts, model, served?.generationId)
   return {
-    content: text.length > 0 ? text : null,
-    ...(toolCalls.length > 0 ? { toolCalls } : {}),
+    content: read.text.length > 0 ? read.text : null,
+    ...(read.toolCalls.length > 0 ? { toolCalls: read.toolCalls } : {}),
     ...(usage === undefined ? {} : { usage }),
     ...(served === undefined ? {} : { served }),
     ...(replay === undefined ? {} : { replay }),
   }
 }
 
-/** El primer candidato; sin ninguno no hay respuesta que leer. */
-function firstCandidate(payload: Record<string, unknown>): Record<string, unknown> {
-  const candidates = payload.candidates
-  if (!Array.isArray(candidates) || candidates.length === 0) {
-    throw new Error("LLM response did not contain a candidate")
-  }
-  const candidate = candidates[0]
-  if (!isRecord(candidate)) throw new Error("LLM response contained a non-object candidate")
-  return candidate
+/** Lectura de los pasos de una interacción. */
+interface StepRead {
+  readonly text: string
+  readonly toolCalls: readonly ToolCall[]
+  readonly thoughts: readonly Record<string, unknown>[]
 }
 
 /**
- * Falla si el cuerpo trae un `error` o un `promptFeedback.blockReason`.
+ * Texto concatenado, llamadas y pasos de pensamiento.
  *
- * El mensaje del proveedor se conserva; el cuerpo crudo no, porque puede citar detalles internos.
+ * Un tipo de paso que este dialecto no declara —ejecución de código, búsqueda— se ignora: no se
+ * pidió esa tool y no hay contrato neutral donde entregarla.
  */
-export function assertNotBlocked(payload: Record<string, unknown>): void {
-  if (isRecord(payload.error)) throw new Error(providerError(payload.error))
-  const feedback = payload.promptFeedback
-  if (
-    isRecord(feedback) && typeof feedback.blockReason === "string" &&
-    feedback.blockReason.length > 0
-  ) {
-    throw new Error(`LLM request was blocked: ${feedback.blockReason}`)
+function readSteps(steps: readonly unknown[]): StepRead {
+  let text = ""
+  const toolCalls: ToolCall[] = []
+  const thoughts: Record<string, unknown>[] = []
+  for (const step of steps) {
+    if (!isRecord(step)) continue
+    if (step.type === "model_output") {
+      text += textOf(step.content)
+      continue
+    }
+    if (step.type === "function_call") {
+      toolCalls.push(toolCallOf(step))
+      continue
+    }
+    if (step.type === "thought") thoughts.push(step)
+  }
+  return { text, toolCalls, thoughts }
+}
+
+/** Texto de una lista de `Content`; cualquier otro bloque no es contenido para el contrato. */
+function textOf(content: unknown): string {
+  if (!Array.isArray(content)) return ""
+  let text = ""
+  for (const block of content) {
+    if (isRecord(block) && block.type === "text" && typeof block.text === "string") {
+      text += block.text
+    }
+  }
+  return text
+}
+
+/**
+ * Una llamada del paso `function_call`.
+ *
+ * A diferencia de GenerateContent, la API siempre entrega `id`, `name` y `arguments`: sin ellos la
+ * llamada no se puede emparejar con su resultado y el turno siguiente sería inválido, así que un
+ * paso incompleto es un defecto del proveedor y falla cerrado.
+ */
+function toolCallOf(step: Record<string, unknown>): ToolCall {
+  if (typeof step.id !== "string" || step.id.length === 0) {
+    throw new Error("LLM response contained a function call without an id")
+  }
+  if (typeof step.name !== "string" || step.name.length === 0) {
+    throw new Error("LLM response contained a function call without a name")
+  }
+  return {
+    id: step.id,
+    name: step.name,
+    input: isRecord(step.arguments) ? step.arguments : {},
   }
 }
 
 /**
- * Uso del paso desde `usageMetadata`.
+ * Acumulador del stream de Interactions.
  *
- * `total` no se emite: Gemini no lo reporta y el harness no lo calcula. Sin `promptTokenCount` y
- * `candidatesTokenCount` no hay uso que declarar, y un campo ausente no se completa con cero.
+ * El stream no repite la respuesta completa en cada frame: abre pasos con `step.start`, los llena
+ * con `step.delta` y cierra con `interaction.completed`, que trae la interacción —pasos, estado y
+ * uso—. El acumulador entrega el texto a medida que llega y arma la respuesta final; si el cierre
+ * no trae pasos, los reconstruye desde los deltas, que es la única fuente que queda.
+ */
+export class GoogleInteractionStream {
+  private readonly model: string
+  private readonly steps = new Map<number, PartialStep>()
+  private id: string | undefined
+  private status: string | undefined
+  private usage: Record<string, unknown> | undefined
+  private completed: Record<string, unknown> | undefined
+
+  constructor(model: string) {
+    this.model = model
+  }
+
+  /**
+   * Procesa un evento y devuelve el texto nuevo, si lo hay.
+   *
+   * `event` es el nombre del frame SSE, que algunos proveedores mandan solo ahí y no en el JSON.
+   */
+  accept(payload: Record<string, unknown>, event?: string): string | undefined {
+    // Un error puede llegar como evento suelto o dentro de un frame que el nombre no delata.
+    if (isRecord(payload.error)) throw new Error(providerError(payload.error))
+    const type = typeof payload.event_type === "string" ? payload.event_type : event
+    switch (type) {
+      case "interaction.created": {
+        const interaction = isRecord(payload.interaction) ? payload.interaction : undefined
+        this.id = idOf(interaction) ?? this.id
+        return undefined
+      }
+      case "interaction.status_update": {
+        if (typeof payload.status === "string") this.status = payload.status
+        return undefined
+      }
+      case "step.start": {
+        const step = isRecord(payload.step) ? payload.step : undefined
+        if (step === undefined || typeof step.type !== "string") return undefined
+        const index = indexOf(payload, this.steps.size)
+        this.steps.set(index, {
+          type: step.type,
+          ...(typeof step.id === "string" ? { id: step.id } : {}),
+          ...(typeof step.name === "string" ? { name: step.name } : {}),
+          text: "",
+          arguments: "",
+          summary: [],
+        })
+        return undefined
+      }
+      case "step.delta": {
+        const delta = isRecord(payload.delta) ? payload.delta : undefined
+        if (delta === undefined) return undefined
+        const step = this.stepAt(indexOf(payload, this.steps.size - 1), delta.type)
+        if (delta.type === "text" && typeof delta.text === "string") {
+          // Solo el paso de salida es contenido: un texto dentro de un paso de pensamiento no se
+          // entrega al contrato.
+          if (step === undefined || step.type !== "model_output") return undefined
+          step.text += delta.text
+          return delta.text.length > 0 ? delta.text : undefined
+        }
+        if (step === undefined) return undefined
+        if (delta.type === "arguments_delta" && typeof delta.arguments === "string") {
+          step.arguments += delta.arguments
+        } else if (delta.type === "thought_signature" && typeof delta.signature === "string") {
+          step.signature = delta.signature
+        } else if (delta.type === "thought_summary" && isRecord(delta.content)) {
+          step.summary.push(delta.content)
+        }
+        return undefined
+      }
+      case "interaction.completed": {
+        const interaction = isRecord(payload.interaction) ? payload.interaction : payload
+        this.completed = interaction
+        this.id = idOf(interaction) ?? this.id
+        if (typeof interaction.status === "string") this.status = interaction.status
+        this.usage = isRecord(interaction.usage) ? interaction.usage : this.usage
+        return undefined
+      }
+      case "error": {
+        throw new Error(providerError(isRecord(payload.error) ? payload.error : {}))
+      }
+      default:
+        // `step.stop` y los eventos de estado no aportan nada que la interacción final no repita.
+        return undefined
+    }
+  }
+
+  /** La respuesta agregada; sin `interaction.completed` el stream es un defecto del proveedor. */
+  finish(): LlmResponse {
+    const completed = this.completed
+    if (completed === undefined) {
+      throw new Error("LLM stream ended without interaction.completed")
+    }
+    const steps = Array.isArray(completed.steps) && completed.steps.length > 0
+      ? completed.steps
+      : this.partialSteps()
+    const interaction: Record<string, unknown> = { ...completed, steps }
+    if (idOf(completed) === undefined && this.id !== undefined) interaction.id = this.id
+    if (typeof completed.status !== "string" && this.status !== undefined) {
+      interaction.status = this.status
+    }
+    if (!isRecord(completed.usage) && this.usage !== undefined) interaction.usage = this.usage
+    return fromGoogleInteraction(interaction, this.model)
+  }
+
+  /**
+   * Paso que el delta llena; un texto sin `step.start` abre un `model_output` en su índice.
+   *
+   * Un servidor que no anuncie el paso de salida no debe perder el texto que sí mandó, pero una
+   * llamada sin `step.start` no se puede reconstruir (le faltan `id` y `name`): ese caso lo resuelve
+   * el cierre de la interacción.
+   */
+  private stepAt(index: number, type: unknown): PartialStep | undefined {
+    const found = this.steps.get(index)
+    if (found !== undefined || type !== "text") return found
+    const step: PartialStep = { type: "model_output", text: "", arguments: "", summary: [] }
+    this.steps.set(index, step)
+    return step
+  }
+
+  /** Pasos reconstruidos desde los deltas, en el orden en que el stream los abrió. */
+  private partialSteps(): readonly Record<string, unknown>[] {
+    const steps: Record<string, unknown>[] = []
+    for (const [, step] of [...this.steps.entries()].sort(([left], [right]) => left - right)) {
+      if (step.type === "model_output") {
+        if (step.text.length > 0) {
+          steps.push({ type: "model_output", content: [{ type: "text", text: step.text }] })
+        }
+        continue
+      }
+      if (step.type === "function_call") {
+        steps.push({
+          type: "function_call",
+          ...(step.id === undefined ? {} : { id: step.id }),
+          ...(step.name === undefined ? {} : { name: step.name }),
+          arguments: argumentsOf(step.arguments),
+        })
+        continue
+      }
+      // Un pensamiento sin firma ni resumen no aporta estado opaco: no se reenvía.
+      if (step.type === "thought" && (step.signature !== undefined || step.summary.length > 0)) {
+        steps.push({
+          type: "thought",
+          ...(step.signature === undefined ? {} : { signature: step.signature }),
+          ...(step.summary.length === 0 ? {} : { summary: step.summary }),
+        })
+      }
+    }
+    return steps
+  }
+}
+
+/** Paso a medio llenar: el stream reparte su contenido entre `step.start` y los `step.delta`. */
+interface PartialStep {
+  readonly type: string
+  readonly id?: string
+  readonly name?: string
+  text: string
+  arguments: string
+  summary: Record<string, unknown>[]
+  signature?: string
+}
+
+/** Índice del paso que anuncia el evento; `fallback` cuando no viene. */
+function indexOf(payload: Record<string, unknown>, fallback: number): number {
+  return typeof payload.index === "number" ? payload.index : fallback
+}
+
+/** Id de una interacción parcial, cuando lo trae. */
+function idOf(interaction: Record<string, unknown> | undefined): string | undefined {
+  if (interaction === undefined) return undefined
+  return typeof interaction.id === "string" && interaction.id.length > 0
+    ? interaction.id
+    : undefined
+}
+
+/** Argumentos acumulados de una llamada; un fragmento inválido es un defecto del proveedor. */
+function argumentsOf(raw: string): Record<string, unknown> {
+  const text = raw.trim()
+  if (text === "") return {}
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(text)
+  } catch {
+    throw new Error("LLM stream contained a function call with invalid JSON arguments")
+  }
+  return isRecord(parsed) ? parsed : {}
+}
+
+/**
+ * Uso del paso desde `usage`.
+ *
+ * Se leen los cuatro totales que documenta la API y no se calcula `total`: el contrato lo deja
+ * opcional y el harness no lo inventa. Sin `total_input_tokens` y `total_output_tokens` no hay uso
+ * que declarar, y un campo ausente no se completa con cero.
  */
 export function readGoogleUsage(payload: unknown): TokenUsage | undefined {
-  const usage = isRecord(payload) ? payload.usageMetadata : undefined
+  const usage = isRecord(payload) ? payload.usage : undefined
   if (!isRecord(usage)) return undefined
-  const input = tokenCount(usage.promptTokenCount)
-  const output = tokenCount(usage.candidatesTokenCount)
+  const input = tokenCount(usage.total_input_tokens)
+  const output = tokenCount(usage.total_output_tokens)
   if (input === undefined || output === undefined) return undefined
-  const cached = tokenCount(usage.cachedContentTokenCount)
-  const reasoning = tokenCount(usage.thoughtsTokenCount)
+  const cached = tokenCount(usage.total_cached_tokens)
+  const reasoning = tokenCount(usage.total_thought_tokens)
   return {
     input,
     output,
@@ -479,26 +638,16 @@ export function readGoogleUsage(payload: unknown): TokenUsage | undefined {
 }
 
 /**
- * Lo que Gemini reportó del paso: el `responseId` como id de generación.
+ * Lo que Google reportó del paso: el id de la interacción como id de generación.
  *
  * No se rellena `provider`: la ruta es siempre Google por contrato, a diferencia de un agregador.
  */
 export function readGoogleServed(payload: unknown): LlmServed | undefined {
   if (!isRecord(payload)) return undefined
-  const generationId = typeof payload.responseId === "string" && payload.responseId.length > 0
-    ? payload.responseId
+  const generationId = typeof payload.id === "string" && payload.id.length > 0
+    ? payload.id
     : undefined
   return generationId === undefined ? undefined : { generationId }
-}
-
-/** Une dos lecturas del mismo paso: en el stream el uso y el id pueden venir en frames distintos. */
-export function mergeServed(
-  current: LlmServed | undefined,
-  next: LlmServed | undefined,
-): LlmServed | undefined {
-  if (next === undefined) return current
-  if (current === undefined) return next
-  return { ...current, ...next }
 }
 
 /** Mensaje de un error del proveedor sin propagar el cuerpo crudo. */
@@ -507,12 +656,19 @@ export function providerError(error: Record<string, unknown>): string {
   return `LLM request failed: ${message}`
 }
 
+/** Una lista de strings no vacía; cualquier otro valor se descarta. */
+function stringList(value: unknown): readonly string[] | undefined {
+  if (!Array.isArray(value)) return undefined
+  const list = value.filter((item): item is string => typeof item === "string")
+  return list.length === value.length && list.length > 0 ? list : undefined
+}
+
 /** Un conteo de tokens no negativo. */
 function tokenCount(value: unknown): number | undefined {
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined
 }
 
-/** `true` para un objeto JSON, que es lo único que Gemini entrega en cada nivel. */
+/** `true` para un objeto JSON, que es lo único que Google entrega en cada nivel. */
 export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null
+  return typeof value === "object" && value !== null && !Array.isArray(value)
 }

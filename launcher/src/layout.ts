@@ -43,6 +43,7 @@ export function resolveLayout(selection: Selection, ports: LauncherPorts): Launc
   return {
     home: ports.home,
     local,
+    verbose: selection.root.verbose === true,
     workspace: ports.workspace,
     sessions,
     extensions: localRoots?.extensions ?? homeRoots?.extensions,

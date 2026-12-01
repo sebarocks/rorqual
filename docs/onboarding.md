@@ -57,7 +57,7 @@ Consecuencias:
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | Plantilla         | Metadata de un proveedor conocido: dialecto, `baseUrl` por defecto, credencial sugerida y conector. **No es una ruta**: no se monta sola. |
 | Ruta (proveedor)  | La identidad que viaja en `ModelRef.provider`. Tiene `id`, plantilla o dialecto, `baseUrl`, credencial, headers y defaults.               |
-| Dialecto          | El protocolo que habla la ruta (`openai-auto`, `anthropic-messages`, `google-generate-content`, …). Dos rutas pueden compartirlo.         |
+| Dialecto          | El protocolo que habla la ruta (`openai-auto`, `anthropic-messages`, `google-interactions`, …). Dos rutas pueden compartirlo.             |
 | Conector          | La operación que descubre modelos (`connect`). Sin conector no hay catálogo y la ruta no queda lista.                                     |
 | Credencial        | Una referencia (`store`, `file`, `env`), nunca un valor. Se resuelve en el host.                                                          |
 | Catálogo          | El snapshot descubierto por `connect` y persistido en `<home>/providers/<id>/models.json`. No se declara en la configuración.             |
@@ -137,7 +137,7 @@ registra en `llm.routes` hasta que se crea su ruta.
 | `openai`            | `openai-auto`             | `https://api.openai.com/v1`                 | store `openai`; `OPENAI_API_KEY`                   | OpenAI `/v1/models` |
 | `openrouter`        | `openrouter-chat`         | `https://openrouter.ai/api/v1`              | store `openrouter`; `OPENROUTER_API_KEY`           | OpenRouter          |
 | `anthropic`         | `anthropic-messages`      | `https://api.anthropic.com`                 | store `anthropic`; `ANTHROPIC_API_KEY`             | Anthropic           |
-| `google`            | `google-generate-content` | `https://generativelanguage.googleapis.com` | store `google`; `GOOGLE_API_KEY`, `GEMINI_API_KEY` | Google              |
+| `google`            | `google-interactions`     | `https://generativelanguage.googleapis.com` | store `google`; `GOOGLE_API_KEY`, `GEMINI_API_KEY` | Google              |
 | `openai-compatible` | `openai-auto`             | ninguna: la define la ruta                  | la define la ruta                                  | OpenAI `/v1/models` |
 
 La tabla es un mapa de detección y creación; no se monta. Una ruta `openai-compatible` con URL

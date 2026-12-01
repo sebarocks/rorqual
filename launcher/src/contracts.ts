@@ -157,6 +157,8 @@ export interface SelectionRoot {
   readonly executionMode?: ExecutionMode
   /** `--local`: sesiones, extensiones y reglas bajo `<workspace>/.rorqual` (D119). */
   readonly local?: boolean
+  /** `--verbose`: diagnóstico del transporte de proveedores (D303). */
+  readonly verbose?: boolean
   /** `--provider`, `--model` y `--dialect`: la elección explícita (D275, M0b). */
   readonly llm?: SelectionModel
 }
@@ -361,6 +363,8 @@ export type Driver = (handle: Handle, signal: AbortSignal) => Promise<void>
 export interface LaunchLayout {
   readonly home: string | undefined
   readonly local: boolean
+  /** `--verbose`: el host imprime la línea de auditoría del transporte (D303). */
+  readonly verbose: boolean
   /** `cwd` del host: raíz de `fs` y del `cwd` de `shell` en las composiciones de sesión. */
   readonly workspace: string
   readonly sessions: string

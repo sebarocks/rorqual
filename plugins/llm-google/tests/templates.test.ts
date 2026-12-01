@@ -1,9 +1,10 @@
 import { assertEquals, assertThrows } from "@std/assert"
 import { llmTransport, modelService } from "@rorqual/harness"
-import { googleDialects, googleTemplate } from "../mod.ts"
+import { GOOGLE_INTERACTIONS, googleDialects, googleTemplate } from "../mod.ts"
 
 Deno.test("plantilla Google: catálogo vacío y ruta con autenticación propia", async () => {
   let request: { url: string; method?: string; headers: Headers } | undefined
+  assertEquals(googleTemplate.dialect, GOOGLE_INTERACTIONS)
   const contribution = googleTemplate.contribution({
     id: "gemini-casa",
     dialect: googleTemplate.dialect,
@@ -12,6 +13,7 @@ Deno.test("plantilla Google: catálogo vacío y ruta con autenticación propia",
     headers: { "x-extra": "ok" },
     defaults: { timeoutMs: 5000 },
   })
+  assertEquals(contribution.routes?.[0]?.dialect, GOOGLE_INTERACTIONS)
   assertEquals(contribution.routes?.[0]?.defaults, { timeoutMs: 5000 })
   assertEquals(modelService({ providers: [googleDialects()] }).providers(), [])
   const models = modelService({
@@ -34,7 +36,7 @@ Deno.test("plantilla Google: catálogo vacío y ruta con autenticación propia",
   assertEquals(models.catalog(), [])
   assertThrows(() => models.resolve({ provider: "gemini-casa", model: "gemini-2.5-pro" }))
   await models.connect!("gemini-casa")
-  assertEquals(request?.url, "https://proxy.test/google/v1beta/models?pageSize=1000")
+  assertEquals(request?.url, "https://proxy.test/google/v1/models?pageSize=1000")
   assertEquals(request?.method, "GET")
   assertEquals(request?.headers.get("x-goog-api-key"), "test-key")
   assertEquals(request?.headers.get("x-extra"), "ok")

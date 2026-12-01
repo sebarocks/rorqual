@@ -227,6 +227,7 @@ function testLayout(): LaunchLayout {
   return {
     home,
     local: false,
+    verbose: false,
     workspace: "/tmp/rorqual-workspace-test",
     sessions: `${home}/sessions`,
     extensions: `${home}/extensions`,

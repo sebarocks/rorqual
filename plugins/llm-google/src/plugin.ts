@@ -1,17 +1,17 @@
 /**
  * Contribución de `llm-google` (M4, D266).
  *
- * Aporta el dialecto `google-generate-content`, la ruta `google` y el snapshot pineado con su
- * `connect`. El plugin no hace red ni conoce credenciales: declara la referencia y el `baseUrl`, y
- * el kernel resuelve, inyecta y acota.
+ * Aporta el dialecto `google-interactions`, la ruta `google` y el snapshot pineado con su `connect`.
+ * El plugin no hace red ni conoce credenciales: declara la referencia y el `baseUrl`, y el kernel
+ * resuelve, inyecta y acota.
  *
  * La ruta usa la API nativa de Google AI Studio, no su endpoint compatible con OpenAI: la
- * credencial viaja en `x-goog-api-key` sin esquema y el modelo en la ruta, que es lo que el
- * contrato de `RoutePreset` ya permite sin tocar el kernel.
+ * credencial viaja en `x-goog-api-key` sin esquema y el modelo en el cuerpo de la interacción, que
+ * es lo que el contrato de `RoutePreset` ya permite sin tocar el kernel.
  */
 import type { CredentialRef, ProviderContribution } from "@rorqual/harness"
 import { connectGoogle } from "./connect.ts"
-import { type GoogleDialectOptions, googleGenerateContentDialect } from "./dialect.ts"
+import { type GoogleDialectOptions, googleInteractionsDialect } from "./dialect.ts"
 import {
   GOOGLE_TABLE_HASH,
   GOOGLE_TABLE_SOURCE,
@@ -19,7 +19,7 @@ import {
   googleModelRow,
   googleModelRows,
 } from "./table.ts"
-import { GOOGLE_GENERATE_CONTENT } from "./wire.ts"
+import { GOOGLE_INTERACTIONS } from "./wire.ts"
 
 /** Endpoint por defecto de la ruta `google`; el despliegue puede pisarlo con `GOOGLE_BASE_URL`. */
 export const GOOGLE_BASE_URL = "https://generativelanguage.googleapis.com"
@@ -57,10 +57,10 @@ export function googleProvider(
 ): ProviderContribution {
   return {
     id: "google",
-    dialects: [googleGenerateContentDialect(options)],
+    dialects: [googleInteractionsDialect(options)],
     routes: [{
       id: "google",
-      dialect: GOOGLE_GENERATE_CONTENT,
+      dialect: GOOGLE_INTERACTIONS,
       baseUrl: options.baseUrl ?? GOOGLE_BASE_URL,
       credential: options.credential ?? GOOGLE_CREDENTIAL,
       // Google espera la clave cruda en su propio header, no un `Authorization: Bearer`.

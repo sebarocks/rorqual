@@ -33,12 +33,18 @@ Deno.test("layout: sin flags, todo cuelga del home", () => {
   assertEquals(layoutOf(["repl"]), {
     home: "/home/tester/.rorqual",
     local: false,
+    verbose: false,
     workspace: "/workspace",
     sessions: "/home/tester/.rorqual/sessions",
     extensions: "/home/tester/.rorqual/extensions",
     rules: "/home/tester/.rorqual/rules",
     profiles: "/home/tester/.rorqual/profiles",
   })
+})
+
+Deno.test("layout: --verbose viaja del flag al layout", () => {
+  assertEquals(layoutOf(["repl", "--verbose"]).verbose, true)
+  assertEquals(layoutOf(["repl"]).verbose, false)
 })
 
 Deno.test("layout: --sessions gana y no mueve el resto", () => {
@@ -51,6 +57,7 @@ Deno.test("layout: --local cuelga del workspace y el perfil sigue en el home", (
   assertEquals(layoutOf(["repl", "--local"]), {
     home: "/home/tester/.rorqual",
     local: true,
+    verbose: false,
     workspace: "/workspace",
     sessions: "/workspace/.rorqual/sessions",
     extensions: "/workspace/.rorqual/extensions",

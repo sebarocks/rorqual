@@ -212,6 +212,10 @@ rorqual --show serve
 rorqual --help | --version
 ```
 
+`--verbose` es un flag de la raíz y vale en cualquier modo: enciende la línea de auditoría del
+transporte de proveedores (`llm: ruta=… origen=… modelo=… estado=…`) para diagnosticar problemas de
+API. Sin el flag esa línea no se imprime y la salida del modo queda limpia.
+
 El lanzador interpreta **solo hasta el primer token que no reconoce**; a partir de ahí, todo es del
 modo, que imprime su propio `--help`. Es la regla de DSH y evita dos males: un namespace de
 subcomandos que crece sin control y un `--help` que no sabe de qué modo habla.

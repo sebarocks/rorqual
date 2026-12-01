@@ -36,7 +36,7 @@ Deno.test("parse: repl arranca con los defaults del lanzador", () => {
     v: 2,
     mode: "repl",
     // Sin `--sessions` la selección no lleva ruta: la resuelve el lanzador con el home o el modo local.
-    root: { executionMode: "full", local: false },
+    root: { executionMode: "full", local: false, verbose: false },
     options: {},
     source: { kind: "argv" },
     composition: "minimal",
@@ -60,8 +60,15 @@ Deno.test("parse: --local aterriza en root y es el único cambio", () => {
   assertEquals(selection(["repl", "--local"]).root, {
     executionMode: "full",
     local: true,
+    verbose: false,
   })
   assertEquals(selection(["serve", "--local", "--anonymous"]).root.local, true)
+})
+
+Deno.test("parse: --verbose aterriza en root y no cambia el modo", () => {
+  assertEquals(selection(["repl", "--verbose"]).root.verbose, true)
+  assertEquals(selection(["repl"]).root.verbose, false)
+  assertEquals(selection(["serve", "--verbose"]).options.anonymous, false)
 })
 
 Deno.test("parse: serve arranca con sus defaults", () => {
@@ -95,11 +102,13 @@ Deno.test("parse: --sessions y --execution-mode aterrizan en root", () => {
     sessions: "/tmp/s",
     executionMode: "read-only",
     local: false,
+    verbose: false,
   })
   assertEquals(selection(["repl", "--local", "--sessions", "/tmp/s"]).root, {
     sessions: "/tmp/s",
     executionMode: "full",
     local: true,
+    verbose: false,
   })
 })
 
@@ -207,6 +216,7 @@ Deno.test("parse: los flags del lanzador son estables", () => {
     "sessions",
     "execution-mode",
     "local",
+    "verbose",
     "provider",
     "model",
     "dialect",

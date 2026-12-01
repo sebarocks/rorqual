@@ -18,6 +18,7 @@ import {
 } from "@rorqual/harness"
 import { a2uiComposition, type LaunchLayout, type RootOptions } from "@rorqual/launcher"
 import { providerDeployment } from "../../shared/provider-deployment.ts"
+import { llmAudit } from "../../shared/llm-audit.ts"
 import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
 import {
   bunCommandRunner,
@@ -162,12 +163,8 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
   const transport = llmTransport({
     fetch: globalThis.fetch.bind(globalThis),
     credential: (ref) => credentials.resolve(ref),
-    audit: (line) =>
-      console.error(
-        `llm: ruta=${line.route} origen=${line.origin}${
-          line.model === undefined ? "" : ` modelo=${line.model}`
-        } estado=${line.status}`,
-      ),
+    // La línea de auditoría es diagnóstico opt-in: sin `--verbose` no ensucia la salida.
+    audit: llmAudit(layout?.verbose === true),
   })
   const cache = layout?.home === undefined ? undefined : llmCache({
     root: layout.home,

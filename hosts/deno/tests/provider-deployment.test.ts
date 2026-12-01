@@ -38,6 +38,7 @@ Deno.test("deno: alta, connect, default y reinicio con el filesystem real", asyn
   const layout = {
     home,
     local: false,
+    verbose: false,
     workspace,
     sessions: `${home}/sessions`,
     extensions: `${home}/extensions`,

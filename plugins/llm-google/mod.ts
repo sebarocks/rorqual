@@ -1,6 +1,10 @@
 // `llm-google`: plugin de proveedor de primera parte para el kernel de proveedores de Rorqual.
 export { connectGoogle, GOOGLE_CONNECT_SOURCE, type GoogleConnectOptions } from "./src/connect.ts"
-export { type GoogleDialectOptions, googleGenerateContentDialect } from "./src/dialect.ts"
+export {
+  type GoogleDialectOptions,
+  googleInteractionsDialect,
+  retiredGenerateContentDialect,
+} from "./src/dialect.ts"
 export { googleDialects, googleTemplate } from "./src/templates.ts"
 export {
   GOOGLE_BASE_URL,
@@ -17,20 +21,19 @@ export {
   googleModelRows,
   googlePinnedEntries,
 } from "./src/table.ts"
-export { generateContentUrl, normalizeGoogleModel } from "./src/transport.ts"
+export { interactionsUrl, normalizeGoogleModel } from "./src/transport.ts"
 export {
-  assertNotBlocked,
   foldPrompt,
-  fromGooglePayload,
+  fromGoogleInteraction,
   GOOGLE_GENERATE_CONTENT,
-  GOOGLE_SYNTHETIC_CALL_PREFIX,
-  googleContents,
-  googleGenerateContentBody,
-  type GoogleTurn,
+  GOOGLE_INTERACTIONS,
+  googleInputSteps,
+  googleInteractionsBody,
+  GoogleInteractionStream,
+  googleReplay,
   type GoogleWireContext,
   isRecord,
-  mergeServed,
-  readGoogleParts,
+  providerError,
   readGoogleServed,
   readGoogleUsage,
 } from "./src/wire.ts"
