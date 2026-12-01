@@ -6,7 +6,7 @@
  * reinicio vuelve a hidratar el snapshot. También fija la ventana de contexto descubierta con el id
  * y el relleno desde models.dev cuando el listado no la declara.
  */
-import { assert, assertEquals } from "@std/assert"
+import { assert, assertEquals, assertRejects } from "@std/assert"
 import { rootOptions } from "../mod.ts"
 
 Deno.test("deno: alta, connect, default y reinicio con el filesystem real", async () => {
@@ -26,6 +26,9 @@ Deno.test("deno: alta, connect, default y reinicio con el filesystem real", asyn
           { id: "local-rota", context_length: -1 },
         ],
       })
+    }
+    if (request.method === "POST" && path === "/v1/chat/completions") {
+      return Response.json({ error: { message: "model_not_found" } }, { status: 400 })
     }
     return new Response("unexpected request", { status: 404 })
   })
@@ -99,6 +102,22 @@ Deno.test("deno: alta, connect, default y reinicio con el filesystem real", asyn
       again?.models.find((model) => model.ref.model === "local-a")?.contextWindow,
       32_768,
     )
+
+    // Un 400 del proveedor se registra con su cuerpo en la salida del host, no en el error del run.
+    const errors: string[] = []
+    const original = console.error
+    console.error = (...args: unknown[]) => {
+      errors.push(args.map((value) => String(value)).join(" "))
+    }
+    try {
+      const { llm } = restarted.models.resolve({ provider: "local", model: "gpt-5.2" })
+      await assertRejects(() =>
+        llm.complete({ messages: [{ role: "user", content: "hola" }], tools: [] })
+      )
+    } finally {
+      console.error = original
+    }
+    assert(errors.some((line) => line.includes("HTTP 400") && line.includes("model_not_found")))
   } finally {
     await server.shutdown()
     await Deno.remove(home, { recursive: true })

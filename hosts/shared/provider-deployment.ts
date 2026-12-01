@@ -18,6 +18,15 @@ export const PROVIDER_PREFLIGHT_MESSAGE =
   "no hay un modelo por defecto utilizable: configura un proveedor con `rorqual config` " +
   "(o inicia la web con `web-basic`/`web-a2ui`), o pasa `--provider` y `--model`."
 
+/**
+ * El cuerpo de un 400 o 500 lo explica el proveedor; va a la salida del host y nunca al cliente.
+ * Se recorta para no volcar una página de error entera en el terminal.
+ */
+function logResponseError(info: { readonly status: number; readonly body: string }): void {
+  const body = info.body.length > 8_000 ? `${info.body.slice(0, 8_000)}…` : info.body
+  console.error(`llm: HTTP ${info.status} ${body}`)
+}
+
 /** El host conserva los puertos y la administración fuera del árbol de sesión. */
 export function providerDeployment(options: {
   readonly home?: string
@@ -34,7 +43,12 @@ export function providerDeployment(options: {
     googleTemplate,
     openAiCompatibleTemplate,
   ]
-  const dialects = [openAiDialects(), openRouterDialects(), anthropicDialects(), googleDialects()]
+  const dialects = [
+    openAiDialects({ onResponseError: logResponseError }),
+    openRouterDialects({ onResponseError: logResponseError }),
+    anthropicDialects({ onResponseError: logResponseError }),
+    googleDialects({ onResponseError: logResponseError }),
+  ]
   const providerCache = options.cache === undefined
     ? undefined
     : migrateProviderCache(options.cache)
