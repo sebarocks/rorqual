@@ -16,6 +16,7 @@ import { openAiChatDialect, type OpenAiDialectOptions } from "./chat.ts"
 import { connectOpenAi } from "./connect.ts"
 import { openAiResponsesDialect } from "./responses.ts"
 import {
+  enrichOpenAiEntry,
   OPENAI_TABLE_HASH,
   OPENAI_TABLE_SOURCE,
   openAiCatalogEntries,
@@ -78,10 +79,13 @@ export function openAiProvider(
       dialect: OPENAI_AUTO,
       baseUrl: options.baseUrl ?? OPENAI_BASE_URL,
       credential,
+      // La API de OpenAI habla los dos protocolos; el automático prefiere Responses (M1c).
+      endpoints: ["responses", "chat"],
       ...(options.params === undefined ? {} : { defaults: { params: options.params } }),
     }],
     catalog: {
       entries: openAiCatalogEntries(options),
+      enrich: enrichOpenAiEntry,
       provenance: OPENAI_TABLE_SOURCE,
       hash: OPENAI_TABLE_HASH,
       modelsDev: { provider: "openai" },
@@ -93,6 +97,9 @@ export function openAiProvider(
     routes: [{
       id: "openai-compatible",
       dialect: OPENAI_AUTO,
+      // Un gateway compatible con la API de chat no garantiza `/responses`: la ruta lo declara y
+      // el dialecto automático no manda tools ni razonamiento por ese camino.
+      endpoints: ["chat"],
       ...(options.compatible?.baseUrl === undefined ? {} : { baseUrl: options.compatible.baseUrl }),
       ...(options.compatible?.credential === undefined
         ? {}

@@ -132,6 +132,49 @@ Deno.test("models: catálogo navegable, y sin variante de catálogo gana la entr
   assertEquals(base.info.contextWindow, 2_000)
 })
 
+Deno.test("models: enrich completa un snapshot viejo sin agregar ids ni pisar lo descubierto", () => {
+  const enriched: ProviderContribution = {
+    ...provider,
+    catalog: {
+      ...provider.catalog,
+      entries: [],
+      // La tabla del plugin aprendió la fila después del `connect`: el snapshot solo trae el id y
+      // la salida máxima que el listado declaró.
+      enrich: (entry) =>
+        entry.id === "modelo:free"
+          ? {
+            ...entry,
+            contextWindow: 1_000,
+            endpoints: ["responses", "chat"],
+            params: { "chat.tools": false },
+            provenance: { contextWindow: "fake", endpoints: "fake" },
+          }
+          : entry,
+    },
+  }
+  const models = modelService({
+    providers: [enriched],
+    snapshots: [{
+      provider: "fake",
+      route: "fake",
+      fetchedAt: "2026-01-01T00:00:00.000Z",
+      hash: "snapshot-viejo",
+      entries: [{ id: "modelo:free", maxOutput: 100 }],
+    }],
+  })
+  const { info } = models.resolve({ provider: "fake", model: "modelo:free" })
+  assertEquals(info.contextWindow, 1_000)
+  // Lo descubierto gana: la salida del listado no se pisa con la tabla.
+  assertEquals(info.maxOutput, 100)
+  assertEquals(info.endpoints, ["responses", "chat"])
+  assertEquals(info.params, { "chat.tools": false })
+  assertEquals(info.provenance, { contextWindow: "fake", endpoints: "fake" })
+  // El catálogo navegable aplica la misma regla y no agrega las entradas que el plugin declara.
+  assertEquals(models.catalog().map((entry) => entry.ref.model), ["modelo:free"])
+  const unknown = assertThrows(() => models.resolve({ provider: "fake", model: "modelo" }))
+  assertEquals((unknown as HarnessError).code, "unknown_model")
+})
+
 Deno.test("models: proveedor, modelo y dialecto inexistentes fallan cerrado nombrando la ref", () => {
   const models = modelService({ providers: [provider] })
 

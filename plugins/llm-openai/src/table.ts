@@ -22,14 +22,15 @@ export const OPENAI_TABLE_SOURCE = "llm-openai@0.1.0"
  * sesión lo graba en su cabecera y `providers list` lo publica. Una prueba del paquete comprueba que
  * el valor corresponde a las filas actuales; regenerarlo es parte del release.
  */
-export const OPENAI_TABLE_HASH = "42ba4caad11168be4324a9b696cf7e0371d272287b86e35d0eada32b9bc430f2"
+export const OPENAI_TABLE_HASH = "8051ad19fa50038c0a2f66a93ba1902159333d3d9f8d789c8df23992a5054b04"
 
 /**
  * Una fila de la tabla.
  *
  * `chatTools` es una capacidad, no un nombre de modelo: OpenAI no soporta function calling en Chat
- * Completions para GPT-6 Astra ni GPT-6.1 Sol, y el dialecto falla cerrado con `dialect_unsupported`
- * en vez de degradar en silencio. `endpoints` declara los dialectos que el modelo acepta.
+ * Completions para GPT-6 Astra, GPT-6.1 Sol ni GPT-6 Luna junto a `reasoning_effort`, y el dialecto
+ * falla cerrado con `dialect_unsupported` en vez de degradar en silencio. `endpoints` declara los
+ * dialectos que el modelo acepta.
  */
 export interface OpenAiModelRow {
   readonly id: string
@@ -133,6 +134,19 @@ const ROWS: readonly OpenAiModelRow[] = [
     reasoningEffort: "high",
     reasoningSummary: "auto",
   },
+  // `gpt-6-luna` sí habla chat, pero no con function tools: la API responde 400 y remite a
+  // `/v1/responses` (o a `reasoning_effort: "none"`, que apagaría el razonamiento). Chat sigue
+  // disponible para una petición sin tools; con tools, el dialecto falla cerrado y nombra la
+  // alternativa.
+  {
+    id: "gpt-6-luna",
+    contextWindow: 1_050_000,
+    maxOutput: 128_000,
+    endpoints: ["responses", "chat"],
+    chatTools: false,
+    reasoningEffort: "medium",
+    reasoningSummary: "auto",
+  },
   {
     id: "gpt-4.1",
     contextWindow: 1_047_576,
@@ -201,6 +215,29 @@ export function openAiModelRows(): readonly OpenAiModelRow[] {
 /** Entradas del snapshot pineado, sin overrides del despliegue ni modelo declarado. */
 export function openAiPinnedEntries(): readonly ModelCatalogEntry[] {
   return ROWS.map((row) => entryOf(row))
+}
+
+/**
+ * Completa una entrada descubierta con la metadata de la tabla (M1c).
+ *
+ * `connect` ya cruza el listado vivo con la tabla, pero un snapshot hecho antes de que el paquete
+ * aprendiera una fila no se refresca solo: `gpt-6-luna` llegó al catálogo del despliegue como un id
+ * suelto, sin endpoints ni capacidad, y el dialecto automático no tenía con qué preferir Responses.
+ * Aquí se rellena el hueco campo a campo —lo descubierto gana— sin cambiar el id ni agregar
+ * entradas. Sobre una entrada pineada es idempotente.
+ */
+export function enrichOpenAiEntry(entry: ModelCatalogEntry): ModelCatalogEntry {
+  const row = openAiModelRow(entry.id)
+  if (row === undefined) return entry
+  const pinned = entryOf(row)
+  const params = entry.params === undefined ? pinned.params : { ...pinned.params, ...entry.params }
+  const provenance = { ...pinned.provenance, ...entry.provenance }
+  return {
+    ...pinned,
+    ...entry,
+    ...(params === undefined ? {} : { params }),
+    ...(Object.keys(provenance).length === 0 ? {} : { provenance }),
+  }
 }
 
 /**

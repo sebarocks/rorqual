@@ -26,6 +26,7 @@ export {
   toChatTool,
 } from "./src/wire.ts"
 export {
+  enrichOpenAiEntry,
   OPENAI_TABLE_HASH,
   OPENAI_TABLE_SOURCE,
   openAiCatalogEntries,

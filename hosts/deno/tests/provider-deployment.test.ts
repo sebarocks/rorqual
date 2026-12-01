@@ -27,7 +27,11 @@ Deno.test("deno: alta, connect, default y reinicio con el filesystem real", asyn
         ],
       })
     }
-    if (request.method === "POST" && path === "/v1/chat/completions") {
+    // La ruta `openai` prefiere Responses; el error se registra igual venga del protocolo que venga.
+    if (
+      request.method === "POST" &&
+      (path === "/v1/chat/completions" || path === "/v1/responses")
+    ) {
       return Response.json({ error: { message: "model_not_found" } }, { status: 400 })
     }
     if (request.method === "GET" && path === "/bad/v1/models") {

@@ -723,6 +723,15 @@ export interface ModelCatalogSource {
    */
   warnings?(model: string): readonly string[]
   /**
+   * Completa una entrada **descubierta** con la metadata que el plugin conoce para ese id (M1c).
+   *
+   * El listado vivo trae ids, no capacidades, y un snapshot no se refresca solo: las filas que el
+   * paquete aprende después del `connect` no llegarían a la resolución. `enrich` rellena esos
+   * huecos campo a campo —la entrada descubierta gana— sin cambiar el id ni agregar entradas: el
+   * catálogo sigue siendo lo que el proveedor listó. Es idempotente sobre una entrada pineada.
+   */
+  enrich?(entry: ModelCatalogEntry): ModelCatalogEntry
+  /**
    * Cómo mapear los ids del proveedor a models.dev (M2).
    *
    * Sin mapping, models.dev no completa nada: un id que no coincide no se adivina. `canonical`
@@ -749,6 +758,15 @@ export interface RoutePreset {
   readonly dialect: string
   readonly baseUrl?: string
   readonly credential?: CredentialRef
+  /**
+   * Endpoints que la ruta habla, cuando el preset lo sabe (M1c).
+   *
+   * Ausente, los declara la metadata del modelo. Una ruta `openai-compatible` solo habla chat
+   * completions aunque el id figure en la tabla del proveedor; un dialecto automático intersecta
+   * los dos —la ruta puede ofrecer menos que el modelo, nunca más— y la elección explícita de
+   * dialecto sigue mandando.
+   */
+  readonly endpoints?: readonly string[]
   /** Headers no secretos que la ruta agrega siempre. */
   /** Header y esquema con los que se inyecta la credencial; por defecto `Bearer` en `authorization`. */
   readonly auth?: Readonly<{ readonly header?: string; readonly scheme?: "bearer" | "raw" }>

@@ -73,11 +73,12 @@ marca como retirado: no se reescribe la historia, pero tampoco se describe como 
 | Etapa 41         | M4a: plugin `llm-google`               | cerrada  | 1447              |
 | Etapa 42         | M4b: plugin `llm-anthropic`            | cerrada  | 1461              |
 | Etapa 43         | `llm-google`: Interactions stateless   | cerrada  | 1623              |
+| Etapa 44         | `llm-openai`: Responses primero        | cerrada  | 1627              |
 
 La columna numérica conserva la numeración del roadmap original —la fila 17 es M18—; las fases de
 los planes archivados se numeran por archivo (`fase-16`: contención, `fase-17`: `fs`).
 
-La suite vigente es **1623** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
+La suite vigente es **1627** pruebas en Deno y `deno task verify` está en 0 en Deno, Node y Bun; la
 suite de plataforma es **31/32/30** y el contrato de modos **21/21/21** en los tres hosts. El
 formato de sesión vigente es **v7** (D276) y la extensión es despliegue de perfil (D156). **La Fase
 14 está cerrada** (D173): M16.1 (retirada), M16.2 (manifiesto, aprobación por `(perfil, hash)` y
@@ -4246,11 +4247,11 @@ clientes y el catálogo, y comprueba que el shell cargue el contrato y el boot. 
 muestra las cinco paletas con su procedencia y el modo claro/oscuro como decisiones independientes,
 como el contrato: `data-tema` elige la paleta y `data-theme` el modo. `theme.js` es un script
 clásico del `<head>` —la CSP no permite scripts en línea— que aplica el par guardado antes del
-primer pintado; las claves son `rorqual-tema` (la del kit) y `rorqual-tema-modo`. `styles.css` adopta
-los tokens del kit —tipografía, espaciado, radios, sombras— y los roles de color, con alias locales
-para no reescribir las reglas; los colores literales del shell pasan a los roles (`danger-weak`,
-`warning-weak`, `accent-weak`, `shadow-1/2`). El alta, el detalle y Ajustes usan el mismo diálogo
-nativo y el mismo kit.
+primer pintado; las claves son `rorqual-tema` (la del kit) y `rorqual-tema-modo`. `styles.css`
+adopta los tokens del kit —tipografía, espaciado, radios, sombras— y los roles de color, con alias
+locales para no reescribir las reglas; los colores literales del shell pasan a los roles
+(`danger-weak`, `warning-weak`, `accent-weak`, `shadow-1/2`). El alta, el detalle y Ajustes usan el
+mismo diálogo nativo y el mismo kit.
 
 **Validación.** `deno task check`, `check:themes`, `test` (1557), `test:node` (1557) y `smoke:web`
 (36 comprobaciones) en 0. `deno lint` de los archivos tocados en 0; el lint completo sigue
@@ -4268,17 +4269,17 @@ consola.
 **D298 · Un proveedor existe porque fue configurado; el catálogo se descubre siempre por
 `connect`.** El host ya no monta rutas built-in ni lee variables de proveedor: monta dialectos y
 plantillas, carga `<home>/providers.json` (o `RORQUAL_PROVIDERS_FILE`) y publica `models` con las
-rutas configuradas. `ProviderAdmin` —store atómico, plantillas, credenciales, detección y
-`connect`— se entrega como handle de confianza al `mount`, nunca como servicio del árbol. `ask`,
-`repl`, `serve` y `acp` ejecutan el preflight compartido antes de abrir su bucle, bind o protocolo;
+rutas configuradas. `ProviderAdmin` —store atómico, plantillas, credenciales, detección y `connect`—
+se entrega como handle de confianza al `mount`, nunca como servicio del árbol. `ask`, `repl`,
+`serve` y `acp` ejecutan el preflight compartido antes de abrir su bucle, bind o protocolo;
 `web-basic` y `web-a2ui` arrancan sin default para ofrecer onboarding y bloquean el alta de sesiones
 hasta que la selección sea un modelo descubierto y listo. El modo `config` reutiliza el mismo motor,
 aplica cada cambio confirmado y no redirige desde el REPL: `/config` solo imprime la instrucción. El
-despliegue pasa `onResponseError` a los cuatro dialectos y a las plantillas de `connect`: un 400 o 500
-del proveedor se registra en la salida del host con su estado y cuerpo recortado, nunca en el error
-del run ni en la proyección HTTP. El transporte conserva ese cuerpo al margen de los frames, así que
-también se ve en una petición de streaming; sin ese dato, una petición inválida quedaba solo como
-«HTTP 400».
+despliegue pasa `onResponseError` a los cuatro dialectos y a las plantillas de `connect`: un 400 o
+500 del proveedor se registra en la salida del host con su estado y cuerpo recortado, nunca en el
+error del run ni en la proyección HTTP. El transporte conserva ese cuerpo al margen de los frames,
+así que también se ve en una petición de streaming; sin ese dato, una petición inválida quedaba solo
+como «HTTP 400».
 
 **D299 · La ventana de contexto se descubre junto con el id.** Los conectores que reciben listados
 vivos leen la ventana cuando el endpoint la declara: OpenRouter (`context_length` y
@@ -4292,8 +4293,8 @@ inválida que llegue de un plugin. La proyección, el medidor y la compactación
 resultante; sin ninguna fuente, el modelo queda sin ventana y no se adivina.
 
 **D300 · Borrar una clave ausente del caché no es un error.** El alta invalida snapshots y
-marcadores de `connect` que todavía no existen, y el puerto de sesiones lanza `NotFound` al borrar un
-archivo ausente. `llmCache.remove` comprueba la presencia antes de borrar, de modo que
+marcadores de `connect` que todavía no existen, y el puerto de sesiones lanza `NotFound` al borrar
+un archivo ausente. `llmCache.remove` comprueba la presencia antes de borrar, de modo que
 `create`/`update`/`remove` y el `connect` exitoso informan éxito en un host real en vez de responder
 500 después de haber aplicado el cambio. El smoke CDP y el test de host con filesystem real cubren
 ese camino; los dobles anteriores borraban sin error y ocultaban el fallo.
@@ -4316,30 +4317,29 @@ preguntas sucesivas y se verificó también con entrada en bloque.
 `test:node`, `test:platform:*`, `test:modes:*` y `smoke:web` en 0; `deno lint` y `deno fmt --check`
 de los archivos nuevos en 0. `config` con stdin guionizado (8 pruebas) cubre el menú, el alta, la
 detección, el default, la edición, las credenciales, la opción inválida y el EOF.
-`smoke:web-onboarding-cdp` con `web-basic` y `web-a2ui` comprueba el
-alta manual (aviso de éxito, proyección lista y ventana descubierta), el default persistido, la
-recarga, el alta de sesión y la autodetección desde el entorno con importación al almacén `0600` y
-selección automática del único modelo listo. Un test de `hosts/deno` repite alta, `connect`, default
-y reinicio con `providers.json` y el caché reales, y fija la ventana descubierta y el relleno desde
-models.dev.
+`smoke:web-onboarding-cdp` con `web-basic` y `web-a2ui` comprueba el alta manual (aviso de éxito,
+proyección lista y ventana descubierta), el default persistido, la recarga, el alta de sesión y la
+autodetección desde el entorno con importación al almacén `0600` y selección automática del único
+modelo listo. Un test de `hosts/deno` repite alta, `connect`, default y reinicio con
+`providers.json` y el caché reales, y fija la ventana descubierta y el relleno desde models.dev.
 
 ## Etapa 43 — `llm-google`: Interactions stateless (D302)
 
-**Una decisión de API tomada sin registro se corrige con código, no con un parche.** Google considera
-`generateContent` legacy y recomienda Interactions para proyectos nuevos; el paquete hablaba la API
-vieja. [`proveedor-google-interactions.md`](proveedor-google-interactions.md) fija el reemplazo y esta
-etapa lo implementa: `plugins/llm-google` aporta `google-interactions` sobre
+**Una decisión de API tomada sin registro se corrige con código, no con un parche.** Google
+considera `generateContent` legacy y recomienda Interactions para proyectos nuevos; el paquete
+hablaba la API vieja. [`proveedor-google-interactions.md`](proveedor-google-interactions.md) fija el
+reemplazo y esta etapa lo implementa: `plugins/llm-google` aporta `google-interactions` sobre
 `POST /v1/interactions` de la versión estable `v1` —la referencia de `v1` declara los mismos campos
-que `v1beta` y es la que Google ya considera GA— y retira el dialecto anterior. No toca el kernel, el
-transporte, las credenciales, el `.jsonl` ni las sesiones.
+que `v1beta` y es la que Google ya considera GA— y retira el dialecto anterior. No toca el kernel,
+el transporte, las credenciales, el `.jsonl` ni las sesiones.
 
 **El turno deja de ser `contents` y pasa a ser una lista de pasos.** El modo es stateless
 (`store: false`): la historia completa viaja en `input` como `user_input`, `model_output`,
 `function_call`, `function_result` y `thought`, y el transcript sigue siendo del harness. El sistema
 es un `system_instruction` de primer nivel, las tools son `{ type: "function", parameters }` con el
 esquema filtrado al subconjunto de `Schema`, y `generation_config` solo lleva lo que el despliegue
-declara. `temperature`, `topP` y `topK` no viajan: la API no los declara y Google pide quitarlos para
-Gemini 4 y 3.6+.
+declara. `temperature`, `topP` y `topK` no viajan: la API no los declara y Google pide quitarlos
+para Gemini 4 y 3.6+.
 
 **Interactions siempre da id de tool call, así que D285 se retira.** El paso `function_call` trae
 `id`, `name` y `arguments`, y el resultado es un `function_result` con `call_id`, `name` y el
@@ -4349,21 +4349,21 @@ resultado como bloque de texto. Ya no hay ids sintéticos ni emparejamiento por 
 **El stream es el mismo endpoint con `stream: true`.** Los frames son eventos con nombre y el
 `step.delta` reparte el texto y los fragmentos de `arguments_delta`; `interaction.completed` aporta
 pasos, estado y uso. Si el cierre no trae pasos, el dialecto los reconstruye desde los deltas, y si
-no hay cierre falla cerrado. Un `event_type: "error"` deja su cuerpo en el log del host y al run solo
-le llega el mensaje, igual que un estado HTTP no exitoso.
+no hay cierre falla cerrado. Un `event_type: "error"` deja su cuerpo en el log del host y al run
+solo le llega el mensaje, igual que un estado HTTP no exitoso.
 
 **El razonamiento ya no queda fuera para Google (corrige D286).** En stateless los pasos `thought`
 —con su `signature`— deben devolverse tal como llegaron. El sobre de replay guarda **solo** esos
-pasos: el texto y las llamadas se reconstruyen desde el transcript, así que el `.jsonl` no duplica el
-contenido. Un sobre de otro modelo se descarta, como en los demás dialectos.
+pasos: el texto y las llamadas se reconstruyen desde el transcript, así que el `.jsonl` no duplica
+el contenido. Un sobre de otro modelo se descarta, como en los demás dialectos.
 
 **El catálogo se descubre en `v1` y el snapshot cambia de vocabulario.** `connect` lee
 `GET /v1/models`, acepta el método viejo `generateContent` y los nombres nuevos de Interactions, y
-conserva `inputTokenLimit`/`outputTokenLimit`; `endpoints` pasa a `["interactions"]` y el hash pineado
-se regenera. Una `providers.json` con `dialect: "google-generate-content"` sigue cargando —el plugin
-no intercepta la lectura del archivo sin tocar el kernel— pero el id queda registrado como dialecto
-**retirado** que falla al resolver la ruta con un mensaje que dice borrar el campo o usar
-`google-interactions`. La plantilla `google` y el modo `config` ya no ofrecen el viejo.
+conserva `inputTokenLimit`/`outputTokenLimit`; `endpoints` pasa a `["interactions"]` y el hash
+pineado se regenera. Una `providers.json` con `dialect: "google-generate-content"` sigue cargando
+—el plugin no intercepta la lectura del archivo sin tocar el kernel— pero el id queda registrado
+como dialecto **retirado** que falla al resolver la ruta con un mensaje que dice borrar el campo o
+usar `google-interactions`. La plantilla `google` y el modo `config` ya no ofrecen el viejo.
 
 **Validación.** `deno task check`, `check:no-host`, `deno fmt --check plugins/llm-google`,
 `deno lint`, `test` (1623) y `test:node` (1623) en 0. `llm-google.test.ts` pasa de 14 a 25 pruebas:
@@ -4372,6 +4372,7 @@ duplicar texto, stream con texto/argumentos/pensamiento, cierre faltante, argume
 errores HTTP y de evento, dialecto retirado, hash y `connect` sobre `v1`. El corte 4 —smoke real con
 `gemini-4-hydrogen`— no se ejecutó: requiere una credencial real y `deno task smoke:providers` es el
 camino opt-in.
+
 ## La auditoría del transporte es opt-in (D303)
 
 **La línea de cada petición competía con la conversación.** El transporte del kernel acepta un
@@ -4380,17 +4381,53 @@ mezclaba `llm: ruta=… origen=… modelo=… estado=…` con la respuesta del m
 diagnosticar problemas con la API, y ese uso se conserva: ahora es un flag raíz del lanzador,
 `--verbose`.
 
-**El flag es de la raíz y viaja por el layout.** `ROOT_FLAGS` gana `--verbose` (booleano, `false` por
-defecto) y `readRoot` lo deja en `Selection.root.verbose`; `resolveLayout` lo copia a `LaunchLayout`
-y cada host decide con `layout.verbose` si pasa el sumidero a `llmTransport`. Sin flag el kernel no
-recibe sumidero y no escribe nada, así que `--help`, `--show`, `repl`, `ask`, `serve` y las
-superficies web recuperan su salida limpia. El formato de la línea y la vía de los errores HTTP
-(`onResponseError`) no cambian.
+**El flag es de la raíz y viaja por el layout.** `ROOT_FLAGS` gana `--verbose` (booleano, `false`
+por defecto) y `readRoot` lo deja en `Selection.root.verbose`; `resolveLayout` lo copia a
+`LaunchLayout` y cada host decide con `layout.verbose` si pasa el sumidero a `llmTransport`. Sin
+flag el kernel no recibe sumidero y no escribe nada, así que `--help`, `--show`, `repl`, `ask`,
+`serve` y las superficies web recuperan su salida limpia. El formato de la línea y la vía de los
+errores HTTP (`onResponseError`) no cambian.
 
 **Validación.** `deno task check` en 0 para los tres hosts; `test` (1623) y `test:node` (1623) en 0;
 `test:modes:deno` (26), `test:modes:node` (21) y `test:modes:bun` (21) en 0. Las pruebas fijan que
 `--verbose` aterriza en `root` y en el layout, y `hosts/deno/tests/llm-audit.test.ts` cubre el
 interruptor y el formato de la línea.
+
+## Etapa 44 — M1c: OpenAI prefiere Responses (D304)
+
+**El 400 de `repl`.** Con un `providers.json` que solo declara la ruta `openai` y un default
+`gpt-6-luna`, un turno con tools salía a `POST /chat/completions` y la API lo rechazaba: «Function
+tools with reasoning_effort are not supported for gpt-6-luna … use /v1/responses». El modelo trae
+razonamiento por defecto, así que Chat Completions no admite function calling en esa combinación, y
+la tabla del paquete no conocía la fila: el snapshot de `connect` la había guardado como un id
+suelto.
+
+**Responses es el camino por defecto.** `openai-auto` elige `/v1/responses` siempre que la ruta y el
+modelo lo ofrezcan —items, tools junto a `reasoning_effort` y sobre cifrado— y cae a Chat
+Completions cuando no, que es el caso de un gateway compatible. La ruta declara sus endpoints
+(`openai` los dos, `openai-compatible` solo chat) y el dialecto intersecta techo y modelo: la ruta
+puede ofrecer menos que el modelo, nunca más. `--dialect` explícito sigue mandando, así que el que
+necesite chat lo pide. El mismo `--provider openai` deja de producir el 400 sin apagar el
+razonamiento.
+
+**La tabla aprende después del `connect`.** `ModelCatalogSource` gana `enrich`: completa una entrada
+descubierta campo a campo con la tabla del plugin. Lo descubierto gana, el id no cambia y no se
+agregan modelos. La resolución y los listados lo aplican antes de models.dev, así un snapshot viejo
+no oculta `gpt-6-luna` —endpoints, `chat.tools: false`, ventana y razonamiento— ni obliga a un
+`connect` nuevo.
+
+**GPT-6 Luna queda en la tabla.** `gpt-6-luna` declara `endpoints: ["responses", "chat"]` y
+`chat.tools: false`, con el 400 citado en el comentario de la fila; una petición sin tools sigue
+yendo a chat y conserva `reasoning_effort: "medium"`. Con tools, el dialecto de chat falla cerrado y
+nombra `openai-responses` en vez de esperar el 400. El hash pineado se regenera
+(`8051ad19fa50038c0a2f66a93ba1902159333d3d9f8d789c8df23992a5054b04`).
+
+**Validación.** `deno task check`, `check:no-host`, `check:version`, `deno fmt --check` sobre lo
+tocado y `deno lint` en 0; `test` (1627) y `test:node` (1627) en 0; `test:modes:deno` (26) y
+`test:modes:node` (21). Nuevas: la ruta automática prefiere Responses y el compatible conserva chat,
+`gpt-6-luna` con y sin tools más el fallo cerrado de chat con tools, un snapshot viejo completado
+por la tabla y `enrich` en el kernel sin agregar ids ni pisar lo descubierto. El doble del
+despliegue del host Deno sirve también `/v1/responses`.
 
 ## Ajustes con pestaña Proveedores (D305)
 

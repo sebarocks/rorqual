@@ -399,8 +399,9 @@ function resolveModel(
       `model "${wanted.model}" is not in the catalog of route "${route.id}"`,
     )
   }
-  // models.dev completa solo los campos que el catálogo no declara (M2); el proveedor gana.
-  const resolved = entry === undefined ? undefined : withModelsDev(entry, source, modelsDev)
+  // La tabla del plugin completa el hueco de un snapshot viejo (M1c); models.dev completa el resto.
+  const completed = entry === undefined ? undefined : enriched(entry, source)
+  const resolved = completed === undefined ? undefined : withModelsDev(completed, source, modelsDev)
   const warnings = source?.warnings?.(wanted.model)
   const info: ModelInfo = {
     ref: wanted,
@@ -459,6 +460,21 @@ function metadataOf(entry: ModelCatalogEntry): Omit<ModelInfo, "ref" | "catalogI
     ...(entry.cost === undefined ? {} : { cost: entry.cost }),
     ...(entry.provenance === undefined ? {} : { provenance: entry.provenance }),
   }
+}
+
+/**
+ * Deja que el plugin complete una entrada descubierta con su tabla (M1c).
+ *
+ * Un snapshot guarda lo que el listado declaró; las filas que el paquete aprendió después no se
+ * refrescan solas, así que el plugin rellena esos huecos campo a campo. La entrada descubierta
+ * gana, el id no cambia y no se agregan modelos: esto no es un catálogo, es metadata.
+ */
+function enriched(
+  entry: ModelCatalogEntry,
+  source: ModelCatalogSource | undefined,
+): ModelCatalogEntry {
+  const enrich = source?.enrich
+  return enrich === undefined ? entry : enrich(entry)
 }
 
 /**
@@ -747,7 +763,7 @@ function catalogOf(
     const list = snapshots?.get(route.id)?.entries ?? source?.entries
     if (list === undefined) continue
     for (const entry of list) {
-      const resolved = withModelsDev(entry, source, modelsDev)
+      const resolved = withModelsDev(enriched(entry, source), source, modelsDev)
       entries.push({
         ref: { provider: route.id, model: resolved.id },
         catalogId: resolved.id,
@@ -1041,7 +1057,7 @@ function providersOf(
         ? source?.hash === undefined ? {} : { hash: source.hash }
         : { hash: snapshot.hash, fetchedAt: snapshot.fetchedAt }),
       models: (entries ?? []).map((entry) => {
-        const resolved = withModelsDev(entry, source, modelsDev)
+        const resolved = withModelsDev(enriched(entry, source), source, modelsDev)
         return {
           ref: { provider: route.id, model: resolved.id },
           catalogId: resolved.id,

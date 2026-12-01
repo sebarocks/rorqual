@@ -322,14 +322,23 @@ entra al perfil, al `.jsonl` ni a `--show`.
 - **Parámetros**: `reasoning.effort`, `reasoning.mode`, `reasoning.context`, `reasoning.summary`,
   `max_output_tokens` y `phase`, con default por modelo y override por sesión. No son un eje de
   identidad del modelo.
-- **Selección de dialecto**: chat por defecto; responses cuando el modelo no ofrece chat o cuando la
-  petición lleva tools y el modelo no las soporta en chat. `--dialect` explícito manda.
+- **Selección de dialecto**: Responses primero —items, continuidad del razonamiento cifrado y
+  function tools junto a `reasoning_effort`—; Chat Completions cuando la ruta o el modelo no hablan
+  Responses. La ruta declara su techo (`openai` habla los dos; `openai-compatible` solo chat, porque
+  un gateway compatible no garantiza `/responses`) y el dialecto intersecta techo y modelo: la ruta
+  puede ofrecer menos que el modelo, nunca más. `--dialect` explícito manda.
+- **Snapshot y tabla**: `connect` cruza el listado con la tabla, pero un snapshot no se refresca
+  solo; el plugin completa la entrada descubierta campo a campo (`enrich`) sin agregar ids ni pisar
+  lo que el listado declaró. Así una fila que el paquete aprende después llega a la resolución y a
+  `providers list` sin exigir un `connect` nuevo.
 - **Sobre de replay**: para Responses guarda `phase`, ids de item y los items de razonamiento con
   `encrypted_content`; sin eso la continuidad de GPT-5.6/GPT-6 se rompe en el segundo turno.
-- **Dato duro**: Chat Completions no soporta function calling con GPT-6 Astra ni GPT-6.1 Sol
+- **Dato duro**: Chat Completions no soporta function calling con GPT-6 Astra, GPT-6.1 Sol ni GPT-6
+  Luna junto a `reasoning_effort`
   ([OpenAI, _Function calling_](https://developers.openai.com/api/docs/guides/function-calling)). El
   plugin lo declara como capacidad del catálogo —`chat.tools: false`, no por nombre de modelo— y
-  falla cerrado con `dialect_unsupported` en vez de degradar en silencio.
+  falla cerrado con `dialect_unsupported` en vez de degradar en silencio; GPT-6 Luna conserva chat
+  para una petición sin tools.
 
 ### 6.2 `llm-openrouter`
 
@@ -570,13 +579,14 @@ en minúsculas como el resto.
 | M0c   | Credenciales: `CredentialRef` con almacén, archivo y entorno; almacén `0600` con escritura atómica en el home; `providers login`/`logout`; `providers list` informa fuente sin valor.                                                       | `login` guarda y una petición funciona con el entorno vacío; `providers list` dice configurada y fuente sin mostrar el valor; un artefacto no puede resolver el almacén.       |
 | M1a   | `llm-openai`: chat, rutas `openai` y `openai-compatible`, tabla de metadata, `reasoning.*`, validación de dialecto por modelo.                                                                                                              | El flujo con `OPENAI_*` sigue igual; error nombrado si el modelo no soporta tools en chat.                                                                                     |
 | M1b   | `openai-responses`: items, `phase` y sobre de replay.                                                                                                                                                                                       | Tool calls en el segundo turno conservan continuidad; el sobre se descarta al cambiar de modelo.                                                                               |
+| M1c   | `openai-auto` prefiere Responses; la ruta declara sus endpoints; `enrich` completa un snapshot viejo con la tabla; `gpt-6-luna` con `chat.tools: false`.                                                                                    | Un turno con tools sobre `gpt-6-luna` sale a `/v1/responses`; un compatible conserva chat; el snapshot no oculta una fila nueva.                                              |
 | M2    | `connect` y catálogo: snapshot, refresco, diff, caché con hash, fallback a models.dev, procedencia en `--show`; perfil y cabecera en su primera versión.                                                                                    | Refrescar muestra el diff; reabrir conserva modelo y hash; dos sesiones con modelos distintos.                                                                                 |
 | M3    | `llm-openrouter`: dialecto `openrouter-chat`, ruta, snapshot con variantes de catálogo, ruteo validado, presets como string opaco, `usage.cost`, `provider` y `service_tier` en el transcript.                                              | `openrouter:openai/gpt-5.2:nitro:exacto` resuelve contra `openai/gpt-5.2`; `:free` usa su entrada; `@preset/foo` se registra.                                                  |
 | M4a   | `llm-google`: paquete aparte con dialecto `google-interactions`, ruta `google`, tabla pineada y `connect` sobre `/v1/models`.                                                                                                               | Un flujo con `GOOGLE_*` manda `system_instruction` e `input` con pasos y traduce `function_call`/`function_result`.                                                            |
 | M4b   | `llm-anthropic`: paquete aparte con dialecto `anthropic-messages`, ruta `anthropic`, `tool_result` fusionados y `connect` sobre `/v1/models`.                                                                                               | Un flujo con `ANTHROPIC_*` —o la ruta apuntada a la API Anthropic de DeepSeek— usa `messages`, funde los `tool_result` y conserva `generationId`; el diff del kernel es vacío. |
 
-M0a–M4 están implementadas (Etapas 34–42 del [`development-log.md`](development-log.md)).
-`llm-openai` vive en [`plugins/llm-openai`](../plugins/llm-openai/mod.ts), `llm-openrouter` en
+M0a–M4 están implementadas (Etapas 34–42 del [`development-log.md`](development-log.md)) y M1c en la
+Etapa 44. `llm-openai` vive en [`plugins/llm-openai`](../plugins/llm-openai/mod.ts), `llm-openrouter` en
 [`plugins/llm-openrouter`](../plugins/llm-openrouter/mod.ts), `llm-anthropic` en
 [`plugins/llm-anthropic`](../plugins/llm-anthropic/mod.ts) y `llm-google` en
 [`plugins/llm-google`](../plugins/llm-google/mod.ts), todos paquetes de primera parte; el kernel y
@@ -615,6 +625,7 @@ framing `aws-eventstream`— queda en P50, sin cuenta de AWS con la que validarl
 | D284 | El plugin puede resolver sin entrada       | `ModelCatalogSource.entryFor` devuelve `undefined` para un string que el plugin acepta sin metadata —un preset opaco— y `warnings(model)` aporta avisos que no cambian la resolución (`:online`, `:thinking`, `:extended`, presets). Sin esa vía, un preset fallaría con `unknown_model`; una variante de catálogo ausente sigue fallando cerrada. |
 | D302 | Google habla Interactions stateless        | `google-interactions` sobre `POST /v1/interactions`, `store: false` y la historia en `input` como pasos; tools `{type: "function"}`; `function_call`/`function_result` con id del proveedor; stream con `step.delta` e `interaction.completed`; replay solo con los pasos `thought`. Retira GenerateContent y D285; corrige D286.                  |
 | D303 | La auditoría es opt-in                     | La línea de auditoría del transporte solo se imprime con `--verbose`: es un flag raíz del lanzador que llega al host por el layout. Sin él competía con la conversación en `repl`, `ask`, `serve` y el web. Los errores HTTP siguen yendo al log con `onResponseError`.                                                                            |
+| D304 | OpenAI: Responses primero                  | `openai-auto` prefiere `/v1/responses` —function tools con `reasoning_effort`, items y sobre de razonamiento— y cae a Chat Completions cuando la ruta o el modelo no lo hablan. La ruta declara sus endpoints (`openai` habla los dos; `openai-compatible` solo chat) y el dialecto intersecta techo y modelo: puede ofrecer menos que el modelo, nunca más. `--dialect` explícito manda. |
 
 ## 12. Riesgos
 
@@ -622,11 +633,11 @@ framing `aws-eventstream`— queda en P50, sin cuenta de AWS con la que validarl
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Amplitud prematura                    | Solo dos plugins y dos dialectos base; el resto espera a M4.                                                                                                         |
 | Rotura deliberada de la raíz          | `RootOptions.models` reemplaza `llm`; `ask`, los tres hosts, los ejemplos y las pruebas con `llm` falso se ajustan en M0a con el ayudante `staticModels`.            |
-| Snapshot que envejece                 | `connect` muestra el diff; `--show` publica la procedencia; la invocación usa el string exacto.                                                                      |
+| Snapshot que envejece                 | `connect` muestra el diff; `enrich` completa la entrada con la tabla del paquete sin pisar lo descubierto; `--show` publica la procedencia; la invocación usa el string exacto. |
 | models.dev se equivoca o falta        | Solo completa campos ausentes; el proveedor gana; sin coincidencia no se adivina.                                                                                    |
 | Preset opaco con tools                | Se documenta el union de tools; se registra en el transcript; la inspección con management key queda como deuda (P53).                                               |
 | Variantes deprecadas                  | La resolución de metadata cubre `:free`, `:batch`, `:thinking` y `:extended`; las de ruteo se descartan.                                                             |
-| Deriva de OpenAI (chat sin tools)     | Capacidad en el catálogo (`chat.tools: false`) y error `dialect_unsupported`; responses como camino recomendado.                                                     |
+| Deriva de OpenAI (chat sin tools)     | Capacidad en el catálogo (`chat.tools: false`) y error `dialect_unsupported`; Responses es el camino por defecto (D304).                                             |
 | Replay de razonamiento                | Sobre versionado por mensaje, descartado al cambiar de modelo; sin él, razonamiento desactivado.                                                                     |
 | Transporte fuera del seam de `web`    | Origen fijo por ruta, línea de auditoría y registro en el transcript; sin aprobación por llamada porque la ruta la elige el operador.                                |
 | Secreto en disco                      | Almacén en el home con `0600`, escritura atómica y sin acceso desde artefactos; `--show` y `providers list` nunca muestran el valor; keychain del SO y OAuth en P57. |
