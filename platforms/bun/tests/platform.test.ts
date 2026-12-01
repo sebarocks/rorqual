@@ -6,6 +6,9 @@
  * de devolver el handle y que el entorno del proceso llegue al puerto.
  */
 import { test } from "bun:test"
+import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { assertEquals } from "../../../tools/platform-contract/assert.ts"
 import { bunEnvironment, bunPathStyle, bunServe, bunTerminal } from "../mod.ts"
 
@@ -51,5 +54,40 @@ test("bunServe avisa la dirección antes de devolver el handle", async () => {
     assertEquals(await response.text(), "ok")
   } finally {
     await server.shutdown()
+  }
+})
+
+test("bunTerminal.ask lee líneas sucesivas sin bloquear la entrada", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "rorqual-bun-stdin-"))
+  const script = join(directory, "ask.ts")
+  const moduleUrl = new URL("../mod.ts", import.meta.url).href
+  const tsconfig = new URL("../../../tools/bun/tsconfig.json", import.meta.url).pathname
+  await writeFile(
+    script,
+    `import { bunTerminal } from ${JSON.stringify(moduleUrl)}
+const signal = new AbortController().signal
+const lines = []
+for (let index = 0; index < 3; index++) lines.push(await bunTerminal.ask("", signal))
+console.log(JSON.stringify(lines))
+`,
+  )
+  try {
+    const child = Bun.spawn([process.execPath, "run", "--tsconfig-override", tsconfig, script], {
+      stdin: "pipe",
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    // Tres líneas en un solo trozo: la primera pregunta no debe perder las siguientes.
+    child.stdin.write("uno\ndos\ntres\n")
+    await child.stdin.end()
+    const [stdout, stderr, code] = await Promise.all([
+      new Response(child.stdout).text(),
+      new Response(child.stderr).text(),
+      child.exited,
+    ])
+    assertEquals(code, 0, stderr)
+    assertEquals(stdout.trim(), '["uno","dos","tres"]')
+  } finally {
+    await rm(directory, { recursive: true, force: true })
   }
 })

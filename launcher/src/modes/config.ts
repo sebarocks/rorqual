@@ -145,7 +145,9 @@ export async function runProviderConfig(
       out(
         `  ${
           index + 1
-        }) ${route.id} · ${route.template} · ${route.readiness.state} · ${route.models.length} modelo(s)`,
+        }) ${route.id} · ${route.template} · ${route.readiness.state} · ${route.models.length} modelo${
+          route.models.length === 1 ? "" : "s"
+        }`,
       )
     })
     out("  0) Volver")
@@ -278,7 +280,9 @@ export async function runProviderConfig(
         out(
           `  ${route.id.padEnd(16)} ${
             route.template.padEnd(18)
-          } ${route.readiness.state} · ${route.models.length} modelo(s)`,
+          } ${route.readiness.state} · ${route.models.length} modelo${
+            route.models.length === 1 ? "" : "s"
+          }`,
         )
       }
     }

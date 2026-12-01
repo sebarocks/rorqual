@@ -9,8 +9,9 @@
  *   `kill()` para la señal. El entorno sigue siendo exactamente el que la capacidad pasó.
  * - `Bun.serve` en vez de `node:http`: bind inmediato (así que `onListen` informa la dirección real
  *   sin esperar) y `stop(true)` para cerrar las conexiones en vuelo.
- * - `Bun.stdin` en vez de `node:readline`, con la misma política: dejar de leer sin destruir la
- *   entrada del proceso.
+ * - `Bun.stdin` para las líneas y para la lectura sin eco: un solo dueño de la entrada. Mezclar
+ *   `Bun.stdin.stream()` con `process.stdin` en `readSecret` dejaba el asistente bloqueado después
+ *   del secreto.
  * - `Bun.env` en vez de `process.env`, con el mismo filtro de entradas que no son cadenas.
  *
  * `Bun` no está tipado en Deno, así que el módulo declara el subconjunto que consume. Esa
@@ -28,7 +29,6 @@ import {
   nodeFileSystem,
   nodePathPort,
   nodePathStyle,
-  nodeReadSecret,
   nodeSessionFileSystem,
 } from "@rorqual/platform-node"
 export type { NodeExtensionStoreOptions as BunExtensionStoreOptions } from "@rorqual/platform-node"
@@ -119,8 +119,66 @@ export const bunSessionFileSystem: SessionFileSystem = nodeSessionFileSystem
  */
 export const bunCredentialFileSystem = nodeCredentialFileSystem
 
-/** Lectura de secreto sin eco sobre `process.stdin`, igual que Node. */
-export const bunReadSecret = nodeReadSecret
+/**
+ * Líneas y texto incompleto que un consumidor anterior no llegó a entregar.
+ *
+ * `terminal.ask` pide una línea por vez y cierra el generador después de la primera; sin este
+ * estado, cada llamada volvía a adquirir el stream y la anterior dejaba la entrada bloqueada
+ * (`The ReadableStream is locked`). También conserva las líneas que llegaron en el mismo trozo y el
+ * texto que sigue al salto de línea del secreto.
+ */
+const pendingLines: string[] = []
+let pendingText = ""
+
+/**
+ * Lectura de secreto sin eco sobre la misma entrada que las preguntas.
+ *
+ * No usa `process.stdin` como Node: mezclar ese consumo con `Bun.stdin.stream()` dejaba el
+ * asistente bloqueado después del secreto. El lector se crea y se libera por lectura; lo que llegue
+ * después del salto de línea se conserva para la siguiente pregunta.
+ */
+export async function bunReadSecret(prompt: string): Promise<string | undefined> {
+  const terminal = process.stdin.isTTY === true
+  process.stderr.write(prompt)
+  const reader = runtime().stdin.stream().getReader()
+  const decoder = new TextDecoder()
+  let value = ""
+  let finished = false
+  if (terminal) process.stdin.setRawMode(true)
+  try {
+    while (!finished) {
+      const { value: chunk, done } = await reader.read()
+      if (done) break
+      const text = decoder.decode(chunk, { stream: true })
+      for (let index = 0; index < text.length; index++) {
+        const character = text[index]
+        if (character === undefined) continue
+        if (character === "\r" && text[index + 1] === "\n") continue
+        if (character === "\r" || character === "\n") {
+          const rest = text.slice(index + 1)
+          if (rest.length > 0) pendingText = rest + pendingText
+          finished = true
+          break
+        }
+        if (character === "\u0003" || character === "\u0004") return undefined
+        if (character === "\u007f" || character === "\b") {
+          value = Array.from(value).slice(0, -1).join("")
+          continue
+        }
+        value += character
+      }
+    }
+    return value.length === 0 ? undefined : value
+  } finally {
+    if (terminal) process.stdin.setRawMode(false)
+    process.stderr.write("\n")
+    try {
+      reader.releaseLock()
+    } catch {
+      // Una lectura cancelada por cierre de terminal puede seguir pendiente.
+    }
+  }
+}
 /** Store de extensiones: el de Node, porque Bun implementa `node:fs` y `node:url`. */
 export const bunExtensionStore = nodeExtensionStore
 
@@ -268,23 +326,41 @@ export const bunStdin: StdinPort = (signal) => lines(signal)
  * cerrar la terminal de quien lo invocó.
  */
 async function* lines(signal: AbortSignal): AsyncGenerator<string> {
-  const reader = runtime().stdin.stream().pipeThrough(new TextDecoderStream()).getReader()
+  const reader = runtime().stdin.stream().getReader()
+  const decoder = new TextDecoder()
+  let buffer = pendingText
+  pendingText = ""
+  let done = false
   const stop = (): void => void reader.cancel()
   signal.addEventListener("abort", stop, { once: true })
-  let buffer = ""
   try {
     while (true) {
-      const { value, done } = await reader.read()
+      while (pendingLines.length > 0) {
+        const line = pendingLines.shift()
+        if (line !== undefined) yield line
+      }
       if (done) break
-      buffer += value
+      const result = await reader.read()
+      if (result.done) {
+        done = true
+        const last = buffer.replace(/\r$/, "")
+        buffer = ""
+        if (last.length > 0) pendingLines.push(last)
+        continue
+      }
+      buffer += decoder.decode(result.value, { stream: true })
       const lines = buffer.split("\n")
       buffer = lines.pop() ?? ""
-      for (const line of lines) yield line.replace(/\r$/, "")
+      for (const line of lines) pendingLines.push(line.replace(/\r$/, ""))
     }
-    if (buffer) yield buffer.replace(/\r$/, "")
   } finally {
     signal.removeEventListener("abort", stop)
-    reader.releaseLock()
+    pendingText = buffer
+    try {
+      reader.releaseLock()
+    } catch {
+      // Una lectura cancelada por abort puede seguir pendiente; la entrada ya no se reutiliza.
+    }
   }
 }
 

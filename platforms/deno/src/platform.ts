@@ -382,24 +382,53 @@ export const denoMcpStdio: McpStdioPort = {
 /** Entrada de líneas de la CLI sobre la entrada estándar del proceso. */
 export const denoStdin: StdinPort = (signal) => readStdinLines(signal)
 
+/**
+ * Líneas y texto incompleto que un consumidor anterior no llegó a entregar.
+ *
+ * `terminal.ask` pide una línea por vez y cierra el generador después de la primera; sin este
+ * estado, cada llamada volvía a adquirir `Deno.stdin.readable` y la anterior dejaba la tubería
+ * bloqueada (`ReadableStream is already locked`). También conserva las líneas que llegaron en el
+ * mismo trozo de entrada, para que escribir o pegar varias seguidas no pierda ninguna.
+ */
+const pendingLines: string[] = []
+let pendingText = ""
+
 async function* readStdinLines(signal: AbortSignal): AsyncGenerator<string> {
-  const reader = Deno.stdin.readable.pipeThrough(new TextDecoderStream()).getReader()
-  let buffer = ""
+  const reader = Deno.stdin.readable.getReader()
+  const decoder = new TextDecoder()
+  let buffer = pendingText
+  pendingText = ""
+  let done = false
   const cancel = () => void reader.cancel()
   signal.addEventListener("abort", cancel, { once: true })
   try {
     while (true) {
-      const { value, done } = await reader.read()
+      while (pendingLines.length > 0) {
+        const line = pendingLines.shift()
+        if (line !== undefined) yield line
+      }
       if (done) break
-      buffer += value
+      const result = await reader.read()
+      if (result.done) {
+        done = true
+        const last = buffer.replace(/\r$/, "")
+        buffer = ""
+        if (last.length > 0) pendingLines.push(last)
+        continue
+      }
+      buffer += decoder.decode(result.value, { stream: true })
       const lines = buffer.split("\n")
       buffer = lines.pop() ?? ""
-      for (const line of lines) yield line.replace(/\r$/, "")
+      for (const line of lines) pendingLines.push(line.replace(/\r$/, ""))
     }
-    if (buffer) yield buffer.replace(/\r$/, "")
   } finally {
     signal.removeEventListener("abort", cancel)
-    reader.releaseLock()
+    pendingText = buffer
+    try {
+      reader.releaseLock()
+    } catch {
+      // Una lectura cancelada por abort puede seguir pendiente; la entrada ya no se reutiliza.
+    }
   }
 }
 

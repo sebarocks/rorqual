@@ -4299,7 +4299,12 @@ detección inicial conserva la confirmación por candidato. El menú mantiene la
 con números, así que los tests lo conducen con stdin guionizado; guardar una credencial manual exige
 `readSecret` y terminal interactiva. El alta deja de conectar de forma implícita: crea la ruta,
 guarda la credencial si se eligió y recién entonces ejecuta `connect`, para informar cada fallo por
-separado.
+separado. Los lectores de líneas de Deno y Bun liberan el stream entre preguntas y conservan las
+líneas ya decodificadas, así que el menú puede pedir una línea por vez sin caer en
+`ReadableStream is already locked` ni perder entrada escrita de antemano; un test de subproceso con
+stdin guionizado en cada plataforma lo cubre. En Bun, la lectura sin eco usa el mismo stream que las
+preguntas porque `process.stdin` y `Bun.stdin.stream()` no pueden convivir. Node ya toleraba
+preguntas sucesivas y se verificó también con entrada en bloque.
 
 **Validación.** `deno task check`, `check:no-host`, `check:version`, `check:themes`, `test` (1612),
 `test:node`, `test:platform:*`, `test:modes:*` y `smoke:web` en 0; `deno lint` y `deno fmt --check`

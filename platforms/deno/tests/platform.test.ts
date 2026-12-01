@@ -92,3 +92,36 @@ Deno.test("denoCredentialFileSystem crea el secreto con 0600 y lo publica atómi
     await Deno.remove(directory, { recursive: true }).catch(() => undefined)
   }
 })
+
+Deno.test("denoTerminal.ask lee líneas sucesivas sin bloquear la entrada", async () => {
+  const directory = await Deno.makeTempDir({ prefix: "rorqual-deno-stdin-" })
+  const script = `${directory}/ask.ts`
+  const moduleUrl = new URL("../mod.ts", import.meta.url).href
+  await Deno.writeTextFile(
+    script,
+    `import { denoTerminal } from ${JSON.stringify(moduleUrl)}
+const signal = new AbortController().signal
+const lines = []
+for (let index = 0; index < 3; index++) lines.push(await denoTerminal.ask("", signal))
+console.log(JSON.stringify(lines))
+`,
+  )
+  try {
+    const child = new Deno.Command(Deno.execPath(), {
+      args: ["run", "--allow-read", "--allow-env", script],
+      stdin: "piped",
+      stdout: "piped",
+      stderr: "piped",
+    }).spawn()
+    const writer = child.stdin.getWriter()
+    // Tres líneas en un solo trozo: la primera pregunta no debe perder las siguientes.
+    await writer.write(new TextEncoder().encode("uno\ndos\ntres\n"))
+    await writer.close()
+    const output = await child.output()
+    const stderr = new TextDecoder().decode(output.stderr)
+    assertEquals(output.code, 0, stderr)
+    assertEquals(new TextDecoder().decode(output.stdout).trim(), '["uno","dos","tres"]')
+  } finally {
+    await Deno.remove(directory, { recursive: true })
+  }
+})
