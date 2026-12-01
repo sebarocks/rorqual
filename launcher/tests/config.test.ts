@@ -23,7 +23,13 @@ function fakeAdmin(detected: readonly ProviderDetection[] = []) {
     template: route.template,
     dialect: "openai-auto",
     baseUrl: route.baseUrl,
-    credential: { required: !!route.credential, configured: true, writable: true },
+    credential: {
+      required: route.credential !== undefined,
+      configured: true,
+      writable: true,
+      ...(route.credential?.store === undefined ? {} : { store: route.credential.store }),
+      ...(route.credential?.env === undefined ? {} : { env: route.credential.env }),
+    },
     readiness: { state: "ready", issues: [] },
     source: "connected",
     models: [{ ref: { provider: route.id, model: "discovered" } }],
@@ -37,10 +43,16 @@ function fakeAdmin(detected: readonly ProviderDetection[] = []) {
     async list() {
       return {
         routes,
-        templates: [{ id: "openai-compatible", dialect: "openai-auto" }, {
-          id: "openai",
-          dialect: "openai-auto",
-        }],
+        templates: [
+          { id: "openai-compatible", dialect: "openai-auto", credentialEnv: [] },
+          {
+            id: "openai",
+            dialect: "openai-auto",
+            baseUrl: "https://api.openai.com",
+            credentialStore: "openai",
+            credentialEnv: ["OPENAI_API_KEY"],
+          },
+        ],
         default: selected,
       }
     },
@@ -118,6 +130,20 @@ function pipe(lines: readonly string[]) {
   return { ports, output }
 }
 
+function terminal(lines: readonly string[]) {
+  const answers = [...lines]
+  return {
+    interactive: true,
+    facts: () => ({}),
+    ask: async () => answers.shift(),
+  }
+}
+
+/** Agrega una ruta `openai-compatible` sin credencial: menú 2, plantilla 1, id, URL, sin credencial. */
+function addRoute(id: string, baseUrl: string): string[] {
+  return ["2", "1", id, baseUrl, "2", ""]
+}
+
 Deno.test("config exige home antes de consultar el admin o la entrada", async () => {
   const fake = fakeAdmin()
   let read = false
@@ -139,7 +165,7 @@ Deno.test("config exige home antes de consultar el admin o la entrada", async ()
   assertEquals(fake.calls, [])
 })
 
-Deno.test("config propone detección sin escritura silenciosa e importa solo con confirmación", async () => {
+Deno.test("config propone la detección con confirmación e importa solo lo aceptado", async () => {
   const detection: ProviderDetection[] = [
     {
       template: "openai",
@@ -150,125 +176,130 @@ Deno.test("config propone detección sin escritura silenciosa e importa solo con
     { template: "google", credentialEnv: "GOOGLE_API_KEY", configured: true },
   ]
   const fake = fakeAdmin(detection)
-  const { ports, output } = pipe(["sí", "salir"])
-  await runProviderConfig(fake.admin, ports)
+  const accepted = pipe(["sí", "0"])
+  await runProviderConfig(fake.admin, accepted.ports)
   assertEquals(fake.calls, ["create:openai:OPENAI_API_KEY:true"])
-  assertStringIncludes(output.join("\n"), "ya configurado")
+  assertStringIncludes(accepted.output.join("\n"), "ya configurado")
   assertEquals(fake.completed, 0)
   const skipped = fakeAdmin(detection)
-  await runProviderConfig(skipped.admin, pipe(["no", "salir"]).ports)
+  await runProviderConfig(skipped.admin, pipe(["no", "0"]).ports)
   assertEquals(skipped.calls, [])
 })
 
-Deno.test("config con stdin falso crea dos rutas, elige default y relee estado", async () => {
+Deno.test("config crea dos rutas desde el menú, elige default y relee estado", async () => {
   const fake = fakeAdmin()
   const lines = [
-    "alta",
-    "casa",
-    "openai-compatible",
-    "https://casa.test/v1",
-    "",
-    "alta",
-    "taller",
-    "openai-compatible",
-    "https://taller.test/v1",
-    "clave",
-    "default",
-    "2",
-    "estado",
-    "salir",
+    ...addRoute("casa", "https://casa.test/v1"),
+    ...addRoute("taller", "https://taller.test/v1"),
+    "5", // Elegir modelo predeterminado
+    "2", // segundo modelo: taller
+    "0", // salir
   ]
   const first = pipe(lines)
   await runProviderConfig(fake.admin, first.ports)
   assertEquals(fake.calls, [
-    "create:casa::true",
-    "create:taller::true",
+    "create:casa::false",
+    "connect:casa",
+    "create:taller::false",
+    "connect:taller",
     "default:taller",
   ])
   assertEquals(fake.selected, { provider: "taller", model: "discovered" })
-  const second = pipe(["salir"])
+  assertStringIncludes(first.output.join("\n"), "Predeterminado: taller / discovered")
+  const second = pipe(["1", "0"])
   await runProviderConfig(fake.admin, second.ports)
-  assertStringIncludes(second.output.join("\n"), "taller/discovered")
-  assertStringIncludes(second.output.join("\n"), "https://casa.test/v1")
+  assertStringIncludes(second.output.join("\n"), "casa · openai-compatible")
+  assertStringIncludes(second.output.join("\n"), "Origen: https://casa.test/v1")
+  assertStringIncludes(second.output.join("\n"), "Predeterminado: taller / discovered")
 })
 
-Deno.test("config permite editar, reintentar, eliminar con confirmación y limpiar default", async () => {
+Deno.test("config edita, reintenta, elimina con confirmación y limpia el default", async () => {
   const fake = fakeAdmin()
   const { ports, output } = pipe([
-    "alta",
-    "casa",
-    "openai-compatible",
-    "https://casa.test/v1",
+    ...addRoute("casa", "https://casa.test/v1"),
+    "5", // Elegir default: el único modelo se elige con Enter
     "",
-    "default",
-    "",
-    "editar",
-    "casa",
-    "headers",
+    "3", // Editar
+    "1", // casa
+    "3", // Headers
     '{"x-test":"a"}',
-    "retry",
-    "casa",
-    "baja",
-    "casa",
+    "4", // Probar conexión
+    "1",
+    "7", // Eliminar
+    "1",
     "no",
-    "baja",
-    "casa",
+    "7",
+    "1",
     "sí",
-    "salir",
+    "0",
   ])
   await runProviderConfig(fake.admin, ports)
   assertEquals(fake.calls, [
-    "create:casa::true",
+    "create:casa::false",
+    "connect:casa",
     "default:casa",
     "update:casa:headers:true",
     "connect:casa",
     "remove:casa",
   ])
-  assertStringIncludes(output.join("\n"), "Default eliminado")
+  assertStringIncludes(output.join("\n"), "Predeterminado eliminado.")
 })
 
-Deno.test("config usa readSecret solo en terminal interactiva y nunca muestra el secreto ni errores", async () => {
+Deno.test("config usa readSecret solo con terminal interactiva y nunca muestra el secreto", async () => {
   const fake = fakeAdmin()
+  const secret = "super-secret-value"
   const answers = [
-    "alta",
+    "2",
+    "1",
     "casa",
-    "openai-compatible",
     "https://casa.test/v1",
-    "casa",
-    "login",
-    "casa",
-    "logout",
-    "casa",
+    "1", // Escribir la credencial ahora
+    "",
+    "6", // Gestionar credenciales
+    "1",
+    "2", // Borrar la credencial
     "sí",
-    "salir",
+    "0",
   ]
   const output: string[] = []
-  const secret = "super-secret-value"
   await runProviderConfig(fake.admin, {
     home: "/home/fake",
     output: (line) => output.push(line),
-    terminal: { interactive: true, facts: () => ({}), ask: async () => answers.shift() },
+    terminal: terminal(answers),
     readSecret: async () => secret,
   })
   assertEquals(fake.password, secret)
-  assertEquals(fake.calls, ["create:casa::true", "login:casa", "logout:casa"])
+  assertEquals(fake.calls, ["create:casa::false", "login:casa", "connect:casa", "logout:casa"])
   assertEquals(output.join("\n").includes(secret), false)
-  const rejected = pipe(["login", "casa", "salir"])
-  await runProviderConfig(fake.admin, {
+
+  // En una tubería no se compite con el lector de líneas: readSecret no se invoca.
+  const piped = fakeAdmin()
+  const rejected = pipe([...addRoute("casa", "https://casa.test/v1"), "6", "1", "1", "0"])
+  await runProviderConfig(piped.admin, {
     ...rejected.ports,
     readSecret: () => {
       throw new Error(secret)
     },
   })
+  assertStringIncludes(rejected.output.join("\n"), "terminal interactiva")
   assertEquals(rejected.output.join("\n").includes(secret), false)
-  assertEquals(fake.calls.filter((x) => x.startsWith("login:")).length, 1)
+  assertEquals(piped.calls.filter((call) => call.startsWith("login:")).length, 0)
 })
 
-Deno.test("EOF cancela una acción incompleta y salir no marca onboarding", async () => {
+Deno.test("config re-pregunta una opción inválida y salir no marca onboarding", async () => {
   const fake = fakeAdmin()
-  await runProviderConfig(fake.admin, pipe(["alta", "casa"]).ports)
+  const { ports, output } = pipe(["9", "0"])
+  await runProviderConfig(fake.admin, ports)
+  assertStringIncludes(output.join("\n"), "Opción no válida")
   assertEquals(fake.calls, [])
-  await runProviderConfig(fake.admin, pipe(["salir"]).ports)
+  assertEquals(fake.completed, 0)
+})
+
+Deno.test("EOF cancela una acción incompleta sin escribir", async () => {
+  const fake = fakeAdmin()
+  await runProviderConfig(fake.admin, pipe(["2", "1", "casa"]).ports)
+  assertEquals(fake.calls, [])
+  await runProviderConfig(fake.admin, pipe(["0"]).ports)
   assertEquals(fake.completed, 0)
 })
 
@@ -324,19 +355,11 @@ Deno.test("config integra administración real y recupera rutas y default al rei
   await runProviderConfig(
     makeAdmin(),
     pipe([
-      "alta",
-      "casa",
-      "openai-compatible",
-      "https://casa.test/v1",
-      "",
-      "alta",
-      "taller",
-      "openai-compatible",
-      "https://taller.test/v1",
-      "",
-      "default",
+      ...addRoute("casa", "https://casa.test/v1"),
+      ...addRoute("taller", "https://taller.test/v1"),
+      "5",
       "2",
-      "salir",
+      "0",
     ]).ports,
   )
   assertEquals(saved.routes.map((route) => route.baseUrl), [
@@ -344,8 +367,8 @@ Deno.test("config integra administración real y recupera rutas y default al rei
     "https://taller.test/v1",
   ])
   assertEquals(saved.default, { provider: "taller", model: "live" })
-  const restarted = pipe(["salir"])
+  const restarted = pipe(["1", "0"])
   await runProviderConfig(makeAdmin(), restarted.ports)
-  assertStringIncludes(restarted.output.join("\n"), "Default: taller/live")
-  assertStringIncludes(restarted.output.join("\n"), "casa/live")
+  assertStringIncludes(restarted.output.join("\n"), "Predeterminado: taller / live")
+  assertStringIncludes(restarted.output.join("\n"), "Modelo: live")
 })

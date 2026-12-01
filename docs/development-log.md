@@ -4292,9 +4292,20 @@ archivo ausente. `llmCache.remove` comprueba la presencia antes de borrar, de mo
 500 después de haber aplicado el cambio. El smoke CDP y el test de host con filesystem real cubren
 ese camino; los dobles anteriores borraban sin error y ocultaban el fallo.
 
-**Validación.** `deno task check`, `check:no-host`, `check:version`, `check:themes`, `test` (1611),
+**D301 · `config` es un menú numerado con asistentes por operación.** El estado se muestra antes de
+elegir y cada operación —alta, edición, conexión, default, credenciales, baja— es un asistente corto
+con valores por defecto entre corchetes; `0` vuelve y una opción inválida se vuelve a preguntar. La
+detección inicial conserva la confirmación por candidato. El menú mantiene la entrada por tubería
+con números, así que los tests lo conducen con stdin guionizado; guardar una credencial manual exige
+`readSecret` y terminal interactiva. El alta deja de conectar de forma implícita: crea la ruta,
+guarda la credencial si se eligió y recién entonces ejecuta `connect`, para informar cada fallo por
+separado.
+
+**Validación.** `deno task check`, `check:no-host`, `check:version`, `check:themes`, `test` (1612),
 `test:node`, `test:platform:*`, `test:modes:*` y `smoke:web` en 0; `deno lint` y `deno fmt --check`
-de los archivos nuevos en 0. `smoke:web-onboarding-cdp` con `web-basic` y `web-a2ui` comprueba el
+de los archivos nuevos en 0. `config` con stdin guionizado (8 pruebas) cubre el menú, el alta, la
+detección, el default, la edición, las credenciales, la opción inválida y el EOF.
+`smoke:web-onboarding-cdp` con `web-basic` y `web-a2ui` comprueba el
 alta manual (aviso de éxito, proyección lista y ventana descubierta), el default persistido, la
 recarga, el alta de sesión y la autodetección desde el entorno con importación al almacén `0600` y
 selección automática del único modelo listo. Un test de `hosts/deno` repite alta, `connect`, default

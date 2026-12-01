@@ -303,7 +303,7 @@ Deno.test("launch: sin providerAdmin conserva compatibilidad y permite componer"
 Deno.test("launch config: administra sin montar composición ni invocar driver", async () => {
   const diagnostics: string[] = []
   const ports = basePorts({
-    stdin: scriptedStdin(["salir"]),
+    stdin: scriptedStdin(["1", "0"]),
     diagnostics: (line) => diagnostics.push(line),
   })
   const providerAdmin = admin(view([]))
@@ -331,7 +331,7 @@ Deno.test("launch config: administra sin montar composición ni invocar driver",
   assertEquals(code, 0)
   assertEquals(built, 0)
   assert(providerAdmin.calls.includes("detect"))
-  assertStringIncludes(ports.lines.join("\n"), "Estado de proveedores:")
+  assertStringIncludes(ports.lines.join("\n"), "Estado de proveedores")
   assertEquals(diagnostics, [])
 })
 

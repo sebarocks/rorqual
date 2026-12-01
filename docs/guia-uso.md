@@ -105,10 +105,13 @@ deno task rorqual providers connect ID_DE_RUTA
 deno task rorqual providers login ID_DE_RUTA   # lectura interactiva sin eco, si usa store
 ```
 
-`config` presenta el estado y detecta variables de credenciales presentes en el entorno. Pide
-confirmación antes de crear una ruta detectada e importar el valor al almacén; intenta conectarla.
-Sus acciones permiten crear, editar o borrar rutas, reintentar `connect`, login/logout y elegir el
-default. Los cambios confirmados son inmediatos, no se revierten al salir. También se puede iniciar
+`config` presenta un menú numerado con el estado y las operaciones: ver estado, agregar proveedor,
+editar una ruta, probar conexión, elegir el default, gestionar credenciales y eliminar. Cada opción
+abre un asistente corto con valores por defecto entre corchetes; `0` vuelve al menú. Antes del menú
+detecta variables de credenciales presentes en el entorno y pide confirmación antes de crear una
+ruta detectada e importar el valor al almacén. Los cambios confirmados son inmediatos, no se
+revierten al salir; guardar una credencial a mano requiere terminal interactiva (sin eco). También
+se puede iniciar
 `web-basic` o `web-a2ui` y abrir el enlace de lanzamiento: al inicializar el cliente sin marca de
 onboarding, detecta credenciales, crea automáticamente las rutas faltantes, importa sus valores al
 almacén, intenta conectarlas y muestra los resultados. Si no hay default y hay exactamente un modelo

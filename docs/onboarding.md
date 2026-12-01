@@ -292,18 +292,43 @@ Modo de mantenimiento, interactivo, sin sesión ni `runManager`. Se ejecuta con 
 comparte el motor con el onboarding web. No depende del marcador de primer arranque: siempre muestra
 el estado actual.
 
+La interfaz es un **menú numerado**, no una lista de verbos que hay que recordar. El estado de las
+rutas, el default y las credenciales detectadas se muestra antes de elegir; cada opción abre un
+asistente corto con valores por defecto entre corchetes. `0` vuelve al menú —o sale si ya se está en
+él— y una opción inválida se vuelve a preguntar.
+
+```text
+1) Ver estado
+2) Agregar proveedor
+3) Editar una ruta
+4) Probar conexión
+5) Elegir modelo predeterminado
+6) Gestionar credenciales
+7) Eliminar una ruta
+0) Salir
+```
+
 Flujo:
 
 1. **Estado**: rutas, readiness, credencial, catálogo, default y candidatos detectados.
-2. **Detección**: variables encontradas, rutas que se pueden crear y rutas ya configuradas.
-3. **Alta**: id, plantilla, `baseUrl`, credencial; `connect` inmediato; errores visibles.
-4. **Edición**: cambiar `baseUrl`, credencial, headers o defaults; `connect` si corresponde.
-5. **Baja**: eliminar una ruta; si era el default, limpiarlo y avisar.
-6. **Default**: elegir un modelo del catálogo descubierto; si hay uno solo, proponerlo.
-7. **Credenciales**: `login`/`logout` con lectura sin eco; nunca mostrar el valor.
+2. **Detección inicial**: variables encontradas, rutas que se pueden crear y rutas ya configuradas.
+   Se propone crear e importar cada candidato con confirmación; después se entra al menú.
+3. **Alta**: elegir plantilla, id (con sugerencia y validación), endpoint (vacío usa el de la
+   plantilla), credencial —importar del entorno, escribirla sin eco, variable de entorno o sin
+   credencial—, resumen y confirmación; `connect` inmediato y errores visibles.
+4. **Edición**: endpoint, credencial, headers o defaults por submenú; `connect` si corresponde.
+5. **Baja**: elegir la ruta por número; si era el default, limpiarlo y avisar.
+6. **Default**: elegir un modelo del catálogo descubierto por número; si hay uno solo, Enter lo
+   elige; hay una opción explícita para quitarlo.
+7. **Credenciales**: `login`/`logout` de una ruta con almacén, con lectura sin eco; nunca se muestra
+   el valor.
 8. **Reconexión**: reintentar `connect` de una ruta no lista.
 9. **Salida**: terminar. Cada cambio confirmado ya está guardado; no hay transacción pendiente que
-   revertir al salir.
+   revertir al salir. EOF cancela la operación en curso sin escribir.
+
+La entrada por tubería sigue funcionando con números y los valores por defecto, así que el modo se
+puede conducir desde tests; guardar una credencial manual exige terminal interactiva porque usa
+`readSecret`.
 
 Puertos del host: `stdin`, `terminal`, `readSecret`, `output`, `diagnostics`, `home`, `fetch`. Sin
 home, el modo falla cerrado: no hay dónde persistir. La administración de proveedores se recibe como
