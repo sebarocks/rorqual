@@ -6,6 +6,8 @@
     <title>Rorqual · A2UI</title>
     <link rel="stylesheet" href="/a2ui/styles.css" />
     <link rel="stylesheet" href="/a2ui/themes.css" />
+    <link rel="stylesheet" href="/lib/settings-window.css" />
+    <link rel="stylesheet" href="/lib/provider-settings.css" />
   </head>
   <body>
     <header class="topbar">
@@ -13,25 +15,7 @@
       <div class="topbar__controls">
         <span id="session" class="status">sin sesión</span>
         <span id="connection" class="status">desconectado</span>
-        <label class="pick">
-          <span>Tema</span>
-          <select id="tema">
-            <option value="classic">Classic</option>
-            <option value="zenbones">Zenbones</option>
-            <option value="catppuccin">Catppuccin</option>
-            <option value="nord">Nord</option>
-            <option value="rosepine">Rosé Pine</option>
-          </select>
-        </label>
-        <label class="pick">
-          <span>Modo</span>
-          <select id="modo">
-            <option value="light">Claro</option>
-            <option value="dark">Oscuro</option>
-          </select>
-        </label>
-        <button id="provider-settings" type="button"
-          class="shell-btn shell-btn--sm">Proveedores</button>
+        <button id="settings" type="button" class="shell-btn shell-btn--sm">Ajustes</button>
         <button id="new-session" type="button" class="shell-btn shell-btn--sm"
           disabled>Nueva sesión</button>
       </div>
@@ -39,6 +23,11 @@
 
     <main class="app">
       <section class="chat" aria-label="Conversación">
+        <div id="provider-banner" class="provider-banner" hidden>
+          <span>Sin proveedor configurado: el agente está deshabilitado.</span>
+          <button id="provider-banner-action" type="button"
+            class="provider-btn provider-btn--primary">Configurar</button>
+        </div>
         <div id="empty" class="empty">
           <p class="kicker">Superficies generadas</p>
           <h2>Pide una superficie y el agente la dibuja aquí</h2>
@@ -82,6 +71,84 @@
         </section>
       </aside>
     </main>
+
+    <dialog id="settings-dialog" class="dialog-settings">
+      <div class="settings">
+        <header class="settings-head">
+          <h2>Ajustes</h2>
+          <button id="settings-close" type="button" class="settings-close">Cerrar</button>
+        </header>
+        <div class="settings-body">
+          <div
+            id="settings-tabs"
+            class="settings-tabs"
+            role="tablist"
+            aria-label="Secciones"
+            aria-orientation="vertical"
+          >
+            <button
+              id="settings-tab-providers"
+              class="settings-tab"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="settings-providers"
+            >
+              Proveedores
+            </button>
+            <button
+              id="settings-tab-theme"
+              class="settings-tab"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="settings-theme"
+              tabindex="-1"
+            >
+              Tema
+            </button>
+          </div>
+          <section
+            id="settings-providers"
+            class="settings-panel"
+            role="tabpanel"
+            aria-labelledby="settings-tab-providers"
+          >
+            <div id="provider-panel"></div>
+          </section>
+          <section
+            id="settings-theme"
+            class="settings-panel"
+            role="tabpanel"
+            aria-labelledby="settings-tab-theme"
+            hidden
+          >
+            <h3>Tema</h3>
+            <p class="settings-note">Se aplica en el acto.</p>
+            <label class="settings-field">
+              <span>Paleta</span>
+              <select id="tema" class="settings-input">
+                <option value="classic">Classic</option>
+                <option value="zenbones">Zenbones</option>
+                <option value="catppuccin">Catppuccin</option>
+                <option value="nord">Nord</option>
+                <option value="rosepine">Rosé Pine</option>
+              </select>
+            </label>
+            <label class="settings-field">
+              <span>Modo</span>
+              <select id="modo" class="settings-input">
+                <option value="light">Claro</option>
+                <option value="dark">Oscuro</option>
+              </select>
+            </label>
+          </section>
+        </div>
+        <footer class="settings-foot">
+          <button id="settings-done" type="button" class="settings-done">Listo</button>
+        </footer>
+      </div>
+    </dialog>
 
     <script type="module" src="/a2ui/app.js"></script>
   </body>

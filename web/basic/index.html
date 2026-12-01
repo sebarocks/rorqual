@@ -7,6 +7,8 @@
     <script src="./theme.js"></script>
     <link rel="stylesheet" href="./themes.css" />
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./lib/settings-window.css" />
+    <link rel="stylesheet" href="./lib/provider-settings.css" />
   </head>
   <body>
     <header class="topbar">
@@ -28,7 +30,6 @@
         <ul id="sessions" class="sessions"></ul>
         <p id="quarantine" class="quarantine" hidden></p>
         <footer class="sidebar-foot">
-          <button id="provider-settings" type="button">Proveedores</button>
           <button id="settings" type="button" class="sidebar-settings">
             <svg
               viewBox="0 0 24 24"
@@ -60,6 +61,11 @@
           <button id="details" type="button" disabled>Detalles</button>
           <button id="cancel" type="button" disabled>Cancelar</button>
         </header>
+        <div id="provider-banner" class="provider-banner" hidden>
+          <span>Sin proveedor configurado: el agente está deshabilitado.</span>
+          <button id="provider-banner-action" type="button"
+            class="provider-btn provider-btn--primary">Configurar</button>
+        </div>
         <section id="approvals" class="approvals" hidden></section>
         <div id="transcript" class="transcript" aria-live="polite">
           <p class="empty">Crea una sesión o selecciona una para ver su historial.</p>
@@ -99,17 +105,56 @@
       <div class="settings">
         <header class="settings-head">
           <h2>Ajustes</h2>
-          <button id="settings-close" type="button" class="ghost">Cerrar</button>
+          <button id="settings-close" type="button" class="settings-close">Cerrar</button>
         </header>
         <div class="settings-body">
+          <div
+            id="settings-tabs"
+            class="settings-tabs"
+            role="tablist"
+            aria-label="Secciones"
+            aria-orientation="vertical"
+          >
+            <button
+              id="settings-tab-providers"
+              class="settings-tab"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="settings-providers"
+            >
+              Proveedores
+            </button>
+            <button
+              id="settings-tab-theme"
+              class="settings-tab"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="settings-theme"
+              tabindex="-1"
+            >
+              Tema
+            </button>
+          </div>
+          <section
+            id="settings-providers"
+            class="settings-panel"
+            role="tabpanel"
+            aria-labelledby="settings-tab-providers"
+          >
+            <div id="provider-panel"></div>
+          </section>
           <section
             id="settings-theme"
             class="settings-panel"
+            role="tabpanel"
+            aria-labelledby="settings-tab-theme"
+            hidden
           >
-            <h3>Tema de la interfaz</h3>
+            <h3>Tema</h3>
             <p class="settings-note">
-              El kit de A2UI: cinco paletas y un modo independiente. Se aplica en el acto y se
-              recuerda en este navegador.
+              Se aplica en el acto y se recuerda en este navegador.
             </p>
             <p id="settings-theme-current" class="theme-current"></p>
             <h4>Paleta</h4>
@@ -120,9 +165,7 @@
           </section>
         </div>
         <footer class="settings-foot">
-          <button id="settings-providers" type="button">Configurar proveedores</button>
-          <p class="settings-note">El tema se guarda solo en este navegador.</p>
-          <button id="settings-done" type="button" class="primary">Listo</button>
+          <button id="settings-done" type="button" class="settings-done">Listo</button>
         </footer>
       </div>
     </dialog>

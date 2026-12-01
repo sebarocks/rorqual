@@ -137,8 +137,11 @@ export function createApi(options) {
       detect: () => request("/providers/detect"),
       create: (route, options = {}) =>
         request("/providers", { method: "POST", body: { route, ...options } }),
-      update: (id, patch) =>
-        request(`/providers/${encodeURIComponent(id)}`, { method: "PATCH", body: { patch } }),
+      update: (id, patch, options = {}) =>
+        request(`/providers/${encodeURIComponent(id)}`, {
+          method: "PATCH",
+          body: { patch, ...options },
+        }),
       remove: (id) => request(`/providers/${encodeURIComponent(id)}`, { method: "DELETE" }),
       connect: (id) => request(`/providers/${encodeURIComponent(id)}/connect`, { method: "POST" }),
       setDefault: (value) =>

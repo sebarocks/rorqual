@@ -14,7 +14,8 @@ import { ApiError, createApi } from "./lib/api.js"
 import { formatApprovalDetails } from "./lib/approval.js"
 import { createConfirmation } from "./lib/confirm.js"
 import { markdownNodes } from "./lib/markdown.js"
-import { mountProviderSettings } from "./lib/model-catalog.js"
+import { createProviderPanel } from "./lib/model-catalog.js"
+import { createSettingsTabs } from "./lib/settings-tabs.js"
 import {
   initialRunState,
   reduceRunState,
@@ -56,9 +57,16 @@ const els = {
   settingsDialog: document.querySelector("#settings-dialog"),
   settingsClose: document.querySelector("#settings-close"),
   settingsDone: document.querySelector("#settings-done"),
+  settingsTabProviders: document.querySelector("#settings-tab-providers"),
+  settingsTabTheme: document.querySelector("#settings-tab-theme"),
+  settingsProviders: document.querySelector("#settings-providers"),
+  settingsTheme: document.querySelector("#settings-theme"),
   settingsThemeGrid: document.querySelector("#settings-theme-grid"),
   settingsThemeCurrent: document.querySelector("#settings-theme-current"),
   settingsMode: document.querySelector("#settings-mode"),
+  providerPanel: document.querySelector("#provider-panel"),
+  providerBanner: document.querySelector("#provider-banner"),
+  providerBannerAction: document.querySelector("#provider-banner-action"),
   detailsDialog: document.querySelector("#details-dialog"),
   detailsBody: document.querySelector("#details-body"),
   detailsClose: document.querySelector("#details-close"),
@@ -68,6 +76,8 @@ const state = {
   /** @type {ReturnType<typeof createApi> | undefined} */
   api: undefined,
   agentReady: false,
+  /** La administración ya cargó al menos una vez: el aviso de proveedores puede aparecer. */
+  providersLoaded: false,
   /**
    * Sesiones agrupadas por workspace (M6). El grupo `workspace: null` es «sin agrupar» y lo forman
    * las sesiones v0–v2 y las que el entrypoint no declaró.
@@ -185,22 +195,17 @@ els.newSession.addEventListener("click", () => void openCreateDialog())
 els.details.addEventListener("click", () => void openDetails())
 els.detailsClose.addEventListener("click", () => els.detailsDialog.close())
 els.createCancel.addEventListener("click", () => els.createDialog.close())
-els.createModelSettings.addEventListener("click", () => void providerSettings.open())
-document.querySelector("#provider-settings").addEventListener(
-  "click",
-  () => void providerSettings.open(),
-)
+els.createModelSettings.addEventListener("click", () => openSettings("providers"))
 // Un clic en el fondo del diálogo (el propio `<dialog>`) lo cierra, como Escape.
 els.createDialog.addEventListener("click", (event) => {
   if (event.target === els.createDialog) els.createDialog.close()
 })
-els.settingsButton.addEventListener("click", () => void openSettings())
-document.querySelector("#settings-providers").addEventListener("click", () => {
-  els.settingsDialog.close()
-  void providerSettings.open()
-})
+els.settingsButton.addEventListener("click", () => openSettings())
 els.settingsClose.addEventListener("click", () => els.settingsDialog.close())
 els.settingsDone.addEventListener("click", () => els.settingsDialog.close())
+els.providerBannerAction.addEventListener("click", () => openSettings("providers"))
+// Cualquier cierre de Ajustes, también Escape o el fondo, completa el onboarding si ya hay default.
+els.settingsDialog.addEventListener("close", () => void providerPanel.completeOnboarding())
 els.settingsDialog.addEventListener("click", (event) => {
   if (event.target === els.settingsDialog) els.settingsDialog.close()
 })
@@ -235,17 +240,33 @@ state.api = createApi({ baseUrl: globalThis.location.origin })
 try {
   globalThis.localStorage?.removeItem("rorqual.model.v1")
 } catch { /* almacenamiento no disponible */ }
-const providerSettings = mountProviderSettings({
+const providerPanel = createProviderPanel({
   api: state.api.providers,
   onChange: ({ ready, defaultModel }) => {
     state.agentReady = ready
     state.defaultModel = defaultModel
     els.newSession.disabled = !ready
+    renderProviderBanner()
     renderRun()
     renderCreateModelSummary()
   },
 })
-void providerSettings.init()
+els.providerPanel.append(providerPanel.element)
+const settingsTabs = createSettingsTabs({
+  tabs: {
+    providers: { tab: els.settingsTabProviders, panel: els.settingsProviders },
+    theme: { tab: els.settingsTabTheme, panel: els.settingsTheme },
+  },
+  onSelect: (name) => {
+    if (name === "theme") renderSettingsTheme()
+    else void providerPanel.refresh()
+  },
+})
+settingsTabs.select("providers")
+void providerPanel.init().finally(() => {
+  state.providersLoaded = true
+  renderProviderBanner()
+})
 renderConnection()
 renderRun()
 void loadSessions()
@@ -327,9 +348,16 @@ function renderCreateModelSummary() {
     : "No disponible"
 }
 
-function openSettings() {
-  renderSettingsTheme()
+/** Abre Ajustes en la pestaña pedida; Proveedores es la entrada por defecto. */
+function openSettings(tab = "providers") {
+  if (tab === "theme") renderSettingsTheme()
+  settingsTabs.select(tab)
   if (!els.settingsDialog.open) els.settingsDialog.showModal()
+}
+
+/** El aviso solo aparece después de la primera carga: evita un parpadeo mientras se detecta. */
+function renderProviderBanner() {
+  els.providerBanner.hidden = !state.providersLoaded || state.agentReady
 }
 
 /** Pinta las cinco paletas y el modo con el catálogo generado del contrato v2. */

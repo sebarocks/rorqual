@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert"
 import { createApi } from "../basic/lib/api.js"
-import { mountProviderSettings, providerDefaultReady } from "../basic/lib/model-catalog.js"
+import { createProviderPanel, providerDefaultReady } from "../basic/lib/model-catalog.js"
 
 Deno.test("proveedores: el agente exige default del catálogo listo", () => {
   const route = { id: "local", readiness: { state: "ready" }, models: [{ ref: { model: "m" } }] }
@@ -117,6 +117,7 @@ Deno.test("proveedores: primer arranque detecta una vez y no proyecta secretos",
   }
   const api = {
     list: () => Promise.resolve(snapshot),
+    complete: () => Promise.resolve(),
     start: () => {
       starts++
       return Promise.resolve({ detected: [], created: [], existing: [], failed: [] })
@@ -129,14 +130,15 @@ Deno.test("proveedores: primer arranque detecta una vez y no proyecta secretos",
   }
   try {
     // El resto de operaciones solo se ejecutan por acciones del usuario.
-    const ui = mountProviderSettings({ api: api as never, onChange: () => {} })
-    await ui.init()
+    const panel = createProviderPanel({ api: api as never, onChange: () => {} })
+    body.append(panel.element)
+    await panel.init()
     assertEquals(starts, 1)
     assertEquals(selected, { provider: "local", model: "m" })
-    assertEquals(body.texts().includes("clave"), false)
-    assertEquals(body.texts().includes("https://host.test"), true)
-    await ui.open()
-    assertEquals(starts, 1)
+    assertEquals(panel.element.texts().includes("clave"), false)
+    assertEquals(panel.element.texts().includes("https://host.test"), true)
+    // El panel no abre ninguna ventana: el cliente lo inserta en Ajustes.
+    assertEquals(body.texts().includes("Configuración de proveedores"), false)
   } finally {
     if (oldDocument) Object.defineProperty(globalThis, "document", oldDocument)
     else Reflect.deleteProperty(globalThis, "document")

@@ -342,17 +342,18 @@ duplica lógica.
 
 Se habilita en `web-basic` y `web-a2ui`.
 
-- **Primer arranque**: si `providers.json` no tiene `onboarding.completedAt`, se ejecuta. Se ejecuta
-  igual aunque ya haya rutas, para reportar lo que la detección creó automáticamente y lo que se
-  puede crear.
+- **Primer arranque**: si `providers.json` no tiene `onboarding.completedAt`, el cliente ejecuta la
+  detección al cargar, sin abrir un modal. La conversación sigue visible; el alta de sesiones
+  espera a que haya un default.
 - **Detección y auto-creación**: el backend detecta variables, crea las rutas faltantes, importa las
   credenciales al almacén y ejecuta `connect`. El cliente no lee el entorno ni escribe secretos.
-- **Reporte**: candidatos, creados automáticamente, existentes y fallidos; cada uno con su estado.
-- **Alta manual**: el usuario puede agregar rutas —incluidas dos `openai-compatible` con URLs
-  distintas—, ejecutar `connect` y elegir el default.
-- **Cierre**: si hay un default, se marca `onboarding.completedAt`. Si no lo hay, se puede cerrar
-  con una advertencia explícita: el agente queda deshabilitado y el onboarding se puede reabrir.
-- **Default automático**: si queda exactamente un modelo listo, se propone como default y se
+- **Reporte**: un aviso compacto dice cuántas rutas se agregaron y cuáles fallaron; la lista de la
+  pestaña Proveedores muestra cada ruta con su estado.
+- **Alta manual**: desde la pestaña Proveedores se agregan rutas —incluidas dos
+  `openai-compatible` con URLs distintas—, se ejecuta `connect` y se elige el default.
+- **Cierre**: al cerrar Ajustes con un default listo se marca `onboarding.completedAt`. Sin default
+  no se marca y el aviso sobre la conversación sigue visible; la pestaña se puede reabrir siempre.
+- **Default automático**: si queda exactamente un modelo listo y no hay default, se elige y se
   informa. Con varios, hay que elegir; no se adivina.
 
 Endpoints implementados, todos con la identidad y el acceso del carrier:
@@ -372,6 +373,12 @@ Endpoints implementados, todos con la identidad y el acceso del carrier:
 | `POST`   | `/onboarding/complete`        | Marca el onboarding como completado.                                   |
 
 La web no guarda el modelo en `localStorage`. El tema sigue ahí porque es preferencia visual.
+
+Los dos clientes montan el panel de proveedores dentro de la pestaña **Proveedores** de Ajustes
+(`createProviderPanel` en `web/basic/lib/model-catalog.js`). La ventana, sus pestañas y el panel
+comparten hojas servidas en `/lib/` (`settings-window.css`, `settings-tabs.js`,
+`provider-settings.css`), así que siguen la paleta y el modo activos (D305). El primer arranque no
+abre un modal: la detección deja un aviso sobre la conversación que lleva a Ajustes.
 
 ## 11. Arquitectura
 

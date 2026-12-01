@@ -19,7 +19,8 @@
 import { formatApprovalDetails } from "/lib/approval.js"
 import { ApiError, createApi } from "/lib/api.js"
 import { markdownNodes } from "/lib/markdown.js"
-import { mountProviderSettings } from "/lib/model-catalog.js"
+import { createProviderPanel } from "/lib/model-catalog.js"
+import { createSettingsTabs } from "/lib/settings-tabs.js"
 import {
   initialRunState,
   reduceRunState,
@@ -41,7 +42,17 @@ const els = {
   session: document.querySelector("#session"),
   connection: document.querySelector("#connection"),
   newSession: document.querySelector("#new-session"),
-  providerSettings: document.querySelector("#provider-settings"),
+  settings: document.querySelector("#settings"),
+  settingsDialog: document.querySelector("#settings-dialog"),
+  settingsClose: document.querySelector("#settings-close"),
+  settingsDone: document.querySelector("#settings-done"),
+  settingsTabProviders: document.querySelector("#settings-tab-providers"),
+  settingsTabTheme: document.querySelector("#settings-tab-theme"),
+  settingsProviders: document.querySelector("#settings-providers"),
+  settingsTheme: document.querySelector("#settings-theme"),
+  providerPanel: document.querySelector("#provider-panel"),
+  providerBanner: document.querySelector("#provider-banner"),
+  providerBannerAction: document.querySelector("#provider-banner-action"),
   empty: document.querySelector("#empty"),
   transcript: document.querySelector("#transcript"),
   approvals: document.querySelector("#approvals"),
@@ -61,8 +72,10 @@ const els = {
 const state = {
   api: undefined,
   agentReady: false,
+  providersLoaded: false,
   openingSession: false,
-  providerSettings: undefined,
+  providerPanel: undefined,
+  settingsTabs: undefined,
   catalog: undefined,
   renderer: undefined,
   store: undefined,
@@ -113,7 +126,7 @@ async function boot() {
   })
   state.api = createApi({ baseUrl: globalThis.location.origin })
   renderCatalog()
-  state.providerSettings = mountProviderSettings({
+  state.providerPanel = createProviderPanel({
     api: state.api.providers,
     onChange: ({ ready }) => {
       state.agentReady = ready
@@ -122,7 +135,20 @@ async function boot() {
       if (ready && state.sessionId === undefined) void openInitialSession()
     },
   })
-  await state.providerSettings.init()
+  els.providerPanel.append(state.providerPanel.element)
+  state.settingsTabs = createSettingsTabs({
+    tabs: {
+      providers: { tab: els.settingsTabProviders, panel: els.settingsProviders },
+      theme: { tab: els.settingsTabTheme, panel: els.settingsTheme },
+    },
+    onSelect: (name) => {
+      if (name === "providers") void state.providerPanel.refresh()
+    },
+  })
+  state.settingsTabs.select("providers")
+  await state.providerPanel.init()
+  state.providersLoaded = true
+  updateRunUi()
 }
 
 async function openInitialSession() {
@@ -842,6 +868,12 @@ async function cancel() {
   }
 }
 
+/** Abre Ajustes en la pestaña pedida; Proveedores es la entrada por defecto. */
+function openSettings(tab = "providers") {
+  state.settingsTabs?.select(tab)
+  if (!els.settingsDialog.open) els.settingsDialog.showModal()
+}
+
 async function newSession() {
   if (state.api === undefined || !state.agentReady) return
   try {
@@ -922,6 +954,7 @@ async function respondApproval(request, outcome) {
 
 function updateRunUi() {
   const running = state.run.status === "running"
+  els.providerBanner.hidden = !state.providersLoaded || state.agentReady
   els.input.disabled = !state.agentReady || state.sessionId === undefined
   els.send.disabled = els.input.disabled || running || els.input.value.trim() === ""
   els.cancel.hidden = !running
@@ -997,7 +1030,12 @@ function wire() {
   })
   els.cancel.addEventListener("click", () => void cancel())
   els.newSession.addEventListener("click", () => void newSession())
-  els.providerSettings.addEventListener("click", () => void state.providerSettings?.open())
+  els.settings.addEventListener("click", () => openSettings())
+  els.settingsClose.addEventListener("click", () => els.settingsDialog.close())
+  els.settingsDone.addEventListener("click", () => els.settingsDialog.close())
+  els.providerBannerAction.addEventListener("click", () => openSettings("providers"))
+  // Cualquier cierre de Ajustes, también Escape o el fondo, completa el onboarding si hay default.
+  els.settingsDialog.addEventListener("close", () => void state.providerPanel?.completeOnboarding())
 }
 
 function autoGrow() {

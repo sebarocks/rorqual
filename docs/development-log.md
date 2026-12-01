@@ -4391,3 +4391,43 @@ superficies web recuperan su salida limpia. El formato de la línea y la vía de
 `test:modes:deno` (26), `test:modes:node` (21) y `test:modes:bun` (21) en 0. Las pruebas fijan que
 `--verbose` aterriza en `root` y en el layout, y `hosts/deno/tests/llm-audit.test.ts` cubre el
 interruptor y el formato de la línea.
+
+## Ajustes con pestaña Proveedores (D305)
+
+**El proveedor no es una ventana aparte: es un ajuste.** El rediseño de proveedores había sacado la
+configuración de Ajustes a un diálogo propio y había sumado dos entradas para lo mismo
+—«Proveedores» en la barra lateral y «Configurar proveedores» en el pie de Ajustes—. Al retirar la
+pestaña Modelos del marcado, Ajustes conservó el `grid` de dos columnas que esperaba pestañas: el
+panel de tema cayó en la columna de 11rem y el modal quedó inutilizable. La corrección devuelve la
+pestaña **Proveedores** a Ajustes, restaura su lista de pestañas y elimina las entradas sueltas.
+`web-a2ui` gana la misma ventana, con Proveedores y Tema, y pierde los selectores de tema del
+topbar.
+
+**Lista y editor, no un formulario por ruta.** El panel (`createProviderPanel`) muestra el modelo
+predeterminado arriba y una fila por proveedor: id monoespaciado, estado, endpoint, cantidad de
+modelos y «Editar». El editor se abre inline, uno por vez; la API key es el único campo visible y el
+endpoint y la referencia del almacén quedan detrás de «Avanzado». «Probar conexión» conserva el
+editor; «Guardar» aplica solo lo cambiado y vuelve a la lista; «Eliminar» confirma dentro del propio
+editor. El alta reutiliza un formulario mínimo —plantilla, identificador, clave y endpoint solo para
+compatibles— y crea, guarda la credencial y conecta en una sola operación. La detección del entorno
+corre una vez al arrancar, deja un aviso corto y no ocupa una sección propia. Cuando el servidor no
+implementa `/onboarding/start`, el adaptador crea los candidatos detectados con `importEnv`.
+
+**Primer arranque sin modal.** El cliente ya no abre Ajustes al cargar: el panel detecta, elige el
+único modelo listo si no hay default y, cuando el agente queda deshabilitado, aparece un aviso sobre
+la conversación con una acción que abre Ajustes en Proveedores. Cerrar Ajustes marca el onboarding
+completado solo si ya hay un default; si no lo hay, el aviso sigue visible y el alta de sesiones
+continúa deshabilitada.
+
+**Una ventana y un panel compartidos.** `web/basic/lib/settings-window.css` estiliza la ventana con
+los tokens del kit y `web/basic/lib/settings-tabs.js` resuelve las pestañas; ambos se sirven en
+`/lib/` y los cargan los dos clientes. `web/basic/lib/provider-settings.css` queda solo con las
+clases del panel. El catálogo de assets declara los tres archivos nuevos y los hosts de Deno y Bun
+los importan; Node los lee del mismo catálogo.
+
+**Validación.** `check`, `check:no-host`, `check:version`, `check:themes` y `deno lint` en 0;
+`deno fmt --check` sobre el código tocado, en 0; `test` (1627) y `test:node` (1627);
+`test:modes:deno` (26), `test:modes:node` (21) y `test:modes:bun` (21). `smoke:web-onboarding-cdp`
+recorre el arranque sin modal, el aviso, el alta desde Ajustes, la prueba de conexión, el default,
+el cierre, el alta de sesión y la recarga en los dos clientes, además de la detección desde el
+entorno con importación al almacén `0600`. `smoke:web` en 0.

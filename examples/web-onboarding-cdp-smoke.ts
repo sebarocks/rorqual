@@ -152,27 +152,32 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
     await cdp.call("Page.navigate", { url })
     const evaluate = (expression: string) => cdp!.evaluate(expression)
     await until(
-      "diálogo inicial",
+      "cliente cargado",
       async () =>
         await evaluate(
-          `document.querySelector('dialog.provider-dialog')?.open && document.querySelector('dialog.provider-dialog').innerText.includes('Agregar proveedor')`,
+          `document.readyState === 'complete' && !!document.querySelector('#provider-banner') && !!document.querySelector('#settings-dialog')`,
         ),
     )
+    check(
+      await evaluate(`!document.querySelector('#settings-dialog').open`),
+      "el primer arranque no abre ningún modal",
+    )
     if (!detect) {
+      await until(
+        "aviso de proveedores",
+        async () =>
+          await evaluate(
+            `document.querySelector('#provider-banner').hidden === false`,
+          ),
+      )
       check(
         await evaluate(`document.querySelector('#new-session').disabled`),
-        "onboarding visible y nueva sesión deshabilitada",
+        "sin proveedor: nueva sesión deshabilitada",
       )
       const initial = await evaluate(
         `(async()=>{ const r=await fetch('/providers'); return await r.json() })()`,
       )
       check(initial.routes.length === 0 && !initial.default, "sin rutas ni default iniciales")
-      check(
-        await evaluate(
-          `document.querySelector('.provider-dialog').innerText.includes('0 candidatos')`,
-        ),
-        "autodetección sin credenciales",
-      )
       check(
         await evaluate(`localStorage.getItem('rorqual.model.v1') === null`),
         "el cliente no guarda la selección de modelo en localStorage",
@@ -182,7 +187,7 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
         "detección automática",
         async () =>
           await evaluate(
-            `document.querySelector('.provider-dialog').innerText.includes('1 candidatos, 1 creados')`,
+            `document.querySelector('#provider-banner').hidden && !document.querySelector('#new-session').disabled`,
           ),
       )
       const snapshot = await evaluate(
@@ -199,41 +204,80 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
         "la ventana descubierta queda con el id",
       )
       check(
-        await evaluate(
-          `[...document.querySelectorAll('select[aria-label="Modelo predeterminado de openai"] option')].some(o=>o.textContent.includes('tokens'))`,
-        ),
-        "la ventana descubierta se muestra junto al modelo",
-      )
-      check(
         snapshot.default?.provider === "openai" && snapshot.default?.model === "smoke-model",
         "el único modelo listo se propone como default",
       )
+      await evaluate(`document.querySelector('#settings').click()`)
+      await until(
+        "ajustes abiertos",
+        async () =>
+          await evaluate(
+            `document.querySelector('#settings-dialog').open && !!document.querySelector('.provider-panel')`,
+          ),
+      )
       check(
-        !await evaluate(`document.querySelector('#new-session').disabled`),
-        "la autodetección habilita el agente",
+        await evaluate(
+          `[...document.querySelectorAll('.provider-row__name')].some(n=>n.textContent==='openai')`,
+        ),
+        "la ruta detectada aparece en la lista de proveedores",
+      )
+      check(
+        await evaluate(
+          `[...document.querySelectorAll('.provider-row')].some(r=>r.textContent.includes('predeterminado'))`,
+        ),
+        "la fila marca el modelo predeterminado",
+      )
+      check(
+        await evaluate(
+          `[...document.querySelectorAll('select[aria-label="Modelo predeterminado"] option')].some(o=>o.textContent.includes('tokens'))`,
+        ),
+        "la ventana descubierta se muestra junto al modelo",
       )
       check(!JSON.stringify(snapshot).includes(SMOKE_KEY), "la proyección no expone el secreto")
       const stored = JSON.parse(await Deno.readTextFile(`${home}/rorqual/credentials.json`))
       check(stored.openai === SMOKE_KEY, "la credencial vive en el almacén del home")
       const mode600 = (await Deno.stat(`${home}/rorqual/credentials.json`)).mode ?? 0
       check((mode600 & 0o777) === 0o600, "el almacén de credenciales es privado (0600)")
+      await evaluate(`document.querySelector('#settings-done').click()`)
+      await until(
+        "cierre de ajustes",
+        async () => await evaluate(`!document.querySelector('#settings-dialog').open`),
+      )
       check(cdp.errors.length === 0, `sin excepciones JavaScript: ${cdp.errors.join("; ")}`)
       return
     }
+    await evaluate(`document.querySelector('#provider-banner-action').click()`)
+    await until(
+      "ajustes abiertos",
+      async () =>
+        await evaluate(
+          `document.querySelector('#settings-dialog').open && !!document.querySelector('.provider-panel')`,
+        ),
+    )
     await evaluate(
-      `(()=>{ const d=document.querySelector('.provider-dialog'); const labels=[...d.querySelectorAll('label')]; labels.find(x=>x.textContent==='Identificador').querySelector('input').value='local'; const select=labels.find(x=>x.textContent.startsWith('Plantilla')).querySelector('select'); select.value='openai-compatible'; select.dispatchEvent(new Event('change', {bubbles:true})); labels.find(x=>x.textContent.startsWith('Endpoint (')).querySelector('input').value=${
+      `[...document.querySelectorAll('.provider-panel button')].find(b=>b.textContent==='Agregar proveedor').click()`,
+    )
+    await until(
+      "formulario de alta",
+      async () =>
+        await evaluate(
+          `!![...document.querySelectorAll('.provider-panel button')].find(b=>b.textContent==='Agregar y conectar')`,
+        ),
+    )
+    await evaluate(
+      `(()=>{ const panel=document.querySelector('.provider-panel'); const labels=[...panel.querySelectorAll('label')]; const template=labels.find(l=>l.textContent.startsWith('Plantilla')).querySelector('select'); template.value='openai-compatible'; template.dispatchEvent(new Event('change',{bubbles:true})); labels.find(l=>l.textContent==='Identificador').querySelector('input').value='local'; labels.find(l=>l.textContent==='Endpoint').querySelector('input').value=${
         JSON.stringify(fakeUrl)
-      }; [...d.querySelectorAll('button')].find(x=>x.textContent==='Crear y conectar').click(); })()`,
+      }; [...panel.querySelectorAll('button')].find(b=>b.textContent==='Agregar y conectar').click(); })()`,
     )
     await until(
       "ruta creada",
-      async () => await evaluate(`document.querySelectorAll('.provider-card').length === 1`),
+      async () => await evaluate(`document.querySelectorAll('.provider-row').length === 1`),
     )
     await until(
       "aviso del alta",
       async () =>
         await evaluate(
-          `document.querySelector('.provider-body [role=status]')?.textContent === 'Cambios guardados.'`,
+          `document.querySelector('.provider-panel [role=status]')?.textContent === 'Proveedor agregado.'`,
         ),
     )
     const afterCreate = await evaluate(
@@ -248,14 +292,24 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
     const catalogCalls = () => requests.filter((entry) => entry === "GET /v1/models").length
     const beforeConnect = catalogCalls()
     await evaluate(
-      `[...document.querySelectorAll('.provider-card button')].find(e=>e.textContent==='Conectar').click()`,
+      `document.querySelector('.provider-row .provider-row__actions button').click()`,
+    )
+    await until(
+      "editor abierto",
+      async () =>
+        await evaluate(
+          `!![...document.querySelectorAll('.provider-panel button')].find(b=>b.textContent==='Probar conexión')`,
+        ),
+    )
+    await evaluate(
+      `[...document.querySelectorAll('.provider-panel button')].find(b=>b.textContent==='Probar conexión').click()`,
     )
     await until("conexión repetida", () => catalogCalls() > beforeConnect)
     await until(
       "aviso de conexión",
       async () =>
         await evaluate(
-          `document.querySelector('.provider-body [role=status]')?.textContent === 'Cambios guardados.'`,
+          `document.querySelector('.provider-panel [role=status]')?.textContent === 'Conexión correcta.'`,
         ),
     )
     await until("petición de catálogo", () => requests.length > 0)
@@ -264,7 +318,7 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
         "conexión fallida visible",
         async () =>
           await evaluate(
-            `document.querySelector('.provider-card')?.innerText.includes('connect_failed')`,
+            `document.querySelector('.provider-row')?.innerText.includes('conexión falló')`,
           ),
       )
       check(
@@ -275,53 +329,55 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
       console.log(`  DEFECTO: ${defects.at(-1)}`)
       return
     }
+    check(requests.includes("GET /v1/models"), "conexión consulta servidor falso local")
     await until(
       "catálogo listo",
       async () =>
         await evaluate(
-          `!!document.querySelector('select[aria-label="Modelo predeterminado de local"]') && !![...document.querySelectorAll('.provider-card button')].find(e=>e.textContent==='Usar como predeterminado' && !e.disabled)`,
+          `[...document.querySelectorAll('select[aria-label="Modelo predeterminado"] option')].some(o=>o.textContent.includes('tokens'))`,
         ),
     )
-    check(requests.includes("GET /v1/models"), "conexión consulta servidor falso local")
     check(
       await evaluate(
-        `[...document.querySelectorAll('select[aria-label="Modelo predeterminado de local"] option')].some(o=>o.textContent.includes('tokens'))`,
+        `[...document.querySelectorAll('select[aria-label="Modelo predeterminado"] option')].some(o=>o.textContent.includes('tokens'))`,
       ),
       "la ventana de contexto se muestra junto al modelo",
     )
     await evaluate(
-      `[...document.querySelectorAll('.provider-card button')].find(e=>e.textContent==='Usar como predeterminado').click()`,
+      `(()=>{ const select=document.querySelector('select[aria-label="Modelo predeterminado"]'); const option=[...select.options].find(o=>{ try { return JSON.parse(o.value).model==='smoke-model' } catch { return false } }); select.value=option.value; select.dispatchEvent(new Event('change',{bubbles:true})); })()`,
     )
     await until(
-      "default",
+      "default persistido",
       async () =>
         await evaluate(
-          `document.querySelector('.provider-dialog').innerText.includes('Modelo predeterminado: local / smoke-model')`,
+          `(async()=>{ const r=await (await fetch('/providers')).json(); return r.default?.provider==='local' && r.default?.model==='smoke-model' })()`,
         ),
     )
-    const persisted = await evaluate(
-      `(async()=>await (await fetch('/providers')).json())()`,
-    )
-    check(
-      persisted.default?.provider === "local" && persisted.default?.model === "smoke-model",
-      "el default se persiste en el servidor",
+    await until(
+      "aviso del default",
+      async () =>
+        await evaluate(
+          `document.querySelector('.provider-panel [role=status]')?.textContent === 'Modelo predeterminado actualizado.'`,
+        ),
     )
     check(
       !await evaluate(`document.querySelector('#new-session').disabled`),
       "modelo elegido habilita el agente",
     )
-    await evaluate(
-      `[...document.querySelectorAll('.provider-dialog button')].find(e=>e.textContent==='Cerrar').click()`,
+    check(
+      await evaluate(`document.querySelector('#provider-banner').hidden`),
+      "con un default listo el aviso de proveedores desaparece",
     )
+    await evaluate(`document.querySelector('#settings-done').click()`)
     await until(
-      "cierre onboarding",
-      async () => await evaluate(`!document.querySelector('.provider-dialog').open`),
+      "cierre de ajustes",
+      async () => await evaluate(`!document.querySelector('#settings-dialog').open`),
     )
     await until(
       "onboarding persistido",
       async () =>
         await evaluate(
-          `(async()=>!!(await (await fetch('/providers')).json()).onboarding.completedAt)()`,
+          `(async()=>!!(await (await fetch('/providers')).json()).onboarding?.completedAt)()`,
         ),
     )
     check(true, "onboarding completado y persistido")
@@ -377,7 +433,7 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
       "recarga sin onboarding",
       async () =>
         await evaluate(
-          `document.readyState === 'complete' && !document.querySelector('.provider-dialog')?.open`,
+          `document.readyState === 'complete' && !document.querySelector('#settings-dialog')?.open && document.querySelector('#provider-banner').hidden`,
         ),
     )
     await until(
@@ -397,7 +453,7 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
       try {
         console.error(
           "Estado UI:",
-          await cdp.evaluate(`document.querySelector('.provider-dialog')?.innerText`),
+          await cdp.evaluate(`document.querySelector('#settings-dialog')?.innerText`),
         )
       } catch { /* página no disponible */ }
     }

@@ -498,19 +498,21 @@ dos pasos, cuarentena de archivos ilegibles), panel de conversación con histori
 aprobaciones con sus ámbitos, texto en vuelo de `run.delta`, envío y cancelación del run. **Nueva**
 abre un diálogo que elige el **modo de ejecución** (`read-only`, `workspace-write`, `full`); el modo
 se fija al crear la sesión y no se cambia en caliente. El pie de la barra lateral tiene **Ajustes**,
-un modal con pestañas a la izquierda y, por ahora, dos: **Modelos** y **Tema**.
+un modal con pestañas a la izquierda: **Proveedores** y **Tema**.
 
-**Modelos** permite administrar rutas y elegir como predeterminado un modelo descubierto de una ruta
-lista. El default se guarda en `providers.json`, no en `localStorage`. El primer onboarding muestra
-detecciones y permite crear rutas y reintentar la conexión; también puede reabrirse desde Ajustes.
-Al cerrar con un default listo se marca como completado; si se cierra sin él, se advierte que el
-agente seguirá deshabilitado. El modelo se fija al crear la sesión, así que cambiar el default
-afecta sesiones nuevas. **Tema** conserva sus preferencias visuales en `localStorage`; no contiene
-credenciales.
+**Proveedores** muestra el modelo predeterminado arriba y una fila por ruta; cada fila abre un editor
+inline con la credencial y, detrás de «Avanzado», el endpoint y la referencia del almacén. «Agregar
+proveedor» crea la ruta, guarda la credencial y ejecuta `connect` en una sola operación. El default
+se guarda en `providers.json`, no en `localStorage`. El primer arranque no abre un modal: detecta las
+credenciales del entorno, crea y conecta las rutas faltantes y, si el agente queda deshabilitado,
+deja un aviso sobre la conversación que lleva a esta pestaña. Cerrar Ajustes con un default listo
+marca el onboarding como completado; si no hay default, el aviso sigue visible. El modelo se fija al
+crear la sesión, así que cambiar el default afecta sesiones nuevas. **Tema** conserva sus
+preferencias visuales en `localStorage`; no contiene credenciales.
 
 **Detalles** muestra id, workspace, perfil, modelo, modo, contención, uso, compactación y prompt de
-la sesión activa. `GET /execution-modes` y `GET /models` son las rutas que alimentan el alta y
-Ajustes; el alta usa el predeterminado del despliegue al crear una sesión. El stream se consume con
+la sesión activa. `GET /execution-modes` alimenta el alta y `/providers` alimenta la pestaña
+Proveedores; el alta usa el predeterminado del despliegue al crear una sesión. El stream se consume con
 `fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en vez de
 reintentar.
 

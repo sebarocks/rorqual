@@ -14,6 +14,9 @@ import approvalJs from "../../../web/basic/lib/approval.js" with { type: "text" 
 import confirmJs from "../../../web/basic/lib/confirm.js" with { type: "text" }
 import markdownJs from "../../../web/basic/lib/markdown.js" with { type: "text" }
 import modelCatalogJs from "../../../web/basic/lib/model-catalog.js" with { type: "text" }
+import providerSettingsCss from "../../../web/basic/lib/provider-settings.css" with { type: "text" }
+import settingsTabsJs from "../../../web/basic/lib/settings-tabs.js" with { type: "text" }
+import settingsWindowCss from "../../../web/basic/lib/settings-window.css" with { type: "text" }
 import runStateJs from "../../../web/basic/lib/run-state.js" with { type: "text" }
 import sseJs from "../../../web/basic/lib/sse.js" with { type: "text" }
 import streamingJs from "../../../web/basic/lib/streaming.js" with { type: "text" }
@@ -50,6 +53,9 @@ const TABLE: AssetTable = assetTableFromTexts({
   "basic/lib/confirm.js": confirmJs,
   "basic/lib/markdown.js": markdownJs,
   "basic/lib/model-catalog.js": modelCatalogJs,
+  "basic/lib/provider-settings.css": providerSettingsCss,
+  "basic/lib/settings-tabs.js": settingsTabsJs,
+  "basic/lib/settings-window.css": settingsWindowCss,
   "basic/lib/run-state.js": runStateJs,
   "basic/lib/sse.js": sseJs,
   "basic/lib/streaming.js": streamingJs,

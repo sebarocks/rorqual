@@ -53,6 +53,16 @@ export const ASSET_ENTRIES: readonly AssetEntry[] = Object.freeze([
   { route: "/lib/confirm.js", file: "basic/lib/confirm.js", contentType: JS },
   { route: "/lib/markdown.js", file: "basic/lib/markdown.js", contentType: JS },
   { route: "/lib/model-catalog.js", file: "basic/lib/model-catalog.js", contentType: JS },
+  // Hoja del diálogo de proveedores que monta `lib/model-catalog.js`. La comparten los dos
+  // clientes, así que se sirve en un solo sitio (D305).
+  {
+    route: "/lib/provider-settings.css",
+    file: "basic/lib/provider-settings.css",
+    contentType: CSS,
+  },
+  // Ventana de Ajustes y sus pestañas: las comparten los dos clientes (D305).
+  { route: "/lib/settings-tabs.js", file: "basic/lib/settings-tabs.js", contentType: JS },
+  { route: "/lib/settings-window.css", file: "basic/lib/settings-window.css", contentType: CSS },
   { route: "/lib/run-state.js", file: "basic/lib/run-state.js", contentType: JS },
   { route: "/lib/sse.js", file: "basic/lib/sse.js", contentType: JS },
   { route: "/lib/streaming.js", file: "basic/lib/streaming.js", contentType: JS },
