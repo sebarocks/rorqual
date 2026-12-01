@@ -1,4 +1,4 @@
-import type { ProviderContribution, RoutePreset } from "@rorqual/harness"
+import type { ProviderContribution, ProviderErrorObserver, RoutePreset } from "@rorqual/harness"
 import { connectOpenRouter } from "./connect.ts"
 import { openRouterChatDialect, type OpenRouterDialectOptions } from "./dialect.ts"
 import { OPENROUTER_BASE_URL } from "./plugin.ts"
@@ -18,7 +18,10 @@ export const openRouterTemplate = {
   credentialStore: "openrouter",
   credentialEnv: ["OPENROUTER_API_KEY"] as readonly string[],
   baseUrlEnv: "OPENROUTER_BASE_URL",
-  contribution(route: RoutePreset): ProviderContribution {
+  contribution(
+    route: RoutePreset,
+    options?: { readonly onResponseError?: ProviderErrorObserver },
+  ): ProviderContribution {
     return {
       id: route.id,
       routes: [{
@@ -41,7 +44,7 @@ export const openRouterTemplate = {
           },
         },
       },
-      connect: connectOpenRouter(),
+      connect: connectOpenRouter(options),
     }
   },
 } as const

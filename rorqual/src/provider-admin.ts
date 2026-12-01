@@ -13,6 +13,15 @@ import { ProviderConfigError, validateProviderConfig } from "./provider-config.t
 import type { ProviderConfig, ProviderRouteConfig } from "./provider-config.ts"
 
 /** Una plantilla es metadata y una fábrica, nunca una ruta montada. */
+/** Cuerpo de un error HTTP del proveedor, para diagnóstico en la salida del host. */
+export interface ProviderResponseError {
+  readonly status: number
+  readonly body: string
+}
+
+/** Observador de errores del proveedor; el cuerpo nunca se publica en la proyección. */
+export type ProviderErrorObserver = (info: ProviderResponseError) => void
+
 export interface ProviderAdminTemplate {
   readonly id: ProviderRouteConfig["template"]
   readonly dialect: string
@@ -20,7 +29,10 @@ export interface ProviderAdminTemplate {
   readonly credentialStore?: string
   readonly credentialEnv: readonly string[]
   readonly baseUrlEnv?: string
-  contribution(route: RoutePreset): ProviderContribution
+  contribution(
+    route: RoutePreset,
+    options?: { readonly onResponseError?: ProviderErrorObserver },
+  ): ProviderContribution
 }
 
 export interface ProviderAdminTemplateInfo {
@@ -103,6 +115,8 @@ export interface ProviderAdminOptions {
   readonly credentials?: Pick<Credentials, "status" | "save" | "remove">
   readonly environment?: Readonly<Record<string, string | undefined>>
   readonly now?: () => Date
+  /** Diagnóstico de los conectores; el cuerpo del error no sale de la salida del host. */
+  readonly onResponseError?: ProviderErrorObserver
 }
 
 /** null elimina un override o una referencia opcional del archivo persistente. */
@@ -251,7 +265,12 @@ export function providerAdmin(options: ProviderAdminOptions): ProviderAdmin {
     return [
       ...(options.providers ?? []),
       ...config.routes.map((route) => {
-        const contribution = templateFor(route).contribution(preset(route))
+        const contribution = templateFor(route).contribution(
+          preset(route),
+          options.onResponseError === undefined
+            ? undefined
+            : { onResponseError: options.onResponseError },
+        )
         // La tabla pineada no es un catálogo elegible.
         return {
           ...contribution,

@@ -1,4 +1,4 @@
-import type { ProviderContribution, RoutePreset } from "@rorqual/harness"
+import type { ProviderContribution, ProviderErrorObserver, RoutePreset } from "@rorqual/harness"
 import { connectGoogle } from "./connect.ts"
 import { type GoogleDialectOptions, googleGenerateContentDialect } from "./dialect.ts"
 import { GOOGLE_BASE_URL } from "./plugin.ts"
@@ -17,7 +17,10 @@ export const googleTemplate = {
   credentialStore: "google",
   credentialEnv: ["GOOGLE_API_KEY", "GEMINI_API_KEY"] as readonly string[],
   baseUrlEnv: "GOOGLE_BASE_URL",
-  contribution(route: RoutePreset): ProviderContribution {
+  contribution(
+    route: RoutePreset,
+    options?: { readonly onResponseError?: ProviderErrorObserver },
+  ): ProviderContribution {
     return {
       id: route.id,
       routes: [{
@@ -26,7 +29,7 @@ export const googleTemplate = {
         auth: route.auth ?? { header: "x-goog-api-key", scheme: "raw" },
       }],
       catalog: { entries: [], modelsDev: { provider: "google" } },
-      connect: connectGoogle(),
+      connect: connectGoogle(options),
     }
   },
 } as const

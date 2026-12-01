@@ -30,6 +30,9 @@ Deno.test("deno: alta, connect, default y reinicio con el filesystem real", asyn
     if (request.method === "POST" && path === "/v1/chat/completions") {
       return Response.json({ error: { message: "model_not_found" } }, { status: 400 })
     }
+    if (request.method === "GET" && path === "/bad/v1/models") {
+      return Response.json({ error: { message: "listing_denied" } }, { status: 400 })
+    }
     return new Response("unexpected request", { status: 404 })
   })
   const layout = {
@@ -118,6 +121,24 @@ Deno.test("deno: alta, connect, default y reinicio con el filesystem real", asyn
       console.error = original
     }
     assert(errors.some((line) => line.includes("HTTP 400") && line.includes("model_not_found")))
+
+    // El conector también registra el cuerpo del listado; la ruta queda no lista sin filtrar el cuerpo.
+    errors.length = 0
+    console.error = (...args: unknown[]) => {
+      errors.push(args.map((value) => String(value)).join(" "))
+    }
+    try {
+      const failed = await restarted.providerAdmin?.create({
+        id: "rota",
+        template: "openai-compatible",
+        baseUrl: `http://127.0.0.1:${server.addr.port}/bad/v1`,
+      })
+      assertEquals(failed?.readiness.state, "connect_failed")
+      assertEquals(failed?.connect?.error, "Provider connection failed")
+    } finally {
+      console.error = original
+    }
+    assert(errors.some((line) => line.includes("HTTP 400") && line.includes("listing_denied")))
   } finally {
     await server.shutdown()
     await Deno.remove(home, { recursive: true })

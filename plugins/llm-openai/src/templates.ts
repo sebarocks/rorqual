@@ -1,4 +1,4 @@
-import type { ProviderContribution, RoutePreset } from "@rorqual/harness"
+import type { ProviderContribution, ProviderErrorObserver, RoutePreset } from "@rorqual/harness"
 import { OPENAI_AUTO, openAiAutoDialect } from "./auto.ts"
 import { openAiChatDialect, type OpenAiDialectOptions } from "./chat.ts"
 import { connectOpenAi } from "./connect.ts"
@@ -25,12 +25,15 @@ export const openAiTemplate = {
   credentialStore: "openai",
   credentialEnv: ["OPENAI_API_KEY"] as readonly string[],
   baseUrlEnv: "OPENAI_BASE_URL",
-  contribution(route: RoutePreset): ProviderContribution {
+  contribution(
+    route: RoutePreset,
+    options?: { readonly onResponseError?: ProviderErrorObserver },
+  ): ProviderContribution {
     return {
       id: route.id,
       routes: [{ ...route, baseUrl: route.baseUrl ?? OPENAI_BASE_URL }],
       catalog: { entries: [], modelsDev: { provider: "openai" } },
-      connect: connectOpenAi(),
+      connect: connectOpenAi(options),
     }
   },
 } as const
@@ -40,12 +43,15 @@ export const openAiCompatibleTemplate = {
   id: "openai-compatible",
   dialect: OPENAI_AUTO,
   credentialEnv: [] as readonly string[],
-  contribution(route: RoutePreset): ProviderContribution {
+  contribution(
+    route: RoutePreset,
+    options?: { readonly onResponseError?: ProviderErrorObserver },
+  ): ProviderContribution {
     return {
       id: route.id,
       routes: [route],
       catalog: { entries: [] },
-      connect: connectOpenAi(),
+      connect: connectOpenAi(options),
     }
   },
 } as const

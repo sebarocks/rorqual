@@ -769,8 +769,10 @@ export {
   type ProviderAutoDetectReport,
   type ProviderCreateOptions,
   type ProviderDetection,
+  type ProviderErrorObserver,
   type ProviderMutationOptions,
   type ProviderReadiness,
+  type ProviderResponseError,
   type ProviderRoutePatch,
 } from "./src/provider-admin.ts"
 export { providerRoutesComponent, type ProviderRoutesOptions } from "./src/http-providers.ts"

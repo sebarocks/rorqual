@@ -81,6 +81,8 @@ export function providerDeployment(options: {
     credentials: options.credentials,
     // Sin home no se ofrecen detección ni importación al almacén.
     environment: options.home === undefined ? {} : options.environment,
+    // Los conectores también registran el cuerpo de un 400 del listado; el cliente no lo ve.
+    onResponseError: logResponseError,
   })
   return { models: models.models, admin }
 }

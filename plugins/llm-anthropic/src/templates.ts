@@ -1,4 +1,4 @@
-import type { ProviderContribution, RoutePreset } from "@rorqual/harness"
+import type { ProviderContribution, ProviderErrorObserver, RoutePreset } from "@rorqual/harness"
 import { connectAnthropic } from "./connect.ts"
 import { type AnthropicDialectOptions, anthropicMessagesDialect } from "./dialect.ts"
 import { ANTHROPIC_BASE_URL, ANTHROPIC_VERSION } from "./plugin.ts"
@@ -17,7 +17,10 @@ export const anthropicTemplate = {
   credentialStore: "anthropic",
   credentialEnv: ["ANTHROPIC_API_KEY"] as readonly string[],
   baseUrlEnv: "ANTHROPIC_BASE_URL",
-  contribution(route: RoutePreset): ProviderContribution {
+  contribution(
+    route: RoutePreset,
+    options?: { readonly onResponseError?: ProviderErrorObserver },
+  ): ProviderContribution {
     return {
       id: route.id,
       routes: [{
@@ -27,7 +30,7 @@ export const anthropicTemplate = {
         headers: { "anthropic-version": ANTHROPIC_VERSION, ...route.headers },
       }],
       catalog: { entries: [], modelsDev: { provider: "anthropic" } },
-      connect: connectAnthropic(),
+      connect: connectAnthropic(options),
     }
   },
 } as const
