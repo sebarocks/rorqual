@@ -4521,3 +4521,58 @@ lo tocado en 0; `deno lint` conserva los dos avisos previos de `rorqual/tests`. 
 `web-a2ui` de `smoke:web-onboarding-cdp` gana la sidebar, las pestañas montadas, el JSON crudo y el
 borrador por sesión, sin excepciones JavaScript. La suite nueva `web/tests/trajectory.test.ts` cubre
 turnos, pareja llamada/resultado, rechazo con código y `path`, acción de superficie y filtros.
+
+## El agente de la sesión corre sin tope de turnos (D307)
+
+**D307 · El bucle del agente no corta a los 20 turnos; el tope queda solo en el subagente.** Desde
+la fase 5, `agentComponent` aplicaba `maxTurns ?? 20` a todos los runs. Un turno con más de veinte
+idas y vueltas al modelo —fácil en A2UI, donde cada `render_ui` o `read_ui` gasta una— fallaba con
+`Agent exceeded the maximum of 20 turns` y el run moría como `run.failed`. El número no era una
+decisión de producto: no estaba documentado, el perfil no podía cambiarlo —`agent` no está entre las
+claves de capacidad— y ningún harness del corpus lo usa así. DSH, pi, Codex y Hermes corren sin
+tope; OpenCode y Kilo Code lo tienen opt-in; OMP corta por reloj y Autolith, por 512 peticiones.
+
+**El tope se retira del camino principal.** `AgentLoopOptions.maxTurns` pasa a opcional: sin él el
+ciclo repite mientras el modelo pida tools y termina, como siempre, cuando responde sin llamadas. El
+abort del cliente o del operador sigue siendo el corte manual (`runManager.cancel`) y la
+compactación mantiene el contexto acotado aunque el run se alargue. El subagente conserva su
+`maxTurns: 20` explícito en la entrada `delegating`, porque su resultado tiene que volver al padre y
+su cupo es una decisión de coste (D196); `runLoop` sigue devolviendo `stopReason: "max-turns"` y
+`SubagentResult` no cambia.
+
+**Lo que se asume.** Sin tope, un modelo que nunca deje de pedir tools gira hasta que se cancele. Es
+el mismo trato que DSH, pi, Codex y Hermes: la red de seguridad es el abort, no un contador. Si hace
+falta una red automática, el sitio es el `runManager` —un deadline o un presupuesto de run—, no el
+bucle.
+
+**Validación.** `check`, `check:no-host`, `check:version`, `check:themes` y `deno fmt --check` sobre
+lo tocado en 0; `deno lint` sobre lo tocado en 0 y conserva los dos avisos previos de
+`rorqual/tests`. `test` (1640) y `test:node` (1640), `test:modes:deno` (26), `test:modes:node` (21)
+y `test:modes:bun` (21) en 0. La prueba nueva `agent sin maxTurns no corta el turno a los 20 pasos`
+usa un doble que pide tools en 21 pasos y comprueba que el run termina en el 22 con la respuesta del
+modelo; `runLoop devuelve la salida parcial al agotar los turnos` sigue cubriendo el tope del
+subagente.
+
+## El subagente sube su tope a 250 turnos (D308)
+
+**D308 · El hijo hereda el presupuesto de delegación de Hermes, no los 20 del agente.** Con D307 el
+agente de la sesión quedó sin tope, pero el subagente seguía cortando a los 20 turnos —un valor que
+D196 fijó cuando el agente también cortaba ahí—. Veinte pasos son pocos para una tarea delegada que
+explora o escribe: el hijo devuelve la salida parcial y el padre la lee como un trabajo a medias. El
+corpus solo tiene un presupuesto de delegación explícito, el de Hermes
+(`DEFAULT_MAX_ITERATIONS = 250` en `delegate_tool.py`); DSH, pi y Codex no ponen tope a sus hijos y
+Autolith acota el turno ordinario, no la delegación.
+
+**Dónde vive.** `SubagentOptions.maxTurns` pasa a 250 por defecto y la entrada `delegating` lo fija
+igual de explícito (D196: el tope vive en la composición). `maxConcurrent: 4` no cambia: el cupo
+sigue siendo la palanca de coste. `runLoop`, `SubagentResult` y el resto del contrato no cambian; un
+hijo que agota los 250 devuelve `stopReason: "max-turns"` y su salida parcial, como antes.
+
+**Lo que se asume.** Un hijo más largo cuesta más tokens y tarda más en devolver; el cupo acota
+cuántos corren a la vez, no cuánto dura cada uno. Si 250 sigue siendo corto, el siguiente paso es un
+deadline por delegación, no otro número.
+
+**Validación.** `check`, `check:no-host`, `check:version`, `check:themes`, `deno fmt --check` y
+`deno lint` sobre lo tocado en 0. `test` (1641) y `test:node` (1641), `test:modes:deno` (26),
+`test:modes:node` (21) y `test:modes:bun` (21) en 0. La prueba nueva del hijo con 21 rondas de tools
+comprueba que termina en la 22 con `completed`.

@@ -388,6 +388,37 @@ Deno.test("runLoop devuelve la salida parcial al agotar los turnos", async () =>
   await ctx.fiber.dispose()
 })
 
+Deno.test("agent sin maxTurns no corta el turno a los 20 pasos (D307)", async () => {
+  const ctx = Context.create()
+  let calls = 0
+  const llm = {
+    complete() {
+      calls++
+      if (calls <= 21) {
+        return Promise.resolve({
+          content: `paso ${calls}`,
+          toolCalls: [{ id: `call-${calls}`, name: "noop", input: {} }],
+        })
+      }
+      return Promise.resolve({ content: "fin" })
+    },
+  }
+  const providers = [
+    ctx.use(llmProvider(llm)),
+    ctx.use(toolsProvider([{ name: "noop", execute: () => "ok" }])),
+    ctx.use(memorySessionProvider()),
+  ]
+  await Promise.all(providers.map((fiber) => fiber.await()))
+  const fiber = ctx.use(agentComponent())
+  await fiber.await()
+
+  // El doble pide tools más veces que el tope viejo: sin `maxTurns` el ciclo solo termina cuando
+  // el modelo responde sin llamadas.
+  assertEquals(await ctx.agent.run("trabaja"), "fin")
+  assertEquals(calls, 22)
+  await ctx.fiber.dispose()
+})
+
 Deno.test("agent envía la proyección y guarda el resultado completo como metadato (D257)", async () => {
   const full = {
     target: { targetKey: "/a.ts", displayPath: "/a.ts" },

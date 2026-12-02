@@ -756,6 +756,41 @@ Deno.test("el cupo pone en cola al segundo hijo", async () => {
   await ctx.fiber.dispose()
 })
 
+Deno.test("el subagente no corta a los 20 pasos: su tope por defecto es 250 (D308)", async () => {
+  let calls = 0
+  const llm: Llm = {
+    complete() {
+      calls += 1
+      if (calls <= 21) {
+        return Promise.resolve({
+          content: `paso ${calls}`,
+          toolCalls: [{ id: `call-${calls}`, name: "noop", input: {} }],
+        })
+      }
+      return Promise.resolve({ content: "fin" })
+    },
+  }
+  const ctx = await parentTree({ llm, tools: [{ name: "noop", execute: () => "ok" }] })
+  await ctx.use(subagentComponent({
+    presets: [preset({ tools: ["noop"] })],
+    kinds: [],
+    maxConcurrent: 1,
+  })).await()
+
+  const result = await ctx.subagent.run({
+    prompt: "trabaja",
+    preset: "explore",
+    signal: new AbortController().signal,
+  })
+
+  // El doble pide tools más veces que el tope viejo: sin `maxTurns` explícito el hijo sigue hasta
+  // que el modelo responde sin llamadas.
+  assertEquals(result.stopReason, "completed")
+  assertEquals(result.output, "fin")
+  assertEquals(calls, 22)
+  await ctx.fiber.dispose()
+})
+
 Deno.test("tasks reparte el fan-out y agrega en orden de tarea", async () => {
   const llm: Llm = {
     complete({ messages }) {

@@ -217,7 +217,12 @@ export interface SubagentOptions {
   readonly presets: readonly SubagentPreset[]
   /** Clases de operación de la composición del padre: el techo de los presets. */
   readonly kinds: readonly string[]
-  /** Turnos del hijo. Por defecto 20, el mismo que el agente. */
+  /**
+   * Turnos del hijo. Por defecto 250, el presupuesto de delegación de Hermes (D308).
+   *
+   * El hijo no corre sin tope como el agente de la sesión (D307): su resultado tiene que volver al
+   * padre con un corte predecible, y 250 es el presupuesto que el corpus usa para delegar.
+   */
   readonly maxTurns?: number
   /**
    * Hijos vivos a la vez. Por defecto 4.
@@ -230,7 +235,7 @@ export interface SubagentOptions {
 
 /** Publica `subagent` en el árbol de la sesión padre. */
 export function subagentComponent(options: SubagentOptions): Component {
-  const maxTurns = options.maxTurns ?? 20
+  const maxTurns = options.maxTurns ?? 250
   if (!Number.isInteger(maxTurns) || maxTurns < 1) {
     throw new RangeError("maxTurns must be a positive integer")
   }

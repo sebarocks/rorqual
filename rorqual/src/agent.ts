@@ -14,6 +14,13 @@ import type {
 } from "./contracts.ts"
 
 export interface AgentOptions {
+  /**
+   * Tope de idas y vueltas al modelo dentro de un run. Sin él no hay tope (D307).
+   *
+   * El agente de la sesión corre sin tope: el run termina cuando el modelo responde sin llamadas o
+   * cuando el abort del cliente lo corta. El subagente sí lo fija, porque su resultado tiene que
+   * volver al padre y su cupo es una decisión de coste (D196).
+   */
   readonly maxTurns?: number
 }
 
@@ -29,7 +36,8 @@ export interface AgentLoopOptions {
   readonly session: Session
   /** Mensaje inicial del turno: la petición del usuario o la tarea delegada. */
   readonly input: string
-  readonly maxTurns: number
+  /** Tope de turnos del ciclo; sin él, solo el modelo o el abort lo terminan. */
+  readonly maxTurns?: number
   readonly prompt?: PromptService
   readonly compaction?: CompactionService
   readonly onTextDelta?: (text: string) => void
@@ -47,7 +55,8 @@ export interface AgentLoopOptions {
  * Resultado terminal del ciclo.
  *
  * `max-turns` no es un fallo del bucle: el subagente necesita la salida parcial para devolverla como
- * resultado. `agentComponent` la convierte en el error de siempre, así que el camino del agente no
+ * resultado. Solo aparece cuando el llamador fijó `maxTurns`; el agente de la sesión corre sin tope
+ * (D307). `agentComponent` la convierte en el error de siempre, así que el camino del agente no
  * cambia de comportamiento.
  */
 export interface AgentLoopResult {
@@ -57,12 +66,12 @@ export interface AgentLoopResult {
 
 /**
  * Un turno de conversación completo: pide, apunta, ejecuta tools y repite hasta que el modelo
- * responde sin llamadas o se agotan los turnos.
+ * responde sin llamadas o se agotan los turnos cuando hay tope.
  */
 export async function runLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
   const { llm, tools, session, prompt, compaction, signal, onTextDelta, uiSnapshot } = options
   const maxTurns = options.maxTurns
-  if (!Number.isInteger(maxTurns) || maxTurns < 1) {
+  if (maxTurns !== undefined && (!Number.isInteger(maxTurns) || maxTurns < 1)) {
     throw new RangeError("maxTurns must be a positive integer")
   }
 
@@ -81,7 +90,7 @@ export async function runLoop(options: AgentLoopOptions): Promise<AgentLoopResul
   })
 
   let output = ""
-  for (let turn = 0; turn < maxTurns; turn++) {
+  for (let turn = 0; maxTurns === undefined || turn < maxTurns; turn++) {
     signal?.throwIfAborted()
     await prompt?.prepare()
     // El umbral se comprueba antes de pedir: si el contexto ya no cabe, se corta y la
@@ -128,8 +137,8 @@ export async function runLoop(options: AgentLoopOptions): Promise<AgentLoopResul
 
 /** Adaptador del ciclo al servicio `agent`: mismo comportamiento y mismo error de `max-turns`. */
 export function agentComponent(options: AgentOptions = {}): Component {
-  const maxTurns = options.maxTurns ?? 20
-  if (!Number.isInteger(maxTurns) || maxTurns < 1) {
+  const maxTurns = options.maxTurns
+  if (maxTurns !== undefined && (!Number.isInteger(maxTurns) || maxTurns < 1)) {
     throw new RangeError("maxTurns must be a positive integer")
   }
 
@@ -149,14 +158,14 @@ export function agentComponent(options: AgentOptions = {}): Component {
             tools: ctx.tools,
             session: ctx.session,
             input,
-            maxTurns,
+            ...(maxTurns === undefined ? {} : { maxTurns }),
             ...(prompt === undefined ? {} : { prompt }),
             ...(compaction === undefined ? {} : { compaction }),
             ...(signal === undefined ? {} : { signal }),
             ...(onTextDelta === undefined ? {} : { onTextDelta }),
             ...(uiSnapshot === undefined ? {} : { uiSnapshot }),
           })
-          if (result.stopReason === "max-turns") {
+          if (result.stopReason === "max-turns" && maxTurns !== undefined) {
             throw new Error(`Agent exceeded the maximum of ${maxTurns} turns`)
           }
           return result.output

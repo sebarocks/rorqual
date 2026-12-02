@@ -297,10 +297,11 @@ export function delegatingComposition(
       const presets = delegatingPresets(options)
       return [
         ...base.build(settings),
-        // Turnos y cupo del hijo: la entrada de composición es donde vive el tope (D196).
+        // Turnos y cupo del hijo: la entrada de composición es donde vive el tope (D196). Los 250
+        // turnos alinean al hijo con el presupuesto de delegación de Hermes (D308).
         sessionNode(
           "subagent",
-          subagentComponent({ presets, kinds: base.kinds ?? [], maxTurns: 20, maxConcurrent: 4 }),
+          subagentComponent({ presets, kinds: base.kinds ?? [], maxTurns: 250, maxConcurrent: 4 }),
         ),
         ...presets.map((preset) =>
           sessionNode(
