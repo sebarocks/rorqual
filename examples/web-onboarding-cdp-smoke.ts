@@ -143,10 +143,12 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
         const request = message.params.request as { url: string }
         const u = new URL(request.url)
         const local = u.hostname === "127.0.0.1" && u.protocol === "http:"
+        // Una navegación puede invalidar la interceptación antes de contestarla; el smoke no debe
+        // caer por una petición que el navegador ya descartó.
         void cdp!.call(local ? "Fetch.continueRequest" : "Fetch.failRequest", {
           requestId: message.params.requestId,
           ...(local ? {} : { errorReason: "BlockedByClient" }),
-        })
+        }).catch(() => {})
       }
     }
     await cdp.call("Page.navigate", { url })
@@ -426,6 +428,84 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
         ),
     )
     check(true, "sesión visible en interfaz")
+    if (mode === "web-a2ui") {
+      // El shell de A2UI tiene sidebar de sesiones y dos vistas montadas: la pestaña alterna
+      // visibilidad, no destruye el canvas, y la trayectoria se deriva del log.
+      check(
+        await evaluate(`document.querySelectorAll('#sessions .session').length > 0`),
+        "la sidebar enumera las sesiones agrupadas por workspace",
+      )
+      await evaluate(`document.querySelector('#tab-trajectory').click()`)
+      await until(
+        "pestaña Trayectoria",
+        async () =>
+          await evaluate(
+            `!document.querySelector('#panel-trajectory').hidden && document.querySelector('#panel-chat').hidden`,
+          ),
+      )
+      check(
+        await evaluate(
+          `document.querySelectorAll('#panel-chat, #panel-trajectory').length === 2 && document.querySelector('#trajectory').textContent.trim().length > 0`,
+        ),
+        "las dos vistas siguen montadas y la trayectoria se pinta",
+      )
+      await evaluate(
+        `(() => { const raw = document.querySelector('#trajectory-raw'); raw.checked = true; raw.dispatchEvent(new Event('change')); return true })()`,
+      )
+      await until(
+        "JSON crudo de la trayectoria",
+        async () => await evaluate(`!!document.querySelector('.trajectory-raw')`),
+      )
+      await evaluate(
+        `(() => { const raw = document.querySelector('#trajectory-raw'); raw.checked = false; raw.dispatchEvent(new Event('change')); return true })()`,
+      )
+      await evaluate(`document.querySelector('#tab-chat').click()`)
+      await until(
+        "vuelta a Chat",
+        async () =>
+          await evaluate(
+            `!document.querySelector('#panel-chat').hidden && document.querySelector('#panel-trajectory').hidden`,
+          ),
+      )
+      check(true, "la pestaña Chat vuelve sin remontar el canvas")
+      // La sidebar cambia de sesión y cada una conserva su borrador. Es el estado de UI por
+      // sesión que el shell promete, no un campo global que se pierde al cambiar.
+      const firstId = await evaluate(`localStorage.getItem('rorqual.a2ui.session')`)
+      await evaluate(
+        `(() => { const input = document.querySelector('#input'); input.value = 'borrador A'; input.dispatchEvent(new Event('input')); return true })()`,
+      )
+      await evaluate(`document.querySelector('#new-session').click()`)
+      await until(
+        "segunda sesión para el borrador",
+        async () =>
+          await evaluate(
+            `localStorage.getItem('rorqual.a2ui.session') !== ${
+              JSON.stringify(firstId)
+            } && document.querySelector('#session').dataset.tone === 'ok'`,
+          ),
+      )
+      await evaluate(
+        `(() => { const input = document.querySelector('#input'); input.value = 'borrador B'; input.dispatchEvent(new Event('input')); return true })()`,
+      )
+      await evaluate(
+        `(() => { const item = [...document.querySelectorAll('#sessions .session-main')].find((button) => button.title === ${
+          JSON.stringify(firstId)
+        }); item?.click(); return true })()`,
+      )
+      await until(
+        "vuelta a la primera sesión",
+        async () =>
+          await evaluate(
+            `localStorage.getItem('rorqual.a2ui.session') === ${JSON.stringify(firstId)}`,
+          ),
+      )
+      check(
+        await evaluate(
+          `document.querySelector('#input').value === 'borrador A' && document.querySelectorAll('#sessions .session').length >= 2`,
+        ),
+        "cambiar de sesión en la sidebar conserva el borrador de cada una",
+      )
+    }
     // Recarga: el onboarding completado y el default sobreviven a una nueva navegación. El enlace de
     // lanzamiento es de un solo uso, así que se recarga la página ya autenticada (cookie del carrier).
     await cdp.call("Page.reload", {})

@@ -4468,3 +4468,56 @@ los importan; Node los lee del mismo catálogo.
 recorre el arranque sin modal, el aviso, el alta desde Ajustes, la prueba de conexión, el default,
 el cierre, el alta de sesión y la recarga en los dos clientes, además de la detección desde el
 entorno con importación al almacén `0600`. `smoke:web` en 0.
+
+## Shell del cliente `web-a2ui` (D306)
+
+**D306 · El prototipo cierra su pieza de producto: el shell de la página.** El contrato de D288 y
+los cortes 2–5 habían cerrado el renderer, el canal, la acción y el congelado, pero `web/a2ui/`
+seguía siendo un esqueleto de conversación con un panel lateral de hechos y una lista de eventos
+efímera. Faltaba lo que la nota de producto pide en §2 y el prototipo enumera como primera pieza:
+una sola página con sidebar de sesiones, pestañas Chat y Trayectoria, canvas persistente y composer.
+
+**Sidebar y canvas.** `web/a2ui/index.html` pasa a una rejilla de dos columnas: la sidebar lista las
+sesiones agrupadas por workspace (`GET /sessions`), marca la activa y ofrece refrescar, crear sesión
+y abrir Ajustes; el cromo usa los tokens del kit y clases propias del shell, no el renderer de
+superficies. El canvas es la columna de conversación, con scroll propio: si el lector está abajo,
+los mensajes nuevos lo siguen; si subió a leer historial, el stream no lo arrastra. Cambiar de
+sesión reconstruye el historial y vuelve a aplicar los `toolResult.messages` de `render_ui`, como el
+corte 3.
+
+**Dos vistas montadas.** Chat y Trayectoria existen a la vez; el botón solo cambia `hidden` y
+`aria-selected`, así que cambiar de pestaña no cierra el SSE ni remonta el canvas. La pestaña activa
+es estado de UI por sesión y se recuerda en `localStorage`.
+
+**La trayectoria se deriva del log.** El panel de eventos del corte 2 se sustituye por un módulo
+puro, `web/a2ui/lib/trajectory.js`: agrupa por turno, pinta mensajes, llamadas y resultados de
+tools, uso de tokens, errores, los `render_ui` con sus rechazos de catálogo y las acciones de
+superficie con su `uiSnapshot`. Añade las aprobaciones pendientes y los eventos del cliente que no
+están en el `.jsonl` —envío de una acción, cola y desenlace del run—. Tiene filtros (todo,
+conversación, tools, A2UI, rechazos y eventos), _follow tail_, copia al portapapeles y toggle de
+JSON crudo. No hay un almacén paralelo. La duración de una tool se mide en vivo con
+`performance.now()`; los mensajes no guardan marcas de tiempo, así que tras recargar la línea queda
+sin duración en vez de inventarla.
+
+**Composer.** Multilínea con auto-crecimiento, `Enter` envía y `Shift+Enter` salta, botón de parar y
+cola: un mensaje escrito mientras el run está abierto se encola y se envía al completarse el run,
+sin perderse. Cancelar o fallar no dispara la cola: queda visible para que el lector la envíe o la
+quite. El borrador es por sesión y se persiste en `localStorage`, así que cambiar de conversación o
+recargar no lo borra. Adjuntos por pegar/arrastrar, menciones `@` y comandos `/` **quedan fuera**:
+el host no expone una API para ellos y el cliente no los finge; se documentan como pendientes.
+
+**La nota de producto se corrige.** `ui-generativa.md` deja de hablar de un shell por construir: §2
+describe el que existe, §2.3 corrige la duración de las tools y el origen de la trayectoria, §2.4
+marca adjuntos/menciones/comandos como pendientes, y §3.2/§3.3/§5 separan lo construido del RPC de
+funciones que no existe —una `action.functionCall` solo ejecuta funciones del renderer; el camino
+con efectos es una `action.event` cuyo nombre resuelve a una tool—. §3.5 deja de prometer el
+descarte automático de la superficie cancelada. `prototipo.md` gana §5.4 con la aceptación del shell
+y `docs/a2ui/README.md`, `docs/README.md` y el README raíz actualizan el estado.
+
+**Validación.** `check`, `check:no-host`, `check:version`, `check:themes` y `deno fmt --check` sobre
+lo tocado en 0; `deno lint` conserva los dos avisos previos de `rorqual/tests`. `test` (1634) y
+`test:node` (1634), `test:modes:deno` (26), `test:modes:node` (21) y `test:modes:bun` (21) en 0.
+`smoke:web` en 0 (36 comprobaciones, incluida la ruta nueva `/a2ui/lib/trajectory.js`). El caso
+`web-a2ui` de `smoke:web-onboarding-cdp` gana la sidebar, las pestañas montadas, el JSON crudo y el
+borrador por sesión, sin excepciones JavaScript. La suite nueva `web/tests/trajectory.test.ts` cubre
+turnos, pareja llamada/resultado, rechazo con código y `path`, acción de superficie y filtros.

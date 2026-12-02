@@ -18,8 +18,8 @@ estado vigente o conserva historia.
 | [`confianza.md`](confianza.md)                       | Postura de confianza: qué contiene el harness, qué no, y la receta de contenedor.                                                                                  |
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                                                             |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y procedimiento de release.                                                                              |
-| [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato de datos del prototipo A2UI, conforme a v1.0: mensajes, catálogo v1, congelado persistido y los cinco cortes, cerrados; el reenvío `@ui:` queda diferido. |
-| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D297): estado por fase, qué se decidió y qué se retiró.                                                                                 |
+| [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato de datos del prototipo A2UI, conforme a v1.0: mensajes, catálogo v1, congelado persistido, shell y los cinco cortes, cerrados (D288–D306); el reenvío `@ui:` queda diferido. |
+| [`development-log.md`](development-log.md)           | Registro de decisiones (D1–D306): estado por fase, qué se decidió y qué se retiró.                                                                                 |
 
 ## Notas de diseño
 
@@ -30,18 +30,18 @@ abiertas y esperan decisión. No añaden entregas por sí solos.
 | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | [`ptc.md`](ptc.md)                               | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención. Cinco preguntas abiertas, Q22–Q26.                     |
 | [`sdk.md`](sdk.md)                               | SDK de integración: cliente HTTP+SSE, tipos, fachada y publicación. Se discute junto con P10.6 y [`distribucion.md`](distribucion.md).    |
-| [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) | Composición `web-a2ui`: visión, contrato del prototipo y sistema de diseño; en paralelo al modo `web-basic` y fuera del plan del nivel 3. |
+| [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md) | Composición `web-a2ui`: visión, contrato del prototipo, shell construido y sistema de diseño; en paralelo al modo `web-basic` y fuera del plan del nivel 3. |
 
 El orden de trabajo es **SDK/P10.6 → PTC**. Las notas se discuten en paralelo, pero no comparten
 entregas: el SDK es distribución; PTC es una fase grande que se decide después. La propuesta de TUI
 ([`mejoras/modo-tui.md`](mejoras/modo-tui.md)) y la nota de A2UI
 ([`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)) son independientes y no entran en ese orden; A2UI
-tiene un prototipo con contrato propio ([`a2ui/prototipo.md`](a2ui/prototipo.md)) y sus cinco cortes
-cerrados (D288–D296), fuera del plan del nivel 3. **M17b** quedó cerrada (D263) y su plan está
-archivado ([`archive/m17b-plan.md`](archive/m17b-plan.md)); ya no es un frente abierto. La propuesta
-de proveedores tiene decisiones aceptadas (D265–D287) y sus etapas M0a–M4 implementadas; solo queda
-el paquete nativo de Bedrock (P50), que en v1 entra por gateway. El detalle vive en
-[`proveedores.md`](proveedores.md).
+tiene un prototipo con contrato propio ([`a2ui/prototipo.md`](a2ui/prototipo.md)), sus cinco cortes
+cerrados y su shell construido (D288–D306), fuera del plan del nivel 3. **M17b** quedó cerrada (D263)
+y su plan está archivado ([`archive/m17b-plan.md`](archive/m17b-plan.md)); ya no es un frente abierto.
+La propuesta de proveedores tiene decisiones aceptadas (D265–D287) y sus etapas M0a–M4
+implementadas; solo queda el paquete nativo de Bedrock (P50), que en v1 entra por gateway. El detalle
+vive en [`proveedores.md`](proveedores.md).
 
 ## Estudios y propuestas
 

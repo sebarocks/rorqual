@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="es" data-tema="classic" data-theme="light">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,67 +10,130 @@
     <link rel="stylesheet" href="/lib/provider-settings.css" />
   </head>
   <body>
-    <header class="topbar">
-      <h1>Rorqual <span class="product">A2UI</span></h1>
-      <div class="topbar__controls">
-        <span id="session" class="status">sin sesión</span>
-        <span id="connection" class="status">desconectado</span>
-        <button id="settings" type="button" class="shell-btn shell-btn--sm">Ajustes</button>
-        <button id="new-session" type="button" class="shell-btn shell-btn--sm"
-          disabled>Nueva sesión</button>
-      </div>
-    </header>
-
-    <main class="app">
-      <section class="chat" aria-label="Conversación">
-        <div id="provider-banner" class="provider-banner" hidden>
-          <span>Sin proveedor configurado: el agente está deshabilitado.</span>
-          <button id="provider-banner-action" type="button"
-            class="provider-btn provider-btn--primary">Configurar</button>
+    <div class="shell">
+      <aside class="shell-sidebar" aria-label="Sesiones">
+        <header class="sidebar-head">
+          <h2 class="sidebar-title">Sesiones</h2>
+          <div class="sidebar-actions">
+            <button id="sessions-refresh" type="button" class="shell-btn shell-btn--sm">
+              Refrescar
+            </button>
+            <button id="new-session" type="button" class="shell-btn shell-btn--sm is-primary"
+              disabled>Nueva</button>
+          </div>
+        </header>
+        <div class="sidebar-status">
+          <span id="session" class="status" data-tone="idle">sin sesión</span>
         </div>
-        <div id="empty" class="empty">
-          <p class="kicker">Superficies generadas</p>
-          <h2>Pide una superficie y el agente la dibuja aquí</h2>
-          <p class="hint">
-            Escribe, por ejemplo, «muéstrame la ficha del pedido A-42 con su total y un botón para
-            cancelarlo». El agente llama a <code>render_ui</code> y la superficie aparece inline,
-            con el kit y el tema elegidos.
-          </p>
-        </div>
-        <div id="transcript" class="transcript" aria-live="polite"></div>
-        <div id="approvals" class="approvals" hidden></div>
-        <p id="error" class="error" role="alert" hidden></p>
-        <form id="composer" class="composer">
-          <textarea
-            id="input"
-            class="composer__input"
-            rows="1"
-            placeholder="Pide una superficie: «muéstrame la ficha del pedido A-42»"
-            aria-label="Mensaje"
-            disabled
-          ></textarea>
-          <button id="send" type="submit" class="composer__send" disabled>Enviar</button>
-          <button id="cancel" type="button" class="composer__cancel" hidden>Detener</button>
-        </form>
-      </section>
-
-      <aside class="sidebar">
-        <section class="panel">
-          <h2>Sesión</h2>
-          <dl id="facts" class="facts"></dl>
-        </section>
-        <section class="panel">
-          <h2>Trayectoria</h2>
-          <p class="hint">Superficies, acciones y rechazos del turno.</p>
-          <ol id="trajectory" class="trajectory"></ol>
-        </section>
-        <section class="panel">
-          <h2>Catálogo</h2>
-          <dl id="catalog-facts" class="facts"></dl>
-          <ul id="components" class="catalog"></ul>
-        </section>
+        <ul id="sessions" class="sessions"></ul>
+        <p id="quarantine" class="quarantine" hidden></p>
+        <footer class="sidebar-foot">
+          <p id="catalog-summary" class="catalog-summary"></p>
+          <button id="settings" type="button" class="shell-btn">Ajustes</button>
+        </footer>
       </aside>
-    </main>
+
+      <section class="shell-main">
+        <header class="shell-head">
+          <div class="shell-head__title">
+            <h1>Rorqual <span class="product">A2UI</span></h1>
+            <p id="session-title" class="shell-head__session">Sin sesión</p>
+            <p id="session-meta" class="session-meta"></p>
+          </div>
+          <div class="tabs" role="tablist" aria-label="Vistas">
+            <button
+              id="tab-chat"
+              class="tab"
+              type="button"
+              role="tab"
+              aria-selected="true"
+              aria-controls="panel-chat"
+            >
+              Chat
+            </button>
+            <button
+              id="tab-trajectory"
+              class="tab"
+              type="button"
+              role="tab"
+              aria-selected="false"
+              aria-controls="panel-trajectory"
+              tabindex="-1"
+            >
+              Trayectoria
+            </button>
+          </div>
+          <div class="shell-head__status">
+            <span id="connection" class="status">desconectado</span>
+            <span id="run-status" class="status" data-tone="idle">idle</span>
+          </div>
+        </header>
+
+        <section
+          id="panel-chat"
+          class="panel-view panel-view--chat"
+          role="tabpanel"
+          aria-labelledby="tab-chat"
+        >
+          <div id="provider-banner" class="provider-banner" hidden>
+            <span>Sin proveedor configurado: el agente está deshabilitado.</span>
+            <button id="provider-banner-action" type="button"
+              class="provider-btn provider-btn--primary">Configurar</button>
+          </div>
+          <div id="chat-scroll" class="chat-scroll">
+            <div id="transcript" class="transcript" aria-live="polite"></div>
+            <div id="approvals" class="approvals" hidden></div>
+          </div>
+          <p id="error" class="error" role="alert" hidden></p>
+          <form id="composer" class="composer">
+            <div id="queue" class="composer__queue" hidden></div>
+            <div class="composer__row">
+              <label class="sr-only" for="input">Mensaje</label>
+              <textarea
+                id="input"
+                class="composer__input"
+                rows="1"
+                placeholder="Escribe un mensaje…"
+                disabled
+              ></textarea>
+              <button id="send" type="submit" class="composer__send" disabled>Enviar</button>
+              <button id="cancel" type="button" class="composer__cancel" hidden>Detener</button>
+            </div>
+            <p class="composer__hint">
+              Enter envía · Shift+Enter salta · el borrador y la cola son de esta sesión
+            </p>
+          </form>
+        </section>
+
+        <section
+          id="panel-trajectory"
+          class="panel-view panel-view--trajectory"
+          role="tabpanel"
+          aria-labelledby="tab-trajectory"
+          hidden
+        >
+          <div class="trajectory-toolbar">
+            <label class="trajectory-field">
+              <span>Filtro</span>
+              <select id="trajectory-filter" class="trajectory-select"></select>
+            </label>
+            <label class="toggle">
+              <input id="trajectory-follow" type="checkbox" checked />
+              <span>Seguir</span>
+            </label>
+            <label class="toggle">
+              <input id="trajectory-raw" type="checkbox" />
+              <span>JSON crudo</span>
+            </label>
+            <button id="trajectory-copy" type="button" class="shell-btn shell-btn--sm">
+              Copiar
+            </button>
+            <span id="trajectory-status" class="trajectory-status" role="status"></span>
+          </div>
+          <div id="trajectory" class="trajectory-view" tabindex="0"></div>
+        </section>
+      </section>
+    </div>
 
     <dialog id="settings-dialog" class="dialog-settings">
       <div class="settings">

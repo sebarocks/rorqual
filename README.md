@@ -355,10 +355,10 @@ documentos vivos son:
 - [`docs/mejoras/modo-tui.md`](docs/mejoras/modo-tui.md) — propuesta (no comprometida) de modo TUI:
   entrada cruda, historial, multilínea y markdown.
 - [`docs/a2ui/ui-generativa.md`](docs/a2ui/ui-generativa.md) — visión de la composición `web-a2ui`,
-  en paralelo al modo `web-basic`, y contrato del prototipo en curso (D288–D290): shell, superficies
-  y sistema de diseño.
+  en paralelo al modo `web-basic`, con el shell construido y el contrato del prototipo (D288–D306):
+  sidebar, pestañas Chat/Trayectoria, superficies y sistema de diseño.
 - [`docs/a2ui/prototipo.md`](docs/a2ui/prototipo.md) — contrato de datos del prototipo A2UI,
-  conforme a v1.0, con el catálogo v1 y sus cinco cortes.
+  conforme a v1.0, con el catálogo v1, sus cinco cortes y el shell cerrados.
 - [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.
 - [`examples/README.md`](examples/README.md) — las cuatro formas de uso y los smokes.
 

@@ -1,19 +1,15 @@
 /**
- * Cliente de la composición `web-a2ui` (cortes 4 y 5).
+ * Shell de la composición `web-a2ui` (cortes 3–5 y shell del corte 1).
  *
- * Conversación real contra el host: crea o reanuda una sesión, consume `run.message` por SSE y
- * dibuja las superficies que llegan en el `toolResult` de `render_ui`. Al recargar, reenvía los
- * mensajes guardados al mismo store y reconstruye las superficies; un mensaje `user` con
- * `uiSnapshot` congela la superficie original en su bloque.
- *
- * Una acción de superficie la congela el renderer; el cliente captura el snapshot, manda el mensaje
- * `action` al host y deja en el turno un recibo compacto, no una copia de la superficie. El host
- * decide el camino —tool directa con la aprobación del perfil o turno del agente— y lo que vuelve
- * por SSE son los mismos mensajes de siempre: el tool call, la aprobación y su resultado quedan en
- * el transcript y en la trayectoria.
+ * La página es una sola: sidebar de sesiones agrupadas por workspace, cabecera con las pestañas
+ * Chat y Trayectoria, el canvas de la conversación y el composer. Las dos vistas están montadas y el
+ * cambio de pestaña solo alterna su visibilidad, así que no se pierden scroll, stream, foco ni
+ * borrador. El canvas es la columna de conversación y sobrevive a la recarga porque se reconstruye
+ * del historial guardado, aplicando otra vez los `toolResult.messages` de `render_ui`.
  *
  * El cliente no es un segundo harness: reutiliza la capa de transporte y transcript de `web-basic`
- * (`/lib/*`) y aporta lo propio de A2UI —catálogo, store, renderer, temas y esta composición—.
+ * (`/lib/*`) y aporta lo propio de A2UI —catálogo, store, renderer, temas y esta composición—. La
+ * trayectoria se deriva del log en `lib/trajectory.js`; no hay un almacén paralelo.
  */
 
 import { formatApprovalDetails } from "/lib/approval.js"
@@ -34,14 +30,74 @@ import { createRenderer, failureBlock } from "/a2ui/lib/a2ui/renderer.js"
 import { createSurfaceStore } from "/a2ui/lib/a2ui/surface.js"
 import { checkSnapshotSize, MAX_ACTION_BYTES, surfaceOfSnapshot } from "/a2ui/lib/a2ui/snapshot.js"
 import { createSnapshot } from "/a2ui/lib/a2ui/tree.js"
+import {
+  contextValue,
+  deriveTrajectory,
+  filterTrajectory,
+  formatDuration,
+  groupByTurn,
+  parseActionContent,
+  TRAJECTORY_FILTERS,
+  trajectoryJson,
+  trajectoryText,
+} from "/a2ui/lib/trajectory.js"
 
-const STORAGE_KEY = "rorqual.a2ui.session"
+const SESSION_KEY = "rorqual.a2ui.session"
+const DRAFTS_KEY = "rorqual.a2ui.drafts"
+const TABS_KEY = "rorqual.a2ui.tabs"
+const TRAJECTORY_KEY = "rorqual.a2ui.trajectory"
 const TERMINAL_RUN_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"])
+const TAIL_SLACK = 32
+/** Etiqueta corta del tipo de ítem de la trayectoria; el `kind` sigue siendo el dato. */
+const KIND_LABELS = Object.freeze({
+  action: "acción",
+  approval: "aprobación",
+  assistant: "agente",
+  call: "llamada",
+  error: "error",
+  event: "evento",
+  queue: "cola",
+  read: "lectura",
+  reject: "rechazo",
+  run: "run",
+  surface: "superficie",
+  tool: "resultado",
+  usage: "uso",
+  user: "tú",
+})
 
 const els = {
+  sessions: document.querySelector("#sessions"),
+  sessionsRefresh: document.querySelector("#sessions-refresh"),
   session: document.querySelector("#session"),
-  connection: document.querySelector("#connection"),
+  quarantine: document.querySelector("#quarantine"),
   newSession: document.querySelector("#new-session"),
+  sessionTitle: document.querySelector("#session-title"),
+  sessionMeta: document.querySelector("#session-meta"),
+  connection: document.querySelector("#connection"),
+  runStatus: document.querySelector("#run-status"),
+  tabChat: document.querySelector("#tab-chat"),
+  tabTrajectory: document.querySelector("#tab-trajectory"),
+  panelChat: document.querySelector("#panel-chat"),
+  panelTrajectory: document.querySelector("#panel-trajectory"),
+  chatScroll: document.querySelector("#chat-scroll"),
+  transcript: document.querySelector("#transcript"),
+  approvals: document.querySelector("#approvals"),
+  error: document.querySelector("#error"),
+  composer: document.querySelector("#composer"),
+  queue: document.querySelector("#queue"),
+  input: document.querySelector("#input"),
+  send: document.querySelector("#send"),
+  cancel: document.querySelector("#cancel"),
+  providerBanner: document.querySelector("#provider-banner"),
+  providerBannerAction: document.querySelector("#provider-banner-action"),
+  catalogSummary: document.querySelector("#catalog-summary"),
+  trajectoryFilter: document.querySelector("#trajectory-filter"),
+  trajectoryFollow: document.querySelector("#trajectory-follow"),
+  trajectoryRaw: document.querySelector("#trajectory-raw"),
+  trajectoryCopy: document.querySelector("#trajectory-copy"),
+  trajectoryStatus: document.querySelector("#trajectory-status"),
+  trajectory: document.querySelector("#trajectory"),
   settings: document.querySelector("#settings"),
   settingsDialog: document.querySelector("#settings-dialog"),
   settingsClose: document.querySelector("#settings-close"),
@@ -51,20 +107,6 @@ const els = {
   settingsProviders: document.querySelector("#settings-providers"),
   settingsTheme: document.querySelector("#settings-theme"),
   providerPanel: document.querySelector("#provider-panel"),
-  providerBanner: document.querySelector("#provider-banner"),
-  providerBannerAction: document.querySelector("#provider-banner-action"),
-  empty: document.querySelector("#empty"),
-  transcript: document.querySelector("#transcript"),
-  approvals: document.querySelector("#approvals"),
-  error: document.querySelector("#error"),
-  composer: document.querySelector("#composer"),
-  input: document.querySelector("#input"),
-  send: document.querySelector("#send"),
-  cancel: document.querySelector("#cancel"),
-  facts: document.querySelector("#facts"),
-  catalogFacts: document.querySelector("#catalog-facts"),
-  components: document.querySelector("#components"),
-  trajectory: document.querySelector("#trajectory"),
   tema: document.querySelector("#tema"),
   modo: document.querySelector("#modo"),
 }
@@ -80,6 +122,7 @@ const state = {
   renderer: undefined,
   store: undefined,
   sessionId: undefined,
+  detail: undefined,
   messages: [],
   approvals: [],
   run: initialRunState(),
@@ -88,17 +131,47 @@ const state = {
   generation: 0,
   surfaces: new Map(),
   calls: new Map(),
+  /** Sesiones agrupadas por workspace, tal como las publica `GET /sessions`. */
+  groups: [],
+  sessions: [],
+  /** Pestaña activa por sesión; es estado de UI, no del agente. */
+  activeTab: "chat",
+  tabs: new Map(),
+  /** Borrador por sesión; sobrevive a la recarga en `localStorage`. */
+  drafts: new Map(),
+  /** Cola de mensajes escritos mientras corre un run; vive lo que la página. */
+  queues: new Map(),
+  queue: [],
+  /** Entrada medida de cada tool del run en curso (`toolCallId` → ms). */
+  callStarted: new Map(),
+  durations: new Map(),
+  /** Eventos del cliente que no están en el log: envíos de acción, cola, desenlaces del run. */
+  events: [],
+  trajectoryFilter: "all",
+  trajectoryFollow: true,
+  trajectoryRaw: false,
+  trajectoryItems: [],
   // Acción enviada y aún sin turno en el transcript; su JSON se pinta al llegar el mensaje.
   pendingAction: undefined,
   // Origen del run abierto por una acción, para la tarjeta de aprobación.
   origin: undefined,
 }
 
+/** El seguimiento del canvas, como en `web-basic`: solo el gesto del lector lo mueve. */
+let followTail = true
+let trajectoryStatusTimer
+let queueSeq = 0
+
 // El modo de color es explícito: el cliente se prueba en claro y en oscuro con los cinco temas.
 els.modo.value = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
 applyTheme()
 els.tema.addEventListener("change", applyTheme)
 els.modo.addEventListener("change", applyTheme)
+
+state.drafts = readStringMap(DRAFTS_KEY)
+state.tabs = readStringMap(TABS_KEY)
+loadTrajectoryPreferences()
+populateTrajectoryFilter()
 
 // `create` se declara por hoisting, pero la propiedad que usa el mapper de markdown no: se asigna
 // antes del primer pintado, porque al recargar el historial se renderiza dentro de `boot()`.
@@ -125,7 +198,7 @@ async function boot() {
     onError,
   })
   state.api = createApi({ baseUrl: globalThis.location.origin })
-  renderCatalog()
+  renderCatalogSummary()
   state.providerPanel = createProviderPanel({
     api: state.api.providers,
     onChange: ({ ready }) => {
@@ -149,19 +222,8 @@ async function boot() {
   await state.providerPanel.init()
   state.providersLoaded = true
   updateRunUi()
-}
-
-async function openInitialSession() {
-  if (!state.agentReady || state.openingSession || state.sessionId !== undefined) return
-  state.openingSession = true
-  try {
-    const id = await resolveSessionId()
-    if (state.agentReady) await openSession(id)
-  } catch (error) {
-    showError(error)
-  } finally {
-    state.openingSession = false
-  }
+  await loadSessions()
+  if (state.agentReady) void openInitialSession()
 }
 
 async function fetchCatalog() {
@@ -170,95 +232,187 @@ async function fetchCatalog() {
   return await response.json()
 }
 
-/** Sesión guardada si el servidor aún la conoce; si no, una nueva. */
-async function resolveSessionId() {
-  const saved = localStorage.getItem(STORAGE_KEY)
-  if (saved !== null && saved.length > 0) {
-    try {
-      await state.api.getSession(saved)
-      return saved
-    } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 404) throw error
-    }
+/**
+ * Carga las sesiones agrupadas por workspace y pinta la sidebar. No toca la sesión activa: el
+ * refresco llega también desde los eventos del run y no puede reiniciar el canvas.
+ */
+async function loadSessions() {
+  if (state.api === undefined) return
+  try {
+    const payload = await state.api.listSessions()
+    state.groups = Array.isArray(payload?.groups)
+      ? payload.groups
+      : [{ sessions: payload?.sessions ?? [], workspace: null }]
+    state.sessions = state.groups.flatMap((group) =>
+      Array.isArray(group?.sessions) ? group.sessions : []
+    )
+    renderSessions()
+    renderQuarantine(Array.isArray(payload?.quarantined) ? payload.quarantined : [])
+  } catch (error) {
+    noteError(error)
   }
+}
+
+/** Abre la sesión guardada, la más reciente o una nueva; el shell nunca queda en el vacío. */
+async function openInitialSession() {
+  if (!state.agentReady || state.openingSession || state.sessionId !== undefined) return
+  state.openingSession = true
+  try {
+    if (state.sessions.length === 0) await loadSessions()
+    if (!state.agentReady || state.sessionId !== undefined) return
+    const id = await resolveSessionId()
+    if (id !== undefined && state.sessionId === undefined) await selectSession(id)
+  } catch (error) {
+    noteError(error)
+  } finally {
+    state.openingSession = false
+  }
+}
+
+async function resolveSessionId() {
+  const saved = readSetting(SESSION_KEY)
+  if (saved !== undefined && state.sessions.some((session) => session.id === saved)) return saved
+  const existing = state.sessions[0]
+  if (existing !== undefined) return String(existing.id)
   const created = await state.api.createSession({})
-  localStorage.setItem(STORAGE_KEY, created.id)
+  writeSetting(SESSION_KEY, created.id)
+  state.sessions = [{ createdAt: created.createdAt, id: created.id, status: "idle" }]
+  state.groups = [{ sessions: state.sessions, workspace: null }]
+  renderSessions()
   return created.id
 }
 
-/** Abre una sesión: historial, store de superficies y stream desde el último `seq`. */
-async function openSession(id) {
+/**
+ * Abre una sesión: estado de UI por sesión, historial, store de superficies y stream desde el
+ * último `seq`. Las dos vistas siguen montadas; solo se alterna su visibilidad.
+ */
+async function selectSession(id) {
+  if (state.sessionId === id) return
   closeStream()
   resetConversation()
   state.sessionId = id
-  els.session.textContent = `sesión ${shortId(id)}`
-  els.session.dataset.tone = "ok"
-  const detail = await state.api.getSession(id)
-  state.messages = detail.messages ?? []
-  state.approvals = detail.approvals ?? []
-  state.run = withSequence(runStateFromStatus(detail.status), Number(detail.lastSeq ?? 0))
+  writeSetting(SESSION_KEY, id)
+  state.activeTab = state.tabs.get(id) ?? "chat"
+  state.queue = state.queues.get(id) ?? []
+  restoreDraft(id)
+  renderSessions()
+  renderTabs()
+  renderQueue()
   renderTranscript()
-  // El historial trae la superficie original y el snapshot de la acción: se congela en su sitio,
-  // no se pinta una segunda copia en el turno.
-  freezeSnapshottedSurfaces()
   renderApprovals()
+  renderTrajectory()
   updateRunUi()
-  updateFacts()
-  openStream(id, state.run.lastSeq)
+  updateSessionMeta()
+  try {
+    const detail = await state.api.getSession(id)
+    if (state.sessionId !== id) return
+    state.detail = detail
+    state.messages = Array.isArray(detail.messages) ? detail.messages : []
+    state.approvals = Array.isArray(detail.approvals) ? detail.approvals : []
+    state.run = withSequence(runStateFromStatus(detail.status), Number(detail.lastSeq ?? 0))
+    renderTranscript()
+    // El historial trae la superficie original y el snapshot de la acción: se congela en su sitio,
+    // no se pinta una segunda copia en el turno.
+    freezeSnapshottedSurfaces()
+    renderApprovals()
+    renderTrajectory()
+    updateRunUi()
+    updateSessionMeta()
+    openStream(id, state.run.lastSeq)
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      state.sessionId = undefined
+      writeSetting(SESSION_KEY, "")
+      renderSessions()
+      updateSessionMeta()
+    }
+    noteError(error)
+  }
 }
 
 function resetConversation() {
   state.store = createSurfaceStore({ catalog: state.catalog })
+  state.detail = undefined
   state.messages = []
   state.approvals = []
   state.streaming = ""
   state.surfaces.clear()
   state.calls.clear()
+  state.callStarted.clear()
+  state.durations.clear()
+  state.events = []
+  state.queue = []
   state.pendingAction = undefined
   state.origin = undefined
+  state.run = initialRunState()
+  followTail = true
   els.transcript.replaceChildren()
   els.approvals.replaceChildren()
   els.approvals.hidden = true
-  els.empty.hidden = false
+  els.queue.replaceChildren()
+  els.queue.hidden = true
   els.error.hidden = true
-  els.trajectory.replaceChildren()
+  els.chatScroll.scrollTop = 0
+}
+
+/** Crea una sesión nueva y la abre; la lista se refresca antes para que la sidebar la muestre. */
+async function newSession() {
+  if (state.api === undefined || !state.agentReady) return
+  try {
+    clearError()
+    const created = await state.api.createSession({})
+    writeSetting(SESSION_KEY, created.id)
+    await loadSessions()
+    await selectSession(created.id)
+    els.input.focus()
+  } catch (error) {
+    noteError(error)
+  }
 }
 
 /** Reconstruye la conversación desde el historial guardado. */
 function renderTranscript() {
+  const previousTop = els.chatScroll.scrollTop
   els.transcript.replaceChildren()
   for (const message of state.messages) {
     const node = messageNode(message)
     if (node !== undefined) els.transcript.append(node)
   }
-  if (els.transcript.childElementCount > 0) els.empty.hidden = true
+  settleScroll(previousTop)
 }
 
 /** Agrega un mensaje nuevo del stream y lo pinta. `runId` solo viene de los mensajes en vivo. */
 function appendMessage(message, runId) {
   state.messages.push(message)
+  if (runId !== undefined) recordCallStarts(message)
+  recordCallEnd(message)
   const node = messageNode(message, runId)
   if (node !== undefined) {
     els.transcript.append(node)
-    els.empty.hidden = true
     stickToTail()
   }
-  if (runId !== undefined) logMessage(message)
-  updateFacts()
+  renderTrajectory()
+  updateSessionMeta()
 }
 
-/** La trayectoria sigue el ciclo de las tools, que se deriva de los roles (D295). */
-function logMessage(message) {
-  if (!isRecord(message)) return
-  if (message.role === "assistant" && Array.isArray(message.toolCalls)) {
-    for (const call of message.toolCalls) {
-      if (isRecord(call)) log("tool", `${String(call.name ?? "tool")} · pendiente`)
+function recordCallStarts(message) {
+  if (!isRecord(message) || message.role !== "assistant") return
+  const calls = Array.isArray(message.toolCalls) ? message.toolCalls : []
+  for (const call of calls) {
+    if (isRecord(call) && typeof call.id === "string") {
+      state.callStarted.set(call.id, globalThis.performance?.now() ?? Date.now())
     }
-    return
   }
-  if (message.role !== "tool") return
-  const rejected = isRecord(message.toolResult) && isRecord(message.toolResult.error)
-  log("tool", `${String(message.name ?? "tool")} · ${rejected ? "rechazado" : "resultado"}`)
+}
+
+function recordCallEnd(message) {
+  if (!isRecord(message) || message.role !== "tool") return
+  if (typeof message.toolCallId !== "string") return
+  const started = state.callStarted.get(message.toolCallId)
+  if (started === undefined) return
+  const now = globalThis.performance?.now() ?? Date.now()
+  state.durations.set(message.toolCallId, now - started)
+  state.callStarted.delete(message.toolCallId)
 }
 
 function messageNode(message, runId) {
@@ -354,7 +508,6 @@ function renderUiBlock(message) {
   const result = message.toolResult
   if (isRecord(result) && isRecord(result.error)) {
     block.append(failureBlock(result.error))
-    log("reject", `render_ui · ${String(result.error.code)} · ${String(result.error.path)}`)
     return block
   }
   const messages = isRecord(result) && Array.isArray(result.messages) ? result.messages : undefined
@@ -369,7 +522,7 @@ function renderUiBlock(message) {
   const applied = state.store.applyAll(messages)
   if (!applied.ok) {
     block.append(failureBlock(applied.error))
-    log("reject", `render_ui local · ${applied.error.code} · ${applied.error.path}`)
+    noteEvent("reject", `render_ui local · ${applied.error.code}`, applied.error.path)
     return block
   }
   for (const id of surfaceIdsOf(messages)) {
@@ -384,22 +537,19 @@ function renderUiBlock(message) {
       const container = el("div", { class: "a2ui-surface" })
       figure.append(container)
       block.append(figure)
-      entry = { figure, container, frozen: false }
+      entry = { container, figure, frozen: false }
       state.surfaces.set(id, entry)
-      log("surface", `superficie ${id} dibujada`)
     } else if (entry.frozen === true) {
       // Una superficie congelada es el registro de la acción: sus actualizaciones posteriores no
       // se dibujan ni la descongelan.
       block.append(el("p", { class: "hint", text: `La superficie ${id} está congelada.` }))
-      log("surface", `superficie ${id} congelada; actualización ignorada`)
       continue
     } else {
       block.append(el("p", { class: "hint", text: `Actualizó la superficie ${id}.` }))
-      log("surface", `superficie ${id} actualizada`)
     }
     state.renderer.render(entry.container, surface)
   }
-  updateFacts()
+  updateSessionMeta()
   return block
 }
 
@@ -418,12 +568,11 @@ function freezeSnapshottedSurfaces() {
     if (snapshot === undefined) continue
     const checked = surfaceOfSnapshot(snapshot, { catalog: state.catalog })
     if (!checked.ok) {
-      log("reject", `snapshot de ${id} · ${checked.error.code} · ${checked.error.path}`)
+      noteEvent("reject", `snapshot de ${id} · ${checked.error.code}`, checked.error.path)
       continue
     }
     state.renderer.render(entry.container, checked.surface, { frozen: true })
     entry.frozen = true
-    log("surface", `superficie ${id} congelada desde su snapshot`)
   }
 }
 
@@ -443,7 +592,6 @@ function unmountSurface(id) {
   if (entry === undefined) return
   entry.figure.remove()
   state.surfaces.delete(id)
-  log("surface", `superficie ${id} eliminada`)
 }
 
 /**
@@ -499,14 +647,14 @@ async function onAction(message, detail) {
     ? { ...message, action: { ...action, uiSnapshot: snapshot } }
     : message
   const fits = snapshotOk && actionFits(body)
-  log(
+  noteEvent(
     "action",
     `${name} · ${detail.surfaceId}/${detail.componentId} · enviando${
       fits ? " con snapshot" : " sin snapshot"
     }`,
   )
   if (!fits) {
-    log(
+    noteEvent(
       "reject",
       snapshotOk
         ? `acción de ${detail.surfaceId} · excede el tope del canal`
@@ -526,9 +674,9 @@ async function onAction(message, detail) {
     // El run.started del SSE puede llegar después: el estado ya lo refleja.
     state.run = reduceRunState(state.run, { type: "run.started", runId: sent.runId })
     updateRunUi()
-    updateFacts()
+    updateSessionMeta()
     renderApprovals()
-    log("action", `${name} · ${sent.via === "tool" ? "tool directa" : "turno del agente"}`)
+    noteEvent("action", `${name} · ${sent.via === "tool" ? "tool directa" : "turno del agente"}`)
   } catch (error) {
     if (state.pendingAction === pending) state.pendingAction = undefined
     state.origin = undefined
@@ -547,8 +695,8 @@ function appendFailedAction(pending, error) {
     failed: true,
     error: `El host no aceptó la acción: ${message}`,
   }))
-  els.empty.hidden = true
-  log("reject", `acción ${pending.name} · ${message}`)
+  noteEvent("reject", `acción ${pending.name}`, message)
+  renderTrajectory()
 }
 
 /**
@@ -603,45 +751,10 @@ function snapshotTurnNode(message) {
   })
 }
 
-/**
- * Separa el texto compuesto por el host en mensaje y contexto.
- *
- * La primera línea es la cabecera de la acción y la última, si existe, el `Contexto:` resuelto. El
- * resto es el `userMessage`, que puede tener saltos de línea.
- */
-function parseActionContent(content) {
-  const lines = String(content ?? "").split("\n")
-  lines.shift()
-  const last = lines.at(-1)
-  const contextLine = last !== undefined && last.startsWith("Contexto: ") ? lines.pop() : undefined
-  let context = {}
-  if (contextLine !== undefined) {
-    try {
-      const parsed = JSON.parse(contextLine.slice("Contexto: ".length))
-      if (isRecord(parsed)) context = parsed
-    } catch {
-      context = {}
-    }
-  }
-  return { context, userMessage: lines.join("\n").trim() }
-}
-
 /** Pares del contexto de la acción, con valores simples y recortados. */
 function contextEntries(context) {
   if (!isRecord(context)) return []
   return Object.entries(context).map(([key, value]) => [key, contextValue(value)])
-}
-
-function contextValue(value) {
-  if (typeof value === "string") return value
-  if (value === null) return "null"
-  if (typeof value === "number" || typeof value === "boolean") return String(value)
-  try {
-    const text = JSON.stringify(value)
-    return text.length > 80 ? `${text.slice(0, 77)}…` : text
-  } catch {
-    return String(value)
-  }
 }
 
 function contextList(entries) {
@@ -672,7 +785,7 @@ function onDataChange(change) {
     },
   })
   if (!result.ok) {
-    log("reject", `updateDataModel local · ${result.error.code} · ${result.error.path}`)
+    noteEvent("reject", `updateDataModel local · ${result.error.code}`, result.error.path)
     return
   }
   const entry = state.surfaces.get(change.surfaceId)
@@ -683,7 +796,7 @@ function onDataChange(change) {
 }
 
 function onError(error) {
-  log("error", `${error.code} · ${error.path}: ${error.message}`)
+  noteEvent("error", `${error.code} · ${error.path}`, error.message)
 }
 
 function openStream(id, since) {
@@ -693,7 +806,6 @@ function openStream(id, since) {
   const generation = ++state.generation
   state.stream = controller
   setConnection("conectando", "connecting")
-  updateFacts()
   void streamEvents({
     url: state.api.eventsUrl(id),
     since,
@@ -701,7 +813,6 @@ function openStream(id, since) {
     onOpen: () => {
       if (generation !== state.generation) return
       setConnection("en vivo", "ok")
-      updateFacts()
     },
     onClose: () => {
       if (generation === state.generation) setConnection("reconectando", "connecting")
@@ -726,7 +837,6 @@ function openStream(id, since) {
   }).finally(() => {
     if (generation !== state.generation) return
     state.stream = undefined
-    updateFacts()
   })
 }
 
@@ -771,13 +881,16 @@ function handleFrame(frame) {
   } else if (event.type === "approval.resolved") {
     state.approvals = state.approvals.filter((pending) => pending.id !== event.approvalId)
     renderApprovals()
+  } else if (event.type === "session.compacted") {
+    noteEvent("run", "compactación de la sesión")
+    void refreshDetail()
   }
   state.run = reduceRunState(state.run, event)
   // `run.started` es cuando el runId del origen se puede comparar con el del run: se repinta la
   // tarjeta para que la aprobación muestre el origen aunque haya llegado antes que el POST.
   if (event.type === "run.started" && state.approvals.length > 0) renderApprovals()
   updateRunUi()
-  updateFacts()
+  updateSessionMeta()
   if (TERMINAL_RUN_EVENTS.has(event.type)) {
     // El origen y la acción pendiente viven lo que vive su run.
     if (
@@ -793,11 +906,17 @@ function handleFrame(frame) {
     ) {
       state.pendingAction = undefined
     }
-    const detail = event.type === "run.failed" && typeof event.error === "string"
-      ? ` · ${event.error}`
-      : ""
-    log("run", `${event.type}${detail}`)
+    const detail = typeof event.error === "string" ? ` · ${event.error}` : ""
+    if (event.type === "run.failed") noteEvent("error", "run.failed", detail)
+    else noteEvent("run", event.type, detail)
     void refreshDetail()
+    void loadSessions()
+    // Cancelar o fallar no debe disparar el siguiente mensaje de la cola: parar es parar. La cola
+    // queda visible y el lector decide si la envía o la quita.
+    if (event.type === "run.completed") void sendQueuedNext()
+    else if (state.queue.length > 0) {
+      noteEvent("queue", "La cola queda en espera", `el run terminó como ${event.type}`)
+    }
   }
 }
 
@@ -808,15 +927,16 @@ async function refreshDetail() {
   try {
     const detail = await state.api.getSession(id)
     if (state.sessionId !== id) return
+    state.detail = detail
     for (const message of (detail.messages ?? []).slice(state.messages.length)) {
-      appendMessage(message, state.run.runId)
+      appendMessage(message, undefined)
     }
-    state.approvals = detail.approvals ?? state.approvals
+    state.approvals = Array.isArray(detail.approvals) ? detail.approvals : state.approvals
     renderApprovals()
-    updateFacts()
+    updateSessionMeta()
   } catch (error) {
     if (error instanceof ApiError && error.status === 404) return
-    log("error", error instanceof Error ? error.message : String(error))
+    noteEvent("error", "no se pudo refrescar la sesión", messageOf(error))
   }
 }
 
@@ -845,17 +965,23 @@ async function submit() {
   if (
     state.api === undefined || !state.agentReady || state.sessionId === undefined || text === ""
   ) return
-  if (state.run.status === "running") return
-  els.error.hidden = true
+  if (state.run.status === "running") {
+    enqueue(text)
+    return
+  }
   try {
-    await state.api.sendMessage(state.sessionId, text)
-    els.input.value = ""
-    autoGrow()
+    const sent = await state.api.sendMessage(state.sessionId, text)
+    clearInput()
+    clearError()
+    // El run.started del SSE puede llegar después; adelantarlo evita un envío duplicado.
+    if (isRecord(sent) && typeof sent.runId === "string") {
+      state.run = reduceRunState(state.run, { type: "run.started", runId: sent.runId })
+    }
     updateRunUi()
     if (state.stream === undefined) openStream(state.sessionId, state.run.lastSeq)
     els.input.focus()
   } catch (error) {
-    showError(error)
+    noteError(error)
   }
 }
 
@@ -864,37 +990,271 @@ async function cancel() {
   try {
     await state.api.cancelRun(state.sessionId)
   } catch (error) {
-    showError(error)
+    noteError(error)
   }
 }
 
-/** Abre Ajustes en la pestaña pedida; Proveedores es la entrada por defecto. */
+/** Encola un mensaje escrito mientras corre el run; se envía al terminar, no se pierde. */
+function enqueue(text) {
+  const id = `q-${++queueSeq}`
+  state.queue = [...state.queue, { id, text }]
+  state.queues.set(state.sessionId, state.queue)
+  clearInput()
+  renderQueue()
+  noteEvent("queue", `En cola · ${previewText(text)}`)
+}
+
+/** Envía el siguiente mensaje de la cola cuando el run anterior terminó. */
+async function sendQueuedNext() {
+  if (state.sessionId === undefined || state.api === undefined || !state.agentReady) return
+  if (state.queue.length === 0 || state.run.status === "running") return
+  const [next, ...rest] = state.queue
+  state.queue = rest
+  state.queues.set(state.sessionId, state.queue)
+  renderQueue()
+  try {
+    const sent = await state.api.sendMessage(state.sessionId, next.text)
+    // Igual que en el envío manual: adelantar el run evita que otro mensaje se cuele como si el
+    // primer run de la cola no hubiera arrancado.
+    if (isRecord(sent) && typeof sent.runId === "string") {
+      state.run = reduceRunState(state.run, { type: "run.started", runId: sent.runId })
+    }
+    noteEvent("queue", `Enviado de la cola · ${previewText(next.text)}`)
+    if (state.stream === undefined) openStream(state.sessionId, state.run.lastSeq)
+  } catch (error) {
+    state.queue = [next, ...state.queue]
+    state.queues.set(state.sessionId, state.queue)
+    renderQueue()
+    noteError(error)
+  }
+  updateRunUi()
+}
+
+function clearInput() {
+  els.input.value = ""
+  if (state.sessionId !== undefined) {
+    state.drafts.set(state.sessionId, "")
+    persistDrafts()
+  }
+  autoGrow()
+  updateRunUi()
+}
+
+function renderQueue() {
+  if (state.queue.length === 0) {
+    els.queue.replaceChildren()
+    els.queue.hidden = true
+    return
+  }
+  els.queue.hidden = false
+  els.queue.replaceChildren(
+    ...state.queue.map((item) =>
+      el("div", { class: "queue-item" }, [
+        el("span", { class: "queue-item__text", text: previewText(item.text, 90) }),
+        el("button", {
+          type: "button",
+          class: "queue-item__remove",
+          title: "Quitar de la cola",
+          onclick: () => removeQueued(item.id),
+        }, [document.createTextNode("×")]),
+      ])
+    ),
+  )
+}
+
+function removeQueued(id) {
+  state.queue = state.queue.filter((item) => item.id !== id)
+  if (state.sessionId !== undefined) state.queues.set(state.sessionId, state.queue)
+  renderQueue()
+}
+
+/* ---- Pestañas ------------------------------------------------------- */
+
+function renderTabs() {
+  const chat = state.activeTab !== "trajectory"
+  els.tabChat.setAttribute("aria-selected", chat ? "true" : "false")
+  els.tabChat.tabIndex = chat ? 0 : -1
+  els.tabTrajectory.setAttribute("aria-selected", chat ? "false" : "true")
+  els.tabTrajectory.tabIndex = chat ? -1 : 0
+  els.panelChat.hidden = !chat
+  els.panelTrajectory.hidden = chat
+}
+
+function setTab(tab) {
+  if (tab !== "chat" && tab !== "trajectory") return
+  state.activeTab = tab
+  if (state.sessionId !== undefined) {
+    state.tabs.set(state.sessionId, tab)
+    persistTabs()
+  }
+  renderTabs()
+  if (tab === "trajectory") renderTrajectory()
+  else if (followTail) stickToTail()
+}
+
+/* ---- Trayectoria ---------------------------------------------------- */
+
+function populateTrajectoryFilter() {
+  els.trajectoryFilter.replaceChildren(
+    ...TRAJECTORY_FILTERS.map((filter) => el("option", { value: filter.id, text: filter.label })),
+  )
+  els.trajectoryFilter.value = state.trajectoryFilter
+  els.trajectoryFollow.checked = state.trajectoryFollow
+  els.trajectoryRaw.checked = state.trajectoryRaw
+}
+
+function loadTrajectoryPreferences() {
+  const saved = readJson(TRAJECTORY_KEY)
+  if (!isRecord(saved)) return
+  if (TRAJECTORY_FILTERS.some((filter) => filter.id === saved.filter)) {
+    state.trajectoryFilter = saved.filter
+  }
+  if (typeof saved.follow === "boolean") state.trajectoryFollow = saved.follow
+  if (typeof saved.raw === "boolean") state.trajectoryRaw = saved.raw
+}
+
+function persistTrajectoryPreferences() {
+  writeJson(TRAJECTORY_KEY, {
+    filter: state.trajectoryFilter,
+    follow: state.trajectoryFollow,
+    raw: state.trajectoryRaw,
+  })
+}
+
+/**
+ * Pinta la trayectoria derivada del log. Los filtros y el JSON crudo se aplican aquí; el panel
+ * sigue montado mientras el chat está visible, así que cambiar de pestaña no pierde la posición.
+ */
+function renderTrajectory() {
+  const trajectory = deriveTrajectory({
+    approvals: state.approvals,
+    durations: state.durations,
+    events: state.events,
+    messages: state.messages,
+  })
+  for (const filter of TRAJECTORY_FILTERS) {
+    const option = els.trajectoryFilter.querySelector(`option[value="${filter.id}"]`)
+    if (option !== null) {
+      option.textContent = `${filter.label} (${trajectory.counts[filter.id] ?? 0})`
+    }
+  }
+  const items = filterTrajectory(trajectory.items, state.trajectoryFilter)
+  state.trajectoryItems = items
+  const previousTop = els.trajectory.scrollTop
+  els.trajectory.replaceChildren()
+  if (state.trajectoryRaw) {
+    els.trajectory.append(
+      el("pre", {
+        class: "trajectory-raw",
+        text: trajectoryJson({
+          approvals: state.approvals,
+          events: state.events,
+          messages: state.messages,
+        }),
+      }),
+    )
+  } else if (items.length === 0) {
+    els.trajectory.append(
+      el("p", {
+        class: "hint",
+        text: state.sessionId === undefined
+          ? "Selecciona una sesión para ver su trayectoria."
+          : "La sesión no tiene actividad para este filtro.",
+      }),
+    )
+  } else {
+    for (const group of groupByTurn(items)) {
+      const section = el("section", { class: "trajectory-turn" }, [
+        el("h3", { class: "trajectory-turn__title", text: `Turno ${group.turn}` }),
+      ])
+      for (const item of group.items) section.append(trajectoryItemNode(item))
+      els.trajectory.append(section)
+    }
+  }
+  if (state.trajectoryFollow) els.trajectory.scrollTop = els.trajectory.scrollHeight
+  else els.trajectory.scrollTop = previousTop
+}
+
+function trajectoryItemNode(item) {
+  const head = el("p", { class: "trajectory-item__head" }, [
+    el("span", { class: "trajectory-item__kind", text: KIND_LABELS[item.kind] ?? item.kind }),
+    el("span", { class: "trajectory-item__title", text: item.title }),
+  ])
+  if (item.durationMs !== undefined) {
+    head.append(
+      el("span", {
+        class: "trajectory-item__duration",
+        text: formatDuration(item.durationMs),
+      }),
+    )
+  }
+  const node = el("article", {
+    class: item.failed === true ? "trajectory-item trajectory-item--failed" : "trajectory-item",
+    "data-kind": item.kind,
+  }, [head])
+  if (typeof item.detail === "string" && item.detail.length > 0) {
+    node.append(el("p", { class: "trajectory-item__detail", text: item.detail }))
+  }
+  return node
+}
+
+async function copyTrajectory() {
+  const text = state.trajectoryRaw
+    ? trajectoryJson({
+      approvals: state.approvals,
+      events: state.events,
+      messages: state.messages,
+    })
+    : trajectoryText(state.trajectoryItems)
+  const copied = await copyText(text)
+  setTrajectoryStatus(copied ? "Copiado" : "No se pudo copiar")
+}
+
+async function copyText(text) {
+  try {
+    if (navigator.clipboard?.writeText !== undefined) {
+      await navigator.clipboard.writeText(text)
+      return true
+    }
+  } catch { /* el portapapeles puede estar bloqueado; se intenta el respaldo */ }
+  try {
+    const area = el("textarea", { class: "sr-only" })
+    area.value = text
+    document.body.append(area)
+    area.select()
+    const copied = document.execCommand("copy")
+    area.remove()
+    return copied
+  } catch {
+    return false
+  }
+}
+
+function setTrajectoryStatus(text) {
+  els.trajectoryStatus.textContent = text
+  clearTimeout(trajectoryStatusTimer)
+  trajectoryStatusTimer = setTimeout(() => {
+    els.trajectoryStatus.textContent = ""
+  }, 2000)
+}
+
+/* ---- Aprobaciones --------------------------------------------------- */
+
 function openSettings(tab = "providers") {
   state.settingsTabs?.select(tab)
   if (!els.settingsDialog.open) els.settingsDialog.showModal()
-}
-
-async function newSession() {
-  if (state.api === undefined || !state.agentReady) return
-  try {
-    closeStream()
-    const created = await state.api.createSession({})
-    localStorage.setItem(STORAGE_KEY, created.id)
-    await openSession(created.id)
-    els.input.focus()
-  } catch (error) {
-    showError(error)
-  }
 }
 
 function renderApprovals() {
   if (state.approvals.length === 0) {
     els.approvals.replaceChildren()
     els.approvals.hidden = true
+    renderTrajectory()
     return
   }
   els.approvals.hidden = false
   els.approvals.replaceChildren(...state.approvals.map(approvalCard))
+  renderTrajectory()
 }
 
 function approvalCard(request) {
@@ -946,48 +1306,72 @@ async function respondApproval(request, outcome) {
     await state.api.respondApproval(request.sessionId, request.id, { outcome })
     state.approvals = state.approvals.filter((pending) => pending.id !== request.id)
     renderApprovals()
-    log("approval", `${String(request.tool ?? request.kind)} · ${outcome}`)
+    noteEvent("approval", `${String(request.tool ?? request.kind)} · ${outcome}`)
   } catch (error) {
-    showError(error)
+    noteError(error)
   }
 }
 
+/* ---- Estado del shell ----------------------------------------------- */
+
 function updateRunUi() {
   const running = state.run.status === "running"
+  const blocked = !state.agentReady || state.sessionId === undefined
   els.providerBanner.hidden = !state.providersLoaded || state.agentReady
-  els.input.disabled = !state.agentReady || state.sessionId === undefined
-  els.send.disabled = els.input.disabled || running || els.input.value.trim() === ""
+  els.input.disabled = blocked
+  els.send.disabled = blocked || els.input.value.trim() === ""
   els.cancel.hidden = !running
   els.input.placeholder = !state.agentReady
     ? "Configura un proveedor para usar el agente"
     : running
-    ? "El agente está trabajando…"
-    : "Pide una superficie: «muéstrame la ficha del pedido A-42»"
+    ? "El agente trabaja: Enter encola el mensaje para el turno siguiente"
+    : "Escribe un mensaje…"
+  const approval = state.approvals.length > 0
+  els.runStatus.textContent = approval ? "approval" : state.run.status
+  els.runStatus.dataset.tone = approval ? "warn" : running ? "busy" : "idle"
+  if (typeof state.run.lastError === "string") els.runStatus.title = state.run.lastError
+  else els.runStatus.removeAttribute("title")
+  els.newSession.disabled = !state.agentReady
+  renderQueue()
 }
 
-function updateFacts() {
-  const facts = [
-    ["sesión", state.sessionId === undefined ? "—" : shortId(state.sessionId)],
-    ["estado", state.run.status],
-    ["mensajes", String(state.messages.length)],
-    ["superficies", String(state.surfaces.size)],
-    ["stream", state.stream === undefined ? "cerrado" : "abierto"],
-  ]
-  els.facts.replaceChildren(...facts.flatMap(([label, value]) => factNodes(label, value)))
+function updateSessionMeta() {
+  const id = state.sessionId
+  els.sessionTitle.textContent = id === undefined ? "Sin sesión" : shortId(id)
+  els.sessionTitle.title = id ?? ""
+  const parts = []
+  if (state.detail?.workspace !== undefined) parts.push(String(state.detail.workspace))
+  if (state.detail?.mode !== undefined) parts.push(String(state.detail.mode))
+  const model = formatModel(state.detail?.model)
+  if (model !== undefined) parts.push(model)
+  parts.push(`${conversationCount()} mensaje(s)`)
+  parts.push(`${state.surfaces.size} superficie(s)`)
+  els.sessionMeta.textContent = parts.join(" · ")
+  els.session.textContent = id === undefined ? "sin sesión" : `sesión ${shortId(id)}`
+  els.session.dataset.tone = id === undefined ? "idle" : "ok"
 }
 
-function renderCatalog() {
-  els.catalogFacts.replaceChildren(
-    ...[
-      ["catálogo", state.catalog.id],
-      ["protocolo", state.catalog.protocolVersion],
-      ["componentes", String(state.catalog.components.size)],
-      ["funciones", String(state.catalog.functions.size)],
-    ].flatMap(([label, value]) => factNodes(label, value)),
-  )
-  els.components.replaceChildren(
-    ...[...state.catalog.components.keys()].map((name) => el("li", { text: name })),
-  )
+function conversationCount() {
+  return state.messages.filter((message) =>
+    isRecord(message) && message.role !== "system" && message.source === undefined
+  ).length
+}
+
+function formatModel(model) {
+  if (!isRecord(model)) return undefined
+  const provider = typeof model.provider === "string" ? model.provider : ""
+  const name = typeof model.model === "string" ? model.model : ""
+  if (provider === "" && name === "") return undefined
+  return `${provider} / ${name}`
+}
+
+function renderCatalogSummary() {
+  if (state.catalog === undefined) {
+    els.catalogSummary.textContent = "Catálogo no disponible."
+    return
+  }
+  els.catalogSummary.textContent =
+    `${state.catalog.id} · ${state.catalog.components.size} componentes · ${state.catalog.functions.size} funciones`
 }
 
 function setConnection(text, kind) {
@@ -997,20 +1381,180 @@ function setConnection(text, kind) {
 
 function showError(error) {
   els.error.hidden = false
-  els.error.textContent = error instanceof Error ? error.message : String(error)
-  log("error", error instanceof Error ? error.message : String(error))
+  els.error.textContent = messageOf(error)
+  noteEvent("error", messageOf(error))
 }
 
-function log(kind, title, detail) {
-  const item = el("li", { class: `trajectory__item trajectory__item--${kind}` }, [
-    el("p", { class: "trajectory__title", text: title }),
-  ])
-  if (typeof detail === "string" && detail.length > 0) {
-    item.append(el("p", { class: "trajectory__detail", text: detail }))
+function clearError() {
+  els.error.hidden = true
+  els.error.textContent = ""
+}
+
+function noteError(error) {
+  if (error instanceof ApiError && error.status === 401) {
+    setConnection("sin credencial", "bad")
+    showError(
+      new Error(
+        "Sin cookie de sesión. Abre el enlace de lanzamiento que imprime el proceso «web-a2ui».",
+      ),
+    )
+    return
   }
-  els.trajectory.append(item)
-  while (els.trajectory.childElementCount > 40) els.trajectory.firstElementChild?.remove()
-  els.trajectory.scrollTop = els.trajectory.scrollHeight
+  showError(error)
+}
+
+/** Registra un evento del cliente para la trayectoria; los del log se derivan por su cuenta. */
+function noteEvent(kind, title, detail) {
+  state.events = [...state.events, { at: Date.now(), detail, kind, title }]
+  if (state.events.length > 200) state.events = state.events.slice(-200)
+  renderTrajectory()
+}
+
+/* ---- Sesiones ------------------------------------------------------- */
+
+function renderSessions() {
+  els.sessions.replaceChildren()
+  if (state.sessions.length === 0) {
+    els.sessions.append(el("li", { class: "sessions-empty", text: "Sin sesiones" }))
+    return
+  }
+  // Una única sesión sin workspace mantiene la lista plana; con más grupos —o un workspace— cada
+  // grupo lleva su encabezado. El grupo es una proyección de la cabecera, no un árbol nuevo.
+  const showGroups = state.groups.length > 1 ||
+    (state.groups[0]?.workspace ?? null) !== null
+  for (const group of state.groups) {
+    if (showGroups) {
+      els.sessions.append(
+        el("li", {
+          class: "session-group",
+          text: String(group.workspace ?? "sin agrupar"),
+          title: group.workspace ?? "Sesiones sin workspace declarado",
+        }),
+      )
+    }
+    for (const session of Array.isArray(group.sessions) ? group.sessions : []) {
+      if (!isRecord(session) || typeof session.id !== "string") continue
+      const selected = session.id === state.sessionId
+      const li = el("li", { class: selected ? "session session--selected" : "session" })
+      li.append(
+        el("button", {
+          type: "button",
+          class: "session-main",
+          title: session.id,
+          "aria-current": selected ? "true" : undefined,
+          onclick: () => {
+            if (session.id !== state.sessionId) void selectSession(session.id)
+          },
+        }, [
+          el("span", { class: "session-id", text: shortId(session.id) }),
+          el("span", {
+            class: "session-state",
+            text: String(session.status ?? "idle"),
+            "data-status": String(session.status ?? "idle"),
+          }),
+        ]),
+      )
+      els.sessions.append(li)
+    }
+  }
+}
+
+function renderQuarantine(quarantined) {
+  if (!Array.isArray(quarantined) || quarantined.length === 0) {
+    els.quarantine.hidden = true
+    els.quarantine.textContent = ""
+    return
+  }
+  const ids = quarantined.map((session) => String(session.id ?? "?")).join(", ")
+  els.quarantine.hidden = false
+  els.quarantine.textContent =
+    `${quarantined.length} archivo(s) en cuarentena: ${ids}. Revisa los .corrupt del directorio de sesiones.`
+}
+
+/* ---- Borradores y almacenamiento ------------------------------------ */
+
+function restoreDraft(id) {
+  els.input.value = state.drafts.get(id) ?? ""
+  autoGrow()
+  updateRunUi()
+}
+
+function saveDraft() {
+  if (state.sessionId === undefined) return
+  state.drafts.set(state.sessionId, els.input.value)
+  persistDrafts()
+}
+
+function persistDrafts() {
+  const entries = [...state.drafts]
+    .filter(([, value]) => typeof value === "string" && value.trim() !== "")
+    .slice(-40)
+  writeJson(DRAFTS_KEY, Object.fromEntries(entries))
+}
+
+function persistTabs() {
+  writeJson(TABS_KEY, Object.fromEntries([...state.tabs].slice(-40)))
+}
+
+function readStringMap(key) {
+  const value = readJson(key)
+  if (!isRecord(value)) return new Map()
+  const entries = Object.entries(value).filter(([, entry]) => typeof entry === "string")
+  return new Map(entries)
+}
+
+function readSetting(key) {
+  try {
+    const value = globalThis.localStorage?.getItem(key)
+    return typeof value === "string" && value !== "" ? value : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function writeSetting(key, value) {
+  try {
+    if (value === "") globalThis.localStorage?.removeItem(key)
+    else globalThis.localStorage?.setItem(key, value)
+  } catch { /* almacenamiento no disponible */ }
+}
+
+function readJson(key) {
+  const raw = readSetting(key)
+  if (raw === undefined) return undefined
+  try {
+    return JSON.parse(raw)
+  } catch {
+    return undefined
+  }
+}
+
+function writeJson(key, value) {
+  try {
+    globalThis.localStorage?.setItem(key, JSON.stringify(value))
+  } catch { /* almacenamiento no disponible o lleno */ }
+}
+
+/* ---- Scroll y utilidades -------------------------------------------- */
+
+function atTail() {
+  const element = els.chatScroll
+  return element.scrollHeight - element.scrollTop - element.clientHeight <= TAIL_SLACK
+}
+
+function stickToTail() {
+  if (!followTail) return
+  els.chatScroll.scrollTop = els.chatScroll.scrollHeight
+}
+
+function settleScroll(previousTop) {
+  const bottom = els.chatScroll.scrollHeight - els.chatScroll.clientHeight
+  els.chatScroll.scrollTop = followTail ? bottom : Math.min(previousTop, bottom)
+}
+
+function autoGrow() {
+  els.input.style.height = "auto"
+  els.input.style.height = `${Math.min(els.input.scrollHeight, 180)}px`
 }
 
 function wire() {
@@ -1020,6 +1564,7 @@ function wire() {
   })
   els.input.addEventListener("input", () => {
     autoGrow()
+    saveDraft()
     updateRunUi()
   })
   els.input.addEventListener("keydown", (event) => {
@@ -1030,29 +1575,67 @@ function wire() {
   })
   els.cancel.addEventListener("click", () => void cancel())
   els.newSession.addEventListener("click", () => void newSession())
+  els.sessionsRefresh.addEventListener("click", () => {
+    clearError()
+    void loadSessions()
+  })
   els.settings.addEventListener("click", () => openSettings())
   els.settingsClose.addEventListener("click", () => els.settingsDialog.close())
   els.settingsDone.addEventListener("click", () => els.settingsDialog.close())
   els.providerBannerAction.addEventListener("click", () => openSettings("providers"))
   // Cualquier cierre de Ajustes, también Escape o el fondo, completa el onboarding si hay default.
   els.settingsDialog.addEventListener("close", () => void state.providerPanel?.completeOnboarding())
-}
-
-function autoGrow() {
-  els.input.style.height = "auto"
-  els.input.style.height = `${Math.min(els.input.scrollHeight, 180)}px`
-}
-
-function stickToTail() {
-  els.transcript.lastElementChild?.scrollIntoView({ block: "end", behavior: "smooth" })
-}
-
-function factNodes(label, value) {
-  return [el("dt", { text: label }), el("dd", { text: value })]
+  // Solo el gesto del lector mueve `followTail`: el scroll programático hacia el fondo lo reactiva.
+  els.chatScroll.addEventListener("scroll", () => {
+    followTail = atTail()
+  })
+  els.tabChat.addEventListener("click", () => setTab("chat"))
+  els.tabTrajectory.addEventListener("click", () => setTab("trajectory"))
+  // Las pestañas se recorren con las flechas, como manda el patrón `tablist`.
+  for (const tab of [els.tabChat, els.tabTrajectory]) {
+    tab.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return
+      event.preventDefault()
+      const next = state.activeTab === "chat" ? "trajectory" : "chat"
+      setTab(next)
+      const target = next === "chat" ? els.tabChat : els.tabTrajectory
+      target.focus()
+    })
+  }
+  els.trajectoryFilter.addEventListener("change", () => {
+    state.trajectoryFilter = els.trajectoryFilter.value
+    persistTrajectoryPreferences()
+    renderTrajectory()
+  })
+  els.trajectoryFollow.addEventListener("change", () => {
+    state.trajectoryFollow = els.trajectoryFollow.checked
+    persistTrajectoryPreferences()
+    if (state.trajectoryFollow) els.trajectory.scrollTop = els.trajectory.scrollHeight
+  })
+  els.trajectoryRaw.addEventListener("change", () => {
+    state.trajectoryRaw = els.trajectoryRaw.checked
+    persistTrajectoryPreferences()
+    renderTrajectory()
+  })
+  els.trajectoryCopy.addEventListener("click", () => void copyTrajectory())
+  globalThis.addEventListener("beforeunload", () => {
+    closeStream()
+    persistDrafts()
+  })
 }
 
 function shortId(id) {
-  return id.length <= 12 ? id : `${id.slice(0, 8)}…`
+  const text = String(id)
+  return text.length <= 12 ? text : `${text.slice(0, 8)}…`
+}
+
+function previewText(text, limit = 120) {
+  const value = String(text ?? "").replace(/\s+/g, " ").trim()
+  return value.length > limit ? `${value.slice(0, limit - 1)}…` : value
+}
+
+function messageOf(error) {
+  return error instanceof Error ? error.message : String(error)
 }
 
 function resultText(message) {

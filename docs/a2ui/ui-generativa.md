@@ -2,20 +2,21 @@
 
 ## Metadatos
 
-| Campo     | Valor                                                                                                                                                                                                                                                                                                                                                                                      |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Estado    | **Visión con contrato de prototipo (D288, D289, D290).** La idea sigue fuera del plan del nivel 3 (D204/D206/D220); el prototipo en curso y su contrato viven en [`prototipo.md`](prototipo.md).                                                                                                                                                                                           |
-| Ámbito    | Cliente de la composición `web-a2ui`: shell, superficies generadas por el agente, sistema de diseño y contrato de herramientas.                                                                                                                                                                                                                                                            |
-| Sujeto    | Un renderer A2UI con catálogo propio dentro de la conversación, y un cromo de producto con el mismo sistema.                                                                                                                                                                                                                                                                               |
-| No toca   | Stroma, el núcleo, el perfil y el transporte HTTP/SSE. El registro de superficies vive en un campo aditivo del mensaje `user` (D296), sin entrada ni versión nuevas.                                                                                                                                                                                                                       |
-| Relación  | Reescribe la nota anterior de A2UI. El nivel 2 de pluginización no depende de esta idea; el nivel 3 no la incluye (D206).                                                                                                                                                                                                                                                                  |
-| Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. El **renderer, el canal, la acción y el congelado existen** (cortes 2–5, D291–D296): el agente dibuja superficies, el cliente las reconstruye al recargar, una acción ejecuta la tool con la política del perfil y el congelado sobrevive y se pinta en su sitio; el reenvío `@ui:` queda diferido. |
+| Campo     | Valor                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Estado    | **Prototipo cerrado (D288–D306).** Los cinco cortes del contrato y el shell están cerrados. La idea sigue fuera del plan del nivel 3 (D204/D206/D220); el prototipo y su contrato viven en [`prototipo.md`](prototipo.md).                                                                                                                                                                                                                                                           |
+| Ámbito    | Cliente de la composición `web-a2ui`: shell, superficies generadas por el agente, sistema de diseño y contrato de herramientas.                                                                                                                                                                                                                                                                                                                                                      |
+| Sujeto    | Un renderer A2UI con catálogo propio dentro de la conversación, y un cromo de producto con el mismo sistema.                                                                                                                                                                                                                                                                                                                                                                         |
+| No toca   | Stroma, el núcleo, el perfil y el transporte HTTP/SSE. El registro de superficies vive en un campo aditivo del mensaje `user` (D296), sin entrada ni versión nuevas.                                                                                                                                                                                                                                                                                                                 |
+| Relación  | Reescribe la nota anterior de A2UI. El nivel 2 de pluginización no depende de esta idea; el nivel 3 no la incluye (D206).                                                                                                                                                                                                                                                                                                                                                            |
+| Evidencia | Brainstorm, especificación A2UI v1.0 y contrato de datos revisado contra sus esquemas. El **renderer, el canal, la acción, el congelado y el shell existen** (cortes 2–5 y D306): el agente dibuja superficies, el cliente las reconstruye al recargar, una acción ejecuta la tool con la política del perfil, el congelado sobrevive y se pinta en su sitio, y la página tiene sidebar de sesiones, pestañas Chat/Trayectoria, canvas y composer. El reenvío `@ui:` queda diferido. |
 
-Este documento describe la visión y sus decisiones de producto. El compromiso es el del prototipo,
+Este documento describe la visión y sus decisiones de producto. Lo construido está en el prototipo,
 con contrato propio en [`prototipo.md`](prototipo.md); el prototipo es la **composición
 `web-a2ui`**, en paralelo al modo `web-basic` y con cliente propio en `web/a2ui/`. Las secciones de
 producto siguen siendo revisables y el anexo técnico resume A2UI v1.0 para que la propuesta no se
-apoye en capacidades que el protocolo no tiene.
+apoye en capacidades que el protocolo no tiene. La sección 2 describe el shell que existe; cuando
+una pieza es visión y no código, lo dice.
 
 ---
 
@@ -37,10 +38,11 @@ Lo que hace novedosa la propuesta no es «el agente dibuja tarjetas» —eso ya 
 1. **Un loop de autoría.** El usuario pide un componente, el agente lo escribe como receta
    declarativa y lo instala en el perfil con el modelo de extensiones —aprobación, instalación y
    recarga—. La autoría se apoya en lo que ya existe; no pide un mecanismo nuevo.
-2. **Un gobierno único del diseño.** Sidebar, pestañas, composer y superficies se dibujan con las
-   mismas primitivas y tokens; dentro de una superficie el agente no puede inventar un lenguaje
+2. **Un gobierno único del diseño.** Sidebar, pestañas, composer y superficies usan las mismas
+   primitivas visuales y tokens; dentro de una superficie el agente no puede inventar un lenguaje
    visual paralelo. El sistema de diseño puede extenderse, pero solo instalando un artefacto
-   aprobado, no improvisando estilos.
+   aprobado, no improvisando estilos. El cromo del shell usa el kit por clases y tokens, no el
+   renderer de superficies.
 
 No es un framework de UI, ni un editor visual, ni un sistema de plugins de cliente con código
 arbitrario.
@@ -59,11 +61,19 @@ arbitrario.
 └─────────┴────────────────────────────────────┘
 ```
 
+**Construido (D306).** El shell vive en `web/a2ui/`: sidebar de sesiones, cabecera con las pestañas
+Chat y Trayectoria, canvas de conversación y composer. Las dos vistas están montadas; la pestaña
+solo alterna su visibilidad. El cromo usa los tokens del kit y clases propias del shell, no el
+renderer de superficies.
+
 ### 2.1 Sidebar
 
-Sesiones agrupadas por workspace y botón de opciones. Es cromo del producto: composición estática
-del mismo sistema de componentes, inmutable en la sesión y elegida por perfil (layout, densidad,
-tokens). No pasa por A2UI y el agente no la genera.
+Sesiones agrupadas por workspace, con el estado de cada una, y las acciones de refrescar, crear una
+sesión y abrir Ajustes. Es cromo del producto: composición estática con los tokens del kit,
+inmutable en la sesión. No pasa por A2UI y el agente no la genera. La sesión activa se marca en la
+lista y sobrevive a la recarga por `localStorage`. **La variante por perfil** —layout, densidad y
+sustitución de tokens— sigue siendo visión: el shell de esta versión tiene una sola disposición y
+los cinco temas del kit, sin artefacto de diseño por perfil.
 
 ### 2.2 Canvas
 
@@ -72,33 +82,49 @@ imágenes, aprobaciones y superficies A2UI conviven en un solo flujo. A2UI no de
 transcript lo compone la aplicación y la superficie es un bloque más de la lista.
 
 Es **persistente por sesión**: el historial completo sobrevive a recargas, cambios de pestaña y
-cambios de turno. El canvas no se reinicia por turno ni desaparece para mostrar el log.
+cambios de turno. El canvas no se reinicia por turno ni desaparece para mostrar el log. El scroll
+vive dentro de la columna: si el lector está abajo, los mensajes nuevos lo mantienen ahí; si subió a
+leer historial, el stream no lo arrastra. Cambiar de sesión reconstruye el canvas desde el historial
+guardado, sin volver a pedirle nada al modelo.
 
 Se conserva el nombre «canvas» por producto, aunque en la práctica sea la conversación.
 
-### 2.3 Pestañas Chat y Trajectory
+### 2.3 Pestañas Chat y Trayectoria
 
 Se copia el modelo de DSH: **ambas vistas están montadas y cargadas**; el botón hace «toggle
-visible», no re-montaje. El cambio no destruye scroll, stream SSE, foco ni borrador.
+visible», no re-montaje. El cambio no destruye scroll, stream SSE, foco ni borrador. La pestaña
+activa es estado de UI por sesión y se recuerda en `localStorage`.
 
 - **Chat.** Lectura humana: markdown, tarjetas de tool, aprobaciones y superficies.
-- **Trajectory.** El registro de la sesión en texto: por turno, mensajes, tool calls con duración,
-  resultados, aprobaciones, uso de tokens, errores, los mensajes A2UI con sus rechazos de catálogo y
-  las acciones de superficie con el tool call que producen. Se deriva del log; no hay un almacén
-  aparte. Con filtros, _follow tail_, copia y un toggle de JSON crudo.
+- **Trajectory.** El registro de la sesión en texto, derivado del log —los mensajes que el cliente
+  ya tiene— más los eventos que publica el transporte. Por turno: mensajes, tool calls con su
+  resultado, uso de tokens, errores, los mensajes `render_ui` con sus rechazos de catálogo y las
+  acciones de superficie con el tool call que producen. Las aprobaciones pendientes y los eventos
+  del cliente (envío de una acción, cola, desenlace del run) se añaden a la misma lista. Con filtros
+  (todo, conversación, tools, A2UI, rechazos y eventos), _follow tail_, copia al portapapeles y un
+  toggle de JSON crudo. No hay un almacén aparte: `web/a2ui/lib/trajectory.js` deriva la lista y el
+  cliente solo la pinta.
 
-La pestaña activa es estado de UI por sesión, no estado del agente. La trayectoria es la prueba de
-lo que hizo el agente: si una superficie no se dibujó, ahí se ve por qué.
+La trayectoria es la prueba de lo que hizo el agente: si una superficie no se dibujó, ahí se ve por
+qué. **La duración de una tool se mide en vivo**, mientras el run está abierto; el log de mensajes
+no guarda marcas de tiempo, así que tras recargar la línea queda sin duración en vez de inventarla.
 
 ### 2.4 Composer
 
 Debajo del canvas, tipo DSH: multilínea con auto-crecimiento, `Enter` envía y `Shift+Enter` salta,
-adjuntos por pegar o arrastrar, menciones `@` de archivos, comandos `/`, cola de mensajes durante el
-run con botón de parar y borrador por sesión.
+cola de mensajes durante el run con botón de parar y **borrador por sesión**. Al completarse el run
+se envía el primero de la cola; cancelar o fallar no la dispara, la deja a la vista para que el
+lector decida. El borrador se guarda en `localStorage` por sesión, así que cambiar de conversación o
+recargar no lo pierde.
+
+**Pendiente en esta versión:** adjuntos por pegar o arrastrar, menciones `@` de archivos y comandos
+`/`. El host no expone todavía una API para adjuntos, catálogo de archivos ni comandos, así que el
+composer no los finge; se documentan como visión hasta que la pieza exista.
 
 Es cromo del producto: la semántica de teclado no se genera. Pero **composer y acciones del canvas
-entran por el mismo bus de intenciones** (`enviar mensaje`, `invocar tool`, `aprobar`). Dos
-productores, un solo camino hacia la política del host.
+entran por el mismo camino hacia el host** —la API de sesión y la política del perfil—: una acción
+de superficie es otro llamador de la misma tool, no un régimen nuevo. No hay un bus de intenciones
+aparte.
 
 ---
 
@@ -115,12 +141,15 @@ generativo separado del historial.
 1. El agente abre la superficie (`createSurface`) y la llena; en v1.0 puede traer ya `components` y
    `dataModel` en el mismo mensaje, o llegar después por stream (`updateComponents`,
    `updateDataModel`).
-2. El usuario interactúa. Una `action.event` abre un turno y la superficie **se congela**; una
-   `action.functionCall` que solo actualiza el data model la mantiene viva, y una que ejecuta una
-   tool con efectos también la congela, aunque no abra turno.
-3. El resultado de un turno llega como turno nuevo, con superficie nueva; el de una función se
-   escribe en el data model y se ve en la misma superficie. Una denegación o un error queda visible:
-   no hay un no-op silencioso.
+2. El usuario interactúa. Una `action.event` abre un turno y la superficie **se congela**. En el
+   prototipo, `action.functionCall` ejecuta una función del renderer —las de validación del
+   catálogo— y no abre turno ni congela; el RPC de funciones de v1.0, el que permitiría ejecutar una
+   tool desde una función, queda fuera (§5). Por eso el camino con efectos es una `action.event`
+   cuyo `name` resuelve a una tool: la ejecuta el host con la política del perfil y también congela.
+3. El resultado de un turno llega como turno nuevo y puede dibujar otra superficie o actualizar una
+   que siga viva; la que disparó la acción queda congelada. Una validación de función deja su
+   mensaje en el componente, sin tocar el data model desde el cliente. Una denegación o un error
+   queda visible: no hay un no-op silencioso.
 
 **Una superficie principal por turno.** Varias solo si el caso lo justifica; el límite es de
 atención y layout, no de protocolo.
@@ -129,18 +158,16 @@ atención y layout, no de protocolo.
 
 **Es un requisito de producto, no una primitiva de A2UI.** Una superficie es interactiva mientras
 está viva. Cuando una interacción la deja atrás —abre un turno o ejecuta una tool con efectos—, deja
-de ser un formulario vivo y pasa a ser el registro de lo que se envió. Una función que solo
-actualiza el data model no la congela: la superficie sigue siendo el sitio donde el usuario busca,
-filtra o corrige.
+de ser un formulario vivo y pasa a ser el registro de lo que se envió. Una validación de función no
+la congela: la superficie sigue siendo el sitio donde el usuario busca, filtra o corrige.
 
 **A2UI no lo trae.** No hay «solo lectura» ni «cerrar» una superficie: sigue mutable hasta que se
 borra. El congelado se construye en el producto: la superficie usada se fija como **snapshot** de lo
 que se envió y deja de aceptar interacción. `deleteSurface` limpia; no congela.
 
-**El mecanismo queda abierto.** El alcance del `MessageProcessor` —uno por conversación o uno por
-turno—, la captura del data model, la desactivación de inputs y el esquema de identificadores son
-decisiones de implementación que se discuten al prototipar. Esta nota fija el requisito y sus
-consecuencias —snapshot, reenvío, cancelación—, no la pieza que lo implementa.
+**El mecanismo quedó resuelto en el prototipo (D291).** Hay un store por conversación —no uno por
+turno—, el snapshot copia el árbol final y el data model, y el congelado desactiva la interacción
+con `inert` y una capa gris. El snapshot es lo que se persiste y lo que se pinta al recargar (§3.4).
 
 ### 3.4 Reenvío
 
@@ -161,8 +188,9 @@ en esta versión, y la tool `read_ui` sigue en el host para reabrirlo más adela
 
 ### 3.5 Cancelación
 
-Un turno cancelado **descarta la superficie parcial**; no se congela a medias ni deja componentes
-huérfanos. Lo que llegó queda en la trayectoria para diagnóstico.
+Un turno cancelado **no genera snapshot**: no se congela a medias ni deja un registro como si se
+hubiera enviado. Lo que llegó queda en el log y en la trayectoria para diagnóstico. El descarte
+automático de la superficie parcial no está en esta versión: el cliente no la borra al cancelar.
 
 ---
 
@@ -171,7 +199,7 @@ huérfanos. Lo que llegó queda en la trayectoria para diagnóstico.
 | Capa        | Qué es                                                    | Autoría                        | Mutabilidad             |
 | ----------- | --------------------------------------------------------- | ------------------------------ | ----------------------- |
 | Tokens      | Espaciado, tipografía, color por rol, elevación, densidad | Producto o artefacto de diseño | Por perfil; sustitución |
-| Primitivas  | ~10–12 componentes base del renderer                      | Producto o plugin (código)     | Inmutable               |
+| Primitivas  | 13 componentes base del renderer                          | Producto o plugin (código)     | Inmutable               |
 | Recetas     | Composición de primitivas con slots y bindings            | Agente, con aprobación         | Por perfil              |
 | Superficies | Instancias con data model                                 | Agente                         | Por turno; congela      |
 
@@ -199,41 +227,45 @@ cuál.
 
 ## 5. Contrato y herramientas
 
-Herramienta propuesta, no cerrada:
+Herramienta construida (D293); lo que sigue separa lo que existe de lo que es visión:
 
 - **`render_ui`** — crea, actualiza y borra superficies del canvas. La herramienta no ejecuta nada:
   dibujar no pide aprobación. La superficie dibujada tampoco es inerte: un binding `@call` se evalúa
-  al renderizar y una `action.functionCall` puede invocar una función del catálogo, local o del
-  agente, sin abrir turno.
+  al renderizar y una `action.functionCall` ejecuta una función del renderer —las de validación—.
+  Las funciones del agente y el RPC de funciones de v1.0 que ejecutaría una tool quedan fuera (§6 de
+  [`prototipo.md`](prototipo.md)); el camino con efectos es `action.event` con nombre de tool.
 
 Reglas:
 
 - **El catálogo es la frontera de confianza, y cubre componentes y funciones.** El agente solo
   compone lo registrado; un componente o una función desconocidos se rechazan y el rechazo queda
-  visible en la trayectoria. Nada de HTML ni JS. Una función con efectos declara
-  `requiresUserActivation`, y `callAgentFunction` pasa por la política del host: dibujar no autoriza
-  una operación.
+  visible en la trayectoria. Nada de HTML ni JS. Una función con efectos declararía
+  `requiresUserActivation` y su `callAgentFunction` —fuera del prototipo— pasaría por la política
+  del host: dibujar no autoriza una operación.
 - **Una acción puede ser un turno o una función.** `action.event` abre un turno y el agente elige la
-  tool; `action.functionCall` ejecuta una función del catálogo sin turno. Cuando la función resuelve
-  a una tool, pasa por el mismo ejecutor y la misma política que una llamada del agente: el perfil
+  tool; `action.functionCall` ejecuta una función del renderer sin turno y sin efectos fuera de la
+  superficie. En el prototipo, una acción con efectos es una `action.event` cuyo nombre resuelve a
+  una tool: pasa por el mismo ejecutor y la misma política que una llamada del agente, y el perfil
   decide si pide aprobación, la concede o la niega. No hay un régimen de confianza distinto para la
   superficie; hay otro llamador.
 - **El atajo del prototipo (D295).** Mientras el RPC de funciones de v1.0 queda fuera, una
   `action.event` cuyo `name` es el de una tool de la sesión se ejecuta directo, sin modelo y con la
   aprobación del perfil; si el nombre no resuelve, la acción abre un turno. Es una regla del
   prototipo, no del protocolo: la vía general sigue siendo el RPC de funciones.
-- **El tool call es explícito.** Cuando la función resuelve a una tool, no la ejecuta el handler de
+- **El tool call es explícito.** Cuando la acción resuelve a una tool, no la ejecuta el handler de
   la superficie: la entrega al ejecutor de tools del agente, que la registra como un tool call con
   su origen, sus argumentos y su resultado. El log y el transcript lo muestran como tal; una llamada
   de superficie no se esconde dentro de la respuesta de una función.
 - **La aprobación muestra el origen y los argumentos.** Quién la disparó —agente o
   superficie/componente—, qué tool y los argumentos resueltos. La acción se resuelve desde la
-  superficie persistida, no desde el payload, y los argumentos se validan contra el esquema.
+  superficie viva del host, no desde el payload; el host valida la acción y el componente, y los
+  argumentos los valida la tool al ejecutar.
 - **La superficie no concede lo que el perfil no concede.** `allowedCallers` y
   `requiresUserActivation` acotan quién puede iniciar; la política del perfil decide si se pregunta.
-- **Una receta se prueba antes de instalarse.** Se renderiza en una superficie de preview con el
-  catálogo instalado y no se escribe en el perfil hasta que se aprueba. La preview usa las mismas
-  primitivas y tokens, así que lo que se ve es lo que se instala.
+- **Una receta se prueba antes de instalarse.** _(No implementado: el prototipo no instala
+  recetas.)_ Se renderiza en una superficie de preview con el catálogo instalado y no se escribe en
+  el perfil hasta que se aprueba. La preview usa las mismas primitivas y tokens, así que lo que se
+  ve es lo que se instala.
 - **La aprobación es la de la tool.** Una acción no añade una segunda aprobación: la de la tool se
   puede mostrar junto a la superficie de origen o en el panel de aprobaciones, pero es la misma.
 - **Límites explícitos.** El número de nodos y de superficies, la profundidad de referencias y los
@@ -241,9 +273,9 @@ Reglas:
   rechaza, no degrada en silencio. Las restricciones de composición y de llamada las declara el
   catálogo: `allowedParents`/`allowedChildren` por componente y
   `allowedCallers`/`requiresUserActivation` por función.
-- **El prompt lleva el catálogo, no el JSON de la superficie.** El generador de skills de A2UI
-  construye las instrucciones desde el catálogo; así el modelo conoce lo que puede usar sin
-  arrastrar la superficie entera en cada turno.
+- **El prompt lleva el catálogo, no el JSON de la superficie.** `launcher/src/a2ui/prompt.ts`
+  construye las instrucciones desde el catálogo —componentes, funciones y un ejemplo—; así el modelo
+  conoce lo que puede usar sin arrastrar la superficie entera en cada turno.
 - **Toda superficie tiene representación textual.** CLI, TUI y lectores de pantalla no renderizan
   A2UI en la primera etapa, pero nunca se quedan sin la respuesta.
 
@@ -251,15 +283,15 @@ Reglas:
 
 ## 6. Persistencia, replay y versionado
 
-El log de sesión debe poder guardar los mensajes A2UI, el snapshot final congelado, la acción que lo
-congeló y el tool call que disparó, con los identificadores de catálogo y del artefacto de diseño
-con los que nació la superficie. Con eso, recargar, `fork` y `clone` reconstruyen el canvas sin
+El log de sesión guarda los mensajes A2UI, el snapshot final congelado, la acción que lo congeló y
+el tool call que disparó, con los identificadores de catálogo y del artefacto de diseño con los que
+nació la superficie. Con eso, recargar —y `fork` o `clone` cuando se usen— reconstruye el canvas sin
 volver a pedirle nada al modelo. **El snapshot es canónico**: es lo que se pinta al recargar y lo
-que se reenvía; los mensajes quedan como traza para la trayectoria. Un turno cancelado no produce
-snapshot (§3.5).
+que se reenviará cuando el reenvío exista; los mensajes quedan como traza para la trayectoria. Un
+turno cancelado no produce snapshot (§3.5).
 
-- **Cómo se registra.** Entrada propia o resultado de `render_ui` es decisión de implementación; la
-  nota fija el snapshot como canónico, no la forma ni la versión de la entrada.
+- **Cómo se registra.** Se registra como resultado de `render_ui` (`toolResult.messages`), no como
+  entrada nueva; el snapshot es un campo aditivo del mensaje `user` que abre el turno (D296).
 - **Versionado.** El `catalogId` incluye versión y los tokens están versionados. Una superficie
   congelada se renderiza con el catálogo y el artefacto de diseño con los que nació; el renderer
   garantiza compatibilidad hacia delante. Si una primitiva desaparece, la superficie muestra un
@@ -287,29 +319,41 @@ declara, alguien implementa**. Las recetas cubren composición, no UI rica.
 
 El experimento acotado que el contrato de [`prototipo.md`](prototipo.md) ordena en cinco cortes; ya
 no decide si la idea merece una fase, sino si el renderer y el catálogo sostienen el producto. Los
-cortes 2, 3 y 4 están cerrados: el renderer vanilla dibuja el fixture con el kit y los cinco temas,
-el canal real (`render_ui` + `toolResult`/SSE) entrega superficies del agente que sobreviven a la
-recarga, y una acción de superficie ejecuta la tool con el mismo ejecutor y la misma aprobación que
-el agente, o abre un turno si su nombre no resuelve. La reconciliación, el foco, el congelado, el
-rechazo, la reconstrucción y la acción se comprobaron en un navegador real (D291–D295).
+cinco cortes están cerrados (D291–D296) y el shell se cerró en D306: el renderer vanilla dibuja el
+fixture con el kit y los cinco temas, el canal real (`render_ui` + `toolResult`/SSE) entrega
+superficies del agente que sobreviven a la recarga, una acción de superficie ejecuta la tool con el
+mismo ejecutor y la misma aprobación que el agente, o abre un turno si su nombre no resuelve, y la
+página tiene sidebar, pestañas Chat/Trayectoria, canvas y composer. La reconciliación, el foco, el
+congelado, el rechazo, la reconstrucción, la acción y el shell se comprobaron en un navegador real
+(D291–D296, D306).
 
-1. Shell de una página: sidebar, pestañas, canvas y composer, con el sidebar dibujado con las mismas
-   primitivas.
-2. Catálogo base de ~10 primitivas y ~5 recetas.
-3. `render_ui` con SSE: la superficie se dibuja inline y se congela cuando una acción abre un turno
-   o ejecuta una tool con efectos.
-4. Una acción que vuelve como tool call ejecutado por el agente, con su aprobación y su entrada en
-   la trayectoria. **Hecho en D295:** la tool directa la ejecuta el host con el mismo ejecutor, y el
+1. **Hecho (D306).** Shell de una página: sidebar de sesiones agrupadas por workspace, pestañas Chat
+   y Trayectoria montadas a la vez, canvas y composer con cola y borrador por sesión. El cromo se
+   dibuja con los tokens del kit y clases propias del shell.
+2. **Hecho (D288, D291).** Catálogo base de 13 primitivas y 6 funciones. Las recetas —tarjeta de
+   pedido, formulario, aprobación— son árboles de primitivas que el agente compone, no tipos del
+   catálogo.
+3. **Hecho (D293, D294).** `render_ui` con SSE: la superficie se dibuja inline y se congela cuando
+   una acción abre un turno o ejecuta una tool con efectos.
+4. **Hecho (D295).** Una acción que vuelve como tool call ejecutado por el agente, con su aprobación
+   y su entrada en la trayectoria. La tool directa la ejecuta el host con el mismo ejecutor, y el
    turno lleva la acción al agente.
-5. Trayectoria que muestra los mensajes A2UI, las acciones de superficie con su tool call y los
-   rechazos del catálogo.
-6. Persistencia del snapshot y reconstrucción al recargar.
-7. El renderer se eligió aquí: vanilla mínimo sobre el kit (D288); Lit queda como escape si no cubre
-   el catálogo o la accesibilidad base, y solo con build aislado en este modo.
+5. **Hecho (D306).** Trayectoria que muestra los mensajes, las tool calls, las acciones de
+   superficie con su tool call y los rechazos del catálogo, con filtros, _follow tail_, copia y JSON
+   crudo. Se deriva del log en `web/a2ui/lib/trajectory.js`.
+6. **Hecho (D296).** Persistencia del snapshot y reconstrucción al recargar; el congelado se pinta
+   en la superficie original, no en una copia.
+7. **Decidido (D288).** El renderer es vanilla mínimo sobre el kit; Lit queda como escape si no
+   cubre el catálogo o la accesibilidad base, y solo con build aislado en este modo.
 
 Criterios de éxito: crear, actualizar y congelar una superficie; una acción ejecutada con aprobación
 y visible como tool call; un componente fuera de catálogo rechazado y visible en la trayectoria; el
-canvas sobrevive a la recarga y al cambio de pestaña; el chat sigue siendo legible sin superficies.
+canvas sobrevive a la recarga y al cambio de pestaña; el chat sigue siendo legible sin superficies;
+la cola no pierde un mensaje escrito durante el run y el borrador es de cada sesión.
+
+**Fuera de esta versión:** adjuntos, menciones `@` y comandos `/` del composer; reenvío `@ui:`; RPC
+de funciones de v1.0; preview y aprobación de recetas; descarte automático de la superficie de un
+turno cancelado.
 
 Criterio de descarte: si la UI que el producto necesita no se puede expresar sin código de cliente,
 A2UI complementa al modelo de DSH, no lo sustituye.
@@ -332,7 +376,6 @@ El resto de las decisiones de producto quedó fijado en las secciones anteriores
 - Meter A2UI en el núcleo o en Stroma.
 - Prometer A2UI en CLI o TUI en la primera etapa.
 - Editor visual con drag&drop.
-- Elegir un renderer definitivo antes del prototipo.
 - Cambiar el protocolo HTTP/SSE o el transporte de sesiones.
 
 ---
@@ -381,9 +424,9 @@ el data model completo en la metadata de cada mensaje (`a2uiRendererDataModel` e
 **Transporte.** Agnóstico: AG-UI, A2A, MCP, SSE + JSON-RPC, WebSocket o REST. Rorqual ya tiene SSE y
 POST; no hace falta inventar un RPC.
 
-**Alcance del renderer.** Un `MessageProcessor` por conversación permite al agente actualizar
-cualquier superficie pasada; uno por turno lo limita al turno activo. El congelado no depende de esa
-elección: es un requisito de producto (§3.3) y su mecanismo queda abierto.
+**Alcance del renderer.** El prototipo usa un `MessageProcessor` por conversación (D291), así que el
+agente puede actualizar una superficie de un turno anterior. El congelado no depende de esa
+elección: es un requisito de producto (§3.3) y su mecanismo quedó en snapshot más `inert`.
 
 **Lo que no trae.** No hay congelado ni solo lectura, ni transcript, ni tema en `createSurface`
 (v1.0). En accesibilidad sí hay obligación: la spec exige al renderer propagar atributos e inferir

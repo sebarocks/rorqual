@@ -5,22 +5,22 @@ contrato del prototipo, sistema de diseño y kit gráfico.
 
 ## Documentos
 
-| Documento                              | Qué es                                                                                                                                                                                           |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`ui-generativa.md`](ui-generativa.md) | La nota: shell, superficies inline, congelado, sistema de diseño, contrato y persistencia. Visión de producto.                                                                                   |
-| [`prototipo.md`](prototipo.md)         | Contrato de datos vigente (D288–D296), conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado persistido y los cinco cortes, con el estado de cada uno; el reenvío `@ui:` queda diferido. |
+| Documento                              | Qué es                                                                                                                                                                                                  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`ui-generativa.md`](ui-generativa.md) | La nota: shell construido, superficies inline, congelado, sistema de diseño, contrato y persistencia. Visión de producto con lo implementado señalado.                                                  |
+| [`prototipo.md`](prototipo.md)         | Contrato de datos vigente (D288–D306), conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado persistido, shell y los cinco cortes, con el estado de cada uno; el reenvío `@ui:` queda diferido. |
 
 El kit gráfico, el laboratorio de paletas, los cinco temas finales y su contrato son artefactos de
 exploración versionados: no forman parte de estos documentos y viven en `research/a2ui/`.
 
 ## Estado
 
-**Prototipo en curso con contrato fijado (D288–D296).** A2UI sigue fuera del plan del nivel 3
+**Prototipo cerrado con contrato fijado (D288–D306).** A2UI sigue fuera del plan del nivel 3
 (D204/D206/D220); lo que cambia es que el camino paralelo ya tiene contrato de datos, un prototipo
-en cortes y una **composición de primera parte** (`launcher/src/modes/web-a2ui.ts`) con cliente
-propio en `web/a2ui/`. El modo `web-basic` conserva su cliente, su fallback y su tabla de assets; el
-módulo compartido de markdown gana la marca `@ui:` de forma aditiva. El contrato vive en
-[`prototipo.md`](prototipo.md) y es conforme a A2UI v1.0.
+en cortes, un **shell** y una **composición de primera parte** (`launcher/src/modes/web-a2ui.ts`)
+con cliente propio en `web/a2ui/`. El modo `web-basic` conserva su cliente, su fallback y su tabla
+de assets; el módulo compartido de markdown gana la marca `@ui:` de forma aditiva. El contrato vive
+en [`prototipo.md`](prototipo.md) y es conforme a A2UI v1.0.
 
 **Corte 2 cerrado (D291, D292).** El cliente ya dibuja superficies reales del fixture con un
 renderer vanilla en `web/a2ui/lib/a2ui/renderer.js`: reconciliación por instancia, dos vías del data
@@ -62,6 +62,14 @@ pinta como un recibo compacto (acción, mensaje y contexto), no como una segunda
 superficie. La referencia `@ui:` del cliente queda **diferida**: no hay botón «Reenviar» ni chip;
 `read_ui` sigue en el host para una versión futura. Con eso, los cinco cortes del prototipo quedan
 cerrados; el reenvío por composer queda diferido.
+
+**Shell cerrado (D306).** La página de `web/a2ui/` ya es la del producto: sidebar de sesiones
+agrupadas por workspace, pestañas Chat y Trayectoria montadas a la vez, canvas persistente y
+composer con cola y borrador por sesión. La trayectoria se deriva del log en
+`web/a2ui/lib/trajectory.js` —turnos, tool calls, uso, rechazos del catálogo, acciones y
+aprobaciones— con filtros, _follow tail_, copia y JSON crudo; la duración de una tool se mide en
+vivo y no se reconstruye tras recargar. Adjuntos, menciones `@` y comandos `/` del composer quedan
+fuera. La aceptación está en §5.4 de [`prototipo.md`](prototipo.md).
 
 ## Relación
 

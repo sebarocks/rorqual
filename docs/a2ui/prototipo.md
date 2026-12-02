@@ -4,8 +4,8 @@
 
 | Campo     | Valor                                                                                                                                                                                                     |
 | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado    | **Vigente (D288–D296).** Contrato aceptado; cortes 1–5 cerrados. El prototipo sigue fuera del plan del nivel 3.                                                                                           |
-| Ámbito    | Renderer vanilla en el cliente de la composición `web-a2ui`, catálogo de producto y el canal por el que una superficie llega y se congela.                                                                |
+| Estado    | **Vigente (D288–D306).** Contrato aceptado; cortes 1–5 cerrados y shell cerrado (D306). El prototipo sigue fuera del plan del nivel 3.                                                                    |
+| Ámbito    | Renderer vanilla en el cliente de la composición `web-a2ui`, shell de la página, catálogo de producto y el canal por el que una superficie llega y se congela.                                            |
 | No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una composición `web-a2ui` de primera parte, en paralelo al modo `web-basic`, no una capacidad suya.        |
 | Evidencia | [Especificación A2UI v1.0](https://a2ui.org/specification/v1.0-a2ui/), [esquemas v1.0](https://a2ui.org/specification/v1.0/schemas/), kit y contrato de temas v2, y el campo aditivo `toolResult` (D257). |
 
@@ -30,6 +30,11 @@ las superficies del historial. El corte 4 se cerró en D295: la acción vuelve a
 ejecuta con el mismo ejecutor y la misma política que una llamada del agente. El corte 5 se cerró en
 D296: el snapshot viaja con la acción, el host lo valida y lo guarda en el turno; el congelado se
 pinta en su sitio y el turno de la acción muestra un recibo. El reenvío `@ui:` queda diferido.
+
+Después del contrato, el **shell de la página** —producto, no protocolo— se cerró en D306: sidebar
+de sesiones agrupadas por workspace, pestañas Chat y Trayectoria montadas a la vez, canvas
+persistente y composer con cola y borrador por sesión. No añade mensajes ni cambia el contrato:
+consume los mismos `toolResult` y snapshots que los cortes 2–5. Su aceptación está en §5.4.
 
 ---
 
@@ -467,6 +472,30 @@ stub de Chat Completions que dibuja una ficha, dispara una tool directa y un tur
   host para una versión futura.
 - Cero errores de consola.
 
+### 5.4 Aceptación del shell
+
+**Estado: cumplida (D306).** Se probó contra el host servido en Chromium headless por CDP, en el
+caso `web-a2ui` del smoke de arranque, y con la suite pura de la trayectoria:
+
+- La sidebar lista las sesiones agrupadas por workspace, marca la activa y permite crear y
+  refrescar; el cromo usa los tokens del kit y clases propias del shell, no el renderer de
+  superficies.
+- Chat y Trayectoria están montadas a la vez; `aria-selected` y `hidden` alternan la visibilidad sin
+  remontar el canvas ni cerrar el stream. La pestaña activa se recuerda por sesión.
+- La trayectoria deriva del log y de los eventos vivos: turnos, mensajes, tool calls y resultados,
+  uso, rechazos del catálogo, acciones de superficie y aprobaciones pendientes. Tiene filtros,
+  follow tail, copia y JSON crudo. La duración de una tool se mide en vivo; no se reconstruye tras
+  recargar porque el log no guarda marcas de tiempo.
+- El composer mantiene un borrador por sesión (`localStorage`) y lo restaura al cambiar de sesión;
+  el smoke lo verifica. La cola del run y el botón de parar están implementados sobre el mismo envío
+  —al completarse el run se envía el primero; cancelar o fallar no lo dispara—, pero no tienen una
+  prueba de extremo a extremo en el smoke: el stub de arranque no produce un run largo. Adjuntos,
+  menciones y comandos quedan fuera.
+- Cambiar de sesión y volver conserva el borrador de cada una; la recarga reconstruye la misma
+  sesión y sus superficies, y el smoke no registra excepciones JavaScript.
+- La suite pura cubre la derivación: turnos, pareja llamada/resultado, rechazo con código y `path`,
+  acción de superficie y filtros (`web/tests/trajectory.test.ts`).
+
 ---
 
 ## 6. Fuera del prototipo
@@ -479,6 +508,10 @@ stub de Chat Completions que dibuja una ficha, dispara una tool directa y un tur
 - Bindings A2A y MCP; el transporte es SSE + POST.
 - `openUrl` y funciones con `requiresUserActivation`.
 - Tema en `createSurface`: no existe en v1.0; el estilo es 100 % del renderer y los tokens.
+- Reenvío `@ui:` desde el composer (diferido en D296); la tool `read_ui` sigue en el host.
+- Adjuntos, menciones `@` y comandos `/` del composer: el host no expone API para ellos.
+- Preview y aprobación de recetas en el perfil, y descarte automático de la superficie parcial de un
+  turno cancelado.
 
 ---
 
