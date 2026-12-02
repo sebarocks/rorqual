@@ -12,6 +12,7 @@ import indexHtml from "../../../web/basic/index.html" with { type: "text" }
 import apiJs from "../../../web/basic/lib/api.js" with { type: "text" }
 import approvalJs from "../../../web/basic/lib/approval.js" with { type: "text" }
 import confirmJs from "../../../web/basic/lib/confirm.js" with { type: "text" }
+import executionModesJs from "../../../web/basic/lib/execution-modes.js" with { type: "text" }
 import markdownJs from "../../../web/basic/lib/markdown.js" with { type: "text" }
 import modelCatalogJs from "../../../web/basic/lib/model-catalog.js" with { type: "text" }
 import providerSettingsCss from "../../../web/basic/lib/provider-settings.css" with { type: "text" }
@@ -53,6 +54,7 @@ const TABLE: AssetTable = assetTableFromTexts({
   "basic/lib/api.js": apiJs,
   "basic/lib/approval.js": approvalJs,
   "basic/lib/confirm.js": confirmJs,
+  "basic/lib/execution-modes.js": executionModesJs,
   "basic/lib/markdown.js": markdownJs,
   "basic/lib/model-catalog.js": modelCatalogJs,
   "basic/lib/provider-settings.css": providerSettingsCss,

@@ -418,8 +418,11 @@ El servidor usa `--token` o `RORQUAL_HTTP_TOKEN`; sin ninguno genera un token y 
 
 **Vista de sesión (M6, M8, M9).** `GET /sessions/:id` devuelve una proyección con `id`, `createdAt`,
 `workspace?`, `profile?`, `model?`, `catalog?`, `mode`, `status`, `messages`, `lastSeq`,
-`approvals`, `approvalScopes`, `containment?`, `usage?`, `compaction?` y `prompt?`, que reúne lo que
-un cliente necesita sin conocer la composición del árbol. `usage` es la estimación del contexto y
+`approvals`, `approvalScopes`, `approvalMode?`, `containment?`, `usage?`, `compaction?` y `prompt?`,
+que reúne lo que un cliente necesita sin conocer la composición del árbol. `approvalMode` es `ask` o
+`auto` y viaja si la composición monta `approval`: la sesión montada informa su estado vivo y la
+cerrada, el modo con que nació, así que el cliente no deduce el silencio por la ausencia de tarjetas.
+`usage` es la estimación del contexto y
 los totales de tokens del historial; `compaction` la última frontera; `prompt` las secciones
 replegadas. No monta la sesión: si no está abierta, las aprobaciones vienen vacías porque no hay
 servicio vivo que consultar. `GET /sessions` sirve el listado agrupado por `workspace`, con el
@@ -484,7 +487,11 @@ Atajo de desarrollo: `deno task example:<host>:ui`.
 
 `web-a2ui` es la composición en paralelo: reutiliza el carrier y sirve su cliente en `web/a2ui/`,
 con el catálogo en `/a2ui/catalog.json`. Arranca con `hosts/deno/bin.ts web-a2ui` (o
-`deno task rorqual web-a2ui`); la raíz redirige a `/a2ui/`.
+`deno task rorqual web-a2ui`); la raíz redirige a `/a2ui/`. Su shell elige el **modo de ejecución**
+al crear la sesión —igual que `web-basic`— y la cabecera muestra el modo y, si la sesión no pregunta,
+«sin aprobaciones». La composición `a2ui` nace en **modo automático de aprobación** —las sesiones
+autorizan sin preguntar y cada operación queda auditada—; un perfil la vuelve a preguntas con
+`capabilities.approval.auto: false` (ver «Modo automático»).
 
 Abre el **enlace de lanzamiento** que imprime el bin: deja la cookie `HttpOnly` y redirige al
 cliente. Es de un solo uso y vive en memoria del proceso, así que reiniciar emite uno nuevo; el
@@ -497,7 +504,8 @@ Desde el cliente: barra lateral de sesiones agrupadas por workspace (crear, sele
 dos pasos, cuarentena de archivos ilegibles), panel de conversación con historial, tool calls,
 aprobaciones con sus ámbitos, texto en vuelo de `run.delta`, envío y cancelación del run. **Nueva**
 abre un diálogo que elige el **modo de ejecución** (`read-only`, `workspace-write`, `full`); el modo
-se fija al crear la sesión y no se cambia en caliente. El pie de la barra lateral tiene **Ajustes**,
+se fija al crear la sesión y no se cambia en caliente. La cabecera dice el modo y, en una sesión con
+aprobación automática, añade «sin aprobaciones». El pie de la barra lateral tiene **Ajustes**,
 un modal con pestañas a la izquierda: **Proveedores** y **Tema**.
 
 **Proveedores** muestra el modelo predeterminado arriba y una fila por ruta; cada fila abre un editor
@@ -678,6 +686,8 @@ explícito siempre gana, así que `--profile minimal` es la vuelta al contexto s
 | `--show <modo> --profile <nombre>` | Valida la selección y el cierre **sin montar**; `--json` lo da como dato. |
 | `--local`                          | Mueve sesiones, extensiones y reglas a `<workspace>/.rorqual`.            |
 | `--sessions <dir>`                 | Fija la raíz de sesiones; gana al perfil y al home.                       |
+| `--execution-mode <modo>`          | Modo de ejecución de las sesiones nuevas.                                 |
+| `--approve-all`                    | Autoriza sin preguntar; cada operación queda auditada.                    |
 | `--verbose`                        | Imprime la auditoría de cada petición al proveedor: ruta, origen, estado. |
 
 Reglas que conviene conocer:
@@ -693,6 +703,8 @@ Reglas que conviene conocer:
 - **`approval.policy` es una tabla por clase de operación** (`shell`, `fs.write`, `fs.delete`,
   `fs.patch`, `web.fetch`, `web.mutate`, `extension.install`, las que declare el despliegue). Lo
   omitido decide `ask`; la política decide primero y las reglas persistentes solo afinan el `ask`.
+  `approval.auto` —un booleano— pone la sesión en modo automático: convierte el `ask` en `allow`,
+  audita cada autorización y deja pasar los `deny`.
 - **La composición por defecto es `minimal`.** Un perfil es la forma de elegir `capabilities`, que
   monta `approval`, `fs` escribible con sus tools y las extensiones cuando hay store. `delegating`
   es la misma composición más subagentes (M11): registra `subagent_explore` —solo lectura— y
@@ -1176,10 +1188,11 @@ con otro `result`) o vetarlo (`veto(motivo)`).
 Las aprobaciones tienen su propio registro durable: la capacidad `approval` despacha el hook
 `approval.settled` al cerrar una solicitud y el store lo escribe como `{"type":"approval",…}` antes
 de que la operación que esperaba la decisión continúe. El registro lleva `approvalId`, `kind`,
-`summary`, `outcome`, `reason`, `decidedBy` (cliente, plazo, cancelación o desmontaje) y, cuando la
-operación instala un artefacto, `artifact` con `id@hash` y su ámbito. El input no se guarda
-completo: `inputDigest` es su SHA-256 canónico. Se lee en `SessionEntryInfo.approval` y no entra al
-transcript. Un componente de auditoría puede observar el mismo hook.
+`summary`, `outcome`, `reason`, `decidedBy` (cliente, plazo, cancelación, desmontaje o modo
+automático) y, cuando la operación instala un artefacto, `artifact` con `id@hash` y su ámbito. El
+input no se guarda completo: `inputDigest` es su SHA-256 canónico. Se lee en
+`SessionEntryInfo.approval` y no entra al transcript. Un componente de auditoría puede observar el
+mismo hook.
 
 ### Autorización
 
@@ -1236,10 +1249,43 @@ registro `approval` del `.jsonl` dice el ámbito efectivo y, si falló, `ruleErr
   `/rules` y `/revoke <ruleId>`. El cliente web muestra «Recordar para este workspace» cuando
   `GET /sessions/:id` incluye `"workspace"` en `approvalScopes` (la vista de M6).
 - **Almacenamiento:** `rules.jsonl` append-only con líneas `rule`/`revoke`, filtrado por workspace y
-  tolerante a líneas corruptas. El ámbito `session` («solo esta conversación») queda diferido.
+  tolerante a líneas corruptas. El ámbito `session` de una decisión («solo esta conversación») queda
+  diferido; el modo automático de la sesión es otra cosa (ver abajo).
 - **Límite:** el workspace se identifica por la ruta que pasa el entrypoint; una ruta reutilizada
   por otro proyecto ve las reglas del anterior, la misma limitación que la agrupación de sesiones
   (D119). La cuenta explícita de workspace la resolverá.
+
+### Modo automático (sin preguntas)
+
+Una sesión puede autorizar sin publicar solicitudes. No es una tabla de política por clase —eso es
+`approval.policy`— sino un **modo de la sesión**: convierte el `ask` de la política en `allow`, deja
+pasar los `deny` y **audita cada autorización** con `decidedBy: "auto"`, así que el `.jsonl` dice qué
+se permitió y con qué huella aunque nadie haya visto una tarjeta. La vista de la sesión lo publica
+como `approvalMode: "auto"` —la sesión montada informa su estado vivo; la cerrada, el modo del
+lanzamiento—, la cabecera de los clientes agrega «sin aprobaciones» y el lanzador lo anuncia al
+arrancar.
+
+- **Al lanzar:** `--approve-all` fuerza el modo automático en las sesiones nuevas. Exige una
+  composición que monte `approval` (los perfiles `dev` y `a2ui` la montan; `minimal` no).
+- **Por perfil:** `capabilities.approval.auto` en `profile.json`. Un `auto` declarado siempre gana y
+  `--approve-all` pisa lo que diga el perfil, solo eso:
+
+  ```json
+  {
+    "v": 2,
+    "plugins": [{ "id": "a2ui" }],
+    "mode": "web-a2ui",
+    "capabilities": { "approval": { "auto": false } }
+  }
+  ```
+
+- **Por defecto:** la composición `a2ui` —la del modo `web-a2ui`— nace en modo automático (D309);
+  ese `false` del ejemplo es la vuelta a preguntar.
+- **Lo que no concede:** instalar o actualizar un artefacto (`extension.install`) sigue pidiendo la
+  decisión de una persona (D167), y la contención no cambia: ni el `fs`, ni la allowlist del `shell`,
+  ni la red se amplían por autorizar sin preguntar. Mientras el modo está activo las reglas del
+  workspace no se consultan, porque afinan el `ask`.
+- **En vivo:** `approval.update({ auto })` cambia el modo de la sesión para la operación siguiente.
 
 ### Contención y modos (M3)
 

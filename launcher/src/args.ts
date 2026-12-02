@@ -20,7 +20,13 @@ import type {
 } from "./contracts.ts"
 import { invalidSelectionError, unknownModeError, usageError } from "./errors.ts"
 
-/** Flags que comparten todos los modos y que aterrizan en `Selection.root`. */
+/**
+ * Flags que comparten todos los modos.
+ *
+ * Casi todos aterrizan en `Selection.root`; `--approve-all` aterriza en `Selection.capabilities`
+ * (`approval.auto: true`) porque es una decisión sobre la autoridad de la sesión, no sobre el árbol
+ * del proceso.
+ */
 export const ROOT_FLAGS: readonly FlagSpec[] = [
   {
     name: "sessions",
@@ -43,6 +49,12 @@ export const ROOT_FLAGS: readonly FlagSpec[] = [
         throw usageError("--execution-mode must be read-only, workspace-write or full")
       }
     },
+  },
+  {
+    name: "approve-all",
+    kind: "boolean",
+    description: "Autoriza sin preguntar las operaciones de la sesión; cada una queda auditada",
+    default: false,
   },
   {
     name: "local",
@@ -286,6 +298,7 @@ function parseModeFlags<P extends LauncherPorts>(
   }
 
   const root = readRoot(provided, seed)
+  const capabilities = readCapabilities(seed?.capabilities, provided.get("approve-all") === true)
   const options: Record<string, unknown> = {}
   for (const spec of specs) {
     if (ROOT_FLAGS.includes(spec) || spec.secret) continue
@@ -302,7 +315,7 @@ function parseModeFlags<P extends LauncherPorts>(
     options,
     source: seed?.source ?? { kind: "argv" },
     composition: seed?.composition ?? "minimal",
-    ...(seed?.capabilities === undefined ? {} : { capabilities: seed.capabilities }),
+    ...(capabilities === undefined ? {} : { capabilities }),
   }
   composition.validate?.(selection.options, secrets)
   if (!isJsonSerializable(selection)) {
@@ -355,6 +368,26 @@ function readRoot(
     local: provided.get("local") === true,
     verbose: provided.get("verbose") === true,
     ...(llm === undefined ? {} : { llm }),
+  }
+}
+
+/**
+ * Capacidades efectivas del lanzamiento.
+ *
+ * `--approve-all` es una decisión de la línea de comandos sobre la autoridad de la sesión, así que
+ * pisa lo que el perfil haya declarado en `approval.auto` y solo eso: las demás capacidades del
+ * perfil siguen valiendo. Si la composición no monta `approval`, la validación de la selección falla
+ * cerrada nombrando la capacidad, que es la respuesta honesta: el flag no puede conceder nada donde
+ * no hay puerta.
+ */
+function readCapabilities(
+  seed: Selection["capabilities"],
+  approveAll: boolean,
+): Selection["capabilities"] {
+  if (!approveAll) return seed
+  return {
+    ...(seed ?? {}),
+    approval: { ...(seed?.approval ?? {}), auto: true },
   }
 }
 

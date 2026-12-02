@@ -227,6 +227,27 @@ Deno.test("a2ui: el perfil sembrado declara la composición a2ui", () => {
   assertEquals(A2UI_PROFILE.mode, "web-a2ui")
 })
 
+Deno.test("a2ui: la composición nace sin preguntas y el perfil puede pedirlas", () => {
+  const entry = a2uiComposition({
+    workspace: "/tmp/rorqual-a2ui",
+    fileSystem: {
+      pathStyle: "posix",
+      realPath: (path: string) => Promise.resolve(path),
+      stat: () => Promise.resolve({ isDirectory: true }),
+      // Un backend escribible produce `fs.write`, la clase que la política puede nombrar.
+      writeFileAtomic: () => Promise.resolve("created"),
+      remove: () => Promise.resolve(),
+    } as never,
+  })
+  // El default es de la entrada, no del perfil: un home con el perfil anterior también lo recibe.
+  assertEquals(entry.options?.({}), { approval: { auto: true } })
+  // Un `auto` declarado gana en las dos direcciones, y la política del perfil no se pisa (D309).
+  assertEquals(entry.options?.({ approval: { auto: false } }), { approval: { auto: false } })
+  assertEquals(entry.options?.({ approval: { policy: { "fs.write": "deny" } } }), {
+    approval: { auto: true, policy: { "fs.write": "deny" } },
+  })
+})
+
 Deno.test("a2ui: el prompt del catálogo explica el camino de una acción", () => {
   const prompt = catalogPrompt(catalogDocument)
   assertStringIncludes(prompt, "action.event.name")

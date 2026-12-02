@@ -319,6 +319,15 @@ export async function launch<P extends LauncherPorts>(
       loaded,
       deferredPreflight ? PROVIDER_PREFLIGHT_MESSAGE : undefined,
     )
+    // El modo automático de aprobación no es una preferencia silenciosa: se anuncia al arrancar para
+    // que quien abre la sesión sepa que no va a ver tarjetas de confirmación. Se lee lo montado y no
+    // la selección, porque la composición puede poner el default (`a2ui`).
+    if (handle.capabilities?.approval?.auto === true) {
+      report(
+        `${config.host}: aprobaciones automáticas: las sesiones nuevas autorizan sin preguntar y ` +
+          "cada operación queda auditada en el registro de la sesión",
+      )
+    }
   } catch (error) {
     // Un fallo de composición se informa igual que uno del driver: `LaunchError` decide el código
     // y cualquier otro error —una capacidad que no puede aplicarse, un puerto que revienta— sale

@@ -9,6 +9,7 @@ import type { Component, Context, ModuleImporter } from "@stroma/core"
 import type { Closure, ExtensionMount } from "@rorqual/harness"
 import type {
   ApprovalRuleStore,
+  CapabilityOptions,
   Credentials,
   ExecutionMode,
   ExtensionStoreFactory,
@@ -343,6 +344,14 @@ export interface Composition<P extends LauncherPorts> {
 export interface Handle {
   readonly ctx: Context
   readonly selection: Selection
+  /**
+   * Opciones por capacidad ya validadas, con los defaults de la composición aplicados (M13.3).
+   *
+   * Es lo que se montó de verdad, que no siempre es lo que la selección declara: la composición
+   * `a2ui` pone `approval.auto` cuando el perfil no lo dice. El lanzador lo lee para anunciar
+   * decisiones que no están en la línea de comandos.
+   */
+  readonly capabilities?: CapabilityOptions
   /** Copia de `Composition.start`, si existe. */
   readonly start?: () => Promise<void>
   /** Idempotente: retirar dos veces no falla ni vuelve a revertir. */

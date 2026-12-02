@@ -198,6 +198,41 @@ Deno.test("composición: la política solo nombra clases que la composición pro
   assertThrows(() => rich.options?.({ approval: { policy: 4 } } as never), TypeError)
 })
 
+Deno.test("composición: approval.auto es un booleano del perfil", () => {
+  const rich = entry()
+  assertEquals(rich.options?.({ approval: { auto: true } }), { approval: { auto: true } })
+  assertEquals(rich.options?.({ approval: { auto: false } }), { approval: { auto: false } })
+  assertThrows(
+    () => rich.options?.({ approval: { auto: "sí" } } as never),
+    TypeError,
+    "approval.auto must be a boolean",
+  )
+})
+
+Deno.test("composición: approval.auto llega al servicio de la sesión", async () => {
+  const ctx = Context.create()
+  await ctx.use(eventsComponent()).await()
+  const llm = { complete: () => Promise.resolve({ content: "ok" }) }
+  await ctx.use(llmProvider(llm)).await()
+  await ctx.use(modelsProvider(staticModels([{ ref: TEST_MODEL, llm }], { default: TEST_MODEL })))
+    .await()
+  await ctx.use(toolsProvider([])).await()
+  await ctx.use(sessionStoreComponent({
+    directory: "/sessions",
+    model: TEST_MODEL,
+    workspace: "/workspace",
+    fileSystem: new MemorySessionFileSystem(),
+    composition: entry().build({ approval: { auto: true } }).map((node) => node.component),
+  })).await()
+  try {
+    const managed = await ctx.sessionStore.create()
+    // La opción del perfil es la que monta el componente: el modo automático se lee del servicio.
+    assertEquals(managed.service("approval")?.auto(), true)
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
 Deno.test("composición: kinds suma las clases que declara el despliegue", () => {
   const rich = entry({ kinds: ["db.write"] })
   assert(rich.kinds?.includes("db.write"), "the deployment kinds must be declared")

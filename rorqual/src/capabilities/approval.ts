@@ -18,6 +18,11 @@
  * - Una solicitud se resuelve una sola vez, por decisión del cliente (`resolve`), por plazo
  *   (`timeoutMs`, con `defaultOutcome`) o por cancelación del run. Una decisión de un solo uso:
  *   `scope` admite hoy únicamente `once`.
+ * - `auto` —el modo automático de la sesión— concede el `ask` de la política sin publicar una
+ *   solicitud y **audita cada autorización** con `decidedBy: "auto"`, así que el modo no esconde lo
+ *   que hizo. Un `deny` de la política sigue negando, las reglas del workspace no se consultan —son
+ *   un afinado del `ask`— y las clases exentas (`AUTO_EXEMPT_KINDS`) siguen preguntando: una
+ *   aprobación de despliegue no se concede en bloque (D167).
  * - Falla cerrado: sin decisión `allowed` y sin política que la conceda, la tool no se ejecuta.
  *   `defaultOutcome` por defecto es `denied`, y solo admite desenlaces que **no** autorizan: un
  *   plazo que autoriza es fail-open y se expresa con una política `allow`, no como valor por
@@ -57,6 +62,7 @@ import type {
   ApprovalAudit,
   ApprovalDecision,
   ApprovalDecisionSource,
+  ApprovalOperation,
   ApprovalOutcome,
   ApprovalPolicy,
   ApprovalPolicyUpdate,
@@ -93,10 +99,27 @@ const DEFAULT_TIMEOUT_MS = 5 * 60_000
  */
 export const MAX_TIMEOUT_MS = 2 ** 31 - 1
 
+/**
+ * Clases que el modo automático **no** cubre.
+ *
+ * Instalar o actualizar un artefacto exige que una persona apruebe ese `id@hash` (D167): concederlo
+ * en bloque convertiría la tarjeta en un sello de goma y el artefacto se aprobaría a sí mismo.
+ */
+export const AUTO_EXEMPT_KINDS: readonly string[] = Object.freeze(["extension.install"])
+
 /** Clase de operación y contexto que la política recibe para decidir: ver `contracts.ts`. */
 
 export interface ApprovalOptions {
   readonly policy?: ApprovalPolicy
+  /**
+   * Autoriza sin preguntar desde el arranque (`true`), o pregunta según la política (`false`).
+   *
+   * Es el modo automático de la sesión: cada autorización queda auditada con `decidedBy: "auto"` y
+   * las clases de `AUTO_EXEMPT_KINDS` siguen consultando. Se puede cambiar en vivo con
+   * `update({ auto })`; el perfil lo declara en `capabilities.approval.auto` y el lanzador lo fuerza
+   * con `--approve-all`.
+   */
+  readonly auto?: boolean
   /**
    * Plazo máximo para resolver una solicitud, en milisegundos. Por defecto 5 minutos.
    *
@@ -126,6 +149,7 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
     throw new TypeError("policy must be a function")
   }
   const initialPolicy = options.policy ?? (() => "ask" as const)
+  const initialAuto = readAuto(options.auto ?? false)
   const createId = options.createId ?? (() => crypto.randomUUID())
 
   return {
@@ -147,6 +171,7 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
       let policy: ApprovalPolicy = initialPolicy
       let timeoutMs = initialTimeoutMs
       let defaultOutcome = initialDefaultOutcome
+      let auto = initialAuto
 
       const publish = (event: HarnessEvent): void => ctx.events.publish(event)
 
@@ -247,6 +272,36 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
         return true
       }
 
+      /**
+       * Audita una autorización del modo automático.
+       *
+       * El modo no publica `approval.requested` —no hay nadie a quien preguntar—, pero deja el mismo
+       * registro durable que una decisión de cliente, con `decidedBy: "auto"`: la sesión que no
+       * pregunta tampoco esconde lo que hizo. Un fallo del observador no cambia el desenlace —la
+       * política ya concedió el permiso— y no se convierte en una denegación tardía.
+       */
+      const auditAuto = async (
+        operation: ApprovalOperation,
+        inputDigest: string | undefined,
+      ): Promise<void> => {
+        const audit: ApprovalAudit = {
+          approvalId: createId(),
+          kind: operation.kind,
+          ...(operation.tool === undefined ? {} : { tool: operation.tool }),
+          summary: operation.summary,
+          outcome: "allowed",
+          reason: `session auto-approval for ${operation.kind}`,
+          ...(inputDigest === undefined ? {} : { inputDigest }),
+          decidedBy: "auto",
+          ...(operation.artifact === undefined ? {} : { artifact: operation.artifact }),
+        }
+        try {
+          await ctx.events.serial("approval.settled", audit)
+        } catch {
+          // El registro es observación: no puede tumbar una autorización ya concedida.
+        }
+      }
+
       const service: ApprovalService = {
         async authorize(operation, signal) {
           // La política es una función de la aplicación: decide por clase de operación y por los
@@ -275,6 +330,16 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
             }
           }
           const inputDigest = await approvalInputDigest(operation.input)
+          // Modo automático: el `ask` de la política se concede sin publicar una solicitud, pero se
+          // audita cada autorización. Las clases exentas siguen preguntando (D167) y las reglas del
+          // workspace no se consultan: son un afinado del `ask`, no una autoridad paralela.
+          if (auto && !AUTO_EXEMPT_KINDS.includes(operation.kind)) {
+            await auditAuto(operation, inputDigest)
+            return {
+              outcome: "allowed",
+              reason: `session auto-approval for ${operation.kind}`,
+            }
+          }
           // Las reglas del workspace afinan el caso `ask`: la política de código ya decidió `allow`
           // o `deny` y no se toca. Se comparan por operación exacta —clase, tool y huella—, así que
           // aprobar un `git status` no aprueba un `git push`. Un almacén ilegible no autoriza nada:
@@ -377,11 +442,13 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
         // Lectura de la autoridad viva (M11): devuelve la función actual y no una copia, así que un
         // árbol derivado que la degrade ve los `update` posteriores.
         policy: () => policy,
+        auto: () => auto,
         update(patch) {
           // El parche se lee contra la lista de claves de política: `createId` —identidad del
           // provider— no está y un intento de cambiarla falla en vez de fingir una actualización.
           const checked = readPolicyPatch<ApprovalPolicyUpdate>("approval", patch, [
             "policy",
+            "auto",
             "timeoutMs",
             "defaultOutcome",
           ])
@@ -391,6 +458,7 @@ export function approvalComponent(options: ApprovalOptions = {}): Component {
             }
             policy = checked.policy
           }
+          if (checked.auto !== undefined) auto = readAuto(checked.auto)
           if (checked.timeoutMs !== undefined) timeoutMs = readTimeout(checked.timeoutMs)
           if (checked.defaultOutcome !== undefined) {
             defaultOutcome = readDefaultOutcome(checked.defaultOutcome)
@@ -523,5 +591,16 @@ function readDefaultOutcome(value: unknown): Extract<ApprovalOutcome, "denied" |
   if (value !== "denied" && value !== "cancelled") {
     throw new Error("defaultOutcome must be 'denied' or 'cancelled'")
   }
+  return value
+}
+
+/**
+ * Valida el modo automático: un booleano explícito.
+ *
+ * Lo usan el montaje y `update`. Un valor que no sea booleano se rechaza en vez de leerse por
+ * verdad: el modo cambia quién autoriza, y `"false"` o `0` no pueden convertirse en un sí.
+ */
+function readAuto(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new TypeError("auto must be a boolean")
   return value
 }

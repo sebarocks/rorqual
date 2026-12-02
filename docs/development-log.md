@@ -4576,3 +4576,72 @@ deadline por delegación, no otro número.
 `deno lint` sobre lo tocado en 0. `test` (1641) y `test:node` (1641), `test:modes:deno` (26),
 `test:modes:node` (21) y `test:modes:bun` (21) en 0. La prueba nueva del hijo con 21 rondas de tools
 comprueba que termina en la 22 con `completed`.
+
+## La sesión puede autorizar sin preguntar (D309)
+
+**D309 · El modo automático concede el `ask` de la política, audita cada autorización y deja
+`extension.install` a una persona.** El shell A2UI cortaba cada turno con una tarjeta de
+confirmación por llamada: el cliente no tenía un botón de «permitir todo» y la opción de recordar
+—que existe en `web-basic` y ata la operación exacta— no cambiaba el trato para un `run_command` con
+otro argumento. Las reglas del workspace no eran la respuesta: afinan el `ask` por operación exacta;
+lo que faltaba era una **decisión de sesión**. El corpus la tiene (el auto-approve por grupo de Kilo
+Code, el «siempre permitir» de los IDE) y este repo solo ofrecía la tabla de política del perfil,
+que se fija al lanzar y no se puede leer desde la vista de la sesión.
+
+**Dónde vive.** La capacidad `approval` gana un estado `auto` y `ApprovalService.auto()`. En
+`authorize`, un `ask` con el modo activo se concede sin publicar `approval.requested` y deja el
+mismo registro durable que una decisión de cliente, con `decidedBy: "auto"`: el modo no es silencio,
+es una autorización automática que el `.jsonl` puede contar. Un `deny` de la política sigue negando,
+las reglas del workspace no se consultan —son un afinado del `ask`, no una autoridad paralela— y
+`AUTO_EXEMPT_KINDS` deja `extension.install` fuera: esa tarjeta la firma una persona (D167). Los
+subagentes no heredan el modo. `update({ auto })` lo cambia en vivo, como el resto de la política
+viva (6.5).
+
+**Cómo se enciende.** El perfil lo declara en `capabilities.approval.auto` —validado como booleano
+en la composición—; `--approve-all` es un flag del lanzador que pisa ese valor y nada más, lo que
+permite `rorqual --approve-all repl` sobre el perfil `dev`. La composición `a2ui` pone `auto: true`
+cuando el perfil no lo declara: el default es del producto A2UI, no del home, así que un
+`profiles/a2ui/profile.json` sembrado antes de este cambio también lo recibe: la siembra de fábrica
+es no destructiva y el default no vive en el archivo del home. El lanzador lo anuncia al arrancar leyendo lo montado —no la selección,
+porque el default no está en la línea de comandos—, la vista de la sesión publica
+`approvalMode: "ask" | "auto"` y la cabecera de ambos clientes agrega «sin aprobaciones». El store
+lleva el modo como dato de lanzamiento, así que una sesión **cerrada** también lo informa —la
+montada informa su estado vivo— y el rótulo no desaparece al recargar.
+
+**Lo que se asume.** Autorizar sin preguntar es una decisión de despliegue visible, no un permiso
+nuevo: el `fs`, la allowlist del `shell` y la red no cambian, y la aprobación nunca fue contención
+(§1 de `confianza.md`). Un perfil que quiera el silencio lo pide; uno que no, declara
+`"auto": false`.
+
+**Validación.** `check` (todos los arneses) en 0. `deno fmt --check` sobre el código tocado en 0 y
+`deno lint` sobre él en 0. `test` (1653) y `test:node` (1653), `test:modes:deno` (26),
+`test:modes:node` (21) y `test:modes:bun` (21) en 0. `smoke:web` en 0 (36 comprobaciones) y
+`smoke:web-onboarding-cdp` con Chromium en 0, con la comprobación nueva de que la sesión A2UI nace
+sin preguntas y lo anuncia. Las pruebas nuevas cubren la autorización automática con su auditoría,
+el `deny` que el modo no revierte, la exención de `extension.install`, el cambio en vivo y la
+validación del booleano; en la composición, que la opción del perfil llega al servicio y que `a2ui`
+la pone por defecto; en la vista, el modo de una sesión cerrada y el del store.
+
+## El alta de web-a2ui elige el modo de ejecución (D310)
+
+**D310 · El shell A2UI ofrece el mismo selector de modo que `web-basic`, con una sola tabla de
+textos.** `POST /sessions` aceptaba `mode` desde M3 y la cabecera de A2UI ya lo mostraba, pero el
+shell llamaba `createSession({})`: toda sesión nacía con el default del despliegue y no había forma
+de pedir `read-only` ni `workspace-write` desde el cliente. El texto de los modos vivía además
+duplicado en `web/basic/app.js`, y copiarlo a A2UI habría permitido que la misma opción prometiera
+dos cosas distintas.
+
+**Qué se hizo.** El diálogo **Nueva** de A2UI es el de `web-basic`: `GET /execution-modes` llena el
+selector, un modo que el host no aplica se lista deshabilitado y la ayuda sigue a la selección. La
+presentación (`MODE_TEXT`, `modeLabel`, `modeHelp`) pasa a `web/basic/lib/execution-modes.js`, que
+se sirve en `/lib/` y comparten los dos clientes; la frase de `full` deja de prometer aprobación por
+llamada —habla de la contención, que es lo que el modo decide— porque una composición puede nacer en
+modo automático (D309) y el modo de autorización lo dice la cabecera.
+
+**Lo que se asume.** El modo se fija al crear: cambiarlo durante la conversación exige recomponer la
+sesión, que ninguna ruta ofrece hoy. La cabecera muestra el modo elegido y «sin aprobaciones» cuando
+la sesión no pregunta.
+
+**Validación.** Igual que D309 en suites y humo. El humo CDP cubre el diálogo (los tres modos, la
+ayuda que sigue a la selección), la creación con `workspace-write` y que la cabecera anuncie el modo
+y el silencio de aprobaciones; la prueba de la composición fija el default y el override del perfil.

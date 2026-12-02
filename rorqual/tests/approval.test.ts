@@ -5,7 +5,7 @@
  * una inferencia. Los plazos son reales pero cortos, y los ids se inyectan para que las aserciones
  * sean deterministas. Los transportes (HTTP, CLI, web) se prueban en sus propios archivos.
  */
-import { assert, assertEquals } from "@std/assert"
+import { assert, assertEquals, assertThrows } from "@std/assert"
 import { type Component, Context } from "@stroma/core"
 import {
   agentComponent,
@@ -1146,4 +1146,124 @@ Deno.test("policy() devuelve la política viva, no una copia del montaje", async
   ctx.approval.update({ policy: () => "deny" })
   assertEquals(ctx.approval.policy()(context), "deny")
   await ctx.fiber.dispose()
+})
+
+/* ---- Modo automático de la sesión ------------------------------------ */
+
+Deno.test("el modo automático autoriza sin publicar una solicitud y deja la auditoría", async () => {
+  const guard = guardedTool()
+  const files = new MemorySessionFileSystem()
+  const events: string[] = []
+  const ctx = await setup({
+    composition: [
+      approvalComponent({ auto: true }),
+      sessionTools(guard.definition),
+      agentComponent(),
+    ],
+    sessionId: "auto-allow",
+    fileSystem: files,
+  })
+  ctx.events.subscribe((event) => events.push(event.type))
+  const session = await ctx.sessionStore.create()
+  const run = await ctx.runManager.start(session.id, "run it")
+  assertEquals(await run.done, { status: "completed", answer: "done" })
+
+  // La tool corre sin tarjeta: el modo automático concede el `ask` de la política.
+  assertEquals(guard.executions(), 1)
+  assertEquals(events.includes("approval.requested"), false)
+  // Pero no es silencio: el registro durable dice quién autorizó y con qué huella.
+  const audit = approvalAudit(files, "auto-allow")
+  assertEquals(audit.decidedBy, "auto")
+  assertEquals(audit.outcome, "allowed")
+  assertEquals(audit.kind, "shell")
+  assertEquals(audit.tool, "run_command")
+  assertEquals(typeof audit.approvalId, "string")
+  assertEquals(typeof audit.inputDigest, "string")
+  assertEquals(audit.scope, undefined)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el modo automático no revierte una política deny", async () => {
+  const guard = guardedTool()
+  const ctx = await setup({
+    composition: [
+      approvalComponent({ auto: true, policy: () => "deny" }),
+      sessionTools(guard.definition),
+      agentComponent(),
+    ],
+    sessionId: "auto-deny",
+  })
+  const session = await ctx.sessionStore.create()
+  const run = await ctx.runManager.start(session.id, "run it")
+  assertEquals(await run.done, { status: "completed", answer: "done" })
+
+  // `auto` solo sustituye el `ask`: la política de código sigue decidiendo (D309).
+  assertEquals(guard.executions(), 0)
+  assertEquals(toolResult(session).includes("denied: policy denies shell"), true)
+  await ctx.fiber.dispose()
+})
+
+Deno.test("el modo automático sigue preguntando por instalar un artefacto", async () => {
+  const guard = guardedTool({ kind: "extension.install" })
+  const files = new MemorySessionFileSystem()
+  const ctx = await setup({
+    composition: [
+      approvalComponent({ auto: true, createId: () => "install-1" }),
+      sessionTools(guard.definition),
+      agentComponent(),
+    ],
+    sessionId: "auto-install",
+    fileSystem: files,
+  })
+  const requested = waitFor(ctx, "approval.requested")
+  const session = await ctx.sessionStore.create()
+  const run = await ctx.runManager.start(session.id, "run it")
+  const event = await requested
+  assertEquals(event.type === "approval.requested" && event.request.id, "install-1")
+  assertEquals(event.type === "approval.requested" && event.request.kind, "extension.install")
+
+  const approval = await approvalOf(ctx, session.id)
+  assertEquals(approval.resolve("install-1", { outcome: "allowed" }), true)
+  assertEquals(await run.done, { status: "completed", answer: "done" })
+  assertEquals(guard.executions(), 1)
+  // La aprobación de despliegue es una decisión de una persona, no del modo automático (D167).
+  const audit = approvalAudit(files, "auto-install")
+  assertEquals(audit.decidedBy, "client")
+  await ctx.fiber.dispose()
+})
+
+Deno.test("update cambia el modo automático en vivo y rechaza un valor que no es booleano", async () => {
+  const ctx = await setup({
+    composition: [approvalComponent(), agentComponent()],
+    sessionId: "auto-live",
+  })
+  const session = await ctx.sessionStore.create()
+  const approval = await approvalOf(ctx, session.id)
+
+  // Sin opción, la sesión pregunta: `auto()` es la lectura viva del modo.
+  assertEquals(approval.auto(), false)
+  approval.update({ auto: true })
+  assertEquals(approval.auto(), true)
+  assertEquals(
+    await approval.authorize({ sessionId: session.id, kind: "shell", summary: "run" }),
+    { outcome: "allowed", reason: "session auto-approval for shell" },
+  )
+  approval.update({ auto: false })
+  assertEquals(approval.auto(), false)
+
+  // El modo cambia quién autoriza: un valor que no es booleano no puede leerse por verdad.
+  assertThrows(
+    () => approval.update({ auto: "yes" } as never),
+    TypeError,
+    "auto must be a boolean",
+  )
+  await ctx.fiber.dispose()
+})
+
+Deno.test("approvalComponent valida el modo automático en el montaje", () => {
+  assertThrows(
+    () => approvalComponent({ auto: "yes" as never }),
+    TypeError,
+    "auto must be a boolean",
+  )
 })

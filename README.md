@@ -54,13 +54,14 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert` (JSR).
 - Subagentes en proceso (M11): `subagent_explore` y `subagent_work` en la composición `delegating`,
   con la autoridad del padre heredada y degradada y sin abrir solicitudes de aprobación.
 - Sesiones JSONL v6 con agrupación por workspace, `fork`, `clone`, cuarentena y recarga.
-- Aprobación `allow`/`deny`/`ask`, reglas por workspace y auditoría durable.
+- Aprobación `allow`/`deny`/`ask`, reglas por workspace, auditoría durable y modo automático de
+  sesión (`--approve-all`) que audita cada autorización. `web-a2ui` nace en modo automático.
 - Contención `read-only`, `workspace-write` y `full` con reporte de enforcement; en Linux,
   `workspace-write` envuelve los procesos de `shell` en `bwrap`.
 - Modos `acp` (agente para editores), `ask`, `repl`, `serve`, `web-basic` (cliente básico),
   `web-a2ui` (cliente A2UI) y `profile`, con API HTTP+SSE.
 - Cliente web estático: sesiones, markdown, tool results plegados, aprobaciones, alta con modo y
-  modelo, y detalle de sesión.
+  modelo, y detalle de sesión; el shell A2UI elige el modo de ejecución al crear y lo muestra.
 - Deno, Node y Bun con el mismo contrato de plataforma.
 
 ## Verificación rápida

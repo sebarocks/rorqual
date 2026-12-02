@@ -71,6 +71,14 @@ aprobaciones— con filtros, _follow tail_, copia y JSON crudo; la duración de 
 vivo y no se reconstruye tras recargar. Adjuntos, menciones `@` y comandos `/` del composer quedan
 fuera. La aceptación está en §5.4 de [`prototipo.md`](prototipo.md).
 
+**Alta con modo y sin preguntas (D309, D310).** El shell elige el **modo de ejecución** al crear la
+sesión —el servidor ya aceptaba `mode` en el alta; faltaba la UI— y la cabecera muestra el modo
+elegido. La composición `a2ui` nace con `approval.auto: true`: el agente no interrumpe el turno con
+una tarjeta por llamada, cada autorización queda auditada en el `.jsonl` con `decidedBy: "auto"` y
+`extension.install` sigue preguntando. El perfil desactiva el modo con
+`capabilities.approval.auto: false`, y `--approve-all` lo enciende en cualquier modo que monte
+`approval`. Cambiar el modo durante la conversación queda fuera por ahora: se fija al crear.
+
 ## Relación
 
 - [`modo-serve.md`](../modo-serve.md) — `serve` y `web-basic` como composiciones de plugins.

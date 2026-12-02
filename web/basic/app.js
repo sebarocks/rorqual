@@ -13,6 +13,7 @@
 import { ApiError, createApi } from "./lib/api.js"
 import { formatApprovalDetails } from "./lib/approval.js"
 import { createConfirmation } from "./lib/confirm.js"
+import { modeHelp, modeLabel } from "./lib/execution-modes.js"
 import { markdownNodes } from "./lib/markdown.js"
 import { createProviderPanel } from "./lib/model-catalog.js"
 import { createSettingsTabs } from "./lib/settings-tabs.js"
@@ -159,36 +160,6 @@ const deleteConfirmations = createConfirmation({ onExpire: () => renderSessions(
  * llegando eso es cada pocos segundos (F4). Se vacía al cambiar de sesión.
  */
 const expandedResults = new Set()
-
-/**
- * Presentación de los modos de ejecución.
- *
- * El texto es parte de la promesa: `read-only` no ejecuta procesos (no es «shell de solo lectura»)
- * y `full` no es «sin límites» (el fs sigue acotado al workspace y la aprobación sigue activa).
- */
-const MODE_TEXT = Object.freeze({
-  "read-only": {
-    label: "Solo lectura",
-    help: "No escribe archivos ni ejecuta procesos. La red sigue disponible: no es una jaula.",
-  },
-  "workspace-write": {
-    label: "Escritura en el workspace",
-    help: "Los procesos corren aislados y solo escriben dentro del workspace.",
-  },
-  "full": {
-    label: "Acceso total (sin sandbox)",
-    help:
-      "Sin aislamiento de procesos. El fs sigue acotado al workspace y cada llamada sigue pasando por aprobación.",
-  },
-})
-
-function modeLabel(mode) {
-  return MODE_TEXT[mode]?.label ?? mode
-}
-
-function modeHelp(mode) {
-  return MODE_TEXT[mode]?.help ?? "Modo de ejecución del despliegue."
-}
 
 els.refresh.addEventListener("click", () => void loadSessions())
 els.newSession.addEventListener("click", () => void openCreateDialog())
@@ -1036,6 +1007,17 @@ function renderTitle() {
         class: "badge badge-mode",
         text: modeLabel(detail.mode),
         title: modeHelp(detail.mode),
+      }),
+    )
+  }
+  // El modo automático de aprobación tampoco se adivina por la falta de tarjetas: la vista de la
+  // sesión lo publica y la cabecera lo repite.
+  if (detail?.approvalMode === "auto") {
+    els.meta.append(
+      el("span", {
+        class: "badge badge-mode",
+        text: "sin aprobaciones",
+        title: "La sesión autoriza sin preguntar; cada operación queda auditada.",
       }),
     )
   }

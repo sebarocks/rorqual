@@ -215,6 +215,7 @@ Deno.test("parse: los flags del lanzador son estables", () => {
   assertEquals(ROOT_FLAGS.map((flag) => flag.name), [
     "sessions",
     "execution-mode",
+    "approve-all",
     "local",
     "verbose",
     "provider",
@@ -223,6 +224,32 @@ Deno.test("parse: los flags del lanzador son estables", () => {
     "routing",
     "json",
   ])
+})
+
+Deno.test("parse: --approve-all escribe approval.auto y el perfil no lo pisa", () => {
+  const seed: SelectionSeed = {
+    composition: "capabilities",
+    capabilities: {
+      fs: { maxBytes: 4096 },
+      approval: { policy: { "fs.write": "ask" }, auto: false },
+    },
+  }
+  const withFlag = parse(["repl", "--approve-all"], registry, seed)
+  if (withFlag.kind !== "selection") throw new Error(`expected a selection, got ${withFlag.kind}`)
+  // El flag gana al perfil, pero solo en `auto`: las demás opciones del perfil siguen valiendo.
+  assertEquals(withFlag.selection.capabilities, {
+    fs: { maxBytes: 4096 },
+    approval: { policy: { "fs.write": "ask" }, auto: true },
+  })
+
+  const without = parse(["repl"], registry, seed)
+  if (without.kind !== "selection") throw new Error(`expected a selection, got ${without.kind}`)
+  assertEquals(without.selection.capabilities, seed.capabilities)
+
+  // Un perfil sin bloque de aprobación recibe solo el modo automático.
+  const bare = parse(["repl", "--approve-all"], registry, { composition: "capabilities" })
+  if (bare.kind !== "selection") throw new Error(`expected a selection, got ${bare.kind}`)
+  assertEquals(bare.selection.capabilities, { approval: { auto: true } })
 })
 
 Deno.test("parse: --routing agrega sufijos al string exacto del modelo", () => {

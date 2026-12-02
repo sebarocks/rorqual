@@ -406,7 +406,28 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
       )
       await evaluate(`document.querySelector('#create-confirm').click()`)
     } else {
+      // El shell A2UI elige el modo de ejecución en el alta, como `web-basic` (D310).
       await evaluate(`document.querySelector('#new-session').click()`)
+      await until(
+        "diálogo de sesión A2UI",
+        async () => await evaluate(`document.querySelector('#new-session-dialog').open`),
+      )
+      check(
+        await evaluate(
+          `[...document.querySelectorAll('#create-mode option')].map((option) => option.value).join(',') === 'read-only,workspace-write,full'`,
+        ),
+        "el alta A2UI ofrece los tres modos de ejecución",
+      )
+      await evaluate(
+        `(() => { const select = document.querySelector('#create-mode'); select.value = 'workspace-write'; select.dispatchEvent(new Event('change')); return true })()`,
+      )
+      check(
+        await evaluate(
+          `document.querySelector('#create-mode-help').textContent.includes('aislados')`,
+        ),
+        "la ayuda del modo sigue a la selección",
+      )
+      await evaluate(`document.querySelector('#create-confirm').click()`)
     }
     const sessions = await until("sesión creada", async () => {
       const s = await evaluate(`(async()=>await (await fetch('/sessions')).json())()`)
@@ -429,6 +450,14 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
     )
     check(true, "sesión visible en interfaz")
     if (mode === "web-a2ui") {
+      // La composición `a2ui` nace con aprobación automática (D309): la cabecera lo dice en vez de
+      // dejar que el lector lo descubra por la ausencia de tarjetas.
+      check(
+        await evaluate(
+          `document.querySelector('#session-meta').textContent.includes('sin aprobaciones')`,
+        ),
+        "la sesión A2UI nace sin preguntas y lo anuncia",
+      )
       // El shell de A2UI tiene sidebar de sesiones y dos vistas montadas: la pestaña alterna
       // visibilidad, no destruye el canvas, y la trayectoria se deriva del log.
       check(
@@ -475,6 +504,11 @@ async function run(mode: string, options: { detect?: boolean } = {}) {
         `(() => { const input = document.querySelector('#input'); input.value = 'borrador A'; input.dispatchEvent(new Event('input')); return true })()`,
       )
       await evaluate(`document.querySelector('#new-session').click()`)
+      await until(
+        "diálogo de la segunda sesión",
+        async () => await evaluate(`document.querySelector('#new-session-dialog').open`),
+      )
+      await evaluate(`document.querySelector('#create-confirm').click()`)
       await until(
         "segunda sesión para el borrador",
         async () =>

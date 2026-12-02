@@ -51,6 +51,9 @@ export const ASSET_ENTRIES: readonly AssetEntry[] = Object.freeze([
   { route: "/lib/api.js", file: "basic/lib/api.js", contentType: JS },
   { route: "/lib/approval.js", file: "basic/lib/approval.js", contentType: JS },
   { route: "/lib/confirm.js", file: "basic/lib/confirm.js", contentType: JS },
+  // Presentación de los modos de ejecución: la comparten los dos clientes, porque los dos ofrecen
+  // el mismo selector (D310).
+  { route: "/lib/execution-modes.js", file: "basic/lib/execution-modes.js", contentType: JS },
   { route: "/lib/markdown.js", file: "basic/lib/markdown.js", contentType: JS },
   { route: "/lib/model-catalog.js", file: "basic/lib/model-catalog.js", contentType: JS },
   // Hoja del diálogo de proveedores que monta `lib/model-catalog.js`. La comparten los dos

@@ -231,7 +231,7 @@ const CAPABILITY_KEYS: Readonly<Record<string, readonly string[]>> = Object.free
   fs: ["maxBytes", "maxEntries"],
   shell: ["timeoutMs", "maxOutputBytes"],
   web: ["timeoutMs", "maxBytes", "maxBodyBytes", "maxRedirects", "methods"],
-  approval: ["policy", "timeoutMs", "defaultOutcome"],
+  approval: ["policy", "auto", "timeoutMs", "defaultOutcome"],
   extensions: ["maxExtensions"],
   compaction: ["reserveTokens", "keepRecentTokens", "contextWindowTokens", "charsPerToken"],
   meter: ["contextWindowTokens", "charsPerToken"],
@@ -529,6 +529,11 @@ function sessionEntry(
         }
       }
       const policy = raw.approval?.policy
+      // El modo automático es un booleano explícito: un valor que no lo sea cambiaría quién autoriza
+      // y no puede leerse por verdad.
+      if (raw.approval?.auto !== undefined && typeof raw.approval.auto !== "boolean") {
+        throw new TypeError("approval.auto must be a boolean")
+      }
       if (policy !== undefined) {
         for (const [kind, verdict] of Object.entries(policyTable(policy))) {
           if (!kinds.includes(kind)) {
@@ -563,6 +568,7 @@ function sessionEntry(
           "approval",
           approvalComponent({
             ...(policy === undefined ? {} : { policy }),
+            ...(approval.auto === undefined ? {} : { auto: approval.auto === true }),
             ...(approval.timeoutMs === undefined
               ? {}
               : { timeoutMs: approval.timeoutMs as number }),

@@ -14,6 +14,7 @@
 
 import { formatApprovalDetails } from "/lib/approval.js"
 import { ApiError, createApi } from "/lib/api.js"
+import { modeHelp, modeLabel } from "/lib/execution-modes.js"
 import { markdownNodes } from "/lib/markdown.js"
 import { createProviderPanel } from "/lib/model-catalog.js"
 import { createSettingsTabs } from "/lib/settings-tabs.js"
@@ -111,6 +112,11 @@ const els = {
   providerPanel: document.querySelector("#provider-panel"),
   tema: document.querySelector("#tema"),
   modo: document.querySelector("#modo"),
+  newSessionDialog: document.querySelector("#new-session-dialog"),
+  createMode: document.querySelector("#create-mode"),
+  createModeHelp: document.querySelector("#create-mode-help"),
+  createCancel: document.querySelector("#create-cancel"),
+  createConfirm: document.querySelector("#create-confirm"),
 }
 
 const state = {
@@ -137,6 +143,16 @@ const state = {
   /** Sesiones agrupadas por workspace, tal como las publica `GET /sessions`. */
   groups: [],
   sessions: [],
+  /**
+   * Modos de ejecución que el despliegue puede aplicar (`GET /execution-modes`) y su default. Se
+   * cargan una vez, al abrir el alta: el conjunto no cambia en caliente.
+   *
+   * @type {ReadonlyArray<{ mode: string, available: boolean }>}
+   */
+  modes: [],
+  /** @type {string | undefined} */
+  defaultMode: undefined,
+  modesLoaded: false,
   /** Pestaña activa por sesión; es estado de UI, no del agente. */
   activeTab: "chat",
   tabs: new Map(),
@@ -361,12 +377,67 @@ function resetConversation() {
   els.chatScroll.scrollTop = 0
 }
 
-/** Crea una sesión nueva y la abre; la lista se refresca antes para que la sidebar la muestre. */
-async function newSession() {
+/**
+ * Abre el alta de sesión y carga los modos que este despliegue puede aplicar.
+ *
+ * El modo se elige **una vez**: viaja en `POST /sessions` y la cabecera lo conserva. No hay ruta
+ * para cambiarlo después, así que la UI no finge lo contrario.
+ */
+async function openCreateDialog() {
+  if (state.api === undefined || !state.agentReady) return
+  clearError()
+  try {
+    await ensureModes()
+    renderCreateForm()
+    if (!els.newSessionDialog.open) els.newSessionDialog.showModal()
+  } catch (error) {
+    noteError(error)
+  }
+}
+
+/** Carga una vez los modos que este despliegue puede aplicar. */
+async function ensureModes() {
+  if (state.api === undefined || state.modesLoaded) return
+  const payload = await state.api.executionModes()
+  state.modes = Array.isArray(payload?.modes) ? payload.modes : []
+  state.defaultMode = typeof payload?.default === "string" ? payload.default : undefined
+  state.modesLoaded = true
+}
+
+/**
+ * Pinta el alta con el default del despliegue.
+ *
+ * Un modo que el host no puede aplicar se lista deshabilitado en vez de omitirse: decir «este
+ * despliegue no tiene sandbox» es información, y pedirlo falla cerrado en el alta.
+ */
+function renderCreateForm() {
+  const available = state.modes.filter((entry) => entry.available)
+  const fallback = available.find((entry) => entry.mode === state.defaultMode)?.mode ??
+    available[0]?.mode ?? "full"
+  els.createMode.replaceChildren(
+    ...state.modes.map((entry) =>
+      el("option", {
+        value: entry.mode,
+        text: entry.available ? modeLabel(entry.mode) : `${modeLabel(entry.mode)} (no disponible)`,
+        ...(entry.available ? {} : { disabled: "" }),
+        ...(entry.mode === fallback ? { selected: "" } : {}),
+      })
+    ),
+  )
+  els.createMode.value = fallback
+  els.createModeHelp.textContent = modeHelp(fallback)
+  els.createConfirm.disabled = false
+}
+
+/** Crea la sesión con el modo elegido; la lista se refresca antes para que la sidebar la muestre. */
+async function createSessionFromDialog() {
   if (state.api === undefined || !state.agentReady) return
   try {
     clearError()
-    const created = await state.api.createSession({})
+    const created = await state.api.createSession({
+      mode: els.createMode.value === "" ? undefined : els.createMode.value,
+    })
+    els.newSessionDialog.close()
     writeSetting(SESSION_KEY, created.id)
     await loadSessions()
     await selectSession(created.id)
@@ -1469,7 +1540,10 @@ function updateSessionMeta() {
   els.sessionTitle.title = id ?? ""
   const parts = []
   if (state.detail?.workspace !== undefined) parts.push(String(state.detail.workspace))
-  if (state.detail?.mode !== undefined) parts.push(String(state.detail.mode))
+  if (state.detail?.mode !== undefined) parts.push(modeLabel(String(state.detail.mode)))
+  // El modo automático no se adivina por la ausencia de tarjetas: la vista de la sesión lo dice y
+  // la cabecera lo repite, así que quien lee sabe por qué el agente no le pidió permiso.
+  if (state.detail?.approvalMode === "auto") parts.push("sin aprobaciones")
   const model = formatModel(state.detail?.model)
   if (model !== undefined) parts.push(model)
   parts.push(`${conversationCount()} mensaje(s)`)
@@ -1708,7 +1782,16 @@ function wire() {
     }
   })
   els.cancel.addEventListener("click", () => void cancel())
-  els.newSession.addEventListener("click", () => void newSession())
+  els.newSession.addEventListener("click", () => void openCreateDialog())
+  els.createMode.addEventListener("change", () => {
+    els.createModeHelp.textContent = modeHelp(els.createMode.value)
+  })
+  els.createCancel.addEventListener("click", () => els.newSessionDialog.close())
+  els.createConfirm.addEventListener("click", () => void createSessionFromDialog())
+  // Un clic en el fondo del diálogo (el propio `<dialog>`) lo cierra, como Escape.
+  els.newSessionDialog.addEventListener("click", (event) => {
+    if (event.target === els.newSessionDialog) els.newSessionDialog.close()
+  })
   els.sessionsRefresh.addEventListener("click", () => {
     clearError()
     void loadSessions()

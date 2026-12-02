@@ -135,6 +135,27 @@
       </section>
     </div>
 
+    <dialog id="new-session-dialog" class="dialog-create">
+      <div class="create-form">
+        <h2>Nueva sesión</h2>
+        <p class="create-note">
+          El modo de ejecución se fija al crear la sesión y esta conversación lo conserva.
+        </p>
+        <label class="create-field">
+          <span>Modo de ejecución</span>
+          <select id="create-mode"></select>
+        </label>
+        <p id="create-mode-help" class="create-help"></p>
+        <p class="create-note">
+          El modelo se elige en <strong>Ajustes</strong>; el servidor aplica el predeterminado.
+        </p>
+        <div class="create-actions">
+          <button id="create-cancel" type="button" class="shell-btn">Cancelar</button>
+          <button id="create-confirm" type="button" class="shell-btn is-primary">Crear</button>
+        </div>
+      </div>
+    </dialog>
+
     <dialog id="settings-dialog" class="dialog-settings">
       <div class="settings">
         <header class="settings-head">

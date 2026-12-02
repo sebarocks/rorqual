@@ -152,6 +152,16 @@ export interface SessionStoreOptions {
    * capacidades por sesión (`fs`, `approval`, …) sin tocar este módulo.
    */
   readonly composition?: Component | readonly Component[]
+  /**
+   * Modo de autorización con el que nacen las sesiones (`ask` o `auto`), cuando la composición monta
+   * `approval` (D309).
+   *
+   * Es un dato de lanzamiento, como el modo de ejecución: la composición decide quién autoriza. Se
+   * publica en la vista de una sesión **cerrada**, donde no hay servicio vivo que leer; una sesión
+   * montada informa su estado real —`update({ auto })` puede haberlo cambiado—. Omitido, la vista
+   * no publica el campo.
+   */
+  readonly approvalMode?: "ask" | "auto"
 }
 
 /** Configuración que recibe cada componente de la composición de sesión. */
@@ -464,6 +474,7 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
   const dialect = readOptionalName(options.dialect, "dialect")
   const plan = options.plan
   const planAvailable = options.planAvailable
+  const approvalMode = readApprovalMode(options.approvalMode)
   const defaultContainment = resolveContainment(options.mode ?? "full", sandbox)
   // D88: la composición falla donde se declara, no en la primera ejecución.
   if (defaultContainment === undefined) {
@@ -496,6 +507,7 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
         dialect,
         plan,
         planAvailable,
+        approvalMode,
       )
       await store.restore()
       // `run.settled` es el primer momento en que la sesión vuelve a estar `idle`: ahí se aplica la
@@ -584,6 +596,12 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   readonly #dialect: string | undefined
   readonly #plan: Closure | undefined
   readonly #planAvailable: Readonly<Partial<Record<ExtensionMount, readonly string[]>>> | undefined
+  /**
+   * Modo de autorización con el que nacen las sesiones, para la vista de una sesión cerrada (D309).
+   *
+   * La sesión montada informa su estado vivo; este dato es el de lanzamiento.
+   */
+  readonly #approvalMode: "ask" | "auto" | undefined
   readonly #sessions = new Map<string, SessionEntry>()
   readonly #quarantined = new Map<string, QuarantinedSession>()
   /**
@@ -614,6 +632,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     dialect: string | undefined,
     plan: Closure | undefined,
     planAvailable: Readonly<Partial<Record<ExtensionMount, readonly string[]>>> | undefined,
+    approvalMode: "ask" | "auto" | undefined,
   ) {
     const normalized = directory.replace(/\/{2,}/g, "/").replace(/\/+$/, "")
     this.#directory = normalized || (directory.startsWith("/") ? "/" : ".")
@@ -634,6 +653,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#dialect = dialect
     this.#plan = plan
     this.#planAvailable = planAvailable
+    this.#approvalMode = approvalMode
   }
 
   /**
@@ -972,6 +992,14 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     const tools = mounted?.tools.list() ?? this.#tools.list()
     const compaction = mounted ? mounted.session.compaction?.() : latestCompaction(entry.log ?? [])
     const promptState = replayPrompt(history)
+    // El modo de autorización se lee del servicio cuando la sesión está montada —`update({ auto })`
+    // puede haberlo cambiado— y del dato de lanzamiento cuando está cerrada: no hay servicio vivo
+    // que consultar y el cliente igual necesita saber por qué no hay tarjetas.
+    const approvalMode = approval === undefined
+      ? this.#approvalMode
+      : approval.auto()
+      ? "auto" as const
+      : "ask" as const
     return {
       id: entry.id,
       createdAt: entry.createdAt,
@@ -995,6 +1023,9 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       lastSeq: this.#events.lastSeqFor(id),
       approvals: approval?.pending() ?? [],
       approvalScopes: approval?.scopes() ?? [],
+      // El modo automático se publica junto a los ámbitos: un cliente tiene que poder decir «esta
+      // sesión no pregunta» sin deducirlo de la ausencia de tarjetas.
+      ...(approvalMode === undefined ? {} : { approvalMode }),
       ...(containment === undefined ? {} : { containment: containmentReport(containment) }),
     }
   }
@@ -2419,7 +2450,7 @@ function isApprovalAudit(value: unknown): value is ApprovalAudit {
   if (value.ruleError !== undefined && typeof value.ruleError !== "string") return false
   if (
     value.decidedBy !== "client" && value.decidedBy !== "timeout" && value.decidedBy !== "cancel" &&
-    value.decidedBy !== "unload"
+    value.decidedBy !== "unload" && value.decidedBy !== "auto"
   ) {
     return false
   }
@@ -2478,6 +2509,15 @@ function isExtensionDeployment(value: unknown): value is ExtensionDeployment {
   if (!isRecord(value)) return false
   if (typeof value.sessionId !== "string" || value.sessionId.length === 0) return false
   return isExtensionDeployInfo(value)
+}
+
+/** Valida el modo de autorización que el lanzador declara para la vista de sesiones cerradas. */
+function readApprovalMode(value: unknown): "ask" | "auto" | undefined {
+  if (value === undefined) return undefined
+  if (value !== "ask" && value !== "auto") {
+    throw new TypeError("approvalMode must be 'ask' or 'auto'")
+  }
+  return value
 }
 
 /** Valida el workspace que el entrypoint declara; una cadena vacía no identifica nada. */

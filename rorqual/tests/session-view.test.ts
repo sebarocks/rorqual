@@ -5,9 +5,15 @@
  * pendientes y la marca del stream **sin montar** la sesión y sin conocer la composición de su
  * árbol. La agrupación es una proyección de la cabecera v3, con «sin agrupar» como estado explícito.
  */
-import { assert, assertEquals } from "@std/assert"
+import { assert, assertEquals, assertThrows } from "@std/assert"
 import { Context } from "@stroma/core"
-import { agentComponent, approvalComponent, type Llm, type SessionStoreOptions } from "../mod.ts"
+import {
+  agentComponent,
+  approvalComponent,
+  type Llm,
+  sessionStoreComponent,
+  type SessionStoreOptions,
+} from "../mod.ts"
 import "../src/contracts.ts"
 import {
   blockingLlm,
@@ -126,6 +132,8 @@ Deno.test("la vista de una sesión montada expone la aprobación pendiente", asy
     assertEquals(running?.approvals.map((approval) => approval.id), ["approval-1"])
     assertEquals(running?.approvals[0]?.kind, "shell")
     assertEquals(running?.approvalScopes, ["once"])
+    // La vista dice en qué modo está la sesión montada; sin modo automático, pregunta.
+    assertEquals(running?.approvalMode, "ask")
     // El assistant con la tool call ya está en el historial vivo; el resultado todavía no.
     assertEquals(running?.messages.map((message) => message.role), ["user", "assistant"])
     assertEquals(running?.messages[1]?.toolCalls?.map((call) => call.name), ["guarded"])
@@ -148,6 +156,55 @@ Deno.test("la vista de una sesión montada expone la aprobación pendiente", asy
   } finally {
     await ctx.fiber.dispose()
   }
+})
+
+Deno.test("la vista publica el modo automático de la sesión montada", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const ctx = Context.create()
+  try {
+    await installBase(ctx, { complete: () => Promise.resolve({ content: "unused" }) })
+    await installStorage(ctx, fileSystem, {
+      directory: "sessions",
+      composition: [approvalComponent({ auto: true }), agentComponent()],
+    })
+    const session = await ctx.sessionStore.create()
+    // Sin tarjetas, el cliente tiene que poder decir por qué: la vista lo publica.
+    assertEquals(ctx.sessionStore.view(session.id)?.approvalMode, "auto")
+  } finally {
+    await ctx.fiber.dispose()
+  }
+})
+
+Deno.test("la vista de una sesión cerrada publica el modo de autorización del store", async () => {
+  const fileSystem = new MemorySessionFileSystem()
+  const first = await openStore(fileSystem, { approvalMode: "auto" })
+  let id: string
+  try {
+    id = (await first.sessionStore.create()).id
+  } finally {
+    await first.fiber.dispose()
+  }
+
+  // Cerrada no hay servicio que leer: manda el dato de lanzamiento, que es el de la composición.
+  const second = await openStore(fileSystem, { approvalMode: "auto" })
+  try {
+    assertEquals(second.sessionStore.mounted(id), undefined)
+    assertEquals(second.sessionStore.view(id)?.approvalMode, "auto")
+  } finally {
+    await second.fiber.dispose()
+  }
+})
+
+Deno.test("el store valida el modo de autorización que declara", () => {
+  assertThrows(
+    () =>
+      sessionStoreComponent({
+        fileSystem: new MemorySessionFileSystem(),
+        approvalMode: "yolo" as never,
+      }),
+    TypeError,
+    "approvalMode must be 'ask' or 'auto'",
+  )
 })
 
 Deno.test("las sesiones se agrupan por workspace y «sin agrupar» va al final", async () => {

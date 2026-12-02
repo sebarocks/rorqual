@@ -1273,6 +1273,12 @@ export interface SessionView extends SessionInfo {
   /** Ámbitos de decisión aplicables (`once`, y `workspace` si hay almacén de reglas). */
   readonly approvalScopes: readonly ApprovalScope[]
   /**
+   * Modo de autorización de la sesión montada: `ask` publica una solicitud por clase y `auto`
+   * concede sin preguntar. Se omite si la sesión no está montada —no hay servicio que leer— y el
+   * cliente lo usa para decir en qué modo está.
+   */
+  readonly approvalMode?: "ask" | "auto"
+  /**
    * Reporte de contención del modo registrado. Se omite si este binario no tiene backend para ese
    * modo: la sesión se lista, pero abrirla falla cerrado. Es el reporte serializable, no el
    * servicio del árbol: la vía de un transporte no lleva funciones.
@@ -3443,6 +3449,13 @@ export type ApprovalPolicy = (context: ApprovalPolicyContext) => "allow" | "ask"
  */
 export interface ApprovalPolicyUpdate {
   readonly policy?: ApprovalPolicy
+  /**
+   * Autoriza sin preguntar la clase de operación que la política manda a `ask`; un `deny` de la
+   * política sigue negando y las clases exentas —instalar un artefacto— siguen consultando.
+   * Cambiarlo en vivo aplica a la operación siguiente; una solicitud ya pendiente no se resuelve
+   * sola.
+   */
+  readonly auto?: boolean
   /** Plazo máximo para resolver una solicitud, en milisegundos. */
   readonly timeoutMs?: number
   /** Desenlace cuando nadie resuelve dentro del plazo; solo valores que no autorizan. */
@@ -3488,9 +3501,11 @@ export interface ApprovalDecision {
  * Quién cerró una solicitud (M4a).
  *
  * `client` es una decisión de un transporte; `timeout`, `cancel` y `unload` son desenlaces del
- * harness. Se registran para que la auditoría no atribuya al cliente una decisión que no tomó.
+ * harness; `auto` es el modo automático de la sesión, que autoriza sin publicar una solicitud y deja
+ * el registro igual. Se registran para que la auditoría no atribuya al cliente una decisión que no
+ * tomó.
  */
-export type ApprovalDecisionSource = "client" | "timeout" | "cancel" | "unload"
+export type ApprovalDecisionSource = "client" | "timeout" | "cancel" | "unload" | "auto"
 
 /**
  * Artefacto al que se ata una aprobación (P2 e I9 del modelo).
@@ -3637,7 +3652,15 @@ export interface ApprovalService {
    */
   policy(): ApprovalPolicy
   /**
-   * Sustituye la política o los plazos vivos de esta sesión.
+   * Si la sesión autoriza sin preguntar (`auto`) o según su política (`ask`).
+   *
+   * Es la lectura que publica la vista de la sesión para que el cliente diga en qué modo está y no
+   * descubra el silencio de una aprobación por la ausencia de una tarjeta. No es una decisión: la
+   * `deny` de la política y las clases exentas siguen mandando.
+   */
+  auto(): boolean
+  /**
+   * Sustituye la política, el modo automático o los plazos vivos de esta sesión.
    *
    * El cambio aplica a la operación siguiente —el veredicto de `authorize` y el plazo de una
    * solicitud se leen en cada llamada— y se rechaza con `TypeError` una clave que no sea de

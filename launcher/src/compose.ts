@@ -127,6 +127,9 @@ export async function compose<P extends LauncherPorts>(
   return {
     ctx,
     selection,
+    // Lo montado, con los defaults de la composición ya aplicados: el lanzador lo lee para anunciar
+    // decisiones que la selección no declara (el modo automático de `a2ui`, por ejemplo).
+    capabilities: resolved.options,
     ...(start === undefined ? {} : {
       start: () => start(ctx, selection.options, ports, selection, plan),
     }),
@@ -473,7 +476,11 @@ function rootComponents<P extends LauncherPorts>(
   ports: P,
   root: RootOptions,
   layout: LaunchLayout,
-  resolved: { readonly tree: readonly Component[] },
+  resolved: {
+    readonly tree: readonly Component[]
+    readonly nodes?: readonly SessionNode[]
+    readonly options?: CapabilityOptions
+  },
   plan?: LaunchPlan,
 ): readonly Component[] {
   if (root === undefined || root === null || root.models === undefined) {
@@ -511,6 +518,9 @@ function rootComponents<P extends LauncherPorts>(
       // viaja al store: no hay generación que calcular (M16).
       ...(selection.source.kind === "profile" ? { profile: selection.source.name } : {}),
       ...(plan?.closure === undefined ? {} : { plan: plan.closure, planAvailable: plan.available }),
+      // El modo de autorización de la composición viaja al store para que la vista de una sesión
+      // cerrada lo diga sin montarla (D309).
+      ...(approvalModeOf(resolved) === undefined ? {} : { approvalMode: approvalModeOf(resolved) }),
       composition: resolved.tree,
     }),
     runManagerComponent(),
@@ -518,6 +528,21 @@ function rootComponents<P extends LauncherPorts>(
     // composición. Se montan tras el árbol base para que puedan inyectar cualquiera de sus keys.
     ...(root.plugins ?? []),
   ]
+}
+
+/**
+ * Modo de autorización de la composición montada, si monta `approval`.
+ *
+ * Es el dato de lanzamiento que la vista de una sesión cerrada publica: sin nodo `approval` no hay
+ * modo que informar —un árbol mínimo no pregunta porque no tiene puerta— y una sesión montada
+ * informa su estado vivo.
+ */
+function approvalModeOf(resolved: {
+  readonly nodes?: readonly SessionNode[]
+  readonly options?: CapabilityOptions
+}): "ask" | "auto" | undefined {
+  if (resolved.nodes?.some((node) => node.id === "approval") !== true) return undefined
+  return resolved.options?.approval?.auto === true ? "auto" : "ask"
 }
 
 /** Ref que abre la sesión: la elegida por flags o el default del despliegue, sin el dialecto. */

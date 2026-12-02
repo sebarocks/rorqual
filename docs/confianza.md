@@ -36,6 +36,12 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
   siendo alcanzable.
 - `approval` decide por clase de operación, falla cerrado y desde M4a audita cada solicitud; desde
   M4b recuerda decisiones como reglas por operación exacta. Ninguna de las dos aísla.
+- **El modo automático de aprobación (D309) es una decisión de despliegue, no un permiso nuevo.**
+  Una sesión puede autorizar sin preguntar —`--approve-all`, `capabilities.approval.auto` o el
+  default de la composición `a2ui`— y cada autorización queda auditada con `decidedBy: "auto"`. No
+  amplía la contención, no concede `extension.install` (esa tarjeta la firma una persona) y no
+  convierte la aprobación en aislamiento: el proceso del `shell` sigue con los permisos del harness.
+  Un despliegue que no quiera el silencio lo desactiva con `"auto": false`.
 - Los **artefactos de extensión corren in-process** y no están sujetos al modo (§14 del modelo). Una
   extensión maliciosa tiene los permisos del proceso; la aprobación es la barrera y es una barrera
   de decisión, no de ejecución.
@@ -224,7 +230,8 @@ cambio de UI: hoy `containment` es un servicio congelado que `fs` y `shell` cons
 modo está en la cabecera v3, las tools MCP se filtran al montar y los subagentes heredan la frontera
 por valor. Hacerlo bien exige un registro de modo durable (con subida de versión del `.jsonl`), un
 servicio derivado en vez de congelado, filtrado MCP por llamada y una ruta de cambio. Queda como
-trabajo aparte; el selector actual es inmutable al crear a propósito.
+trabajo aparte; el selector actual es inmutable al crear a propósito. El diseño y las preguntas
+abiertas están en [`mejoras/modo-en-caliente.md`](mejoras/modo-en-caliente.md).
 
 **El selector no es un tope.** `POST /sessions` acepta `{ mode }` de cualquier principal
 autenticado y no lo compara con el `--execution-mode` del despliegue: ese flag es el **default** de
