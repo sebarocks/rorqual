@@ -105,6 +105,17 @@ activa es estado de UI por sesión y se recuerda en `localStorage`.
   toggle de JSON crudo. No hay un almacén aparte: `web/a2ui/lib/trajectory.js` deriva la lista y el
   cliente solo la pinta.
 
+Cada llamada de tool es **una sola entrada** en el canvas, como en el chat de `web-basic` y en los
+otros arneses del estudio: la tarjeta nace con la llamada —el nombre y el resumen de los argumentos
+en la fila cerrada, con su estado `en curso`— y el resultado la rellena en el sitio. Al abrirla, el
+cuerpo muestra la **entrada** y la **salida** juntas, en ese orden; cerrada ocupa una línea. Así una
+llamada larga no deja el canvas mudo y su resultado no aparece en una segunda entrada. El estado de
+apertura se recuerda por sesión y `toolCallId` en `localStorage`. Una llamada sin resultado se queda
+en `en curso`: cancelar un run no la inventa. `render_ui` no se pliega —su entrada es el lote del
+catálogo y su salida es la superficie, que se dibuja entera— y un rechazo se marca en la fila y se
+ve en el cuerpo. Un resultado huérfano —un historial compactado a medias— abre su propia tarjeta. El
+resumen de la fila cerrada se deriva de los argumentos en `web/a2ui/lib/calls.js`, puro y con suite.
+
 La trayectoria es la prueba de lo que hizo el agente: si una superficie no se dibujó, ahí se ve por
 qué. **La duración de una tool se mide en vivo**, mientras el run está abierto; el log de mensajes
 no guarda marcas de tiempo, así que tras recargar la línea queda sin duración en vez de inventarla.

@@ -30,6 +30,7 @@ import { createRenderer, failureBlock } from "/a2ui/lib/a2ui/renderer.js"
 import { createSurfaceStore } from "/a2ui/lib/a2ui/surface.js"
 import { checkSnapshotSize, MAX_ACTION_BYTES, surfaceOfSnapshot } from "/a2ui/lib/a2ui/snapshot.js"
 import { createSnapshot } from "/a2ui/lib/a2ui/tree.js"
+import { callSummary, formatInput } from "/a2ui/lib/calls.js"
 import {
   contextValue,
   deriveTrajectory,
@@ -46,6 +47,7 @@ const SESSION_KEY = "rorqual.a2ui.session"
 const DRAFTS_KEY = "rorqual.a2ui.drafts"
 const TABS_KEY = "rorqual.a2ui.tabs"
 const TRAJECTORY_KEY = "rorqual.a2ui.trajectory"
+const TOOL_OUTPUTS_KEY = "rorqual.a2ui.outputs"
 const TERMINAL_RUN_EVENTS = new Set(["run.completed", "run.failed", "run.cancelled"])
 const TAIL_SLACK = 32
 /** Etiqueta corta del tipo de ítem de la trayectoria; el `kind` sigue siendo el dato. */
@@ -130,7 +132,8 @@ const state = {
   stream: undefined,
   generation: 0,
   surfaces: new Map(),
-  calls: new Map(),
+  /** Tarjeta de cada llamada (`toolCallId` → nodo y piezas): el resultado la rellena en el sitio. */
+  callNodes: new Map(),
   /** Sesiones agrupadas por workspace, tal como las publica `GET /sessions`. */
   groups: [],
   sessions: [],
@@ -139,6 +142,8 @@ const state = {
   tabs: new Map(),
   /** Borrador por sesión; sobrevive a la recarga en `localStorage`. */
   drafts: new Map(),
+  /** Salidas de tool expandidas, por sesión y `toolCallId`; sobrevive a la recarga. */
+  expanded: new Set(),
   /** Cola de mensajes escritos mientras corre un run; vive lo que la página. */
   queues: new Map(),
   queue: [],
@@ -170,6 +175,7 @@ els.modo.addEventListener("change", applyTheme)
 
 state.drafts = readStringMap(DRAFTS_KEY)
 state.tabs = readStringMap(TABS_KEY)
+state.expanded = readStringSet(TOOL_OUTPUTS_KEY)
 loadTrajectoryPreferences()
 populateTrajectoryFilter()
 
@@ -337,7 +343,7 @@ function resetConversation() {
   state.approvals = []
   state.streaming = ""
   state.surfaces.clear()
-  state.calls.clear()
+  state.callNodes.clear()
   state.callStarted.clear()
   state.durations.clear()
   state.events = []
@@ -374,9 +380,10 @@ async function newSession() {
 function renderTranscript() {
   const previousTop = els.chatScroll.scrollTop
   els.transcript.replaceChildren()
+  // Las tarjetas se recrean en el recorrido: una que apunte a un nodo retirado no se podría rellenar.
+  state.callNodes.clear()
   for (const message of state.messages) {
-    const node = messageNode(message)
-    if (node !== undefined) els.transcript.append(node)
+    for (const node of messageNodes(message)) els.transcript.append(node)
   }
   settleScroll(previousTop)
 }
@@ -386,19 +393,17 @@ function appendMessage(message, runId) {
   state.messages.push(message)
   if (runId !== undefined) recordCallStarts(message)
   recordCallEnd(message)
-  const node = messageNode(message, runId)
-  if (node !== undefined) {
-    els.transcript.append(node)
-    stickToTail()
-  }
+  const nodes = messageNodes(message, runId)
+  if (nodes.length > 0) els.transcript.append(...nodes)
+  // Una tarjeta rellenada crece sin añadir nodos: el seguimiento del canvas también cuenta.
+  stickToTail()
   renderTrajectory()
   updateSessionMeta()
 }
 
 function recordCallStarts(message) {
   if (!isRecord(message) || message.role !== "assistant") return
-  const calls = Array.isArray(message.toolCalls) ? message.toolCalls : []
-  for (const call of calls) {
+  for (const call of toolCallsOf(message)) {
     if (isRecord(call) && typeof call.id === "string") {
       state.callStarted.set(call.id, globalThis.performance?.now() ?? Date.now())
     }
@@ -415,26 +420,40 @@ function recordCallEnd(message) {
   state.callStarted.delete(message.toolCallId)
 }
 
-function messageNode(message, runId) {
-  if (!isRecord(message)) return undefined
-  if (message.role === "system") return undefined
-  if (message.role === "user" && message.source !== undefined) return undefined
+/**
+ * Nodos de un mensaje, en el orden en que se pintan.
+ *
+ * Una llamada de tool produce **una sola** tarjeta: la abre el mensaje `assistant` que la declara y
+ * la rellena el `tool` que trae su resultado, sin añadir un nodo propio. Un `assistant` sin texto no
+ * deja burbuja vacía: lo que se ve de ese paso son sus llamadas.
+ *
+ * @param {unknown} message
+ * @param {string} [runId]
+ * @returns {readonly Node[]}
+ */
+function messageNodes(message, runId) {
+  if (!isRecord(message)) return []
+  if (message.role === "system") return []
+  if (message.role === "user" && message.source !== undefined) return []
   if (message.role === "user") {
     // El user del turno que abrió la acción se pinta como recibo, no como texto del composer.
     const pending = state.pendingAction
     if (pending !== undefined && (pending.runId === undefined || pending.runId === runId)) {
       state.pendingAction = undefined
-      return actionNode(pending)
+      return [actionNode(pending)]
     }
     // Al recargar no hay acción pendiente: el recibo se reconstruye del `uiSnapshot` persistido.
     if (isRecord(message.uiSnapshot) && isRecord(message.uiSnapshot.frozenBy)) {
-      return snapshotTurnNode(message)
+      return [snapshotTurnNode(message)]
     }
-    return userNode(message)
+    return [userNode(message)]
   }
-  if (message.role === "assistant") return assistantNode(message)
-  if (message.role === "tool") return toolNode(message)
-  return undefined
+  if (message.role === "assistant") return assistantNodes(message)
+  if (message.role === "tool") {
+    const node = toolNode(message)
+    return node === undefined ? [] : [node]
+  }
+  return []
 }
 
 function userNode(message) {
@@ -444,56 +463,165 @@ function userNode(message) {
   ])
 }
 
-function assistantNode(message) {
-  const article = el("article", { class: "message message--agent" }, [
-    el("p", { class: "message__meta", text: "Rorqual" }),
-  ])
+/** Texto del agente y, debajo, una tarjeta por llamada; sin texto no hay burbuja. */
+function assistantNodes(message) {
+  const nodes = []
   const content = typeof message.content === "string" ? message.content : ""
-  if (content.length > 0) article.append(messageContent(content))
-  const calls = Array.isArray(message.toolCalls) ? message.toolCalls : []
-  if (calls.length > 0) {
-    const list = el("div", { class: "tool-calls" })
-    for (const call of calls) {
-      if (!isRecord(call) || typeof call.id !== "string") continue
-      const status = el("span", {
-        class: "tool-call__state",
-        text: "pendiente",
-        "data-state": "pending",
-      })
-      list.append(el("div", { class: "tool-call" }, [
-        el("span", { class: "tool-call__name", text: String(call.name ?? "tool") }),
-        status,
-      ]))
-      state.calls.set(call.id, status)
-    }
-    article.append(list)
+  if (content.trim() !== "") {
+    nodes.push(el("article", { class: "message message--agent" }, [
+      el("p", { class: "message__meta", text: "Rorqual" }),
+      messageContent(content),
+    ]))
   }
-  return article
+  for (const call of toolCallsOf(message)) {
+    const node = callNode(call)
+    if (node !== undefined) nodes.push(node)
+  }
+  return nodes
 }
 
-function toolNode(message) {
-  if (typeof message.toolCallId === "string") {
-    const status = state.calls.get(message.toolCallId)
-    if (status !== undefined) {
-      const rejected = isRecord(message.toolResult) && isRecord(message.toolResult.error)
-      status.textContent = rejected ? "rechazado" : "resultado"
-      status.dataset.state = rejected ? "rejected" : "done"
-    }
-  }
-  const article = el("article", { class: "message message--tool" }, [
-    el("p", { class: "message__meta", text: `Tool · ${String(message.name ?? "?")}` }),
+/**
+ * Tarjeta de una llamada recién anunciada: fila cerrada con el nombre, el resumen y el estado.
+ *
+ * El cuerpo —entrada y salida— se construye aquí y lo rellena el resultado, así que la llamada y su
+ * resultado comparten nodo y el lector no ve dos entradas del mismo tool.
+ *
+ * @param {unknown} call
+ * @returns {HTMLElement | undefined}
+ */
+function callNode(call) {
+  if (!isRecord(call) || typeof call.id !== "string" || call.id === "") return undefined
+  const card = buildCallCard({ id: call.id, input: call.input, name: String(call.name ?? "tool") })
+  state.callNodes.set(call.id, card)
+  return card.node
+}
+
+/**
+ * Tarjeta de una llamada: la fila y su cuerpo plegable.
+ *
+ * `input` ausente es el caso del resultado sin llamada en el log —un historial compactado a
+ * medias—: esa tarjeta nace con la salida y no tiene sección de entrada.
+ *
+ * @param {{ id: string, name: string, input?: unknown }} call
+ */
+function buildCallCard({ id, name, input }) {
+  // `render_ui` no se pliega: su entrada es el lote del catálogo y su salida es la superficie.
+  const surface = name === "render_ui"
+  const key = callKey(id)
+  const inputText = formatInput(input)
+  const stateLabel = el("span", { class: "call__state", "data-state": "pending", text: "en curso" })
+  const toggle = el("button", {
+    type: "button",
+    class: "shell-btn shell-btn--sm call__toggle",
+    "aria-expanded": "false",
+    text: "Expandir",
+  })
+  const head = el("div", { class: "call__head" }, [
+    el("span", { class: "call__name", text: name }),
+    el("span", { class: "call__summary", text: callSummary(name, input) }),
+    stateLabel,
   ])
-  if (message.name === "render_ui") {
-    article.append(renderUiBlock(message))
-  } else if (message.name === "read_ui") {
-    // `read_ui` lee una superficie congelada: lo leído es texto para el modelo y se pinta como
-    // proyección legible, no como un volcado JSON.
-    const text = typeof message.content === "string" ? message.content : resultText(message)
-    article.append(messageContent(text))
-  } else {
-    article.append(el("pre", { class: "tool-output", text: resultText(message) }))
+  if (!surface) head.append(toggle)
+  const body = el("div", { class: "call__body", hidden: true })
+  const node = el("article", { class: "message message--call", "data-tool": name }, [head, body])
+  const card = { body, expanded: false, key, node, output: undefined, stateLabel, surface, toggle }
+
+  if (!surface) {
+    const io = el("div", { class: "call__io" })
+    if (inputText !== "") {
+      io.append(el("div", { class: "call__section" }, [
+        el("span", { class: "call__label", text: "Entrada" }),
+        el("pre", { class: "call__text", text: inputText }),
+      ]))
+    }
+    const outputText = el("pre", { class: "call__text call__text--output" })
+    card.output = outputText
+    card.outputSection = el("div", { class: "call__section", hidden: true }, [
+      el("span", { class: "call__label", text: "Salida" }),
+      outputText,
+    ])
+    io.append(card.outputSection)
+    body.append(io)
+    // Lo plegado se recuerda por sesión y `toolCallId`: recargar no reabre lo que el lector cerró.
+    card.expanded = key !== undefined && state.expanded.has(key)
+    applyCallExpanded(card, card.expanded)
+    card.toggle.disabled = inputText === ""
+    toggle.addEventListener("click", () => toggleCallExpanded(card))
   }
-  return article
+  return card
+}
+
+/**
+ * Rellena la tarjeta con el resultado: estado, superficie o el par entrada/salida.
+ *
+ * @param {ReturnType<typeof buildCallCard>} card
+ * @param {Record<string, unknown>} message
+ */
+function fillCall(card, message) {
+  const rejected = isRecord(message.toolResult) && isRecord(message.toolResult.error)
+  card.stateLabel.dataset.state = rejected ? "rejected" : "done"
+  card.stateLabel.textContent = rejected ? "rechazado" : "resultado"
+  if (rejected) card.node.classList.add("message--call--failed")
+  if (card.surface) {
+    card.body.append(renderUiBlock(message))
+    card.body.hidden = false
+    return
+  }
+  const text = outputOf(message)
+  card.output.textContent = text === "" ? "(sin salida)" : text
+  if (rejected) card.output.dataset.error = "true"
+  card.outputSection.hidden = false
+  card.toggle.disabled = false
+  // Si la tarjeta estaba abierta, el cuerpo sigue abierto con la entrada y la salida ya juntas.
+  applyCallExpanded(card, card.expanded)
+}
+
+/** Aplica el plegado de una tarjeta: la fila y el `aria-expanded` del botón. */
+function applyCallExpanded(card, value) {
+  card.expanded = value === true
+  card.toggle.textContent = card.expanded ? "Contraer" : "Expandir"
+  card.toggle.setAttribute("aria-expanded", card.expanded ? "true" : "false")
+  card.body.hidden = !card.expanded
+}
+
+/** Plegado del lector: lo aplica y lo persiste, por sesión y `toolCallId`. */
+function toggleCallExpanded(card) {
+  applyCallExpanded(card, !card.expanded)
+  if (card.key === undefined) return
+  state.expanded.delete(card.key)
+  if (card.expanded) state.expanded.add(card.key)
+  persistExpanded()
+}
+
+/**
+ * Resultado de una tool: rellena su tarjeta y no añade un nodo propio.
+ *
+ * Solo un resultado sin llamada en el log —un historial compactado a medias— abre su tarjeta.
+ */
+function toolNode(message) {
+  const id = typeof message.toolCallId === "string" ? message.toolCallId : undefined
+  const card = id === undefined ? undefined : state.callNodes.get(id)
+  if (card !== undefined) {
+    fillCall(card, message)
+    return undefined
+  }
+  const orphan = buildCallCard({
+    id: id ?? "",
+    input: undefined,
+    name: String(message.name ?? "tool"),
+  })
+  fillCall(orphan, message)
+  return orphan.node
+}
+
+/** Clave estable del plegado; sin `toolCallId` no se persiste. */
+function callKey(id) {
+  if (typeof id !== "string" || id === "") return undefined
+  return `${state.sessionId ?? "?"}:${id}`
+}
+
+function persistExpanded() {
+  writeJson(TOOL_OUTPUTS_KEY, [...state.expanded].slice(-200))
 }
 
 /**
@@ -1503,6 +1631,12 @@ function readStringMap(key) {
   return new Map(entries)
 }
 
+function readStringSet(key) {
+  const value = readJson(key)
+  if (!Array.isArray(value)) return new Set()
+  return new Set(value.filter((entry) => typeof entry === "string"))
+}
+
 function readSetting(key) {
   try {
     const value = globalThis.localStorage?.getItem(key)
@@ -1646,6 +1780,17 @@ function resultText(message) {
   } catch {
     return String(message.toolResult)
   }
+}
+
+/** Salida legible de una tool: la proyección que vio el modelo o, si falta, el resultado completo. */
+function outputOf(message) {
+  if (typeof message.content === "string" && message.content !== "") return message.content
+  return resultText(message)
+}
+
+/** Llamadas que declara un mensaje `assistant`. */
+function toolCallsOf(message) {
+  return isRecord(message) && Array.isArray(message.toolCalls) ? message.toolCalls : []
 }
 
 function surfaceIdsOf(messages) {

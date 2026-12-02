@@ -28,6 +28,7 @@ import themesCss from "../../../web/basic/themes.css" with { type: "text" }
 import themesJs from "../../../web/basic/themes.js" with { type: "text" }
 import themeJs from "../../../web/basic/theme.js" with { type: "text" }
 import a2uiApp from "../../../web/a2ui/app.js" with { type: "text" }
+import a2uiCalls from "../../../web/a2ui/lib/calls.js" with { type: "text" }
 import a2uiBinding from "../../../web/a2ui/lib/a2ui/binding.js" with { type: "text" }
 import a2uiCatalog from "../../../web/a2ui/lib/a2ui/catalog.js" with { type: "text" }
 import a2uiFixture from "../../../web/a2ui/fixture.js" with { type: "text" }
@@ -69,6 +70,7 @@ const TABLE: AssetTable = assetTableFromTexts({
   "a2ui/app.js": a2uiApp,
   "a2ui/fixture.js": a2uiFixture,
   "a2ui/lib/trajectory.js": a2uiTrajectory,
+  "a2ui/lib/calls.js": a2uiCalls,
   "a2ui/lib/a2ui/catalog.js": a2uiCatalog,
   "a2ui/lib/a2ui/functions.js": a2uiFunctions,
   "a2ui/lib/a2ui/binding.js": a2uiBinding,

@@ -491,6 +491,13 @@ caso `web-a2ui` del smoke de arranque, y con la suite pura de la trayectoria:
   —al completarse el run se envía el primero; cancelar o fallar no lo dispara—, pero no tienen una
   prueba de extremo a extremo en el smoke: el stub de arranque no produce un run largo. Adjuntos,
   menciones y comandos quedan fuera.
+- Cada llamada de tool es una sola entrada en el chat: la tarjeta se abre con la llamada —nombre,
+  resumen de los argumentos y estado `en curso`— y el resultado la rellena en el sitio, sin chips ni
+  una segunda tarjeta. El cuerpo plegado muestra la entrada y la salida juntas; cerrada ocupa una
+  línea. El estado se recuerda por sesión y `toolCallId` en `localStorage`; `render_ui` no se pliega
+  porque su salida es la superficie. El resumen y el formato se prueban en
+  `web/tests/calls.test.ts`, y el plegado y la persistencia se comprobaron en Chromium con mensajes
+  sintéticos.
 - Cambiar de sesión y volver conserva el borrador de cada una; la recarga reconstruye la misma
   sesión y sus superficies, y el smoke no registra excepciones JavaScript.
 - La suite pura cubre la derivación: turnos, pareja llamada/resultado, rechazo con código y `path`,

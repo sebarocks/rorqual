@@ -81,6 +81,8 @@ export const ASSET_ENTRIES: readonly AssetEntry[] = Object.freeze([
   { route: "/a2ui/fixture.js", file: "a2ui/fixture.js", contentType: JS },
   // Trayectoria del shell: se deriva del log y la comparten el cliente y su suite.
   { route: "/a2ui/lib/trajectory.js", file: "a2ui/lib/trajectory.js", contentType: JS },
+  // Resumen de una llamada de tool para su tarjeta en el chat; también lo prueba la suite.
+  { route: "/a2ui/lib/calls.js", file: "a2ui/lib/calls.js", contentType: JS },
   { route: "/a2ui/lib/a2ui/catalog.js", file: "a2ui/lib/a2ui/catalog.js", contentType: JS },
   { route: "/a2ui/lib/a2ui/binding.js", file: "a2ui/lib/a2ui/binding.js", contentType: JS },
   { route: "/a2ui/lib/a2ui/functions.js", file: "a2ui/lib/a2ui/functions.js", contentType: JS },
