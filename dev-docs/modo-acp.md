@@ -7,7 +7,7 @@
 | Ámbito            | Un modo `acp` del lanzador y una superficie de transporte del harness; nada de `@stroma/core`.                                                                                                            |
 | Contratos nuevos | `AcpServer` (componente), `diagnostics` (puerto opcional del lanzador) y, si se aprueba, `toolCallId` en `ToolExecutionRequest`/`ApprovalRequest`.                                                          |
 | No toca           | `@stroma/core`, el formato de sesión, el pipeline de tools y el catálogo de plugins de `serve`/`web`.                                                                                                     |
-| Documentos        | [`lanzador.md`](lanzador.md) (modos y costuras), [`plugin-first.md`](plugin-first.md) (D131), [`niveles-plugin-first.md`](niveles-plugin-first.md) (nivel 3, Anexo A), [`modo-serve.md`](modo-serve.md) (transporte como plugins). |
+| Documentos        | [`lanzador.md`](archive/lanzador.md) (modos y costuras), [`plugin-first.md`](plugin-first.md) (D131), [`niveles-plugin-first.md`](niveles-plugin-first.md) (nivel 3, Anexo A), [`modo-serve.md`](modo-serve.md) (transporte como plugins). |
 | Verificación      | `deno task verify` en 0, contrato de modos extendido y un smoke que habla JSON-RPC crudo contra un `acp` real.                                                                                           |
 
 Este documento es la ficha de M21: fija el subconjunto del protocolo, el reparto entre harness y
@@ -26,7 +26,7 @@ tools, diffs y aprobaciones de Rorqual sin que el usuario abra una terminal.
 
 La comparación de [`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L94) marca ACP como una carencia
 frente a DSH y OpenCode, y el lanzador lo anticipó como modo futuro
-([`lanzador.md`](lanzador.md#L17), §6). La conclusión de este plan es que **es la integración más
+([`lanzador.md`](archive/lanzador.md#L17), §6). La conclusión de este plan es que **es la integración más
 barata que le queda al producto**, porque el 80 % de la superficie ya existe en servicios.
 
 ---
@@ -125,7 +125,7 @@ una vez por proceso y lo que sí es por sesión son las tools
 
 **Decisión (D187).** `mcpCapabilities` en `false` y los `mcpServers` del cliente **se ignoran con un
 aviso por `diagnostics`**, no con `-32602` — salvo que el despliegue arranque con `--client-mcp`, que
-los monta por sesión como describe [`mcp-por-sesion.md`](mcp-por-sesion.md) (M23, D188–D190). El motivo es de interoperabilidad, no de comodidad: un
+los monta por sesión como describe [`mcp-por-sesion.md`](archive/mcp-por-sesion.md) (M23, D188–D190). El motivo es de interoperabilidad, no de comodidad: un
 editor reenvía **siempre** sus servidores configurados —Zed lo hace sin mirar la capacidad—, así que
 rechazarlos deja el alta de sesión rota en cualquier instalación con un servidor MCP declarado, con
 un error que el usuario no puede arreglar desde Rorqual. Ignorar el campo mantiene la invariante que

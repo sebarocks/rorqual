@@ -15,7 +15,7 @@
 | Origen       | Entrega (b) de M17 y revisión del cuadro comparativo del backlog archivado (D239).                                                                                                                    |
 | Ámbito       | `cli.ts`, `core-commands.ts`, `presenter.ts`, `terminal.ts` y los puertos de los hosts. No toca el loop del agente, el formato de sesión ni el cliente web.                                            |
 | Decisiones   | **T1 y T5 cerradas.** Cola efímera en la CLI, por sesión, **sin `steer`**; `/cancel` la vacía con aviso. `/status` y `/approvals` como consultas de solo lectura; **`/export` descartado.** T2–T4 viven en [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md). |
-| Documentos   | [`../development-log.md`](../development-log.md), [`mejoras-pendientes.md`](mejoras-pendientes.md) (histórico), [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md), [`../lanzador.md`](../lanzador.md). |
+| Documentos   | [`../development-log.md`](../development-log.md), [`mejoras-pendientes.md`](mejoras-pendientes.md) (histórico), [`../mejoras/modo-tui.md`](../mejoras/modo-tui.md), [`../lanzador.md`](lanzador.md). |
 | Verificación | Tests de la CLI, paridad de tubería y un smoke interactivo.                                                                                                                                           |
 
 M17.1–M17.4 sacaron los comandos y la presentación del bucle y añadieron streaming, color ANSI y

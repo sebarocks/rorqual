@@ -269,7 +269,7 @@ no fuera; el smoke pasa y el reporte dice `full`.
   backend se promueve a puerto, la declaración cambia con él.
 - Documentación: [`confianza.md`](../../dev-docs/confianza.md) (qué contiene y qué no, requisitos por SO),
   [`guia-uso.md`](../../dev-docs/guia-uso.md) (modos, instalación de `bwrap`, mensajes),
-  [`lanzador.md`](../lanzador.md) (`--execution-mode` y `--show`),
+  [`lanzador.md`](lanzador.md) (`--execution-mode` y `--show`),
   [`mejoras-pendientes.md`](mejoras-pendientes.md) (P9.3 y P35–P39),
   [`nivel-3.md`](../nivel-3.md#L543) (fila de contención) y el README.
 

@@ -569,6 +569,6 @@ se deja el puntero donde el texto anterior engañaría. **Estado: aplicado (D288
 | [`niveles-plugin-first.md`](../niveles-plugin-first.md) | §7.3 y la pregunta 6: «no la compromete» → «el prototipo la explora aparte»                                     |
 | [`serve-plugin-first.md`](../serve-plugin-first.md)     | «idea distinta y no comprometida» → puntero al prototipo                                                        |
 | [`mejoras/modo-tui.md`](../mejoras/modo-tui.md)         | «visión del modo web; no…» → puntero al prototipo                                                               |
-| [`cliente-web-borrador.md`](../cliente-web-borrador.md) | histórico: no se reescribe; su sección de ideas no comprometidas ya apunta a la nota                            |
+| [`cliente-web-borrador.md`](../archive/cliente-web-borrador.md) | histórico: no se reescribe; su sección de ideas no comprometidas ya apunta a la nota                            |
 | [`development-log.md`](../development-log.md)           | histórico: no se reescribe; se añade la decisión nueva que abre el prototipo                                    |
 | Este documento                                          | `Estado`: de «Propuesta» a «Vigente»                                                                            |

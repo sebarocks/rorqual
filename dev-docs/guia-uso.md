@@ -1555,14 +1555,14 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 | Documento                                                                 | Contenido                                                         |
 | ------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | [`docs/README.md`](README.md)                                             | Índice de la documentación y estado de cada documento.            |
-| [`dev-docs/onboarding.md`](onboarding.md)                                     | Onboarding y configuración de proveedores (implementado).         |
+| [`dev-docs/archive/onboarding.md`](archive/onboarding.md)                 | Onboarding y configuración de proveedores (histórico; hoy §3 y Ajustes > Proveedores). |
 | [`dev-docs/smoke-tests.md`](../dev-docs/smoke-tests.md)                                   | Smoke tests opt-in y su diferencia con la suite.                  |
 | [`dev-docs/archive/tesis-stroma-rorqual.md`](../dev-docs/archive/tesis-stroma-rorqual.md) | Diseño y tesis de las dos capas (histórico).                      |
 | [`dev-docs/modelo-extensiones.md`](modelo-extensiones.md)                     | Modelo de despliegue de extensiones por perfil.                   |
 | [`dev-docs/development-log.md`](../dev-docs/development-log.md)                           | Decisiones de diseño (D1–D310), fase por fase.                    |
 | [`dev-docs/guia-node.md`](guia-node.md)                                       | Guía de Node: composición, ejemplos y tests.                      |
 | [`dev-docs/guia-bun.md`](guia-bun.md)                                         | Guía de Bun: composición, ejemplos y tests.                       |
-| [`dev-docs/lanzador.md`](../dev-docs/lanzador.md)                                         | Diseño del lanzador: selección, modos y costuras.                 |
+| [`dev-docs/archive/lanzador.md`](archive/lanzador.md)                     | Diseño del lanzador: selección, modos y costuras (histórico).     |
 | [`dev-docs/plugin-first.md`](../dev-docs/plugin-first.md)                                 | Qué queda en el núcleo y qué es un plugin en cada capacidad.      |
 | [`dev-docs/confianza.md`](confianza.md)                                       | Postura de confianza y receta de contenedor.                      |
 | [`dev-docs/stroma-portabilidad.md`](../dev-docs/stroma-portabilidad.md)                   | Plan y estado de la portabilidad entre runtimes.                  |

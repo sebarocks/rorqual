@@ -1,13 +1,16 @@
 # Markdown en el cliente web
 
+> **Histórico.** Cerrada por D183 (M22). Se conserva como plan y decisión; el cliente actual está en
+> [`../../web/basic/`](../../web/basic/).
+
 | Campo             | Valor                                                                                                                                                                                          |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estado            | **Hecha (D183).** M22.1–M22.3 cerradas; validación en la bitácora.                                                                                                                            |
-| Ficha             | M22 de [`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L604).                                                                                                                                   |
-| Ámbito           | Presentación del cliente `web/basic/`: un asset vendorizado, `web/basic/lib/markdown.js`, tres puntos de [`web/basic/app.js`](../web/basic/app.js), estilos y el catálogo de assets.                                    |
+| Ficha             | M22 de [`mejoras-pendientes.md`](mejoras-pendientes.md#L604).                                                                                                                                   |
+| Ámbito           | Presentación del cliente `web/basic/`: un asset vendorizado, `web/basic/lib/markdown.js`, tres puntos de [`web/basic/app.js`](../../web/basic/app.js), estilos y el catálogo de assets.                                    |
 | Contratos nuevos  | Ninguno. Ni harness, ni transporte, ni formato de sesión.                                                                                                                                      |
 | No toca          | Servidor, SSE, CSP, formato de sesión y catálogo de plugins de `serve`/`web-basic`.                                                                                                                                     |
-| Documentos        | La comparativa del modo web (P0 #2), [`cliente-web-borrador.md`](cliente-web-borrador.md) (histórico), [`modo-serve.md`](modo-serve.md) (D179–D182), [`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md) §7 (procedencia). |
+| Documentos        | La comparativa del modo web (P0 #2), [`cliente-web-borrador.md`](cliente-web-borrador.md) (histórico), [`modo-serve.md`](../modo-serve.md) (D179–D182), [`modelo-extensiones.md`](../modelo-extensiones.md) §7 (procedencia). |
 | Verificación      | `deno task verify` en 0, pruebas puras del mapper y `smoke:web` con el asset nuevo.                                                                                                             |
 
 Este documento fija la decisión y el plan de una presentación en markdown para los mensajes del
@@ -15,7 +18,7 @@ cliente web. **No se ha implementado nada.** Sustituye la línea de
 [`cliente-web-borrador.md`](cliente-web-borrador.md#L77) que prometía markdown «como plugin de
 cliente»: ese camino (roster `plugins.ui`) no se tomó en **D180**, así que la presentación es del
 shell y no de un roster. La decisión **D183** se registra en
-[`development-log.md`](development-log.md) con la implementación pendiente.
+[`development-log.md`](../development-log.md) con la implementación pendiente.
 
 ---
 
@@ -27,10 +30,10 @@ cuatro puntos donde nace un mensaje.
 
 | Punto                   | Dónde                                                        |
 | -------------- | --------------------------------------------- |
-| assistant      | [`web/basic/app.js:591`](../web/basic/app.js) |
-| tool           | [`web/basic/app.js:598`](../web/basic/app.js) |
-| user           | [`web/basic/app.js:605`](../web/basic/app.js) |
-| texto en vuelo | [`web/basic/app.js:621`](../web/basic/app.js) |
+| assistant      | [`web/basic/app.js:591`](../../web/basic/app.js) |
+| tool           | [`web/basic/app.js:598`](../../web/basic/app.js) |
+| user           | [`web/basic/app.js:605`](../../web/basic/app.js) |
+| texto en vuelo | [`web/basic/app.js:621`](../../web/basic/app.js) |
 
 La comparación ya lo marcaba: `Markdown ❌ textContent, texto literal` en la matriz (la comparativa
 del modo web) y, como primera brecha de producto, el ítem P0 #2 del backlog propuesto: «Markdown
@@ -39,7 +42,7 @@ mínimo… con escape y sin HTML» (la comparativa del modo web).
 Dos aclaraciones para no confundir fichas:
 
 - El «markdown incremental» pendiente de **M17**
-  ([`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L546)) es del presenter del **REPL**, no
+  ([`mejoras-pendientes.md`](mejoras-pendientes.md#L546)) es del presenter del **REPL**, no
   de este cliente. No hay código compartido entre los dos.
 - La ausencia de markdown no viene de una decisión: es lo que quedó del cliente básico de M19.1
   (D181), que se escribió para demostrar transporte, no presentación.
@@ -54,22 +57,22 @@ aparece» sino en que el GFM llega incluido en el tokenizador prestado.
 ## 2. Restricciones
 
 1. **Sin build.** El cliente se sirve tal cual; nada de bundler, JSX ni CSS modules
-   ([`README.md`](../README.md#L15)).
+   ([`README.md`](../../README.md#L15)).
 2. **Sin dependencias de runtime.** «No hay dependencias externas de runtime»
-   ([`README.md`](../README.md#L36)): un archivo vendorizado no está en `package.json`, pero sí es
+   ([`README.md`](../../README.md#L36)): un archivo vendorizado no está en `package.json`, pero sí es
    un tercero en el navegador.
 3. **Escape por construcción.** Nada de `innerHTML` con contenido del modelo; el cliente ya lo dice
-   en su propio código ([`web/basic/app.js:440`](../web/basic/app.js)).
+   en su propio código ([`web/basic/app.js:440`](../../web/basic/app.js)).
 4. **Catálogo fail-closed.** Un archivo nuevo se declara en
-   [`hosts/shared/assets.ts`](../hosts/shared/assets.ts#L40) y en los hosts Deno y Bun, que importan
+   [`hosts/shared/assets.ts`](../../hosts/shared/assets.ts#L40) y en los hosts Deno y Bun, que importan
    cada texto; si falta en uno, la tabla no se construye.
 5. **Sin infraestructura de DOM en pruebas.** La suite es pura (Deno), sin navegador headless; el
    backlog lo registra como P1 #14.
 6. **CSP de mismo origen.** `default-src 'self'`, sin `unsafe-inline`, `img-src 'self' data:`,
    `base-uri 'none'`, `form-action 'self'`
-   ([`hosts/shared/assets.ts:139-146`](../hosts/shared/assets.ts)).
+   ([`hosts/shared/assets.ts:139-146`](../../hosts/shared/assets.ts)).
 7. **El smoke recorre los imports relativos de todos los JS servidos**
-   ([`examples/web-smoke.ts`](../examples/web-smoke.ts)): hasta M22 solo miraba los de `app.js`, así
+   ([`examples/web-smoke.ts`](../../examples/web-smoke.ts)): hasta M22 solo miraba los de `app.js`, así
    que un import de segundo nivel no se verificaba.
 
 ---
@@ -128,8 +131,8 @@ Ficha del vendor:
 | API usada | `lexer` (y nada más: no se usa `parse`, ni `Renderer`, ni `use`) |
 
 **Procedencia.** No se llama «auditable»: se registra como un `bundle` ajeno con la disciplina de
-[`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md) §7.1 y §7.3 —versión, hash, licencia y herramienta
-de construcción—, en [`web/basic/lib/vendor/README.md`](../web/basic/lib/vendor/README.md), y la
+[`modelo-extensiones.md`](../modelo-extensiones.md) §7.1 y §7.3 —versión, hash, licencia y herramienta
+de construcción—, en [`web/basic/lib/vendor/README.md`](../../web/basic/lib/vendor/README.md), y la
 actualización es explícita, con los tests del mapper como red.
 
 **Por qué no B ni C.** El contenido de los mensajes es del modelo y de las tools: un `http_fetch`
@@ -203,12 +206,12 @@ Lo que no se mapea se degrada a texto (`raw`), nunca se pierde.
 
 ### 5.5 Enganche
 
-- `messageContent(text)` en `app.js` sustituye el `<p>` de [`assistant`](../web/basic/app.js#L591) y
-  [`user`](../web/basic/app.js#L605) por un `<div class="message-content">` con los nodos del
+- `messageContent(text)` en `app.js` sustituye el `<p>` de [`assistant`](../../web/basic/app.js#L591) y
+  [`user`](../../web/basic/app.js#L605) por un `<div class="message-content">` con los nodos del
   mapper.
-- El resultado huérfano de [`tool`](../web/basic/app.js#L598) pasa a `<pre>`: no es markdown y su
+- El resultado huérfano de [`tool`](../../web/basic/app.js#L598) pasa a `<pre>`: no es markdown y su
   renderer por tool es P0 #3.
-- El nodo del texto en vuelo ([`updateStreaming`](../web/basic/app.js#L632)) no cambia: en la opción
+- El nodo del texto en vuelo ([`updateStreaming`](../../web/basic/app.js#L632)) no cambia: en la opción
   1 se ve markdown crudo hasta que el mensaje cierra.
 
 ---
@@ -217,8 +220,8 @@ Lo que no se mapea se degrada a texto (`raw`), nunca se pierde.
 
 | Entrega | Qué | Aceptación |
 | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| **M22.1** | **Hecho.** Vendor, licencia y procedencia ([`web/basic/lib/vendor/README.md`](../web/basic/lib/vendor/README.md)); entrada en el catálogo y en los hosts Deno y Bun; `web/basic/lib/vendor/` excluido de `fmt` y `lint`                                                            | Los tres hosts sirven `/lib/vendor/marked.esm.js` con 200, `text/javascript` y 50.508 B; `assetTableFromTexts` no falla; `verify` en 0 |
-| **M22.2** | **Hecho.** Mapper y pruebas puras ([`web/basic/lib/markdown.js`](../web/basic/lib/markdown.js), [`web/tests/markdown.test.ts`](../web/tests/markdown.test.ts)): párrafos, énfasis, fences, listas, tabla, enlaces peligrosos, token `html`, CRLF y el contrato de tokens de marked | 23 pruebas que corren sin DOM; ningún caso produce HTML parseado                                                                       |
+| **M22.1** | **Hecho.** Vendor, licencia y procedencia ([`web/basic/lib/vendor/README.md`](../../web/basic/lib/vendor/README.md)); entrada en el catálogo y en los hosts Deno y Bun; `web/basic/lib/vendor/` excluido de `fmt` y `lint`                                                            | Los tres hosts sirven `/lib/vendor/marked.esm.js` con 200, `text/javascript` y 50.508 B; `assetTableFromTexts` no falla; `verify` en 0 |
+| **M22.2** | **Hecho.** Mapper y pruebas puras ([`web/basic/lib/markdown.js`](../../web/basic/lib/markdown.js), [`web/tests/markdown.test.ts`](../../web/tests/markdown.test.ts)): párrafos, énfasis, fences, listas, tabla, enlaces peligrosos, token `html`, CRLF y el contrato de tokens de marked | 23 pruebas que corren sin DOM; ningún caso produce HTML parseado                                                                       |
 | **M22.3** | **Hecho.** Enganche, estilos, catálogo del mapper, `smoke:web` y bitácora | Mensajes assistant y user con markdown; tool en `<pre>`; `verify` en 0 y `smoke:web` verde |
 
 ---
@@ -264,9 +267,9 @@ Lo que no se mapea se degrada a texto (`raw`), nunca se pierde.
   líneas para el markdown mínimo coincide con el orden de magnitud de esta mejora.
 - **[`cliente-web-borrador.md`](cliente-web-borrador.md):** histórico; su §5 prometía markdown como
   plugin de cliente y queda superado por D180 y por este plan.
-- **[`modo-serve.md`](modo-serve.md):** fija el cliente de M19–M20 y el catálogo único de assets que
+- **[`modo-serve.md`](../modo-serve.md):** fija el cliente de M19–M20 y el catálogo único de assets que
   esta mejora extiende.
-- **[`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md) §7:** la disciplina de procedencia que se
+- **[`modelo-extensiones.md`](../modelo-extensiones.md) §7:** la disciplina de procedencia que se
   aplica al vendor.
 - **DSH**: referencia de diseño para 2b, no de stack; su incremental vive de React y de un build que
   este cliente no tiene.

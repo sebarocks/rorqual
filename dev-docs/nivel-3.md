@@ -5,7 +5,7 @@
 | Estado     | **Implementado y vigente.** A1, A2 y B (B.1–B.4) hechas: el nivel 3 es el sistema vigente y el nivel 2 queda como histórico. Perfil v2, cierre como dato, `--show` con el cierre y montaje desde él; A2 (identidad, plan y recolección) y B (modo de terceros, tarjeta y mensajería) cumplieron el plan de §7.1. Deuda que deja: P20, P50 y P54. |
 | Ámbito     | Paso del nivel 2 al nivel 3: perfil como grafo, loader, modos, transporte, cliente, empaquetado y aprobación con grafo.                                                            |
 | Decisiones | Cerradas todas en **D201–D225**: **N3-1 a N3-8**, **N3-A1 a N3-A15** y la **N3-A16** que abrió esta revisión, más las cuatro preguntas residuales de §11 (§10).     |
-| Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
+| Documentos | [`niveles-plugin-first.md`](niveles-plugin-first.md), [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md), [`lanzador.md`](archive/lanzador.md), [`modo-serve.md`](modo-serve.md), [`subagentes.md`](subagentes.md) |
 | Evidencia  | [`development-log.md`](development-log.md), [`mejoras-pendientes.md`](archive/mejoras-pendientes.md), código de `rorqual/`, `launcher/`, `stroma/` y `hosts/`.                              |
 
 Este documento reúne el análisis del salto al nivel 3 y, sobre todo, el **registro de decisiones**.

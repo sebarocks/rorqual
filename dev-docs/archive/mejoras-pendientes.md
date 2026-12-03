@@ -21,7 +21,7 @@ responder antes de empezar. La evidencia sale de comparar Rorqual con cuatro har
 | Origen     | Comparación con DSH, pi, OpenCode y Codex (octubre de 2026), contrastada con el código en noviembre de 2026                                                                                                                                                                                                                                 |
 | Estado     | **Histórico (D239).** Etapas 0–4 cerradas; M10, M10b, M11, M12, M13, M14, M15, M16.1–M16.4, M18, M19, M20, M21, M22, M23 y M24 implementadas (D120–D232); la Fase 14 está cerrada (D173) y M16.5 queda fuera de alcance. Quedan M17 (REPL extensible, entrega (b) en curso: M17.1–M17.4 hechos) y la deuda P1–P40. **La Fase 16 (contención de procesos) está cerrada** (E16.1–E16.5, D233–D238): sandbox de procesos en Linux con `bwrap`; macOS queda en **P40**, Windows en **P37** y el backend de contenedor en **P39** |
 | Alcance    | Veinticuatro mejoras (M1–M24; M16 en [`fase-14-plan.md`](fase-14-plan.md) y M24 en [`fase-15-plan.md`](fase-15-plan.md)) y veintiuna preguntas (Q1–Q21), varias ya respondidas                                                                                                                                                                                                     |
-| Diseños    | [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](../lanzador.md) — modos y selección; [`fase-14-plan.md`](fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](./)                                                    |
+| Diseños    | [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) — perfiles, artefactos y aprobación; [`lanzador.md`](lanzador.md) — modos y selección; [`fase-14-plan.md`](fase-14-plan.md) — despliegue de extensiones (M16). Los planes de las fases cerradas están en [`archive/`](./)                                                    |
 | Graduación | Al aprobarse, cada mejora entra como entrega o fase, con su `D` nueva y su deuda `P` en [`development-log.md`](../development-log.md)                                                                                                                                                                                                          |
 
 ---
@@ -471,11 +471,11 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   monta el lanzador y cada host aporta su bin.
 - **Propuesta.** Un lanzador host-free con la selección como dato, la composición registrada en
   código y el driver por host; `repl` y `serve` (con `--ui`, hoy `web`) como modos; tres arneses
-  `@rorqual/harness-*` con su registro y su bin. Ver [`lanzador.md`](../lanzador.md) §5 y §9.
+  `@rorqual/harness-*` con su registro y su bin. Ver [`lanzador.md`](lanzador.md) §5 y §9.
 - **Coste.** Pequeña el núcleo; mediana con los tres arneses y la migración de los ejemplos.
 - **Riesgos.** Que `--show` o el perfil prometan más de lo que el lanzador sabe; duplicación
   mientras conviven ejemplos y bins.
-- **Preguntas.** Las de la §16 de [`lanzador.md`](../lanzador.md); ninguna `Q` de este documento.
+- **Preguntas.** Las de la §16 de [`lanzador.md`](lanzador.md); ninguna `Q` de este documento.
 - **Relación.** Es el huésped de M13: el perfil aporta una fuente de selección, no un arranque
   propio. No depende de M13 y conviene antes; no la bloquea.
 - **Depende de.** Nada.
@@ -618,7 +618,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
   [`modo-acp.md`](../modo-acp.md). Sale de «sin ficha todavía», donde estaba junto a `execpolicy`, la
   aprobación de red por host, la ejecución de código del modelo y el PTY. La comparación ya la
   marcaba como carencia frente a DSH y OpenCode, y el lanzador la anticipó como modo futuro
-  ([`lanzador.md`](../lanzador.md#L17), §6).
+  ([`lanzador.md`](lanzador.md#L17), §6).
 - **Problema.** Rorqual no puede ser el proceso hijo que arranca un editor: sus transportes son
   HTTP/SSE (`serve`/`web`) y terminal (`repl`). Un editor no puede mostrar sesiones, streaming,
   tools ni aprobaciones. No falta protocolo: falta el modo.
@@ -656,7 +656,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### Markdown en los mensajes del cliente web (M22)
 
-- **Estado.** **Hecha (D183).** Plan en [`markdown-cliente-web.md`](../markdown-cliente-web.md): vendor
+- **Estado.** **Hecha (D183).** Plan en [`markdown-cliente-web.md`](markdown-cliente-web.md): vendor
   con procedencia, mapper con 23 pruebas puras, enganche en `app.js` y estilos. El sellado por
   bloques durante el streaming (2b) queda como incremento futuro, no como entrega.
 - **Problema.** El cliente pinta cada mensaje como texto literal —`text` va a `textContent` en
@@ -688,7 +688,7 @@ Ya no son "candidatas": los cuatro comparados las tienen y sin ellas el harness 
 
 ### MCP por sesión (M23)
 
-- **Estado.** **Implementada (D188–D190).** Plan en [`mcp-por-sesion.md`](../mcp-por-sesion.md). Nace
+- **Estado.** **Implementada (D188–D190).** Plan en [`mcp-por-sesion.md`](mcp-por-sesion.md). Nace
   de integrar M21 con un editor: Zed reenvía sus servidores MCP en cada alta y D187 los ignoraba.
 - **Problema.** La conexión MCP se monta una vez por proceso con una lista decidida en código, así
   que un servidor que llega con la sesión no tenía dónde vivir: o se ignoraba, o rompía el alta.
@@ -1158,7 +1158,7 @@ Lo que sigue, en el orden de la sección 8.
    cliente (`plugins.ui`)** **no se compromete**: el cliente es producto, no host de plugins, y un
    artefacto de navegador exigiría decidir un tipo de artefacto y un mecanismo de servicio que el
    catálogo actual no tiene (un archivo, `source`/`bundle`). Su borrador sigue en
-   [`cliente-web-borrador.md`](../cliente-web-borrador.md) como documento histórico.
+   [`cliente-web-borrador.md`](cliente-web-borrador.md) como documento histórico.
 9. **Camino 2 — superficie por perfil (S3-lite)** (hecho, M20, D182). Un artefacto con
    `mount: "profile"` corre una sola vez por proceso en el árbol del proceso y registra rutas en el
    carrier; `serve` y `web` montan el host después del carrier y el host de sesión lo omite. El
@@ -1174,7 +1174,7 @@ Lo que sigue, en el orden de la sección 8.
 11. **M22 — markdown en los mensajes del cliente web** (hecha, D183). Vendor de `marked` solo por
     `lexer` con procedencia registrada, mapper propio a nodos y render al cerrar el mensaje; el
     sellado por bloques durante el streaming queda como incremento. Plan en
-    [`markdown-cliente-web.md`](../markdown-cliente-web.md).
+    [`markdown-cliente-web.md`](markdown-cliente-web.md).
 12. **Deuda abierta.** La contención nativa (**P9.3** cerrada para Linux con `bwrap`; macOS en
     **P40** y Windows en **P37**), la red y las lecturas (**P35**, **P36**), el empaquetado de
     binarios (**P38**) y el backend de contenedor (**P39**), la descomposición plugin-first de `fs`

@@ -329,7 +329,7 @@ cubierto.
 | [`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md) | Tesis y modelo del runtime; diseño, no estado. | No; archivada el 25 nov |
 | [`ptc.md`](ptc.md), [`sdk.md`](sdk.md), [`mejoras/modo-tui.md`](mejoras/modo-tui.md) | Notas de frente: preguntas abiertas, sin entrega comprometida. | Sí, mientras el frente viva |
 | [`nivel-3.md`](nivel-3.md) | Registro de 24 decisiones y rúbrica `C1`–`C5`; no es plan de fase. | Sí, hasta cerrar |
-| [`proveedores.md`](proveedores.md), [`onboarding.md`](../dev-docs/onboarding.md) | Contrato aceptado de un frente grande y su rediseño. | Sí, con nota de estado |
+| [`proveedores.md`](proveedores.md), [`onboarding.md`](archive/onboarding.md) | Contrato aceptado de un frente grande y su rediseño. | Sí, con nota de estado |
 | [`a2ui/prototipo.md`](a2ui/prototipo.md) | Contrato, cortes y puertas de aceptación de un prototipo. | Sí, hasta cerrar |
 | [`smoke-tests.md`](smoke-tests.md) | Catálogo y diferencia entre smoke y suite. | Sí |
 | `.scratch/` | Evidencia temporal de smokes y revisiones. Nunca código del proyecto. | No |

@@ -5,7 +5,7 @@
 | Estado      | **Arquitectura.** El nivel 3 es el vigente e implementado (A1, A2 y B, D201–D225); el nivel 2 queda como histórico ([`nivel-3.md`](nivel-3.md)). |
 | Ámbito      | Modelo de pluginización de Rorqual: composición, perfiles, modos, despliegue de extensiones y cliente.                                          |
 | Decisiones  | D131 (plugin-first), D156–D173 (M16 y cierre de Fase 14), D179 (M18: `serve`/`web-basic` como plugins) y D201–D225 (nivel 3).                      |
-| Documentos  | [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md), [`lanzador.md`](lanzador.md), [`nivel-3.md`](nivel-3.md), [`README.md`](README.md). |
+| Documentos  | [`plugin-first.md`](plugin-first.md), [`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md), [`lanzador.md`](archive/lanzador.md), [`nivel-3.md`](nivel-3.md), [`README.md`](README.md). |
 | Comparativa | La comparativa de autoextensión.                              |
 
 Este documento explica los tres niveles, los compara y fija cuál está vigente, cuál es histórico y
@@ -231,7 +231,7 @@ servicios con las sesiones; el nivel 2 tiene una superficie extensible, pero el 
 
 ### 7.2 Cliente web
 
-[`cliente-web-borrador.md`](cliente-web-borrador.md) propone un shell de producto con regiones y un
+[`cliente-web-borrador.md`](archive/cliente-web-borrador.md) propone un shell de producto con regiones y un
 roster de plugins. No es nivel 3: el shell no se configura por fila y los plugins aportan contenido
 en regiones, no reemplazan el shell. Es la versión de cliente coherente con el nivel 2, con la
 puerta abierta a un plugin de UI en el nivel 3.
@@ -333,6 +333,6 @@ queda una estación por delante del nivel 2.
 - Sin generación y v6: [`development-log.md`](development-log.md) D158, D162.
 - Nivel 3 vigente e implementado: [`nivel-3.md`](nivel-3.md), D201–D225;
   [`archive/fase-14-plan.md`](archive/fase-14-plan.md) §6 conserva el registro de cuando era dirección.
-- Cliente: [`cliente-web-borrador.md`](cliente-web-borrador.md).
+- Cliente: [`cliente-web-borrador.md`](archive/cliente-web-borrador.md).
 - Comparación con DSH:
   la comparativa de autoextensión.

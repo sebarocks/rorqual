@@ -9,7 +9,7 @@
 
 | Campo        | Valor                                                                                                                                                                                                                                                                      |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M13** (perfiles de despliegue). Diseño en [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §4; el huésped es el lanzador ([`lanzador.md`](../lanzador.md#L226))                                       |
+| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M13** (perfiles de despliegue). Diseño en [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §4; el huésped es el lanzador ([`lanzador.md`](lanzador.md#L226))                                       |
 | Estado       | **Cerrada (M13.0–M13.4).** El home, la fuente de selección y las composiciones registradas —con la composición rica— tienen código, pruebas y documentación; la suite está en 775, los contratos en 24/25/24 y los modos en 16/16/16                                       |
 | Decisiones   | **Q15** y las cuestiones §15.2 y §15.3 del modelo se responden aquí; las estructurales se registran como **D141–D146**; la deuda nueva es **P17**                                                                                                                          |
 | Estrategia   | **El perfil es una fuente de selección, no una composición.** Primero el home de D117 como dato del entrypoint; después el perfil como archivo inerte que se valida y se convierte en `Selection`; la composición sigue siendo código registrado                           |
@@ -22,7 +22,7 @@ La etapa 5 sigue abierta después de M15. Están cerradas M10 (D130), M10b (D132
 M15 (D137–D140); lo que queda del orden propuesto es **M13**, M14 y, al final, M11
 ([`mejoras-pendientes.md`](mejoras-pendientes.md#L649)). M15 dejó explícita la costura: el perfil
 de M13 es **una fuente de selección más** del lanzador, y el lanzador no cambia
-([`lanzador.md`](../lanzador.md#L226)).
+([`lanzador.md`](lanzador.md#L226)).
 
 **Lo que hay hoy.**
 
@@ -489,7 +489,7 @@ Reglas:
   perfil `read-only` sin backend de contención sigue fallando cerrado, como hoy.
 - **`platform`** verifica, no selecciona: `inherit` por defecto; un host distinto del binario que
   arranca es error de uso. El perfil nunca elige plataforma (invariante 10 de
-  [`lanzador.md`](../lanzador.md#L203)).
+  [`lanzador.md`](lanzador.md#L203)).
 - **`approval`** del perfil se valida y se guarda en el digest de la declaración; su efecto
   —autorizar instalaciones `scope: profile`— llega con M14, que es cuando existen.
 
@@ -537,7 +537,7 @@ política» signifique algo, `approval.policy` es una **tabla por clase de opera
    composición y las capacidades sin montar; 11 pruebas de composición y 8 del registro; un e2e por
    host que monta la composición rica desde un perfil.
 5. **M13.4 — Documentación y cierre.** ✅ Guías, README, tesis, portabilidad, distribución,
-   [`confianza.md`](../../dev-docs/confianza.md), [`lanzador.md`](../lanzador.md),
+   [`confianza.md`](../../dev-docs/confianza.md), [`lanzador.md`](lanzador.md),
    [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) y
    [`mejoras-pendientes.md`](mejoras-pendientes.md) actualizados; **D141–D146** y **P17** en el
    log; `deno task verify` limpio y el recuento fijado en **775** (Deno y Node), **24/25/24** de
@@ -589,7 +589,7 @@ pruebas, porque las opciones se validan contra el registro y no contra un archiv
 | ID     | Pregunta                                                | Opciones                                                | Recomendación                                                                                                                                                                                                            | Bloquea |
 | ------ | ------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
 | M13-1  | ¿Dónde vive el perfil?                                  | Home (D117); workspace                                  | **Home**, con `<workspace>/.rorqual` como modo local declarado (D119). Responde **Q15**: archivo de selección, no documento de build; un build serializa una `Selection`                                                 | M13.2   |
-| M13-2  | ¿Qué selecciona el perfil?                              | Modo; árbol de sesión; ambos                            | **Ambos, con campos distintos**: `mode` es default del arranque y `composition` el árbol. Corrige la lectura ambigua de [`lanzador.md`](../lanzador.md#L226) y del §4.2 del modelo                                       | M13.2   |
+| M13-2  | ¿Qué selecciona el perfil?                              | Modo; árbol de sesión; ambos                            | **Ambos, con campos distintos**: `mode` es default del arranque y `composition` el árbol. Corrige la lectura ambigua de [`lanzador.md`](lanzador.md#L226) y del §4.2 del modelo                                       | M13.2   |
 | M13-3  | ¿Quién resuelve el home?                                | Harness; plataforma; lanzador                           | **Harness**, con una función pura sobre el mapa de entorno que la plataforma ya entrega; el lanzador lo recibe como puerto. Una implementación, no tres                                                                  | M13.1   |
 | M13-4  | ¿El home viaja en la selección?                         | Sí, como ruta; no                                       | **No**: la selección no lleva rutas absolutas. `--show` imprime el home y la raíz de sesiones como dato resuelto del arnés                                                                                               | M13.1   |
 | M13-5  | ¿El default de sesiones y extensiones se mueve al home? | Sí; se mantiene el actual                               | **Sí**: cierra M15-12 y el ítem de P16. `--local` es la excepción, `--sessions` el override y no hay migración de datos                                                                                                  | M13.1   |
@@ -652,7 +652,7 @@ pruebas, porque las opciones se validan contra el registro y no contra un archiv
   [`confianza.md`](../../dev-docs/confianza.md) no cambia con esta fase.
 - **`--show` crece.** La sección `resolved` es presentación, no contrato, hasta que un consumidor la
   use (P16). El digest sí es estable y sirve para comparar declaraciones.
-- **Dos lecturas del modelo.** [`lanzador.md`](../lanzador.md#L226) dice que el perfil «elige un
+- **Dos lecturas del modelo.** [`lanzador.md`](lanzador.md#L226) dice que el perfil «elige un
   modo registrado» y [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §4.2 dice que elige una
   composición. M13-2 las concilia con dos campos; los dos documentos se corrigen en M13.4.
 - **Sin home en un host sin proceso.** Un host por petición no tiene `HOME` ni entorno: no puede
@@ -672,7 +672,7 @@ la edición a mano no alcanza; y la poda de perfiles huérfanos cuando M14 exist
 ## 13. Documentación a corregir
 
 1. [`README.md`](../../README.md): arranque con `--profile`, home y permisos nuevos; recuentos; el
-   enlace a [`lanzador.md`](../lanzador.md), que hoy falta en la lista de documentación; y el enlace
+   enlace a [`lanzador.md`](lanzador.md), que hoy falta en la lista de documentación; y el enlace
    a este plan.
 2. [`dev-docs/guia-uso.md`](../../dev-docs/guia-uso.md): home, `--local`, `--profile`, `--list-profiles` y las
    órdenes con los permisos del home.
@@ -681,7 +681,7 @@ la edición a mano no alcanza; y la poda de perfiles huérfanos cuando M14 exist
 4. [`dev-docs/confianza.md`](../../dev-docs/confianza.md): la receta de contenedor escribe fuera del workspace;
    entran el home, el modo local y la postura de la composición `capabilities` (fs escribible,
    extensiones in-process y la tabla de aprobación como palanca).
-5. [`dev-docs/lanzador.md`](../lanzador.md): §12 con la fuente de archivo implementada y las preguntas
+5. [`dev-docs/lanzador.md`](lanzador.md): §12 con la fuente de archivo implementada y las preguntas
    §16 que M13 cierra.
 6. [`dev-docs/modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md): §4.2 con `mode` y `root`, §4.3 con el
    lector, §15.2 y §15.3 con su decisión y §15.8/§15.9 marcadas como M14.

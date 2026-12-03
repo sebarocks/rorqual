@@ -597,7 +597,7 @@ dev-docs/                        registro de desarrollo y material provisional
   frentes/<área>.md              nota viva por frente
   cortes/<id>.md                 ficha de corte activa
   guia-uso.md, guia-node.md, guia-bun.md
-  confianza.md, modelo-extensiones.md, onboarding.md
+  confianza.md, modelo-extensiones.md
   archive/                       historia; no se reescribe
     cortes/                      fichas de corte cerradas
 

@@ -337,7 +337,6 @@ Mientras se escribe, el material de referencia vive en `dev-docs/`:
 - [`dev-docs/guia-node.md`](dev-docs/guia-node.md) y [`dev-docs/guia-bun.md`](dev-docs/guia-bun.md) — uso sin Deno.
 - [`dev-docs/confianza.md`](dev-docs/confianza.md) — postura de confianza: qué contiene el harness y qué no.
 - [`dev-docs/modelo-extensiones.md`](dev-docs/modelo-extensiones.md) — contrato para autores de extensiones.
-- [`dev-docs/onboarding.md`](dev-docs/onboarding.md) — configuración de proveedores y onboarding.
 
 El desarrollo se documenta en [`dev-docs/README.md`](dev-docs/README.md):
 

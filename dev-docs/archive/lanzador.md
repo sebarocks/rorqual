@@ -1,15 +1,19 @@
 # El lanzador: modos de arranque y selección
 
+> **Histórico.** Diseño implementado en M15. Se conserva como registro; el estado vigente y las
+> decisiones están en [`../development-log.md`](../development-log.md) y
+> [`../decisiones.md`](../decisiones.md).
+
 | Campo            | Valor                                                                                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------ |
 | Estado           | **Implementado (M15.1–M15.3) y modo `ask` (extensión de M15).**                                                                |
-| Plan             | [`fase-12-plan.md`](archive/fase-12-plan.md): entregas M15.0–M15.4, decisiones M15-1–M15-19.                                   |
+| Plan             | [`fase-12-plan.md`](fase-12-plan.md): entregas M15.0–M15.4, decisiones M15-1–M15-19.                                   |
 | Implementación   | `@rorqual/launcher` (`launcher/`), arneses en `hosts/{deno,node,bun}` y contrato en `tools/platform-contract/modes.ts`.        |
-| Ficha            | M15 de [`mejoras-pendientes.md`](archive/mejoras-pendientes.md). Precede a M13 y no la bloquea.                                        |
+| Ficha            | M15 de [`mejoras-pendientes.md`](mejoras-pendientes.md). Precede a M13 y no la bloquea.                                        |
 | Ámbito           | Modos, gramática de la línea de comandos, selección, driver por host y empaquetado por plataforma.                             |
 | Contratos nuevos | `Selection`, `SelectionSource`, `Composition<P>`, `Handle`, `Driver`, `TerminalPort` (harness) y `start(ctx, options, ports)`. |
 | No toca          | `@stroma/core`; al harness solo le añade el contrato `TerminalPort`.                                                           |
-| Diseño hermano   | [`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md): el perfil de M13 es una **fuente de selección** de este lanzador.            |
+| Diseño hermano   | [`modelo-extensiones.md`](../modelo-extensiones.md): el perfil de M13 es una **fuente de selección** de este lanzador.            |
 
 ## 1. Propósito
 
@@ -76,9 +80,9 @@ es el mismo.
 @rorqual/platform-<host>       puertos puros; no conoce modos ni composiciones
 ```
 
-La dirección de [`platforms/README.md`](../platforms/README.md#la-regla) no cambia: las plataformas
+La dirección de [`platforms/README.md`](../../platforms/README.md#la-regla) no cambia: las plataformas
 siguen exportando solo puertos y el arnés es quien compone. `@rorqual/harness-*` es el nombre que
-[`platforms/README.md`](../platforms/README.md#nombres) ya tenía reservado para esto.
+[`platforms/README.md`](../../platforms/README.md#nombres) ya tenía reservado para esto.
 
 ## 5. Las piezas
 
@@ -131,7 +135,7 @@ Reglas:
 - La selección **no** lleva `platform`: el host es el binario o el entrypoint, nunca un dato.
 
 **Nota de implementación (M15.1).** El código difiere del boceto en tres puntos, todos reflejados en
-[`fase-12-plan.md`](archive/fase-12-plan.md) §4: `Composition.components` es una función de las
+[`fase-12-plan.md`](fase-12-plan.md) §4: `Composition.components` es una función de las
 opciones (para que `--show` refleje `--no-sse`), `Composition.validate` permite que una combinación
 inválida falle como error de uso en `parse`, y `compose` recibe los `secrets` que `parse` separó de
 la selección. `Harness<P>` y `signalDriver` viven también en el lanzador (M15.2).
@@ -152,7 +156,7 @@ la selección. `Harness<P>` y `signalDriver` viven también en el lanzador (M15.
 del editor y cualquier línea humana lo rompería. Por eso el lanzador informa sus propios fallos por
 `diagnostics` —que cae en `output` cuando el host no lo aporta, así que los demás modos no cambian—
 y `acp` no monta `cli` ni `presenter`. Las presentaciones que el usuario pide (`--help`, `--show`)
-siguen por `output` en todos los modos. Ver [`modo-acp.md`](modo-acp.md) §4.4 y §5.
+siguen por `output` en todos los modos. Ver [`modo-acp.md`](../modo-acp.md) §4.4 y §5.
 
 En `repl`, el puerto `write` es opcional: un host interactivo lo aporta para pintar el marcador de
 entrada sin salto de línea; con la entrada o la salida redirigidas no se pasa y la CLI no pinta
@@ -168,7 +172,7 @@ mismo catálogo de plugins. Revierte la decisión anterior —«servir el client
 `serve`»— porque el cliente pasó a vivir en el mismo origen que la API: con `assetsUiComponent` en
 el asiento fallback desaparecen la opción `--ui`, el segundo puerto y la allowlist de orígenes del
 producto. El modo `web-basic` monta identidad por cookie y el enlace de lanzamiento
-`GET /auth/launch`; `serve` conserva el bearer. Ver [`modo-serve.md`](modo-serve.md) §8.
+`GET /auth/launch`; `serve` conserva el bearer. Ver [`modo-serve.md`](../modo-serve.md) §8.
 
 El corte provisional de `web-basic` se cerró en **M19** (D181): el cliente es de dos paneles y de
 mismo origen, el catálogo de assets es uno solo para los tres arneses y la CSP no abre destinos
@@ -281,7 +285,7 @@ desde el principio. Son las formas que se eligen hoy para que un host sin socket
 | La selección no lleva `platform`                | no hacerlo                              | cero        | import dinámico de `platform-*`                          |
 
 El detalle que importa: `carrierComponent({ serve: null })` desactiva el bind y deja solo
-`http.read` ([`http-carrier.ts`](../rorqual/src/http-carrier.ts)); un host por petición monta el
+`http.read` ([`http-carrier.ts`](../../rorqual/src/http-carrier.ts)); un host por petición monta el
 mismo transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo para eso.
 
 ## 10. Invariantes
@@ -291,7 +295,7 @@ mismo transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo 
 3. Un modo no disponible falla cerrado y nombra el host.
 4. Las opciones de una selección son JSON serializables y se validan al montar (R4 de M13).
 5. La selección no contiene rutas ni módulos (R2/I4 de
-   [`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md)).
+   [`modelo-extensiones.md`](../modelo-extensiones.md)).
 6. El registro vive en código; un modo nuevo es una entrada con `mount` y, si tiene bucle propio,
    `start`.
 7. `platforms/*` sigue exportando solo puertos; el arnés es quien compone.
@@ -315,7 +319,7 @@ mismo transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo 
 
 ## 12. Relación con M13 y M14
 
-- **M13 está implementada** (D141–D146, [`fase-13-plan.md`](archive/fase-13-plan.md)). El perfil
+- **M13 está implementada** (D141–D146, [`fase-13-plan.md`](fase-13-plan.md)). El perfil
   entra como una **fuente de selección**: un archivo del home que elige un modo y una composición
   registrada y fija las opciones que esa composición declara. El lanzador no cambió de forma; se
   añadieron `resolveLayout`, `ProfileReader`, la semilla de `parse` y `resolveComposition`, y
@@ -346,7 +350,7 @@ mismo transporte y despacha desde su propio `fetch`. No hace falta puerto nuevo 
 5. **Superficie como plugins (M18)**: el carrier, las superficies, la admisión y las composiciones
    `serve` y `web-basic` sustituyen el runtime HTTP único; hecha (D179).
 
-Cada entrega es útil sola; la 2 espera al build npm de [`distribucion.md`](distribucion.md) §4 solo
+Cada entrega es útil sola; la 2 espera al build npm de [`distribucion.md`](../distribucion.md) §4 solo
 para el bin de Node.
 
 ## 14. Riesgos
@@ -372,7 +376,7 @@ para el bin de Node.
 
 ## 16. Preguntas abiertas
 
-1. ¿El bin de Node espera al build npm de [`distribucion.md`](distribucion.md) §4, o Deno y Bun
+1. ¿El bin de Node espera al build npm de [`distribucion.md`](../distribucion.md) §4, o Deno y Bun
    salen antes?
 2. ¿El token se genera cuando falta `--token`, o se mantiene el fallo cerrado como hoy?
 3. ¿Los ejemplos por plataforma se retiran o quedan como smokes de capacidad?

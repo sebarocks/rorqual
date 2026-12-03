@@ -1,5 +1,8 @@
 # Proveedor Google AI: Interactions en lugar de GenerateContent
 
+> **Histórico.** Implementado por D302. Se conserva como registro; el plugin actual está en
+> [`../../plugins/llm-google/`](../../plugins/llm-google/).
+
 | Campo      | Valor                                                                                                                              |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Estado     | **Aprobado; cortes 0–3 implementados.** Corrección directa de una decisión de API tomada sin registro.                             |

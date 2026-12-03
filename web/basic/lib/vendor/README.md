@@ -27,7 +27,7 @@ Tercero de `vendor/` del cliente `web-basic`: **solo el `lexer`**, usado por
 ## Actualizar
 
 1. Descargar `lib/marked.esm.js` y `LICENSE` de la versión nueva desde el registro del paquete.
-2. Comprobar el `sha256` y anotarlo aquí y en [`dev-docs/markdown-cliente-web.md`](../../../../dev-docs/markdown-cliente-web.md).
+2. Comprobar el `sha256` y anotarlo aquí y en [`dev-docs/archive/markdown-cliente-web.md`](../../../../dev-docs/archive/markdown-cliente-web.md).
 3. Ejecutar `deno task test`: los tests del mapper fallan si cambia la forma de los tokens.
 4. Registrar la versión nueva en [`dev-docs/development-log.md`](../../../../dev-docs/development-log.md) (M22)
    si cambia el comportamiento observable.

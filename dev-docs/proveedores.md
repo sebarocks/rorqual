@@ -6,7 +6,7 @@
 | Ámbito     | Capa de modelo de Rorqual: kernel, plugins de proveedor, catálogo, selección, credenciales y transcript.                                                                                                |
 | Decisiones | D265–D287 (aceptadas; registradas en [`development-log.md`](development-log.md) como Etapas 33–42).                                                                                                     |
 | Deuda      | P50–P57 (registradas con las decisiones).                                                                                                                                                               |
-| Documentos | [`plugin-first.md`](plugin-first.md), [`niveles-plugin-first.md`](niveles-plugin-first.md), [`nivel-3.md`](nivel-3.md), [`lanzador.md`](lanzador.md), [`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md). |
+| Documentos | [`plugin-first.md`](plugin-first.md), [`niveles-plugin-first.md`](niveles-plugin-first.md), [`nivel-3.md`](nivel-3.md), [`lanzador.md`](archive/lanzador.md), [`modelo-extensiones.md`](../dev-docs/modelo-extensiones.md). |
 | Evidencia  | La [comparativa de harnesses](../research/comparativa-harnesses.md), DSH (apéndice); OpenRouter y OpenAI (apéndice).                                                                                    |
 
 Este documento reemplaza el proveedor único y hardcodeado por un **kernel de proveedores** con
@@ -15,7 +15,8 @@ instalar un plugin, y que el núcleo no vuelva a saber de OpenAI, de OpenRouter 
 protocolo.
 
 > **Rediseño de configuración (implementado).** Este documento conserva el contrato del kernel y de
-> los plugins. La configuración de proveedores se rige por [`onboarding.md`](../dev-docs/onboarding.md): no hay
+> los plugins. La configuración de proveedores la fijan el onboarding web y el modo `config` —su
+> diseño está en [`archive/onboarding.md`](archive/onboarding.md)—: no hay
 > rutas built-in, el catálogo se descubre siempre por `connect`, la ventana de contexto se captura
 > con el id y se completa desde models.dev cuando falta o es inválida, la detección de variables es
 > explícita y se importa al almacén, y hay un modo `config` más onboarding web. Las secciones que
@@ -417,7 +418,7 @@ entra al perfil, al `.jsonl` ni a `--show`.
 
 > **Error de diseño corregido.** La implementación usó GenerateContent, que Google considera
 > legacy. Se elimina y se reemplaza por Interactions; la decisión y el plan están en
-> [`proveedor-google-interactions.md`](proveedor-google-interactions.md).
+> [`proveedor-google-interactions.md`](archive/proveedor-google-interactions.md).
 
 - **Dialecto**: `google-interactions`, `POST /v1/interactions` de la versión estable `v1` (D302). El
   id del modelo va **en el cuerpo**, no en la ruta; la credencial viaja en `x-goog-api-key` cruda y

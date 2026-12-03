@@ -1,11 +1,14 @@
 # Cliente web: borrador
 
+> **Histórico.** No comprometido; superado por [`../modo-serve.md`](../modo-serve.md). Se conserva
+> como historia de la discusión del cliente.
+
 ## Metadatos
 
 | Campo        | Valor                                                                                              |
 | ------------ | -------------------------------------------------------------------------------------------------- |
 | Estado       | **Histórico y no comprometido.** El roster de cliente (camino 1) no se tomó en **D180**: el cliente es producto y básico desde M19 (D181). |
-| Superado por | [`modo-serve.md`](modo-serve.md): diseño vigente de `serve` y `web`.                               |
+| Superado por | [`modo-serve.md`](../modo-serve.md): diseño vigente de `serve` y `web`.                               |
 | Ámbito       | La cara visible: shell, regiones, roster de plugins, renderizado y extensiones de cliente.         |
 | No toca      | Servidor, transporte HTTP/SSE y modelo de sesión. Solo describe lo que el cliente esperaría.       |
 | Evidencia    | Lectura del cliente actual y de DSH/OpenCode. Sin prototipo.                         |
@@ -16,7 +19,7 @@
 
 El cliente actual se retira: no arranca (falta `web/lib/streaming.js` en los mapas de assets) y su
 smoke está roto. Este documento no lo arregla; describe el siguiente, que se escribirá **después**
-de que `serve` quede como dice [`serve-plugin-first.md`](serve-plugin-first.md).
+de que `serve` quede como dice [`serve-plugin-first.md`](../serve-plugin-first.md).
 
 Lo que **no** se reescribe es el transporte: la reanudación con `lastSeq`/`since`, el transcript
 canónico de `run.message`, el texto en vuelo de `run.delta` y las aprobaciones de un solo uso ya
@@ -107,7 +110,7 @@ política del host.
 - Búsqueda en el transcript, enlaces directos `#/s/<id>`, atajos y paleta.
 - Adjuntos e imágenes (requiere contrato del servidor).
 - Tema claro y varios idiomas.
-- A2UI como capa generativa: idea aparte, en [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md).
+- A2UI como capa generativa: idea aparte, en [`a2ui/ui-generativa.md`](../a2ui/ui-generativa.md).
 
 Nada de esto entra en el primer corte.
 
@@ -123,9 +126,9 @@ Nada de esto entra en el primer corte.
 
 ## 10. Relación
 
-- **[`serve-plugin-first.md`](serve-plugin-first.md):** define el contrato de superficie y el roster
+- **[`serve-plugin-first.md`](../serve-plugin-first.md):** define el contrato de superficie y el roster
   que este documento consume.
-- **D131 / [`plugin-first.md`](plugin-first.md):** el cliente es presentación; la directriz aplica
+- **D131 / [`plugin-first.md`](../plugin-first.md):** el cliente es presentación; la directriz aplica
   la misma regla que en el servidor.
 - **DSH:** el modelo de roster, regiones y shell es suyo; se copia la forma, no el build ni la
   postura de confianza.

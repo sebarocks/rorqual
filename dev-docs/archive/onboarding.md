@@ -1,5 +1,8 @@
 # Onboarding y configuración de proveedores
 
+> **Histórico.** Implementado; hoy la configuración vive en Ajustes > Proveedores (D298–D300, D305)
+> y en [`../guia-uso.md`](../guia-uso.md) §3. Se conserva como registro de diseño.
+
 | Campo      | Valor                                                                                                                                                                                                                                                                            |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estado     | **Aprobado e implementado.** Sustituye el alta implícita de rutas y el uso del entorno como fuente de verdad de proveedores.                                                                                                                                                     |

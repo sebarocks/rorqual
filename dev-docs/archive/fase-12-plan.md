@@ -9,9 +9,9 @@
 
 | Campo        | Valor                                                                                                                                                                                                                 |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M15** (lanzador y modos de arranque). Diseño cerrado en [`lanzador.md`](../lanzador.md)                                                             |
+| Origen       | Etapa 5 de [`mejoras-pendientes.md`](mejoras-pendientes.md): **M15** (lanzador y modos de arranque). Diseño cerrado en [`lanzador.md`](lanzador.md)                                                             |
 | Estado       | **Cerrada (M15.0–M15.4).** La suite está en 702 tests, los contratos en 21/22/21, los modos en 11/11/11 y `deno task verify` pasa completo                                                                            |
-| Decisiones   | Las preguntas de [`lanzador.md`](../lanzador.md) §16 se responden aquí; las estructurales se registran como **D137–D140** al cerrar cada entrega; la deuda posterior es **P16**                                       |
+| Decisiones   | Las preguntas de [`lanzador.md`](lanzador.md) §16 se responden aquí; las estructurales se registran como **D137–D140** al cerrar cada entrega; la deuda posterior es **P16**                                       |
 | Estrategia   | **Selección como dato, registro de modos en código, árbol raíz compartido y driver por host.** El lanzador es host-free; los arneses `@rorqual/harness-*` aportan puertos, driver y bin, y las plataformas no cambian |
 | Verificación | `deno task verify` completo, contrato de modos por plataforma, e2e de `repl` y `serve` por host y retirada de los ejemplos duplicados                                                                                 |
 | Deuda        | **P16**: TUI/ACP, UI en el mismo origen, token por URL, driver para un host sin proceso, fuente de archivo (M13), bins publicados antes del build npm y estabilización de la salida de `--show`                       |
@@ -22,7 +22,7 @@ La etapa 5 sigue abierta después de M12. Están cerradas M10 (D130), M10b (D132
 lo que queda del orden propuesto es M15, M13, M14 y, al final, M11
 ([`mejoras-pendientes.md`](mejoras-pendientes.md#L634)). El backlog es explícito en que M15 no
 depende de nada y conviene antes que M13, porque el perfil de M13 es una **fuente de selección** de
-este lanzador ([`lanzador.md`](../lanzador.md#L220)).
+este lanzador ([`lanzador.md`](lanzador.md#L220)).
 
 **Lo que hay hoy.**
 
@@ -249,7 +249,7 @@ La selección tiene dos niveles porque el árbol raíz se monta antes que el mod
 cosas que no son del transporte: el directorio de sesiones y el modo de ejecución. `root` las lleva;
 `options` lleva lo del modo (`port`, `token`, `ui`, …). Los flags comunes (`--sessions`,
 `--execution-mode`) se aceptan en todos los modos y aterrizan en `root`, así que la gramática de
-[`lanzador.md`](../lanzador.md#L144) se conserva sin un nivel de subcomandos.
+[`lanzador.md`](lanzador.md#L144) se conserva sin un nivel de subcomandos.
 
 ```text
 rorqual repl [--sessions <dir>] [--execution-mode <read-only|workspace-write|full>]
@@ -289,7 +289,7 @@ rorqual --help | --version
 | `serve --ui` | lo anterior más el servidor de assets | —               | base + `serve` + `assets` (M15.3) |
 
 - `web` **no** es un modo: servir el cliente es una opción de `serve`, porque en un host sin socket
-  «web» no existe y el cliente ya vive en otro origen ([`lanzador.md`](../lanzador.md#L137)).
+  «web» no existe y el cliente ya vive en otro origen ([`lanzador.md`](lanzador.md#L137)).
 - `serve` usa `hostname` `127.0.0.1` y `port` 8787 por defecto; `--port 0` es válido y es lo que
   usan las pruebas para no chocar con un puerto ocupado.
 - `--token` y `--anonymous` son excluyentes; con los dos, error de uso. Sin `--token` y sin
@@ -438,7 +438,7 @@ componer el harness completo, se ve aquí, no en un archivo de ejemplo.
 
 ## 11. Entregas
 
-1. **M15.0 — Plan y decisiones.** ✅ Este documento: preguntas de [`lanzador.md`](../lanzador.md)
+1. **M15.0 — Plan y decisiones.** ✅ Este documento: preguntas de [`lanzador.md`](lanzador.md)
    §16 respondidas y tabla de decisiones cerrada.
 2. **M15.1 — Núcleo del lanzador.** ✅ Paquete `launcher/` con `Selection`, `parse`, `compose`,
    `launch`, `Handle`, `Driver`, los modos `repl` y `serve`, `LauncherError` y 50 pruebas host-free
@@ -452,11 +452,11 @@ componer el harness completo, se ve aquí, no en un archivo de ejemplo.
    `--ui`/`--ui-port` (incluido `0`), token impreso y línea de CORS; retirada de `web.ts` y del
    servidor de assets de los ejemplos; e2e de un asset servido en los tres hosts.
 5. **M15.4 — Documentación y cierre.** ✅ Guías, tesis, portabilidad, distribución, README,
-   `platforms/README.md`, backlog y [`lanzador.md`](../lanzador.md) como implementado; **D137–D140**
+   `platforms/README.md`, backlog y [`lanzador.md`](lanzador.md) como implementado; **D137–D140**
    y **P16** registradas en el log y `deno task verify` limpio.
 
 La fuente de archivo de M13 no entra: cuando M13 cierre, será una `SelectionSource` más y no se toca
-el núcleo ([`lanzador.md`](../lanzador.md#L237)).
+el núcleo ([`lanzador.md`](lanzador.md#L237)).
 
 ## 12. Pruebas previstas
 
@@ -567,7 +567,7 @@ default de sesiones con el home de D117 (M13); e2e de `serve --ui` en Windows.
    demuestra con el contrato de modos, no con ejemplos.
 8. [`mejoras-pendientes.md`](mejoras-pendientes.md): M15 implementada, §8 y §10
    actualizados.
-9. [`dev-docs/lanzador.md`](../lanzador.md): estado «implementado» y preguntas §16 resueltas con enlace
+9. [`dev-docs/lanzador.md`](lanzador.md): estado «implementado» y preguntas §16 resueltas con enlace
    a este plan.
 10. [`dev-docs/distribucion.md`](../distribucion.md): el `bin` de Node y Bun queda atado a P10.6.
 11. [`dev-docs/development-log.md`](../development-log.md): sección «Etapa 5 — M15» con **D137–D140**,

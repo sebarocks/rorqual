@@ -1,7 +1,7 @@
 # Documentación de desarrollo
 
 Registro de desarrollo de Rorqual: decisiones, metodología, diseño e historia. Incluye el
-material provisional de usuario —guías, confianza, extensiones y onboarding— hasta que se escriba la
+material provisional de usuario —guías, confianza y extensiones— hasta que se escriba la
 documentación de usuario en [`../docs/`](../docs/), hoy solo un índice.
 
 ## Para agentes
@@ -37,14 +37,10 @@ conservan el diseño que llevó a ellos.
 | [`nivel-3.md`](nivel-3.md)                                                 | Las 24 decisiones del nivel 3 (D201–D225), su rúbrica `C1`–`C5` y las etapas A1, A2 y B.                                            |
 | [`niveles-plugin-first.md`](niveles-plugin-first.md)                       | Modelo de los tres niveles: nivel 3 vigente y nivel 2 histórico.                                                                     |
 | [`plugin-first.md`](plugin-first.md)                                       | Directriz plugin-first: qué queda en el núcleo y qué es un plugin en cada capacidad.                                                |
-| [`lanzador.md`](lanzador.md)                                               | Diseño del lanzador: selección, modos, costuras e invariantes.                                                                       |
 | [`modo-serve.md`](modo-serve.md)                                           | `serve` y `web-basic` como composiciones de plugins (M18–M20).                                                                       |
 | [`modo-acp.md`](modo-acp.md)                                               | Modo `acp` para editores: protocolo, permisos, tools, diffs y `session/load` (M21).                                                  |
-| [`markdown-cliente-web.md`](markdown-cliente-web.md)                       | Markdown en los mensajes del cliente web (M22).                                                                                      |
-| [`mcp-por-sesion.md`](mcp-por-sesion.md)                                   | Servidor MCP montado por sesión (M23).                                                                                               |
 | [`subagentes.md`](subagentes.md)                                           | Subagentes en proceso, autoridad heredada y fan-out acotado (M11).                                                                  |
 | [`proveedores.md`](proveedores.md)                                         | Kernel de proveedores, plugins, catálogo, credenciales y transcript (D265–D287).                                                    |
-| [`proveedor-google-interactions.md`](proveedor-google-interactions.md)     | Google sobre Interactions `v1` en stateless; GenerateContent retirado.                                                               |
 | [`distribucion.md`](distribucion.md)                                       | Publicación dual JSR + npm: mapa de paquetes, invariantes y release.                                                                 |
 | [`smoke-tests.md`](smoke-tests.md)                                         | Smoke tests opt-in: qué son, catálogo y diferencia con la suite.                                                                     |
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)                         | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                              |
@@ -89,9 +85,14 @@ estado vigente.
 - [`archive/m17b-plan.md`](archive/m17b-plan.md): entrega (b) de M17, **implementada por D263**.
 - [`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md): tesis de composición
   espaciotemporal; **archivada, no se actualiza**.
-- [`cliente-web-borrador.md`](cliente-web-borrador.md) y
-  [`serve-plugin-first.md`](serve-plugin-first.md): propuestas superadas por `modo-serve.md`; se
-  conservan como historia de la discusión.
+- [`archive/cliente-web-borrador.md`](archive/cliente-web-borrador.md): propuesta superada por
+  `modo-serve.md`; se conserva como historia de la discusión.
+- [`archive/lanzador.md`](archive/lanzador.md), [`archive/markdown-cliente-web.md`](archive/markdown-cliente-web.md),
+  [`archive/mcp-por-sesion.md`](archive/mcp-por-sesion.md), [`archive/onboarding.md`](archive/onboarding.md)
+  y [`archive/proveedor-google-interactions.md`](archive/proveedor-google-interactions.md): diseño de
+  entregas implementadas (lanzador, M22, M23, onboarding y Google Interactions), con su banner.
+- [`serve-plugin-first.md`](serve-plugin-first.md): propuesta superada por `modo-serve.md`; se
+  conserva como historia de la discusión.
 
 ## Fuera de `dev-docs/`
 

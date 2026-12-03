@@ -23,7 +23,7 @@
 Que `serve` cumpla la directriz plugin-first y que un artefacto de perfil —instalado por el agente y
 aprobado por hash— pueda **añadir** a la superficie de forma persistente. El cliente web se retira
 mientras se trabaja aquí; su plan vive aparte en
-[`cliente-web-borrador.md`](cliente-web-borrador.md).
+[`cliente-web-borrador.md`](archive/cliente-web-borrador.md).
 
 Tres resultados concretos:
 
@@ -249,7 +249,7 @@ independiente de E4.
   S3-lite y el `mount` al manifiesto.
 - **P14:** sigue siendo la deuda de `fs`, `shell` y `web`; este plan no la toca.
 - **P19:** el nivel 3 sigue sin comprometerse.
-- **[`cliente-web-borrador.md`](cliente-web-borrador.md):** depende de este plan; consume el
+- **[`cliente-web-borrador.md`](archive/cliente-web-borrador.md):** depende de este plan; consume el
   contrato de superficie y el roster.
 - **A2UI ([`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)):** idea distinta; este plan no la requiere
   y su prototipo vive aparte (D288).

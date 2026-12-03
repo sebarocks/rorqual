@@ -1031,7 +1031,7 @@ Decisiones: D183.
 El cliente pinta los mensajes como texto literal en cuatro sitios de `web/app.js`
 ([`app.js`](../web/app.js#L591), `:598`, `:605` y `:621`), y la comparación lo tenía por la primera
 brecha visible de producto (P0 #2 de la comparativa del modo web). El plan queda en
-[`markdown-cliente-web.md`](markdown-cliente-web.md), con las cuatro opciones de tokenizador y las
+[`markdown-cliente-web.md`](archive/markdown-cliente-web.md), con las cuatro opciones de tokenizador y las
 cuatro de streaming con sus costes; esta entrada registra la decisión, no la implementación.
 
 **Qué cambia (cuando se implemente).** Un asset vendorizado —`marked@18.2.0`, 50.508 B, MIT, sha256
@@ -1106,7 +1106,7 @@ Decisiones: D188–D190.
 
 Nace de integrar M21 con Zed: el editor reenvía sus servidores MCP en cada alta, y D187 los ignoraba
 con aviso porque la conexión MCP se montaba una vez por proceso. Esta entrega los convierte en
-estado de la sesión. El plan está en [`mcp-por-sesion.md`](mcp-por-sesion.md).
+estado de la sesión. El plan está en [`mcp-por-sesion.md`](archive/mcp-por-sesion.md).
 
 ### M21.6 (parte) — Reabrir un hilo reenvía la conversación (D191)
 
@@ -1860,7 +1860,7 @@ no cambió (sigue v6) y no hay dependencias nuevas.
 
 **La documentación refleja el estado.** [`confianza.md`](confianza.md) con lo que contiene y lo que
 no, [`guia-uso.md`](guia-uso.md) con instalación, `--show` y el mensaje de denegación,
-[`lanzador.md`](lanzador.md) con la línea de `--show` y la fuente asíncrona,
+[`lanzador.md`](archive/lanzador.md) con la línea de `--show` y la fuente asíncrona,
 [`mejoras-pendientes.md`](archive/mejoras-pendientes.md) con P9.3 cerrada y **P35–P40** abiertas,
 [`nivel-3.md`](nivel-3.md) y [`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md)
 sin la deuda genérica, y el plan movido a [`archive/fase-16-plan.md`](archive/fase-16-plan.md) con
@@ -2475,7 +2475,7 @@ Decisiones: D302.
 
 **Una decisión de API tomada sin registro se corrige con código, no con un parche.** Google
 considera `generateContent` legacy y recomienda Interactions para proyectos nuevos; el paquete
-hablaba la API vieja. [`proveedor-google-interactions.md`](proveedor-google-interactions.md) fija el
+hablaba la API vieja. [`proveedor-google-interactions.md`](archive/proveedor-google-interactions.md) fija el
 reemplazo y esta etapa lo implementa: `plugins/llm-google` aporta `google-interactions` sobre
 `POST /v1/interactions` de la versión estable `v1` —la referencia de `v1` declara los mismos campos
 que `v1beta` y es la que Google ya considera GA— y retira el dialecto anterior. No toca el kernel,

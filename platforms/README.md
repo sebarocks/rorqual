@@ -20,7 +20,7 @@ sus puertos, su registro de modos y su driver, y un `bin.ts`—. Desde M15.2 exi
 (`hosts/deno`, `hosts/node`, `hosts/bun`), y su contrato de modos vive en
 [`tools/platform-contract/modes.ts`](../tools/platform-contract/modes.ts). La decisión de
 publicación está en [`dev-docs/distribucion.md`](../dev-docs/distribucion.md) y el diseño del lanzador, en
-[`dev-docs/lanzador.md`](../dev-docs/lanzador.md).
+[`dev-docs/archive/lanzador.md`](../dev-docs/archive/lanzador.md).
 
 ## La regla
 

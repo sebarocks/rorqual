@@ -1,9 +1,12 @@
 # MCP por sesión
 
+> **Histórico.** Implementada (M23, D188–D190). Se conserva como registro; el estado vigente está en
+> [`../development-log.md`](../development-log.md) y [`../decisiones.md`](../decisiones.md).
+
 | Campo             | Valor                                                                                                              |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------ |
 | Estado            | **Implementada (M23.1–M23.5).** Origen: M21 (ACP) y la integración con Zed, que reenvía sus servidores MCP en cada alta. |
-| Ficha             | M23, nueva; no estaba en [`mejoras-pendientes.md`](archive/mejoras-pendientes.md) porque nace de usar M21.                  |
+| Ficha             | M23, nueva; no estaba en [`mejoras-pendientes.md`](mejoras-pendientes.md) porque nace de usar M21.                  |
 | Ámbito            | `sessions`, `composition`, `capabilities/mcp*`, `acp` y los tres arneses. No toca `@stroma/core`.                   |
 | Decisiones        | D188–D190.                                                                                                         |
 | Verificación      | `deno task verify` en 0 y una prueba de extremo a extremo con un servidor MCP falso.                                |
@@ -12,7 +15,7 @@
 
 Un editor ACP manda sus servidores MCP en `session/new`, y hoy se ignoran: la conexión MCP se monta
 **una vez por proceso**, en el árbol raíz, con una lista que se decide en código antes de que exista
-ninguna sesión ([`mcp.ts`](../rorqual/src/capabilities/mcp.ts#L14)). La petición del editor llega
+ninguna sesión ([`mcp.ts`](../../rorqual/src/capabilities/mcp.ts#L14)). La petición del editor llega
 tarde y no hay dónde guardarla. Ignorarla mantiene la invariante —el editor no ejecuta procesos por
 nosotros— pero deja al usuario con la mitad de su configuración fuera.
 
@@ -67,7 +70,7 @@ dice que se montó un servidor con ese nombre, no qué comando ni con qué entor
 | M23.4   | ACP: `--client-mcp`, mapeo y validación de `mcpServers`, y aviso cuando no está habilitado. **Hecha.** |
 | M23.5   | Documentación y `deno task verify` en 0. **Hecha.**                                                |
 
-El mapeo del lado ACP vive en [`session.ts`](../rorqual/src/acp/session.ts) (`mcpServersFromAcp`):
+El mapeo del lado ACP vive en [`session.ts`](../../rorqual/src/acp/session.ts) (`mcpServersFromAcp`):
 solo `stdio`, el nombre se sanea a `[A-Za-z0-9_-]{1,32}` —un duplicado se numera— y un servidor
 `http` o sin comando se descarta con aviso en vez de romper el alta.
 
@@ -80,10 +83,10 @@ solo `stdio`, el nombre se sanea a `[A-Za-z0-9_-]{1,32}` —un duplicado se nume
 
 ## 6. Validación
 
-6 pruebas en [`mcp-session.test.ts`](../rorqual/tests/mcp-session.test.ts) —los servidores llegan a
+6 pruebas en [`mcp-session.test.ts`](../../rorqual/tests/mcp-session.test.ts) —los servidores llegan a
 la composición y **no** al `.jsonl`, el proceso del cliente monta sus tools y muere con la sesión, un
 servidor que no arranca deja la sesión viva y sin sus tools, un nombre inválido se descarta, y una
-sesión sin servidores no monta catálogo— y 2 en [`acp-server.test.ts`](../rorqual/tests/acp-server.test.ts)
+sesión sin servidores no monta catálogo— y 2 en [`acp-server.test.ts`](../../rorqual/tests/acp-server.test.ts)
 para el flag y el mapeo. `deno task verify` en 0.
 
 **Lo que falta comprobar en un editor.** `--client-mcp` está cubierto por pruebas, pero no se ha

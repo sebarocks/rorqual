@@ -6,7 +6,7 @@
 | Estado    | **Documento de referencia.** Menú de piezas para mejorar o incorporar: no es un plan, no compromete orden, entregas ni fechas                                                           |
 | Ámbito    | Cliente MCP: transporte, sesión, reconexión, contenido del servidor, autenticación, capacidades inversas y observabilidad                                                               |
 | Evidencia | Código de Rorqual y de los sistemas comparados                                                                                                                                          |
-| Relación  | [`mejoras-pendientes.md`](../archive/mejoras-pendientes.md#L403-L421) (M12 y P15), [`mcp-por-sesion.md`](../mcp-por-sesion.md) (M23), [`fase-11-plan.md`](../archive/fase-11-plan.md#L614-L625) |
+| Relación  | [`mejoras-pendientes.md`](../archive/mejoras-pendientes.md#L403-L421) (M12 y P15), [`mcp-por-sesion.md`](../archive/mcp-por-sesion.md) (M23), [`fase-11-plan.md`](../archive/fase-11-plan.md#L614-L625) |
 
 ## 0. Cómo leerlo
 

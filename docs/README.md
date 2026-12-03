@@ -19,7 +19,6 @@ El material de referencia y el registro de desarrollo viven en [`../dev-docs/`](
 - [Guía de Node](../dev-docs/guia-node.md) y [guía de Bun](../dev-docs/guia-bun.md).
 - [Confianza](../dev-docs/confianza.md).
 - [Extensiones](../dev-docs/modelo-extensiones.md).
-- [Proveedores y onboarding](../dev-docs/onboarding.md).
 - [Índice de desarrollo](../dev-docs/README.md).
 
 `docs/` será la documentación de usuario; `dev-docs/` es el registro de desarrollo y, por ahora, el

@@ -453,7 +453,7 @@ semántica por defecto, y `@accessibility` sobrescribe lo inferido.
 - [`plugin-first.md`](../plugin-first.md) — qué queda en el núcleo y qué es un plugin.
 - [`niveles-plugin-first.md`](../niveles-plugin-first.md) — nivel 3 vigente e implementado; nivel 2
   histórico.
-- [`cliente-web-borrador.md`](../cliente-web-borrador.md) — historia de la discusión del cliente.
+- [`cliente-web-borrador.md`](../archive/cliente-web-borrador.md) — historia de la discusión del cliente.
 - [`prototipo.md`](prototipo.md) — contrato de datos del prototipo, conforme a A2UI v1.0, y sus
   cinco cortes.
 - [`kit.md`](kit.md) — especificación del kit: tokens de forma, contrato de temas v2, invariantes de
