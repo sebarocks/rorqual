@@ -3,14 +3,14 @@
 Índice y recetas de los ejemplos ejecutables. Ninguno forma parte de `deno test`: los que hablan con
 la red o con el disco son **opt-in** y se ejecutan a mano, igual que la prueba contra un proveedor
 real del harness de referencia. El catálogo de smokes y su diferencia con la suite están en
-[`docs/smoke-tests.md`](../docs/smoke-tests.md).
+[`dev-docs/smoke-tests.md`](../dev-docs/smoke-tests.md).
 
 > Los ejemplos de Stroma, el loader, `openai-agent` y los smokes viven aquí; la forma canónica es
 > **Deno**, pero `hello.ts`, `loader.ts` y `agent.ts` también corren en Node y Bun con el loader de
 > Node o el `tsconfig` de Bun. Las cuatro formas de uso —CLI, HTTP/SSE, cliente web y librería—
 > tienen una copia por runtime en [`platforms/`](../platforms/README.md); sus tareas son
 > `example:<runtime>:<forma>` de `deno task`. Para ejecutar sin Deno, ver
-> [`docs/guia-node.md`](../docs/guia-node.md) y [`docs/guia-bun.md`](../docs/guia-bun.md).
+> [`dev-docs/guia-node.md`](../dev-docs/guia-node.md) y [`dev-docs/guia-bun.md`](../dev-docs/guia-bun.md).
 
 ## Requisitos
 
@@ -107,7 +107,7 @@ deno run --env-file=.env --allow-env --allow-net \
 ```
 
 La forma de librería es host-free: `deno run examples/agent.ts` o su equivalente en Node y Bun, con
-los comandos de [`Node`](../docs/guia-node.md) y [`Bun`](../docs/guia-bun.md).
+los comandos de [`Node`](../dev-docs/guia-node.md) y [`Bun`](../dev-docs/guia-bun.md).
 
 ### Ejemplo de extensión de usuario
 
@@ -390,7 +390,7 @@ al modelo que escriba el fuente de una extensión con `build_extension`, la inst
 `line_count` monte y responda. A diferencia de `smoke:deployment`, usa un LLM real: gasta tokens,
 necesita red y no es determinista. Conserva el home, el workspace, `transcript.txt` y `smoke.log`
 también cuando pasa. El contrato, qué significa un fallo y la deuda del eval están en
-[`docs/smoke-tests.md`](../docs/smoke-tests.md).
+[`dev-docs/smoke-tests.md`](../dev-docs/smoke-tests.md).
 
 ### `authoring-open-smoke.ts` — smoke de capacidad: autoría sin fuente (opt-in)
 
@@ -402,7 +402,7 @@ El prompt no trae el código: el modelo lee `AUTHORING.md` del workspace y escri
 `slugify` que debe pasar cuatro casos fijos. Exige el mismo recorrido —índice, objeto, recarga, tool
 montada y salidas correctas—, pero puede fallar por el modelo, el prompt o la documentación: es un
 canario de capacidad, no una puerta de CI. El smoke guiado sigue siendo el que aísla el harness.
-Detalle y diferencia en [`docs/smoke-tests.md`](../docs/smoke-tests.md).
+Detalle y diferencia en [`dev-docs/smoke-tests.md`](../dev-docs/smoke-tests.md).
 
 ### `skills/release-notes/` — skill de ejemplo y `skills-smoke.ts` (M24)
 

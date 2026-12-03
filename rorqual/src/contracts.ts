@@ -1686,7 +1686,7 @@ export interface ProfileArtifactDescriptor {
  * `scope: "session"` se rechaza como malformada.
  *
  * Una línea sin `hash` es **malformada**: es de la identidad anterior a A2 y el montaje no la
- * reinterpreta (precisión §11.1.3 de [`nivel-3.md`](../../docs/nivel-3.md)).
+ * reinterpreta (precisión §11.1.3 de [`nivel-3.md`](../../dev-docs/nivel-3.md)).
  */
 export type ExtensionRecord =
   | {

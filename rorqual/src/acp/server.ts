@@ -2,7 +2,7 @@
  * Componente `acp.server`: el agente ACP v1 sobre un flujo de líneas (M21).
  *
  * Monta la conexión JSON-RPC y el registro de sesiones, y despacha los métodos del subconjunto
- * ([`modo-acp.md`](../../../docs/modo-acp.md), §2). El componente **no conoce el host**: recibe la
+ * ([`modo-acp.md`](../../../dev-docs/modo-acp.md), §2). El componente **no conoce el host**: recibe la
  * entrada por líneas y el canal de frames, y no escribe en `stdout` por su cuenta. El modo del
  * lanzador ([`acp.ts`](../../../launcher/src/modes/acp.ts)) es quien aporta esos puertos.
  *

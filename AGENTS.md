@@ -1,0 +1,39 @@
+# AGENTS
+
+Este repositorio separa la documentación de usuario de la documentación de desarrollo.
+
+## Dónde está cada cosa
+
+- `docs/` — índice de documentación de usuario; el contenido se escribe después de 0.1.0.
+- `dev-docs/` — registro de desarrollo y material provisional: guías, proceso, diseño, decisiones,
+  planes, notas y archivo histórico.
+- `.scratch/` — evidencia temporal de smokes y revisiones; no es código del proyecto.
+- `research/` — clones y material de estudio; no se versiona salvo el kit de A2UI.
+
+## Antes de tocar código
+
+1. Lee [`dev-docs/README.md`](dev-docs/README.md).
+2. Lee [`dev-docs/metodologia.md`](dev-docs/metodologia.md).
+3. Si existe, busca el corte o el frente activo en `dev-docs/cortes/` o `dev-docs/frentes/`; el
+   trabajo se registra en `dev-docs/development-log.md`.
+4. Consulta la decisión (`D`) que gobierna el área en [`dev-docs/decisiones.md`](dev-docs/decisiones.md);
+   el log solo la menciona y no registra estado.
+
+## Reglas
+
+- No escribas planes, decisiones, deuda ni historia en `docs/`: eso va a `dev-docs/`.
+- No presentes un documento de desarrollo como guía de usuario.
+- No reescribas `dev-docs/archive/`: es historia.
+- Una decisión de producto o contrato se escribe con su `D` en `dev-docs/decisiones.md`; una deuda,
+  con su `P` y su condición de cierre.
+- No muevas documentos entre `docs/` y `dev-docs/` sin justificarlo en el cambio.
+- Los cambios de documentación y método no son decisiones `D`: se anotan en el documento y en el
+  `CHANGELOG`.
+
+## Antes de cerrar
+
+- `deno task verify` en 0, con el código de salida real.
+- `deno task check:docs` en 0 cuando exista.
+- `dev-docs/decisiones.md` y `dev-docs/development-log.md` actualizados; el log no lleva estado.
+- `CHANGELOG.md` y documentación viva actualizados.
+- Ficha del corte cerrada o parqueada con su motivo.

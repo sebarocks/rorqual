@@ -66,7 +66,7 @@ if (!verdict.available) {
   console.log(`smoke:containment omitido: ${verdict.reason ?? "bwrap no está disponible"}`)
   console.log(
     "  instala bubblewrap y verifica que el host permita namespaces de usuario; " +
-      "RORQUAL_BWRAP apunta a otro binario. Ver docs/guia-uso.md.",
+      "RORQUAL_BWRAP apunta a otro binario. Ver dev-docs/guia-uso.md.",
   )
   Deno.exit(0)
 }

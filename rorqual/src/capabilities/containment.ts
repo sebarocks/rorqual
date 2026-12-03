@@ -22,7 +22,7 @@
  *
  * `read-only` no lanza procesos: sin un sandbox no se puede saber si un comando solo lee, así que
  * la interpretación conservadora es no ejecutarlo. La contención de escritura de procesos es
- * trabajo de plataforma (**P9.3**); la postura de [`confianza.md`](../../docs/confianza.md) explica
+ * trabajo de plataforma (**P9.3**); la postura de [`confianza.md`](../../dev-docs/confianza.md) explica
  * que la red, las lecturas y los artefactos in-process quedan fuera de esta promesa.
  */
 import type { Component } from "@stroma/core"

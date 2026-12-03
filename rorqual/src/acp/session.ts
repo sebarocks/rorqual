@@ -666,7 +666,7 @@ export function reportIgnoredServers(
   if (servers === 0) return
   diagnostics(
     `acp: the client offered ${servers} MCP server(s); this deployment mounts MCP itself, so ` +
-      `they are ignored (see docs/modo-acp.md §4.2)`,
+      `they are ignored (see dev-docs/modo-acp.md §4.2)`,
   )
 }
 

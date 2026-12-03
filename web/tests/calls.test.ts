@@ -11,8 +11,8 @@ import { callSummary, formatInput } from "../a2ui/lib/calls.js"
 Deno.test("llamada: el resumen de la fila cerrada es el argumento que la persona reconoce", () => {
   assertEquals(callSummary("run_command", { command: "ls -la" }), "ls -la")
   assertEquals(
-    callSummary("read_file", { path: "docs/a2ui/prototipo.md" }),
-    "docs/a2ui/prototipo.md",
+    callSummary("read_file", { path: "dev-docs/a2ui/prototipo.md" }),
+    "dev-docs/a2ui/prototipo.md",
   )
   assertEquals(callSummary("read_ui", { surfaceId: "s-order" }), "s-order")
   assertEquals(callSummary("grep", { pattern: "toolCall", path: "web" }), "toolCall")

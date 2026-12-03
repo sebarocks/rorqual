@@ -3,7 +3,7 @@
  *
  * ACP (Agent Client Protocol) es el contrato con el que un editor arranca un agente como proceso
  * hijo y conversa por JSON-RPC sobre `stdin`/`stdout`. El esquema completo declara más de doscientas
- * definiciones; aquí están solo las del subconjunto de [`modo-acp.md`](../../../docs/modo-acp.md),
+ * definiciones; aquí están solo las del subconjunto de [`modo-acp.md`](../../../dev-docs/modo-acp.md),
  * congeladas contra v1 estable y sin extensiones `unstable`.
  *
  * Los nombres y la forma de los campos son **del protocolo, no del harness**: `sessionId`, `cwd`,

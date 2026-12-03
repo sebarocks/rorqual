@@ -19,8 +19,8 @@ es a qué APIs del host se conectan los puertos. Lo que el paquete exporta lo co
 sus puertos, su registro de modos y su driver, y un `bin.ts`—. Desde M15.2 existe uno por runtime
 (`hosts/deno`, `hosts/node`, `hosts/bun`), y su contrato de modos vive en
 [`tools/platform-contract/modes.ts`](../tools/platform-contract/modes.ts). La decisión de
-publicación está en [`docs/distribucion.md`](../docs/distribucion.md) y el diseño del lanzador, en
-[`docs/lanzador.md`](../docs/lanzador.md).
+publicación está en [`dev-docs/distribucion.md`](../dev-docs/distribucion.md) y el diseño del lanzador, en
+[`dev-docs/lanzador.md`](../dev-docs/lanzador.md).
 
 ## La regla
 
@@ -60,7 +60,7 @@ symlinks. El puerto local implementa `writeFileAtomic` (temporal + `link`/`renam
 `readFile(path, maxBytes)` acotado por descriptor (D242) y `makeDir`/`remove`/`rename`/`symlink`;
 las tres plataformas los implementan. Un host que solo lea puede no implementar los mutadores, y el
 backend deriva sus features de los que existan. Desde la
-[Fase 17 cerrada](../docs/archive/fase-17-plan.md) la composición acepta un `FsBackend` inyectado y
+[Fase 17 cerrada](../dev-docs/archive/fase-17-plan.md) la composición acepta un `FsBackend` inyectado y
 el backend declara sus features: la columna `fs` sigue midiendo el puerto local, y un backend
 remoto es una decisión del host, no una capacidad que declare este paquete (D251). Los backends
 R2/OPFS y la plataforma Workers quedan en P47/P48.
@@ -70,7 +70,7 @@ M3 defina el contrato de modos y una plataforma implemente un backend. `mcp` cub
 **stdio** (proceso bidireccional); el transporte HTTP usa `fetch`, que es API Web y no necesita
 puerto de plataforma. Las capacidades que no son puertos del contrato —`web` (fetch estándar) y
 `cli` (stdin)— se documentan en la matriz de
-[portabilidad](../docs/stroma-portabilidad.md#5-matriz-de-compatibilidad).
+[portabilidad](../dev-docs/stroma-portabilidad.md#5-matriz-de-compatibilidad).
 
 ## Por qué paquetes y no subpaths
 
@@ -93,7 +93,7 @@ forma son casi idénticos **a propósito**: la diferencia es exactamente lo que 
 Los comandos se invocan con `deno task`. Los de Node incluyen el loader mínimo de ejemplos
 (`tools/node/examples.mjs`), que no consulta el grafo de Deno, y `--env-file=.env`; los de Bun, su
 `tsconfig` (Bun carga `.env` solo). Para ejecutar sin Deno, ver las guías de
-[`Node`](../docs/guia-node.md) y [`Bun`](../docs/guia-bun.md). La forma de librería no depende del
+[`Node`](../dev-docs/guia-node.md) y [`Bun`](../dev-docs/guia-bun.md). La forma de librería no depende del
 host y se comparte: `examples/agent.ts` y `examples/hello.ts`.
 
 ## Tests

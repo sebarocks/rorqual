@@ -15,7 +15,8 @@ agentes construido encima.
 | `web/`                 | Cliente web estático, sin build.                                                                                                                       |
 | `examples/`            | Ejemplos host-free y smokes de las capacidades contra sistemas reales.                                                                                 |
 | `tools/`               | Runners de test, contrato de conformidad y shims de desarrollo.                                                                                        |
-| `docs/`                | Guías de uso, portabilidad, decisiones y backlog de mejoras.                                                                                           |
+| `docs/`                | Índice de documentación de usuario; el contenido se escribe después de 0.1.0.                                                                          |
+| `dev-docs/`            | Registro de desarrollo y material provisional: decisiones, metodología, guías, planes y archivo histórico.                                             |
 
 La regla de dirección: **las plataformas dependen del harness, nunca al revés.** `@stroma/core` y
 `@rorqual/harness` no importan ningún paquete de `platforms/`, así que se pueden bundlear para un
@@ -168,11 +169,11 @@ await ctx.use(sessionRoutesComponent()).await()
 `cookieIdentityComponent` más `authLaunchComponent` y `authExchangeComponent`, y añade
 `assetsUiComponent` para servir el cliente en el mismo origen. El cliente vive en `web/basic/`. Las
 dos viven en el lanzador y comparten el catálogo; el enlace de lanzamiento y el cliente básico son
-de M19 (D180–D181), y ver [`docs/modo-serve.md`](docs/modo-serve.md) §8. `web-a2ui` reutiliza el
+de M19 (D180–D181), y ver [`dev-docs/modo-serve.md`](dev-docs/modo-serve.md) §8. `web-a2ui` reutiliza el
 carrier y sirve su cliente en `web/a2ui/` (D289, D290).
 
 El mismo harness se monta con `@rorqual/platform-node` o `@rorqual/platform-bun` cambiando solo los
-puertos. Ver [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md).
+puertos. Ver [`dev-docs/guia-node.md`](dev-docs/guia-node.md) y [`dev-docs/guia-bun.md`](dev-docs/guia-bun.md).
 
 Las **extensiones** son despliegue de perfil: la sesión monta el índice del perfil que elige el
 lanzamiento con `extensionHostComponent({ store })` y el store lo aporta la plataforma
@@ -183,17 +184,17 @@ composición **`creator`**, que monta `build_extension`, `install_extension`, `r
 solo monta la lectura. El perfil `creator` se siembra en el home al primer arranque; montarlo exige
 elegirlo explícitamente (`--profile creator`) y cada instalación pasa por aprobación. Tras instalar
 en el perfil de la sesión, la sesión recarga al cerrar el turno y la tool queda disponible. La
-sesión no instala nada por su cuenta. Ver [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md)
-y el plan [`docs/fase-14-plan.md`](docs/archive/fase-14-plan.md).
+sesión no instala nada por su cuenta. Ver [`dev-docs/modelo-extensiones.md`](dev-docs/modelo-extensiones.md)
+y el plan [`dev-docs/archive/fase-14-plan.md`](dev-docs/archive/fase-14-plan.md).
 
 Desde el formato de sesión **v6** la cabecera graba `profile` como metadata informativa y no hay
 generación que reproducir: reabrir y `POST /sessions/:id/reload` montan el conjunto **vigente** del
 perfil sin tocar el transcript. Los formatos v4 y v5 se rechazan sin migración (D162). Ver
-[`docs/fase-14-plan.md`](docs/archive/fase-14-plan.md) §4.5 y §5.
+[`dev-docs/archive/fase-14-plan.md`](dev-docs/archive/fase-14-plan.md) §4.5 y §5.
 
 El arranque se hace con el bin del arnés de cada runtime; `deno task example:<host>:<modo>` es solo
 un atajo de desarrollo. Los comandos directos, las cuatro formas de uso y los atajos están en
-[`examples/README.md`](examples/README.md) y [`docs/guia-uso.md`](docs/guia-uso.md):
+[`examples/README.md`](examples/README.md) y [`dev-docs/guia-uso.md`](dev-docs/guia-uso.md):
 
 ```bash
 deno task rorqual config               # configura antes de usar el agente
@@ -244,7 +245,7 @@ Un `.env` cargado puede aportar variables para la detección en `config` o el pr
 por sí solo no crea rutas en otros modos. `RORQUAL_HTTP_TOKEN` es independiente: autentica clientes
 de `serve`, no es una credencial de proveedor. Node requiere `--env-file=.env` para cargarlo; Bun lo
 carga automáticamente. No guardes secretos reales en ejemplos ni en el repositorio. Ver la
-[`guía de uso`](docs/guia-uso.md) para detalles y comandos.
+[`guía de uso`](dev-docs/guia-uso.md) para detalles y comandos.
 
 `bwrap` en `--allow-run` es lo que habilita el sandbox de procesos: sin ese permiso, el probe del
 host falla, `workspace-write` no se monta y el arranque lo dice con la acción a mano.
@@ -329,47 +330,29 @@ puede implementar `FsBackend` sobre R2 u OPFS; hoy no existe ese backend.
 
 ## Documentación
 
-El índice completo, con el estado de cada documento, está en [`docs/README.md`](docs/README.md). Los
-documentos vivos son:
+La documentación de usuario está en preparación; su índice es [`docs/README.md`](docs/README.md).
+Mientras se escribe, el material de referencia vive en `dev-docs/`:
 
-- [`docs/modelo-extensiones.md`](docs/modelo-extensiones.md) — despliegue de perfil: artefactos,
-  índice, aprobación, recarga y contrato de autoría.
-- [`docs/guia-uso.md`](docs/guia-uso.md) — guía práctica, comandos, LLM real, HTTP/SSE y CLI.
-- [`docs/onboarding.md`](docs/onboarding.md) — implementación del onboarding y la configuración de
-  proveedores: rutas, catálogo, credenciales, default y preflight.
-- [`docs/smoke-tests.md`](docs/smoke-tests.md) — smoke tests opt-in: qué son, catálogo y diferencia
-  con la suite.
-- [`docs/guia-node.md`](docs/guia-node.md) y [`docs/guia-bun.md`](docs/guia-bun.md) — uso sin Deno.
-- [`docs/lanzador.md`](docs/lanzador.md) — lanzador: selección, modos, costuras e invariantes.
-- [`docs/plugin-first.md`](docs/plugin-first.md) — directriz plugin-first: qué queda en el núcleo y
-  qué es un plugin en cada capacidad.
-- [`docs/confianza.md`](docs/confianza.md) — postura de confianza: qué contiene el harness, qué no y
-  la receta de contenedor.
-- [`docs/stroma-portabilidad.md`](docs/stroma-portabilidad.md) — análisis, fases y lo que falta para
-  la portabilidad completa.
-- [`docs/distribucion.md`](docs/distribucion.md) — publicación dual JSR + npm: mapa, invariantes y
-  procedimiento de release.
-- [`docs/development-log.md`](docs/development-log.md) — decisiones de diseño (D1–D290) y deuda,
-  fase por fase.
-- [`docs/ptc.md`](docs/ptc.md) — nota de diseño del modo código/PTC, con cinco preguntas abiertas.
-- [`docs/sdk.md`](docs/sdk.md) — nota del SDK de integración, atada a P10.6 y a `distribucion.md`.
-- [`docs/mejoras/modo-tui.md`](docs/mejoras/modo-tui.md) — propuesta (no comprometida) de modo TUI:
-  entrada cruda, historial, multilínea y markdown.
-- [`docs/a2ui/ui-generativa.md`](docs/a2ui/ui-generativa.md) — visión de la composición `web-a2ui`,
-  en paralelo al modo `web-basic`, con el shell construido y el contrato del prototipo (D288–D306):
-  sidebar, pestañas Chat/Trayectoria, superficies y sistema de diseño.
-- [`docs/a2ui/prototipo.md`](docs/a2ui/prototipo.md) — contrato de datos del prototipo A2UI,
-  conforme a v1.0, con el catálogo v1, sus cinco cortes y el shell cerrados.
-- [`platforms/README.md`](platforms/README.md) — contrato de plataforma y cómo añadir un runtime.
-- [`examples/README.md`](examples/README.md) — las cuatro formas de uso y los smokes.
+- [`dev-docs/guia-uso.md`](dev-docs/guia-uso.md) — guía práctica, comandos, proveedores, HTTP/SSE y CLI.
+- [`dev-docs/guia-node.md`](dev-docs/guia-node.md) y [`dev-docs/guia-bun.md`](dev-docs/guia-bun.md) — uso sin Deno.
+- [`dev-docs/confianza.md`](dev-docs/confianza.md) — postura de confianza: qué contiene el harness y qué no.
+- [`dev-docs/modelo-extensiones.md`](dev-docs/modelo-extensiones.md) — contrato para autores de extensiones.
+- [`dev-docs/onboarding.md`](dev-docs/onboarding.md) — configuración de proveedores y onboarding.
 
-Los planes de las fases cerradas, la tesis, el backlog archivado y el registro de lo retirado están
-en [`docs/archive/`](docs/archive/): se conservan como historia de diseño, no como estado vigente.
-La tesis de composición espaciotemporal está en
-[`docs/archive/tesis-stroma-rorqual.md`](docs/archive/tesis-stroma-rorqual.md) y el plan de M17b, ya
-implementado (D263), en [`docs/archive/m17b-plan.md`](docs/archive/m17b-plan.md). El backlog M1–M24
-y la deuda P1–P40 se conservan en
-[`docs/archive/mejoras-pendientes.md`](docs/archive/mejoras-pendientes.md), **archivado por D239**.
+El desarrollo se documenta en [`dev-docs/README.md`](dev-docs/README.md):
+
+- [`dev-docs/decisiones.md`](dev-docs/decisiones.md) — texto completo de todas las decisiones.
+- [`dev-docs/development-log.md`](dev-docs/development-log.md) — log único: trabajo y menciones `D`; sin texto de decisiones ni estado.
+- [`dev-docs/metodologia.md`](dev-docs/metodologia.md) — manual operativo
+  desde 0.1.0.
+- [`dev-docs/metodologia-historica.md`](dev-docs/metodologia-historica.md) — diagnóstico histórico del método.
+- [`dev-docs/nivel-3.md`](dev-docs/nivel-3.md) — las 24 decisiones del nivel 3 y su plan.
+- [`dev-docs/a2ui/prototipo.md`](dev-docs/a2ui/prototipo.md) — contrato del prototipo A2UI.
+- [`dev-docs/archive/`](dev-docs/archive/) — planes, revisiones, tesis y backlog archivado.
+
+La separación es deliberada: `docs/` será la documentación de usuario —hoy solo el índice— y
+`dev-docs/` guarda el registro de desarrollo y el material provisional. Los READMEs de `platforms/`
+y `examples/` viven junto a su código.
 
 ## Principios
 
@@ -383,6 +366,6 @@ y la deuda P1–P40 se conservan en
 5. **Cada efecto tiene dueño e inverso.** Retirar una fiber revierte lo que instaló, en LIFO.
 6. **Plugin-first.** El núcleo posee el contrato, el formato, el log y el punto de enforcement; la
    política, los backends, las tools y la presentación son componentes reemplazables. Ver
-   [`docs/plugin-first.md`](docs/plugin-first.md).
+   [`dev-docs/plugin-first.md`](dev-docs/plugin-first.md).
 
 Antes de cerrar un cambio, `deno task verify` debe salir con 0.
