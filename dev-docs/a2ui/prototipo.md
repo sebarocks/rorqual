@@ -7,7 +7,7 @@
 | Estado    | **Vigente (D288–D306).** Contrato aceptado; cortes 1–5 cerrados y shell cerrado (D306). El prototipo sigue fuera del plan del nivel 3.                                                                    |
 | Ámbito    | Renderer vanilla en el cliente de la composición `web-a2ui`, shell de la página, catálogo de producto y el canal por el que una superficie llega y se congela.                                            |
 | No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una composición `web-a2ui` de primera parte, en paralelo al modo `web-basic`, no una capacidad suya.        |
-| Evidencia | [Especificación A2UI v1.0](https://a2ui.org/specification/v1.0-a2ui/), [esquemas v1.0](https://a2ui.org/specification/v1.0/schemas/), kit y contrato de temas v2, y el campo aditivo `toolResult` (D257). |
+| Evidencia | [Especificación A2UI v1.0](https://a2ui.org/specification/v1.0-a2ui/), [esquemas v1.0](https://a2ui.org/specification/v1.0/schemas/), la [especificación del kit](kit.md) con su contrato de temas v2 y el campo aditivo `toolResult` (D257). |
 
 ---
 
@@ -410,8 +410,8 @@ y cómo se verificó vive en el log (D291) y en `web/tests/a2ui-renderer.test.ts
   DOM.
 - Una `action.event` congela: inputs inertes, `userMessage`/`context` resueltos y snapshot en
   memoria. El cliente fija el snapshot en el mensaje del turno.
-- El mismo fixture se ve en claro y en oscuro con los cinco temas v2 (`themes.css`, copia del
-  contrato generado que vigila `check:themes`).
+- El mismo fixture se ve en claro y en oscuro con los cinco temas v2 (`themes.css`, el contrato de
+  color que especifica [`kit.md`](kit.md)).
 - Sin polyfills ni transpilación: solo APIs y sintaxis de Baseline Widely available.
 - `toText(tree)` devuelve una representación legible (respaldo para CLI/TUI y trayectoria).
 - Las pruebas de Deno cubren protocolo, binding, árbol, funciones del catálogo, fixture y rechazos.

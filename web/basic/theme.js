@@ -6,8 +6,8 @@
  * usa `globalThis.rorqualTheme` para pintar la pestaña Tema; el estado no viaja al servidor.
  *
  * La paleta y el modo son independientes, como el contrato v2: `data-tema` elige la paleta —los
- * colores viven en `themes.css`, copia generada del contrato— y `data-theme` el modo. Las claves de
- * `localStorage` son las del kit (`rorqual-tema` para la paleta) y una propia para el modo.
+ * colores viven en `themes.css`— y `data-theme` el modo. Las claves de `localStorage` son
+ * `rorqual-tema` para la paleta y `rorqual-tema-modo` para el modo.
  */
 ;(function (global) {
   const TEMA_KEY = "rorqual-tema"
@@ -16,7 +16,7 @@
   const MODOS = ["light", "dark"]
 
   /**
-   * Ids del catálogo generado; antes de que `themes.js` cargue queda la lista del contrato v2.
+   * Ids del catálogo; antes de que `themes.js` cargue queda la lista del contrato v2.
    *
    * No se rechaza una paleta futura guardada por no estar en la lista: en el arranque el catálogo
    * todavía no está y el CSS decide si el tema existe.

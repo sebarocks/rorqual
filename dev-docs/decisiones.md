@@ -1904,10 +1904,11 @@ solo lugar (`coerceBoolean`).
 **Fixture y temas.** `fixture.js` usa los trece componentes del catálogo —tarjeta de pedido con
 badge, key-value, campos, casilla, slider, select, lista con plantilla y `@index`, botones y nota— y
 la prueba lo aplica al store real, así que no puede desviarse del contrato en silencio. El cliente
-gana el shell de transcript, los controles de verificación y la trayectoria; `themes.css` es una
-copia del contrato v2 generado en `research/a2ui/temas/`, porque el cliente se sirve sin bundler y
-`research/` no se publica. La copia no se confía a la memoria: `deno task check:themes` compara byte
-a byte con el generado y comprueba los cinco temas por modo.
+gana el shell de transcript, los controles de verificación y la trayectoria; `themes.css` es la
+copia servida del contrato v2, congelado en `web/` porque el cliente se sirve sin bundler. La copia
+no se confiaba a la memoria: `deno task check:themes` comparaba byte a byte con el generador y
+comprobaba los cinco temas por modo; la tarea se retiró con el generador y el contrato vigente vive
+en la [especificación del kit](a2ui/kit.md).
 
 **El cliente todavía no recibe superficies del agente.** El corte 2 se verifica con el fixture; la
 tool `render_ui`, el canal por `toolResult` y el SSE de superficies son el corte 3. El congelado y
@@ -2129,8 +2130,9 @@ pasa a normalizar, validar, filtrar y serializar una sola ref; el alta manda `{ 
 `{ mode }` si quedó el predeterminado.
 
 **El tema es el kit de A2UI.** `web/basic/themes.css` y `web/basic/themes.js` son copias fieles del
-contrato v2 generado en `research/a2ui/temas/`; `check:themes` ahora compara las copias de los dos
-clientes y el catálogo, y comprueba que el shell cargue el contrato y el boot. La pestaña Tema
+contrato v2 servido; `check:themes` comparaba las copias de los dos clientes y el catálogo, y
+comprobaba que el shell cargara el contrato y el boot (la tarea se retiró con el generador; el
+contrato vigente está en la [especificación del kit](a2ui/kit.md)). La pestaña Tema
 muestra las cinco paletas con su procedencia y el modo claro/oscuro como decisiones independientes,
 como el contrato: `data-tema` elige la paleta y `data-theme` el modo. `theme.js` es un script
 clásico del `<head>` —la CSP no permite scripts en línea— que aplica el par guardado antes del

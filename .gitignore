@@ -1,8 +1,5 @@
-# Los artefactos de investigación no se versionan, salvo el kit de A2UI y su
-# contrato de temas: son el contrato visual del prototipo, no notas sueltas.
-research/*
-!research/a2ui/
-research/a2ui/**/preview.png
+# Clones y material de estudio: no se versionan.
+research/
 .env
 .rorqual/
 .scratch/

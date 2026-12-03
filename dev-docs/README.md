@@ -50,6 +50,7 @@ conservan el diseño que llevó a ellos.
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)                         | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                              |
 | [`a2ui/prototipo.md`](a2ui/prototipo.md)                                   | Contrato del prototipo A2UI v1.0, catálogo, congelado y los cinco cortes (D288–D306).                                                |
 | [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)                           | Visión de la composición `web-a2ui`, su shell y su sistema de diseño.                                                               |
+| [`a2ui/kit.md`](a2ui/kit.md)                                               | Especificación del kit A2UI: tokens de forma, contrato de temas v2, invariantes de contraste, procedencia y versionado.            |
 
 ## Notas y propuestas
 

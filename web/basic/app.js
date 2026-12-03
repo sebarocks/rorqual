@@ -331,7 +331,7 @@ function renderProviderBanner() {
   els.providerBanner.hidden = !state.providersLoaded || state.agentReady
 }
 
-/** Pinta las cinco paletas y el modo con el catálogo generado del contrato v2. */
+/** Pinta las cinco paletas y el modo con el catálogo del contrato v2. */
 function renderSettingsTheme() {
   const theme = globalThis.rorqualTheme
   if (theme === undefined) {

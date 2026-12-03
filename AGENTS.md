@@ -8,7 +8,8 @@ Este repositorio separa la documentación de usuario de la documentación de des
 - `dev-docs/` — registro de desarrollo y material provisional: guías, proceso, diseño, decisiones,
   planes, notas y archivo histórico.
 - `.scratch/` — evidencia temporal de smokes y revisiones; no es código del proyecto.
-- `research/` — clones y material de estudio; no se versiona salvo el kit de A2UI.
+- `research/` — clones y material de estudio; no se versiona. El kit de A2UI no depende de esta
+  carpeta: su contrato es [`dev-docs/a2ui/kit.md`](dev-docs/a2ui/kit.md).
 
 ## Antes de tocar código
 

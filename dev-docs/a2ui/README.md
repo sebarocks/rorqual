@@ -1,7 +1,7 @@
 # A2UI
 
 Composición `web-a2ui`: cliente A2UI en paralelo al modo `web-basic`, con visión de producto,
-contrato del prototipo, sistema de diseño y kit gráfico.
+contrato del prototipo, sistema de diseño y su especificación.
 
 ## Documentos
 
@@ -9,9 +9,12 @@ contrato del prototipo, sistema de diseño y kit gráfico.
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`ui-generativa.md`](ui-generativa.md) | La nota: shell construido, superficies inline, congelado, sistema de diseño, contrato y persistencia. Visión de producto con lo implementado señalado.                                                  |
 | [`prototipo.md`](prototipo.md)         | Contrato de datos vigente (D288–D306), conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado persistido, shell y los cinco cortes, con el estado de cada uno; el reenvío `@ui:` queda diferido. |
+| [`kit.md`](kit.md)                     | Especificación del kit: tokens de forma, contrato de temas v2 (dieciocho roles), invariantes de contraste, procedencia y versionado.                                                               |
 
-El kit gráfico, el laboratorio de paletas, los cinco temas finales y su contrato son artefactos de
-exploración versionados: no forman parte de estos documentos y viven en `research/a2ui/`.
+El kit es una especificación, no un artefacto de exploración: sus tokens y su contrato de color
+viven en el cliente servido —`web/a2ui/themes.css`, `web/basic/themes.css`, `web/basic/themes.js` y
+los dos `styles.css`— y su significado está en [`kit.md`](kit.md). El material de estudio que llevó
+hasta ellos no se versiona y no se cita como evidencia.
 
 ## Estado
 
@@ -26,9 +29,9 @@ en [`prototipo.md`](prototipo.md) y es conforme a A2UI v1.0.
 renderer vanilla en `web/a2ui/lib/a2ui/renderer.js`: reconciliación por instancia, dos vías del data
 model, `@checks`, plantillas con `@index`, congelado con `inert` y rechazo visible con código y
 `path`. Las seis funciones del catálogo viven en `functions.js`. Los cinco temas v2 se sirven desde
-`web/a2ui/themes.css`, copia del contrato generado en `research/a2ui/temas/` que vigila
-`deno task check:themes`; el modo `web-basic` incorporó el mismo kit en D297 (`web/basic/themes.css`
-y la pestaña Tema de Ajustes).
+`web/a2ui/themes.css`, el contrato de color que especifica [`kit.md`](kit.md); el modo `web-basic`
+incorporó el mismo contrato en D297 (`web/basic/themes.css`, `web/basic/themes.js` y la pestaña Tema
+de Ajustes).
 
 **Corte 3 cerrado (D293, D294).** El agente ya dibuja superficies reales: la tool `render_ui`
 (`launcher/src/a2ui/tool.ts`) valida el lote contra el catálogo con un store por sesión y devuelve
@@ -37,10 +40,10 @@ del documento (`prompt.ts`) y la composición `a2ui` envuelve `capabilities` en
 `launcher/src/a2ui/composition.ts`; el perfil sembrado `a2ui` es el implícito de `web-a2ui`. El
 cliente es una conversación real: crea o reanuda sesión, consume el SSE y, al recargar, reconstruye
 las superficies desde los `toolResult.messages` del historial. El kit es el contrato visual de ese
-prototipo, no el renderer. El contrato de temas está cerrado en **v2: 18 roles por modo**, con
-`danger-ink` para el relleno de peligro y el error auditado en
-[`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md). El laboratorio de
-paletas compara referencias y mide su costo; no fija la paleta.
+prototipo, no el renderer. El contrato de temas está cerrado en **v2: dieciocho roles por modo**,
+con `danger-ink` para el relleno de peligro y el error auditado contra `surface`; los roles, los
+invariantes de contraste y la procedencia de cada paleta están en [`kit.md`](kit.md). El laboratorio
+de paletas fue material de estudio y no se versiona.
 
 **Corte 4 cerrado (D295).** La acción de una superficie vuelve al host: la ruta
 `POST /a2ui/sessions/:id/actions` valida el mensaje `action`, resuelve la superficie y el componente
@@ -86,6 +89,6 @@ una tarjeta por llamada, cada autorización queda auditada en el `.jsonl` con `d
   sustrato de las recetas y su aprobación.
 - [`niveles-plugin-first.md`](../niveles-plugin-first.md) — nivel 3 vigente e implementado; nivel 2
   histórico.
-- [`docs/README.md`](../README.md) — índice y estado de los documentos.
+- [`dev-docs/README.md`](../README.md) — índice y estado de los documentos de desarrollo.
 
 La relación completa, con la especificación A2UI y las notas vecinas, está en §13 de la nota.

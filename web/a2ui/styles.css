@@ -1,8 +1,9 @@
-/* Estilos del kit A2UI y del shell del cliente.
+/* Estilos del sistema de diseño A2UI y del shell del cliente.
  *
- * Los dieciocho roles de color y los cinco temas viven en `themes.css`, el contrato v2 generado en
- * `research/a2ui/temas/`: esta hoja solo fija sombras, densidad y tipografía (que son del kit) y las
- * clases `.a2ui-*` que el renderer necesita. Si una primitiva no está aquí, se ve sin el kit.
+ * Los dieciocho roles de color y los cinco temas viven en `themes.css`: esta hoja solo fija
+ * sombras, densidad y tipografía (los tokens de forma) y las clases `.a2ui-*` que el renderer
+ * necesita. El contrato y sus invariantes están en `dev-docs/a2ui/kit.md`. Si una primitiva no está
+ * aquí, se ve sin el sistema de diseño.
  */
 
 :root {

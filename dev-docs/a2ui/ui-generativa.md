@@ -456,8 +456,8 @@ semántica por defecto, y `@accessibility` sobrescribe lo inferido.
 - [`cliente-web-borrador.md`](../cliente-web-borrador.md) — historia de la discusión del cliente.
 - [`prototipo.md`](prototipo.md) — contrato de datos del prototipo, conforme a A2UI v1.0, y sus
   cinco cortes.
-- [`research/a2ui/kit/index.html`](../../research/a2ui/kit/index.html) — kit gráfico y sistema de
-  diseño: tokens, primitivas y recetas.
-- [`research/a2ui/temas/CONTRATO.md`](../../research/a2ui/temas/CONTRATO.md) — contrato de temas v2:
-  18 roles por modo, contraste y versionado.
-- [`docs/README.md`](../README.md) — índice y estado de los documentos.
+- [`kit.md`](kit.md) — especificación del kit: tokens de forma, contrato de temas v2, invariantes de
+  contraste, procedencia y versionado.
+- [`web/a2ui/themes.css`](../../web/a2ui/themes.css) — implementación del contrato de color: cinco
+  paletas × dos modos × dieciocho roles.
+- [`../README.md`](../README.md) — índice y estado de los documentos de desarrollo.

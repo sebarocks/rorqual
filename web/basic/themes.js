@@ -1,7 +1,8 @@
-/* Rorqual · contrato de temas v2 · generado por generar.mjs.
+/* Rorqual · contrato de temas v2.
  *
- * No editar a mano. Fuente: datos.js + motor.js.
- * Cada tema declara sus 18 roles por modo y la procedencia de la paleta.
+ * `RORQUAL_TEMAS`: roles, cinco paletas con su procedencia, sus tokens y sus retoques. Lo consume
+ * la pestaña Tema de `web-basic`. El contrato está en `dev-docs/a2ui/kit.md` y los selectores, en
+ * `themes.css`.
  */
 (function (root) {
   root.RORQUAL_TEMAS = {

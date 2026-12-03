@@ -1,7 +1,8 @@
-/* Rorqual · contrato de temas v2 · 5 temas · generado por generar.mjs.
+/* Rorqual · contrato de temas v2 · 5 temas.
  *
- * Solo color por rol. Las sombras, la densidad y la tipografía las pone el kit.
- * No editar a mano: regenerar con "node generar.mjs" y validar con "node verificar.mjs".
+ * Solo color por rol. Las sombras, la densidad y la tipografía las pone `styles.css`. Las dos
+ * copias —`web/a2ui/themes.css` y `web/basic/themes.css`— deben ser idénticas; el contrato que
+ * implementan está en `dev-docs/a2ui/kit.md`.
  */
 
 /* Rorqual Classic · paleta propia */

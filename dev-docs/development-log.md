@@ -2642,3 +2642,31 @@ Decisiones: D309.
 ## El alta de web-a2ui elige el modo de ejecución (D310)
 
 Decisiones: D310.
+
+## El kit de A2UI pasa a especificación; `research/` vuelve a ignorarse
+
+Decisiones: ninguna (cambio de documentación y método).
+
+El kit gráfico, el laboratorio de paletas y el contrato de temas vivían en una carpeta de estudio
+ignorada por git, con una excepción en `.gitignore` que versionaba el kit a medias y lo convertía en
+fuente de varios documentos. Ese material se borra antes de 0.1.0, así que el contrato que los dos
+clientes ya sirven pasa a [`dev-docs/a2ui/kit.md`](a2ui/kit.md): dieciocho roles, invariantes de
+contraste, procedencia y versionado. La evidencia son los artefactos servidos —`web/a2ui/themes.css`,
+`web/basic/themes.css`, `web/basic/themes.js` y los tokens de `web/*/styles.css`—, no la carpeta de
+estudio.
+
+- `.gitignore` vuelve a ignorar `research/` entero y el kit sale del índice de git; sigue en disco
+  hasta que se borre antes de 0.1.0.
+- Se retiran `check:themes` y `tools/check-a2ui-themes.ts`: comparaban contra el generador, que se va
+  con el kit. `deno task verify` deja de encadenar la tarea.
+- `dev-docs/a2ui/README.md`, `prototipo.md`, `ui-generativa.md`, el índice de `dev-docs/`, `AGENTS.md`
+  y los comentarios de los clientes dejan de citar el kit de exploración y apuntan a la
+  especificación.
+- La verificación del contrato pasa a ser de revisión, como fija §6 de la especificación.
+
+**Validación.** `deno task verify` en 0 con el código real (`set -o pipefail`), `deno task check` en
+0 y `deno fmt --check` de los archivos tocados en 0. Las dos copias de `themes.css` quedaron
+idénticas byte a byte, y una auditoría de una vez en `.scratch/audit-temas.ts` contrastó los diez
+juegos de `themes.js` con el CSS: dieciocho roles por modo, `focus === accent`, hex válidos y
+ninguna divergencia de tokens.
+

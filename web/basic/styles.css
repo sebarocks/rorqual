@@ -1,9 +1,9 @@
-/* Estilos del cliente `web-basic` con el kit de A2UI (D297).
+/* Estilos del cliente `web-basic` con el sistema de diseño de A2UI (D297).
  *
- * Los dieciocho roles de color viven en `themes.css`, copia fiel del contrato v2 generado en
- * `research/a2ui/temas/`: aquí quedan los tokens del kit —tipografía, espaciado, radios, sombras— y
- * las clases del shell. `--bg`, `--panel`, `--panel-2`, `--text`, `--ok` y `--warn` son alias de los
- * roles para no reescribir cada regla al incorporar el tema.
+ * Los dieciocho roles de color viven en `themes.css`; aquí quedan los tokens de forma —tipografía,
+ * espaciado, radios, sombras— y las clases del shell. El contrato está en `dev-docs/a2ui/kit.md`.
+ * `--bg`, `--panel`, `--panel-2`, `--text`, `--ok` y `--warn` son alias de los roles para no
+ * reescribir cada regla al incorporar el tema.
  */
 
 :root {
@@ -1063,4 +1063,3 @@ select:focus-visible {
   background: var(--accent);
   color: var(--accent-ink);
 }
-
