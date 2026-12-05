@@ -1,8 +1,8 @@
 # Documentación de desarrollo
 
-Registro de desarrollo de Rorqual: decisiones, metodología, diseño e historia. Incluye el
-material provisional de usuario —guías, confianza y extensiones— hasta que se escriba la
-documentación de usuario en [`../docs/`](../docs/), hoy solo un índice.
+Registro de desarrollo de Rorqual: decisiones, metodología, diseño e historia. La documentación de
+usuario vive en [`../docs/`](../docs/); este registro conserva el detalle operativo completo y el
+material provisional que todavía no se ha movido.
 
 ## Para agentes
 
@@ -14,7 +14,8 @@ documentación de usuario en [`../docs/`](../docs/), hoy solo un índice.
 4. Antes de cerrar: `deno task verify` en 0, `deno task check:docs` cuando exista, la decisión en
    [`decisiones.md`](decisiones.md) y la entrada de trabajo en [`development-log.md`](development-log.md).
 5. No muevas un documento entre `docs/` y `dev-docs/` sin justificarlo en el cambio.
-6. Los cambios de documentación y método no son `D`: se anotan en el documento y en el `CHANGELOG`.
+6. Los cambios de documentación y método no son `D`: se anotan en el documento y en
+   [`development-log.md`](development-log.md). El `CHANGELOG` registra cambios de sistema o código.
 
 ## Proceso
 
@@ -96,7 +97,7 @@ estado vigente.
 
 ## Fuera de `dev-docs/`
 
-- [`../docs/README.md`](../docs/README.md) — índice de documentación de usuario, en preparación.
+- [`../docs/README.md`](../docs/README.md) — documentación de usuario.
 - [`../README.md`](../README.md) — presentación del repositorio, comandos y plataformas.
 - [`../platforms/README.md`](../platforms/README.md) — contrato de plataforma y cómo añadir un
   runtime.
@@ -113,6 +114,7 @@ estado vigente.
 4. Un plan implementado se archiva en [`archive/`](archive/) sin reescribirlo.
 5. Los recuentos y versiones no se copian en `docs/` ni en las notas: se leen de la salida de las
    tareas y del `CHANGELOG` de cada release.
-6. Los cambios de documentación y método no son `D`: se anotan en el documento y en el `CHANGELOG`.
+6. Los cambios de documentación y método no son `D`: se anotan en el documento y en
+   [`development-log.md`](development-log.md). El `CHANGELOG` registra cambios de sistema o código.
 7. `docs/` y `dev-docs/` no se mezclan: un documento de usuario no lleva planes; uno de desarrollo no
    se presenta como guía de uso.

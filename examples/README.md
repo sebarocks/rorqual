@@ -51,12 +51,12 @@ Guárdalo en `.env` o expórtalo:
 export RORQUAL_HTTP_TOKEN="$(deno task token)"
 ```
 
-El carrier **falla cerrado**: sin `--token` (y sin `--anonymous`) el servidor no arranca. En `serve`
-el bin traduce `RORQUAL_HTTP_TOKEN` a `--token` si no se pasa y lo imprime; en `web` genera uno por
-arranque y **no lo imprime**: imprime un enlace de lanzamiento de un solo uso. `--anonymous` existe
-solo para desarrollo y exige loopback. Con `serve` la única ruta sin autenticación es `GET /health`;
-con `web` se añaden `GET /auth/launch` y `POST /auth/exchange`, las dos puertas de entrada a la
-cookie.
+El carrier **falla cerrado** si no hay identidad, pero `serve` arranca sin credencial: traduce
+`RORQUAL_HTTP_TOKEN` a `--token` si no se pasa, y si no hay ninguno genera 32 bytes hex, los imprime
+y los usa. `web` genera un token por arranque y **no lo imprime**: imprime un enlace de lanzamiento
+de un solo uso. `--anonymous` desactiva la autenticación, existe solo para desarrollo y exige
+loopback. Con `serve` la única ruta sin autenticación es `GET /health`; con `web` se añaden
+`GET /auth/launch` y `POST /auth/exchange`, las dos puertas de entrada a la cookie.
 
 ## Ejemplos
 

@@ -1,5 +1,8 @@
 # Guía de uso de Rorqual
 
+> Las guías de usuario breves están en [`../docs/`](../docs/README.md). Este documento conserva el
+> detalle operativo completo y sigue siendo la referencia provisional.
+
 Guía práctica para probar el proyecto. Las rutas de proveedor y el modelo predeterminado deben
 configurarse antes de ejecutar los modos de agente no interactivos.
 
@@ -41,8 +44,8 @@ presupone que exista ningún `.env` ni que contenga secretos.
 De lo más barato a lo más completo:
 
 ```bash
-deno task test                                  # 1235 tests, ~11 s
-deno task test:platform:deno                    # 26 tests de la plataforma Deno
+deno task test                                  # suite completa del workspace
+deno task test:platform:deno                    # contrato y plataforma Deno
 deno run examples/hello.ts                      # runtime de Stroma puro
 deno run examples/agent.ts                      # agent loop con LLM simulado
 deno run --allow-read=. examples/loader.ts      # loader declarativo
@@ -84,8 +87,8 @@ Los paquetes de plataforma tienen su propia suite; no necesitan que la suite del
 runtime:
 
 ```bash
-deno task test:platform:node                    # 38 tests con Node 24 o 26
-deno task test:platform:bun                     # 30 tests con Bun 1.4
+deno task test:platform:node                    # contrato y plataforma Node
+deno task test:platform:bun                     # contrato y plataforma Bun
 ```
 
 ---

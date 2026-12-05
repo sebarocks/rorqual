@@ -2,7 +2,7 @@
 
 Log único del proyecto: lo construido y en qué orden. **No es el estado del proyecto ni el registro
 de decisiones**: las menciona por su `D` y el texto completo se lee en [`decisiones.md`](decisiones.md).
-El estado se lee de la salida de las tareas de verificación y del `CHANGELOG`.
+El estado se lee de la salida de las tareas de verificación y del `CHANGELOG` de cada release.
 
 La tesis y el modelo del runtime están en la tesis archivada
 ([`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md)).
@@ -2669,4 +2669,26 @@ estudio.
 idénticas byte a byte, y una auditoría de una vez en `.scratch/audit-temas.ts` contrastó los diez
 juegos de `themes.js` con el CSS: dieciocho roles por modo, `focus === accent`, hex válidos y
 ninguna divergencia de tokens.
+
+## README y documentación de usuario
+
+Decisiones: ninguna (cambio de documentación y método).
+
+El README pasa a ser una portada técnica: qué es Rorqual, cómo arrancar, capacidades, superficies,
+plataformas, arquitectura, límites y licencia. El detalle operativo que estaba en la portada se
+reparte entre `docs/` (guías breves) y `dev-docs/guia-uso.md` (referencia completa). Se eliminan los
+recuentos de pruebas y los identificadores internos de la portada.
+
+- Se añade `LICENSE` con la licencia MIT.
+- `docs/README.md` deja de ser un índice vacío; se añaden `docs/uso.md`, `docs/proveedores.md`,
+  `docs/capacidades.md` y `docs/plataformas.md`.
+- El ejemplo de perfil pasa a v2 y la disponibilidad de una extensión instalada se describe como es:
+  el plan del proceso se fija al arrancar.
+- `examples/README.md` deja de afirmar que `serve` falla sin token: el modo genera uno.
+- `AGENTS.md`, `dev-docs/README.md` y la cabecera de `dev-docs/guia-uso.md` apuntan a la
+  documentación de usuario nueva.
+- Este cambio no entra en el `CHANGELOG`: es documentación y queda registrado aquí.
+
+**Validación.** `deno task verify` en 0, `deno fmt --check` en 0 para `README.md` y `docs/`, y
+comprobación de enlaces.
 

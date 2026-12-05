@@ -4,7 +4,7 @@ Este repositorio separa la documentación de usuario de la documentación de des
 
 ## Dónde está cada cosa
 
-- `docs/` — índice de documentación de usuario; el contenido se escribe después de 0.1.0.
+- `docs/` — documentación de usuario: guías breves que se amplían después de 0.1.0.
 - `dev-docs/` — registro de desarrollo y material provisional: guías, proceso, diseño, decisiones,
   planes, notas y archivo histórico.
 - `.scratch/` — evidencia temporal de smokes y revisiones; no es código del proyecto.
@@ -28,13 +28,14 @@ Este repositorio separa la documentación de usuario de la documentación de des
 - Una decisión de producto o contrato se escribe con su `D` en `dev-docs/decisiones.md`; una deuda,
   con su `P` y su condición de cierre.
 - No muevas documentos entre `docs/` y `dev-docs/` sin justificarlo en el cambio.
-- Los cambios de documentación y método no son decisiones `D`: se anotan en el documento y en el
-  `CHANGELOG`.
+- Los cambios de documentación y método no son decisiones `D`: se anotan en el documento y en
+  `dev-docs/development-log.md`. El `CHANGELOG.md` registra cambios de sistema o código.
 
 ## Antes de cerrar
 
 - `deno task verify` en 0, con el código de salida real.
 - `deno task check:docs` en 0 cuando exista.
 - `dev-docs/decisiones.md` y `dev-docs/development-log.md` actualizados; el log no lleva estado.
-- `CHANGELOG.md` y documentación viva actualizados.
+- `CHANGELOG.md` actualizado si el cambio toca sistema o código.
+- Documentación viva (`docs/`, `dev-docs/`) actualizada.
 - Ficha del corte cerrada o parqueada con su motivo.

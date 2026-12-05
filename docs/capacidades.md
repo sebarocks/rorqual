@@ -1,0 +1,86 @@
+# Capacidades
+
+## Tools
+
+| Familia     | Tools                                                                                                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `fs`        | `read_file`, `list_dir`, `write_file`, `edit_file`, `remove_path`, `make_dir`, `move_path`, `create_symlink`, `read_binary_file`, `write_binary_file`, `apply_patch` |
+| `shell`     | `run_command`                                                                                                                                                        |
+| `web`       | `http_fetch`                                                                                                                                                         |
+| MCP         | tools del servidor y `tool_search`                                                                                                                                   |
+| Skills      | `load_skill`                                                                                                                                                         |
+| Subagentes  | `subagent_explore`, `subagent_work`                                                                                                                                  |
+| Extensiones | `install_extension`, `remove_extension`, `list_extensions`, `build_extension`                                                                                        |
+| A2UI        | `render_ui`                                                                                                                                                          |
+
+`fs` escribe de forma atómica, observa los cambios como plugin y expone solo las tools que el
+backend declara. `apply_patch` usa la gramática de Codex. `run_command` y `http_fetch` aplican
+allowlist, timeout y límites de salida o tamaño.
+
+## Prompt y contexto
+
+El prompt se arma por secciones. Incluye `environment`, las instrucciones de `AGENTS.md` y
+`CLAUDE.md`, y el catálogo de skills. El medidor de tokens y la compactación mantienen el contexto
+bajo control; el historial completo se conserva en la sesión.
+
+En `repl`: `/prompt` muestra las secciones, `/usage` el consumo y `/compact` pide una compactación
+manual. Una compactación no se ejecuta mientras hay un run.
+
+## Skills
+
+Una skill es una carpeta con `SKILL.md` y recursos. El prompt recibe solo `name` y `description`; el
+cuerpo y los recursos se cargan con `load_skill`. Se buscan en `.rorqual/skills` y `.agents/skills`.
+El contrato es Agent Skills.
+
+## MCP
+
+Los servidores MCP se montan por stdio o HTTP. `tool_search` busca entre las tools diferidas y las
+expone cuando hacen falta. En `acp --client-mcp`, el servidor lo aporta el editor.
+
+## Subagentes
+
+La composición `delegating` registra `subagent_explore` (solo lectura) y `subagent_work` (escribe
+con la política degradada del hijo). El subagente hereda la autoridad del padre, no abre solicitudes
+de aprobación y tiene un tope de turnos.
+
+## Extensiones
+
+Una extensión es despliegue de perfil, no autoextensión de sesión. La composición `capabilities`
+monta la lectura (`list_extensions`); la composición `creator` monta además `build_extension`,
+`install_extension` y `remove_extension`.
+
+El perfil `creator` se siembra en el home. Montarlo exige `--profile creator` y cada instalación
+pasa por aprobación por `(perfil, id@hash)`. El plan del proceso se fija al arrancar: una extensión
+instalada queda disponible en el siguiente arranque. `POST /sessions/:id/reload` remonta el mismo
+plan y no cambia el transcript. Editar `profile.json` exige reiniciar el proceso.
+
+## Aprobación
+
+Cada tool que lo requiere pasa por `allow`, `deny` o `ask`. La política se declara por clase de
+operación (`shell`, `fs.write`, `fs.delete`, `fs.patch`, `web.fetch`, `web.mutate`,
+`extension.install`); lo omitido decide `ask`. Las reglas por workspace afinan el `ask` y la
+auditoría es durable.
+
+`--approve-all` pone la sesión en modo automático: convierte `ask` en `allow`, audita cada
+autorización y deja pasar los `deny`. `web-a2ui` nace en modo automático. `minimal` no monta
+`approval`, así que `/approve` y `/deny` no tienen efecto.
+
+En `repl`, una aprobación pendiente se contesta con `y` (una vez), `n` (denegar) o `a` (permitir y
+recordar en el workspace). `/approve`, `/deny`, `/rules` y `/revoke` son la vía explícita.
+
+## Contención
+
+| Modo              | Efecto                                                                             |
+| ----------------- | ---------------------------------------------------------------------------------- |
+| `read-only`       | No lanza procesos; `run_command` falla con `permission_denied`.                    |
+| `workspace-write` | Mantiene allowlist, roots y aprobación; en Linux envuelve cada proceso en `bwrap`. |
+| `full`            | Sin contención adicional.                                                          |
+
+El backend reporta `full`, `partial` o `none`. Sin backend, solo `full` es aplicable y los modos que
+prometen contención fallan cerrados.
+
+El sandbox de `bwrap` deja el workspace como única escritura, `/` en solo lectura y `/tmp` privado.
+No contiene la red, las lecturas, los artefactos in-process, macOS ni Windows.
+
+La referencia completa está en [`../dev-docs/guia-uso.md`](../dev-docs/guia-uso.md) §5 y
+[`../dev-docs/confianza.md`](../dev-docs/confianza.md).

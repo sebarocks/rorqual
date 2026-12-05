@@ -1,25 +1,25 @@
 # Documentación de Rorqual
 
-La documentación de usuario está en preparación. Este índice se completa cuando se escriba; por
-ahora solo orienta.
+Guías de uso de Rorqual. Son breves y se amplían después de 0.1.0. El registro de desarrollo, las
+decisiones y el método están en [`../dev-docs/`](../dev-docs/README.md).
 
-## Pendiente de escribir
+## Guías
 
-- [ ] Guía de uso.
-- [ ] Guías de Node y Bun.
-- [ ] Confianza y contención.
-- [ ] Extensiones.
-- [ ] Proveedores y onboarding.
+| Guía                          | Contenido                                                             |
+| ----------------------------- | --------------------------------------------------------------------- |
+| [Uso](uso.md)                 | Requisitos, arranque, modos, perfiles, sesiones y permisos.           |
+| [Proveedores](proveedores.md) | Rutas, credenciales, catálogo y variables de entorno.                 |
+| [Capacidades](capacidades.md) | Tools, skills, MCP, subagentes, extensiones, aprobación y contención. |
+| [Plataformas](plataformas.md) | Deno, Node, Bun y el contrato de puertos.                             |
 
-## Mientras tanto
+## Referencia
 
-El material de referencia y el registro de desarrollo viven en [`../dev-docs/`](../dev-docs/):
+El detalle operativo completo está en [`../dev-docs/guia-uso.md`](../dev-docs/guia-uso.md). Los
+documentos de diseño que describen las superficies y los contratos viven en
+[`../dev-docs/`](../dev-docs/README.md):
 
-- [Guía de uso provisional](../dev-docs/guia-uso.md).
-- [Guía de Node](../dev-docs/guia-node.md) y [guía de Bun](../dev-docs/guia-bun.md).
-- [Confianza](../dev-docs/confianza.md).
-- [Extensiones](../dev-docs/modelo-extensiones.md).
-- [Índice de desarrollo](../dev-docs/README.md).
-
-`docs/` será la documentación de usuario; `dev-docs/` es el registro de desarrollo y, por ahora, el
-material provisional.
+- [`../dev-docs/modo-serve.md`](../dev-docs/modo-serve.md): `serve` y `web-basic`.
+- [`../dev-docs/modo-acp.md`](../dev-docs/modo-acp.md): `acp`.
+- [`../dev-docs/confianza.md`](../dev-docs/confianza.md): postura de confianza.
+- [`../dev-docs/modelo-extensiones.md`](../dev-docs/modelo-extensiones.md): extensiones.
+- [`../platforms/README.md`](../platforms/README.md): contrato de plataforma.
