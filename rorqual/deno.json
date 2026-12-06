@@ -7,5 +7,10 @@
   "tasks": {
     "test": "deno test",
     "check": "deno check mod.ts"
+  },
+  "publish": {
+    "exclude": [
+      "tests/"
+    ]
   }
 }

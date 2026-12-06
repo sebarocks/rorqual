@@ -17,10 +17,10 @@ import { Context } from "@stroma/core"
 import type { Message } from "@rorqual/harness"
 import { HarnessError, memorySessionProvider, toolsProvider } from "@rorqual/harness"
 import catalogDocument from "../src/a2ui/catalog.json" with { type: "json" }
-import { compileCatalog } from "../../web/a2ui/lib/a2ui/catalog.js"
-import { createSurfaceStore } from "../../web/a2ui/lib/a2ui/surface.js"
-import { surfaceOfSnapshot } from "../../web/a2ui/lib/a2ui/snapshot.js"
-import { createSnapshot } from "../../web/a2ui/lib/a2ui/tree.js"
+import { compileCatalog } from "../src/a2ui/lib/a2ui/catalog.js"
+import { createSurfaceStore } from "../src/a2ui/lib/a2ui/surface.js"
+import { surfaceOfSnapshot } from "../src/a2ui/lib/a2ui/snapshot.js"
+import { createSnapshot } from "../src/a2ui/lib/a2ui/tree.js"
 import { catalogPrompt, EXAMPLE_MESSAGES } from "../src/a2ui/prompt.ts"
 import {
   checkedSnapshot,

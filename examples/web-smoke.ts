@@ -46,7 +46,7 @@ import { ApiError, createApi } from "../web/basic/lib/api.js"
 import { streamEvents } from "../web/basic/lib/sse.js"
 import { deriveTranscript } from "../web/basic/lib/transcript.js"
 import { createAssetHandler } from "../hosts/deno/src/assets.ts"
-import { ASSET_ENTRIES } from "../hosts/shared/assets.ts"
+import { webAddons } from "../tools/platform-contract/web.ts"
 
 const TOKEN = "smoke-token"
 const WEB_ORIGIN = "http://127.0.0.1:8788"
@@ -106,8 +106,12 @@ function memoryFileSystem(): SessionFileSystem {
   }
 }
 
-// El handler de assets es puro: se comprueba antes de tocar la red.
-const assets = createAssetHandler()
+// El handler de assets es puro: se comprueba antes de tocar la red. En el repositorio los addons
+// se importan directamente; un `bin` publicado los descubre y compone la misma tabla (D312).
+const addons = webAddons()
+const catalog = addons.flatMap((addon) => addon.assets)
+const assets = createAssetHandler(addons)
+if (assets === undefined) throw new Error("smoke:web needs the web addons")
 const shell = await assets(new Request(`${WEB_ORIGIN}/`))
 const html = await shell.text()
 const appJs = await (await assets(new Request(`${WEB_ORIGIN}/app.js`))).text()
@@ -136,7 +140,7 @@ check(
   selectors.length > 0 && selectors.every((id) => html.includes(`id="${id}"`)),
 )
 const routeStatuses = await Promise.all(
-  ASSET_ENTRIES.map(async (entry) => ({
+  catalog.map(async (entry) => ({
     route: entry.route,
     status: (await assets(new Request(`${WEB_ORIGIN}${entry.route}`))).status,
   })),
@@ -148,7 +152,7 @@ check(
 // El fallo que dejó la página en blanco: un módulo importa otro que ningún host sirve. Se recorren
 // todos los JS del catálogo —app.js, sus módulos y el vendor— y cada import relativo se resuelve
 // contra el catálogo y contra el servidor, no contra una lista copiada a mano.
-const jsRoutes = ASSET_ENTRIES
+const jsRoutes = catalog
   .filter((entry) => entry.contentType.startsWith("text/javascript"))
   .map((entry) => entry.route)
 const moduleImports: Array<{ from: string; path: string }> = []
@@ -172,7 +176,7 @@ check(
   "cada import relativo de un módulo servido está en el catálogo y responde 200",
   importStatuses.length > 0 &&
     importStatuses.every((entry) =>
-      entry.status === 200 && ASSET_ENTRIES.some((asset) => asset.route === entry.path)
+      entry.status === 200 && catalog.some((asset) => asset.route === entry.path)
     ),
 )
 const missing = await assets(new Request(`${WEB_ORIGIN}/no-existe.js`))

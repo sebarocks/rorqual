@@ -2,12 +2,16 @@
 import { assert, assertEquals } from "@std/assert"
 import { compose, launch, type LaunchLayout, parse, resolveLayout } from "@rorqual/launcher"
 import { runModesContract } from "../../../tools/platform-contract/modes.ts"
+import { webAddons } from "../../../tools/platform-contract/web.ts"
 import { bwrapBackend, readBwrapVerdict } from "@rorqual/sandbox"
 import { createDenoHarness, rootOptions, VERSION } from "../mod.ts"
 
+const baseHarness = createDenoHarness({ output: () => {} })
+const webHarness = createDenoHarness({ output: () => {}, addons: webAddons() })
 runModesContract(
-  { host: "deno", harness: createDenoHarness({ output: () => {} }) },
+  { host: "deno", harness: baseHarness },
   (name, fn) => Deno.test(name, fn),
+  { webProbe: { host: "deno", harness: webHarness } },
 )
 
 Deno.test("deno: serve e2e real en loopback", async () => {

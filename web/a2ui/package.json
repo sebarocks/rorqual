@@ -1,0 +1,31 @@
+{
+  "name": "@rorqual/web-a2ui",
+  "version": "0.1.0",
+  "description": "Cliente web A2UI de Rorqual y su modo `web-a2ui`.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://code.terciolab.org/sebarocks/rorqual.git"
+  },
+  "exports": {
+    ".": {
+      "types": "./mod.ts",
+      "default": "./mod.ts"
+    }
+  },
+  "files": [
+    "mod.ts",
+    "src/",
+    "index.html",
+    "styles.css",
+    "themes.css",
+    "app.js",
+    "fixture.js",
+    "lib/",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  }
+}

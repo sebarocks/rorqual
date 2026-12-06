@@ -617,6 +617,12 @@ export {
 } from "./src/http-auth.ts"
 export { assetsUiComponent, type UiAssets } from "./src/http-assets.ts"
 export {
+  createWebAssetHandler,
+  mergeWebAssets,
+  type WebAsset,
+  type WebAssetSet,
+} from "./src/web-assets.ts"
+export {
   failureResponse,
   httpWire,
   jsonWireComponent,

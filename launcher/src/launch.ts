@@ -135,7 +135,7 @@ export async function launch<P extends LauncherPorts>(
     return 0
   }
   if (parsed.kind === "list-modes") {
-    output(renderModes(registry))
+    output(renderModes(registry, config.modeHints))
     return 0
   }
   if (parsed.kind === "list-profiles") {

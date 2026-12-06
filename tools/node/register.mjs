@@ -28,6 +28,9 @@ const map = buildMap({
 // relativa), así que se declaran aquí: es lo que permite usar el mismo runner para un script del
 // repo que haga `import ... from "@rorqual/harness"`.
 map.bare["@rorqual/harness"] = pathToFileURL(`${root}rorqual/mod.ts`).href
+map.bare["@rorqual/launcher"] = pathToFileURL(`${root}launcher/mod.ts`).href
+map.bare["@rorqual/web-basic"] = pathToFileURL(`${root}web/basic/mod.ts`).href
+map.bare["@rorqual/web-a2ui"] = pathToFileURL(`${root}web/a2ui/mod.ts`).href
 map.bare["@rorqual/sandbox"] = pathToFileURL(`${root}sandbox/mod.ts`).href
 map.bare["@rorqual/llm-openai"] = pathToFileURL(`${root}plugins/llm-openai/mod.ts`).href
 map.bare["@rorqual/llm-openrouter"] = pathToFileURL(`${root}plugins/llm-openrouter/mod.ts`).href

@@ -22,6 +22,12 @@
       "@rorqual/launcher": [
         "../../launcher/mod.ts"
       ],
+      "@rorqual/web-basic": [
+        "../../web/basic/mod.ts"
+      ],
+      "@rorqual/web-a2ui": [
+        "../../web/a2ui/mod.ts"
+      ],
       "@rorqual/harness-deno": [
         "../../hosts/deno/mod.ts"
       ],

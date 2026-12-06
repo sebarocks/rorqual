@@ -6,7 +6,8 @@
     "./launcher",
     "./sandbox",
     "./hosts/*",
-    "./platforms/*"
+    "./platforms/*",
+    "./web/*"
   ],
   "exclude": [
     "research/",
@@ -26,6 +27,9 @@
       ".scratch/",
       ".zed",
       "web/basic/lib/vendor/",
+      "web/a2ui/lib/vendor/",
+      "web/basic/src/assets.generated.ts",
+      "web/a2ui/src/assets.generated.ts",
       "web/basic/themes.css",
       "web/basic/themes.js"
     ]
@@ -34,7 +38,10 @@
     "exclude": [
       "research/",
       ".scratch/",
-      "web/basic/lib/vendor/"
+      "web/basic/lib/vendor/",
+      "web/a2ui/lib/vendor/",
+      "web/basic/src/assets.generated.ts",
+      "web/a2ui/src/assets.generated.ts"
     ],
     "rules": {
       "exclude": [
@@ -49,12 +56,13 @@
     ]
   },
   "tasks": {
-    "test": "deno test stroma/packages/core/tests rorqual/tests launcher/tests plugins/llm-openai/tests plugins/llm-openrouter/tests plugins/llm-anthropic/tests plugins/llm-google/tests sandbox/tests web/tests",
-    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts launcher/mod.ts plugins/llm-openai/mod.ts plugins/llm-openrouter/mod.ts plugins/llm-anthropic/mod.ts plugins/llm-google/mod.ts sandbox/mod.ts hosts/deno/mod.ts hosts/deno/bin.ts hosts/node/mod.ts hosts/node/bin.ts hosts/bun/mod.ts hosts/bun/bin.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts examples/deployment-smoke.ts examples/profile-surface-smoke.ts examples/acp-smoke.ts examples/skills-smoke.ts examples/containment-smoke.ts examples/authoring-smoke.ts examples/authoring-open-smoke.ts examples/providers-smoke.ts examples/web-onboarding-cdp-smoke.ts",
-    "check:no-host": "sh -c '! grep -RInE \"(Deno|Bun|process)[[:space:]]*[.[]|(^|[^[:alnum:]_$])(node|bun|cloudflare):|require[[:space:]]*\\(|globalThis[[:space:]]*\\.[[:space:]]*(Deno|Bun|process)|typeof[[:space:]]+(Deno|Bun|process)\" stroma/packages/core/mod.ts stroma/packages/core/src rorqual/mod.ts rorqual/src launcher/mod.ts launcher/src plugins/llm-openai/mod.ts plugins/llm-openai/src plugins/llm-openrouter/mod.ts plugins/llm-openrouter/src plugins/llm-anthropic/mod.ts plugins/llm-anthropic/src plugins/llm-google/mod.ts plugins/llm-google/src sandbox/mod.ts sandbox/src --include=*.ts'",
+    "test": "deno test --allow-read stroma/packages/core/tests rorqual/tests launcher/tests plugins/llm-openai/tests plugins/llm-openrouter/tests plugins/llm-anthropic/tests plugins/llm-google/tests sandbox/tests web/tests",
+    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts launcher/mod.ts plugins/llm-openai/mod.ts plugins/llm-openrouter/mod.ts plugins/llm-anthropic/mod.ts plugins/llm-google/mod.ts sandbox/mod.ts hosts/deno/mod.ts hosts/deno/bin.ts hosts/node/mod.ts hosts/node/bin.ts hosts/bun/mod.ts hosts/bun/bin.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts web/basic/mod.ts web/a2ui/mod.ts tools/generate-web-assets.ts examples/deployment-smoke.ts examples/profile-surface-smoke.ts examples/acp-smoke.ts examples/skills-smoke.ts examples/containment-smoke.ts examples/authoring-smoke.ts examples/authoring-open-smoke.ts examples/providers-smoke.ts examples/web-onboarding-cdp-smoke.ts",
+    "generate:web": "deno run --allow-read=web,launcher --allow-write=web,launcher tools/generate-web-assets.ts",
+    "check:no-host": "sh -c '! grep -RInE \"(Deno|Bun|process)[[:space:]]*[.[]|(^|[^[:alnum:]_$])(node|bun|cloudflare):|require[[:space:]]*\\(|globalThis[[:space:]]*\\.[[:space:]]*(Deno|Bun|process)|typeof[[:space:]]+(Deno|Bun|process)\" stroma/packages/core/mod.ts stroma/packages/core/src rorqual/mod.ts rorqual/src launcher/mod.ts launcher/src web/basic/src/mode.ts web/a2ui/src/mode.ts plugins/llm-openai/mod.ts plugins/llm-openai/src plugins/llm-openrouter/mod.ts plugins/llm-openrouter/src plugins/llm-anthropic/mod.ts plugins/llm-anthropic/src plugins/llm-google/mod.ts plugins/llm-google/src sandbox/mod.ts sandbox/src --include=*.ts'",
     "check:no-deno": "deno task check:no-host",
     "test:node": "node --import ./tools/node/register.mjs ./tools/node/run.mjs",
-    "check:version": "deno run tools/check-version.ts",
+    "check:version": "deno run --allow-read=web tools/check-version.ts",
     "check:examples": "deno check examples/modes/telegram.ts",
     "rorqual": "deno run --no-prompt --allow-env --allow-net --allow-read=\"$HOME/.agents,$HOME/.rorqual,.\" --allow-write=\"$HOME/.rorqual,.\" --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc hosts/deno/bin.ts",
     "token": "deno eval \"const b = crypto.getRandomValues(new Uint8Array(32)); console.log(Array.from(b, (n) => n.toString(16).padStart(2, '0')).join(''))\"",

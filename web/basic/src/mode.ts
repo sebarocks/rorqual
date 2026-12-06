@@ -1,13 +1,15 @@
 /**
- * Modo `web-a2ui`: cliente A2UI en paralelo al modo `web-basic` (D289, D290).
+ * Modo `web-basic`: API HTTP, stream SSE y cliente básico en el mismo origen (modo-serve.md,
+ * §6, §8; D179, M19, D290).
  *
- * Comparte el carrier, la identidad y las rutas de sesión con `web-basic`, pero sirve su propio
- * cliente bajo `/a2ui/` y publica el catálogo en `/a2ui/catalog.json`. La raíz redirige al shell para
- * que el enlace de lanzamiento aterrice en el cliente correcto. El modo `web-basic` no cambia: su
- * fallback, su tabla de assets y su cliente siguen siendo los mismos.
+ * Composición hermana de `serve`: wire, fence, identidad `cookie`, acceso, cuota, observación,
+ * carrier, health, superficies, SSE y el fallback con los assets. El cliente vive en `web/basic/` y
+ * se sirve en `/`. No monta CORS: el cliente y la API comparten origen, así que no hay preflight ni
+ * allowlist que mantener.
  *
- * Es una composición de primera parte; el artefacto `mount: "mode"` queda fuera porque no puede
- * importar el carrier del arnés y A2UI lo necesita entero.
+ * La credencial no se pide en la página: el proceso imprime un enlace de lanzamiento de un solo uso
+ * (`GET /auth/launch?t=…`) que deja la cookie `HttpOnly` y redirige al cliente. `--anonymous` monta
+ * `identity.none` y no emite enlace. Sin `--ui`: el cliente vive en el mismo carrier.
  */
 import type { Component } from "@stroma/core"
 import {
@@ -30,12 +32,14 @@ import {
   sseComponent,
   trustComponent,
 } from "@rorqual/harness"
-import type { Composition, FlagSpec, LauncherPorts, Secrets } from "../contracts.ts"
-import { a2uiRoutesComponent } from "../a2ui/routes.ts"
-import { missingPortError, usageError } from "../errors.ts"
-import { profileSurfaceComponents } from "../profile-surface.ts"
-import { requireWebDefault } from "../provider-preflight.ts"
-import { createToken } from "../token.ts"
+import type { Composition, FlagSpec, LauncherPorts, Secrets } from "@rorqual/launcher"
+import {
+  createToken,
+  missingPortError,
+  profileSurfaceComponents,
+  requireWebDefault,
+  usageError,
+} from "@rorqual/launcher"
 
 const FLAGS: readonly FlagSpec[] = [
   {
@@ -92,11 +96,16 @@ const FLAGS: readonly FlagSpec[] = [
   },
 ]
 
-export const webA2uiComposition: Composition<LauncherPorts> = {
-  name: "web-a2ui",
-  description: "Cliente A2UI con catálogo propio, en paralelo al modo web-basic.",
-  defaultProfile: "a2ui",
+export const mode: Composition<LauncherPorts> = {
+  name: "web-basic",
+  description: "API HTTP, stream SSE y cliente básico en el mismo origen.",
+  // El cliente básico trabaja sobre el workspace: sin perfil explícito se aplica `dev` para que las
+  // sesiones nazcan con `fs`, `run_command` y `http_fetch`. `--profile minimal` recupera el árbol
+  // sin herramientas.
+  defaultProfile: "dev",
   flags: FLAGS,
+  // El carrier publica `http`; el plan del perfil lo cuenta como disponible del ámbito `profile`
+  // para que una superficie que lo inyecta se resuelva (A2.2).
   provides: ["http"],
   ports: ["serve", "assets"],
   components: (options) => {
@@ -114,9 +123,8 @@ export const webA2uiComposition: Composition<LauncherPorts> = {
       "sessions",
       "approvals",
       "rules",
-      "profile-extensions",
-      "a2ui",
       "ui",
+      "profile-extensions",
     ]
     if (options.noSse !== true) components.push("sse")
     return components
@@ -130,12 +138,14 @@ export const webA2uiComposition: Composition<LauncherPorts> = {
     }
   },
   mount: (_ctx, ports, options, secrets, selection, plan, admin) => {
-    if (ports.serve === undefined) throw missingPortError("serve", "web-a2ui")
-    if (ports.assets === undefined) throw missingPortError("assets", "web-a2ui")
+    if (ports.serve === undefined) throw missingPortError("serve", "web-basic")
+    if (ports.assets === undefined) throw missingPortError("assets", "web-basic")
     const hostname = String(options.hostname)
     const port = Number(options.port)
     const anonymous = options.anonymous === true
     const token = anonymous ? "" : authTokenFor(secrets)
+    // El token de lanzamiento vive en memoria del proceso: reiniciar emite uno nuevo y deja muerto
+    // el enlace anterior. Es la única entrada del navegador cuando no se pasa `--token`.
     const launchToken = anonymous ? undefined : createToken()
     const assetsPort = ports.assets
     const components: Component[] = [
@@ -147,13 +157,13 @@ export const webA2uiComposition: Composition<LauncherPorts> = {
       ownerAccessComponent(),
       limitsComponent(),
       observeComponent(),
+      // El carrier necesita el pipeline ya resuelto; los interceptores van antes. Sin `cors`: el
+      // cliente es de mismo origen y un preflight no tendría a quién autorizar.
       carrierComponent({
         serve: ports.serve,
         hostname,
         port,
         pipeline: ["trust", "identity", "access", "limits", "observe"],
-        // Un fallo interno se registra en la salida del lanzador en vez de perderse.
-        logger: (line) => ports.output(line),
         onListen: (address) => announce(ports, address, launchToken),
       }),
       healthComponent(),
@@ -165,9 +175,10 @@ export const webA2uiComposition: Composition<LauncherPorts> = {
       ...(admin === undefined ? [] : [providerRoutesComponent(admin)]),
       approvalRoutesComponent(),
       approvalRulesRoutesComponent(),
+      // Artefactos `mount: "profile"` del perfil seleccionado, sobre el carrier ya montado
+      // (M19, D182). El asiento fallback queda después: una ruta del artefacto gana al shell.
       ...profileSurfaceComponents(ports, selection, plan),
-      a2uiRoutesComponent(),
-      assetsUiComponent({ serve: assetsPort }, { fallback: "/a2ui/" }),
+      assetsUiComponent({ serve: assetsPort }),
     ]
     if (options.noSse !== true) components.push(sseComponent())
     return components
@@ -175,10 +186,9 @@ export const webA2uiComposition: Composition<LauncherPorts> = {
 }
 
 /**
- * Anuncia la dirección del cliente.
+ * Anuncia la dirección y, si hay autenticación, el enlace de lanzamiento.
  *
- * El enlace de lanzamiento redirige a `/`, y la ruta raíz del modo redirige a `/a2ui/`: el cliente
- * siempre aterriza en su shell, también cuando se abre el enlace de un solo uso.
+ * Se imprime en `onListen` y no al montar porque con `--port 0` el puerto real lo asigna el sistema.
  */
 function announce(
   ports: LauncherPorts,
@@ -186,12 +196,12 @@ function announce(
   launchToken: string | undefined,
 ): void {
   const origin = `http://${address.hostname}:${address.port}`
-  ports.output(`Rorqual web-a2ui on ${origin}/a2ui/`)
+  ports.output(`Rorqual web-basic on ${origin}/`)
   if (launchToken === undefined) {
     ports.output("Autenticación desactivada (--anonymous): abre la URL directamente.")
     return
   }
-  ports.output("Abre el cliente con el enlace de lanzamiento (un solo uso):")
+  ports.output(`Abre el cliente con el enlace de lanzamiento (un solo uso):`)
   ports.output(`${origin}/auth/launch?t=${launchToken}`)
 }
 
@@ -200,6 +210,12 @@ function stringList(value: unknown): readonly string[] {
   return value.map(String).filter((entry) => entry.length > 0)
 }
 
+/**
+ * Token del operador: el declarado con `--token` o uno nuevo por arranque.
+ *
+ * No se imprime: con `web` la entrada es el enlace de lanzamiento, y el token en la salida del
+ * proceso es una credencial que no hace falta mostrar. Un cliente de script puede pasar `--token`.
+ */
 function authTokenFor(secrets: Secrets): string {
   return secrets.token ?? createToken()
 }

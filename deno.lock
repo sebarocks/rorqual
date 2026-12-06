@@ -18,6 +18,20 @@
   "workspace": {
     "dependencies": [
       "jsr:@std/assert@1"
-    ]
+    ],
+    "members": {
+      "web/a2ui": {
+        "dependencies": [
+          "jsr:@rorqual/harness@0.1.0",
+          "jsr:@rorqual/launcher@0.1.0"
+        ]
+      },
+      "web/basic": {
+        "dependencies": [
+          "jsr:@rorqual/harness@0.1.0",
+          "jsr:@rorqual/launcher@0.1.0"
+        ]
+      }
+    }
   }
 }

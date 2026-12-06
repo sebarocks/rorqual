@@ -8,17 +8,18 @@
  * es la proyección `modelResult`.
  *
  * El store es del componente, no del módulo: cada sesión monta su propia instancia y su límite de
- * cuatro superficies. El núcleo puro es el mismo que sirve al renderer (`web/a2ui/lib/a2ui/`), así
+ * cuatro superficies. El núcleo puro es el mismo que sirve al renderer: vive en
+ * `launcher/src/a2ui/lib/a2ui/` y una prueba de paridad lo compara con `web/a2ui/lib/a2ui/`, así
  * que host y cliente no pueden validar con reglas distintas.
  */
 
 import type { Component } from "@stroma/core"
 import type { Message, ToolDefinition } from "@rorqual/harness"
 import catalogDocument from "./catalog.json" with { type: "json" }
-import { compileCatalog } from "../../../web/a2ui/lib/a2ui/catalog.js"
-import { createSurfaceStore } from "../../../web/a2ui/lib/a2ui/surface.js"
-import { surfaceOfSnapshot } from "../../../web/a2ui/lib/a2ui/snapshot.js"
-import { toText, walk } from "../../../web/a2ui/lib/a2ui/tree.js"
+import { compileCatalog } from "./lib/a2ui/catalog.js"
+import { createSurfaceStore } from "./lib/a2ui/surface.js"
+import { surfaceOfSnapshot } from "./lib/a2ui/snapshot.js"
+import { toText, walk } from "./lib/a2ui/tree.js"
 import { catalogPrompt } from "./prompt.ts"
 import type { A2uiActionRef, A2uiSnapshot, A2uiSurfaces } from "./service.ts"
 

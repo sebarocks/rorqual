@@ -512,6 +512,13 @@ export interface LaunchConfig<P extends LauncherPorts> {
   readonly root: RootOptionsSource
   readonly registry: ModeRegistry<P>
   readonly driver: Driver
+  /**
+   * Modos conocidos que no están instalados y cómo instalarlos (D312).
+   *
+   * Solo lo usa `--list-modes`: el host que descubre addons opcionales sabe cuáles faltan y con qué
+   * instrucción. `--help` enumera solo lo instalado.
+   */
+  readonly modeHints?: Readonly<Record<string, string>>
   /** Lector de perfiles del home; sin él, `--profile` falla cerrado. */
   readonly profiles?: ProfileReader
   /** Señal del host, ya traducida por el arnés. */

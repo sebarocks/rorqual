@@ -39,10 +39,19 @@ export interface ModeProbe<P extends LauncherPorts> {
 /** Registra una prueba en el runtime: `Deno.test`, `node:test` o `bun:test`. */
 export type Register = (name: string, fn: () => void | Promise<void>) => void
 
+/** Un arnés ya construido con los addons web, para el contrato opcional de D312. */
+export type WebModeProbe<P extends LauncherPorts> = ModeProbe<P>
+
+/** Opciones del contrato: el probe base y, si el host los soporta, el probe con addons. */
+export interface ModeContractOptions<P extends LauncherPorts> {
+  readonly webProbe?: WebModeProbe<P>
+}
+
 /** Ejecuta el contrato de modos contra el arnés indicado. */
 export function runModesContract<P extends LauncherPorts>(
   probe: ModeProbe<P>,
   register: Register,
+  options: ModeContractOptions<P> = {},
 ): void {
   const host = probe.host
   const modes = probe.harness.modes
@@ -52,32 +61,63 @@ export function runModesContract<P extends LauncherPorts>(
   }
 
   register(
-    `${host}: el registro declara acp, ask, profile, repl, serve, web-basic y web-a2ui y cada modo tiene componentes`,
+    `${host}: el registro base declara acp, ask, profile, repl y serve y cada modo tiene componentes`,
     () => {
       const acp = modes.get("acp")
       const ask = modes.get("ask")
       const profile = modes.get("profile")
       const repl = modes.get("repl")
       const serve = modes.get("serve")
-      const webBasic = modes.get("web-basic")
-      const webA2ui = modes.get("web-a2ui")
       if (
         acp === undefined || ask === undefined || profile === undefined || repl === undefined ||
-        serve === undefined || webBasic === undefined || webA2ui === undefined
+        serve === undefined
       ) {
-        throw new Error(
-          "the registry must declare acp, ask, profile, repl, serve, web-basic and web-a2ui",
-        )
+        throw new Error("the registry must declare acp, ask, profile, repl and serve")
       }
       assert(acp.components({}).length > 0, "acp must declare at least one component")
       assert(ask.components({}).length === 0, "ask must not mount components")
       assert(profile.components({}).length === 0, "profile must not mount components")
       assert(repl.components({}).length > 0, "repl must declare at least one component")
       assert(serve.components({}).length > 0, "serve must declare at least one component")
-      assert(webBasic.components({}).length > 0, "web-basic must declare at least one component")
-      assert(webA2ui.components({}).length > 0, "web-a2ui must declare at least one component")
+      // Los clientes web son addons: sin instalarlos el CLI base no los anuncia (D312).
+      assertEquals(modes.has("web-basic"), false)
+      assertEquals(modes.has("web-a2ui"), false)
     },
   )
+
+  if (options.webProbe !== undefined) {
+    const webHost = options.webProbe.host
+    const webModes = options.webProbe.harness.modes
+    const webPorts = options.webProbe.harness.ports
+    register(`${webHost}: los addons web añaden su modo y su tabla de assets`, () => {
+      const webBasic = webModes.get("web-basic")
+      const webA2ui = webModes.get("web-a2ui")
+      if (webBasic === undefined || webA2ui === undefined) {
+        throw new Error("the addon registry must declare web-basic and web-a2ui")
+      }
+      assert(
+        webBasic.components({}).length > 0,
+        "web-basic must declare at least one component",
+      )
+      assert(
+        webA2ui.components({}).length > 0,
+        "web-a2ui must declare at least one component",
+      )
+      assert(webPorts.assets !== undefined, "the addons must publish the assets port")
+    })
+    register(`${webHost}: los modos web montan con puertos falsos`, async () => {
+      for (const name of ["web-basic", "web-a2ui"]) {
+        const selection = selectionFor([name], webModes)
+        const handle = await compose(
+          webModes,
+          selection,
+          fakePorts(webHost) as unknown as P,
+          root,
+        )
+        await handle.stop()
+      }
+    })
+  }
 
   register(`${host}: acp falla cerrado sin stdin`, async () => {
     const ports = fakePorts(host)

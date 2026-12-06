@@ -92,12 +92,29 @@ export function renderModeHelp(composition: Showable): string {
   return lines.join("\n")
 }
 
-/** Lista de modos con su descripción. */
-export function renderModes(registry: ReadonlyMap<string, Described>): string {
-  const names = modeNames(registry)
+/**
+ * Lista de modos con su descripción.
+ *
+ * `hints` son los modos que el host sabe que faltan —los addons web que no están instalados— y la
+ * instrucción para instalarlos. Se listan junto a los instalados, en orden alfabético, para que
+ * `--list-modes` explique la ausencia sin prometer que el paquete funcione. `--help` no las usa:
+ * enumera solo lo que existe.
+ */
+export function renderModes(
+  registry: ReadonlyMap<string, Described>,
+  hints: Readonly<Record<string, string>> = {},
+): string {
+  const installed = modeNames(registry)
+  const missing = Object.keys(hints).filter((name) => !registry.has(name)).sort()
+  const names = [...installed, ...missing].sort()
+  if (names.length === 0) return ""
   const width = Math.max(...names.map((name) => name.length))
   return names
-    .map((name) => `${name.padEnd(width)}  ${registry.get(name)?.description ?? ""}`)
+    .map((name) => {
+      const composition = registry.get(name)
+      if (composition !== undefined) return `${name.padEnd(width)}  ${composition.description}`
+      return `${name.padEnd(width)}  (no instalado: ${hints[name]})`
+    })
     .join("\n")
 }
 

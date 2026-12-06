@@ -5,10 +5,13 @@ import { askComposition } from "./ask.ts"
 import { profileComposition } from "./profile.ts"
 import { replComposition } from "./repl.ts"
 import { serveComposition } from "./serve.ts"
-import { webA2uiComposition } from "./web-a2ui.ts"
-import { webBasicComposition } from "./web-basic.ts"
 
-/** Registro con `acp`, `ask`, `profile`, `repl`, `serve`, `web-a2ui` y `web-basic`. */
+/**
+ * Registro base: `acp`, `ask`, `config`, `profile`, `repl` y `serve`.
+ *
+ * Los modos web no viven aquí: son addons que el arnés descubre al arrancar (D312). El lanzador no
+ * los importa, así que el CLI base no anuncia un modo cuyos assets no están instalados.
+ */
 export function defaultModes(): Map<string, Composition<LauncherPorts>> {
   return new Map<string, Composition<LauncherPorts>>([
     [acpComposition.name, acpComposition],
@@ -23,7 +26,5 @@ export function defaultModes(): Map<string, Composition<LauncherPorts>> {
     [profileComposition.name, profileComposition],
     [replComposition.name, replComposition],
     [serveComposition.name, serveComposition],
-    [webA2uiComposition.name, webA2uiComposition],
-    [webBasicComposition.name, webBasicComposition],
   ])
 }

@@ -1,0 +1,32 @@
+{
+  "name": "@rorqual/web-basic",
+  "version": "0.1.0",
+  "description": "Cliente web básico de Rorqual y su modo `web-basic`.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://code.terciolab.org/sebarocks/rorqual.git"
+  },
+  "exports": {
+    ".": {
+      "types": "./mod.ts",
+      "default": "./mod.ts"
+    }
+  },
+  "files": [
+    "mod.ts",
+    "src/",
+    "index.html",
+    "styles.css",
+    "themes.css",
+    "themes.js",
+    "theme.js",
+    "app.js",
+    "lib/",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  }
+}

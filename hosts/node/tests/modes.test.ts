@@ -3,10 +3,15 @@ import { test } from "node:test"
 import { assert, assertEquals } from "../../../tools/platform-contract/assert.ts"
 import { compose, launch, type LaunchLayout, parse } from "@rorqual/launcher"
 import { runModesContract } from "../../../tools/platform-contract/modes.ts"
+import { webAddons } from "../../../tools/platform-contract/web.ts"
 import { bwrapBackend, readBwrapVerdict } from "@rorqual/sandbox"
 import { createNodeHarness, rootOptions, VERSION } from "../mod.ts"
 
-runModesContract({ host: "node", harness: createNodeHarness({ output: () => {} }) }, test)
+const baseHarness = createNodeHarness({ output: () => {} })
+const webHarness = createNodeHarness({ output: () => {}, addons: webAddons() })
+runModesContract({ host: "node", harness: baseHarness }, test, {
+  webProbe: { host: "node", harness: webHarness },
+})
 
 test("node: serve e2e real en loopback", async () => {
   const harness = createNodeHarness({ output: () => {} })

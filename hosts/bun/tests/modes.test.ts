@@ -3,10 +3,15 @@ import { test } from "bun:test"
 import { assert, assertEquals } from "../../../tools/platform-contract/assert.ts"
 import { compose, launch, type LaunchLayout, parse } from "@rorqual/launcher"
 import { runModesContract } from "../../../tools/platform-contract/modes.ts"
+import { webAddons } from "../../../tools/platform-contract/web.ts"
 import { bwrapBackend, readBwrapVerdict } from "@rorqual/sandbox"
 import { createBunHarness, rootOptions, VERSION } from "../mod.ts"
 
-runModesContract({ host: "bun", harness: createBunHarness({ output: () => {} }) }, test)
+const baseHarness = createBunHarness({ output: () => {} })
+const webHarness = createBunHarness({ output: () => {}, addons: webAddons() })
+runModesContract({ host: "bun", harness: baseHarness }, test, {
+  webProbe: { host: "bun", harness: webHarness },
+})
 
 test("bun: serve e2e real en loopback", async () => {
   const harness = createBunHarness({ output: () => {} })

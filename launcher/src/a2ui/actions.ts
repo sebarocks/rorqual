@@ -18,7 +18,7 @@
  */
 import type { ExternalToolCall, ExternalTurnOptions, RunHandle } from "@rorqual/harness"
 import { HarnessError } from "@rorqual/harness"
-import { checkSnapshotSize, MAX_ACTION_BYTES } from "../../../web/a2ui/lib/a2ui/snapshot.js"
+import { checkSnapshotSize, MAX_ACTION_BYTES } from "./lib/a2ui/snapshot.js"
 import type { A2uiSurfaces } from "./service.ts"
 
 /** Acción normalizada del mensaje `action` de A2UI v1.0. */

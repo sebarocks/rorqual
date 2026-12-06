@@ -1,26 +1,20 @@
 /**
- * Assets del cliente web para el arnés de Node (M15.3, M19).
+ * Assets de los clientes web para el arnés de Node (M15.3, M19, D312).
  *
- * Node no importa un `.js` como texto: la tabla se construye leyendo el catálogo compartido
- * (`hosts/shared/assets.ts`) una vez, en la primera petición, y se cachea. El conjunto de rutas es
- * fijo —sale del catálogo, sin wildcard ni lectura por ruta pedida—, así que un `..` no puede
- * escapar de `web/`.
+ * El arnés no lee `web/` del disco ni importa los clientes: los recibe como addons descubiertos por
+ * el `bin`, cada uno con su tabla generada. Aquí solo se componen; la composición falla cerrado si
+ * dos addons declaran la misma ruta con cuerpos distintos.
  */
-import { readFile } from "node:fs/promises"
-import { dirname, join } from "node:path"
-import { fileURLToPath } from "node:url"
-import { assetHandler, type AssetTable, assetTableFromReader } from "../../shared/assets.ts"
+import { createWebAssetHandler, mergeWebAssets } from "@rorqual/harness"
+import type { WebAddon } from "@rorqual/launcher"
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "../../../web")
-
-let cache: Promise<AssetTable> | undefined
-
-function table(): Promise<AssetTable> {
-  cache ??= assetTableFromReader((file) => readFile(join(ROOT, file), "utf8"))
-  return cache
-}
-
-/** Handler puro de assets, sin socket; lee `web/` en la primera petición. */
-export function createAssetHandler(): (request: Request) => Promise<Response> {
-  return assetHandler(table)
+/** Handler de assets compuesto, o `undefined` si el CLI arrancó sin addons web. */
+export function createAssetHandler(
+  addons: readonly WebAddon[],
+): ((request: Request) => Promise<Response>) | undefined {
+  if (addons.length === 0) return undefined
+  const table = mergeWebAssets(
+    addons.map((addon) => ({ name: addon.name, assets: addon.assets })),
+  )
+  return createWebAssetHandler(table)
 }

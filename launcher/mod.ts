@@ -26,7 +26,15 @@ export {
   type SelectionSeed,
   type SelectionSource,
 } from "./src/contracts.ts"
-export { LauncherError, type LauncherErrorCode } from "./src/errors.ts"
+export {
+  LauncherError,
+  type LauncherErrorCode,
+  missingPortError,
+  usageError,
+} from "./src/errors.ts"
+export { profileSurfaceComponents } from "./src/profile-surface.ts"
+export { requireWebDefault } from "./src/provider-preflight.ts"
+export { createToken } from "./src/token.ts"
 export {
   flagKey,
   isPresentation,
@@ -74,10 +82,18 @@ export {
   renderShowJson,
 } from "./src/render.ts"
 export { a2uiComposition } from "./src/a2ui/composition.ts"
+export { a2uiRoutesComponent } from "./src/a2ui/routes.ts"
+export {
+  type AddonDiscovery,
+  type AddonDiscoveryOptions,
+  type AddonSpec,
+  discoverAddons,
+  mergeModes,
+  WEB_ADDON_SPECS,
+  type WebAddon,
+} from "./src/addons.ts"
 export { defaultModes } from "./src/modes/modes.ts"
 export { acpComposition } from "./src/modes/acp.ts"
 export { askComposition } from "./src/modes/ask.ts"
 export { replComposition } from "./src/modes/repl.ts"
 export { serveComposition } from "./src/modes/serve.ts"
-export { webA2uiComposition } from "./src/modes/web-a2ui.ts"
-export { webBasicComposition } from "./src/modes/web-basic.ts"

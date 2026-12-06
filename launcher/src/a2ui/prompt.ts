@@ -10,7 +10,7 @@
  */
 
 import catalogDocument from "./catalog.json" with { type: "json" }
-import { compileCatalog } from "../../../web/a2ui/lib/a2ui/catalog.js"
+import { compileCatalog } from "./lib/a2ui/catalog.js"
 
 /** Ejemplo mínimo de `render_ui`: una tarjeta con texto, badge, valores, campo y acción. */
 export const EXAMPLE_MESSAGES: readonly unknown[] = Object.freeze([
