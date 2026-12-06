@@ -6,67 +6,70 @@ material provisional que todavía no se ha movido.
 
 ## Para agentes
 
-1. Empieza por [`metodologia.md`](metodologia.md) y por la ficha del
-   corte o el frente que vayas a tocar.
+1. Empieza por [`metodologia.md`](metodologia.md) y por la ficha del corte o el frente que vayas a
+   tocar.
 2. `docs/` es de usuario: no escribas allí planes, decisiones, deuda ni historia.
 3. [`decisiones.md`](decisiones.md) contiene el texto de todas las decisiones;
-   [`development-log.md`](development-log.md) es el log único y solo las menciona; `archive/` es historia.
+   [`development-log.md`](development-log.md) es el log único y solo las menciona; `archive/` es
+   historia.
 4. Antes de cerrar: `deno task verify` en 0, `deno task check:docs` cuando exista, la decisión en
-   [`decisiones.md`](decisiones.md) y la entrada de trabajo en [`development-log.md`](development-log.md).
+   [`decisiones.md`](decisiones.md) y la entrada de trabajo en
+   [`development-log.md`](development-log.md).
 5. No muevas un documento entre `docs/` y `dev-docs/` sin justificarlo en el cambio.
 6. Los cambios de documentación y método no son `D`: se anotan en el documento y en
    [`development-log.md`](development-log.md). El `CHANGELOG` registra cambios de sistema o código.
 
 ## Proceso
 
-| Documento                                                | Qué es                                                                                                     |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| [`metodologia-historica.md`](metodologia-historica.md) | Diagnóstico histórico: las seis épocas del método, el ciclo hasta 0.1.0 y la deriva observada.             |
-| [`metodologia.md`](metodologia.md)                   | Manual operativo desde 0.1.0: cortes, carriles, compatibilidad, release, métricas y plantillas.      |
-| [`decisiones.md`](decisiones.md)                     | Texto completo de todas las decisiones, ordenado por etapa y por D.                                |
-| [`development-log.md`](development-log.md)           | Log único del proyecto: qué se hizo y en qué orden; menciona D, no las escribe ni registra estado.  |
-| [`archive/`](archive/)                               | Historia: tesis, planes, revisiones y backlog archivado. No se actualiza.                           |
-| `frentes/`, `cortes/`                                | Artefactos de la metodología nueva; se crean al adoptarla en 0.1.0.                                 |
+| Documento                                              | Qué es                                                                                             |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| [`metodologia-historica.md`](metodologia-historica.md) | Diagnóstico histórico: las seis épocas del método, el ciclo hasta 0.1.0 y la deriva observada.     |
+| [`metodologia.md`](metodologia.md)                     | Manual operativo desde 0.1.0: cortes, carriles, compatibilidad, release, métricas y plantillas.    |
+| [`decisiones.md`](decisiones.md)                       | Texto completo de todas las decisiones, ordenado por etapa y por D.                                |
+| [`development-log.md`](development-log.md)             | Log único del proyecto: qué se hizo y en qué orden; menciona D, no las escribe ni registra estado. |
+| [`archive/`](archive/)                                 | Historia: tesis, planes, revisiones y backlog archivado. No se actualiza.                          |
+| `frentes/`, `cortes/`                                  | Artefactos de la metodología nueva; se crean al adoptarla en 0.1.0.                                |
 
 ## Diseño y contratos
 
 Documentos que fijan cómo funciona el producto y por qué. Algunos son contratos vigentes; otros
 conservan el diseño que llevó a ellos.
 
-| Documento                                                                  | Qué es                                                                                                                              |
-| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| [`nivel-3.md`](nivel-3.md)                                                 | Las 24 decisiones del nivel 3 (D201–D225), su rúbrica `C1`–`C5` y las etapas A1, A2 y B.                                            |
-| [`niveles-plugin-first.md`](niveles-plugin-first.md)                       | Modelo de los tres niveles: nivel 3 vigente y nivel 2 histórico.                                                                     |
-| [`plugin-first.md`](plugin-first.md)                                       | Directriz plugin-first: qué queda en el núcleo y qué es un plugin en cada capacidad.                                                |
-| [`modo-serve.md`](modo-serve.md)                                           | `serve` y `web-basic` como composiciones de plugins (M18–M20).                                                                       |
-| [`modo-acp.md`](modo-acp.md)                                               | Modo `acp` para editores: protocolo, permisos, tools, diffs y `session/load` (M21).                                                  |
-| [`subagentes.md`](subagentes.md)                                           | Subagentes en proceso, autoridad heredada y fan-out acotado (M11).                                                                  |
-| [`proveedores.md`](proveedores.md)                                         | Kernel de proveedores, plugins, catálogo, credenciales y transcript (D265–D287).                                                    |
-| [`distribucion.md`](distribucion.md)                                       | Publicación dual JSR + npm: mapa de paquetes, invariantes y release.                                                                 |
-| [`smoke-tests.md`](smoke-tests.md)                                         | Smoke tests opt-in: qué son, catálogo y diferencia con la suite.                                                                     |
-| [`stroma-portabilidad.md`](stroma-portabilidad.md)                         | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                              |
-| [`a2ui/prototipo.md`](a2ui/prototipo.md)                                   | Contrato del prototipo A2UI v1.0, catálogo, congelado y los cinco cortes (D288–D306).                                                |
-| [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)                           | Visión de la composición `web-a2ui`, su shell y su sistema de diseño.                                                               |
-| [`a2ui/kit.md`](a2ui/kit.md)                                               | Especificación del kit A2UI: tokens de forma, contrato de temas v2, invariantes de contraste, procedencia y versionado.            |
+| Documento                                            | Qué es                                                                                                                  |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| [`nivel-3.md`](nivel-3.md)                           | Las 24 decisiones del nivel 3 (D201–D225), su rúbrica `C1`–`C5` y las etapas A1, A2 y B.                                |
+| [`niveles-plugin-first.md`](niveles-plugin-first.md) | Modelo de los tres niveles: nivel 3 vigente y nivel 2 histórico.                                                        |
+| [`plugin-first.md`](plugin-first.md)                 | Directriz plugin-first: qué queda en el núcleo y qué es un plugin en cada capacidad.                                    |
+| [`modo-serve.md`](modo-serve.md)                     | `serve` y `web-basic` como composiciones de plugins (M18–M20).                                                          |
+| [`modo-acp.md`](modo-acp.md)                         | Modo `acp` para editores: protocolo, permisos, tools, diffs y `session/load` (M21).                                     |
+| [`subagentes.md`](subagentes.md)                     | Subagentes en proceso, autoridad heredada y fan-out acotado (M11).                                                      |
+| [`proveedores.md`](proveedores.md)                   | Kernel de proveedores, plugins, catálogo, credenciales y transcript (D265–D287).                                        |
+| [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y release.                                                    |
+| [`web-paquetes.md`](web-paquetes.md)                 | Paquetes web opcionales: modo, assets, descubrimiento y `webui` (D312, implementado).                                   |
+| [`smoke-tests.md`](smoke-tests.md)                   | Smoke tests opt-in: qué son, catálogo y diferencia con la suite.                                                        |
+| [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                  |
+| [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato del prototipo A2UI v1.0, catálogo, congelado y los cinco cortes (D288–D306).                                   |
+| [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)     | Visión de la composición `web-a2ui`, su shell y su sistema de diseño.                                                   |
+| [`a2ui/kit.md`](a2ui/kit.md)                         | Especificación del kit A2UI: tokens de forma, contrato de temas v2, invariantes de contraste, procedencia y versionado. |
 
 ## Notas y propuestas
 
 Documentos de trabajo que **no** son planes ni compromisos: separan un frente, fijan preguntas
 abiertas y esperan decisión.
 
-| Documento                                                                  | Qué discute                                                                                                                          |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| [`ptc.md`](ptc.md)                                                         | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención (Q22–Q26).                                         |
-| [`sdk.md`](sdk.md)                                                         | SDK de integración: cliente HTTP+SSE, tipos, fachada y publicación (SDK-1–SDK-5).                                                    |
-| [`mejoras/contexto.md`](mejoras/contexto.md)                               | Piezas de P12: prompt, tokens, compactación, recuperación y memoria.                                                                 |
-| [`mejoras/mcp.md`](mejoras/mcp.md)                                         | Piezas de P15: transporte, sesión, contenido, autenticación y observabilidad de MCP.                                                 |
-| [`mejoras/contenedores.md`](mejoras/contenedores.md)                       | P39: granularidad, imagen, almacenamiento, kill y Docker/Podman como sandbox.                                                        |
-| [`mejoras/modo-tui.md`](mejoras/modo-tui.md)                               | Propuesta de modo TUI: entrada cruda, editor, historial, multilínea y renderer.                                                      |
-| [`mejoras/modo-en-caliente.md`](mejoras/modo-en-caliente.md)               | Cambiar modo y aprobación sin cerrar la conversación; registro v8 y lo que falta para portar DSH (V1–V10).                          |
-| [`mejoras/extensiones-en-escala.md`](mejoras/extensiones-en-escala.md)     | Autoridad declarada, análisis de capacidades, composición y atomicidad cuando las extensiones crecen.                                |
-| [`mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md)                   | Qué debe contener el documento que lee el modelo al escribir una extensión y cómo se mide.                                           |
-| [`mejoras/red-extensiones.md`](mejoras/red-extensiones.md)                 | Allowlist opcional de `web`, aprobación por llamada y comparación con Codex, DSH, OpenCode y Kilo.                                  |
-| [`mejoras/plan-extensiones-0.1.0.md`](mejoras/plan-extensiones-0.1.0.md)   | C (despliegue atómico) y A-lite (informe veraz); B, D y §6 siguen en estudio.                                                        |
+| Documento                                                                | Qué discute                                                                                                |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
+| [`ptc.md`](mejoras/ptc.md)                                               | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención (Q22–Q26).               |
+| [`sdk.md`](mejoras/sdk.md)                                               | SDK embebido: `createAgent`, bundle `Platform`, `openapi.json` y publicación (SDK-1–SDK-7).                |
+| [`mejoras/contexto.md`](mejoras/contexto.md)                             | Piezas de P12: prompt, tokens, compactación, recuperación y memoria.                                       |
+| [`mejoras/mcp.md`](mejoras/mcp.md)                                       | Piezas de P15: transporte, sesión, contenido, autenticación y observabilidad de MCP.                       |
+| [`mejoras/contenedores.md`](mejoras/contenedores.md)                     | P39: granularidad, imagen, almacenamiento, kill y Docker/Podman como sandbox.                              |
+| [`mejoras/modo-tui.md`](mejoras/modo-tui.md)                             | Propuesta de modo TUI: entrada cruda, editor, historial, multilínea y renderer.                            |
+| [`mejoras/modo-en-caliente.md`](mejoras/modo-en-caliente.md)             | Cambiar modo y aprobación sin cerrar la conversación; registro v8 y lo que falta para portar DSH (V1–V10). |
+| [`mejoras/extensiones-en-escala.md`](mejoras/extensiones-en-escala.md)   | Autoridad declarada, análisis de capacidades, composición y atomicidad cuando las extensiones crecen.      |
+| [`mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md)                 | Qué debe contener el documento que lee el modelo al escribir una extensión y cómo se mide.                 |
+| [`mejoras/red-extensiones.md`](mejoras/red-extensiones.md)               | Allowlist opcional de `web`, aprobación por llamada y comparación con Codex, DSH, OpenCode y Kilo.         |
+| [`mejoras/plan-extensiones-0.1.0.md`](mejoras/plan-extensiones-0.1.0.md) | C (despliegue atómico) y A-lite (informe veraz); B, D y §6 siguen en estudio.                              |
 
 ## Historia
 
@@ -88,9 +91,11 @@ estado vigente.
   espaciotemporal; **archivada, no se actualiza**.
 - [`archive/cliente-web-borrador.md`](archive/cliente-web-borrador.md): propuesta superada por
   `modo-serve.md`; se conserva como historia de la discusión.
-- [`archive/lanzador.md`](archive/lanzador.md), [`archive/markdown-cliente-web.md`](archive/markdown-cliente-web.md),
-  [`archive/mcp-por-sesion.md`](archive/mcp-por-sesion.md), [`archive/onboarding.md`](archive/onboarding.md)
-  y [`archive/proveedor-google-interactions.md`](archive/proveedor-google-interactions.md): diseño de
+- [`archive/lanzador.md`](archive/lanzador.md),
+  [`archive/markdown-cliente-web.md`](archive/markdown-cliente-web.md),
+  [`archive/mcp-por-sesion.md`](archive/mcp-por-sesion.md),
+  [`archive/onboarding.md`](archive/onboarding.md) y
+  [`archive/proveedor-google-interactions.md`](archive/proveedor-google-interactions.md): diseño de
   entregas implementadas (lanzador, M22, M23, onboarding y Google Interactions), con su banner.
 - [`serve-plugin-first.md`](serve-plugin-first.md): propuesta superada por `modo-serve.md`; se
   conserva como historia de la discusión.
@@ -109,12 +114,12 @@ estado vigente.
    lo retirado se menciona solo para explicar por qué no está.
 2. El detalle de una fase cerrada no se reescribe: su plan vive en `archive/`, su relato en
    [`development-log.md`](development-log.md) y las decisiones en [`decisiones.md`](decisiones.md).
-3. Cada decisión de producto o contrato se escribe en [`decisiones.md`](decisiones.md) con su `D`; el
-   log solo la menciona. La deuda `P` se anota donde corresponda.
+3. Cada decisión de producto o contrato se escribe en [`decisiones.md`](decisiones.md) con su `D`;
+   el log solo la menciona. La deuda `P` se anota donde corresponda.
 4. Un plan implementado se archiva en [`archive/`](archive/) sin reescribirlo.
 5. Los recuentos y versiones no se copian en `docs/` ni en las notas: se leen de la salida de las
    tareas y del `CHANGELOG` de cada release.
 6. Los cambios de documentación y método no son `D`: se anotan en el documento y en
    [`development-log.md`](development-log.md). El `CHANGELOG` registra cambios de sistema o código.
-7. `docs/` y `dev-docs/` no se mezclan: un documento de usuario no lleva planes; uno de desarrollo no
-   se presenta como guía de uso.
+7. `docs/` y `dev-docs/` no se mezclan: un documento de usuario no lleva planes; uno de desarrollo
+   no se presenta como guía de uso.

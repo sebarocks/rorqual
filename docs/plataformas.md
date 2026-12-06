@@ -22,6 +22,11 @@ Los arneses pre-compuestos viven en `hosts/`:
 Cada uno expone un `bin.ts` y un registro de modos. El contrato de modos está en
 `tools/platform-contract/modes.ts`.
 
+Los clientes web no forman parte del arnés: `@rorqual/web-basic` y `@rorqual/web-a2ui` son addons
+opcionales que el `bin` descubre al arrancar. Sin ellos, el CLI no tiene UI y `--list-modes` muestra
+cómo instalar la que falta; con ellos, su modo y su tabla de assets entran en el registro. Un addon
+de otra versión o con las copias de `/lib/*` divergentes falla cerrado.
+
 ## La regla
 
 **Las plataformas dependen del harness, nunca al revés.** `@stroma/core` y `@rorqual/harness` no

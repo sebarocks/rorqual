@@ -10,7 +10,8 @@ real del harness de referencia. El catálogo de smokes y su diferencia con la su
 > Node o el `tsconfig` de Bun. Las cuatro formas de uso —CLI, HTTP/SSE, cliente web y librería—
 > tienen una copia por runtime en [`platforms/`](../platforms/README.md); sus tareas son
 > `example:<runtime>:<forma>` de `deno task`. Para ejecutar sin Deno, ver
-> [`dev-docs/guia-node.md`](../dev-docs/guia-node.md) y [`dev-docs/guia-bun.md`](../dev-docs/guia-bun.md).
+> [`dev-docs/guia-node.md`](../dev-docs/guia-node.md) y
+> [`dev-docs/guia-bun.md`](../dev-docs/guia-bun.md).
 
 ## Requisitos
 
@@ -251,28 +252,29 @@ Levanta el servidor en `127.0.0.1` con un puerto libre, un LLM falso y un filesy
 comprueba el flujo completo contra un socket real: `/health`, autenticación, alta de sesión, run,
 stream SSE y borrado. No necesita credenciales ni red externa.
 
-### Cliente web — `web`
+### Cliente web — `web-basic`
 
 ```bash
 # Deno
 deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts web
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts web-basic
 
 # Node
-node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web
+node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web-basic
 
 # Bun
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web-basic
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 
-`web` monta la API y el cliente **en el mismo puerto y el mismo origen**: el catálogo de assets
-(`hosts/shared/assets.ts`) va al asiento fallback del carrier. Deno y Bun importan `web/` como texto
-(`with { type: "text" }`) y Node lo lee con `node:fs` en la primera petición, pero las rutas, los
-tipos y la CSP viven en un solo sitio. La identidad es una cookie `HttpOnly` que deja el **enlace de
-lanzamiento** que imprime el bin; al ser el mismo origen no hay CORS del producto ni segundo puerto.
-Ya no existen `--ui` ni `--ui-port` (P21, D179). `web` no hereda `RORQUAL_HTTP_TOKEN`: el token se
-genera por arranque y no se imprime, y se fija con `--token`.
+`web-basic` monta la API y el cliente **en el mismo puerto y el mismo origen**: la tabla de assets
+del addon (`@rorqual/web-basic`) va al asiento fallback del carrier. El arnés compone las tablas de
+los addons descubiertos con `mergeWebAssets` y la CSP vive en `rorqual/src/web-assets.ts`; Deno,
+Node y Bun ya no importan `web/` como texto ni leen el disco en tiempo de petición (D312). La
+identidad es una cookie `HttpOnly` que deja el **enlace de lanzamiento** que imprime el bin; al ser
+el mismo origen no hay CORS del producto ni segundo puerto. Ya no existen `--ui` ni `--ui-port`
+(P21, D179). `web` no hereda `RORQUAL_HTTP_TOKEN`: el token se genera por arranque y no se imprime,
+y se fija con `--token`.
 
 El cliente es de dos paneles y sin build, con CSP de mismo origen; el enlace de lanzamiento es de un
 solo uso. Es la entrega M19 (D180–D181) y cierra el corte provisional de M18.
@@ -630,12 +632,12 @@ cabeceras CORS.
 
 ## Recorrido del cliente web
 
-El cliente (`web/`) es estático y sin build; el modo `web` lo sirve **en el mismo origen** que la
-API:
+El cliente vive en `@rorqual/web-basic` y es estático y sin build; el modo `web-basic` lo sirve **en
+el mismo origen** que la API:
 
 ```bash
 deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts web
+  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts web-basic
 ```
 
 Abre `http://127.0.0.1:8787` y pega el token que imprime el bin (o arranca con `--token`): el
@@ -669,24 +671,24 @@ poblado y permiso para lanzar procesos. No usa claves reales y borra el home tem
 La tabla es de Deno: Node y Bun no tienen un modelo de permisos y solo necesitan sus variables de
 entorno.
 
-| Ejemplo                    | Red         | Entorno | Disco                                   |
-| -------------------------- | ----------- | ------- | --------------------------------------- |
-| `hello.ts`                 | —           | —       | —                                       |
-| `loader.ts`                | —           | —       | —                                       |
-| `agent.ts`                 | —           | —       | —                                       |
-| `openai-agent.ts`          | sí          | sí      | —                                       |
-| `hosts/*/bin.ts` (`repl`)  | sí          | sí      | `.rorqual/sessions`                     |
-| `session-store.ts`         | —           | —       | `.rorqual` (vía `smoke:store`)          |
-| `hosts/*/bin.ts` (`serve`) | sí          | sí      | `.rorqual/sessions`                     |
-| `http-smoke.ts`            | `127.0.0.1` | —       | —                                       |
-| `hosts/*/bin.ts` (`web`)   | `127.0.0.1` | sí      | lectura de `web/` (solo Node)           |
-| `web-smoke.ts`             | `127.0.0.1` | —       | —                                       |
-| `web-onboarding-cdp-smoke.ts` | `127.0.0.1` | sí    | home temporal, lanza navegador y host   |
-| `profile-surface-smoke.ts` | `127.0.0.1` | —       | —                                       |
-| `shell-smoke.ts`           | —           | —       | lectura (vía `smoke:shell`)             |
-| `containment-smoke.ts`     | —           | sí      | `.scratch` (smoke:containment)          |
-| `web-capability-smoke.ts`  | `127.0.0.1` | —       | —                                       |
-| `deployment-smoke.ts`      | —           | —       | `.rorqual` (vía `smoke:deployment`)     |
-| `authoring-smoke.ts`       | sí          | sí      | `.scratch` (vía `smoke:authoring`)      |
-| `authoring-open-smoke.ts`  | sí          | sí      | `.scratch` (vía `smoke:authoring-open`) |
-| `skills-smoke.ts`          | —           | —       | lectura de `examples/skills`            |
+| Ejemplo                        | Red         | Entorno | Disco                                   |
+| ------------------------------ | ----------- | ------- | --------------------------------------- |
+| `hello.ts`                     | —           | —       | —                                       |
+| `loader.ts`                    | —           | —       | —                                       |
+| `agent.ts`                     | —           | —       | —                                       |
+| `openai-agent.ts`              | sí          | sí      | —                                       |
+| `hosts/*/bin.ts` (`repl`)      | sí          | sí      | `.rorqual/sessions`                     |
+| `session-store.ts`             | —           | —       | `.rorqual` (vía `smoke:store`)          |
+| `hosts/*/bin.ts` (`serve`)     | sí          | sí      | `.rorqual/sessions`                     |
+| `http-smoke.ts`                | `127.0.0.1` | —       | —                                       |
+| `hosts/*/bin.ts` (`web-basic`) | `127.0.0.1` | sí      | assets del addon                        |
+| `web-smoke.ts`                 | `127.0.0.1` | —       | —                                       |
+| `web-onboarding-cdp-smoke.ts`  | `127.0.0.1` | sí      | home temporal, lanza navegador y host   |
+| `profile-surface-smoke.ts`     | `127.0.0.1` | —       | —                                       |
+| `shell-smoke.ts`               | —           | —       | lectura (vía `smoke:shell`)             |
+| `containment-smoke.ts`         | —           | sí      | `.scratch` (smoke:containment)          |
+| `web-capability-smoke.ts`      | `127.0.0.1` | —       | —                                       |
+| `deployment-smoke.ts`          | —           | —       | `.rorqual` (vía `smoke:deployment`)     |
+| `authoring-smoke.ts`           | sí          | sí      | `.scratch` (vía `smoke:authoring`)      |
+| `authoring-open-smoke.ts`      | sí          | sí      | `.scratch` (vía `smoke:authoring-open`) |
+| `skills-smoke.ts`              | —           | —       | lectura de `examples/skills`            |

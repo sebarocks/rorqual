@@ -127,4 +127,4 @@ recomendación de esta nota es empezar inline para no perder copiar/pegar ni los
 - **A2UI** ([`a2ui/ui-generativa.md`](../a2ui/ui-generativa.md)) es la composición `web-a2ui`, en
   paralelo al modo `web-basic`; no comparte entregas con la TUI y su prototipo vive aparte (D288,
   D289, D290).
-- **PTC** ([`ptc.md`](../ptc.md)) y **SDK** ([`sdk.md`](../sdk.md)) son frentes separados.
+- **PTC** ([`ptc.md`](ptc.md)) y **SDK** ([`sdk.md`](sdk.md)) son frentes separados.

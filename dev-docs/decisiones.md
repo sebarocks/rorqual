@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | Estado | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito | D1–D310. |
+| Ámbito | D1–D312. |
 | Fuente | `development-log.md` y los documentos de cada frente. |
 | Verificación | `deno task check:docs` cuando exista. |
 
@@ -941,7 +941,9 @@ decisión futura, no un pendiente heredado. Siguen sin consumidor `policy` y `Pr
 
 ## M19.1 — Enlace de lanzamiento, catálogo único y cliente básico
 
-**D181 · Enlace de lanzamiento, catálogo único y cliente básico.** El enlace de lanzamiento registra `GET /auth/launch?t=…` como ruta pública: valida el token de un solo uso, deja la cookie `HttpOnly; SameSite=Strict` y redirige a `/`; el token vive en memoria del proceso y se imprime con el puerto real en `onListen`. El cliente básico usa el origen de la página y la cookie, sin formulario de conexión ni base URL. `hosts/shared/assets.ts` es el catálogo único de rutas, tipos y CSP; la CSP pasa a `default-src 'self'` con `connect-src 'self'` y `web` deja de montar CORS. La prueba del catálogo y `smoke:web` cubren imports y rutas.
+**D181 · Enlace de lanzamiento, catálogo único y cliente básico.** El enlace de lanzamiento registra `GET /auth/launch?t=…` como ruta pública: valida el token de un solo uso, deja la cookie `HttpOnly; SameSite=Strict` y redirige a `/`; el token vive en memoria del proceso y se imprime con el puerto real en `onListen`. El cliente básico usa el origen de la página y la cookie, sin formulario de conexión ni base URL. `hosts/shared/assets.ts` es el catálogo único de rutas, tipos y CSP; la CSP pasa a `default-src 'self'` con `connect-src 'self'` y `web` deja de montar CORS. La prueba del catálogo y `smoke:web` cubren imports y rutas. (D312 mueve el catálogo a
+`@rorqual/web-basic` y `@rorqual/web-a2ui` y el handler genérico a `@rorqual/harness`; el archivo
+`hosts/shared/assets.ts` se eliminó.)
 
 ## M20 — Superficie por perfil (S3-lite, D182)
 
@@ -1287,7 +1289,7 @@ ya sirve un navegador, que es otro problema (D204). Un cuarto entorno en `verify
 inmedible.
 
 **D204 · El cliente queda fuera del plan del nivel 3, y el estático es el mínimo.** El catálogo
-cerrado de `hosts/shared/assets.ts` se queda tal cual como cliente web inicial. Roster y A2UI no se
+cerrado del cliente se queda tal cual como cliente web inicial (hoy en `@rorqual/web-basic`; D312). Roster y A2UI no se
 comprometen: se aplazan sin fecha y pueden convivir o compartir plugins cuando lleguen. Reabrir el
 roster sin caso de uso reintroduce el problema que D180 resolvió —dos mecanismos de extensión para
 el mismo hueco—, y el de la página ejecuta código con el origen y la cookie de la sesión.
@@ -2404,3 +2406,63 @@ la sesión no pregunta.
 **Validación.** Igual que D309 en suites y humo. El humo CDP cubre el diálogo (los tres modos, la
 ayuda que sigue a la selección), la creación con `workspace-write` y que la cabecera anuncie el modo
 y el silencio de aprobaciones; la prueba de la composición fija el default y el override del perfil.
+
+## Publicación del primer release: SDK embebido y Node+Bun (D311)
+
+**D311 · El primer release publica un SDK embebido, no un cliente HTTP; Node y Bun comparten
+`@rorqual/harness-node`.** El cliente remoto y el paquete de protocolo salen del alcance de 0.1.0:
+la API HTTP de `serve` se documenta con un `openapi.json`, y un cliente, si aparece, se genera desde
+ahí. El SDK es la fachada `createAgent` del harness, con un `Platform` inyectado; su empaquetado
+—subpath `@rorqual/harness/agent` o paquete `@rorqual/agent`— queda en SDK-1. El arnés de Bun deja
+de ser paquete: `@rorqual/harness-node` publica los arneses de Node y Bun en un solo paquete npm,
+con dos `bin` o uno que detecta el runtime. `@rorqual/platform-bun` se conserva para el SDK embebido
+y el subpath de Bun. Los clientes web se diseñan como paquetes `web-basic`/`web-a2ui` en
+[`web-paquetes.md`](web-paquetes.md); su reparto no se decide aquí. El mapa base queda en diez
+paquetes y quince publicaciones si SDK-1 elige el subpath; con los dos paquetes web, en doce y
+diecinueve, provisional hasta esa decisión.
+
+**Por qué.** El cliente remoto era un segundo producto, con otro consumidor, otro grafo y su propio
+trabajo de extracción; el paquete de protocolo solo existía para desacoplarlo del harness y, sin
+cliente, no tiene consumidor. El proyecto es de un solo desarrollador y la prioridad es publicar:
+cada paquete y cada publicación que no tenga un consumidor concreto retrasa el release. Node y Bun
+comparten registro y Bun reutiliza las APIs de Node, así que un solo paquete npm cubre los dos
+arneses sin duplicar la plataforma. El SDK embebido sigue siendo la pieza de librería y el consumidor
+que justifica que `platform-*` sea público.
+
+**Lo que se asume.** El consumidor del SDK aporta `Llm`, tools, política y la resolución de
+aprobaciones; el CLI conserva los defaults del producto. Los clientes web siguen siendo assets de los
+arneses y su empaquetado se decide aparte; hasta entonces, `harness-deno` no se puede publicar en
+JSR. El `openapi.json` no es un paquete ni una dependencia de runtime.
+
+**Validación.** No aplica: es una decisión de alcance y empaquetado. Se verifica cuando el release
+publique los artefactos del mapa y la instalación limpia en Deno, Node y Bun pase.
+
+## Los clientes web son opcionales y el arnés los descubre (D312)
+
+**D312 · `@rorqual/web-basic` y `@rorqual/web-a2ui` son paquetes opcionales de modo y assets; el
+arnés los descubre al arrancar.** Reemplaza la parte de web de D311. Los dos paquetes se publican en
+JSR y npm, contienen su modo, sus assets y una copia de los compartidos `/lib/*`, y no son
+dependencias de `harness-deno`/`harness-node`. El `bin` intenta importarlos; si están, registra su
+modo y su tabla de assets; si no, el CLI arranca sin esa UI. En npm son peer dependencies opcionales;
+en Deno/JSR el usuario tiene que `deno add jsr:@rorqual/web-basic` (JSR no tiene peer opcional). Si
+los dos están instalados y sus copias de `/lib/*` difieren, el arranque falla cerrado. La duplicación
+es deuda: `@rorqual/webui` será el paquete de los compartidos y los dos dependerán de él. El CLI
+base se publica sin web; P10.6 no queda bloqueado por los assets.
+
+**Por qué.** El CLI base debe publicarse ya; los assets web eran el último bloqueo de los arneses.
+Hacer la UI opcional saca ese bloqueo, deja el CLI pequeño y permite instalar solo el cliente que se
+use. El paquete es dueño de su modo y sus assets, así que instalar es decidir: no hay un modo
+anunciado sin assets. La duplicación de `/lib/*` es el precio de que cada cliente funcione solo; se
+acota con la comprobación de cuerpos y se elimina con `@rorqual/webui`. JSR publica los paquetes; lo
+que no tiene es una dependencia opcional de primera clase, y eso se documenta como paso de
+instalación en Deno.
+
+**Lo que se asume.** El auto-descubrimiento es observable: `--help` y `--list-modes` muestran solo lo
+instalado y una pista de instalación. Una versión incompatible o una copia divergente de `/lib/*`
+falla con un mensaje claro; no se ignora. El CLI base no trae UI y la documentación lo dice. La deuda
+`webui` se cierra cuando ninguno de los dos clientes tenga copia propia de `/lib/*` y el arnés sirva
+una sola tabla compartida.
+
+**Validación.** No aplica: es una decisión de empaquetado. Se verifica con el CLI instalado sin web,
+con `web-basic`, con `web-a2ui`, con los dos, con una versión incompatible y con `/lib/*` divergente,
+en Deno, Node y Bun.

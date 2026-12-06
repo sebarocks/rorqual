@@ -43,16 +43,16 @@ mano espera JSON-RPC por `stdin`.
 
 ## Modos
 
-| Modo        | Uso                                                  |
-| ----------- | ---------------------------------------------------- |
-| `repl`      | CLI interactiva. Aplica el perfil `dev` por defecto. |
-| `ask`       | Una pregunta. No crea sesión ni usa tools.           |
-| `serve`     | API HTTP+SSE con bearer.                             |
-| `web-basic` | API y cliente web en el mismo origen, con cookie.    |
-| `web-a2ui`  | Cliente A2UI. Aplica el perfil `a2ui` por defecto.   |
-| `acp`       | Agente para editores que hablan ACP.                 |
-| `profile`   | Instala, retira o recolecta artefactos de un perfil. |
-| `config`    | Configura proveedores y el modelo predeterminado.    |
+| Modo        | Uso                                                                 |
+| ----------- | ------------------------------------------------------------------- |
+| `repl`      | CLI interactiva. Aplica el perfil `dev` por defecto.                |
+| `ask`       | Una pregunta. No crea sesión ni usa tools.                          |
+| `serve`     | API HTTP+SSE con bearer.                                            |
+| `web-basic` | API y cliente web en el mismo origen, con cookie. Add-on opcional.  |
+| `web-a2ui`  | Cliente A2UI. Aplica el perfil `a2ui` por defecto. Add-on opcional. |
+| `acp`       | Agente para editores que hablan ACP.                                |
+| `profile`   | Instala, retira o recolecta artefactos de un perfil.                |
+| `config`    | Configura proveedores y el modelo predeterminado.                   |
 
 `repl`, `web-basic` y `acp` aplican `dev` sin `--profile`; `web-a2ui` aplica `a2ui`. `ask`, `serve`
 y `profile` arrancan en `minimal` salvo que se elija otro perfil. Un `--profile` explícito gana.
@@ -69,6 +69,12 @@ El recorrido completo de la API, las rutas y el stream SSE está en
 `web-basic` sirve el cliente en el mismo origen. Muestra las sesiones agrupadas por workspace,
 markdown, resultados de tools plegados, aprobaciones y el alta con modo y modelo. `web-a2ui` usa el
 shell A2UI: elige el modo de ejecución al crear la sesión y renderiza superficies con `render_ui`.
+
+Los dos clientes son **paquetes opcionales**. En el repositorio ya están en el workspace, así que
+`deno task rorqual web-basic` funciona sin instalar nada. Con un CLI publicado hay que añadir el
+paquete (`deno add jsr:@rorqual/web-basic`, `npm install @rorqual/web-basic` o
+`bun add @rorqual/web-basic`); sin él, el comando no existe y `--list-modes` muestra la instrucción
+de instalación.
 
 ## Node y Bun
 

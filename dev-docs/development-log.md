@@ -1886,11 +1886,11 @@ separadas para no mezclar frentes.
 
 **Tres frentes separados.**
 
-- [`ptc.md`](ptc.md) — nota de diseño del modo código/PTC. No hay decisión ni entrega; cinco
+- [`ptc.md`](mejoras/ptc.md) — nota de diseño del modo código/PTC. No hay decisión ni entrega; cinco
   preguntas abiertas (**Q22–Q26**): intérprete y lenguaje, binding de tools, unidad de aprobación,
   auditoría y replay, y contención. La nota no compite con los otros dos: se discute ya, se
   implementa después.
-- [`sdk.md`](sdk.md) — nota del SDK de integración, atada a [`distribucion.md`](distribucion.md) y
+- [`sdk.md`](mejoras/sdk.md) — nota del SDK de integración, atada a [`distribucion.md`](distribucion.md) y
   **P10.6**. No añade paquete hasta que la publicación se apruebe; cinco preguntas **SDK-1–SDK-5**.
 - [`archive/m17b-plan.md`](archive/m17b-plan.md) — **plan de extensión de M17, no una `M` nueva ni
   una fase; cerrado por D263 y archivado.** Ordena la entrega (b) como **S1** (cola de entrada) y
@@ -1917,7 +1917,7 @@ este log y en la nota o fase que la abre. Esta tabla es solo navegación.
 
 | Grupo   | Dónde se sigue                                                                                                                                     |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P10.6   | [`distribucion.md`](distribucion.md) y [`sdk.md`](sdk.md)                                                                                          |
+| P10.6   | [`distribucion.md`](distribucion.md) y [`sdk.md`](mejoras/sdk.md)                                                                                          |
 | P12     | [`mejoras/contexto.md`](mejoras/contexto.md) y D129                                                                                                |
 | P13     | **cerrada** por D240–D261; contrato de M10b en [`archive/fase-10b-plan.md`](archive/fase-10b-plan.md) y cierre en este log                         |
 | P14     | **cerrada** por D240–D261; [`plugin-first.md`](plugin-first.md) §9 y D131                                                                          |
@@ -2692,3 +2692,120 @@ recuentos de pruebas y los identificadores internos de la portada.
 **Validación.** `deno task verify` en 0, `deno fmt --check` en 0 para `README.md` y `docs/`, y
 comprobación de enlaces.
 
+## SDK de integración — mejora propuesta
+
+Decisiones: ninguna (cambio de documentación y método).
+
+La nota de [`sdk.md`](mejoras/sdk.md) se amplía de cliente HTTP+SSE a una mejora con dos productos: el
+cliente remoto (`@rorqual/client`) y el agente embebido (`@rorqual/agent`), con `@rorqual/protocol`
+como tipos compartidos. La mejora fija el alcance V1 (opción C), el mapa de paquetes, la API, los
+cambios en el repositorio y un orden de implementación. No decide ni publica: SDK-1–SDK-10 siguen
+abiertas.
+
+- El cliente remoto no necesita `platform-*`; el agente embebido sí, y ese es el consumidor que
+  justifica la capa pública de plataforma.
+- Se propone un bundle `Platform` por runtime (`denoPlatform`, `nodePlatform`, `bunPlatform`) para
+  que `createAgent` no dependa de un host y para compartir `createHarness(platform)`.
+- Se documenta la relación con P10.6 y con la separación `platform-*`/`harness-*`: si el SDK no se
+  aprueba, la capa de plataforma puede plegarse en los arneses.
+- Este cambio no entra en el `CHANGELOG`: es documentación y queda registrado aquí.
+
+**Validación.** `deno fmt --check` en 0 para `dev-docs/sdk.md`, `dev-docs/README.md` y este log;
+`deno task verify` en 0.
+
+## Publicación: SDK embebido, Node+Bun y paquetes web
+
+Decisiones: D311.
+
+La revisión de publicación cierra tres decisiones que cambian el mapa de artefactos. El cliente
+remoto y `@rorqual/protocol` salen del primer release: el SDK es embebido y la API HTTP de `serve` se
+documenta con un `openapi.json`. `@rorqual/harness-node` cubre Node y Bun en un solo paquete npm, así
+que `@rorqual/harness-bun` deja de existir como paquete. Los clientes web se separan en
+`@rorqual/web-basic` y `@rorqual/web-a2ui`, con un diseño que queda como propuesta.
+
+- [`sdk.md`](mejoras/sdk.md) se reescribe para el SDK embebido: `createAgent` como subpath de
+  `@rorqual/harness`, bundle `Platform`, aprobaciones y `openapi.json`; las preguntas bajan a
+  SDK-1–SDK-7.
+- [`distribucion.md`](distribucion.md) pasa a diez paquetes y quince publicaciones. Con los dos
+  paquetes web, el total provisional es doce y diecinueve.
+- [`web-paquetes.md`](web-paquetes.md) separa el problema de los assets: hoy `hosts/*` importan
+  `web/` desde fuera del paquete y JSR no los publica. La propuesta compara dos paquetes con
+  `web-a2ui` dependiendo de `web-basic`, tres con `web-common` y uno con subpaths; no decide.
+- D311 registra el alcance: SDK embebido, sin cliente remoto ni protocolo, Node+Bun juntos y web
+  pendiente de diseño.
+- Este cambio no entra en el `CHANGELOG`: es documentación y queda registrado aquí.
+
+**Validación.** `deno fmt --check` en 0 para `dev-docs/sdk.md`, `dev-docs/distribucion.md`,
+`dev-docs/web-paquetes.md`; `deno task verify` en 0 y comprobación de enlaces.
+
+## Clientes web opcionales y descubiertos por el arnés (D312)
+
+Decisiones: D312.
+
+Los clientes web dejan de ser parte del CLI. `@rorqual/web-basic` y `@rorqual/web-a2ui` pasan a ser
+paquetes opcionales de **modo y assets**; el arnés los descubre al arrancar y, si están instalados,
+añade su comando. Los arneses dejan de depender de los web, así que el CLI base se puede publicar
+antes. Los assets compartidos `/lib/*` se duplican en los dos paquetes por ahora; la comprobación de
+igualdad evita que la copia derive y `@rorqual/webui` queda como deuda con su condición de cierre.
+
+- [`web-paquetes.md`](web-paquetes.md) pasa de propuesta a diseño decidido: modo + assets, peer
+  opcional en npm, `deno add` en Deno/JSR, `--list-modes`, colisiones de `/lib/*` y fases.
+- [`distribucion.md`](distribucion.md) marca los web como opcionales: diez paquetes/quince
+  publicaciones de base, doce/diecinueve con web y trece/veintiuna con `webui`. El orden de release
+  pone los web después de los arneses.
+- [`sdk.md`](mejoras/sdk.md) aclara que los web no son SDK ni dependencias; el CLI base no queda bloqueado
+  por los assets.
+- Los paquetes web **sí se publican en JSR**; la limitación de Deno/JSR es que no hay peer opcional
+  de primera clase, y por eso el usuario tiene que `deno add` el paquete para que el arnés lo
+  descubra.
+- Este cambio no entra en el `CHANGELOG`: es documentación y queda registrado aquí.
+
+**Validación.** `deno fmt --check` en 0 para `dev-docs/sdk.md`, `dev-docs/distribucion.md` y
+`dev-docs/web-paquetes.md`; `deno task verify` en 0 y comprobación de enlaces.
+
+
+## Implementación: paquetes web publicables (D312)
+
+Decisiones: D312; W1–W4 resueltas en [`web-paquetes.md`](web-paquetes.md) §12.
+
+Los clientes web dejan de vivir fuera de los paquetes. `web/basic` y `web/a2ui` son ahora paquetes
+del workspace (`@rorqual/web-basic`, `@rorqual/web-a2ui`) que exportan `mode`, `assets` y `version`;
+el arnés los descubre al arrancar y `defaultModes()` ya no los incluye.
+
+- **Modos.** Las composiciones se mudaron a `web/basic/src/mode.ts` y `web/a2ui/src/mode.ts`. El
+  lanzador no las importa; exporta las piezas que un modo empaquetado necesita (`usageError`,
+  `missingPortError`, `profileSurfaceComponents`, `requireWebDefault`, `createToken`,
+  `a2uiRoutesComponent`).
+- **Assets.** `tools/generate-web-assets.ts` escribe `src/assets.generated.ts` en cada paquete y
+  copia dentro de `web/a2ui` la porción de `/lib/*` que su shell importa, con la licencia de
+  `marked`. `WebAsset`, `mergeWebAssets` y `createWebAssetHandler` viven en `@rorqual/harness`;
+  `hosts/shared/assets.ts` se eliminó y los tres arneses solo componen tablas.
+- **Descubrimiento.** `launcher/src/addons.ts` aporta `discoverAddons` y `mergeModes`. Los tres
+  `bin` resuelven e importan los addons antes de lanzar: ausente deja pista, instalado con otra
+  versión o roto falla cerrado. `launch` acepta `modeHints` y `--list-modes` muestra
+  `(no instalado: …)`.
+- **Lanzador.** `launcher/src/a2ui/` no puede importar el addon: su composición de sesión y su tool
+  usan el núcleo A2UI del cliente. El generador copia `binding`, `catalog`, `protocol`, `surface`,
+  `snapshot` y `tree` a `launcher/src/a2ui/lib/a2ui/` y una prueba de paridad los compara.
+- **Arneses.** `createDenoHarness`, `createNodeHarness` y `createBunHarness` aceptan `addons`; sin
+  ellos no hay puerto `assets` ni modos web.
+- **Tests.** `web/tests/assets.test.ts` cubre composición, conflicto, CSP, paridad del mapa y la
+  copia de `/lib/*`; `web/tests/modes.test.ts` conserva las pruebas de los dos modos;
+  `launcher/tests/addons.test.ts` cubre descubrimiento y pistas; el contrato de los arneses prueba
+  el registro sin web y con web. `check:version` compara los 18 manifiestos.
+- **Documentación.** `web-paquetes.md` pasa a implementado con W1–W4 resueltas; `distribucion.md`,
+  las guías de Node, Bun y uso, `modo-serve.md` y `nivel-3.md` dejan de citar el catálogo eliminado.
+  D181 y D204 anotan que D312 mueve el empaquetado. No hay `CHANGELOG.md`: el primer release aún no
+  existe.
+
+**Lo que queda.** El build npm (JS y `.d.ts`), las peer dependencies opcionales de
+`@rorqual/harness-node`, `@rorqual/webui`, la duplicación del núcleo A2UI en el lanzador, el
+`--allow-slow-types` del arnés por la ampliación de `@stroma/core` y los imports de
+`hosts/shared/provider-deployment.ts` y `llm-audit.ts` desde fuera de los paquetes de los arneses,
+que no son parte de D312 pero siguen bloqueando su publicación real.
+
+**Validación.** `deno task verify` en 0; `deno publish --dry-run` de los dos web y del launcher en
+0 (el launcher deja de importar el addon tras copiar el núcleo A2UI); `npm pack` con los assets;
+`--list-modes` con addons en Deno, Node y Bun; los modos `web-basic` y `web-a2ui` sirven `/`,
+`/app.js`, `/a2ui/`, `/a2ui/app.js`, `/lib/api.js` y `/a2ui/catalog.json` con 200 en un arranque
+real.

@@ -30,6 +30,12 @@ deno task rorqual web-basic
 
 El bin imprime la URL y un enlace de lanzamiento de un solo uso.
 
+Los dos clientes web son **add-ons opcionales** (`@rorqual/web-basic` y `@rorqual/web-a2ui`). En el
+repositorio están en el workspace y el CLI los descubre; en una instalación publicada hay que
+instalarlos (`deno add jsr:@rorqual/web-basic`, `npm install @rorqual/web-basic` o
+`bun add @rorqual/web-basic`). Sin el paquete, el modo no aparece en `--help` y `--list-modes`
+muestra cómo instalarlo.
+
 Sin credenciales ni red:
 
 ```bash
@@ -67,16 +73,16 @@ El resultado es 42.
 
 ## Superficies
 
-| Modo        | Qué hace                                                |
-| ----------- | ------------------------------------------------------- |
-| `repl`      | CLI interactiva con historial, aprobaciones y comandos. |
-| `ask`       | Una pregunta; no crea sesión ni usa tools.              |
-| `serve`     | API HTTP+SSE con bearer token.                          |
-| `web-basic` | API y cliente web en el mismo origen, con cookie.       |
-| `web-a2ui`  | Cliente web con superficies A2UI y la tool `render_ui`. |
-| `acp`       | Agente para editores que hablan ACP.                    |
-| `profile`   | Instala, retira o recolecta artefactos de un perfil.    |
-| `config`    | Configura proveedores y el modelo predeterminado.       |
+| Modo        | Qué hace                                                                 |
+| ----------- | ------------------------------------------------------------------------ |
+| `repl`      | CLI interactiva con historial, aprobaciones y comandos.                  |
+| `ask`       | Una pregunta; no crea sesión ni usa tools.                               |
+| `serve`     | API HTTP+SSE con bearer token.                                           |
+| `web-basic` | API y cliente web en el mismo origen, con cookie. Add-on opcional.       |
+| `web-a2ui`  | Cliente web con superficies A2UI y la tool `render_ui`. Add-on opcional. |
+| `acp`       | Agente para editores que hablan ACP.                                     |
+| `profile`   | Instala, retira o recolecta artefactos de un perfil.                     |
+| `config`    | Configura proveedores y el modelo predeterminado.                        |
 
 `repl`, `web-basic` y `acp` aplican el perfil `dev` cuando no se pasa `--profile`; `web-a2ui` aplica
 `a2ui`. `ask`, `serve` y `profile` arrancan en `minimal` salvo que se elija otro perfil.

@@ -409,8 +409,9 @@ artefactos de perfil aprobados por hash.
 
 **Se retira.** El runtime HTTP como pieza única (`httpComponent` y su `HttpRuntime` de 895 líneas
 con rutas, auth, CORS, cuota y sobre de error), `--ui`, el segundo puerto y la allowlist de orígenes
-del producto. El mapa de assets triplicado se retiró en M19: hay un solo catálogo compartido por los
-tres arneses (`hosts/shared/assets.ts`).
+del producto. El mapa de assets triplicado se retiró en M19; desde D312 cada cliente publica su
+tabla en un paquete (`@rorqual/web-basic`, `@rorqual/web-a2ui`) y el arnés las compone con
+`mergeWebAssets` (`rorqual/src/web-assets.ts`).
 
 **Se conserva.** Los paths y el JSON del contrato HTTP, el modelo de sesión y su formato, los
 puertos de plataforma, el REPL y la CLI. El paquete del harness deja de ser un runtime y pasa a ser

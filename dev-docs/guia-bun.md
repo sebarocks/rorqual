@@ -82,8 +82,8 @@ await ctx.use(sseComponent()).await()
 Es el mismo catálogo de plugins que montan las composiciones `serve` y `web` del lanzador: la
 diferencia entre runtimes son los puertos (`bunServe`, `bunSessionFileSystem`). `web-basic` cambia
 la identidad por `cookieIdentityComponent` más `authLaunchComponent` y `authExchangeComponent`, y
-añade `assetsUiComponent`; el catálogo de assets y la CSP viven en `hosts/shared/assets.ts`,
-compartido por los tres arneses (M19, D181).
+añade `assetsUiComponent`; los assets vienen de los addons descubiertos y la CSP vive en
+`rorqual/src/web-assets.ts` (M19, D181, D312).
 
 Para `shell` añade `shellProvider` con `bunCommandRunner`, `bunPathPort` y `bunEnvironment`; para
 `web`, `webProvider`. La CLI se monta con `cliComponent` y `bunStdin`. El patrón completo está en

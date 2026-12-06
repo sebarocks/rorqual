@@ -527,9 +527,9 @@ Proveedores; el alta usa el predeterminado del despliegue al crear una sesión. 
 `fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en vez de
 reintentar.
 
-El catálogo de assets es único para los tres arneses (`hosts/shared/assets.ts`): Deno y Bun importan
-`web/basic/` como texto y Node lo lee con `node:fs`, pero las rutas, los tipos de contenido y la CSP
-viven en un solo sitio. La CSP es de mismo origen (`default-src 'self'`, `connect-src 'self'`).
+Cada cliente publica su tabla de assets en su paquete (`@rorqual/web-basic`, `@rorqual/web-a2ui`)
+y el arnés las compone con `mergeWebAssets`; las rutas, los tipos de contenido y la CSP viven en
+`rorqual/src/web-assets.ts`. La CSP es de mismo origen (`default-src 'self'`, `connect-src 'self'`).
 
 `web-basic` no monta CORS: cliente y API comparten origen. En `serve`, un cliente servido desde otro
 origen pasa por `--origins` (`RORQUAL_HTTP_ORIGINS` en el bin).
