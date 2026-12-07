@@ -2,10 +2,10 @@
 
 | Campo        | Valor                                                                                                                                                                                                                    |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Estado       | **Propuesta no comprometida.** No hay `D` ni plan aprobado; las fases son un orden posible.                                                                                                                              |
+| Estado       | **Propuesta no comprometida salvo SDK-1.** D314 cierra el empaquetado; SDK-2–SDK-7 siguen abiertas y las fases son un orden posible.                                                                                     |
 | Origen       | **P10.6**, la nota anterior de este documento y la decisión de dejar el cliente remoto fuera del primer release.                                                                                                         |
 | Ámbito       | SDK embebido: `createAgent`, el bundle `Platform`, la aprobación y el cierre. No incluye cliente remoto, protocolo HTTP ni UI.                                                                                           |
-| Decisiones   | Ninguna. Preguntas abiertas: **SDK-1–SDK-7**.                                                                                                                                                                            |
+| Decisiones   | **D314** (SDK-1: `createAgent` es el subpath `@rorqual/harness/agent`). Preguntas abiertas: **SDK-2–SDK-7**.                                                                                                             |
 | Documentos   | [`distribucion.md`](../distribucion.md), [`web-paquetes.md`](../web-paquetes.md), [`guia-uso.md`](../guia-uso.md), [`../platforms/README.md`](../../platforms/README.md), [`development-log.md`](../development-log.md). |
 | Verificación | No aplica: no hay código. Si se aprueba, la publicación se verifica con los invariantes de [`distribucion.md`](../distribucion.md) §6.                                                                                   |
 
@@ -135,10 +135,11 @@ El mapa base no los incluye:
 | `@rorqual/harness-node`  | no  | sí  | `launcher`, `harness`, `platform-node`, `platform-bun`, `sandbox`, `providers` |
 | `@rorqual/providers`     | sí  | sí  | `@rorqual/harness`; `openrouter` también `./openai`                            |
 
-Son **10 paquetes y 15 publicaciones**. La fusión de Node+Bun significa que `@rorqual/harness-node`
-publica el arnés de Node y el de Bun: dos `bin` o uno que detecta `globalThis.Bun`.
-`@rorqual/harness-bun` desaparece como paquete; `@rorqual/platform-bun` se queda porque el SDK
-embebido en Bun y el subpath de Bun lo necesitan.
+Son **10 paquetes y 15 publicaciones**. `@rorqual/harness` exporta `.` y `./agent` (D314); el
+subpath se declara cuando exista la fachada. La fusión de Node+Bun significa que
+`@rorqual/harness-node` publica el arnés de Node en la raíz y el de Bun en `./bun`, con los dos
+`bin` (`rorqual` y `rorqual-bun`). `@rorqual/harness-bun` desaparece como paquete;
+`@rorqual/platform-bun` se queda porque el SDK embebido en Bun y el subpath de Bun lo necesitan.
 
 Con los paquetes web opcionales (dos, ambos en JSR y npm) el mapa pasa a **12 paquetes y 19
 publicaciones**; con `@rorqual/webui` en el futuro, a **13 y 21**. El CLI base se publica sin ellos.
@@ -166,8 +167,8 @@ publicaciones**; con `@rorqual/webui` en el futuro, a **13 y 21**. El CLI base s
 
 ### Fase 0 — Decisiones
 
-Cerrar SDK-1, SDK-2, SDK-3 y SDK-6. El resultado es si el agente es subpath o paquete, qué
-composición trae, cómo se versiona y cómo se empaqueta Node+Bun.
+SDK-1 ya está cerrada (D314: subpath). Quedan SDK-2, SDK-3 y SDK-6: qué composición trae, cómo se
+versiona y cómo se empaqueta Node+Bun.
 
 ### Fase 1 — `Platform` y bundles
 
@@ -251,14 +252,13 @@ composición trae, cómo se versiona y cómo se empaqueta Node+Bun.
 
 ## 10. Preguntas abiertas
 
-### SDK-1 — ¿`createAgent` es subpath de `@rorqual/harness` o paquete propio?
+### SDK-1 — resuelta por D314
 
-- **Subpath `@rorqual/harness/agent`.** No suma paquete; el consumidor ya instala el harness.
-- **Paquete `@rorqual/agent`.** Namespace propio y descubrible; suma un paquete y dos publicaciones.
-- **Subpath de `@rorqual/launcher`.** Reutiliza la composición del lanzador, pero arrastra el
-  lanzador al SDK.
-
-**Qué decide.** El mapa y el peso del SDK.
+`createAgent` es el subpath `@rorqual/harness/agent`; no hay paquete `@rorqual/agent`. Se descartan
+el paquete propio (suma uno y dos publicaciones sin ahorrar instalación, porque depende del harness
+igual) y el subpath del lanzador (arrastra el CLI al SDK). El subpath se declara en `exports` cuando
+exista la fachada y solo importa `@stroma/core` y `@rorqual/harness`. El mapa se queda en 10
+paquetes y 15 publicaciones (12 y 19 con web).
 
 ### SDK-2 — ¿Qué composición trae `createAgent`?
 

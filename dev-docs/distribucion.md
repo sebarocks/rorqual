@@ -19,7 +19,7 @@ Son diez paquetes y **quince publicaciones**:
 | Paquete                  | JSR | npm | Depende de                                                                                                                           |
 | ------------------------ | --- | --- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `@stroma/core`           | sí  | sí  | —                                                                                                                                    |
-| `@rorqual/harness`       | sí  | sí  | `@stroma/core`; exporta `.` y, cuando SDK-1 se cierre, `./agent`                                                                     |
+| `@rorqual/harness`       | sí  | sí  | `@stroma/core`; exporta `.` y `./agent` (D314; la fachada llega con SDK-2–SDK-7)                                                     |
 | `@rorqual/launcher`      | sí  | sí  | `@rorqual/harness`                                                                                                                   |
 | `@rorqual/sandbox`       | sí  | sí  | `@rorqual/harness` (tipos)                                                                                                           |
 | `@rorqual/platform-deno` | sí  | no  | `@rorqual/harness` (tipos)                                                                                                           |
@@ -53,8 +53,10 @@ publicaciones**. `@rorqual/webui` será el paquete de los compartidos y llevará
 paquetes y veintiuna publicaciones**; su condición de cierre está en
 [`web-paquetes.md`](web-paquetes.md).
 
-El mapa asume que `createAgent` es un subpath de `@rorqual/harness`. Si SDK-1 elige un paquete
-`@rorqual/agent`, el mapa suma un paquete y dos publicaciones; se actualiza al cerrar esa pregunta.
+**SDK-1 está cerrada (D314):** `createAgent` es el subpath `@rorqual/harness/agent` y no hay paquete
+`@rorqual/agent`; el mapa se queda en diez paquetes base y doce con web. El subpath se declara en
+`exports` cuando exista la fachada, y solo importa `@stroma/core` y `@rorqual/harness`. Su
+composición y sus aprobaciones siguen en SDK-2–SDK-7.
 
 Los paquetes compartidos van a ambos registros. Cada plataforma y cada arnés van a su registro
 natural: el arnés de Node importa `node:*` y el de Deno `Deno.*`, así que cruzar registros agregaría
@@ -106,8 +108,8 @@ stroma/packages/core/
   publica JavaScript y declaraciones; las declaraciones reescriben sus especificadores `.ts` a `.js`
   porque `tsc` no lo hace por sí solo. Los tests y `tsconfig.build.json` quedan fuera del artefacto.
 - **`exports`**: los paquetes publican `"."`; `@rorqual/providers` añade sus cuatro subpaths y
-  `@rorqual/harness-node` añade `"./bun"`. `@rorqual/harness` añadirá `"./agent"` cuando SDK-1 se
-  cierre; los demás subpaths se añaden cuando haya un consumidor, no antes.
+  `@rorqual/harness-node` añade `"./bun"`. `@rorqual/harness` añade `"./agent"` con la fachada
+  (D314); los demás subpaths se añaden cuando haya un consumidor, no antes.
 - **`files`**: `dist/`, README y LICENSE. Tests y ejemplos quedan fuera del artefacto.
 - **`license`**: todos los manifiestos declaran `"license": "MIT"` y cada paquete npm lleva su copia
   de `LICENSE`; JSR incluye la licencia del paquete o la de la raíz.
@@ -163,11 +165,12 @@ sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el consu
    ejecuta completa; nunca se publica un paquete suelto a mano.
 6. **El artefacto se prueba**, no solo el fuente: `build:npm`, `npm pack`, una instalación limpia
    desde el registro y un smoke contra `dist/`.
-7. **JSR sin slow types** salvo la excepción declarada. `@rorqual/harness` falla el chequeo por el
-   `declare module "@stroma/core"` de `contracts.ts` y `@rorqual/providers` por tipos explícitos
-   heredados de los plugins: los dos se publican con `--allow-slow-types` hasta que la ampliación de
-   servicios tenga una forma que JSR acepte y la API de proveedores declare sus tipos. El resto
-   publica sin el flag. Es deuda con esa condición de cierre.
+7. **JSR sin slow types** salvo `@rorqual/harness`, por **P61**: el `declare module "@stroma/core"`
+   de `contracts.ts` es un módulo ambiental que JSR rechaza. `@rorqual/providers` ya declara sus
+   tipos públicos y su dry-run pasa sin el flag, pero el release lo publica igual con
+   `--allow-slow-types` por política mientras P61 siga abierta. El resto publica sin el flag.
+   Condición de cierre de P61: la ampliación de servicios adopta una forma que JSR acepta y el
+   dry-run del arnés termina en 0 sin `--allow-slow-types`.
 8. **Scopes reclamados** en los dos registros: `@rorqual` y `@stroma`. Si alguno está tomado, se
    renombra antes de publicar, no después.
 9. **`@std/assert` no es dependencia de runtime**. Es del runner de tests.
@@ -178,8 +181,9 @@ sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el consu
 2. `deno task check:version`: todos los manifiestos del mapa declaran `X.Y.Z`, el registro correcto,
    los subpaths y las dependencias exactas.
 3. `deno task build:npm`: construye los ocho artefactos npm en orden de dependencias.
-4. `deno publish --dry-run` y `npm publish --dry-run` por paquete. `@rorqual/harness` y
-   `@rorqual/providers` llevan `--allow-slow-types`; el resto publica sin el flag.
+4. `deno task publish:dry-run` para la matriz JSR (flags incluidos) y `npm publish --dry-run` por
+   paquete npm. `@rorqual/harness` y `@rorqual/providers` llevan `--allow-slow-types` por política
+   (P61); el resto publica sin el flag.
 5. Publicar en JSR en orden de dependencias. Un `deno publish` desde la raíz publica exactamente los
    nueve paquetes JSR: los tres npm-only declaran `"publish": false`.
 6. Publicar en npm en orden de dependencias.
@@ -193,8 +197,8 @@ Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo
 
 - `deno task build:npm` en 0; cada `dist/` tiene su `mod.js` y su `mod.d.ts`, y las declaraciones no
   referencian `.ts`.
-- `deno publish --dry-run` por paquete; revisar que la lista de archivos no incluya tests ni
-  `dist/`.
+- `deno task publish:dry-run` en 0; revisar que la lista de archivos de cada paquete JSR no incluya
+  tests, `dist/` ni `package.json`, y que el arnés y proveedores lleven el flag de P61.
 - `npm publish --dry-run` por paquete; revisar el tarball con `npm pack` y que no lleve tests.
 - La matriz completa se ensaya en un directorio vacío: `npm pack` de los ocho paquetes npm,
   instalación en orden, `tsc` de un consumidor con `skipLibCheck: false` e import de
@@ -225,9 +229,9 @@ Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo
   artefacto.
 - **P11.6**: la suite completa bajo Bun sigue bloqueada por `@std/assert`; la distribución no la
   arregla.
-- El SDK embebido y sus preguntas: [`sdk.md`](mejoras/sdk.md). **SDK-1** decide si `createAgent` es
-  un subpath de `@rorqual/harness` o un paquete propio; el mapa suma un paquete y dos publicaciones
-  en el segundo caso. La fachada no existe todavía.
+- El SDK embebido y sus preguntas: [`sdk.md`](mejoras/sdk.md). **SDK-1 resuelta (D314):**
+  `createAgent` es el subpath `@rorqual/harness/agent`; SDK-2–SDK-7 siguen abiertas y la fachada no
+  existe todavía.
 - El reparto de los clientes web y sus assets: [`web-paquetes.md`](web-paquetes.md).
 - El `openapi.json` de `serve` y la generación de un cliente futuro.
 - Los subpaths de `exports` más allá de `./bun` y los de proveedores.
@@ -243,10 +247,11 @@ Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo
   después. El CLI base no queda bloqueado por los assets.
 - **Implementado en D313**: el paquete de proveedores, el fin de `hosts/shared`, la retirada de
   `harness-bun`, los ocho artefactos npm, los `bin` y los `publish: false`.
-- **Deuda**: la disciplina de release (el script), el build npm de los web (hoy TypeScript), el
-  `--allow-slow-types` del arnés y de proveedores mientras dure su causa, la duplicación de `/lib/*`
-  hasta `@rorqual/webui`, la copia del núcleo A2UI en el lanzador y el descubrimiento opcional en
-  Deno/JSR. Se registran como `P` cuando se implemente.
+- **Deuda**: la disciplina de release (el script), el build npm de los web (hoy TypeScript), **P61**
+  (el módulo ambiental de `@stroma/core` que obliga a `--allow-slow-types` en el arnés; proveedores
+  lleva el flag por política), la duplicación de `/lib/*` hasta `@rorqual/webui`, la copia del
+  núcleo A2UI en el lanzador y el descubrimiento opcional en Deno/JSR. Se registran como `P` cuando
+  se implemente.
 - **Se pierde** la propiedad "lo que se lee es lo que corre" en el artefacto npm. Se conserva en el
   JSR, que sigue publicando TypeScript.
 - **No se toca** el código del kernel ni de Stroma: la decisión es de empaquetado. El paquete de

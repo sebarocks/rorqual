@@ -2855,3 +2855,31 @@ de un consumidor con `skipLibCheck: false`, imports de `@rorqual/harness`, `@ror
 **Lo que queda.** El script de release (la matriz de `distribucion.md` §8 se ejecuta a mano), el
 build npm de los web (hoy TypeScript), `@rorqual/webui`, la duplicación del núcleo A2UI, el
 `--allow-slow-types` del arnés y de proveedores mientras dure su causa, y SDK-1.
+
+## SDK-1 cerrada, tipos de proveedores y deuda P61 (D314)
+
+Decisiones: D314, P61.
+
+SDK-1 queda cerrada con el **subpath**: `createAgent` es `@rorqual/harness/agent`, no un paquete. El
+mapa se queda en diez paquetes y quince publicaciones (doce y diecinueve con web). El subpath se
+declara en `exports` cuando exista la fachada; SDK-2–SDK-7 siguen abiertas.
+
+- **Tipos de proveedores.** `providerDeployment` declara su retorno (`ProviderDeployment`, con
+  `ModelService` y `ProviderAdmin`) y las cuatro plantillas se anotan con `ProviderAdminTemplate`.
+  `deno publish --dry-run` de `@rorqual/providers` pasa **sin** `--allow-slow-types`.
+- **Matriz de publicación.** `tools/publish-dry-run.ts` ejecuta el dry-run JSR en orden de
+  dependencias con la política de flags: `--allow-slow-types` en `@rorqual/harness` y en
+  `@rorqual/providers` (en proveedores por política, aunque ya no lo necesite); el resto sin flag.
+  Se expone como `deno task publish:dry-run` y se documenta en `distribucion.md` §7 y §8.
+- **P61.** El módulo ambiental `declare module "@stroma/core"` de `contracts.ts` queda registrado
+  como deuda con su condición de cierre: la ampliación de servicios adopta una forma que JSR acepta
+  y el dry-run del arnés termina en 0 sin `--allow-slow-types`. Mientras tanto el arnés publica con
+  el flag.
+- **Nombres.** `hosts/node/src/platform.ts` renombra sus bundles internos a `nodeHostPlatform` y
+  `bunHostPlatform` para no chocar con el `Platform` que el SDK propondrá en `@rorqual/platform-*`.
+- **Documentación.** `sdk.md` marca SDK-1 como resuelta; `distribucion.md` fija el mapa y la
+  política de slow types; D311 y D313 quedan anotadas con D314 y P61.
+
+**Validación.** `deno task verify` en 0; `deno task check:version`; `deno task publish:dry-run` con
+los nueve paquetes JSR; `deno task build:npm` y la instalación limpia del consumidor se repiten
+porque cambió la API pública de proveedores.

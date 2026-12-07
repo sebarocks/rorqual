@@ -1,4 +1,9 @@
-import type { ProviderContribution, ProviderErrorObserver, RoutePreset } from "@rorqual/harness"
+import type {
+  ProviderAdminTemplate,
+  ProviderContribution,
+  ProviderErrorObserver,
+  RoutePreset,
+} from "@rorqual/harness"
 import { connectGoogle } from "./connect.ts"
 import {
   type GoogleDialectOptions,
@@ -22,7 +27,7 @@ export function googleDialects(options: GoogleDialectOptions = {}): ProviderCont
 }
 
 /** Plantilla de detección y fábrica de rutas sin credencial implícita. */
-export const googleTemplate = {
+export const googleTemplate: ProviderAdminTemplate = {
   id: "google",
   dialect: GOOGLE_INTERACTIONS,
   baseUrl: GOOGLE_BASE_URL,

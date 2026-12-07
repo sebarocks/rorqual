@@ -59,7 +59,7 @@
   },
   "tasks": {
     "test": "deno test --allow-read stroma/packages/core/tests rorqual/tests launcher/tests plugins/providers/openai/tests plugins/providers/openrouter/tests plugins/providers/anthropic/tests plugins/providers/google/tests sandbox/tests web/tests",
-    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts launcher/mod.ts plugins/providers/mod.ts plugins/providers/openai/mod.ts plugins/providers/openrouter/mod.ts plugins/providers/anthropic/mod.ts plugins/providers/google/mod.ts sandbox/mod.ts hosts/deno/mod.ts hosts/deno/bin.ts hosts/node/mod.ts hosts/node/mod-bun.ts hosts/node/bin.ts hosts/node/bin-bun.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts web/basic/mod.ts web/a2ui/mod.ts tools/generate-web-assets.ts tools/build-npm.ts tools/check-version.ts tools/packages.ts examples/deployment-smoke.ts examples/profile-surface-smoke.ts examples/acp-smoke.ts examples/skills-smoke.ts examples/containment-smoke.ts examples/authoring-smoke.ts examples/authoring-open-smoke.ts examples/providers-smoke.ts examples/web-onboarding-cdp-smoke.ts",
+    "check": "deno check stroma/packages/core/mod.ts rorqual/mod.ts launcher/mod.ts plugins/providers/mod.ts plugins/providers/openai/mod.ts plugins/providers/openrouter/mod.ts plugins/providers/anthropic/mod.ts plugins/providers/google/mod.ts sandbox/mod.ts hosts/deno/mod.ts hosts/deno/bin.ts hosts/node/mod.ts hosts/node/mod-bun.ts hosts/node/bin.ts hosts/node/bin-bun.ts platforms/deno/mod.ts platforms/node/mod.ts platforms/bun/mod.ts web/basic/mod.ts web/a2ui/mod.ts tools/generate-web-assets.ts tools/build-npm.ts tools/check-version.ts tools/packages.ts tools/publish-dry-run.ts examples/deployment-smoke.ts examples/profile-surface-smoke.ts examples/acp-smoke.ts examples/skills-smoke.ts examples/containment-smoke.ts examples/authoring-smoke.ts examples/authoring-open-smoke.ts examples/providers-smoke.ts examples/web-onboarding-cdp-smoke.ts",
     "generate:web": "deno run --allow-read=web,launcher --allow-write=web,launcher tools/generate-web-assets.ts",
     "check:no-host": "sh -c '! grep -RInE \"(Deno|Bun|process)[[:space:]]*[.[]|(^|[^[:alnum:]_$])(node|bun|cloudflare):|require[[:space:]]*\\(|globalThis[[:space:]]*\\.[[:space:]]*(Deno|Bun|process)|typeof[[:space:]]+(Deno|Bun|process)\" stroma/packages/core/mod.ts stroma/packages/core/src rorqual/mod.ts rorqual/src launcher/mod.ts launcher/src web/basic/src/mode.ts web/a2ui/src/mode.ts plugins/providers/mod.ts plugins/providers/openai plugins/providers/openrouter plugins/providers/anthropic plugins/providers/google sandbox/mod.ts sandbox/src --include=*.ts'",
     "check:no-deno": "deno task check:no-host",
@@ -107,6 +107,7 @@
     "example:deno:ui": "deno run --allow-env --allow-net --allow-read=\"$HOME/.agents,$HOME/.rorqual,.\" --allow-write=\"$HOME/.rorqual,.\" --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc hosts/deno/bin.ts web-basic",
     "example:node:ui": "node --import ./tools/node/examples.mjs hosts/node/bin.ts web-basic",
     "example:bun:ui": "PATH=\"$HOME/.bun/bin:$PATH\" bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts web-basic",
-    "build:npm": "deno run --allow-read --allow-write --allow-run --allow-env tools/build-npm.ts"
+    "build:npm": "deno run --allow-read --allow-write --allow-run --allow-env tools/build-npm.ts",
+    "publish:dry-run": "deno run --allow-read --allow-run --allow-env tools/publish-dry-run.ts"
   }
 }

@@ -26,7 +26,7 @@ import { a2uiComposition, type LaunchLayout, type RootOptions } from "@rorqual/l
 import { llmAudit, providerDeployment } from "@rorqual/providers"
 import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
 import process from "node:process"
-import { bunPlatform, type HostPlatform, nodePlatform } from "./platform.ts"
+import { bunHostPlatform, type HostPlatform, nodeHostPlatform } from "./platform.ts"
 
 /**
  * Allowlist de `shell` (D93): nombres exactos, sin rutas ni intérpretes.
@@ -255,13 +255,13 @@ function createContainmentProbe(
 }
 
 /** `RootOptions` del host Node. */
-export const rootOptions = createRootOptions(nodePlatform)
+export const rootOptions = createRootOptions(nodeHostPlatform)
 
 /** `RootOptions` del host Bun. */
-export const bunRootOptions = createRootOptions(bunPlatform)
+export const bunRootOptions = createRootOptions(bunHostPlatform)
 
 /** Probe de contención del host Node. */
-export const containmentProbe = createContainmentProbe(nodePlatform)
+export const containmentProbe = createContainmentProbe(nodeHostPlatform)
 
 /** Probe de contención del host Bun. */
-export const bunContainmentProbe = createContainmentProbe(bunPlatform)
+export const bunContainmentProbe = createContainmentProbe(bunHostPlatform)

@@ -1,4 +1,9 @@
-import type { ProviderContribution, ProviderErrorObserver, RoutePreset } from "@rorqual/harness"
+import type {
+  ProviderAdminTemplate,
+  ProviderContribution,
+  ProviderErrorObserver,
+  RoutePreset,
+} from "@rorqual/harness"
 import { OPENAI_AUTO, openAiAutoDialect } from "./auto.ts"
 import { openAiChatDialect, type OpenAiDialectOptions } from "./chat.ts"
 import { connectOpenAi } from "./connect.ts"
@@ -29,7 +34,7 @@ const OPENAI_ROUTE_ENDPOINTS = ["responses", "chat"] as const
 const COMPATIBLE_ROUTE_ENDPOINTS = ["chat"] as const
 
 /** Metadata de detección y fábrica de rutas configuradas, sin credencial implícita. */
-export const openAiTemplate = {
+export const openAiTemplate: ProviderAdminTemplate = {
   id: "openai",
   dialect: OPENAI_AUTO,
   baseUrl: OPENAI_BASE_URL,
@@ -58,7 +63,7 @@ export const openAiTemplate = {
 } as const
 
 /** Cada endpoint compatible es una ruta independiente; puede prescindir de credencial. */
-export const openAiCompatibleTemplate = {
+export const openAiCompatibleTemplate: ProviderAdminTemplate = {
   id: "openai-compatible",
   dialect: OPENAI_AUTO,
   credentialEnv: [] as readonly string[],

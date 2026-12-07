@@ -1,4 +1,9 @@
-import type { ProviderContribution, ProviderErrorObserver, RoutePreset } from "@rorqual/harness"
+import type {
+  ProviderAdminTemplate,
+  ProviderContribution,
+  ProviderErrorObserver,
+  RoutePreset,
+} from "@rorqual/harness"
 import { connectOpenRouter } from "./connect.ts"
 import { openRouterChatDialect, type OpenRouterDialectOptions } from "./dialect.ts"
 import { OPENROUTER_BASE_URL } from "./plugin.ts"
@@ -11,7 +16,7 @@ export function openRouterDialects(options: OpenRouterDialectOptions = {}): Prov
 }
 
 /** Plantilla de detección y fábrica de rutas sin credencial implícita. */
-export const openRouterTemplate = {
+export const openRouterTemplate: ProviderAdminTemplate = {
   id: "openrouter",
   dialect: OPENROUTER_CHAT,
   baseUrl: OPENROUTER_BASE_URL,

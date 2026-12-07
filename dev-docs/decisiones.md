@@ -2455,13 +2455,13 @@ y el silencio de aprobaciones; la prueba de la composición fija el default y el
 `@rorqual/harness-node`.** El cliente remoto y el paquete de protocolo salen del alcance de 0.1.0:
 la API HTTP de `serve` se documenta con un `openapi.json`, y un cliente, si aparece, se genera desde
 ahí. El SDK es la fachada `createAgent` del harness, con un `Platform` inyectado; su empaquetado
-—subpath `@rorqual/harness/agent` o paquete `@rorqual/agent`— queda en SDK-1. El arnés de Bun deja
-de ser paquete: `@rorqual/harness-node` publica los arneses de Node y Bun en un solo paquete npm,
-con dos `bin` o uno que detecta el runtime. `@rorqual/platform-bun` se conserva para el SDK embebido
-y el subpath de Bun. Los clientes web se diseñan como paquetes `web-basic`/`web-a2ui` en
-[`web-paquetes.md`](web-paquetes.md); su reparto no se decide aquí. El mapa base queda en diez
-paquetes y quince publicaciones si SDK-1 elige el subpath; con los dos paquetes web, en doce y
-diecinueve, provisional hasta esa decisión.
+—subpath `@rorqual/harness/agent` o paquete `@rorqual/agent`— queda en SDK-1 (D314: subpath). El
+arnés de Bun deja de ser paquete: `@rorqual/harness-node` publica los arneses de Node y Bun en un
+solo paquete npm, con dos `bin` o uno que detecta el runtime. `@rorqual/platform-bun` se conserva
+para el SDK embebido y el subpath de Bun. Los clientes web se diseñan como paquetes
+`web-basic`/`web-a2ui` en [`web-paquetes.md`](web-paquetes.md); su reparto no se decide aquí. El
+mapa base queda en diez paquetes y quince publicaciones si SDK-1 elige el subpath; con los dos
+paquetes web, en doce y diecinueve, provisional hasta esa decisión (D314: subpath).
 
 **Por qué.** El cliente remoto era un segundo producto, con otro consumidor, otro grafo y su propio
 trabajo de extracción; el paquete de protocolo solo existía para desacoplarlo del harness y, sin
@@ -2547,5 +2547,39 @@ instalado.
 
 **Deuda.** La copia de `/lib/*` hasta `@rorqual/webui`; el build npm de los web (hoy TypeScript); el
 script de release (la matriz de `distribucion.md` §8 se ejecuta completa a mano hasta que exista);
-el `--allow-slow-types` mientras la ampliación de `@stroma/core` no tenga una forma que JSR acepte y
-la API de proveedores no declare sus tipos; y SDK-1.
+**P61** (el módulo ambiental de `@stroma/core` obliga a `--allow-slow-types` en el arnés; la API de
+proveedores ya declara sus tipos y el flag es política hasta que P61 se cierre); y SDK-1, que D314
+cierra.
+
+## SDK-1: `createAgent` es un subpath del harness (D314)
+
+**D314 · `createAgent` es `@rorqual/harness/agent`; no hay paquete `@rorqual/agent`.** Cierra SDK-1.
+El mapa se queda en **diez paquetes y quince publicaciones** (doce y diecinueve con los web): el
+subpath no suma paquete ni publicación. El subpath se declara en `exports` cuando exista la fachada;
+su composición, su versión, la resolución de aprobaciones y su cierre siguen en SDK-2–SDK-7.
+
+**Por qué.** La fachada vive encima del harness y necesita `Context`, el agente, las tools y el
+store de sesiones; un paquete propio dependería de `@rorqual/harness` igual y añadiría una
+publicación que mantener en lockstep sin ahorrar instalación. Un subpath comparte versión y tag con
+la familia (invariante 1) y el consumidor que no lo usa no lo carga: `@rorqual/harness` no importa
+`./agent` desde la raíz. La opción de publicarlo desde el lanzador se descarta porque arrastraría el
+CLI al SDK. El precio es que la raíz del harness pasa a ser la puerta de una fachada de más nivel;
+se acota exigiendo que `./agent` solo importe `@stroma/core` y `@rorqual/harness`, sin lanzador,
+plataforma, sandbox ni plugins.
+
+**Lo que se asume.** El subpath no se declara antes de existir: un `exports` a un módulo ausente
+rompe el publish. Cuando la fachada llegue, `deno.json` y `package.json` declaran `"./agent"` y
+`check:version` lo exige. SDK-2 (composición mínima) y SDK-4 (aprobaciones) siguen abiertas y no
+bloquean el mapa.
+
+**Validación.** No aplica: es una decisión de empaquetado. Se verifica cuando exista la fachada, con
+`deno publish --dry-run` y `npm pack` mostrando `"./agent"` y con un consumidor que importe
+`@rorqual/harness/agent` sin arrastrar el lanzador.
+
+**Deuda.** **P61 · Los slow types del arnés por el módulo ambiental de `@stroma/core`.**
+`contracts.ts` declara `declare module "@stroma/core"` para ampliar los servicios, y JSR rechaza los
+módulos ambientales (`unsupported-ambient-module`). Condición de cierre: la ampliación de servicios
+tiene una forma que JSR acepta y `deno publish --dry-run` de `@rorqual/harness` termina en 0 sin
+`--allow-slow-types`. Mientras tanto el arnés publica con el flag. `@rorqual/providers` ya no tiene
+este problema: sus tipos públicos son explícitos y su dry-run pasa sin el flag, pero el release lo
+publica igual con `--allow-slow-types` por política hasta que P61 se cierre.

@@ -6,6 +6,8 @@ import {
   type LlmCache,
   type LlmTransport,
   managedModelService,
+  type ModelService,
+  type ProviderAdmin,
   providerAdmin,
   type ProviderConfig,
 } from "@rorqual/harness"
@@ -27,6 +29,12 @@ function logResponseError(info: { readonly status: number; readonly body: string
   console.error(`llm: HTTP ${info.status} ${body}`)
 }
 
+/** Lo que el despliegue entrega al arnés: el servicio de modelos y su administración. */
+export interface ProviderDeployment {
+  readonly models: ModelService
+  readonly admin: ProviderAdmin
+}
+
 /** El host conserva los puertos y la administración fuera del árbol de sesión. */
 export function providerDeployment(options: {
   readonly home?: string
@@ -35,7 +43,7 @@ export function providerDeployment(options: {
   readonly credentials: Credentials
   readonly transport: LlmTransport
   readonly cache?: LlmCache
-}) {
+}): ProviderDeployment {
   const templates = [
     openAiTemplate,
     openRouterTemplate,

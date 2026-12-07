@@ -1,4 +1,9 @@
-import type { ProviderContribution, ProviderErrorObserver, RoutePreset } from "@rorqual/harness"
+import type {
+  ProviderAdminTemplate,
+  ProviderContribution,
+  ProviderErrorObserver,
+  RoutePreset,
+} from "@rorqual/harness"
 import { connectAnthropic } from "./connect.ts"
 import { type AnthropicDialectOptions, anthropicMessagesDialect } from "./dialect.ts"
 import { ANTHROPIC_BASE_URL, ANTHROPIC_VERSION } from "./plugin.ts"
@@ -10,7 +15,7 @@ export function anthropicDialects(options: AnthropicDialectOptions = {}): Provid
 }
 
 /** Plantilla de detección y fábrica de rutas sin credencial implícita. */
-export const anthropicTemplate = {
+export const anthropicTemplate: ProviderAdminTemplate = {
   id: "anthropic",
   dialect: ANTHROPIC_MESSAGES,
   baseUrl: ANTHROPIC_BASE_URL,

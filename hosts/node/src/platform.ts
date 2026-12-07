@@ -69,7 +69,7 @@ export interface HostPlatform {
 }
 
 /** Puertos del host Node. */
-export const nodePlatform: HostPlatform = {
+export const nodeHostPlatform: HostPlatform = {
   name: "node",
   fileSystem: nodeFileSystem,
   pathStyle: nodePathStyle,
@@ -87,7 +87,7 @@ export const nodePlatform: HostPlatform = {
 }
 
 /** Puertos del host Bun. */
-export const bunPlatform: HostPlatform = {
+export const bunHostPlatform: HostPlatform = {
   name: "bun",
   fileSystem: bunFileSystem,
   pathStyle: bunPathStyle,

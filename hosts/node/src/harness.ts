@@ -9,7 +9,7 @@ import { type OutputPort, profileReader, resolveHome } from "@rorqual/harness"
 import { defaultModes, mergeModes, signalDriver, type WebAddon } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import { createAssetHandler } from "./assets.ts"
-import { bunPlatform, type HostPlatform, nodePlatform } from "./platform.ts"
+import { bunHostPlatform, type HostPlatform, nodeHostPlatform } from "./platform.ts"
 import process from "node:process"
 
 export interface HarnessOptions {
@@ -107,10 +107,10 @@ export type BunHarnessOptions = HarnessOptions
 
 /** Arnés de Node. */
 export function createNodeHarness(options: HarnessOptions = {}): Harness<LauncherPorts> {
-  return createHarness(nodePlatform, options)
+  return createHarness(nodeHostPlatform, options)
 }
 
 /** Arnés de Bun. */
 export function createBunHarness(options: HarnessOptions = {}): Harness<LauncherPorts> {
-  return createHarness(bunPlatform, options)
+  return createHarness(bunHostPlatform, options)
 }
