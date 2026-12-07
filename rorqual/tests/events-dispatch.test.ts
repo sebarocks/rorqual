@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert"
-import { type Component, Context } from "@rorqual/stroma"
+import { type Component, Context } from "../src/contracts.ts"
 import {
   eventsComponent,
   type EventsOptions,

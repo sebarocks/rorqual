@@ -1,6 +1,6 @@
 /** Ciclo de `launch`: presentación, códigos de salida y entrega al driver (M15.1). */
 import { assertEquals } from "@std/assert"
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../src/app.ts"
 import type { SandboxBackend, SandboxVerdict } from "@rorqual/harness"
 import { launch } from "../src/launch.ts"
 import { defaultModes } from "../src/modes/modes.ts"

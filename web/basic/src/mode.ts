@@ -11,7 +11,7 @@
  * (`GET /auth/launch?t=…`) que deja la cookie `HttpOnly` y redirige al cliente. `--anonymous` monta
  * `identity.none` y no emite enlace. Sin `--ui`: el cliente vive en el mismo carrier.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "@rorqual/launcher"
 import {
   approvalRoutesComponent,
   approvalRulesRoutesComponent,

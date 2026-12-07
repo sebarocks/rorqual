@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/contracts.ts"
 import {
   agentComponent,
   APPROVAL_PROMPT,

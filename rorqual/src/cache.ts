@@ -10,7 +10,7 @@
  * en `<home>/providers/<id>/models.json`— y el filesystem es el puerto de sesiones, que ya tiene
  * `ensureDirectory`, `rename` y `remove`. El kernel no conoce ninguna ruta.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "./contracts.ts"
 import type { LlmCache } from "./contracts.ts"
 import { HarnessError } from "./errors.ts"
 

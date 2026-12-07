@@ -8,7 +8,7 @@
  * El ranking es léxico y sin dependencias: coincidencia exacta de nombre, prefijo, subcadena y
  * tokens de la descripción. BM25 y los índices propios quedan para P15 si el léxico no alcanza.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type { ToolDefinition } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 

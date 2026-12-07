@@ -5,7 +5,7 @@
  * declarado e instalado— y un artefacto no puede pisar un modo de primera parte.
  */
 import { assertEquals, assertRejects } from "@std/assert"
-import type { ModuleImporter } from "@rorqual/stroma"
+import type { ModuleImporter } from "../src/app.ts"
 import {
   type ArtifactTree,
   artifactTreeHash,

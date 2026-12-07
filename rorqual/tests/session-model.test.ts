@@ -5,7 +5,7 @@
  * catálogo, y dos sesiones pueden correr modelos distintos en el mismo store.
  */
 import { assert, assertEquals } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/contracts.ts"
 import {
   eventsComponent,
   type Llm,

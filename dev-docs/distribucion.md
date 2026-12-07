@@ -176,12 +176,10 @@ sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el consu
    paquete suelto a mano.
 6. **El artefacto se prueba**, no solo el fuente: `build:npm`, `npm pack`, una instalación limpia
    desde el registro y un smoke contra `dist/`. `deno task smoke:artifacts` cubre la parte local.
-7. **JSR sin slow types** salvo `@rorqual/harness`, por **P61**: el
-   `declare module "@rorqual/stroma"` de `contracts.ts` es un módulo ambiental que JSR rechaza.
-   `@rorqual/providers` ya declara sus tipos públicos y su dry-run pasa sin el flag, pero el release
-   lo publica igual con `--allow-slow-types` por política mientras P61 siga abierta. El resto
-   publica sin el flag. Condición de cierre de P61: la ampliación de servicios adopta una forma que
-   JSR acepta y el dry-run del arnés termina en 0 sin `--allow-slow-types`.
+7. **JSR sin slow types**. P61 quedó cerrada: el arnés ya no usa la ampliación global de tipos;
+   `@rorqual/stroma` se especializa con un mapa explícito en `contracts.ts` y el lanzador repite el
+   patrón con `LauncherServices`. Los nueve paquetes JSR pasan el dry-run sin `--allow-slow-types`;
+   ninguno lo publica.
 8. **Scope reclamado**: `@rorqual` en los dos registros. El paquete de Stroma vive ahí como
    `@rorqual/stroma` (D315); no hay un scope `@stroma` en uso. Si el scope está tomado, se renombra
    antes de publicar, no después.
@@ -194,9 +192,7 @@ sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el consu
    smoke del artefacto (`smoke:artifacts`) y los dry-runs de JSR y npm. No exige el tag, así que se
    puede ensayar antes de etiquetar.
 3. `deno task release`: repite los chequeos y publica. Exige el tag `vX.Y.Z` sobre `HEAD` y un árbol
-   limpio. Publica en JSR y npm en orden de dependencias, por paquete: `@rorqual/harness` y
-   `@rorqual/providers` llevan `--allow-slow-types` (P61) y el resto no. No usa `deno publish` desde
-   la raíz justamente para no aplicar ese flag a todos.
+   limpio. Publica en JSR y npm en orden de dependencias, por paquete, sin flags de slow types.
 4. Instalar desde los registros en directorios limpios (Deno, Node y Bun) y correr un smoke. Es el
    criterio de cierre de P10.6.
 5. Si un paso falla después de publicar el primero, **no** se publica el resto: se arregla y se
@@ -215,8 +211,8 @@ versión); después se configura trusted publishing para el release desde CI.
 - `deno task build:npm` en 0; cada uno de los diez `dist/` tiene su `mod.js` y su `mod.d.ts`, y las
   declaraciones no referencian `.ts`.
 - `deno task publish:dry-run` en 0; revisar que la lista de archivos de cada paquete JSR no incluya
-  tests ni `dist/`, y que el arnés y proveedores lleven el flag de P61. El `package.json` sí viaja
-  en los paquetes que lo tienen: JSR lo usa para metadatos y compatibilidad.
+  tests ni `dist/`, y que ningún paquete lleve `--allow-slow-types`. El `package.json` sí viaja en
+  los paquetes que lo tienen: JSR lo usa para metadatos y compatibilidad.
 - `npm publish --dry-run` por paquete; revisar el tarball con `npm pack` y que no lleve tests ni
   `src/`.
 - `deno task smoke:artifacts`: empaqueta los diez paquetes, los instala en un directorio limpio y
@@ -270,11 +266,10 @@ versión); después se configura trusted publishing para el release desde CI.
 - **Implementado en D313**: el paquete de proveedores, el fin de `hosts/shared`, la retirada de
   `harness-bun`, los diez artefactos npm (web incluidos), los `bin` y los `publish: false`.
 - **Implementado en el corte de release**: `tools/release.ts`, `tools/artifact-smoke.ts`, el subpath
-  `./bin` de `harness-deno` y el build npm de los clientes web.
-- **Deuda**: **P61** (el módulo ambiental de `@rorqual/stroma` que obliga a `--allow-slow-types` en
-  el arnés; proveedores lleva el flag por política), la duplicación de `/lib/*` hasta
-  `@rorqual/webui`, la copia del núcleo A2UI en el lanzador y el descubrimiento opcional en
-  Deno/JSR. Se registran como `P` cuando se implemente.
+  `./bin` de `harness-deno`, el build npm de los clientes web y el cierre de **P61** con las
+  fachadas `contracts.ts`/`launcher/src/app.ts` sin ampliación global de tipos.
+- **Deuda**: la duplicación de `/lib/*` hasta `@rorqual/webui`, la copia del núcleo A2UI en el
+  lanzador y el descubrimiento opcional en Deno/JSR. Se registran como `P` cuando se implemente.
 - **Se pierde** la propiedad "lo que se lee es lo que corre" en el artefacto npm. Se conserva en el
   JSR, que sigue publicando TypeScript.
 - **No se toca** el código del kernel ni de Stroma: la decisión es de empaquetado. El paquete de

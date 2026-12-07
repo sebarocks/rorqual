@@ -11,7 +11,7 @@
  * parámetro del escenario, así que no exige tocar el runner.
  */
 import { assert, assertEquals, assertNotEquals, assertRejects } from "@std/assert"
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../src/contracts.ts"
 import {
   compactionComponent,
   promptComponent,

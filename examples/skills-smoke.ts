@@ -6,7 +6,7 @@
  * Cruza el puerto real de filesystem de Deno con el descubrimiento, la sección `skills` del prompt y
  * `load_skill` con sus recursos. Usa un LLM simulado: no requiere credenciales ni red.
  */
-import { Context } from "@rorqual/stroma"
+import { Context } from "@rorqual/harness"
 import {
   agentComponent,
   type Llm,

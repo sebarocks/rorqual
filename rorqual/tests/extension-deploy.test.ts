@@ -10,7 +10,7 @@
  * escritura y la importación reales de cada runtime.
  */
 import { assert, assertEquals, assertRejects } from "@std/assert"
-import { type Component, Context, type ModuleImporter } from "@rorqual/stroma"
+import { type Component, Context, type ModuleImporter } from "../src/contracts.ts"
 import {
   agentComponent,
   analyzeSource,

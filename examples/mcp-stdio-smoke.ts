@@ -7,7 +7,7 @@
  *
  *   deno task smoke:mcp
  */
-import { Context } from "@rorqual/stroma"
+import { Context } from "@rorqual/harness"
 import {
   approvalComponent,
   createMcpClient,

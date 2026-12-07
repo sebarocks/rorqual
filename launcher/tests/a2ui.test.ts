@@ -13,7 +13,7 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/app.ts"
 import type { Message } from "@rorqual/harness"
 import { HarnessError, memorySessionProvider, toolsProvider } from "@rorqual/harness"
 import catalogDocument from "../src/a2ui/catalog.json" with { type: "json" }
@@ -219,7 +219,9 @@ Deno.test("a2ui: la composición monta render-ui antes del agente", () => {
   assert(ids.includes("fs-tools"))
   // La ruta de acciones resuelve contra el servicio que publica el componente (D295).
   const renderUi = nodes.find((node) => node.id === "render-ui")
-  assert(renderUi?.component.provide?.includes("a2ui") === true)
+  assert(
+    (renderUi?.component.provide as readonly string[] | undefined)?.includes("a2ui") === true,
+  )
 })
 
 Deno.test("a2ui: el perfil sembrado declara la composición a2ui", () => {

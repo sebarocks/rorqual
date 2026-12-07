@@ -1,6 +1,6 @@
 /** Montaje del árbol raíz y de los modos, y fallos cerrados (M15.1). */
 import { assertEquals, assertRejects } from "@std/assert"
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../src/app.ts"
 import { parse } from "../src/args.ts"
 import { compose, readSelection, resolveComposition } from "../src/compose.ts"
 import { LauncherError } from "../src/errors.ts"

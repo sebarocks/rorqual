@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/contracts.ts"
 import { type LlmStreamEvent, memorySessionProvider, openAiCompatibleProvider } from "../mod.ts"
 import "../src/contracts.ts"
 

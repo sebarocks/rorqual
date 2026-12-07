@@ -6,7 +6,7 @@
  * salida es la de siempre, y con trozos no se duplica el contenido al cerrar el turno.
  */
 import { assertEquals } from "@std/assert"
-import { type Component, Context } from "@rorqual/stroma"
+import { type Component, Context } from "../src/contracts.ts"
 import {
   APPROVAL_PROMPT,
   cliComponent,

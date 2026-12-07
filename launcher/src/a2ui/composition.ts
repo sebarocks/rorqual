@@ -23,6 +23,7 @@ import type {
   SessionCompositionEntry,
 } from "@rorqual/harness"
 import { capabilitiesComposition, sessionNode } from "@rorqual/harness"
+import { asHarnessComponent } from "../app.ts"
 import { renderUiComponent } from "./tool.ts"
 
 /** Entrada `a2ui`: el agente de trabajo con el canal de superficies y sin preguntas por defecto. */
@@ -39,7 +40,7 @@ export function a2uiComposition(
     options: (raw: CapabilityOptions) => autoApproval(base.options?.(raw) ?? raw),
     build(settings) {
       const nodes = base.build(settings)
-      const renderUi = sessionNode("render-ui", renderUiComponent())
+      const renderUi = sessionNode("render-ui", asHarnessComponent(renderUiComponent()))
       const agent = nodes.findIndex((node) => node.id === "agent")
       return agent === -1
         ? [...nodes, renderUi]

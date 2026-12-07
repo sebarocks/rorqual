@@ -1,4 +1,4 @@
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "./contracts.ts"
 import type { HarnessEventStream, SessionLease } from "./contracts.ts"
 import { HarnessError } from "./errors.ts"
 

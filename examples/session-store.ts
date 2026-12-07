@@ -8,7 +8,7 @@
  *
  *   deno task smoke:store
  */
-import { Context } from "@rorqual/stroma"
+import { Context } from "@rorqual/harness"
 import {
   eventsComponent,
   type Llm,

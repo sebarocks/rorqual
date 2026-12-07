@@ -1,9 +1,20 @@
 // deno-lint-ignore-file no-slow-types
 
-import type { Component, Context, Services } from "@rorqual/stroma"
+import {
+  type Component as StromaComponent,
+  Context as StromaContext,
+  type EffectIterator,
+  type Fiber,
+} from "@rorqual/stroma"
 import type { Commands } from "./commands.ts"
 import type { HarnessErrorCode } from "./errors.ts"
 import type { Presenter } from "./presenter.ts"
+
+// Fachada de Stroma para el harness: conserva el resto de los símbolos y especializa los tipos que
+// dependen de las service keys de Rorqual. La ampliación global de tipos no es publicable en JSR
+// (P61); el mapa explícito vive en este módulo.
+export { Fiber, FiberState, LifecycleEvent, Loader, normalizeComponent } from "@rorqual/stroma"
+export type { ComponentEntry, ModuleImporter } from "@rorqual/stroma"
 
 /**
  * Sobre de replay del proveedor, adjunto a un mensaje `assistant` (M1b; D272).
@@ -1352,7 +1363,7 @@ export interface ManagedSession extends SessionInfo {
    * store. Esta lectura es esa puerta: no monta nada (si el servicio no está, la sesión ya estaba
    * construida y su composición no lo publica) y no expone el `Context`, solo el valor pedido.
    */
-  service<K extends keyof Services & string>(key: K): Services[K] | undefined
+  service<K extends string>(key: K): K extends keyof Services ? Services[K] : unknown
   dispose(): Promise<void>
 }
 
@@ -3958,57 +3969,95 @@ export interface SkillsService {
   reload(): Promise<readonly SkillSummary[]>
 }
 
-// La ampliación es el mecanismo previsto por Stroma para que la app tipifique sus service keys.
-// deno-lint-ignore no-slow-types
-declare module "@rorqual/stroma" {
-  interface Services {
-    /** Resolver de modelos de la raíz (D275); reemplaza al `llm` obligatorio por proceso. */
-    models: ModelService
-    /** Dialectos registrados por los plugins de proveedor (M0a). */
-    "llm.dialects": LlmDialects
-    /** Rutas registradas por los plugins de proveedor (M0a). */
-    "llm.routes": LlmRoutes
-    /** Catálogos aportados por los plugins, por id de plugin (M0a). */
-    "llm.catalog": LlmCatalog
-    /** Transporte HTTP de origen fijo (M0b). */
-    "llm.transport": LlmTransport
-    /** Almacén namespaced de snapshots (M0b). */
-    "llm.cache": LlmCache
-    llm: Llm
-    tools: ToolSet
-    session: Session
-    agent: Agent
-    prompt: PromptService
-    tokenMeter: TokenMeter
-    compaction: CompactionService
-    sessionStore: SessionStore
-    sessionRuns: SessionRuns
-    events: HarnessEvents
-    runManager: RunManager
-    cli: Cli
-    acp: AcpServer
-    commands: Commands
-    presenter: Presenter
-    http: HttpCarrier
-    "http.trust": HttpInterceptor
-    "http.identity": HttpInterceptor
-    "http.access": HttpInterceptor
-    "http.limits": HttpInterceptor
-    "http.cors": HttpInterceptor
-    "http.wire": HttpWire
-    "http.observe": HttpObserve
-    fs: FsService
-    approval: ApprovalService
-    approvalRules: ApprovalRuleStore
-    containment: ContainmentService
-    skills: SkillsService
-    subagent: SubagentService
-    shell: ShellService
-    web: WebService
-    extensions: Extensions
-    /** Archivos del árbol del artefacto que corre en esta fiber (D210). */
-    artifact: ArtifactReader
-  }
+/**
+ * Mapa explícito de las service keys de Rorqual.
+ *
+ * Stroma deja `Services` vacío y la app lo aumenta con `declare module`; JSR rechaza esa
+ * ampliación global (P61). En su lugar, el mapa vive aquí y los alias `Context`/`Component` lo
+ * aplican en el harness.
+ */
+export interface RorqualServices {
+  /** Resolver de modelos de la raíz (D275); reemplaza al `llm` obligatorio por proceso. */
+  models: ModelService
+  /** Dialectos registrados por los plugins de proveedor (M0a). */
+  "llm.dialects": LlmDialects
+  /** Rutas registradas por los plugins de proveedor (M0a). */
+  "llm.routes": LlmRoutes
+  /** Catálogos aportados por los plugins, por id de plugin (M0a). */
+  "llm.catalog": LlmCatalog
+  /** Transporte HTTP de origen fijo (M0b). */
+  "llm.transport": LlmTransport
+  /** Almacén namespaced de snapshots (M0b). */
+  "llm.cache": LlmCache
+  llm: Llm
+  tools: ToolSet
+  session: Session
+  agent: Agent
+  prompt: PromptService
+  tokenMeter: TokenMeter
+  compaction: CompactionService
+  sessionStore: SessionStore
+  sessionRuns: SessionRuns
+  events: HarnessEvents
+  runManager: RunManager
+  cli: Cli
+  acp: AcpServer
+  commands: Commands
+  presenter: Presenter
+  http: HttpCarrier
+  "http.trust": HttpInterceptor
+  "http.identity": HttpInterceptor
+  "http.access": HttpInterceptor
+  "http.limits": HttpInterceptor
+  "http.cors": HttpInterceptor
+  "http.wire": HttpWire
+  "http.observe": HttpObserve
+  fs: FsService
+  approval: ApprovalService
+  approvalRules: ApprovalRuleStore
+  containment: ContainmentService
+  skills: SkillsService
+  subagent: SubagentService
+  shell: ShellService
+  web: WebService
+  extensions: Extensions
+  /** Archivos del árbol del artefacto que corre en esta fiber (D210). */
+  artifact: ArtifactReader
 }
 
-export type RorqualServices = Services
+/** Alias que usan las firmas históricas del harness. */
+export type Services = RorqualServices
+
+/** Key de dependencia del mapa de Rorqual. */
+export type DependencyKey = keyof RorqualServices & string
+
+/**
+ * Contexto con las service keys de Rorqual.
+ *
+ * La intersección añade las propiedades mediadas (`ctx.models`, `ctx.fs`, …) y especializa `use`
+ * para aceptar los componentes tipados de este paquete. El valor se crea con `Context.create()`.
+ */
+export type Context = StromaContext & RorqualServices & {
+  readonly root: Context
+  derive(): Context
+  use(component: Component, config?: unknown): Fiber
+}
+
+/** Constructor del contexto: solo se usa la fábrica estática de Stroma. */
+export const Context = StromaContext as unknown as { create(): Context }
+
+/** Componente de Rorqual: publica y consume keys del mapa explícito. */
+export type Component =
+  & Omit<
+    StromaComponent,
+    "inject" | "optional" | "provide" | "apply"
+  >
+  & {
+    readonly inject: readonly DependencyKey[]
+    readonly optional?: readonly DependencyKey[]
+    readonly provide: readonly DependencyKey[]
+    readonly apply: (
+      ctx: Context,
+      config: unknown,
+    ) => EffectIterator | Promise<EffectIterator>
+  }

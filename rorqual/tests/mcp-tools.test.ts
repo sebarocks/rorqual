@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert"
-import { type Component, Context, FiberState } from "@rorqual/stroma"
+import { type Component, Context, FiberState } from "../src/contracts.ts"
 import {
   approvalComponent,
   type ContainmentService,

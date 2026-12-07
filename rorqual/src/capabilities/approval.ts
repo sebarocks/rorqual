@@ -56,7 +56,7 @@
  * reloj no permitiría avanzar una espera, y un plazo corto (`timeoutMs`) prueba lo mismo sin
  * inventar una abstracción. `createId` sí es inyectable, para ids deterministas en las pruebas.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import { isJsonSerializable, UNSERIALIZABLE } from "../contracts.ts"
 import type {
   ApprovalAudit,

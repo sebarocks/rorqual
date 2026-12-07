@@ -6,7 +6,7 @@
  * presupuesto con truncado y falla suave sin puerto o con archivos ilegibles.
  */
 import { assert, assertEquals } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/contracts.ts"
 import {
   agentComponent,
   defaultComposition,
@@ -61,7 +61,7 @@ function notFound(): Error {
 
 async function open(
   fileSystem: MemorySessionFileSystem,
-  composition: readonly import("@rorqual/stroma").Component[],
+  composition: readonly import("../src/contracts.ts").Component[],
   options: { workspace?: string } = {},
 ): Promise<Context> {
   const ctx = Context.create()

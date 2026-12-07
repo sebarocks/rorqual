@@ -14,7 +14,7 @@
  * 3. Nada de estado fuera del store: el turno en vuelo es lo único que vive aquí, y se drena antes
  *    de responder.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import { HARNESS_VERSION } from "../version.ts"
 import type { AcpServer } from "../contracts.ts"
 import type { StdinPort } from "../cli.ts"

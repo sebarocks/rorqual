@@ -8,7 +8,7 @@
  * versión funciona sin que el servicio interprete el token.
  */
 import { assert, assertEquals } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/contracts.ts"
 import {
   asFsVersion,
   capabilitiesComposition,

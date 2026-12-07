@@ -33,6 +33,7 @@ export {
   usageError,
 } from "./src/errors.ts"
 export { profileSurfaceComponents } from "./src/profile-surface.ts"
+export type { Component } from "./src/app.ts"
 export { requireWebDefault } from "./src/provider-preflight.ts"
 export { createToken } from "./src/token.ts"
 export {

@@ -1,4 +1,4 @@
-import type { Context } from "@rorqual/stroma"
+import type { Context } from "@rorqual/harness"
 import type { Counter } from "./services.ts"
 
 /** Componente local: publica `counter`. */

@@ -2601,8 +2601,8 @@ después. A cambio, hay un solo scope que reclamar y una sola identidad en los d
 **Lo que se asume.** `@rorqual/stroma` es el nombre publicado, no `@rorqual/stroma-core`: el paquete
 es el runtime completo y el directorio `stroma/packages/core` conserva su nombre interno. El scope
 `@stroma` de JSR se retira o se deja reservado sin paquetes. `check:version` y el mapa declaran
-`@rorqual/stroma`; el resto de paquetes dependen de ese nombre. P61 sigue vigente con el nombre
-nuevo: el módulo ambiental de `@rorqual/stroma` obliga a `--allow-slow-types` en el arnés.
+`@rorqual/stroma`; el resto de paquetes dependen de ese nombre. P61 se cierra en D316: la ampliación
+global de tipos se sustituye por mapas explícitos y ningún paquete publica con `--allow-slow-types`.
 
 **Validación.** `deno task check:version` en 0 (12 paquetes, 9 JSR, 10 npm); `deno task build:npm`
 con los diez artefactos; `deno task smoke:artifacts` en 0; `deno task publish:dry-run` con los nueve
@@ -2610,3 +2610,26 @@ JSR; `deno task verify` en 0.
 
 **Deuda.** Si Stroma se publica como producto independiente, el nombre `@rorqual/stroma` es el que
 habrá que migrar. El scope `@stroma` de JSR queda sin uso.
+
+## P61 cerrada: servicios sin ampliación global (D316)
+
+**D316 · P61 se cierra con mapas de servicios explícitos, sin `declare module`.** `RorqualServices`
+y `LauncherServices` viven en `contracts.ts` y `launcher/src/app.ts`; `Context` y `Component` son
+alias que aplican esos mapas, y las importaciones internas pasan por esas fachadas. JSR ya no ve una
+modificación de tipos globales y los nueve paquetes publican sin `--allow-slow-types`.
+
+**Por qué.** JSR rechazaba `declare module "@rorqual/stroma"` con `globalTypeAugmentation`, un error
+duro que `--allow-slow-types` no cubre. El mapa explícito conserva el tipado de las service keys y
+la dirección de dependencias: el arnés no depende del lanzador, y el lanzador añade `a2ui` sin tocar
+el mapa de Rorqual.
+
+**Lo que se asume.** `Context`/`Component` de la fachada son los tipos públicos; `Context.create()`
+sigue siendo la fábrica. Los componentes del lanzador son componentes del arnés; `a2ui` se publica y
+se lee por `session.service("a2ui")`, no por una propiedad del contexto.
+
+**Validación.** `deno task verify` en 0; `deno task build:npm` con los diez artefactos;
+`deno task smoke:artifacts` en 0; `deno task publish:dry-run` con los nueve JSR sin
+`--allow-slow-types`.
+
+**Deuda.** Ninguna para P61. Los tipos de `Context` se especializan por paquete; un tercero que
+quiera services propios puede repetir el patrón de fachada.

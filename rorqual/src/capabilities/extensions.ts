@@ -25,7 +25,7 @@ import {
   FiberState,
   Loader,
   type ModuleImporter,
-} from "@rorqual/stroma"
+} from "../contracts.ts"
 import type {
   ArtifactTree,
   ExtensionFormat,

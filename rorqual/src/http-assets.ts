@@ -7,7 +7,7 @@
  * sirva el cliente del modo `web`. Las rutas API (`/sessions`, `/health`, `/auth`,
  * `/approval-rules`) sin match responden 404 con el sobre, no el shell.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "./contracts.ts"
 
 export interface UiAssets {
   /** Handler de assets del host: resuelve `/`, `/app.js`, `/lib/…` o 404. */

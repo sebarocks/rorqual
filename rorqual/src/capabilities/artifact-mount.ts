@@ -14,7 +14,7 @@ import {
   type Context,
   type ModuleImporter,
   normalizeComponent,
-} from "@rorqual/stroma"
+} from "../contracts.ts"
 import type { ArtifactTree } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { readArtifactFile } from "./artifact-tree.ts"
@@ -81,6 +81,6 @@ export function artifactImporter(
     const module = await load(url)
     const tree = trees.get(url)
     if (tree === undefined) return module
-    return withArtifactKey(await normalizeComponent(module), tree)
+    return withArtifactKey(await normalizeComponent(module) as unknown as Component, tree)
   }
 }

@@ -11,8 +11,8 @@
  * devuelve el último snapshot persistido de una superficie para `read_ui` (el reenvío `@ui:` del
  * cliente queda diferido).
  *
- * La clave `a2ui` se declara aquí con la ampliación que Stroma prevé para las service keys de la
- * aplicación; el arnés no la conoce y no la necesita.
+ * La clave `a2ui` forma parte de `LauncherServices` en `app.ts`; el arnés no la conoce y no la
+ * necesita.
  */
 
 /** Acción declarada por un componente vivo de una superficie. */
@@ -63,11 +63,4 @@ export interface A2uiSurfaces {
    * que la superficie viva del store puede haber sido rechazada o no existir en esta vida.
    */
   snapshotOf(surfaceId: string): A2uiSnapshot | undefined
-}
-
-declare module "@rorqual/stroma" {
-  interface Services {
-    /** Superficies A2UI vivas de la sesión (D295, D296). */
-    a2ui: A2uiSurfaces
-  }
 }

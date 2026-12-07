@@ -13,7 +13,7 @@
  *
  * Es el único smoke de despliegue: los contratos de plataforma ya ejercitan el store de Node y Bun.
  */
-import { Context } from "@rorqual/stroma"
+import { Context } from "@rorqual/harness"
 import {
   agentComponent,
   type CreateComponentInput,

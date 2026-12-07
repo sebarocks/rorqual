@@ -1,4 +1,4 @@
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "./contracts.ts"
 import { stringifyResult } from "./result.ts"
 import type {
   Agent,

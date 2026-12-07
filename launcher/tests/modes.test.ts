@@ -1,6 +1,6 @@
 /** Modos `ask`, `profile`, `repl` y `serve` de extremo a extremo con puertos falsos (M15.1). */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
-import type { Component, Context } from "@rorqual/stroma"
+import type { Component, Context } from "../src/app.ts"
 import { artifactTreeHash, readArtifactTree } from "@rorqual/harness"
 import type {
   ArtifactObject,

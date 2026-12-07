@@ -9,7 +9,7 @@
  * `--anonymous`, el modo genera 32 bytes hex, los imprime y los usa como credencial
  * Bearer. `--anonymous` monta `identity.none` y exige bind loopback.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../app.ts"
 import {
   approvalRoutesComponent,
   approvalRulesRoutesComponent,

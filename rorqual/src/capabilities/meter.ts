@@ -9,7 +9,7 @@
  * La ventana se toma de `options.contextWindowTokens` o de la metadata que declara el proveedor
  * (`llm.model.contextWindow`). No hay catálogo de modelos ni coste.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type { Llm, Message, TokenMeasurement, TokenMeter, ToolSummary } from "../contracts.ts"
 import { measureContext, usageTotals } from "../tokens.ts"
 

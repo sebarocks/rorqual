@@ -9,7 +9,7 @@
  * Si `start` falla, el componente retira el cliente antes de propagar el error: un servidor
  * obligatorio caído no deja procesos vivos a medio arrancar.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type { McpCatalog } from "../mcp-client.ts"
 
 export function mcpClientComponent(catalog: McpCatalog): Component {

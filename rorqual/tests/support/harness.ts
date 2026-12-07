@@ -4,7 +4,7 @@
  * Viven fuera de los archivos `.test.ts` para que las pruebas de HTTP/SSE reutilicen el mismo
  * filesystem en memoria, el mismo LLM controlable y las mismas composiciones que las de la CLI.
  */
-import type { Component, Context } from "@rorqual/stroma"
+import type { Component, Context } from "../../src/contracts.ts"
 import {
   approvalRoutesComponent,
   type ApprovalRule,

@@ -15,7 +15,7 @@
  * de aprobación no escribe nada; un fallo del despliegue se propaga y el índice del perfil no queda
  * a medias, porque `installProfileArtifact` escribe el índice después del módulo.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type {
   CapabilityReport,
   ExtensionManifest,

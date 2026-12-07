@@ -6,7 +6,7 @@
  * modelo conserva solo en su última versión. Es el equivalente de `time-context` de DSH: lo volátil
  * no reescribe el system prompt y, tras una compactación, el plugin lo vuelve a emitir.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type { PromptService } from "../contracts.ts"
 import { PROMPT_CONTEXT_ORDERS } from "../prompt.ts"
 import type { SessionConfig } from "../sessions.ts"

@@ -6,7 +6,7 @@
  * un `conflict`, así que estas pruebas fijan la corrección del modo no interactivo.
  */
 import { assertEquals } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/contracts.ts"
 import { cliComponent, type Llm } from "../mod.ts"
 import "../src/contracts.ts"
 import {

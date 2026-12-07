@@ -13,7 +13,7 @@
  * que host y cliente no pueden validar con reglas distintas.
  */
 
-import type { Component } from "@rorqual/stroma"
+import type { Component, DependencyKey } from "../app.ts"
 import type { Message, ToolDefinition } from "@rorqual/harness"
 import catalogDocument from "./catalog.json" with { type: "json" }
 import { compileCatalog } from "./lib/a2ui/catalog.js"
@@ -51,7 +51,7 @@ function description(): string {
 export function renderUiComponent(): Component {
   return {
     inject: ["tools", "session"],
-    provide: ["a2ui"],
+    provide: ["a2ui"] as unknown as readonly DependencyKey[],
     apply: async function* (ctx) {
       const catalog = compileCatalog(catalogDocument)
       const store = createSurfaceStore({ catalog })

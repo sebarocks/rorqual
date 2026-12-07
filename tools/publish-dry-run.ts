@@ -1,10 +1,9 @@
 /**
  * Ensayo de publicación JSR: `deno publish --dry-run` por paquete del mapa, en orden de
- * dependencias y con la política de slow types (D313, D314, P61).
+ * dependencias y sin flags de slow types.
  *
- * `@rorqual/harness` necesita `--allow-slow-types` por el módulo ambiental de `@rorqual/stroma` (P61).
- * `@rorqual/providers` ya declara sus tipos públicos y pasaría sin el flag, pero el release lo
- * publica igual con el flag por política mientras P61 siga abierta. El resto publica sin el flag.
+ * P61 quedó cerrada: el arnés ya no usa la ampliación global de tipos, así que los nueve paquetes
+ * pasan el dry-run sin `--allow-slow-types`.
  *
  *   deno task publish:dry-run
  *
@@ -14,22 +13,14 @@ import { JSR_PACKAGES } from "./packages.ts"
 
 const root = new URL("../", import.meta.url).pathname
 
-/** Paquetes con `--allow-slow-types` en el release. */
-const SLOW_TYPE_PACKAGES: ReadonlySet<string> = new Set([
-  "@rorqual/harness",
-  "@rorqual/providers",
-])
-
 for (const spec of JSR_PACKAGES) {
-  const slowTypes = SLOW_TYPE_PACKAGES.has(spec.name)
-  console.log(`publish --dry-run ${spec.name}${slowTypes ? " (--allow-slow-types)" : ""}`)
+  console.log(`publish --dry-run ${spec.name}`)
   const result = new Deno.Command(Deno.execPath(), {
     args: [
       "publish",
       "--dry-run",
       "--no-lock",
       "--allow-dirty",
-      ...(slowTypes ? ["--allow-slow-types"] : []),
     ],
     cwd: `${root}${spec.dir}`,
     stdout: "inherit",

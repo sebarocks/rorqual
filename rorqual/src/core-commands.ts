@@ -6,7 +6,7 @@
  * de esta misma tabla —con `requires`— así que no puede anunciar un comando que la composición no
  * monta.
  */
-import type { Component, Context } from "@rorqual/stroma"
+import type { Component, Context } from "./contracts.ts"
 import type { ApprovalRuleStore, ApprovalScope, Llm } from "./contracts.ts"
 import type { CliCommand, CommandInvocation, CommandSurface } from "./commands.ts"
 import { type ApprovalVerdict, resolveApproval } from "./approval-answers.ts"

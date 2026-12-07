@@ -5,7 +5,7 @@
  * raíz es el mismo para los tres hosts —`events`, `models`, `tools`, `sessionStore`, `runManager`— y
  * lo parametrizan los puertos y las `RootOptions` que el arnés construye en código.
  */
-import { type Component, Context } from "@rorqual/stroma"
+import { asHarnessComponents, type Component, Context } from "./app.ts"
 import {
   approvalRulesComponent,
   cacheComponent,
@@ -369,10 +369,11 @@ function compositionEntries(root: RootOptions): readonly SessionCompositionEntry
  * un árbol así se registra en `sessionCompositions`, que es donde el nombre es una decisión.
  */
 function sugarEntry(tree: Component | readonly Component[]): SessionCompositionEntry {
+  const components = Array.isArray(tree) ? tree : [tree]
   return {
     name: "minimal",
     description: "Composición del entrypoint.",
-    build: () => sessionNodes(tree),
+    build: () => sessionNodes(asHarnessComponents(components)),
   }
 }
 
@@ -521,7 +522,7 @@ function rootComponents<P extends LauncherPorts>(
       // El modo de autorización de la composición viaja al store para que la vista de una sesión
       // cerrada lo diga sin montarla (D309).
       ...(approvalModeOf(resolved) === undefined ? {} : { approvalMode: approvalModeOf(resolved) }),
-      composition: resolved.tree,
+      composition: asHarnessComponents(resolved.tree),
     }),
     runManagerComponent(),
     // Seam de M17: un host añade componentes raíz —comandos, presentación, política— sin editar la

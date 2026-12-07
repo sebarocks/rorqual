@@ -9,7 +9,7 @@
  * loop y el formato vigente con sus fixtures.
  */
 import { assert, assertEquals, assertRejects } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/contracts.ts"
 import {
   type ContainmentEnforcement,
   containmentReport,

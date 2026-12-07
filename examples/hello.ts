@@ -6,7 +6,7 @@
  * Muestra la API pública: composición de componentes, dependencias declarativas, acceso mediado,
  * eventos de lifecycle y descarga reactiva. No usa el loader ni el harness (fases 4-8).
  */
-import { Context, type Fiber, LifecycleEvent } from "@rorqual/stroma"
+import { Context, type Fiber, LifecycleEvent } from "@rorqual/harness"
 
 // Una aplicación aumenta `Services` por declaration merging: `inject`, `provide` y el acceso
 // mediado (`ctx.clock`) comparten el mismo nombre tipado.

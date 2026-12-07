@@ -5,8 +5,8 @@
  *   deno task release               # publica JSR y npm desde el tag vX.Y.Z
  *
  * El script es el único procedimiento: no se publica un paquete suelto a mano. Publica en orden de
- * dependencias, con `--allow-slow-types` solo donde la política lo exige (P61) y con el token del
- * entorno cuando existe; sin token deja que Deno y npm usen su autenticación interactiva u OIDC.
+ * dependencias y con el token del entorno cuando existe; sin token deja que Deno y npm usen su
+ * autenticación interactiva u OIDC.
  *
  * En modo publicación exige un árbol limpio y el tag anotado `vX.Y.Z` sobre `HEAD`. El ensayo
  * (`--dry-run`) omite esas dos exigencias para poder correr antes del tag.
@@ -18,12 +18,6 @@ import { FAMILY_VERSION, JSR_PACKAGES, NPM_PACKAGES, PACKAGES } from "./packages
 
 const root = new URL("../", import.meta.url).pathname
 const tag = `v${FAMILY_VERSION}`
-
-/** Paquetes con `--allow-slow-types` en el release (P61). */
-const SLOW_TYPE_PACKAGES: ReadonlySet<string> = new Set([
-  "@rorqual/harness",
-  "@rorqual/providers",
-])
 
 const args = new Set(Deno.args)
 const dryRun = args.has("--dry-run")
@@ -88,22 +82,50 @@ function assertCleanTree(): void {
   if (status !== "") throw new Error(`working tree is not clean:\n${status}`)
 }
 
-function publishJsr(): void {
+/** Si la versión ya está en JSR, el publish la omite. */
+async function alreadyPublishedJsr(spec: (typeof JSR_PACKAGES)[number]): Promise<boolean> {
+  const response = await fetch(`https://jsr.io/${spec.name}/meta.json`)
+  if (response.status === 404) return false
+  if (!response.ok) {
+    throw new Error(`JSR ${spec.name}: metadata request failed with ${response.status}`)
+  }
+  const metadata = await response.json() as { versions?: Record<string, unknown> }
+  return metadata.versions?.[FAMILY_VERSION] !== undefined
+}
+
+/** Si la versión ya está en npm, el publish la omite. */
+async function alreadyPublishedNpm(spec: (typeof NPM_PACKAGES)[number]): Promise<boolean> {
+  const url = `https://registry.npmjs.org/${encodeURIComponent(spec.name)}/${FAMILY_VERSION}`
+  const response = await fetch(url)
+  if (response.status === 404) return false
+  if (!response.ok) {
+    throw new Error(`npm ${spec.name}: metadata request failed with ${response.status}`)
+  }
+  return true
+}
+
+async function publishJsr(): Promise<void> {
   const token = Deno.env.get("JSR_TOKEN")
   for (const spec of JSR_PACKAGES) {
-    const slowTypes = SLOW_TYPE_PACKAGES.has(spec.name)
-    console.log(`JSR publish ${spec.name}${slowTypes ? " (--allow-slow-types)" : ""}`)
+    if (await alreadyPublishedJsr(spec)) {
+      console.log(`JSR publish ${spec.name}: ${FAMILY_VERSION} already published, skip`)
+      continue
+    }
+    console.log(`JSR publish ${spec.name}`)
     run(Deno.execPath(), [
       "publish",
       "--no-lock",
-      ...(slowTypes ? ["--allow-slow-types"] : []),
       ...(token === undefined ? [] : ["--token", token]),
     ], `${root}${spec.dir}`)
   }
 }
 
-function publishNpm(): void {
+async function publishNpm(): Promise<void> {
   for (const spec of NPM_PACKAGES) {
+    if (await alreadyPublishedNpm(spec)) {
+      console.log(`npm publish ${spec.name}: ${FAMILY_VERSION} already published, skip`)
+      continue
+    }
     console.log(`npm publish ${spec.name}`)
     run("npm", ["publish", "--access", "public"], `${root}${spec.dir}`)
   }
@@ -112,14 +134,12 @@ function publishNpm(): void {
 function dryRunJsr(): void {
   const token = Deno.env.get("JSR_TOKEN")
   for (const spec of JSR_PACKAGES) {
-    const slowTypes = SLOW_TYPE_PACKAGES.has(spec.name)
-    console.log(`JSR dry-run ${spec.name}${slowTypes ? " (--allow-slow-types)" : ""}`)
+    console.log(`JSR dry-run ${spec.name}`)
     run(Deno.execPath(), [
       "publish",
       "--dry-run",
       "--no-lock",
       "--allow-dirty",
-      ...(slowTypes ? ["--allow-slow-types"] : []),
       ...(token === undefined ? [] : ["--token", token]),
     ], `${root}${spec.dir}`)
   }
@@ -159,10 +179,7 @@ if (dryRun) {
   Deno.exit(0)
 }
 
-if (!npmOnly) publishJsr()
-if (!jsrOnly) publishNpm()
+if (!npmOnly) await publishJsr()
+if (!jsrOnly) await publishNpm()
 
-console.log(
-  `release ${tag}: published ${JSR_PACKAGES.length} JSR packages and ` +
-    `${NPM_PACKAGES.length} npm packages`,
-)
+console.log(`release ${tag}: publish pass complete`)

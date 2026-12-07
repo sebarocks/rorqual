@@ -10,7 +10,7 @@
  * Es una composición de primera parte; el artefacto `mount: "mode"` queda fuera porque no puede
  * importar el carrier del arnés y A2UI lo necesita entero.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "@rorqual/launcher"
 import {
   approvalRoutesComponent,
   approvalRulesRoutesComponent,

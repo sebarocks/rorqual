@@ -12,10 +12,11 @@
  * cuenta: entrega el call al run manager para que la aprobación y el transcript sean los mismos que
  * los de una llamada del agente.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../app.ts"
 import { HarnessError } from "@rorqual/harness"
 import catalogDocument from "./catalog.json" with { type: "json" }
 import { dispatchAction, readActionBody } from "./actions.ts"
+import type { A2uiSurfaces } from "./service.ts"
 
 const NO_STORE = { "cache-control": "no-store" } as const
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", ...NO_STORE } as const
@@ -66,7 +67,7 @@ export function a2uiRoutesComponent(): Component {
             throw new HarnessError("conflict", `Session is not idle: ${params.id}`)
           }
           const outcome = await dispatchAction(action, {
-            surfaces: session.service("a2ui"),
+            surfaces: session.service("a2ui") as A2uiSurfaces | undefined,
             hasTool: (name) => session.tools.definition(name) !== undefined,
             startTurn: (input, turn) => runManager.start(params.id, input, turn),
             invokeTool: (input, call, turn) => runManager.invokeTool(params.id, input, call, turn),

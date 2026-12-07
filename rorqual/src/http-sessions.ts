@@ -10,7 +10,7 @@
  * La admisión (identidad y acceso) llega en la fase siguiente: hasta entonces el principal
  * viaja por `HttpCarrier.read`, que es como los tests ejercitan estas rutas sin socket.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "./contracts.ts"
 import {
   type ApprovalDecision,
   type ApprovalRequest,

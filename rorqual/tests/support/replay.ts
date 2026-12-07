@@ -25,7 +25,7 @@
  * Los tests no tocan el disco: el fixture llega como texto y el store escribe en el filesystem en
  * memoria de `harness.ts`, así que el replay corre igual en Deno, Node y Bun.
  */
-import { type Component, Context } from "@rorqual/stroma"
+import { type Component, Context } from "../../src/contracts.ts"
 import {
   agentComponent,
   approvalComponent,

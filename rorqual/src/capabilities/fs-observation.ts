@@ -18,7 +18,7 @@
  * acotado (D86): dos sesiones no se ven. Sin política montada, la capacidad falla cerrada; el fallo
  * es en la llamada y no en el montaje, como en `approval`.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type {
   FsEditIntentRequest,
   FsIntentDecision,

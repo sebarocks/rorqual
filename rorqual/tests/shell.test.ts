@@ -7,7 +7,7 @@
  * Ninguna prueba necesita `--allow-run`, `--allow-read` ni `--allow-env`.
  */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/contracts.ts"
 import {
   agentComponent,
   approvalComponent,

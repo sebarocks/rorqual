@@ -2897,10 +2897,14 @@ Sin decisión nueva: implementa la deuda de D313 y el procedimiento de `distribu
   jsr:@rorqual/harness-deno/bin` instala el CLI. El mapa declara el
   subpath y `check:version` lo exige.
 - **Release.** `tools/release.ts` (tarea `release`) chequea árbol y tag, construye, corre
-  `smoke:artifacts`, hace los dry-runs de JSR y npm y publica por paquete en orden de dependencias,
-  con `--allow-slow-types` solo en el arnés y proveedores. `tools/artifact-smoke.ts` empaqueta,
-  instala en un directorio limpio, importa los addons web en Node, prueba el CLI con y sin addons,
-  compila un consumidor con `skipLibCheck: false` y prueba `@rorqual/harness-node/bun`.
+  `smoke:artifacts`, hace los dry-runs de JSR y npm y publica por paquete en orden de dependencias.
+  `tools/artifact-smoke.ts` empaqueta, instala en un directorio limpio, importa los addons web en
+  Node, prueba el CLI con y sin addons, compila un consumidor con `skipLibCheck: false` y prueba
+  `@rorqual/harness-node/bun`.
+- **P61 cerrada.** Se eliminan los `declare module` de `contracts.ts` y
+  `launcher/src/a2ui/service.ts`. `RorqualServices` y `LauncherServices` son mapas explícitos;
+  `Context`/`Component` se especializan en fachadas y las importaciones internas pasan por ellas.
+  Los nueve paquetes JSR publican sin `--allow-slow-types` (D316).
 - **CI.** `.github/workflows/verify.yml` corre verificación, build y ensayo de release;
   `.github/workflows/release.yml` publica por tag con OIDC para JSR y npm.
 - **Metadatos.** `check:version` exige README en los paquetes JSR, descripción, repositorio, README
@@ -2913,10 +2917,10 @@ Sin decisión nueva: implementa la deuda de D313 y el procedimiento de `distribu
 **Validación.** `deno task verify` en 0 (incluye las suites de Deno, Node y Bun); `check:version` en
 0 (12 paquetes, 9 JSR, 10 npm); `build:npm` con los diez artefactos; `smoke:artifacts` en 0 (addons
 web en Node, CLI base sin modos, consumidor `tsc` con `skipLibCheck: false`, subpath de Bun);
-`release --dry-run` en 0; `publish:dry-run` de los nueve JSR en 0.
+`release --dry-run` en 0; `publish:dry-run` de los nueve JSR en 0 sin `--allow-slow-types`.
 
-**Pendiente.** Crear los paquetes JSR bajo `@rorqual` (incluido `stroma`); el primer publish de npm
-va con token y el trusted publishing se configura después. El scope JSR `@stroma` no se usa.
+**Pendiente.** El primer publish de npm va con token y el trusted publishing se configura después.
+El scope JSR `@stroma` no se usa.
 
 ## Stroma bajo el scope de Rorqual (D315)
 

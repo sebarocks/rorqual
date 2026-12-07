@@ -782,3 +782,10 @@ export {
   type ProviderRoutePatch,
 } from "./src/provider-admin.ts"
 export { providerRoutesComponent, type ProviderRoutesOptions } from "./src/http-providers.ts"
+export {
+  type Component,
+  Context,
+  type DependencyKey,
+  type RorqualServices,
+  type Services,
+} from "./src/contracts.ts"

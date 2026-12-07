@@ -19,7 +19,7 @@
  * recarga en caliente queda como deuda (P31): `reload()` vuelve a mirar el disco cuando alguien lo
  * pide, y el cuerpo se relee en cada activación.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type {
   SkillDefinition,
   SkillDiagnostic,

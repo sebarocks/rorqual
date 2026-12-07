@@ -6,7 +6,7 @@
  * establece identidad: cierra el camino del navegador confundido, no el de quien habla
  * HTTP a mano.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "./contracts.ts"
 import type { HttpInterceptor } from "./contracts.ts"
 import { isLoopbackHost } from "./http-validate.ts"
 

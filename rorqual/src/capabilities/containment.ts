@@ -25,7 +25,7 @@
  * trabajo de plataforma (**P9.3**); la postura de [`confianza.md`](../../dev-docs/confianza.md) explica
  * que la red, las lecturas y los artefactos in-process quedan fuera de esta promesa.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type {
   ConfinedCommand,
   ContainmentEnforcement,

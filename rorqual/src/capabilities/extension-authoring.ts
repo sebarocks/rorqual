@@ -11,7 +11,7 @@
  * reconstruir a mano los campos que el builder ya conoce, y el camino `build_extension` →
  * `install_extension` no puede desincronizarse del contrato.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type { BuilderPort, ExtensionManifest, ToolDefinition } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { mergeCapabilityReports } from "./extension-build.ts"

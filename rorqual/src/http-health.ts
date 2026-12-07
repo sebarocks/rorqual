@@ -5,7 +5,7 @@
  * Es la primera superficie del carrier mínimo y valida la forma antes de las superficies
  * de sesión.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "./contracts.ts"
 
 /** Monta `GET /health` sobre el carrier. */
 export function healthComponent(): Component {

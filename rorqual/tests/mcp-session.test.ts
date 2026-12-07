@@ -6,7 +6,7 @@
  * no tumba la sesión; y el `.jsonl` no guarda ni el comando ni el entorno.
  */
 import { assert, assertEquals } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/contracts.ts"
 import {
   agentComponent,
   approvalComponent,
@@ -200,7 +200,7 @@ async function openSession(
             run: (input: string) => Promise.resolve(`fake:${input}`),
           })
         },
-      } satisfies import("@rorqual/stroma").Component,
+      } satisfies import("../src/contracts.ts").Component,
       agentComponent(),
     ],
   })).await()

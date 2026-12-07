@@ -7,7 +7,7 @@
  * decisión `workspace`, revocación y fallo cerrado cuando el almacén no responde.
  */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/contracts.ts"
 import {
   type ApprovalAudit,
   approvalComponent,

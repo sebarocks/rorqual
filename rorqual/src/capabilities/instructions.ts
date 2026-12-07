@@ -9,7 +9,7 @@
  * puerto no hay sección (falla suave), y un archivo ilegible se omite en vez de romper la sesión.
  * La recarga en caliente y el descubrimiento de subdirectorios quedan como deuda (P12).
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type { PromptService } from "../contracts.ts"
 import { PROMPT_ORDERS } from "../prompt.ts"
 import type { SessionConfig } from "../sessions.ts"

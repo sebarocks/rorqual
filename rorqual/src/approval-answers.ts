@@ -5,7 +5,7 @@
  * un solo lugar y el comando y el prompt no pueden divergir. Ninguno elige el id: se contesta la
  * solicitud pendiente más reciente, que es la que la CLI acaba de anunciar.
  */
-import type { Context } from "@rorqual/stroma"
+import type { Context } from "./contracts.ts"
 import type { ApprovalScope } from "./contracts.ts"
 
 /** Veredicto que el cliente puede dar a una solicitud. */

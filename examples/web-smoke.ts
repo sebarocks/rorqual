@@ -13,7 +13,7 @@
  * sí comprueba este smoke es el cliente: que todos los assets del catálogo se sirvan y que cada
  * import relativo de cualquier módulo servido responda 200 (el fallo que dejó la página en blanco).
  */
-import { Context } from "@rorqual/stroma"
+import { Context } from "@rorqual/harness"
 import {
   agentComponent,
   approvalComponent,

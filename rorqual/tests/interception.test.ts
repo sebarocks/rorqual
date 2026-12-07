@@ -7,7 +7,7 @@
  * relea sin perder mensajes.
  */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { type Component, Context } from "@rorqual/stroma"
+import { type Component, Context } from "../src/contracts.ts"
 import {
   agentComponent,
   approvalComponent,

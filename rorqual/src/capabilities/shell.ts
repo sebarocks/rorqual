@@ -51,7 +51,7 @@
  * ejecución emite esa clase por el hook `capability.operation` antes de lanzar, y `update` sustituye
  * el plazo y el tope de salida de la sesión sin recargar la fiber.
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type {
   ApprovalService,
   ContainmentService,

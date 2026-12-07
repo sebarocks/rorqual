@@ -6,7 +6,7 @@
  * `--allow-read` ni `--allow-write`; la aprobación es la real, con política inyectada.
  */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { type Component, Context, FiberState } from "@rorqual/stroma"
+import { type Component, Context, FiberState } from "../src/contracts.ts"
 import {
   approvalComponent,
   type ApprovalPolicy,

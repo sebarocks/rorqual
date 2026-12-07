@@ -109,7 +109,7 @@
     "example:bun:ui": "PATH=\"$HOME/.bun/bin:$PATH\" bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts web-basic",
     "build:npm": "deno run --allow-read --allow-write --allow-run --allow-env tools/build-npm.ts",
     "publish:dry-run": "deno run --allow-read --allow-run --allow-env tools/publish-dry-run.ts",
-    "release": "deno run --allow-read --allow-write --allow-run --allow-env tools/release.ts",
+    "release": "deno run --allow-read --allow-write --allow-run --allow-env --allow-net tools/release.ts",
     "smoke:artifacts": "deno run --allow-read --allow-write --allow-run --allow-env tools/artifact-smoke.ts"
   }
 }

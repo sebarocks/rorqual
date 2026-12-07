@@ -8,7 +8,7 @@
  * el cierre idempotente.
  */
 import { assert, assertEquals } from "@std/assert"
-import { Context } from "@rorqual/stroma"
+import { Context } from "../src/contracts.ts"
 import {
   acpServerComponent,
   agentComponent,

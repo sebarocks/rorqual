@@ -8,7 +8,7 @@
  *
  * No forma parte de `deno task verify`: gasta tokens, necesita red y no es determinista.
  */
-import { Context } from "@rorqual/stroma"
+import { Context } from "@rorqual/harness"
 import {
   type ApprovalService,
   creatorComposition,

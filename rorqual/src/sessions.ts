@@ -1,4 +1,4 @@
-import { type Component, Context, type Services } from "@rorqual/stroma"
+import { type Component, Context, type Services } from "./contracts.ts"
 import { EXECUTION_MODES } from "./contracts.ts"
 import type {
   Agent,
@@ -1633,8 +1633,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
           return () => messageListeners.delete(listener)
         },
         entries: () => log.filter((entry) => entry.record.type !== "plan").map(toEntryInfo),
-        service: <K extends keyof Services & string>(key: K): Services[K] | undefined =>
-          ctx.get(key) as Services[K] | undefined,
+        service: <K extends string>(key: K): K extends keyof Services ? Services[K] : unknown =>
+          ctx.get(key) as K extends keyof Services ? Services[K] : unknown,
         async dispose() {
           messageListeners.clear()
           await ctx.fiber.dispose()

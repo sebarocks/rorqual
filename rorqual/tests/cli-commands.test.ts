@@ -5,7 +5,7 @@
  * duplicados), el filtro de `requires`, la derivación de `/help` y la sustitución del presenter.
  */
 import { assert, assertEquals, assertThrows } from "@std/assert"
-import { type Component, Context } from "@rorqual/stroma"
+import { type Component, Context } from "../src/contracts.ts"
 import {
   agentComponent,
   approvalComponent,

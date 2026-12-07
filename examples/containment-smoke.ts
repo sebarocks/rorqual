@@ -16,7 +16,7 @@
  * workspace, las sesiones y los temporales del smoke viven bajo `.scratch/`) y `--allow-env` solo
  * para leer `RORQUAL_BWRAP`.
  */
-import { Context } from "@rorqual/stroma"
+import { Context } from "@rorqual/harness"
 import {
   agentComponent,
   approvalComponent,

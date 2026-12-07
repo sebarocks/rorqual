@@ -11,7 +11,7 @@
  * retirada se cede como etapa del efecto, así que descargar el componente retira sus tools del
  * registro (D87).
  */
-import type { Component } from "@rorqual/stroma"
+import type { Component } from "../contracts.ts"
 import type { FsFeatures, FsService, ToolDefinition } from "../contracts.ts"
 import { decodeBase64, encodeBase64 } from "../base64.ts"
 

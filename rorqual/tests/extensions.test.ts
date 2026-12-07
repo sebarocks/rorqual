@@ -11,7 +11,7 @@
  * M16.1; no hay pruebas de lo que ya no existe.
  */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { type Component, Context, type ModuleImporter } from "@rorqual/stroma"
+import { type Component, Context, type ModuleImporter } from "../src/contracts.ts"
 import {
   agentComponent,
   approvalComponent,
