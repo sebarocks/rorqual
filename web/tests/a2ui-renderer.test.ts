@@ -350,7 +350,11 @@ Deno.test("toText: un @call sin funciones no vacía la proyección", () => {
   )
   const surface = store.surface("s-call")
   assert(surface !== undefined)
-  // El `@call` sin funciones queda sin texto —no revienta— y con ellas se resuelve.
+  // El `@call` sin funciones queda sin texto —no revienta— y con ellas se resuelve. El formato de
+  // moneda depende del locale del runtime, así que se compara contra el resultado de la función.
   assertEquals(toText(surface), "Hola")
-  assertStringIncludes(toText(surface, { functions: rendererFunctions }), "Total: EUR")
+  assertStringIncludes(
+    toText(surface, { functions: rendererFunctions }),
+    `Total: ${formatCurrency({ value: 1, currency: "EUR" })}`,
+  )
 })
