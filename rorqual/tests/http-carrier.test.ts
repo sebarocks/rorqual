@@ -7,7 +7,7 @@
  * está vacío y el principal viaja por `read`.
  */
 import { assert, assertEquals, assertThrows } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   carrierComponent,
   HarnessError,

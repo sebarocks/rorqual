@@ -6,7 +6,7 @@
  * kernel la sepa, y con eso se comprueba que la resolución solo compone lo que el plugin declara.
  */
 import { assertEquals, assertThrows } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   boundLlm,
   formatModelRef,

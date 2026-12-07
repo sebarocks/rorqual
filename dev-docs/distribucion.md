@@ -20,8 +20,8 @@ Son diez paquetes y **quince publicaciones**:
 
 | Paquete                  | JSR | npm | Depende de                                                                                                                           |
 | ------------------------ | --- | --- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `@stroma/core`           | sí  | sí  | —                                                                                                                                    |
-| `@rorqual/harness`       | sí  | sí  | `@stroma/core`; exporta `.`; `./agent` se declara cuando exista la fachada (D314, SDK-2–SDK-7)                                       |
+| `@rorqual/stroma`        | sí  | sí  | —                                                                                                                                    |
+| `@rorqual/harness`       | sí  | sí  | `@rorqual/stroma`; exporta `.`; `./agent` se declara cuando exista la fachada (D314, SDK-2–SDK-7)                                    |
 | `@rorqual/launcher`      | sí  | sí  | `@rorqual/harness`                                                                                                                   |
 | `@rorqual/sandbox`       | sí  | sí  | `@rorqual/harness` (tipos)                                                                                                           |
 | `@rorqual/platform-deno` | sí  | no  | `@rorqual/harness` (tipos)                                                                                                           |
@@ -30,6 +30,11 @@ Son diez paquetes y **quince publicaciones**:
 | `@rorqual/harness-deno`  | sí  | no  | `@rorqual/launcher`, `@rorqual/harness`, `@rorqual/platform-deno`, `@rorqual/sandbox`, `@rorqual/providers`                          |
 | `@rorqual/harness-node`  | no  | sí  | `@rorqual/launcher`, `@rorqual/harness`, `@rorqual/platform-node`, `@rorqual/platform-bun`, `@rorqual/sandbox`, `@rorqual/providers` |
 | `@rorqual/providers`     | sí  | sí  | `@rorqual/harness`; `./openrouter` reutiliza `./openai`                                                                              |
+
+`@rorqual/stroma` es el runtime de componentes. Se publica en el scope de Rorqual porque la
+organización `stroma` de npm ya existe y no es del proyecto; JSR y npm comparten así una sola
+identidad (D315). La separación con Rorqual es de código y de dependencia, no de scope: el paquete
+no depende del harness.
 
 `@rorqual/providers` es **un solo paquete** (D313) con un subpath por proveedor: `./openai`,
 `./openrouter`, `./anthropic` y `./google`; la raíz exporta `providerDeployment`,
@@ -57,7 +62,7 @@ paquetes y veintiuna publicaciones**; su condición de cierre está en
 
 **SDK-1 está cerrada (D314):** `createAgent` es el subpath `@rorqual/harness/agent` y no hay paquete
 `@rorqual/agent`; el mapa se queda en diez paquetes base y doce con web. El subpath se declara en
-`exports` cuando exista la fachada, y solo importa `@stroma/core` y `@rorqual/harness`. Su
+`exports` cuando exista la fachada, y solo importa `@rorqual/stroma` y `@rorqual/harness`. Su
 composición y sus aprobaciones siguen en SDK-2–SDK-7.
 
 Los paquetes compartidos van a ambos registros. Cada plataforma y cada arnés van a su registro
@@ -171,14 +176,15 @@ sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el consu
    paquete suelto a mano.
 6. **El artefacto se prueba**, no solo el fuente: `build:npm`, `npm pack`, una instalación limpia
    desde el registro y un smoke contra `dist/`. `deno task smoke:artifacts` cubre la parte local.
-7. **JSR sin slow types** salvo `@rorqual/harness`, por **P61**: el `declare module "@stroma/core"`
-   de `contracts.ts` es un módulo ambiental que JSR rechaza. `@rorqual/providers` ya declara sus
-   tipos públicos y su dry-run pasa sin el flag, pero el release lo publica igual con
-   `--allow-slow-types` por política mientras P61 siga abierta. El resto publica sin el flag.
-   Condición de cierre de P61: la ampliación de servicios adopta una forma que JSR acepta y el
-   dry-run del arnés termina en 0 sin `--allow-slow-types`.
-8. **Scopes reclamados** en los dos registros: `@rorqual` y `@stroma`. Si alguno está tomado, se
-   renombra antes de publicar, no después.
+7. **JSR sin slow types** salvo `@rorqual/harness`, por **P61**: el
+   `declare module "@rorqual/stroma"` de `contracts.ts` es un módulo ambiental que JSR rechaza.
+   `@rorqual/providers` ya declara sus tipos públicos y su dry-run pasa sin el flag, pero el release
+   lo publica igual con `--allow-slow-types` por política mientras P61 siga abierta. El resto
+   publica sin el flag. Condición de cierre de P61: la ampliación de servicios adopta una forma que
+   JSR acepta y el dry-run del arnés termina en 0 sin `--allow-slow-types`.
+8. **Scope reclamado**: `@rorqual` en los dos registros. El paquete de Stroma vive ahí como
+   `@rorqual/stroma` (D315); no hay un scope `@stroma` en uso. Si el scope está tomado, se renombra
+   antes de publicar, no después.
 9. **`@std/assert` no es dependencia de runtime**. Es del runner de tests.
 
 ## 7. Procedimiento de release
@@ -265,10 +271,10 @@ versión); después se configura trusted publishing para el release desde CI.
   `harness-bun`, los diez artefactos npm (web incluidos), los `bin` y los `publish: false`.
 - **Implementado en el corte de release**: `tools/release.ts`, `tools/artifact-smoke.ts`, el subpath
   `./bin` de `harness-deno` y el build npm de los clientes web.
-- **Deuda**: **P61** (el módulo ambiental de `@stroma/core` que obliga a `--allow-slow-types` en el
-  arnés; proveedores lleva el flag por política), la duplicación de `/lib/*` hasta `@rorqual/webui`,
-  la copia del núcleo A2UI en el lanzador y el descubrimiento opcional en Deno/JSR. Se registran
-  como `P` cuando se implemente.
+- **Deuda**: **P61** (el módulo ambiental de `@rorqual/stroma` que obliga a `--allow-slow-types` en
+  el arnés; proveedores lleva el flag por política), la duplicación de `/lib/*` hasta
+  `@rorqual/webui`, la copia del núcleo A2UI en el lanzador y el descubrimiento opcional en
+  Deno/JSR. Se registran como `P` cuando se implemente.
 - **Se pierde** la propiedad "lo que se lee es lo que corre" en el artefacto npm. Se conserva en el
   JSR, que sigue publicando TypeScript.
 - **No se toca** el código del kernel ni de Stroma: la decisión es de empaquetado. El paquete de

@@ -1,5 +1,5 @@
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert"
-import { Context, ErrorCode, type Fiber, FiberState, StromaError } from "@stroma/core"
+import { Context, ErrorCode, type Fiber, FiberState, StromaError } from "@rorqual/stroma"
 import { deferred, effects, mediated, mediatedSet } from "../support/helpers.ts"
 import type { Counter } from "../support/services.ts"
 

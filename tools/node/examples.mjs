@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url"
 
 const root = new URL("../../", import.meta.url).pathname
 const bare = {
-  "@stroma/core": pathToFileURL(`${root}stroma/packages/core/mod.ts`).href,
+  "@rorqual/stroma": pathToFileURL(`${root}stroma/packages/core/mod.ts`).href,
   "@rorqual/harness": pathToFileURL(`${root}rorqual/mod.ts`).href,
   "@rorqual/launcher": pathToFileURL(`${root}launcher/mod.ts`).href,
   "@rorqual/web-basic": pathToFileURL(`${root}web/basic/mod.ts`).href,

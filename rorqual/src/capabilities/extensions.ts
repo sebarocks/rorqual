@@ -25,7 +25,7 @@ import {
   FiberState,
   Loader,
   type ModuleImporter,
-} from "@stroma/core"
+} from "@rorqual/stroma"
 import type {
   ArtifactTree,
   ExtensionFormat,

@@ -14,7 +14,7 @@
  * sin reescribir el system prompt, y el contexto derivado conserva solo la última contribución de
  * cada nombre.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type {
   Message,
   PromptContribution,

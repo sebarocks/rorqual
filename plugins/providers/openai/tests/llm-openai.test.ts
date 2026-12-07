@@ -13,7 +13,7 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   agentComponent,
   canonicalJson,

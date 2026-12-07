@@ -6,7 +6,7 @@
  * veredicto es `rate_limited` (429). Los límites de cuerpo viven en las superficies de
  * sesión hasta que se muden aquí; el tope de streams vive en `events.sse`.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type { HttpInterceptor } from "./contracts.ts"
 
 export interface LimitsOptions {

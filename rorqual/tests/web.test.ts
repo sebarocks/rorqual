@@ -5,7 +5,7 @@
  * (`fetches.length`) y ninguna prueba necesita `--allow-net` ni toca la red.
  */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   agentComponent,
   approvalComponent,

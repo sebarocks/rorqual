@@ -12,7 +12,7 @@
  * cuenta: entrega el call al run manager para que la aprobación y el transcript sean los mismos que
  * los de una llamada del agente.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import { HarnessError } from "@rorqual/harness"
 import catalogDocument from "./catalog.json" with { type: "json" }
 import { dispatchAction, readActionBody } from "./actions.ts"

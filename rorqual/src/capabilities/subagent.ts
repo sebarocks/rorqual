@@ -23,8 +23,8 @@
  * 3. Aprobación: la política del hijo es la del padre **degradada** (`allow` o `deny`, nunca `ask`),
  *    evaluada en cada llamada y en nombre de la sesión del padre (D195).
  */
-import { Context } from "@stroma/core"
-import type { Component, Fiber } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
+import type { Component, Fiber } from "@rorqual/stroma"
 import type {
   ApprovalPolicy,
   ApprovalService,

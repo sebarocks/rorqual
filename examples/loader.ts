@@ -8,7 +8,7 @@
  * las fibers activas con ella. El permiso de lectura cubre el `import()` dinámico de los
  * componentes; la base de resolución se pasa explícita.
  */
-import { Context, type Fiber, LifecycleEvent, Loader } from "@stroma/core"
+import { Context, type Fiber, LifecycleEvent, Loader } from "@rorqual/stroma"
 import "./components/services.ts"
 
 const ctx = Context.create()

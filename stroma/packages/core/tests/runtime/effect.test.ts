@@ -1,5 +1,5 @@
 import { assertEquals, assertThrows } from "@std/assert"
-import { Context, LifecycleEvent, StromaError, type TeardownResult } from "@stroma/core"
+import { Context, LifecycleEvent, StromaError, type TeardownResult } from "@rorqual/stroma"
 import { deferred } from "../support/helpers.ts"
 
 Deno.test("cada efecto instalado devuelve un inverso", async () => {

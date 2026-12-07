@@ -10,7 +10,7 @@
  * para 5.2 de `deno task smoke:store`: complementa a los tests, que ejercitan `http.read`
  * sin sockets.
  */
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   agentComponent,
   approvalComponent,

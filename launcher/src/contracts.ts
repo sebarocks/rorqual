@@ -5,7 +5,7 @@
  * del modo, y devuelve un `Handle`. No conoce el host, no lee globals y no importa una plataforma:
  * los puertos y los datos de despliegue entran desde el arnés.
  */
-import type { Component, Context, ModuleImporter } from "@stroma/core"
+import type { Component, Context, ModuleImporter } from "@rorqual/stroma"
 import type { Closure, ExtensionMount } from "@rorqual/harness"
 import type {
   ApprovalRuleStore,

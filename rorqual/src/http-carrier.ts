@@ -10,7 +10,7 @@
  * Sin TLS (D179): el puerto `ServeFn` es HTTP plano en las tres plataformas. Un bind no
  * loopback exige `trustedHosts` por el fence, no material de certificado en el harness.
  */
-import type { Component, DependencyKey } from "@stroma/core"
+import type { Component, DependencyKey } from "@rorqual/stroma"
 import type {
   HttpAccess,
   HttpAddress,

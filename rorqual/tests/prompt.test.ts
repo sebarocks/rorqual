@@ -6,7 +6,7 @@
  * nuevo (`system` con secciones, contextos con `source`) sin dejar de apartar lo ilegible.
  */
 import { assert, assertEquals, assertRejects } from "@std/assert"
-import { type Component, Context } from "@stroma/core"
+import { type Component, Context } from "@rorqual/stroma"
 import {
   agentComponent,
   diffPromptSections,

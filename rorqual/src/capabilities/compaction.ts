@@ -10,7 +10,7 @@
  * `compact()`. La poda de tool results, el overflow recovery y la compactación asíncrona o nativa
  * quedan fuera (P12).
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type {
   CompactionAudit,
   CompactionOutcome,

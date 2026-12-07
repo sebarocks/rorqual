@@ -6,7 +6,7 @@
  * OPENAI_BASE_URL may point to a compatible gateway or local server.
  * This file is intentionally not part of the automated test suite.
  */
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   agentComponent,
   calculateTool,

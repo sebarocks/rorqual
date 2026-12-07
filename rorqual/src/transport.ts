@@ -12,7 +12,7 @@
  *
  * `aws-eventstream` queda para Bedrock (M4/P50); M0b cubre `sse`, `ndjson` y `json`.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type {
   CredentialRef,
   CredentialResolver,

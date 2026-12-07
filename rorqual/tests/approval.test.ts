@@ -6,7 +6,7 @@
  * sean deterministas. Los transportes (HTTP, CLI, web) se prueban en sus propios archivos.
  */
 import { assert, assertEquals, assertThrows } from "@std/assert"
-import { type Component, Context } from "@stroma/core"
+import { type Component, Context } from "@rorqual/stroma"
 import {
   agentComponent,
   approvalComponent,

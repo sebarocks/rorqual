@@ -1,5 +1,5 @@
 /** Rutas administrativas web. El handle de confianza permanece en el cierre del componente. */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type { HttpSurfaceRoute, HttpWire, ModelRef } from "./contracts.ts"
 import { HarnessError } from "./errors.ts"
 import { type ProviderRouteConfig, validateProviderConfig } from "./provider-config.ts"

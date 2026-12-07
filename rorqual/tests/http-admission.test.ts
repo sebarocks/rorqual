@@ -7,7 +7,7 @@
  * que los inyecta por nombre.
  */
 import { assertEquals, assertThrows } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   bearerIdentityComponent,
   carrierComponent,

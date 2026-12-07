@@ -14,7 +14,7 @@
  * - **Los servidores no se persisten.** Llegan por `SessionConfig.mcpServers`, no por el `.jsonl`:
  *   `env` es credencial y la lista cambia por arranque (D188).
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type { SessionMcpServer } from "../contracts.ts"
 import type { SessionConfig } from "../sessions.ts"
 import { createMcpClient, type McpServerConfig } from "../mcp-client.ts"

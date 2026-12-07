@@ -8,7 +8,7 @@ import {
   Loader,
   type ModuleImporter,
   StromaError,
-} from "@stroma/core"
+} from "@rorqual/stroma"
 import { effects } from "../support/helpers.ts"
 import type { Counter, Greeting } from "../support/services.ts"
 // Importaciones estáticas solo para que `deno test` type-checkee los fixtures: el loader los

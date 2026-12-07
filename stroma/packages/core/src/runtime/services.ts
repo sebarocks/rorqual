@@ -6,7 +6,7 @@
  * acceso mediado (`ctx.counter`) comparten el mismo nombre y el mismo tipo.
  *
  * ```ts
- * declare module "@stroma/core" {
+ * declare module "@rorqual/stroma" {
  *   interface Services {
  *     counter: Counter
  *   }

@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertThrows } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import { bearerIdentityComponent } from "../src/http-identity.ts"
 import { ownerAccessComponent } from "../src/http-access.ts"
 import { carrierComponent, type ServeFn } from "../src/http-carrier.ts"

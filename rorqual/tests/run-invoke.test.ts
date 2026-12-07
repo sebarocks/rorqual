@@ -6,7 +6,7 @@
  * aquí es exactamente eso, con tools falsas que cuentan ejecuciones.
  */
 import { assert, assertEquals } from "@std/assert"
-import { type Component, Context } from "@stroma/core"
+import { type Component, Context } from "@rorqual/stroma"
 import {
   agentComponent,
   approvalComponent,

@@ -20,7 +20,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@stroma/core": "0.1.0"
+    "@rorqual/stroma": "0.1.0"
   },
   "engines": {
     "node": ">=24"

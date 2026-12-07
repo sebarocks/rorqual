@@ -1,5 +1,5 @@
 import { assert, assertEquals } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import type { HarnessEvent, SseOptions } from "../mod.ts"
 import "../src/contracts.ts"
 import {

@@ -9,7 +9,12 @@
  * módulo que el host resolvió y devuelve el componente envuelto. El loader lo normaliza después; un
  * componente ya normalizado se devuelve tal cual.
  */
-import { type Component, type Context, type ModuleImporter, normalizeComponent } from "@stroma/core"
+import {
+  type Component,
+  type Context,
+  type ModuleImporter,
+  normalizeComponent,
+} from "@rorqual/stroma"
 import type { ArtifactTree } from "../contracts.ts"
 import { HarnessError, HarnessErrorCode } from "../errors.ts"
 import { readArtifactFile } from "./artifact-tree.ts"

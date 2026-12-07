@@ -9,7 +9,7 @@
  * los tiene. En los dos casos el modo arranca sin superficie de perfil, que es el comportamiento
  * anterior a M19.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import { profileExtensionHostComponent } from "@rorqual/harness"
 import type { LauncherPorts, LaunchPlan, Selection } from "./contracts.ts"
 

@@ -6,7 +6,7 @@
  * siempre (`Tool call:`/`Tool result:`), y una tubería no recibe ni formato ni secuencias.
  */
 import { assertEquals } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   cliComponent,
   createStyler,

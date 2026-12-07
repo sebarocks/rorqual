@@ -2583,3 +2583,30 @@ tiene una forma que JSR acepta y `deno publish --dry-run` de `@rorqual/harness` 
 `--allow-slow-types`. Mientras tanto el arnés publica con el flag. `@rorqual/providers` ya no tiene
 este problema: sus tipos públicos son explícitos y su dry-run pasa sin el flag, pero el release lo
 publica igual con `--allow-slow-types` por política hasta que P61 se cierre.
+
+## Stroma se publica como `@rorqual/stroma` (D315)
+
+**D315 · El paquete de Stroma se publica como `@rorqual/stroma` en JSR y npm; el scope `@stroma` no
+se usa.** La organización `stroma` de npm ya existe y no es del proyecto. Publicar `@stroma/core` en
+JSR y otro nombre en npm rompería la identidad del paquete entre registros, así que Stroma usa el
+scope `@rorqual`, que ya está reclamado en ambos.
+
+**Por qué.** El mapa no cambia: sigue en diez paquetes base y quince publicaciones, y Stroma ocupa
+el lugar que tenía `@stroma/core`. La separación entre Stroma y Rorqual es arquitectónica —Stroma es
+el runtime de componentes y Rorqual el harness que lo usa— y no depende del scope: `@rorqual/stroma`
+no importa el harness ni conoce ningún host. El costo es de marca y de una futura extracción: si
+Stroma se independiza, el paquete tendrá que renombrarse; hacerlo antes de `0.1.0` es más barato que
+después. A cambio, hay un solo scope que reclamar y una sola identidad en los dos registros.
+
+**Lo que se asume.** `@rorqual/stroma` es el nombre publicado, no `@rorqual/stroma-core`: el paquete
+es el runtime completo y el directorio `stroma/packages/core` conserva su nombre interno. El scope
+`@stroma` de JSR se retira o se deja reservado sin paquetes. `check:version` y el mapa declaran
+`@rorqual/stroma`; el resto de paquetes dependen de ese nombre. P61 sigue vigente con el nombre
+nuevo: el módulo ambiental de `@rorqual/stroma` obliga a `--allow-slow-types` en el arnés.
+
+**Validación.** `deno task check:version` en 0 (12 paquetes, 9 JSR, 10 npm); `deno task build:npm`
+con los diez artefactos; `deno task smoke:artifacts` en 0; `deno task publish:dry-run` con los nueve
+JSR; `deno task verify` en 0.
+
+**Deuda.** Si Stroma se publica como producto independiente, el nombre `@rorqual/stroma` es el que
+habrá que migrar. El scope `@stroma` de JSR queda sin uso.

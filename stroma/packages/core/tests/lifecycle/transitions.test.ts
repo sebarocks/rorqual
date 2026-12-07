@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "@std/assert"
-import { Context, ErrorCode, FiberState, StromaError } from "@stroma/core"
+import { Context, ErrorCode, FiberState, StromaError } from "@rorqual/stroma"
 import { deferred, effects, until } from "../support/helpers.ts"
 import type { Counter } from "../support/services.ts"
 

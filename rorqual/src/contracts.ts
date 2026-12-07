@@ -1,6 +1,6 @@
 // deno-lint-ignore-file no-slow-types
 
-import type { Component, Context, Services } from "@stroma/core"
+import type { Component, Context, Services } from "@rorqual/stroma"
 import type { Commands } from "./commands.ts"
 import type { HarnessErrorCode } from "./errors.ts"
 import type { Presenter } from "./presenter.ts"
@@ -3960,7 +3960,7 @@ export interface SkillsService {
 
 // La ampliación es el mecanismo previsto por Stroma para que la app tipifique sus service keys.
 // deno-lint-ignore no-slow-types
-declare module "@stroma/core" {
+declare module "@rorqual/stroma" {
   interface Services {
     /** Resolver de modelos de la raíz (D275); reemplaza al `llm` obligatorio por proceso. */
     models: ModelService

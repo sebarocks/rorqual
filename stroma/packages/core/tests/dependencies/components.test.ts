@@ -6,7 +6,7 @@ import {
   type Fiber,
   FiberState,
   StromaError,
-} from "@stroma/core"
+} from "@rorqual/stroma"
 import { deferred, effects, until } from "../support/helpers.ts"
 import type { Counter } from "../support/services.ts"
 

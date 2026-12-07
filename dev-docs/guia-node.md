@@ -28,7 +28,7 @@ El harness no aporta puertos: el entrypoint elige `@rorqual/platform-node` y los
 con los puertos que usan los ejemplos:
 
 ```ts
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   agentComponent,
   bearerIdentityComponent,

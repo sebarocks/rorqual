@@ -33,12 +33,12 @@ hoy también archivada ([`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma
 
 1. **El Context como frontera.** “Un componente no debe depender directamente de globals del host ni
    de la implementación interna del agent loop”
-   ([`tesis-stroma-rorqual.md:135-145`](archive/tesis-stroma-rorqual.md#L136-L143)). Esa frase es la semilla
-   de la idea: si el componente no toca globals, el host puede cambiar.
+   ([`tesis-stroma-rorqual.md:135-145`](archive/tesis-stroma-rorqual.md#L136-L143)). Esa frase es la
+   semilla de la idea: si el componente no toca globals, el host puede cambiar.
 2. **La compatibilidad con Node detrás de providers opcionales.** “La compatibilidad con Node podrá
    existir detrás de providers opcionales, pero no definirá los contratos centrales del runtime”
-   ([`tesis-stroma-rorqual.md:121-133`](archive/tesis-stroma-rorqual.md#L121-L133)). Es exactamente la
-   arquitectura que hace posible la compatibilidad multi-runtime.
+   ([`tesis-stroma-rorqual.md:121-133`](archive/tesis-stroma-rorqual.md#L121-L133)). Es exactamente
+   la arquitectura que hace posible la compatibilidad multi-runtime.
 
 Además, el registro de desarrollo ya fijó que la interactividad es **plugin-first** (D52) y que el
 bootstrap es la única capa no componible (D55)
@@ -46,20 +46,21 @@ bootstrap es la única capa no componible (D55)
 extensión natural de esa idea: el host también es una pieza que se elige y se compone.
 
 Y también está archivado el límite que se decidió entonces: **“Soportar múltiples runtimes además de
-Deno” era un no-objetivo inicial** ([`tesis-stroma-rorqual.md:117`](archive/tesis-stroma-rorqual.md#L117)).
-La discusión, por tanto, no quedó cerrada como “hay que hacerlo”, sino como “el diseño lo permite,
-pero no es el objetivo de la fase”. Lo que cambió el cálculo fue la evidencia de que la costura era
-barata: lo que era un no-objetivo razonable pasó a ser una inversión de bajo coste.
+Deno” era un no-objetivo inicial**
+([`tesis-stroma-rorqual.md:117`](archive/tesis-stroma-rorqual.md#L117)). La discusión, por tanto, no
+quedó cerrada como “hay que hacerlo”, sino como “el diseño lo permite, pero no es el objetivo de la
+fase”. Lo que cambió el cálculo fue la evidencia de que la costura era barata: lo que era un
+no-objetivo razonable pasó a ser una inversión de bajo coste.
 
 Hay dos frases más que conviene recordar:
 
 - “Workers solamente cuando exista una necesidad concreta”
-  ([`tesis-stroma-rorqual.md:121-133`](archive/tesis-stroma-rorqual.md#L121-L133)). Workers no era un
-  destino, era una herramienta.
+  ([`tesis-stroma-rorqual.md:121-133`](archive/tesis-stroma-rorqual.md#L121-L133)). Workers no era
+  un destino, era una herramienta.
 - “El aislamiento real (workers, subprocesses, WebAssembly, sandbox externo) queda fuera de Stroma;
   si se necesita, será un componente o proceso aparte”
-  ([`tesis-stroma-rorqual.md:920-930`](archive/tesis-stroma-rorqual.md#L920-L930)). Esto ya anticipa que el
-  host y sus capacidades son una capa aparte.
+  ([`tesis-stroma-rorqual.md:920-930`](archive/tesis-stroma-rorqual.md#L920-L930)). Esto ya anticipa
+  que el host y sus capacidades son una capa aparte.
 
 ---
 
@@ -346,8 +347,7 @@ Notas:
 - **Workers** no puede con `shell`; `fs` tiene contrato pero no backend R2 implementado. Puede con
   `fetch`/web, LLM, sesiones en DO y approvals. **MCP** por stdio necesita procesos y no está
   disponible; el transporte HTTP usa `fetch` y sí puede montarse si el host lo permite. La matriz
-  del target workerd/celld desarrolla esto (análisis de workerd/celld, fuera del
-  repo).
+  del target workerd/celld desarrolla esto (análisis de workerd/celld, fuera del repo).
 - **Navegador** puede ejecutar el núcleo y el agent loop, pero no un servidor ni procesos. Puede
   implementar `FsBackend` sobre OPFS; no está implementado. Es útil para un cliente que compone
   herramientas o para pruebas; no para el harness completo.
@@ -452,8 +452,9 @@ ejecución.
 de Stroma y el harness de Rorqual no nombran ningún host: los paquetes de plataforma son el único
 sitio donde eso ocurre. Deno conserva dos papeles —runtime de desarrollo y de referencia, y
 plataforma de primera clase—, pero ninguno de los dos define el núcleo. Para el uso diario,
-[`guia-node.md`](../dev-docs/guia-node.md) y [`guia-bun.md`](../dev-docs/guia-bun.md) reúnen la composición y los comandos
-de cada runtime sin necesidad de Deno, con lo que todavía no funciona marcado.
+[`guia-node.md`](../dev-docs/guia-node.md) y [`guia-bun.md`](../dev-docs/guia-bun.md) reúnen la
+composición y los comandos de cada runtime sin necesidad de Deno, con lo que todavía no funciona
+marcado.
 
 **Fase 0 y Fase 1.** El núcleo de Stroma quedó sin `Deno`, `process`, `node:` ni `Bun`, y el único
 cambio de comportamiento es el default de `LoaderOptions.base`.
@@ -562,7 +563,7 @@ Decisiones que hay que tomar:
    paquetes separados:** `platforms/deno`, `platforms/node` y `platforms/bun`, con nombre propio. Un
    subpath obligaba a que el paquete del harness contuviera código de host; con paquetes cada uno
    declara sus dependencias y se puede publicar por separado.
-4. **¿Se publica `@stroma/core` en npm además de JSR?** Sí, si se quiere consumir desde
+4. **¿Se publica `@rorqual/stroma` en npm además de JSR?** Sí, si se quiere consumir desde
    Node/Workers; el núcleo no tiene dependencias. Es la brecha principal que queda (sección 11).
 5. **¿Se mantiene Deno como target de primera clase?** **Resuelta con la decisión del 21 de octubre
    de 2026:** sí. Deno es primera clase como **plataforma** y como **runtime de desarrollo y de
@@ -612,7 +613,7 @@ atar Stroma a uno.** El resto son adapters.
 
 El código ya cumple la regla; lo que queda es **distribución y verificación**, no reescritura.
 
-- **Distribución npm.** **P10.6**: `@stroma/core`, `@rorqual/harness` y las plataformas solo
+- **Distribución npm.** **P10.6**: `@rorqual/stroma`, `@rorqual/harness` y las plataformas solo
   declaran `deno.json` (JSR). No hay `package.json`, así que un consumidor Node/Bun externo todavía
   no puede hacer `npm install`; los ejemplos y los tests del repo usan un loader estático local. Es
   la brecha principal y la única que afecta al consumidor final. **Decisión tomada** en

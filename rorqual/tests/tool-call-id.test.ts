@@ -6,8 +6,8 @@
  * prueba fija que el id viaja por `ToolExecutionRequest` y llega a la solicitud de aprobación.
  */
 import { assert, assertEquals } from "@std/assert"
-import { Context } from "@stroma/core"
-import type { Component } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
+import type { Component } from "@rorqual/stroma"
 import {
   agentComponent,
   approvalComponent,

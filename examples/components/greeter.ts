@@ -1,4 +1,4 @@
-import type { Context } from "@stroma/core"
+import type { Context } from "@rorqual/stroma"
 import type { Greeting } from "./services.ts"
 
 /** Componente local: consume `counter` y publica `greeting`. */

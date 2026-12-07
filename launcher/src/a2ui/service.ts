@@ -65,7 +65,7 @@ export interface A2uiSurfaces {
   snapshotOf(surfaceId: string): A2uiSnapshot | undefined
 }
 
-declare module "@stroma/core" {
+declare module "@rorqual/stroma" {
   interface Services {
     /** Superficies A2UI vivas de la sesión (D295, D296). */
     a2ui: A2uiSurfaces

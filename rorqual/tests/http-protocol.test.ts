@@ -2,7 +2,7 @@
  * Protocolo y observación: CORS y `x-request-id` (modo-serve.md, §5.2, §5.3; D179).
  */
 import { assertEquals } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   carrierComponent,
   corsComponent,

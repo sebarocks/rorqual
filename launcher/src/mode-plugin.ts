@@ -18,7 +18,7 @@
  * El modo se activa en el arranque siguiente (D214): la resolución ocurre en `launch`, antes de
  * interpretar la línea de comandos, porque los flags del modo son parte de la gramática.
  */
-import type { ModuleImporter } from "@stroma/core"
+import type { ModuleImporter } from "@rorqual/stroma"
 import {
   artifactEntry,
   artifactTreeHash,

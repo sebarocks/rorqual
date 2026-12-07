@@ -15,7 +15,7 @@
  * Permitir un intérprete equivale a permitir cualquier cosa que sepa ejecutar: es aceptable en un
  * smoke y **no** es un patrón para copiar en una composición real (ver `ShellProviderOptions`).
  */
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   agentComponent,
   approvalComponent,

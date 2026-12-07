@@ -19,7 +19,7 @@
  * extensiones, para que un archivo dañado no impida arrancar. Las escrituras se serializan en una
  * cola: dos altas concurrentes no intercalan líneas.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type { ApprovalRule, ApprovalRuleStore } from "../contracts.ts"
 import type { SessionFileSystem } from "../sessions.ts"
 

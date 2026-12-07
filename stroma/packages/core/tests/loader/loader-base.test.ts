@@ -1,5 +1,5 @@
 import { assertEquals, assertExists, assertInstanceOf } from "@std/assert"
-import { Context, ErrorCode, FiberState, Loader, StromaError } from "@stroma/core"
+import { Context, ErrorCode, FiberState, Loader, StromaError } from "@rorqual/stroma"
 // Importación estática solo para que `deno test` type-checkee el fixture: el loader lo importa de
 // forma dinámica por URL, y una URL ya presente en el grafo no exige permisos de lectura.
 import "./fixtures/counter.ts"

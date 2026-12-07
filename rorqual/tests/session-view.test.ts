@@ -6,7 +6,7 @@
  * árbol. La agrupación es una proyección de la cabecera v3, con «sin agrupar» como estado explícito.
  */
 import { assert, assertEquals, assertThrows } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   agentComponent,
   approvalComponent,

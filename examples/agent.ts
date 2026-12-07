@@ -6,7 +6,7 @@
  * Usa un LLM simulado: primero solicita una tool de suma y después devuelve el resultado.
  * No requiere API key ni acceso a la red.
  */
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   agentComponent,
   type Llm,

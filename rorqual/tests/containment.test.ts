@@ -8,7 +8,7 @@
  * `permission_denied`. El backend es falso: la contención real la prueba el smoke de E16.2.
  */
 import { assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { type Component, Context } from "@stroma/core"
+import { type Component, Context } from "@rorqual/stroma"
 import {
   agentComponent,
   approvalComponent,

@@ -6,7 +6,7 @@
  * fase 2 quede activa y que la retirada devuelva el árbol a su estado anterior.
  */
 import { assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { type Component, Context } from "@stroma/core"
+import { type Component, Context } from "@rorqual/stroma"
 import {
   approvalComponent,
   type ApprovalPolicy,

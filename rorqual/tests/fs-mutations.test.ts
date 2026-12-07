@@ -7,7 +7,7 @@
  * real y la aprobación se inyecta.
  */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   approvalComponent,
   type ApprovalPolicy,

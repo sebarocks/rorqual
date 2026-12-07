@@ -13,7 +13,7 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import type { Message } from "@rorqual/harness"
 import { HarnessError, memorySessionProvider, toolsProvider } from "@rorqual/harness"
 import catalogDocument from "../src/a2ui/catalog.json" with { type: "json" }

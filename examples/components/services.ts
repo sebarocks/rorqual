@@ -13,7 +13,7 @@ export interface Greeting {
   greet(): string
 }
 
-declare module "@stroma/core" {
+declare module "@rorqual/stroma" {
   interface Services {
     counter: Counter
     greeting: Greeting

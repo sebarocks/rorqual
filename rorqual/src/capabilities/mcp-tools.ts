@@ -10,7 +10,7 @@
  * registrada no se puede llamar. En `workspace-write` y `full` se registran todas y la aprobación
  * por llamada es la puerta. La ausencia de `containment` equivale a `full`, como en `fs` y `shell`.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type {
   ContainmentService,
   McpCallResult,

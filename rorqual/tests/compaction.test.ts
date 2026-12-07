@@ -6,7 +6,7 @@
  * fallo del resumen sin registro, la consolidación del resumen previo y las rutas HTTP.
  */
 import { assert, assertEquals } from "@std/assert"
-import { type Component, Context } from "@stroma/core"
+import { type Component, Context } from "@rorqual/stroma"
 import {
   agentComponent,
   compactionComponent,

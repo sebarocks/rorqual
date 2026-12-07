@@ -10,8 +10,10 @@ versión.
 
 ### Paquetes
 
-- `@stroma/core`, `@rorqual/harness`, `@rorqual/launcher`, `@rorqual/sandbox` y `@rorqual/providers`
-  en JSR y npm.
+- `@rorqual/stroma`, `@rorqual/harness`, `@rorqual/launcher`, `@rorqual/sandbox` y
+  `@rorqual/providers` en JSR y npm.
+- Stroma se publica como `@rorqual/stroma` (D315): el scope `@stroma` no se usa y la separación con
+  Rorqual queda en el código, no en el namespace.
 - `@rorqual/platform-deno` y `@rorqual/harness-deno` en JSR; `@rorqual/platform-node`,
   `@rorqual/platform-bun` y `@rorqual/harness-node` en npm.
 - `@rorqual/harness-node` cubre Node y Bun con la raíz y el subpath `./bun`, y publica los `bin`

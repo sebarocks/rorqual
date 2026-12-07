@@ -56,8 +56,8 @@ producto, con otro consumidor y otro grafo; se aplaza y se cubre con `openapi.js
 ### `@rorqual/harness/agent`
 
 No es un paquete nuevo: es un subpath del harness. Contiene la fachada, no una copia del agente.
-Solo necesita `@stroma/core` y `@rorqual/harness`; no importa `launcher`, `platform-*`, `sandbox` ni
-el CLI.
+Solo necesita `@rorqual/stroma` y `@rorqual/harness`; no importa `launcher`, `platform-*`, `sandbox`
+ni el CLI.
 
 ```ts
 import { createAgent } from "@rorqual/harness/agent"
@@ -124,8 +124,8 @@ El mapa base no los incluye:
 
 | Paquete                  | JSR | npm | Depende de                                                                     |
 | ------------------------ | --- | --- | ------------------------------------------------------------------------------ |
-| `@stroma/core`           | sí  | sí  | —                                                                              |
-| `@rorqual/harness`       | sí  | sí  | `@stroma/core`; exporta `.` y `./agent`                                        |
+| `@rorqual/stroma`        | sí  | sí  | —                                                                              |
+| `@rorqual/harness`       | sí  | sí  | `@rorqual/stroma`; exporta `.` y `./agent`                                     |
 | `@rorqual/launcher`      | sí  | sí  | `@rorqual/harness`                                                             |
 | `@rorqual/sandbox`       | sí  | sí  | `@rorqual/harness` (tipos)                                                     |
 | `@rorqual/platform-deno` | sí  | no  | `@rorqual/harness` (tipos)                                                     |
@@ -257,7 +257,7 @@ versiona y cómo se empaqueta Node+Bun.
 `createAgent` es el subpath `@rorqual/harness/agent`; no hay paquete `@rorqual/agent`. Se descartan
 el paquete propio (suma uno y dos publicaciones sin ahorrar instalación, porque depende del harness
 igual) y el subpath del lanzador (arrastra el CLI al SDK). El subpath se declara en `exports` cuando
-exista la fachada y solo importa `@stroma/core` y `@rorqual/harness`. El mapa se queda en 10
+exista la fachada y solo importa `@rorqual/stroma` y `@rorqual/harness`. El mapa se queda en 10
 paquetes y 15 publicaciones (12 y 19 con web).
 
 ### SDK-2 — ¿Qué composición trae `createAgent`?

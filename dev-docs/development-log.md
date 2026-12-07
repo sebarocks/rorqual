@@ -2915,6 +2915,19 @@ Sin decisión nueva: implementa la deuda de D313 y el procedimiento de `distribu
 web en Node, CLI base sin modos, consumidor `tsc` con `skipLibCheck: false`, subpath de Bun);
 `release --dry-run` en 0; `publish:dry-run` de los nueve JSR en 0.
 
-**Pendiente.** Crear las organizaciones/scopes de npm y JSR y actualizar `repository.url` al repo
-canónico de GitHub. El primer publish de npm va con token; el trusted publishing se configura
-después.
+**Pendiente.** Crear los paquetes JSR bajo `@rorqual` (incluido `stroma`); el primer publish de npm
+va con token y el trusted publishing se configura después. El scope JSR `@stroma` no se usa.
+
+## Stroma bajo el scope de Rorqual (D315)
+
+- **Nombre.** `@stroma/core` pasa a `@rorqual/stroma` en código, tests, ejemplos, manifiestos,
+  `tsconfig.npm.json`, el mapa de `tools/packages.ts` y la documentación viva. El directorio
+  `stroma/packages/core` conserva su nombre.
+- **Motivo.** La organización `stroma` de npm ya existe y no es del proyecto; un nombre distinto por
+  registro rompería la identidad del paquete. La separación arquitectónica no cambia:
+  `@rorqual/stroma` no depende de Rorqual ni importa un host.
+- **Registro.** Se retira el uso del scope `@stroma`; el paquete se publica bajo `@rorqual` en JSR y
+  npm. D315 queda en `decisiones.md`.
+
+**Validación.** `deno task check:version` en 0; `build:npm` con los diez artefactos;
+`smoke:artifacts` en 0; `publish:dry-run` de los nueve JSR en 0; `deno task verify` en 0.

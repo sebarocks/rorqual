@@ -18,7 +18,7 @@
  * - Un fallo no tumba el proceso: se informa por `logger` (la salida del modo) y la superficie
  *   arranca sin ese artefacto.
  */
-import { type Component, FiberState, Loader, type ModuleImporter } from "@stroma/core"
+import { type Component, FiberState, Loader, type ModuleImporter } from "@rorqual/stroma"
 import type {
   ArtifactTree,
   ExtensionFormat,

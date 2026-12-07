@@ -29,7 +29,7 @@ de otra versión o con las copias de `/lib/*` divergentes falla cerrado.
 
 ## La regla
 
-**Las plataformas dependen del harness, nunca al revés.** `@stroma/core` y `@rorqual/harness` no
+**Las plataformas dependen del harness, nunca al revés.** `@rorqual/stroma` y `@rorqual/harness` no
 importan ningún paquete de `platforms/`. Eso permite bundlear el harness para un runtime que todavía
 no tenga plataforma. `deno task check:no-host` busca nombres de host en los entrypoints y en `src/`
 del núcleo y del harness.

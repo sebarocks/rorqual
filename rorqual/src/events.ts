@@ -1,4 +1,4 @@
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import { isVeto } from "./contracts.ts"
 import type {
   EventStreamOptions,

@@ -8,7 +8,7 @@
  * Un comando declara los servicios que necesita (`requires`): `/help` filtra con esa lista y el
  * despacho falla cerrado si falta alguno, en vez de anunciar comandos que la composición no monta.
  */
-import type { Component, Context, DependencyKey } from "@stroma/core"
+import type { Component, Context, DependencyKey } from "@rorqual/stroma"
 
 /** Lo que recibe un comando ya resuelto. */
 export interface CommandInvocation {

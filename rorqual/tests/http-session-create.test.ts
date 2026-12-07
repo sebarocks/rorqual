@@ -6,7 +6,7 @@
  * `400` para una entrada inválida y `501` para un modo que ningún backend aplica.
  */
 import { assert, assertEquals } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   api,
   installBase,

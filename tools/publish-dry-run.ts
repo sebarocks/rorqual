@@ -2,7 +2,7 @@
  * Ensayo de publicación JSR: `deno publish --dry-run` por paquete del mapa, en orden de
  * dependencias y con la política de slow types (D313, D314, P61).
  *
- * `@rorqual/harness` necesita `--allow-slow-types` por el módulo ambiental de `@stroma/core` (P61).
+ * `@rorqual/harness` necesita `--allow-slow-types` por el módulo ambiental de `@rorqual/stroma` (P61).
  * `@rorqual/providers` ya declara sus tipos públicos y pasaría sin el flag, pero el release lo
  * publica igual con el flag por política mientras P61 siga abierta. El resto publica sin el flag.
  *

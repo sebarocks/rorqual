@@ -1,14 +1,14 @@
 # `serve` y `web-basic`: la superficie como plugins
 
-| Campo      | Valor                                                                                                                                                                                                                                                                               |
+| Campo      | Valor                                                                                                                                                                                                                                                                                                                      |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Estado     | **Implementado (M18.1, D179; `web-basic` operable en M19, D181).** Decisiones 1–5 y A cerradas y registradas. `serve` y `web-basic` son composiciones de plugins; el corte provisional de `web-basic` se cerró con enlace de lanzamiento, cliente básico y catálogo único. El roster `plugins.ui` no se compromete (D180). |
-| Ámbito     | La superficie HTTP del harness, el lanzador, los hosts y el cliente web.                                                                                                                                                                                                            |
+| Ámbito     | La superficie HTTP del harness, el lanzador, los hosts y el cliente web.                                                                                                                                                                                                                                                   |
 | Sujeto     | Reescribir `serve` como una composición de plugins sobre un sustrato mínimo, sin runtime privilegiado, y separar el cliente en una composición hermana `web-basic`.                                                                                                                                                        |
-| No toca    | `@stroma/core`, el modelo de sesión, el formato `.jsonl`, los paths y el JSON del contrato HTTP, los puertos de plataforma y el nivel 3.                                                                                                                                            |
-| Sustituye  | [`serve-plugin-first.md`](serve-plugin-first.md) y [`cliente-web-borrador.md`](archive/cliente-web-borrador.md), que quedan superados.                                                                                                                                                      |
+| No toca    | `@rorqual/stroma`, el modelo de sesión, el formato `.jsonl`, los paths y el JSON del contrato HTTP, los puertos de plataforma y el nivel 3.                                                                                                                                                                                |
+| Sustituye  | [`serve-plugin-first.md`](serve-plugin-first.md) y [`cliente-web-borrador.md`](archive/cliente-web-borrador.md), que quedan superados.                                                                                                                                                                                     |
 | Decisiones | **1.** `serve` sin cliente; `web-basic` como composición hermana. **2.** Cookie de navegador en `web-basic`, bearer en `serve`, `none` solo explícito. **3.** El contrato HTTP actual se conserva. **4.** Fence de confianza siempre montado (opción A). **5.** Roster por inyección de índice.                            |
-| Evidencia  | DSH: carrier sin auth ni CORS, identidad en un plugin que registra sus rutas, autorización en otro plugin y SPA en el asiento fallback.                                                                                                               |
+| Evidencia  | DSH: carrier sin auth ni CORS, identidad en un plugin que registra sus rutas, autorización en otro plugin y SPA en el asiento fallback.                                                                                                                                                                                    |
 
 ## 1. Principio
 
@@ -198,17 +198,17 @@ diseño y no en una lista de deseos.
 
 ### 5.1 Superficie: qué responde
 
-| Key             | Qué aporta                                                                 | Si falta                            |
+| Key             | Qué aporta                                                                            | Si falta                            |
 | --------------- | ------------------------------------------------------------------------------------- | ----------------------------------- |
-| `http`          | Carrier: bind, compresión, tabla de rutas, fallback, `read`, ciclo de vida | No hay superficie: no arranca       |
+| `http`          | Carrier: bind, compresión, tabla de rutas, fallback, `read`, ciclo de vida            | No hay superficie: no arranca       |
 | `sessions.api`  | Rutas del contrato de sesión, más `GET /execution-modes` y `GET /models` para el alta | Sin API de sesiones; el resto sigue |
-| `approvals.api` | Rutas de aprobación                                                        | Sin aprobación por HTTP             |
-| `rules.api`     | Rutas de reglas persistentes                                               | Sin reglas                          |
-| `events.sse`    | Stream de eventos                                                          | Sin streaming                       |
-| `assets.ui`     | SPA estática en el asiento fallback                                        | Sin UI                              |
-| `plugins.ui`    | Roster por inyección de índice y ruta de bundles (no comprometido, D180)   | Sin plugins de cliente              |
-| `health`        | Ruta de vida                                                               | Sin ruta de vida                    |
-| `upgrade.ws`    | Rutas de upgrade (WebSocket)                                               | Sin mux                             |
+| `approvals.api` | Rutas de aprobación                                                                   | Sin aprobación por HTTP             |
+| `rules.api`     | Rutas de reglas persistentes                                                          | Sin reglas                          |
+| `events.sse`    | Stream de eventos                                                                     | Sin streaming                       |
+| `assets.ui`     | SPA estática en el asiento fallback                                                   | Sin UI                              |
+| `plugins.ui`    | Roster por inyección de índice y ruta de bundles (no comprometido, D180)              | Sin plugins de cliente              |
+| `health`        | Ruta de vida                                                                          | Sin ruta de vida                    |
+| `upgrade.ws`    | Rutas de upgrade (WebSocket)                                                          | Sin mux                             |
 
 Cada una inyecta `http` y registra sus rutas en su `apply`, con la desinstalación como efecto. El
 contrato HTTP actual —paths y JSON— es independiente del diseño: cabe entero dentro de
@@ -323,12 +323,12 @@ cambiarlo exige la misma autoridad que instalar, porque el índice es la declara
 
 |                     | `serve`                                                              | `web-basic`                            |
 | ------------------- | -------------------------------------------------------------------- | -------------------------------------- |
-| Superficie          | `sessions.api`, `approvals.api`, `rules.api`, `events.sse`, `health` | Lo mismo más `assets.ui`                |
-| Identidad           | Bearer en `Authorization`                                            | Cookie de navegador                     |
-| Canje de credencial | No aplica                                                            | Token de lanzamiento → cookie, una vez  |
-| Origen              | Cliente de script, `curl`, SDK                                       | El de la API (mismo origen)             |
-| CORS                | No se monta                                                          | No se monta                             |
-| `--ui`              | No existe                                                            | No existe                               |
+| Superficie          | `sessions.api`, `approvals.api`, `rules.api`, `events.sse`, `health` | Lo mismo más `assets.ui`               |
+| Identidad           | Bearer en `Authorization`                                            | Cookie de navegador                    |
+| Canje de credencial | No aplica                                                            | Token de lanzamiento → cookie, una vez |
+| Origen              | Cliente de script, `curl`, SDK                                       | El de la API (mismo origen)            |
+| CORS                | No se monta                                                          | No se monta                            |
+| `--ui`              | No existe                                                            | No existe                              |
 
 El flujo de `web-basic` es el de un enlace, no el de una credencial en la página: el host imprime
 una URL con un token de lanzamiento de un solo uso, `GET /auth/launch` la cambia por una cookie
@@ -387,8 +387,8 @@ es la condición mínima para que el resto signifique algo.
 
 Un plugin de superficie corre en el proceso y ve los servicios de la composición: la aprobación por
 hash es la única barrera. Un plugin de cliente controla su página. Y el modelo de confianza del
-harness —cuánto contiene cada modo de ejecución— sigue en [`confianza.md`](../dev-docs/confianza.md): este
-documento no lo cambia.
+harness —cuánto contiene cada modo de ejecución— sigue en
+[`confianza.md`](../dev-docs/confianza.md): este documento no lo cambia.
 
 ## 10. Evidencia y relación
 

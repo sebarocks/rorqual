@@ -6,7 +6,7 @@
  * cualquier entrada y que una sesión vieja se puede bifurcar sin reescribirla: el fork nace v2.
  */
 import { assert, assertEquals, assertRejects } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import { HarnessError, SESSION_FORMAT_VERSION, type SessionStoreOptions } from "../mod.ts"
 import "../src/contracts.ts"
 import {

@@ -1,5 +1,5 @@
 import { assertEquals, assertRejects } from "@std/assert"
-import { ErrorCode, normalizeComponent, StromaError } from "@stroma/core"
+import { ErrorCode, normalizeComponent, StromaError } from "@rorqual/stroma"
 import { effects } from "../support/helpers.ts"
 
 const apply = () => effects()

@@ -7,7 +7,7 @@ import {
   parseConfiguration,
   serializeConfiguration,
   StromaError,
-} from "@stroma/core"
+} from "@rorqual/stroma"
 
 Deno.test("normalizeEntries valida y conserva los campos", () => {
   const entries = normalizeEntries([{ id: "a", url: "./a.ts", config: { n: 1 }, disabled: true }])

@@ -8,7 +8,7 @@
  *
  *   deno task smoke:store
  */
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   eventsComponent,
   type Llm,

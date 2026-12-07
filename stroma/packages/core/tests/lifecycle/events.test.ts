@@ -1,5 +1,5 @@
 import { assertEquals, assertStrictEquals } from "@std/assert"
-import { Context, type Fiber, FiberState, LifecycleEvent } from "@stroma/core"
+import { Context, type Fiber, FiberState, LifecycleEvent } from "@rorqual/stroma"
 import { effects } from "../support/helpers.ts"
 import type { Counter } from "../support/services.ts"
 

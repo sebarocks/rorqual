@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertThrows } from "@std/assert"
-import { Context, FiberState } from "@stroma/core"
+import { Context, FiberState } from "@rorqual/stroma"
 import { type McpCatalog, mcpClientComponent } from "../mod.ts"
 
 interface Probe {

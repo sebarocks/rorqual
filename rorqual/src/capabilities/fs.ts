@@ -32,7 +32,7 @@
  * `invalid_input` en vez de entrar en la sesión con caracteres de reemplazo (F9). La escritura es
  * siempre UTF-8.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type {
   ApprovalService,
   ContainmentService,

@@ -7,7 +7,7 @@
  * Sin allowlist no hay cabeceras CORS. Corre antes de la identidad en el pipeline
  * (el preflight no lleva credenciales) y después del fence.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type { HttpInterceptor } from "./contracts.ts"
 
 export interface CorsOptions {

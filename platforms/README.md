@@ -24,13 +24,13 @@ lanzador, en [`dev-docs/archive/lanzador.md`](../dev-docs/archive/lanzador.md).
 
 ## La regla
 
-**Las plataformas dependen del harness, nunca al revés.** `@rorqual/harness` y `@stroma/core` no
+**Las plataformas dependen del harness, nunca al revés.** `@rorqual/harness` y `@rorqual/stroma` no
 importan ningún paquete de este directorio: el entrypoint elige la plataforma y le pasa los puertos.
 
 Esa dirección es lo que permite bundlear el harness para un runtime que todavía no tiene plataforma
 sin arrastrar `Deno.*`, `node:*` ni `Bun.*`, y es lo que comprueba `deno task check:no-host` (nombre
-histórico `check:no-deno`): busca nombres de host en los entrypoints y en `src/` de `@stroma/core` y
-`@rorqual/harness`, y aquí no mira.
+histórico `check:no-deno`): busca nombres de host en los entrypoints y en `src/` de
+`@rorqual/stroma` y `@rorqual/harness`, y aquí no mira.
 
 ## Capacidades por runtime
 

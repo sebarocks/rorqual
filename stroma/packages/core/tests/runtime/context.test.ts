@@ -1,5 +1,5 @@
 import { assertEquals, assertStrictEquals, assertThrows } from "@std/assert"
-import { Context, ErrorCode, FiberState, StromaError } from "@stroma/core"
+import { Context, ErrorCode, FiberState, StromaError } from "@rorqual/stroma"
 
 Deno.test("el contexto raíz es su propio root", () => {
   const root = Context.create()

@@ -33,13 +33,13 @@ const V = "0.1.0"
  * que este orden es también el del build npm y el del release.
  */
 export const PACKAGES: readonly PackageSpec[] = Object.freeze([
-  Object.freeze({ dir: "stroma/packages/core", name: "@stroma/core", jsr: true, npm: true }),
+  Object.freeze({ dir: "stroma/packages/core", name: "@rorqual/stroma", jsr: true, npm: true }),
   Object.freeze({
     dir: "rorqual",
     name: "@rorqual/harness",
     jsr: true,
     npm: true,
-    npmDependencies: { "@stroma/core": V },
+    npmDependencies: { "@rorqual/stroma": V },
   }),
   Object.freeze({
     dir: "launcher",

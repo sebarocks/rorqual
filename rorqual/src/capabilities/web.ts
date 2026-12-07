@@ -44,7 +44,7 @@
  * por el hook `capability.operation`. La allowlist, si hay, y los métodos siguen siendo ámbito del
  * montaje.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type {
   ApprovalService,
   HarnessEvents,

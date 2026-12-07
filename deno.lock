@@ -64,7 +64,7 @@
       "rorqual": {
         "packageJson": {
           "dependencies": [
-            "npm:@stroma/core@0.1.0"
+            "npm:@rorqual/stroma@0.1.0"
           ]
         }
       },

@@ -5,7 +5,7 @@
  * raíz es el mismo para los tres hosts —`events`, `models`, `tools`, `sessionStore`, `runManager`— y
  * lo parametrizan los puertos y las `RootOptions` que el arnés construye en código.
  */
-import { type Component, Context } from "@stroma/core"
+import { type Component, Context } from "@rorqual/stroma"
 import {
   approvalRulesComponent,
   cacheComponent,

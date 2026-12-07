@@ -603,7 +603,7 @@ Todo el harness se compone en un `Context` de Stroma; el paquete público es
 [`rorqual/mod.ts`](../rorqual/mod.ts) y se importa como `@rorqual/harness`:
 
 ```ts
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   agentComponent,
   calculateTool,
@@ -1174,7 +1174,7 @@ metadata `{ service, operation, reversibility }` antes de tocar su puerto. El st
 `{"type":"operation",…}` en el `.jsonl`, y cualquier componente puede observar el mismo hook:
 
 ```ts
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 
 const audit: Component = {
   inject: ["events"],

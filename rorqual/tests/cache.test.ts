@@ -4,7 +4,7 @@
  * Usa el filesystem en memoria de la suite, así que el temporal y el `rename` son observables.
  */
 import { assertEquals, assertRejects } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import { cacheComponent, llmCache } from "../mod.ts"
 import "../src/contracts.ts"
 import type { HarnessError } from "../src/errors.ts"

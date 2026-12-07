@@ -106,16 +106,17 @@ implementa.
 
 El repositorio separa Stroma y Rorqual. La dependencia va en una sola dirección.
 
-- **Stroma** (`stroma/packages/core`): `Context` tipado, componentes y fibers, efectos revertibles,
-  coeffectos y loader declarativo. Un componente se activa cuando sus dependencias están
-  disponibles; retirarlo descarga a sus consumidores y revierte sus efectos en LIFO.
+- **Stroma** (`stroma/packages/core`, publicado como `@rorqual/stroma`): `Context` tipado,
+  componentes y fibers, efectos revertibles, coeffectos y loader declarativo. Un componente se
+  activa cuando sus dependencias están disponibles; retirarlo descarga a sus consumidores y revierte
+  sus efectos en LIFO.
 - **Rorqual** (`rorqual/`): LLM, tools, sesiones, aprobación, contención y superficies.
 - **Plataformas** (`platforms/`): implementan los puertos de Rorqual sobre un runtime concreto.
 - **Arneses** (`hosts/`): componen harness, plataforma y lanzador para un runtime, y exponen un
   `bin.ts`.
 
-La regla: `platforms/` depende del harness, nunca al revés. `@stroma/core` y `@rorqual/harness` no
-importan `Deno.*`, `node:*` ni `Bun.*`, así que se pueden bundlear para un runtime que todavía no
+La regla: `platforms/` depende del harness, nunca al revés. `@rorqual/stroma` y `@rorqual/harness`
+no importan `Deno.*`, `node:*` ni `Bun.*`, así que se pueden bundlear para un runtime que todavía no
 tenga plataforma.
 
 El ejemplo ejecutable más pequeño del harness es [`examples/agent.ts`](examples/agent.ts). La

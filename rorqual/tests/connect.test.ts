@@ -5,7 +5,7 @@
  * existe para que la costura quede satisfecha y para probar el fallo cerrado cuando falta.
  */
 import { assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   cacheComponent,
   llmCache,

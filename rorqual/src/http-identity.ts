@@ -10,7 +10,7 @@
  * token por cookie es `authExchangeComponent` (ver `http-auth.ts`). Sin TLS (D179):
  * la cookie viaja en claro sobre HTTP, como el bearer.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type { HttpInterceptor, Principal } from "./contracts.ts"
 import { isLoopbackHost } from "./http-validate.ts"
 

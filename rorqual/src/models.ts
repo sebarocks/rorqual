@@ -12,7 +12,7 @@
  * En M0a el dialecto construye el `Llm` directamente, porque el transporte todavía no existe. M0b
  * agrega `llm.transport` y el compositor HTTP común; el registro y la resolución no cambian.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type {
   CatalogChange,
   CatalogDiff,

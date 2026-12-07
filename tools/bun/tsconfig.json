@@ -1,7 +1,7 @@
 {
   "compilerOptions": {
     "paths": {
-      "@stroma/core": [
+      "@rorqual/stroma": [
         "../../stroma/packages/core/mod.ts"
       ],
       "@rorqual/harness": [

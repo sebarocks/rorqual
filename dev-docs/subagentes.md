@@ -2,8 +2,8 @@
 
 | Campo        | Valor                                                                                                                                                                                                                                                     |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado       | **Implementado (M11.0–M11.6), D193–D200.** Ficha M11 de [`mejoras-pendientes.md`](archive/mejoras-pendientes.md); responde Q12.                                                                                                                                   |
-| Ámbito       | `agent`, `sessions`, `composition`, `contracts`, `providers`, una capacidad nueva `capabilities/subagent` y el registro de composiciones. No toca `@stroma/core`.                                                                                         |
+| Estado       | **Implementado (M11.0–M11.6), D193–D200.** Ficha M11 de [`mejoras-pendientes.md`](archive/mejoras-pendientes.md); responde Q12.                                                                                                                           |
+| Ámbito       | `agent`, `sessions`, `composition`, `contracts`, `providers`, una capacidad nueva `capabilities/subagent` y el registro de composiciones. No toca `@rorqual/stroma`.                                                                                      |
 | Decisiones   | D193–D200, registradas en [`development-log.md`](development-log.md).                                                                                                                                                                                     |
 | Deuda        | **P22** aprobación `ask` de un hijo, **P23** profundidad configurable, **P24** presets instalables por artefacto (nivel 3), **P25** `shell`, `web` y extensiones en un preset, **P26** auditoría durable del hijo, **P27** modelo y `cwd` por invocación. |
 | Verificación | `deno task verify` en 0, prueba de la regla de autoridad (un hijo no puede más que el padre) y e2e de la tool con un LLM simulado.                                                                                                                        |
@@ -14,8 +14,7 @@ Todo el trabajo ocurre en un solo hilo: no hay delegación ni paralelismo real d
 contexto de una tarea auxiliar contamina el del agente principal. Es la última mejora del backlog
 por coste ([`development-log.md`](development-log.md)).
 
-La comparación con los otros harnesses está en
-la comparativa de harnesses. DSH tiene seis backends
+La comparación con los otros harnesses está en la comparativa de harnesses. DSH tiene seis backends
 de subagente; OpenCode, un subagente general con profundidad configurable; Codex, multiagente con
 mensajes entre agentes; pi lo deja fuera del núcleo y lo publica como extensión de ejemplo. No
 tenerlos también es una decisión legítima: lo que decide es el coste.
@@ -84,8 +83,8 @@ un gadget de escalada: «no puedo escribir, delego en quien sí».
 **Sin sandboxing.** M11 no depende de P9.3 ni lo adelanta. Sin backend de plataforma la contención
 es el modo declarado y reportado, no una jaula; un hijo en proceso comparte el proceso, el `fs` y el
 runner del padre, así que **no crea frontera nueva**. La contención del hijo es el modo heredado, y
-nada más. Esto se declara en [`confianza.md`](../dev-docs/confianza.md) para que nadie lea «delegación» como
-«aislamiento».
+nada más. Esto se declara en [`confianza.md`](../dev-docs/confianza.md) para que nadie lea
+«delegación» como «aislamiento».
 
 ## 4. Diseño
 
@@ -219,7 +218,8 @@ como **P27**.
 
 **D200 · Sin auditoría durable del hijo en v1.** Sus hooks `capability.operation` y
 `approval.settled` viajan por el bus del hijo, que nadie persiste: el resultado de la tool es el
-único registro. [`confianza.md`](../dev-docs/confianza.md) lo declara, y persistirlos con atribución es **P26**.
+único registro. [`confianza.md`](../dev-docs/confianza.md) lo declara, y persistirlos con atribución
+es **P26**.
 
 ## 6. Contratos propuestos
 
@@ -306,7 +306,7 @@ resolvedor rechazar una tool heredable sin inspeccionar su cuerpo.
 | M11.3   | La tool `subagent` como fábrica sobre un preset: contrato, `inputSchema` con `prompt`, profundidad 1, cancelación compuesta y resultado con uso.                                                                                     | M11.2      |
 | M11.4   | Entrada `delegating`: `subagent_explore` (fs de solo lectura) y `subagent_work` (fs escribible), cada preset con su árbol montado desde los puertos del padre, cupo y `maxTurns`.                                                    | M11.3      |
 | M11.5   | Fan-out acotado: `tasks` de 1 a 4, cupo por llamada y agregación de resultados en orden.                                                                                                                                             | M11.3      |
-| M11.6   | Documentación —[`confianza.md`](../dev-docs/confianza.md) (sin frontera nueva y sin auditoría del hijo), [`README.md`](README.md), este plan— y `deno task verify` en 0.                                                                         | M11.4      |
+| M11.6   | Documentación —[`confianza.md`](../dev-docs/confianza.md) (sin frontera nueva y sin auditoría del hijo), [`README.md`](README.md), este plan— y `deno task verify` en 0.                                                             | M11.4      |
 
 El orden no es negociable en los cuatro primeros: el resolvedor con techo antes del montaje, y el
 montaje antes de la tool. M11.5 y M11.6 se pueden intercambiar.

@@ -13,7 +13,7 @@
  * que host y cliente no pueden validar con reglas distintas.
  */
 
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type { Message, ToolDefinition } from "@rorqual/harness"
 import catalogDocument from "./catalog.json" with { type: "json" }
 import { compileCatalog } from "./lib/a2ui/catalog.js"

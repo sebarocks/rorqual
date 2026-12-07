@@ -10,7 +10,7 @@
  * componer a mano su propia lista. La fuente de verdad sigue siendo el código; los perfiles (M13)
  * serán la capa de configuración por encima.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import { agentComponent, type AgentOptions } from "./agent.ts"
 import { approvalComponent } from "./capabilities/approval.ts"
 import { environmentContextComponent, type EnvironmentOptions } from "./capabilities/environment.ts"

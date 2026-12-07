@@ -1,4 +1,4 @@
-import type { Cleanup, Context, EffectIterator } from "@stroma/core"
+import type { Cleanup, Context, EffectIterator } from "@rorqual/stroma"
 
 /** Promesa liberable manualmente, para observar estados intermedios sin depender de timers. */
 export interface Deferred<T = void> {

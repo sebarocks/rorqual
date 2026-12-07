@@ -10,7 +10,7 @@
  * completo de autorización de una mutación —la solicitud se publica, el smoke la resuelve y solo
  * entonces sale la petición—.
  */
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   agentComponent,
   approvalComponent,

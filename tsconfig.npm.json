@@ -22,7 +22,7 @@
       ".scratch/npm-build/node_modules/@types"
     ],
     "paths": {
-      "@stroma/core": [
+      "@rorqual/stroma": [
         "stroma/packages/core/dist/mod.d.ts"
       ],
       "@rorqual/harness": [

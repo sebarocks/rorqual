@@ -7,7 +7,7 @@
  * Ninguna prueba necesita `--allow-run`, `--allow-read` ni `--allow-env`.
  */
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import {
   agentComponent,
   approvalComponent,

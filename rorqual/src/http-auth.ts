@@ -10,7 +10,7 @@
  * cookie. Ninguna de las dos rutas exige autorización: son la puerta de entrada. No hay `Secure`
  * (D179, sin TLS).
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import { AUTH_COOKIE } from "./http-identity.ts"
 
 /** Vida de la cookie en segundos: 30 días, `HttpOnly`, `Path=/`, `SameSite=Strict`. */

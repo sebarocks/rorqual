@@ -8,7 +8,7 @@
  * necesitan el disco.
  */
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert"
-import { type Component, Context } from "@stroma/core"
+import { type Component, Context } from "@rorqual/stroma"
 import {
   agentComponent,
   approvalComponent,

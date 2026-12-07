@@ -6,7 +6,7 @@
  * pruebas; esta no las repite, comprueba que la composición las reúne con las puertas correctas.
  */
 import { assert, assertEquals, assertThrows } from "@std/assert"
-import { type Component, Context } from "@stroma/core"
+import { type Component, Context } from "@rorqual/stroma"
 import {
   type ArtifactStore,
   capabilitiesComposition,

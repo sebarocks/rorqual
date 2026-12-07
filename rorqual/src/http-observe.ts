@@ -6,7 +6,7 @@
  * observación al sumidero y, si hay logger, una línea por petición. La denegación es
  * 401/403/429; el resto es petición atendida.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type { HttpInterceptor, HttpObservation, HttpObserve } from "./contracts.ts"
 
 export interface ObserveOptions {

@@ -6,7 +6,7 @@
  * pasan siempre. La variante `policy` (política por nombre, con roles y bindings) llega
  * con el primer consumidor que la necesite; comparte la misma key.
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type { HttpInterceptor } from "./contracts.ts"
 
 const DENY = {

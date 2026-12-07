@@ -357,7 +357,7 @@ riesgo real es la divergencia de versión, y esa se comprueba al arrancar.
   `hosts/shared/provider-deployment.ts` y `hosts/shared/llm-audit.ts` desde fuera de su paquete. No
   es parte de D312 (es glue de despliegue, no assets web), pero sigue bloqueando su publicación real
   y hay que resolverlo antes de P10.6.
-- **Arnés con `--allow-slow-types`.** El `declare module "@stroma/core"` de
+- **Arnés con `--allow-slow-types`.** El `declare module "@rorqual/stroma"` de
   [`../rorqual/src/contracts.ts`](../rorqual/src/contracts.ts) hace que JSR rechace el paquete; el
   release lo publica con `--allow-slow-types` (dry-run en 0) y la deuda es encontrar una forma que
   JSR acepte. Sin el arnés publicado, los web no tienen consumidor.

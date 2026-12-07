@@ -1,4 +1,4 @@
-import { type Component, Context, type Services } from "@stroma/core"
+import { type Component, Context, type Services } from "@rorqual/stroma"
 import { EXECUTION_MODES } from "./contracts.ts"
 import type {
   Agent,

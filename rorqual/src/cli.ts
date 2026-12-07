@@ -7,7 +7,7 @@
  * de sesión, el filtro de eventos por sesión activa, el despacho y el enrutado de las respuestas al
  * prompt de aprobación.
  */
-import type { Component, Context } from "@stroma/core"
+import type { Component, Context } from "@rorqual/stroma"
 import type { Cli } from "./contracts.ts"
 import type { CommandResolution, CommandSurface } from "./commands.ts"
 import { promptAnswer, resolveApproval } from "./approval-answers.ts"

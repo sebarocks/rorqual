@@ -1,5 +1,5 @@
 import { assert, assertEquals, assertThrows } from "@std/assert"
-import { Context } from "@stroma/core"
+import { Context } from "@rorqual/stroma"
 import { HarnessError, type ToolDefinition, toolSearchComponent, toolsProvider } from "../mod.ts"
 
 function deferred(name: string, description: string): ToolDefinition {

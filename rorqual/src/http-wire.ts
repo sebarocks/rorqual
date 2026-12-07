@@ -6,7 +6,7 @@
  * es contrato. El mapa código→estado y el sobre `{ error: { code, message } }` se conservan
  * de la implementación anterior; los paths y el JSON del contrato HTTP no cambian (§11).
  */
-import type { Component } from "@stroma/core"
+import type { Component } from "@rorqual/stroma"
 import type { HttpHeaders, HttpWire } from "./contracts.ts"
 import { HarnessError, type HarnessErrorCode } from "./errors.ts"
 
