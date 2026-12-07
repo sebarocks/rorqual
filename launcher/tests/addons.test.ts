@@ -44,6 +44,21 @@ function missingModule(): Error {
   })
 }
 
+Deno.test("addons: el error de import map de Deno cuenta como ausente", async () => {
+  const discovered = await discoverAddons([SPEC], {
+    version: VERSION,
+    importer: () => Promise.reject(new Error("the importer must not run")),
+    resolver: () => {
+      throw new TypeError(
+        'Import "@rorqual/web-basic" not a dependency and not in import map from ' +
+          '"https://jsr.io/@rorqual/launcher/0.1.0/src/addons.ts"',
+      )
+    },
+  })
+  assertEquals(discovered.addons, [])
+  assertEquals(discovered.missing, { "web-basic": "deno add jsr:x" })
+})
+
 Deno.test("addons: un paquete ausente deja una pista y no impide arrancar", async () => {
   const discovered = await discoverAddons([SPEC], {
     version: VERSION,

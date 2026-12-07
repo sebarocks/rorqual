@@ -23,68 +23,68 @@
       "hosts/node": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.1.0",
-            "npm:@rorqual/launcher@0.1.0",
-            "npm:@rorqual/platform-bun@0.1.0",
-            "npm:@rorqual/platform-node@0.1.0",
-            "npm:@rorqual/providers@0.1.0",
-            "npm:@rorqual/sandbox@0.1.0"
+            "npm:@rorqual/harness@0.1.1",
+            "npm:@rorqual/launcher@0.1.1",
+            "npm:@rorqual/platform-bun@0.1.1",
+            "npm:@rorqual/platform-node@0.1.1",
+            "npm:@rorqual/providers@0.1.1",
+            "npm:@rorqual/sandbox@0.1.1"
           ]
         }
       },
       "launcher": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.1.0"
+            "npm:@rorqual/harness@0.1.1"
           ]
         }
       },
       "platforms/bun": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.1.0",
-            "npm:@rorqual/platform-node@0.1.0"
+            "npm:@rorqual/harness@0.1.1",
+            "npm:@rorqual/platform-node@0.1.1"
           ]
         }
       },
       "platforms/node": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.1.0"
+            "npm:@rorqual/harness@0.1.1"
           ]
         }
       },
       "plugins/providers": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.1.0"
+            "npm:@rorqual/harness@0.1.1"
           ]
         }
       },
       "rorqual": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/stroma@0.1.0"
+            "npm:@rorqual/stroma@0.1.1"
           ]
         }
       },
       "sandbox": {
         "packageJson": {
           "dependencies": [
-            "npm:@rorqual/harness@0.1.0"
+            "npm:@rorqual/harness@0.1.1"
           ]
         }
       },
       "web/a2ui": {
         "dependencies": [
-          "jsr:@rorqual/harness@0.1.0",
-          "jsr:@rorqual/launcher@0.1.0"
+          "jsr:@rorqual/harness@0.1.1",
+          "jsr:@rorqual/launcher@0.1.1"
         ]
       },
       "web/basic": {
         "dependencies": [
-          "jsr:@rorqual/harness@0.1.0",
-          "jsr:@rorqual/launcher@0.1.0"
+          "jsr:@rorqual/harness@0.1.1",
+          "jsr:@rorqual/launcher@0.1.1"
         ]
       }
     }

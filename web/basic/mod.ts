@@ -14,4 +14,4 @@ export { assets } from "./src/assets.ts"
 export { mode } from "./src/mode.ts"
 
 /** Versión del paquete; el descubrimiento la compara con la del arnés. */
-export const version = "0.1.0"
+export const version = "0.1.1"

@@ -162,9 +162,8 @@ function isMissingModule(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false
   const code = (error as { readonly code?: unknown }).code
   if (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") return true
-  return /Cannot find (module|package)|Module not found|Could not resolve|Cannot resolve/i.test(
-    describe(error),
-  )
+  return /Cannot find (module|package)|Module not found|Could not resolve|Cannot resolve|not a dependency and not in import map/i
+    .test(describe(error))
 }
 
 function describe(error: unknown): string {

@@ -2935,3 +2935,23 @@ El scope JSR `@stroma` no se usa.
 
 **Validación.** `deno task check:version` en 0; `build:npm` con los diez artefactos;
 `smoke:artifacts` en 0; `publish:dry-run` de los nueve JSR en 0; `deno task verify` en 0.
+
+## 0.1.0 publicado y 0.1.1 para el CLI de Deno
+
+- **Registros.** `0.1.0` está en JSR y npm para los doce paquetes. En npm, cada paquete nuevo tiene
+  además un placeholder `0.0.0-stage` de staged publishing; `latest` apunta a `0.1.0` y no hay
+  versiones pendientes de aprobar. El primer publish fue con token, así que no lleva atestación de
+  procedencia.
+- **Smoke como usuario.** Node y Bun instalan y arrancan desde el registro; `web-basic` en npm se
+  descubre y `/health` y `/` responden. Deno falla en el CLI base sin addons: `import.meta.resolve`
+  devuelve `Import "@rorqual/web-basic" not a dependency and not in import map` y `isMissingModule`
+  no lo reconocía.
+- **Corrección.** `isMissingModule` acepta ese mensaje; la prueba de `addons.test.ts` fija el caso.
+  Se sube la familia a `0.1.1` porque `0.1.0` es inmutable y el defecto afecta a todos los comandos
+  del CLI de Deno.
+- **Documentación.** README y `docs/uso.md` pasan a instalación publicada con versión exacta y
+  `--min-dep-age=0` para las primeras 24 horas. Nuevo `dev-docs/instalacion-limpia.md` con el
+  procedimiento y el registro de la primera pasada. §11 pasa a “desde la primera publicación”.
+
+**Validación.** `0.1.0`: Node y Bun desde el registro; JSR/npm con la misma versión. `0.1.1`:
+`deno task verify` en 0, build y smoke local; falta publicar y repetir el smoke de Deno.

@@ -1,13 +1,13 @@
 # Distribución de Stroma y Rorqual
 
-**Estado.** Implementada en el árbol; el release sigue pendiente. Cierra **P10.6** cuando el primer
-release publique los artefactos del mapa y la instalación limpia en Deno, Node y Bun pase. El mapa
-base tiene **diez paquetes y quince publicaciones**; los clientes web son **paquetes opcionales**
-(D312) y llevan el total a **doce paquetes y diecinueve publicaciones**. `@rorqual/harness-bun` ya
-no es un paquete: Node y Bun comparten `@rorqual/harness-node` (D313). El build npm y los `bin`
-están implementados (`tools/build-npm.ts`); los diez paquetes npm construyen `dist/`, web incluidos.
-El procedimiento de release vive en `tools/release.ts` y el smoke del artefacto en
-`tools/artifact-smoke.ts`.
+**Estado.** `0.1.0` está publicada en JSR y npm. `0.1.1` corrige el arranque del CLI de Deno sin
+addons web y queda pendiente de publicación. **P10.6** se cierra cuando el smoke limpio de `0.1.1`
+pase en Deno, Node y Bun. El mapa base tiene **diez paquetes y quince publicaciones**; los clientes
+web son **paquetes opcionales** (D312) y llevan el total a **doce paquetes y diecinueve
+publicaciones**. `@rorqual/harness-bun` ya no es un paquete: Node y Bun comparten
+`@rorqual/harness-node` (D313). El build npm y los `bin` están implementados (`tools/build-npm.ts`);
+los diez paquetes npm construyen `dist/`, web incluidos. El procedimiento de release vive en
+`tools/release.ts` y el smoke del artefacto en `tools/artifact-smoke.ts`.
 
 ## 1. Decisión
 
@@ -129,7 +129,7 @@ stroma/packages/core/
   publicar, así que los paquetes base no necesitan repetirlas; el build npm sí exige que
   `package.json` declare las dependencias, y `check:version` las compara con el mapa.
 - **Dependencias entre paquetes**: como los paquetes se publican juntos, se declaran con la misma
-  versión exacta (`0.1.0`), no con `^`, para que no se mezclen versiones de la familia.
+  versión exacta (`0.1.1`), no con `^`, para que no se mezclen versiones de la familia.
 - **`engines`**: todos los paquetes npm declaran `"node": ">=24"`, el mínimo que ejecuta el
   artefacto.
 - **`@std/assert` no es dependencia de runtime**: es del runner de tests y no entra en el grafo
@@ -275,36 +275,25 @@ versión); después se configura trusted publishing para el release desde CI.
 - **No se toca** el código del kernel ni de Stroma: la decisión es de empaquetado. El paquete de
   proveedores y los arneses sí cambian de forma.
 
-## 11. Versionado y migraciones antes de la primera publicación
+## 11. Versionado y migraciones desde la primera publicación
 
-Mientras la familia **no haya publicado su primera versión** (la `0.1.0` de §1), no hay migraciones
-de formatos durables. No es una optimización: es la regla que evita sostener código para archivos
-que solo existen en el árbol de desarrollo.
+La familia publicó `0.1.0`; esa es la línea base. El formato de sesión quedó en **v1** y el perfil
+en **v2**, sin lectores de versiones anteriores ni migradores. `0.1.1` es un parche del CLI y no
+cambia ningún formato.
 
-Reglas:
+Desde este tag:
 
-1. **Cada formato durable empieza en su primera versión.** Sesión, perfil, selección, catálogo o
-   cualquier otro formato que nazca en este periodo se numera desde `1`; no hay versiones anteriores
-   que leer, aceptar ni retirar.
-2. **Ningún lector de versiones previas.** Un archivo que declare otra versión se rechaza con un
-   error explícito; no se migra, no se cuarentena y no se acepta como si fuera la vigente. Se borra
-   el código de migración en vez de conservarlo sin usuarios.
-3. **La primera versión publicada es la línea base.** Desde ese tag, un cambio de formato o sube
-   versión con su migración probada, o retira la versión anterior con un error que la nombra
-   (precedente D162). Esa decisión se toma al publicar, no antes.
-4. **El estado local es descartable.** `RORQUAL_HOME` y `<workspace>/.rorqual` se pueden borrar sin
-   ceremonia; ningún dato pre-0.1.0 se promete estable. Un despliegue que necesite conservarlos
-   espera a la primera versión publicada.
-5. **Los documentos que fijaban números concretos se renumeran al implementar.** D276 de
-   [`proveedores.md`](proveedores.md) es la primera instancia de esta regla: perfil y cabecera de
-   sesión pasan a su primera versión, sin lectores de las anteriores.
+1. **Un cambio de formato sube versión con su migración probada**, o retira la versión anterior con
+   un error que la nombra (precedente D162). No se reutiliza una versión publicada.
+2. **El estado local es durable.** `RORQUAL_HOME` y `<workspace>/.rorqual` contienen sesiones,
+   perfiles y credenciales de usuarios reales; borrarlos ya no es parte del procedimiento. Un cambio
+   de formato que los afecte necesita migración o una retirada explícita.
+3. **Cada formato conserva su primera versión publicada.** Sesión v1 y perfil v2 son las versiones
+   que leen los binarios de la familia; un archivo con otra versión se rechaza con un error
+   explícito.
+4. **Los documentos que fijan números concretos se actualizan al cambiar el formato.** D276 y
+   [`proveedores.md`](proveedores.md) son el precedente.
 
-**Consecuencia.** Al implementar los formatos nuevos se eliminará la cadena de migradores de sesión
-y la retirada selectiva que hoy conviven en `sessions.ts`; el lector pasará a aceptar solo la
-versión vigente. Lo mismo vale para el perfil. La prueba de que la regla se cumple es que no queda
-ningún camino de migración en el código.
-
-**Implementado antes del primer tag.** `SESSION_FORMAT_VERSION` es `1`; `sessions.ts` solo lee v1 y
-aparta el resto en cuarentena, sin migradores ni retirada selectiva. Las fixtures de replay y las
-guías vivas usan v1. El perfil sigue en v2: renumerarlo es la parte de §11 que queda pendiente y no
-bloquea este tag.
+La prueba de que la regla se cumple es que no queda ningún camino de migración en el código para
+formatos que nunca se publicaron. Lo que se publique a partir de `0.1.0` sí puede necesitar
+migración.

@@ -8,7 +8,7 @@
  * procesa TypeScript dentro de `node_modules`), que el CLI base no anuncie modos que no tiene y que
  * un consumidor TypeScript resuelva las declaraciones sin `skipLibCheck`.
  */
-import { NPM_PACKAGES } from "./packages.ts"
+import { FAMILY_VERSION, NPM_PACKAGES } from "./packages.ts"
 
 const root = new URL("../", import.meta.url).pathname
 const smokeRoot = `${root}.scratch/artifact-smoke`
@@ -94,7 +94,8 @@ async function main(): Promise<void> {
     "-e",
     'const b = await import("@rorqual/web-basic");' +
     'const a = await import("@rorqual/web-a2ui");' +
-    'if (b.version !== "0.1.0" || a.version !== "0.1.0") throw new Error("bad addon version");' +
+    `if (b.version !== "${FAMILY_VERSION}" || a.version !== "${FAMILY_VERSION}") ` +
+    'throw new Error("bad addon version");' +
     'if (b.mode.name !== "web-basic" || a.mode.name !== "web-a2ui") throw new Error("bad mode");' +
     'console.log("addons ok")',
   ], { cwd: full })
@@ -103,7 +104,7 @@ async function main(): Promise<void> {
   assert(fullModes.includes("web-a2ui"), "web-a2ui missing from --list-modes")
   assert(!fullModes.includes("no instalado"), "--list-modes reports a missing addon")
   const version = cli(full, ["--version"]).trim()
-  assert(version.endsWith("0.1.0"), `unexpected --version: ${version}`)
+  assert(version.endsWith(FAMILY_VERSION), `unexpected --version: ${version}`)
 
   console.log("artifact smoke: install without web")
   const bare = `${smokeRoot}/app-base`
@@ -157,7 +158,8 @@ async function main(): Promise<void> {
     run("bun", [
       "-e",
       'import { createBunHarness, VERSION } from "@rorqual/harness-node/bun";' +
-      'if (VERSION !== "0.1.0" || typeof createBunHarness !== "function") throw new Error("bad bun");',
+      `if (VERSION !== "${FAMILY_VERSION}" || typeof createBunHarness !== "function") ` +
+      'throw new Error("bad bun");',
     ], { cwd: full })
   }
 

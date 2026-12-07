@@ -1,6 +1,6 @@
 {
   "name": "@rorqual/providers",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Proveedores de primera parte de Rorqual: OpenAI, OpenRouter, Anthropic y Google.",
   "type": "module",
   "license": "MIT",
@@ -36,7 +36,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@rorqual/harness": "0.1.0"
+    "@rorqual/harness": "0.1.1"
   },
   "engines": {
     "node": ">=24"

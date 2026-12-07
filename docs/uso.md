@@ -3,9 +3,36 @@
 ## Requisitos
 
 - Deno 2.9 o superior.
-- Node 24.15 o superior y Bun 1.4.3 o superior, solo para sus plataformas y arneses.
+- Node 24 o superior y Bun 1.4.3 o superior, solo para sus plataformas y arneses.
 
 No hay dependencias externas de runtime. Los tests usan `@std/assert`.
+
+## Instalación publicada
+
+Los paquetes están en JSR y npm con la misma versión, `0.1.1`.
+
+```bash
+# Deno: librería y CLI
+deno add --min-dep-age=0 jsr:@rorqual/harness@0.1.1
+deno install -g -n rorqual --min-dep-age=0 \
+  --allow-env --allow-net \
+  --allow-read="$HOME/.agents,$HOME/.rorqual,." \
+  --allow-write="$HOME/.rorqual,." \
+  --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+  jsr:@rorqual/harness-deno@0.1.1/bin
+
+# Node
+npm install @rorqual/harness-node@0.1.1
+npx rorqual --help
+
+# Bun
+bun add @rorqual/harness-node@0.1.1
+bunx rorqual --help
+```
+
+`--min-dep-age=0` solo hace falta durante las primeras 24 horas de una publicación; Deno 2.9 bloquea
+versiones recién publicadas por defecto. Para la librería en Node o Bun, el paquete es
+`@rorqual/harness@0.1.1`.
 
 ## Arranque desde el repositorio
 
@@ -72,9 +99,9 @@ shell A2UI: elige el modo de ejecución al crear la sesión y renderiza superfic
 
 Los dos clientes son **paquetes opcionales**. En el repositorio ya están en el workspace, así que
 `deno task rorqual web-basic` funciona sin instalar nada. Con un CLI publicado hay que añadir el
-paquete (`deno add jsr:@rorqual/web-basic`, `npm install @rorqual/web-basic` o
-`bun add @rorqual/web-basic`); sin él, el comando no existe y `--list-modes` muestra la instrucción
-de instalación.
+paquete (`deno add --min-dep-age=0 jsr:@rorqual/web-basic@0.1.1`,
+`npm install @rorqual/web-basic@0.1.1` o `bun add @rorqual/web-basic@0.1.1`); sin él, el comando no
+existe y `--list-modes` muestra la instrucción de instalación.
 
 ## Node y Bun
 

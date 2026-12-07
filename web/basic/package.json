@@ -1,6 +1,6 @@
 {
   "name": "@rorqual/web-basic",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Cliente web básico de Rorqual y su modo `web-basic`.",
   "type": "module",
   "license": "MIT",
@@ -30,8 +30,8 @@
     "node": ">=24"
   },
   "peerDependencies": {
-    "@rorqual/harness": "0.1.0",
-    "@rorqual/launcher": "0.1.0"
+    "@rorqual/harness": "0.1.1",
+    "@rorqual/launcher": "0.1.1"
   },
   "peerDependenciesMeta": {
     "@rorqual/harness": {
