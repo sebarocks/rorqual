@@ -78,6 +78,10 @@ async function main(): Promise<void> {
     const entry = `${root}${spec.dir}/dist/mod.js`
     if (!(await exists(entry))) throw new Error(`${spec.name}: tsc did not emit ${entry}`)
     await rewriteDeclarationExtensions(`${root}${spec.dir}/dist`)
+    // npm descarta un `bin` cuyo destino no es ejecutable; tsc emite 0644.
+    for (const target of Object.values(spec.bin ?? {})) {
+      await Deno.chmod(`${root}${spec.dir}/${target.replace(/^\.\//, "")}`, 0o755)
+    }
   }
   console.log(`npm artifacts: ${packages.length} packages`)
 }

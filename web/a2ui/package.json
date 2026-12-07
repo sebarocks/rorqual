@@ -40,5 +40,8 @@
     "@rorqual/launcher": {
       "optional": true
     }
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

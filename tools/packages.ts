@@ -105,7 +105,7 @@ export const PACKAGES: readonly PackageSpec[] = Object.freeze([
       "@rorqual/providers": V,
     },
     subpaths: ["./bun"],
-    bin: { rorqual: "./dist/bin.js", "rorqual-bun": "./dist/bin-bun.js" },
+    bin: { rorqual: "dist/bin.js", "rorqual-bun": "dist/bin-bun.js" },
   }),
   Object.freeze({
     dir: "web/basic",

@@ -33,6 +33,7 @@ interface NpmManifest {
   readonly files?: readonly string[]
   readonly engines?: { readonly node?: string }
   readonly bin?: Readonly<Record<string, string>>
+  readonly publishConfig?: { readonly access?: string }
 }
 
 const failures: string[] = []
@@ -105,6 +106,7 @@ for (const spec of PACKAGES) {
   )
   assertEqual(npmFile, "bin", npm.bin ?? {}, spec.bin ?? {})
   assertEqual(npmFile, "engines", npm.engines?.node, ">=24")
+  assertEqual(npmFile, "publishConfig.access", npm.publishConfig?.access, "public")
   const expectedFile = (spec.npmBuild ?? true) ? "dist/" : "mod.ts"
   if (npm.files?.includes(expectedFile) !== true) {
     fail(`${npmFile}: files must include ${expectedFile}`)
