@@ -253,23 +253,23 @@ Deno.test("el estado del run viaja en el grupo y la vista no lo inventa", async 
   }
 })
 
-Deno.test("una sesión v2 aparece sin agrupar con el modo por defecto del store", async () => {
+Deno.test("una sesión v1 sin workspace ni modo usa los defaults del store", async () => {
   const fileSystem = new MemorySessionFileSystem()
   await fileSystem.appendTextFile(
-    "sessions/v2.jsonl",
-    `{"type":"session","v":2,"id":"v2","createdAt":"2026-10-01T00:00:00.000Z"}\n` +
+    "sessions/sin-metadata.jsonl",
+    `{"type":"session","v":1,"id":"sin-metadata","createdAt":"2026-10-01T00:00:00.000Z"}\n` +
       `{"type":"message","id":"e1","parentId":null,"message":{"role":"user","content":"hola"}}\n`,
   )
   const ctx = await openStore(fileSystem, { workspace: "/project/actual" })
   try {
-    const view = ctx.sessionStore.view("v2")
+    const view = ctx.sessionStore.view("sin-metadata")
     assertEquals(view?.workspace, undefined)
     assertEquals(view?.mode, "full")
     assertEquals(view?.messages, [{ role: "user", content: "hola" }])
     assertEquals(ctx.sessionStore.groups(), [{
       workspace: null,
       sessions: [{
-        id: "v2",
+        id: "sin-metadata",
         createdAt: "2026-10-01T00:00:00.000Z",
         status: "idle",
       }],

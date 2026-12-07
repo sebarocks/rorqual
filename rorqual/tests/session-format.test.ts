@@ -1,12 +1,12 @@
 /**
- * Pruebas de M2, entrega (a): versión del formato de sesión y migradores.
+ * Pruebas de M2, entrega (a): versión del formato de sesión.
  *
- * Fijan tres propiedades: una sesión nueva declara la versión, una sesión vieja se lee como v0 y se
- * migra en memoria sin reescribir el archivo, y una versión que este binario no conoce se aparta en
- * cuarentena en vez de interpretarse como la actual.
+ * Fijan dos propiedades: una sesión nueva declara la versión vigente y una versión que este binario
+ * no conoce se aparta en cuarentena en vez de interpretarse como la actual. No hay migradores: la
+ * primera versión publicada es la línea base (`distribucion.md` §11).
  *
- * La capa elegida es el store, no el replay: aquí es donde se decide la versión y donde vive el
- * migrador. El replay cubre el loop y el formato vigente con sus fixtures.
+ * La capa elegida es el store, no el replay: aquí es donde se decide la versión. El replay cubre el
+ * loop y el formato vigente con sus fixtures.
  */
 import { assert, assertEquals, assertRejects } from "@std/assert"
 import { Context } from "@stroma/core"
@@ -82,28 +82,20 @@ Deno.test("una sesión nueva declara la versión del formato en la cabecera", as
   }
 })
 
-Deno.test("una sesión v0 se lee, se migra en memoria y no se reescribe", async () => {
+Deno.test("una cabecera sin versión se aparta sin migrarse", async () => {
   const fileSystem = new MemorySessionFileSystem()
-  // v0 es la cabecera sin `v`, con auditoría intercalada: abrir no puede perderla.
   const original = log(
     header("legacy"),
-    { type: "message", message: { role: "user", content: "hola" } },
-    { type: "operation", service: "fs", operation: "read", reversibility: "reversible" },
-    { type: "message", message: { role: "assistant", content: "hey" } },
+    { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
   )
   await fileSystem.appendTextFile("sessions/legacy.jsonl", original)
 
   const ctx = await openStore(fileSystem)
   try {
-    assertEquals(ctx.sessionStore.list().map(({ id }) => id), ["legacy"])
-    assertEquals(ctx.sessionStore.history("legacy"), [
-      { role: "user", content: "hola" },
-      { role: "assistant", content: "hey" },
-    ])
-    assertEquals((await ctx.sessionStore.open("legacy"))?.session.messages().length, 2)
-    assertEquals(ctx.sessionStore.quarantined(), [])
-    // La prueba de que la migración es en memoria: bytes idénticos, cabecera v0 incluida.
-    assertEquals(fileSystem.text("sessions/legacy.jsonl"), original)
+    assertEquals(ctx.sessionStore.list(), [])
+    assertEquals(ctx.sessionStore.quarantined().map(({ id }) => id), ["legacy"])
+    assertEquals(await fileSystem.listFiles("sessions"), ["legacy.jsonl.corrupt"])
+    assertEquals(fileSystem.text("sessions/legacy.jsonl.corrupt"), original)
   } finally {
     await ctx.fiber.dispose()
   }
@@ -111,12 +103,11 @@ Deno.test("una sesión v0 se lee, se migra en memoria y no se reescribe", async 
 
 Deno.test("una sesión v1 se lee sin cuarentena", async () => {
   const fileSystem = new MemorySessionFileSystem()
-  // v1 literal: la versión bajo prueba no puede seguir a la constante del formato.
   await fileSystem.appendTextFile(
     "sessions/actual.jsonl",
     log(
-      header("actual", { v: 1 }),
-      { type: "message", message: { role: "user", content: "hola" } },
+      header("actual", { v: SESSION_FORMAT_VERSION }),
+      { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
     ),
   )
 
@@ -130,49 +121,26 @@ Deno.test("una sesión v1 se lee sin cuarentena", async () => {
   }
 })
 
-Deno.test("una sesión v6 graba el perfil como metadata informativa", async () => {
+Deno.test("una sesión v1 graba el perfil como metadata informativa", async () => {
   const fileSystem = new MemorySessionFileSystem()
   const original = log(
-    header("v6", { v: SESSION_FORMAT_VERSION, profile: "dev" }),
+    header("con-perfil", { v: SESSION_FORMAT_VERSION, profile: "dev" }),
     { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
   )
-  await fileSystem.appendTextFile("sessions/v6.jsonl", original)
+  await fileSystem.appendTextFile("sessions/con-perfil.jsonl", original)
 
   // El lanzamiento no selecciona perfil: la cabecera dice con cuál nació, pero no lo impone (D158).
   const ctx = await openStore(fileSystem)
   try {
     const [info] = ctx.sessionStore.list()
     assertEquals(info?.profile, "dev")
-    const opened = await ctx.sessionStore.open("v6")
+    const opened = await ctx.sessionStore.open("con-perfil")
     assertEquals(opened?.entries().length, 1)
     assertEquals(opened?.session.messages(), [{ role: "user", content: "hola" }])
     // Abrir no reescribe: la cabecera y su metadata quedan como estaban.
-    assertEquals(fileSystem.text("sessions/v6.jsonl"), original)
+    assertEquals(fileSystem.text("sessions/con-perfil.jsonl"), original)
   } finally {
     await ctx.fiber.dispose()
-  }
-})
-
-Deno.test("una sesión v4 o v5 se rechaza sin migración", async () => {
-  for (const version of [4, 5]) {
-    const fileSystem = new MemorySessionFileSystem()
-    const name = `v${version}`
-    await fileSystem.appendTextFile(
-      `sessions/${name}.jsonl`,
-      log(
-        header(name, { v: version, profile: "dev", generation: "d".repeat(16) }),
-        { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
-      ),
-    )
-    const ctx = await openStore(fileSystem)
-    try {
-      assertEquals(ctx.sessionStore.list(), [], `v${version}`)
-      const [entry] = ctx.sessionStore.quarantined()
-      assertEquals(entry?.id, name)
-      assert(entry.error.includes("retired by M16"), entry.error)
-    } finally {
-      await ctx.fiber.dispose()
-    }
   }
 })
 
@@ -188,7 +156,7 @@ Deno.test("una versión futura se aparta en vez de leerse como la actual", async
     assertEquals(entry.id, "futura")
     assertEquals(entry.file, "futura.jsonl.corrupt")
     assert(entry.error.includes(`Unsupported session version ${future}`))
-    assert(entry.error.includes(`reads up to ${SESSION_FORMAT_VERSION}`))
+    assert(entry.error.includes(`reads v${SESSION_FORMAT_VERSION}`))
     assertEquals(await fileSystem.listFiles("sessions"), ["futura.jsonl.corrupt"])
   } finally {
     await ctx.fiber.dispose()
@@ -213,32 +181,32 @@ Deno.test("una versión de formato inválida se aparta", async () => {
   }
 })
 
-Deno.test("añadir a una sesión v0 no reescribe su cabecera y el archivo sigue abriendo", async () => {
+Deno.test("añadir a una sesión v1 conserva su cabecera y el archivo sigue abriendo", async () => {
   const fileSystem = new MemorySessionFileSystem()
   const original = log(
-    header("legacy"),
-    { type: "message", message: { role: "user", content: "hola" } },
+    header("actual", { v: SESSION_FORMAT_VERSION }),
+    { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
   )
-  await fileSystem.appendTextFile("sessions/legacy.jsonl", original)
+  await fileSystem.appendTextFile("sessions/actual.jsonl", original)
 
   const first = await openStore(fileSystem)
   try {
-    const session = await first.sessionStore.open("legacy")
+    const session = await first.sessionStore.open("actual")
     assert(session !== undefined)
     await session.session.append({ role: "assistant", content: "hey" })
   } finally {
     await first.fiber.dispose()
   }
 
-  const content = fileSystem.text("sessions/legacy.jsonl")
+  const content = fileSystem.text("sessions/actual.jsonl")
   assert(content !== undefined)
   assert(content.startsWith(original), "los registros originales no se reescriben")
-  assertEquals(parseLog(content)[0].v, undefined)
+  assertEquals(parseLog(content)[0].v, SESSION_FORMAT_VERSION)
 
   // Y el archivo que quedó en disco se vuelve a abrir sin cuarentena.
   const second = await openStore(fileSystem)
   try {
-    assertEquals(second.sessionStore.history("legacy"), [
+    assertEquals(second.sessionStore.history("actual"), [
       { role: "user", content: "hola" },
       { role: "assistant", content: "hey" },
     ])
@@ -251,7 +219,7 @@ Deno.test("añadir a una sesión v0 no reescribe su cabecera y el archivo sigue 
 Deno.test("un registro de aprobación se lee, no entra al transcript y se expone en el árbol", async () => {
   const fileSystem = new MemorySessionFileSystem()
   const original = log(
-    header("con-aprobacion", { v: 2 }),
+    header("con-aprobacion", { v: SESSION_FORMAT_VERSION }),
     { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
     {
       type: "approval",
@@ -284,7 +252,7 @@ Deno.test("un registro de aprobación se lee, no entra al transcript y se expone
     assertEquals(entries[1].approval?.approvalId, "approval-1")
     assertEquals(entries[1].approval?.outcome, "denied")
     assertEquals(ctx.sessionStore.quarantined(), [])
-    // Abrir no reescribe: el registro es parte del formato v2, no una migración.
+    // Abrir no reescribe: el registro es parte del formato v1, no una migración.
     assertEquals(fileSystem.text("sessions/con-aprobacion.jsonl"), original)
   } finally {
     await ctx.fiber.dispose()
@@ -296,7 +264,7 @@ Deno.test("una aprobación con un desenlace desconocido se aparta", async () => 
   await fileSystem.appendTextFile(
     "sessions/aprobacion-mala.jsonl",
     log(
-      header("aprobacion-mala", { v: 2 }),
+      header("aprobacion-mala", { v: SESSION_FORMAT_VERSION }),
       { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
       {
         type: "approval",
@@ -322,7 +290,7 @@ Deno.test("una aprobación con un desenlace desconocido se aparta", async () => 
   }
 })
 
-Deno.test("una sesión v3 registra el workspace y el modo efectivo en la cabecera", async () => {
+Deno.test("una sesión v1 registra el workspace y el modo efectivo en la cabecera", async () => {
   const fileSystem = new MemorySessionFileSystem()
   const ctx = await openStore(fileSystem, { workspace: "/project/uno" })
   try {
@@ -352,35 +320,6 @@ Deno.test("una sesión v3 registra el workspace y el modo efectivo en la cabecer
       "/project/dos",
     )
     assertEquals(other.service("containment")?.mode, "full")
-  } finally {
-    await ctx.fiber.dispose()
-  }
-})
-
-Deno.test("una sesión v2 se migra en memoria a v3 y queda sin agrupar", async () => {
-  const fileSystem = new MemorySessionFileSystem()
-  // v2 literal: la migración 2→3 solo declara la versión y no inventa metadata.
-  const original = log(
-    header("v2", { v: 2 }),
-    { type: "message", id: "e1", parentId: null, message: { role: "user", content: "hola" } },
-  )
-  await fileSystem.appendTextFile("sessions/v2.jsonl", original)
-
-  const ctx = await openStore(fileSystem, { workspace: "/project/actual" })
-  try {
-    assertEquals(ctx.sessionStore.list(), [
-      { id: "v2", createdAt: "2026-10-01T00:00:00.000Z" },
-    ])
-    assertEquals(ctx.sessionStore.history("v2"), [{ role: "user", content: "hola" }])
-    // Abrir no reescribe: la versión sigue siendo la del archivo.
-    assertEquals(fileSystem.text("sessions/v2.jsonl"), original)
-    // Una sesión nueva del mismo store sí registra el workspace actual.
-    const created = await ctx.sessionStore.create()
-    assertEquals(
-      ctx.sessionStore.list().find((entry) => entry.id === created.id)?.workspace,
-      "/project/actual",
-    )
-    assertEquals(created.workspace, "/project/actual")
   } finally {
     await ctx.fiber.dispose()
   }
@@ -440,11 +379,11 @@ Deno.test("el modo registrado se revalida al abrir y falla cerrado sin backend",
   }
 })
 
-Deno.test("una cabecera v3 con workspace vacío o modo desconocido se aparta", async () => {
+Deno.test("una cabecera v1 con workspace vacío o modo desconocido se aparta", async () => {
   for (
     const [name, extra] of [
-      ["workspace-vacio", { v: 3, workspace: "" }],
-      ["modo-desconocido", { v: 3, mode: "root" }],
+      ["workspace-vacio", { v: SESSION_FORMAT_VERSION, workspace: "" }],
+      ["modo-desconocido", { v: SESSION_FORMAT_VERSION, mode: "root" }],
     ] as const
   ) {
     const fileSystem = new MemorySessionFileSystem()

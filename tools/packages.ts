@@ -24,8 +24,6 @@ export interface PackageSpec {
   readonly subpaths?: readonly string[]
   /** Si el paquete aporta un `bin` de npm. */
   readonly bin?: Readonly<Record<string, string>>
-  /** Si el artefacto npm se construye a `dist/`; los web publican TS por ahora. */
-  readonly npmBuild?: boolean
 }
 
 const V = "0.1.0"
@@ -90,6 +88,7 @@ export const PACKAGES: readonly PackageSpec[] = Object.freeze([
     name: "@rorqual/harness-deno",
     jsr: true,
     npm: false,
+    subpaths: ["./bin"],
   }),
   Object.freeze({
     dir: "hosts/node",
@@ -112,7 +111,6 @@ export const PACKAGES: readonly PackageSpec[] = Object.freeze([
     name: "@rorqual/web-basic",
     jsr: true,
     npm: true,
-    npmBuild: false,
     npmPeers: { "@rorqual/harness": V, "@rorqual/launcher": V },
   }),
   Object.freeze({
@@ -120,7 +118,6 @@ export const PACKAGES: readonly PackageSpec[] = Object.freeze([
     name: "@rorqual/web-a2ui",
     jsr: true,
     npm: true,
-    npmBuild: false,
     npmPeers: { "@rorqual/harness": V, "@rorqual/launcher": V },
   }),
 ])
@@ -133,3 +130,6 @@ export const JSR_PACKAGES: readonly PackageSpec[] = PACKAGES.filter((spec) => sp
 
 /** La versión de la familia. */
 export const FAMILY_VERSION = V
+
+/** Repositorio canónico de la familia; npm exige esta URL para la procedencia. */
+export const FAMILY_REPOSITORY = "git+https://github.com/sebarocks/rorqual.git"

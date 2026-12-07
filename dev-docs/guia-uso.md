@@ -801,7 +801,7 @@ pidiendo arrancarlo una vez. Un destino sin declaración recibe el artefacto ine
 (`declared: false`). Quitar reduce privilegios: `remove_extension` confirma por el canal y no pide
 la aprobación de instalación.
 
-La cabecera v6 graba `profile` como metadata informativa (D158): el montaje lo decide el
+La cabecera v1 graba `profile` como metadata informativa (D158): el montaje lo decide el
 lanzamiento, así que abrir sin `--profile` usa la composición por defecto. Para aplicar una
 instalación o una retirada a una sesión ya creada, reinicia el proceso (el plan es del proceso,
 D225); la recarga remonta el mismo plan y exige el mismo `--profile` y una sesión sin ejecución en
@@ -1303,7 +1303,7 @@ import { denoSessionFileSystem } from "@rorqual/platform-deno"
 
 await ctx.use(sessionStoreComponent({
   directory: ".rorqual/sessions",
-  workspace: Deno.cwd(), // queda en la cabecera v6 y agrupa la sesión
+  workspace: Deno.cwd(), // queda en la cabecera v1 y agrupa la sesión
   fileSystem: denoSessionFileSystem,
   mode: "workspace-write", // default del store
   containment: backend, // SandboxBackend; sin él, solo `full`
@@ -1321,9 +1321,9 @@ session.service("containment") // { mode, enforcement, backend }
   `{ mode }`) y en la CLI (`/containment`). Sin backend, `full` reporta `none`.
 - **Fallo cerrado:** `mode: "read-only"` sin backend falla al construir el store; `create({ mode })`
   con un modo no aplicable falla el alta con `not_implemented`. No hay degradación silenciosa.
-- **Registro durable:** la cabecera v6 guarda el modo efectivo (D124) y abrir una sesión lo
+- **Registro durable:** la cabecera v1 guarda el modo efectivo (D124) y abrir una sesión lo
   revalida; un modo que este binario no aplica falla cerrado (`not_implemented`) en vez de
-  degradarse al default. Una sesión v0–v2 no tiene modo en la cabecera y usa el del store.
+  degradarse al default. Una cabecera sin `mode` usa el del store.
 - **Contención real:** en Linux, el sandbox de procesos con `bwrap` (siguiente sección); para todo
   lo demás, el contenedor. La postura, la receta y lo que queda fuera están en
   [`confianza.md`](confianza.md).
@@ -1426,7 +1426,7 @@ El índice del perfil (`index.jsonl`) es append-only y cada `install` declara su
 `profile`; `session` está reservado y se rechaza—, su `hash` (la raíz), `format`, `link` y su
 `intent` (qué inyecta y qué provee). Un `inject` que el árbol no publica deja el artefacto en
 `failed` con el servicio nombrado (D118): no hay espera silenciosa. Sin generación ni snapshot
-(D158), la cabecera v6 graba `profile` como metadata informativa y `POST /sessions/:id/reload`
+(D158), la cabecera v1 graba `profile` como metadata informativa y `POST /sessions/:id/reload`
 vuelve a montar el plan del proceso sin tocar el transcript; el índice solo se lee al resolver el
 plan de un arranque nuevo. Los formatos v4 y v5 se rechazan sin migración (D162).
 

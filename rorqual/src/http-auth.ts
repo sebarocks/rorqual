@@ -85,7 +85,7 @@ export function authExchangeComponent(options: AuthExchangeOptions): Component {
           let token: unknown
           try {
             // `Request.json()` devuelve `unknown` en los tipos de Node; el cast fija la forma que
-            // este intercambio espera sin depender del `any` de la librería de Deno.
+            // este intercambio espera sin depender del `any` de la librería de Deno
             const body = await request.json() as { readonly token?: unknown } | null
             token = body?.token
           } catch {

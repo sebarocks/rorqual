@@ -5,7 +5,9 @@ release publique los artefactos del mapa y la instalación limpia en Deno, Node 
 base tiene **diez paquetes y quince publicaciones**; los clientes web son **paquetes opcionales**
 (D312) y llevan el total a **doce paquetes y diecinueve publicaciones**. `@rorqual/harness-bun` ya
 no es un paquete: Node y Bun comparten `@rorqual/harness-node` (D313). El build npm y los `bin`
-están implementados (`tools/build-npm.ts`); los web exportan TS por ahora.
+están implementados (`tools/build-npm.ts`); los diez paquetes npm construyen `dist/`, web incluidos.
+El procedimiento de release vive en `tools/release.ts` y el smoke del artefacto en
+`tools/artifact-smoke.ts`.
 
 ## 1. Decisión
 
@@ -19,7 +21,7 @@ Son diez paquetes y **quince publicaciones**:
 | Paquete                  | JSR | npm | Depende de                                                                                                                           |
 | ------------------------ | --- | --- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `@stroma/core`           | sí  | sí  | —                                                                                                                                    |
-| `@rorqual/harness`       | sí  | sí  | `@stroma/core`; exporta `.` y `./agent` (D314; la fachada llega con SDK-2–SDK-7)                                                     |
+| `@rorqual/harness`       | sí  | sí  | `@stroma/core`; exporta `.`; `./agent` se declara cuando exista la fachada (D314, SDK-2–SDK-7)                                       |
 | `@rorqual/launcher`      | sí  | sí  | `@rorqual/harness`                                                                                                                   |
 | `@rorqual/sandbox`       | sí  | sí  | `@rorqual/harness` (tipos)                                                                                                           |
 | `@rorqual/platform-deno` | sí  | no  | `@rorqual/harness` (tipos)                                                                                                           |
@@ -85,7 +87,8 @@ listado.
 `createNodeHarness()`/`createBunHarness()` con sus puertos, su registro de modos, su driver y sus
 `bin` (M15.2). Depende del lanzador, del harness, de su plataforma, de los proveedores y del
 sandbox; no lleva componentes de agente propios. Desde D313, `harness-node` cubre Node y Bun con la
-raíz y el subpath `./bun`, y `harness-bun` ya no existe como paquete.
+raíz y el subpath `./bun`, y `harness-bun` ya no existe como paquete. `harness-deno` publica además
+el subpath `./bin`, que es lo que `deno install -g` instala como CLI.
 
 ## 4. Un fuente, dos artefactos
 
@@ -102,14 +105,17 @@ stroma/packages/core/
 
 - **El fuente no cambia.** Los imports siguen siendo `@rorqual/harness`; JSR resuelve por `imports`
   con `jsr:` y npm por `node_modules`.
-- **Build**: `tools/build-npm.ts` compila cada paquete del mapa en orden de dependencias con `tsc`
-  (`declaration: true`, `rewriteRelativeImportExtensions: true`, `allowJs` para la copia A2UI del
-  lanzador). El toolchain vive en `.scratch/npm-build` y el script lo instala si falta. `dist/`
-  publica JavaScript y declaraciones; las declaraciones reescriben sus especificadores `.ts` a `.js`
-  porque `tsc` no lo hace por sí solo. Los tests y `tsconfig.build.json` quedan fuera del artefacto.
-- **`exports`**: los paquetes publican `"."`; `@rorqual/providers` añade sus cuatro subpaths y
-  `@rorqual/harness-node` añade `"./bun"`. `@rorqual/harness` añade `"./agent"` con la fachada
-  (D314); los demás subpaths se añaden cuando haya un consumidor, no antes.
+- **Build**: `tools/build-npm.ts` compila los diez paquetes npm del mapa en orden de dependencias
+  con `tsc` (`declaration: true`, `rewriteRelativeImportExtensions: true`, `allowJs` para la copia
+  A2UI del lanzador). El toolchain vive en `.scratch/npm-build` y el script lo instala si falta.
+  `dist/` publica JavaScript y declaraciones; las declaraciones reescriben sus especificadores `.ts`
+  a `.js` porque `tsc` no lo hace por sí solo. Los tests y `tsconfig.build.json` quedan fuera del
+  artefacto. Los clientes web también construyen `dist/` para npm: Node no procesa TypeScript dentro
+  de `node_modules`, así que publicarlos como fuente rompía el descubrimiento del addon.
+- **`exports`**: los paquetes publican `"."`; `@rorqual/providers` añade sus cuatro subpaths,
+  `@rorqual/harness-node` añade `"./bun"` y `@rorqual/harness-deno` añade `"./bin"`.
+  `@rorqual/harness` añadirá `"./agent"` cuando exista la fachada (D314); los demás subpaths se
+  añaden cuando haya un consumidor, no antes.
 - **`files`**: `dist/`, README y LICENSE. Tests y ejemplos quedan fuera del artefacto.
 - **`license`**: todos los manifiestos declaran `"license": "MIT"` y cada paquete npm lleva su copia
   de `LICENSE`; JSR incluye la licencia del paquete o la de la raíz.
@@ -160,11 +166,11 @@ sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el consu
    web son opcionales y dependen de `harness`/`launcher`; se publican después de los arneses, no
    antes. Es el mismo orden del build npm.
 4. **Ningún paquete en un registro sin sus dependencias de runtime** en ese registro.
-5. **Un solo procedimiento de release**. El script no existe todavía: es deuda con condición de
-   cierre al preparar el primer release. Mientras tanto, la matriz de §8 es la única vía y se
-   ejecuta completa; nunca se publica un paquete suelto a mano.
+5. **Un solo procedimiento de release**. `tools/release.ts` es la única vía: chequea versión, árbol
+   limpio y tag, construye, corre el smoke y publica en orden de dependencias. Nunca se publica un
+   paquete suelto a mano.
 6. **El artefacto se prueba**, no solo el fuente: `build:npm`, `npm pack`, una instalación limpia
-   desde el registro y un smoke contra `dist/`.
+   desde el registro y un smoke contra `dist/`. `deno task smoke:artifacts` cubre la parte local.
 7. **JSR sin slow types** salvo `@rorqual/harness`, por **P61**: el `declare module "@stroma/core"`
    de `contracts.ts` es un módulo ambiental que JSR rechaza. `@rorqual/providers` ya declara sus
    tipos públicos y su dry-run pasa sin el flag, pero el release lo publica igual con
@@ -178,45 +184,55 @@ sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el consu
 ## 7. Procedimiento de release
 
 1. Partir de un árbol limpio y un tag anotado `vX.Y.Z`.
-2. `deno task check:version`: todos los manifiestos del mapa declaran `X.Y.Z`, el registro correcto,
-   los subpaths y las dependencias exactas.
-3. `deno task build:npm`: construye los ocho artefactos npm en orden de dependencias.
-4. `deno task publish:dry-run` para la matriz JSR (flags incluidos) y `npm publish --dry-run` por
-   paquete npm. `@rorqual/harness` y `@rorqual/providers` llevan `--allow-slow-types` por política
-   (P61); el resto publica sin el flag.
-5. Publicar en JSR en orden de dependencias. Un `deno publish` desde la raíz publica exactamente los
-   nueve paquetes JSR: los tres npm-only declaran `"publish": false`.
-6. Publicar en npm en orden de dependencias.
-7. Instalar desde los registros en directorios limpios (Deno, Node y Bun) y correr un smoke.
-8. Si un paso falla después de publicar el primero, **no** se publica el resto: se arregla y se
+2. `deno task release --dry-run`: chequea la versión, construye los diez artefactos npm, corre el
+   smoke del artefacto (`smoke:artifacts`) y los dry-runs de JSR y npm. No exige el tag, así que se
+   puede ensayar antes de etiquetar.
+3. `deno task release`: repite los chequeos y publica. Exige el tag `vX.Y.Z` sobre `HEAD` y un árbol
+   limpio. Publica en JSR y npm en orden de dependencias, por paquete: `@rorqual/harness` y
+   `@rorqual/providers` llevan `--allow-slow-types` (P61) y el resto no. No usa `deno publish` desde
+   la raíz justamente para no aplicar ese flag a todos.
+4. Instalar desde los registros en directorios limpios (Deno, Node y Bun) y correr un smoke. Es el
+   criterio de cierre de P10.6.
+5. Si un paso falla después de publicar el primero, **no** se publica el resto: se arregla y se
    publica la misma versión para todos, o se sube la versión de la familia completa.
 
-Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo.
+Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo. `NPM_TOKEN` se
+expone como `NODE_AUTH_TOKEN`, que npm usa si tu `.npmrc` lo referencia (setup-node lo hace) o si
+publicas con `npm login`. Sin token, Deno y npm usan autenticación interactiva u OIDC. El **primer
+publish de npm** necesita un token granular (el trusted publisher no puede crear la primera
+versión); después se configura trusted publishing para el release desde CI.
+`.github/workflows/verify.yml` corre la verificación y el ensayo de release en cada push;
+`.github/workflows/release.yml` ejecuta `deno task release` por tag con OIDC.
 
 ## 8. Verificación
 
-- `deno task build:npm` en 0; cada `dist/` tiene su `mod.js` y su `mod.d.ts`, y las declaraciones no
-  referencian `.ts`.
+- `deno task build:npm` en 0; cada uno de los diez `dist/` tiene su `mod.js` y su `mod.d.ts`, y las
+  declaraciones no referencian `.ts`.
 - `deno task publish:dry-run` en 0; revisar que la lista de archivos de cada paquete JSR no incluya
-  tests, `dist/` ni `package.json`, y que el arnés y proveedores lleven el flag de P61.
-- `npm publish --dry-run` por paquete; revisar el tarball con `npm pack` y que no lleve tests.
-- La matriz completa se ensaya en un directorio vacío: `npm pack` de los ocho paquetes npm,
+  tests ni `dist/`, y que el arnés y proveedores lleven el flag de P61. El `package.json` sí viaja
+  en los paquetes que lo tienen: JSR lo usa para metadatos y compatibilidad.
+- `npm publish --dry-run` por paquete; revisar el tarball con `npm pack` y que no lleve tests ni
+  `src/`.
+- `deno task smoke:artifacts`: empaqueta los diez paquetes, los instala en un directorio limpio y
+  comprueba que los addons web importan en Node, que el CLI base no anuncia modos ausentes, que los
+  modos aparecen con los addons y que un consumidor TypeScript compila con `skipLibCheck: false`.
+- La matriz completa se ensaya en un directorio vacío: `npm pack` de los diez paquetes npm,
   instalación en orden, `tsc` de un consumidor con `skipLibCheck: false` e import de
   `@rorqual/harness`, `@rorqual/harness-node`, `@rorqual/harness-node/bun` y los subpaths de
   proveedores. `rorqual --help`, `--version` y `--list-modes` corren desde el artefacto instalado.
 - Instalación limpia desde los registros:
   - Deno: `deno add jsr:@rorqual/harness` y ejecutar un agente mínimo;
-    `deno add
-    jsr:@rorqual/harness-deno` para el CLI cuando declare `bin`.
+    `deno install -g -n rorqual … jsr:@rorqual/harness-deno/bin` para el CLI.
   - Node: `npm install @rorqual/harness` y ejecutar el mismo agente;
     `npm install
     @rorqual/harness-node` para el arnés; `npx rorqual`.
   - Bun: `bun add @rorqual/harness` y `bun add @rorqual/harness-node`; `bunx rorqual` o el bin
     `rorqual-bun`.
-- El CLI base se prueba **sin** los paquetes web: `--help` y `--list-modes` no deben anunciar
-  `web-basic` ni `web-a2ui`. Después se instala `@rorqual/web-basic` y se comprueba que el modo
-  aparece, que `rorqual web-basic` arranca y que `/` carga. Lo mismo con `@rorqual/web-a2ui` y
-  `/a2ui`. En Deno, el `deno add jsr:@rorqual/web-basic` es el paso que lo hace descubrible.
+- El CLI base se prueba **sin** los paquetes web: `--help` no los anuncia y `--list-modes` los
+  muestra como no instalados con la pista (`npm install …`). Después se instala `@rorqual/web-basic`
+  y se comprueba que el modo aparece sin pista, que `rorqual web-basic` arranca y que `/` carga. Lo
+  mismo con `@rorqual/web-a2ui` y `/a2ui`. En Deno, el `deno add jsr:@rorqual/web-basic` es el paso
+  que lo hace descubrible.
 - El smoke corre contra el artefacto instalado, no contra el workspace. Si solo se prueba el fuente,
   el release puede romper el `dist/` y nadie se entera.
 
@@ -234,7 +250,7 @@ Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo
   existe todavía.
 - El reparto de los clientes web y sus assets: [`web-paquetes.md`](web-paquetes.md).
 - El `openapi.json` de `serve` y la generación de un cliente futuro.
-- Los subpaths de `exports` más allá de `./bun` y los de proveedores.
+- Los subpaths de `exports` más allá de `./bun`, `./bin` y los de proveedores.
 
 ## 10. Consecuencias
 
@@ -246,12 +262,13 @@ Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo
   release publica el SDK embebido y los arneses; los paquetes web son **opcionales** y se publican
   después. El CLI base no queda bloqueado por los assets.
 - **Implementado en D313**: el paquete de proveedores, el fin de `hosts/shared`, la retirada de
-  `harness-bun`, los ocho artefactos npm, los `bin` y los `publish: false`.
-- **Deuda**: la disciplina de release (el script), el build npm de los web (hoy TypeScript), **P61**
-  (el módulo ambiental de `@stroma/core` que obliga a `--allow-slow-types` en el arnés; proveedores
-  lleva el flag por política), la duplicación de `/lib/*` hasta `@rorqual/webui`, la copia del
-  núcleo A2UI en el lanzador y el descubrimiento opcional en Deno/JSR. Se registran como `P` cuando
-  se implemente.
+  `harness-bun`, los diez artefactos npm (web incluidos), los `bin` y los `publish: false`.
+- **Implementado en el corte de release**: `tools/release.ts`, `tools/artifact-smoke.ts`, el subpath
+  `./bin` de `harness-deno` y el build npm de los clientes web.
+- **Deuda**: **P61** (el módulo ambiental de `@stroma/core` que obliga a `--allow-slow-types` en el
+  arnés; proveedores lleva el flag por política), la duplicación de `/lib/*` hasta `@rorqual/webui`,
+  la copia del núcleo A2UI en el lanzador y el descubrimiento opcional en Deno/JSR. Se registran
+  como `P` cuando se implemente.
 - **Se pierde** la propiedad "lo que se lee es lo que corre" en el artefacto npm. Se conserva en el
   JSR, que sigue publicando TypeScript.
 - **No se toca** el código del kernel ni de Stroma: la decisión es de empaquetado. El paquete de
@@ -285,3 +302,8 @@ Reglas:
 y la retirada selectiva que hoy conviven en `sessions.ts`; el lector pasará a aceptar solo la
 versión vigente. Lo mismo vale para el perfil. La prueba de que la regla se cumple es que no queda
 ningún camino de migración en el código.
+
+**Implementado antes del primer tag.** `SESSION_FORMAT_VERSION` es `1`; `sessions.ts` solo lee v1 y
+aparta el resto en cuarentena, sin migradores ni retirada selectiva. Las fixtures de replay y las
+guías vivas usan v1. El perfil sigue en v2: renumerarlo es la parte de §11 que queda pendiente y no
+bloquea este tag.

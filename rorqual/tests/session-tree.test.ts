@@ -248,40 +248,6 @@ Deno.test("el fork conserva la auditoría del prefijo", async () => {
   }
 })
 
-Deno.test("bifurcar una sesión v1 produce un archivo v2 con ids sintéticos", async () => {
-  const fileSystem = new MemorySessionFileSystem()
-  await fileSystem.appendTextFile(
-    "sessions/legacy.jsonl",
-    log(
-      header("legacy", { v: 1 }),
-      { type: "message", message: { role: "user", content: "hola" } },
-      { type: "message", message: { role: "assistant", content: "hey" } },
-    ),
-  )
-  const ctx = await openStore(fileSystem, { createId: () => "fork-legacy" })
-  try {
-    const forked = await ctx.sessionStore.fork("legacy", "legacy-1")
-
-    assertEquals(forked.session.messages(), [{ role: "user", content: "hola" }])
-    const content = fileSystem.text("sessions/fork-legacy.jsonl")
-    assert(content !== undefined)
-    const records = parse(content)
-    assertEquals(records[0].v, SESSION_FORMAT_VERSION)
-    assertEquals(records.slice(1), [
-      {
-        type: "message",
-        id: "legacy-1",
-        parentId: null,
-        message: { role: "user", content: "hola" },
-      },
-    ])
-    // El archivo viejo sigue siendo v1 y no se reescribe.
-    assertEquals(parse(fileSystem.text("sessions/legacy.jsonl") ?? "")[0].v, 1)
-  } finally {
-    await ctx.fiber.dispose()
-  }
-})
-
 Deno.test("fork rechaza una sesión en ejecución y un punto de corte desconocido", async () => {
   const fileSystem = new MemorySessionFileSystem()
   await fileSystem.appendTextFile("sessions/branched.jsonl", BRANCHED)

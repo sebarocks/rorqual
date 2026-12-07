@@ -11,7 +11,7 @@
  * solo tiene sentido en Deno, que es donde se publica a JSR.
  */
 import { HARNESS_VERSION } from "../rorqual/mod.ts"
-import { FAMILY_VERSION, PACKAGES } from "./packages.ts"
+import { FAMILY_REPOSITORY, FAMILY_VERSION, PACKAGES } from "./packages.ts"
 
 interface DenoManifest {
   readonly name?: string
@@ -24,8 +24,10 @@ interface DenoManifest {
 interface NpmManifest {
   readonly name?: string
   readonly version?: string
+  readonly description?: string
   readonly license?: string
   readonly type?: string
+  readonly repository?: { readonly url?: string }
   readonly exports?: Readonly<Record<string, unknown>>
   readonly dependencies?: Readonly<Record<string, string>>
   readonly peerDependencies?: Readonly<Record<string, string>>
@@ -57,6 +59,20 @@ function exportKeys(exports: DenoManifest["exports"]): string[] {
   return typeof exports === "string" ? ["."] : Object.keys(exports)
 }
 
+/** Los destinos de `exports`, para comprobar que el fuente publicado no apunta a la nada. */
+function exportTargets(exports: DenoManifest["exports"]): string[] {
+  if (exports === undefined) return []
+  return typeof exports === "string" ? [exports] : Object.values(exports)
+}
+
+async function isFile(path: string): Promise<boolean> {
+  try {
+    return (await Deno.stat(path)).isFile
+  } catch {
+    return false
+  }
+}
+
 /** Los subpaths que el paquete declara, siempre con `"."`. */
 function expectedSubpaths(spec: (typeof PACKAGES)[number]): string[] {
   return [".", ...(spec.subpaths ?? [])]
@@ -73,6 +89,13 @@ for (const spec of PACKAGES) {
   assertEqual(denoFile, "version", deno.version, HARNESS_VERSION)
   assertEqual(denoFile, "license", deno.license, "MIT")
   assertEqual(denoFile, "exports", exportKeys(deno.exports), expectedSubpaths(spec))
+  for (const target of exportTargets(deno.exports)) {
+    const path = `${spec.dir}/${target.replace(/^\.\//, "")}`
+    if (!(await isFile(path))) fail(`${denoFile}: export target ${target} does not exist`)
+  }
+  if (spec.jsr && !(await isFile(`${spec.dir}/README.md`))) {
+    fail(`${spec.dir}: published to JSR, so it needs a README.md`)
+  }
 
   // La ausencia deliberada de un registro no es un olvido: se declara y se verifica.
   if (spec.jsr) {
@@ -95,6 +118,14 @@ for (const spec of PACKAGES) {
   assertEqual(npmFile, "version", npm.version, HARNESS_VERSION)
   assertEqual(npmFile, "license", npm.license, "MIT")
   assertEqual(npmFile, "type", npm.type, "module")
+  if (typeof npm.description !== "string" || npm.description.length === 0) {
+    fail(`${npmFile}: missing description`)
+  }
+  if (typeof npm.repository?.url !== "string" || npm.repository.url.length === 0) {
+    fail(`${npmFile}: missing repository.url`)
+  } else if (npm.repository.url !== FAMILY_REPOSITORY) {
+    fail(`${npmFile}: repository.url is ${npm.repository.url}, expected ${FAMILY_REPOSITORY}`)
+  }
   assertEqual(npmFile, "exports", Object.keys(npm.exports ?? {}), expectedSubpaths(spec))
   assertEqual(npmFile, "dependencies", npm.dependencies ?? {}, spec.npmDependencies ?? {})
   assertEqual(npmFile, "peerDependencies", npm.peerDependencies ?? {}, spec.npmPeers ?? {})
@@ -107,12 +138,15 @@ for (const spec of PACKAGES) {
   assertEqual(npmFile, "bin", npm.bin ?? {}, spec.bin ?? {})
   assertEqual(npmFile, "engines", npm.engines?.node, ">=24")
   assertEqual(npmFile, "publishConfig.access", npm.publishConfig?.access, "public")
-  const expectedFile = (spec.npmBuild ?? true) ? "dist/" : "mod.ts"
+  const expectedFile = "dist/"
   if (npm.files?.includes(expectedFile) !== true) {
     fail(`${npmFile}: files must include ${expectedFile}`)
   }
   if (npm.files?.includes("README.md") !== true) {
     fail(`${npmFile}: files must include README.md`)
+  }
+  if (npm.files?.includes("LICENSE") !== true) {
+    fail(`${npmFile}: files must include LICENSE`)
   }
 }
 

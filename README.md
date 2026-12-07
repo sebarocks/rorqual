@@ -8,10 +8,10 @@ Versión 0.1.0, sin publicar en JSR ni npm. Se usa desde el repositorio.
 
 ## Empezar
 
-Requisitos: Deno 2.9 o superior. Node 24.15 o superior y Bun 1.4.3 o superior son opcionales.
+Requisitos: Deno 2.9 o superior. Node 24 o superior y Bun 1.4.3 o superior son opcionales.
 
 ```bash
-git clone https://code.terciolab.org/sebarocks/rorqual.git
+git clone https://github.com/sebarocks/rorqual.git
 cd rorqual
 
 deno task rorqual config      # elige proveedor y modelo
@@ -65,7 +65,7 @@ El resultado es 42.
 - MCP por stdio y HTTP, con `tool_search` para exposición diferida.
 - Subagentes en proceso: `subagent_explore` y `subagent_work`.
 - Extensiones por perfil: instalar, retirar, listar y construir.
-- Sesiones JSONL v6 con agrupación por workspace, `fork`, `clone`, cuarentena y recarga.
+- Sesiones JSONL con versión, agrupación por workspace, `fork`, `clone`, cuarentena y recarga.
 - Aprobación `allow`/`deny`/`ask`, reglas por workspace, auditoría y modo automático.
 - Contención `read-only`, `workspace-write` y `full`; en Linux, `workspace-write` envuelve los
   procesos de `run_command` en `bwrap`.

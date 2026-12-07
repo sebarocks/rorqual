@@ -2883,3 +2883,38 @@ declara en `exports` cuando exista la fachada; SDK-2–SDK-7 siguen abiertas.
 **Validación.** `deno task verify` en 0; `deno task check:version`; `deno task publish:dry-run` con
 los nueve paquetes JSR; `deno task build:npm` y la instalación limpia del consumidor se repiten
 porque cambió la API pública de proveedores.
+
+## Release 0.1.0: artefactos web, CLI Deno y procedimiento único
+
+Sin decisión nueva: implementa la deuda de D313 y el procedimiento de `distribucion.md` §7.
+
+- **Web npm.** `web/basic` y `web/a2ui` construyen `dist/` con `tsconfig.build.json`; `package.json`
+  exporta JavaScript con declaraciones y `files` publica `dist/` más los assets. Node no procesa
+  TypeScript dentro de `node_modules`, así que el artefacto anterior rompía el descubrimiento del
+  addon. `npmBuild` desaparece del mapa: los diez paquetes npm se construyen.
+- **CLI Deno.** `@rorqual/harness-deno` exporta `./bin`;
+  `deno install -g -n rorqual …
+  jsr:@rorqual/harness-deno/bin` instala el CLI. El mapa declara el
+  subpath y `check:version` lo exige.
+- **Release.** `tools/release.ts` (tarea `release`) chequea árbol y tag, construye, corre
+  `smoke:artifacts`, hace los dry-runs de JSR y npm y publica por paquete en orden de dependencias,
+  con `--allow-slow-types` solo en el arnés y proveedores. `tools/artifact-smoke.ts` empaqueta,
+  instala en un directorio limpio, importa los addons web en Node, prueba el CLI con y sin addons,
+  compila un consumidor con `skipLibCheck: false` y prueba `@rorqual/harness-node/bun`.
+- **CI.** `.github/workflows/verify.yml` corre verificación, build y ensayo de release;
+  `.github/workflows/release.yml` publica por tag con OIDC para JSR y npm.
+- **Metadatos.** `check:version` exige README en los paquetes JSR, descripción, repositorio, README
+  y LICENSE en los npm, y que los `exports` apunten a archivos existentes. Se agregan los README de
+  `platforms/deno` y `hosts/deno`, el `CHANGELOG.md` y el smoke de artefactos.
+- **Formato de sesión v1.** Se renumera `SESSION_FORMAT_VERSION` a 1 y se borran los migradores
+  v0–v6, `chainEntries` y la retirada selectiva de v4/v5; el lector solo acepta `v: 1` y aparta el
+  resto en cuarentena. Las fixtures de replay y las guías vivas pasan a v1. Es la línea base de §11.
+
+**Validación.** `deno task verify` en 0 (incluye las suites de Deno, Node y Bun); `check:version` en
+0 (12 paquetes, 9 JSR, 10 npm); `build:npm` con los diez artefactos; `smoke:artifacts` en 0 (addons
+web en Node, CLI base sin modos, consumidor `tsc` con `skipLibCheck: false`, subpath de Bun);
+`release --dry-run` en 0; `publish:dry-run` de los nueve JSR en 0.
+
+**Pendiente.** Crear las organizaciones/scopes de npm y JSR y actualizar `repository.url` al repo
+canónico de GitHub. El primer publish de npm va con token; el trusted publishing se configura
+después.

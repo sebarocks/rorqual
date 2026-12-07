@@ -7,7 +7,9 @@
   },
   "publish": {
     "exclude": [
-      "tests/"
+      "tests/",
+      "dist/",
+      "tsconfig.build.json"
     ]
   },
   "tasks": {

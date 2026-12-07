@@ -6,17 +6,16 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://code.terciolab.org/sebarocks/rorqual.git"
+    "url": "git+https://github.com/sebarocks/rorqual.git"
   },
   "exports": {
     ".": {
-      "types": "./mod.ts",
-      "default": "./mod.ts"
+      "types": "./dist/mod.d.ts",
+      "default": "./dist/mod.js"
     }
   },
   "files": [
-    "mod.ts",
-    "src/",
+    "dist/",
     "index.html",
     "styles.css",
     "themes.css",

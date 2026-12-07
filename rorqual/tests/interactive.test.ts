@@ -330,10 +330,17 @@ Deno.test("un transcript con tool calls válidas se restaura y uno malformado se
     "sessions/good.jsonl",
     `${
       [
-        { type: "session", id: "good", createdAt: "2026-09-28T00:00:00.000Z" },
-        { type: "message", message: { role: "user", content: "calcula" } },
+        { type: "session", v: 1, id: "good", createdAt: "2026-09-28T00:00:00.000Z", mode: "full" },
         {
           type: "message",
+          id: "e1",
+          parentId: null,
+          message: { role: "user", content: "calcula" },
+        },
+        {
+          type: "message",
+          id: "e2",
+          parentId: "e1",
           message: {
             role: "assistant",
             content: "",
@@ -342,6 +349,8 @@ Deno.test("un transcript con tool calls válidas se restaura y uno malformado se
         },
         {
           type: "message",
+          id: "e3",
+          parentId: "e2",
           message: { role: "tool", name: "calculate", toolCallId: "call-1", content: "3" },
         },
       ].map((record) => JSON.stringify(record)).join("\n")
@@ -351,9 +360,11 @@ Deno.test("un transcript con tool calls válidas se restaura y uno malformado se
     "sessions/bad.jsonl",
     `${
       [
-        { type: "session", id: "bad", createdAt: "2026-09-28T00:00:00.000Z" },
+        { type: "session", v: 1, id: "bad", createdAt: "2026-09-28T00:00:00.000Z", mode: "full" },
         {
           type: "message",
+          id: "e1",
+          parentId: null,
           message: { role: "assistant", content: "x", toolCalls: "no soy un array" },
         },
       ].map((record) => JSON.stringify(record)).join("\n")
@@ -940,6 +951,7 @@ Deno.test("abrir una sesión mientras se borra es conflicto, no fallo interno", 
     `${
       JSON.stringify({
         type: "session",
+        v: 1,
         id: "abc",
         createdAt: "2026-01-01T00:00:00.000Z",
       })

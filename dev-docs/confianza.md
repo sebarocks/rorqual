@@ -84,7 +84,6 @@ En los tres runtimes la declaración de plataforma sigue diciendo `sandbox: fals
 `enforcement: "none"`; una sesión `read-only` o `workspace-write` **no se crea** si ningún backend
 la aplica, y el arranque falla con el motivo del probe.
 
-
 ## 2bis. Qué promete la escritura de `fs`
 
 - **Publicación atómica (D241).** El backend local escribe un temporal en el mismo directorio, lo
@@ -102,7 +101,8 @@ la aplica, y el arranque falla con el motivo del probe.
 - **Sin backend confinado todavía (P43).** `fs` no aísla: escribe con los permisos del proceso
   dentro de los roots del backend local, y `shell` puede escribir donde el proceso pueda. D258 fija
   la forma de la solución —modo por llamada, `read-only`/`workspace-write`, sin escalado por
-  aprobación, sin temporales fuera del workspace y la marca `[sandbox: file access denied under
+  aprobación, sin temporales fuera del workspace y la marca
+  `[sandbox: file access denied under
   <mode> mode]`— pero no se implementa en esta fase.
 - **El parche no es transaccional (D255).** `apply_patch` pre-valida todo antes de escribir; si una
   escritura falla a mitad, lo aplicado queda y el resultado lo dice con `partial: true`, `applied` y
@@ -186,8 +186,8 @@ Qué cubre y qué no:
   perfil vive en el home y **nunca** se mueve al workspace, tampoco con `--local`.
 
 Un backend de contenedor (Docker/Podman), que además cerraría red y lecturas de `shell`, está en
-**P39** ([estudio](../dev-docs/mejoras/contenedores.md)); no forma parte de la postura de hoy y no cambia lo que
-este documento promete.
+**P39** ([estudio](../dev-docs/mejoras/contenedores.md)); no forma parte de la postura de hoy y no
+cambia lo que este documento promete.
 
 ## 5. Qué hace y qué no hace M3
 
@@ -209,7 +209,7 @@ este documento promete.
 - Contención de red por host o destino (**P35**).
 - Contención de artefactos in-process (D216).
 - Aplicar el modo a la red, los artefactos in-process o los servidores MCP: el modo lo aplican `fs`
-  y —en Linux— el sandbox de `shell`. El modo se registra en la cabecera v6 (D124) y se revalida al
+  y —en Linux— el sandbox de `shell`. El modo se registra en la cabecera v1 (D124) y se revalida al
   abrir; un modo sin backend falla cerrado, pero eso no lo convierte en una jaula.
 
 **Dos capas que no son la misma.** El permiso del runtime (`--allow-read`, `--allow-write`,
@@ -224,20 +224,21 @@ autoridad de solo lectura y el estado vive en el home.
 ruta HTTP ni método del store para cambiarlo. DSH sí lo hace: `setSandboxMode(session, mode)` anexa
 un evento `sandbox/mode` al log de la sesión, la política efectiva es
 `grant explícito ?? fold(eventos) ?? default del despliegue`, se aplica en la **siguiente** llamada
-confinada y sobrevive al reinicio por replay; el selector de permisos de su Web GUI empaqueta sandbox
-y política de aprobación, y `full` pide una confirmación de riesgo. Portarlo a Rorqual no es un
-cambio de UI: hoy `containment` es un servicio congelado que `fs` y `shell` consultan por llamada, el
-modo está en la cabecera v3, las tools MCP se filtran al montar y los subagentes heredan la frontera
-por valor. Hacerlo bien exige un registro de modo durable (con subida de versión del `.jsonl`), un
-servicio derivado en vez de congelado, filtrado MCP por llamada y una ruta de cambio. Queda como
-trabajo aparte; el selector actual es inmutable al crear a propósito. El diseño y las preguntas
-abiertas están en [`mejoras/modo-en-caliente.md`](../dev-docs/mejoras/modo-en-caliente.md).
+confinada y sobrevive al reinicio por replay; el selector de permisos de su Web GUI empaqueta
+sandbox y política de aprobación, y `full` pide una confirmación de riesgo. Portarlo a Rorqual no es
+un cambio de UI: hoy `containment` es un servicio congelado que `fs` y `shell` consultan por
+llamada, el modo está en la cabecera v1, las tools MCP se filtran al montar y los subagentes heredan
+la frontera por valor. Hacerlo bien exige un registro de modo durable (con subida de versión del
+`.jsonl`), un servicio derivado en vez de congelado, filtrado MCP por llamada y una ruta de cambio.
+Queda como trabajo aparte; el selector actual es inmutable al crear a propósito. El diseño y las
+preguntas abiertas están en
+[`mejoras/modo-en-caliente.md`](../dev-docs/mejoras/modo-en-caliente.md).
 
-**El selector no es un tope.** `POST /sessions` acepta `{ mode }` de cualquier principal
-autenticado y no lo compara con el `--execution-mode` del despliegue: ese flag es el **default** de
-las sesiones nuevas, no un máximo. Un cliente con cookie o bearer puede crear una sesión `full`
-aunque el proceso se arrancara con otro modo. Si el despliegue necesita un techo, hoy no hay un flag
-que lo fije; es una decisión pendiente, no una promesa de este documento.
+**El selector no es un tope.** `POST /sessions` acepta `{ mode }` de cualquier principal autenticado
+y no lo compara con el `--execution-mode` del despliegue: ese flag es el **default** de las sesiones
+nuevas, no un máximo. Un cliente con cookie o bearer puede crear una sesión `full` aunque el proceso
+se arrancara con otro modo. Si el despliegue necesita un techo, hoy no hay un flag que lo fije; es
+una decisión pendiente, no una promesa de este documento.
 
 ## 6. Recomendaciones
 

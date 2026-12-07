@@ -10,7 +10,7 @@ No hay dependencias externas de runtime. Los tests usan `@std/assert`.
 ## Arranque desde el repositorio
 
 ```bash
-git clone https://code.terciolab.org/sebarocks/rorqual.git
+git clone https://github.com/sebarocks/rorqual.git
 cd rorqual
 
 deno task rorqual config      # elige proveedor y modelo
@@ -135,9 +135,9 @@ El comando muestra `id@hash` y pide confirmación por el terminal. Una negativa 
 ## Sesiones
 
 Las sesiones se guardan como JSONL en el home, en `<workspace>/.rorqual` con `--local`, o en
-`--sessions`. El formato vigente es **v6**: la cabecera declara `v`, `mode` y `workspace`, y
-`profile` como metadata informativa. Las sesiones v0–v3 se migran en memoria; las v4 y v5 se
-rechazan sin migración.
+`--sessions`. El formato vigente es **v1**: la cabecera declara `v`, `mode` y `workspace`, y
+`profile` como metadata informativa. No hay migración: un archivo que no declare `v: 1` se aparta en
+cuarentena.
 
 Las sesiones se agrupan por workspace. `fork` y `clone` crean una sesión nueva; los archivos
 ilegibles se apartan en cuarentena. `POST /sessions/:id/reload` vuelve a montar el plan del proceso

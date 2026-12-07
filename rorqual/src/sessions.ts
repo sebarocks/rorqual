@@ -73,7 +73,7 @@ export interface SessionStoreOptions {
    */
   readonly dialect?: string
   /**
-   * Generador de identificadores de entrada del árbol (v2). Por defecto `crypto.randomUUID()`.
+   * Generador de identificadores de entrada del árbol. Por defecto `crypto.randomUUID()`.
    *
    * Se inyecta para que el store sea determinista en las pruebas y en el replay, igual que
    * `createId`. Un id repetido dentro de una sesión es un defecto del generador y falla cerrado: no
@@ -101,12 +101,12 @@ export interface SessionStoreOptions {
    *
    * `create({ mode })` lo sobrescribe para una sesión concreta. El modo se valida contra
    * `containment` al construir el store y en cada alta: sin un backend que aplique un modo que
-   * promete contención, la creación falla cerrada. El modo efectivo se escribe en la cabecera v3 y
+   * promete contención, la creación falla cerrada. El modo efectivo se escribe en la cabecera y
    * se vuelve a validar al abrir, así que reabrir una sesión no la degrada a este default.
    */
   readonly mode?: ExecutionMode
   /**
-   * Workspace con el que nacen las sesiones que crea este store (M2 v3, D119).
+   * Workspace con el que nacen las sesiones que crea este store (D119).
    *
    * El entrypoint lo conoce —su `cwd`, una ruta absoluta— y el store lo escribe en la cabecera.
    * `create({ workspace })` lo sobrescribe. Sin él, la sesión queda **sin agrupar** y se lee igual:
@@ -120,7 +120,7 @@ export interface SessionStoreOptions {
    * home, solo lo lleva al `SessionConfig` para que el host de extensiones resuelva el índice de
    * perfil y lo instancie en el árbol de cada sesión. Sin perfil, la sesión monta el árbol base.
    *
-   * Desde v6 el perfil es **metadata informativa** en la cabecera: lo que manda es el que selecciona
+   * El perfil es **metadata informativa** en la cabecera: lo que manda es el que selecciona
    * el lanzamiento (D158). El nombre grabado solo sirve para reportar con cuál nació.
    */
   readonly profile?: string
@@ -177,7 +177,7 @@ export interface SessionConfig {
   readonly model?: ModelRef
   /** Modo y grado de contención de esta sesión (M3); el store ya lo validó. */
   readonly containment: ContainmentService
-  /** Workspace de la cabecera (v3); `undefined` si la sesión no lo declara. */
+  /** Workspace de la cabecera; `undefined` si la sesión no lo declara. */
   readonly workspace?: string
   /**
    * Perfil cuyos artefactos monta esta sesión: el que selecciona el lanzamiento (D158).
@@ -232,72 +232,38 @@ const SESSION_ID = /^[a-zA-Z0-9_-]+$/
 /**
  * Versión del formato de sesión que escribe este harness.
  *
- * - **v0** es el formato anterior a M2: la cabecera no declara versión y cada registro no tiene
- *   identidad propia.
- * - **v1** añade `v` a la cabecera; los registros siguen sin identidad.
- * - **v2** añade `id`/`parentId` a cada registro y convierte el `.jsonl` en un árbol. La última
- *   entrada es la hoja: el transcript es el camino de la hoja a la raíz, y dos entradas con el mismo
- *   `parentId` son dos ramas.
- * - **v3** añade `workspace` y `mode` a la cabecera: el workspace con el que nació la sesión y el
- *   modo de ejecución que el store validó (D119, D123). Los registros no cambian.
- * - **v4** y **v5** están **retiradas** (M16, D162): añadían `generation`, `profileDigest` y el
- *   registro `generation`, que la Fase 14 elimina. Un archivo v4 o v5 no se abre.
- * - **v6** deja `profile` en la cabecera como **metadata informativa** y elimina la generación, el
- *   snapshot y la declaración archivada (D158). Qué perfil se monta lo decide el lanzamiento y el
- *   conjunto vigente del perfil es la verdad.
- * - **v7** añade `model` y `catalog` a la cabecera (D276, M2): la ref con la que corrió la sesión y
- *   el hash del snapshot de catálogo. Reabrir conserva el modelo; los registros no cambian.
+ * **v1** es la primera versión publicada y la única que este binario lee: la cabecera declara `v`,
+ * la metadata (`workspace`, `mode`, `profile`, `model`, `catalog`) es opcional y cada registro lleva
+ * `id`/`parentId`, así que el `.jsonl` es un árbol. La última entrada es la hoja: el transcript es
+ * el camino de la hoja a la raíz, y dos entradas con el mismo `parentId` son dos ramas.
  *
- * Un archivo **conserva la versión con la que nació**: abrirlo no lo reescribe, y los registros que
- * se le añaden son válidos para esa versión. Una sesión v0/v1 sigue escribiendo registros sin ids;
- * al bifurcarla nace una versión actual con el árbol reconstruido. Abrir un archivo v2 o v3 no
- * reescribe nada y sus registros nuevos siguen siendo de esa versión; el modo, el workspace y el
- * perfil que no declaran se resuelven con el default del store y con el estado «sin agrupar».
+ * No hay lectores de versiones anteriores ni migradores: un archivo que no declare `v: 1` se aparta
+ * en cuarentena. La primera versión publicada es la línea base (`distribucion.md` §11).
  */
-export const SESSION_FORMAT_VERSION = 7
-
-/** Primera versión con árbol: a partir de aquí cada registro lleva `id`/`parentId`. */
-const TREE_VERSION = 2
-
-/** Primera versión con metadata en la cabecera: `workspace` y `mode`. */
-const HEADER_METADATA_VERSION = 3
-
-/** Primera versión con `model` y `catalog` en la cabecera (D276, M2). */
-const HEADER_MODEL_VERSION = 7
-
-/**
- * Versiones retiradas sin compatibilidad (D162).
- *
- * v4 introdujo `generation` y v5 el perfil grabado, el digest y el registro `generation`. La Fase 14
- * los elimina, y un archivo que afirme esas versiones no se interpreta: se rechaza con un error
- * explícito. No hay migración ni cuarentena especial; el lector aplica el mismo camino que a
- * cualquier archivo ilegible.
- */
-const RETIRED_VERSIONS: readonly number[] = [4, 5]
+export const SESSION_FORMAT_VERSION = 1
 
 interface SessionRecord {
   readonly type: "session"
   readonly v: number
   readonly id: string
   readonly createdAt: string
-  /** Presentes desde v3. `workspace` falta cuando el store no lo declara. */
+  /** Workspace de la cabecera; falta si el store no lo declara. */
   readonly workspace?: string
   readonly mode?: ExecutionMode
   /**
-   * Presente desde v6: perfil con el que nació la sesión (D158).
+   * Perfil con el que nació la sesión (D158).
    *
-   * Es informativo: no impone qué perfil se monta al abrir. En v4/v5 el campo existía con otra
-   * semántica (mandaba sobre el lanzamiento); esas versiones ya no se abren.
+   * Es informativo: no impone qué perfil se monta al abrir.
    */
   readonly profile?: string
-  /** Presentes desde v7: modelo de la sesión y hash del catálogo (D276, M2). */
+  /** Modelo de la sesión y hash del catálogo (D276, M2). */
   readonly model?: ModelRef
   readonly catalog?: string
 }
 
 interface MessageRecord {
   readonly type: "message"
-  /** Presentes desde v2; en versiones anteriores el registro no tiene identidad propia. */
+  /** Identidad de la entrada en el árbol. */
   readonly id?: string
   readonly parentId?: string | null
   readonly message: Message
@@ -312,7 +278,7 @@ interface MessageRecord {
  */
 interface OperationRecord {
   readonly type: "operation"
-  /** Presentes desde v2; en versiones anteriores el registro no tiene identidad propia. */
+  /** Identidad de la entrada en el árbol. */
   readonly id?: string
   readonly parentId?: string | null
   readonly service: string
@@ -325,12 +291,11 @@ interface OperationRecord {
  *
  * No es transcript: `readSessionFile` lo acepta y lo salta, así que la sesión se relee con los
  * mismos mensajes. Comparte con `operation` el precedente de un tipo nuevo que un binario anterior
- * pone en cuarentena, no destructiva. No sube la versión del formato: v3 está reservada al
- * workspace (D119).
+ * pone en cuarentena, no destructiva.
  */
 interface ApprovalRecord {
   readonly type: "approval"
-  /** Presentes desde v2; en versiones anteriores el registro no tiene identidad propia. */
+  /** Identidad de la entrada en el árbol. */
   readonly id?: string
   readonly parentId?: string | null
   readonly approval: ApprovalAudit
@@ -346,7 +311,7 @@ interface ApprovalRecord {
  */
 interface CompactionRecord {
   readonly type: "compaction"
-  /** Presentes desde v2; en versiones anteriores el registro no tiene identidad propia. */
+  /** Identidad de la entrada en el árbol. */
   readonly id?: string
   readonly parentId?: string | null
   readonly summary: string
@@ -361,12 +326,12 @@ interface CompactionRecord {
  * No es transcript: el lector lo acepta y lo salta, así que la sesión se relee con los mismos
  * mensajes. El despliegue ocurre fuera de la sesión —en el perfil—, y esto es su rastro de
  * auditoría. `deployment.id` es la extensión, no la entrada: el sobre anidado evita que el
- * identificador de la extensión choque con el `id` del árbol (v2), igual que `approval` con su
+ * identificador de la extensión choque con el `id` del árbol, igual que `approval` con su
  * auditoría.
  */
 interface ExtensionDeployRecord {
   readonly type: "extension.deploy"
-  /** Presentes desde v2; en versiones anteriores el registro no tiene identidad propia. */
+  /** Identidad de la entrada en el árbol. */
   readonly id?: string
   readonly parentId?: string | null
   readonly deployment: ExtensionDeployInfo
@@ -423,35 +388,34 @@ type LogEntryRecord =
 /**
  * Registro leído y su lugar en el árbol.
  *
- * Antes de migrar, `id`/`parentId` pueden faltar: así se leen v0 y v1. Después de la cadena de
- * migradores toda entrada tiene ambos, y `ChainedEntry` es esa garantía.
+ * En v1 toda entrada declara `id`/`parentId`; el lector los exige antes de devolverla.
  */
 interface SessionLogEntry {
-  readonly id?: string
-  readonly parentId?: string | null
+  readonly id: string
+  readonly parentId: string | null
   readonly record: LogEntryRecord
 }
 
-/** Entrada ya migrada: pertenece al árbol y su `parentId` apunta a una entrada anterior. */
+/** Entrada que pertenece al árbol y cuyo `parentId` apunta a una entrada anterior. */
 interface ChainedEntry {
   readonly id: string
   readonly parentId: string | null
   readonly record: LogEntryRecord
 }
 
-/** Lo que `readSessionFile` devuelve: versión de archivo, cabecera y árbol migrado. */
+/** Lo que `readSessionFile` devuelve: versión de archivo, cabecera y árbol validado. */
 interface ParsedSession {
   readonly version: number
   readonly createdAt: string
-  /** Workspace de la cabecera v3; `undefined` en versiones anteriores o si no se declaró. */
+  /** Workspace de la cabecera; ausente si no se declaró. */
   readonly workspace?: string
-  /** Modo registrado en la cabecera v3; `undefined` en versiones anteriores. */
+  /** Modo de ejecución registrado; ausente si el archivo no lo declara. */
   readonly mode?: ExecutionMode
-  /** Perfil grabado en la cabecera v6 como metadata informativa; ausente sin perfil. */
+  /** Perfil grabado como metadata informativa; ausente sin perfil. */
   readonly profile?: string
-  /** Modelo grabado en la cabecera v7; ausente en versiones anteriores o sin selección. */
+  /** Modelo con el que corrió la sesión; ausente sin selección. */
   readonly model?: ModelRef
-  /** Hash del catálogo grabado en la cabecera v7. */
+  /** Hash del catálogo con el que corrió la sesión. */
   readonly catalog?: string
   readonly entries: readonly ChainedEntry[]
 }
@@ -535,22 +499,22 @@ function toComposition(
 interface SessionEntry {
   readonly id: string
   readonly createdAt: string
-  /** Versión del archivo en disco: gobierna qué forma tienen los registros que se le añaden. */
+  /** Versión del archivo en disco; siempre 1. */
   readonly version: number
-  /** Workspace de la cabecera v3; `undefined` en versiones anteriores o sin declarar. */
+  /** Workspace de la cabecera; ausente si no se declaró. */
   workspace?: string
-  /** Modo registrado en la cabecera v3; `undefined` en versiones anteriores. */
+  /** Modo registrado en la cabecera; ausente si no se declaró. */
   mode?: ExecutionMode
-  /** Perfil grabado en la cabecera v6 como metadata informativa; ausente sin perfil. */
+  /** Perfil grabado en la cabecera como metadata informativa; ausente sin perfil. */
   profile?: string
   /**
    * Modelo con el que corre esta sesión (D275).
    *
-   * El alta lo fija desde `create({ model })` o el default del store y lo escribe en la cabecera
-   * v7; abrir una sesión recuperada usa la ref grabada, no el default vigente (D276).
+   * El alta lo fija desde `create({ model })` o el default del store y lo escribe en la cabecera;
+   * abrir una sesión recuperada usa la ref grabada, no el default vigente (D276).
    */
   model?: ModelRef
-  /** Hash del snapshot de catálogo grabado en la cabecera v7 (M2). */
+  /** Hash del snapshot de catálogo grabado en la cabecera (M2). */
   catalog?: string
   /**
    * Servidores MCP de esta sesión, en memoria y nunca en el archivo (M23, D188).
@@ -770,7 +734,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         `Execution mode "${String(options.mode)}" is not available: no sandbox backend applies it`,
       )
     }
-    // La ref del alta manda sobre el default del store (D275) y se graba en la cabecera v7 para que
+    // La ref del alta manda sobre el default del store (D275) y se graba en la cabecera para que
     // reabrir conserve el modelo (D276). El hash del catálogo de esa ruta acompaña a la ref.
     const model = this.#modelFor(options.model)
     const catalog = this.#catalogFor(model)
@@ -780,8 +744,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       version: SESSION_FORMAT_VERSION,
       ...(workspace === undefined ? {} : { workspace }),
       mode: containment.mode,
-      // El perfil grabado en v6 es metadata informativa (D158): dice con qué perfil nació la
-      // sesión, pero el montaje lo decide el lanzamiento.
+      // El perfil grabado es metadata informativa (D158): dice con qué perfil nació la sesión,
+      // pero el montaje lo decide el lanzamiento.
       ...(this.#profile === undefined ? {} : { profile: this.#profile }),
       ...(model === undefined ? {} : { model }),
       ...(catalog === undefined ? {} : { catalog }),
@@ -919,8 +883,8 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   /**
    * Reporte de contención de una sesión recuperada.
    *
-   * v3 registra el modo; v0–v2 usan el default del store. Un modo que ya no tiene backend no se
-   * reinterpreta: abrir falla con `not_implemented` y la sesión sigue listada.
+   * La cabecera registra el modo; si falta, se usa el default del store. Un modo que ya no tiene
+   * backend no se reinterpreta: abrir falla con `not_implemented` y la sesión sigue listada.
    */
   #containmentFor(entry: SessionEntry): ContainmentService {
     const mode = entry.mode ?? this.#defaultContainment.mode
@@ -1107,16 +1071,15 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
 
       const createdAt = this.#now().toISOString()
       // La bifurcación hereda workspace, modo y perfil grabado de la cabecera de origen: es una
-      // copia de esa conversación. El perfil grabado es metadata informativa (v6, D158); el
-      // conjunto de artefactos que monta la rama lo decide el lanzamiento, como en cualquier
-      // sesión. Una sesión v0–v3 sin metadata produce una v6 con el modo por defecto, el perfil
-      // del lanzamiento y sin workspace.
+      // copia de esa conversación. El perfil grabado es metadata informativa (D158); el conjunto
+      // de artefactos que monta la rama lo decide el lanzamiento, como en cualquier sesión. Lo que
+      // la cabecera no declare usa el default del store.
       const workspace = parsed.workspace
       const mode = parsed.mode ?? this.#defaultContainment.mode
       const profile = parsed.profile ?? this.#profile
       // La rama hereda el modelo de la conversación de origen (D275, D276): la ref viva, la de la
-      // cabecera o, en una sesión anterior a v7, el default vigente. El hash de catálogo viaja con
-      // la ref; si la cabecera no lo tenía, se toma el vigente de esa ruta.
+      // cabecera o el default vigente. El hash de catálogo viaja con la ref; si la cabecera no lo
+      // tenía, se toma el vigente de esa ruta.
       const model = this.#sessions.get(id)?.model ?? parsed.model ?? this.#defaultModel
       const catalog = parsed.catalog ?? this.#catalogFor(model)
       const entry: SessionEntry = {
@@ -1357,7 +1320,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     const lines = [JSON.stringify(header)]
     for (const entry of entries) {
       lines.push(JSON.stringify(
-        wireRecord(entry.record, entry.id, entry.parentId, SESSION_FORMAT_VERSION),
+        wireRecord(entry.record, entry.id, entry.parentId),
       ))
     }
     await this.#fileSystem.appendTextFile(this.#path(id), `${lines.join("\n")}\n`)
@@ -1368,7 +1331,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     containment: ContainmentService = this.#defaultContainment,
     recordPlan = true,
   ): Promise<ManagedSession> {
-    const { id, createdAt, version } = entry
+    const { id, createdAt } = entry
     const ctx = Context.create()
     // Árbol vivo: la copia validada más las entradas que se añadan. La última entrada es la hoja
     // sobre la que se escribe, y `entryIds` impide que un generador defectuoso pise una entrada.
@@ -1388,12 +1351,11 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     /**
      * Identificador de la entrada siguiente.
      *
-     * En un archivo v0/v1 los registros no llevan id, pero el árbol en memoria sí lo necesita para
-     * que `entries()` y un fork sean posibles. El id sintético es por posición (`legacy-N`), así que
-     * una relectura del archivo produce exactamente los mismos: es estable sin escribirlo.
+     * En v1 cada entrada del archivo lleva id; el generador del store es el que lo acuña y
+     * `entryIds` impide que una entrada nueva pise la identidad de otra.
      */
     const nextEntryId = (): string => {
-      const candidate = version >= TREE_VERSION ? this.#createEntryId() : `legacy-${log.length + 1}`
+      const candidate = this.#createEntryId()
       if (typeof candidate !== "string" || candidate.length === 0) {
         throw new TypeError("createEntryId must return a non-empty string")
       }
@@ -1417,7 +1379,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         await appendRecord(
           this.#fileSystem,
           this.#path(id),
-          wireRecord(record, entryId, parentId, version),
+          wireRecord(record, entryId, parentId),
         )
         log.push({ id: entryId, parentId, record })
         entryIds.add(entryId)
@@ -1467,7 +1429,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       },
     }
     // El store es dueño del transcript: lo publica en el árbol y la composición lo consume.
-    // Desde v6 el perfil grabado es informativo (D158): el que se monta es el del lanzamiento. Sin
+    // El perfil grabado es informativo (D158): el que se monta es el del lanzamiento. Sin
     // `--profile`, la sesión abre con la composición por defecto aunque su cabecera nombre un perfil.
     const profile = this.#profile
     const plan = this.#plan
@@ -1657,7 +1619,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
         id,
         createdAt,
         ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
-        // El perfil grabado viaja en la vista como metadata informativa (v6, D158). El montaje lo
+        // El perfil grabado viaja en la vista como metadata informativa (D158). El montaje lo
         // decidió el lanzamiento, no este campo.
         ...(entry.profile === undefined ? {} : { profile: entry.profile }),
         ...(entry.model === undefined ? {} : { model: entry.model }),
@@ -1712,115 +1674,20 @@ async function appendRecord(
 }
 
 /**
- * Estado de una sesión recién leída, antes de aplicar los migradores.
- *
- * Es lo que un migrador transforma: la versión de origen, la cabecera y las entradas del archivo.
- * Incluye la auditoría —es parte del árbol, aunque no del transcript—, así que migrar en memoria no
- * pierde registros y abrir una sesión nunca reescribe el archivo.
- */
-interface SessionFormatState {
-  readonly version: number
-  readonly createdAt: string
-  /** Metadata de la cabecera v3; los migradores la conservan tal cual. */
-  readonly workspace?: string
-  readonly mode?: ExecutionMode
-  readonly entries: readonly SessionLogEntry[]
-}
-
-type SessionMigrator = (state: SessionFormatState) => SessionFormatState
-
-/**
- * Migradores puros `vN → vN+1`.
- *
- * Cada uno sube exactamente una versión, y la cadena se aplica hasta la actual. Son puros a
- * propósito: operan sobre el estado en memoria, no sobre el archivo, así que una migración fallida
- * no puede dejar una sesión a medio escribir. v0→v1 solo declara la versión; v1→v2 encadena las
- * entradas con ids sintéticos y estables por posición (`legacy-N`); v2→v3 solo declara la versión,
- * porque `workspace` y `mode` no existen en el archivo viejo y se resuelven con el default del store
- * al montarlo. v3→v7 son también solo declaración: las versiones retiradas 4 y 5 nunca se migran
- * (el lector las rechaza), v6 no añade registros a la migración y solo deja `profile` como metadata,
- * y v7 añade `model`/`catalog` a la cabecera, que el migrador deja ausentes cuando el archivo viejo
- * no los tiene.
- * M16.2 añade el registro `extension.deploy` a v6 sin subir la versión, con el mismo precedente que
- * `operation` (6.5), `approval` (M4a) y `compaction` (M9): un binario anterior lo aparta en
- * cuarentena, que es no destructiva.
- */
-const SESSION_MIGRATORS: Readonly<Record<number, SessionMigrator>> = {
-  0: (state) => ({ ...state, version: 1 }),
-  1: (state) => ({ ...state, version: 2, entries: chainEntries(state.entries) }),
-  2: (state) => ({ ...state, version: 3 }),
-  3: (state) => ({ ...state, version: 4 }),
-  4: (state) => ({ ...state, version: 5 }),
-  5: (state) => ({ ...state, version: 6 }),
-  6: (state) => ({ ...state, version: 7 }),
-}
-
-/**
- * Asigna ids y padres a las entradas de una sesión v0/v1.
- *
- * El id es `legacy-N` por posición y no un UUID a propósito: el archivo no guarda ids, así que cada
- * relectura tiene que reconstruir exactamente los mismos. Un id aleatorio rompería cualquier fork
- * pedido con un id que el cliente obtuvo antes de recargar.
- */
-function chainEntries(
-  entries: readonly SessionLogEntry[],
-): readonly SessionLogEntry[] {
-  const chained: SessionLogEntry[] = []
-  let parentId: string | null = null
-  for (const [index, entry] of entries.entries()) {
-    const id = `legacy-${index + 1}`
-    chained.push({ record: entry.record, id, parentId })
-    parentId = id
-  }
-  return chained
-}
-
-/**
- * Aplica la cadena de migradores hasta la versión actual.
- *
- * Un migrador que no avanza se trata como defecto y no como bucle infinito: el archivo se aparta en
- * cuarentena en vez de colgar el arranque.
- */
-function migrateSession(state: SessionFormatState, path: string): SessionFormatState {
-  let current = state
-  while (current.version < SESSION_FORMAT_VERSION) {
-    const migrate = SESSION_MIGRATORS[current.version]
-    if (migrate === undefined) {
-      throw new Error(`No session migrator from version ${current.version} in ${path}`)
-    }
-    const next = migrate(current)
-    if (next.version <= current.version) {
-      throw new Error(`Session migrator from version ${current.version} did not advance in ${path}`)
-    }
-    current = next
-  }
-  return current
-}
-
-/**
  * Lee la versión de la cabecera.
  *
- * Una cabecera sin `v` es una sesión v0: el formato anterior a M2. Una versión futura no es ilegible
- * en abstracto, pero sí para este binario, así que se aparta en cuarentena —no destructiva— en vez
- * de interpretarla como la actual. Las versiones retiradas v4 y v5 se rechazan con un motivo
- * explícito: afirmaban una generación que la Fase 14 eliminó, y no hay migración (D162).
+ * v1 es la única versión que este binario lee. Cualquier otro valor —incluida una cabecera sin
+ * `v`— se aparta en cuarentena, que es no destructiva: no hay migradores ni lectores de versiones
+ * anteriores (`distribucion.md` §11).
  */
 function readSessionVersion(record: Record<string, unknown>, path: string): number {
-  if (record.v === undefined) return 0
-  if (typeof record.v !== "number" || !Number.isInteger(record.v) || record.v < 0) {
-    throw new Error(`Invalid session version in ${path}`)
-  }
-  if (RETIRED_VERSIONS.includes(record.v)) {
+  if (record.v !== SESSION_FORMAT_VERSION) {
+    const found = record.v === undefined ? "missing" : String(record.v)
     throw new Error(
-      `Unsupported session version ${record.v} in ${path}: v4 and v5 were retired by M16 (D162)`,
+      `Unsupported session version ${found} in ${path}: this harness reads v${SESSION_FORMAT_VERSION}`,
     )
   }
-  if (record.v > SESSION_FORMAT_VERSION) {
-    throw new Error(
-      `Unsupported session version ${record.v} in ${path}: this harness reads up to ${SESSION_FORMAT_VERSION}`,
-    )
-  }
-  return record.v
+  return SESSION_FORMAT_VERSION
 }
 
 async function readSessionFile(
@@ -1849,55 +1716,47 @@ async function readSessionFile(
         throw new Error(`Invalid session record in ${path}`)
       }
       createdAt ??= record.createdAt
-      const headerVersion = readSessionVersion(record, path)
-      version ??= headerVersion
-      // La metadata de la cabecera solo existe desde v3; en versiones anteriores el campo, si
-      // aparece, no se interpreta.
-      if (headerVersion >= HEADER_METADATA_VERSION) {
-        if (record.workspace !== undefined) {
-          if (typeof record.workspace !== "string" || record.workspace.length === 0) {
-            throw new Error(`Invalid session workspace in ${path}`)
-          }
-          workspace ??= record.workspace
+      version ??= readSessionVersion(record, path)
+      if (record.workspace !== undefined) {
+        if (typeof record.workspace !== "string" || record.workspace.length === 0) {
+          throw new Error(`Invalid session workspace in ${path}`)
         }
-        if (record.mode !== undefined) {
-          mode ??= readSessionMode(record.mode, path)
-        }
+        workspace ??= record.workspace
       }
-      // El perfil solo existe desde v6, y es metadata informativa (D158): se valida su forma, pero
-      // no impone qué perfil se monta al abrir.
-      if (headerVersion >= 6 && record.profile !== undefined) {
+      if (record.mode !== undefined) {
+        mode ??= readSessionMode(record.mode, path)
+      }
+      // El perfil es metadata informativa (D158): se valida su forma, pero no impone qué perfil se
+      // monta al abrir.
+      if (record.profile !== undefined) {
         if (typeof record.profile !== "string" || record.profile.length === 0) {
           throw new Error(`Invalid session profile in ${path}`)
         }
         profile ??= record.profile
       }
-      // Desde v7 la cabecera graba el modelo y el hash del catálogo (D276, M2). La ref se valida con
-      // la misma gramática del kernel: una cabecera que la afirma y no la cumple aparta la sesión.
-      if (headerVersion >= HEADER_MODEL_VERSION) {
-        if (record.model !== undefined) {
-          if (!isModelRef(record.model)) throw new Error(`Invalid session model in ${path}`)
-          try {
-            model ??= assertModelRef(record.model)
-          } catch {
-            throw new Error(`Invalid session model in ${path}`)
-          }
+      // La ref del modelo se valida con la misma gramática del kernel: una cabecera que la afirma y
+      // no la cumple aparta la sesión.
+      if (record.model !== undefined) {
+        if (!isModelRef(record.model)) throw new Error(`Invalid session model in ${path}`)
+        try {
+          model ??= assertModelRef(record.model)
+        } catch {
+          throw new Error(`Invalid session model in ${path}`)
         }
-        if (record.catalog !== undefined) {
-          if (typeof record.catalog !== "string" || record.catalog.length === 0) {
-            throw new Error(`Invalid session catalog in ${path}`)
-          }
-          catalog ??= record.catalog
+      }
+      if (record.catalog !== undefined) {
+        if (typeof record.catalog !== "string" || record.catalog.length === 0) {
+          throw new Error(`Invalid session catalog in ${path}`)
         }
+        catalog ??= record.catalog
       }
       continue
     }
-    // La cabecera abre el archivo; un registro antes de ella no tiene versión con la que leerse.
+    // La cabecera abre el archivo; un registro antes de ella no se puede interpretar.
     if (version === undefined) throw new Error(`Session metadata is missing in ${path}`)
-    entries.push(readEntry(record, version, path, index))
+    entries.push(readEntry(record, path, index))
   }
   if (!createdAt || version === undefined) throw new Error(`Session metadata is missing in ${path}`)
-  const migrated = migrateSession({ version, createdAt, workspace, mode, entries }, path)
   return {
     version,
     createdAt,
@@ -1906,12 +1765,12 @@ async function readSessionFile(
     ...(profile === undefined ? {} : { profile }),
     ...(model === undefined ? {} : { model }),
     ...(catalog === undefined ? {} : { catalog }),
-    entries: validateTree(migrated.entries, path),
+    entries: validateTree(entries, path),
   }
 }
 
 /**
- * Lee el modo de la cabecera v3.
+ * Lee el modo de la cabecera.
  *
  * Un modo desconocido aparta la sesión en lugar de interpretarse como el default: el archivo afirma
  * una frontera que este binario no conoce, y montarla como `full` sería abrirla más de lo que dice.
@@ -1921,20 +1780,19 @@ function readSessionMode(value: unknown, path: string): ExecutionMode {
   throw new Error(`Invalid session mode in ${path}`)
 }
 
-/** Convierte un registro en entrada, comprobando la forma que le exige la versión del archivo. */
+/** Convierte un registro en entrada, comprobando la forma que exige el formato. */
 function readEntry(
   record: Record<string, unknown>,
-  version: number,
   path: string,
   index: number,
 ): SessionLogEntry {
   if (record.type === "message") {
     if (!isMessage(record.message)) throw new Error(`Invalid session record in ${path}`)
-    return entryFields(record, version, path, index, { type: "message", message: record.message })
+    return entryFields(record, path, index, { type: "message", message: record.message })
   }
   if (record.type === "operation") {
     if (!isOperationMetadata(record)) throw new Error(`Invalid session record in ${path}`)
-    return entryFields(record, version, path, index, {
+    return entryFields(record, path, index, {
       type: "operation",
       service: record.service,
       operation: record.operation,
@@ -1943,14 +1801,14 @@ function readEntry(
   }
   if (record.type === "approval") {
     if (!isApprovalAudit(record.approval)) throw new Error(`Invalid session record in ${path}`)
-    return entryFields(record, version, path, index, {
+    return entryFields(record, path, index, {
       type: "approval",
       approval: record.approval,
     })
   }
   if (record.type === "compaction") {
     if (!isCompactionRecord(record)) throw new Error(`Invalid session record in ${path}`)
-    return entryFields(record, version, path, index, {
+    return entryFields(record, path, index, {
       type: "compaction",
       summary: record.summary,
       firstKeptEntryId: record.firstKeptEntryId,
@@ -1962,7 +1820,7 @@ function readEntry(
     if (!isExtensionDeployInfo(record.deployment)) {
       throw new Error(`Invalid session record in ${path}`)
     }
-    return entryFields(record, version, path, index, {
+    return entryFields(record, path, index, {
       type: "extension.deploy",
       deployment: record.deployment,
     })
@@ -1970,20 +1828,18 @@ function readEntry(
   if (record.type === "plan") {
     const plan = readPlanRecord(record)
     if (plan === undefined) throw new Error(`Invalid session record in ${path}`)
-    return entryFields(record, version, path, index, plan)
+    return entryFields(record, path, index, plan)
   }
   throw new Error(`Invalid session record in ${path}`)
 }
 
-/** Extrae `id`/`parentId` cuando el archivo es v2; en versiones anteriores la entrada no los lleva. */
+/** Extrae `id`/`parentId`: en v1 toda entrada tiene identidad en el árbol. */
 function entryFields(
   record: Record<string, unknown>,
-  version: number,
   path: string,
   index: number,
   value: LogEntryRecord,
 ): SessionLogEntry {
-  if (version < TREE_VERSION) return { record: value }
   if (typeof record.id !== "string" || record.id.length === 0) {
     throw new Error(`Session entry ${index + 1} has no id in ${path}`)
   }
@@ -2199,16 +2055,14 @@ function toEntryInfo(entry: ChainedEntry): SessionEntryInfo {
 /**
  * Registro que va al archivo.
  *
- * En v2 el id y el padre son parte del registro; en v0/v1 no se escriben, porque la versión del
- * archivo manda. Se construye campo a campo para que un `type` ajeno no pueda colarse.
+ * En v1 el id y el padre son parte del registro. Se construye campo a campo para que un `type`
+ * ajeno no pueda colarse.
  */
 function wireRecord(
   record: LogEntryRecord,
   id: string,
   parentId: string | null,
-  version: number,
 ): SessionLogRecord {
-  if (version < TREE_VERSION) return record
   if (record.type === "message") {
     return { type: "message", id, parentId, message: record.message }
   }

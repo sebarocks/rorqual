@@ -18,9 +18,9 @@
 > **Una skill no es un artefacto de perfil (M24).** Las skills conformes a Agent Skills son datos
 > —texto y recursos en disco—, no módulos ESM que se despliegan y se aprueban por hash. Se descubren
 > en `.rorqual/skills` y `.agents/skills` del proyecto y en las raíces del usuario, y su
-> [guía de uso](guia-uso.md#skills-instrucciones-bajo-demanda-m24) describe el formato y los límites.
-> Envolver una skill en una extensión obligaría a escribir código por cada skill y a aprobarla por
-> hash, que es justo lo que no hace falta para un archivo de texto.
+> [guía de uso](guia-uso.md#skills-instrucciones-bajo-demanda-m24) describe el formato y los
+> límites. Envolver una skill en una extensión obligaría a escribir código por cada skill y a
+> aprobarla por hash, que es justo lo que no hace falta para un archivo de texto.
 
 Este documento fija el modelo. No describe implementación ni historial de decisiones; el §8 se
 conserva solo para explicar qué se retiró y por qué.
@@ -59,7 +59,7 @@ instalación por sesión.
 | **Semilla**           | Valor que el store entrega al árbol al nacer, por copia.                                             |
 | **Puerto**            | Interfaz que el entrypoint provee al árbol. Vehículo de lo compartido.                               |
 | **Ámbito**            | Dónde se registra y se aprueba un artefacto. Hoy solo `profile`; `session` está reservado.           |
-| **Ámbito de montaje** | Dónde corre su fiber: el árbol de cada sesión (`session`) o el del proceso (`profile`, S3-lite). |
+| **Ámbito de montaje** | Dónde corre su fiber: el árbol de cada sesión (`session`) o el del proceso (`profile`, S3-lite).     |
 | **Procedencia**       | Si un artefacto se escribió a mano o se construyó, y con qué insumos verificables.                   |
 
 ---
@@ -115,31 +115,31 @@ en código, por su nombre.
 
 ### 4.1 Reglas
 
-| Regla | Enunciado                                                                                                  |
-| ----- | ---------------------------------------------------------------------------------------------------------- |
-| R1    | El perfil **declara** los plugins del cierre; exactamente uno, el incorporado, omite el `hash`.              |
-| R2    | El perfil **no contiene rutas ejecutables** ni módulos arbitrarios. Un id de plugin es una clave.           |
-| R3    | El perfil es inerte: leerlo no monta, no importa y no ejecuta.                                             |
-| R4    | Toda opción del perfil se valida con el mismo validador que usaría el montaje de la capacidad.             |
-| R5    | El perfil no guarda estado de ejecución, ni resultados, ni decisiones ya tomadas.                          |
-| R6    | La ausencia de perfil equivale a la composición por defecto del entrypoint.                                |
+| Regla | Enunciado                                                                                         |
+| ----- | ------------------------------------------------------------------------------------------------- |
+| R1    | El perfil **declara** los plugins del cierre; exactamente uno, el incorporado, omite el `hash`.   |
+| R2    | El perfil **no contiene rutas ejecutables** ni módulos arbitrarios. Un id de plugin es una clave. |
+| R3    | El perfil es inerte: leerlo no monta, no importa y no ejecuta.                                    |
+| R4    | Toda opción del perfil se valida con el mismo validador que usaría el montaje de la capacidad.    |
+| R5    | El perfil no guarda estado de ejecución, ni resultados, ni decisiones ya tomadas.                 |
+| R6    | La ausencia de perfil equivale a la composición por defecto del entrypoint.                       |
 
 ### 4.2 Contenido mínimo
 
 El esquema se implementó en M13.2 (D142) y es cerrado: una clave desconocida es un error.
 
-| Campo           | Significado                                                                |
-| --------------- | -------------------------------------------------------------------------- |
-| `v`             | Versión del esquema; hoy `2`. Un archivo v1 se rechaza y el mensaje dice cómo se reescribe (D212). |
-| `plugins`       | Lista de plugins que componen la sesión. Obligatoria. Exactamente uno omite `hash`: el incorporado. |
-| `plugins[].id`  | Clave del nodo: el nombre del incorporado o el id de un artefacto.          |
-| `plugins[].hash`| Hash de contenido del artefacto (16 hex). Declararlo pide un artefacto instalado. |
-| `plugins[].disabled` | Instalado y no activo: el nodo se conserva en el cierre y no se monta. |
-| `mode`          | Modo de arranque por defecto (`repl`, `serve`); la línea de comandos gana. |
-| `platform`      | Plataforma que debe ejecutarlo, o `inherit`; el binario la **verifica**.   |
-| `executionMode` | Modo de ejecución por defecto de las sesiones nuevas; la CLI gana.         |
-| `capabilities`  | Opciones por capacidad, validadas por la composición elegida.              |
-| `approval`      | Ámbito y política con los que se autorizan instalaciones de perfil (M14).  |
+| Campo                | Significado                                                                                         |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `v`                  | Versión del esquema; hoy `2`. Un archivo v1 se rechaza y el mensaje dice cómo se reescribe (D212).  |
+| `plugins`            | Lista de plugins que componen la sesión. Obligatoria. Exactamente uno omite `hash`: el incorporado. |
+| `plugins[].id`       | Clave del nodo: el nombre del incorporado o el id de un artefacto.                                  |
+| `plugins[].hash`     | Hash de contenido del artefacto (16 hex). Declararlo pide un artefacto instalado.                   |
+| `plugins[].disabled` | Instalado y no activo: el nodo se conserva en el cierre y no se monta.                              |
+| `mode`               | Modo de arranque por defecto (`repl`, `serve`); la línea de comandos gana.                          |
+| `platform`           | Plataforma que debe ejecutarlo, o `inherit`; el binario la **verifica**.                            |
+| `executionMode`      | Modo de ejecución por defecto de las sesiones nuevas; la CLI gana.                                  |
+| `capabilities`       | Opciones por capacidad, validadas por la composición elegida.                                       |
+| `approval`           | Ámbito y política con los que se autorizan instalaciones de perfil (M14).                           |
 
 Un artefacto declarado fija su `hash` y tiene que estar instalado: el cierre lo comprueba y un nodo
 declarado y no instalado es **error del plan**, no un nodo deshabilitado (D209, D225). `disabled`
@@ -171,11 +171,11 @@ El perfil declara artefactos; no registra el conjunto que montó una sesión (se
       approvals.jsonl              # aprobaciones durables por (perfil, id@hash) (D150, D157)
       meta/<id>.json               # descriptores de publicación (sección 7.2)
 
-  sessions/<id>.jsonl              # log; la cabecera v6 lleva workspace, modo y profile
+  sessions/<id>.jsonl              # log; la cabecera v1 lleva workspace, modo y profile
 ```
 
-El objeto es **global**: dos perfiles que declaran el mismo artefacto comparten un archivo y una raíz.
-El cierre aprobado (`closure.json`) y la recolección llegan en A2.2 y A2.3.
+El objeto es **global**: dos perfiles que declaran el mismo artefacto comparten un archivo y una
+raíz. El cierre aprobado (`closure.json`) y la recolección llegan en A2.2 y A2.3.
 
 El modo local —excepción declarada, no default— sustituye la rama de la sesión por la del propio
 directorio, y deja el perfil donde estaba:
@@ -245,11 +245,11 @@ Reglas del índice:
 - Reinstalar es la vía de vuelta: se instala de nuevo y se recarga; no hay historial de conjuntos.
 
 **El plan del perfil (A2.2).** El perfil declara `plugins` y el índice dice qué está instalado; el
-lanzador cruza los dos y resuelve el **plan** antes de montar. Un declarado no instalado es error del
-plan; un instalado no declarado queda disponible y no activo; `disabled` es instalado e inactivo. El
-plan se guarda en `<perfil>/extensions/closure.json` con su huella y se re-verifica al montar: si
-falta o no coincide, no se monta ningún artefacto. El plan lo fija el proceso (D225), así que
-instalar durante un run se ve en el siguiente arranque, no en la recarga.
+lanzador cruza los dos y resuelve el **plan** antes de montar. Un declarado no instalado es error
+del plan; un instalado no declarado queda disponible y no activo; `disabled` es instalado e
+inactivo. El plan se guarda en `<perfil>/extensions/closure.json` con su huella y se re-verifica al
+montar: si falta o no coincide, no se monta ningún artefacto. El plan lo fija el proceso (D225), así
+que instalar durante un run se ve en el siguiente arranque, no en la recarga.
 
 **Modos (B.2).** Un artefacto con `mount: "mode"` cuyo `mod.js` exporta una `Composition` es un
 modo: el lanzador lo importa con el importador del host, valida nombre, flags, componentes, `mount`,
@@ -279,9 +279,9 @@ generación que reproducir.
 Declarar y montar son ejes distintos. El primero decide **quién autoriza y dónde se guarda**; el
 segundo, **dónde corre la fiber**.
 
-| Eje             | Valores                        | Decide                                                               |
-| --------------- | ------------------------------ | -------------------------------------------------------------------- |
-| **Declaración** | `profile`; `session` reservado | almacenamiento, aprobación y visibilidad                             |
+| Eje             | Valores                                       | Decide                                                               |
+| --------------- | --------------------------------------------- | -------------------------------------------------------------------- |
+| **Declaración** | `profile`; `session` reservado                | almacenamiento, aprobación y visibilidad                             |
 | **Montaje**     | `session` (por defecto) o `profile` (S3-lite) | ámbito de los hooks, visibilidad de servicios y número de instancias |
 
 `mount` se declara en el manifiesto y se guarda en el índice: `session` instancia una fiber por
@@ -290,14 +290,14 @@ sesiones (S3-lite). Omitido es `session`, así que los artefactos anteriores a M
 
 ### 6.1 Reglas
 
-| Regla | Enunciado                                                                                                                            |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| S1    | Un artefacto con `mount: "session"` se instancia **en el árbol de cada sesión**.                                                     |
-| S2    | Su `inject` se valida contra el árbol donde se monta. Si no resuelve, el registro se rechaza y el error nombra el servicio faltante. |
+| Regla | Enunciado                                                                                                                             |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| S1    | Un artefacto con `mount: "session"` se instancia **en el árbol de cada sesión**.                                                      |
+| S2    | Su `inject` se valida contra el árbol donde se monta. Si no resuelve, el registro se rechaza y el error nombra el servicio faltante.  |
 | S3    | Un artefacto con `mount: "profile"` corre **una vez por proceso**, en el árbol del proceso y hermano de las sesiones (S3-lite, D182). |
-| S4    | Los hooks son locales al ámbito donde se monta: observar `tools.*` exige una fiber dentro del árbol de la sesión.                    |
-| S5    | Reservada. Solo habría conflicto de `id` si volviera a existir una declaración de sesión.                                            |
-| S6    | El ámbito `session` está reservado: una línea del índice que lo declare es malformada (D156).                                        |
+| S4    | Los hooks son locales al ámbito donde se monta: observar `tools.*` exige una fiber dentro del árbol de la sesión.                     |
+| S5    | Reservada. Solo habría conflicto de `id` si volviera a existir una declaración de sesión.                                             |
+| S6    | El ámbito `session` está reservado: una línea del índice que lo declare es malformada (D156).                                         |
 
 S1 es la regla que hace útil el perfil: **declarado una vez, instanciado por conversación**. No hay
 estado compartido, la aprobación es única y cada sesión conserva su aislamiento. S3-lite es la otra
@@ -323,11 +323,11 @@ La alternativa —dejar la fiber en espera y activarla cuando el servicio aparec
 hace que el conjunto de tools de una sesión dependa del orden de montaje, que es exactamente lo que
 la propiedad de determinismo (sección 3.2) niega.
 
-El host de superficie sigue la misma disciplina: `serve` y `web` lo declaran **después del carrier**,
-que es el proveedor de `http`. Un artefacto con `mount: "profile"` que inyecte una key que el proceso
-no publica no se monta y se reporta por la salida del modo; uno que inyecte solo `http` se activa y
-registra su ruta. En un modo sin carrier (`repl`) el host también se monta, pero no para un artefacto
-que necesite la superficie.
+El host de superficie sigue la misma disciplina: `serve` y `web` lo declaran **después del
+carrier**, que es el proveedor de `http`. Un artefacto con `mount: "profile"` que inyecte una key
+que el proceso no publica no se monta y se reporta por la salida del modo; uno que inyecte solo
+`http` se activa y registra su ruta. En un modo sin carrier (`repl`) el host también se monta, pero
+no para un artefacto que necesite la superficie.
 
 ---
 
@@ -376,8 +376,8 @@ El descriptor es opcional para artefactos locales y del agente; es obligatorio p
 **Implementado en M14.8.** `ProfileArtifactDescriptor` vive en el contrato y se escribe en
 `profiles/<name>/extensions/meta/<id>.json`; `assertProfileDescriptor` lo valida al registrar contra
 `HARNESS_VERSION`. El rango admite el subconjunto exacto, `>=`, `>`, `<=`, `<`, `=`, `^`, `~` y `*`
-separados por espacios; sin `||` ni pre-releases. `version` es la etiqueta del autor y `treeHash`
-la identidad (el mismo valor que el índice llama `hash`, D148, D210).
+separados por espacios; sin `||` ni pre-releases. `version` es la etiqueta del autor y `treeHash` la
+identidad (el mismo valor que el índice llama `hash`, D148, D210).
 
 ### 7.3 Procedencia y auditabilidad
 
@@ -394,7 +394,7 @@ M14 introdujo una identidad de contenido del conjunto declarado —la _generaci�
 declaración canónica más las entradas del índice—, la grabó en la cabecera de la sesión y, encima,
 archivó la declaración y las entradas para poder reproducir el conjunto con el que una sesión había
 nacido. **M16.1 retiró ese régimen (D158, D162)**: no hay generación, ni snapshot, ni
-`declarations/<hash>.json`, y la cabecera v6 solo guarda `profile` como metadata.
+`declarations/<hash>.json`, y la cabecera v1 solo guarda `profile` como metadata.
 
 La razón es la unidad de declaración: si el perfil es la unidad y la sesión solo instancia, no hay
 un conjunto grabado que preservar. El perfil vigente es la verdad; para volver a un estado anterior
@@ -445,11 +445,11 @@ plan quedó irresoluble.
 **Informe de capacidades.** La tarjeta de aprobación muestra qué observó el escaneo estático y con
 qué certeza (D160), porque el análisis es de texto y **no es exhaustivo**. Los tres estados son:
 
-| Estado      | Significado                                                                                     |
-| ----------- | ----------------------------------------------------------------------------------------------- |
-| `verified`  | El escaneo **encontró** la capacidad. No prueba la ausencia: `fs: false (unverified)` no es «no usa fs». |
-| `declared`  | Lo afirmó el autor y el escaneo no lo observó.                                                  |
-| `unverified`| Ni observado ni declarado; incluye la ausencia que un escaneo de texto no puede probar.         |
+| Estado       | Significado                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------- |
+| `verified`   | El escaneo **encontró** la capacidad. No prueba la ausencia: `fs: false (unverified)` no es «no usa fs». |
+| `declared`   | Lo afirmó el autor y el escaneo no lo observó.                                                           |
+| `unverified` | Ni observado ni declarado; incluye la ausencia que un escaneo de texto no puede probar.                  |
 
 **`consumes` es intención, no un límite.** El artefacto corre **in-process** y `consumes` es la
 declaración de lo que inyecta, no un sandbox: puede alcanzar otras claves publicadas (por ejemplo
@@ -465,7 +465,7 @@ La auditoría de una sesión se responde con tres fuentes durables, sin telemetr
 - el **índice del perfil** (`index.jsonl`): qué se instaló y qué se retiró, con `id`, `version`
   (hash), `scope`, `intent` y `createdAt`;
 - **`approvals.jsonl`**: qué artefacto aprobó una persona y cuándo;
-- el **log de la sesión**: el evento de instalación y el `profile` de la cabecera v6, que dice con
+- el **log de la sesión**: el evento de instalación y el `profile` de la cabecera v1, que dice con
   qué perfil nació.
 
 La reconstrucción es una función de
@@ -482,21 +482,21 @@ Si el perfil declara un artefacto cuyo módulo ya no existe, la sesión se abre 
 
 ## 11. Invariantes
 
-| Id  | Invariante                                                                                     |
-| --- | ---------------------------------------------------------------------------------------------- |
-| I1  | Una extensión de una sesión no altera el árbol de otra.                                        |
-| I2  | Toda instalación es un efecto reversible; desmontar la sesión la revierte.                     |
-| I3  | Una activación fallida no deja efectos ni registro de instalación.                             |
-| I4  | La declaración de perfil no contiene rutas ejecutables ni módulos arbitrarios.                 |
-| I5  | El perfil vigente es la verdad: no hay conjunto grabado que reproducir (D158).                 |
-| I6  | La cabecera registra el perfil como metadata informativa; el montaje lo decide el lanzamiento. |
-| I7  | El ámbito de montaje cubre todos los `inject`; si no, la instalación se rechaza (D118).        |
-| I8  | No hay propagación implícita a árboles montados.                                               |
-| I9  | Toda aprobación se ata a `id@hash` y a un ámbito.                                              |
-| I10 | Lo compartido entre sesiones se declara como puerto, no como componente del árbol.             |
-| I11 | Declaración y montaje son ejes independientes; una declaración de perfil no implica instancia. |
-| I12 | Un artefacto solo importa el contrato del harness en runtime.                                  |
-| I13 | Un descriptor nunca se importa ni se ejecuta.                                                  |
+| Id  | Invariante                                                                                                                                  |
+| --- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| I1  | Una extensión de una sesión no altera el árbol de otra.                                                                                     |
+| I2  | Toda instalación es un efecto reversible; desmontar la sesión la revierte.                                                                  |
+| I3  | Una activación fallida no deja efectos ni registro de instalación.                                                                          |
+| I4  | La declaración de perfil no contiene rutas ejecutables ni módulos arbitrarios.                                                              |
+| I5  | El perfil vigente es la verdad: no hay conjunto grabado que reproducir (D158).                                                              |
+| I6  | La cabecera registra el perfil como metadata informativa; el montaje lo decide el lanzamiento.                                              |
+| I7  | El ámbito de montaje cubre todos los `inject`; si no, la instalación se rechaza (D118).                                                     |
+| I8  | No hay propagación implícita a árboles montados.                                                                                            |
+| I9  | Toda aprobación se ata a `id@hash` y a un ámbito.                                                                                           |
+| I10 | Lo compartido entre sesiones se declara como puerto, no como componente del árbol.                                                          |
+| I11 | Declaración y montaje son ejes independientes; una declaración de perfil no implica instancia.                                              |
+| I12 | Un artefacto solo importa el contrato del harness en runtime.                                                                               |
+| I13 | Un descriptor nunca se importa ni se ejecuta.                                                                                               |
 | I14 | Una instalación no deja una declaración sin cierre: el plan «después» se resuelve antes de escribir; la recuperación es `profile --remove`. |
 
 ---
@@ -700,12 +700,11 @@ Observaciones que sostienen el modelo:
    conserva la versión anterior para las sesiones que ya la cargaron y advierte del coste sobre la
    caché de prompt.
 3. Varios ecosistemas de plugins declaran reglas de identidad de dependencias en runtime: OpenCode
-   exige externalizar `effect` porque dos copias no comparten fibras ni estado
-   (plugin README de OpenCode). Es la clase de problema que el
-   artefacto de archivo único evita por construcción.
+   exige externalizar `effect` porque dos copias no comparten fibras ni estado (plugin README de
+   OpenCode). Es la clase de problema que el artefacto de archivo único evita por construcción.
 4. DSH separa `sessions/` de `profiles/` y trata el workspace como metadata: filtra por identidad de
-   directorio físico (ACP de DSH). Rorqual
-   materializa el workspace como clave de almacenamiento por aislamiento, no por imitar la forma.
+   directorio físico (ACP de DSH). Rorqual materializa el workspace como clave de almacenamiento por
+   aislamiento, no por imitar la forma.
 
 ## Apéndice B. Dependencias de implementación
 
@@ -729,5 +728,6 @@ No queda ningún bloqueo por decisión pendiente. Sigue pendiente la recolecció
 ninguna sesión referencia (P19), y el registro de paquetes en runtime queda reservado y rechazado.
 
 Este apéndice ordena solo trabajo de este modelo. La raíz del home, la cabecera de workspace y el
-modo local son precondiciones de M2 y M6 en [`mejoras-pendientes.md`](../dev-docs/archive/mejoras-pendientes.md), no
-pasos de aquí; y los bloqueos por mejora son los de la ficha M14.
+modo local son precondiciones de M2 y M6 en
+[`mejoras-pendientes.md`](../dev-docs/archive/mejoras-pendientes.md), no pasos de aquí; y los
+bloqueos por mejora son los de la ficha M14.

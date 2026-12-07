@@ -69,10 +69,6 @@ async function main(): Promise<void> {
   }
   await ensureToolchain()
   for (const spec of packages) {
-    if ((spec.npmBuild ?? true) === false) {
-      console.log(`skip ${spec.name}: publishes TypeScript for now`)
-      continue
-    }
     console.log(`build ${spec.name} (${spec.dir})`)
     run("node", [tsc, "-p", `${spec.dir}/tsconfig.build.json`])
     const entry = `${root}${spec.dir}/dist/mod.js`
