@@ -1,0 +1,25 @@
+{
+  "name": "@stroma/core",
+  "version": "0.1.0",
+  "description": "Contratos, kernel y eventos de Rorqual: el núcleo host-free de Stroma.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://code.terciolab.org/sebarocks/rorqual.git"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/mod.d.ts",
+      "default": "./dist/mod.js"
+    }
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=24"
+  }
+}

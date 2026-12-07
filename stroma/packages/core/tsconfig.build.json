@@ -1,0 +1,14 @@
+{
+  "extends": "../../../tsconfig.npm.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "outDir": "dist"
+  },
+  "include": [
+    "**/*.ts"
+  ],
+  "exclude": [
+    "dist",
+    "**/tests"
+  ]
+}

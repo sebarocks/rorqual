@@ -17,8 +17,8 @@ import {
   userSkillsRoots,
 } from "@rorqual/harness"
 import { a2uiComposition, type LaunchLayout, type RootOptions } from "@rorqual/launcher"
-import { providerDeployment } from "../../shared/provider-deployment.ts"
-import { llmAudit } from "../../shared/llm-audit.ts"
+import { providerDeployment } from "@rorqual/providers"
+import { llmAudit } from "@rorqual/providers"
 import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
 import {
   denoCommandRunner,

@@ -1,14 +1,15 @@
 # Log de desarrollo de Stroma y Rorqual
 
 Log único del proyecto: lo construido y en qué orden. **No es el estado del proyecto ni el registro
-de decisiones**: las menciona por su `D` y el texto completo se lee en [`decisiones.md`](decisiones.md).
-El estado se lee de la salida de las tareas de verificación y del `CHANGELOG` de cada release.
+de decisiones**: las menciona por su `D` y el texto completo se lee en
+[`decisiones.md`](decisiones.md). El estado se lee de la salida de las tareas de verificación y del
+`CHANGELOG` de cada release.
 
 La tesis y el modelo del runtime están en la tesis archivada
 ([`archive/tesis-stroma-rorqual.md`](archive/tesis-stroma-rorqual.md)).
 
-Cada fase conserva el resultado y sus decisiones históricas, no el relato de implementación. Lo retirado
-se marca como retirado: no se reescribe la historia, pero tampoco se describe como vigente.
+Cada fase conserva el resultado y sus decisiones históricas, no el relato de implementación. Lo
+retirado se marca como retirado: no se reescribe la historia, pero tampoco se describe como vigente.
 
 ---
 
@@ -1031,8 +1032,8 @@ Decisiones: D183.
 El cliente pinta los mensajes como texto literal en cuatro sitios de `web/app.js`
 ([`app.js`](../web/app.js#L591), `:598`, `:605` y `:621`), y la comparación lo tenía por la primera
 brecha visible de producto (P0 #2 de la comparativa del modo web). El plan queda en
-[`markdown-cliente-web.md`](archive/markdown-cliente-web.md), con las cuatro opciones de tokenizador y las
-cuatro de streaming con sus costes; esta entrada registra la decisión, no la implementación.
+[`markdown-cliente-web.md`](archive/markdown-cliente-web.md), con las cuatro opciones de tokenizador
+y las cuatro de streaming con sus costes; esta entrada registra la decisión, no la implementación.
 
 **Qué cambia (cuando se implemente).** Un asset vendorizado —`marked@18.2.0`, 50.508 B, MIT, sha256
 `162194ea902a9d6eca6011bb42b5732991ca650e017d0375b76f4204810c6c14`, sin dependencias, sin DOM ni
@@ -1890,8 +1891,9 @@ separadas para no mezclar frentes.
   preguntas abiertas (**Q22–Q26**): intérprete y lenguaje, binding de tools, unidad de aprobación,
   auditoría y replay, y contención. La nota no compite con los otros dos: se discute ya, se
   implementa después.
-- [`sdk.md`](mejoras/sdk.md) — nota del SDK de integración, atada a [`distribucion.md`](distribucion.md) y
-  **P10.6**. No añade paquete hasta que la publicación se apruebe; cinco preguntas **SDK-1–SDK-5**.
+- [`sdk.md`](mejoras/sdk.md) — nota del SDK de integración, atada a
+  [`distribucion.md`](distribucion.md) y **P10.6**. No añade paquete hasta que la publicación se
+  apruebe; cinco preguntas **SDK-1–SDK-5**.
 - [`archive/m17b-plan.md`](archive/m17b-plan.md) — **plan de extensión de M17, no una `M` nueva ni
   una fase; cerrado por D263 y archivado.** Ordena la entrega (b) como **S1** (cola de entrada) y
   **S2** (`/status`, `/approvals`, `/export`). La edición, el historial, la multilínea y el markdown
@@ -1917,7 +1919,7 @@ este log y en la nota o fase que la abre. Esta tabla es solo navegación.
 
 | Grupo   | Dónde se sigue                                                                                                                                     |
 | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P10.6   | [`distribucion.md`](distribucion.md) y [`sdk.md`](mejoras/sdk.md)                                                                                          |
+| P10.6   | [`distribucion.md`](distribucion.md) y [`sdk.md`](mejoras/sdk.md)                                                                                  |
 | P12     | [`mejoras/contexto.md`](mejoras/contexto.md) y D129                                                                                                |
 | P13     | **cerrada** por D240–D261; contrato de M10b en [`archive/fase-10b-plan.md`](archive/fase-10b-plan.md) y cierre en este log                         |
 | P14     | **cerrada** por D240–D261; [`plugin-first.md`](plugin-first.md) §9 y D131                                                                          |
@@ -2475,11 +2477,11 @@ Decisiones: D302.
 
 **Una decisión de API tomada sin registro se corrige con código, no con un parche.** Google
 considera `generateContent` legacy y recomienda Interactions para proyectos nuevos; el paquete
-hablaba la API vieja. [`proveedor-google-interactions.md`](archive/proveedor-google-interactions.md) fija el
-reemplazo y esta etapa lo implementa: `plugins/llm-google` aporta `google-interactions` sobre
-`POST /v1/interactions` de la versión estable `v1` —la referencia de `v1` declara los mismos campos
-que `v1beta` y es la que Google ya considera GA— y retira el dialecto anterior. No toca el kernel,
-el transporte, las credenciales, el `.jsonl` ni las sesiones.
+hablaba la API vieja. [`proveedor-google-interactions.md`](archive/proveedor-google-interactions.md)
+fija el reemplazo y esta etapa lo implementa: `plugins/llm-google` aporta `google-interactions`
+sobre `POST /v1/interactions` de la versión estable `v1` —la referencia de `v1` declara los mismos
+campos que `v1beta` y es la que Google ya considera GA— y retira el dialecto anterior. No toca el
+kernel, el transporte, las credenciales, el `.jsonl` ni las sesiones.
 
 **El turno deja de ser `contents` y pasa a ser una lista de pasos.** El modo es stateless
 (`store: false`): la historia completa viaja en `input` como `user_input`, `model_output`,
@@ -2651,16 +2653,16 @@ El kit gráfico, el laboratorio de paletas y el contrato de temas vivían en una
 ignorada por git, con una excepción en `.gitignore` que versionaba el kit a medias y lo convertía en
 fuente de varios documentos. Ese material se borra antes de 0.1.0, así que el contrato que los dos
 clientes ya sirven pasa a [`dev-docs/a2ui/kit.md`](a2ui/kit.md): dieciocho roles, invariantes de
-contraste, procedencia y versionado. La evidencia son los artefactos servidos —`web/a2ui/themes.css`,
-`web/basic/themes.css`, `web/basic/themes.js` y los tokens de `web/*/styles.css`—, no la carpeta de
-estudio.
+contraste, procedencia y versionado. La evidencia son los artefactos servidos
+—`web/a2ui/themes.css`, `web/basic/themes.css`, `web/basic/themes.js` y los tokens de
+`web/*/styles.css`—, no la carpeta de estudio.
 
 - `.gitignore` vuelve a ignorar `research/` entero y el kit sale del índice de git; sigue en disco
   hasta que se borre antes de 0.1.0.
-- Se retiran `check:themes` y `tools/check-a2ui-themes.ts`: comparaban contra el generador, que se va
-  con el kit. `deno task verify` deja de encadenar la tarea.
-- `dev-docs/a2ui/README.md`, `prototipo.md`, `ui-generativa.md`, el índice de `dev-docs/`, `AGENTS.md`
-  y los comentarios de los clientes dejan de citar el kit de exploración y apuntan a la
+- Se retiran `check:themes` y `tools/check-a2ui-themes.ts`: comparaban contra el generador, que se
+  va con el kit. `deno task verify` deja de encadenar la tarea.
+- `dev-docs/a2ui/README.md`, `prototipo.md`, `ui-generativa.md`, el índice de `dev-docs/`,
+  `AGENTS.md` y los comentarios de los clientes dejan de citar el kit de exploración y apuntan a la
   especificación.
 - La verificación del contrato pasa a ser de revisión, como fija §6 de la especificación.
 
@@ -2696,11 +2698,11 @@ comprobación de enlaces.
 
 Decisiones: ninguna (cambio de documentación y método).
 
-La nota de [`sdk.md`](mejoras/sdk.md) se amplía de cliente HTTP+SSE a una mejora con dos productos: el
-cliente remoto (`@rorqual/client`) y el agente embebido (`@rorqual/agent`), con `@rorqual/protocol`
-como tipos compartidos. La mejora fija el alcance V1 (opción C), el mapa de paquetes, la API, los
-cambios en el repositorio y un orden de implementación. No decide ni publica: SDK-1–SDK-10 siguen
-abiertas.
+La nota de [`sdk.md`](mejoras/sdk.md) se amplía de cliente HTTP+SSE a una mejora con dos productos:
+el cliente remoto (`@rorqual/client`) y el agente embebido (`@rorqual/agent`), con
+`@rorqual/protocol` como tipos compartidos. La mejora fija el alcance V1 (opción C), el mapa de
+paquetes, la API, los cambios en el repositorio y un orden de implementación. No decide ni publica:
+SDK-1–SDK-10 siguen abiertas.
 
 - El cliente remoto no necesita `platform-*`; el agente embebido sí, y ese es el consumidor que
   justifica la capa pública de plataforma.
@@ -2718,9 +2720,9 @@ abiertas.
 Decisiones: D311.
 
 La revisión de publicación cierra tres decisiones que cambian el mapa de artefactos. El cliente
-remoto y `@rorqual/protocol` salen del primer release: el SDK es embebido y la API HTTP de `serve` se
-documenta con un `openapi.json`. `@rorqual/harness-node` cubre Node y Bun en un solo paquete npm, así
-que `@rorqual/harness-bun` deja de existir como paquete. Los clientes web se separan en
+remoto y `@rorqual/protocol` salen del primer release: el SDK es embebido y la API HTTP de `serve`
+se documenta con un `openapi.json`. `@rorqual/harness-node` cubre Node y Bun en un solo paquete npm,
+así que `@rorqual/harness-bun` deja de existir como paquete. Los clientes web se separan en
 `@rorqual/web-basic` y `@rorqual/web-a2ui`, con un diseño que queda como propuesta.
 
 - [`sdk.md`](mejoras/sdk.md) se reescribe para el SDK embebido: `createAgent` como subpath de
@@ -2753,8 +2755,8 @@ igualdad evita que la copia derive y `@rorqual/webui` queda como deuda con su co
 - [`distribucion.md`](distribucion.md) marca los web como opcionales: diez paquetes/quince
   publicaciones de base, doce/diecinueve con web y trece/veintiuna con `webui`. El orden de release
   pone los web después de los arneses.
-- [`sdk.md`](mejoras/sdk.md) aclara que los web no son SDK ni dependencias; el CLI base no queda bloqueado
-  por los assets.
+- [`sdk.md`](mejoras/sdk.md) aclara que los web no son SDK ni dependencias; el CLI base no queda
+  bloqueado por los assets.
 - Los paquetes web **sí se publican en JSR**; la limitación de Deno/JSR es que no hay peer opcional
   de primera clase, y por eso el usuario tiene que `deno add` el paquete para que el arnés lo
   descubra.
@@ -2762,7 +2764,6 @@ igualdad evita que la copia derive y `@rorqual/webui` queda como deuda con su co
 
 **Validación.** `deno fmt --check` en 0 para `dev-docs/sdk.md`, `dev-docs/distribucion.md` y
 `dev-docs/web-paquetes.md`; `deno task verify` en 0 y comprobación de enlaces.
-
 
 ## Implementación: paquetes web publicables (D312)
 
@@ -2804,8 +2805,53 @@ el arnés los descubre al arrancar y `defaultModes()` ya no los incluye.
 `hosts/shared/provider-deployment.ts` y `llm-audit.ts` desde fuera de los paquetes de los arneses,
 que no son parte de D312 pero siguen bloqueando su publicación real.
 
-**Validación.** `deno task verify` en 0; `deno publish --dry-run` de los dos web y del launcher en
-0 (el launcher deja de importar el addon tras copiar el núcleo A2UI); `npm pack` con los assets;
+**Validación.** `deno task verify` en 0; `deno publish --dry-run` de los dos web y del launcher en 0
+(el launcher deja de importar el addon tras copiar el núcleo A2UI); `npm pack` con los assets;
 `--list-modes` con addons en Deno, Node y Bun; los modos `web-basic` y `web-a2ui` sirven `/`,
 `/app.js`, `/a2ui/`, `/a2ui/app.js`, `/lib/api.js` y `/a2ui/catalog.json` con 200 en un arranque
 real.
+
+## Paquete de proveedores, un solo arnés Node+Bun y artefactos npm (D313)
+
+Decisiones: D313 (reemplaza D266, completa D311).
+
+El mapa de distribución deja de describir un estado que el árbol no tenía. Los cuatro paquetes
+`llm-*` se pliegan en `@rorqual/providers` con un subpath por proveedor y la raíz exporta el
+despliegue y la auditoría que vivían en `hosts/shared/`; `hosts/shared/` desaparece. `hosts/bun`
+deja de ser paquete: `@rorqual/harness-node` publica la raíz (Node) y `./bun`, con los `bin`
+`rorqual` y `rorqual-bun`. Los ocho paquetes npm construyen `dist/` con JavaScript y declaraciones.
+
+- **Proveedores.** `plugins/providers/` contiene `openai/`, `openrouter/`, `anthropic/` y `google/`
+  con sus tests; `mod.ts` exporta `providerDeployment`, `migrateProviderCache` y `llmAudit`.
+  `openrouter` importa `../../openai/mod.ts`, sin paquete propio.
+- **Arnés.** `hosts/node/src/platform.ts` tipa una vez los puertos de Node y Bun; `root.ts` y
+  `harness.ts` se factorizan sobre ese bundle. `mod.ts` exporta el arnés de Node y `mod-bun.ts` el
+  de Bun; `bin.ts` y `bin-bun.ts` son los dos `bin`. `hosts/bun` y su test de modos se mudan a
+  `hosts/node/tests/bun`.
+- **Publicación.** `platform-node`, `platform-bun` y `harness-node` declaran `"publish": false`;
+  `check-version` falla si falta o sobra. El publish desde la raíz simula los nueve paquetes JSR y
+  omite los tres npm-only. Todos los manifiestos declaran `license` MIT y cada paquete npm copia
+  `LICENSE`. Tests y `dist/` quedan fuera del artefacto JSR.
+- **Artefactos npm.** `package.json`, `tsconfig.build.json` y README en los ocho paquetes;
+  `tools/build-npm.ts` compila en orden con `tsc` (`dist/` con JS y `.d.ts`), reescribe los
+  especificadores `.ts` de las declaraciones y levanta su toolchain en `.scratch/npm-build`.
+  `tools/packages.ts` es la fuente única del mapa para el build y para `check-version`.
+- **Correcciones de portabilidad.** `HttpWire` tipa sus cabeceras con `HttpHeaders`; el transporte y
+  `http-providers` tipan la lectura de stream con un alias local; `Request.json()` se castea a la
+  forma esperada; `nodePathStyle` declara `PathStyle`. Así el fuente compila igual en Deno y en
+  `tsc`.
+- **Documentación.** `distribucion.md` actualiza estado, build, licencia, ausencias, slow types,
+  procedimiento y deuda; `proveedores.md`, las guías de uso y de Bun, `docs/plataformas.md`,
+  `examples/README.md` y `platforms/README.md` dejan de nombrar `hosts/bun` y `llm-*`.
+
+**Validación.** `deno task verify` en 0; `deno task check:version` (12 paquetes, 9 JSR, 10 npm);
+`deno task build:npm` con los ocho artefactos; `deno publish --dry-run` de los nueve paquetes JSR en
+0, con `--allow-slow-types` en el arnés y en proveedores; publish desde la raíz con los nueve JSR y
+los tres npm-only omitidos; `npm pack` de los ocho, instalación limpia en un directorio vacío, `tsc`
+de un consumidor con `skipLibCheck: false`, imports de `@rorqual/harness`, `@rorqual/harness-node`,
+`@rorqual/harness-node/bun` y los subpaths de proveedores, y `rorqual --help`, `--version` y
+`--list-modes` desde el artefacto instalado.
+
+**Lo que queda.** El script de release (la matriz de `distribucion.md` §8 se ejecuta a mano), el
+build npm de los web (hoy TypeScript), `@rorqual/webui`, la duplicación del núcleo A2UI, el
+`--allow-slow-types` del arnés y de proveedores mientras dure su causa, y SDK-1.

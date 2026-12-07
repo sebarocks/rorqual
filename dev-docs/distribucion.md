@@ -1,25 +1,25 @@
 # Distribución de Stroma y Rorqual
 
-**Estado.** Decidida; el empaquetado de los clientes web ya está implementado (D312) y el release
-sigue pendiente. Cierra **P10.6** cuando el primer release publique los artefactos del mapa y la
-instalación limpia en Deno, Node y Bun pase. El mapa base tiene **diez paquetes y quince
-publicaciones**; los clientes web son **paquetes opcionales** (D312) y llevan el total a **doce
-paquetes y diecinueve publicaciones**. `@rorqual/harness-bun` ya no es un paquete: Node y Bun
-comparten `@rorqual/harness-node`. El build npm y la declaración `bin` de los arneses siguen
-pendientes; los web exportan TS por ahora.
+**Estado.** Implementada en el árbol; el release sigue pendiente. Cierra **P10.6** cuando el primer
+release publique los artefactos del mapa y la instalación limpia en Deno, Node y Bun pase. El mapa
+base tiene **diez paquetes y quince publicaciones**; los clientes web son **paquetes opcionales**
+(D312) y llevan el total a **doce paquetes y diecinueve publicaciones**. `@rorqual/harness-bun` ya
+no es un paquete: Node y Bun comparten `@rorqual/harness-node` (D313). El build npm y los `bin`
+están implementados (`tools/build-npm.ts`); los web exportan TS por ahora.
 
 ## 1. Decisión
 
 Los paquetes compartidos se publican en **JSR y npm**, en la **misma versión**, desde el **mismo
 tag** y en la **misma operación de release**. Nunca uno sin el otro. Cada plataforma y cada arnés
-van a su registro natural; las ausencias son deliberadas y se explican en §5.
+van a su registro natural; las ausencias son deliberadas, se declaran con `"publish": false` y se
+explican en §5.
 
 Son diez paquetes y **quince publicaciones**:
 
 | Paquete                  | JSR | npm | Depende de                                                                                                                           |
 | ------------------------ | --- | --- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `@stroma/core`           | sí  | sí  | —                                                                                                                                    |
-| `@rorqual/harness`       | sí  | sí  | `@stroma/core`; exporta `.` y `./agent`                                                                                              |
+| `@rorqual/harness`       | sí  | sí  | `@stroma/core`; exporta `.` y, cuando SDK-1 se cierre, `./agent`                                                                     |
 | `@rorqual/launcher`      | sí  | sí  | `@rorqual/harness`                                                                                                                   |
 | `@rorqual/sandbox`       | sí  | sí  | `@rorqual/harness` (tipos)                                                                                                           |
 | `@rorqual/platform-deno` | sí  | no  | `@rorqual/harness` (tipos)                                                                                                           |
@@ -29,18 +29,23 @@ Son diez paquetes y **quince publicaciones**:
 | `@rorqual/harness-node`  | no  | sí  | `@rorqual/launcher`, `@rorqual/harness`, `@rorqual/platform-node`, `@rorqual/platform-bun`, `@rorqual/sandbox`, `@rorqual/providers` |
 | `@rorqual/providers`     | sí  | sí  | `@rorqual/harness`; `./openrouter` reutiliza `./openai`                                                                              |
 
-`@rorqual/harness-node` es un solo paquete npm para Node y Bun. Publica dos `bin` (`rorqual` y
-`rorqual-bun`) o uno que detecta `globalThis.Bun`; el arnés de Bun vive como subpath del mismo
-paquete. `@rorqual/platform-bun` se conserva porque el SDK embebido en Bun y el subpath de Bun lo
+`@rorqual/providers` es **un solo paquete** (D313) con un subpath por proveedor: `./openai`,
+`./openrouter`, `./anthropic` y `./google`; la raíz exporta `providerDeployment`,
+`migrateProviderCache` y `llmAudit`, que es lo que el arnés monta. Reemplaza los cuatro paquetes
+`llm-*` de D266.
+
+`@rorqual/harness-node` es un solo paquete npm para Node y Bun: la raíz es el arnés de Node y
+`./bun` el de Bun, con los dos `bin` (`rorqual` y `rorqual-bun`). El arnés de Bun vive en el mismo
+paquete y `@rorqual/platform-bun` se conserva porque el SDK embebido en Bun y el subpath de Bun lo
 necesitan.
 
 Los paquetes web son **opcionales**: no son dependencias de los arneses; el arnés los descubre al
 arrancar (D312). Cuando están instalados, añaden su modo y sus assets:
 
-| Paquete              | JSR | npm | Depende de                                                        |
-| -------------------- | --- | --- | ----------------------------------------------------------------- |
-| `@rorqual/web-basic` | sí  | sí  | `@rorqual/harness`, `@rorqual/launcher`                           |
-| `@rorqual/web-a2ui`  | sí  | sí  | `@rorqual/harness`, `@rorqual/launcher`; copia propia de `/lib/*` |
+| Paquete              | JSR | npm | Depende de                                                                            |
+| -------------------- | --- | --- | ------------------------------------------------------------------------------------- |
+| `@rorqual/web-basic` | sí  | sí  | `@rorqual/harness`, `@rorqual/launcher` (peer npm opcional)                           |
+| `@rorqual/web-a2ui`  | sí  | sí  | `@rorqual/harness`, `@rorqual/launcher` (peer npm opcional); copia propia de `/lib/*` |
 
 Cada uno incluye su modo, sus assets y una copia de los compartidos `/lib/*`; la duplicación es
 deuda hasta que exista `@rorqual/webui`. Con los dos, el total es **doce paquetes y diecinueve
@@ -75,46 +80,50 @@ de agente ni tools. Por eso el prefijo `platform-` describe la capa y agrupa las
 listado.
 
 `@rorqual/harness-*` nombra el **arnés pre-compuesto** para un runtime: `createDenoHarness()` o
-`createNodeHarness()`/`createBunHarness()` con sus puertos, su registro de modos, su driver y su
-`bin.ts` (M15.2). Depende del lanzador, del harness, de su plataforma y de los proveedores; no lleva
-componentes de agente propios. Desde la fusión Node+Bun, `harness-node` cubre los dos runtimes y
-`harness-bun` deja de existir como paquete. El `bin` de los manifiestos espera al build npm de este
-documento (§4) y a P16.
+`createNodeHarness()`/`createBunHarness()` con sus puertos, su registro de modos, su driver y sus
+`bin` (M15.2). Depende del lanzador, del harness, de su plataforma, de los proveedores y del
+sandbox; no lleva componentes de agente propios. Desde D313, `harness-node` cubre Node y Bun con la
+raíz y el subpath `./bun`, y `harness-bun` ya no existe como paquete.
 
 ## 4. Un fuente, dos artefactos
 
-En cada paquete conviven los dos manifiestos:
+En cada paquete conviven los dos manifiestos y el build del artefacto npm:
 
 ```text
 stroma/packages/core/
   mod.ts, src/…        # el fuente, uno solo
-  deno.json            # JSR: exports -> ./mod.ts, license, imports
-  package.json         # npm: exports -> ./dist/index.js, types -> ./dist/index.d.ts
+  deno.json            # JSR: exports -> ./mod.ts, license, imports, publish
+  package.json         # npm: exports -> ./dist/mod.js, types -> ./dist/mod.d.ts
   tsconfig.build.json  # solo para el artefacto npm
+  dist/                # artefacto construido; no se versiona
 ```
 
 - **El fuente no cambia.** Los imports siguen siendo `@rorqual/harness`; JSR resuelve por `imports`
   con `jsr:` y npm por `node_modules`.
-- **Build**: `tsc` con `declaration: true` y `rewriteRelativeImportExtensions: true` para los
-  especificadores `.ts`, o `tsdown` si se prefiere bundle. `erasableSyntaxOnly` ya garantiza que el
-  fuente es emitible.
-- **`exports`**: los paquetes publican `"."`; `@rorqual/harness` añade `"./agent"` para el SDK
-  embebido y `@rorqual/harness-node` añade el subpath de Bun. Los demás subpaths se añaden cuando
-  haya un consumidor, no antes.
+- **Build**: `tools/build-npm.ts` compila cada paquete del mapa en orden de dependencias con `tsc`
+  (`declaration: true`, `rewriteRelativeImportExtensions: true`, `allowJs` para la copia A2UI del
+  lanzador). El toolchain vive en `.scratch/npm-build` y el script lo instala si falta. `dist/`
+  publica JavaScript y declaraciones; las declaraciones reescriben sus especificadores `.ts` a `.js`
+  porque `tsc` no lo hace por sí solo. Los tests y `tsconfig.build.json` quedan fuera del artefacto.
+- **`exports`**: los paquetes publican `"."`; `@rorqual/providers` añade sus cuatro subpaths y
+  `@rorqual/harness-node` añade `"./bun"`. `@rorqual/harness` añadirá `"./agent"` cuando SDK-1 se
+  cierre; los demás subpaths se añaden cuando haya un consumidor, no antes.
 - **`files`**: `dist/`, README y LICENSE. Tests y ejemplos quedan fuera del artefacto.
-- **`license`**: `LICENSE` existe en la raíz (MIT), pero ningún manifiesto declara `license`. Es un
-  **bloqueante de publicación**: JSR lo exige y npm lo advierte. Hay que añadir `"license": "MIT"` a
-  cada manifiesto y copiar el archivo dentro de cada paquete npm.
-- **`imports` por paquete**: cada `deno.json` declara sus dependencias con especificadores `jsr:`
-  (`jsr:@stroma/core@0.1.0`, por ejemplo). En el workspace se resuelven por pertenencia, que no se
-  publica. Los paquetes web ya declaran `@rorqual/harness` y `@rorqual/launcher` con `jsr:` (D312);
-  el resto sigue pendiente.
+- **`license`**: todos los manifiestos declaran `"license": "MIT"` y cada paquete npm lleva su copia
+  de `LICENSE`; JSR incluye la licencia del paquete o la de la raíz.
+- **`imports` por paquete**: los paquetes web declaran sus dependencias con especificadores `jsr:`.
+  En el workspace, Deno reescribe las referencias a miembros por sus equivalentes de registro al
+  publicar, así que los paquetes base no necesitan repetirlas; el build npm sí exige que
+  `package.json` declare las dependencias, y `check:version` las compara con el mapa.
 - **Dependencias entre paquetes**: como los paquetes se publican juntos, se declaran con la misma
-  versión exacta (o `~`), no con `^`, para que no se mezclen versiones de la familia. Deno unfurla
-  `^0.1.0` por defecto; si se quiere exacta, hay que declarar `imports` explícitos por paquete.
-- **`engines`**: el mínimo de Node del artefacto se decide al implementar. El 24.15 es el requisito
-  de la **suite**, no necesariamente el del JavaScript publicado. `@std/assert` es de tests y no
-  debe entrar en el grafo publicado.
+  versión exacta (`0.1.0`), no con `^`, para que no se mezclen versiones de la familia.
+- **`engines`**: todos los paquetes npm declaran `"node": ">=24"`, el mínimo que ejecuta el
+  artefacto.
+- **`@std/assert` no es dependencia de runtime**: es del runner de tests y no entra en el grafo
+  publicado.
+- **Ausencias**: un paquete que no publica en JSR declara `"publish": false`; `check:version` falla
+  si la ausencia no está declarada o si un paquete JSR la declara. Así, `deno publish` desde la raíz
+  publica solo el mapa JSR.
 
 ## 5. Las ausencias
 
@@ -131,7 +140,7 @@ stroma/packages/core/
 - **`harness-node` fuera de JSR.** Importa `node:*` y `Bun.*`; no tiene consumidor Deno. Cubre Node
   y Bun en un solo paquete npm.
 - **`providers` en ambos.** Los arneses de los dos registros lo necesitan y un consumidor de
-  librería también.
+  librería también. Los cuatro `llm-*` de D266 se pliegan en sus subpaths (D313).
 - **`web-basic` y `web-a2ui` en ambos.** Son opcionales; cada uno trae su modo y sus assets, y el
   arnés los descubre con `discoverAddons`. `web-a2ui` copia la porción de `/lib/*` que importa hasta
   que exista `@rorqual/webui`; el arnés sirve una sola copia cuando los cuerpos coinciden.
@@ -141,23 +150,24 @@ sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el consu
 
 ## 6. Invariantes
 
-1. **Misma versión** en todos los artefactos del mapa. El script de release falla si un manifiesto
-   no coincide.
+1. **Misma versión** en todos los artefactos del mapa. `check:version` falla si un manifiesto no
+   coincide.
 2. **Mismo tag y mismo commit** para JSR y npm.
 3. **Orden de dependencias**: `core` → `harness` → `launcher`, `sandbox` y `platform-*` →
    `platform-bun` → `providers` → `harness-deno` y `harness-node` → `web-basic` → `web-a2ui`. Los
    web son opcionales y dependen de `harness`/`launcher`; se publican después de los arneses, no
-   antes.
+   antes. Es el mismo orden del build npm.
 4. **Ningún paquete en un registro sin sus dependencias de runtime** en ese registro.
-5. **Un solo release script**. Nunca `npm publish` o `deno publish` a mano.
-6. **El artefacto se prueba**, no solo el fuente: al menos un smoke contra `dist/` y una instalación
-   limpia desde el registro.
-7. **JSR sin slow types**: la API pública declara tipos explícitos. Hoy `no-slow-types` está
-   desactivado en `deno.json`; publicar obliga a revisarlo. `@rorqual/harness` falla el chequeo por
-   el `declare module "@stroma/core"` de `contracts.ts`, que JSR rechaza como módulo ambiental. La
-   decisión de release es **publicarlo con `--allow-slow-types`** hasta que la ampliación de
-   servicios tenga una forma que JSR acepte; la deuda queda registrada con esa condición y el
-   `dry-run` con el flag termina en 0.
+5. **Un solo procedimiento de release**. El script no existe todavía: es deuda con condición de
+   cierre al preparar el primer release. Mientras tanto, la matriz de §8 es la única vía y se
+   ejecuta completa; nunca se publica un paquete suelto a mano.
+6. **El artefacto se prueba**, no solo el fuente: `build:npm`, `npm pack`, una instalación limpia
+   desde el registro y un smoke contra `dist/`.
+7. **JSR sin slow types** salvo la excepción declarada. `@rorqual/harness` falla el chequeo por el
+   `declare module "@stroma/core"` de `contracts.ts` y `@rorqual/providers` por tipos explícitos
+   heredados de los plugins: los dos se publican con `--allow-slow-types` hasta que la ampliación de
+   servicios tenga una forma que JSR acepte y la API de proveedores declare sus tipos. El resto
+   publica sin el flag. Es deuda con esa condición de cierre.
 8. **Scopes reclamados** en los dos registros: `@rorqual` y `@stroma`. Si alguno está tomado, se
    renombra antes de publicar, no después.
 9. **`@std/assert` no es dependencia de runtime**. Es del runner de tests.
@@ -165,11 +175,13 @@ sin comprador y un segundo toolchain. Se descarta por ahora; si aparece el consu
 ## 7. Procedimiento de release
 
 1. Partir de un árbol limpio y un tag anotado `vX.Y.Z`.
-2. Comprobar que todos los manifiestos del mapa declaran `X.Y.Z`.
-3. Construir los artefactos npm.
-4. `deno publish --dry-run` y `npm publish --dry-run` por paquete. `@rorqual/harness` lleva
-   `--allow-slow-types` por la ampliación de `@stroma/core`; el resto publica sin el flag.
-5. Publicar en JSR en orden de dependencias.
+2. `deno task check:version`: todos los manifiestos del mapa declaran `X.Y.Z`, el registro correcto,
+   los subpaths y las dependencias exactas.
+3. `deno task build:npm`: construye los ocho artefactos npm en orden de dependencias.
+4. `deno publish --dry-run` y `npm publish --dry-run` por paquete. `@rorqual/harness` y
+   `@rorqual/providers` llevan `--allow-slow-types`; el resto publica sin el flag.
+5. Publicar en JSR en orden de dependencias. Un `deno publish` desde la raíz publica exactamente los
+   nueve paquetes JSR: los tres npm-only declaran `"publish": false`.
 6. Publicar en npm en orden de dependencias.
 7. Instalar desde los registros en directorios limpios (Deno, Node y Bun) y correr un smoke.
 8. Si un paso falla después de publicar el primero, **no** se publica el resto: se arregla y se
@@ -179,10 +191,16 @@ Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo
 
 ## 8. Verificación
 
+- `deno task build:npm` en 0; cada `dist/` tiene su `mod.js` y su `mod.d.ts`, y las declaraciones no
+  referencian `.ts`.
 - `deno publish --dry-run` por paquete; revisar que la lista de archivos no incluya tests ni
-  archivos fuera del paquete.
-- `npm publish --dry-run` por paquete; revisar el tarball con `npm pack`.
-- Instalación limpia:
+  `dist/`.
+- `npm publish --dry-run` por paquete; revisar el tarball con `npm pack` y que no lleve tests.
+- La matriz completa se ensaya en un directorio vacío: `npm pack` de los ocho paquetes npm,
+  instalación en orden, `tsc` de un consumidor con `skipLibCheck: false` e import de
+  `@rorqual/harness`, `@rorqual/harness-node`, `@rorqual/harness-node/bun` y los subpaths de
+  proveedores. `rorqual --help`, `--version` y `--list-modes` corren desde el artefacto instalado.
+- Instalación limpia desde los registros:
   - Deno: `deno add jsr:@rorqual/harness` y ejecutar un agente mínimo;
     `deno add
     jsr:@rorqual/harness-deno` para el CLI cuando declare `bin`.
@@ -207,10 +225,12 @@ Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo
   artefacto.
 - **P11.6**: la suite completa bajo Bun sigue bloqueada por `@std/assert`; la distribución no la
   arregla.
-- El SDK embebido y sus preguntas: [`sdk.md`](mejoras/sdk.md).
+- El SDK embebido y sus preguntas: [`sdk.md`](mejoras/sdk.md). **SDK-1** decide si `createAgent` es
+  un subpath de `@rorqual/harness` o un paquete propio; el mapa suma un paquete y dos publicaciones
+  en el segundo caso. La fachada no existe todavía.
 - El reparto de los clientes web y sus assets: [`web-paquetes.md`](web-paquetes.md).
 - El `openapi.json` de `serve` y la generación de un cliente futuro.
-- Los subpaths de `exports` más allá de `./agent` y el subpath de Bun.
+- Los subpaths de `exports` más allá de `./bun` y los de proveedores.
 
 ## 10. Consecuencias
 
@@ -221,15 +241,16 @@ Tokens: `JSR_TOKEN` y `NPM_TOKEN`. El script los lee del entorno; nunca del repo
 - **P10.6** deja de ser una decisión abierta y pasa a ser trabajo de implementación. El primer
   release publica el SDK embebido y los arneses; los paquetes web son **opcionales** y se publican
   después. El CLI base no queda bloqueado por los assets.
-- **Deuda nueva**: disciplina de release, build de los paquetes npm (ocho sin web; diez con web),
-  licencia, el `--allow-slow-types` del arnés mientras la ampliación de `@stroma/core` no tenga una
-  forma que JSR acepte, la duplicación de `/lib/*` hasta `@rorqual/webui`, la copia del núcleo A2UI
-  en el lanzador y el descubrimiento opcional en Deno/JSR. Se registran como `P` cuando se
-  implemente.
+- **Implementado en D313**: el paquete de proveedores, el fin de `hosts/shared`, la retirada de
+  `harness-bun`, los ocho artefactos npm, los `bin` y los `publish: false`.
+- **Deuda**: la disciplina de release (el script), el build npm de los web (hoy TypeScript), el
+  `--allow-slow-types` del arnés y de proveedores mientras dure su causa, la duplicación de `/lib/*`
+  hasta `@rorqual/webui`, la copia del núcleo A2UI en el lanzador y el descubrimiento opcional en
+  Deno/JSR. Se registran como `P` cuando se implemente.
 - **Se pierde** la propiedad "lo que se lee es lo que corre" en el artefacto npm. Se conserva en el
   JSR, que sigue publicando TypeScript.
-- **No se toca** el código del harness ni de Stroma: la decisión es de empaquetado. La fusión
-  Node+Bun y los paquetes web sí cambian el empaquetado de los arneses.
+- **No se toca** el código del kernel ni de Stroma: la decisión es de empaquetado. El paquete de
+  proveedores y los arneses sí cambian de forma.
 
 ## 11. Versionado y migraciones antes de la primera publicación
 

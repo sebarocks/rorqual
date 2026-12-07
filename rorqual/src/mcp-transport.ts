@@ -108,14 +108,14 @@ export async function createStdioTransport(
 
 class StdioTransport implements JsonRpcTransport {
   readonly #child: McpProcess
-  readonly #encoder: TextEncoder
+  readonly #encoder: InstanceType<typeof TextEncoder>
   readonly #maxLineBytes: number
   #closed = false
   #messages: AsyncIterable<JsonRpcMessage> | undefined
 
   constructor(
     child: McpProcess,
-    encoder: TextEncoder,
+    encoder: InstanceType<typeof TextEncoder>,
     maxLineBytes: number,
     signal: AbortSignal | undefined,
   ) {

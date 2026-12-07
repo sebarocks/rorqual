@@ -86,7 +86,7 @@ son solo de desarrollo.
 node --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 
 # Bun (tsconfig del repositorio mientras no haya paquetes publicados)
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts repl
 ```
 
 ## Home y perfiles

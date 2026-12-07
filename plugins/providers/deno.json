@@ -1,0 +1,23 @@
+{
+  "name": "@rorqual/providers",
+  "version": "0.1.0",
+  "license": "MIT",
+  "exports": {
+    ".": "./mod.ts",
+    "./openai": "./openai/mod.ts",
+    "./openrouter": "./openrouter/mod.ts",
+    "./anthropic": "./anthropic/mod.ts",
+    "./google": "./google/mod.ts"
+  },
+  "publish": {
+    "exclude": [
+      "**/tests/",
+      "dist/",
+      "tsconfig.build.json"
+    ]
+  },
+  "tasks": {
+    "test": "deno test",
+    "check": "deno check mod.ts audit.ts deployment.ts openai/mod.ts openrouter/mod.ts anthropic/mod.ts google/mod.ts"
+  }
+}

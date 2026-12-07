@@ -25,6 +25,9 @@ import type {
 } from "./contracts.ts"
 import { HarnessError } from "./errors.ts"
 
+/** Resultado de una lectura de `ReadableStream`, tipado igual en Deno y Node. */
+type StreamReadResult = Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>>
+
 /** Una línea de auditoría por petición: ruta, origen, modelo y estado; nunca el cuerpo (D280). */
 export interface TransportAudit {
   readonly route: string
@@ -82,7 +85,9 @@ export function llmTransport(options: TransportOptions): LlmTransport {
         response = await options.fetch(url.href, {
           method: request.method ?? "POST",
           headers,
-          ...(request.body === undefined ? {} : { body: request.body as BodyInit }),
+          ...(request.body === undefined
+            ? {}
+            : { body: request.body as NonNullable<RequestInit["body"]> }),
           signal,
           // El transporte no sigue redirecciones a otro origen: un 302 a otro host se leería como
           // una respuesta del proveedor y rompería la guarda de origen.
@@ -304,7 +309,7 @@ async function* sseFrames(
   }
 
   while (true) {
-    let chunk: ReadableStreamReadResult<Uint8Array>
+    let chunk: StreamReadResult
     try {
       chunk = await reader.read()
     } catch (error) {
@@ -344,7 +349,7 @@ async function* ndjsonFrames(
   const decoder = new TextDecoder()
   let buffer = ""
   while (true) {
-    let chunk: ReadableStreamReadResult<Uint8Array>
+    let chunk: StreamReadResult
     try {
       chunk = await reader.read()
     } catch (error) {

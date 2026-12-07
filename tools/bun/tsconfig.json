@@ -34,20 +34,23 @@
       "@rorqual/harness-node": [
         "../../hosts/node/mod.ts"
       ],
-      "@rorqual/harness-bun": [
-        "../../hosts/bun/mod.ts"
+      "@rorqual/harness-node/bun": [
+        "../../hosts/node/mod-bun.ts"
       ],
-      "@rorqual/llm-openai": [
-        "../../plugins/llm-openai/mod.ts"
+      "@rorqual/providers": [
+        "../../plugins/providers/mod.ts"
       ],
-      "@rorqual/llm-openrouter": [
-        "../../plugins/llm-openrouter/mod.ts"
+      "@rorqual/providers/openai": [
+        "../../plugins/providers/openai/mod.ts"
       ],
-      "@rorqual/llm-anthropic": [
-        "../../plugins/llm-anthropic/mod.ts"
+      "@rorqual/providers/openrouter": [
+        "../../plugins/providers/openrouter/mod.ts"
       ],
-      "@rorqual/llm-google": [
-        "../../plugins/llm-google/mod.ts"
+      "@rorqual/providers/anthropic": [
+        "../../plugins/providers/anthropic/mod.ts"
+      ],
+      "@rorqual/providers/google": [
+        "../../plugins/providers/google/mod.ts"
       ]
     }
   }

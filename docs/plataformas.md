@@ -13,11 +13,11 @@ harness es el mismo en los tres; lo que cambia es a qué APIs del host se conect
 
 Los arneses pre-compuestos viven en `hosts/`:
 
-| Paquete                 | Runtime | Compone                                  |
-| ----------------------- | ------- | ---------------------------------------- |
-| `@rorqual/harness-deno` | Deno    | Lanzador, harness, plataforma y sandbox. |
-| `@rorqual/harness-node` | Node    | Lanzador, harness, plataforma y sandbox. |
-| `@rorqual/harness-bun`  | Bun     | Lanzador, harness, plataforma y sandbox. |
+| Paquete                     | Runtime | Compone                                  |
+| --------------------------- | ------- | ---------------------------------------- |
+| `@rorqual/harness-deno`     | Deno    | Lanzador, harness, plataforma y sandbox. |
+| `@rorqual/harness-node`     | Node    | Lanzador, harness, plataforma y sandbox. |
+| `@rorqual/harness-node/bun` | Bun     | El mismo paquete, con el subpath de Bun. |
 
 Cada uno expone un `bin.ts` y un registro de modos. El contrato de modos está en
 `tools/platform-contract/modes.ts`.

@@ -50,6 +50,7 @@ import type { StdinPort } from "@rorqual/harness"
 import type { TerminalPort } from "@rorqual/harness"
 import type { LocalFileSystemPort } from "@rorqual/harness"
 import type { PathPort } from "@rorqual/harness"
+import type { PathStyle } from "@rorqual/harness"
 import type { CommandRunner } from "@rorqual/harness"
 import type { McpStdioPort } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
@@ -84,7 +85,7 @@ function concatBytes(chunks: readonly Uint8Array[], total: number): Uint8Array {
 }
 
 /** Semántica de rutas del proceso: la que la política de roots aplica. */
-export const nodePathStyle = process.platform === "win32" ? "win32" : "posix"
+export const nodePathStyle: PathStyle = process.platform === "win32" ? "win32" : "posix"
 
 /** Ejecuta una operación del puerto y traduce su error en la frontera. */
 async function guarded<T>(action: () => Promise<T>): Promise<T> {

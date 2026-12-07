@@ -32,12 +32,15 @@ map.bare["@rorqual/launcher"] = pathToFileURL(`${root}launcher/mod.ts`).href
 map.bare["@rorqual/web-basic"] = pathToFileURL(`${root}web/basic/mod.ts`).href
 map.bare["@rorqual/web-a2ui"] = pathToFileURL(`${root}web/a2ui/mod.ts`).href
 map.bare["@rorqual/sandbox"] = pathToFileURL(`${root}sandbox/mod.ts`).href
-map.bare["@rorqual/llm-openai"] = pathToFileURL(`${root}plugins/llm-openai/mod.ts`).href
-map.bare["@rorqual/llm-openrouter"] = pathToFileURL(`${root}plugins/llm-openrouter/mod.ts`).href
-map.bare["@rorqual/llm-anthropic"] = pathToFileURL(`${root}plugins/llm-anthropic/mod.ts`).href
-map.bare["@rorqual/llm-google"] = pathToFileURL(`${root}plugins/llm-google/mod.ts`).href
+map.bare["@rorqual/providers"] = pathToFileURL(`${root}plugins/providers/mod.ts`).href
+for (const name of ["openai", "openrouter", "anthropic", "google"]) {
+  map.bare[`@rorqual/providers/${name}`] = pathToFileURL(
+    `${root}plugins/providers/${name}/mod.ts`,
+  ).href
+}
 for (const name of ["deno", "node", "bun"]) {
   map.bare[`@rorqual/platform-${name}`] = pathToFileURL(`${root}platforms/${name}/mod.ts`).href
 }
+map.bare["@rorqual/harness-node/bun"] = pathToFileURL(`${root}hosts/node/mod-bun.ts`).href
 
 register("./hooks.mjs", import.meta.url, { data: map })

@@ -1,0 +1,28 @@
+{
+  "name": "@rorqual/platform-node",
+  "version": "0.1.0",
+  "description": "Puertos del host Node para Rorqual.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://code.terciolab.org/sebarocks/rorqual.git"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/mod.d.ts",
+      "default": "./dist/mod.js"
+    }
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@rorqual/harness": "0.1.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

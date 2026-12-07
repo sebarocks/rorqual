@@ -5,6 +5,9 @@ import { HarnessError } from "./errors.ts"
 import { type ProviderRouteConfig, validateProviderConfig } from "./provider-config.ts"
 import type { ProviderAdmin } from "./provider-admin.ts"
 
+/** Resultado de una lectura de `ReadableStream`, tipado igual en Deno y Node. */
+type StreamReadResult = Awaited<ReturnType<ReadableStreamDefaultReader<Uint8Array>["read"]>>
+
 export interface ProviderRoutesOptions {
   readonly maxBodyBytes?: number
   readonly bodyTimeoutMs?: number
@@ -237,7 +240,7 @@ async function readBody(request: Request, maxBytes: number, timeoutMs: number): 
   }, timeoutMs)
   try {
     while (true) {
-      let chunk: ReadableStreamReadResult<Uint8Array>
+      let chunk: StreamReadResult
       try {
         chunk = await reader.read()
       } catch {

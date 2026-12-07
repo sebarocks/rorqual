@@ -7,7 +7,7 @@
  * de la implementación anterior; los paths y el JSON del contrato HTTP no cambian (§11).
  */
 import type { Component } from "@stroma/core"
-import type { HttpWire } from "./contracts.ts"
+import type { HttpHeaders, HttpWire } from "./contracts.ts"
 import { HarnessError, type HarnessErrorCode } from "./errors.ts"
 
 /** Códigos de transporte que no viven en `HarnessErrorCode`: los produce la superficie. */
@@ -48,7 +48,7 @@ export function statusForCode(code: HarnessErrorCode | string): number {
   return STATUS_BY_CODE[code] ?? 500
 }
 
-function jsonResponse(status: number, body: unknown, headers?: HeadersInit): Response {
+function jsonResponse(status: number, body: unknown, headers?: HttpHeaders): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json; charset=utf-8", ...headers },
@@ -59,7 +59,7 @@ function errorResponse(
   status: number,
   code: string,
   message: string,
-  headers?: HeadersInit,
+  headers?: HttpHeaders,
 ): Response {
   return jsonResponse(status, { error: { code, message } }, headers)
 }

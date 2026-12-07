@@ -87,7 +87,7 @@ añade `assetsUiComponent`; los assets vienen de los addons descubiertos y la CS
 
 Para `shell` añade `shellProvider` con `bunCommandRunner`, `bunPathPort` y `bunEnvironment`; para
 `web`, `webProvider`. La CLI se monta con `cliComponent` y `bunStdin`. El patrón completo está en
-[`hosts/bun/bin.ts`](../hosts/bun/bin.ts) y [`examples/README.md`](../examples/README.md).
+[`hosts/node/bin-bun.ts`](../hosts/node/bin-bun.ts) y [`examples/README.md`](../examples/README.md).
 
 Bun implementa `node:fs`, así que `bunFileSystem` y `bunSessionFileSystem` reutilizan la
 implementación de `@rorqual/platform-node`; lo propio de Bun es `Bun.spawn`, `Bun.serve`,
@@ -120,8 +120,8 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json examples/agent.ts
 ### Configuración inicial de proveedores
 
 ```bash
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts config
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts providers list
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts config
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts providers list
 ```
 
 `config` muestra el estado y detecta variables de proveedor presentes en el entorno; pide
@@ -148,7 +148,7 @@ sesiones hasta tener un default utilizable. Consulta los detalles en [`guia-uso.
 ### 3.2 CLI interactiva
 
 ```bash
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts repl
 ```
 
 Comandos: `/config`, `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`,
@@ -165,10 +165,10 @@ sin nada que aprobar. Cuando una tool pide autorización, el REPL espera `y` (pe
 # El home siembra profiles/dev y profiles/creator en el primer arranque: no hace falta crearlos.
 # `dev` elige `capabilities` (fs de lectura y escritura, shell) y el modo `repl`; `creator` elige
 # la composición de autoría y despliegue.
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts --profile dev repl
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts --profile dev repl
 
 # Sin montar: valida la selección y las capacidades.
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts --show repl --profile dev
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts --show repl --profile dev
 ```
 
 `--list-profiles` lista lo que hay y `--local` deja sesiones y extensiones en el workspace.
@@ -176,7 +176,7 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts --show re
 ### 3.3 Servidor HTTP + SSE
 
 ```bash
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts serve
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 
@@ -202,7 +202,7 @@ Los modos `web-basic` y `web-a2ui` montan la API y su cliente **en el mismo puer
 origen**, con identidad por cookie. El cliente básico es estático y sin build.
 
 ```bash
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web-basic
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts web-basic
 # -> Rorqual web-basic on http://127.0.0.1:8787/
 ```
 

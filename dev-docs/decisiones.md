@@ -1,11 +1,11 @@
 # Decisiones
 
-| Campo | Valor |
-| --- | --- |
-| Estado | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito | D1–D312. |
-| Fuente | `development-log.md` y los documentos de cada frente. |
-| Verificación | `deno task check:docs` cuando exista. |
+| Campo        | Valor                                                       |
+| ------------ | ----------------------------------------------------------- |
+| Estado       | **Vigente.** Texto completo de las decisiones del proyecto. |
+| Ámbito       | D1–D312.                                                    |
+| Fuente       | `development-log.md` y los documentos de cada frente.       |
+| Verificación | `deno task check:docs` cuando exista.                       |
 
 Cada decisión se lee aquí, ordenada por etapa y por identificador. El log solo las menciona.
 
@@ -22,41 +22,41 @@ reversión del anidado antes que su contenedor.
 promesas aceptan iterables y generadores: un superconjunto del `EffectSetup` que permite compartir
 un único runner.
 
-**D4 · Factory en lugar de constructor.** `Context.create()` permite construir contexto raíz y
-fiber mutuamente referenciados y envolver el raíz en su proxy.
+**D4 · Factory en lugar de constructor.** `Context.create()` permite construir contexto raíz y fiber
+mutuamente referenciados y envolver el raíz en su proxy.
 
-**D5 · Desviación: `fiber.dispose()` devolvía `Promise<TeardownResult>`.** Devolvía el resultado
-del teardown para observar errores; cerrada por D33, que restaura `Promise<void>` y publica el
-resultado por el evento de disposición.
+**D5 · Desviación: `fiber.dispose()` devolvía `Promise<TeardownResult>`.** Devolvía el resultado del
+teardown para observar errores; cerrada por D33, que restaura `Promise<void>` y publica el resultado
+por el evento de disposición.
 
-**D6 · El epoch es un token reemplazable, expuesto como `_epoch()` / `_setEpoch()`.** Se expone
-con prefijo porque en la fase no hay proveedores que lo muevan y las pruebas necesitan provocarlo;
-la Fase 3 lo deriva de los proveedores resueltos.
+**D6 · El epoch es un token reemplazable, expuesto como `_epoch()` / `_setEpoch()`.** Se expone con
+prefijo porque en la fase no hay proveedores que lo muevan y las pruebas necesitan provocarlo; la
+Fase 3 lo deriva de los proveedores resueltos.
 
 **D7 · El drenaje no cierra el iterador.** Cerrar el generador dispararía los bloques `finally` de
 etapas que el paper exige no ejecutar ni revertir.
 
 ## Fase 2 — Dependencias y componentes
 
-**D8 · Acceso mediado con la semántica de Cordis (walk por la cadena de fibers).** El acceso
-recorre la cadena y devuelve el primer valor aportado; una key de la cadena sin resolver da error
-de inactividad y solo si nadie la aporta es no declarada. Consecuencia: `inject` decide activación
-y fallo rápido, no visibilidad.
+**D8 · Acceso mediado con la semántica de Cordis (walk por la cadena de fibers).** El acceso recorre
+la cadena y devuelve el primer valor aportado; una key de la cadena sin resolver da error de
+inactividad y solo si nadie la aporta es no declarada. Consecuencia: `inject` decide activación y
+fallo rápido, no visibilidad.
 
 **D9 · Las fibras de infraestructura no están confinadas.** Sin componente no pueden declarar
 `inject`, publican cualquier key y leen sin comprobación estricta, lo que hace utilizable el
 contexto raíz; el confinamiento es una regla de los componentes.
 
 **D10 · `ctx.set` y `ctx.provide` sí están confinados a `provide`.** La escritura exige que la key
-la publique esta misma fiber; las fibras de infraestructura están exentas pero tampoco escriben
-keys ajenas.
+la publique esta misma fiber; las fibras de infraestructura están exentas pero tampoco escriben keys
+ajenas.
 
 **D11 · `await()` no propaga el fallo de activación.** El fallo queda observable en `state` y
-`errors`, porque un rechazo en un flujo desatendido se convierte en unhandled rejection y
-`PENDING` es un estado legítimo.
+`errors`, porque un rechazo en un flujo desatendido se convierte en unhandled rejection y `PENDING`
+es un estado legítimo.
 
-**D12 · `fiber.unresolved` como diagnóstico.** Lista las keys requeridas sin resolver y es la
-forma de observar por qué una fiber sigue inactiva, incluido el ciclo de dependencias requeridas.
+**D12 · `fiber.unresolved` como diagnóstico.** Lista las keys requeridas sin resolver y es la forma
+de observar por qué una fiber sigue inactiva, incluido el ciclo de dependencias requeridas.
 
 **D13 · Criterio único de disponibilidad: el proveedor debe estar `ACTIVE`.** La disponibilidad se
 decide con un solo criterio, y el proveedor notifica al alcanzar `ACTIVE` las keys que publicó
@@ -79,8 +79,8 @@ errores es la única lectura, porque la lista devuelta era incompleta para los s
 comprueba la existencia y lanza error de acceso no declarado si la key es desconocida; si existe,
 devuelve el valor sin comprobar el lifecycle del proveedor.
 
-**D19 · `Fiber.state` y `Fiber.uid` son de solo lectura.** Pasan a campos privados con getters,
-sin cambiar el comportamiento: se sigue el paper antes que el código de referencia de Cordis.
+**D19 · `Fiber.state` y `Fiber.uid` son de solo lectura.** Pasan a campos privados con getters, sin
+cambiar el comportamiento: se sigue el paper antes que el código de referencia de Cordis.
 
 ## Fase 3 — Lifecycle reactivo
 
@@ -88,9 +88,8 @@ sin cambiar el comportamiento: se sigue el paper antes que el código de referen
 epoch al arrancar y al terminar converge o encadena la contraria; como el epoch se graba antes de
 mirar la transición en vuelo, ningún cambio se pierde.
 
-**D21 · `#unload` no es terminal.** Drena, vacía store y publicaciones y conserva `uid`,
-resolución y sello; el sello terminal queda en el teardown, de modo que `restart()` reutiliza la
-descarga.
+**D21 · `#unload` no es terminal.** Drena, vacía store y publicaciones y conserva `uid`, resolución
+y sello; el sello terminal queda en el teardown, de modo que `restart()` reutiliza la descarga.
 
 **D22 · El estado se publica en un único punto y se deriva en reposo.** El estado en reposo se
 deriva de `uid`, fallo y epoch; la publicación añade el transitorio pedido y notifica a los
@@ -101,13 +100,13 @@ revertir.** (desviación) Una activación fallida revierte y reintenta cuando ca
 `FAILED` queda para una descarga con inversos fallidos. Cordis marca `FAILED` la activación; se
 sigue el paper.
 
-**D24 · El callback del componente corre fuera del prefijo sincrónico.** El callback se invoca
-tras un microtask, así que la transición en vuelo ya está publicada y la reentrada no arranca
-otra; reemplaza el truco de D14 y conserva su invariante.
+**D24 · El callback del componente corre fuera del prefijo sincrónico.** El callback se invoca tras
+un microtask, así que la transición en vuelo ya está publicada y la reentrada no arranca otra;
+reemplaza el truco de D14 y conserva su invariante.
 
-**D25 · Las publicaciones propias no entran en el epoch.** La resolución ignora las dependencias
-que provee la propia fiber, que las ve por su store; sin eso publicar una key autoinyectada
-oscilaba. Una self-dependencia requerida sigue siendo un ciclo diagnosticable.
+**D25 · Las publicaciones propias no entran en el epoch.** La resolución ignora las dependencias que
+provee la propia fiber, que las ve por su store; sin eso publicar una key autoinyectada oscilaba.
+Una self-dependencia requerida sigue siendo un ciclo diagnosticable.
 
 **D26 · `restart()` y `update()` no añaden primitivas.** (desviación) Son «limpiar el fallo,
 recalcular y esperar» y «asignar la config y delegar»; no validan la config ni pasan por un evento
@@ -118,62 +117,62 @@ epoch; una key opcional se resuelve al activarse pero su aparición no dispara t
 cierra la oscilación de los ciclos con arista opcional.
 
 **D28 · El proveedor se retira después de sus consumidores.** El inverso de `provide` retira la
-entrada, notifica y espera el asentamiento de sus consumidores requeridos antes de borrar su
-store, sin riesgo de bloqueo mutuo.
+entrada, notifica y espera el asentamiento de sus consumidores requeridos antes de borrar su store,
+sin riesgo de bloqueo mutuo.
 
-**D29 · Un cambio en vuelo sobrevive a una activación fallida.** Solo se fuerza la inactividad si
-el epoch sigue siendo el que falló, así que un cambio llegado durante la activación se conserva y
-se reintenta en vez de quedar `PENDING`.
+**D29 · Un cambio en vuelo sobrevive a una activación fallida.** Solo se fuerza la inactividad si el
+epoch sigue siendo el que falló, así que un cambio llegado durante la activación se conserva y se
+reintenta en vez de quedar `PENDING`.
 
-**D30 · `Fiber.config` es de solo lectura.** La config pasa a campo privado con getter y
-`update()` queda como única vía de cambio, evitando que store y efectos describan una composición
-distinta de la declarada; el veto lo cierra D34.
+**D30 · `Fiber.config` es de solo lectura.** La config pasa a campo privado con getter y `update()`
+queda como única vía de cambio, evitando que store y efectos describan una composición distinta de
+la declarada; el veto lo cierra D34.
 
-**D31 · Bus de eventos único por árbol, fusionado en el `Context`.** (desviación) `on` es un
-efecto que se retira con la fiber, `emit` es sincrónico y `bail` asíncrono y vetable; los nombres
-son cadenas y el tipado por mapa de eventos queda pendiente.
+**D31 · Bus de eventos único por árbol, fusionado en el `Context`.** (desviación) `on` es un efecto
+que se retira con la fiber, `emit` es sincrónico y `bail` asíncrono y vetable; los nombres son
+cadenas y el tipado por mapa de eventos queda pendiente.
 
-**D32 · Catálogo `internal/*`.** Seis eventos publican inserción, estado, servicio, teardown,
-error y actualización vetable, así que todo error de instalación o reversión es observable además
-de por el log de errores.
+**D32 · Catálogo `internal/*`.** Seis eventos publican inserción, estado, servicio, teardown, error
+y actualización vetable, así que todo error de instalación o reversión es observable además de por
+el log de errores.
 
-**D33 · `dispose()` vuelve a `Promise<void>` (cierra D5).** El resultado del teardown se publica
-por el evento de disposición después de drenar, así que el observador debe vivir en un contexto
-estable; los eventos terminales conservan el `uid` para identificar la fiber.
+**D33 · `dispose()` vuelve a `Promise<void>` (cierra D5).** El resultado del teardown se publica por
+el evento de disposición después de drenar, así que el observador debe vivir en un contexto estable;
+los eventos terminales conservan el `uid` para identificar la fiber.
 
 **D34 · `update()` es vetable por `internal/update`; sin esquema formal.** Un observador que
-devuelve `false` cancela el reemplazo y deja config y resolución intactas; es el punto de
-validación del MVP y el esquema formal queda para la Fase 8.
+devuelve `false` cancela el reemplazo y deja config y resolución intactas; es el punto de validación
+del MVP y el esquema formal queda para la Fase 8.
 
 **D35 · La descarga en cascada es un efecto de `use()`.** La retirada del hijo se registra como
-efecto del padre, así que retirar el padre retira a sus hijos y un reload los recrea; revierte
-antes que los efectos propios del padre.
+efecto del padre, así que retirar el padre retira a sus hijos y un reload los recrea; revierte antes
+que los efectos propios del padre.
 
 ## Fase 4 — Loader declarativo
 
-**D36 · El loader es un paquete de Stroma con un contexto derivado propio.** (desviación) No
-conoce keys de dominio y posee un contexto derivado cuya vida cuelga del padre; `ComponentEntry`
-omite `isolate` e `intercept` (Fase 8) y conserva los campos desconocidos al normalizar.
+**D36 · El loader es un paquete de Stroma con un contexto derivado propio.** (desviación) No conoce
+keys de dominio y posee un contexto derivado cuya vida cuelga del padre; `ComponentEntry` omite
+`isolate` e `intercept` (Fase 8) y conserva los campos desconocidos al normalizar.
 
 **D37 · La identidad de reconciliación es `id` y el cambio mínimo gana.** Un único cambio por
-entrada: `disabled` gana sobre `url` y `config`, y `url` sobre `config`; una entrada sin cambios
-no reinicia su fiber.
+entrada: `disabled` gana sobre `url` y `config`, y `url` sobre `config`; una entrada sin cambios no
+reinicia su fiber.
 
-**D38 · Reconciliación transaccional por entrada, con importación previa.** Importar antes de
-tocar el runtime evita destruir la fiber anterior por un fallo de importación; retirar antes de
-crear libera las keys. Una entrada inconsistente se revierte a su estado anterior.
+**D38 · Reconciliación transaccional por entrada, con importación previa.** Importar antes de tocar
+el runtime evita destruir la fiber anterior por un fallo de importación; retirar antes de crear
+libera las keys. Una entrada inconsistente se revierte a su estado anterior.
 
 **D39 · El asentamiento del lote es un bucle, no un `await` único.** Se repiten pasadas hasta que
 ninguna fiber cambie de estado ni quede transitoria, porque una activación notifica a sus
 consumidores después de su propia espera; un límite de pasadas acota una divergencia en error.
 
-**D40 · La consistencia se mide por estado y errores nuevos.** Es inconsistente una fiber `FAILED`
-o `PENDING` con errores nuevos; una `PENDING` sin errores solo espera una dependencia. Un veto de
+**D40 · La consistencia se mide por estado y errores nuevos.** Es inconsistente una fiber `FAILED` o
+`PENDING` con errores nuevos; una `PENDING` sin errores solo espera una dependencia. Un veto de
 actualización se detecta comparando la config con la pedida.
 
-**D41 · El importador recibe la `url` tal como está escrita.** La resolución contra la base la
-hace el importador por defecto, así un importador propio ve la misma URL y el loader se prueba sin
-tocar el sistema de ficheros.
+**D41 · El importador recibe la `url` tal como está escrita.** La resolución contra la base la hace
+el importador por defecto, así un importador propio ve la misma URL y el loader se prueba sin tocar
+el sistema de ficheros.
 
 **D42 · Formato de configuración versionado; persistencia durable diferida.** (abierta) La
 configuración versionada con parseo y serialización cumple el formato del paper, pero la escritura
@@ -183,14 +182,14 @@ atómica a disco queda diferida: el MVP mantiene la configuración en memoria.
 elemento a elemento y objetos planos por clave, con el resto por referencia; permite detectar
 cambios de config y vetos sin reemplazar el módulo.
 
-**D44 · Contrato de retirada: administrativa por defecto, auto-retirada permitida fuera de la
-propia activación.** (abierta) La retirada es administrativa y un componente puede retirarse a sí
-mismo, pero no esperarlo dentro de su propia activación; la reacción del loader queda diferida.
+**D44 · Contrato de retirada: administrativa por defecto, auto-retirada permitida fuera de la propia
+activación.** (abierta) La retirada es administrativa y un componente puede retirarse a sí mismo,
+pero no esperarlo dentro de su propia activación; la reacción del loader queda diferida.
 
 ## Fase 5 — Agent harness mínimo
 
-**D45 · Contrato del LLM inyectable y neutral al proveedor.** Se define el contrato de completion
-y tool calls sin adoptar SDK ni protocolo propietario, así que el backend queda como provider
+**D45 · Contrato del LLM inyectable y neutral al proveedor.** Se define el contrato de completion y
+tool calls sin adoptar SDK ni protocolo propietario, así que el backend queda como provider
 intercambiable y el loop se prueba de forma determinista.
 
 **D46 · La sesión en memoria es el provider inicial.** Conserva el transcript durante la vida del
@@ -200,37 +199,37 @@ provider; la persistencia durable y las políticas de truncado quedan fuera del 
 `tools` y `session` y publica `agent`; cada `run` es explícito, recibe cancelación cooperativa y
 tiene límite de turnos.
 
-**D48 · El provider LLM real usa el protocolo OpenAI-compatible sin SDK.** Usa `fetch` nativo
-contra `/chat/completions` con `apiKey`, `model` y `baseUrl` opcional, con `fetch` inyectable, así
-que el harness no queda acoplado a OpenAI.
+**D48 · El provider LLM real usa el protocolo OpenAI-compatible sin SDK.** Usa `fetch` nativo contra
+`/chat/completions` con `apiKey`, `model` y `baseUrl` opcional, con `fetch` inyectable, así que el
+harness no queda acoplado a OpenAI.
 
 **D49 · Las respuestas del LLM pueden no tener contenido textual.** El contenido es opcional y
 nullable porque una respuesta que solo pide tools puede no traer texto; el loop conserva el
 transcript con contenido vacío.
 
 **D50 · La sesión en memoria acepta un límite de historial.** Acepta `initialMessages` y
-`maxMessages` y descarta los mensajes más antiguos; la persistencia durable y el truncado por
-tokens quedan fuera de la fase.
+`maxMessages` y descarta los mensajes más antiguos; la persistencia durable y el truncado por tokens
+quedan fuera de la fase.
 
-**D51 · `calculate` es la tool de referencia de la Fase 5.** Evalúa solo números, operadores
-básicos y paréntesis con un parser restringido, sin `eval` ni recursos externos, y permite probar
-tool calling real sin las políticas de la Fase 6.
+**D51 · `calculate` es la tool de referencia de la Fase 5.** Evalúa solo números, operadores básicos
+y paréntesis con un parser restringido, sin `eval` ni recursos externos, y permite probar tool
+calling real sin las políticas de la Fase 6.
 
 **D52 · La interactividad sigue el modelo plugin-first.** CLI, HTTP/SSE y Web no implementan
 variantes del agent loop; los componentes de sesiones, ejecuciones y eventos publican las
 operaciones y cada transporte las consume por `inject`.
 
 **D53 · La interactividad se entrega en tres subfases.** La 5.1 entrega componentes interactivos
-locales, la 5.2 los plugins HTTP y SSE y la 5.3 un cliente Web externo; WebSocket completo,
-replay, fork y migraciones quedan para la Fase 8.
+locales, la 5.2 los plugins HTTP y SSE y la 5.3 un cliente Web externo; WebSocket completo, replay,
+fork y migraciones quedan para la Fase 8.
 
 **D54 · SSE precede a WebSocket.** SSE cubre la observación servidor-cliente con un transporte
 simple; WebSocket solo entra cuando approval bidireccional, streaming o control interactivo
 demuestren que SSE no basta.
 
 **D55 · El bootstrap es la única capa no componible.** El arranque crea el Context raíz, carga la
-configuración e instala la composición inicial; todo lo que tenga lifecycle, dependencias o
-recursos externos es provider o componente sujeto al teardown de Stroma.
+configuración e instala la composición inicial; todo lo que tenga lifecycle, dependencias o recursos
+externos es provider o componente sujeto al teardown de Stroma.
 
 ## Fase 5.1 — Plugins interactivos locales
 
@@ -243,12 +242,12 @@ recibe un `Component` y monta cada sesión con `id` y `createdAt`, dejando de de
 sesión, sin factory ni key nueva.
 
 **D58 · La autoridad del borrado vive en el dueño de las sesiones — cerrada.** Una máquina
-`idle | running | removing` con leases hace el borrado transaccional mediante `rename`, `dispose`
-y `unlink`, sin ventana TOCTOU y con limpieza de tumbas huérfanas.
+`idle | running | removing` con leases hace el borrado transaccional mediante `rename`, `dispose` y
+`unlink`, sin ventana TOCTOU y con limpieza de tumbas huérfanas.
 
-**D59 · Un `.jsonl` ilegible se aparta en cuarentena y nunca impide arrancar — cerrada.** El
-archivo se mueve a `.corrupt` de forma best-effort, se publica `session.corrupt` y la última línea
-sin salto se descarta como escritura truncada.
+**D59 · Un `.jsonl` ilegible se aparta en cuarentena y nunca impide arrancar — cerrada.** El archivo
+se mueve a `.corrupt` de forma best-effort, se publica `session.corrupt` y la última línea sin salto
+se descarta como escritura truncada.
 
 **D60 · Un único canal de eventos para el transcript — cerrada.** `run.message` es el único canal
 canónico: `tool.call` y `tool.result` se eliminan y el ciclo de una tool se deriva de los roles;
@@ -284,39 +283,39 @@ libera el lease al cerrar, vencer o abortar.
 reserva `POST /sessions/:id/approvals/:approvalId`, que responde 501; el servicio y la política de
 approval siguen siendo de la Fase 6 y el cliente futuro no cambia.
 
-**D68 · El límite cubre la credencial inválida y el cuerpo tiene plazo — cerrada.** El límite
-corre antes de autenticar y cobra los intentos fallidos a una cubeta compartida; el cuerpo tiene
-plazo de 30 s y responde 408 al vencer.
+**D68 · El límite cubre la credencial inválida y el cuerpo tiene plazo — cerrada.** El límite corre
+antes de autenticar y cobra los intentos fallidos a una cubeta compartida; el cuerpo tiene plazo de
+30 s y responde 408 al vencer.
 
 **D69 · La sesión publica su marca de secuencia — cerrada.** Cada sesión mantiene su última
-secuencia, el detalle la devuelve como `lastSeq` y el stream la lee antes de abrirse, así que
-ningún evento cae en el hueco.
+secuencia, el detalle la devuelve como `lastSeq` y el stream la lee antes de abrirse, así que ningún
+evento cae en el hueco.
 
 **D70 · El error del proveedor se sanea en la frontera — cerrada.** El provider ya no adjunta el
 cuerpo crudo del upstream al error que viaja por SSE: propaga el status y entrega el cuerpo por un
 hook que se queda en el proceso.
 
 **D71 · Los errores de dominio siempre llevan código — cerrada.** Apertura y creación lanzan
-`HarnessError` con `invalid_input` o `conflict`, un parámetro mal codificado se mapea y el 500
-queda solo para lo interno.
+`HarnessError` con `invalid_input` o `conflict`, un parámetro mal codificado se mapea y el 500 queda
+solo para lo interno.
 
-**D72 · El stream SSE tiene presupuesto de bytes y tope de streams — cerrada.** La respuesta se
-mide en bytes con 1 MiB por defecto y el frame que no cabe cierra con `stream_overflow` liberando
-el lease; el tope de 8 streams por credencial corta la multiplicación de conexiones.
+**D72 · El stream SSE tiene presupuesto de bytes y tope de streams — cerrada.** La respuesta se mide
+en bytes con 1 MiB por defecto y el frame que no cabe cierra con `stream_overflow` liberando el
+lease; el tope de 8 streams por credencial corta la multiplicación de conexiones.
 
-**D73 · El `ready` informa la marca de la sesión — cerrada.** El frame lleva la marca de la sesión
-y el `since` pedido; el valor autoritativo para reanudar sigue siendo el `id` del último frame
+**D73 · El `ready` informa la marca de la sesión — cerrada.** El frame lleva la marca de la sesión y
+el `since` pedido; el valor autoritativo para reanudar sigue siendo el `id` del último frame
 recibido o el `lastSeq` del detalle.
 
 **D74 · Mismo origen por defecto y allowlist explícita — cerrada.** Sin `allowedOrigins` no se
-emiten cabeceras CORS; con allowlist, el origen que coincide las recibe y el preflight responde
-por las rutas registradas y sus métodos.
+emiten cabeceras CORS; con allowlist, el origen que coincide las recibe y el preflight responde por
+las rutas registradas y sus métodos.
 
 ## Fase 5.3 — Cliente Web mínimo
 
-**D75 · Cliente externo cross-origin; el harness no sirve assets — cerrada.** El cliente vive en
-su origen y usa la allowlist de D74; servir el shell habría exigido rutas públicas en el
-transporte, así que el paquete queda intacto.
+**D75 · Cliente externo cross-origin; el harness no sirve assets — cerrada.** El cliente vive en su
+origen y usa la allowlist de D74; servir el shell habría exigido rutas públicas en el transporte,
+así que el paquete queda intacto.
 
 **D76 · SSE por `fetch` y credencial en `sessionStorage` — cerrada.** `EventSource` no acepta
 cabeceras, así que el cliente implementa el parser y la reconexión; el token no viaja en la URL ni
@@ -327,17 +326,17 @@ planos se importan como texto, sin paso de generación, sin dependencia nueva y 
 el mapa de rutas es fijo y no hay resolución de disco. La entrega de assets es hoy por arnés
 (M15.3).
 
-**D78 · `lastSeq` como punto de unión y sin polling — cerrada.** El stream se abre con el
-`lastSeq` del detalle, que garantiza no perder eventos, y la lista solo se refresca por estado,
-sin gastar el límite por credencial.
+**D78 · `lastSeq` como punto de unión y sin polling — cerrada.** El stream se abre con el `lastSeq`
+del detalle, que garantiza no perder eventos, y la lista solo se refresca por estado, sin gastar el
+límite por credencial.
 
-**D79 · Approval reservado, no implementado — cerrada.** La ruta responde 501 y el cliente la
-trata como `not_implemented`; no se inventa el contrato de eventos de approval y los eventos
-desconocidos se ignoran sin romper la vista.
+**D79 · Approval reservado, no implementado — cerrada.** La ruta responde 501 y el cliente la trata
+como `not_implemented`; no se inventa el contrato de eventos de approval y los eventos desconocidos
+se ignoran sin romper la vista.
 
-**D80 · El preflight CORS permite `last-event-id` — cerrada.** La cabecera no es safelisted, así
-que el preflight la anuncia junto a `authorization` y `content-type` para que la reanudación
-sobreviva en un navegador real.
+**D80 · El preflight CORS permite `last-event-id` — cerrada.** La cabecera no es safelisted, así que
+el preflight la anuncia junto a `authorization` y `content-type` para que la reanudación sobreviva
+en un navegador real.
 
 **D81 · El cliente corta el stream antes de borrar y reintenta el conflicto — cerrada.** El stream
 retiene un lease de lectura, así que el cliente cierra primero y reintenta solo el `conflict`, con
@@ -351,18 +350,18 @@ siguiente evento y el terminal cierra el estado aunque no se conozca el `runId`.
 confirmación se guarda con vencimiento e `isArmed` porque la vista reemplaza los nodos en cada
 refresco; con reloj inyectable se prueba sin DOM.
 
-**D84 · La insignia de conexión sigue el ciclo de vida del stream — cerrada.** Cada stream lleva
-una generación que el cierre invalida, el estado terminal se conserva y el cierre del servidor
-marca reconexión, sin estados pisados entre caminos.
+**D84 · La insignia de conexión sigue el ciclo de vida del stream — cerrada.** Cada stream lleva una
+generación que el cierre invalida, el estado terminal se conserva y el cierre del servidor marca
+reconexión, sin estados pisados entre caminos.
 
-**D85 · Plazos del cliente, token normalizado y reconexión probada — cerrada.** El token se
-recorta y se limpia ante un 401, las peticiones JSON tienen plazo de 30 s y el smoke corta y
-reabre un stream sin perder mensajes ni terminal; `checkJs` queda en P8.12.
+**D85 · Plazos del cliente, token normalizado y reconexión probada — cerrada.** El token se recorta
+y se limpia ante un 401, las peticiones JSON tienen plazo de 30 s y el smoke corta y reabre un
+stream sin perder mensajes ni terminal; `checkJs` queda en P8.12.
 
 ## Fase 6.0 — Infraestructura: modos de evento y registro de tools
 
-**D86 · Los modos de evento son hooks del bus, no eventos del stream.** Viven fuera de `subscribe`
-y del stream, sin marcar eventos internos ni ampliar `HarnessEvent`; un ámbito por sesión aísla el
+**D86 · Los modos de evento son hooks del bus, no eventos del stream.** Viven fuera de `subscribe` y
+del stream, sin marcar eventos internos ni ampliar `HarnessEvent`; un ámbito por sesión aísla el
 registro de observadores (precisión de la implementación).
 
 **D87 · `tools` es un registro por efecto.** `register` devuelve la retirada idempotente, que el
@@ -371,14 +370,14 @@ autorización incluida (precisión de la implementación).
 
 ## Fase 6.1 — `fs` de solo lectura
 
-**D88 · `fs` se monta por composición, no por sesión.** Roots, `maxBytes`, `maxEntries` y caché
-son de la composición y los comparten todas sus sesiones, no de cada sesión como decía la entrega
+**D88 · `fs` se monta por composición, no por sesión.** Roots, `maxBytes`, `maxEntries` y caché son
+de la composición y los comparten todas sus sesiones, no de cada sesión como decía la entrega
 (precisión de la revisión).
 
 **D89 · La resolución canónica contra los roots es la frontera de `fs`.** Las rutas relativas se
-buscan en orden de roots y las absolutas deben caer dentro de uno; el listado se construye sobre
-el directorio canónico, los roots se memorizan solo si resuelven y las reglas de ruta de Windows
-solo aplican en Windows (precisiones de la implementación y la revisión).
+buscan en orden de roots y las absolutas deben caer dentro de uno; el listado se construye sobre el
+directorio canónico, los roots se memorizan solo si resuelven y las reglas de ruta de Windows solo
+aplican en Windows (precisiones de la implementación y la revisión).
 
 ## Fase 6.2 — `approval`
 
@@ -387,8 +386,8 @@ solo aplican en Windows (precisiones de la implementación y la revisión).
 queda como consulta sin política (precisión de la implementación).
 
 **D91 · La autorización se inserta en el waterfall del registro de tools.** No vive en el agent
-loop, el payload lleva la declaración de la tool y no una clasificación por nombre, y el seam
-sigue siendo su única vía (precisión de la implementación).
+loop, el payload lleva la declaración de la tool y no una clasificación por nombre, y el seam sigue
+siendo su única vía (precisión de la implementación).
 
 **D92 · La ruta HTTP de approval se cablea a la sesión.** Valida el cuerpo antes de resolver y
 responde 404 cuando no hay nada que resolver, porque una decisión es de un solo uso.
@@ -396,8 +395,8 @@ responde 404 cuando no hay nada que resolver, porque una decisión es de un solo
 ## Fase 6.3 — `shell`
 
 **D93 · La autorización de `shell` vive en el servicio.** La allowlist se comprueba antes de
-autorizar por comparación exacta, `approval` es dependencia opcional que deniega en su ausencia y
-el `cwd` por defecto es el primer root declarado (precisión de la revisión).
+autorizar por comparación exacta, `approval` es dependencia opcional que deniega en su ausencia y el
+`cwd` por defecto es el primer root declarado (precisión de la revisión).
 
 ## Fase 6.4 — `web`
 
@@ -409,8 +408,7 @@ después en D116.
 ## Fase 6.5 — intercepción, metadata y reversibilidad
 
 **D95 · La intercepción es política de capacidad en Rorqual.** Vive en los seams de tools y en la
-política de approval, no se implementa `ctx.intercept` de Stroma y la vuelta queda como deuda
-P9.1.
+política de approval, no se implementa `ctx.intercept` de Stroma y la vuelta queda como deuda P9.1.
 
 **D96 · El hook de auditoría es serial y no veta.** Bloquear sigue siendo de approval y de
 `post_execute`, nadie reetiqueta la clase de un efecto y `update` distingue política de identidad
@@ -429,23 +427,23 @@ así que ningún host vuelve a entrar por comentario o alias.
 descarta la ventana de deprecación; el bundle `Platform` queda aplazado hasta que repetir los
 puertos en cada entrypoint sea el coste real.
 
-**D99 · `pathStyle` vive en el puerto de rutas (abierta).** Las reglas de separador, ruta
-absoluta, contención y normalización se eligen por `pathStyle`, y una sola fuente de verdad evita
-mezclar un `fs` POSIX con un `cwd` win32. Un valor desconocido lanza.
+**D99 · `pathStyle` vive en el puerto de rutas (abierta).** Las reglas de separador, ruta absoluta,
+contención y normalización se eligen por `pathStyle`, y una sola fuente de verdad evita mezclar un
+`fs` POSIX con un `cwd` win32. Un valor desconocido lanza.
 
 ## Fase 3 — Node y Bun
 
-**D100 · El adaptador de Node vive en `src/platform/node.ts` y traduce en el puerto (abierta).**
-Se publica como subpath que el harness no importa y convierte `code` en `name`; una capacidad que
+**D100 · El adaptador de Node vive en `src/platform/node.ts` y traduce en el puerto (abierta).** Se
+publica como subpath que el harness no importa y convierte `code` en `name`; una capacidad que
 leyera códigos del sistema dejaría de ser portable.
 
-**D101 · La suite se corre con el grafo de Deno, no con un import map paralelo (abierta).** El
-grafo real usa el mismo código que Deno ejecuta, que es lo que hace válida la comparación;
-instalar JSR por npm o reimplementar `@std/assert` se descartan.
+**D101 · La suite se corre con el grafo de Deno, no con un import map paralelo (abierta).** El grafo
+real usa el mismo código que Deno ejecuta, que es lo que hace válida la comparación; instalar JSR
+por npm o reimplementar `@std/assert` se descartan.
 
-**D102 · La plataforma de Bun reutiliza `node:*` donde Bun lo implementa (abierta).** Solo
-sustituye proceso, servidor, entrada y entorno; copiar `node:fs` duplicaría la frontera de fs y
-sesiones para no ganar nada.
+**D102 · La plataforma de Bun reutiliza `node:*` donde Bun lo implementa (abierta).** Solo sustituye
+proceso, servidor, entrada y entorno; copiar `node:fs` duplicaría la frontera de fs y sesiones para
+no ganar nada.
 
 ## Plataformas como paquetes propios
 
@@ -455,8 +453,8 @@ host y arrastre los tres runtimes. El coste es un `deno.json` por plataforma.
 
 ## Ejemplos y tests por plataforma
 
-**D104 · Los ejemplos se repiten por runtime, no se abstraen (abierta).** La repetición documenta
-lo que cambia entre hosts y deja cada paquete autocontenido; una abstracción compartida escondería
+**D104 · Los ejemplos se repiten por runtime, no se abstraen (abierta).** La repetición documenta lo
+que cambia entre hosts y deja cada paquete autocontenido; una abstracción compartida escondería
 justo esa diferencia.
 
 **D105 · Un contrato, tres runners nativos (abierta).** Copiarlo tres veces dejaría tres sitios
@@ -468,14 +466,14 @@ donde una corrección no llega a los otros; lo específico de cada host va en su
 contrato, provider ni entrypoint depende de él; Deno conserva su paquete de plataforma y sigue
 siendo target de primera clase. Lo que se abandona es la idea de que el proyecto **sea** Deno.
 
-**D107 · El chequeo se llama no-host y cubre los entrypoints (cerrada).** Mira entrypoints y
-`src/`, porque `mod.ts` es la superficie publicada; `check:no-deno` queda como alias para no
-romper comandos ni documentación histórica.
+**D107 · El chequeo se llama no-host y cubre los entrypoints (cerrada).** Mira entrypoints y `src/`,
+porque `mod.ts` es la superficie publicada; `check:no-deno` queda como alias para no romper comandos
+ni documentación histórica.
 
 ## Portabilidad — sintaxis erasable (Node 24 y 26)
 
-**D108 · Sintaxis erasable en el núcleo y los tests (cerrada).** Node 26 eliminó la flag, así que
-se elimina la sintaxis en vez de subir el mínimo: Node 24 LTS sigue de referencia y Node 26.12 es
+**D108 · Sintaxis erasable en el núcleo y los tests (cerrada).** Node 26 eliminó la flag, así que se
+elimina la sintaxis en vez de subir el mínimo: Node 24 LTS sigue de referencia y Node 26.12 es
 target verificado. Publicar transpilado se descarta.
 
 ## Fase 7 — Autoextensión de sesión (retirada)
@@ -487,11 +485,11 @@ validador.
 **D110 · Por sesión con índice append-only — cerrada.** Cada sesión tenía su store, su índice y su
 loader, y la restauración al reabrir salía del índice; global y efímera se descartaron.
 
-**D111 · Aprobación obligatoria — cerrada.** `extension.install` siempre, política `ask` por
-defecto y fallo cerrado sin `approval`; la aprobación no era un sandbox.
+**D111 · Aprobación obligatoria — cerrada.** `extension.install` siempre, política `ask` por defecto
+y fallo cerrado sin `approval`; la aprobación no era un sandbox.
 
-**D112 · Validación de portabilidad — cerrada.** Rechazaba imports de runtime y globals de host y
-se documentó como lint, no como barrera; la barrera real era la aprobación.
+**D112 · Validación de portabilidad — cerrada.** Rechazaba imports de runtime y globals de host y se
+documentó como lint, no como barrera; la barrera real era la aprobación.
 
 **D113 · Versión por contenido — cerrada.** SHA-256 corto de 16 hex en un path versionado y nunca
 `?v=`, porque Bun reutiliza el módulo si solo cambia el query string.
@@ -501,16 +499,15 @@ Workers.
 
 ## Distribución — JSR y npm
 
-**D115 · Publicación dual, siempre en pareja — decidida, implementación pendiente.** Cinco
-paquetes y siete publicaciones en la misma versión y desde el mismo tag: `@stroma/core` y
-`@rorqual/harness` en ambos registros, `platform-deno` en JSR, `platform-node` y `platform-bun` en
-npm.
+**D115 · Publicación dual, siempre en pareja — decidida, implementación pendiente.** Cinco paquetes
+y siete publicaciones en la misma versión y desde el mismo tag: `@stroma/core` y `@rorqual/harness`
+en ambos registros, `platform-deno` en JSR, `platform-node` y `platform-bun` en npm.
 
 ## Retiro — bloqueo de red privada de `web`
 
-**D116 · Se retira el bloqueo de red privada de `web` (6.4) y su puerto `WebResolver`.** El
-control que carga el peso es la allowlist, y la ventana TOCTOU dejaba medio abierto el único
-escenario donde el bloqueo añadía valor.
+**D116 · Se retira el bloqueo de red privada de `web` (6.4) y su puerto `WebResolver`.** El control
+que carga el peso es la allowlist, y la ventana TOCTOU dejaba medio abierto el único escenario donde
+el bloqueo añadía valor.
 
 ## Modelo de extensiones — decisiones de arranque
 
@@ -518,43 +515,43 @@ escenario donde el bloqueo añadía valor.
 almacenamiento.** Perfiles, sesiones y artefactos viven bajo `~/.rorqual` o `RORQUAL_HOME`; el
 workspace aporta `roots`, `cwd` y `hosts`, y `.rorqual/` pasa a excepción declarada.
 
-**D118 · I7 se aplica en la instalación y en la restauración; se retira la activación diferida.**
-Un `inject` que el ámbito de montaje no publica rechaza el registro también al reabrir, y la
-extensión abre en `failed`; `PENDING` deja de ser estado aceptable.
+**D118 · I7 se aplica en la instalación y en la restauración; se retira la activación diferida.** Un
+`inject` que el ámbito de montaje no publica rechaza el registro también al reabrir, y la extensión
+abre en `failed`; `PENDING` deja de ser estado aceptable.
 
-**D119 · Las sesiones son planas bajo el home, el workspace va en la cabecera y «sin agrupar» es
-un estado.** No hay clave ni directorio por workspace: agrupar es una proyección y el modo local
-existe como opción explícita que nunca mueve el perfil.
+**D119 · Las sesiones son planas bajo el home, el workspace va en la cabecera y «sin agrupar» es un
+estado.** No hay clave ni directorio por workspace: agrupar es una proyección y el modo local existe
+como opción explícita que nunca mueve el perfil.
 
 ## M5 — Portabilidad con capacidades opcionales
 
 **D120 · Una plataforma declara qué capacidades ofrece y el contrato comprueba que lo declarado es
-lo implementado.** La lista cerrada obliga a las tres plataformas y una plataforma no puede
-declarar `true` sin entregar el puerto ni `false` con el puerto presente.
+lo implementado.** La lista cerrada obliga a las tres plataformas y una plataforma no puede declarar
+`true` sin entregar el puerto ni `false` con el puerto presente.
 
 ## M4a — Auditoría durable de aprobaciones
 
 **D121 · Cada aprobación resuelta deja un registro `approval` en el `.jsonl`, con la huella del
-input y el desenlace, escrito antes de que la operación continúe.** El input se guarda como
-huella, nunca completo, y `decidedBy` no atribuye a la persona una decisión que no tomó.
+input y el desenlace, escrito antes de que la operación continúe.** El input se guarda como huella,
+nunca completo, y `decidedBy` no atribuye a la persona una decisión que no tomó.
 
 ## M4b — Reglas persistentes de aprobación
 
-**D122 · Una aprobación puede recordarse como regla del workspace, atada a la operación exacta y
-con la política de código por encima.** La política de código manda, `deny` gana entre reglas y un
+**D122 · Una aprobación puede recordarse como regla del workspace, atada a la operación exacta y con
+la política de código por encima.** La política de código manda, `deny` gana entre reglas y un
 almacén ilegible no autoriza nada: se vuelve a preguntar.
 
 ## M3 — Frontera de confianza y modos de ejecución
 
-**D123 · El modo de ejecución es una opción de la sesión, el store lo valida y publica el reporte,
-y sin backend que lo aplique el modo no existe.** La disponibilidad de backends es de la
-composición, el modo efectivo es de la sesión y el reporte es una garantía del árbol.
+**D123 · El modo de ejecución es una opción de la sesión, el store lo valida y publica el reporte, y
+sin backend que lo aplique el modo no existe.** La disponibilidad de backends es de la composición,
+el modo efectivo es de la sesión y el reporte es una garantía del árbol.
 
 ## M2 v3 — Workspace y modo en la cabecera
 
 **D124 · La cabecera v3 registra el workspace y el modo ya validado; reabrir revalida el modo y
-falla cerrado.** Una sesión `read-only` reabierta sin backend falla con `not_implemented` en vez
-de montarse como `full`, y el workspace es opcional porque el replay no lo tiene.
+falla cerrado.** Una sesión `read-only` reabierta sin backend falla con `not_implemented` en vez de
+montarse como `full`, y el workspace es opcional porque el replay no lo tiene.
 
 ## M1 — Streaming de la respuesta
 
@@ -571,15 +568,15 @@ capacidades, no como camino del transporte.
 ## M8a — Servicio de prompt
 
 **D127 · El prompt es un servicio con registro de secciones y contextos, persistido en el `.jsonl`
-como mensajes `system` con parches por nombre; el proveedor los colapsa al construir la
-petición.** El primer commit declara todas las secciones, los siguientes solo lo que cambia y
-`null` retira; reemplazar el prompt es montar otro componente con la misma key.
+como mensajes `system` con parches por nombre; el proveedor los colapsa al construir la petición.**
+El primer commit declara todas las secciones, los siguientes solo lo que cambia y `null` retira;
+reemplazar el prompt es montar otro componente con la misma key.
 
 ## M8b — Contabilidad de tokens
 
-**D128 · El uso del proveedor se guarda junto al mensaje del asistente y se expone por un medidor
-de tokens; la estimación de respaldo es 4 chars/token y la ventana la declara el proveedor u
-opción.** El `usage` del proveedor es el dato autoritativo, sin tokenizer ni catálogo de modelos.
+**D128 · El uso del proveedor se guarda junto al mensaje del asistente y se expone por un medidor de
+tokens; la estimación de respaldo es 4 chars/token y la ventana la declara el proveedor u opción.**
+El `usage` del proveedor es el dato autoritativo, sin tokenizer ni catálogo de modelos.
 
 ## M9 — Compactación de contexto
 
@@ -592,8 +589,8 @@ reemplazo de Codex.
 
 **D130 · La guarda de versión es el hash SHA-256 del contenido leído, no la fecha de modificación;
 la capacidad guarda la versión observada por ruta y canoniza el destino antes de escribir.** La
-guarda la aporta el servicio, no el modelo, así que una extensión que llame a `ctx.fs` tampoco se
-la salta.
+guarda la aporta el servicio, no el modelo, así que una extensión que llame a `ctx.fs` tampoco se la
+salta.
 
 ## Revisión — directriz plugin-first
 
@@ -610,38 +607,37 @@ expone milisegundos; el token es opaco, así que puede cambiar sin tocar la pol�
 
 ## Cierre de M12 — decisiones D133–D136
 
-**D133 · MCP entra como capacidad portable: protocolo propio en el núcleo, transporte como puerto
-y tools por sesión.** El cliente se pasa en código, no se publica como servicio, y no hay SDK ni
+**D133 · MCP entra como capacidad portable: protocolo propio en el núcleo, transporte como puerto y
+tools por sesión.** El cliente se pasa en código, no se publica como servicio, y no hay SDK ni
 dependencias nuevas.
 
-**D134 · Q13: la autorización de una tool MCP es por llamada; `readOnlyTools` es una lista
-explícita del operador y las anotaciones del servidor no son autoridad.** En `read-only` el resto
-no existe para el modelo, y las reglas de M4b fijan una llamada exacta.
+**D134 · Q13: la autorización de una tool MCP es por llamada; `readOnlyTools` es una lista explícita
+del operador y las anotaciones del servidor no son autoridad.** En `read-only` el resto no existe
+para el modelo, y las reglas de M4b fijan una llamada exacta.
 
 **D135 · Identidad y exposición de tools MCP: `mcp__<serverName>__<rawName>` normalizado,
-`serverName` de configuración y exposición diferida con `ToolSet.expose`.** La exposición es
-estado de la sesión y no se persiste, así que un fork no la hereda.
+`serverName` de configuración y exposición diferida con `ToolSet.expose`.** La exposición es estado
+de la sesión y no se persiste, así que un fork no la hereda.
 
-**D136 · El resultado MCP se proyecta a texto acotado y `isError` es error de tool.** El
-transcript no guarda binarios y la aprobación durable es la traza: no hay registro `operation`
-propio.
+**D136 · El resultado MCP se proyecta a texto acotado y `isError` es error de tool.** El transcript
+no guarda binarios y la aprobación durable es la traza: no hay registro `operation` propio.
 
 ## Cierre de M15 — decisiones D137–D140
 
-**D137 · El arranque es un dato y no un archivo: selección versionada, registro de modos en código
-y driver por host.** Un modo deja de ser el archivo que se ejecuta y la vida del proceso la decide
-un `Driver` que aporta el host.
+**D137 · El arranque es un dato y no un archivo: selección versionada, registro de modos en código y
+driver por host.** Un modo deja de ser el archivo que se ejecuta y la vida del proceso la decide un
+`Driver` que aporta el host.
 
-**D138 · El árbol raíz vive en el lanzador y las decisiones de despliegue viajan en
-`RootOptions`.** Lo que no puede ser genérico se construye en código por el arnés, nunca se lee de
-la selección ni de un archivo.
+**D138 · El árbol raíz vive en el lanzador y las decisiones de despliegue viajan en `RootOptions`.**
+Lo que no puede ser genérico se construye en código por el arnés, nunca se lee de la selección ni de
+un archivo.
 
 **D139 · Los arneses son paquetes propios y los bins no componen.** El contrato de modos hereda la
 portabilidad de los ejemplos y corre con `deno test`, `node:test` y `bun:test`.
 
-**D140 · Los secretos no entran en la selección y el token de `serve` no es una excepción.**
-`parse` separa los flags secretos, `--show` imprime `<redactado>` y `httpComponent` sigue fallando
-cerrado sin credencial.
+**D140 · Los secretos no entran en la selección y el token de `serve` no es una excepción.** `parse`
+separa los flags secretos, `--show` imprime `<redactado>` y `httpComponent` sigue fallando cerrado
+sin credencial.
 
 ## Cierre de M13 — decisiones D141–D146
 
@@ -669,21 +665,21 @@ persistente.
 
 ## Modo `ask` — D147
 
-**D147 · El asistente de terminal es un modo one-shot, no un agente con tools.** No declara flags
-ni recibe la pregunta en `argv`; la garantía de «sin `calculate`» es la lista de tools vacía, no
-un filtro del registro.
+**D147 · El asistente de terminal es un modo one-shot, no un agente con tools.** No declara flags ni
+recibe la pregunta en `argv`; la garantía de «sin `calculate`» es la lista de tools vacía, no un
+filtro del registro.
 
 ## M14.1 — El índice declara ámbito e intent
 
 **D148 · El registro declara ámbito e intent; la identidad sigue llamándose `version`.** `version`
-es el nombre vigente de la identidad y no se renombra a `hash`: el modelo llama `hash` al campo y
-el código llama `version` al mismo hash desde D113, que es el valor de `id@hash` de la aprobación.
+es el nombre vigente de la identidad y no se renombra a `hash`: el modelo llama `hash` al campo y el
+código llama `version` al mismo hash desde D113, que es el valor de `id@hash` de la aprobación.
 Renombrarlo tocaría tres stores y su contrato sin cambiar comportamiento.
 
 ## Decisiones retiradas por M16.1
 
-**D149 · La generación se registra en la cabecera v4 y la calcula el host.** Sustituida: la
-cabecera v4 se retiró con el resto del régimen.
+**D149 · La generación se registra en la cabecera v4 y la calcula el host.** Sustituida: la cabecera
+v4 se retiró con el resto del régimen.
 
 **D151 · La sesión graba su perfil y las generaciones que carga; el formato sube a v5.** Retirada:
 la v5 se rechaza (D162) y `profile` queda como metadata informativa (D158).
@@ -691,8 +687,8 @@ la v5 se rechaza (D162) y `profile` queda como metadata informativa (D158).
 **D152 · La reproducción monta el snapshot verificado y, si falta, abre degradada (Q5).** Retirada
 con el snapshot.
 
-**D153 · Los descriptores no entran en el hash de generación (Q12).** Sin generación no hay hash
-del que excluirlos; el descriptor sigue siendo metadata inerte (I13).
+**D153 · Los descriptores no entran en el hash de generación (Q12).** Sin generación no hay hash del
+que excluirlos; el descriptor sigue siendo metadata inerte (I13).
 
 **D154 · La recarga es explícita, de árbol completo y sin vuelta atrás (Q4, Q6, Q7).** La recarga
 sigue existiendo, pero contra el índice vigente y sin registro `generation`.
@@ -703,19 +699,19 @@ sigue existiendo, pero contra el índice vigente y sin registro `generation`.
 
 ## M14.6 — Aprobación de perfil e instalación fuera de sesión
 
-**D150 · La aprobación de perfil cubre la instalación y la ejecución; cada operación se autoriza
-por su costura (Q9).** La aprobación autoriza el artefacto y su ejecución, **no** las operaciones
-que declara su `intent`: cada llamada de `fs.write`, `shell` o `web.mutate` pasa por su costura
-con la política de la sesión y las reglas, y la tabla `approval.policy` del perfil (D146) decide
-por clase. Se descarta que la aprobación cubra el `intent`: declara servicios, no operaciones, y
-concedería de golpe más de lo necesario.
+**D150 · La aprobación de perfil cubre la instalación y la ejecución; cada operación se autoriza por
+su costura (Q9).** La aprobación autoriza el artefacto y su ejecución, **no** las operaciones que
+declara su `intent`: cada llamada de `fs.write`, `shell` o `web.mutate` pasa por su costura con la
+política de la sesión y las reglas, y la tabla `approval.policy` del perfil (D146) decide por clase.
+Se descarta que la aprobación cubra el `intent`: declara servicios, no operaciones, y concedería de
+golpe más de lo necesario.
 
 ## M14.14 — Cierre: el kit de autoría no es objetivo
 
 **D155 · El kit de conformidad y el cargador de desarrollo no son objetivos (M14.14).** Eran dos
-piezas admisibles, no obligatorias. La conformidad se comprueba montando el artefacto en una
-sesión real o con las pruebas del harness. Si algún día se publica un contrato para terceros, se
-reabre como fase propia con el modelo de DSH como referencia.
+piezas admisibles, no obligatorias. La conformidad se comprueba montando el artefacto en una sesión
+real o con las pruebas del harness. Si algún día se publica un contrato para terceros, se reabre
+como fase propia con el modelo de DSH como referencia.
 
 ## M16.1 — Retirada de la autoextensión de sesión
 
@@ -740,8 +736,8 @@ exhaustivo; `fetch` directo permitido y `ctx.web` recomendado en la guía (M16.3
 **D162 · Formato de sesión v6 sin compatibilidad.** Se borran los lectores v4/v5; el producto
 empieza en 1.0.0.
 
-**D163 · Nivel 3 como dirección no comprometida.** El manifiesto y la aprobación se preparan para
-el grafo, pero no se implementa la pluginización total.
+**D163 · Nivel 3 como dirección no comprometida.** El manifiesto y la aprobación se preparan para el
+grafo, pero no se implementa la pluginización total.
 
 **Deuda P19 (nueva).** Resolución de paquetes en runtime (`format: "package"` está reservado y se
 rechaza), multi-archivo, despliegue en browser/workers, HMR de perfil, UI de extensiones,
@@ -760,13 +756,13 @@ hook `extension.deployed` en modo `serial`, sin subir la versión del formato (p
 mismos mensajes.
 
 **D165 · La confirmación de otro perfil es una segunda tarjeta.** La del artefacto la resuelve el
-seam; si el destino no es el perfil de la sesión, la tool pide otra sin huella de input, de modo
-que una regla de workspace no la absorbe. Escribir el nombre del perfil queda como deuda **P20**:
-el transporte de approval no tiene hoy un campo de confirmación tipada.
+seam; si el destino no es el perfil de la sesión, la tool pide otra sin huella de input, de modo que
+una regla de workspace no la absorbe. Escribir el nombre del perfil queda como deuda **P20**: el
+transporte de approval no tiene hoy un campo de confirmación tipada.
 
-**D166 · Sin perfil no hay destino.** La instalación falla con `invalid_input` y pide `--profile`
-o un `profile` explícito; no se inventa un perfil por defecto ni se escribe fuera de `profiles/`
-(el nombre se valida con `PROFILE_NAME`).
+**D166 · Sin perfil no hay destino.** La instalación falla con `invalid_input` y pide `--profile` o
+un `profile` explícito; no se inventa un perfil por defecto ni se escribe fuera de `profiles/` (el
+nombre se valida con `PROFILE_NAME`).
 
 **D167 · El perfil no puede permitirse su propio despliegue.** `approval.policy` admite
 `extension.install: ask` o `deny`, no `allow`: permitirlo haría que el artefacto se aprobara a sí
@@ -782,9 +778,9 @@ perfil exigiría un campo nuevo en `ApprovalDecision`, en la ruta HTTP y en el c
 
 **D168 · El builder es un puerto y el harness trae la implementación de referencia.** Es una
 desviación de D159 en la letra —«implementado por la plataforma»— y no en el fondo: el análisis es
-texto más Web Crypto, no necesita APIs del host, y un paquete de plataforma que importara código
-del harness en runtime dejaría de cargarse bajo `node --test` y `bun:test`. Un bundler real
-(esbuild, rolldown, wasm) entra por el mismo puerto sin tocar el contrato ni el Creator.
+texto más Web Crypto, no necesita APIs del host, y un paquete de plataforma que importara código del
+harness en runtime dejaría de cargarse bajo `node --test` y `bun:test`. Un bundler real (esbuild,
+rolldown, wasm) entra por el mismo puerto sin tocar el contrato ni el Creator.
 
 **D169 · El hash es el del bundle normalizado.** La identidad es de contenido (D113) y la
 normalización quita la única diferencia que no es del autor: un salto final de más. `sourceHash`
@@ -809,8 +805,8 @@ saberlo (D168). La composición ordinaria sigue sin montar installer ni builder:
 todos, desplegar es del Creator (Q3).
 
 **D172 · La recarga se difiere al cierre del run.** `run.settled` es el primer momento en que la
-sesión puede remontarse. La recarga es best-effort: si falla, el perfil conserva la instalación y
-la sesión sigue viva con el artefacto en `failed` en el próximo montaje (plan §3.3, paso 6).
+sesión puede remontarse. La recarga es best-effort: si falla, el perfil conserva la instalación y la
+sesión sigue viva con el artefacto en `failed` en el próximo montaje (plan §3.3, paso 6).
 
 **e2e.** Una sesión del perfil propio instala, recarga al cerrar el run y ejecuta la tool del
 artefacto; el transcript no cambia y el rastro `extension.deploy` sigue en el árbol. Instalar en
@@ -941,7 +937,13 @@ decisión futura, no un pendiente heredado. Siguen sin consumidor `policy` y `Pr
 
 ## M19.1 — Enlace de lanzamiento, catálogo único y cliente básico
 
-**D181 · Enlace de lanzamiento, catálogo único y cliente básico.** El enlace de lanzamiento registra `GET /auth/launch?t=…` como ruta pública: valida el token de un solo uso, deja la cookie `HttpOnly; SameSite=Strict` y redirige a `/`; el token vive en memoria del proceso y se imprime con el puerto real en `onListen`. El cliente básico usa el origen de la página y la cookie, sin formulario de conexión ni base URL. `hosts/shared/assets.ts` es el catálogo único de rutas, tipos y CSP; la CSP pasa a `default-src 'self'` con `connect-src 'self'` y `web` deja de montar CORS. La prueba del catálogo y `smoke:web` cubren imports y rutas. (D312 mueve el catálogo a
+**D181 · Enlace de lanzamiento, catálogo único y cliente básico.** El enlace de lanzamiento registra
+`GET /auth/launch?t=…` como ruta pública: valida el token de un solo uso, deja la cookie
+`HttpOnly; SameSite=Strict` y redirige a `/`; el token vive en memoria del proceso y se imprime con
+el puerto real en `onListen`. El cliente básico usa el origen de la página y la cookie, sin
+formulario de conexión ni base URL. `hosts/shared/assets.ts` es el catálogo único de rutas, tipos y
+CSP; la CSP pasa a `default-src 'self'` con `connect-src 'self'` y `web` deja de montar CORS. La
+prueba del catálogo y `smoke:web` cubren imports y rutas. (D312 mueve el catálogo a
 `@rorqual/web-basic` y `@rorqual/web-a2ui` y el handler genérico a `@rorqual/harness`; el archivo
 `hosts/shared/assets.ts` se eliminó.)
 
@@ -1289,10 +1291,11 @@ ya sirve un navegador, que es otro problema (D204). Un cuarto entorno en `verify
 inmedible.
 
 **D204 · El cliente queda fuera del plan del nivel 3, y el estático es el mínimo.** El catálogo
-cerrado del cliente se queda tal cual como cliente web inicial (hoy en `@rorqual/web-basic`; D312). Roster y A2UI no se
-comprometen: se aplazan sin fecha y pueden convivir o compartir plugins cuando lleguen. Reabrir el
-roster sin caso de uso reintroduce el problema que D180 resolvió —dos mecanismos de extensión para
-el mismo hueco—, y el de la página ejecuta código con el origen y la cookie de la sesión.
+cerrado del cliente se queda tal cual como cliente web inicial (hoy en `@rorqual/web-basic`; D312).
+Roster y A2UI no se comprometen: se aplazan sin fecha y pueden convivir o compartir plugins cuando
+lleguen. Reabrir el roster sin caso de uso reintroduce el problema que D180 resolvió —dos mecanismos
+de extensión para el mismo hueco—, y el de la página ejecuta código con el origen y la cookie de la
+sesión.
 
 **D205 · La publicación no se reabre y la Etapa C sale del plan.** Se mantiene D173: lo que falta es
 un registro, no una capa. La consecuencia se asume en voz alta: sin registro los rangos no son
@@ -1468,11 +1471,11 @@ No cambia ninguna decisión; cambia el orden y se cierra un hueco de lectura.
 
 ## Cierre de M21 y respuestas a Q2 y Q8
 
-**D226 · La migración ocurre al abrir, en memoria, y el archivo no se reescribe (Q2).** Cada
-sesión conserva la versión con la que nació y sus registros nuevos siguen siendo válidos para esa
-versión; leer una sesión vieja no la reescribe y una bifurcación nace en la versión actual. El
-árbol entró en su propia versión (v2) y no en la de v1: añadir ids y cambiar la cabecera son dos
-cambios de formato distintos.
+**D226 · La migración ocurre al abrir, en memoria, y el archivo no se reescribe (Q2).** Cada sesión
+conserva la versión con la que nació y sus registros nuevos siguen siendo válidos para esa versión;
+leer una sesión vieja no la reescribe y una bifurcación nace en la versión actual. El árbol entró en
+su propia versión (v2) y no en la de v1: añadir ids y cambiar la cabecera son dos cambios de formato
+distintos.
 
 **D227 · El golden del replay es el `.jsonl` completo normalizado (Q8).** El fixture es guion del
 modelo y golden a la vez; antes de comparar se sustituyen ids de sesión, fechas e ids de tool call
@@ -1482,22 +1485,21 @@ registros y la auditoría, que es justo lo que M7 protege.
 ## Cierre de M24 y respuestas a Q18–Q21
 
 **D228 · Skills es una capacidad del núcleo conforme a Agent Skills.** Componente con puerto
-opcional, como `instructions`; el formato es el del estándar y no se extiende. No es un artefacto
-de perfil: una skill es dato, no código, y se lee sin aprobación por hash.
+opcional, como `instructions`; el formato es el del estándar y no se extiende. No es un artefacto de
+perfil: una skill es dato, no código, y se lee sin aprobación por hash.
 
 **D229 · Raíces y precedencia.** `.rorqual/skills` y `.agents/skills` desde el workspace hasta la
 raíz del proyecto (`.git`, archivo o directorio), y sólo el workspace sin marcador; después
-`<home>/skills` y `<usuario>/.agents/skills`. Proyecto gana a usuario, cercano a ancestro, y gana
-el primero con diagnóstico.
+`<home>/skills` y `<usuario>/.agents/skills`. Proyecto gana a usuario, cercano a ancestro, y gana el
+primero con diagnóstico.
 
 **D230 · Activación y permisos.** Catálogo en la sección `skills` (orden 200) y tool `load_skill`
-`seam`, sin aprobación. El id es el nombre del directorio. `allowed-tools` se conserva y **se
-ignora como autoridad**: ninguna skill amplía la política de la sesión.
+`seam`, sin aprobación. El id es el nombre del directorio. `allowed-tools` se conserva y **se ignora
+como autoridad**: ninguna skill amplía la política de la sesión.
 
 **D231 · Compactación.** El catálogo sobrevive por ser una sección `system`; el cuerpo es un tool
 result y la plantilla de resumen gana `## Loaded Skills` con la instrucción de recargar. No se
-protege el cuerpo ni se deduplica la activación; P33 queda por si la evidencia muestra
-degradación.
+protege el cuerpo ni se deduplica la activación; P33 queda por si la evidencia muestra degradación.
 
 **D232 · Superficies.** `/skills`, `/skills reload` y `/skill <nombre> [instrucciones]` en la CLI;
 web y ACP fuera de alcance porque el modelo ya carga con la tool y el transporte no gana nada.
@@ -1513,11 +1515,11 @@ scripts). Ninguna bloquea el uso actual y todas están anotadas con su palanca c
 
 ## Cierre de la Fase 16: D233–D238
 
-**D233 · El sandbox es un backend plugin detrás de `containment.confine`, no un puerto de host.**
-El núcleo conserva el contrato, el punto de enforcement y el fallo cerrado; el backend vive en
-`@rorqual/sandbox`, sin APIs de host, y el host lo monta. El `CommandRunner` sigue siendo el
-puerto de ejecución: el backend transforma el spec y no lo ejecuta. Un backend que no pueda
-envolver no cuenta como backend, y `PlatformCapabilities.sandbox` no cambia.
+**D233 · El sandbox es un backend plugin detrás de `containment.confine`, no un puerto de host.** El
+núcleo conserva el contrato, el punto de enforcement y el fallo cerrado; el backend vive en
+`@rorqual/sandbox`, sin APIs de host, y el host lo monta. El `CommandRunner` sigue siendo el puerto
+de ejecución: el backend transforma el spec y no lo ejecuta. Un backend que no pueda envolver no
+cuenta como backend, y `PlatformCapabilities.sandbox` no cambia.
 
 **D234 · bwrap en Linux; binarios del sistema, sin instalación ni bundle.** El probe es funcional,
 corre una vez al arrancar y cachea el veredicto en la fuente de `RootOptions`; sin binario o sin
@@ -1530,17 +1532,17 @@ fallback Landlock quedan en **P38**.
 allowlisted del modelo, no una contención de procesos. **P35**.
 
 **D236 · El reporte cubre efectos de archivo del harness y de los procesos hijos; no promete
-in-process ni red.** `full` significa que lo que el modo promete sobre archivos se aplica a `fs` y
-a cada proceso lanzado; `partial` queda para un backend que no cubra esa promesa; `none` sigue
-siendo el único grado de `full`, y el núcleo lo impone sin consultar al plugin. La documentación
-dice que artefactos in-process (D216) y red (**P35**) quedan fuera.
+in-process ni red.** `full` significa que lo que el modo promete sobre archivos se aplica a `fs` y a
+cada proceso lanzado; `partial` queda para un backend que no cubra esa promesa; `none` sigue siendo
+el único grado de `full`, y el núcleo lo impone sin consultar al plugin. La documentación dice que
+artefactos in-process (D216) y red (**P35**) quedan fuera.
 
-**D237 · Sin escalado por aprobación.** Una denegación del sandbox es terminal: no hay reintento
-más ancho autorizado por `approval`. Cambiar de modo exige una sesión nueva o el modo del store.
+**D237 · Sin escalado por aprobación.** Una denegación del sandbox es terminal: no hay reintento más
+ancho autorizado por `approval`. Cambiar de modo exige una sesión nueva o el modo del store.
 
-**D238 · Sin helpers nativos.** No hay launcher Landlock ni ACL de Windows: ambos exigen un
-binario por plataforma y un release que JSR no publica. Seatbelt usa el `sandbox-exec` del sistema
-y su verificación es **P40**; el contrato no cambia si llegan los helpers.
+**D238 · Sin helpers nativos.** No hay launcher Landlock ni ACL de Windows: ambos exigen un binario
+por plataforma y un release que JSR no publica. Seatbelt usa el `sandbox-exec` del sistema y su
+verificación es **P40**; el contrato no cambia si llegan los helpers.
 
 **Q2 y Q3 quedan respondidas en el contrato.** `.git` es escribible con el resto de la raíz
 `workspace-write` porque el backend es puro y no puede saber si existe; se documenta y el carveout
@@ -1567,8 +1569,8 @@ la serie `Q`; las de terminal, `T1`–`T5`.
 ## Etapa 27 — Fase 17. `fs` atómico, plugin-first y `apply_patch` (D240–D261)
 
 **D240 · Tres módulos y la presentación donde estaba.** `fs.ts` conserva capacidad y servicio,
-`fs-observation.ts` la política, `fs-tools.ts` las tools y `fs-local.ts` el backend;
-`tool-view.ts` sigue sin conocer `fs`.
+`fs-observation.ts` la política, `fs-tools.ts` las tools y `fs-local.ts` el backend; `tool-view.ts`
+sigue sin conocer `fs`.
 
 **D241 · La publicación atómica es del backend.** El puerto local usa temporal en el mismo
 directorio, `syncData`, `link` para crear sin pisar y `rename` para reemplazar; el modo POSIX se
@@ -1584,8 +1586,8 @@ son `waterfall`; sin decisión válida la mutación falla cerrada y un árbol si
 **D244 · No hay segunda política.** `approval` sigue siendo el único seam; la capacidad conserva
 `kind`, resumen y detalles.
 
-**D245 · La contención de `fs` es del backend.** `read-only` es invariante; el backend confinado
-se diseña en D258 y se implementa en P43; `shell` no cambia.
+**D245 · La contención de `fs` es del backend.** `read-only` es invariante; el backend confinado se
+diseña en D258 y se implementa en P43; `shell` no cambia.
 
 **D246 · Superficie nueva.** `make_dir`, `remove_path` (archivo o directorio vacío), `move_path`
 (sin sobrescribir), `create_symlink` (extremos dentro de roots) y bytes; cada operación es una
@@ -1594,8 +1596,8 @@ feature y una familia de tools, y un feature ausente no registra la tool.
 **D247 · Dos clases de aprobación.** `fs.write` para crear, reemplazar, editar, `mkdir`, symlink y
 bytes; `fs.delete` para `remove_path` y el origen de `move_path`; un `kind` sin regla pregunta.
 
-**D248 · §15 de la fase 10 sigue salvo el patch.** Entran `apply_patch` y su gramática; siguen
-fuera la fusión de ediciones (P42) y un endpoint HTTP de diff.
+**D248 · §15 de la fase 10 sigue salvo el patch.** Entran `apply_patch` y su gramática; siguen fuera
+la fusión de ediciones (P42) y un endpoint HTTP de diff.
 
 **D249 · `shell` y `web` se revisan, no se tocan.** La allowlist y el modo quedan en P46; el
 dictamen no cambia código.
@@ -1619,19 +1621,19 @@ guarda por versión opaca funciona.
 
 **D255 · El patch de Codex con la guarda de Rorqual.** Parser tolerante (espacios y heredoc),
 rechazo de `Environment ID`, matching con unicidad obligatoria, `Add` sin pisar ni crear padres,
-`Delete` solo archivos, `Move to:` sin sobrescribir, pre-validación completa, aplicación
-secuencial y `partial` sin rollback; límites de archivos y bytes.
+`Delete` solo archivos, `Move to:` sin sobrescribir, pre-validación completa, aplicación secuencial
+y `partial` sin rollback; límites de archivos y bytes.
 
 **D256 · Una sola aprobación `fs.patch`.** El input es `{ files }` y los detalles llevan el diff
 acotado por archivo; la clase es propia para que nadie apruebe parches por accidente.
 
-**D257 · El resultado del modelo se separa del diff.** `ToolDefinition.modelResult` proyecta lo
-que ve el modelo; el mensaje `tool` guarda el resultado completo en `toolResult`, que es metadato
-de UI y no viaja al proveedor; ACP, CLI y cliente web lo leen con caída al contenido.
+**D257 · El resultado del modelo se separa del diff.** `ToolDefinition.modelResult` proyecta lo que
+ve el modelo; el mensaje `tool` guarda el resultado completo en `toolResult`, que es metadato de UI
+y no viaja al proveedor; ACP, CLI y cliente web lo leen con caída al contenido.
 
 **D258 · La contención de `fs` es un backend confinado (P43).** Modo por llamada, `read-only`
-terminal sin escalado por aprobación, lecturas acotadas a roots, sin temporales fuera del
-workspace y la marca `[sandbox: …]`; el diseño queda cerrado, la implementación en P43.
+terminal sin escalado por aprobación, lecturas acotadas a roots, sin temporales fuera del workspace
+y la marca `[sandbox: …]`; el diseño queda cerrado, la implementación en P43.
 
 **D259 · P41 se retira.** El formateador es una autoextensión sobre los hooks de escritura; no es
 deuda del núcleo.
@@ -1640,9 +1642,9 @@ deuda del núcleo.
 usan la lectura de la misma llamada; la observación solo habilita y `rebased` informa el cambio
 externo. La fusión sigue en P42.
 
-**D261 · P46 rediseñada.** `shell` pierde la allowlist del provider y la puerta pasa a
-contención + aprobación; `web` conserva hosts hasta P35; la allowlist que quiera un usuario es una
-política de `approval` de una autoextensión.
+**D261 · P46 rediseñada.** `shell` pierde la allowlist del provider y la puerta pasa a contención +
+aprobación; `web` conserva hosts hasta P35; la allowlist que quiera un usuario es una política de
+`approval` de una autoextensión.
 
 **Verificación.** `deno task verify` en 0 con el código de salida real; la suite vigente es **1320**
 pruebas en Deno y el contrato de plataforma cubre la publicación atómica, los bytes, los
@@ -1658,8 +1660,8 @@ archivado.
 ## Etapa 28 — M17b se separa del REPL y de la TUI (D262)
 
 **D262 · M17b se reclasifica.** S1/S2 son un plan de extensión de M17, no una fase; S3/S4 son una
-propuesta de TUI. El REPL conserva el contrato línea entra, línea sale; la TUI sería un modo
-propio, no un flag. P16 deja de ser la bolsa de la TUI.
+propuesta de TUI. El REPL conserva el contrato línea entra, línea sale; la TUI sería un modo propio,
+no un flag. P16 deja de ser la bolsa de la TUI.
 
 **Validación.** Solo documentación: no cambia código, contratos, formato de sesión ni tests. No se
 ejecuta `deno task verify`; se comprueba que no quedan enlaces a `superficie-terminal.md` y que
@@ -1696,38 +1698,48 @@ comportamiento es que la suite deja de importar el ejemplo.
 
 ## Etapa 33 — Proveedores de modelo: decisiones (D265–D281)
 
-**D265 · Núcleo sin protocolos.** El kernel aporta registros, transporte, catálogo, caché y resolución; ningún dialecto ni proveedor concreto.
+**D265 · Núcleo sin protocolos.** El kernel aporta registros, transporte, catálogo, caché y
+resolución; ningún dialecto ni proveedor concreto.
 
-**D266 · Un plugin por proveedor.** `llm-openai` y `llm-openrouter` como paquetes; cada uno aporta dialecto, ruta, catálogo y `connect`.
+**D266 · Un plugin por proveedor.** `llm-openai` y `llm-openrouter` como paquetes; cada uno aporta
+dialecto, ruta, catálogo y `connect`. (D313 lo reemplaza: un solo `@rorqual/providers` con un
+subpath por proveedor.)
 
-**D267 · Dialectos base y dialecto de OpenRouter.** `openai-chat`/`openai-responses` base; `openrouter-chat` propio porque el sobre difiere del compatible.
+**D267 · Dialectos base y dialecto de OpenRouter.** `openai-chat`/`openai-responses` base;
+`openrouter-chat` propio porque el sobre difiere del compatible.
 
-**D268 · Ref sin eje de variantes.** `ModelRef { provider, model }` con string exacto; sin `variant`.
+**D268 · Ref sin eje de variantes.** `ModelRef { provider, model }` con string exacto; sin
+`variant`.
 
-**D269 · Variantes de OpenRouter.** Catálogo = entradas propias (también las deprecadas); ruteo = sufijos validados; presets = string opaco con advertencia.
+**D269 · Variantes de OpenRouter.** Catálogo = entradas propias (también las deprecadas); ruteo =
+sufijos validados; presets = string opaco con advertencia.
 
-**D270 · Catálogo.** Snapshot pineado + `connect` explícito + `on-connect` opt-in; models.dev como fallback campo a campo.
+**D270 · Catálogo.** Snapshot pineado + `connect` explícito + `on-connect` opt-in; models.dev como
+fallback campo a campo.
 
-**D271 · Selección de dialecto.** Chat por defecto; responses si el modelo lo permite o lo exige; `--dialect` explícito; sin fallback silencioso.
+**D271 · Selección de dialecto.** Chat por defecto; responses si el modelo lo permite o lo exige;
+`--dialect` explícito; sin fallback silencioso.
 
-**D272 · Procedencia y transcript.** Modelo, dialecto, proveedor servido, tier de servicio, hash de catálogo y replay en el `.jsonl`; cabecera en su primera versión.
+**D272 · Procedencia y transcript.** Modelo, dialecto, proveedor servido, tier de servicio, hash de
+catálogo y replay en el `.jsonl`; cabecera en su primera versión.
 
-**D273 · Presets.** Aceptados como opacos; no se inspeccionan sin management key; se documenta que pueden traer tools que se unen a los del request.
+**D273 · Presets.** Aceptados como opacos; no se inspeccionan sin management key; se documenta que
+pueden traer tools que se unen a los del request.
 
-**D274 · Nivel 3.** Plugins de proceso y artefactos con transporte de mismo origen; duplicados fallan; aprobación con red.
-
+**D274 · Nivel 3.** Plugins de proceso y artefactos con transporte de mismo origen; duplicados
+fallan; aprobación con red.
 
 **D275 · El contrato lleva la elección.** `LlmRequest` gana `model?: ModelRef` y la raíz monta
-`models`, no `llm`: `RootOptions.models` reemplaza `RootOptions.llm`. La sesión monta un `llm`
-atado a su ref que rellena `model` cuando el consumidor no lo pone y proyecta `LlmModelInfo`, así
-que el agente, la compactación, el subagente y el medidor no cambian de firma. Es la forma de DSH
-—servicio neutral en el proceso, selección como dato— con la diferencia de que Rorqual ata la ref
-por sesión para no tocar a los consumidores. `--provider`, `--model` y `--dialect` son flags raíz
-y viajan en `Selection.root.llm`.
+`models`, no `llm`: `RootOptions.models` reemplaza `RootOptions.llm`. La sesión monta un `llm` atado
+a su ref que rellena `model` cuando el consumidor no lo pone y proyecta `LlmModelInfo`, así que el
+agente, la compactación, el subagente y el medidor no cambian de firma. Es la forma de DSH —servicio
+neutral en el proceso, selección como dato— con la diferencia de que Rorqual ata la ref por sesión
+para no tocar a los consumidores. `--provider`, `--model` y `--dialect` son flags raíz y viajan en
+`Selection.root.llm`.
 
-**D276 · Perfil v3 y sesión v7, sin migración.** El perfil gana `llm: { provider, model }` de
-primer nivel y sube a v3; la cabecera de sesión sube a v7 con `model` y `catalog`. `.rorqual` se
-puede descartar, así que no hay lectores de v2 ni de v6 ni código de migración.
+**D276 · Perfil v3 y sesión v7, sin migración.** El perfil gana `llm: { provider, model }` de primer
+nivel y sube a v3; la cabecera de sesión sube a v7 con `model` y `catalog`. `.rorqual` se puede
+descartar, así que no hay lectores de v2 ni de v6 ni código de migración.
 
 **D277 · Una sola fuente de metadata.** `ModelInfo` (ref, ventana, salida máxima, endpoints,
 parámetros, procedencia) es la fuente; `llm.model` es su proyección —`name` y `contextWindow`— y
@@ -1735,28 +1747,28 @@ parámetros, procedencia) es la fuente; `llm.model` es su proyección —`name` 
 
 **D278 · La credencial falla al usar.** `CredentialRef` es una lista de variables resueltas en
 orden; sin ninguna, la llamada falla con `missing_credential` nombrando todas. La ruta queda
-registrada y el catálogo navegable. Reabrir una sesión cuyo plugin no está montado lee el
-historial y falla al correr, no al abrir.
+registrada y el catálogo navegable. Reabrir una sesión cuyo plugin no está montado lee el historial
+y falla al correr, no al abrir.
 
 **D279 · `providers` es un comando, no un modo.** `rorqual providers list` y
-`rorqual providers connect <id>` antes del modo, con posicionales acotados a los comandos: la
-regla de `ask` —sin posicionales— queda acotada a los modos, y `ask` se ajusta a D275. La
-superficie no escribe: `models.connect(id)` baja, valida y persiste en `llm.cache`; si la red o el
-esquema fallan, conserva el snapshot y no hay escritura parcial.
+`rorqual providers connect <id>` antes del modo, con posicionales acotados a los comandos: la regla
+de `ask` —sin posicionales— queda acotada a los modos, y `ask` se ajusta a D275. La superficie no
+escribe: `models.connect(id)` baja, valida y persiste en `llm.cache`; si la red o el esquema fallan,
+conserva el snapshot y no hay escritura parcial.
 
-**D280 · El transporte no reintenta.** Timeout, abort, framing y una línea de auditoría por
-petición —ruta, origen, modelo, estado— sin cuerpo y sin aprobación por llamada, porque la ruta la
-elige el operador. El reintento queda como capacidad aparte (P56). Es lo que hace DSH: su servicio
-nunca re-ejecuta.
+**D280 · El transporte no reintenta.** Timeout, abort, framing y una línea de auditoría por petición
+—ruta, origen, modelo, estado— sin cuerpo y sin aprobación por llamada, porque la ruta la elige el
+operador. El reintento queda como capacidad aparte (P56). Es lo que hace DSH: su servicio nunca
+re-ejecuta.
 
-**D281 · Credenciales guardadas.** `CredentialRef` es `{ store?, file?, env? }` y se resuelve en
-ese orden; un valor vacío cuenta como ausente. El almacén vive en `<home>/credentials.json`, con
-`0600` y escritura atómica, y nunca en el workspace. `rorqual providers login <ruta>` pide el
-secreto sin eco y `providers logout` lo borra; `providers list` y `--show` dicen si está
-configurada, de dónde viene y si es escribible, nunca el valor. El almacén no es un servicio del
-árbol: lo recibe `models` desde el host y lo usa el transporte, así que ningún artefacto puede
-inyectarlo. Keychain del SO y OAuth quedan para P57. Es la forma de DSH —refs por nombre, el valor
-guardado gana sobre el entorno, `describe` sin valores— sin heredar su almacén de configuración.
+**D281 · Credenciales guardadas.** `CredentialRef` es `{ store?, file?, env? }` y se resuelve en ese
+orden; un valor vacío cuenta como ausente. El almacén vive en `<home>/credentials.json`, con `0600`
+y escritura atómica, y nunca en el workspace. `rorqual providers login <ruta>` pide el secreto sin
+eco y `providers logout` lo borra; `providers list` y `--show` dicen si está configurada, de dónde
+viene y si es escribible, nunca el valor. El almacén no es un servicio del árbol: lo recibe `models`
+desde el host y lo usa el transporte, así que ningún artefacto puede inyectarlo. Keychain del SO y
+OAuth quedan para P57. Es la forma de DSH —refs por nombre, el valor guardado gana sobre el entorno,
+`describe` sin valores— sin heredar su almacén de configuración.
 
 **Dos correcciones que salieron de mirar DSH.** La credencial no puede fallar al montar: DSH
 registra la ruta, deja el catálogo navegable y falla en la llamada con `MISSING_CREDENTIAL`. Y el
@@ -1780,21 +1792,35 @@ resuelven, que no quedan referencias a D233–D242 salvo la nota de numeración 
 
 ## Etapa 40 — M3: `llm-openrouter` y el turno en el transcript
 
-**D282 · `--routing` es azúcar de línea de comandos.** Agrega sufijos al string exacto de `--model` y no se persiste como campo aparte; el lanzador solo compone y el plugin valida el conjunto cerrado (D269). `--routing` sin `--model` es error de uso.
+**D282 · `--routing` es azúcar de línea de comandos.** Agrega sufijos al string exacto de `--model`
+y no se persiste como campo aparte; el lanzador solo compone y el plugin valida el conjunto cerrado
+(D269). `--routing` sin `--model` es error de uso.
 
-**D283 · El transcript sella cada turno.** `LlmResponse.served` lo aporta el dialecto (proveedor servido, tier, coste, generación); el resolutor lo sella en `LlmResponse.turn` con la ref pedida y el dialecto, y el loop lo copia a `Message.turn`. Ausente es «no reportado», nunca cero; el coste no se recalcula con una tabla (P55).
+**D283 · El transcript sella cada turno.** `LlmResponse.served` lo aporta el dialecto (proveedor
+servido, tier, coste, generación); el resolutor lo sella en `LlmResponse.turn` con la ref pedida y
+el dialecto, y el loop lo copia a `Message.turn`. Ausente es «no reportado», nunca cero; el coste no
+se recalcula con una tabla (P55).
 
-**D284 · El plugin puede resolver sin entrada.** `ModelCatalogSource.entryFor` devuelve `undefined` para un string que el plugin acepta sin metadata —un preset opaco— y `warnings(model)` aporta avisos que no cambian la resolución (`:online`, `:thinking`, `:extended`, presets). Sin esa vía, un preset fallaría con `unknown_model`; una variante de catálogo ausente sigue fallando cerrada.
+**D284 · El plugin puede resolver sin entrada.** `ModelCatalogSource.entryFor` devuelve `undefined`
+para un string que el plugin acepta sin metadata —un preset opaco— y `warnings(model)` aporta avisos
+que no cambian la resolución (`:online`, `:thinking`, `:extended`, presets). Sin esa vía, un preset
+fallaría con `unknown_model`; una variante de catálogo ausente sigue fallando cerrada.
 
 ## Etapa 41 — M4a: `llm-google` y el dialecto nativo de Gemini
 
-**D285 · Sin id de tool call en Gemini.** **Retirada por D302.** El dialecto usa el `id` del modelo cuando viene y si no sintetiza `gcall_<n>`; el `functionResponse` se empareja por `name`. Interactions siempre entrega `id` y la retira.
+**D285 · Sin id de tool call en Gemini.** **Retirada por D302.** El dialecto usa el `id` del modelo
+cuando viene y si no sintetiza `gcall_<n>`; el `functionResponse` se empareja por `name`.
+Interactions siempre entrega `id` y la retira.
 
-**D286 · Razonamiento fuera de v1 en M4.** `anthropic-messages` envía `thinking: { type: "disabled" }` salvo override y no produce sobre de replay (P54). Google sale de esta decisión con D302: sus pasos `thought` sí viajan en un sobre.
+**D286 · Razonamiento fuera de v1 en M4.** `anthropic-messages` envía
+`thinking: { type: "disabled" }` salvo override y no produce sobre de replay (P54). Google sale de
+esta decisión con D302: sus pasos `thought` sí viajan en un sobre.
 
 ## Etapa 42 — M4b: `llm-anthropic` y el cierre de M4
 
-**D287 · Bedrock entra por gateway.** La ruta `openai-compatible` contra un gateway cubre Bedrock en v1; el paquete nativo con SigV4 y `aws-eventstream` queda en P50 y no se promete. Cierra la contradicción entre §10 y la deuda P50.
+**D287 · Bedrock entra por gateway.** La ruta `openai-compatible` contra un gateway cubre Bedrock en
+v1; el paquete nativo con SigV4 y `aws-eventstream` queda en P50 y no se promete. Cierra la
+contradicción entre §10 y la deuda P50.
 
 ## Prototipo A2UI — contrato fijado (D288)
 
@@ -2134,15 +2160,15 @@ pasa a normalizar, validar, filtrar y serializar una sola ref; el alta manda `{ 
 **El tema es el kit de A2UI.** `web/basic/themes.css` y `web/basic/themes.js` son copias fieles del
 contrato v2 servido; `check:themes` comparaba las copias de los dos clientes y el catálogo, y
 comprobaba que el shell cargara el contrato y el boot (la tarea se retiró con el generador; el
-contrato vigente está en la [especificación del kit](a2ui/kit.md)). La pestaña Tema
-muestra las cinco paletas con su procedencia y el modo claro/oscuro como decisiones independientes,
-como el contrato: `data-tema` elige la paleta y `data-theme` el modo. `theme.js` es un script
-clásico del `<head>` —la CSP no permite scripts en línea— que aplica el par guardado antes del
-primer pintado; las claves son `rorqual-tema` (la del kit) y `rorqual-tema-modo`. `styles.css`
-adopta los tokens del kit —tipografía, espaciado, radios, sombras— y los roles de color, con alias
-locales para no reescribir las reglas; los colores literales del shell pasan a los roles
-(`danger-weak`, `warning-weak`, `accent-weak`, `shadow-1/2`). El alta, el detalle y Ajustes usan el
-mismo diálogo nativo y el mismo kit.
+contrato vigente está en la [especificación del kit](a2ui/kit.md)). La pestaña Tema muestra las
+cinco paletas con su procedencia y el modo claro/oscuro como decisiones independientes, como el
+contrato: `data-tema` elige la paleta y `data-theme` el modo. `theme.js` es un script clásico del
+`<head>` —la CSP no permite scripts en línea— que aplica el par guardado antes del primer pintado;
+las claves son `rorqual-tema` (la del kit) y `rorqual-tema-modo`. `styles.css` adopta los tokens del
+kit —tipografía, espaciado, radios, sombras— y los roles de color, con alias locales para no
+reescribir las reglas; los colores literales del shell pasan a los roles (`danger-weak`,
+`warning-weak`, `accent-weak`, `shadow-1/2`). El alta, el detalle y Ajustes usan el mismo diálogo
+nativo y el mismo kit.
 
 **Validación.** `deno task check`, `check:themes`, `test` (1557), `test:node` (1557) y `smoke:web`
 (36 comprobaciones) en 0. `deno lint` de los archivos tocados en 0; el lint completo sigue
@@ -2216,19 +2242,35 @@ modelo listo. Un test de `hosts/deno` repite alta, `connect`, default y reinicio
 
 ## Etapa 43 — `llm-google`: Interactions stateless
 
-**D302 · Google habla Interactions stateless.** `google-interactions` sobre `POST /v1/interactions`, `store: false` y la historia en `input` como pasos; tools `{type: "function"}`; `function_call`/`function_result` con id del proveedor; stream con `step.delta` e `interaction.completed`; replay solo con los pasos `thought`. Retira GenerateContent y D285; corrige D286.
+**D302 · Google habla Interactions stateless.** `google-interactions` sobre `POST /v1/interactions`,
+`store: false` y la historia en `input` como pasos; tools `{type: "function"}`;
+`function_call`/`function_result` con id del proveedor; stream con `step.delta` e
+`interaction.completed`; replay solo con los pasos `thought`. Retira GenerateContent y D285; corrige
+D286.
 
 ## La auditoría del transporte es opt-in
 
-**D303 · La auditoría es opt-in.** La línea de auditoría del transporte solo se imprime con `--verbose`: es un flag raíz del lanzador que llega al host por el layout. Sin él competía con la conversación en `repl`, `ask`, `serve` y el web. Los errores HTTP siguen yendo al log con `onResponseError`.
+**D303 · La auditoría es opt-in.** La línea de auditoría del transporte solo se imprime con
+`--verbose`: es un flag raíz del lanzador que llega al host por el layout. Sin él competía con la
+conversación en `repl`, `ask`, `serve` y el web. Los errores HTTP siguen yendo al log con
+`onResponseError`.
 
 ## Etapa 44 — M1c: OpenAI prefiere Responses
 
-**D304 · OpenAI: Responses primero.** `openai-auto` prefiere `/v1/responses` —function tools con `reasoning_effort`, items y sobre de razonamiento— y cae a Chat Completions cuando la ruta o el modelo no lo hablan. La ruta declara sus endpoints (`openai` habla los dos; `openai-compatible` solo chat) y el dialecto intersecta techo y modelo: puede ofrecer menos que el modelo, nunca más. `--dialect` explícito manda.
+**D304 · OpenAI: Responses primero.** `openai-auto` prefiere `/v1/responses` —function tools con
+`reasoning_effort`, items y sobre de razonamiento— y cae a Chat Completions cuando la ruta o el
+modelo no lo hablan. La ruta declara sus endpoints (`openai` habla los dos; `openai-compatible` solo
+chat) y el dialecto intersecta techo y modelo: puede ofrecer menos que el modelo, nunca más.
+`--dialect` explícito manda.
 
 ## Ajustes con pestaña Proveedores
 
-**D305 · Ajustes con pestaña Proveedores.** El proveedor no es una ventana aparte: es un ajuste. La pestaña **Proveedores** vuelve a Ajustes, con lista y editor inline —modelo predeterminado, una fila por proveedor, API key como único campo visible y endpoint/referencia detrás de «Avanzado»—; el alta crea, guarda la credencial y conecta en una operación. `web-a2ui` gana la misma ventana y pierde los selectores de tema del topbar. La ventana y el panel comparten hojas servidas en `/lib/` y los dos clientes las cargan; el primer arranque no abre un modal, deja un aviso que lleva a Ajustes.
+**D305 · Ajustes con pestaña Proveedores.** El proveedor no es una ventana aparte: es un ajuste. La
+pestaña **Proveedores** vuelve a Ajustes, con lista y editor inline —modelo predeterminado, una fila
+por proveedor, API key como único campo visible y endpoint/referencia detrás de «Avanzado»—; el alta
+crea, guarda la credencial y conecta en una operación. `web-a2ui` gana la misma ventana y pierde los
+selectores de tema del topbar. La ventana y el panel comparten hojas servidas en `/lib/` y los dos
+clientes las cargan; el primer arranque no abre un modal, deja un aviso que lleva a Ajustes.
 
 ## Shell del cliente `web-a2ui` (D306)
 
@@ -2363,11 +2405,11 @@ en la composición—; `--approve-all` es un flag del lanzador que pisa ese valo
 permite `rorqual --approve-all repl` sobre el perfil `dev`. La composición `a2ui` pone `auto: true`
 cuando el perfil no lo declara: el default es del producto A2UI, no del home, así que un
 `profiles/a2ui/profile.json` sembrado antes de este cambio también lo recibe: la siembra de fábrica
-es no destructiva y el default no vive en el archivo del home. El lanzador lo anuncia al arrancar leyendo lo montado —no la selección,
-porque el default no está en la línea de comandos—, la vista de la sesión publica
-`approvalMode: "ask" | "auto"` y la cabecera de ambos clientes agrega «sin aprobaciones». El store
-lleva el modo como dato de lanzamiento, así que una sesión **cerrada** también lo informa —la
-montada informa su estado vivo— y el rótulo no desaparece al recargar.
+es no destructiva y el default no vive en el archivo del home. El lanzador lo anuncia al arrancar
+leyendo lo montado —no la selección, porque el default no está en la línea de comandos—, la vista de
+la sesión publica `approvalMode: "ask" | "auto"` y la cabecera de ambos clientes agrega «sin
+aprobaciones». El store lleva el modo como dato de lanzamiento, así que una sesión **cerrada**
+también lo informa —la montada informa su estado vivo— y el rótulo no desaparece al recargar.
 
 **Lo que se asume.** Autorizar sin preguntar es una decisión de despliegue visible, no un permiso
 nuevo: el `fs`, la allowlist del `shell` y la red no cambian, y la aprobación nunca fue contención
@@ -2426,13 +2468,13 @@ trabajo de extracción; el paquete de protocolo solo existía para desacoplarlo 
 cliente, no tiene consumidor. El proyecto es de un solo desarrollador y la prioridad es publicar:
 cada paquete y cada publicación que no tenga un consumidor concreto retrasa el release. Node y Bun
 comparten registro y Bun reutiliza las APIs de Node, así que un solo paquete npm cubre los dos
-arneses sin duplicar la plataforma. El SDK embebido sigue siendo la pieza de librería y el consumidor
-que justifica que `platform-*` sea público.
+arneses sin duplicar la plataforma. El SDK embebido sigue siendo la pieza de librería y el
+consumidor que justifica que `platform-*` sea público.
 
 **Lo que se asume.** El consumidor del SDK aporta `Llm`, tools, política y la resolución de
-aprobaciones; el CLI conserva los defaults del producto. Los clientes web siguen siendo assets de los
-arneses y su empaquetado se decide aparte; hasta entonces, `harness-deno` no se puede publicar en
-JSR. El `openapi.json` no es un paquete ni una dependencia de runtime.
+aprobaciones; el CLI conserva los defaults del producto. Los clientes web siguen siendo assets de
+los arneses y su empaquetado se decide aparte; hasta entonces, `harness-deno` no se puede publicar
+en JSR. El `openapi.json` no es un paquete ni una dependencia de runtime.
 
 **Validación.** No aplica: es una decisión de alcance y empaquetado. Se verifica cuando el release
 publique los artefactos del mapa y la instalación limpia en Deno, Node y Bun pase.
@@ -2443,11 +2485,11 @@ publique los artefactos del mapa y la instalación limpia en Deno, Node y Bun pa
 arnés los descubre al arrancar.** Reemplaza la parte de web de D311. Los dos paquetes se publican en
 JSR y npm, contienen su modo, sus assets y una copia de los compartidos `/lib/*`, y no son
 dependencias de `harness-deno`/`harness-node`. El `bin` intenta importarlos; si están, registra su
-modo y su tabla de assets; si no, el CLI arranca sin esa UI. En npm son peer dependencies opcionales;
-en Deno/JSR el usuario tiene que `deno add jsr:@rorqual/web-basic` (JSR no tiene peer opcional). Si
-los dos están instalados y sus copias de `/lib/*` difieren, el arranque falla cerrado. La duplicación
-es deuda: `@rorqual/webui` será el paquete de los compartidos y los dos dependerán de él. El CLI
-base se publica sin web; P10.6 no queda bloqueado por los assets.
+modo y su tabla de assets; si no, el CLI arranca sin esa UI. En npm son peer dependencies
+opcionales; en Deno/JSR el usuario tiene que `deno add jsr:@rorqual/web-basic` (JSR no tiene peer
+opcional). Si los dos están instalados y sus copias de `/lib/*` difieren, el arranque falla cerrado.
+La duplicación es deuda: `@rorqual/webui` será el paquete de los compartidos y los dos dependerán de
+él. El CLI base se publica sin web; P10.6 no queda bloqueado por los assets.
 
 **Por qué.** El CLI base debe publicarse ya; los assets web eran el último bloqueo de los arneses.
 Hacer la UI opcional saca ese bloqueo, deja el CLI pequeño y permite instalar solo el cliente que se
@@ -2457,12 +2499,53 @@ acota con la comprobación de cuerpos y se elimina con `@rorqual/webui`. JSR pub
 que no tiene es una dependencia opcional de primera clase, y eso se documenta como paso de
 instalación en Deno.
 
-**Lo que se asume.** El auto-descubrimiento es observable: `--help` y `--list-modes` muestran solo lo
-instalado y una pista de instalación. Una versión incompatible o una copia divergente de `/lib/*`
-falla con un mensaje claro; no se ignora. El CLI base no trae UI y la documentación lo dice. La deuda
-`webui` se cierra cuando ninguno de los dos clientes tenga copia propia de `/lib/*` y el arnés sirva
-una sola tabla compartida.
+**Lo que se asume.** El auto-descubrimiento es observable: `--help` y `--list-modes` muestran solo
+lo instalado y una pista de instalación. Una versión incompatible o una copia divergente de `/lib/*`
+falla con un mensaje claro; no se ignora. El CLI base no trae UI y la documentación lo dice. La
+deuda `webui` se cierra cuando ninguno de los dos clientes tenga copia propia de `/lib/*` y el arnés
+sirva una sola tabla compartida.
 
 **Validación.** No aplica: es una decisión de empaquetado. Se verifica con el CLI instalado sin web,
-con `web-basic`, con `web-a2ui`, con los dos, con una versión incompatible y con `/lib/*` divergente,
-en Deno, Node y Bun.
+con `web-basic`, con `web-a2ui`, con los dos, con una versión incompatible y con `/lib/*`
+divergente, en Deno, Node y Bun.
+
+## Un paquete de proveedores y el arnés Node+Bun completo (D313)
+
+**D313 · Los cuatro proveedores de primera parte son un solo paquete `@rorqual/providers`; el
+despliegue de proveedores y su auditoría viven en él; y `@rorqual/harness-node` publica el arnés de
+Bun en `./bun` con dos `bin`.** Reemplaza D266 y completa D311. `@rorqual/providers` exporta `"."`
+(`providerDeployment`, `migrateProviderCache` y `llmAudit`) y un subpath por proveedor (`./openai`,
+`./openrouter`, `./anthropic`, `./google`); `./openrouter` reutiliza `./openai`. Los arneses dejan
+de importar archivos fuera de su paquete: el despliegue y la auditoría salen de `hosts/shared/` y
+entran en el paquete. `@rorqual/harness-bun` deja de existir: `hosts/node` publica `"."` (Node) y
+`"./bun"` (Bun), con los `bin` `rorqual` y `rorqual-bun`, y el arnés de Bun importa
+`@rorqual/platform-bun`. Los ocho paquetes npm publican JavaScript con declaraciones en `dist/`
+(`tools/build-npm.ts`); los que no van a JSR declaran `"publish": false` y el chequeo de versión lo
+exige.
+
+**Por qué.** El mapa de `distribucion.md` decía diez paquetes y quince publicaciones, pero el árbol
+tenía catorce paquetes base: `harness-bun` seguía existiendo y los cuatro `llm-*` no estaban en el
+mapa. Además, `deno publish --dry-run` de los tres arneses terminaba en 0 con un artefacto roto: los
+`root.ts` importaban `../../shared/provider-deployment.ts`, que no se publica. Lo que se lee no era
+lo que corría. Un solo paquete de proveedores alinea el mapa con D311, elimina la copia de
+despliegue fuera de paquete y deja una sola frontera para el flag de slow types. Los `bin` y el
+build npm son lo que P10.6 nombra; sin ellos, `npm install @rorqual/harness-node` no arranca.
+
+**Lo que se asume.** El consumidor de un proveedor importa su subpath, no la raíz. Un `bin` comparte
+paquete con su arnés y cada runtime importa el subpath que le corresponde. La política de slow types
+es explícita: `@rorqual/harness` y `@rorqual/providers` publican con `--allow-slow-types`; el resto
+publica sin el flag. Los clientes web exportan TypeScript por ahora: su build npm no entra en este
+cambio.
+
+**Validación.** `deno task verify` en 0; `deno task build:npm` construye los ocho artefactos;
+`deno publish --dry-run` de cada paquete JSR en 0, con `--allow-slow-types` en el arnés y en
+proveedores; el publish desde la raíz simula los nueve paquetes JSR y omite los tres npm-only;
+`npm pack` de los ocho, instalación limpia en un directorio vacío, `tsc` de un consumidor con
+`skipLibCheck: false`, import de `@rorqual/harness`, `@rorqual/harness-node`, su subpath `./bun` y
+los subpaths de proveedores, y `rorqual --help`, `--version` y `--list-modes` desde el artefacto
+instalado.
+
+**Deuda.** La copia de `/lib/*` hasta `@rorqual/webui`; el build npm de los web (hoy TypeScript); el
+script de release (la matriz de `distribucion.md` §8 se ejecuta completa a mano hasta que exista);
+el `--allow-slow-types` mientras la ampliación de `@stroma/core` no tenga una forma que JSR acepte y
+la API de proveedores no declare sus tipos; y SDK-1.

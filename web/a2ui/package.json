@@ -23,9 +23,22 @@
     "app.js",
     "fixture.js",
     "lib/",
-    "LICENSE"
+    "LICENSE",
+    "README.md"
   ],
   "engines": {
     "node": ">=24"
+  },
+  "peerDependencies": {
+    "@rorqual/harness": "0.1.0",
+    "@rorqual/launcher": "0.1.0"
+  },
+  "peerDependenciesMeta": {
+    "@rorqual/harness": {
+      "optional": true
+    },
+    "@rorqual/launcher": {
+      "optional": true
+    }
   }
 }

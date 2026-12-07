@@ -738,7 +738,7 @@ export interface ModelCatalogSource {
    * traduce un alias del proveedor al id canónico de models.dev.
    */
   readonly modelsDev?: ModelsDevMapping
-  /** Procedencia global del snapshot pineado (`llm-openai@0.1.0`, `models.dev@2026-11`, …). */
+  /** Procedencia global del snapshot pineado (`providers/openai@0.1.0`, `models.dev@2026-11`, …). */
   readonly provenance?: string
   /** Hash del snapshot pineado, si el plugin lo trae; `providers list` lo publica. */
   readonly hash?: string
@@ -2699,14 +2699,17 @@ export type HttpPipeline = readonly string[]
  * obligatorio en toda composición (§7, regla 5). Provisional (D179): la forma se completa
  * con la fase de protocolo.
  */
+/** Cabeceras de la respuesta HTTP: el subconjunto que Deno y Node tipan igual. */
+export type HttpHeaders = Readonly<Record<string, string>>
+
 export interface HttpWire {
   error(
     code: string,
     message: string,
     status?: number,
-    headers?: HeadersInit,
+    headers?: HttpHeaders,
   ): Response
-  json(status: number, body: unknown, headers?: HeadersInit): Response
+  json(status: number, body: unknown, headers?: HttpHeaders): Response
 }
 
 /** Hecho de observación por petición atendida y por denegación. Provisional (D179). */

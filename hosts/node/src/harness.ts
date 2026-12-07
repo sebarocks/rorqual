@@ -1,22 +1,18 @@
-/** Arnés de Node: puertos del host, modos por defecto y driver por señal (M15.2). */
+/**
+ * Arnés pre-compuesto para Node y Bun: puertos del host, modos por defecto y driver por señal
+ * (M15.2, D313).
+ *
+ * `@rorqual/harness-node` publica el arnés de Node en la raíz y el de Bun en `./bun`; los dos
+ * comparten esta factoría y solo cambian los puertos de `HostPlatform`.
+ */
 import { type OutputPort, profileReader, resolveHome } from "@rorqual/harness"
 import { defaultModes, mergeModes, signalDriver, type WebAddon } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
-import {
-  nodeEnvironment,
-  nodeExtensionStore,
-  nodePathPort,
-  nodePathStyle,
-  nodeReadSecret,
-  nodeServe,
-  nodeSessionFileSystem,
-  nodeStdin,
-  nodeTerminal,
-} from "@rorqual/platform-node"
 import { createAssetHandler } from "./assets.ts"
+import { bunPlatform, type HostPlatform, nodePlatform } from "./platform.ts"
 import process from "node:process"
 
-export interface NodeHarnessOptions {
+export interface HarnessOptions {
   /**
    * Salida del host; por defecto, `console.log`.
    *
@@ -46,26 +42,30 @@ export interface NodeHarnessOptions {
 }
 
 /** Marcador de entrada: solo tiene sentido con un terminal interactivo en ambos extremos. */
-const NODE_INTERACTIVE = process.stdin.isTTY === true && process.stdout.isTTY === true
+const INTERACTIVE = process.stdin.isTTY === true && process.stdout.isTTY === true
 
-export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<LauncherPorts> {
+/** Factoría compartida: el host aporta los puertos y el paquete el resto del arnés. */
+function createHarness(
+  platform: HostPlatform,
+  options: HarnessOptions = {},
+): Harness<LauncherPorts> {
   const workspace = options.workspace ?? process.cwd()
   const home = options.home ??
     resolveHome({
-      environment: nodeEnvironment(),
+      environment: platform.environment(),
       cwd: workspace,
-      pathStyle: nodePathStyle,
+      pathStyle: platform.pathStyle,
     })
   const profiles = home === undefined
     ? undefined
-    : profileReader({ fileSystem: nodeSessionFileSystem, home, pathStyle: nodePathStyle })
+    : profileReader({ fileSystem: platform.sessionFileSystem, home, pathStyle: platform.pathStyle })
   // El modo `profile` instala artefactos en el perfil sin montar sesión; el store se resuelve
   // sobre el home (el perfil nunca se mueve con `--local`, D119) y no sobre el layout del lanzador.
-  const extensionStore = home === undefined ? undefined : nodeExtensionStore({ home })
+  const extensionStore = home === undefined ? undefined : platform.extensionStore({ home })
   const base: OutputPort = options.output ?? ((line: string) => console.log(line))
   const chunk = base.write ?? ((text: string) => process.stdout.write(text))
   // Un terminal pinta trozos; una tubería solo líneas, así que no adjunta `write`.
-  const output: OutputPort = NODE_INTERACTIVE
+  const output: OutputPort = INTERACTIVE
     ? Object.assign((line: string) => base(line), { write: chunk })
     : base
   // El registro base no incluye web; los addons descubiertos aportan su modo y sus assets. Sin
@@ -74,20 +74,20 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
   const modes = mergeModes(defaultModes(), addons)
   const assets = createAssetHandler(addons)
   return {
-    name: "node",
+    name: platform.name,
     ports: {
-      sessionFileSystem: nodeSessionFileSystem,
+      sessionFileSystem: platform.sessionFileSystem,
       workspace,
-      pathStyle: nodePathStyle,
-      pathPort: nodePathPort,
+      pathStyle: platform.pathStyle,
+      pathPort: platform.pathPort,
       ...(home === undefined ? {} : { home }),
       output,
       diagnostics: options.diagnostics ?? ((line: string) => console.error(line)),
-      ...(NODE_INTERACTIVE ? { write: chunk } : {}),
-      stdin: nodeStdin,
-      readSecret: nodeReadSecret,
-      terminal: nodeTerminal,
-      serve: nodeServe,
+      ...(INTERACTIVE ? { write: chunk } : {}),
+      stdin: platform.stdin,
+      readSecret: platform.readSecret,
+      terminal: platform.terminal,
+      serve: platform.serve,
       ...(assets === undefined ? {} : { assets }),
       ...(extensionStore === undefined ? {} : { extensionStore }),
       importer: (url: string) => import(url),
@@ -97,4 +97,20 @@ export function createNodeHarness(options: NodeHarnessOptions = {}): Harness<Lau
     driver: signalDriver,
     ...(profiles === undefined ? {} : { profiles }),
   }
+}
+
+/** Opciones del arnés de Node; alias histórico del paquete. */
+export type NodeHarnessOptions = HarnessOptions
+
+/** Opciones del arnés de Bun. */
+export type BunHarnessOptions = HarnessOptions
+
+/** Arnés de Node. */
+export function createNodeHarness(options: HarnessOptions = {}): Harness<LauncherPorts> {
+  return createHarness(nodePlatform, options)
+}
+
+/** Arnés de Bun. */
+export function createBunHarness(options: HarnessOptions = {}): Harness<LauncherPorts> {
+  return createHarness(bunPlatform, options)
 }

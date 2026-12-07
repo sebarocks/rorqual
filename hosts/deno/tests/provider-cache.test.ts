@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert"
 import type { LlmCache } from "@rorqual/harness"
-import { migrateProviderCache } from "../../shared/provider-deployment.ts"
+import { migrateProviderCache } from "@rorqual/providers"
 
 function cacheFrom(entries: Record<string, Uint8Array> = {}) {
   const values = new Map(Object.entries(entries))

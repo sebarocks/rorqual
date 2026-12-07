@@ -38,7 +38,7 @@ export const MODELS_DEV_SOURCE = "models.dev@2026-11"
 /**
  * Snapshot pineado de M2.
  *
- * Es deliberadamente chico: solo las entradas que el catálogo de `llm-openai` puede necesitar. El
+ * Es deliberadamente chico: solo las entradas que el catálogo de `providers/openai` puede necesitar. El
  * release lo regenera junto con la tabla del plugin; las pruebas inyectan catálogos propios para
  * cubrir el resto del mecanismo sin depender de la red.
  */

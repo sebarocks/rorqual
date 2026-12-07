@@ -1,0 +1,28 @@
+{
+  "name": "@rorqual/harness",
+  "version": "0.1.0",
+  "description": "Arnés host-free de Rorqual: composiciones, sesiones, herramientas y agentes.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://code.terciolab.org/sebarocks/rorqual.git"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/mod.d.ts",
+      "default": "./dist/mod.js"
+    }
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@stroma/core": "0.1.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

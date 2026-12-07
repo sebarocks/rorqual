@@ -1,4 +1,10 @@
-/** Datos de despliegue del arnés de Node: LLM, tools y composiciones (M15.2, M13.1, M13.3). */
+/**
+ * Datos de despliegue de los arneses de Node y Bun: LLM, tools y composiciones (M15.2, M13.1,
+ * M13.3, D313).
+ *
+ * El mapa de composiciones y el cableado son los mismos en los dos runtimes; lo único que cambia es
+ * el bundle de puertos de `HostPlatform`.
+ */
 import {
   calculateTool,
   capabilitiesComposition,
@@ -17,20 +23,10 @@ import {
   userSkillsRoots,
 } from "@rorqual/harness"
 import { a2uiComposition, type LaunchLayout, type RootOptions } from "@rorqual/launcher"
-import { providerDeployment } from "../../shared/provider-deployment.ts"
-import { llmAudit } from "../../shared/llm-audit.ts"
+import { llmAudit, providerDeployment } from "@rorqual/providers"
 import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
-import {
-  nodeCommandRunner,
-  nodeCredentialFileSystem,
-  nodeEnvironment,
-  nodeExtensionStore,
-  nodeFileSystem,
-  nodeMcpStdio,
-  nodePathPort,
-  nodePathStyle,
-  nodeSessionFileSystem,
-} from "@rorqual/platform-node"
+import process from "node:process"
+import { bunPlatform, type HostPlatform, nodePlatform } from "./platform.ts"
 
 /**
  * Allowlist de `shell` (D93): nombres exactos, sin rutas ni intérpretes.
@@ -66,19 +62,6 @@ const SHELL_ENV: readonly string[] = Object.freeze([
   "USER",
 ])
 
-/** Entorno del que `shell` copia su allowlist. Node lo lee del proceso, sin permiso aparte. */
-function shellEnvironment(): Readonly<Record<string, string>> {
-  return nodeEnvironment()
-}
-
-/** Lo que el despliegue aporta para montar `shell` en `capabilities` y en `creator`. */
-const SHELL_OPTIONS = Object.freeze({
-  runner: nodeCommandRunner,
-  shellCommands: SHELL_COMMANDS,
-  envAllowlist: SHELL_ENV,
-  environment: shellEnvironment,
-})
-
 export interface RootEnvironment {
   /**
    * Layout resuelto por el lanzador.
@@ -98,7 +81,7 @@ export interface RootEnvironment {
 }
 
 /**
- * Construye las `RootOptions` del host. Las rutas solo salen de `providers.json`; sin el archivo,
+ * Construye las `RootOptions` de un host. Las rutas solo salen de `providers.json`; sin el archivo,
  * el registro queda vacío. Los modos de agente aplican preflight y la web puede arrancar para ofrecer
  * onboarding.
  *
@@ -110,122 +93,134 @@ export interface RootEnvironment {
  * perfil elige por nombre; sin perfil rige el implícito del modo (`dev` en web, repl y acp) o
  * `minimal` cuando el modo no declara uno.
  */
-export function rootOptions(environment: RootEnvironment = {}): RootOptions {
-  const { layout, containment } = environment
-  const instructions: InstructionsOptions = {
-    fileSystem: nodeFileSystem,
-    ...(layout?.home === undefined
-      ? {}
-      : { globalFile: homeLayout(layout.home, nodePathStyle).instructions }),
-  }
-  // Skills (M24): el catálogo del proyecto sale del workspace; las raíces de usuario son dato del
-  // despliegue y el harness no inventa rutas del host (D117).
-  const skills: SkillsOptions = {
-    fileSystem: nodeFileSystem,
-    userRoots: userSkillsRoots({
-      ...(layout?.home === undefined ? {} : { home: layout.home }),
-      userDirectory: resolveUserDirectory({
-        environment: shellEnvironment(),
-        pathStyle: nodePathStyle,
-      }),
-      pathStyle: nodePathStyle,
-    }),
-  }
-  const extensionStore = layout?.home === undefined ? undefined : nodeExtensionStore({
-    home: layout.home,
+function createRootOptions(
+  platform: HostPlatform,
+): (environment?: RootEnvironment) => RootOptions {
+  // El entorno del que `shell` copia su allowlist. El host lo lee del proceso, sin permiso aparte.
+  const shellEnvironment = platform.environment
+  const shellOptions = Object.freeze({
+    runner: platform.commandRunner,
+    shellCommands: SHELL_COMMANDS,
+    envAllowlist: SHELL_ENV,
+    environment: shellEnvironment,
   })
-  // Reglas persistentes del workspace (M4b): viven en el home o, con `--local`, en
-  // `<workspace>/.rorqual`; `layout.rules` ya resolvió esa raíz. Sin ella no se ofrece el
-  // ámbito `workspace` y `a`/`/approve workspace` falla cerrado.
-  const approvalRules = layout?.rules === undefined ? undefined : jsonlApprovalRuleStore({
-    directory: layout.rules,
-    workspace: layout.workspace,
-    fileSystem: nodeSessionFileSystem,
-  })
-  // La entrada `minimal` se comparte por las dos ramas: sólo una se usa.
-  const minimalEntry = minimalCompositionEntry({ instructions, skills })
-  // Credenciales (M0c): almacén en `<home>/credentials.json`, archivo y entorno. El valor no entra
-  // al perfil, al `.jsonl` ni a `--show`; el servicio no se publica como key del árbol.
-  const credentials = credentialService({
-    ...(layout?.home === undefined ? {} : {
-      store: fileCredentialStore({
-        path: `${layout.home}/credentials.json`,
-        fileSystem: nodeCredentialFileSystem,
-      }),
-    }),
-    fileSystem: nodeCredentialFileSystem,
-    environment: shellEnvironment(),
-  })
-  // Transporte y caché son del kernel (M0b): el host solo aporta `fetch`, el entorno del que sale
-  // la credencial por referencia y la raíz de snapshots. Sin home no hay caché y `connect` no
-  // persiste; sin red, los dialectos que la necesitan fallan cerrado. Se construyen antes de
-  // `models` porque el resolutor los entrega a cada dialecto (M1a).
-  const transport = llmTransport({
-    fetch: globalThis.fetch.bind(globalThis),
-    credential: (ref) => credentials.resolve(ref),
-    // La línea de auditoría es diagnóstico opt-in: sin `--verbose` no ensucia la salida.
-    audit: llmAudit(layout?.verbose === true),
-  })
-  const cache = layout?.home === undefined ? undefined : llmCache({
-    root: layout.home,
-    fileSystem: nodeSessionFileSystem,
-  })
-  const capabilityOptions = layout === undefined ? undefined : {
-    workspace: layout.workspace,
-    fileSystem: nodeFileSystem,
-    pathPort: nodePathPort,
-    instructions,
-    skills,
-    ...SHELL_OPTIONS,
-    web: true,
-    // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
-    // con el transporte del host y se cierran con la sesión.
-    mcp: { stdio: nodeMcpStdio, diagnostics: (line: string) => console.error(line) },
-    ...(extensionStore === undefined ? {} : { extensionStore }),
-  }
-
-  const deployment = providerDeployment({
-    home: layout?.home,
-    environment: shellEnvironment(),
-    fileSystem: nodeCredentialFileSystem,
-    credentials,
-    transport,
-    cache,
-  })
-
-  return {
-    models: deployment.models,
-    providerAdmin: deployment.admin,
-    transport,
-    ...(cache === undefined ? {} : { cache }),
-    credentials,
-    tools: [calculateTool()],
-    ...(containment?.backend === undefined ? {} : { containment: containment.backend }),
-    ...(containment === undefined ? {} : { containmentVerdict: containment.verdict }),
-    ...(approvalRules === undefined ? {} : { approvalRules }),
-    sessionCompositions: layout === undefined ? [minimalEntry] : [
-      minimalEntry,
-      capabilitiesComposition(capabilityOptions!),
-      // A2UI: las mismas capacidades más la tool `render_ui` (D293). Solo la monta el perfil
-      // `a2ui`, que es el implícito del modo `web-a2ui`.
-      a2uiComposition(capabilityOptions!),
-      delegatingComposition(capabilityOptions!),
-      // El Creator es una composición registrada, no un modo: el perfil la elige por nombre
-      // (D161). Necesita el store del perfil, así que solo existe cuando hay home.
-      ...(extensionStore === undefined ? [] : [
-        creatorComposition({
-          workspace: layout.workspace,
-          fileSystem: nodeFileSystem,
-          pathPort: nodePathPort,
-          instructions,
-          skills,
-          ...SHELL_OPTIONS,
-          web: true,
-          extensionStore,
+  return (environment: RootEnvironment = {}): RootOptions => {
+    const { layout, containment } = environment
+    const instructions: InstructionsOptions = {
+      fileSystem: platform.fileSystem,
+      ...(layout?.home === undefined
+        ? {}
+        : { globalFile: homeLayout(layout.home, platform.pathStyle).instructions }),
+    }
+    // Skills (M24): el catálogo del proyecto sale del workspace; las raíces de usuario son dato del
+    // despliegue y el harness no inventa rutas del host (D117).
+    const skills: SkillsOptions = {
+      fileSystem: platform.fileSystem,
+      userRoots: userSkillsRoots({
+        ...(layout?.home === undefined ? {} : { home: layout.home }),
+        userDirectory: resolveUserDirectory({
+          environment: shellEnvironment(),
+          pathStyle: platform.pathStyle,
         }),
-      ]),
-    ],
-    events: { onError: (error: unknown) => console.error("observer error:", error) },
+        pathStyle: platform.pathStyle,
+      }),
+    }
+    const extensionStore = layout?.home === undefined ? undefined : platform.extensionStore({
+      home: layout.home,
+    })
+    // Reglas persistentes del workspace (M4b): viven en el home o, con `--local`, en
+    // `<workspace>/.rorqual`; `layout.rules` ya resolvió esa raíz. Sin ella no se ofrece el
+    // ámbito `workspace` y `a`/`/approve workspace` falla cerrado.
+    const approvalRules = layout?.rules === undefined ? undefined : jsonlApprovalRuleStore({
+      directory: layout.rules,
+      workspace: layout.workspace,
+      fileSystem: platform.sessionFileSystem,
+    })
+    // La entrada `minimal` se comparte por las dos ramas: sólo una se usa.
+    const minimalEntry = minimalCompositionEntry({ instructions, skills })
+    // Credenciales (M0c): almacén en `<home>/credentials.json`, archivo y entorno. El valor no entra
+    // al perfil, al `.jsonl` ni a `--show`; el servicio no se publica como key del árbol.
+    const credentials = credentialService({
+      ...(layout?.home === undefined ? {} : {
+        store: fileCredentialStore({
+          path: `${layout.home}/credentials.json`,
+          fileSystem: platform.credentialFileSystem,
+        }),
+      }),
+      fileSystem: platform.credentialFileSystem,
+      environment: shellEnvironment(),
+    })
+    // Transporte y caché son del kernel (M0b): el host solo aporta `fetch`, el entorno del que sale
+    // la credencial por referencia y la raíz de snapshots. Sin home no hay caché y `connect` no
+    // persiste; sin red, los dialectos que la necesitan fallan cerrado. Se construyen antes de
+    // `models` porque el resolutor los entrega a cada dialecto (M1a).
+    const transport = llmTransport({
+      fetch: globalThis.fetch.bind(globalThis),
+      credential: (ref) => credentials.resolve(ref),
+      // La línea de auditoría es diagnóstico opt-in: sin `--verbose` no ensucia la salida.
+      audit: llmAudit(layout?.verbose === true),
+    })
+    const cache = layout?.home === undefined ? undefined : llmCache({
+      root: layout.home,
+      fileSystem: platform.sessionFileSystem,
+    })
+    const capabilityOptions = layout === undefined ? undefined : {
+      workspace: layout.workspace,
+      fileSystem: platform.fileSystem,
+      pathPort: platform.pathPort,
+      instructions,
+      skills,
+      ...shellOptions,
+      web: true,
+      // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
+      // con el transporte del host y se cierran con la sesión.
+      mcp: { stdio: platform.mcpStdio, diagnostics: (line: string) => console.error(line) },
+      ...(extensionStore === undefined ? {} : { extensionStore }),
+    }
+
+    const deployment = providerDeployment({
+      home: layout?.home,
+      environment: shellEnvironment(),
+      fileSystem: platform.credentialFileSystem,
+      credentials,
+      transport,
+      cache,
+    })
+
+    return {
+      models: deployment.models,
+      providerAdmin: deployment.admin,
+      transport,
+      ...(cache === undefined ? {} : { cache }),
+      credentials,
+      tools: [calculateTool()],
+      ...(containment?.backend === undefined ? {} : { containment: containment.backend }),
+      ...(containment === undefined ? {} : { containmentVerdict: containment.verdict }),
+      ...(approvalRules === undefined ? {} : { approvalRules }),
+      sessionCompositions: layout === undefined ? [minimalEntry] : [
+        minimalEntry,
+        capabilitiesComposition(capabilityOptions!),
+        // A2UI: las mismas capacidades más la tool `render_ui` (D293). Solo la monta el perfil
+        // `a2ui`, que es el implícito del modo `web-a2ui`.
+        a2uiComposition(capabilityOptions!),
+        delegatingComposition(capabilityOptions!),
+        // El Creator es una composición registrada, no un modo: el perfil la elige por nombre
+        // (D161). Necesita el store del perfil, así que solo existe cuando hay home.
+        ...(extensionStore === undefined ? [] : [
+          creatorComposition({
+            workspace: layout.workspace,
+            fileSystem: platform.fileSystem,
+            pathPort: platform.pathPort,
+            instructions,
+            skills,
+            ...shellOptions,
+            web: true,
+            extensionStore,
+          }),
+        ]),
+      ],
+      events: { onError: (error: unknown) => console.error("observer error:", error) },
+    }
   }
 }
 
@@ -246,12 +241,27 @@ export interface ContainmentProbeOptions {
  * arranque necesita el árbol —`--show` o montar— y no en `--help`, `--version` o `--list-modes`. El
  * binario entra por `binary` (el bin resuelve `RORQUAL_BWRAP`); sin él se usa `bwrap` del `PATH`.
  */
-export function containmentProbe(options: ContainmentProbeOptions): Promise<SandboxSetup> {
-  return probeSandbox({
-    runner: nodeCommandRunner,
-    platform: process.platform,
-    binary: options.binary,
-    cwd: options.cwd,
-    timeoutMs: options.timeoutMs,
-  })
+function createContainmentProbe(
+  platform: HostPlatform,
+): (options: ContainmentProbeOptions) => Promise<SandboxSetup> {
+  return (options: ContainmentProbeOptions): Promise<SandboxSetup> =>
+    probeSandbox({
+      runner: platform.commandRunner,
+      platform: process.platform,
+      binary: options.binary,
+      cwd: options.cwd,
+      timeoutMs: options.timeoutMs,
+    })
 }
+
+/** `RootOptions` del host Node. */
+export const rootOptions = createRootOptions(nodePlatform)
+
+/** `RootOptions` del host Bun. */
+export const bunRootOptions = createRootOptions(bunPlatform)
+
+/** Probe de contención del host Node. */
+export const containmentProbe = createContainmentProbe(nodePlatform)
+
+/** Probe de contención del host Bun. */
+export const bunContainmentProbe = createContainmentProbe(bunPlatform)

@@ -5,7 +5,7 @@
  * arranque pide `--verbose`, y este test fija el interruptor y el formato.
  */
 import { assert, assertEquals } from "@std/assert"
-import { llmAudit } from "../../shared/llm-audit.ts"
+import { llmAudit } from "@rorqual/providers"
 
 Deno.test("auditoría del transporte: sin --verbose no hay sumidero", () => {
   assertEquals(llmAudit(false), undefined)

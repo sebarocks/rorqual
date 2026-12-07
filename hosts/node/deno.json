@@ -1,15 +1,13 @@
 {
   "name": "@rorqual/harness-node",
   "version": "0.1.0",
+  "license": "MIT",
   "exports": {
-    ".": "./mod.ts"
+    ".": "./mod.ts",
+    "./bun": "./mod-bun.ts"
   },
+  "publish": false,
   "tasks": {
-    "check": "deno check mod.ts bin.ts"
-  },
-  "publish": {
-    "exclude": [
-      "tests/"
-    ]
+    "check": "deno check mod.ts mod-bun.ts bin.ts bin-bun.ts"
   }
 }

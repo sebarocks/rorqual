@@ -45,7 +45,7 @@ function fakeDialect(
 }
 
 /**
- * Regla de variantes del plugin falso, copiada de la que tendrá `llm-openrouter` (D269).
+ * Regla de variantes del plugin falso, copiada de la que tendrá `providers/openrouter` (D269).
  *
  * Las de catálogo —`:free`, `:batch`, `:thinking`, `:extended`— son entradas propias; las de ruteo
  * —`:nitro`, `:floor`, `:exacto`, `:online`— no están en el catálogo y se descartan para resolver

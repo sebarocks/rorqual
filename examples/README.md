@@ -77,7 +77,7 @@ deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,."
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 
 # Bun (tsconfig del repo hasta P10.6; `.env` lo carga solo)
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts repl
 ```
 
 Cambia `repl` por `ask`, `serve` o `web`. Las tareas `deno task example:<host>:<modo>` son atajos de
@@ -167,7 +167,7 @@ OPENAI_API_KEY=... OPENAI_MODEL=... deno run --env-file=.env --allow-env --allow
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 
 # Bun
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts repl
 ```
 
 Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/delete <id>`,
@@ -191,7 +191,7 @@ deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,."
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts ask
 
 # Bun
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts ask
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts ask
 ```
 
 `ask` abre un prompt de terminal, lee una línea y responde una vez. No crea sesión, no usa tools y
@@ -227,7 +227,7 @@ OPENAI_API_KEY=... OPENAI_MODEL=... RORQUAL_HTTP_TOKEN=... deno run --env-file=.
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve
 
 # Bun
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts serve
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 
@@ -263,7 +263,7 @@ deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,."
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web-basic
 
 # Bun
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web-basic
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts web-basic
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 

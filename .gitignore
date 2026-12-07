@@ -3,3 +3,5 @@ research/
 .env
 .rorqual/
 .scratch/
+# Artefactos npm construidos (tools/build-npm.ts)
+dist/

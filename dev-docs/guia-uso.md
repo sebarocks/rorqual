@@ -16,7 +16,8 @@ configurarse antes de ejecutar los modos de agente no interactivos.
 El workspace se gestiona con Deno —runtime de desarrollo y de referencia—, pero el núcleo es
 agnóstico de host: `stroma/` no importa a `rorqual/`, la dependencia es en un solo sentido, y los
 paquetes de `platforms/` son los únicos que nombran un runtime. Para el diseño y la tesis, ver la
-tesis archivada ([`dev-docs/archive/tesis-stroma-rorqual.md`](../dev-docs/archive/tesis-stroma-rorqual.md)); para el
+tesis archivada
+([`dev-docs/archive/tesis-stroma-rorqual.md`](../dev-docs/archive/tesis-stroma-rorqual.md)); para el
 detalle de los ejemplos, [`examples/README.md`](../examples/README.md).
 
 ---
@@ -114,13 +115,12 @@ abre un asistente corto con valores por defecto entre corchetes; `0` vuelve al m
 detecta variables de credenciales presentes en el entorno y pide confirmación antes de crear una
 ruta detectada e importar el valor al almacén. Los cambios confirmados son inmediatos, no se
 revierten al salir; guardar una credencial a mano requiere terminal interactiva (sin eco). También
-se puede iniciar
-`web-basic` o `web-a2ui` y abrir el enlace de lanzamiento: al inicializar el cliente sin marca de
-onboarding, detecta credenciales, crea automáticamente las rutas faltantes, importa sus valores al
-almacén, intenta conectarlas y muestra los resultados. Si no hay default y hay exactamente un modelo
-listo, lo elige; si hay varios, hay que elegir. Esto es distinto de la confirmación previa en
-`config`. La detección consulta el entorno del proceso, no lee `.env` por su cuenta. Para incluirlo
-en Deno, por ejemplo:
+se puede iniciar `web-basic` o `web-a2ui` y abrir el enlace de lanzamiento: al inicializar el
+cliente sin marca de onboarding, detecta credenciales, crea automáticamente las rutas faltantes,
+importa sus valores al almacén, intenta conectarlas y muestra los resultados. Si no hay default y
+hay exactamente un modelo listo, lo elige; si hay varios, hay que elegir. Esto es distinto de la
+confirmación previa en `config`. La detección consulta el entorno del proceso, no lee `.env` por su
+cuenta. Para incluirlo en Deno, por ejemplo:
 
 ```bash
 deno run --env-file=.env --allow-env --allow-net \
@@ -140,14 +140,14 @@ mano con una `baseUrl` absoluta HTTP(S), sin credenciales, consulta ni fragmento
 pueden tener distintos endpoints. `connect` necesita que el proveedor liste modelos: si falla o la
 lista está vacía, la ruta no está lista y no hay fallback manual. La ventana de contexto se guarda
 con cada modelo descubierto: si el listado la declara (`context_length`, `max_model_len`,
-`context_window`, `max_context_length` o `max_input_tokens` en un endpoint compatible) se usa esa; si
-falta o no es un entero positivo creíble, la completa la tabla del plugin y models.dev. Para un
+`context_window`, `max_context_length` o `max_input_tokens` en un endpoint compatible) se usa esa;
+si falta o no es un entero positivo creíble, la completa la tabla del plugin y models.dev. Para un
 modelo local que no declare ventana y no esté en models.dev, el medidor no muestra porcentaje.
-`providers.json` rechaza un campo
-`models` estático; consulta `providers list` o reintenta `providers connect <id>`. Una ruta `ready`
-tiene endpoint, credencial resuelta si la requiere y al menos un modelo descubierto. La edición o
-cambio de configuración conserva la ref default; si una edición la vuelve inválida, el preflight la
-rechaza hasta elegir otra. Eliminar su ruta sí limpia el default.
+`providers.json` rechaza un campo `models` estático; consulta `providers list` o reintenta
+`providers connect <id>`. Una ruta `ready` tiene endpoint, credencial resuelta si la requiere y al
+menos un modelo descubierto. La edición o cambio de configuración conserva la ref default; si una
+edición la vuelve inválida, el preflight la rechaza hasta elegir otra. Eliminar su ruta sí limpia el
+default.
 
 `providers.json` contiene referencias, nunca secretos: `{"store":"nombre"}` usa
 `<home>/credentials.json`; `{"file":{"path":"/ruta/privada"}}` lee otro archivo;
@@ -214,15 +214,16 @@ deno run --allow-env --allow-net examples/openai-agent.ts
 El harness se arranca con el **bin del arnés de cada runtime**. Los comandos son del runtime, no de
 Deno: Deno ejecuta su bin, Node el suyo y Bun el suyo, y ninguno necesita a los otros.
 
-| Runtime | Bin                 | Se ejecuta con                              |
-| ------- | ------------------- | ------------------------------------------- |
-| Deno    | `hosts/deno/bin.ts` | `deno run …`                                |
-| Node    | `hosts/node/bin.ts` | `node --import ./tools/node/examples.mjs …` |
-| Bun     | `hosts/bun/bin.ts`  | `bun run --tsconfig-override …`             |
+| Runtime | Bin                     | Se ejecuta con                              |
+| ------- | ----------------------- | ------------------------------------------- |
+| Deno    | `hosts/deno/bin.ts`     | `deno run …`                                |
+| Node    | `hosts/node/bin.ts`     | `node --import ./tools/node/examples.mjs …` |
+| Bun     | `hosts/node/bin-bun.ts` | `bun run --tsconfig-override …`             |
 
-Mientras los paquetes no se publiquen (P10.6), Node necesita el loader estático del repo y Bun su
-`tsconfig`; Deno solo permisos. Las tareas `deno task example:<host>:<modo>` son **atajos de
-desarrollo** que envuelven exactamente estos comandos; no son la forma de ejecutar otro runtime.
+Mientras los paquetes no se publiquen en los registros (P10.6), el bin del repo necesita el loader
+estático en Node y su `tsconfig` en Bun; Deno solo permisos. Las tareas
+`deno task example:<host>:<modo>` son **atajos de desarrollo** que envuelven exactamente estos
+comandos; no son la forma de ejecutar otro runtime.
 
 En Deno el camino corto es la tarea **`rorqual`**: envuelve el bin con los permisos del despliegue,
 no carga `.env` y entrega al lanzador el modo y los flags tal como los escribas, sin una tarea por
@@ -250,7 +251,7 @@ deno run --allow-env --allow-net \
 node --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 
 # Bun (`.env` lo carga solo)
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts repl
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts repl
 ```
 
 Atajo de desarrollo: `deno task example:<host>:repl`.
@@ -351,7 +352,7 @@ deno run --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
 node --import ./tools/node/examples.mjs hosts/node/bin.ts serve
 
 # Bun
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts serve
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts serve
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 
@@ -424,12 +425,12 @@ El servidor usa `--token` o `RORQUAL_HTTP_TOKEN`; sin ninguno genera un token y 
 `approvals`, `approvalScopes`, `approvalMode?`, `containment?`, `usage?`, `compaction?` y `prompt?`,
 que reúne lo que un cliente necesita sin conocer la composición del árbol. `approvalMode` es `ask` o
 `auto` y viaja si la composición monta `approval`: la sesión montada informa su estado vivo y la
-cerrada, el modo con que nació, así que el cliente no deduce el silencio por la ausencia de tarjetas.
-`usage` es la estimación del contexto y
-los totales de tokens del historial; `compaction` la última frontera; `prompt` las secciones
-replegadas. No monta la sesión: si no está abierta, las aprobaciones vienen vacías porque no hay
-servicio vivo que consultar. `GET /sessions` sirve el listado agrupado por `workspace`, con el
-estado de cada sesión; agrupar no crea directorios ni mueve archivos (D119/D126).
+cerrada, el modo con que nació, así que el cliente no deduce el silencio por la ausencia de
+tarjetas. `usage` es la estimación del contexto y los totales de tokens del historial; `compaction`
+la última frontera; `prompt` las secciones replegadas. No monta la sesión: si no está abierta, las
+aprobaciones vienen vacías porque no hay servicio vivo que consultar. `GET /sessions` sirve el
+listado agrupado por `workspace`, con el estado de cada sesión; agrupar no crea directorios ni mueve
+archivos (D119/D126).
 
 **Unir historial y stream sin perder eventos:** lee `GET /sessions/:id`, quédate con `lastSeq` y
 abre `events?since=<lastSeq>`. Para reanudar tras una desconexión, el valor autoritativo es el `id`
@@ -475,7 +476,7 @@ deno run --allow-env --allow-net --allow-read="$HOME/.agents,$HOME/.rorqual,." \
 node --import ./tools/node/examples.mjs hosts/node/bin.ts web-basic
 
 # Bun
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts web-basic
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts web-basic
 # -> Rorqual web-basic on http://127.0.0.1:8787/
 # -> Abre el cliente con el enlace de lanzamiento (un solo uso):
 #    http://127.0.0.1:8787/auth/launch?t=…
@@ -491,10 +492,10 @@ Atajo de desarrollo: `deno task example:<host>:ui`.
 `web-a2ui` es la composición en paralelo: reutiliza el carrier y sirve su cliente en `web/a2ui/`,
 con el catálogo en `/a2ui/catalog.json`. Arranca con `hosts/deno/bin.ts web-a2ui` (o
 `deno task rorqual web-a2ui`); la raíz redirige a `/a2ui/`. Su shell elige el **modo de ejecución**
-al crear la sesión —igual que `web-basic`— y la cabecera muestra el modo y, si la sesión no pregunta,
-«sin aprobaciones». La composición `a2ui` nace en **modo automático de aprobación** —las sesiones
-autorizan sin preguntar y cada operación queda auditada—; un perfil la vuelve a preguntas con
-`capabilities.approval.auto: false` (ver «Modo automático»).
+al crear la sesión —igual que `web-basic`— y la cabecera muestra el modo y, si la sesión no
+pregunta, «sin aprobaciones». La composición `a2ui` nace en **modo automático de aprobación** —las
+sesiones autorizan sin preguntar y cada operación queda auditada—; un perfil la vuelve a preguntas
+con `capabilities.approval.auto: false` (ver «Modo automático»).
 
 Abre el **enlace de lanzamiento** que imprime el bin: deja la cookie `HttpOnly` y redirige al
 cliente. Es de un solo uso y vive en memoria del proceso, así que reiniciar emite uno nuevo; el
@@ -508,27 +509,27 @@ dos pasos, cuarentena de archivos ilegibles), panel de conversación con histori
 aprobaciones con sus ámbitos, texto en vuelo de `run.delta`, envío y cancelación del run. **Nueva**
 abre un diálogo que elige el **modo de ejecución** (`read-only`, `workspace-write`, `full`); el modo
 se fija al crear la sesión y no se cambia en caliente. La cabecera dice el modo y, en una sesión con
-aprobación automática, añade «sin aprobaciones». El pie de la barra lateral tiene **Ajustes**,
-un modal con pestañas a la izquierda: **Proveedores** y **Tema**.
+aprobación automática, añade «sin aprobaciones». El pie de la barra lateral tiene **Ajustes**, un
+modal con pestañas a la izquierda: **Proveedores** y **Tema**.
 
-**Proveedores** muestra el modelo predeterminado arriba y una fila por ruta; cada fila abre un editor
-inline con la credencial y, detrás de «Avanzado», el endpoint y la referencia del almacén. «Agregar
-proveedor» crea la ruta, guarda la credencial y ejecuta `connect` en una sola operación. El default
-se guarda en `providers.json`, no en `localStorage`. El primer arranque no abre un modal: detecta las
-credenciales del entorno, crea y conecta las rutas faltantes y, si el agente queda deshabilitado,
-deja un aviso sobre la conversación que lleva a esta pestaña. Cerrar Ajustes con un default listo
-marca el onboarding como completado; si no hay default, el aviso sigue visible. El modelo se fija al
-crear la sesión, así que cambiar el default afecta sesiones nuevas. **Tema** conserva sus
-preferencias visuales en `localStorage`; no contiene credenciales.
+**Proveedores** muestra el modelo predeterminado arriba y una fila por ruta; cada fila abre un
+editor inline con la credencial y, detrás de «Avanzado», el endpoint y la referencia del almacén.
+«Agregar proveedor» crea la ruta, guarda la credencial y ejecuta `connect` en una sola operación. El
+default se guarda en `providers.json`, no en `localStorage`. El primer arranque no abre un modal:
+detecta las credenciales del entorno, crea y conecta las rutas faltantes y, si el agente queda
+deshabilitado, deja un aviso sobre la conversación que lleva a esta pestaña. Cerrar Ajustes con un
+default listo marca el onboarding como completado; si no hay default, el aviso sigue visible. El
+modelo se fija al crear la sesión, así que cambiar el default afecta sesiones nuevas. **Tema**
+conserva sus preferencias visuales en `localStorage`; no contiene credenciales.
 
 **Detalles** muestra id, workspace, perfil, modelo, modo, contención, uso, compactación y prompt de
 la sesión activa. `GET /execution-modes` alimenta el alta y `/providers` alimenta la pestaña
-Proveedores; el alta usa el predeterminado del despliegue al crear una sesión. El stream se consume con
-`fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en vez de
+Proveedores; el alta usa el predeterminado del despliegue al crear una sesión. El stream se consume
+con `fetch` y reanuda desde `lastSeq`/`Last-Event-ID`; sin cookie, la página lo dice en vez de
 reintentar.
 
-Cada cliente publica su tabla de assets en su paquete (`@rorqual/web-basic`, `@rorqual/web-a2ui`)
-y el arnés las compone con `mergeWebAssets`; las rutas, los tipos de contenido y la CSP viven en
+Cada cliente publica su tabla de assets en su paquete (`@rorqual/web-basic`, `@rorqual/web-a2ui`) y
+el arnés las compone con `mergeWebAssets`; las rutas, los tipos de contenido y la CSP viven en
 `rorqual/src/web-assets.ts`. La CSP es de mismo origen (`default-src 'self'`, `connect-src 'self'`).
 
 `web-basic` no monta CORS: cliente y API comparten origen. En `serve`, un cliente servido desde otro
@@ -550,7 +551,7 @@ deno run --allow-env --allow-net \
 node --import ./tools/node/examples.mjs hosts/node/bin.ts acp
 
 # Bun
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/bun/bin.ts acp
+bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts acp
 ```
 
 En un editor se configura como agente externo, con el comando completo y `acp` como argumento. El
@@ -740,12 +741,12 @@ Reglas que conviene conocer:
 
   El manifiesto es el **mismo** que usa el agente desde M16.2 (`id`, `purpose`, `format`, `link`,
   `scope`, `mount`, `entry`, `files`, `provides`, `consumes`, `effects`, `deps` y `capabilities`;
-  ver [`fase-14-plan.md`](../dev-docs/archive/fase-14-plan.md) §4.1): una sola definición de lo que es un
-  artefacto aceptable, así que el camino humano puede instalar lo que el agente produjo. `mount` es
-  `session` por omisión, `profile` para una extensión de superficie (M20) y `mode` para un modo (B).
-  La forma corta anterior (`id`, `purpose`, `inject`, `provide`, `source`, `files` y, desde M20,
-  `mount`) se sigue aceptando. Puede traer un `descriptor` de publicación (`version` del autor,
-  `format` y `link`, `harness`, `treeHash`, `entryHash?`, `sourceHash?`, `builtWith?` y
+  ver [`fase-14-plan.md`](../dev-docs/archive/fase-14-plan.md) §4.1): una sola definición de lo que
+  es un artefacto aceptable, así que el camino humano puede instalar lo que el agente produjo.
+  `mount` es `session` por omisión, `profile` para una extensión de superficie (M20) y `mode` para
+  un modo (B). La forma corta anterior (`id`, `purpose`, `inject`, `provide`, `source`, `files` y,
+  desde M20, `mount`) se sigue aceptando. Puede traer un `descriptor` de publicación (`version` del
+  autor, `format` y `link`, `harness`, `treeHash`, `entryHash?`, `sourceHash?`, `builtWith?` y
   `provenance`) que se valida contra la versión del núcleo y contra el árbol antes de escribir
   (M14.8, D210). Antes de preguntar, el comando resuelve el plan «después» contra las claves del
   lanzador: si no resuelve —por ejemplo, un `consumes` que ningún nodo provee— aborta con el motivo
@@ -1262,10 +1263,10 @@ registro `approval` del `.jsonl` dice el ámbito efectivo y, si falló, `ruleErr
 
 Una sesión puede autorizar sin publicar solicitudes. No es una tabla de política por clase —eso es
 `approval.policy`— sino un **modo de la sesión**: convierte el `ask` de la política en `allow`, deja
-pasar los `deny` y **audita cada autorización** con `decidedBy: "auto"`, así que el `.jsonl` dice qué
-se permitió y con qué huella aunque nadie haya visto una tarjeta. La vista de la sesión lo publica
-como `approvalMode: "auto"` —la sesión montada informa su estado vivo; la cerrada, el modo del
-lanzamiento—, la cabecera de los clientes agrega «sin aprobaciones» y el lanzador lo anuncia al
+pasar los `deny` y **audita cada autorización** con `decidedBy: "auto"`, así que el `.jsonl` dice
+qué se permitió y con qué huella aunque nadie haya visto una tarjeta. La vista de la sesión lo
+publica como `approvalMode: "auto"` —la sesión montada informa su estado vivo; la cerrada, el modo
+del lanzamiento—, la cabecera de los clientes agrega «sin aprobaciones» y el lanzador lo anuncia al
 arrancar.
 
 - **Al lanzar:** `--approve-all` fuerza el modo automático en las sesiones nuevas. Exige una
@@ -1285,9 +1286,9 @@ arrancar.
 - **Por defecto:** la composición `a2ui` —la del modo `web-a2ui`— nace en modo automático (D309);
   ese `false` del ejemplo es la vuelta a preguntar.
 - **Lo que no concede:** instalar o actualizar un artefacto (`extension.install`) sigue pidiendo la
-  decisión de una persona (D167), y la contención no cambia: ni el `fs`, ni la allowlist del `shell`,
-  ni la red se amplían por autorizar sin preguntar. Mientras el modo está activo las reglas del
-  workspace no se consultan, porque afinan el `ask`.
+  decisión de una persona (D167), y la contención no cambia: ni el `fs`, ni la allowlist del
+  `shell`, ni la red se amplían por autorizar sin preguntar. Mientras el modo está activo las reglas
+  del workspace no se consultan, porque afinan el `ask`.
 - **En vivo:** `approval.update({ auto })` cambia el modo de la sesión para la operación siguiente.
 
 ### Contención y modos (M3)
@@ -1555,27 +1556,27 @@ un único archivo y no hay resolución de dependencias en runtime. Ver
 
 ## 7. Dónde seguir
 
-| Documento                                                                 | Contenido                                                         |
-| ------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| [`docs/README.md`](README.md)                                             | Índice de la documentación y estado de cada documento.            |
-| [`dev-docs/archive/onboarding.md`](archive/onboarding.md)                 | Onboarding y configuración de proveedores (histórico; hoy §3 y Ajustes > Proveedores). |
-| [`dev-docs/smoke-tests.md`](../dev-docs/smoke-tests.md)                                   | Smoke tests opt-in y su diferencia con la suite.                  |
-| [`dev-docs/archive/tesis-stroma-rorqual.md`](../dev-docs/archive/tesis-stroma-rorqual.md) | Diseño y tesis de las dos capas (histórico).                      |
-| [`dev-docs/modelo-extensiones.md`](modelo-extensiones.md)                     | Modelo de despliegue de extensiones por perfil.                   |
-| [`dev-docs/development-log.md`](../dev-docs/development-log.md)                           | Decisiones de diseño (D1–D310), fase por fase.                    |
-| [`dev-docs/guia-node.md`](guia-node.md)                                       | Guía de Node: composición, ejemplos y tests.                      |
-| [`dev-docs/guia-bun.md`](guia-bun.md)                                         | Guía de Bun: composición, ejemplos y tests.                       |
-| [`dev-docs/archive/lanzador.md`](archive/lanzador.md)                     | Diseño del lanzador: selección, modos y costuras (histórico).     |
-| [`dev-docs/plugin-first.md`](../dev-docs/plugin-first.md)                                 | Qué queda en el núcleo y qué es un plugin en cada capacidad.      |
-| [`dev-docs/confianza.md`](confianza.md)                                       | Postura de confianza y receta de contenedor.                      |
-| [`dev-docs/stroma-portabilidad.md`](../dev-docs/stroma-portabilidad.md)                   | Plan y estado de la portabilidad entre runtimes.                  |
-| [`dev-docs/distribucion.md`](../dev-docs/distribucion.md)                                 | Publicación dual JSR + npm.                                       |
-| [`dev-docs/archive/mejoras-pendientes.md`](../dev-docs/archive/mejoras-pendientes.md)     | Backlog histórico (archivado por D239).                           |
-| [`dev-docs/ptc.md`](../dev-docs/ptc.md)                                                   | Nota de diseño del modo código/PTC (Q22–Q26).                     |
-| [`dev-docs/sdk.md`](../dev-docs/sdk.md)                                                   | Nota del SDK de integración (P10.6).                              |
-| [`dev-docs/archive/m17b-plan.md`](../dev-docs/archive/m17b-plan.md)                       | Plan histórico de M17b (D263): cola y comandos.                   |
-| [`dev-docs/mejoras/modo-tui.md`](../dev-docs/mejoras/modo-tui.md)                         | Propuesta de modo TUI (no comprometida).                          |
-| [`examples/README.md`](../examples/README.md)                             | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo.   |
-| [`platforms/README.md`](../platforms/README.md)                           | Paquetes de plataforma, sus ejemplos y sus tests.                 |
-| [`rorqual/mod.ts`](../rorqual/mod.ts)                                     | Superficie pública del harness.                                   |
-| [`stroma/packages/core/mod.ts`](../stroma/packages/core/mod.ts)           | Superficie pública del runtime.                                   |
+| Documento                                                                                 | Contenido                                                                              |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| [`docs/README.md`](README.md)                                                             | Índice de la documentación y estado de cada documento.                                 |
+| [`dev-docs/archive/onboarding.md`](archive/onboarding.md)                                 | Onboarding y configuración de proveedores (histórico; hoy §3 y Ajustes > Proveedores). |
+| [`dev-docs/smoke-tests.md`](../dev-docs/smoke-tests.md)                                   | Smoke tests opt-in y su diferencia con la suite.                                       |
+| [`dev-docs/archive/tesis-stroma-rorqual.md`](../dev-docs/archive/tesis-stroma-rorqual.md) | Diseño y tesis de las dos capas (histórico).                                           |
+| [`dev-docs/modelo-extensiones.md`](modelo-extensiones.md)                                 | Modelo de despliegue de extensiones por perfil.                                        |
+| [`dev-docs/development-log.md`](../dev-docs/development-log.md)                           | Decisiones de diseño (D1–D310), fase por fase.                                         |
+| [`dev-docs/guia-node.md`](guia-node.md)                                                   | Guía de Node: composición, ejemplos y tests.                                           |
+| [`dev-docs/guia-bun.md`](guia-bun.md)                                                     | Guía de Bun: composición, ejemplos y tests.                                            |
+| [`dev-docs/archive/lanzador.md`](archive/lanzador.md)                                     | Diseño del lanzador: selección, modos y costuras (histórico).                          |
+| [`dev-docs/plugin-first.md`](../dev-docs/plugin-first.md)                                 | Qué queda en el núcleo y qué es un plugin en cada capacidad.                           |
+| [`dev-docs/confianza.md`](confianza.md)                                                   | Postura de confianza y receta de contenedor.                                           |
+| [`dev-docs/stroma-portabilidad.md`](../dev-docs/stroma-portabilidad.md)                   | Plan y estado de la portabilidad entre runtimes.                                       |
+| [`dev-docs/distribucion.md`](../dev-docs/distribucion.md)                                 | Publicación dual JSR + npm.                                                            |
+| [`dev-docs/archive/mejoras-pendientes.md`](../dev-docs/archive/mejoras-pendientes.md)     | Backlog histórico (archivado por D239).                                                |
+| [`dev-docs/ptc.md`](../dev-docs/ptc.md)                                                   | Nota de diseño del modo código/PTC (Q22–Q26).                                          |
+| [`dev-docs/sdk.md`](../dev-docs/sdk.md)                                                   | Nota del SDK de integración (P10.6).                                                   |
+| [`dev-docs/archive/m17b-plan.md`](../dev-docs/archive/m17b-plan.md)                       | Plan histórico de M17b (D263): cola y comandos.                                        |
+| [`dev-docs/mejoras/modo-tui.md`](../dev-docs/mejoras/modo-tui.md)                         | Propuesta de modo TUI (no comprometida).                                               |
+| [`examples/README.md`](../examples/README.md)                                             | Recetas de cada ejemplo, recorrido HTTP y permisos por ejemplo.                        |
+| [`platforms/README.md`](../platforms/README.md)                                           | Paquetes de plataforma, sus ejemplos y sus tests.                                      |
+| [`rorqual/mod.ts`](../rorqual/mod.ts)                                                     | Superficie pública del harness.                                                        |
+| [`stroma/packages/core/mod.ts`](../stroma/packages/core/mod.ts)                           | Superficie pública del runtime.                                                        |

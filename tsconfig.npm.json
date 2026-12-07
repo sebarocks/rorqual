@@ -1,0 +1,62 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": [
+      "ES2023"
+    ],
+    "strict": true,
+    "declaration": true,
+    "sourceMap": false,
+    "allowImportingTsExtensions": true,
+    "rewriteRelativeImportExtensions": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "baseUrl": ".",
+    "types": [
+      "node"
+    ],
+    "typeRoots": [
+      ".scratch/npm-build/node_modules/@types"
+    ],
+    "paths": {
+      "@stroma/core": [
+        "stroma/packages/core/dist/mod.d.ts"
+      ],
+      "@rorqual/harness": [
+        "rorqual/dist/mod.d.ts"
+      ],
+      "@rorqual/launcher": [
+        "launcher/dist/mod.d.ts"
+      ],
+      "@rorqual/sandbox": [
+        "sandbox/dist/mod.d.ts"
+      ],
+      "@rorqual/providers": [
+        "plugins/providers/dist/mod.d.ts"
+      ],
+      "@rorqual/providers/openai": [
+        "plugins/providers/dist/openai/mod.d.ts"
+      ],
+      "@rorqual/providers/openrouter": [
+        "plugins/providers/dist/openrouter/mod.d.ts"
+      ],
+      "@rorqual/providers/anthropic": [
+        "plugins/providers/dist/anthropic/mod.d.ts"
+      ],
+      "@rorqual/providers/google": [
+        "plugins/providers/dist/google/mod.d.ts"
+      ],
+      "@rorqual/platform-node": [
+        "platforms/node/dist/mod.d.ts"
+      ],
+      "@rorqual/platform-bun": [
+        "platforms/bun/dist/mod.d.ts"
+      ]
+    },
+    "allowJs": true,
+    "checkJs": false
+  }
+}

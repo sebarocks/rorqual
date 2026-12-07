@@ -1,0 +1,29 @@
+{
+  "name": "@rorqual/platform-bun",
+  "version": "0.1.0",
+  "description": "Puertos del host Bun para Rorqual.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://code.terciolab.org/sebarocks/rorqual.git"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/mod.d.ts",
+      "default": "./dist/mod.js"
+    }
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@rorqual/platform-node": "0.1.0",
+    "@rorqual/harness": "0.1.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

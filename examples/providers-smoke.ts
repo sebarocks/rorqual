@@ -23,8 +23,8 @@ import {
   modelService,
   type ProviderContribution,
 } from "@rorqual/harness"
-import { anthropicProvider } from "@rorqual/llm-anthropic"
-import { googleProvider } from "@rorqual/llm-google"
+import { anthropicProvider } from "@rorqual/providers/anthropic"
+import { googleProvider } from "@rorqual/providers/google"
 
 let failures = 0
 function check(label: string, condition: boolean): void {

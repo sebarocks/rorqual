@@ -1,0 +1,44 @@
+{
+  "name": "@rorqual/providers",
+  "version": "0.1.0",
+  "description": "Proveedores de primera parte de Rorqual: OpenAI, OpenRouter, Anthropic y Google.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://code.terciolab.org/sebarocks/rorqual.git"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/mod.d.ts",
+      "default": "./dist/mod.js"
+    },
+    "./openai": {
+      "types": "./dist/openai/mod.d.ts",
+      "default": "./dist/openai/mod.js"
+    },
+    "./openrouter": {
+      "types": "./dist/openrouter/mod.d.ts",
+      "default": "./dist/openrouter/mod.js"
+    },
+    "./anthropic": {
+      "types": "./dist/anthropic/mod.d.ts",
+      "default": "./dist/anthropic/mod.js"
+    },
+    "./google": {
+      "types": "./dist/google/mod.d.ts",
+      "default": "./dist/google/mod.js"
+    }
+  },
+  "files": [
+    "dist/",
+    "README.md",
+    "LICENSE"
+  ],
+  "dependencies": {
+    "@rorqual/harness": "0.1.0"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
