@@ -2682,7 +2682,7 @@ y subpath de Bun). La instalación global publicada se verifica en el corte de r
 `mode` de `@rorqual/web-basic` y `@rorqual/web-a2ui` sin ventana de deprecación (no eran superficie
 pública para terceros). Se registra en `CHANGELOG.md` y `docs/versiones.md`.
 
-**D318 · `@rorqual/webui` reúne los assets compartidos de `/lib/*` de los clientes web.** (aceptada)
+**D318 · `@rorqual/webui` reúne los assets compartidos de `/lib/*` de los clientes web.** (cerrada)
 
 **Contexto.** D312 duplicó la porción compartida de `/lib/*` entre `@rorqual/web-basic` y
 `@rorqual/web-a2ui` y añadió una comprobación de igualdad cuerpo a cuerpo en `mergeWebAssets`, dejando
@@ -2702,9 +2702,12 @@ paquete a otro. `@rorqual/webui` queda listo para reutilizarse como dependencia 
 La copia del núcleo A2UI en `launcher/src/a2ui/lib/a2ui/` sigue separada hasta que exista un paquete
 de protocolo compartido.
 
-**Verificación.** Ninguno de los dos clientes contiene copias de los archivos compartidos de `/lib/*`;
-`web/tests/assets.test.ts` verifica la tabla compuesta sin colisiones; `deno task check:version`,
-`deno task build:npm`, `deno task publish:dry-run` y `deno task verify` en 0.
+**Verificación.** Ninguno de los dos clientes contiene copias de los 12 archivos compartidos de
+`/lib/*`; `web/tests/assets.test.ts` verifica que las tres tablas (`webui` 12, `web-basic` 10,
+`web-a2ui` 16) no se solapan y cubren todos los imports de ambos shells; `deno task check:version`
+(13 paquetes: 10 JSR, 11 npm), `deno task verify`, `deno fmt --check`, `deno lint`,
+`deno task smoke:web` (36 comprobaciones), `deno task build:npm` (11 paquetes),
+`deno task publish:dry-run` (10 paquetes JSR) y `deno task smoke:artifacts` en 0.
 
 **Compatibilidad.** Aditiva en paquetes publicados (`@rorqual/webui` nuevo); interna respecto al
 contrato de rutas HTTP `/lib/*`, que no cambia.

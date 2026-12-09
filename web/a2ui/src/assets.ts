@@ -1,19 +1,13 @@
 /**
- * Tabla de assets del cliente `web-a2ui` (D317).
+ * Tabla de assets propios del cliente `web-a2ui` (D317, D318).
  *
- * El cuerpo de cada archivo lo genera `tools/generate-web-assets.ts`. Las rutas `/lib/*` son su
- * copia temporal de los compartidos hasta D318 (`@rorqual/webui`); las `/a2ui/*` son propias. El
- * paquete es puro de datos y no importa `@rorqual/harness` ni `@rorqual/launcher`.
+ * El cuerpo de cada archivo lo genera `tools/generate-web-assets.ts`. Los compartidos de `/lib/*`
+ * viven en `@rorqual/webui`; este paquete solo declara las rutas `/a2ui/*`.
  */
+import type { WebAsset } from "@rorqual/webui"
 import { ASSETS } from "./assets.generated.ts"
 
-/** Un archivo servido por el cliente web: ruta HTTP, archivo fuente, tipo MIME y cuerpo. */
-export interface WebAsset {
-  readonly route: string
-  readonly file: string
-  readonly contentType: string
-  readonly body: string
-}
+export type { WebAsset }
 
-/** Assets del cliente A2UI y su copia temporal de los compartidos. */
+/** Assets propios del cliente A2UI. */
 export const assets: readonly WebAsset[] = ASSETS

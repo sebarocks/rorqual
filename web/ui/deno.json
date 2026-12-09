@@ -1,0 +1,18 @@
+{
+  "name": "@rorqual/webui",
+  "version": "0.1.1",
+  "license": "MIT",
+  "exports": {
+    ".": "./mod.ts"
+  },
+  "publish": {
+    "exclude": [
+      "tests/",
+      "dist/",
+      "tsconfig.build.json"
+    ]
+  },
+  "tasks": {
+    "check": "deno check mod.ts"
+  }
+}

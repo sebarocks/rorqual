@@ -95,13 +95,15 @@ async function main(): Promise<void> {
   run("node", [
     "--input-type=module",
     "-e",
+    'const u = await import("@rorqual/webui");' +
     'const b = await import("@rorqual/web-basic");' +
     'const a = await import("@rorqual/web-a2ui");' +
-    `if (b.version !== "${FAMILY_VERSION}" || a.version !== "${FAMILY_VERSION}") ` +
+    `if (u.version !== "${FAMILY_VERSION}" || b.version !== "${FAMILY_VERSION}" || a.version !== "${FAMILY_VERSION}") ` +
     'throw new Error("bad web package version");' +
+    'if (!Array.isArray(u.assets) || u.assets.length === 0) throw new Error("missing webui assets");' +
     'if (!Array.isArray(b.assets) || b.assets.length === 0) throw new Error("missing basic assets");' +
     'if (!Array.isArray(a.assets) || a.assets.length === 0) throw new Error("missing a2ui assets");' +
-    'if ("mode" in b || "mode" in a) throw new Error("web packages must not export mode (D317)");' +
+    'if ("mode" in u || "mode" in b || "mode" in a) throw new Error("web packages must not export mode (D317)");' +
     'console.log("web asset packages ok")',
   ], { cwd: full })
   const fullModes = cli(full, ["--list-modes"])

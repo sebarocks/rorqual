@@ -55,6 +55,9 @@
       "@rorqual/platform-bun": [
         "platforms/bun/dist/mod.d.ts"
       ],
+      "@rorqual/webui": [
+        "web/ui/dist/mod.d.ts"
+      ],
       "@rorqual/web-basic": [
         "web/basic/dist/mod.d.ts"
       ],

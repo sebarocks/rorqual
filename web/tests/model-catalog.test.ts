@@ -16,7 +16,7 @@ import {
   providerModels,
   resolveModelChoice,
   serializeModelChoice,
-} from "../basic/lib/model-catalog.js"
+} from "../ui/lib/model-catalog.js"
 
 const providers = [
   {

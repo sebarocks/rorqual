@@ -5,6 +5,13 @@ en `dev-docs/`.
 
 ## 0.2.0 — en preparación
 
+### Añadido
+
+- **Paquete compartido `@rorqual/webui` (`D318`).** Reúne los 12 assets compartidos de `/lib/*`
+  (incluyendo `marked.esm.js` y su licencia) en un paquete puro de datos publicado en JSR y npm.
+  `@rorqual/web-basic` y `@rorqual/web-a2ui` dependen de él y dejan de incluir copias duplicadas de
+  `/lib/*` (mapa actualizado a 13 paquetes y 21 publicaciones).
+
 ### Cambios
 
 - **Clientes web incluidos en los arneses CLI (`D317`).** `@rorqual/harness-deno` y

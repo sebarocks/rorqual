@@ -25,6 +25,9 @@
     "LICENSE",
     "README.md"
   ],
+  "dependencies": {
+    "@rorqual/webui": "0.1.1"
+  },
   "engines": {
     "node": ">=24"
   },

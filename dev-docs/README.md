@@ -47,7 +47,7 @@ conservan el diseño que llevó a ellos.
 | [`subagentes.md`](subagentes.md)                     | Subagentes en proceso, autoridad heredada y fan-out acotado (M11).                                                      |
 | [`proveedores.md`](proveedores.md)                   | Kernel de proveedores, plugins, catálogo, credenciales y transcript (D265–D287).                                        |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y release.                                                    |
-| [`web-paquetes.md`](web-paquetes.md)                 | Paquetes web: D317 implementada (reemplaza D312); D318 (`webui`) pendiente para `0.2.0`.                                |
+| [`web-paquetes.md`](web-paquetes.md)                 | Paquetes web: D317 y D318 (`@rorqual/webui`) implementadas en el repositorio (reemplazan D312).                          |
 | [`smoke-tests.md`](smoke-tests.md)                   | Smoke tests opt-in: qué son, catálogo y diferencia con la suite.                                                        |
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                  |
 | [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato del prototipo A2UI v1.0, catálogo, congelado y los cinco cortes (D288–D306).                                   |

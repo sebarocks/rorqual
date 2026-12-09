@@ -30,7 +30,8 @@
             "npm:@rorqual/providers@0.1.1",
             "npm:@rorqual/sandbox@0.1.1",
             "npm:@rorqual/web-a2ui@0.1.1",
-            "npm:@rorqual/web-basic@0.1.1"
+            "npm:@rorqual/web-basic@0.1.1",
+            "npm:@rorqual/webui@0.1.1"
           ]
         }
       },
@@ -74,6 +75,20 @@
         "packageJson": {
           "dependencies": [
             "npm:@rorqual/harness@0.1.1"
+          ]
+        }
+      },
+      "web/a2ui": {
+        "packageJson": {
+          "dependencies": [
+            "npm:@rorqual/webui@0.1.1"
+          ]
+        }
+      },
+      "web/basic": {
+        "packageJson": {
+          "dependencies": [
+            "npm:@rorqual/webui@0.1.1"
           ]
         }
       }

@@ -1,16 +1,18 @@
 /**
- * Assets de los paquetes web: composición, conflicto y paridad con los archivos (D312).
+ * Assets de los paquetes web: composición, conflicto y paridad con los archivos (D317, D318).
  *
- * Dos paquetes declaran sus tablas: `web-basic` el cliente de `/` y `web-a2ui` su cliente de
- * `/a2ui/` más una copia de la porción compartida de `/lib/*`. El arnés compone las dos y falla si
- * la misma ruta tiene cuerpos distintos. Estas pruebas cubren lo que no se ve en el navegador y la
- * paridad del mapa generado con los archivos que lo originan.
+ * Tres paquetes declaran sus tablas sin solaparse: `@rorqual/webui` aporta los compartidos de
+ * `/lib/*`, `@rorqual/web-basic` el cliente de `/` y `@rorqual/web-a2ui` el cliente de `/a2ui/`.
+ * Estas pruebas cubren la ausencia de duplicación, el conflicto cerrado, la CSP y la paridad del
+ * mapa generado con los archivos fuente.
  */
 import { assert, assertEquals, assertThrows } from "@std/assert"
 import { createWebAssetHandler, mergeWebAssets, type WebAsset } from "@rorqual/harness"
 import { assets as a2uiAssets } from "../a2ui/mod.ts"
 import { assets as basicAssets } from "../basic/mod.ts"
+import { assets as uiAssets } from "../ui/mod.ts"
 
+const UI = { name: "webui", assets: uiAssets } as const
 const BASIC = { name: "web-basic", assets: basicAssets } as const
 const A2UI = { name: "web-a2ui", assets: a2uiAssets } as const
 
@@ -18,21 +20,28 @@ function asset(route: string, body: string): WebAsset {
   return { route, file: route.slice(1), contentType: "text/plain; charset=utf-8", body }
 }
 
-Deno.test("assets: cada paquete declara rutas únicas y las dos tablas se componen", () => {
-  for (const set of [BASIC, A2UI]) {
+Deno.test("assets: cada paquete declara rutas únicas y los tres se componen sin solaparse", () => {
+  for (const set of [UI, BASIC, A2UI]) {
     const routes = set.assets.map((entry) => entry.route)
     assertEquals(new Set(routes).size, routes.length)
   }
+  assert(UI.assets.some((entry) => entry.route === "/lib/streaming.js"))
+  assert(UI.assets.some((entry) => entry.route === "/lib/api.js"))
   assert(BASIC.assets.some((entry) => entry.route === "/"))
   assert(A2UI.assets.some((entry) => entry.route === "/a2ui"))
-  assert(BASIC.assets.some((entry) => entry.route === "/lib/streaming.js"))
-  assert(A2UI.assets.some((entry) => entry.route === "/lib/streaming.js"))
 
-  const merged = mergeWebAssets([BASIC, A2UI])
-  assertEquals(merged.filter((entry) => entry.route === "/lib/api.js").length, 1)
+  // D318: ni web-basic ni web-a2ui conservan copias de los compartidos de @rorqual/webui.
+  const sharedRoutes = new Set(UI.assets.map((entry) => entry.route))
+  for (const entry of BASIC.assets) {
+    assert(!sharedRoutes.has(entry.route), `web-basic must not duplicate ${entry.route}`)
+  }
+  for (const entry of A2UI.assets) {
+    assert(!sharedRoutes.has(entry.route), `web-a2ui must not duplicate ${entry.route}`)
+  }
+
+  const merged = mergeWebAssets([UI, BASIC, A2UI])
+  assertEquals(merged.length, UI.assets.length + BASIC.assets.length + A2UI.assets.length)
   assertEquals(new Set(merged.map((entry) => entry.route)).size, merged.length)
-  // Cada tabla funciona sola: instalar solo un cliente sirve sus assets y su copia de `/lib/*`.
-  assert(mergeWebAssets([A2UI]).some((entry) => entry.route === "/lib/sse.js"))
 })
 
 Deno.test("assets: la misma ruta con cuerpos distintos falla cerrado y nombra el conflicto", () => {
@@ -47,7 +56,6 @@ Deno.test("assets: la misma ruta con cuerpos distintos falla cerrado y nombra el
   assert(error.message.includes("/lib/api.js"))
   assert(error.message.includes("web-basic"))
   assert(error.message.includes("web-a2ui"))
-  assert(error.message.includes("@rorqual/webui"))
 })
 
 Deno.test("assets: una ruta repetida dentro del mismo paquete es un error de generación", () => {
@@ -97,7 +105,7 @@ Deno.test("assets: la CSP es de mismo origen y no abre destinos externos", async
 })
 
 Deno.test("assets: el mapa generado coincide con los archivos de su paquete", async () => {
-  for (const [directory, set] of [["basic", BASIC], ["a2ui", A2UI]] as const) {
+  for (const [directory, set] of [["ui", UI], ["basic", BASIC], ["a2ui", A2UI]] as const) {
     for (const entry of set.assets) {
       const body = await readSource(`../${directory}/${entry.file}`)
       assertEquals(body, entry.body, `${directory}/${entry.file} is stale; run generate:web`)
@@ -126,27 +134,27 @@ Deno.test("assets: el núcleo A2UI del lanzador es idéntico al del cliente", as
   }
 })
 
-Deno.test("assets: la copia de /lib/* de a2ui es idéntica a la de basic", () => {
-  const basic = new Map(basicAssets.map((entry) => [entry.route, entry.body]))
-  const shared = a2uiAssets.filter((entry) => entry.route.startsWith("/lib/"))
-  assert(shared.length > 0, "web-a2ui must include its copy of /lib/*")
-  for (const entry of shared) {
-    assertEquals(
-      entry.body,
-      basic.get(entry.route),
-      `${entry.route} differs between web-basic and web-a2ui`,
-    )
+Deno.test("assets: los shells importan solo rutas /lib/* que sirve la tabla con @rorqual/webui", () => {
+  const a2uiApp = a2uiAssets.find((entry) => entry.file === "app.js")
+  if (a2uiApp === undefined) throw new Error("web-a2ui must ship app.js")
+  const a2uiRoutes = new Set(mergeWebAssets([UI, A2UI]).map((entry) => entry.route))
+  const a2uiImports = [...a2uiApp.body.matchAll(/from\s+"(\/lib\/[^"]+)"/g)].map((match) =>
+    match[1]!
+  )
+  assert(a2uiImports.length > 0, "the a2ui shell must import its shared layer")
+  for (const route of a2uiImports) {
+    assert(a2uiRoutes.has(route), `${route} is imported by a2ui app.js but not served`)
   }
-})
 
-Deno.test("assets: el shell de a2ui importa solo rutas /lib/* que el paquete sirve", () => {
-  const app = a2uiAssets.find((entry) => entry.file === "app.js")
-  if (app === undefined) throw new Error("web-a2ui must ship app.js")
-  const routes = new Set(a2uiAssets.map((entry) => entry.route))
-  const imports = [...app.body.matchAll(/from\s+"(\/lib\/[^"]+)"/g)].map((match) => match[1]!)
-  assert(imports.length > 0, "the a2ui shell must import its shared layer")
-  for (const route of imports) {
-    assert(routes.has(route), `${route} is imported by app.js but not served by web-a2ui`)
+  const basicApp = basicAssets.find((entry) => entry.file === "app.js")
+  if (basicApp === undefined) throw new Error("web-basic must ship app.js")
+  const basicRoutes = new Set(mergeWebAssets([UI, BASIC]).map((entry) => entry.route))
+  const basicImports = [...basicApp.body.matchAll(/from\s+"(\.\/lib\/[^"]+)"/g)].map((match) =>
+    match[1]!.slice(1)
+  )
+  assert(basicImports.length > 0, "the basic shell must import its lib modules")
+  for (const route of basicImports) {
+    assert(basicRoutes.has(route), `${route} is imported by basic app.js but not served`)
   }
 })
 

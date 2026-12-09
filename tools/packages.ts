@@ -82,16 +82,24 @@ export const PACKAGES: readonly PackageSpec[] = Object.freeze([
     npmDependencies: { "@rorqual/platform-node": V, "@rorqual/harness": V },
   }),
   Object.freeze({
+    dir: "web/ui",
+    name: "@rorqual/webui",
+    jsr: true,
+    npm: true,
+  }),
+  Object.freeze({
     dir: "web/basic",
     name: "@rorqual/web-basic",
     jsr: true,
     npm: true,
+    npmDependencies: { "@rorqual/webui": V },
   }),
   Object.freeze({
     dir: "web/a2ui",
     name: "@rorqual/web-a2ui",
     jsr: true,
     npm: true,
+    npmDependencies: { "@rorqual/webui": V },
   }),
   Object.freeze({
     dir: "hosts/deno",
@@ -112,6 +120,7 @@ export const PACKAGES: readonly PackageSpec[] = Object.freeze([
       "@rorqual/platform-bun": V,
       "@rorqual/sandbox": V,
       "@rorqual/providers": V,
+      "@rorqual/webui": V,
       "@rorqual/web-basic": V,
       "@rorqual/web-a2ui": V,
     },

@@ -14,6 +14,7 @@ const bare = {
   "@rorqual/stroma": pathToFileURL(`${root}stroma/packages/core/mod.ts`).href,
   "@rorqual/harness": pathToFileURL(`${root}rorqual/mod.ts`).href,
   "@rorqual/launcher": pathToFileURL(`${root}launcher/mod.ts`).href,
+  "@rorqual/webui": pathToFileURL(`${root}web/ui/mod.ts`).href,
   "@rorqual/web-basic": pathToFileURL(`${root}web/basic/mod.ts`).href,
   "@rorqual/web-a2ui": pathToFileURL(`${root}web/a2ui/mod.ts`).href,
   "@rorqual/sandbox": pathToFileURL(`${root}sandbox/mod.ts`).href,

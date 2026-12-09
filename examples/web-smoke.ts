@@ -42,12 +42,13 @@ import {
   trustComponent,
 } from "@rorqual/harness"
 import { denoServe } from "@rorqual/platform-deno"
-import { ApiError, createApi } from "../web/basic/lib/api.js"
-import { streamEvents } from "../web/basic/lib/sse.js"
+import { ApiError, createApi } from "../web/ui/lib/api.js"
+import { streamEvents } from "../web/ui/lib/sse.js"
 import { deriveTranscript } from "../web/basic/lib/transcript.js"
 import { createAssetHandler } from "../hosts/deno/src/assets.ts"
 import { assets as a2uiAssets } from "@rorqual/web-a2ui"
 import { assets as basicAssets } from "@rorqual/web-basic"
+import { assets as uiAssets } from "@rorqual/webui"
 
 const TOKEN = "smoke-token"
 const WEB_ORIGIN = "http://127.0.0.1:8788"
@@ -107,9 +108,9 @@ function memoryFileSystem(): SessionFileSystem {
   }
 }
 
-// El handler de assets es puro: compone directamente las tablas de `@rorqual/web-basic` y
-// `@rorqual/web-a2ui` (D317) antes de tocar la red.
-const catalog = [...basicAssets, ...a2uiAssets]
+// El handler de assets es puro: compone directamente las tablas de `@rorqual/webui`,
+// `@rorqual/web-basic` y `@rorqual/web-a2ui` (D317, D318) antes de tocar la red.
+const catalog = [...uiAssets, ...basicAssets, ...a2uiAssets]
 const assets = createAssetHandler()
 const shell = await assets(new Request(`${WEB_ORIGIN}/`))
 const html = await shell.text()

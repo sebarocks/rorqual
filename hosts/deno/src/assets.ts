@@ -1,20 +1,19 @@
 /**
- * Assets de los clientes web para el arnés de Deno (M15.3, M19, D290, D317).
+ * Assets de los clientes web para el arnés de Deno (M15.3, M19, D290, D317, D318).
  *
- * El arnés incluye directamente las tablas generadas de `@rorqual/web-basic` y `@rorqual/web-a2ui`
- * y las compone en un solo handler. La composición falla cerrado si dos paquetes declaran la misma
- * ruta con cuerpos distintos (la copia temporal de `/lib/*` hasta D318).
- *
- * No hay imports de texto ni lectura de `web/` del disco: los cuerpos viajan dentro de los
- * paquetes web, así que el host no necesita `--allow-read` para servirlos.
+ * El arnés compone directamente la capa compartida `@rorqual/webui` con las tablas propias de
+ * `@rorqual/web-basic` y `@rorqual/web-a2ui` en un solo handler. No hay copias duplicadas de
+ * `/lib/*`, ni imports de texto, ni lectura de `web/` del disco.
  */
 import { createWebAssetHandler, mergeWebAssets } from "@rorqual/harness"
 import { assets as a2uiAssets } from "@rorqual/web-a2ui"
 import { assets as basicAssets } from "@rorqual/web-basic"
+import { assets as uiAssets } from "@rorqual/webui"
 
-/** Handler de assets compuesto con `web-basic` y `web-a2ui`. */
+/** Handler de assets compuesto con `webui`, `web-basic` y `web-a2ui`. */
 export function createAssetHandler(): (request: Request) => Promise<Response> {
   const table = mergeWebAssets([
+    { name: "webui", assets: uiAssets },
     { name: "web-basic", assets: basicAssets },
     { name: "web-a2ui", assets: a2uiAssets },
   ])

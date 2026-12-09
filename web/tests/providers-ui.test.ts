@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert"
-import { createApi } from "../basic/lib/api.js"
-import { createProviderPanel, providerDefaultReady } from "../basic/lib/model-catalog.js"
+import { createApi } from "../ui/lib/api.js"
+import { createProviderPanel, providerDefaultReady } from "../ui/lib/model-catalog.js"
 
 Deno.test("proveedores: el agente exige default del catálogo listo", () => {
   const route = { id: "local", readiness: { state: "ready" }, models: [{ ref: { model: "m" } }] }

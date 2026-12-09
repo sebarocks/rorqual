@@ -3052,3 +3052,25 @@ JSR y lista `web-basic` como disponible; `bun pm cache rm` limpia la caché de B
 **Validación.** `deno task verify` en 0; `deno fmt --check` y `deno lint` sobre lo tocado en 0;
 `deno task smoke:web` en 0 (36 comprobaciones); `deno task build:npm` (10 paquetes),
 `deno task publish:dry-run` (9 paquetes JSR) y `deno task smoke:artifacts` en 0.
+
+## Corte 2 de 0.2.0 — paquete compartido `@rorqual/webui` (D318)
+
+- **Nuevo paquete `web/ui/` (`@rorqual/webui`).** Reúne los 12 archivos compartidos de `/lib/*`
+  (`api.js`, `approval.js`, `execution-modes.js`, `markdown.js`, `model-catalog.js`,
+  `provider-settings.css`, `settings-tabs.js`, `settings-window.css`, `run-state.js`, `sse.js`,
+  `streaming.js`, `vendor/marked.esm.js` junto con `marked.LICENSE` y su `README.md`) y publica
+  `assets`, `type WebAsset` y `version` sin dependencias de runtime.
+- **Fin de la copia de `/lib/*`.** `web/basic` conserva solo sus 10 assets propios (`confirm.js`,
+  `tool-result.js`, `transcript.js` y su shell) y `web/a2ui` sus 16 assets de `/a2ui/*`; ambos
+  dependen de `@rorqual/webui`. `tools/generate-web-assets.ts` deja de copiar archivos entre ambos
+  y genera los tres mapas (`web/ui`, `web/basic`, `web/a2ui`).
+- **Arneses, mapa y runners.** `hosts/deno/src/assets.ts` y `hosts/node/src/assets.ts` componen
+  `webui`, `web-basic` y `web-a2ui` en `mergeWebAssets`. `tools/packages.ts` sube a 13 paquetes y
+  21 publicaciones (10 JSR, 11 npm); se actualizan `tsconfig.npm.json`, `deno.json`,
+  `tools/node/{register,examples}.mjs`, `tools/bun/tsconfig.json`, `web/tests/*`,
+  `examples/web-smoke.ts`, `tools/artifact-smoke.ts` y `rorqual/src/web-assets.ts`.
+
+**Validación.** `deno task verify` en 0 (`check:version`: 13 paquetes, 10 JSR, 11 npm);
+`deno fmt --check` y `deno lint` sobre lo tocado en 0; `deno task smoke:web` en 0 (36
+comprobaciones); `deno task build:npm` (11 paquetes), `deno task publish:dry-run` (10 paquetes JSR)
+y `deno task smoke:artifacts` en 0.

@@ -1,16 +1,12 @@
 /**
- * Assets de los clientes web como dato, servidos por el arnés (D312).
+ * Assets de los clientes web como dato, servidos por el arnés (D317, D318).
  *
- * Un cliente web publicado es un paquete que exporta su tabla de assets: ruta pública, archivo de
- * procedencia, tipo de contenido y cuerpo. El paquete no monta nada por su cuenta; el arnés compone
- * las tablas de los addons instalados y sirve una sola. Así el host no lee `web/` del disco ni
- * depende estáticamente de un cliente, y `deno publish`/`npm pack` incluyen los assets dentro del
- * paquete que los declara.
+ * Cada paquete web exporta su tabla de assets: ruta pública, archivo de procedencia, tipo de
+ * contenido y cuerpo. `@rorqual/webui` aporta la capa compartida `/lib/*`, `@rorqual/web-basic` y
+ * `@rorqual/web-a2ui` sus archivos propios, y el arnés CLI compone las tablas en un solo handler.
  *
- * La composición falla cerrado: dos addons que declaran la misma ruta con cuerpos distintos son un
- * error de configuración, no una preferencia silenciosa. La duplicación de `/lib/*` entre los dos
- * clientes es deuda hasta que exista `@rorqual/webui`; mientras dure, la igualdad de cuerpos es la
- * comprobación que mantiene los dos clientes en el mismo protocolo.
+ * La composición falla cerrado: dos paquetes que declaran la misma ruta con cuerpos distintos son
+ * un error de configuración, no una preferencia silenciosa.
  */
 
 /** Un asset declarado por un paquete web: su ruta, su archivo, su tipo y su cuerpo. */
@@ -58,7 +54,7 @@ export function mergeWebAssets(sets: readonly WebAssetSet[]): readonly WebAsset[
       if (previous.asset.body !== asset.body) {
         throw new TypeError(
           `assets: "${previous.source}" and "${set.name}" declare route "${asset.route}" ` +
-            "with different bodies; until @rorqual/webui exists, install the same version of both",
+            "with different bodies; install the same version of both",
         )
       }
     }
