@@ -45,7 +45,9 @@ rorqual-smoke --list-modes
 import map`, el descubrimiento de addons está tratando mal la ausencia: es el defecto que corrige
 0.1.1.
 
-Instala un cliente y comprueba que el modo pasa a estar disponible:
+Instala un cliente y comprueba que el modo pasa a estar disponible. La comprobación vale cuando
+el bin se ejecuta desde el proyecto, que aporta su import map; un lanzador de `deno install -g`
+usa el suyo y no ve el addon (ver [`instalacion-global.md`](instalacion-global.md)).
 
 ```bash
 deno add jsr:@rorqual/web-basic@0.1.1

@@ -5,12 +5,15 @@ decisiones y el método están en [`../dev-docs/`](../dev-docs/README.md).
 
 ## Guías
 
-| Guía                          | Contenido                                                             |
-| ----------------------------- | --------------------------------------------------------------------- |
-| [Uso](uso.md)                 | Requisitos, arranque, modos, perfiles, sesiones y permisos.           |
-| [Proveedores](proveedores.md) | Rutas, credenciales, catálogo y variables de entorno.                 |
-| [Capacidades](capacidades.md) | Tools, skills, MCP, subagentes, extensiones, aprobación y contención. |
-| [Plataformas](plataformas.md) | Deno, Node, Bun y el contrato de puertos.                             |
+| Guía                          | Contenido                                                              |
+| ----------------------------- | ---------------------------------------------------------------------- |
+| [Uso](uso.md)                 | Modos, cliente web, home, perfiles y sesiones.                         |
+| [Uso en Deno](uso-deno.md)    | Instalación global, permisos, modos web y desinstalación en Deno.      |
+| [Uso en Node](uso-node.md)    | Instalación global con npm, modos web y desinstalación en Node.        |
+| [Uso en Bun](uso-bun.md)      | Instalación global con Bun, `rorqual-bun`, modos web y desinstalación. |
+| [Proveedores](proveedores.md) | Rutas, credenciales, catálogo y variables de entorno.                  |
+| [Capacidades](capacidades.md) | Tools, skills, MCP, subagentes, extensiones, aprobación y contención.  |
+| [Plataformas](plataformas.md) | Deno, Node, Bun y el contrato de puertos.                              |
 
 ## Referencia
 

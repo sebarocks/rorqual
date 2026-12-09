@@ -3,7 +3,7 @@
 | Campo        | Valor                                                       |
 | ------------ | ----------------------------------------------------------- |
 | Estado       | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito       | D1–D312.                                                    |
+| Ámbito       | D1–D319.                                                    |
 | Fuente       | `development-log.md` y los documentos de cada frente.       |
 | Verificación | `deno task check:docs` cuando exista.                       |
 
@@ -2633,3 +2633,107 @@ se lee por `session.service("a2ui")`, no por una propiedad del contexto.
 
 **Deuda.** Ninguna para P61. Los tipos de `Context` se especializan por paquete; un tercero que
 quiera services propios puede repetir el patrón de fachada.
+
+## Clientes web incluidos en los arneses CLI, `@rorqual/webui` y XDG para 0.2.0 (D317–D319)
+
+**D317 · Los clientes web oficiales son paquetes puros de assets incluidos en los arneses CLI; se
+retiran los addons opcionales.** (aceptada)
+
+**Contexto.** El descubrimiento dinámico de addons (D312) falla de forma distinta al instalar
+globalmente en cada runtime ([`instalacion-global.md`](instalacion-global.md)): `deno install -g` no
+dispone de instalación global de librerías ni de import map compartido, y en npm los `peerDependencies`
+del addon no ven `@rorqual/harness` anidado bajo `harness-node/node_modules`. Pasar las dependencias
+a `dependencies` normales en npm tampoco sirve: duplica `@rorqual/launcher` en `node_modules` y rompe
+`instanceof LauncherError`, el mismo fallo medido al bundlear el modo en un solo `mod.js`
+([`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md) §10.2). Además, ~95 % de
+`web/basic/src/mode.ts` y `web/a2ui/src/mode.ts` es cableado HTTP repetido, y el backend de A2UI ya
+vive en `@rorqual/launcher`. Los addons nunca estuvieron pensados como API para terceros.
+
+**Alternativas.** (1) Parchear D312 por gestor de paquetes: inviable en Deno global y roto por
+duplicación de clases en npm. (2) Convertir los clientes web directamente en cierres de extensión
+antes de 0.2.0: exige 4–5 cortes de P19, retiene una instalación global rota y empeora la UX
+(`--profile` obligatorio). (3) Incluir los paquetes web como dependencias directas de los arneses
+CLI en 0.2.0 y migrarlos a cierres en 0.4.0 cuando el motor P19 exista en 0.3.0.
+
+**Decisión.** Se adopta la alternativa 3 para 0.2.0. El cableado HTTP común de los modos `web-basic`
+y `web-a2ui` vuelve a `@rorqual/launcher`; `@rorqual/web-basic` y `@rorqual/web-a2ui` pasan a ser
+paquetes puros de assets (`assets`, `version`), sin imports de `@rorqual/harness` ni `@rorqual/launcher`
+y sin `peerDependencies`. `@rorqual/harness-deno` y `@rorqual/harness-node` dependen directamente de
+ellos; `@rorqual/harness` (y el futuro SDK embebido) sigue libre de UI. Se retiran `discoverAddons`,
+`WEB_ADDON_SPECS`, `WebAddon`, `mergeModes` y `modeHints` (reemplaza D312 al implementarse). El
+camino a cierres de extensión queda como arquitectura objetivo en 0.3.0–0.4.0
+([`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)).
+
+**Consecuencias y lo que se asume.** Una sola orden de instalación global (`deno install -g`,
+`npm install -g`, `bun add -g`) habilita `rorqual web-basic` y `rorqual web-a2ui` con `defaultProfile`
+y sin fricción. El CLI suma ~450 KB de assets estáticos (menos tras D318), sin dependencias externas.
+Extraer el cableado HTTP en `@rorqual/launcher` deja además una superficie pequeña y estable para el
+futuro contrato inyectado `create(runtime)` (E3 en 0.3.0).
+
+**Verificación.** `deno task verify` en 0; `deno task build:npm` y `deno task publish:dry-run` con el
+nuevo orden de dependencias en `tools/packages.ts`; instalación global limpia en Deno, Node y Bun
+sirviendo `/health`, `/` y `/a2ui/` sin paquetes extra ni `--config`.
+
+**Compatibilidad.** Rupturista anunciada en `0.2.0`: se retira `launcher/src/addons.ts` y los exports
+`mode` de `@rorqual/web-basic` y `@rorqual/web-a2ui` sin ventana de deprecación (no eran superficie
+pública para terceros). Se registra en `CHANGELOG.md` y `docs/versiones.md`.
+
+**D318 · `@rorqual/webui` reúne los assets compartidos de `/lib/*` de los clientes web.** (aceptada)
+
+**Contexto.** D312 duplicó la porción compartida de `/lib/*` entre `@rorqual/web-basic` y
+`@rorqual/web-a2ui` y añadió una comprobación de igualdad cuerpo a cuerpo en `mergeWebAssets`, dejando
+`@rorqual/webui` como deuda explícita ([`web-paquetes.md`](web-paquetes.md) §4).
+
+**Alternativas.** (1) Mantener la copia y el chequeo de paridad hasta 0.4.0. (2) Extraer
+`@rorqual/webui` ya en 0.2.0 aprovechando que los paquetes web pasan a ser paquetes puros de assets.
+
+**Decisión.** Se adopta la alternativa 2 para 0.2.0. `@rorqual/webui` se publica en JSR y npm como
+paquete puro de datos (`assets`, `version`) con los módulos y estilos compartidos de `/lib/*` (y
+`vendor/marked.esm.js` con su licencia). `@rorqual/web-basic` y `@rorqual/web-a2ui` dependen de él y
+dejan de incluir copias propias de `/lib/*`; el mapa sube a 13 paquetes y 21 publicaciones.
+
+**Consecuencias y lo que se asume.** Desaparece la duplicación de `/lib/*` en el repositorio y en los
+artefactos publicados, y el generador `tools/generate-web-assets.ts` deja de copiar archivos de un
+paquete a otro. `@rorqual/webui` queda listo para reutilizarse como dependencia de cierre en 0.4.0.
+La copia del núcleo A2UI en `launcher/src/a2ui/lib/a2ui/` sigue separada hasta que exista un paquete
+de protocolo compartido.
+
+**Verificación.** Ninguno de los dos clientes contiene copias de los archivos compartidos de `/lib/*`;
+`web/tests/assets.test.ts` verifica la tabla compuesta sin colisiones; `deno task check:version`,
+`deno task build:npm`, `deno task publish:dry-run` y `deno task verify` en 0.
+
+**Compatibilidad.** Aditiva en paquetes publicados (`@rorqual/webui` nuevo); interna respecto al
+contrato de rutas HTTP `/lib/*`, que no cambia.
+
+**D319 · El home sigue las raíces XDG Base Directory, adopta `~/.rorqual` con aviso y migra de forma
+explícita.** (aceptada)
+
+**Contexto.** Hoy perfiles, sesiones, extensiones, reglas, credenciales y caché de proveedores viven
+juntos bajo `~/.rorqual` (D117). En `deno install -g` los permisos `--allow-read`/`--allow-write`
+quedan grabados en el lanzador generado: adoptar XDG en 0.2.0 evita que usuarios nuevos nazcan en
+`~/.rorqual` y tengan que migrar datos y reinstalar el binario global de Deno en 0.3.0.
+
+**Alternativas.** (1) Mantener `~/.rorqual` indefinidamente. (2) Diferir XDG a 0.3.0 y asumir una
+migración para quienes instalen 0.2.0. (3) Adoptar XDG en 0.2.0, antes de la distribución ampliada y
+como base de los cierres en el home (0.3.0).
+
+**Decisión.** Se adopta la alternativa 3 para 0.2.0. Las raíces por defecto pasan a:
+`config` (`$XDG_CONFIG_HOME/rorqual` o `~/.config/rorqual`: perfiles, credenciales, `providers.json`,
+`AGENTS.md`), `data` (`$XDG_DATA_HOME/rorqual` o `~/.local/share/rorqual`: sesiones, extensiones,
+reglas, skills), `cache` (`$XDG_CACHE_HOME/rorqual` o `~/.cache/rorqual`: snapshots de proveedores) y
+`state` (`$XDG_STATE_HOME/rorqual` o `~/.local/state/rorqual`, reservada). En Windows se usan
+`%APPDATA%` y `%LOCALAPPDATA%`. `RORQUAL_HOME` prevalece sobre las cuatro raíces y las apunta al mismo
+directorio. Si existe `~/.rorqual` y no hay home XDG poblado, se adopta con aviso visible sin mover
+archivos en el arranque; la migración es una orden explícita.
+
+**Consecuencias y lo que se asume.** Los datos duraderos, la configuración y la caché quedan separados
+con la convención estándar del sistema operativo y preparados para almacenar cierres en 0.3.0. La
+guía de Deno actualiza `--allow-read` y `--allow-write` a las raíces XDG. Ningún dato de usuarios de
+0.1.x se pierde ni se mueve en silencio.
+
+**Verificación.** Pruebas unitarias y de plataforma en Deno, Node y Bun cubriendo XDG por defecto,
+variables `XDG_*`, override `RORQUAL_HOME`, reglas de Windows, adopción de `~/.rorqual` con aviso y
+migración explícita sin pérdida; `deno task verify` en 0.
+
+**Compatibilidad.** Aditiva con adopción del home heredado `~/.rorqual` y comando de migración
+explícito; anunciada en `CHANGELOG.md` y `docs/versiones.md`.

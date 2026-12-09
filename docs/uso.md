@@ -1,70 +1,18 @@
 # Uso
 
-## Requisitos
+Rorqual se instala desde los paquetes publicados. La instalación, los permisos y la desinstalación
+dependen del runtime:
 
-- Deno 2.9 o superior.
-- Node 24 o superior y Bun 1.4.3 o superior, solo para sus plataformas y arneses.
+| Guía                       | Contenido                                                              |
+| -------------------------- | ---------------------------------------------------------------------- |
+| [Uso en Deno](uso-deno.md) | Instalación global desde JSR, permisos, modos web y desinstalación.    |
+| [Uso en Node](uso-node.md) | Instalación global con npm, modos web y desinstalación.                |
+| [Uso en Bun](uso-bun.md)   | Instalación global con Bun, `rorqual-bun`, modos web y desinstalación. |
 
-No hay dependencias externas de runtime. Los tests usan `@std/assert`.
-
-## Instalación publicada
-
-Los paquetes están en JSR y npm con la misma versión, `0.1.1`.
-
-```bash
-# Deno: librería y CLI
-deno add jsr:@rorqual/harness@0.1.1
-deno install -g -n rorqual \
-  --allow-env --allow-net \
-  --allow-read="$HOME/.agents,$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual,." \
-  --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
-  jsr:@rorqual/harness-deno@0.1.1/bin
-
-# Node
-npm install @rorqual/harness-node@0.1.1
-npx rorqual --help
-
-# Bun
-bun add @rorqual/harness-node@0.1.1
-bunx rorqual --help
-```
-
-Para la librería en Node o Bun, el paquete es `@rorqual/harness@0.1.1`.
-
-## Arranque desde el repositorio
-
-```bash
-git clone https://github.com/sebarocks/rorqual.git
-cd rorqual
-
-deno task rorqual config      # elige proveedor y modelo
-deno task rorqual repl        # sesión interactiva
-```
-
-`deno task rorqual` ejecuta `hosts/deno/bin.ts` con los permisos del despliegue y `--no-prompt`.
-Pasa el modo y los flags tal como se escriben. No carga `.env`; para eso, exporta las variables o
-usa `deno run --env-file=.env`.
-
-```bash
-deno task rorqual ask
-deno task rorqual serve --port 0
-deno task rorqual web-basic
-deno task rorqual web-a2ui
-deno task rorqual acp
-deno task rorqual --list-profiles
-deno task rorqual --show repl --profile dev
-```
-
-`ask` lee la pregunta del terminal o de `stdin`; no hay argumento posicional:
-
-```bash
-printf '¿cómo veo los archivos ocultos?\n' | deno task rorqual ask
-```
-
-`serve` usa `--token` o `RORQUAL_HTTP_TOKEN`. Si no recibe ninguno, genera un token y lo imprime.
-`--anonymous` desactiva la autenticación y exige loopback. `acp` lo lanza el editor; ejecutarlo a
-mano espera JSON-RPC por `stdin`.
+Los paquetes están en JSR y npm con la misma versión, `0.1.1`. Los requisitos son Deno 2.9 o
+superior, Node 24 o superior o Bun 1.4.3 o superior, según el runtime. Esta guía cubre lo común:
+modos, cliente web, home, perfiles y sesiones. La referencia operativa completa está en
+[`../dev-docs/guia-uso.md`](../dev-docs/guia-uso.md).
 
 ## Modos
 
@@ -86,8 +34,19 @@ y `profile` arrancan en `minimal` salvo que se elija otro perfil. Un `--profile`
 `/tools`, `/containment`, `/usage`, `/compact`, `/prompt`, `/delete`, `/approve`, `/deny`, `/rules`,
 `/revoke` y `/quit`. `/help` lista los que la composición monta.
 
+`ask` lee la pregunta del terminal o de `stdin`; no hay argumento posicional:
+
+```bash
+printf '¿cómo veo los archivos ocultos?\n' | rorqual ask
+```
+
+`serve` usa `--token` o `RORQUAL_HTTP_TOKEN`. Si no recibe ninguno, genera un token y lo imprime.
+`--anonymous` desactiva la autenticación y exige loopback. `acp` lo lanza el editor; ejecutarlo a
+mano espera JSON-RPC por `stdin`.
+
 El recorrido completo de la API, las rutas y el stream SSE está en
-[`../dev-docs/guia-uso.md`](../dev-docs/guia-uso.md) §4.2.
+[`../dev-docs/guia-uso.md`](../dev-docs/guia-uso.md) §4.2. Los modos de ejecución y la aprobación se
+explican en [`capacidades.md`](capacidades.md).
 
 ## Cliente web
 
@@ -95,24 +54,16 @@ El recorrido completo de la API, las rutas y el stream SSE está en
 markdown, resultados de tools plegados, aprobaciones y el alta con modo y modelo. `web-a2ui` usa el
 shell A2UI: elige el modo de ejecución al crear la sesión y renderiza superficies con `render_ui`.
 
-Los dos clientes son **paquetes opcionales**. En el repositorio ya están en el workspace, así que
-`deno task rorqual web-basic` funciona sin instalar nada. Con un CLI publicado hay que añadir el
-paquete (`deno add jsr:@rorqual/web-basic@0.1.1`,
-`npm install @rorqual/web-basic@0.1.1` o `bun add @rorqual/web-basic@0.1.1`); sin él, el comando no
-existe y `--list-modes` muestra la instrucción de instalación.
+Los dos clientes son **paquetes opcionales**, publicados en JSR y npm con la misma versión: no son
+dependencias del arnés, el CLI los descubre al arrancar y cada uno aporta su modo y sus assets. Se
+instalan en el mismo proyecto que el arnés y con la misma versión:
 
-## Node y Bun
+- [Deno](uso-deno.md#modos-web): `deno add` y el bin ejecutado desde el proyecto.
+- [Node](uso-node.md#modos-web): `npm install` y `npx rorqual web-basic`.
+- [Bun](uso-bun.md#modos-web): `bun add` y `bunx rorqual-bun web-basic`.
 
-El arranque usa el bin del arnés de cada runtime. Los atajos `deno task example:<runtime>:<modo>`
-son solo de desarrollo.
-
-```bash
-# Node (loader del repositorio mientras no haya paquetes publicados)
-node --import ./tools/node/examples.mjs hosts/node/bin.ts repl
-
-# Bun (tsconfig del repositorio mientras no haya paquetes publicados)
-bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts repl
-```
+`rorqual --list-modes` confirma el descubrimiento: con el addon, el modo aparece con su descripción;
+sin él, se lista como `(no instalado: …)` y el CLI rechaza el modo como desconocido.
 
 ## Home y perfiles
 
@@ -136,9 +87,9 @@ siembra `dev`, `minimal`, `creator` y `a2ui`; no se pisan si ya existen. El form
 ```
 
 ```bash
-deno task rorqual --list-profiles
-deno task rorqual --profile dev repl
-deno task rorqual --show repl --profile dev
+rorqual --list-profiles
+rorqual --profile dev repl
+rorqual --show repl --profile dev
 ```
 
 `--show` valida la selección sin montar nada. Un perfil v1 se rechaza; no se migra.
@@ -151,8 +102,8 @@ herramientas. `creator` monta lo mismo que `capabilities` más las tools de exte
 Para instalar o retirar un artefacto de un perfil:
 
 ```bash
-deno task rorqual --profile dev profile --install ./manifiesto.json
-deno task rorqual --profile dev profile --remove <id>
+rorqual --profile dev profile --install ./manifiesto.json
+rorqual --profile dev profile --remove <id>
 ```
 
 El comando muestra `id@hash` y pide confirmación por el terminal. Una negativa no escribe nada.
@@ -167,19 +118,3 @@ cuarentena.
 Las sesiones se agrupan por workspace. `fork` y `clone` crean una sesión nueva; los archivos
 ilegibles se apartan en cuarentena. `POST /sessions/:id/reload` vuelve a montar el plan del proceso
 sin cambiar el transcript.
-
-## Permisos en Deno
-
-La tarea `rorqual` incluye los permisos del despliegue y `--no-prompt`. Para ajustarlos a mano:
-
-```bash
-deno run --allow-env --allow-net --allow-read="$HOME/.agents,$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual,." \
-  --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
-  hosts/deno/bin.ts repl
-```
-
-`--allow-run` con la allowlist habilita `run_command`. `bwrap` habilita el sandbox de procesos en
-Linux. Sin ellos, las tools de proceso fallan cerradas. Node y Bun no piden permisos aparte.
-
-Los modos de ejecución y la aprobación se explican en [`capacidades.md`](capacidades.md).

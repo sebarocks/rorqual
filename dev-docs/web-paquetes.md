@@ -2,10 +2,10 @@
 
 | Campo        | Valor                                                                                                                                                                                                       |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado       | **Implementado por D312.** W1–W4 resueltas en §12; queda el build npm y la deuda `webui`.                                                                                                                   |
+| Estado       | **Vigente en 0.1.1 (D312); reemplazo aceptado para 0.2.0 por D317 y D318.**                                                                                                                                     |
 | Origen       | Revisión de publicación: los assets de `web/basic` y `web/a2ui` vivían fuera de los paquetes de los arneses y no se publicaban.                                                                             |
 | Ámbito       | Empaquetado de los dos clientes, sus modos, sus assets, el catálogo de rutas, el handler HTTP, el descubrimiento por el arnés y la deuda `webui`. No cambia la UI ni el protocolo.                          |
-| Decisiones   | **D312.** Preguntas W1–W4 resueltas en §12.                                                                                                                                                                 |
+| Decisiones   | **D312** (implementada en 0.1.1); **D317** y **D318** (aceptadas para 0.2.0: retiran los addons y extraen `@rorqual/webui`). Preguntas W1–W4 resueltas en §12.                                              |
 | Documentos   | [`distribucion.md`](distribucion.md), [`sdk.md`](mejoras/sdk.md), [`decisiones.md`](decisiones.md), [`../platforms/README.md`](../platforms/README.md), [`../docs/plataformas.md`](../docs/plataformas.md). |
 | Verificación | `deno publish --dry-run` y `npm pack` de los dos paquetes con sus assets; `--list-modes` con y sin addons; smokes de los tres runtimes; `deno task verify` en 0.                                            |
 

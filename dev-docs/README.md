@@ -28,6 +28,7 @@ material provisional que todavía no se ha movido.
 | [`decisiones.md`](decisiones.md)                       | Texto completo de todas las decisiones, ordenado por etapa y por D.                                |
 | [`development-log.md`](development-log.md)             | Log único del proyecto: qué se hizo y en qué orden; menciona D, no las escribe ni registra estado. |
 | [`instalacion-limpia.md`](instalacion-limpia.md)       | Probar el artefacto publicado como usuario en Deno, Node y Bun, sin clonar el repositorio.         |
+| [`instalacion-global.md`](instalacion-global.md)       | Binario sin `npx`/`bunx` y limitación de los addons con instalación global (npm y Deno).           |
 | [`archive/`](archive/)                                 | Historia: tesis, planes, revisiones y backlog archivado. No se actualiza.                          |
 | `frentes/`, `cortes/`                                  | Artefactos de la metodología nueva; se crean al adoptarla en 0.1.0.                                |
 
@@ -46,7 +47,7 @@ conservan el diseño que llevó a ellos.
 | [`subagentes.md`](subagentes.md)                     | Subagentes en proceso, autoridad heredada y fan-out acotado (M11).                                                      |
 | [`proveedores.md`](proveedores.md)                   | Kernel de proveedores, plugins, catálogo, credenciales y transcript (D265–D287).                                        |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y release.                                                    |
-| [`web-paquetes.md`](web-paquetes.md)                 | Paquetes web opcionales: modo, assets, descubrimiento y `webui` (D312, implementado).                                   |
+| [`web-paquetes.md`](web-paquetes.md)                 | Paquetes web: diseño D312 vigente en 0.1.1; D317 y D318 aceptadas para 0.2.0.                                           |
 | [`smoke-tests.md`](smoke-tests.md)                   | Smoke tests opt-in: qué son, catálogo y diferencia con la suite.                                                        |
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                  |
 | [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato del prototipo A2UI v1.0, catálogo, congelado y los cinco cortes (D288–D306).                                   |
@@ -71,6 +72,7 @@ abiertas y esperan decisión.
 | [`mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md)                 | Qué debe contener el documento que lee el modelo al escribir una extensión y cómo se mide.                 |
 | [`mejoras/red-extensiones.md`](mejoras/red-extensiones.md)               | Allowlist opcional de `web`, aprobación por llamada y comparación con Codex, DSH, OpenCode y Kilo.         |
 | [`mejoras/plan-extensiones-0.1.0.md`](mejoras/plan-extensiones-0.1.0.md) | C (despliegue atómico) y A-lite (informe veraz); B, D y §6 siguen en estudio.                              |
+| [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)     | Hoja de ruta 0.2.0–0.4.0: web en CLI (`D317`–`D319`), cierres P19 y contrato de runtime (`E1`–`E9`).       |
 
 ## Historia
 

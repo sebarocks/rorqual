@@ -2958,3 +2958,73 @@ El scope JSR `@stroma` no se usa.
 
 **Validación.** `0.1.1`: `deno task verify` en 0; build y smoke local; Deno base `--version` y
 `--list-modes`, web-basic descubierto, `/health` y `/` en 200 desde JSR; Node y Bun desde npm.
+
+## Documentación de uso por runtime
+
+- **Guías por runtime.** La instalación y la desinstalación salen de `docs/uso.md` a tres guías:
+  [`docs/uso-deno.md`](../docs/uso-deno.md), [`docs/uso-node.md`](../docs/uso-node.md) y
+  [`docs/uso-bun.md`](../docs/uso-bun.md). Cada una abre con la **instalación global** —el caso de
+  una herramienta de sistema—, documenta la instalación en un proyecto como alternativa, los modos
+  web y la desinstalación. `docs/uso.md` queda como guía común —modos, cliente web, home, perfiles y
+  sesiones— y `docs/README.md` indexa las cuatro.
+- **Instalación global.** `deno install -g`, `npm install -g` y `bun add -g` dejan `rorqual` en el
+  `PATH` sin depender de un proyecto. Las guías dicen dónde queda el bin (`~/.deno/bin`,
+  `npm prefix -g`, `$BUN_INSTALL/bin`) y cómo sumar ese directorio al `PATH`.
+- **Guías sin notas de la limitación.** Las guías presentan la instalación global y los addons con
+  el flujo previsto, sin las advertencias del estado actual. El estado real vive en
+  [`instalacion-global.md`](instalacion-global.md): el binario sin `npx`/`bunx` en los tres runtimes
+  y la limitación del descubrimiento de addons con instalación global (npm anida el cierre del CLI y
+  el addon no lo ve; el lanzador de Deno no hereda el import map del proyecto).
+- **Deno: permisos.** La guía explica por qué el CLI pide permisos (Deno niega por defecto), qué
+  habilita cada categoría y las tres alternativas: la lista del despliegue, `--allow-all` y
+  responder los prompts al iniciar. Los permisos se fijan al instalar porque el lanzador de
+  `deno install -g` los incorpora; Deno no guarda aprobaciones entre ejecuciones.
+- **Sin instrucciones de repositorio.** Las guías de `docs/` describen la instalación publicada y no
+  el arranque desde el clon: `git clone`, `deno task rorqual` y los ejemplos desde el repositorio se
+  quedan en [`guia-uso.md`](guia-uso.md), que sigue siendo la referencia operativa.
+- **Desinstalación.** Las tres guías separan el comando global (`deno uninstall -g`,
+  `npm uninstall -g`, `bun remove -g`), las dependencias del proyecto, el addon y los datos del
+  home. El home (`RORQUAL_HOME` o `~/.rorqual`) guarda perfiles, sesiones, reglas, extensiones y
+  credenciales; la guía avisa que borrarlo es definitivo y nombra las rutas de `--local` y
+  `--sessions`.
+- **Motivo.** La publicación de `0.1.1` ya estaba registrada, pero la sección de Node y Bun seguía
+  describiendo el estado previo a los paquetes publicados, la de clientes web solo nombraba
+  `web-basic`, no había instrucciones de desinstalación y la instalación global se presentaba como
+  una nota al margen.
+
+**Validación.** `npx rorqual --version` y `--list-modes` con `@rorqual/harness-node@0.1.1` desde
+npm; el detalle de la limitación y de los comandos de instalación global, en
+[`instalacion-global.md`](instalacion-global.md); `rorqual-bun --version` con
+`@rorqual/harness-node@0.1.1` desde npm; `jsr:@rorqual/harness-deno@0.1.1/bin --version` responde
+`deno 0.1.1` y `--list-modes` marca el addon ausente como `(no instalado: …)`. Instalación global en
+prefijos aislados, con `web-basic --anonymous` sirviendo `/health` y `/` en los tres casos:
+`npm install -g` de `harness-node` + `web-basic` + `harness` + `launcher` + `stroma`; `bun add -g`
+de `harness-node` + `web-basic`; `deno install -g --config ./deno.json` con el import map que
+declara `web-basic`. También quedó comprobado el fallo cerrado: un CLI global de npm sin el cierre
+de dependencias encuentra el addon y falla al importarlo (`Cannot find package '@rorqual/harness'`).
+`deno uninstall -g` borra el lanzador y su configuración; `npm uninstall -g` retira los paquetes y
+`bun remove -g` acepta varios en una orden. La tarea de `deno.json` documentada arranca el bin desde
+JSR y lista `web-basic` como disponible; `bun pm cache rm` limpia la caché de Bun.
+
+## Plan 0.2.0–0.4.0 para clientes web, `@rorqual/webui`, XDG y cierres (D317–D319)
+
+- **Reevaluación de addons globales.** Tras comprobar en [`instalacion-global.md`](instalacion-global.md)
+  que el descubrimiento dinámico de D312 falla en instalaciones globales de Deno y npm —y que declarar
+  `@rorqual/launcher` como dependencia normal del addon en npm reproduciría el fallo de identidad
+  `instanceof LauncherError` medido con el bundle en
+  [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)— se acuerda separar la salida
+  inmediata (`0.2.0`) de la arquitectura objetivo de paquetes (`0.3.0`–`0.4.0`).
+- **Decisiones para `0.2.0`.** Se registran D317 (clientes web como paquetes puros de assets
+  incluidos en los arneses CLI; retirada de addons opcionales y unificación del modo web en
+  `@rorqual/launcher`), D318 (extracción de `@rorqual/webui` para cerrar la duplicación de `/lib/*`) y
+  D319 (raíces XDG Base Directory con `RORQUAL_HOME` como override, adopción de `~/.rorqual` con aviso
+  y migración explícita).
+- **Hoja de ruta `0.3.0`–`0.4.0`.** [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)
+  se alinea con el estado real (C y A-lite ya implementados en
+  [`mejoras/plan-extensiones-0.1.0.md`](mejoras/plan-extensiones-0.1.0.md)) y parte la arquitectura
+  objetivo en dos entregas: `0.3.0` para el motor de paquetes de extensiones (E7+E4, E1+E2+E9, E3+E6)
+  y `0.4.0` para migrar los clientes web a cierres (E5) una vez resuelta la UX de activación.
+- **Documentación actualizada.** [`decisiones.md`](decisiones.md),
+  [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md),
+  [`web-paquetes.md`](web-paquetes.md), [`instalacion-global.md`](instalacion-global.md) y
+  [`README.md`](README.md). Sin cambios de código ni de `docs/` de usuario hasta implementar `0.2.0`.

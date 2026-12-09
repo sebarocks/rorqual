@@ -183,7 +183,10 @@ composición completa de `serve` está en [`dev-docs/modo-serve.md`](dev-docs/mo
 
 La documentación de usuario está en [`docs/`](docs/README.md):
 
-- [`docs/uso.md`](docs/uso.md): arranque, modos, perfiles, sesiones y permisos.
+- [`docs/uso.md`](docs/uso.md): modos, cliente web, perfiles y sesiones.
+- [`docs/uso-deno.md`](docs/uso-deno.md): instalación global en Deno, permisos y desinstalación.
+- [`docs/uso-node.md`](docs/uso-node.md): instalación global con npm, modos web y desinstalación.
+- [`docs/uso-bun.md`](docs/uso-bun.md): instalación global con Bun, bins y desinstalación.
 - [`docs/proveedores.md`](docs/proveedores.md): rutas, credenciales y catálogo.
 - [`docs/capacidades.md`](docs/capacidades.md): tools, skills, MCP, subagentes, extensiones,
   aprobación y contención.
