@@ -2949,9 +2949,12 @@ El scope JSR `@stroma` no se usa.
 - **Corrección.** `isMissingModule` acepta ese mensaje; la prueba de `addons.test.ts` fija el caso.
   Se sube la familia a `0.1.1` porque `0.1.0` es inmutable y el defecto afecta a todos los comandos
   del CLI de Deno.
-- **Documentación.** README y `docs/uso.md` pasan a instalación publicada con versión exacta y
-  `--min-dep-age=0` para las primeras 24 horas. Nuevo `dev-docs/instalacion-limpia.md` con el
-  procedimiento y el registro de la primera pasada. §11 pasa a “desde la primera publicación”.
+- **Documentación.** README y `docs/uso.md` pasan a instalación publicada con versión exacta. Nuevo
+  `dev-docs/instalacion-limpia.md` con el procedimiento y el registro de la primera pasada. §11 pasa
+  a “desde la primera publicación”.
+- **Workflow.** El run de `v0.1.0` falló en `deno task verify` por un test de moneda sensible al
+  locale (`EUR` vs `€`). El test compara ahora contra `formatCurrency`; `v0.1.1` se movió a `HEAD`
+  con el fix.
 
-**Validación.** `0.1.0`: Node y Bun desde el registro; JSR/npm con la misma versión. `0.1.1`:
-`deno task verify` en 0, build y smoke local; falta publicar y repetir el smoke de Deno.
+**Validación.** `0.1.1`: `deno task verify` en 0; build y smoke local; Deno base `--version` y
+`--list-modes`, web-basic descubierto, `/health` y `/` en 200 desde JSR; Node y Bun desde npm.

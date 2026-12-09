@@ -3,7 +3,7 @@
 Los cambios de sistema o código se registran aquí. El detalle de desarrollo y las decisiones viven
 en `dev-docs/`.
 
-## 0.1.1 — pendiente de publicación
+## 0.1.1 — publicado
 
 Corrige el arranque del CLI en Deno cuando no hay ningún addon web instalado.
 
@@ -12,8 +12,6 @@ Corrige el arranque del CLI en Deno cuando no hay ningún addon web instalado.
 - `discoverAddons` reconoce el error de import map de Deno
   (`Import "…" not a dependency and not in import map`) como «addon no instalado». Antes, el CLI
   base fallaba al arrancar en una instalación limpia de JSR.
-- La documentación de instalación fija la versión y explica `--min-dep-age=0` para las primeras 24
-  horas de una publicación.
 
 ## 0.1.0 — publicado
 

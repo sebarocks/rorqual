@@ -1,13 +1,13 @@
 # Distribución de Stroma y Rorqual
 
-**Estado.** `0.1.0` está publicada en JSR y npm. `0.1.1` corrige el arranque del CLI de Deno sin
-addons web y queda pendiente de publicación. **P10.6** se cierra cuando el smoke limpio de `0.1.1`
-pase en Deno, Node y Bun. El mapa base tiene **diez paquetes y quince publicaciones**; los clientes
-web son **paquetes opcionales** (D312) y llevan el total a **doce paquetes y diecinueve
-publicaciones**. `@rorqual/harness-bun` ya no es un paquete: Node y Bun comparten
-`@rorqual/harness-node` (D313). El build npm y los `bin` están implementados (`tools/build-npm.ts`);
-los diez paquetes npm construyen `dist/`, web incluidos. El procedimiento de release vive en
-`tools/release.ts` y el smoke del artefacto en `tools/artifact-smoke.ts`.
+**Estado.** `0.1.0` y `0.1.1` están publicadas en JSR y npm. `0.1.1` corrige el arranque del CLI de
+Deno sin addons web. **P10.6 cerrada**: el smoke limpio de `0.1.1` pasa en Deno, Node y Bun. El mapa
+base tiene **diez paquetes y quince publicaciones**; los clientes web son **paquetes opcionales**
+(D312) y llevan el total a **doce paquetes y diecinueve publicaciones**. `@rorqual/harness-bun` ya
+no es un paquete: Node y Bun comparten `@rorqual/harness-node` (D313). El build npm y los `bin`
+están implementados (`tools/build-npm.ts`); los diez paquetes npm construyen `dist/`, web incluidos.
+El procedimiento de release vive en `tools/release.ts` y el smoke del artefacto en
+`tools/artifact-smoke.ts`.
 
 ## 1. Decisión
 

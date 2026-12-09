@@ -4,23 +4,20 @@ Rorqual es un harness de agentes: ejecuta un loop con tool calls, streaming y ca
 el modelo con tools, sesiones y permisos. Se ejecuta en Deno, Node y Bun, y expone CLI, HTTP/SSE,
 cliente web y ACP. La composición usa Stroma, un runtime de componentes con efectos revertibles.
 
-Versión 0.1.1. La 0.1.0 está en JSR y npm; la 0.1.1 corrige el CLI de Deno y es la versión de este
-release.
+Versión 0.1.1, publicada en JSR y npm.
 
 ## Instalación
 
-Los paquetes se publican en JSR y npm con la misma versión. Para Deno, `--min-dep-age=0` solo hace
-falta durante las primeras 24 horas de una publicación: Deno 2.9 bloquea versiones recién publicadas
-por defecto.
+Los paquetes se publican en JSR y npm con la misma versión.
 
 ### Deno
 
 ```bash
 # Librería
-deno add --min-dep-age=0 jsr:@rorqual/harness@0.1.1
+deno add jsr:@rorqual/harness@0.1.1
 
 # CLI
-deno install -g -n rorqual --min-dep-age=0 \
+deno install -g -n rorqual \
   --allow-env --allow-net \
   --allow-read="$HOME/.agents,$HOME/.rorqual,." \
   --allow-write="$HOME/.rorqual,." \
@@ -54,7 +51,7 @@ Los clientes son addons opcionales. Instala el que uses; el arnés lo descubre a
 ```bash
 npm install @rorqual/web-basic@0.1.1
 # o
-deno add --min-dep-age=0 jsr:@rorqual/web-basic@0.1.1
+deno add jsr:@rorqual/web-basic@0.1.1
 ```
 
 ## Empezar desde el repositorio
@@ -83,7 +80,7 @@ El bin imprime la URL y un enlace de lanzamiento de un solo uso.
 
 Los dos clientes web son **add-ons opcionales** (`@rorqual/web-basic` y `@rorqual/web-a2ui`). En el
 repositorio están en el workspace y el CLI los descubre; en una instalación publicada hay que
-instalarlos (`deno add --min-dep-age=0 jsr:@rorqual/web-basic@0.1.1`,
+instalarlos (`deno add jsr:@rorqual/web-basic@0.1.1`,
 `npm install @rorqual/web-basic@0.1.1` o `bun add @rorqual/web-basic@0.1.1`). Sin el paquete, el
 modo no aparece en `--help` y `--list-modes` muestra cómo instalarlo.
 

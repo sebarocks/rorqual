@@ -19,21 +19,17 @@ mkdir -p /tmp/rorqual-user-smoke && cd /tmp/rorqual-user-smoke
 export RORQUAL_HOME=/tmp/rorqual-user-smoke/home
 ```
 
-En Deno 2.9, una versión publicada hace menos de 24 horas queda bloqueada por
-`minimumDependencyAge`. Para probarla en el momento usa `--min-dep-age=0` en `deno add`, `deno install`,
-`deno run` y `deno cache`. Después de 24 horas el flag no hace falta.
-
 ## Deno
 
 ```bash
 mkdir deno && cd deno
-deno add --min-dep-age=0 jsr:@rorqual/harness@0.1.1 jsr:@rorqual/harness-deno@0.1.1
+deno add jsr:@rorqual/harness@0.1.1 jsr:@rorqual/harness-deno@0.1.1
 ```
 
 El CLI se instala desde el subpath `./bin`:
 
 ```bash
-deno install -g -n rorqual-smoke --min-dep-age=0 \
+deno install -g -n rorqual-smoke \
   --allow-env --allow-net \
   --allow-read="$HOME/.agents,$RORQUAL_HOME,." \
   --allow-write="$RORQUAL_HOME,." \
@@ -52,7 +48,7 @@ import map`, el descubrimiento de addons está tratando mal la ausencia: es el d
 Instala un cliente y comprueba que el modo pasa a estar disponible:
 
 ```bash
-deno add --min-dep-age=0 jsr:@rorqual/web-basic@0.1.1
+deno add jsr:@rorqual/web-basic@0.1.1
 rorqual-smoke --list-modes
 rorqual-smoke web-basic --port 18889 --anonymous
 ```
@@ -136,7 +132,7 @@ después del primer publish.
 
 ## Registro de la primera pasada
 
-| Fecha      | Versión | Deno base | Deno + web | Node | Bun | Nota                                                                 |
-| ---------- | ------- | --------- | ---------- | ---- | --- | -------------------------------------------------------------------- |
-| 2026-12-07 | 0.1.0   | falla     | pendiente  | ok   | ok  | El CLI base falla sin addons por el error de import map de Deno.     |
-| pendiente  | 0.1.1   | pendiente | pendiente  | ok   | ok  | 0.1.1 corrige el descubrimiento de addons; verificar tras publicar.  |
+| Fecha      | Versión | Deno base | Deno + web | Node | Bun | Nota                                                              |
+| ---------- | ------- | --------- | ---------- | ---- | --- | ----------------------------------------------------------------- |
+| 2026-12-07 | 0.1.0   | falla     | pendiente  | ok   | ok  | El CLI base falla sin addons por el error de import map de Deno.  |
+| 2026-12-09 | 0.1.1   | ok        | ok         | ok   | ok  | CLI base, web-basic, `/health` y `/` desde JSR; Node y Bun desde npm. |
