@@ -7,10 +7,15 @@ en `dev-docs/`.
 
 ### Añadido
 
-- **Paquete compartido `@rorqual/webui` (`D318`).** Reúne los 12 assets compartidos de `/lib/*`
-  (incluyendo `marked.esm.js` y su licencia) en un paquete puro de datos publicado en JSR y npm.
-  `@rorqual/web-basic` y `@rorqual/web-a2ui` dependen de él y dejan de incluir copias duplicadas de
-  `/lib/*` (mapa actualizado a 13 paquetes y 21 publicaciones).
+- **Paquete compartido `@rorqual/webui` (`D318`).** Reúne los 18 assets compartidos de `/lib/*`
+  (incluyendo `marked.esm.js` con su licencia, el sistema de temas `themes.css`/`theme.js`/`themes.js`,
+  el panel de temas `theme-settings.js` y la copia rápida de bloques de código `code-copy.js` +
+  `markdown.css`) en un paquete puro de datos publicado en JSR y npm. `@rorqual/web-basic` y
+  `@rorqual/web-a2ui` dependen de él y dejan de incluir copias duplicadas de `/lib/*` y `themes.css`
+  (mapa actualizado a 13 paquetes y 21 publicaciones).
+- **Temas persistentes en `web-a2ui` y botón «Copiar» en bloques de código.** Ambos clientes web
+  comparten el panel de paletas v2 con persistencia en `localStorage`, detección de modo oscuro del
+  sistema sin parpadeo y copia rápida en todos los bloques de código markdown.
 
 ### Cambios
 

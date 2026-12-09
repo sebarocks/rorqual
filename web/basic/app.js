@@ -12,11 +12,13 @@
  */
 import { ApiError, createApi } from "./lib/api.js"
 import { formatApprovalDetails } from "./lib/approval.js"
+import { enhanceCodeBlocks } from "./lib/code-copy.js"
 import { createConfirmation } from "./lib/confirm.js"
 import { modeHelp, modeLabel } from "./lib/execution-modes.js"
 import { markdownNodes } from "./lib/markdown.js"
 import { createProviderPanel } from "./lib/model-catalog.js"
 import { createSettingsTabs } from "./lib/settings-tabs.js"
+import { renderThemePanel } from "./lib/theme-settings.js"
 import {
   initialRunState,
   reduceRunState,
@@ -331,66 +333,13 @@ function renderProviderBanner() {
   els.providerBanner.hidden = !state.providersLoaded || state.agentReady
 }
 
-/** Pinta las cinco paletas y el modo con el catálogo del contrato v2. */
+/** Pinta las cinco paletas y el modo con el módulo compartido de `@rorqual/webui`. */
 function renderSettingsTheme() {
-  const theme = globalThis.rorqualTheme
-  if (theme === undefined) {
-    els.settingsThemeGrid.replaceChildren()
-    els.settingsThemeCurrent.textContent = "El tema no está disponible en este cliente."
-    els.settingsMode.replaceChildren()
-    return
-  }
-  const active = theme.actual()
-  const catalogo = globalThis.RORQUAL_TEMAS
-  const themes = Array.isArray(catalogo?.themes) && catalogo.themes.length > 0
-    ? catalogo.themes
-    : theme.temario().map((id) => ({ id, name: id, official: true }))
-  els.settingsThemeGrid.replaceChildren(
-    ...themes.map((entry) => themeCard(theme, entry, active.tema)),
-  )
-  els.settingsMode.replaceChildren(
-    themeModeButton(theme, "light", "Claro", active.mode),
-    themeModeButton(theme, "dark", "Oscuro", active.mode),
-  )
-  const nombre = themes.find((entry) => entry.id === active.tema)?.name ?? active.tema
-  els.settingsThemeCurrent.textContent = `Activo: ${nombre} · ${
-    active.mode === "dark" ? "oscuro" : "claro"
-  }`
-}
-
-/** Tarjeta de una paleta: aplica en el acto y conserva el modo vigente. */
-function themeCard(theme, entry, current) {
-  const source = entry.official === true
-    ? "paleta propia"
-    : entry.basedOn === undefined
-    ? "derivado no oficial"
-    : `derivado no oficial de ${entry.basedOn.name} · ${entry.basedOn.author} · ${entry.basedOn.license}`
-  return el("button", {
-    type: "button",
-    class: "theme-card",
-    "aria-pressed": entry.id === current ? "true" : "false",
-    onclick: () => {
-      theme.definir(entry.id, theme.actual().mode)
-      renderSettingsTheme()
-    },
-  }, [
-    el("span", { class: "theme-card-name", text: entry.name }),
-    el("span", { class: "theme-card-source", text: source }),
-    el("span", { class: "theme-card-check", text: entry.id === current ? "activo" : "" }),
-  ])
-}
-
-/** Botón del modo de color; la paleta es independiente y no se toca. */
-function themeModeButton(theme, mode, label, current) {
-  return el("button", {
-    type: "button",
-    class: "theme-mode-btn",
-    "aria-pressed": mode === current ? "true" : "false",
-    onclick: () => {
-      theme.definir(theme.actual().tema, mode)
-      renderSettingsTheme()
-    },
-  }, [el("span", { text: label })])
+  renderThemePanel({
+    grid: els.settingsThemeGrid,
+    mode: els.settingsMode,
+    current: els.settingsThemeCurrent,
+  })
 }
 
 /**
@@ -1216,5 +1165,7 @@ create.text = (value) => document.createTextNode(value)
  * resto. El escape es por construcción: el mapper solo produce nodos y atributos que él decide.
  */
 function messageContent(text) {
-  return el("div", { class: "message-content" }, markdownNodes(text, create))
+  const container = el("div", { class: "message-content" }, markdownNodes(text, create))
+  enhanceCodeBlocks(container)
+  return container
 }

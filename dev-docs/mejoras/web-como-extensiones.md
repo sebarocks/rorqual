@@ -398,6 +398,7 @@ Secuencia acordada por release y corte (≤ 5 decisiones por corte):
 | `0.3.0` | 4     | E7, E4 — bucle de autoría (workspace, build id, `try`, log) + cerrar `ctx.get` en artefactos |
 | `0.3.0` | 5     | E1, E2, E9 — cierres, lockfile, store + GC, `fetch` y `install` separados |
 | `0.3.0` | 6     | E3, E6 — contrato `create(runtime)` acotado + `ctx.artifact` en modos |
+| `0.3.x` / `0.4.0` | — | Subpaths programáticos tipados en `@rorqual/webui` (`./api`, `./sse`, `./markdown`, `./theme-settings`, `./code-copy`, …) cuando existan clientes de terceros sobre cierres |
 | `0.4.0` | 7     | E5 — migración de `web-basic` y `web-a2ui` a cierres + UX de activación sin fricción |
 
 ---
@@ -441,8 +442,10 @@ Secuencia acordada por release y corte (≤ 5 decisiones por corte):
   fingerprint y la recolección lo respeta.
 - **P28 · Contención y artefactos binarios.** Un cliente web con imágenes o fuentes lo necesita. No
   entra en el primer corte.
-- **`@rorqual/webui`.** La copia de `lib/*` deja de ser un conflicto de runtime, pero sigue siendo
-  duplicación hasta que el paquete compartido exista. Con el cierre es una dependencia normal.
+- **`@rorqual/webui`.** La copia de `/lib/*` y de `themes.css` ya quedó cerrada en `D318` (y
+  ampliada con `theme-settings.js` y `code-copy.js`). Queda pendiente **entre `0.3.0` y `0.4.0`**
+  exponer subpaths programáticos tipados (`@rorqual/webui/api`, `./sse`, `./markdown`, etc.) cuando
+  el motor de cierres habilite clientes web de terceros que los consuman desde código.
 - **Autoridad de claves.** El catálogo de claves con autoridad (`approval`, `prompt`, `session`) es
   deuda del estudio A; un modo web la hace visible.
 - **Firma y procedencia.** El checksum verifica integridad, no autoría. Condición de cierre:

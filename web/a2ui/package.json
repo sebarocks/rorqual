@@ -18,7 +18,6 @@
     "dist/",
     "index.html",
     "styles.css",
-    "themes.css",
     "app.js",
     "fixture.js",
     "lib/",

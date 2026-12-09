@@ -31,7 +31,9 @@ interface AssetSpec {
 const UI: readonly AssetSpec[] = [
   { route: "/lib/api.js", file: "lib/api.js", contentType: JS },
   { route: "/lib/approval.js", file: "lib/approval.js", contentType: JS },
+  { route: "/lib/code-copy.js", file: "lib/code-copy.js", contentType: JS },
   { route: "/lib/execution-modes.js", file: "lib/execution-modes.js", contentType: JS },
+  { route: "/lib/markdown.css", file: "lib/markdown.css", contentType: CSS },
   { route: "/lib/markdown.js", file: "lib/markdown.js", contentType: JS },
   { route: "/lib/model-catalog.js", file: "lib/model-catalog.js", contentType: JS },
   { route: "/lib/provider-settings.css", file: "lib/provider-settings.css", contentType: CSS },
@@ -40,6 +42,10 @@ const UI: readonly AssetSpec[] = [
   { route: "/lib/run-state.js", file: "lib/run-state.js", contentType: JS },
   { route: "/lib/sse.js", file: "lib/sse.js", contentType: JS },
   { route: "/lib/streaming.js", file: "lib/streaming.js", contentType: JS },
+  { route: "/lib/theme.js", file: "lib/theme.js", contentType: JS },
+  { route: "/lib/theme-settings.js", file: "lib/theme-settings.js", contentType: JS },
+  { route: "/lib/themes.css", file: "lib/themes.css", contentType: CSS },
+  { route: "/lib/themes.js", file: "lib/themes.js", contentType: JS },
   { route: "/lib/vendor/marked.esm.js", file: "lib/vendor/marked.esm.js", contentType: JS },
 ]
 
@@ -48,9 +54,6 @@ const BASIC: readonly AssetSpec[] = [
   { route: "/", file: "index.html", contentType: HTML },
   { route: "/index.html", file: "index.html", contentType: HTML },
   { route: "/styles.css", file: "styles.css", contentType: CSS },
-  { route: "/themes.css", file: "themes.css", contentType: CSS },
-  { route: "/themes.js", file: "themes.js", contentType: JS },
-  { route: "/theme.js", file: "theme.js", contentType: JS },
   { route: "/app.js", file: "app.js", contentType: JS },
   { route: "/lib/confirm.js", file: "lib/confirm.js", contentType: JS },
   { route: "/lib/tool-result.js", file: "lib/tool-result.js", contentType: JS },
@@ -78,7 +81,6 @@ const A2UI: readonly AssetSpec[] = [
   { route: "/a2ui", file: "index.html", contentType: HTML },
   { route: "/a2ui/index.html", file: "index.html", contentType: HTML },
   { route: "/a2ui/styles.css", file: "styles.css", contentType: CSS },
-  { route: "/a2ui/themes.css", file: "themes.css", contentType: CSS },
   { route: "/a2ui/app.js", file: "app.js", contentType: JS },
   { route: "/a2ui/fixture.js", file: "fixture.js", contentType: JS },
   { route: "/a2ui/lib/trajectory.js", file: "lib/trajectory.js", contentType: JS },

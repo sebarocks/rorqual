@@ -30,8 +30,8 @@
       "web/ui/src/assets.generated.ts",
       "web/basic/src/assets.generated.ts",
       "web/a2ui/src/assets.generated.ts",
-      "web/basic/themes.css",
-      "web/basic/themes.js",
+      "web/ui/lib/themes.css",
+      "web/ui/lib/themes.js",
       "**/dist/"
     ]
   },

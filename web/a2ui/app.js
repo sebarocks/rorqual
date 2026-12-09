@@ -14,10 +14,12 @@
 
 import { formatApprovalDetails } from "/lib/approval.js"
 import { ApiError, createApi } from "/lib/api.js"
+import { enhanceCodeBlocks } from "/lib/code-copy.js"
 import { modeHelp, modeLabel } from "/lib/execution-modes.js"
 import { markdownNodes } from "/lib/markdown.js"
 import { createProviderPanel } from "/lib/model-catalog.js"
 import { createSettingsTabs } from "/lib/settings-tabs.js"
+import { renderThemePanel } from "/lib/theme-settings.js"
 import {
   initialRunState,
   reduceRunState,
@@ -109,9 +111,10 @@ const els = {
   settingsTabTheme: document.querySelector("#settings-tab-theme"),
   settingsProviders: document.querySelector("#settings-providers"),
   settingsTheme: document.querySelector("#settings-theme"),
+  settingsThemeGrid: document.querySelector("#settings-theme-grid"),
+  settingsThemeCurrent: document.querySelector("#settings-theme-current"),
+  settingsMode: document.querySelector("#settings-mode"),
   providerPanel: document.querySelector("#provider-panel"),
-  tema: document.querySelector("#tema"),
-  modo: document.querySelector("#modo"),
   newSessionDialog: document.querySelector("#new-session-dialog"),
   createMode: document.querySelector("#create-mode"),
   createModeHelp: document.querySelector("#create-mode-help"),
@@ -183,12 +186,7 @@ let followTail = true
 let trajectoryStatusTimer
 let queueSeq = 0
 
-// El modo de color es explícito: el cliente se prueba en claro y en oscuro con los cinco temas.
-els.modo.value = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
-applyTheme()
-els.tema.addEventListener("change", applyTheme)
-els.modo.addEventListener("change", applyTheme)
-
+// `/lib/theme.js` ya aplicó en `<head>` el tema y modo recordados (o la preferencia del sistema).
 state.drafts = readStringMap(DRAFTS_KEY)
 state.tabs = readStringMap(TABS_KEY)
 state.expanded = readStringSet(TOOL_OUTPUTS_KEY)
@@ -205,10 +203,13 @@ await boot().catch((error) => {
   setConnection("error", "bad")
 })
 
-/** Aplica el par `data-tema` + `data-theme` que lee `themes.css`. */
-function applyTheme() {
-  document.documentElement.dataset.tema = els.tema.value
-  document.documentElement.dataset.theme = els.modo.value
+/** Pinta las cinco paletas y el modo con el módulo compartido de `@rorqual/webui`. */
+function renderSettingsTheme() {
+  renderThemePanel({
+    grid: els.settingsThemeGrid,
+    mode: els.settingsMode,
+    current: els.settingsThemeCurrent,
+  })
 }
 
 async function boot() {
@@ -238,6 +239,7 @@ async function boot() {
     },
     onSelect: (name) => {
       if (name === "providers") void state.providerPanel.refresh()
+      if (name === "theme") renderSettingsTheme()
     },
   })
   state.settingsTabs.select("providers")
@@ -1919,7 +1921,9 @@ function create(tag, props, children) {
 
 /** Markdown para el modelo; el resto de roles es texto literal. */
 function messageContent(text) {
-  return el("div", { class: "message-content" }, markdownNodes(text, create))
+  const container = el("div", { class: "message-content" }, markdownNodes(text, create))
+  enhanceCodeBlocks(container)
+  return container
 }
 
 function isRecord(value) {

@@ -2,8 +2,7 @@
  * Ventana de Ajustes compartida por `web-basic` y `web-a2ui` (D305).
  *
  * Solo usa los tokens del kit y los roles de `themes.css`, que los dos clientes declaran iguales.
- * La estructura y el chrome viven aquí; cada cliente aporta el contenido de sus pestañas: las
- * tarjetas de tema en `web-basic` y los selectores de paleta y modo en `web-a2ui`.
+ * La estructura, el chrome y el selector de Tema viven aquí y se comparten entre ambos clientes.
  */
 
 .dialog-settings {
@@ -215,4 +214,93 @@
   .settings-tab {
     white-space: nowrap;
   }
+}
+
+/* Paletas y modo del contrato v2 (compartidos por `web-basic` y `web-a2ui`). */
+.theme-current {
+  margin: 0 0 var(--s3);
+  font-size: var(--text-sm);
+  color: var(--ink);
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--s2);
+}
+
+.theme-card {
+  display: grid;
+  gap: var(--s1);
+  padding: var(--s3);
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.theme-card:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+
+.theme-card[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.theme-card-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.theme-card-source {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  line-height: 1.35;
+}
+
+.theme-card-check {
+  min-height: 1em;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.theme-mode {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+}
+
+.theme-mode-btn {
+  min-height: 34px;
+  padding: var(--s2) var(--s4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.theme-mode-btn:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.theme-mode-btn[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.theme-mode-btn[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--accent-ink);
 }

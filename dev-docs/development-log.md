@@ -3074,3 +3074,22 @@ JSR y lista `web-basic` como disponible; `bun pm cache rm` limpia la caché de B
 `deno fmt --check` y `deno lint` sobre lo tocado en 0; `deno task smoke:web` en 0 (36
 comprobaciones); `deno task build:npm` (11 paquetes), `deno task publish:dry-run` (10 paquetes JSR)
 y `deno task smoke:artifacts` en 0.
+
+## Mejoras a `@rorqual/webui` — temas unificados y copia de bloques de código
+
+- **Sistema de temas unificado.** `themes.css`, `theme.js` y `themes.js` pasan a `web/ui/lib/` y se
+  elimina la copia idéntica `web/a2ui/themes.css`. `web/ui/lib/theme-settings.js` y los estilos en
+  `web/ui/lib/settings-window.css` unifican la pestaña Tema en `web-basic` y `web-a2ui`, dando a
+  `web-a2ui` persistencia en `localStorage`, detección de `prefers-color-scheme` y carga sin
+  parpadeo en `<head>`.
+- **Copia rápida en bloques de código.** Se añaden `web/ui/lib/code-copy.js` y
+  `web/ui/lib/markdown.css`: mantienen `markdown.js` puro y enriquecen cada `<pre><code>` montado
+  con cabecera de lenguaje y botón «Copiar» («Copiado» / «Error») en ambos clientes.
+- **Subpaths programáticos diferidos.** En [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)
+  queda anotado abrir subpaths tipados (`@rorqual/webui/api`, `./sse`, `./markdown`, etc.) entre
+  `0.3.0` y `0.4.0`, cuando el motor de cierres tenga consumidores externos.
+
+**Validación.** `deno task generate:web` (`web/ui`: 18, `web/basic`: 7, `web/a2ui`: 15);
+`web/tests/webui.test.ts` cubre panel de temas y copia de código; `deno task verify`,
+`deno fmt --check`, `deno lint`, `deno task smoke:web`, `deno task build:npm` y
+`deno task publish:dry-run` en 0.

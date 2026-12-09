@@ -1,7 +1,7 @@
 # @rorqual/webui
 
-Assets compartidos (`/lib/*`) de los clientes web de Rorqual (`@rorqual/web-basic` y
-`@rorqual/web-a2ui`).
+Assets compartidos (`/lib/*`: transporte, SSE, markdown, temas y utilidades de ajustes) de los
+clientes web de Rorqual (`@rorqual/web-basic` y `@rorqual/web-a2ui`).
 
 ## Instalación
 
