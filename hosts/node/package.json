@@ -33,7 +33,9 @@
     "@rorqual/platform-node": "0.1.1",
     "@rorqual/platform-bun": "0.1.1",
     "@rorqual/sandbox": "0.1.1",
-    "@rorqual/providers": "0.1.1"
+    "@rorqual/providers": "0.1.1",
+    "@rorqual/web-basic": "0.1.1",
+    "@rorqual/web-a2ui": "0.1.1"
   },
   "engines": {
     "node": ">=24"

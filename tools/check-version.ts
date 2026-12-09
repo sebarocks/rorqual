@@ -128,13 +128,8 @@ for (const spec of PACKAGES) {
   }
   assertEqual(npmFile, "exports", Object.keys(npm.exports ?? {}), expectedSubpaths(spec))
   assertEqual(npmFile, "dependencies", npm.dependencies ?? {}, spec.npmDependencies ?? {})
-  assertEqual(npmFile, "peerDependencies", npm.peerDependencies ?? {}, spec.npmPeers ?? {})
-  assertEqual(
-    npmFile,
-    "peerDependenciesMeta",
-    npm.peerDependenciesMeta ?? {},
-    Object.fromEntries(Object.keys(spec.npmPeers ?? {}).map((name) => [name, { optional: true }])),
-  )
+  assertEqual(npmFile, "peerDependencies", npm.peerDependencies ?? {}, {})
+  assertEqual(npmFile, "peerDependenciesMeta", npm.peerDependenciesMeta ?? {}, {})
   assertEqual(npmFile, "bin", npm.bin ?? {}, spec.bin ?? {})
   assertEqual(npmFile, "engines", npm.engines?.node, ">=24")
   assertEqual(npmFile, "publishConfig.access", npm.publishConfig?.access, "public")

@@ -1,24 +1,17 @@
 /**
- * Modos web como addons: enlace de lanzamiento, cookie y cliente propio (D312).
+ * Modos web en el lanzador: enlace de lanzamiento, cookie, fallback y paquetes puros de assets
+ * (D317).
  *
- * Los dos clientes dejaron de vivir en el lanzador; son paquetes que exportan su modo y sus assets.
- * Estas pruebas montan los modos con puertos falsos para comprobar que su comportamiento no cambió.
+ * El cableado común de `web-basic` y `web-a2ui` vive en `@rorqual/launcher` (`defaultModes`), y
+ * `@rorqual/web-basic` y `@rorqual/web-a2ui` exportan solo sus assets y su versión.
  */
-import { assert, assertEquals } from "@std/assert"
-import {
-  compose,
-  type Composition,
-  defaultModes,
-  type LauncherPorts,
-  parse,
-} from "@rorqual/launcher"
+import { assert, assertEquals, assertRejects } from "@std/assert"
+import { compose, defaultModes, LauncherError, parse } from "@rorqual/launcher"
 import { basePorts, fakeServe, rootOptions } from "../../launcher/tests/support/fakes.ts"
-import { mode as webA2uiComposition } from "../a2ui/mod.ts"
-import { mode as webBasicComposition } from "../basic/mod.ts"
+import * as webA2uiPackage from "../a2ui/mod.ts"
+import * as webBasicPackage from "../basic/mod.ts"
 
-const registry = new Map<string, Composition<LauncherPorts>>(defaultModes())
-registry.set(webBasicComposition.name, webBasicComposition)
-registry.set(webA2uiComposition.name, webA2uiComposition)
+const registry = defaultModes()
 
 function selectionFor(argv: readonly string[]) {
   const parsed = parse(argv, registry)
@@ -145,5 +138,24 @@ Deno.test("web-a2ui: sirve su shell, redirige la raíz y publica el catálogo", 
     assert((await spa.text()).includes("<html>a2ui</html>"))
   } finally {
     await handle.stop()
+  }
+})
+
+Deno.test("web: los paquetes web son puros de assets y los modos fallan cerrado sin assets", async () => {
+  assertEquals("mode" in webBasicPackage, false)
+  assertEquals("mode" in webA2uiPackage, false)
+  assert(Array.isArray(webBasicPackage.assets) && webBasicPackage.assets.length > 0)
+  assert(Array.isArray(webA2uiPackage.assets) && webA2uiPackage.assets.length > 0)
+
+  const server = fakeServe()
+  const ports = basePorts({ serve: server.serve })
+  for (const name of ["web-basic", "web-a2ui"]) {
+    const error = await assertRejects(
+      () => compose(registry, selectionFor([name, "--anonymous"]), ports, rootOptions()),
+      LauncherError,
+    )
+    assertEquals(error.code, "missing_port")
+    assert(error.message.includes("assets"))
+    assert(error.message.includes(name))
   }
 })

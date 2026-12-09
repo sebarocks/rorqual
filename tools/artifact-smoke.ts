@@ -4,9 +4,10 @@
  *   deno task smoke:artifacts
  *
  * No toca el workspace salvo `.scratch/artifact-smoke`. Requiere `build:npm` previo. Comprueba lo
- * que un dry-run no ve: que el tarball se instale, que los addons web importen en Node (Node no
- * procesa TypeScript dentro de `node_modules`), que el CLI base no anuncie modos que no tiene y que
- * un consumidor TypeScript resuelva las declaraciones sin `skipLibCheck`.
+ * que un dry-run no ve: que el tarball se instale, que los paquetes web importen en Node como datos
+ * puros (Node no procesa TypeScript dentro de `node_modules`), que el CLI anuncie `web-basic` y
+ * `web-a2ui` sin pasos extra (D317), que el SDK `@rorqual/harness` no arrastre UI y que un
+ * consumidor TypeScript resuelva las declaraciones sin `skipLibCheck`.
  */
 import { FAMILY_VERSION, NPM_PACKAGES } from "./packages.ts"
 
@@ -82,11 +83,13 @@ async function main(): Promise<void> {
   console.log("artifact smoke: pack")
   const files = await pack()
   assert(files.length === NPM_PACKAGES.length, `expected ${NPM_PACKAGES.length} tarballs`)
-  const web = files.filter((file) => file.includes("rorqual-web-"))
-  const base = files.filter((file) => !file.includes("rorqual-web-"))
-  assert(web.length === 2, "expected the two web tarballs")
+  const sdk = files.filter((file) =>
+    file.includes("rorqual-stroma-") || file.includes("rorqual-harness-") &&
+      !file.includes("rorqual-harness-node-")
+  )
+  assert(sdk.length === 2, "expected stroma and harness tarballs for SDK check")
 
-  console.log("artifact smoke: install with web")
+  console.log("artifact smoke: install CLI with web built in")
   const full = `${smokeRoot}/app`
   await install(full, files)
   run("node", [
@@ -95,26 +98,32 @@ async function main(): Promise<void> {
     'const b = await import("@rorqual/web-basic");' +
     'const a = await import("@rorqual/web-a2ui");' +
     `if (b.version !== "${FAMILY_VERSION}" || a.version !== "${FAMILY_VERSION}") ` +
-    'throw new Error("bad addon version");' +
-    'if (b.mode.name !== "web-basic" || a.mode.name !== "web-a2ui") throw new Error("bad mode");' +
-    'console.log("addons ok")',
+    'throw new Error("bad web package version");' +
+    'if (!Array.isArray(b.assets) || b.assets.length === 0) throw new Error("missing basic assets");' +
+    'if (!Array.isArray(a.assets) || a.assets.length === 0) throw new Error("missing a2ui assets");' +
+    'if ("mode" in b || "mode" in a) throw new Error("web packages must not export mode (D317)");' +
+    'console.log("web asset packages ok")',
   ], { cwd: full })
   const fullModes = cli(full, ["--list-modes"])
   assert(fullModes.includes("web-basic"), "web-basic missing from --list-modes")
   assert(fullModes.includes("web-a2ui"), "web-a2ui missing from --list-modes")
-  assert(!fullModes.includes("no instalado"), "--list-modes reports a missing addon")
+  assert(!fullModes.includes("no instalado"), "--list-modes must not report missing addons")
+  const fullHelp = cli(full, ["--help"])
+  assert(fullHelp.includes("web-basic"), "web-basic missing from --help")
+  assert(fullHelp.includes("web-a2ui"), "web-a2ui missing from --help")
   const version = cli(full, ["--version"]).trim()
   assert(version.endsWith(FAMILY_VERSION), `unexpected --version: ${version}`)
 
-  console.log("artifact smoke: install without web")
-  const bare = `${smokeRoot}/app-base`
-  await install(bare, base)
-  const bareModes = cli(bare, ["--list-modes"])
-  assert(
-    bareModes.includes("no instalado") && bareModes.includes("web-basic"),
-    "--list-modes must show the installation hint for missing addons",
-  )
-  assert(!cli(bare, ["--help"]).includes("web-basic"), "--help announces an addon that is missing")
+  console.log("artifact smoke: SDK without UI")
+  const bare = `${smokeRoot}/sdk-only`
+  await install(bare, sdk)
+  run("node", [
+    "--input-type=module",
+    "-e",
+    'const h = await import("@rorqual/harness");' +
+    `if (h.HARNESS_VERSION !== "${FAMILY_VERSION}") throw new Error("bad harness version");` +
+    'console.log("sdk without ui ok")',
+  ], { cwd: bare })
 
   console.log("artifact smoke: TypeScript consumer")
   const tsc = `${root}.scratch/npm-build/node_modules/typescript/bin/tsc`

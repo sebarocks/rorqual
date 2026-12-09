@@ -2482,7 +2482,7 @@ publique los artefactos del mapa y la instalación limpia en Deno, Node y Bun pa
 ## Los clientes web son opcionales y el arnés los descubre (D312)
 
 **D312 · `@rorqual/web-basic` y `@rorqual/web-a2ui` son paquetes opcionales de modo y assets; el
-arnés los descubre al arrancar.** Reemplaza la parte de web de D311. Los dos paquetes se publican en
+arnés los descubre al arrancar.** (reemplazada por D317) Reemplaza la parte de web de D311. Los dos paquetes se publican en
 JSR y npm, contienen su modo, sus assets y una copia de los compartidos `/lib/*`, y no son
 dependencias de `harness-deno`/`harness-node`. El `bin` intenta importarlos; si están, registra su
 modo y su tabla de assets; si no, el CLI arranca sin esa UI. En npm son peer dependencies
@@ -2637,7 +2637,7 @@ quiera services propios puede repetir el patrón de fachada.
 ## Clientes web incluidos en los arneses CLI, `@rorqual/webui` y XDG para 0.2.0 (D317–D319)
 
 **D317 · Los clientes web oficiales son paquetes puros de assets incluidos en los arneses CLI; se
-retiran los addons opcionales.** (aceptada)
+retiran los addons opcionales.** (cerrada)
 
 **Contexto.** El descubrimiento dinámico de addons (D312) falla de forma distinta al instalar
 globalmente en cada runtime ([`instalacion-global.md`](instalacion-global.md)): `deno install -g` no
@@ -2670,9 +2670,13 @@ y sin fricción. El CLI suma ~450 KB de assets estáticos (menos tras D318), sin
 Extraer el cableado HTTP en `@rorqual/launcher` deja además una superficie pequeña y estable para el
 futuro contrato inyectado `create(runtime)` (E3 en 0.3.0).
 
-**Verificación.** `deno task verify` en 0; `deno task build:npm` y `deno task publish:dry-run` con el
-nuevo orden de dependencias en `tools/packages.ts`; instalación global limpia en Deno, Node y Bun
-sirviendo `/health`, `/` y `/a2ui/` sin paquetes extra ni `--config`.
+**Verificación.** `deno task verify` en 0 (Deno, Node y Bun: suites compartidas, contrato de
+plataforma y contrato de modos con `web-basic`, `web-a2ui` y `ports.assets`); `deno fmt --check` y
+`deno lint` sobre lo tocado en 0; `deno task smoke:web` en 0 (36 comprobaciones); `deno task build:npm`
+con los 10 paquetes en orden de dependencias; `deno task publish:dry-run` con los 9 paquetes JSR en 0
+sin `--allow-slow-types`; `deno task smoke:artifacts` en 0 (paquetes web sin `mode`, CLI con
+`web-basic` y `web-a2ui`, SDK `@rorqual/harness` sin UI, consumidor TypeScript con `skipLibCheck: false`
+y subpath de Bun). La instalación global publicada se verifica en el corte de release `0.2.0`.
 
 **Compatibilidad.** Rupturista anunciada en `0.2.0`: se retira `launcher/src/addons.ts` y los exports
 `mode` de `@rorqual/web-basic` y `@rorqual/web-a2ui` sin ventana de deprecación (no eran superficie

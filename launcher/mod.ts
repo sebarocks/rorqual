@@ -84,17 +84,14 @@ export {
 } from "./src/render.ts"
 export { a2uiComposition } from "./src/a2ui/composition.ts"
 export { a2uiRoutesComponent } from "./src/a2ui/routes.ts"
-export {
-  type AddonDiscovery,
-  type AddonDiscoveryOptions,
-  type AddonSpec,
-  discoverAddons,
-  mergeModes,
-  WEB_ADDON_SPECS,
-  type WebAddon,
-} from "./src/addons.ts"
 export { defaultModes } from "./src/modes/modes.ts"
 export { acpComposition } from "./src/modes/acp.ts"
 export { askComposition } from "./src/modes/ask.ts"
 export { replComposition } from "./src/modes/repl.ts"
 export { serveComposition } from "./src/modes/serve.ts"
+export {
+  createWebComposition,
+  webA2uiComposition,
+  webBasicComposition,
+  type WebCompositionSpec,
+} from "./src/modes/web.ts"

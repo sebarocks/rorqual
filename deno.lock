@@ -28,7 +28,9 @@
             "npm:@rorqual/platform-bun@0.1.1",
             "npm:@rorqual/platform-node@0.1.1",
             "npm:@rorqual/providers@0.1.1",
-            "npm:@rorqual/sandbox@0.1.1"
+            "npm:@rorqual/sandbox@0.1.1",
+            "npm:@rorqual/web-a2ui@0.1.1",
+            "npm:@rorqual/web-basic@0.1.1"
           ]
         }
       },
@@ -74,18 +76,6 @@
             "npm:@rorqual/harness@0.1.1"
           ]
         }
-      },
-      "web/a2ui": {
-        "dependencies": [
-          "jsr:@rorqual/harness@0.1.1",
-          "jsr:@rorqual/launcher@0.1.1"
-        ]
-      },
-      "web/basic": {
-        "dependencies": [
-          "jsr:@rorqual/harness@0.1.1",
-          "jsr:@rorqual/launcher@0.1.1"
-        ]
       }
     }
   }

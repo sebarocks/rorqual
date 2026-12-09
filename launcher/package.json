@@ -1,7 +1,7 @@
 {
   "name": "@rorqual/launcher",
   "version": "0.1.1",
-  "description": "Lanzador de Rorqual: modos, CLI, drivers y descubrimiento de addons.",
+  "description": "Lanzador de Rorqual: modos, CLI y drivers.",
   "type": "module",
   "license": "MIT",
   "repository": {

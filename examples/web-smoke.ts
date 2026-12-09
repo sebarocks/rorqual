@@ -46,7 +46,8 @@ import { ApiError, createApi } from "../web/basic/lib/api.js"
 import { streamEvents } from "../web/basic/lib/sse.js"
 import { deriveTranscript } from "../web/basic/lib/transcript.js"
 import { createAssetHandler } from "../hosts/deno/src/assets.ts"
-import { webAddons } from "../tools/platform-contract/web.ts"
+import { assets as a2uiAssets } from "@rorqual/web-a2ui"
+import { assets as basicAssets } from "@rorqual/web-basic"
 
 const TOKEN = "smoke-token"
 const WEB_ORIGIN = "http://127.0.0.1:8788"
@@ -106,12 +107,10 @@ function memoryFileSystem(): SessionFileSystem {
   }
 }
 
-// El handler de assets es puro: se comprueba antes de tocar la red. En el repositorio los addons
-// se importan directamente; un `bin` publicado los descubre y compone la misma tabla (D312).
-const addons = webAddons()
-const catalog = addons.flatMap((addon) => addon.assets)
-const assets = createAssetHandler(addons)
-if (assets === undefined) throw new Error("smoke:web needs the web addons")
+// El handler de assets es puro: compone directamente las tablas de `@rorqual/web-basic` y
+// `@rorqual/web-a2ui` (D317) antes de tocar la red.
+const catalog = [...basicAssets, ...a2uiAssets]
+const assets = createAssetHandler()
 const shell = await assets(new Request(`${WEB_ORIGIN}/`))
 const html = await shell.text()
 const appJs = await (await assets(new Request(`${WEB_ORIGIN}/app.js`))).text()

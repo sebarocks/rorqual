@@ -1,6 +1,6 @@
 # @rorqual/launcher
 
-Lanzador de Rorqual: modos, CLI, drivers y descubrimiento de addons.
+Lanzador de Rorqual: modos, CLI y drivers.
 
 ## Instalación
 

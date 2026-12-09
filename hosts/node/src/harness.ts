@@ -6,7 +6,7 @@
  * comparten esta factoría y solo cambian los puertos de `HostPlatform`.
  */
 import { type OutputPort, profileReader, resolveHome } from "@rorqual/harness"
-import { defaultModes, mergeModes, signalDriver, type WebAddon } from "@rorqual/launcher"
+import { defaultModes, signalDriver } from "@rorqual/launcher"
 import type { Harness, LauncherPorts } from "@rorqual/launcher"
 import { createAssetHandler } from "./assets.ts"
 import { bunHostPlatform, type HostPlatform, nodeHostPlatform } from "./platform.ts"
@@ -32,13 +32,6 @@ export interface HarnessOptions {
   readonly workspace?: string
   /** Home del harness; por defecto, el que resuelve `resolveHome` sobre el entorno del host. */
   readonly home?: string
-  /**
-   * Addons web descubiertos por el `bin` (D312).
-   *
-   * Cada uno aporta su modo y su tabla de assets. Sin addons el arnés arranca sin UI y sin el
-   * puerto `assets`: el CLI base no anuncia un modo cuyos assets no están instalados.
-   */
-  readonly addons?: readonly WebAddon[]
 }
 
 /** Marcador de entrada: solo tiene sentido con un terminal interactivo en ambos extremos. */
@@ -68,11 +61,8 @@ function createHarness(
   const output: OutputPort = INTERACTIVE
     ? Object.assign((line: string) => base(line), { write: chunk })
     : base
-  // El registro base no incluye web; los addons descubiertos aportan su modo y sus assets. Sin
-  // addons no hay puerto `assets` y un modo web no se puede seleccionar (D312).
-  const addons = options.addons ?? []
-  const modes = mergeModes(defaultModes(), addons)
-  const assets = createAssetHandler(addons)
+  const modes = defaultModes()
+  const assets = createAssetHandler()
   return {
     name: platform.name,
     ports: {
@@ -88,7 +78,7 @@ function createHarness(
       readSecret: platform.readSecret,
       terminal: platform.terminal,
       serve: platform.serve,
-      ...(assets === undefined ? {} : { assets }),
+      assets,
       ...(extensionStore === undefined ? {} : { extensionStore }),
       importer: (url: string) => import(url),
       fetch: globalThis.fetch.bind(globalThis),

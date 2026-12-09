@@ -2,7 +2,7 @@
 
 | Campo        | Valor                                                                                                                                                                                  |
 | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado       | **Hoja de ruta acordada (revisión 3).** `D317`–`D319` aceptadas para `0.2.0`; `E1`–`E7`, `E9` quedan como arquitectura objetivo de `0.3.0`–`0.4.0` y se formalizan al abrir cada corte. |
+| Estado       | **Hoja de ruta acordada (revisión 3).** `D317` cerrada, `D318`–`D319` aceptadas para `0.2.0`; `E1`–`E7`, `E9` quedan como arquitectura objetivo de `0.3.0`–`0.4.0` y se formalizan al abrir cada corte. |
 | Origen       | [`instalacion-global.md`](../instalacion-global.md) (los addons fallan distinto en cada runtime) y [`extensiones-en-escala.md`](extensiones-en-escala.md) (problemas A–D y §6, camino a paquetes). |
 | Ámbito       | Salida de `0.2.0` (`D317`–`D319`), identidad por cierre, paquetes, contrato de runtime, autoridad declarada, bucle de autoría, assets, instalación global y XDG.                         |
 | Decisiones   | **Aceptadas para `0.2.0`:** `D317` (retira addons D312; web incluido en CLI), `D318` (`@rorqual/webui`), `D319` (XDG, formaliza E8). **Propuestas `0.3.0`–`0.4.0`:** E1–E7, E9 (revisan D210, D223 y **P19**). |
@@ -350,7 +350,7 @@ Las decisiones de `0.2.0` ya están aceptadas en [`decisiones.md`](../decisiones
 `D317`–`D319`. Las propuestas `E1`–`E7` y `E9` se formalizan en [`decisiones.md`](../decisiones.md)
 al abrir cada corte de `0.3.0` y `0.4.0` (máximo cinco decisiones por corte).
 
-- **`D317` (aceptada, `0.2.0`).** Clientes web incluidos en los arneses CLI como paquetes puros de
+- **`D317` (cerrada, `0.2.0`).** Clientes web incluidos en los arneses CLI como paquetes puros de
   assets; retirada directa de los addons de D312 (`discoverAddons`, `WEB_ADDON_SPECS`, `WebAddon`,
   `mergeModes`, `modeHints`) y unificación del modo web en `@rorqual/launcher`.
 - **`D318` (aceptada, `0.2.0`).** `@rorqual/webui` reúne los assets compartidos de `/lib/*`.

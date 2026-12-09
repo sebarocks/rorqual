@@ -1,24 +1,22 @@
 /**
- * Assets de los clientes web para el arnés de Deno (M15.3, M19, D290, D312).
+ * Assets de los clientes web para el arnés de Deno (M15.3, M19, D290, D317).
  *
- * El arnés no importa los clientes: los recibe como addons descubiertos por el `bin`. Cada addon
- * trae su tabla generada y aquí solo se componen. La composición falla cerrado si dos addons
- * declaran la misma ruta con cuerpos distintos (la copia de `/lib/*` de los dos clientes).
+ * El arnés incluye directamente las tablas generadas de `@rorqual/web-basic` y `@rorqual/web-a2ui`
+ * y las compone en un solo handler. La composición falla cerrado si dos paquetes declaran la misma
+ * ruta con cuerpos distintos (la copia temporal de `/lib/*` hasta D318).
  *
- * Ya no hay imports de texto ni lectura de `web/` del disco: los cuerpos viajan dentro del paquete,
- * así que `deno publish` del arnés no arrastra assets y el host no necesita `--allow-read` para
- * servirlos.
+ * No hay imports de texto ni lectura de `web/` del disco: los cuerpos viajan dentro de los
+ * paquetes web, así que el host no necesita `--allow-read` para servirlos.
  */
 import { createWebAssetHandler, mergeWebAssets } from "@rorqual/harness"
-import type { WebAddon } from "@rorqual/launcher"
+import { assets as a2uiAssets } from "@rorqual/web-a2ui"
+import { assets as basicAssets } from "@rorqual/web-basic"
 
-/** Handler de assets compuesto, o `undefined` si el CLI arrancó sin addons web. */
-export function createAssetHandler(
-  addons: readonly WebAddon[],
-): ((request: Request) => Promise<Response>) | undefined {
-  if (addons.length === 0) return undefined
-  const table = mergeWebAssets(
-    addons.map((addon) => ({ name: addon.name, assets: addon.assets })),
-  )
+/** Handler de assets compuesto con `web-basic` y `web-a2ui`. */
+export function createAssetHandler(): (request: Request) => Promise<Response> {
+  const table = mergeWebAssets([
+    { name: "web-basic", assets: basicAssets },
+    { name: "web-a2ui", assets: a2uiAssets },
+  ])
   return createWebAssetHandler(table)
 }

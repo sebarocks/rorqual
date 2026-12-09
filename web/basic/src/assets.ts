@@ -1,11 +1,18 @@
 /**
- * Tabla de assets del cliente `web-basic` (D312).
+ * Tabla de assets del cliente `web-basic` (D317).
  *
- * El cuerpo de cada archivo lo genera `tools/generate-web-assets.ts`. El tipo `WebAsset` vive en
- * `@rorqual/harness` porque es el arnés quien compone las tablas y sirve una sola respuesta.
+ * El cuerpo de cada archivo lo genera `tools/generate-web-assets.ts`. El paquete es puro de datos:
+ * declara el tipo estructural `WebAsset` sin importar `@rorqual/harness` ni `@rorqual/launcher`.
  */
-import type { WebAsset } from "@rorqual/harness"
 import { ASSETS } from "./assets.generated.ts"
+
+/** Un archivo servido por el cliente web: ruta HTTP, archivo fuente, tipo MIME y cuerpo. */
+export interface WebAsset {
+  readonly route: string
+  readonly file: string
+  readonly contentType: string
+  readonly body: string
+}
 
 /** Assets del cliente básico, en el orden de servicio. */
 export const assets: readonly WebAsset[] = ASSETS

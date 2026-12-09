@@ -1,10 +1,9 @@
 # Instalación global: binario y addons
 
-**Estado.** Describe el comportamiento vigente en `0.1.1` y la limitación actual con los addons
-web. **Salida aceptada para `0.2.0` (`D317`):** los addons opcionales se retiran y `@rorqual/web-basic`
-y `@rorqual/web-a2ui` pasan a ser paquetes puros de assets incluidos directamente en los arneses CLI;
-este documento se retirará al cerrar ese corte. Las guías de [`../docs/`](../docs/) presentan la
-instalación global como camino principal y no repiten estas notas.
+**Estado.** Registra la limitación de `0.1.1` con los addons web. **Resuelta en el repositorio por
+`D317` (para `0.2.0`):** los addons opcionales se retiraron y `@rorqual/web-basic` y
+`@rorqual/web-a2ui` son ya paquetes puros de assets incluidos directamente en los arneses CLI; este
+documento se retirará al publicar `0.2.0` y actualizar [`../docs/`](../docs/).
 
 El binario `rorqual` funciona en los tres runtimes. Los addons web no siempre: el arnés resuelve el
 paquete del addon desde su propia instalación (`import.meta.resolve` y luego `import`), y eso choca

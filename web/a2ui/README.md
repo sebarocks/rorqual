@@ -1,6 +1,6 @@
 # @rorqual/web-a2ui
 
-Cliente web A2UI de Rorqual y su modo `web-a2ui`.
+Assets del cliente web A2UI de Rorqual (`web-a2ui`).
 
 ## Instalación
 
@@ -8,7 +8,8 @@ Cliente web A2UI de Rorqual y su modo `web-a2ui`.
 npm install @rorqual/web-a2ui
 ```
 
-Es un addon opcional del arnés: instalarlo añade su modo y sus assets. También se publica en JSR; en
-Deno el paso que lo hace descubrible es `deno add jsr:@rorqual/web-a2ui`. El artefacto npm es
-JavaScript con declaraciones en `dist/`; los assets del cliente viajan en el paquete y la tabla que
-los sirve se genera en el build.
+Se incluye directamente en los arneses CLI (`@rorqual/harness-deno` y `@rorqual/harness-node`), así
+que no hace falta instalarlo aparte para usar `rorqual web-a2ui`. Es un paquete puro de datos sin
+dependencias de `@rorqual/harness` ni `@rorqual/launcher`. También se publica en JSR. El artefacto
+npm es JavaScript con declaraciones en `dist/`; los assets del cliente viajan en el paquete y la
+tabla que los sirve se genera en el build.

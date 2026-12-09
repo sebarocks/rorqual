@@ -1,7 +1,7 @@
 {
   "name": "@rorqual/web-a2ui",
   "version": "0.1.1",
-  "description": "Cliente web A2UI de Rorqual y su modo `web-a2ui`.",
+  "description": "Assets del cliente web A2UI de Rorqual.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -27,18 +27,6 @@
   ],
   "engines": {
     "node": ">=24"
-  },
-  "peerDependencies": {
-    "@rorqual/harness": "0.1.1",
-    "@rorqual/launcher": "0.1.1"
-  },
-  "peerDependenciesMeta": {
-    "@rorqual/harness": {
-      "optional": true
-    },
-    "@rorqual/launcher": {
-      "optional": true
-    }
   },
   "publishConfig": {
     "access": "public"

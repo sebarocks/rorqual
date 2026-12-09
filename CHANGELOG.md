@@ -3,6 +3,25 @@
 Los cambios de sistema o código se registran aquí. El detalle de desarrollo y las decisiones viven
 en `dev-docs/`.
 
+## 0.2.0 — en preparación
+
+### Cambios
+
+- **Clientes web incluidos en los arneses CLI (`D317`).** `@rorqual/harness-deno` y
+  `@rorqual/harness-node` dependen directamente de `@rorqual/web-basic` y `@rorqual/web-a2ui`, así
+  que `rorqual web-basic` y `rorqual web-a2ui` están disponibles tras instalar el CLI globalmente en
+  Deno, Node y Bun sin paquetes extra ni import maps manuales. `@rorqual/harness` sigue libre de UI.
+- **Modos web unificados en `@rorqual/launcher`.** `webBasicComposition`, `webA2uiComposition` y
+  `createWebComposition` viven en `@rorqual/launcher` (`defaultModes()`). `@rorqual/web-basic` y
+  `@rorqual/web-a2ui` pasan a ser paquetes puros de assets (`assets`, `WebAsset`, `version`), sin
+  dependencias de `@rorqual/harness` ni `@rorqual/launcher`.
+
+### Retirado
+
+- **Addons opcionales de D312 (`D317`).** Se retiran `discoverAddons`, `WEB_ADDON_SPECS`,
+  `WebAddon`, `mergeModes`, `LaunchConfig.modeHints`, el parámetro `hints` de `renderModes`, las
+  `peerDependencies` de `@rorqual/web-basic`/`@rorqual/web-a2ui` y sus exports `mode`.
+
 ## 0.1.1 — publicado
 
 Corrige el arranque del CLI en Deno cuando no hay ningún addon web instalado.

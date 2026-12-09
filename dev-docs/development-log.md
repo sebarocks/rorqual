@@ -3028,3 +3028,27 @@ JSR y lista `web-basic` como disponible; `bun pm cache rm` limpia la caché de B
   [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md),
   [`web-paquetes.md`](web-paquetes.md), [`instalacion-global.md`](instalacion-global.md) y
   [`README.md`](README.md). Sin cambios de código ni de `docs/` de usuario hasta implementar `0.2.0`.
+
+## Corte 1 de 0.2.0 — clientes web incluidos en los arneses CLI (D317)
+
+- **Lanzador.** El cableado HTTP común de `web-basic` y `web-a2ui` pasa a
+  `launcher/src/modes/web.ts` (`createWebComposition`, `webBasicComposition`, `webA2uiComposition`)
+  y se registra en `defaultModes()`. Se retiran `launcher/src/addons.ts`,
+  `launcher/tests/addons.test.ts`, `modeHints` y `hints` de `renderModes`.
+- **Paquetes web puros de assets.** `@rorqual/web-basic` y `@rorqual/web-a2ui` eliminan
+  `src/mode.ts`, sus `peerDependencies` y sus `imports` de `@rorqual/harness`/`@rorqual/launcher`;
+  exportan solo `assets`, `type WebAsset` y `version`.
+- **Arneses CLI y mapa.** `hosts/deno` y `hosts/node` (incluidos `bin.ts` y `bin-bun.ts`) importan
+  directamente `@rorqual/web-basic` y `@rorqual/web-a2ui`, componen la tabla en `createAssetHandler()`
+  y eliminan el descubrimiento al arrancar. En `tools/packages.ts` y `tsconfig.npm.json`, los dos
+  paquetes web pasan antes de los arneses y `hosts/node/package.json` los declara en `dependencies`;
+  `@rorqual/harness` sigue libre de UI.
+- **Pruebas y smokes.** Se retira `tools/platform-contract/web.ts`; el contrato de modos verifica
+  `web-basic`, `web-a2ui` y `ports.assets` directamente en Deno, Node y Bun. `web/tests/modes.test.ts`
+  cubre que los paquetes web no exportan `mode` y que los modos fallan cerrado sin `assets`;
+  `tools/artifact-smoke.ts` verifica los paquetes web puros, el CLI con UI incluida y el SDK
+  `@rorqual/harness` sin UI.
+
+**Validación.** `deno task verify` en 0; `deno fmt --check` y `deno lint` sobre lo tocado en 0;
+`deno task smoke:web` en 0 (36 comprobaciones); `deno task build:npm` (10 paquetes),
+`deno task publish:dry-run` (9 paquetes JSR) y `deno task smoke:artifacts` en 0.

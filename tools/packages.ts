@@ -18,8 +18,6 @@ export interface PackageSpec {
   readonly npm: boolean
   /** Dependencias npm de runtime, con la versión exacta de la familia. */
   readonly npmDependencies?: Readonly<Record<string, string>>
-  /** Dependencias npm opcionales de los addons web. */
-  readonly npmPeers?: Readonly<Record<string, string>>
   /** Subpaths de `exports` además de `"."`. */
   readonly subpaths?: readonly string[]
   /** Si el paquete aporta un `bin` de npm. */
@@ -84,6 +82,18 @@ export const PACKAGES: readonly PackageSpec[] = Object.freeze([
     npmDependencies: { "@rorqual/platform-node": V, "@rorqual/harness": V },
   }),
   Object.freeze({
+    dir: "web/basic",
+    name: "@rorqual/web-basic",
+    jsr: true,
+    npm: true,
+  }),
+  Object.freeze({
+    dir: "web/a2ui",
+    name: "@rorqual/web-a2ui",
+    jsr: true,
+    npm: true,
+  }),
+  Object.freeze({
     dir: "hosts/deno",
     name: "@rorqual/harness-deno",
     jsr: true,
@@ -102,23 +112,11 @@ export const PACKAGES: readonly PackageSpec[] = Object.freeze([
       "@rorqual/platform-bun": V,
       "@rorqual/sandbox": V,
       "@rorqual/providers": V,
+      "@rorqual/web-basic": V,
+      "@rorqual/web-a2ui": V,
     },
     subpaths: ["./bun"],
     bin: { rorqual: "dist/bin.js", "rorqual-bun": "dist/bin-bun.js" },
-  }),
-  Object.freeze({
-    dir: "web/basic",
-    name: "@rorqual/web-basic",
-    jsr: true,
-    npm: true,
-    npmPeers: { "@rorqual/harness": V, "@rorqual/launcher": V },
-  }),
-  Object.freeze({
-    dir: "web/a2ui",
-    name: "@rorqual/web-a2ui",
-    jsr: true,
-    npm: true,
-    npmPeers: { "@rorqual/harness": V, "@rorqual/launcher": V },
   }),
 ])
 

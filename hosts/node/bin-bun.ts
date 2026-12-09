@@ -9,7 +9,7 @@
  * `<home>/providers.json`.
  */
 import process from "node:process"
-import { discoverAddons, launch, WEB_ADDON_SPECS } from "@rorqual/launcher"
+import { launch } from "@rorqual/launcher"
 import { bunContainmentProbe, bunRootOptions, createBunHarness, VERSION } from "./mod-bun.ts"
 
 /**
@@ -36,29 +36,7 @@ function withServerEnvironment(
   return result
 }
 
-/**
- * Descubre los addons web antes de lanzar (D312).
- *
- * Un paquete ausente deja su modo fuera y una pista para `--list-modes`; un paquete instalado con
- * otra versión o roto aborta el arranque con un mensaje, no se ignora. El `bin` es el único que
- * intenta el import: el arnés base no depende de los clientes.
- */
-function fail(error: unknown): never {
-  console.error(`rorqual: ${error instanceof Error ? error.message : String(error)}`)
-  process.exit(1)
-}
-
-const discovered = await discoverAddons(
-  WEB_ADDON_SPECS.map((spec) => ({ ...spec, hint: `bun add ${spec.specifier}` })),
-  { version: VERSION, importer: (specifier) => import(specifier) },
-).catch(fail)
-
-let harness: ReturnType<typeof createBunHarness>
-try {
-  harness = createBunHarness({ addons: discovered.addons })
-} catch (error) {
-  fail(error)
-}
+const harness = createBunHarness()
 
 const controller = new AbortController()
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -91,7 +69,6 @@ process.exitCode = await launch({
       }),
     }),
   registry: harness.modes,
-  modeHints: discovered.missing,
   driver: harness.driver,
   ...(harness.profiles === undefined ? {} : { profiles: harness.profiles }),
   signal: controller.signal,

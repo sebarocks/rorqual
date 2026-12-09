@@ -54,6 +54,12 @@
       ],
       "@rorqual/platform-bun": [
         "platforms/bun/dist/mod.d.ts"
+      ],
+      "@rorqual/web-basic": [
+        "web/basic/dist/mod.d.ts"
+      ],
+      "@rorqual/web-a2ui": [
+        "web/a2ui/dist/mod.d.ts"
       ]
     },
     "allowJs": true,
