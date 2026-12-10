@@ -398,7 +398,9 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
       const controller = new AbortController()
       const running = platform.commandRunner.run({
         command: shell,
-        args: ["-c", "sleep 30"],
+        // `; true` impide que bash optimice el último comando con `exec`, forzando un nieto que
+        // hereda los pipes igual que dash en Ubuntu.
+        args: ["-c", "sleep 30; true"],
         cwd: directory,
         env: {},
         signal: controller.signal,

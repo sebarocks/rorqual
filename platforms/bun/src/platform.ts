@@ -1,12 +1,11 @@
 /**
  * Plataforma Bun: los mismos puertos, con las APIs nativas donde Bun aporta algo.
  *
- * Bun implementa `node:*`, así que la frontera de filesystem, sesiones y resolución se **reutiliza**
- * de `@rorqual/platform-node` en lugar de copiarse: dos adaptadores de `node:fs` solo darían dos
- * sitios donde divergir. Lo propio de Bun es lo que cambia de verdad:
+ * Bun implementa `node:*`, así que la frontera de filesystem, sesiones, procesos y resolución se
+ * **reutiliza** de `@rorqual/platform-node` en lugar de copiarse: dos adaptadores solo darían dos
+ * sitios donde divergir, y `node:child_process` permite grupos de procesos (`detached` +
+ * `kill(-pid)`) que `Bun.spawn` no expone. Lo propio de Bun es lo que cambia de verdad:
  *
- * - `Bun.spawn` en vez de `node:child_process`: un proceso por llamada, `exited` como promesa y
- *   `kill()` para la señal. El entorno sigue siendo exactamente el que la capacidad pasó.
  * - `Bun.serve` en vez de `node:http`: bind inmediato (así que `onListen` informa la dirección real
  *   sin esperar) y `stop(true)` para cerrar las conexiones en vuelo.
  * - `Bun.stdin` para las líneas y para la lectura sin eco: un solo dueño de la entrada. Mezclar
@@ -17,16 +16,13 @@
  * `Bun` no está tipado en Deno, así que el módulo declara el subconjunto que consume. Esa
  * declaración es el contrato con el runtime: si Bun cambia una firma, el type-check lo dice. El
  * día que `bun-types` entre en el proyecto, esta declaración se sustituye por el paquete.
- *
- * Límite conocido (**P10.5**): `Bun.spawn` no expone grupos de procesos, así que abortar mata al
- * hijo directo y no al árbol que cuelgue de un `sh -c`; el adaptador de Node sí lo hace con
- * `detached` y `kill(-pid)`.
  */
-import { translateSystemError } from "@rorqual/platform-node"
 import {
+  nodeCommandRunner,
   nodeCredentialFileSystem,
   nodeExtensionStore,
   nodeFileSystem,
+  nodeMcpStdio,
   nodePathPort,
   nodePathStyle,
   nodeSessionFileSystem,
@@ -44,23 +40,6 @@ import type { McpStdioPort } from "@rorqual/harness"
 import type { ServeFn } from "@rorqual/harness"
 import type { SessionFileSystem } from "@rorqual/harness"
 
-/** Sumidero de `stdin` que `Bun.spawn` entrega con `stdin: "pipe"`. */
-interface BunFileSink {
-  write(chunk: Uint8Array): number | Promise<number>
-  flush(): Promise<void>
-  end(): void | Promise<void>
-}
-
-/** Proceso devuelto por `Bun.spawn` con los flujos canalizados. */
-interface SpawnedProcess {
-  readonly exited: Promise<number>
-  readonly stdout: ReadableStream<Uint8Array>
-  readonly stderr: ReadableStream<Uint8Array>
-  /** Presente solo con `stdin: "pipe"`. */
-  readonly stdin?: BunFileSink
-  kill(signal?: number | string): void
-}
-
 /** Servidor devuelto por `Bun.serve`. */
 interface BunServer {
   readonly port: number
@@ -72,14 +51,6 @@ interface BunServer {
 interface BunRuntime {
   readonly env: Readonly<Record<string, string | undefined>>
   readonly stdin: { stream(): ReadableStream<Uint8Array> }
-  spawn(options: {
-    readonly cmd: readonly string[]
-    readonly cwd: string
-    readonly env: Readonly<Record<string, string>>
-    readonly stdin: "ignore" | "pipe"
-    readonly stdout: "pipe"
-    readonly stderr: "pipe"
-  }): SpawnedProcess
   serve(options: {
     readonly hostname: string
     readonly port: number
@@ -196,99 +167,11 @@ export const bunEnvironment = (): Readonly<Record<string, string>> => {
 }
 
 /**
- * Puerto de procesos real.
- *
- * `stdin: "ignore"` y `env` explícito son deliberados: el proceso no hereda la entrada estándar ni
- * el entorno del harness. Abortar la señal mata al hijo directo (**P10.5**).
+ * Puertos de procesos: reutilizan `node:child_process` desde `@rorqual/platform-node` para matar el
+ * grupo completo (`detached` + `kill(-pid)`) al abortar.
  */
-export const bunCommandRunner: CommandRunner = {
-  async run(spec) {
-    const bun = runtime()
-    let spawned: SpawnedProcess
-    try {
-      spawned = bun.spawn({
-        cmd: [spec.command, ...spec.args],
-        cwd: spec.cwd,
-        env: { ...spec.env },
-        stdin: "ignore",
-        stdout: "pipe",
-        stderr: "pipe",
-      })
-    } catch (error) {
-      // Un binario ausente se informa al arrancar: Bun lanza con `code: "ENOENT"` en vez de
-      // entregar un proceso que luego falla, así que la traducción ocurre aquí.
-      throw translateSystemError(error)
-    }
-    const onAbort = (): void => spawned.kill()
-    spec.signal.addEventListener("abort", onAbort, { once: true })
-    try {
-      const [stdout, stderr, code] = await Promise.all([
-        readAll(spawned.stdout),
-        readAll(spawned.stderr),
-        spawned.exited,
-      ])
-      return { code, stdout, stderr }
-    } finally {
-      spec.signal.removeEventListener("abort", onAbort)
-    }
-  },
-}
-
-/**
- * Puerto MCP: proceso bidireccional con `stdin` canalizado.
- *
- * `Bun.spawn` entrega un `FileSink` para `stdin`; cada escritura se vacía antes de resolver para que
- * el servidor reciba la línea completa. Abortar mata al hijo directo (P10.5), igual que el runner.
- */
-export const bunMcpStdio: McpStdioPort = {
-  spawn(spec) {
-    const bun = runtime()
-    let spawned: SpawnedProcess
-    try {
-      spawned = bun.spawn({
-        cmd: [spec.command, ...spec.args],
-        cwd: spec.cwd,
-        env: { ...spec.env },
-        stdin: "pipe",
-        stdout: "pipe",
-        stderr: "pipe",
-      })
-    } catch (error) {
-      throw translateSystemError(error)
-    }
-    const stdin = spawned.stdin
-    if (stdin === undefined) {
-      spawned.kill()
-      throw new Error("Bun.spawn did not expose stdin")
-    }
-    const output = spawned.stdout[Symbol.asyncIterator]()
-    const onAbort = (): void => spawned.kill()
-    spec.signal.addEventListener("abort", onAbort, { once: true })
-    void spawned.exited.then(
-      () => spec.signal.removeEventListener("abort", onAbort),
-      () => spec.signal.removeEventListener("abort", onAbort),
-    )
-    if (spec.signal.aborted) spawned.kill()
-    return Promise.resolve({
-      async write(bytes) {
-        await stdin.write(bytes)
-        await stdin.flush()
-      },
-      async read() {
-        const { value, done } = await output.next()
-        return done ? null : value as Uint8Array
-      },
-      stderr: spawned.stderr,
-      exited: spawned.exited,
-      kill: () => spawned.kill(),
-    })
-  },
-}
-
-/** Lee un flujo de bytes completo. */
-async function readAll(stream: ReadableStream<Uint8Array>): Promise<Uint8Array> {
-  return new Uint8Array(await new Response(stream).arrayBuffer())
-}
+export const bunCommandRunner: CommandRunner = nodeCommandRunner
+export const bunMcpStdio: McpStdioPort = nodeMcpStdio
 
 /**
  * Bind del servidor HTTP sobre `Bun.serve`.

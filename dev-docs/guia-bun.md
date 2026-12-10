@@ -235,15 +235,15 @@ harness. Los tests de plataforma no lo necesitan: importan `bun:test` directamen
 
 ## 5. Qué puerto aporta Bun
 
-| Puerto                | Implementación                           |
-| --------------------- | ---------------------------------------- |
-| `LocalFileSystemPort` | `node:fs/promises` (reutilizado de Node) |
-| `PathPort`            | `node:fs/promises` (reutilizado de Node) |
-| `SessionFileSystem`   | `node:fs/promises` (reutilizado de Node) |
-| `CommandRunner`       | `Bun.spawn`                              |
-| `ServeFn`             | `Bun.serve`                              |
-| `StdinPort`           | `Bun.stdin`                              |
-| `environment`         | `Bun.env`                                |
+| Puerto                | Implementación                             |
+| --------------------- | ------------------------------------------ |
+| `LocalFileSystemPort` | `node:fs/promises` (reutilizado de Node)   |
+| `PathPort`            | `node:fs/promises` (reutilizado de Node)   |
+| `SessionFileSystem`   | `node:fs/promises` (reutilizado de Node)   |
+| `CommandRunner`       | `node:child_process` (reutilizado de Node) |
+| `ServeFn`             | `Bun.serve`                                |
+| `StdinPort`           | `Bun.stdin`                                |
+| `environment`         | `Bun.env`                                  |
 
 ---
 
@@ -251,8 +251,8 @@ harness. Los tests de plataforma no lo necesitan: importan `bun:test` directamen
 
 - **Errores.** Bun informa los mismos `code` POSIX que Node; el adaptador los traduce al `name` que
   leen las capacidades y conserva el original como `cause`.
-- **Grupos de procesos.** **`Bun.spawn` no expone grupos** (**P10.5**): abortar mata al hijo
-  directo, no al árbol que cuelgue de un `sh -c`.
+- **Grupos de procesos.** `CommandRunner` y `McpStdioPort` reutilizan `node:child_process` desde
+  `@rorqual/platform-node` (`detached` + `kill(-pid)`), matando el grupo completo al abortar.
 - **Bind del servidor.** `Bun.serve` hace el bind de forma inmediata, así que `onListen` recibe la
   dirección antes de que el componente termine de montarse.
 - **Entorno.** Bun carga `.env` automáticamente y `bunEnvironment` entrega solo las entradas que son
@@ -273,7 +273,6 @@ harness. Los tests de plataforma no lo necesitan: importan `bun:test` directamen
 | El navegador no conecta                       | En `web-basic` o `web-a2ui`, abre el enlace de lanzamiento que imprime el bin; en `serve` desde otro origen, `--origins`. |
 | Las variables de `.env` no llegan             | Bun las carga desde el directorio de trabajo; ejecuta desde la raíz.                                                      |
 | `bun test` de la suite completa falla         | Es esperado: los tests del harness importan `@std/assert` (JSR). Usa los tests de plataforma.                             |
-| Un `run_command` no mata a los descendientes  | `Bun.spawn` no expone grupos de procesos (**P10.5**).                                                                     |
 
 ---
 

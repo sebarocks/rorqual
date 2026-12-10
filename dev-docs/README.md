@@ -29,6 +29,7 @@ material provisional que todavía no se ha movido.
 | [`development-log.md`](development-log.md)             | Log único del proyecto: qué se hizo y en qué orden; menciona D, no las escribe ni registra estado. |
 | [`instalacion-limpia.md`](instalacion-limpia.md)       | Probar el artefacto publicado como usuario en Deno, Node y Bun, sin clonar el repositorio.         |
 | [`instalacion-global.md`](instalacion-global.md)       | Binario sin `npx`/`bunx` y limitación de los addons con instalación global (npm y Deno).           |
+| [`ci.md`](ci.md)                                       | Workflows de GitHub Actions, entorno del runner (`ubuntu-latest`) e incidencias registradas.       |
 | [`archive/`](archive/)                                 | Historia: tesis, planes, revisiones y backlog archivado. No se actualiza.                          |
 | `frentes/`, `cortes/`                                  | Artefactos de la metodología nueva; se crean al adoptarla en 0.1.0.                                |
 

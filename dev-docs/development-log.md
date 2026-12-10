@@ -3008,26 +3008,28 @@ JSR y lista `web-basic` como disponible; `bun pm cache rm` limpia la caché de B
 
 ## Plan 0.2.0–0.4.0 para clientes web, `@rorqual/webui`, XDG y cierres (D317–D319)
 
-- **Reevaluación de addons globales.** Tras comprobar en [`instalacion-global.md`](instalacion-global.md)
-  que el descubrimiento dinámico de D312 falla en instalaciones globales de Deno y npm —y que declarar
-  `@rorqual/launcher` como dependencia normal del addon en npm reproduciría el fallo de identidad
-  `instanceof LauncherError` medido con el bundle en
-  [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)— se acuerda separar la salida
-  inmediata (`0.2.0`) de la arquitectura objetivo de paquetes (`0.3.0`–`0.4.0`).
+- **Reevaluación de addons globales.** Tras comprobar en
+  [`instalacion-global.md`](instalacion-global.md) que el descubrimiento dinámico de D312 falla en
+  instalaciones globales de Deno y npm —y que declarar `@rorqual/launcher` como dependencia normal
+  del addon en npm reproduciría el fallo de identidad `instanceof LauncherError` medido con el
+  bundle en [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)— se acuerda separar
+  la salida inmediata (`0.2.0`) de la arquitectura objetivo de paquetes (`0.3.0`–`0.4.0`).
 - **Decisiones para `0.2.0`.** Se registran D317 (clientes web como paquetes puros de assets
   incluidos en los arneses CLI; retirada de addons opcionales y unificación del modo web en
-  `@rorqual/launcher`), D318 (extracción de `@rorqual/webui` para cerrar la duplicación de `/lib/*`) y
-  D319 (raíces XDG Base Directory con `RORQUAL_HOME` como override, adopción de `~/.rorqual` con aviso
-  y migración explícita).
-- **Hoja de ruta `0.3.0`–`0.4.0`.** [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)
-  se alinea con el estado real (C y A-lite ya implementados en
+  `@rorqual/launcher`), D318 (extracción de `@rorqual/webui` para cerrar la duplicación de `/lib/*`)
+  y D319 (raíces XDG Base Directory con `RORQUAL_HOME` como override, adopción de `~/.rorqual` con
+  aviso y migración explícita).
+- **Hoja de ruta `0.3.0`–`0.4.0`.**
+  [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md) se alinea con el estado real
+  (C y A-lite ya implementados en
   [`mejoras/plan-extensiones-0.1.0.md`](mejoras/plan-extensiones-0.1.0.md)) y parte la arquitectura
-  objetivo en dos entregas: `0.3.0` para el motor de paquetes de extensiones (E7+E4, E1+E2+E9, E3+E6)
-  y `0.4.0` para migrar los clientes web a cierres (E5) una vez resuelta la UX de activación.
+  objetivo en dos entregas: `0.3.0` para el motor de paquetes de extensiones (E7+E4, E1+E2+E9,
+  E3+E6) y `0.4.0` para migrar los clientes web a cierres (E5) una vez resuelta la UX de activación.
 - **Documentación actualizada.** [`decisiones.md`](decisiones.md),
   [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md),
   [`web-paquetes.md`](web-paquetes.md), [`instalacion-global.md`](instalacion-global.md) y
-  [`README.md`](README.md). Sin cambios de código ni de `docs/` de usuario hasta implementar `0.2.0`.
+  [`README.md`](README.md). Sin cambios de código ni de `docs/` de usuario hasta implementar
+  `0.2.0`.
 
 ## Corte 1 de 0.2.0 — clientes web incluidos en los arneses CLI (D317)
 
@@ -3039,15 +3041,15 @@ JSR y lista `web-basic` como disponible; `bun pm cache rm` limpia la caché de B
   `src/mode.ts`, sus `peerDependencies` y sus `imports` de `@rorqual/harness`/`@rorqual/launcher`;
   exportan solo `assets`, `type WebAsset` y `version`.
 - **Arneses CLI y mapa.** `hosts/deno` y `hosts/node` (incluidos `bin.ts` y `bin-bun.ts`) importan
-  directamente `@rorqual/web-basic` y `@rorqual/web-a2ui`, componen la tabla en `createAssetHandler()`
-  y eliminan el descubrimiento al arrancar. En `tools/packages.ts` y `tsconfig.npm.json`, los dos
-  paquetes web pasan antes de los arneses y `hosts/node/package.json` los declara en `dependencies`;
-  `@rorqual/harness` sigue libre de UI.
+  directamente `@rorqual/web-basic` y `@rorqual/web-a2ui`, componen la tabla en
+  `createAssetHandler()` y eliminan el descubrimiento al arrancar. En `tools/packages.ts` y
+  `tsconfig.npm.json`, los dos paquetes web pasan antes de los arneses y `hosts/node/package.json`
+  los declara en `dependencies`; `@rorqual/harness` sigue libre de UI.
 - **Pruebas y smokes.** Se retira `tools/platform-contract/web.ts`; el contrato de modos verifica
-  `web-basic`, `web-a2ui` y `ports.assets` directamente en Deno, Node y Bun. `web/tests/modes.test.ts`
-  cubre que los paquetes web no exportan `mode` y que los modos fallan cerrado sin `assets`;
-  `tools/artifact-smoke.ts` verifica los paquetes web puros, el CLI con UI incluida y el SDK
-  `@rorqual/harness` sin UI.
+  `web-basic`, `web-a2ui` y `ports.assets` directamente en Deno, Node y Bun.
+  `web/tests/modes.test.ts` cubre que los paquetes web no exportan `mode` y que los modos fallan
+  cerrado sin `assets`; `tools/artifact-smoke.ts` verifica los paquetes web puros, el CLI con UI
+  incluida y el SDK `@rorqual/harness` sin UI.
 
 **Validación.** `deno task verify` en 0; `deno fmt --check` y `deno lint` sobre lo tocado en 0;
 `deno task smoke:web` en 0 (36 comprobaciones); `deno task build:npm` (10 paquetes),
@@ -3062,11 +3064,11 @@ JSR y lista `web-basic` como disponible; `bun pm cache rm` limpia la caché de B
   `assets`, `type WebAsset` y `version` sin dependencias de runtime.
 - **Fin de la copia de `/lib/*`.** `web/basic` conserva solo sus 10 assets propios (`confirm.js`,
   `tool-result.js`, `transcript.js` y su shell) y `web/a2ui` sus 16 assets de `/a2ui/*`; ambos
-  dependen de `@rorqual/webui`. `tools/generate-web-assets.ts` deja de copiar archivos entre ambos
-  y genera los tres mapas (`web/ui`, `web/basic`, `web/a2ui`).
+  dependen de `@rorqual/webui`. `tools/generate-web-assets.ts` deja de copiar archivos entre ambos y
+  genera los tres mapas (`web/ui`, `web/basic`, `web/a2ui`).
 - **Arneses, mapa y runners.** `hosts/deno/src/assets.ts` y `hosts/node/src/assets.ts` componen
-  `webui`, `web-basic` y `web-a2ui` en `mergeWebAssets`. `tools/packages.ts` sube a 13 paquetes y
-  21 publicaciones (10 JSR, 11 npm); se actualizan `tsconfig.npm.json`, `deno.json`,
+  `webui`, `web-basic` y `web-a2ui` en `mergeWebAssets`. `tools/packages.ts` sube a 13 paquetes y 21
+  publicaciones (10 JSR, 11 npm); se actualizan `tsconfig.npm.json`, `deno.json`,
   `tools/node/{register,examples}.mjs`, `tools/bun/tsconfig.json`, `web/tests/*`,
   `examples/web-smoke.ts`, `tools/artifact-smoke.ts` y `rorqual/src/web-assets.ts`.
 
@@ -3085,9 +3087,10 @@ y `deno task smoke:artifacts` en 0.
 - **Copia rápida en bloques de código.** Se añaden `web/ui/lib/code-copy.js` y
   `web/ui/lib/markdown.css`: mantienen `markdown.js` puro y enriquecen cada `<pre><code>` montado
   con cabecera de lenguaje y botón «Copiar» («Copiado» / «Error») en ambos clientes.
-- **Subpaths programáticos diferidos.** En [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)
-  queda anotado abrir subpaths tipados (`@rorqual/webui/api`, `./sse`, `./markdown`, etc.) entre
-  `0.3.0` y `0.4.0`, cuando el motor de cierres tenga consumidores externos.
+- **Subpaths programáticos diferidos.** En
+  [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md) queda anotado abrir subpaths
+  tipados (`@rorqual/webui/api`, `./sse`, `./markdown`, etc.) entre `0.3.0` y `0.4.0`, cuando el
+  motor de cierres tenga consumidores externos.
 
 **Validación.** `deno task generate:web` (`web/ui`: 18, `web/basic`: 7, `web/a2ui`: 15);
 `web/tests/webui.test.ts` cubre panel de temas y copia de código; `deno task verify`,
@@ -3102,10 +3105,9 @@ y `deno task smoke:artifacts` en 0.
   prevalece como raíz única, y `--local` sigue moviendo solo sesiones, extensiones y reglas al
   workspace.
 - **Adopción sin sorpresas y migración explícita.** Si ya existe `~/.rorqual` con datos y los
-  directorios XDG están vacíos, los arneses de Deno, Node y Bun lo adoptan y avisan por
-  diagnóstico sin mover archivos. La orden `rorqual migrate-home [--dry-run]` copia cada entrada
-  conocida a su raíz XDG, falla cerrado antes de escribir si hay colisiones y deja `~/.rorqual`
-  intacto.
+  directorios XDG están vacíos, los arneses de Deno, Node y Bun lo adoptan y avisan por diagnóstico
+  sin mover archivos. La orden `rorqual migrate-home [--dry-run]` copia cada entrada conocida a su
+  raíz XDG, falla cerrado antes de escribir si hay colisiones y deja `~/.rorqual` intacto.
 - **Permisos y guías de usuario.** Se actualizan las tareas de Deno y las guías en `docs/`, el
   README raíz y los README de los arneses para reflejar la instalación global con clientes web
   incluidos y las rutas XDG, y se añade [`../docs/versiones.md`](../docs/versiones.md) con el paso
@@ -3115,3 +3117,14 @@ y `deno task smoke:artifacts` en 0.
 reales de adopción y `migrate-home` en Deno, Node y Bun; `deno task verify`, `deno fmt --check`,
 `deno lint`, `deno task smoke:web`, `deno task build:npm`, `deno task publish:dry-run` y
 `deno task smoke:artifacts` en 0.
+
+## Corrección del abort de procesos en Deno y Bun
+
+- `denoCommandRunner` usa `Deno.Command.spawn()` y cancela los lectores de `stdout`/`stderr` al
+  abortar para no quedarse esperando EOF de nietos que hereden los pipes (`P9.9` sigue abierta por
+  falta de grupos de procesos en `Deno.Command`).
+- `bunCommandRunner` y `bunMcpStdio` delegan en `@rorqual/platform-node` (`detached` +
+  `process.kill(-pid)`), cerrando `P10.5`.
+- El contrato de plataforma usa `sleep 30; true` para forzar bifurcación también en `bash`.
+
+**Validación.** `deno task verify`, `deno fmt --check` y `deno lint` en 0.

@@ -530,8 +530,9 @@ sesiones): dos copias de `node:fs` solo darían dos sitios donde divergir.
 - **Deuda nueva.** `P10.3`: el runner de Node necesita `deno` en `PATH` para leer el grafo de la
   suite completa; los tests de plataforma y los ejemplos ya no lo necesitan. `P10.4`: un fallo de
   bind del servidor de Node se propaga desde el handler de `error`, porque `ServeFn` no tiene canal
-  de error y `Deno.serve` lo lanza de forma síncrona. `P10.5`: `Bun.spawn` no expone grupos de
-  procesos, así que abortar mata al hijo directo y no al árbol.
+  de error y `Deno.serve` lo lanza de forma síncrona. `P10.5` (cerrada en `0.2.0`):
+  `bunCommandRunner` y `bunMcpStdio` delegan en `@rorqual/platform-node` (`detached` +
+  `kill(-pid)`).
 - **Siguiente paso en su momento:** la Fase 7 (autoextensión de sesión) se construyó sobre esta
   costura y después se retiró (M16.1); hoy la extensión es despliegue de perfil. La Fase 4 (Workers)
   solo si el producto la pide, porque es replataformado y no port.

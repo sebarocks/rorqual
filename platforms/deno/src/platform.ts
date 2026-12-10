@@ -310,15 +310,53 @@ export async function denoReadSecret(prompt: string): Promise<string | undefined
 }
 
 /**
+ * Lee un flujo hasta EOF o hasta que la señal se aborte.
+ *
+ * Al abortar se cancela el lector en lugar de esperar EOF: si el comando bifurcó un descendiente
+ * que heredó los pipes (como hace `dash` en `sh -c`), `Deno.Command.output()` quedaría esperando al
+ * nieto aunque el hijo directo ya haya muerto.
+ */
+async function readStreamUntilAbort(
+  stream: ReadableStream<Uint8Array>,
+  signal: AbortSignal,
+): Promise<Uint8Array> {
+  const reader = stream.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  const onAbort = (): void => {
+    void reader.cancel().catch(() => undefined)
+  }
+  signal.addEventListener("abort", onAbort, { once: true })
+  if (signal.aborted) onAbort()
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      if (done) break
+      chunks.push(value)
+      total += value.byteLength
+    }
+  } catch {
+    // Cancelar el lector al abortar puede rechazar una lectura en vuelo; se devuelve lo leído.
+  } finally {
+    signal.removeEventListener("abort", onAbort)
+    reader.releaseLock()
+  }
+  return concatBytes(chunks, total)
+}
+
+/**
  * Puerto de procesos real.
  *
  * `clearEnv` y `stdin: "null"` son deliberados: el proceso recibe exactamente el entorno que la
  * capacidad filtró y no puede leer la entrada estándar del harness —una CLI interactiva no debe
- * ceder su terminal a un comando—. `signal` ata la vida del proceso al plazo y a la cancelación.
+ * ceder su terminal a un comando—. Al abortar la señal se envía `SIGTERM` al hijo directo y se
+ * cancelan los lectores de `stdout`/`stderr` para que la promesa se asiente aunque un nieto
+ * conserve los pipes abiertos (P9.9: `Deno.Command` no expone grupos de procesos).
  */
 export const denoCommandRunner: CommandRunner = {
   async run(spec) {
-    const command = new Deno.Command(spec.command, {
+    spec.signal.throwIfAborted()
+    const child = new Deno.Command(spec.command, {
       args: [...spec.args],
       cwd: spec.cwd,
       env: { ...spec.env },
@@ -326,10 +364,26 @@ export const denoCommandRunner: CommandRunner = {
       stdin: "null",
       stdout: "piped",
       stderr: "piped",
-      signal: spec.signal,
-    })
-    const output = await command.output()
-    return { code: output.code, stdout: output.stdout, stderr: output.stderr }
+    }).spawn()
+    const onAbort = (): void => {
+      try {
+        child.kill("SIGTERM")
+      } catch {
+        // El proceso ya terminó en la carrera con la señal.
+      }
+    }
+    spec.signal.addEventListener("abort", onAbort, { once: true })
+    if (spec.signal.aborted) onAbort()
+    try {
+      const [status, stdout, stderr] = await Promise.all([
+        child.status,
+        readStreamUntilAbort(child.stdout, spec.signal),
+        readStreamUntilAbort(child.stderr, spec.signal),
+      ])
+      return { code: status.code, stdout, stderr }
+    } finally {
+      spec.signal.removeEventListener("abort", onAbort)
+    }
   },
 }
 

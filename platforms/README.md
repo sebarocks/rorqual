@@ -2,11 +2,11 @@
 
 Cada runtime tiene su propio paquete, con su propio `deno.json` y su propio `mod.ts`:
 
-| Paquete                  | Runtime | Implementa                                                                      |
-| ------------------------ | ------- | ------------------------------------------------------------------------------- |
-| `@rorqual/platform-deno` | Deno    | Todo con `Deno.*`, incluido el store de extensiones                             |
-| `@rorqual/platform-node` | Node    | Todo con `node:*`, incluido el store de extensiones                             |
-| `@rorqual/platform-bun`  | Bun     | `Bun.spawn`/`serve`/`stdin`/`env`; `fs`, sesiones, DNS y extensiones desde Node |
+| Paquete                  | Runtime | Implementa                                                                        |
+| ------------------------ | ------- | --------------------------------------------------------------------------------- |
+| `@rorqual/platform-deno` | Deno    | Todo con `Deno.*`, incluido el store de extensiones                               |
+| `@rorqual/platform-node` | Node    | Todo con `node:*`, incluido el store de extensiones                               |
+| `@rorqual/platform-bun`  | Bun     | `Bun.serve`/`stdin`/`env`; `fs`, procesos, sesiones, DNS y extensiones desde Node |
 
 ## Nombres
 

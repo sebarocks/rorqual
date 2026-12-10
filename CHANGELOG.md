@@ -38,6 +38,14 @@ en `dev-docs/`.
   `@rorqual/web-a2ui` pasan a ser paquetes puros de assets (`assets`, `WebAsset`, `version`), sin
   dependencias de `@rorqual/harness` ni `@rorqual/launcher`.
 
+### Correcciones
+
+- **Abort de `CommandRunner` en Deno y Bun con descendientes que retienen pipes.**
+  `denoCommandRunner` pasa a `spawn()` y cancela los lectores de `stdout`/`stderr` al abortar la
+  señal para asentar la promesa aunque un nieto conserve los pipes abiertos. `bunCommandRunner` y
+  `bunMcpStdio` delegan en `@rorqual/platform-node` (`detached` + `kill(-pid)`), matando el grupo
+  completo.
+
 ### Retirado
 
 - **Addons opcionales de D312 (`D317`).** Se retiran `discoverAddons`, `WEB_ADDON_SPECS`,
