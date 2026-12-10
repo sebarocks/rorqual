@@ -8,50 +8,45 @@ Versión 0.1.1, publicada en JSR y npm.
 
 ## Instalación
 
-Los paquetes se publican en JSR y npm con la misma versión.
+Los paquetes se publican en JSR y npm con la misma versión. El CLI de cada runtime incluye ya los
+clientes web (`web-basic` y `web-a2ui`); `@rorqual/harness` sigue libre de UI para uso como
+librería.
 
 ### Deno
 
 ```bash
 # Librería
-deno add jsr:@rorqual/harness@0.1.1
+deno add jsr:@rorqual/harness
 
 # CLI
 deno install -g -n rorqual \
   --allow-env --allow-net \
-  --allow-read="$HOME/.agents,$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual,." \
+  --allow-read="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,$HOME/.agents,." \
+  --allow-write="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,." \
   --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
-  jsr:@rorqual/harness-deno@0.1.1/bin
+  jsr:@rorqual/harness-deno/bin
 ```
 
 ### Node
 
 ```bash
 # Librería
-npm install @rorqual/harness@0.1.1
+npm install @rorqual/harness
 
 # CLI
-npm install @rorqual/harness-node@0.1.1
-npx rorqual --help
+npm install -g @rorqual/harness-node
+rorqual --help
 ```
 
 ### Bun
 
 ```bash
-bun add @rorqual/harness@0.1.1
-bun add @rorqual/harness-node@0.1.1
-bunx rorqual --help
-```
+# Librería
+bun add @rorqual/harness
 
-### Cliente web
-
-Los clientes son addons opcionales. Instala el que uses; el arnés lo descubre al arrancar:
-
-```bash
-npm install @rorqual/web-basic@0.1.1
-# o
-deno add jsr:@rorqual/web-basic@0.1.1
+# CLI
+bun add -g @rorqual/harness-node
+rorqual-bun --help
 ```
 
 ## Empezar desde el repositorio
@@ -76,13 +71,9 @@ La API y el cliente web comparten origen en `web-basic`:
 deno task rorqual web-basic
 ```
 
-El bin imprime la URL y un enlace de lanzamiento de un solo uso.
-
-Los dos clientes web son **add-ons opcionales** (`@rorqual/web-basic` y `@rorqual/web-a2ui`). En el
-repositorio están en el workspace y el CLI los descubre; en una instalación publicada hay que
-instalarlos (`deno add jsr:@rorqual/web-basic@0.1.1`,
-`npm install @rorqual/web-basic@0.1.1` o `bun add @rorqual/web-basic@0.1.1`). Sin el paquete, el
-modo no aparece en `--help` y `--list-modes` muestra cómo instalarlo.
+El bin imprime la URL y un enlace de lanzamiento de un solo uso. Ambos clientes (`web-basic` y
+`web-a2ui`) vienen incluidos en los arneses CLI (`@rorqual/harness-deno` y `@rorqual/harness-node`),
+sobre el paquete compartido `@rorqual/webui`.
 
 Sin credenciales ni red:
 
@@ -126,8 +117,8 @@ El resultado es 42.
 | `repl`      | CLI interactiva con historial, aprobaciones y comandos.                  |
 | `ask`       | Una pregunta; no crea sesión ni usa tools.                               |
 | `serve`     | API HTTP+SSE con bearer token.                                           |
-| `web-basic` | API y cliente web en el mismo origen, con cookie. Add-on opcional.       |
-| `web-a2ui`  | Cliente web con superficies A2UI y la tool `render_ui`. Add-on opcional. |
+| `web-basic` | API y cliente web en el mismo origen, con cookie. Incluido en el CLI.       |
+| `web-a2ui`  | Cliente web con superficies A2UI y la tool `render_ui`. Incluido en el CLI. |
 | `acp`       | Agente para editores que hablan ACP.                                     |
 | `profile`   | Instala, retira o recolecta artefactos de un perfil.                     |
 | `config`    | Configura proveedores y el modelo predeterminado.                        |
@@ -191,6 +182,7 @@ La documentación de usuario está en [`docs/`](docs/README.md):
 - [`docs/capacidades.md`](docs/capacidades.md): tools, skills, MCP, subagentes, extensiones,
   aprobación y contención.
 - [`docs/plataformas.md`](docs/plataformas.md): Deno, Node, Bun y el contrato de puertos.
+- [`docs/versiones.md`](docs/versiones.md): compatibilidad y migración entre versiones.
 - [`dev-docs/guia-uso.md`](dev-docs/guia-uso.md): referencia operativa completa.
 - [`dev-docs/decisiones.md`](dev-docs/decisiones.md): decisiones del proyecto.
 - [`dev-docs/development-log.md`](dev-docs/development-log.md): registro de trabajo.

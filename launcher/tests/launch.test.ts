@@ -826,3 +826,78 @@ Deno.test("launch: --help no resuelve la fuente de RootOptions", async () => {
   assertEquals(code, 0)
   assertEquals(calls, 0)
 })
+
+Deno.test("launch: legacyHomeNotice sale por diagnostics al usar el home y no en --version", async () => {
+  const diagnostics: string[] = []
+  const ports = basePorts({
+    legacyHomeNotice: 'usando el home heredado ~/.rorqual; ejecuta "rorqual migrate-home"',
+    diagnostics: (line) => diagnostics.push(line),
+  })
+  assertEquals(await launch({ ...common, argv: ["--version"], ports, driver: unreachable }), 0)
+  assertEquals(diagnostics, [])
+
+  assertEquals(await launch({ ...common, argv: ["--show", "ask"], ports, driver: unreachable }), 0)
+  assertEquals(diagnostics.length, 1)
+  assertEquals(diagnostics[0].includes("migrate-home"), true)
+})
+
+Deno.test("launch: migrate-home ejecuta el puerto sin sembrar el home ni emitir aviso heredado", async () => {
+  const diagnostics: string[] = []
+  let receivedDryRun: boolean | undefined
+  const ports = basePorts({
+    legacyHomeNotice: "aviso heredado",
+    diagnostics: (line) => diagnostics.push(line),
+    migrateHome: ({ dryRun }) => {
+      receivedDryRun = dryRun
+      return Promise.resolve({
+        source: "/home/tester/.rorqual",
+        target: {
+          config: "/home/tester/.config/rorqual",
+          data: "/home/tester/.local/share/rorqual",
+          cache: "/home/tester/.cache/rorqual",
+          state: "/home/tester/.local/state/rorqual",
+          source: "xdg",
+        },
+        dryRun,
+        items: [{
+          name: "profiles",
+          kind: "directory",
+          bucket: "config",
+          from: "/home/tester/.rorqual/profiles",
+          to: "/home/tester/.config/rorqual/profiles",
+        }],
+        skipped: ["extra.txt"],
+      })
+    },
+  })
+
+  const code = await launch({
+    ...common,
+    argv: ["migrate-home", "--dry-run"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  assertEquals(receivedDryRun, true)
+  assertEquals(diagnostics, [])
+  const out = ports.lines.join("\n")
+  assertEquals(out.includes("--dry-run"), true)
+  assertEquals(out.includes("/home/tester/.config/rorqual/profiles"), true)
+  assertEquals(out.includes("extra.txt"), true)
+  assertEquals(
+    await ports.sessionFileSystem.readTextFile(`${ports.home}/profiles/dev/profile.json`),
+    undefined,
+  )
+})
+
+Deno.test("launch: migrate-home sin puerto del host falla cerrado", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    argv: ["migrate-home"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 1)
+  assertEquals(ports.lines.join("\n").includes("migrate-home is not available"), true)
+})

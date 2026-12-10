@@ -14,6 +14,7 @@ decisiones y el método están en [`../dev-docs/`](../dev-docs/README.md).
 | [Proveedores](proveedores.md) | Rutas, credenciales, catálogo y variables de entorno.                  |
 | [Capacidades](capacidades.md) | Tools, skills, MCP, subagentes, extensiones, aprobación y contención.  |
 | [Plataformas](plataformas.md) | Deno, Node, Bun y el contrato de puertos.                              |
+| [Versiones](versiones.md)     | Compatibilidad y migración entre versiones.                            |
 
 ## Referencia
 

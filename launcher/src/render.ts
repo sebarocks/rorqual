@@ -68,6 +68,7 @@ export function renderHelp(registry: ReadonlyMap<string, Described>): string {
     "  providers connect <ruta>    Baja el listado vivo y muestra el diff",
     "  providers login <ruta>      Guarda la credencial en el almacén del home",
     "  providers logout <ruta>     Borra la credencial guardada de esa ruta",
+    "  migrate-home [--dry-run]    Migra el home heredado ~/.rorqual a raíces XDG",
   )
   lines.push("", 'Usa "rorqual <modo> --help" para los flags del modo.')
   return lines.join("\n")
@@ -191,6 +192,12 @@ function showData(
     capabilities: Object.keys(capabilities).sort(),
     layout: {
       home: layout.home ?? null,
+      ...(layout.config !== undefined && layout.config !== layout.home
+        ? { config: layout.config }
+        : {}),
+      ...(layout.cache !== undefined && layout.cache !== layout.home
+        ? { cache: layout.cache }
+        : {}),
       sessions: layout.sessions,
       extensions: layout.extensions ?? null,
     },

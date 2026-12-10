@@ -9,9 +9,10 @@ dependen del runtime:
 | [Uso en Node](uso-node.md) | Instalación global con npm, modos web y desinstalación.                |
 | [Uso en Bun](uso-bun.md)   | Instalación global con Bun, `rorqual-bun`, modos web y desinstalación. |
 
-Los paquetes están en JSR y npm con la misma versión, `0.1.1`. Los requisitos son Deno 2.9 o
-superior, Node 24 o superior o Bun 1.4.3 o superior, según el runtime. Esta guía cubre lo común:
-modos, cliente web, home, perfiles y sesiones. La referencia operativa completa está en
+Los paquetes se publican en JSR y npm con la misma versión. Los requisitos son Deno 2.9 o superior,
+Node 24 o superior o Bun 1.4.3 o superior, según el runtime. Esta guía cubre lo común: modos,
+cliente web, directorios del home, perfiles y sesiones. Los cambios de compatibilidad y migración
+entre versiones están en [`versiones.md`](versiones.md); la referencia operativa completa está en
 [`../dev-docs/guia-uso.md`](../dev-docs/guia-uso.md).
 
 ## Modos
@@ -21,8 +22,8 @@ modos, cliente web, home, perfiles y sesiones. La referencia operativa completa 
 | `repl`      | CLI interactiva. Aplica el perfil `dev` por defecto.                |
 | `ask`       | Una pregunta. No crea sesión ni usa tools.                          |
 | `serve`     | API HTTP+SSE con bearer.                                            |
-| `web-basic` | API y cliente web en el mismo origen, con cookie. Add-on opcional.  |
-| `web-a2ui`  | Cliente A2UI. Aplica el perfil `a2ui` por defecto. Add-on opcional. |
+| `web-basic` | API y cliente web en el mismo origen, con cookie. Incluido en el CLI.  |
+| `web-a2ui`  | Cliente A2UI. Aplica el perfil `a2ui` por defecto. Incluido en el CLI. |
 | `acp`       | Agente para editores que hablan ACP.                                |
 | `profile`   | Instala, retira o recolecta artefactos de un perfil.                |
 | `config`    | Configura proveedores y el modelo predeterminado.                   |
@@ -51,23 +52,39 @@ explican en [`capacidades.md`](capacidades.md).
 ## Cliente web
 
 `web-basic` sirve el cliente en el mismo origen. Muestra las sesiones agrupadas por workspace,
-markdown, resultados de tools plegados, aprobaciones y el alta con modo y modelo. `web-a2ui` usa el
-shell A2UI: elige el modo de ejecución al crear la sesión y renderiza superficies con `render_ui`.
+markdown con copia rápida en bloques de código, resultados de tools plegados, aprobaciones, selector
+de temas persistente y alta con modo y modelo. `web-a2ui` usa el shell A2UI: elige el modo de
+ejecución al crear la sesión, comparte temas persistentes y renderiza superficies con `render_ui`.
 
-Los dos clientes son **paquetes opcionales**, publicados en JSR y npm con la misma versión: no son
-dependencias del arnés, el CLI los descubre al arrancar y cada uno aporta su modo y sus assets. Se
-instalan en el mismo proyecto que el arnés y con la misma versión:
+Ambos clientes vienen incluidos al instalar el CLI en Deno, Node o Bun: no hace falta instalar
+paquetes aparte.
 
-- [Deno](uso-deno.md#modos-web): `deno add` y el bin ejecutado desde el proyecto.
-- [Node](uso-node.md#modos-web): `npm install` y `npx rorqual web-basic`.
-- [Bun](uso-bun.md#modos-web): `bun add` y `bunx rorqual-bun web-basic`.
-
-`rorqual --list-modes` confirma el descubrimiento: con el addon, el modo aparece con su descripción;
-sin él, se lista como `(no instalado: …)` y el CLI rechaza el modo como desconocido.
+```bash
+rorqual web-basic
+rorqual web-a2ui
+```
 
 ## Home y perfiles
 
-El estado durable vive en el **home**: `RORQUAL_HOME` o `~/.rorqual`.
+El estado durable sigue las raíces **XDG Base Directory** (y `%APPDATA%` / `%LOCALAPPDATA%` en
+Windows):
+
+| Función       | Linux / macOS (por defecto)                    | Windows (por defecto)            | Contenido                                                        |
+| ------------- | ---------------------------------------------- | -------------------------------- | ---------------------------------------------------------------- |
+| Configuración | `$XDG_CONFIG_HOME/rorqual` (`~/.config/rorqual`) | `%APPDATA%\rorqual`              | `profiles/`, `credentials.json`, `providers.json`, `AGENTS.md`   |
+| Datos         | `$XDG_DATA_HOME/rorqual` (`~/.local/share/rorqual`) | `%LOCALAPPDATA%\rorqual`         | `sessions/`, `extensions/`, `rules/`, `skills/`                  |
+| Caché         | `$XDG_CACHE_HOME/rorqual` (`~/.cache/rorqual`) | `%LOCALAPPDATA%\rorqual\cache`   | `providers/<id>/models.json`                                     |
+| Estado        | `$XDG_STATE_HOME/rorqual` (`~/.local/state/rorqual`) | `%LOCALAPPDATA%\rorqual\state` | Reservado                                                        |
+
+- `RORQUAL_HOME` prevalece sobre las cuatro raíces y unifica todo en un solo directorio.
+- Si ya tienes datos en `~/.rorqual` (de versiones `0.1.x`) y todavía no hay directorios XDG
+  poblados, Rorqual adopta `~/.rorqual` y muestra un aviso en `stderr` sin mover archivos por su
+  cuenta. Para migrar cuando quieras:
+
+  ```bash
+  rorqual migrate-home --dry-run   # revisa qué se copiará
+  rorqual migrate-home             # copia a XDG sin borrar ~/.rorqual
+  ```
 
 - `--local` mueve sesiones, extensiones y reglas a `<workspace>/.rorqual`. No cambia el home de
   perfiles, proveedores ni credenciales.

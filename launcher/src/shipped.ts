@@ -21,7 +21,7 @@
  * sembrado antes de v2 conserva su archivo v1 y `--profile` lo rechaza nombrando la
  * reescritura: no se migra por debajo.
  */
-import type { PathStyle, SeededProfile, SessionFileSystem } from "@rorqual/harness"
+import type { HomeRoots, PathStyle, SeededProfile, SessionFileSystem } from "@rorqual/harness"
 import { seedProfiles } from "@rorqual/harness"
 import type { Profile } from "./profile.ts"
 
@@ -84,8 +84,8 @@ export const SHIPPED_PROFILES: readonly SeededProfile[] = Object.freeze([
 
 export interface SeedShippedProfilesOptions {
   readonly fileSystem: SessionFileSystem
-  /** Home del harness, ya absoluto; las raíces salen de `homeLayout`. */
-  readonly home: string
+  /** Home del harness (directorio único o `HomeRoots` XDG); las raíces salen de `homeLayout`. */
+  readonly home: string | HomeRoots
   /** Reglas de ruta del host. */
   readonly pathStyle: PathStyle
 }

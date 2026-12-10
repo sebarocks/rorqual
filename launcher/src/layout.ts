@@ -13,7 +13,7 @@ import { homeLayout, localLayout } from "@rorqual/harness"
 import type { LauncherPorts, LaunchLayout, Selection } from "./contracts.ts"
 import { LauncherError, missingPortError } from "./errors.ts"
 
-/** Compone las raíces del arranque a partir de la selección y de los puertos del host. */
+/** Compone las raíces del arranque a partir de la selección y de los puertos del host (D319). */
 export function resolveLayout(selection: Selection, ports: LauncherPorts): LaunchLayout {
   const style = ports.pathStyle
   if (style !== "posix" && style !== "win32") {
@@ -31,7 +31,8 @@ export function resolveLayout(selection: Selection, ports: LauncherPorts): Launc
 
   const local = selection.root.local === true
   const localRoots = local ? localLayout(ports.workspace, style) : undefined
-  const homeRoots = ports.home === undefined ? undefined : homeLayout(ports.home, style)
+  const homeSource = ports.homeRoots ?? ports.home
+  const homeRoots = homeSource === undefined ? undefined : homeLayout(homeSource, style)
   const sessions = selection.root.sessions ?? localRoots?.sessions ?? homeRoots?.sessions
   if (sessions === undefined) {
     throw new LauncherError(
@@ -41,7 +42,13 @@ export function resolveLayout(selection: Selection, ports: LauncherPorts): Launc
   }
 
   return {
-    home: ports.home,
+    home: homeRoots?.root ?? ports.home,
+    ...(homeRoots === undefined ? {} : {
+      config: homeRoots.config,
+      data: homeRoots.data,
+      cache: homeRoots.cache,
+      state: homeRoots.state,
+    }),
     local,
     verbose: selection.root.verbose === true,
     workspace: ports.workspace,

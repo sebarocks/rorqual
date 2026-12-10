@@ -56,8 +56,15 @@ export async function launch<P extends LauncherPorts>(
     (readModeRequest(config.argv) === "acp" ? () => {} : output)
   // El home se siembra antes de leer ningún perfil, así que `--profile dev` y `--profile creator`
   // funcionan en un home recién creado. La siembra es idempotente y no pisa declaraciones; las
-  // presentaciones que no describen el home —ayuda, versión y lista de modos— no escriben nada.
-  if (!skipsHome(config.argv)) await seedHomeProfiles(config)
+  // presentaciones que no describen el home —ayuda, versión, lista de modos y `migrate-home`— no
+  // escriben nada ni emiten el aviso de home heredado.
+  const usesHome = !skipsHome(config.argv)
+  if (usesHome) {
+    if (config.ports.legacyHomeNotice !== undefined) {
+      report(`${config.host}: ${config.ports.legacyHomeNotice}`)
+    }
+    await seedHomeProfiles(config)
+  }
   let parsed: Parsed
   let loaded: ValidatedProfile | undefined
   let registry = config.registry
@@ -149,6 +156,42 @@ export async function launch<P extends LauncherPorts>(
       return failure.exitCode
     }
   }
+  if (parsed.kind === "migrate-home") {
+    if (config.ports.migrateHome === undefined) {
+      report(`${config.host}: migrate-home is not available on this host`)
+      return 1
+    }
+    try {
+      const result = await config.ports.migrateHome({ dryRun: parsed.dryRun })
+      if (result.items.length === 0) {
+        output(`No hay entradas conocidas que migrar en ${result.source}.`)
+      } else {
+        output(
+          result.dryRun
+            ? `Plan de migración desde ${result.source} (--dry-run):`
+            : `Migración completada desde ${result.source}:`,
+        )
+        for (const item of result.items) {
+          output(`  ${item.from} -> ${item.to} (${item.bucket})`)
+        }
+      }
+      if (result.skipped.length > 0) {
+        output(`Omitidas (sin cambios en origen): ${result.skipped.join(", ")}`)
+      }
+      if (!result.dryRun && result.items.length > 0) {
+        output(
+          `El directorio anterior (${result.source}) se conservó como respaldo; ` +
+            "puedes borrarlo cuando verifiques que todo funciona.",
+        )
+      }
+      return 0
+    } catch (error) {
+      const failure = asLauncherError(error)
+      report(`${config.host}: ${failure === undefined ? describe(error) : failure.message}`)
+      return failure?.exitCode ?? 1
+    }
+  }
+
   if (parsed.kind === "providers") {
     // `providers` es un comando antes del modo (D279): describe o refresca el catálogo y no monta
     // ningún árbol. La superficie no escribe: `list` solo lee y `connect` delega en `models`.
@@ -371,7 +414,8 @@ function presentationUsesModes(argv: readonly string[]): boolean {
 
 function skipsHome(argv: readonly string[]): boolean {
   return argv.some((token) =>
-    token === "--help" || token === "--version" || token === "--list-modes"
+    token === "--help" || token === "--version" || token === "--list-modes" ||
+    token === "migrate-home"
   )
 }
 
@@ -386,7 +430,7 @@ function skipsHome(argv: readonly string[]): boolean {
 async function seedHomeProfiles<P extends LauncherPorts>(
   config: LaunchConfig<P>,
 ): Promise<void> {
-  const home = config.ports.home
+  const home = config.ports.homeRoots ?? config.ports.home
   if (home === undefined) return
   try {
     await seedShippedProfiles({

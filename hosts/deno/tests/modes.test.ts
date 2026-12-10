@@ -254,6 +254,121 @@ Deno.test("deno: las reglas persistentes caen en el home y --local las deja en e
   }
 })
 
+Deno.test("deno: XDG por defecto, adopción de ~/.rorqual heredado y migrate-home e2e", async () => {
+  const root = await Deno.makeTempDir({ prefix: "rorqual-xdg-deno-" })
+  const workspace = await Deno.makeTempDir({ prefix: "rorqual-xdg-ws-" })
+  const environment = { HOME: root }
+  try {
+    // 1. Instalación nueva sin ~/.rorqual: usa XDG y siembra perfiles en ~/.config/rorqual.
+    const freshOut: string[] = []
+    const freshDiag: string[] = []
+    const fresh = createDenoHarness({
+      workspace,
+      environment,
+      output: (line) => freshOut.push(line),
+      diagnostics: (line) => freshDiag.push(line),
+    })
+    assertEquals(fresh.ports.homeRoots?.source, "xdg")
+    assertEquals(fresh.ports.homeRoots?.config, `${root}/.config/rorqual`)
+    assertEquals(fresh.ports.homeRoots?.data, `${root}/.local/share/rorqual`)
+    assertEquals(fresh.ports.legacyHomeNotice, undefined)
+
+    // 2. Entorno heredado con ~/.rorqual poblado: se adopta con aviso y migra explícitamente.
+    const legacy = `${root}/.rorqual`
+    await Deno.mkdir(`${legacy}/profiles/custom`, { recursive: true })
+    await Deno.mkdir(`${legacy}/sessions`, { recursive: true })
+    await Deno.writeTextFile(
+      `${legacy}/profiles/custom/profile.json`,
+      JSON.stringify({ v: 2, plugins: [{ id: "minimal" }], mode: "repl" }),
+    )
+    await Deno.writeTextFile(`${legacy}/credentials.json`, '{"v":1,"credentials":{}}\n')
+    await Deno.writeTextFile(`${legacy}/sessions/s1.jsonl`, '{"type":"meta"}\n')
+
+    const diag: string[] = []
+    const out: string[] = []
+    const adopted = createDenoHarness({
+      workspace,
+      environment,
+      output: (line) => out.push(line),
+      diagnostics: (line) => diag.push(line),
+    })
+    assertEquals(adopted.ports.homeRoots?.source, "legacy")
+    assert(adopted.ports.legacyHomeNotice?.includes("migrate-home"))
+
+    const showCode = await launch({
+      host: adopted.name,
+      argv: ["--show", "repl"],
+      version: VERSION,
+      ports: adopted.ports,
+      root: (layout) => rootOptions({ layout }),
+      registry: adopted.modes,
+      driver: adopted.driver,
+      ...(adopted.profiles === undefined ? {} : { profiles: adopted.profiles }),
+    })
+    assertEquals(showCode, 0)
+    assert(diag.some((line) => line.includes("migrate-home")))
+
+    const dryCode = await launch({
+      host: adopted.name,
+      argv: ["migrate-home", "--dry-run"],
+      version: VERSION,
+      ports: adopted.ports,
+      root: (layout) => rootOptions({ layout }),
+      registry: adopted.modes,
+      driver: adopted.driver,
+    })
+    assertEquals(dryCode, 0)
+    assert(out.some((line) => line.includes("--dry-run")))
+
+    const migrateCode = await launch({
+      host: adopted.name,
+      argv: ["migrate-home"],
+      version: VERSION,
+      ports: adopted.ports,
+      root: (layout) => rootOptions({ layout }),
+      registry: adopted.modes,
+      driver: adopted.driver,
+    })
+    assertEquals(migrateCode, 0)
+    assertEquals(
+      await Deno.readTextFile(`${root}/.config/rorqual/credentials.json`),
+      '{"v":1,"credentials":{}}\n',
+    )
+    assertEquals(
+      await Deno.readTextFile(`${root}/.local/share/rorqual/sessions/s1.jsonl`),
+      '{"type":"meta"}\n',
+    )
+    // El origen heredado no se borra.
+    assertEquals(
+      await Deno.readTextFile(`${legacy}/credentials.json`),
+      '{"v":1,"credentials":{}}\n',
+    )
+
+    // 3. Después de migrar, un nuevo arnés entra directo en XDG sin aviso y repetir falla cerrado.
+    const after = createDenoHarness({
+      workspace,
+      environment,
+      output: () => {},
+      diagnostics: () => {},
+    })
+    assertEquals(after.ports.homeRoots?.source, "xdg")
+    assertEquals(after.ports.legacyHomeNotice, undefined)
+    const repeatCode = await launch({
+      host: after.name,
+      argv: ["migrate-home"],
+      version: VERSION,
+      ports: after.ports,
+      root: (layout) => rootOptions({ layout }),
+      registry: after.modes,
+      driver: after.driver,
+    })
+    assertEquals(repeatCode, 1)
+  } finally {
+    await Deno.remove(root, { recursive: true })
+    await Deno.remove(workspace, { recursive: true })
+  }
+})
+
 function testLayout(): LaunchLayout {
   const home = "/tmp/rorqual-home-test"
   return {

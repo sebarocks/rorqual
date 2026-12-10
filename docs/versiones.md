@@ -1,0 +1,67 @@
+# Versiones y migración
+
+Guía de cambios de compatibilidad y migración entre releases de Rorqual. El detalle técnico por
+release está en [`../CHANGELOG.md`](../CHANGELOG.md).
+
+## De `0.1.x` a `0.2.0`
+
+### 1. Clientes web incluidos en el CLI
+
+En `0.1.x`, `@rorqual/web-basic` y `@rorqual/web-a2ui` se instalaban por separado como addons
+opcionales. A partir de `0.2.0` vienen incluidos directamente en `@rorqual/harness-deno` y
+`@rorqual/harness-node`, y los assets compartidos viven en `@rorqual/webui`.
+
+- **Si instalaste el CLI de forma global:** actualiza solo el paquete del arnés y retira las
+  instalaciones globales separadas de `@rorqual/web-basic`, `@rorqual/web-a2ui` y el cierre manual
+  que hacía falta en npm:
+
+  ```bash
+  # Node
+  npm uninstall -g @rorqual/web-basic @rorqual/web-a2ui @rorqual/harness @rorqual/launcher @rorqual/stroma
+  npm install -g @rorqual/harness-node
+
+  # Bun
+  bun remove -g @rorqual/web-basic @rorqual/web-a2ui
+  bun add -g @rorqual/harness-node
+
+  # Deno (reinstala para actualizar permisos XDG)
+  deno install -g -f -n rorqual \
+    --allow-env --allow-net \
+    --allow-read="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,$HOME/.agents,." \
+    --allow-write="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,." \
+    --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+    jsr:@rorqual/harness-deno/bin
+  ```
+
+- **Si usas `@rorqual/harness` como librería:** sigue sin depender de ningún paquete web.
+- **API retirada:** se retiran el descubrimiento dinámico de addons (`discoverAddons`,
+  `WEB_ADDON_SPECS`, `mergeModes`) y el export `mode` de `@rorqual/web-basic` y
+  `@rorqual/web-a2ui`. Los dos paquetes pasan a exportar únicamente sus assets estáticos (`assets`,
+  `WebAsset`, `version`).
+
+### 2. Directorios XDG y migración desde `~/.rorqual`
+
+En `0.1.x`, todo el estado vivía bajo `~/.rorqual`. A partir de `0.2.0`, las instalaciones nuevas
+separan configuración, datos y caché según XDG Base Directory (y `%APPDATA%` / `%LOCALAPPDATA%` en
+Windows):
+
+- **Configuración** (`~/.config/rorqual`): `profiles/`, `credentials.json`, `providers.json`,
+  `AGENTS.md`.
+- **Datos** (`~/.local/share/rorqual`): `sessions/`, `extensions/`, `rules/`, `skills/`.
+- **Caché** (`~/.cache/rorqual`): `providers/<id>/models.json`.
+
+**Tus datos de `0.1.x` no se pierden ni se mueven en silencio:**
+
+1. Si ya tienes `~/.rorqual` con datos y todavía no existe ningún directorio XDG de Rorqual, `0.2.0`
+   sigue usando `~/.rorqual` e imprime un aviso en `stderr`.
+2. Cuando quieras pasar a XDG, revisa primero el plan y luego ejecuta la migración:
+
+   ```bash
+   rorqual migrate-home --dry-run
+   rorqual migrate-home
+   ```
+
+3. `migrate-home` copia cada entrada conocida a su raíz XDG, falla sin escribir nada si detecta
+   colisiones en el destino y conserva `~/.rorqual` intacto como respaldo hasta que decidas borrarlo.
+4. Si prefieres un solo directorio en lugar de XDG, fija `RORQUAL_HOME=/ruta/deseada`: prevalece
+   sobre todas las raíces.

@@ -3093,3 +3093,25 @@ y `deno task smoke:artifacts` en 0.
 `web/tests/webui.test.ts` cubre panel de temas y copia de código; `deno task verify`,
 `deno fmt --check`, `deno lint`, `deno task smoke:web`, `deno task build:npm` y
 `deno task publish:dry-run` en 0.
+
+## Corte 3 de 0.2.0 — raíces XDG, `migrate-home` y guías de usuario (D319)
+
+- **Raíces por función.** El home separa configuración (perfiles, credenciales, proveedores e
+  instrucciones globales), datos (sesiones, extensiones, reglas y skills) y caché (catálogo de
+  modelos) siguiendo XDG en POSIX y `%APPDATA%`/`%LOCALAPPDATA%` en Windows. `RORQUAL_HOME`
+  prevalece como raíz única, y `--local` sigue moviendo solo sesiones, extensiones y reglas al
+  workspace.
+- **Adopción sin sorpresas y migración explícita.** Si ya existe `~/.rorqual` con datos y los
+  directorios XDG están vacíos, los arneses de Deno, Node y Bun lo adoptan y avisan por
+  diagnóstico sin mover archivos. La orden `rorqual migrate-home [--dry-run]` copia cada entrada
+  conocida a su raíz XDG, falla cerrado antes de escribir si hay colisiones y deja `~/.rorqual`
+  intacto.
+- **Permisos y guías de usuario.** Se actualizan las tareas de Deno y las guías en `docs/`, el
+  README raíz y los README de los arneses para reflejar la instalación global con clientes web
+  incluidos y las rutas XDG, y se añade [`../docs/versiones.md`](../docs/versiones.md) con el paso
+  de `0.1.x` a `0.2.0`.
+
+**Validación.** Pruebas unitarias de resolución XDG/Windows y migración, pruebas del lanzador y e2e
+reales de adopción y `migrate-home` en Deno, Node y Bun; `deno task verify`, `deno fmt --check`,
+`deno lint`, `deno task smoke:web`, `deno task build:npm`, `deno task publish:dry-run` y
+`deno task smoke:artifacts` en 0.

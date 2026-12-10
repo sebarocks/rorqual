@@ -32,6 +32,10 @@ function failureOf(argv: readonly string[], ports: LauncherPorts): LauncherError
 Deno.test("layout: sin flags, todo cuelga del home", () => {
   assertEquals(layoutOf(["repl"]), {
     home: "/home/tester/.rorqual",
+    config: "/home/tester/.rorqual",
+    data: "/home/tester/.rorqual",
+    cache: "/home/tester/.rorqual",
+    state: "/home/tester/.rorqual",
     local: false,
     verbose: false,
     workspace: "/workspace",
@@ -56,6 +60,10 @@ Deno.test("layout: --sessions gana y no mueve el resto", () => {
 Deno.test("layout: --local cuelga del workspace y el perfil sigue en el home", () => {
   assertEquals(layoutOf(["repl", "--local"]), {
     home: "/home/tester/.rorqual",
+    config: "/home/tester/.rorqual",
+    data: "/home/tester/.rorqual",
+    cache: "/home/tester/.rorqual",
+    state: "/home/tester/.rorqual",
     local: true,
     verbose: false,
     workspace: "/workspace",
@@ -111,4 +119,32 @@ Deno.test("layout: un pathStyle desconocido y un workspace vacío fallan cerrado
   const noWorkspace = failureOf(["repl"], basePorts({ workspace: "" }))
   assertEquals(noWorkspace.code, "missing_port")
   assertEquals(noWorkspace.message.includes("workspace"), true)
+})
+
+Deno.test("layout: con homeRoots XDG separa profiles en config y sesiones en data", () => {
+  const ports = basePorts({
+    home: "/home/ana/.local/share/rorqual",
+    homeRoots: {
+      config: "/home/ana/.config/rorqual",
+      data: "/home/ana/.local/share/rorqual",
+      cache: "/home/ana/.cache/rorqual",
+      state: "/home/ana/.local/state/rorqual",
+      legacy: "/home/ana/.rorqual",
+      source: "xdg",
+    },
+  })
+  const normal = layoutOf(["repl"], ports)
+  assertEquals(normal.config, "/home/ana/.config/rorqual")
+  assertEquals(normal.data, "/home/ana/.local/share/rorqual")
+  assertEquals(normal.cache, "/home/ana/.cache/rorqual")
+  assertEquals(normal.profiles, "/home/ana/.config/rorqual/profiles")
+  assertEquals(normal.sessions, "/home/ana/.local/share/rorqual/sessions")
+  assertEquals(normal.extensions, "/home/ana/.local/share/rorqual/extensions")
+  assertEquals(normal.rules, "/home/ana/.local/share/rorqual/rules")
+
+  const local = layoutOf(["repl", "--local"], ports)
+  assertEquals(local.profiles, "/home/ana/.config/rorqual/profiles")
+  assertEquals(local.sessions, "/workspace/.rorqual/sessions")
+  assertEquals(local.extensions, "/workspace/.rorqual/extensions")
+  assertEquals(local.rules, "/workspace/.rorqual/rules")
 })

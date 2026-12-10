@@ -10,7 +10,7 @@
  * separadores construiría una ruta fuera de `profiles/`, y el puerto no acepta rutas del llamador.
  */
 import { childPath, type PathStyle } from "./capabilities/paths.ts"
-import { homeLayout } from "./home.ts"
+import { homeLayout, type HomeRoots } from "./home.ts"
 import type { SessionFileSystem } from "./sessions.ts"
 
 /** Nombre de perfil válido: minúsculas, sin separadores, hasta 64 caracteres. */
@@ -24,9 +24,9 @@ export function isProfileName(value: unknown): value is string {
   return typeof value === "string" && PROFILE_NAME.test(value)
 }
 
-/** Directorio de un perfil bajo el home: `<home>/profiles/<name>`. */
+/** Directorio de un perfil bajo el home: `<config>/profiles/<name>`. */
 export function profileDirectory(
-  home: string,
+  home: string | HomeRoots,
   name: string,
   pathStyle: PathStyle = "posix",
 ): string {
@@ -34,13 +34,13 @@ export function profileDirectory(
 }
 
 /**
- * Archivo de declaración de un perfil: `<home>/profiles/<name>/profile.json`.
+ * Archivo de declaración de un perfil: `<config>/profiles/<name>/profile.json`.
  *
  * No valida el nombre: el lector y la siembra lo comprueban antes, y quien construya una ruta con
  * un nombre ajeno a `PROFILE_NAME` se sale de `profiles/`.
  */
 export function profileFilePath(
-  home: string,
+  home: string | HomeRoots,
   name: string,
   pathStyle: PathStyle = "posix",
 ): string {
@@ -61,8 +61,8 @@ export interface ProfileReader {
 
 export interface ProfileReaderOptions {
   readonly fileSystem: SessionFileSystem
-  /** Home del harness, ya absoluto; las raíces salen de `homeLayout`. */
-  readonly home: string
+  /** Home del harness (directorio único o `HomeRoots` XDG); las raíces salen de `homeLayout`. */
+  readonly home: string | HomeRoots
   /** Reglas de ruta del host. Por defecto `posix`. */
   readonly pathStyle?: PathStyle
 }
@@ -93,8 +93,8 @@ export interface SeededProfile {
 
 export interface SeedProfilesOptions {
   readonly fileSystem: SessionFileSystem
-  /** Home del harness, ya absoluto; las raíces salen de `homeLayout`. */
-  readonly home: string
+  /** Home del harness (directorio único o `HomeRoots` XDG); las raíces salen de `homeLayout`. */
+  readonly home: string | HomeRoots
   /** Reglas de ruta del host. Por defecto `posix`. */
   readonly pathStyle?: PathStyle
   readonly profiles: readonly SeededProfile[]

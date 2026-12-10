@@ -5,5 +5,3 @@ research/
 .scratch/
 # Artefactos npm construidos (tools/build-npm.ts)
 dist/
-# Logs temporales de CI
-temp-log.txt

@@ -13,9 +13,10 @@ modos, el cliente web, los perfiles y las sesiones son comunes a los tres runtim
 Para usar Rorqual en todo el sistema, sin depender de un proyecto:
 
 ```bash
-npm install -g @rorqual/harness-node@0.1.1
+npm install -g @rorqual/harness-node
 rorqual --version
 rorqual repl
+rorqual web-basic
 ```
 
 `npm` deja los bins `rorqual` y `rorqual-bun` en el prefijo global (`npm prefix -g`), en su
@@ -26,15 +27,16 @@ echo "$(npm prefix -g)/bin"
 ```
 
 La instalación global es la más directa para una herramienta de sistema: sirve en cualquier
-workspace y no necesita `npx`.
+workspace, incluye `web-basic` y `web-a2ui` y no necesita `npx`.
 
 ## Instalación en un proyecto
 
-Cuando necesites una versión fijada por proyecto, o los modos web junto al CLI:
+Cuando necesites una versión fijada por proyecto o usar la librería embebida (`@rorqual/harness`,
+sin dependencias de UI):
 
 ```bash
-npm install @rorqual/harness@0.1.1
-npm install @rorqual/harness-node@0.1.1
+npm install @rorqual/harness
+npm install @rorqual/harness-node
 npx rorqual --version
 ```
 
@@ -56,44 +58,31 @@ npm run rorqual -- repl
 
 ## Modos web
 
-`web-basic` y `web-a2ui` son addons opcionales; se instalan con la misma versión que el CLI. El
-arnés los descubre al arrancar y cada uno aporta su modo y sus assets.
-
-Con la **instalación global**:
+`web-basic` y `web-a2ui` vienen incluidos en `@rorqual/harness-node`; funcionan directamente tras la
+instalación global o local, sin instalar paquetes aparte.
 
 ```bash
-npm install -g @rorqual/web-basic@0.1.1        # o @rorqual/web-a2ui@0.1.1
 rorqual --list-modes
+rorqual web-basic
+rorqual web-a2ui
 ```
-
-Con la **instalación en el proyecto**:
-
-```bash
-npm install @rorqual/web-basic@0.1.1        # o @rorqual/web-a2ui@0.1.1
-npx rorqual web-basic
-```
-
-`rorqual --list-modes` confirma el descubrimiento: con el addon, el modo aparece con su descripción;
-sin él, se lista como `(no instalado: …)` y el CLI rechaza el modo como desconocido.
 
 ## Desinstalación
 
 ```bash
 # Instalación global
-npm uninstall -g @rorqual/harness-node @rorqual/web-basic @rorqual/web-a2ui \
-  @rorqual/harness @rorqual/launcher @rorqual/stroma
+npm uninstall -g @rorqual/harness-node
 
 # Instalación en un proyecto
-npm uninstall @rorqual/web-basic        # o @rorqual/web-a2ui
 npm uninstall @rorqual/harness-node @rorqual/harness
 ```
 
 La caché de npm no estorba; npm la reutiliza si vuelves a instalar.
 
-Los **datos** viven en el home, `RORQUAL_HOME` o `~/.rorqual`: perfiles, sesiones, reglas,
-extensiones y credenciales. Con `--local` o `--sessions` parte de esos datos queda en el workspace.
-Borrar el home es definitivo:
+Los **datos** viven en las raíces XDG (`~/.config/rorqual`, `~/.local/share/rorqual` y
+`~/.cache/rorqual`), en `RORQUAL_HOME` si se fijó, o en `~/.rorqual` si aún no migraste. Con
+`--local` o `--sessions` parte de esos datos queda en el workspace. Borrarlos es definitivo:
 
 ```bash
-rm -rf ~/.rorqual
+rm -rf ~/.config/rorqual ~/.local/share/rorqual ~/.cache/rorqual
 ```

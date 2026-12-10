@@ -347,3 +347,13 @@ Deno.test("parse: la semilla con un modo que el registro no declara falla cerrad
 Deno.test("parse: --list-profiles no monta y no exige modo", () => {
   assertEquals(parse(["--list-profiles"], registry), { kind: "list-profiles" })
 })
+
+Deno.test("parse: migrate-home acepta --dry-run y rechaza flags desconocidos", () => {
+  assertEquals(parse(["migrate-home"], registry), { kind: "migrate-home", dryRun: false })
+  assertEquals(parse(["migrate-home", "--dry-run"], registry), {
+    kind: "migrate-home",
+    dryRun: true,
+  })
+  assertEquals(readModeRequest(["migrate-home"]), undefined)
+  assertEquals(failure(["migrate-home", "--otro"]).code, "usage")
+})

@@ -39,27 +39,38 @@ const ENTRY = "mod.js"
 
 export interface NodeExtensionStoreOptions {
   /**
-   * Home del harness. El store deriva `profiles/` y `extensions/objects/`; sin él, `forProfile`
-   * falla cerrado en vez de inventar una raíz dentro del workspace (D117).
+   * Home único del harness. Cuando `configHome` o `dataHome` faltan, ambos heredan `home`.
+   * Sin ninguna raíz, `forProfile` falla cerrado en vez de inventar una ruta en el workspace (D117).
    */
   readonly home?: string
+  /** Raíz de configuración (`profiles/`); por defecto `home` (D319). */
+  readonly configHome?: string
+  /** Raíz de datos (`extensions/objects/`); por defecto `home` (D319). */
+  readonly dataHome?: string
 }
 
 /** Crea el factory que el host pide una vez por sesión montada. */
 export function nodeExtensionStore(
   options: NodeExtensionStoreOptions = {},
 ): ExtensionStoreFactory {
-  const home = options.home === undefined ? undefined : resolve(options.home)
-  const requireHome = (): string => {
-    if (home === undefined) throw new TypeError("The extension store has no home")
-    return home
+  const rawConfig = options.configHome ?? options.home
+  const rawData = options.dataHome ?? options.home
+  const configHome = rawConfig === undefined ? undefined : resolve(rawConfig)
+  const dataHome = rawData === undefined ? undefined : resolve(rawData)
+  const requireConfigHome = (): string => {
+    if (configHome === undefined) throw new TypeError("The extension store has no home")
+    return configHome
+  }
+  const requireDataHome = (): string => {
+    if (dataHome === undefined) throw new TypeError("The extension store has no home")
+    return dataHome
   }
   const profileDirectory = (name: string): string => {
     requireProfileName(name)
-    return join(requireHome(), PROFILES, name)
+    return join(requireConfigHome(), PROFILES, name)
   }
   const extensionsDirectory = (name: string): string => join(profileDirectory(name), EXTENSIONS)
-  const objectsRoot = (): string => join(requireHome(), EXTENSIONS, OBJECTS)
+  const objectsRoot = (): string => join(requireDataHome(), EXTENSIONS, OBJECTS)
 
   return {
     forProfile(name) {
@@ -70,9 +81,9 @@ export function nodeExtensionStore(
     },
     objects: createObjectStore(objectsRoot),
     async profiles() {
-      if (home === undefined) return []
+      if (configHome === undefined) return []
       try {
-        const entries = await readdir(join(requireHome(), PROFILES), { withFileTypes: true })
+        const entries = await readdir(join(configHome, PROFILES), { withFileTypes: true })
         return entries
           .filter((entry) => entry.isDirectory() && PROFILE_NAME.test(entry.name))
           .map((entry) => entry.name)

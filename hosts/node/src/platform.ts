@@ -9,6 +9,7 @@
 import type {
   CommandRunner,
   CredentialFileSystem,
+  HomeMigrationFs,
   LocalFileSystemPort,
   McpStdioPort,
   PathPort,
@@ -24,6 +25,7 @@ import {
   nodeEnvironment,
   nodeExtensionStore,
   nodeFileSystem,
+  nodeHomeMigrationFs,
   nodeMcpStdio,
   nodePathPort,
   nodePathStyle,
@@ -39,6 +41,7 @@ import {
   bunEnvironment,
   bunExtensionStore,
   bunFileSystem,
+  bunHomeMigrationFs,
   bunMcpStdio,
   bunPathPort,
   bunPathStyle,
@@ -59,6 +62,7 @@ export interface HostPlatform {
   readonly extensionStore: typeof nodeExtensionStore
   readonly sessionFileSystem: SessionFileSystem
   readonly credentialFileSystem: CredentialFileSystem
+  readonly homeMigrationFs: HomeMigrationFs
   readonly pathPort: PathPort
   readonly commandRunner: CommandRunner
   readonly mcpStdio: McpStdioPort
@@ -77,6 +81,7 @@ export const nodeHostPlatform: HostPlatform = {
   extensionStore: nodeExtensionStore,
   sessionFileSystem: nodeSessionFileSystem,
   credentialFileSystem: nodeCredentialFileSystem,
+  homeMigrationFs: nodeHomeMigrationFs,
   pathPort: nodePathPort,
   commandRunner: nodeCommandRunner,
   mcpStdio: nodeMcpStdio,
@@ -95,6 +100,7 @@ export const bunHostPlatform: HostPlatform = {
   extensionStore: bunExtensionStore,
   sessionFileSystem: bunSessionFileSystem,
   credentialFileSystem: bunCredentialFileSystem,
+  homeMigrationFs: bunHomeMigrationFs,
   pathPort: bunPathPort,
   commandRunner: bunCommandRunner,
   mcpStdio: bunMcpStdio,

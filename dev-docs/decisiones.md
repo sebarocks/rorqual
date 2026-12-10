@@ -2713,7 +2713,7 @@ de protocolo compartido.
 contrato de rutas HTTP `/lib/*`, que no cambia.
 
 **D319 · El home sigue las raíces XDG Base Directory, adopta `~/.rorqual` con aviso y migra de forma
-explícita.** (aceptada)
+explícita.** (cerrada)
 
 **Contexto.** Hoy perfiles, sesiones, extensiones, reglas, credenciales y caché de proveedores viven
 juntos bajo `~/.rorqual` (D117). En `deno install -g` los permisos `--allow-read`/`--allow-write`
@@ -2731,16 +2731,23 @@ reglas, skills), `cache` (`$XDG_CACHE_HOME/rorqual` o `~/.cache/rorqual`: snapsh
 `state` (`$XDG_STATE_HOME/rorqual` o `~/.local/state/rorqual`, reservada). En Windows se usan
 `%APPDATA%` y `%LOCALAPPDATA%`. `RORQUAL_HOME` prevalece sobre las cuatro raíces y las apunta al mismo
 directorio. Si existe `~/.rorqual` y no hay home XDG poblado, se adopta con aviso visible sin mover
-archivos en el arranque; la migración es una orden explícita.
+archivos en el arranque; la migración es la orden explícita `rorqual migrate-home [--dry-run]`, que
+copia cada entrada conocida, falla cerrado ante colisiones antes de escribir y conserva `~/.rorqual`.
 
 **Consecuencias y lo que se asume.** Los datos duraderos, la configuración y la caché quedan separados
 con la convención estándar del sistema operativo y preparados para almacenar cierres en 0.3.0. La
-guía de Deno actualiza `--allow-read` y `--allow-write` a las raíces XDG. Ningún dato de usuarios de
-0.1.x se pierde ni se mueve en silencio.
+guía de Deno actualiza `--allow-read` y `--allow-write` a las raíces XDG y `~/.rorqual`. Ningún dato
+de usuarios de 0.1.x se pierde ni se mueve en silencio.
 
-**Verificación.** Pruebas unitarias y de plataforma en Deno, Node y Bun cubriendo XDG por defecto,
-variables `XDG_*`, override `RORQUAL_HOME`, reglas de Windows, adopción de `~/.rorqual` con aviso y
-migración explícita sin pérdida; `deno task verify` en 0.
+**Verificación.** `rorqual/tests/home.test.ts` (XDG por defecto, `XDG_*` absolutas/relativas,
+Windows `%APPDATA%`/`%LOCALAPPDATA%`, override `RORQUAL_HOME`, `homeLayout`/`userSkillsRoots` con
+`HomeRoots`), `rorqual/tests/home-migrate.test.ts` (`--dry-run`, partición `config`/`data`/`cache`,
+preservación del origen y entradas desconocidas, fallo cerrado por colisión/ausencia/override),
+`launcher/tests/{args,layout,launch}.test.ts` y pruebas e2e reales de adopción y `migrate-home` en
+`hosts/deno/tests/modes.test.ts`, `hosts/node/tests/modes.test.ts` y
+`hosts/node/tests/bun/modes.test.ts`; `deno task verify`, `deno fmt --check`, `deno lint`,
+`deno task smoke:web`, `deno task build:npm`, `deno task publish:dry-run` y `deno task smoke:artifacts`
+en 0.
 
 **Compatibilidad.** Aditiva con adopción del home heredado `~/.rorqual` y comando de migración
-explícito; anunciada en `CHANGELOG.md` y `docs/versiones.md`.
+explícito `rorqual migrate-home`; anunciada en `CHANGELOG.md` y `docs/versiones.md`.

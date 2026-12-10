@@ -223,6 +223,94 @@ test("node: rootOptions monta el almacén de reglas persistentes", () => {
   assert(options.approvalRules !== undefined, "approvalRules must be mounted with a layout")
 })
 
+test("node: XDG por defecto, adopción de ~/.rorqual heredado y migrate-home e2e", async () => {
+  const { mkdir, readFile, rm, writeFile } = await import("node:fs/promises")
+  const { join } = await import("node:path")
+  const root = await tempDirectory()
+  const workspace = await tempDirectory()
+  const environment = { HOME: root }
+  try {
+    const fresh = createNodeHarness({
+      workspace,
+      environment,
+      output: () => {},
+      diagnostics: () => {},
+    })
+    assertEquals(fresh.ports.homeRoots?.source, "xdg")
+    assertEquals(fresh.ports.homeRoots?.config, join(root, ".config", "rorqual"))
+    assertEquals(fresh.ports.homeRoots?.data, join(root, ".local", "share", "rorqual"))
+    assertEquals(fresh.ports.legacyHomeNotice, undefined)
+
+    const legacy = join(root, ".rorqual")
+    await mkdir(join(legacy, "profiles", "custom"), { recursive: true })
+    await mkdir(join(legacy, "sessions"), { recursive: true })
+    await writeFile(
+      join(legacy, "profiles", "custom", "profile.json"),
+      JSON.stringify({ v: 2, plugins: [{ id: "minimal" }], mode: "repl" }),
+    )
+    await writeFile(join(legacy, "credentials.json"), '{"v":1,"credentials":{}}\n')
+    await writeFile(join(legacy, "sessions", "s1.jsonl"), '{"type":"meta"}\n')
+
+    const diag: string[] = []
+    const adopted = createNodeHarness({
+      workspace,
+      environment,
+      output: () => {},
+      diagnostics: (line) => void diag.push(line),
+    })
+    assertEquals(adopted.ports.homeRoots?.source, "legacy")
+    assert(adopted.ports.legacyHomeNotice?.includes("migrate-home") === true)
+
+    assertEquals(
+      await launch({
+        host: adopted.name,
+        argv: ["--show", "repl"],
+        version: VERSION,
+        ports: adopted.ports,
+        root: (layout) => rootOptions({ layout }),
+        registry: adopted.modes,
+        driver: adopted.driver,
+        ...(adopted.profiles === undefined ? {} : { profiles: adopted.profiles }),
+      }),
+      0,
+    )
+    assert(diag.some((line) => line.includes("migrate-home")))
+
+    assertEquals(
+      await launch({
+        host: adopted.name,
+        argv: ["migrate-home"],
+        version: VERSION,
+        ports: adopted.ports,
+        root: (layout) => rootOptions({ layout }),
+        registry: adopted.modes,
+        driver: adopted.driver,
+      }),
+      0,
+    )
+    assertEquals(
+      await readFile(join(root, ".config", "rorqual", "credentials.json"), "utf8"),
+      '{"v":1,"credentials":{}}\n',
+    )
+    assertEquals(
+      await readFile(join(root, ".local", "share", "rorqual", "sessions", "s1.jsonl"), "utf8"),
+      '{"type":"meta"}\n',
+    )
+
+    const after = createNodeHarness({
+      workspace,
+      environment,
+      output: () => {},
+      diagnostics: () => {},
+    })
+    assertEquals(after.ports.homeRoots?.source, "xdg")
+    assertEquals(after.ports.legacyHomeNotice, undefined)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+    await rm(workspace, { recursive: true, force: true })
+  }
+})
+
 function testLayout(): LaunchLayout {
   const home = "/tmp/rorqual-home-test"
   return {

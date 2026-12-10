@@ -138,6 +138,11 @@ export function validateRegistry<P extends LauncherPorts>(registry: ModeRegistry
       'the name "providers" is reserved for the launcher command; a mode cannot use it',
     )
   }
+  if (registry.has("migrate-home")) {
+    throw new TypeError(
+      'the name "migrate-home" is reserved for the launcher command; a mode cannot use it',
+    )
+  }
   for (const [key, composition] of registry) {
     if (composition.name !== key) {
       throw new TypeError(
@@ -175,9 +180,9 @@ export function parse<P extends LauncherPorts>(
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index]
     if (!token.startsWith("-")) {
-      // `providers` es un comando antes del modo (D279): sus posicionales están acotados a él y no
-      // caen en la regla de "sin posicionales" de los modos.
+      // `providers` y `migrate-home` son comandos antes del modo (D279, D319).
       if (token === "providers") return parseProviders(argv.slice(index + 1))
+      if (token === "migrate-home") return parseMigrateHome(argv.slice(index + 1))
       const composition = registry.get(token)
       if (!composition) throw unknownModeError(token, known)
       return parseMode(composition, argv.slice(index + 1), seed)
@@ -243,6 +248,20 @@ function parseProviders(tokens: readonly string[]): Parsed {
   throw usageError(
     `unknown providers command "${command}"; expected list, connect, login or logout`,
   )
+}
+
+/** Comando `migrate-home [--dry-run]`: migra `~/.rorqual` a XDG sin sobrescribir nada (D319). */
+function parseMigrateHome(tokens: readonly string[]): Parsed {
+  let dryRun = false
+  for (const token of tokens) {
+    if (token === "--help") return { kind: "help" }
+    if (token === "--dry-run") {
+      dryRun = true
+      continue
+    }
+    throw usageError(`unknown option for migrate-home: ${token}`)
+  }
+  return { kind: "migrate-home", dryRun }
 }
 
 function parseMode<P extends LauncherPorts>(
@@ -493,7 +512,9 @@ export function isPresentation(argv: readonly string[]): boolean {
 export function readModeRequest(argv: readonly string[]): string | undefined {
   for (let index = 0; index < argv.length; index++) {
     const token = argv[index]
-    if (!token.startsWith("-")) return token === "providers" ? undefined : token
+    if (!token.startsWith("-")) {
+      return token === "providers" || token === "migrate-home" ? undefined : token
+    }
     if ((PRESENTATION as readonly string[]).includes(token)) return undefined
     if (token === "--show") {
       const mode = argv[index + 1]

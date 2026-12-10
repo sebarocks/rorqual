@@ -13,6 +13,7 @@ import {
   delegatingComposition,
   fileCredentialStore,
   homeLayout,
+  type HomeRoots,
   type InstructionsOptions,
   jsonlApprovalRuleStore,
   llmCache,
@@ -106,18 +107,31 @@ function createRootOptions(
   })
   return (environment: RootEnvironment = {}): RootOptions => {
     const { layout, containment } = environment
+    const roots: string | HomeRoots | undefined = layout === undefined
+      ? undefined
+      : layout.config !== undefined &&
+          layout.data !== undefined &&
+          layout.cache !== undefined &&
+          layout.state !== undefined
+      ? {
+        config: layout.config,
+        data: layout.data,
+        cache: layout.cache,
+        state: layout.state,
+        source: "xdg",
+      }
+      : layout.home
+    const home = roots === undefined ? undefined : homeLayout(roots, platform.pathStyle)
     const instructions: InstructionsOptions = {
       fileSystem: platform.fileSystem,
-      ...(layout?.home === undefined
-        ? {}
-        : { globalFile: homeLayout(layout.home, platform.pathStyle).instructions }),
+      ...(home === undefined ? {} : { globalFile: home.instructions }),
     }
     // Skills (M24): el catálogo del proyecto sale del workspace; las raíces de usuario son dato del
-    // despliegue y el harness no inventa rutas del host (D117).
+    // despliegue y el harness no inventa rutas del host (D117, D319).
     const skills: SkillsOptions = {
       fileSystem: platform.fileSystem,
       userRoots: userSkillsRoots({
-        ...(layout?.home === undefined ? {} : { home: layout.home }),
+        ...(roots === undefined ? {} : { home: roots }),
         userDirectory: resolveUserDirectory({
           environment: shellEnvironment(),
           pathStyle: platform.pathStyle,
@@ -125,8 +139,9 @@ function createRootOptions(
         pathStyle: platform.pathStyle,
       }),
     }
-    const extensionStore = layout?.home === undefined ? undefined : platform.extensionStore({
-      home: layout.home,
+    const extensionStore = home === undefined ? undefined : platform.extensionStore({
+      configHome: home.config,
+      dataHome: home.data,
     })
     // Reglas persistentes del workspace (M4b): viven en el home o, con `--local`, en
     // `<workspace>/.rorqual`; `layout.rules` ya resolvió esa raíz. Sin ella no se ofrece el
@@ -138,12 +153,12 @@ function createRootOptions(
     })
     // La entrada `minimal` se comparte por las dos ramas: sólo una se usa.
     const minimalEntry = minimalCompositionEntry({ instructions, skills })
-    // Credenciales (M0c): almacén en `<home>/credentials.json`, archivo y entorno. El valor no entra
-    // al perfil, al `.jsonl` ni a `--show`; el servicio no se publica como key del árbol.
+    // Credenciales (M0c): almacén en `<config>/credentials.json`, archivo y entorno. El valor no
+    // entra al perfil, al `.jsonl` ni a `--show`; el servicio no se publica como key del árbol.
     const credentials = credentialService({
-      ...(layout?.home === undefined ? {} : {
+      ...(home === undefined ? {} : {
         store: fileCredentialStore({
-          path: `${layout.home}/credentials.json`,
+          path: home.credentials,
           fileSystem: platform.credentialFileSystem,
         }),
       }),
@@ -160,8 +175,8 @@ function createRootOptions(
       // La línea de auditoría es diagnóstico opt-in: sin `--verbose` no ensucia la salida.
       audit: llmAudit(layout?.verbose === true),
     })
-    const cache = layout?.home === undefined ? undefined : llmCache({
-      root: layout.home,
+    const cache = home === undefined ? undefined : llmCache({
+      root: home.cache,
       fileSystem: platform.sessionFileSystem,
     })
     const capabilityOptions = layout === undefined ? undefined : {
@@ -179,7 +194,7 @@ function createRootOptions(
     }
 
     const deployment = providerDeployment({
-      home: layout?.home,
+      home: home?.config,
       environment: shellEnvironment(),
       fileSystem: platform.credentialFileSystem,
       credentials,

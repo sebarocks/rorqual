@@ -7,6 +7,16 @@ en `dev-docs/`.
 
 ### Añadido
 
+- **Raíces XDG Base Directory y `rorqual migrate-home` (`D319`).** Las instalaciones nuevas
+  separan configuración (`~/.config/rorqual`: `profiles/`, `credentials.json`, `providers.json`,
+  `AGENTS.md`), datos (`~/.local/share/rorqual`: `sessions/`, `extensions/`, `rules/`, `skills/`) y
+  caché (`~/.cache/rorqual`: `providers/<id>/models.json`), usando `%APPDATA%`/`%LOCALAPPDATA%` en
+  Windows. `RORQUAL_HOME` prevalece sobre las cuatro raíces. Si existe `~/.rorqual` con datos y no
+  hay directorios XDG poblados, se adopta con aviso en `stderr` sin mover archivos; el comando
+  explícito `rorqual migrate-home [--dry-run]` copia cada entrada conocida a su raíz XDG, falla
+  cerrado ante colisiones antes de escribir y conserva `~/.rorqual`.
+- **Guía de compatibilidad `docs/versiones.md`.** Documenta la migración de `0.1.x` a `0.2.0`
+  (retiro de addons globales y migración a XDG).
 - **Paquete compartido `@rorqual/webui` (`D318`).** Reúne los 18 assets compartidos de `/lib/*`
   (incluyendo `marked.esm.js` con su licencia, el sistema de temas `themes.css`/`theme.js`/`themes.js`,
   el panel de temas `theme-settings.js` y la copia rápida de bloques de código `code-copy.js` +

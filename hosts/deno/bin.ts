@@ -2,7 +2,9 @@
 /**
  * Bin de Rorqual para Deno.
  *
- *   deno run --allow-env --allow-net --allow-read="$HOME/.rorqual" --allow-write="$HOME/.rorqual" \
+ *   deno run --allow-env --allow-net \
+ *     --allow-read="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,$HOME/.agents,." \
+ *     --allow-write="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,." \
  *     --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
  *     hosts/deno/bin.ts serve
  *
@@ -10,10 +12,13 @@
  * el onboarding web para detectar e importar credenciales. `RORQUAL_HOME`, `RORQUAL_HTTP_TOKEN` y
  * las demás variables del despliegue no son configuración de proveedores.
  *
- * Las sesiones y las extensiones viven en el home (D117): `RORQUAL_HOME` o `~/.rorqual`. `--local`
- * las mueve a `<workspace>/.rorqual` y `--sessions` fija la raíz de sesiones. `--allow-run` solo
- * hace falta para el perfil `dev`, que monta `run_command` con la allowlist del despliegue, y
- * `bwrap` para el probe y los procesos del sandbox (Fase 16).
+ * Las raíces por función siguen XDG (D319): configuración en `$XDG_CONFIG_HOME/rorqual`
+ * (`~/.config/rorqual`), datos en `$XDG_DATA_HOME/rorqual` (`~/.local/share/rorqual`) y caché en
+ * `$XDG_CACHE_HOME/rorqual` (`~/.cache/rorqual`). `RORQUAL_HOME` unifica todo en un directorio y
+ * un `~/.rorqual` heredado se adopta con aviso hasta ejecutar `rorqual migrate-home`. `--local`
+ * mueve sesiones, extensiones y reglas a `<workspace>/.rorqual` y `--sessions` fija la raíz de
+ * sesiones. `--allow-run` solo hace falta para el perfil `dev`, que monta `run_command` con la
+ * allowlist del despliegue, y `bwrap` para el probe y los procesos del sandbox (Fase 16).
  *
  * El arnés aporta los puertos, el registro y el driver; el bin solo construye las `RootOptions` y
  * entrega la línea de comandos al lanzador.

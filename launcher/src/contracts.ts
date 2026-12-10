@@ -13,6 +13,8 @@ import type {
   Credentials,
   ExecutionMode,
   ExtensionStoreFactory,
+  HomeMigrationReport,
+  HomeRoots,
   LlmCache,
   LlmTransport,
   ModelService,
@@ -76,10 +78,17 @@ export interface LauncherPorts {
    * Home del harness resuelto por el arnés (D117), ya absoluto.
    *
    * Es opcional porque un host puede no ofrecer convención de home: entonces el lanzador no inventa
-   * una ruta, la exige (`--sessions`) o usa el modo local (`--local`). El arnés lo resuelve con
-   * `resolveHome`; el lanzador no lee entorno.
+   * una ruta, la exige (`--sessions`) o usa el modo local (`--local`). Con XDG (D319), `homeRoots`
+   * aporta las cuatro raíces (`config`, `data`, `cache`, `state`); si falta, `home` apunta las
+   * cuatro al mismo directorio.
    */
   readonly home?: string
+  /** Raíces XDG del home resueltas por el host (D319); prevalece sobre `home`. */
+  readonly homeRoots?: HomeRoots
+  /** Aviso visible cuando el arnés adoptó el home heredado `~/.rorqual` sin migrar (D319). */
+  readonly legacyHomeNotice?: string
+  /** Migración explícita de `~/.rorqual` a las raíces XDG (`rorqual migrate-home`, D319). */
+  readonly migrateHome?: (options: { readonly dryRun: boolean }) => Promise<HomeMigrationReport>
   /** Semántica de rutas del host: el lanzador compone raíces y no puede adivinarla. */
   readonly pathStyle: PathStyle
   /**
@@ -371,6 +380,14 @@ export type Driver = (handle: Handle, signal: AbortSignal) => Promise<void>
  */
 export interface LaunchLayout {
   readonly home: string | undefined
+  /** Raíz de configuración (`profiles/`, `credentials.json`, `providers.json`, `AGENTS.md`, D319). */
+  readonly config?: string | undefined
+  /** Raíz de datos (`sessions/`, `extensions/`, `rules/`, `skills/`, D319). */
+  readonly data?: string | undefined
+  /** Raíz de caché (snapshots de proveedores, D319). */
+  readonly cache?: string | undefined
+  /** Raíz de estado reservada (D319). */
+  readonly state?: string | undefined
   readonly local: boolean
   /** `--verbose`: el host imprime la línea de auditoría del transporte (D303). */
   readonly verbose: boolean
@@ -500,6 +517,11 @@ export type Parsed =
     readonly kind: "providers"
     readonly command: "list" | "connect" | "login" | "logout"
     readonly id?: string
+  }
+  | {
+    /** Migración explícita del home heredado `~/.rorqual` a XDG (D319). */
+    readonly kind: "migrate-home"
+    readonly dryRun: boolean
   }
 
 /** Todo lo que `launch` necesita de un host. */

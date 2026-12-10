@@ -702,17 +702,31 @@ export {
   type ToolsProviderOptions,
 } from "./src/providers.ts"
 export {
+  APP_DIRECTORY,
   HOME_DIRECTORY,
   type HomeLayout,
   homeLayout,
   type HomeOptions,
+  type HomeRoots,
+  type HomeRootsSource,
   type LocalLayout,
   localLayout,
   resolveHome,
+  resolveHomeRoots,
   resolveUserDirectory,
+  singleHomeRoots,
   type UserDirectoryOptions,
   userSkillsRoots,
 } from "./src/home.ts"
+export {
+  type HomeMigrationBucket,
+  type HomeMigrationEntry,
+  type HomeMigrationFs,
+  type HomeMigrationItem,
+  type HomeMigrationReport,
+  migrateHome,
+  type MigrateHomeOptions,
+} from "./src/home-migrate.ts"
 export {
   addProfilePlugin,
   builtinPluginId,

@@ -5,12 +5,14 @@ Arneses pre-compuestos de Rorqual para Node y Bun.
 ## Instalación
 
 ```sh
-npm install @rorqual/harness-node
+npm install -g @rorqual/harness-node
+# o en Bun:
+bun add -g @rorqual/harness-node
 ```
 
-El paquete se publica también en JSR cuando corresponde; la versión de la familia es 0.1.1. El
-artefacto npm es JavaScript con declaraciones en `dist/`; el fuente vive en el repositorio de
-Rorqual.
+Incluye los clientes web `web-basic` y `web-a2ui` y los binarios `rorqual` (Node) y `rorqual-bun`
+(Bun). El artefacto npm es JavaScript con declaraciones en `dist/`; el fuente vive en el repositorio
+de Rorqual.
 
 ## Entradas
 

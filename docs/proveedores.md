@@ -20,18 +20,21 @@ resultado. Si hay un solo modelo listo, lo eligen; si hay varios, hay que elegir
 
 ## Almacenamiento
 
-- `<home>/providers.json`: rutas y modelo predeterminado.
-- `<home>/providers/<id>/models.json`: catálogo descubierto.
-- `<home>/credentials.json`: credenciales guardadas por referencia `store`.
+- `<config>/providers.json` (`~/.config/rorqual/providers.json`): rutas y modelo predeterminado.
+- `<cache>/providers/<id>/models.json` (`~/.cache/rorqual/providers/<id>/models.json`): catálogo
+  descubierto.
+- `<config>/credentials.json` (`~/.config/rorqual/credentials.json`): credenciales guardadas por
+  referencia `store`.
 
-`RORQUAL_HOME` cambia el home. `RORQUAL_PROVIDERS_FILE` apunta a otro `providers.json`, por ejemplo
-en CI. El catálogo no se guarda en `providers.json`; se descubre con `connect`.
+`RORQUAL_HOME` unifica todas las raíces en un solo directorio. `RORQUAL_PROVIDERS_FILE` apunta a
+otro `providers.json`, por ejemplo en CI. El catálogo no se guarda en `providers.json`; se descubre
+con `connect`.
 
 ## Credenciales
 
 `providers.json` guarda referencias, nunca secretos:
 
-- `{ "store": "nombre" }`: usa `<home>/credentials.json`.
+- `{ "store": "nombre" }`: usa `<config>/credentials.json`.
 - `{ "file": { "path": "/ruta/privada" } }`: lee otro archivo.
 - `{ "env": ["MI_API_KEY"] }`: lee una variable del entorno.
 
