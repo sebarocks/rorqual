@@ -1,6 +1,6 @@
 {
   "name": "@rorqual/platform-bun",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Puertos del host Bun para Rorqual.",
   "type": "module",
   "license": "MIT",
@@ -20,8 +20,8 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@rorqual/platform-node": "0.1.1",
-    "@rorqual/harness": "0.1.1"
+    "@rorqual/platform-node": "0.2.0",
+    "@rorqual/harness": "0.2.0"
   },
   "engines": {
     "node": ">=24"

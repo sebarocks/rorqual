@@ -1,6 +1,6 @@
 {
   "name": "@rorqual/platform-node",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Puertos del host Node para Rorqual.",
   "type": "module",
   "license": "MIT",
@@ -20,7 +20,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@rorqual/harness": "0.1.1"
+    "@rorqual/harness": "0.2.0"
   },
   "engines": {
     "node": ">=24"

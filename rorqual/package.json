@@ -1,6 +1,6 @@
 {
   "name": "@rorqual/harness",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Arnés host-free de Rorqual: composiciones, sesiones, herramientas y agentes.",
   "type": "module",
   "license": "MIT",
@@ -20,7 +20,7 @@
     "LICENSE"
   ],
   "dependencies": {
-    "@rorqual/stroma": "0.1.1"
+    "@rorqual/stroma": "0.2.0"
   },
   "engines": {
     "node": ">=24"

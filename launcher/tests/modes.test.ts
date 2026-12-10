@@ -617,7 +617,7 @@ Deno.test("profile: instala un artefacto con aprobación y sin sesión", async (
       id: "line_count",
       version: "1.0.0",
       format: "source",
-      harness: ">=0.1.0 <0.2.0",
+      harness: ">=0.1.0 <1.0.0",
       treeHash: await artifactTreeHash(
         readArtifactTree({ files: [{ path: "mod.js", content: source }] }),
       ),
