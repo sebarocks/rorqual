@@ -27,12 +27,20 @@ Corre cuatro pasos en secuencia:
 ### `release.yml`
 
 Usa checkout completo (`fetch-depth: 0`) para validar el tag contra el árbol, configura el registro
-de npm sin caché (`package-manager-cache: false`) y solicita únicamente los permisos mínimos:
+de npm (`registry-url: https://registry.npmjs.org`) y solicita únicamente los permisos mínimos:
 
 - `contents: read` — lectura del repositorio.
 - `id-token: write` — emisión de token OIDC para autenticar contra JSR y npm sin secretos estáticos.
 
 Antes de publicar ejecuta `deno task verify` completo y después `deno task release`.
+
+### Diagnóstico directo de fallos sin `gh` ni token
+
+GitHub restringe `/actions/jobs/{id}/logs` a peticiones autenticadas incluso en repositorios
+públicos, pero expone públicamente las anotaciones de cada job en
+`/repos/<owner>/<repo>/check-runs/{job_id}/annotations`. Por eso ambos workflows capturan la salida
+de sus pasos de verificación y, solo cuando fallan (`if: failure()`), emiten las últimas 40 líneas
+(sin códigos ANSI) como anotación `::error::`, consultables directamente con `curl`.
 
 ## Entorno de ejecución
 
@@ -81,3 +89,22 @@ Al ejecutarse la prueba `abortar la señal mata el proceso` del contrato de plat
 - **Reproducción en local:** la prueba en `tools/platform-contract/contract.ts` usa ahora
   `sh -c "sleep 30; true"` para impedir la optimización `exec` de `bash` y detectar regresiones en
   cualquier shell POSIX.
+
+### `nodeMcpStdio.exited` bloqueado en `close` con `stdout` en modo `"readable"` (`0.2.1`)
+
+Al ejecutarse `test:platform:bun` en `ubuntu-latest`, `el puerto MCP escribe y lee por los flujos
+del proceso` agotó el timeout de 5 s de `bun test` tras `child.kill()` + `await child.exited`:
+
+- **Causa:** `nodeMcpStdio` resolvía `exited` con `child.once("close")` (que espera al cierre de
+  `stdout` y `stderr`, no solo a la muerte del proceso). Al leer un trozo con
+  `stdout[Symbol.asyncIterator]()`, el stream queda en modo `"readable"` pausado. En `ubuntu-latest`
+  (`/bin/sh` = `dash`), `sh -c "cat"` bifurca `cat`; cuando `dash` muere antes de que `cat` cierre
+  su pipe, `#handleOnExit` de Bun llama `stdout.resume()`, que no drena un stream con listener
+  `"readable"`, y `stdout` nunca emite `"close"`. El mismo bloqueo ocurría también en Node y Bun si
+  quedaban bytes sin leer en `stdout` antes de llamar `kill()`.
+- **Corrección:** `nodeMcpStdio` resuelve `exited` con `child.once("exit")` (y comprueba
+  `exitCode`/`signalCode` ya asentados), igual que `denoMcpStdio` (`child.status`) y el contrato de
+  `McpProcess.exited`.
+- **Reproducción en local:** `tools/platform-contract/contract.ts` deja salida pendiente en `stdout`
+  antes de matar el proceso MCP, y `platforms/bun/tests/platform.test.ts` ejercita explícitamente un
+  nieto que retiene `stdout` unos milisegundos tras morir el padre.

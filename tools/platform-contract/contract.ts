@@ -436,9 +436,13 @@ export function runPlatformContract(platform: ProbePlatform, register: Register)
           received += new TextDecoder().decode(chunk)
         }
         assert(received.includes("hola"))
+        // Dejar salida sin leer en stdout antes de matar no puede colgar `exited` esperando EOF
+        // de un iterador pausado (regresión observada en Bun/Node sobre `child.once("close")`).
+        await child.write(new TextEncoder().encode("pendiente\n"))
+        await new Promise((resolve) => setTimeout(resolve, 20))
       } finally {
         child.kill()
-        await child.exited
+        assertEquals(await within(3, child.exited), "settled")
       }
     } finally {
       await platform.removeDirectory(directory)

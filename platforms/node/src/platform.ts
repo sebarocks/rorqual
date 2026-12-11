@@ -477,12 +477,17 @@ export const nodeMcpStdio: McpStdioPort = {
           return
         }
         const output = stdout[Symbol.asyncIterator]()
-        const exited = new Promise<number>((resolveExit) =>
-          child.once("close", (code) => resolveExit(code ?? 1))
-        )
+        // `exited` observa la muerte del proceso (`exit`), no `close`: en modo `"readable"`
+        // (`Symbol.asyncIterator`), `close` espera a drenar `stdout` y se cuelga si quedan bytes
+        // sin leer o si en Bun un nieto (como `dash` + `cat`) cierra el pipe después del padre.
+        const exited = child.exitCode !== null || child.signalCode !== null
+          ? Promise.resolve(child.exitCode ?? 1)
+          : new Promise<number>((resolveExit) =>
+            child.once("exit", (code) => resolveExit(code ?? 1))
+          )
         const onAbort = (): void => killTree(child)
         spec.signal.addEventListener("abort", onAbort, { once: true })
-        child.once("close", () => spec.signal.removeEventListener("abort", onAbort))
+        void exited.then(() => spec.signal.removeEventListener("abort", onAbort))
         if (spec.signal.aborted) killTree(child)
         resolve({
           write: (bytes) =>

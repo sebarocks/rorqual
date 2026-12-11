@@ -3,6 +3,15 @@
 Los cambios de sistema o código se registran aquí. El detalle de desarrollo y las decisiones viven
 en `dev-docs/`.
 
+## 0.2.1 — en preparación
+
+### Correcciones
+
+- **`exited` en `nodeMcpStdio` / `bunMcpStdio` sin bloqueo por `stdout` pausado.** `nodeMcpStdio`
+  resuelve `exited` con el evento `"exit"` del proceso en lugar de `"close"`, evitando timeouts al
+  matar el proceso cuando quedan bytes sin leer en `stdout` o cuando un nieto (`dash` + `cat` en
+  Ubuntu) cierra el pipe después del padre.
+
 ## 0.2.0 — publicado
 
 ### Añadido

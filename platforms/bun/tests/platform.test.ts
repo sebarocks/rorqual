@@ -10,7 +10,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { assertEquals } from "../../../tools/platform-contract/assert.ts"
-import { bunEnvironment, bunPathStyle, bunServe, bunTerminal } from "../mod.ts"
+import { bunEnvironment, bunMcpStdio, bunPathStyle, bunServe, bunTerminal } from "../mod.ts"
 
 test("bunPathStyle sigue a process.platform", () => {
   assertEquals(bunPathStyle, process.platform === "win32" ? "win32" : "posix")
@@ -87,6 +87,36 @@ console.log(JSON.stringify(lines))
     ])
     assertEquals(code, 0, stderr)
     assertEquals(stdout.trim(), '["uno","dos","tres"]')
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("bunMcpStdio asienta exited aunque un nieto cierre stdout después del padre", async () => {
+  if (process.platform === "win32") return
+  const directory = await mkdtemp(join(tmpdir(), "rorqual-bun-mcp-race-"))
+  try {
+    const controller = new AbortController()
+    const child = await bunMcpStdio.spawn({
+      command: "/bin/sh",
+      // Simula dash en Ubuntu: un nieto retiene stdout unos milisegundos tras morir el padre.
+      args: ["-c", "(trap '' TERM; sleep 0.05) & cat"],
+      cwd: directory,
+      env: {},
+      signal: controller.signal,
+    })
+    try {
+      await child.write(new TextEncoder().encode("hola\n"))
+      const chunk = await child.read()
+      assertEquals(new TextDecoder().decode(chunk ?? new Uint8Array()).includes("hola"), true)
+    } finally {
+      child.kill()
+      const outcome = await Promise.race([
+        child.exited.then(() => "settled"),
+        new Promise<string>((resolve) => setTimeout(() => resolve("timeout"), 2_000)),
+      ])
+      assertEquals(outcome, "settled")
+    }
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

@@ -3128,3 +3128,19 @@ reales de adopción y `migrate-home` en Deno, Node y Bun; `deno task verify`, `d
 - El contrato de plataforma usa `sleep 30; true` para forzar bifurcación también en `bash`.
 
 **Validación.** `deno task verify`, `deno fmt --check` y `deno lint` en 0.
+
+## Corrección de `nodeMcpStdio.exited` en Bun/Node y diagnóstico público en CI
+
+- `nodeMcpStdio` (compartido por `bunMcpStdio`) resuelve `exited` con `child.once("exit")` en vez de
+  `child.once("close")`, evitando el timeout observado en `ubuntu-latest` (`dash` + `cat` en Bun) y
+  cuando quedan bytes sin leer en `stdout` al matar el proceso.
+- Pruebas de regresión en `tools/platform-contract/contract.ts` (salida pendiente en `stdout` antes
+  de `kill()`) y `platforms/bun/tests/platform.test.ts` (nieto que cierra `stdout` después del
+  padre).
+- `.github/workflows/verify.yml` y `.github/workflows/release.yml` publican la cola del log fallido
+  como anotación `::error::` (legible vía API pública sin `gh` ni token), y `release.yml` retira el
+  input inexistente `package-manager-cache` de `actions/setup-node@v4`. Incidencia registrada en
+  [`ci.md`](ci.md).
+
+**Validación.** `deno task verify`, `deno fmt --check`, `deno lint`, `deno task build:npm` y
+`deno task publish:dry-run` en 0.
