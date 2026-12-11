@@ -11,4 +11,4 @@
 export { assets, type WebAsset } from "./src/assets.ts"
 
 /** Versión del paquete, alineada con la familia. */
-export const version = "0.2.0"
+export const version = "0.2.1"

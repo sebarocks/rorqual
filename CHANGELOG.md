@@ -3,7 +3,7 @@
 Los cambios de sistema o código se registran aquí. El detalle de desarrollo y las decisiones viven
 en `dev-docs/`.
 
-## 0.2.1 — en preparación
+## 0.2.1 — publicado
 
 ### Correcciones
 

@@ -1,6 +1,6 @@
 {
   "name": "@rorqual/harness-node",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Arneses pre-compuestos de Rorqual para Node y Bun.",
   "type": "module",
   "license": "MIT",
@@ -28,15 +28,15 @@
     "rorqual-bun": "dist/bin-bun.js"
   },
   "dependencies": {
-    "@rorqual/launcher": "0.2.0",
-    "@rorqual/harness": "0.2.0",
-    "@rorqual/platform-node": "0.2.0",
-    "@rorqual/platform-bun": "0.2.0",
-    "@rorqual/sandbox": "0.2.0",
-    "@rorqual/providers": "0.2.0",
-    "@rorqual/webui": "0.2.0",
-    "@rorqual/web-basic": "0.2.0",
-    "@rorqual/web-a2ui": "0.2.0"
+    "@rorqual/launcher": "0.2.1",
+    "@rorqual/harness": "0.2.1",
+    "@rorqual/platform-node": "0.2.1",
+    "@rorqual/platform-bun": "0.2.1",
+    "@rorqual/sandbox": "0.2.1",
+    "@rorqual/providers": "0.2.1",
+    "@rorqual/webui": "0.2.1",
+    "@rorqual/web-basic": "0.2.1",
+    "@rorqual/web-a2ui": "0.2.1"
   },
   "engines": {
     "node": ">=24"

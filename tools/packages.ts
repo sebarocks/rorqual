@@ -24,7 +24,7 @@ export interface PackageSpec {
   readonly bin?: Readonly<Record<string, string>>
 }
 
-const V = "0.2.0"
+const V = "0.2.1"
 
 /**
  * Los paquetes del mapa, en orden de dependencias: un paquete solo depende de los anteriores, así

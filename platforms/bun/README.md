@@ -8,7 +8,7 @@ Puertos del host Bun para Rorqual.
 npm install @rorqual/platform-bun
 ```
 
-El paquete se publica también en JSR cuando corresponde; la versión de la familia es 0.2.0. El
+El paquete se publica también en JSR cuando corresponde; la versión de la familia es 0.2.1. El
 artefacto npm es JavaScript con declaraciones en `dist/`; el fuente vive en el repositorio de
 Rorqual.
 

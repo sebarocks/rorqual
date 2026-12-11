@@ -1,6 +1,6 @@
 {
   "name": "@rorqual/web-basic",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Assets del cliente web básico de Rorqual.",
   "type": "module",
   "license": "MIT",
@@ -24,7 +24,7 @@
     "README.md"
   ],
   "dependencies": {
-    "@rorqual/webui": "0.2.0"
+    "@rorqual/webui": "0.2.1"
   },
   "engines": {
     "node": ">=24"

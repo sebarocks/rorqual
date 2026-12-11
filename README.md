@@ -4,7 +4,7 @@ Rorqual es un harness de agentes: ejecuta un loop con tool calls, streaming y ca
 el modelo con tools, sesiones y permisos. Se ejecuta en Deno, Node y Bun, y expone CLI, HTTP/SSE,
 cliente web y ACP. La composición usa Stroma, un runtime de componentes con efectos revertibles.
 
-Versión 0.2.0, publicada en JSR y npm.
+Versión 0.2.1, publicada en JSR y npm.
 
 ## Instalación
 
