@@ -30,6 +30,7 @@ interface NpmManifest {
   readonly repository?: { readonly url?: string }
   readonly exports?: Readonly<Record<string, unknown>>
   readonly dependencies?: Readonly<Record<string, string>>
+  readonly optionalDependencies?: Readonly<Record<string, string>>
   readonly peerDependencies?: Readonly<Record<string, string>>
   readonly peerDependenciesMeta?: Readonly<Record<string, { readonly optional?: boolean }>>
   readonly files?: readonly string[]
@@ -128,6 +129,12 @@ for (const spec of PACKAGES) {
   }
   assertEqual(npmFile, "exports", Object.keys(npm.exports ?? {}), expectedSubpaths(spec))
   assertEqual(npmFile, "dependencies", npm.dependencies ?? {}, spec.npmDependencies ?? {})
+  assertEqual(
+    npmFile,
+    "optionalDependencies",
+    npm.optionalDependencies ?? {},
+    spec.npmOptionalDependencies ?? {},
+  )
   assertEqual(npmFile, "peerDependencies", npm.peerDependencies ?? {}, {})
   assertEqual(npmFile, "peerDependenciesMeta", npm.peerDependenciesMeta ?? {}, {})
   assertEqual(npmFile, "bin", npm.bin ?? {}, spec.bin ?? {})

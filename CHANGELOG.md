@@ -3,6 +3,27 @@
 Los cambios de sistema o código se registran aquí. El detalle de desarrollo y las decisiones viven
 en `dev-docs/`.
 
+## Sin publicar
+
+### Añadido
+
+- **Backend de sandbox de Windows 11 24H2+ con Microsoft MXC (`D320`, `P37`).** `@rorqual/sandbox`
+  incorpora validación de rutas Win32 (rechazando raíces de volumen, UNC y WSL), el backend `mxc`
+  (`buildMxcRequest`, `quoteWin32Argv`, `mxcProbeCommand`, `readMxcVerdict`, `mxcBackend`,
+  `executeMxcRunner`) con grado `partial`, telemetría desactivada y denegaciones deterministas vía
+  `captureDenials` (`[rorqual-mxc: denied]`), y el probe en dos pasos en `probeSandbox`. Los
+  arneses de Deno, Node y Bun incluyen su puente `mxc-runner`, empaquetan la dependencia
+  `@microsoft/mxc-sdk` (`^1.2.0`) y resuelven automáticamente `bin/<arch>/wxc-exec.exe`
+  (`RORQUAL_MXC_EXEC` → `@microsoft/mxc-sdk` → `PATH`) sin pasos manuales;
+  `examples/containment-smoke.ts` cubre Windows MXC además de Linux `bwrap`.
+
+### Cambios
+
+- **Entorno de `shell` en Windows.** `shellProvider` compara `envAllowlist` de forma insensible a
+  mayúsculas cuando `pathStyle === "win32"` (`Path`/`SystemRoot` → `PATH`/`SYSTEMROOT`), los hosts
+  aportan la allowlist de entorno de Windows y `denoCommandRunner` usa `taskkill /T /F` al abortar
+  en Windows.
+
 ## 0.2.1 — publicado
 
 ### Correcciones

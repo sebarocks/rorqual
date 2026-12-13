@@ -3144,3 +3144,35 @@ reales de adopción y `migrate-home` en Deno, Node y Bun; `deno task verify`, `d
 
 **Validación.** `deno task verify`, `deno fmt --check`, `deno lint`, `deno task build:npm` y
 `deno task publish:dry-run` en 0.
+
+## Sandbox de procesos en Windows 11 24H2+ con Microsoft MXC (D320)
+
+- **Backend puro en `@rorqual/sandbox`.** `sandbox/src/inputs.ts` incorpora validación y
+  normalización de rutas Win32 (rechazando raíces de volumen `C:\`, rutas UNC `\\server\share` y
+  rutas WSL `\\wsl.localhost\…`). `sandbox/src/mxc.ts` implementa `quoteWin32Argv`,
+  `buildMxcRequest` (contrato `1.0.0`, `processcontainer`, UI básica sin clipboard ni inyección,
+  `allowDaclMutation: false`, red abierta según D235, `captureDenials` en modo `"block"`),
+  `mxcHostProbeCommand`/`readMxcHostProbeVerdict`, `mxcProbeCommand`/`readMxcVerdict`,
+  `mxcBackend` (`enforcement: "partial"`, firma `[rorqual-mxc: denied]`) y `executeMxcRunner`.
+- **Probe en dos pasos y entorno Windows.** `sandbox/src/probe.ts` despacha `"win32"` / `"windows"`
+  a `wxc-exec.exe --probe` (rechazando fallback DACL y `wxc-host-prep`) seguido de una corrida real
+  en `read-only` vía `mxc-runner`. `rorqual/src/capabilities/shell.ts` aplica coincidencia
+  case-insensitive en `envAllowlist` cuando `pathStyle === "win32"`.
+- **Puentes `mxc-runner`, resolución automática desde `@microsoft/mxc-sdk` y hosts.**
+  `hosts/deno/src/mxc-runner.ts` y `hosts/node/src/mxc-runner.ts` aportan el puerto de I/O sobre
+  `Deno.*` y `node:*` (Node y Bun). `@rorqual/harness-node` declara `@microsoft/mxc-sdk` (`^1.2.0`)
+  en `optionalDependencies` y `@rorqual/harness-deno` declara `npm:@microsoft/mxc-sdk@^1.2.0/package.json`
+  en `imports`; `hosts/node/src/mxc-resolve.ts` y `hosts/deno/src/mxc-resolve.ts` resuelven
+  automáticamente `bin/<arch>/wxc-exec.exe` (`RORQUAL_MXC_EXEC` → `@microsoft/mxc-sdk` → `PATH`)
+  sin cargar `koffi` ni `node-pty`. Los hosts añaden `SHELL_ENV_WINDOWS` y `findstr`/`where` en
+  Windows, `denoCommandRunner` usa `taskkill /T /F` en Windows al abortar, y
+  `tools/node/examples.mjs` resuelve rutas con URLs estándar compatibles con Windows.
+- **Smoke cross-platform.** `examples/containment-smoke.ts` añade la rama de Windows 11 24H2+ con
+  MXC (escritura permitida en workspace, escritura bloqueada fuera con `[sandbox: mxc]` y
+  `[rorqual-mxc: denied]`, `%TEMP%` privado, fallo sin firma con código normal, `read-only` bloqueado
+  y timeout con corte del árbol).
+
+**Validación.** `sandbox/tests/mxc.test.ts`, `sandbox/tests/probe.test.ts`,
+`rorqual/tests/shell.test.ts` y pruebas de `mxc-runner` en Deno, Node y Bun; `deno task verify`,
+`deno fmt --check`, `deno lint`, `deno task build:npm` y `deno task publish:dry-run` en 0.
+Pendiente corrida de `deno task smoke:containment` en una máquina Windows 11 24H2+ real.

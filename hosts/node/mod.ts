@@ -5,9 +5,11 @@ export {
   type HarnessOptions,
   type NodeHarnessOptions,
 } from "./src/harness.ts"
+export { type NodeMxcResolveOptions, resolveNodeMxcExec } from "./src/mxc-resolve.ts"
 export {
   containmentProbe,
   type ContainmentProbeOptions,
+  nodeMxcRunnerCommand,
   type RootEnvironment,
   rootOptions,
 } from "./src/root.ts"

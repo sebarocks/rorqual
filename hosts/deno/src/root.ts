@@ -20,7 +20,13 @@ import {
 import { a2uiComposition, type LaunchLayout, type RootOptions } from "@rorqual/launcher"
 import { providerDeployment } from "@rorqual/providers"
 import { llmAudit } from "@rorqual/providers"
-import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
+import { resolveDenoMxcExec } from "./mxc-resolve.ts"
+import {
+  DEFAULT_MXC_EXEC,
+  type MxcRunnerCommand,
+  probeSandbox,
+  type SandboxSetup,
+} from "@rorqual/sandbox"
 import {
   denoCommandRunner,
   denoCredentialFileSystem,
@@ -39,7 +45,7 @@ import {
  * Es dato del despliegue, no del perfil: un perfil elige `capabilities`, pero no puede ampliar los
  * comandos que el host declara. La aprobación por clase `shell` sigue decidiendo en cada llamada.
  */
-const SHELL_COMMANDS: readonly string[] = Object.freeze([
+const SHELL_COMMANDS_POSIX: readonly string[] = Object.freeze([
   "cat",
   "cp",
   "find",
@@ -56,8 +62,19 @@ const SHELL_COMMANDS: readonly string[] = Object.freeze([
   "wc",
 ])
 
-/** Variables que el proceso hijo recibe; fuera de la lista arranca sin ellas. */
-const SHELL_ENV: readonly string[] = Object.freeze([
+/** En Windows añade utilidades estándar no intérpretes (`findstr`, `where`) junto a las POSIX. */
+const SHELL_COMMANDS_WINDOWS: readonly string[] = Object.freeze([
+  ...SHELL_COMMANDS_POSIX,
+  "findstr",
+  "where",
+])
+
+const SHELL_COMMANDS: readonly string[] = denoPathStyle === "win32"
+  ? SHELL_COMMANDS_WINDOWS
+  : SHELL_COMMANDS_POSIX
+
+/** Variables POSIX que el proceso hijo recibe; fuera de la lista arranca sin ellas. */
+const SHELL_ENV_POSIX: readonly string[] = Object.freeze([
   "HOME",
   "LANG",
   "LC_ALL",
@@ -66,6 +83,24 @@ const SHELL_ENV: readonly string[] = Object.freeze([
   "TMPDIR",
   "USER",
 ])
+
+/** Variables Windows mínimas (MXC exige `SYSTEMROOT` y `LOCALAPPDATA`, además del entorno base). */
+const SHELL_ENV_WINDOWS: readonly string[] = Object.freeze([
+  "COMSPEC",
+  "LOCALAPPDATA",
+  "PATH",
+  "PATHEXT",
+  "PROGRAMFILES",
+  "PROGRAMFILES(X86)",
+  "SYSTEMDRIVE",
+  "SYSTEMROOT",
+  "TEMP",
+  "TMP",
+  "USERPROFILE",
+  "WINDIR",
+])
+
+const SHELL_ENV: readonly string[] = denoPathStyle === "win32" ? SHELL_ENV_WINDOWS : SHELL_ENV_POSIX
 
 /**
  * Entorno del que `shell` copia su allowlist.
@@ -255,8 +290,12 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
 
 /** Lo que el bin aporta al probe de contención. */
 export interface ContainmentProbeOptions {
-  /** Binario de `bwrap`; el bin resuelve `RORQUAL_BWRAP`. */
+  /** Binario de `bwrap` en Linux; el bin resuelve `RORQUAL_BWRAP`. */
   readonly binary?: string
+  /** Binario de `wxc-exec.exe` en Windows; el bin resuelve `RORQUAL_MXC_EXEC`. */
+  readonly mxcExec?: string
+  /** Versión del contrato MXC en Windows; el bin resuelve `RORQUAL_MXC_CONTRACT`. */
+  readonly mxcContract?: string
   /** Directorio de trabajo del probe: el workspace del host. */
   readonly cwd: string
   /** Plazo del probe; el paquete usa 5 s por defecto. */
@@ -264,17 +303,73 @@ export interface ContainmentProbeOptions {
 }
 
 /**
- * Probe del sandbox con el runner y el SO de este host (Fase 16).
+ * Construye la invocación del puente `mxc-runner` de este host Deno.
+ *
+ * Se exporta para que el smoke de contención y las pruebas reutilicen exactamente la misma línea
+ * de comandos que usa el bin en Windows.
+ */
+export function denoMxcRunnerCommand(exec?: string): MxcRunnerCommand {
+  const target = exec ?? DEFAULT_MXC_EXEC
+  const runnerUrl = new URL("./mxc-runner.ts", import.meta.url).href
+  return Object.freeze({
+    command: Deno.execPath(),
+    args: Object.freeze([
+      "run",
+      "--no-prompt",
+      "--allow-env",
+      "--allow-read",
+      "--allow-write",
+      `--allow-run=${target}`,
+      runnerUrl,
+    ]),
+  })
+}
+
+/** Selecciona variables de entorno por nombre sin distinguir mayúsculas (Windows). */
+function pickCaseInsensitiveEnv(
+  source: Readonly<Record<string, string>>,
+  allowlist: readonly string[],
+): Readonly<Record<string, string>> {
+  const byUpper = new Map<string, string>()
+  for (const key of Object.keys(source)) {
+    const value = source[key]
+    if (typeof value !== "string") continue
+    const upper = key.toUpperCase()
+    if (!byUpper.has(upper)) byUpper.set(upper, value)
+  }
+  const entries: [string, string][] = []
+  for (const name of allowlist) {
+    const value = byUpper.get(name.toUpperCase())
+    if (value !== undefined) entries.push([name, value])
+  }
+  return Object.fromEntries(entries)
+}
+
+/**
+ * Probe del sandbox con el runner y el SO de este host (Fase 16, P37).
  *
  * Lo llama el bin como parte de la fuente de `RootOptions`: así el probe corre solo cuando el
- * arranque necesita el árbol —`--show` o montar— y no en `--help`, `--version` o `--list-modes`. El
- * binario entra por `binary` (el bin resuelve `RORQUAL_BWRAP`); sin él se usa `bwrap` del `PATH`.
+ * arranque necesita el árbol —`--show` o montar— y no en `--help`, `--version` o `--list-modes`.
+ * En Linux usa `binary` (`RORQUAL_BWRAP`); en Windows usa `mxcExec` (`RORQUAL_MXC_EXEC`),
+ * `mxcContract` (`RORQUAL_MXC_CONTRACT`) y `denoMxcRunnerCommand`.
  */
-export function containmentProbe(options: ContainmentProbeOptions): Promise<SandboxSetup> {
-  return probeSandbox({
+export async function containmentProbe(options: ContainmentProbeOptions): Promise<SandboxSetup> {
+  const isWindows = Deno.build.os === "windows"
+  const mxcExec = isWindows
+    ? await resolveDenoMxcExec({ explicit: options.mxcExec, cwd: options.cwd })
+    : options.mxcExec
+  return await probeSandbox({
     runner: denoCommandRunner,
     platform: Deno.build.os,
     binary: options.binary,
+    ...(isWindows
+      ? {
+        mxcExec,
+        mxcContract: options.mxcContract,
+        mxcRunner: denoMxcRunnerCommand(mxcExec),
+        env: pickCaseInsensitiveEnv(shellEnvironment(), SHELL_ENV_WINDOWS),
+      }
+      : {}),
     cwd: options.cwd,
     timeoutMs: options.timeoutMs,
   })

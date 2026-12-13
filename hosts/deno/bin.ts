@@ -88,6 +88,8 @@ Deno.exitCode = await launch({
       layout,
       containment: await containmentProbe({
         binary: env("RORQUAL_BWRAP"),
+        mxcExec: env("RORQUAL_MXC_EXEC"),
+        mxcContract: env("RORQUAL_MXC_CONTRACT"),
         cwd: layout.workspace,
       }),
     }),

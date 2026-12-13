@@ -117,20 +117,147 @@ Deno.test("un probe colgado se corta por plazo", async () => {
   assertEquals(setup.verdict.reason?.includes("timed out after 10 ms"), true)
 })
 
-Deno.test("macOS y Windows no ejecutan nada y dicen el motivo", async () => {
-  for (const platform of ["darwin", "win32", "windows"]) {
+Deno.test("macOS no ejecuta nada y dice el motivo", async () => {
+  const runner = new FakeRunner()
+  const setup = await probeSandbox({ runner, platform: "darwin", cwd: "/ws" })
+  assertEquals(setup.verdict.available, false)
+  assertEquals(setup.backend, undefined)
+  assertEquals(setup.verdict.backend, "none")
+  assertEquals(runner.specs.length, 0)
+  assertEquals(setup.verdict.reason?.includes("Seatbelt"), true)
+})
+
+const MXC_RUNNER = {
+  command: "C:\\Program Files\\nodejs\\node.exe",
+  args: ["C:\\rorqual\\dist\\src\\mxc-runner.js"],
+} as const
+
+const WIN_ENV = {
+  SYSTEMROOT: "C:\\Windows",
+  LOCALAPPDATA: "C:\\Users\\alice\\AppData\\Local",
+} as const
+
+Deno.test("Windows sin mxcRunner falla cerrado sin ejecutar nada", async () => {
+  for (const platform of ["win32", "windows"]) {
     const runner = new FakeRunner()
-    const setup = await probeSandbox({ runner, platform, cwd: "/ws" })
+    const setup = await probeSandbox({ runner, platform, cwd: "C:\\ws" })
     assertEquals(setup.verdict.available, false)
     assertEquals(setup.backend, undefined)
-    assertEquals(setup.verdict.backend, "none")
+    assertEquals(setup.verdict.backend, "mxc")
     assertEquals(runner.specs.length, 0)
-    if (platform === "darwin") {
-      assertEquals(setup.verdict.reason?.includes("Seatbelt"), true)
-    } else {
-      assertEquals(setup.verdict.reason?.includes("P37"), true)
-    }
+    assertEquals(setup.verdict.reason?.includes("mxc-runner"), true)
   }
+})
+
+Deno.test("Windows con MXC disponible corre probe en dos pasos y devuelve backend partial", async () => {
+  const runner = new FakeRunner((spec) => {
+    if (spec.args.includes("--probe")) {
+      return {
+        code: 0,
+        stdout: encoder.encode(JSON.stringify({
+          tier: "base-container",
+          needsDaclAugmentation: false,
+          warnings: [],
+        })),
+        stderr: new Uint8Array(),
+      }
+    }
+    return ok()
+  })
+  const setup = await probeSandbox({
+    runner,
+    platform: "win32",
+    cwd: "C:\\ws",
+    mxcExec: "C:\\tools\\wxc-exec.exe",
+    mxcContract: "1.0.0",
+    mxcRunner: MXC_RUNNER,
+    env: WIN_ENV,
+  })
+  assertEquals(setup.verdict.available, true)
+  assertEquals(setup.verdict.backend, "mxc")
+  assertEquals(setup.backend?.name, "mxc")
+  assertEquals(setup.backend?.enforcement("workspace-write"), "partial")
+  assertEquals(setup.backend?.enforcement("read-only"), "partial")
+  assertEquals(setup.backend?.enforcement("full"), "none")
+  // Dos pasos: 1) wxc-exec --probe, 2) mxc-runner read-only con cmd.exe.
+  assertEquals(runner.specs.length, 2)
+  assertEquals(runner.specs[0].command, "C:\\tools\\wxc-exec.exe")
+  assertEquals(runner.specs[0].args, ["--probe"])
+  assertEquals(runner.specs[0].env, WIN_ENV)
+  assertEquals(runner.specs[1].command, MXC_RUNNER.command)
+  assertEquals(runner.specs[1].args.includes("--mode"), true)
+  assertEquals(runner.specs[1].args.includes("read-only"), true)
+  assertEquals(runner.specs[1].args.includes("cmd.exe"), true)
+})
+
+Deno.test("Windows rechaza DACL fallback y wxc-host-prep en el paso 1 sin lanzar paso 2", async () => {
+  const daclRunner = new FakeRunner(() => ({
+    code: 0,
+    stdout: encoder.encode(JSON.stringify({
+      tier: "appcontainer-dacl",
+      needsDaclAugmentation: true,
+    })),
+    stderr: new Uint8Array(),
+  }))
+  const dacl = await probeSandbox({
+    runner: daclRunner,
+    platform: "win32",
+    cwd: "C:\\ws",
+    mxcRunner: MXC_RUNNER,
+    env: WIN_ENV,
+  })
+  assertEquals(dacl.verdict.available, false)
+  assertEquals(dacl.backend, undefined)
+  assertEquals(dacl.verdict.reason?.includes("DACL"), true)
+  assertEquals(dacl.verdict.reason?.includes("RORQUAL_MXC_EXEC"), true)
+  assertEquals(daclRunner.specs.length, 1)
+
+  const missingExec = new FakeRunner(() => {
+    throw new Error("NotFound: wxc-exec.exe")
+  })
+  const missing = await probeSandbox({
+    runner: missingExec,
+    platform: "windows",
+    cwd: "C:\\ws",
+    mxcRunner: MXC_RUNNER,
+  })
+  assertEquals(missing.verdict.available, false)
+  assertEquals(missing.verdict.reason?.includes("wxc-exec.exe"), true)
+  assertEquals(missingExec.specs.length, 1)
+})
+
+Deno.test("Windows falla cerrado si el paso 2 falla o si el cwd es UNC/WSL", async () => {
+  const step2Fail = new FakeRunner((spec) =>
+    spec.args.includes("--probe")
+      ? {
+        code: 0,
+        stdout: encoder.encode('{"tier":"base-container","needsDaclAugmentation":false}'),
+        stderr: new Uint8Array(),
+      }
+      : fail("unsupported schema version 1.0.0")
+  )
+  const failed = await probeSandbox({
+    runner: step2Fail,
+    platform: "win32",
+    cwd: "C:\\ws",
+    mxcRunner: MXC_RUNNER,
+    env: WIN_ENV,
+  })
+  assertEquals(failed.verdict.available, false)
+  assertEquals(failed.backend, undefined)
+  assertEquals(failed.verdict.reason?.includes("unsupported schema version 1.0.0"), true)
+  assertEquals(step2Fail.specs.length, 2)
+
+  const uncRunner = new FakeRunner()
+  const unc = await probeSandbox({
+    runner: uncRunner,
+    platform: "win32",
+    cwd: "\\\\wsl.localhost\\Ubuntu\\home\\user",
+    mxcRunner: MXC_RUNNER,
+  })
+  assertEquals(unc.verdict.available, false)
+  assertEquals(unc.verdict.reason?.includes("UNC, WSL, or device path"), true)
+  assertEquals(uncRunner.specs.length, 0)
 })
 
 Deno.test("el binario personalizado viaja al probe y al backend", async () => {
