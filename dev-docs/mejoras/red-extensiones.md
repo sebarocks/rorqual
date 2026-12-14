@@ -6,7 +6,7 @@
 | Estado    | **Implementado (noviembre de 2026).** Allowlist opcional (ausente = todos), `web` montado con `web: true` y autorización por llamada. Queda pendiente el sandbox de red y la aprobación en el árbol del proceso   |
 | Ámbito    | Control de red de la capacidad `web`, de la tool `http_fetch` y de las extensiones; comparación con el corpus de `research/`                                                                                      |
 | Evidencia | Código de `rorqual/`, `hosts/` y `launcher/`; `research/codex`, `research/deepseek-harness`, `research/opencode`, `research/kilocode`; [`comparativa-harnesses.md`](../../research/comparativa-harnesses.md) §3.3 |
-| Relación  | [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md), [`extensiones-en-escala.md`](extensiones-en-escala.md), [`confianza.md`](../../dev-docs/confianza.md), **P35** y **P39**                                                 |
+| Relación  | [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md), [`extensiones-en-escala.md`](extensiones-en-escala.md), [`confianza.md`](../../dev-docs/confianza.md), **P35** y **P39**                         |
 
 ## 0. Cómo leerlo
 
@@ -157,10 +157,11 @@ Hecho:
 - `webProvider` ya no exige allowlist; el servicio expone `["*"]` cuando no hay tope.
 - `web.ts` autoriza **toda** petición: `web.fetch` o `web.mutate` según el método.
 - `web: true` monta `web` y `web-tools` en la composición; `kinds` incluye las dos clases.
-- `hosts/deno`, `hosts/node` y `hosts/bun` montan `web` abierto.
+- `hosts/deno` y `hosts/node` (que también sirve Bun) montan `web` abierto.
 - `http_fetch` dice que la red es abierta y que toda petición pide autorización.
 - Pruebas: allowlist opcional, `GET` autorizado, `GET` denegado, host arbitrario.
-- Documentación: [`guia-uso.md`](../../dev-docs/guia-uso.md), [`confianza.md`](../../dev-docs/confianza.md) y esta nota.
+- Documentación: [`docs/capacidades.md`](../../docs/capacidades.md),
+  [`confianza.md`](../../dev-docs/confianza.md) y esta nota.
 
 Pendiente:
 
@@ -187,12 +188,12 @@ declare, es una puerta que la sesión abre y la persona autoriza.
 
 ## 9. Relación
 
-- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §6 y D145: la allowlist como decisión del
-  entrypoint; esta nota propone cambiar el default, no el principio de que la capacidad se monta o
-  no se monta.
+- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §6 y D145: la allowlist como
+  decisión del entrypoint; esta nota propone cambiar el default, no el principio de que la capacidad
+  se monta o no se monta.
 - [`extensiones-en-escala.md`](extensiones-en-escala.md) §2: las claves con autoridad; `web` es una
   puerta, no un dato.
-- [`confianza.md`](../../dev-docs/confianza.md) y **P35**: la red del proceso sigue abierta; la contención real
-  es el contenedor.
+- [`confianza.md`](../../dev-docs/confianza.md) y **P35**: la red del proceso sigue abierta; la
+  contención real es el contenedor.
 - [`comparativa-harnesses.md`](../../research/comparativa-harnesses.md) §3.3: las cinco posturas de
   confianza del corpus y dónde cae Rorqual.

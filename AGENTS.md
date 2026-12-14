@@ -4,7 +4,7 @@ Este repositorio separa la documentación de usuario de la documentación de des
 
 ## Dónde está cada cosa
 
-- `docs/` — documentación de usuario: guías breves que se amplían después de 0.1.0.
+- `docs/` — documentación de usuario vigente: guías de uso, capacidades, proveedores y versiones.
 - `dev-docs/` — registro de desarrollo y material provisional: guías, proceso, diseño, decisiones,
   planes, notas y archivo histórico.
 - `.scratch/` — evidencia temporal de smokes y revisiones; no es código del proyecto.
@@ -17,8 +17,8 @@ Este repositorio separa la documentación de usuario de la documentación de des
 2. Lee [`dev-docs/metodologia.md`](dev-docs/metodologia.md).
 3. Si existe, busca el corte o el frente activo en `dev-docs/cortes/` o `dev-docs/frentes/`; el
    trabajo se registra en `dev-docs/development-log.md`.
-4. Consulta la decisión (`D`) que gobierna el área en [`dev-docs/decisiones.md`](dev-docs/decisiones.md);
-   el log solo la menciona y no registra estado.
+4. Consulta la decisión (`D`) que gobierna el área en
+   [`dev-docs/decisiones.md`](dev-docs/decisiones.md); el log solo la menciona y no registra estado.
 
 ## Reglas
 

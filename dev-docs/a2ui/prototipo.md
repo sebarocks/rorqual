@@ -2,11 +2,11 @@
 
 ## Metadatos
 
-| Campo     | Valor                                                                                                                                                                                                     |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado    | **Vigente (D288–D306).** Contrato aceptado; cortes 1–5 cerrados y shell cerrado (D306). El prototipo sigue fuera del plan del nivel 3.                                                                    |
-| Ámbito    | Renderer vanilla en el cliente de la composición `web-a2ui`, shell de la página, catálogo de producto y el canal por el que una superficie llega y se congela.                                            |
-| No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una composición `web-a2ui` de primera parte, en paralelo al modo `web-basic`, no una capacidad suya.        |
+| Campo     | Valor                                                                                                                                                                                                                                         |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado    | **Vigente (D288–D306).** Contrato aceptado; cortes 1–5 cerrados y shell cerrado (D306). El prototipo sigue fuera del plan del nivel 3.                                                                                                        |
+| Ámbito    | Renderer vanilla en el cliente de la composición `web-a2ui`, shell de la página, catálogo de producto y el canal por el que una superficie llega y se congela.                                                                                |
+| No toca   | Stroma, el núcleo ni el perfil. El transporte existente (SSE + POST) se usa tal cual; A2UI es una composición `web-a2ui` de primera parte, en paralelo al modo `web-basic`, no una capacidad suya.                                            |
 | Evidencia | [Especificación A2UI v1.0](https://a2ui.org/specification/v1.0-a2ui/), [esquemas v1.0](https://a2ui.org/specification/v1.0/schemas/), la [especificación del kit](kit.md) con su contrato de temas v2 y el campo aditivo `toolResult` (D257). |
 
 ---
@@ -43,12 +43,11 @@ consume los mismos `toolResult` y snapshots que los cortes 2–5. Su aceptación
 El protocolo es el de A2UI v1.0: **no inventamos sobre**. Lo que añadimos vive en el transporte
 (tool result, SSE) y en el producto (congelado, aprobación), y se marca como tal.
 
-**El modo es una composición de primera parte.** `web-a2ui` vive en
-[`launcher/src/modes/web-a2ui.ts`](../../launcher/src/modes/web-a2ui.ts), se registra en
-`defaultModes` y sirve su propio cliente en `web/a2ui/`; sus rutas son `/` → `/a2ui/` y
-`/a2ui/catalog.json`. El modo `web-basic` no se toca: conserva su cliente, su fallback y su tabla de
-assets. La raíz del modo redirige al shell para que el enlace de lanzamiento aterrice en el cliente
-correcto.
+**El modo es una composición de primera parte.** `web-a2ui` comparte la fábrica de
+[`launcher/src/modes/web.ts`](../../launcher/src/modes/web.ts), se registra en `defaultModes` y
+sirve su propio cliente en `web/a2ui/`; sus rutas son `/` → `/a2ui/` y `/a2ui/catalog.json`. El modo
+`web-basic` no se toca: conserva su cliente, su fallback y su tabla de assets. La raíz del modo
+redirige al shell para que el enlace de lanzamiento aterrice en el cliente correcto.
 
 ### 2.1 Mensajes
 
@@ -559,16 +558,16 @@ A2UI quedaron fuera de ese plan, y el prototipo es un camino aparte, no una entr
 **Criterio:** una decisión histórica no se reescribe. Se supera con una decisión nueva en el log y
 se deja el puntero donde el texto anterior engañaría. **Estado: aplicado (D288).**
 
-| Documento                                               | Qué cambia                                                                                                      |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| [`README.md`](../../README.md)                          | «visión (no comprometida)» → «visión y contrato del prototipo»                                                  |
-| [`docs/README.md`](../README.md)                        | fila del índice: «Idea no comprometida» → «Prototipo en curso; contrato fijado»                                 |
-| [`dev-docs/a2ui/README.md`](README.md)                      | estado y tabla de documentos: el prototipo pasa a segundo documento y a «en curso»                              |
-| [`ui-generativa.md`](ui-generativa.md)                  | metadatos `Estado`/`Evidencia`; §11: A2UI sigue fuera del nivel 3, con puntero al prototipo                     |
-| [`nivel-3.md`](../nivel-3.md)                           | **no** se reescriben N3-6 ni el registro de D204/D206/D220; una nota en N3-6 y en el cierre apunta al prototipo |
-| [`niveles-plugin-first.md`](../niveles-plugin-first.md) | §7.3 y la pregunta 6: «no la compromete» → «el prototipo la explora aparte»                                     |
-| [`serve-plugin-first.md`](../serve-plugin-first.md)     | «idea distinta y no comprometida» → puntero al prototipo                                                        |
-| [`mejoras/modo-tui.md`](../mejoras/modo-tui.md)         | «visión del modo web; no…» → puntero al prototipo                                                               |
+| Documento                                                       | Qué cambia                                                                                                      |
+| --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| [`README.md`](../../README.md)                                  | «visión (no comprometida)» → «visión y contrato del prototipo»                                                  |
+| [`docs/README.md`](../README.md)                                | fila del índice: «Idea no comprometida» → «Prototipo en curso; contrato fijado»                                 |
+| [`dev-docs/a2ui/README.md`](README.md)                          | estado y tabla de documentos: el prototipo pasa a segundo documento y a «en curso»                              |
+| [`ui-generativa.md`](ui-generativa.md)                          | metadatos `Estado`/`Evidencia`; §11: A2UI sigue fuera del nivel 3, con puntero al prototipo                     |
+| [`nivel-3.md`](../nivel-3.md)                                   | **no** se reescriben N3-6 ni el registro de D204/D206/D220; una nota en N3-6 y en el cierre apunta al prototipo |
+| [`niveles-plugin-first.md`](../niveles-plugin-first.md)         | §7.3 y la pregunta 6: «no la compromete» → «el prototipo la explora aparte»                                     |
+| [`serve-plugin-first.md`](../serve-plugin-first.md)             | «idea distinta y no comprometida» → puntero al prototipo                                                        |
+| [`mejoras/modo-tui.md`](../mejoras/modo-tui.md)                 | «visión del modo web; no…» → puntero al prototipo                                                               |
 | [`cliente-web-borrador.md`](../archive/cliente-web-borrador.md) | histórico: no se reescribe; su sección de ideas no comprometidas ya apunta a la nota                            |
-| [`development-log.md`](../development-log.md)           | histórico: no se reescribe; se añade la decisión nueva que abre el prototipo                                    |
-| Este documento                                          | `Estado`: de «Propuesta» a «Vigente»                                                                            |
+| [`development-log.md`](../development-log.md)                   | histórico: no se reescribe; se añade la decisión nueva que abre el prototipo                                    |
+| Este documento                                                  | `Estado`: de «Propuesta» a «Vigente»                                                                            |

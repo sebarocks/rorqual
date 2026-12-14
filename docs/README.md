@@ -1,7 +1,7 @@
 # Documentación de Rorqual
 
-Guías de uso de Rorqual. Son breves y se amplían después de 0.1.0. El registro de desarrollo, las
-decisiones y el método están en [`../dev-docs/`](../dev-docs/README.md).
+Guías de uso de Rorqual. El registro de desarrollo, las decisiones y el método están en
+[`../dev-docs/`](../dev-docs/README.md).
 
 ## Guías
 
@@ -18,8 +18,7 @@ decisiones y el método están en [`../dev-docs/`](../dev-docs/README.md).
 
 ## Referencia
 
-El detalle operativo completo está en [`../dev-docs/guia-uso.md`](../dev-docs/guia-uso.md). Los
-documentos de diseño que describen las superficies y los contratos viven en
+Los documentos de diseño que describen las superficies y los contratos viven en
 [`../dev-docs/`](../dev-docs/README.md):
 
 - [`../dev-docs/modo-serve.md`](../dev-docs/modo-serve.md): `serve` y `web-basic`.

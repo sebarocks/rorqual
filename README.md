@@ -83,6 +83,7 @@ deno run examples/agent.ts      # loop del agente con un LLM simulado
 
 ```text
 El resultado es 42.
+Transcripción:
   user: ¿Cuánto es 20 + 22?
   assistant: Voy a sumar los dos números.
   tool: 42
@@ -104,21 +105,21 @@ El resultado es 42.
 - Sesiones JSONL con versión, agrupación por workspace, `fork`, `clone`, cuarentena y recarga.
 - Aprobación `allow`/`deny`/`ask`, reglas por workspace, auditoría y modo automático.
 - Contención `read-only`, `workspace-write` y `full`; en Linux, `workspace-write` envuelve los
-  procesos de `run_command` en `bwrap`.
+  procesos de `run_command` en `bwrap`, y en Windows 11 24H2+ usa Microsoft MXC.
 - Superficies: CLI, HTTP+SSE, cliente web, ACP y librería.
 
 ## Superficies
 
-| Modo        | Qué hace                                                                 |
-| ----------- | ------------------------------------------------------------------------ |
-| `repl`      | CLI interactiva con historial, aprobaciones y comandos.                  |
-| `ask`       | Una pregunta; no crea sesión ni usa tools.                               |
-| `serve`     | API HTTP+SSE con bearer token.                                           |
+| Modo        | Qué hace                                                                    |
+| ----------- | --------------------------------------------------------------------------- |
+| `repl`      | CLI interactiva con historial, aprobaciones y comandos.                     |
+| `ask`       | Una pregunta; no crea sesión ni usa tools.                                  |
+| `serve`     | API HTTP+SSE con bearer token.                                              |
 | `web-basic` | API y cliente web en el mismo origen, con cookie. Incluido en el CLI.       |
 | `web-a2ui`  | Cliente web con superficies A2UI y la tool `render_ui`. Incluido en el CLI. |
-| `acp`       | Agente para editores que hablan ACP.                                     |
-| `profile`   | Instala, retira o recolecta artefactos de un perfil.                     |
-| `config`    | Configura proveedores y el modelo predeterminado.                        |
+| `acp`       | Agente para editores que hablan ACP.                                        |
+| `profile`   | Instala, retira o recolecta artefactos de un perfil.                        |
+| `config`    | Configura proveedores y el modelo predeterminado.                           |
 
 `repl`, `web-basic` y `acp` aplican el perfil `dev` cuando no se pasa `--profile`; `web-a2ui` aplica
 `a2ui`. `ask`, `serve` y `profile` arrancan en `minimal` salvo que se elija otro perfil.
@@ -132,7 +133,8 @@ El resultado es 42.
 | Bun                 | sí     | sí         | `Bun.spawn`/`serve`/`stdin`/`env`; el resto desde Node.                        |
 | Workers / navegador | sí     | no         | Núcleo y contrato `FsBackend`; backend R2/OPFS no implementado. MCP solo HTTP. |
 
-No hay dependencias externas de runtime. Los tests usan `@std/assert`.
+No hay dependencias externas obligatorias de runtime; los tests usan `@std/assert`. En Windows,
+`@rorqual/harness-node` declara `@microsoft/mxc-sdk` como dependencia opcional para el sandbox MXC.
 
 Un runtime sin procesos no puede ofrecer `run_command`. Eso es una capacidad no disponible, no un
 fallo de portabilidad. Cada plataforma declara sus capacidades y el contrato comprueba que las
@@ -163,8 +165,10 @@ composición completa de `serve` está en [`dev-docs/modo-serve.md`](dev-docs/mo
 - La suite completa bajo Bun está pendiente por `@std/assert`; los contratos de plataforma y de
   modos sí corren con `bun:test`.
 - No hay backend `FsBackend` para R2 u OPFS.
-- No hay puerto de `sandbox` en las plataformas. En Linux, `workspace-write` usa `bwrap`; en otros
-  sistemas no hay contención de procesos.
+- No hay puerto de `sandbox` en las plataformas. La contención de procesos la aporta el host: en
+  Linux, `workspace-write` usa `bwrap` (grado `full`); en Windows 11 24H2+ usa Microsoft MXC (grado
+  `partial`). En macOS y en Windows 10 o Windows 11 anteriores a 24H2 no hay contención nativa y los
+  modos que la prometen fallan cerrados.
 - La red de los procesos de `run_command` no está contenida.
 
 ## Documentación
@@ -180,7 +184,6 @@ La documentación de usuario está en [`docs/`](docs/README.md):
   aprobación y contención.
 - [`docs/plataformas.md`](docs/plataformas.md): Deno, Node, Bun y el contrato de puertos.
 - [`docs/versiones.md`](docs/versiones.md): compatibilidad y migración entre versiones.
-- [`dev-docs/guia-uso.md`](dev-docs/guia-uso.md): referencia operativa completa.
 - [`dev-docs/decisiones.md`](dev-docs/decisiones.md): decisiones del proyecto.
 - [`dev-docs/development-log.md`](dev-docs/development-log.md): registro de trabajo.
 - [`dev-docs/metodologia.md`](dev-docs/metodologia.md): método de desarrollo.

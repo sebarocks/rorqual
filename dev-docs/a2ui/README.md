@@ -9,29 +9,30 @@ contrato del prototipo, sistema de diseño y su especificación.
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`ui-generativa.md`](ui-generativa.md) | La nota: shell construido, superficies inline, congelado, sistema de diseño, contrato y persistencia. Visión de producto con lo implementado señalado.                                                  |
 | [`prototipo.md`](prototipo.md)         | Contrato de datos vigente (D288–D306), conforme a A2UI v1.0: mensajes, catálogo v1, canal, congelado persistido, shell y los cinco cortes, con el estado de cada uno; el reenvío `@ui:` queda diferido. |
-| [`kit.md`](kit.md)                     | Especificación del kit: tokens de forma, contrato de temas v2 (dieciocho roles), invariantes de contraste, procedencia y versionado.                                                               |
+| [`kit.md`](kit.md)                     | Especificación del kit: tokens de forma, contrato de temas v2 (dieciocho roles), invariantes de contraste, procedencia y versionado.                                                                    |
 
 El kit es una especificación, no un artefacto de exploración: sus tokens y su contrato de color
-viven en el cliente servido —`web/a2ui/themes.css`, `web/basic/themes.css`, `web/basic/themes.js` y
-los dos `styles.css`— y su significado está en [`kit.md`](kit.md). El material de estudio que llevó
-hasta ellos no se versiona y no se cita como evidencia.
+viven en la capa compartida `web/ui/lib/` (`tokens.css`, `themes.css`, `themes.js`, `theme.js`,
+`theme-settings.css`, `theme-settings.js` y `kit.css`) y en los dos `styles.css` de los clientes; su
+significado está en [`kit.md`](kit.md). El material de estudio que llevó hasta ellos no se versiona
+y no se cita como evidencia.
 
 ## Estado
 
 **Prototipo cerrado con contrato fijado (D288–D306).** A2UI sigue fuera del plan del nivel 3
 (D204/D206/D220); lo que cambia es que el camino paralelo ya tiene contrato de datos, un prototipo
-en cortes, un **shell** y una **composición de primera parte** (`launcher/src/modes/web-a2ui.ts`)
-con cliente propio en `web/a2ui/`. El modo `web-basic` conserva su cliente, su fallback y su tabla
-de assets; el módulo compartido de markdown gana la marca `@ui:` de forma aditiva. El contrato vive
-en [`prototipo.md`](prototipo.md) y es conforme a A2UI v1.0.
+en cortes, un **shell** y una **composición de primera parte** (`launcher/src/modes/web.ts`) con
+cliente propio en `web/a2ui/`. El modo `web-basic` conserva su cliente, su fallback y su tabla de
+assets; el módulo compartido de markdown gana la marca `@ui:` de forma aditiva. El contrato vive en
+[`prototipo.md`](prototipo.md) y es conforme a A2UI v1.0.
 
 **Corte 2 cerrado (D291, D292).** El cliente ya dibuja superficies reales del fixture con un
 renderer vanilla en `web/a2ui/lib/a2ui/renderer.js`: reconciliación por instancia, dos vías del data
 model, `@checks`, plantillas con `@index`, congelado con `inert` y rechazo visible con código y
-`path`. Las seis funciones del catálogo viven en `functions.js`. Los cinco temas v2 se sirven desde
-`web/a2ui/themes.css`, el contrato de color que especifica [`kit.md`](kit.md); el modo `web-basic`
-incorporó el mismo contrato en D297 (`web/basic/themes.css`, `web/basic/themes.js` y la pestaña Tema
-de Ajustes).
+`path`. Las seis funciones del catálogo viven en `functions.js`. Los cinco temas v2 viven en la capa
+compartida `web/ui/lib/themes.css` (y `themes.js`), el contrato de color que especifica
+[`kit.md`](kit.md); `web-basic` y `web-a2ui` comparten ese contrato y la pestaña Tema de Ajustes
+(D297, D318, D320).
 
 **Corte 3 cerrado (D293, D294).** El agente ya dibuja superficies reales: la tool `render_ui`
 (`launcher/src/a2ui/tool.ts`) valida el lote contra el catálogo con un store por sesión y devuelve
@@ -85,8 +86,8 @@ una tarjeta por llamada, cada autorización queda auditada en el `.jsonl` con `d
 ## Relación
 
 - [`modo-serve.md`](../modo-serve.md) — `serve` y `web-basic` como composiciones de plugins.
-- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) — artefactos, perfil, aprobación y recarga: el
-  sustrato de las recetas y su aprobación.
+- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) — artefactos, perfil, aprobación y
+  recarga: el sustrato de las recetas y su aprobación.
 - [`niveles-plugin-first.md`](../niveles-plugin-first.md) — nivel 3 vigente e implementado; nivel 2
   histórico.
 - [`dev-docs/README.md`](../README.md) — índice y estado de los documentos de desarrollo.

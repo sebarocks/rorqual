@@ -452,9 +452,8 @@ ejecución.
 de Stroma y el harness de Rorqual no nombran ningún host: los paquetes de plataforma son el único
 sitio donde eso ocurre. Deno conserva dos papeles —runtime de desarrollo y de referencia, y
 plataforma de primera clase—, pero ninguno de los dos define el núcleo. Para el uso diario,
-[`guia-node.md`](../dev-docs/guia-node.md) y [`guia-bun.md`](../dev-docs/guia-bun.md) reúnen la
-composición y los comandos de cada runtime sin necesidad de Deno, con lo que todavía no funciona
-marcado.
+[`uso-node.md`](../docs/uso-node.md) y [`uso-bun.md`](../docs/uso-bun.md) reúnen la composición y
+los comandos de cada runtime sin necesidad de Deno, con lo que todavía no funciona marcado.
 
 **Fase 0 y Fase 1.** El núcleo de Stroma quedó sin `Deno`, `process`, `node:` ni `Bun`, y el único
 cambio de comportamiento es el default de `LoaderOptions.base`.
@@ -518,11 +517,11 @@ sesiones): dos copias de `node:fs` solo darían dos sitios donde divergir.
   completa bajo Bun sigue pendiente: sus tests importan `@std/assert` (JSR) y Bun no lo resuelve sin
   publicar el paquete.
 - **Arranque por runtime (M15).** Cada runtime tiene su arnés en `hosts/<runtime>/` con los puertos,
-  el registro de modos y el driver; los modos `ask`, `profile`, `repl`, `serve` y `web` se ejecutan
-  con `deno task example:<runtime>:<modo>`. El árbol raíz lo monta el lanzador una sola vez, así que
-  ya no hay cuatro copias por plataforma. La forma de librería (`examples/agent.ts`,
-  `examples/hello.ts`) sigue siendo host-free y se comparte; la portabilidad del arranque la
-  demuestra `test:modes:<runtime>`, no los ejemplos.
+  el registro de modos y el driver; los modos `ask`, `profile`, `repl`, `serve`, `web-basic` y
+  `web-a2ui` se ejecutan con las tareas `example:<runtime>:*`. El árbol raíz lo monta el lanzador
+  una sola vez, así que ya no hay cuatro copias por plataforma. La forma de librería
+  (`examples/agent.ts`, `examples/hello.ts`) sigue siendo host-free y se comparte; la portabilidad
+  del arranque la demuestra `test:modes:<runtime>`, no los ejemplos.
 - **Sintaxis erasable (23 de octubre de 2026).** `FiberState` pasó de `enum` a objeto constante con
   tipo unión y se quitaron las parameter properties de los tests; `deno task test:node` ya no usa
   `--experimental-transform-types`. La suite completa corre en Node 24.15 y 26.12 (408/408), y

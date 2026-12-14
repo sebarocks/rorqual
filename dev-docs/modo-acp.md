@@ -6,7 +6,7 @@
 | Ficha            | M21 de [`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L566).                                                                                                                                                                                                                                              |
 | Ámbito           | Un modo `acp` del lanzador y una superficie de transporte del harness; nada de `@rorqual/stroma`.                                                                                                                                                                                                                  |
 | Contratos nuevos | `AcpServer` (componente), `diagnostics` (puerto opcional del lanzador) y, si se aprueba, `toolCallId` en `ToolExecutionRequest`/`ApprovalRequest`.                                                                                                                                                                 |
-| No toca          | `@rorqual/stroma`, el formato de sesión, el pipeline de tools y el catálogo de plugins de `serve`/`web`.                                                                                                                                                                                                           |
+| No toca          | `@rorqual/stroma`, el formato de sesión, el pipeline de tools y el catálogo de plugins de `serve` y los modos web.                                                                                                                                                                                                 |
 | Documentos       | [`lanzador.md`](archive/lanzador.md) (modos y costuras), [`plugin-first.md`](plugin-first.md) (D131), [`niveles-plugin-first.md`](niveles-plugin-first.md) (nivel 3, Anexo A), [`modo-serve.md`](modo-serve.md) (transporte como plugins).                                                                         |
 | Verificación     | `deno task verify` en 0, contrato de modos extendido y un smoke que habla JSON-RPC crudo contra un `acp` real.                                                                                                                                                                                                     |
 
@@ -20,9 +20,10 @@ propias no consumen numeración `Q`.
 ## 1. Propósito
 
 Un editor (Zed y cualquier cliente ACP) arranca un agente como proceso hijo y habla con él JSON-RPC
-por `stdin`/`stdout`. Rorqual hoy no puede ser ese hijo: sus transportes son `serve`/`web` (HTTP y
-SSE) y `repl` (terminal). El objetivo es que un editor muestre sesiones, streaming, llamadas de
-tools, diffs y aprobaciones de Rorqual sin que el usuario abra una terminal.
+por `stdin`/`stdout`. Rorqual hoy no puede ser ese hijo: sus transportes son `serve` y los modos web
+(`web-basic`/`web-a2ui`, HTTP y SSE) y `repl` (terminal). El objetivo es que un editor muestre
+sesiones, streaming, llamadas de tools, diffs y aprobaciones de Rorqual sin que el usuario abra una
+terminal.
 
 La comparación de [`mejoras-pendientes.md`](archive/mejoras-pendientes.md#L94) marca ACP como una
 carencia frente a DSH y OpenCode, y el lanzador lo anticipó como modo futuro
@@ -39,22 +40,22 @@ pequeña y DSH ya demuestra que un servidor útil cabe en un subconjunto estánd
 propias. Se implementa **solo ACP v1 estable**, sin extensiones `unstable` y sin métodos de cliente
 que Rorqual no necesita.
 
-| Punto del protocolo                                                 | Decisión                                                                                                                 |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `session/new`, `session/prompt`, `session/cancel`, `session/update` | Obligatorias de la base.                                                                                                 |
-| `sessionCapabilities.list`                                          | Sí (`sessionStore.groups()`).                                                                                            |
-| `sessionCapabilities.resume`                                        | Sí (`sessionStore.open`).                                                                                                |
-| `sessionCapabilities.close`                                         | Sí (`ManagedSession.dispose`); idempotente, como pide el protocolo.                                                      |
-| `sessionCapabilities.delete`                                        | Sí (`sessionStore.remove`).                                                                                              |
-| `sessionCapabilities.fork`                                          | **No existe en ACP v1**: el protocolo no tiene `session/fork`. `fork` y `clone` del store siguen siendo de `repl`/`web`. |
-| `sessionCapabilities.additionalDirectories`                         | No: una raíz por proceso (§4.1).                                                                                         |
-| `sessionCapabilities.systemPrompt`                                  | No: un `systemPrompt` no nulo se rechaza con `invalid_params`.                                                           |
-| `loadSession`                                                       | Sí: `session/load` monta la sesión y **reenvía** el historial como actualizaciones antes de responder (M21.6, D191).     |
-| `promptCapabilities.embeddedContext`                                | Sí: `resource_link` y recursos embebidos se aplanan a texto.                                                             |
-| `promptCapabilities.image` / `audio`                                | **No**: el mensaje es `content: string`.                                                                                 |
-| `mcpCapabilities`                                                   | **No**: MCP se monta en la raíz, no por sesión; los `mcpServers` del cliente se ignoran con aviso (§4.2, D187).          |
-| `session/set_mode`                                                  | No: el modo de ejecución es fijo al crear la sesión.                                                                     |
-| `session/set_config_option`                                         | No: no hay catálogo de modelos (la ruta del LLM la fija el arranque).                                                    |
+| Punto del protocolo                                                 | Decisión                                                                                                                           |
+| ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `session/new`, `session/prompt`, `session/cancel`, `session/update` | Obligatorias de la base.                                                                                                           |
+| `sessionCapabilities.list`                                          | Sí (`sessionStore.groups()`).                                                                                                      |
+| `sessionCapabilities.resume`                                        | Sí (`sessionStore.open`).                                                                                                          |
+| `sessionCapabilities.close`                                         | Sí (`ManagedSession.dispose`); idempotente, como pide el protocolo.                                                                |
+| `sessionCapabilities.delete`                                        | Sí (`sessionStore.remove`).                                                                                                        |
+| `sessionCapabilities.fork`                                          | **No existe en ACP v1**: el protocolo no tiene `session/fork`. `fork` y `clone` del store siguen siendo de `repl` y los modos web. |
+| `sessionCapabilities.additionalDirectories`                         | No: una raíz por proceso (§4.1).                                                                                                   |
+| `sessionCapabilities.systemPrompt`                                  | No: un `systemPrompt` no nulo se rechaza con `invalid_params`.                                                                     |
+| `loadSession`                                                       | Sí: `session/load` monta la sesión y **reenvía** el historial como actualizaciones antes de responder (M21.6, D191).               |
+| `promptCapabilities.embeddedContext`                                | Sí: `resource_link` y recursos embebidos se aplanan a texto.                                                                       |
+| `promptCapabilities.image` / `audio`                                | **No**: el mensaje es `content: string`.                                                                                           |
+| `mcpCapabilities`                                                   | **No**: MCP se monta en la raíz, no por sesión; los `mcpServers` del cliente se ignoran con aviso (§4.2, D187).                    |
+| `session/set_mode`                                                  | No: el modo de ejecución es fijo al crear la sesión.                                                                               |
+| `session/set_config_option`                                         | No: no hay catálogo de modelos (la ruta del LLM la fija el arranque).                                                              |
 
 Las claves de `agentCapabilities` viajan como objetos
 —`{ close: {}, list: {}, resume: {}, delete: {} }` y
@@ -187,11 +188,11 @@ imprimiría en medio del protocolo antes de que exista una conexión.
 
 **Decisión (D185).** Un puerto opcional `diagnostics?: (line: string) => void` en `LauncherPorts`,
 que los tres arneses resuelven a `console.error`, y **es el canal de todo el lanzador**: `launch.ts`
-lo prefiere y cae en `output` cuando no está, así que `repl`, `serve` y `web` no cambian ni una
-línea. El modo `acp` aporta `diagnostics` y deja `output` para frames. `--help` y `--show` siguen
-por `output` en todos los modos: un editor no los pasa, y esconderlos rompería la CLI. Una prueba
-compara `stdout` exacto durante un turno completo con tools y aprobación, y falla si aparece una
-línea que no sea JSON-RPC válido.
+lo prefiere y cae en `output` cuando no está, así que `repl`, `serve` y los modos web no cambian ni
+una línea. El modo `acp` aporta `diagnostics` y deja `output` para frames. `--help` y `--show`
+siguen por `output` en todos los modos: un editor no los pasa, y esconderlos rompería la CLI. Una
+prueba compara `stdout` exacto durante un turno completo con tools y aprobación, y falla si aparece
+una línea que no sea JSON-RPC válido.
 
 ### 4.5 Plazos de aprobación (dificultad baja)
 
@@ -412,7 +413,8 @@ Sin dependencias nuevas, salvo el cliente crudo del smoke, que se escribe en el 
 
 ## 10. No objetivos
 
-- Servir HTTP desde `acp`: no hay segundo principal ni API remota; para eso están `serve`/`web`.
+- Servir HTTP desde `acp`: no hay segundo principal ni API remota; para eso están `serve` y los
+  modos web.
 - Delegar `fs` o `terminal` al cliente: la contención es una invariante, no una preferencia.
 - MCP por sesión, `cwd` por sesión y catálogo de modelos: son capacidades, no transporte.
 - Sustituir el cliente web: ACP es un cliente de terceros, no un reemplazo.

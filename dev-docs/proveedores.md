@@ -21,7 +21,8 @@ protocolo.
 > completa desde models.dev cuando falta o es inválida, la detección de variables es explícita y se
 > importa al almacén, y hay un modo `config` más onboarding web. Las secciones que describen
 > `openai-compatible` o las rutas de los hosts como estado vigente se leen como el estado anterior
-> al rediseño; la configuración actual vive en `<home>/providers.json`.
+> al rediseño; la configuración actual vive en `<config>/providers.json`
+> (`~/.config/rorqual/providers.json`).
 
 > **Numeración.** Una versión anterior de esta propuesta usaba D233–D242. Esos números ya están
 > tomados por el cierre de la Fase 16 (D233–D238) y por la etapa 27 (D240–D261), así que el diseño
@@ -279,8 +280,9 @@ Ese transporte es un camino de red propio: **no pasa por la allowlist ni por la 
 línea de auditoría y el transcript.
 
 El almacén `llm.cache` es un servicio namespaced del kernel sobre un puerto de archivos del host: en
-el despliegue, `<home>/providers/<ruta>/models.json`. La escritura es atómica (temporal y `rename`)
-y la hace el kernel **después** de validar el listado; un fallo de red o de esquema deja intacto el
+el despliegue, `<cache>/providers/<ruta>/models.json`
+(`~/.cache/rorqual/providers/<ruta>/models.json`). La escritura es atómica (temporal y `rename`) y
+la hace el kernel **después** de validar el listado; un fallo de red o de esquema deja intacto el
 snapshot anterior y la superficie no escribe.
 
 ### 5.5 Credenciales
@@ -300,11 +302,12 @@ cuenta como ausente. Sin ninguno de los tres, la llamada falla con `missing_cred
 nombre del almacén y todas las variables probadas. La ruta sigue registrada y el catálogo navegable
 (D278).
 
-El almacén vive en `<home>/credentials.json`, con permisos `0600` y escritura atómica, y **nunca en
-el workspace**, para que no se pueda commitear por accidente. `rorqual providers login <ruta>` pide
-el secreto sin eco y lo guarda; `providers logout <ruta>` lo borra. `providers list` y `--show`
-dicen si está configurada, de dónde viene —almacén, archivo o entorno— y si es escribible, nunca el
-valor (D281).
+El almacén vive en `<config>/credentials.json` (`~/.config/rorqual/credentials.json`), con permisos
+`0600` y escritura atómica, y **nunca en el workspace**, para que no se pueda commitear por
+accidente. `rorqual providers login <ruta>` pide el secreto sin eco y lo guarda;
+`providers logout
+<ruta>` lo borra. `providers list` y `--show` dicen si está configurada, de dónde
+viene —almacén, archivo o entorno— y si es escribible, nunca el valor (D281).
 
 **El almacén no es un servicio del árbol.** Lo recibe la raíz como dato del despliegue
 (`RootOptions.credentials`), lo usa el transporte y lo consultan `providers list` y `--show`; no se
@@ -466,7 +469,7 @@ commiteado con su hash. Es el piso: sin conexión, sin red y sin credencial, el 
 1. `rorqual providers list` publica el catálogo por ruta con su procedencia y el hash del snapshot.
 2. `rorqual providers connect <id>` (alias `refresh`) baja el listado vivo.
 3. `models.connect(id)` valida el esquema, calcula el hash y persiste en `llm.cache`
-   (`<home>/providers/<id>/models.json` con `fetchedAt`, `etag` y `hash`); la superficie muestra el
+   (`<cache>/providers/<id>/models.json` con `fetchedAt`, `etag` y `hash`); la superficie muestra el
    diff: modelos nuevos, retirados y cambios de contexto, precio o endpoints.
 4. El arranque nunca bloquea ni falla por red: usa el mejor snapshot disponible.
 5. La sesión registra el hash de catálogo en la cabecera, para que reabrirla no cambie de metadata
@@ -560,7 +563,7 @@ viejos. La primera versión publicada será la línea base para migrar de verdad
   `--show` cuando se declara como nodo. Que el perfil elija entre varios proveedores de primera
   parte es un registro chico de plugins de proceso, no un cambio en el cierre.
 - **Artefactos**: un dialecto de terceros es un artefacto con `mount: "profile"` que consume
-  `llm.dialects` y registra el suyo. Hoy el host de perfil solo se monta en `serve`/`web`
+  `llm.dialects` y registra el suyo. Hoy el host de perfil solo se monta en `serve` y los modos web
   ([`profile-surface.ts`](../launcher/src/profile-surface.ts#L1-L31)); para que funcione en `repl` y
   `acp` hay que montarlo en todos los modos (P52).
 - **Reglas de confianza**: el artefacto no fija endpoint ni credencial; el transporte exige mismo
@@ -619,7 +622,7 @@ framing `aws-eventstream`— queda en P50, sin cuenta de AWS con la que validarl
 | D278 | La credencial falla al usar                | `CredentialRef` con orden de variables; sin ninguna, `missing_credential` las nombra; la ruta sigue registrada y el catálogo navegable; reabrir sin plugin lee el historial y falla al correr.                                                                                                                                                                                            |
 | D279 | `providers` es un comando, no un modo      | `providers list` y `providers connect <id>` antes del modo; posicionales acotados a comandos; la superficie no escribe: `models.connect` persiste en `llm.cache`.                                                                                                                                                                                                                         |
 | D280 | El transporte no reintenta                 | Timeout, abort, framing y una línea de auditoría por petición, sin cuerpo ni aprobación por llamada; el reintento es una capacidad aparte. El sumidero de la línea es del host y solo se conecta con `--verbose` (D303).                                                                                                                                                                  |
-| D281 | Credenciales guardadas                     | `CredentialRef { store?, file?, env? }` resuelta en ese orden; almacén en `<home>/credentials.json` con `0600` y escritura atómica; `providers login`/`logout`; el almacén es puerto del host y nunca servicio del árbol; `--show` y `providers list` no muestran el valor; keychain y OAuth quedan en P57.                                                                               |
+| D281 | Credenciales guardadas                     | `CredentialRef { store?, file?, env? }` resuelta en ese orden; almacén en `<config>/credentials.json` con `0600` y escritura atómica; `providers login`/`logout`; el almacén es puerto del host y nunca servicio del árbol; `--show` y `providers list` no muestran el valor; keychain y OAuth quedan en P57.                                                                             |
 | D282 | `--routing` es azúcar de línea de comandos | Agrega sufijos al string exacto de `--model` y no se persiste como campo aparte; el lanzador solo compone y el plugin valida el conjunto cerrado (D269). `--routing` sin `--model` es error de uso.                                                                                                                                                                                       |
 | D283 | El transcript sella cada turno             | `LlmResponse.served` lo aporta el dialecto (proveedor servido, tier, coste, generación); el resolutor lo sella en `LlmResponse.turn` con la ref pedida y el dialecto, y el loop lo copia a `Message.turn`. Ausente es «no reportado», nunca cero; el coste no se recalcula con una tabla (P55).                                                                                           |
 | D285 | Sin id de tool call en Gemini              | **Retirada por D302.** El dialecto usa el `id` del modelo cuando viene y si no sintetiza `gcall_<n>`; el `functionResponse` se empareja por `name`. Interactions siempre entrega `id` y la retira.                                                                                                                                                                                        |

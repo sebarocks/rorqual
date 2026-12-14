@@ -1,13 +1,13 @@
 # Extensiones en escala: autoridad, composición, despliegue y bucle de autoría
 
-| Campo     | Valor                                                                                                                                                                               |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen    | Revisión de la autoría de agente después de los smokes de autoría (etapas 31–32); el recorrido funciona, pero se ejercita con una extensión mínima                                  |
-| Estado    | **Estudio.** Documento de referencia; **no compromete decisiones, entregas ni orden**. Fija el problema y las preguntas abiertas                                                    |
-| Ámbito    | Autoridad declarada, análisis de capacidades, composición entre extensiones, atomicidad del despliegue y bucle de autoría cuando una extensión crece en alcance y capacidades       |
-| Evidencia | Código de `rorqual/`, `launcher/` y `stroma/`; logs de `.scratch/authoring-smoke-*` y `.scratch/authoring-open-smoke-*` (noviembre de 2026)                                         |
-| Relación  | [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md), [`prompt-autoria.md`](prompt-autoria.md), [`smoke-tests.md`](../smoke-tests.md), [`development-log.md`](../development-log.md) |
-| Plan derivado | [`plan-extensiones-0.1.0.md`](plan-extensiones-0.1.0.md): C (atomicidad del despliegue) y A-lite (veracidad del informe), **implementados**; B, D y §6 siguen en estudio. |
+| Campo         | Valor                                                                                                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Origen        | Revisión de la autoría de agente después de los smokes de autoría (etapas 31–32); el recorrido funciona, pero se ejercita con una extensión mínima                                              |
+| Estado        | **Estudio.** Documento de referencia; **no compromete decisiones, entregas ni orden**. Fija el problema y las preguntas abiertas                                                                |
+| Ámbito        | Autoridad declarada, análisis de capacidades, composición entre extensiones, atomicidad del despliegue y bucle de autoría cuando una extensión crece en alcance y capacidades                   |
+| Evidencia     | Código de `rorqual/`, `launcher/` y `stroma/`; logs de `.scratch/authoring-smoke-*` y `.scratch/authoring-open-smoke-*` (noviembre de 2026)                                                     |
+| Relación      | [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md), [`prompt-autoria.md`](prompt-autoria.md), [`smoke-tests.md`](../smoke-tests.md), [`development-log.md`](../development-log.md) |
+| Plan derivado | [`plan-extensiones-0.1.0.md`](plan-extensiones-0.1.0.md): C (atomicidad del despliegue) y A-lite (veracidad del informe), **implementados**; B, D y §6 siguen en estudio.                       |
 
 ## 0. Cómo leerlo
 
@@ -59,8 +59,8 @@ más lo que publican los nodos del mismo ámbito. El plan se sella en
 coincide, no se monta ningún artefacto.
 
 **Montaje.** Cada ámbito monta una parte del plan: la sesión instancia los nodos `session`
-([`extensions.ts`](../../rorqual/src/capabilities/extensions.ts#L241-L287)), el proceso
-`serve`/`web` los `profile`
+([`extensions.ts`](../../rorqual/src/capabilities/extensions.ts#L241-L287)), el proceso `serve` y
+los modos web los `profile`
 ([`profile-extension-host.ts`](../../rorqual/src/capabilities/profile-extension-host.ts)), y el
 lanzador los `mode` ([`mode-plugin.ts`](../../launcher/src/mode-plugin.ts#L62-L89)). Un nodo
 `session` corre una vez por conversación; uno `profile`, una vez por proceso; un `mode`, el bucle
@@ -185,8 +185,8 @@ duplica en dos artefactos sin estado compartido.
 
 **c) El slot de modo es único.** La selección elige **un** modo
 ([`contracts.ts`](../../launcher/src/contracts.ts#L156-L167)); dos integraciones que quieran el
-bucle del proceso compiten. Un perfil no puede convivir con `serve`/`web` y un modo de mensajería a
-la vez.
+bucle del proceso compiten. Un perfil no puede convivir con `serve` y los modos web, ni con un modo
+de mensajería a la vez.
 
 **d) Una clave no tiene contrato ni versión.** `provides`/`consumes` son listas de strings; el plan
 comprueba que existan, no qué forma tienen ni qué versión. `deps` se retiró: no participaba en el
@@ -212,7 +212,7 @@ que sustituye el arranque entero.
 | --------------------------------------------------- | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | **Permitir que un `profile` publique a la sesión**  | Un daemon con estado y tools por conversación, sin duplicar el cliente | Rompe el aislamiento S1/S3-lite y el orden determinista; hay que definir el ciclo de vida del consumidor |
 | **Instancias por sesión de un artefacto `profile`** | Estado compartido arriba y fiber por abajo                             | Multiplica el estado y complica la recarga y la aprobación                                               |
-| **Más de un modo por arranque**                     | Convivencia de integraciones con `serve`/`web`                         | La gramática de arranque es hoy «un modo»; hay que rediseñarla                                           |
+| **Más de un modo por arranque**                     | Convivencia de integraciones con `serve` y los modos web               | La gramática de arranque es hoy «un modo»; hay que rediseñarla                                           |
 | **Claves con versión y forma**                      | El plan detecta un proveedor incompatible antes de montar              | Un formato nuevo de `intent`; toca el índice, la huella y la tarjeta                                     |
 | **No hacer nada y documentar el límite**            | El coste es cero y el modelo queda claro                               | Las integraciones siguen duplicando el cliente o viviendo en un modo                                     |
 
@@ -434,8 +434,8 @@ archivo y otra que haga `try` sin escribir el perfil.
 
 ## 9. Relación
 
-- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §13 fija el contrato de autoría y D155 deja
-  fuera el kit; este documento no lo contradice: mide dónde se queda corto al crecer.
+- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §13 fija el contrato de autoría y
+  D155 deja fuera el kit; este documento no lo contradice: mide dónde se queda corto al crecer.
 - [`prompt-autoria.md`](prompt-autoria.md) propone el documento que lee el modelo; lo que aquí se
   decide sobre `consumes`, informe y límites cambia lo que ese documento debe decir.
 - El problema D y el §5 de [`prompt-autoria.md`](prompt-autoria.md) comparten la recomendación:

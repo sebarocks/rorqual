@@ -84,5 +84,4 @@ Guarda el archivo en una ruta estable, apunta `RORQUAL_PROVIDERS_FILE` a ella e 
 configuración y al caché del home. Después ejecuta `providers connect gateway-ci`, comprueba los
 modelos con `providers list` y pasa `--provider gateway-ci --model <id>` o elige un default.
 
-La referencia completa está en [`../dev-docs/guia-uso.md`](../dev-docs/guia-uso.md) §3 y
-[`../dev-docs/proveedores.md`](../dev-docs/proveedores.md).
+La referencia de diseño está en [`../dev-docs/proveedores.md`](../dev-docs/proveedores.md).

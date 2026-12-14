@@ -1,13 +1,13 @@
 # SDK embebido — mejora propuesta
 
-| Campo        | Valor                                                                                                                                                                                                                    |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Estado       | **Propuesta no comprometida salvo SDK-1.** D314 cierra el empaquetado; SDK-2–SDK-7 siguen abiertas y las fases son un orden posible.                                                                                     |
-| Origen       | **P10.6**, la nota anterior de este documento y la decisión de dejar el cliente remoto fuera del primer release.                                                                                                         |
-| Ámbito       | SDK embebido: `createAgent`, el bundle `Platform`, la aprobación y el cierre. No incluye cliente remoto, protocolo HTTP ni UI.                                                                                           |
-| Decisiones   | **D314** (SDK-1: `createAgent` es el subpath `@rorqual/harness/agent`). Preguntas abiertas: **SDK-2–SDK-7**.                                                                                                             |
-| Documentos   | [`distribucion.md`](../distribucion.md), [`web-paquetes.md`](../web-paquetes.md), [`guia-uso.md`](../guia-uso.md), [`../platforms/README.md`](../../platforms/README.md), [`development-log.md`](../development-log.md). |
-| Verificación | No aplica: no hay código. Si se aprueba, la publicación se verifica con los invariantes de [`distribucion.md`](../distribucion.md) §6.                                                                                   |
+| Campo        | Valor                                                                                                                                                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Estado       | **Propuesta no comprometida salvo SDK-1.** D314 cierra el empaquetado; SDK-2–SDK-7 siguen abiertas y las fases son un orden posible.                                                                                   |
+| Origen       | **P10.6**, la nota anterior de este documento y la decisión de dejar el cliente remoto fuera del primer release.                                                                                                       |
+| Ámbito       | SDK embebido: `createAgent`, el bundle `Platform`, la aprobación y el cierre. No incluye cliente remoto, protocolo HTTP ni UI.                                                                                         |
+| Decisiones   | **D314** (SDK-1: `createAgent` es el subpath `@rorqual/harness/agent`). Preguntas abiertas: **SDK-2–SDK-7**.                                                                                                           |
+| Documentos   | [`distribucion.md`](../distribucion.md), [`web-paquetes.md`](../web-paquetes.md), [`uso.md`](../../docs/uso.md), [`../platforms/README.md`](../../platforms/README.md), [`development-log.md`](../development-log.md). |
+| Verificación | No aplica: no hay código. Si se aprueba, la publicación se verifica con los invariantes de [`distribucion.md`](../distribucion.md) §6.                                                                                 |
 
 El primer release no lleva un cliente HTTP: el **SDK es embebido**. El consumidor corre el agente
 dentro de su proceso, con sus tools, su proveedor y su política. La API HTTP de `serve` se documenta

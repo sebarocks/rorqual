@@ -27,7 +27,7 @@ material provisional que todavía no se ha movido.
 | [`decisiones.md`](decisiones.md)                       | Texto completo de todas las decisiones, ordenado por etapa y por D.                                |
 | [`development-log.md`](development-log.md)             | Log único del proyecto: qué se hizo y en qué orden; menciona D, no las escribe ni registra estado. |
 | [`instalacion-limpia.md`](instalacion-limpia.md)       | Probar el artefacto publicado como usuario en Deno, Node y Bun, sin clonar el repositorio.         |
-| [`instalacion-global.md`](instalacion-global.md)       | Binario sin `npx`/`bunx` y limitación de los addons con instalación global (npm y Deno).           |
+| [`instalacion-global.md`](instalacion-global.md)       | Nota histórica cerrada (0.1.x): binario sin `npx`/`bunx` y limitación de los addons web.           |
 | [`ci.md`](ci.md)                                       | Workflows de GitHub Actions, entorno del runner (`ubuntu-latest`) e incidencias registradas.       |
 | [`archive/`](archive/)                                 | Historia: tesis, planes, revisiones y backlog archivado. No se actualiza.                          |
 | `frentes/`, `cortes/`                                  | Artefactos de la metodología nueva; se crean al adoptarla en 0.1.0.                                |
@@ -47,10 +47,10 @@ conservan el diseño que llevó a ellos.
 | [`subagentes.md`](subagentes.md)                     | Subagentes en proceso, autoridad heredada y fan-out acotado (M11).                                                      |
 | [`proveedores.md`](proveedores.md)                   | Kernel de proveedores, plugins, catálogo, credenciales y transcript (D265–D287).                                        |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y release.                                                    |
-| [`web-paquetes.md`](web-paquetes.md)                 | Paquetes web: D317 y D318 (`@rorqual/webui`) implementadas en el repositorio (reemplazan D312).                         |
+| [`web-paquetes.md`](web-paquetes.md)                 | Paquetes web: D317, D318 y D320 (`@rorqual/webui`) implementadas en el repositorio (reemplazan D312).                   |
 | [`smoke-tests.md`](smoke-tests.md)                   | Smoke tests opt-in: qué son, catálogo y diferencia con la suite.                                                        |
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                  |
-| [`windows.md`](windows.md)                           | Compatibilidad y funcionamiento en Windows: soporte por versión, sandbox MXC (**P37**) y exclusión de Windows 10.       |
+| [`windows.md`](windows.md)                           | Compatibilidad y funcionamiento en Windows: soporte por versión, sandbox MXC (D321) y exclusión de Windows 10.          |
 | [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato del prototipo A2UI v1.0, catálogo, congelado y los cinco cortes (D288–D306).                                   |
 | [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)     | Visión de la composición `web-a2ui`, su shell y su sistema de diseño.                                                   |
 | [`a2ui/kit.md`](a2ui/kit.md)                         | Especificación del kit A2UI: tokens de forma, contrato de temas v2, invariantes de contraste, procedencia y versionado. |
@@ -60,21 +60,21 @@ conservan el diseño que llevó a ellos.
 Documentos de trabajo que **no** son planes ni compromisos: separan un frente, fijan preguntas
 abiertas y esperan decisión.
 
-| Documento                                                                | Qué discute                                                                                                |
-| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------- |
-| [`ptc.md`](mejoras/ptc.md)                                               | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención (Q22–Q26).               |
-| [`sdk.md`](mejoras/sdk.md)                                               | SDK embebido: `createAgent`, bundle `Platform`, `openapi.json` y publicación (SDK-1–SDK-7).                |
-| [`mejoras/contexto.md`](mejoras/contexto.md)                             | Piezas de P12: prompt, tokens, compactación, recuperación y memoria.                                       |
-| [`mejoras/mcp.md`](mejoras/mcp.md)                                       | Piezas de P15: transporte, sesión, contenido, autenticación y observabilidad de MCP.                       |
-| [`mejoras/contenedores.md`](mejoras/contenedores.md)                     | P39: granularidad, imagen, almacenamiento, kill y Docker/Podman como sandbox.                              |
-| [`mejoras/sandbox-windows-mxc.md`](mejoras/sandbox-windows-mxc.md)       | P37: sandbox de procesos en Windows 11 24H2+ con Microsoft MXC (`wxc-exec.exe`) y postura para Windows 10. |
-| [`mejoras/modo-tui.md`](mejoras/modo-tui.md)                             | Propuesta de modo TUI: entrada cruda, editor, historial, multilínea y renderer.                            |
-| [`mejoras/modo-en-caliente.md`](mejoras/modo-en-caliente.md)             | Cambiar modo y aprobación sin cerrar la conversación; registro v8 y lo que falta para portar DSH (V1–V10). |
-| [`mejoras/extensiones-en-escala.md`](mejoras/extensiones-en-escala.md)   | Autoridad declarada, análisis de capacidades, composición y atomicidad cuando las extensiones crecen.      |
-| [`mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md)                 | Qué debe contener el documento que lee el modelo al escribir una extensión y cómo se mide.                 |
-| [`mejoras/red-extensiones.md`](mejoras/red-extensiones.md)               | Allowlist opcional de `web`, aprobación por llamada y comparación con Codex, DSH, OpenCode y Kilo.         |
-| [`mejoras/plan-extensiones-0.1.0.md`](mejoras/plan-extensiones-0.1.0.md) | C (despliegue atómico) y A-lite (informe veraz); B, D y §6 siguen en estudio.                              |
-| [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)     | Hoja de ruta 0.2.0–0.4.0: web en CLI (`D317`–`D319`), cierres P19 y contrato de runtime (`E1`–`E9`).       |
+| Documento                                                                | Qué discute                                                                                                       |
+| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| [`ptc.md`](mejoras/ptc.md)                                               | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención (Q22–Q26).                      |
+| [`sdk.md`](mejoras/sdk.md)                                               | SDK embebido: `createAgent`, bundle `Platform`, `openapi.json` y publicación (SDK-1–SDK-7).                       |
+| [`mejoras/contexto.md`](mejoras/contexto.md)                             | Piezas de P12: prompt, tokens, compactación, recuperación y memoria.                                              |
+| [`mejoras/mcp.md`](mejoras/mcp.md)                                       | Piezas de P15: transporte, sesión, contenido, autenticación y observabilidad de MCP.                              |
+| [`mejoras/contenedores.md`](mejoras/contenedores.md)                     | P39: granularidad, imagen, almacenamiento, kill y Docker/Podman como sandbox.                                     |
+| [`mejoras/sandbox-windows-mxc.md`](mejoras/sandbox-windows-mxc.md)       | P37: sandbox de procesos en Windows 11 24H2+ con Microsoft MXC (`wxc-exec.exe`) y postura para Windows 10.        |
+| [`mejoras/modo-tui.md`](mejoras/modo-tui.md)                             | Propuesta de modo TUI: entrada cruda, editor, historial, multilínea y renderer.                                   |
+| [`mejoras/modo-en-caliente.md`](mejoras/modo-en-caliente.md)             | Cambiar modo y aprobación sin cerrar la conversación; registro v8 y lo que falta para portar DSH (V1–V10).        |
+| [`mejoras/extensiones-en-escala.md`](mejoras/extensiones-en-escala.md)   | Autoridad declarada, análisis de capacidades, composición y atomicidad cuando las extensiones crecen.             |
+| [`mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md)                 | Qué debe contener el documento que lee el modelo al escribir una extensión y cómo se mide.                        |
+| [`mejoras/red-extensiones.md`](mejoras/red-extensiones.md)               | Allowlist opcional de `web`, aprobación por llamada y comparación con Codex, DSH, OpenCode y Kilo.                |
+| [`mejoras/plan-extensiones-0.1.0.md`](mejoras/plan-extensiones-0.1.0.md) | C (despliegue atómico) y A-lite (informe veraz); B, D y §6 siguen en estudio.                                     |
+| [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)     | Hoja de ruta 0.2.0–0.4.0: web en CLI (`D317`–`D319`), cierres P19 y contrato de runtime (`E1`–`E9`).              |
 | [`mejoras/webui.md`](mejoras/webui.md)                                   | `@rorqual/webui` como base general: frontera sin chat, capas ortogonales, subpaths tipados (`D320`) y pendientes. |
 
 ## Historia
@@ -128,4 +128,5 @@ estado vigente.
 6. Los cambios de documentación y método no son `D`: se anotan en el documento y en
    [`development-log.md`](development-log.md). El `CHANGELOG` registra cambios de sistema o código.
 7. `docs/` y `dev-docs/` no se mezclan: un documento de usuario no lleva planes; uno de desarrollo
-   no se presenta como guía de uso.
+   no se presenta como guía de uso. Las guías de uso viven solo en `docs/`; `dev-docs/` no las
+   duplica.

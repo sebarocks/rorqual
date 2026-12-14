@@ -1,9 +1,10 @@
 # Confianza: qué contiene Rorqual y qué no
 
 Este documento es la **postura de confianza** de Rorqual. Describe lo que el harness hace hoy, lo
-que promete el contrato de modos (M3) y dónde está la contención real: el sandbox de procesos de la
-Fase 16 —`workspace-write` con `bwrap` en Linux— y, por encima de él, el contenedor. La red, las
-lecturas, la ejecución in-process y Windows quedan fuera (**P35**, **P36**, **P37**).
+que promete el contrato de modos (M3) y dónde está la contención real: el sandbox de procesos
+—`bwrap` en Linux y Microsoft MXC en Windows 11 24H2+ (D321)— y, por encima de él, el contenedor. La
+red, las lecturas, la ejecución in-process, macOS y las versiones de Windows anteriores a 11 24H2
+quedan fuera (**P35**, **P36**, **P40**).
 
 ## 1. Dos cosas distintas
 
@@ -52,8 +53,9 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
 - **La composición `capabilities` (M13)** monta `approval` con política `ask`, `fs` **escribible**
   con sus tools y el host de extensiones cuando hay store. Las puertas de la escritura siguen siendo
   el modo de la sesión y la aprobación por llamada, pero la composición decide que la capacidad
-  **puede** escribir: `web`, `repl` y `acp` aplican `dev` sin `--profile`; `ask`, `serve` y el resto
-  rigen `minimal`, que no la monta.
+  **puede** escribir: `web-basic`, `repl` y `acp` aplican `dev` sin `--profile`; `web-a2ui` aplica
+  `a2ui`, que monta la composición de trabajo; `ask`, `serve` y el resto rigen `minimal`, que no la
+  monta.
 - **La tabla de aprobación del perfil (M13)** permite fijar `allow`, `ask` o `deny` por clase de
   operación. La política decide primero y las reglas del workspace solo afinan el `ask`, así que un
   `deny` del perfil no lo revierte una regla. Es una palanca real, visible en `--show` y en el
@@ -70,14 +72,17 @@ una jaula; por eso el contrato falla cerrado cuando no hay backend.
   que decidan con la política del hijo. Lo que no hay: sus operaciones **no** quedan en la auditoría
   durable del padre (**P26**); el resultado de la tool es el único registro, con su uso.
 
-- **Los procesos de `shell` se contienen en Linux desde la Fase 16.** `workspace-write` envuelve
-  cada proceso en `bwrap` (`@rorqual/sandbox`): `/` en solo lectura, un bind por raíz del `shell`
-  (el workspace), `/tmp` privado, namespaces de usuario y de PID, `--die-with-parent` y
-  `--cap-drop ALL`. El host prueba el sandbox al arrancar y, sin probe, el modo **no se monta**. Una
-  denegación no es un comando que falla: llega como `permission_denied` con la marca
-  `[sandbox: bwrap]` y es terminal (D237). Lo que **no** contiene: la red (el proceso conserva la
-  del host, **P35**), las lecturas (**P36**), los artefactos in-process (D216) y macOS/Windows
-  (**P40**) y Windows (**P37**).
+- **Los procesos de `shell` se contienen con el sandbox del sistema operativo.** En Linux,
+  `workspace-write` envuelve cada proceso en `bwrap` (`@rorqual/sandbox`, grado `full`): `/` en solo
+  lectura, un bind por raíz del `shell` (el workspace), `/tmp` privado, namespaces de usuario y de
+  PID, `--die-with-parent` y `--cap-drop ALL`. En Windows 11 24H2+, Microsoft MXC (`wxc-exec.exe`,
+  D321, grado `partial`) bloquea la escritura fuera del workspace y aísla `%TEMP%`, con la marca
+  `[rorqual-mxc: denied]`, pero deja abiertos los hard links de NTFS y la red. El host prueba el
+  backend al arrancar y, sin probe, el modo **no se monta**. Una denegación no es un comando que
+  falla: llega como `permission_denied` con la marca `[sandbox: bwrap]` o `[rorqual-mxc: denied]` y
+  es terminal (D237). Lo que **no** contiene ninguno de los dos: la red (el proceso conserva la del
+  host, **P35**), las lecturas (**P36**), los artefactos in-process (D216), macOS (**P40**) y
+  Windows 10 o Windows 11 anteriores a 24H2.
 
 En los tres runtimes la declaración de plataforma sigue diciendo `sandbox: false` a propósito
 (D233): el backend lo aporta el host y no es un puerto de plataforma. Una sesión `full` reporta
@@ -118,9 +123,10 @@ La comparación con DSH, pi, OpenCode y Codex deja cuatro formas de responder a 
 4. **Confiar en el contenedor** (pi): la frontera es el contenedor, no el harness.
 
 Rorqual tiene la política más explícita (allowlist, roots, aprobación por llamada, auditoría
-durable, reglas exactas) y, desde la Fase 16, contención de efectos de archivo de procesos en Linux.
-La red, las lecturas y la ejecución in-process siguen sin contención nativa; M3 no disimula la
-asimetría: la declara y deja el contrato listo para el backend que la cierre del todo.
+durable, reglas exactas) y contiene los efectos de archivo de procesos en Linux (`bwrap`) y en
+Windows 11 24H2+ (MXC, grado parcial). La red, las lecturas y la ejecución in-process siguen sin
+contención nativa; M3 no disimula la asimetría: la declara y deja el contrato listo para el backend
+que la cierre del todo.
 
 ## 4. El contenedor como opción de primera clase
 
@@ -173,17 +179,20 @@ Qué cubre y qué no:
 
 - **Cubre** el sistema de archivos raíz (solo lectura salvo `/tmp` y el workspace), los privilegios
   (`--cap-drop`, `no-new-privileges`), y el aislamiento de procesos y red respecto del host. El
-  workspace montado es la única escritura sobre el proyecto; el estado (`.rorqual/`) vive ahí hasta
-  que D117 separe el home.
+  workspace montado es la única escritura sobre el proyecto; el estado durable vive en el home, no
+  en el workspace (D117, D319).
 - **No cubre** la red hacia el proveedor del modelo: el harness necesita salir para hablar con el
   LLM. Si el trabajo es no confiable, pon un proxy de salida o una política de red del runtime; la
   aprobación de `web` no sustituye a esa política.
 - **No** convierte al harness en un sandbox: el código de una extensión sigue corriendo en el
   proceso. El contenedor acota ese proceso entero.
-- **El home existe desde M13.1** (D117): `RORQUAL_HOME` o `~/.rorqual` guardan sesiones, extensiones
-  y perfiles; el workspace solo conserva la autoridad (`roots` de `fs`, `cwd` de `shell`, `hosts` de
-  `web`). Monta el home en el volumen de estado y deja el workspace como escritura deliberada. El
-  perfil vive en el home y **nunca** se mueve al workspace, tampoco con `--local`.
+- **El home existe desde M13.1** (D117) y sigue las raíces XDG desde D319: la configuración
+  (perfiles, proveedores y credenciales) va a `$XDG_CONFIG_HOME/rorqual` y los datos (sesiones,
+  extensiones, reglas y skills) a `$XDG_DATA_HOME/rorqual`; `RORQUAL_HOME` unifica todo en un solo
+  directorio y un `~/.rorqual` heredado se adopta con aviso. El workspace solo conserva la autoridad
+  (`roots` de `fs`, `cwd` de `shell`, `hosts` de `web`). Monta las raíces del home en el volumen de
+  estado y deja el workspace como escritura deliberada. El perfil vive en el home y **nunca** se
+  mueve al workspace, tampoco con `--local`.
 
 Un backend de contenedor (Docker/Podman), que además cerraría red y lecturas de `shell`, está en
 **P39** ([estudio](../dev-docs/mejoras/contenedores.md)); no forma parte de la postura de hoy y no
@@ -272,10 +281,10 @@ entrypoint, y exige mantener listas distintas por sistema operativo.
 
 **Por qué no se hace ahora.** Cambiar el contrato de autorización de `shell` (por ejemplo permitir
 configurar la allowlist desde el despliegue/perfil, sustituirla por una política combinada con
-`approval` + sandbox del SO o distinguir modos con y sin sandbox) afecta **D93** y **D145** y
-merece una decisión dedicada fuera del corte de Windows MXC (**D321**). Como paso inmediato se
-retiraron únicamente las listas hardcodeadas de rutas POSIX y comandos Linux de los flags de permisos
-de Deno (`deno.json`, `hosts/deno/bin.ts` y guías de instalación).
+`approval` + sandbox del SO o distinguir modos con y sin sandbox) afecta **D93** y **D145** y merece
+una decisión dedicada fuera del corte de Windows MXC (**D321**). Como paso inmediato se retiraron
+únicamente las listas hardcodeadas de rutas POSIX y comandos Linux de los flags de permisos de Deno
+(`deno.json`, `hosts/deno/bin.ts` y guías de instalación).
 
 **Condición de cierre.** Decisión registrada en [`decisiones.md`](decisiones.md) que defina cómo se
 gobierna la lista de comandos de `shell` en los arneses oficiales (y si sigue siendo fija,

@@ -29,8 +29,9 @@ manual. Una compactación no se ejecuta mientras hay un run.
 ## Skills
 
 Una skill es una carpeta con `SKILL.md` y recursos. El prompt recibe solo `name` y `description`; el
-cuerpo y los recursos se cargan con `load_skill`. Se buscan en `.rorqual/skills` y `.agents/skills`.
-El contrato es Agent Skills.
+cuerpo y los recursos se cargan con `load_skill`. Se buscan en `.rorqual/skills` y `.agents/skills`
+del workspace, y en las raíces del usuario (`<data>/skills` y `~/.agents/skills`). El contrato es
+Agent Skills.
 
 ## MCP
 
@@ -70,17 +71,19 @@ recordar en el workspace). `/approve`, `/deny`, `/rules` y `/revoke` son la vía
 
 ## Contención
 
-| Modo              | Efecto                                                                             |
-| ----------------- | ---------------------------------------------------------------------------------- |
-| `read-only`       | No lanza procesos; `run_command` falla con `permission_denied`.                    |
-| `workspace-write` | Mantiene allowlist, roots y aprobación; en Linux envuelve cada proceso en `bwrap`. |
-| `full`            | Sin contención adicional.                                                          |
+| Modo              | Efecto                                                                                                      |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| `read-only`       | No lanza procesos; `run_command` falla con `permission_denied`.                                             |
+| `workspace-write` | Mantiene allowlist, roots y aprobación; contiene el proceso con `bwrap` en Linux o MXC en Windows 11 24H2+. |
+| `full`            | Sin contención adicional.                                                                                   |
 
 El backend reporta `full`, `partial` o `none`. Sin backend, solo `full` es aplicable y los modos que
 prometen contención fallan cerrados.
 
-El sandbox de `bwrap` deja el workspace como única escritura, `/` en solo lectura y `/tmp` privado.
-No contiene la red, las lecturas, los artefactos in-process, macOS ni Windows.
+En Linux el sandbox `bwrap` deja el workspace como única escritura, `/` en solo lectura y `/tmp`
+privado (grado `full`). En Windows 11 24H2+ el backend MXC bloquea la escritura fuera del workspace
+con grado `partial`. Ninguno contiene la red, las lecturas, los artefactos in-process, macOS ni
+Windows 10 o Windows 11 anteriores a 24H2.
 
-La referencia completa está en [`../dev-docs/guia-uso.md`](../dev-docs/guia-uso.md) §5 y
-[`../dev-docs/confianza.md`](../dev-docs/confianza.md).
+La postura completa está en [`../dev-docs/confianza.md`](../dev-docs/confianza.md) y el detalle de
+Windows en [`../dev-docs/windows.md`](../dev-docs/windows.md).

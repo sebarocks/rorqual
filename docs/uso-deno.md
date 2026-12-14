@@ -46,12 +46,12 @@ deno add jsr:@rorqual/harness
 Deno no concede nada por defecto: cada capacidad del CLI es un permiso. En la instalación global
 quedan fijados en el lanzador.
 
-| Permiso         | Para qué                                                                                       |
-| --------------- | ---------------------------------------------------------------------------------------------- |
-| `--allow-env`   | credenciales y configuración que llegan por el entorno                                         |
-| `--allow-net`   | proveedores, `serve` y MCP por HTTP                                                            |
-| `--allow-read`  | workspace, skills (`~/.agents`), raíces XDG / `%APPDATA%` y `~/.rorqual` heredado              |
-| `--allow-write` | raíces XDG / `%APPDATA%`, `~/.rorqual` heredado y workspace: sesiones, reglas y tools          |
+| Permiso         | Para qué                                                                                      |
+| --------------- | --------------------------------------------------------------------------------------------- |
+| `--allow-env`   | credenciales y configuración que llegan por el entorno                                        |
+| `--allow-net`   | proveedores, `serve` y MCP por HTTP                                                           |
+| `--allow-read`  | workspace, skills (`~/.agents`), raíces XDG / `%APPDATA%` y `~/.rorqual` heredado             |
+| `--allow-write` | raíces XDG / `%APPDATA%`, `~/.rorqual` heredado y workspace: sesiones, reglas y tools         |
 | `--allow-run`   | procesos: `run_command` y el sandbox del sistema operativo (`bwrap` en Linux, MXC en Windows) |
 
 El comando de instalación concede estas cinco categorías sin listas fijas de rutas ni binarios para
@@ -62,11 +62,12 @@ añadir una barrera extra a nivel de Deno en un entorno concreto, puedes acotar 
 flags al instalar (por ejemplo `--allow-read=<rutas>`, `--allow-write=<rutas>` o
 `--allow-run=<binarios>`).
 
-Deno no guarda aprobaciones: pide los permisos en cada ejecución. Hay tres caminos:
+Deno no guarda aprobaciones entre ejecuciones. La instalación global fija los permisos en el
+lanzador; ejecutar el fuente sin flags hace que Deno pregunte en el terminal. Hay tres caminos:
 
 - **Por categoría** (el bloque de instalación): portable entre sistemas operativos y recomendado.
-- **`--allow-all`** (`-A`): equivale a conceder todas las categorías de Deno sin listarlas (incluidas
-  `ffi` y `sys`).
+- **`--allow-all`** (`-A`): equivale a conceder todas las categorías de Deno sin listarlas
+  (incluidas `ffi` y `sys`).
 
   ```bash
   deno install -g -n rorqual --allow-all jsr:@rorqual/harness-deno/bin

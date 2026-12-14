@@ -18,9 +18,9 @@
 > **Una skill no es un artefacto de perfil (M24).** Las skills conformes a Agent Skills son datos
 > —texto y recursos en disco—, no módulos ESM que se despliegan y se aprueban por hash. Se descubren
 > en `.rorqual/skills` y `.agents/skills` del proyecto y en las raíces del usuario, y su
-> [guía de uso](guia-uso.md#skills-instrucciones-bajo-demanda-m24) describe el formato y los
-> límites. Envolver una skill en una extensión obligaría a escribir código por cada skill y a
-> aprobarla por hash, que es justo lo que no hace falta para un archivo de texto.
+> [guía de uso](../docs/capacidades.md#skills) describe el formato y los límites. Envolver una skill
+> en una extensión obligaría a escribir código por cada skill y a aprobarla por hash, que es justo
+> lo que no hace falta para un archivo de texto.
 
 Este documento fija el modelo. No describe implementación ni historial de decisiones; el §8 se
 conserva solo para explicar qué se retiró y por qué.
@@ -44,23 +44,23 @@ instalación por sesión.
 
 ## 2. Vocabulario
 
-| Término               | Definición normativa                                                                                 |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| **Árbol**             | Contexto de Stroma con su fiber, su registro y su bus. Es la unidad de montaje.                      |
-| **Sesión**            | Árbol propio, aislado, construido desde el log y la composición declarada.                           |
-| **Workspace**         | Directorio de trabajo. Agrupa sus sesiones y concentra la autoridad (`roots`, `cwd`, `hosts`).       |
-| **Home del harness**  | Directorio del usuario (`~/.rorqual`, o `RORQUAL_HOME`). Almacén de perfiles, sesiones y artefactos. |
-| **Sin agrupar**       | Sesión cuya cabecera no declara workspace, o cuya ruta ya no existe. Sigue siendo legible.           |
-| **Perfil**            | Declaración inerte que selecciona una composición y fija opciones. No es código.                     |
-| **Composición**       | Función en código que devuelve componentes. Es la fuente de verdad de _cómo_ se construye un árbol.  |
-| **Artefacto**         | Un módulo ESM que implementa el contrato de componente. Su soporte es un archivo.                    |
-| **Descriptor**        | Metadata externa al artefacto: nombre, versión, rango de compatibilidad, hashes, procedencia.        |
-| **Índice**            | Registro append-only de instalaciones y retiradas de un perfil.                                      |
-| **Semilla**           | Valor que el store entrega al árbol al nacer, por copia.                                             |
-| **Puerto**            | Interfaz que el entrypoint provee al árbol. Vehículo de lo compartido.                               |
-| **Ámbito**            | Dónde se registra y se aprueba un artefacto. Hoy solo `profile`; `session` está reservado.           |
-| **Ámbito de montaje** | Dónde corre su fiber: el árbol de cada sesión (`session`) o el del proceso (`profile`, S3-lite).     |
-| **Procedencia**       | Si un artefacto se escribió a mano o se construyó, y con qué insumos verificables.                   |
+| Término               | Definición normativa                                                                                                                                                                                               |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Árbol**             | Contexto de Stroma con su fiber, su registro y su bus. Es la unidad de montaje.                                                                                                                                    |
+| **Sesión**            | Árbol propio, aislado, construido desde el log y la composición declarada.                                                                                                                                         |
+| **Workspace**         | Directorio de trabajo. Agrupa sus sesiones y concentra la autoridad (`roots`, `cwd`, `hosts`).                                                                                                                     |
+| **Home del harness**  | Raíces XDG del usuario (`$XDG_CONFIG_HOME/rorqual` para configuración y perfiles, `$XDG_DATA_HOME/rorqual` para sesiones y artefactos), o `RORQUAL_HOME` si se fija. Un `~/.rorqual` heredado se adopta con aviso. |
+| **Sin agrupar**       | Sesión cuya cabecera no declara workspace, o cuya ruta ya no existe. Sigue siendo legible.                                                                                                                         |
+| **Perfil**            | Declaración inerte que selecciona una composición y fija opciones. No es código.                                                                                                                                   |
+| **Composición**       | Función en código que devuelve componentes. Es la fuente de verdad de _cómo_ se construye un árbol.                                                                                                                |
+| **Artefacto**         | Un módulo ESM que implementa el contrato de componente. Su soporte es un archivo.                                                                                                                                  |
+| **Descriptor**        | Metadata externa al artefacto: nombre, versión, rango de compatibilidad, hashes, procedencia.                                                                                                                      |
+| **Índice**            | Registro append-only de instalaciones y retiradas de un perfil.                                                                                                                                                    |
+| **Semilla**           | Valor que el store entrega al árbol al nacer, por copia.                                                                                                                                                           |
+| **Puerto**            | Interfaz que el entrypoint provee al árbol. Vehículo de lo compartido.                                                                                                                                             |
+| **Ámbito**            | Dónde se registra y se aprueba un artefacto. Hoy solo `profile`; `session` está reservado.                                                                                                                         |
+| **Ámbito de montaje** | Dónde corre su fiber: el árbol de cada sesión (`session`) o el del proceso (`profile`, S3-lite).                                                                                                                   |
+| **Procedencia**       | Si un artefacto se escribió a mano o se construyó, y con qué insumos verificables.                                                                                                                                 |
 
 ---
 
@@ -160,10 +160,7 @@ El perfil declara artefactos; no registra el conjunto que montó una sesión (se
 ### 4.3 Estructura en disco
 
 ```text
-<home>/                            # ~/.rorqual, o RORQUAL_HOME
-  extensions/objects/<raíz>/       # árbol de cada artefacto, content-addressed (A2.1)
-    mod.js                         # módulo de entrada
-    assets/…                       # archivos que el artefacto lee con ctx.artifact
+<config>/                          # $XDG_CONFIG_HOME/rorqual (D319)
   profiles/<name>/
     profile.json                   # declaración (sección 4.2)
     extensions/
@@ -171,8 +168,15 @@ El perfil declara artefactos; no registra el conjunto que montó una sesión (se
       approvals.jsonl              # aprobaciones durables por (perfil, id@hash) (D150, D157)
       meta/<id>.json               # descriptores de publicación (sección 7.2)
 
+<data>/                            # $XDG_DATA_HOME/rorqual (D319)
+  extensions/objects/<raíz>/       # árbol de cada artefacto, content-addressed (A2.1)
+    mod.js                         # módulo de entrada
+    assets/…                       # archivos que el artefacto lee con ctx.artifact
   sessions/<id>.jsonl              # log; la cabecera v1 lleva workspace, modo y profile
 ```
+
+`RORQUAL_HOME` apunta `<config>`, `<data>`, `<cache>` y `<state>` al mismo directorio; un
+`~/.rorqual` heredado se adopta con aviso hasta ejecutar `rorqual migrate-home`.
 
 El objeto es **global**: dos perfiles que declaran el mismo artefacto comparten un archivo y una
 raíz. El cierre aprobado (`closure.json`) y la recolección llegan en A2.2 y A2.3.
@@ -224,7 +228,7 @@ Reglas del índice:
 ### 5.1 Instalación persistente
 
 1. Se materializa el árbol y se calcula su raíz (16 hex del manifiesto canónico de archivos).
-2. Se guarda en `<home>/extensions/objects/<raíz>/`: `mod.js` y sus assets. Una raíz existente no se
+2. Se guarda en `<data>/extensions/objects/<raíz>/`: `mod.js` y sus assets. Una raíz existente no se
    pisa con otro contenido.
 3. Se registra en el índice: `type`, `id`, `purpose`, `hash` (la raíz), `format`, `link`, `scope`,
    `mount`, `intent`, `createdAt`.
@@ -323,11 +327,11 @@ La alternativa —dejar la fiber en espera y activarla cuando el servicio aparec
 hace que el conjunto de tools de una sesión dependa del orden de montaje, que es exactamente lo que
 la propiedad de determinismo (sección 3.2) niega.
 
-El host de superficie sigue la misma disciplina: `serve` y `web` lo declaran **después del
-carrier**, que es el proveedor de `http`. Un artefacto con `mount: "profile"` que inyecte una key
-que el proceso no publica no se monta y se reporta por la salida del modo; uno que inyecte solo
-`http` se activa y registra su ruta. En un modo sin carrier (`repl`) el host también se monta, pero
-no para un artefacto que necesite la superficie.
+El host de superficie sigue la misma disciplina: `serve`, `web-basic` y `web-a2ui` lo declaran
+**después del carrier**, que es el proveedor de `http`. Un artefacto con `mount: "profile"` que
+inyecte una key que el proceso no publica no se monta y se reporta por la salida del modo; uno que
+inyecte solo `http` se activa y registra su ruta. En un modo sin carrier (`repl`) el host también se
+monta, pero no para un artefacto que necesite la superficie.
 
 ---
 
@@ -621,9 +625,10 @@ perfil, con aprobación, y la compatibilidad se comprueba en el montaje real.
 
 Las resueltas conservan su número y su lugar: el apéndice B las cita por número.
 
-1. **Resuelta (D117).** El almacenamiento vive en el home del harness: `profiles/<name>/`,
-   `sessions/` y `extensions/`. El workspace conserva la autoridad y agrupa sus sesiones; el
-   workspace concreto de cada sesión va en su cabecera (D119). Implementado en M13.1.
+1. **Resuelta (D117; raíces XDG por D319).** El almacenamiento vive en el home del harness:
+   `profiles/<name>/` en la raíz de configuración, y `sessions/` y `extensions/` en la de datos. El
+   workspace conserva la autoridad y agrupa sus sesiones; el workspace concreto de cada sesión va en
+   su cabecera (D119). Implementado en M13.1.
 2. **Resuelta (M13-13, D142).** El perfil **declara** `platform` o `inherit`, pero no la elige: el
    binario que arranca la verifica y un host distinto es error de uso. La plataforma sigue siendo
    del entrypoint.

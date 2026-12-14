@@ -3,7 +3,7 @@
 | Campo        | Valor                                                                                                                                       |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen       | [`extensiones-en-escala.md`](extensiones-en-escala.md) §2 (problema A) y §4 (problema C)                                                    |
-| Estado       | **Implementado:** C1–C5 y A1–A4. No compromete B, D ni §6 del estudio                                                                     |
+| Estado       | **Implementado:** C1–C5 y A1–A4. No compromete B, D ni §6 del estudio                                                                       |
 | Objetivo     | Que una instalación no pueda dejar el perfil sin arranque y que la tarjeta no afirme cosas que el código no cumple                          |
 | Ámbito       | `rorqual/` (despliegue, plan y tarjeta), `launcher/` (modo `profile`), `web/` (tarjeta), documentación y pruebas                            |
 | Decisiones   | C: el plan «después» irresoluble se rechaza antes de escribir. A: la ausencia observada es `unverified`; `consumes` es intención, no límite |
@@ -45,7 +45,7 @@ El mismo agujero tiene dos variantes que el estudio no cubre:
 1. **El camino humano.** `profile --install` muestra `id@hash`, pide confirmación, instala y sella
    ([`profile.ts:151-166`](../../launcher/src/modes/profile.ts#L151-L166)); no muestra ni resuelve
    el plan. La guía dice que «una negativa no escribe nada»
-   ([`guia-uso.md:602-603`](../../dev-docs/guia-uso.md#L602-L603)), pero una afirmación no valida el plan.
+   ([`docs/uso.md`](../../docs/uso.md#L126)), pero una afirmación no valida el plan.
 2. **El despliegue a otro perfil.** Si el destino tiene declaración, `installProfileArtifact` la
    escribe y el sellado no se intenta nunca
    ([`extension-tools.ts:155-158`](../../rorqual/src/capabilities/extension-tools.ts#L155-L158),
@@ -142,7 +142,7 @@ de «instalar en otro perfil» se conserva, con `declared: false` en el resultad
   (completo). Los presentadores deben mostrar la línea **aunque no haya `details.plan`**: hoy
   `formatPlanDetails` y `planCardLines` solo pintan la tarjeta si hay plan, y el error queda
   sepultado en un JSON truncado
-  ([`web/basic/lib/approval.js:56-84`](../../web/basic/lib/approval.js#L56-L84),
+  ([`web/ui/lib/approval.js:56-84`](../../web/ui/lib/approval.js#L56-L84),
   [`presenter.ts:257-285`](../../rorqual/src/presenter.ts#L257-L285)).
 - El `execute` de C1 es la barrera real; la tarjeta es para que el humano no apruebe a ciegas.
 
@@ -227,7 +227,7 @@ ausencia**. Ese es el arreglo de veracidad.
 **Dónde.**
 [`extension-tools.ts:431-460`](../../rorqual/src/capabilities/extension-tools.ts#L431-L460),
 [`presenter.ts:200-208`](../../rorqual/src/presenter.ts#L200-L208),
-[`web/basic/lib/approval.js:26-84`](../../web/basic/lib/approval.js#L26-L84).
+[`web/ui/lib/approval.js:26-84`](../../web/ui/lib/approval.js#L26-L84).
 
 **Aceptación.** La tarjeta de una fuente limpia muestra `fs: false (unverified)` y no
 `fs: false (verified)`; la de `ctx.fs.readTextFile` muestra `fs: true (verified)`; `surface` nombra
@@ -237,13 +237,13 @@ ausencia**. Ese es el arreglo de veracidad.
 
 **Qué.**
 
-- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md): añadir el informe de capacidades y sus
-  estados en §9 o §13; decir que `consumes` es intención y que el artefacto corre in-process; añadir
-  el invariante «una instalación no deja una declaración sin cierre» y la recuperación con
+- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md): añadir el informe de capacidades
+  y sus estados en §9 o §13; decir que `consumes` es intención y que el artefacto corre in-process;
+  añadir el invariante «una instalación no deja una declaración sin cierre» y la recuperación con
   `profile --remove`.
-- [`guia-uso.md`](../../dev-docs/guia-uso.md): el `profile --install` resuelve el plan y aborta con el motivo si
-  no resuelve; el `install_extension` rechaza el manifiesto irresoluble; la tarjeta muestra qué se
-  observó y qué no.
+- [`docs/uso.md`](../../docs/uso.md): el `profile --install` resuelve el plan y aborta con el motivo
+  si no resuelve; el `install_extension` rechaza el manifiesto irresoluble; la tarjeta muestra qué
+  se observó y qué no.
 - [`examples/authoring-open-smoke.ts`](../../examples/authoring-open-smoke.ts): el `AUTHORING.md`
   que lee el modelo añade que `consumes` no es un sandbox y que un plan irresoluble se rechaza.
 - [`extensiones-en-escala.md`](extensiones-en-escala.md): enlazar este plan desde la cabecera; el

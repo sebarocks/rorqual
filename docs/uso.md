@@ -12,21 +12,21 @@ dependen del runtime:
 Los paquetes se publican en JSR y npm con la misma versión. Los requisitos son Deno 2.9 o superior,
 Node 24 o superior o Bun 1.4.3 o superior, según el runtime. Esta guía cubre lo común: modos,
 cliente web, directorios del home, perfiles y sesiones. Los cambios de compatibilidad y migración
-entre versiones están en [`versiones.md`](versiones.md); la referencia operativa completa está en
-[`../dev-docs/guia-uso.md`](../dev-docs/guia-uso.md).
+entre versiones están en [`versiones.md`](versiones.md); el registro de desarrollo y los contratos
+de diseño están en [`../dev-docs/README.md`](../dev-docs/README.md).
 
 ## Modos
 
-| Modo        | Uso                                                                 |
-| ----------- | ------------------------------------------------------------------- |
-| `repl`      | CLI interactiva. Aplica el perfil `dev` por defecto.                |
-| `ask`       | Una pregunta. No crea sesión ni usa tools.                          |
-| `serve`     | API HTTP+SSE con bearer.                                            |
+| Modo        | Uso                                                                    |
+| ----------- | ---------------------------------------------------------------------- |
+| `repl`      | CLI interactiva. Aplica el perfil `dev` por defecto.                   |
+| `ask`       | Una pregunta. No crea sesión ni usa tools.                             |
+| `serve`     | API HTTP+SSE con bearer.                                               |
 | `web-basic` | API y cliente web en el mismo origen, con cookie. Incluido en el CLI.  |
 | `web-a2ui`  | Cliente A2UI. Aplica el perfil `a2ui` por defecto. Incluido en el CLI. |
-| `acp`       | Agente para editores que hablan ACP.                                |
-| `profile`   | Instala, retira o recolecta artefactos de un perfil.                |
-| `config`    | Configura proveedores y el modelo predeterminado.                   |
+| `acp`       | Agente para editores que hablan ACP.                                   |
+| `profile`   | Instala, retira o recolecta artefactos de un perfil.                   |
+| `config`    | Configura proveedores y el modelo predeterminado.                      |
 
 `repl`, `web-basic` y `acp` aplican `dev` sin `--profile`; `web-a2ui` aplica `a2ui`. `ask`, `serve`
 y `profile` arrancan en `minimal` salvo que se elija otro perfil. Un `--profile` explícito gana.
@@ -45,8 +45,8 @@ printf '¿cómo veo los archivos ocultos?\n' | rorqual ask
 `--anonymous` desactiva la autenticación y exige loopback. `acp` lo lanza el editor; ejecutarlo a
 mano espera JSON-RPC por `stdin`.
 
-El recorrido completo de la API, las rutas y el stream SSE está en
-[`../dev-docs/guia-uso.md`](../dev-docs/guia-uso.md) §4.2. Los modos de ejecución y la aprobación se
+El recorrido de la API, las rutas y el stream SSE está en
+[`../dev-docs/modo-serve.md`](../dev-docs/modo-serve.md). Los modos de ejecución y la aprobación se
 explican en [`capacidades.md`](capacidades.md).
 
 ## Cliente web
@@ -69,12 +69,12 @@ rorqual web-a2ui
 El estado durable sigue las raíces **XDG Base Directory** (y `%APPDATA%` / `%LOCALAPPDATA%` en
 Windows):
 
-| Función       | Linux / macOS (por defecto)                    | Windows (por defecto)            | Contenido                                                        |
-| ------------- | ---------------------------------------------- | -------------------------------- | ---------------------------------------------------------------- |
-| Configuración | `$XDG_CONFIG_HOME/rorqual` (`~/.config/rorqual`) | `%APPDATA%\rorqual`              | `profiles/`, `credentials.json`, `providers.json`, `AGENTS.md`   |
-| Datos         | `$XDG_DATA_HOME/rorqual` (`~/.local/share/rorqual`) | `%LOCALAPPDATA%\rorqual`         | `sessions/`, `extensions/`, `rules/`, `skills/`                  |
-| Caché         | `$XDG_CACHE_HOME/rorqual` (`~/.cache/rorqual`) | `%LOCALAPPDATA%\rorqual\cache`   | `providers/<id>/models.json`                                     |
-| Estado        | `$XDG_STATE_HOME/rorqual` (`~/.local/state/rorqual`) | `%LOCALAPPDATA%\rorqual\state` | Reservado                                                        |
+| Función       | Linux / macOS (por defecto)                          | Windows (por defecto)          | Contenido                                                      |
+| ------------- | ---------------------------------------------------- | ------------------------------ | -------------------------------------------------------------- |
+| Configuración | `$XDG_CONFIG_HOME/rorqual` (`~/.config/rorqual`)     | `%APPDATA%\rorqual`            | `profiles/`, `credentials.json`, `providers.json`, `AGENTS.md` |
+| Datos         | `$XDG_DATA_HOME/rorqual` (`~/.local/share/rorqual`)  | `%LOCALAPPDATA%\rorqual`       | `sessions/`, `extensions/`, `rules/`, `skills/`                |
+| Caché         | `$XDG_CACHE_HOME/rorqual` (`~/.cache/rorqual`)       | `%LOCALAPPDATA%\rorqual\cache` | `providers/<id>/models.json`                                   |
+| Estado        | `$XDG_STATE_HOME/rorqual` (`~/.local/state/rorqual`) | `%LOCALAPPDATA%\rorqual\state` | Reservado                                                      |
 
 - `RORQUAL_HOME` prevalece sobre las cuatro raíces y unifica todo en un solo directorio.
 - Si ya tienes datos en `~/.rorqual` (de versiones `0.1.x`) y todavía no hay directorios XDG

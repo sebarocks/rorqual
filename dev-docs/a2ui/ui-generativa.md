@@ -448,16 +448,17 @@ semántica por defecto, y `@accessibility` sobrescribe lo inferido.
 ## 13. Relación y evidencia
 
 - [`modo-serve.md`](../modo-serve.md) — `serve` y `web-basic` como composiciones de plugins.
-- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) — artefactos, perfil, aprobación y recarga: el
-  sustrato de las recetas y su aprobación.
+- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) — artefactos, perfil, aprobación y
+  recarga: el sustrato de las recetas y su aprobación.
 - [`plugin-first.md`](../plugin-first.md) — qué queda en el núcleo y qué es un plugin.
 - [`niveles-plugin-first.md`](../niveles-plugin-first.md) — nivel 3 vigente e implementado; nivel 2
   histórico.
-- [`cliente-web-borrador.md`](../archive/cliente-web-borrador.md) — historia de la discusión del cliente.
+- [`cliente-web-borrador.md`](../archive/cliente-web-borrador.md) — historia de la discusión del
+  cliente.
 - [`prototipo.md`](prototipo.md) — contrato de datos del prototipo, conforme a A2UI v1.0, y sus
   cinco cortes.
 - [`kit.md`](kit.md) — especificación del kit: tokens de forma, contrato de temas v2, invariantes de
   contraste, procedencia y versionado.
-- [`web/a2ui/themes.css`](../../web/a2ui/themes.css) — implementación del contrato de color: cinco
-  paletas × dos modos × dieciocho roles.
+- [`web/ui/lib/themes.css`](../../web/ui/lib/themes.css) — implementación del contrato de color:
+  cinco paletas × dos modos × dieciocho roles.
 - [`../README.md`](../README.md) — índice y estado de los documentos de desarrollo.

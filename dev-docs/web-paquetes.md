@@ -2,10 +2,10 @@
 
 | Campo        | Valor                                                                                                                                                                                                       |
 | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Estado       | **D317 y D318 implementadas en el repositorio (reemplazan D312 y cierran la deuda `@rorqual/webui`).** El cuerpo de abajo conserva el diseño histórico de D312; la arquitectura vigente es D317–D318. |
+| Estado       | **D317 y D318 implementadas en el repositorio (reemplazan D312 y cierran la deuda `@rorqual/webui`).** El cuerpo de abajo conserva el diseño histórico de D312; la arquitectura vigente es D317–D318.       |
 | Origen       | Revisión de publicación: los assets de `web/basic` y `web/a2ui` vivían fuera de los paquetes de los arneses y no se publicaban.                                                                             |
 | Ámbito       | Empaquetado de los dos clientes, sus modos, sus assets, el catálogo de rutas, el handler HTTP, el descubrimiento por el arnés y la deuda `webui`. No cambia la UI ni el protocolo.                          |
-| Decisiones   | **D312** (reemplazada por **D317**, cerrada); **D318** (cerrada: `@rorqual/webui`). Preguntas W1–W4 resueltas en §12.                                                                                        |
+| Decisiones   | **D312** (reemplazada por **D317**, cerrada); **D318** (cerrada: `@rorqual/webui`). Preguntas W1–W4 resueltas en §12.                                                                                       |
 | Documentos   | [`distribucion.md`](distribucion.md), [`sdk.md`](mejoras/sdk.md), [`decisiones.md`](decisiones.md), [`../platforms/README.md`](../platforms/README.md), [`../docs/plataformas.md`](../docs/plataformas.md). |
 | Verificación | `deno publish --dry-run` y `npm pack` de los dos paquetes con sus assets; `--list-modes` con y sin addons; smokes de los tres runtimes; `deno task verify` en 0.                                            |
 
@@ -23,7 +23,7 @@ su propio paquete. Eso funcionaba en el repositorio, pero no al publicar.
 
 - [`hosts/deno/src/assets.ts`](../hosts/deno/src/assets.ts) importaba `../../../web/basic/...` y
   `../../../web/a2ui/...` con `type: "text"`.
-- [`hosts/bun/src/assets.ts`](../hosts/bun/src/assets.ts) hacía lo mismo.
+- `hosts/bun/src/assets.ts` (retirado en D313) hacía lo mismo.
 - [`hosts/node/src/assets.ts`](../hosts/node/src/assets.ts) leía `../../../web/` del disco.
 
 `deno publish` solo incluye archivos dentro del paquete. El dry-run de `hosts/deno` termina en 0,

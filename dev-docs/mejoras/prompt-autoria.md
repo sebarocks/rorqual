@@ -1,12 +1,12 @@
 # Prompt de autoría — propuesta
 
-| Campo        | Valor                                                                                                                                                                                   |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Origen       | Smokes de autoría (etapas 31–32). La guía que lee el modelo es un literal de [`authoring-open-smoke.ts`](../../examples/authoring-open-smoke.ts#L13-L38)                                |
-| Estado       | **Propuesta no comprometida.** No hay plan aprobado ni `D`; no se implementa ahora                                                                                                      |
-| Ámbito       | El documento que lee el modelo cuando escribe una extensión: contrato, catálogo de claves y hooks, montajes, límites, ejemplos, ciclo de despliegue y diagnóstico                       |
-| Verificación | Propuesta: prueba de documento que construye y monta los ejemplos, y tarea de `check` que compara las listas con el código                                                              |
-| Relación     | [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §13, [`extensiones-en-escala.md`](extensiones-en-escala.md), [`smoke-tests.md`](../smoke-tests.md), [`guia-uso.md`](../../dev-docs/guia-uso.md) |
+| Campo        | Valor                                                                                                                                                                                                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Origen       | Smokes de autoría (etapas 31–32). La guía que lee el modelo es un literal de [`authoring-open-smoke.ts`](../../examples/authoring-open-smoke.ts#L13-L38)                                               |
+| Estado       | **Propuesta no comprometida.** No hay plan aprobado ni `D`; no se implementa ahora                                                                                                                     |
+| Ámbito       | El documento que lee el modelo cuando escribe una extensión: contrato, catálogo de claves y hooks, montajes, límites, ejemplos, ciclo de despliegue y diagnóstico                                      |
+| Verificación | Propuesta: prueba de documento que construye y monta los ejemplos, y tarea de `check` que compara las listas con el código                                                                             |
+| Relación     | [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §13, [`extensiones-en-escala.md`](extensiones-en-escala.md), [`smoke-tests.md`](../smoke-tests.md), [`docs/uso.md`](../../docs/uso.md) |
 
 ## 0. Cómo leerlo
 
@@ -35,7 +35,7 @@ Cinco problemas concretos:
 
 1. **Es un literal de un smoke.** No se publica con el producto, no vive en `docs/`, no se versiona
    con el contrato y no hay nada que detecte que diverge. El
-   [README de ejemplos](../../examples/README.md) y [`guia-uso.md`](../../dev-docs/guia-uso.md) tienen más
+   [README de ejemplos](../../examples/README.md) y [`docs/uso.md`](../../docs/uso.md) tienen más
    información, pero no son lo que el modelo lee.
 2. **Un bullet es falso en las dos direcciones.** «Sin red, fs, shell, timers»: el lint **sí**
    permite `setTimeout`/`setInterval` y los informa; `ctx.fs`, `ctx.shell` y `ctx.web` son el camino
@@ -312,8 +312,8 @@ después de un fallo son las dos métricas que dicen si el documento sirve.
 
 ## 8. Relación
 
-- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §13 fija el contrato de autoría y D155 el
-  alcance; esta nota propone cómo se le cuenta al modelo, sin cambiar el modelo.
+- [`modelo-extensiones.md`](../../dev-docs/modelo-extensiones.md) §13 fija el contrato de autoría y
+  D155 el alcance; esta nota propone cómo se le cuenta al modelo, sin cambiar el modelo.
 - [`extensiones-en-escala.md`](extensiones-en-escala.md) §2 decide qué se puede prometer sobre
   autoridad e informe; el §3.3 y el §4, punto 6, de este documento dependen de esa decisión.
 - [`smoke-tests.md`](../smoke-tests.md): el smoke abierto pasa a leer el documento real; el guiado

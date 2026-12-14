@@ -3,6 +3,15 @@
 Guía de cambios de compatibilidad y migración entre releases de Rorqual. El detalle técnico por
 release está en [`../CHANGELOG.md`](../CHANGELOG.md).
 
+## De `0.2.1` a `0.2.2`
+
+### Permisos portables del CLI en Deno
+
+Desde `0.2.2`, la instalación global del CLI usa las cinco categorías de permisos
+(`--allow-env --allow-net --allow-read --allow-write --allow-run`) en vez de listas fijas de rutas y
+binarios. Si ya tenías una instalación global, reinstálala con el comando de
+[`uso-deno.md`](uso-deno.md#instalación-global); los datos existentes no cambian.
+
 ## De `0.1.x` a `0.2.0`
 
 ### 1. Clientes web incluidos en el CLI
@@ -24,20 +33,17 @@ opcionales. A partir de `0.2.0` vienen incluidos directamente en `@rorqual/harne
   bun remove -g @rorqual/web-basic @rorqual/web-a2ui
   bun add -g @rorqual/harness-node
 
-  # Deno (reinstala para actualizar permisos XDG)
+  # Deno (reinstala la versión y fija los permisos portables actuales)
   deno install -g -f -n rorqual \
-    --allow-env --allow-net \
-    --allow-read="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,$HOME/.agents,." \
-    --allow-write="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,." \
-    --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+    --allow-env --allow-net --allow-read --allow-write --allow-run \
     jsr:@rorqual/harness-deno/bin
   ```
 
 - **Si usas `@rorqual/harness` como librería:** sigue sin depender de ningún paquete web.
 - **API retirada:** se retiran el descubrimiento dinámico de addons (`discoverAddons`,
-  `WEB_ADDON_SPECS`, `mergeModes`) y el export `mode` de `@rorqual/web-basic` y
-  `@rorqual/web-a2ui`. Los dos paquetes pasan a exportar únicamente sus assets estáticos (`assets`,
-  `WebAsset`, `version`).
+  `WEB_ADDON_SPECS`, `mergeModes`) y el export `mode` de `@rorqual/web-basic` y `@rorqual/web-a2ui`.
+  Los dos paquetes pasan a exportar únicamente sus assets estáticos (`assets`, `WebAsset`,
+  `version`).
 
 ### 2. Directorios XDG y migración desde `~/.rorqual`
 
@@ -62,6 +68,7 @@ Windows):
    ```
 
 3. `migrate-home` copia cada entrada conocida a su raíz XDG, falla sin escribir nada si detecta
-   colisiones en el destino y conserva `~/.rorqual` intacto como respaldo hasta que decidas borrarlo.
+   colisiones en el destino y conserva `~/.rorqual` intacto como respaldo hasta que decidas
+   borrarlo.
 4. Si prefieres un solo directorio en lugar de XDG, fija `RORQUAL_HOME=/ruta/deseada`: prevalece
    sobre todas las raíces.

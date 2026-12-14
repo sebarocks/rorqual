@@ -13,11 +13,11 @@ harness es el mismo en los tres; lo que cambia es a qué APIs del host se conect
 
 Los arneses pre-compuestos viven en `hosts/`:
 
-| Paquete                     | Runtime | Compone                                                     |
-| --------------------------- | ------- | ----------------------------------------------------------- |
-| `@rorqual/harness-deno`     | Deno    | Lanzador, harness, plataforma, sandbox y clientes web.      |
-| `@rorqual/harness-node`     | Node    | Lanzador, harness, plataforma, sandbox y clientes web.      |
-| `@rorqual/harness-node/bun` | Bun     | El mismo paquete, con el subpath de Bun.                    |
+| Paquete                     | Runtime | Compone                                                |
+| --------------------------- | ------- | ------------------------------------------------------ |
+| `@rorqual/harness-deno`     | Deno    | Lanzador, harness, plataforma, sandbox y clientes web. |
+| `@rorqual/harness-node`     | Node    | Lanzador, harness, plataforma, sandbox y clientes web. |
+| `@rorqual/harness-node/bun` | Bun     | El mismo paquete, con el subpath de Bun.               |
 
 Cada uno expone un `bin.ts` y un registro de modos. El contrato de modos está en
 `tools/platform-contract/modes.ts`.
@@ -50,7 +50,8 @@ coinciden con los puertos que entrega. Una capacidad nueva entra por puerto y co
 runtime no puede, la declara no disponible y la composición falla cerrada.
 
 `sandbox` no es un puerto de plataforma: el backend lo aporta `@rorqual/sandbox` y el host lo pasa
-al lanzador. En Linux, `workspace-write` usa `bwrap`.
+al lanzador. En Linux, `workspace-write` usa `bwrap`; en Windows 11 24H2+ usa Microsoft MXC. En
+macOS, Windows 10 y Windows 11 anteriores a 24H2 los modos que prometen contención fallan cerrados.
 
 ## Workers y navegador
 
@@ -63,5 +64,4 @@ ofrecer. Un runtime sin procesos no ofrece `run_command`; eso es una capacidad n
 fallo de portabilidad.
 
 El detalle del contrato está en [`../platforms/README.md`](../platforms/README.md). Las guías de
-Node y Bun están en [`../dev-docs/guia-node.md`](../dev-docs/guia-node.md) y
-[`../dev-docs/guia-bun.md`](../dev-docs/guia-bun.md).
+Node y Bun están en [`uso-node.md`](uso-node.md) y [`uso-bun.md`](uso-bun.md).

@@ -10,22 +10,24 @@ real del harness de referencia. El catálogo de smokes y su diferencia con la su
 > Node o el `tsconfig` de Bun. Las cuatro formas de uso —CLI, HTTP/SSE, cliente web y librería—
 > tienen una copia por runtime en [`platforms/`](../platforms/README.md); sus tareas son
 > `example:<runtime>:<forma>` de `deno task`. Para ejecutar sin Deno, ver
-> [`dev-docs/guia-node.md`](../dev-docs/guia-node.md) y
-> [`dev-docs/guia-bun.md`](../dev-docs/guia-bun.md).
+> [`uso-node.md`](../docs/uso-node.md) y [`uso-bun.md`](../docs/uso-bun.md).
 
 ## Requisitos
 
 - Deno 2.9 o superior (la versión con la que se desarrolla el proyecto).
-- Node 24.15 o superior y Bun 1.4 o superior solo para las plataformas y sus ejemplos (opcional).
-- Para los ejemplos que hablan con un LLM: `OPENAI_API_KEY` y `OPENAI_MODEL`; opcionalmente
-  `OPENAI_BASE_URL` para apuntar a un gateway compatible o a un servidor local.
+- Node 24 o superior y Bun 1.4.3 o superior solo para las plataformas y sus ejemplos (opcional).
+- Para los ejemplos que hablan con un LLM (`openai-agent.ts` y los smokes de autoría):
+  `OPENAI_API_KEY` y `OPENAI_MODEL`; opcionalmente `OPENAI_BASE_URL` para apuntar a un gateway
+  compatible o a un servidor local.
+- Para los modos del host (`repl`, `ask`, `serve`, `web-basic` y `web-a2ui`), configura una ruta y
+  un modelo con `rorqual config` (ver [`proveedores.md`](../docs/proveedores.md)).
 
 ## Variables de entorno
 
 | Variable               | Para qué sirve                                                 |
 | ---------------------- | -------------------------------------------------------------- |
 | `OPENAI_API_KEY`       | Credencial del proveedor OpenAI-compatible.                    |
-| `OPENAI_MODEL`         | Modelo a invocar (por ejemplo `gpt-4o-mini`).                  |
+| `OPENAI_MODEL`         | Modelo para `openai-agent.ts` y los smokes de autoría.         |
 | `OPENAI_BASE_URL`      | Endpoint alternativo; por defecto `https://api.openai.com/v1`. |
 | `RORQUAL_HTTP_TOKEN`   | Token `Bearer` que autentica a los clientes del servidor HTTP. |
 | `RORQUAL_HTTP_PORT`    | Puerto del servidor; por defecto `8787` (`0` pide uno libre).  |
@@ -54,10 +56,11 @@ export RORQUAL_HTTP_TOKEN="$(deno task token)"
 
 El carrier **falla cerrado** si no hay identidad, pero `serve` arranca sin credencial: traduce
 `RORQUAL_HTTP_TOKEN` a `--token` si no se pasa, y si no hay ninguno genera 32 bytes hex, los imprime
-y los usa. `web` genera un token por arranque y **no lo imprime**: imprime un enlace de lanzamiento
-de un solo uso. `--anonymous` desactiva la autenticación, existe solo para desarrollo y exige
-loopback. Con `serve` la única ruta sin autenticación es `GET /health`; con `web` se añaden
-`GET /auth/launch` y `POST /auth/exchange`, las dos puertas de entrada a la cookie.
+y los usa. `web-basic` y `web-a2ui` generan un token por arranque y **no lo imprimen**: imprimen un
+enlace de lanzamiento de un solo uso. `--anonymous` desactiva la autenticación, existe solo para
+desarrollo y exige loopback. Con `serve` la única ruta sin autenticación es `GET /health`; con
+`web-basic` y `web-a2ui` se añaden `GET /auth/launch` y `POST /auth/exchange`, las dos puertas de
+entrada a la cookie.
 
 ## Ejemplos
 
@@ -65,13 +68,13 @@ loopback. Con `serve` la única ruta sin autenticación es `GET /health`; con `w
 
 El arranque es un **modo** del lanzador (M15, M18): `repl` para la CLI, `ask` para una consulta
 one-shot, `profile` para instalar un artefacto en un perfil, `serve` para la API HTTP/SSE con bearer
-y `web` para la API y el cliente en el mismo origen con cookie. Cada runtime ejecuta el bin de su
-arnés (`hosts/<runtime>/bin.ts`); ninguno necesita a los otros:
+y `web-basic`/`web-a2ui` para la API y el cliente en el mismo origen con cookie. Cada runtime
+ejecuta el bin de su arnés (`hosts/<runtime>/bin.ts`); ninguno necesita a los otros:
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl
+deno run --env-file=.env --allow-env --allow-net --allow-read --allow-write --allow-run \
+  hosts/deno/bin.ts repl
 
 # Node (loader del repo hasta P10.6)
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
@@ -80,35 +83,35 @@ node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts repl
 ```
 
-Cambia `repl` por `ask`, `serve` o `web`. Las tareas `deno task example:<host>:<modo>` son atajos de
-desarrollo que envuelven estos comandos; `test:node` (la suite completa) sí necesita `deno` en
-`PATH`.
+Cambia `repl` por `ask`, `serve`, `web-basic` o `web-a2ui`. Las tareas
+`deno task example:<host>:<modo>` son atajos de desarrollo que envuelven estos comandos; `test:node`
+(la suite completa) sí necesita `deno` en `PATH`.
 
-En Deno, `deno task rorqual <modo> [flags]` reúne los permisos del despliegue, `.env` y
-`--no-prompt` sin fijar el modo, así que los flags se escriben tal cual:
+En Deno, `deno task rorqual <modo> [flags]` reúne los permisos portables, `.env` y `--no-prompt` sin
+fijar el modo, así que los flags se escriben tal cual:
 
 ```bash
 deno task rorqual repl
 deno task rorqual serve --port 0
-deno task rorqual --profile dev web
+deno task rorqual --profile dev web-basic
 ```
 
 Los `deno run …` de arriba siguen disponibles para ajustar los permisos a mano.
 
-El primer arranque siembra `profiles/dev/profile.json` en el home. `repl` aplica `dev` sin
-`--profile`: `read_file`, `write_file`, `edit_file` y `run_command` —la allowlist de `shell` del
-despliegue, con aprobación por llamada—. `--profile minimal` rige la composición `minimal`, sin
-herramientas. En Deno ese perfil necesita el permiso de ejecución:
+El primer arranque siembra `dev`, `minimal`, `creator` y `a2ui` en el home (raíces XDG o
+`RORQUAL_HOME`). `repl` aplica `dev` sin `--profile`: `capabilities`, con `approval`, `fs`
+escribible y las tools de escritura; `shell` y `web` se montan cuando el despliegue los declara.
+`--profile minimal` elige la composición sin herramientas. Con `deno task rorqual` los permisos ya
+están puestos; el `deno run` equivalente concede las cinco categorías portables:
 
 ```bash
 deno run --env-file=.env --allow-env --allow-net \
-  --allow-run=cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
-  --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" \
+  --allow-read --allow-write --allow-run \
   hosts/deno/bin.ts --profile dev repl
 ```
 
 La forma de librería es host-free: `deno run examples/agent.ts` o su equivalente en Node y Bun, con
-los comandos de [`Node`](../dev-docs/guia-node.md) y [`Bun`](../dev-docs/guia-bun.md).
+los comandos de [`Node`](../docs/uso-node.md) y [`Bun`](../docs/uso-bun.md).
 
 ### Ejemplo de extensión de usuario
 
@@ -160,8 +163,7 @@ transcript completo.
 
 ```bash
 # Deno
-OPENAI_API_KEY=... OPENAI_MODEL=... deno run --env-file=.env --allow-env --allow-net \
-  --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" hosts/deno/bin.ts repl
+deno task rorqual repl
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
@@ -170,13 +172,13 @@ node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts repl
 bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts repl
 ```
 
-Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/cancel`, `/tools`, `/delete <id>`,
-`/approve [once|workspace] [reason]`, `/deny [once|workspace] [reason]`, `/quit`. Las sesiones se
-persisten como JSONL en `.rorqual/sessions`. Las ejecuciones no bloquean el lector, así que
-`/cancel` sigue disponible mientras el modelo responde. Este ejemplo todavía no monta
-`approvalComponent`, así que `/approve` y `/deny` solo tienen efecto con una composición que la
-incluya (ver la nota de la ruta de approval más abajo). Cuando la monta, el REPL contesta con
-`y`/`n`/`a` y `/quit` cancela la solicitud pendiente.
+Comandos: `/new`, `/sessions`, `/use <id>`, `/history`, `/entries`, `/fork`, `/clone`, `/cancel`,
+`/tools`, `/containment`, `/usage`, `/compact`, `/prompt`, `/delete <id>`, `/approve`, `/deny`,
+`/rules`, `/revoke` y `/quit`; `/help` muestra los que la composición monta. Las sesiones se
+persisten como JSONL en el home (raíces XDG; `--local` las mueve a `<workspace>/.rorqual`). Las
+ejecuciones no bloquean el lector, así que `/cancel` sigue disponible mientras el modelo responde.
+`repl` aplica `dev`, que monta `approval`: una aprobación pendiente se contesta con `y`/`n`/`a` o
+con `/approve` y `/deny`.
 
 Atajo de desarrollo: `deno task example:<host>:repl`.
 
@@ -184,8 +186,7 @@ Atajo de desarrollo: `deno task example:<host>:repl`.
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts ask
+deno run --env-file=.env --allow-env --allow-net --allow-read --allow-write hosts/deno/bin.ts ask
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts ask
@@ -200,8 +201,7 @@ se imprime el prompt y la respuesta sigue en `stdout`:
 
 ```bash
 printf '¿cómo veo los archivos ocultos?\n' | \
-  deno run --env-file=.env --allow-env --allow-net \
-    --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" hosts/deno/bin.ts ask
+  deno run --env-file=.env --allow-env --allow-net --allow-read --allow-write hosts/deno/bin.ts ask
 ```
 
 Atajo de desarrollo: `deno task example:<host>:ask`.
@@ -219,9 +219,7 @@ cuarentena de un `.jsonl` ilegible, limpieza de tumbas y borrado con y sin ejecu
 
 ```bash
 # Deno
-OPENAI_API_KEY=... OPENAI_MODEL=... RORQUAL_HTTP_TOKEN=... deno run --env-file=.env \
-  --allow-env --allow-net --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual" \
-  hosts/deno/bin.ts serve
+RORQUAL_HTTP_TOKEN=... deno task rorqual serve
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts serve
@@ -256,8 +254,7 @@ stream SSE y borrado. No necesita credenciales ni red externa.
 
 ```bash
 # Deno
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts web-basic
+deno task rorqual web-basic
 
 # Node
 node --env-file=.env --import ./tools/node/examples.mjs hosts/node/bin.ts web-basic
@@ -267,19 +264,20 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts web-
 # -> Rorqual HTTP on http://127.0.0.1:8787
 ```
 
-`web-basic` monta la API y el cliente **en el mismo puerto y el mismo origen**: la tabla de assets
-del addon (`@rorqual/web-basic`) va al asiento fallback del carrier. El arnés compone las tablas de
-los addons descubiertos con `mergeWebAssets` y la CSP vive en `rorqual/src/web-assets.ts`; Deno,
-Node y Bun ya no importan `web/` como texto ni leen el disco en tiempo de petición (D312). La
-identidad es una cookie `HttpOnly` que deja el **enlace de lanzamiento** que imprime el bin; al ser
-el mismo origen no hay CORS del producto ni segundo puerto. Ya no existen `--ui` ni `--ui-port`
-(P21, D179). `web` no hereda `RORQUAL_HTTP_TOKEN`: el token se genera por arranque y no se imprime,
-y se fija con `--token`.
+`web-basic` monta la API y el cliente **en el mismo puerto y el mismo origen**. El arnés compone las
+tablas de `@rorqual/webui`, `@rorqual/web-basic` y `@rorqual/web-a2ui` con `mergeWebAssets` y la CSP
+vive en `rorqual/src/web-assets.ts`; los clientes son paquetes puros de assets incluidos en el CLI y
+no se leen del disco en tiempo de petición (D317, D318). La identidad es una cookie `HttpOnly` que
+deja el **enlace de lanzamiento** que imprime el bin; al ser el mismo origen no hay CORS del
+producto ni segundo puerto. Ya no existen `--ui` ni `--ui-port` (P21, D179). `web-basic` no hereda
+`RORQUAL_HTTP_TOKEN`: el token se genera por arranque y no se imprime; la entrada es el enlace de
+lanzamiento y `--token` sirve para fijarlo.
 
 El cliente es de dos paneles y sin build, con CSP de mismo origen; el enlace de lanzamiento es de un
 solo uso. Es la entrega M19 (D180–D181) y cierra el corte provisional de M18.
 
-Atajo de desarrollo: `deno task example:<host>:ui` (la tarea conserva el nombre y ejecuta `web`).
+Atajo de desarrollo: `deno task example:<host>:ui` (la tarea conserva el nombre y ejecuta
+`web-basic`).
 
 ### `web-smoke.ts` — smoke del cliente web
 
@@ -319,19 +317,20 @@ proceso, el `cwd` resuelto contra el root real y el ciclo de autorización compl
 publica, el smoke la resuelve y solo entonces arranca el proceso; una denegada no arranca nada—.
 Requiere `--allow-run` (la tarea lo declara) y `--allow-read=.` para canonicalizar los roots.
 
-### `containment-smoke.ts` — smoke de la contención real con `bwrap` (Fase 16)
+### `containment-smoke.ts` — smoke de la contención real (bwrap / MXC)
 
 ```bash
 deno task smoke:containment
 ```
 
 Los tests del backend prueban el `argv` con un runner falso; este smoke cruza el kernel. Monta una
-sesión `workspace-write` con el backend `bwrap` y los puertos de Deno: escribe dentro del workspace
-y la escritura fuera se deniega y se clasifica con la marca `[sandbox: bwrap]`, `read-only` no lanza
-procesos y el plazo mata el árbol del sandbox. Sin `bwrap` —o con namespaces de usuario
-deshabilitados— se omite con el motivo del probe, no finge una contención que no se aplicó. Requiere
-`--allow-run` (lanza `bwrap`), `--allow-read=.` y `--allow-write=.` para el workspace y las sesiones
-bajo `.scratch/`, y `--allow-env=RORQUAL_BWRAP` para apuntar a otro binario.
+sesión `workspace-write` con el backend del host —`bwrap` en Linux o Microsoft MXC en Windows 11
+24H2+— y los puertos de Deno: escribe dentro del workspace, la escritura fuera se deniega y se
+clasifica con `[sandbox: bwrap]` o `[rorqual-mxc: denied]`, `read-only` no lanza procesos y el plazo
+mata el árbol del sandbox. Sin backend, o con namespaces de usuario deshabilitados, se omite con el
+motivo del probe; no finge una contención que no se aplicó. Requiere `--allow-run`, `--allow-read=.`
+y `--allow-write=.` para el workspace y las sesiones bajo `.scratch/`, y `--allow-env` para
+`RORQUAL_BWRAP` o `RORQUAL_MXC_EXEC`.
 
 ### `web-capability-smoke.ts` — smoke del puerto real de red de `web`
 
@@ -536,10 +535,10 @@ transporte: `unauthorized` (401), `rate_limited` (429) e `internal` (500).
 La ruta de approval contesta una solicitud pendiente y es de **un solo uso**: un id desconocido, uno
 ya resuelto o una sesión cuya composición no monte `approvalComponent` responden `404`, y el cuerpo
 —`{outcome: "allowed" | "denied" | "cancelled", reason?, scope?}`— se valida en el transporte
-(`400 invalid_input` si falta o no es válido). Ni el modo `serve` ni el modo `repl` de los bins
-montan la capacidad todavía: la composición de la sesión debe incluir `approvalComponent()`, y una
-tool que exija autorización la declara con `approval(input)` en su definición. Los smokes la montan
-y recorren el ciclo completo.
+(`400 invalid_input` si falta o no es válido). `serve` arranca en `minimal` salvo que se elija otro
+perfil y `repl` aplica `dev`, que monta `approval`; una sesión cuya composición no lo monte responde
+`404` en esa ruta. Una tool que exija autorización la declara con `approval(input)` en su
+definición. Los smokes la montan y recorren el ciclo completo.
 
 Una capacidad que no pasa por el seam de tools autoriza con `approval.authorize(operation)`, que
 aplica **la misma** política (`allow`/`deny`/`ask`) antes de decidir si publica una solicitud. Es lo
@@ -556,7 +555,7 @@ import { denoCommandRunner, denoPathPort, denoSessionFileSystem } from "@rorqual
 
 sessionStoreComponent({
   // El harness no aporta defaults del host: cada puerto se pasa explícito.
-  workspace: Deno.cwd(), // el entrypoint lo conoce; queda en la cabecera v3
+  workspace: Deno.cwd(), // el entrypoint lo conoce; queda en la cabecera v1
   fileSystem: denoSessionFileSystem,
   composition: [
     approvalComponent({ policy }), // decide allow/deny/ask por `kind` ("shell")
@@ -636,20 +635,18 @@ El cliente vive en `@rorqual/web-basic` y es estático y sin build; el modo `web
 el mismo origen** que la API:
 
 ```bash
-deno run --env-file=.env --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual" hosts/deno/bin.ts web-basic
+deno task rorqual web-basic
 ```
 
-Abre `http://127.0.0.1:8787` y pega el token que imprime el bin (o arranca con `--token`): el
-cliente lo canjea por la cookie y de ahí en adelante la manda en cada petición. El cliente lista
+Abre la URL que imprime el bin. `web-basic` muestra la dirección y un enlace de lanzamiento de un
+solo uso; el enlace canjea el token de arranque por la cookie y abre el cliente. El cliente lista
 sesiones, crea y borra, muestra el historial y el ciclo de las tool calls, envía mensajes, cancela
 ejecuciones y sigue la sesión seleccionada con SSE. La cookie es `HttpOnly`, así que el cliente no
 la lee. El stream se consume con `fetch` porque el mismo cliente funciona contra `serve`, donde
-manda la cabecera `Authorization` y `EventSource` no permite cabeceras propias. El flujo de URL de
-lanzamiento está pendiente: hoy el bin imprime el token y el cliente lo pide en la página. Las
-solicitudes de approval de la sesión seleccionada aparecen sobre el transcript con sus botones
-**Permitir** y **Denegar**, y se retiran cuando se resuelven (por la UI, por otro cliente o por
-plazo); el badge del run muestra `approval` mientras espera.
+manda la cabecera `Authorization` y `EventSource` no permite cabeceras propias. Las solicitudes de
+approval de la sesión seleccionada aparecen sobre el transcript con sus botones **Permitir** y
+**Denegar**, y se retiran cuando se resuelven (por la UI, por otro cliente o por plazo); el badge
+del run muestra `approval` mientras espera.
 
 ## Smoke de onboarding web con CDP
 
@@ -677,11 +674,11 @@ entorno.
 | `loader.ts`                    | —           | —       | —                                       |
 | `agent.ts`                     | —           | —       | —                                       |
 | `openai-agent.ts`              | sí          | sí      | —                                       |
-| `hosts/*/bin.ts` (`repl`)      | sí          | sí      | `.rorqual/sessions`                     |
+| `hosts/*/bin.ts` (`repl`)      | sí          | sí      | home (XDG / `RORQUAL_HOME`)             |
 | `session-store.ts`             | —           | —       | `.rorqual` (vía `smoke:store`)          |
-| `hosts/*/bin.ts` (`serve`)     | sí          | sí      | `.rorqual/sessions`                     |
+| `hosts/*/bin.ts` (`serve`)     | sí          | sí      | home (XDG / `RORQUAL_HOME`)             |
 | `http-smoke.ts`                | `127.0.0.1` | —       | —                                       |
-| `hosts/*/bin.ts` (`web-basic`) | `127.0.0.1` | sí      | assets del addon                        |
+| `hosts/*/bin.ts` (`web-basic`) | `127.0.0.1` | sí      | assets incluidos en el arnés            |
 | `web-smoke.ts`                 | `127.0.0.1` | —       | —                                       |
 | `web-onboarding-cdp-smoke.ts`  | `127.0.0.1` | sí      | home temporal, lanza navegador y host   |
 | `profile-surface-smoke.ts`     | `127.0.0.1` | —       | —                                       |

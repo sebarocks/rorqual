@@ -3238,3 +3238,34 @@ el árbol en 736 ms). Cierra P37.
   [`confianza.md`](confianza.md) para resolverse en una decisión dedicada.
 
 **Validación.** `deno fmt --check`, `deno lint` y `deno task verify` en 0.
+
+## Deriva documental: una sola guía de uso y estado real del sandbox
+
+- **Guías de `dev-docs` retiradas.** Se eliminan `dev-docs/guia-uso.md`, `dev-docs/guia-node.md` y
+  `dev-docs/guia-bun.md`: conservaban copias operativas desactualizadas de `docs/` (flags Deno con
+  rutas fijas, addons retirados, modo `web` inexistente y anclas a secciones que ya no existían).
+  Las guías vigentes son `docs/uso.md`, `docs/uso-deno.md`, `docs/uso-node.md` y
+  `docs/uso-bun.md`; los enlaces de la documentación viva se redirigieron y las menciones
+  históricas de `archive/`, `development-log.md`, `metodologia-historica.md` y
+  `serve-plugin-first.md` no se reescriben.
+- **Sandbox documentado como es.** `README.md`, `docs/capacidades.md`, `docs/plataformas.md` y
+  `dev-docs/confianza.md` reflejan `bwrap` en Linux (grado `full`) y Microsoft MXC en Windows 11
+  24H2+ (grado `partial`, D321); macOS, Windows 10 y Windows 11 anteriores a 24H2 fallan cerrados.
+  Se retira la afirmación de que Windows queda fuera (P37 cerrado por D321) y se describe el home
+  con las raíces XDG (D319) en `confianza.md` y `modelo-extensiones.md`.
+- **Otras correcciones.** `README.md` muestra la salida real de `examples/agent.ts`
+  («Transcripción:») y anota la dependencia opcional `@microsoft/mxc-sdk`; `docs/versiones.md`
+  incorpora la migración de permisos portables de Deno de `0.2.2`; `docs/uso-deno.md` aclara cuándo
+  Deno pregunta permisos; `dev-docs/instalacion-limpia.md` se actualiza a `0.2.2` sin addons y con
+  permisos portables; `dev-docs/distribucion.md` se alinea con `tools/packages.ts` (13 paquetes y
+  21 publicaciones, clientes web incluidos en los arneses, `webui` compartido y MXC opcional);
+  `examples/README.md` deja de nombrar el modo `web` y los addons, actualiza permisos, home XDG,
+  perfiles y flujo de enlace de lanzamiento. Se actualizan enlaces de diseño y notas vivas, y
+  `dev-docs/README.md` y `metodologia.md` fijan que las guías de uso viven solo en `docs/`.
+- **Formato.** `deno fmt` se aplicó solo a los archivos tocados; el resto del repositorio conserva
+  archivos sin formatear previos (historia, notas y decisiones no tocadas).
+
+**Validación.** `deno task verify` en 0; enlaces relativos de la documentación viva comprobados;
+`deno fmt --check` sobre los archivos tocados salvo `development-log.md` (el log no se reformatea)
+en 0. `deno lint` conserva los dos avisos previos de `rorqual/tests/install-plan.test.ts` y
+`rorqual/tests/http-admission.test.ts`.
