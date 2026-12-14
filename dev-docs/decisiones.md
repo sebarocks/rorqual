@@ -3,9 +3,8 @@
 | Campo        | Valor                                                       |
 | ------------ | ----------------------------------------------------------- |
 | Estado       | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito       | D1–D320.                                                    |
+| Ámbito       | D1–D321.                                                    |
 | Fuente       | `development-log.md` y los documentos de cada frente.       |
-| Verificación | `deno task check:docs` cuando exista.                       |
 
 Cada decisión se lee aquí, ordenada por etapa y por identificador. El log solo las menciona.
 
@@ -2808,3 +2807,62 @@ nuevos sin `lib: ["DOM"]`) en 0.
 y rutas `/lib/*` nuevas; `sendAction` sale de `api.js` (era interno de `web-a2ui`, que pasa a usar
 `api.request`); `settings-tabs.js` y las re-exportaciones de `model-catalog.js` conservan
 compatibilidad con las rutas existentes.
+
+## Sandbox de procesos en Windows 11 24H2+ con Microsoft MXC (D321)
+
+**D321 · El backend de Windows usa Microsoft MXC (`@microsoft/mxc-sdk` / `wxc-exec.exe`) con
+patrón de dos mitades y grado `partial` (cierra P37).** (cerrada)
+
+**Contexto.** En la Fase 16 (**D233–D238**), Windows quedó sin backend nativo de contención
+(**P37**) porque compilar y distribuir un helper propio violaba **D238** y abría **P38**. Microsoft
+Execution Containers (`microsoft/mxc`, licencia MIT) se distribuye en npm como `@microsoft/mxc-sdk`
+(`node >= 24.0.0`), cuyo paquete incluye los ejecutables firmados `bin/x64/wxc-exec.exe` y
+`bin/arm64/wxc-exec.exe` para confinar procesos sobre `ProcessContainer` /
+`CreateProcessSecurityEnvironment` en Windows 11 24H2+ sin privilegios de administrador ni mutación
+de ACLs NTFS.
+
+**Alternativas.** (1) Compilar y distribuir un helper propio en Rust/C++ basado en
+`WRITE_RESTRICTED` + ACLs NTFS (reabre **D238** y **P38**, muta DACLs del workspace). (2) Invocar
+la API in-process de `@microsoft/mxc-sdk/v1` (rompe **D233** al acoplar el `CommandRunner` y carga
+bindings nativos `koffi`/`node-pty` con fricción en Deno y Bun). (3) Exigir al usuario descargar
+`wxc-exec.exe` manualmente y ponerlo en `PATH` (contradice cómo se distribuye MXC y degrada la
+instalación del CLI en Windows). (4) Incluir `@microsoft/mxc-sdk` en los arneses y resolver
+automáticamente `bin/<arch>/wxc-exec.exe` desde un puente efímero `mxc-runner` + módulo puro en
+`@rorqual/sandbox`.
+
+**Decisión.** Se adopta la alternativa 4. `@rorqual/sandbox` incorpora la validación Win32
+(rechazando raíces de volumen, UNC y WSL), la construcción del esquema `1.0.0` (`processcontainer`,
+UI básica sin clipboard ni inyección, `fallback.allowDaclMutation: false`, `telemetry: { enabled:
+false }`, red abierta según **D235**, `captureDenials` en modo `"block"` y sin `timeout` interno
+para conservar el `AbortSignal` de `shell`), el protocolo de probe en dos pasos (`wxc-exec.exe
+--probe` + corrida real en `read-only`) y la orquestación pura `executeMxcRunner`. Cada host
+(`hosts/deno`, `hosts/node`) aporta su `mxc-runner` y declara `@microsoft/mxc-sdk` (`^1.2.0`):
+`optionalDependencies` en `@rorqual/harness-node` (instalada por defecto en Node/Bun sin bloquear
+plataformas sin `node-pty`) e import de `npm:@microsoft/mxc-sdk@^1.2.0/package.json` en
+`@rorqual/harness-deno` (cachea el tarball en `DENO_DIR` sin cargar `koffi`/`node-pty` ni correr
+scripts). Orden de resolución: `RORQUAL_MXC_EXEC` → `@microsoft/mxc-sdk/bin/<arch>/wxc-exec.exe` →
+`PATH`. `shell` aplica coincidencia case-insensitive para `envAllowlist` cuando `pathStyle ===
+"win32"`. El grado reportado es `"partial"` (**D236**). Windows 10 y Windows 11 < 24H2 fallan
+cerrado.
+
+**Consecuencias y lo que se asume.** `@rorqual/sandbox` sigue 100 % libre de APIs de host
+(`check:no-host`) y sin binarios propios, y al instalar el CLI en Windows `wxc-exec.exe` ya queda
+disponible sin pasos manuales. Las denegaciones se clasifican con la firma canónica
+`[rorqual-mxc: denied]` emitida por `mxc-runner` solo cuando `captureDenials` registra una
+denegación de escritura de archivo del kernel (`accessType` de escritura, descartando lecturas
+incidentales como `read C:\` y aperturas de directorio con barra final como `WindowsApps\…\`),
+evitando falsos positivos y dependencias del idioma/OEM de Windows. Como `@microsoft/mxc-sdk` empaca
+binarios de varias plataformas (~124 MB descomprimido), quedar en `optionalDependencies` en npm
+evita romper entornos restringidos si falla un postinstall de `node-pty`. **P37 queda cerrada.**
+
+**Verificación.** Pruebas puras y de orquestación en `sandbox/tests/mxc.test.ts` y
+`sandbox/tests/probe.test.ts`, prueba de `envAllowlist` Win32 en `rorqual/tests/shell.test.ts`,
+pruebas de `mxc-runner` y resolución automática de `@microsoft/mxc-sdk` en los tres arneses,
+`deno task verify`, `deno fmt --check`, `deno lint`, `deno task build:npm` y
+`deno task publish:dry-run` en 0 en Linux, más corrida verde de `deno task smoke:containment`
+(16 comprobaciones: escritura en workspace, bloqueo fuera con `[sandbox: mxc]` y
+`[rorqual-mxc: denied]`, `%TEMP%` aislado en AppContainer, fallo normal `exit 7` sin firma,
+`read-only` bloqueado y `timeout` matando el árbol en 736 ms) en Windows 11 24H2+ real.
+
+**Compatibilidad.** Aditiva en `@rorqual/sandbox` y en los arneses (`@microsoft/mxc-sdk`,
+`RORQUAL_MXC_EXEC`, `RORQUAL_MXC_CONTRACT`); sin cambios de comportamiento en Linux ni macOS.

@@ -194,6 +194,7 @@ interface ShellSetup {
   readonly environment?: () => Readonly<Record<string, string>>
   readonly runner: CommandRunner
   readonly paths?: MemoryPathPort
+  readonly fileSystem?: PathPort
   /** `false` monta la capacidad sin `approval`; `null` la monta sin config de sesión. */
   readonly approval?: ApprovalSetup | false
   readonly sessionId?: string | null
@@ -219,7 +220,7 @@ async function withShell(
     commands: options.commands ?? ["echo"],
     cwdRoots: options.cwdRoots ?? ["/ws"],
     runner: options.runner,
-    fileSystem: paths,
+    fileSystem: options.fileSystem ?? paths,
     ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
     ...(options.maxOutputBytes === undefined ? {} : { maxOutputBytes: options.maxOutputBytes }),
     ...(options.envAllowlist === undefined ? {} : { envAllowlist: options.envAllowlist }),
@@ -619,10 +620,38 @@ Deno.test("el entorno se filtra por la allowlist", async () => {
   await withShell({
     runner,
     envAllowlist: ["PATH", "MISSING"],
-    environment: () => ({ PATH: "/bin", SECRET: "s3" }),
+    environment: () => ({ PATH: "/bin", Path: "/win", SECRET: "s3" }),
   }, async (ctx) => {
     await ctx.shell.run({ command: "echo" })
     assertEquals(runner.specs[0].env, { PATH: "/bin" })
+  })
+})
+
+Deno.test("en win32 la allowlist de entorno coincide sin distinguir mayúsculas", async () => {
+  const runner = new FakeRunner()
+  const winPaths: PathPort = {
+    pathStyle: "win32",
+    realPath: (path) => Promise.resolve(path),
+    stat: () => Promise.resolve({ isDirectory: true }),
+  }
+  await withShell({
+    runner,
+    fileSystem: winPaths,
+    cwdRoots: ["C:\\ws"],
+    envAllowlist: ["PATH", "SYSTEMROOT", "LOCALAPPDATA", "MISSING"],
+    environment: () => ({
+      Path: "C:\\Windows\\System32",
+      SystemRoot: "C:\\Windows",
+      LocalAppData: "C:\\Users\\alice\\AppData\\Local",
+      SECRET: "s3",
+    }),
+  }, async (ctx) => {
+    await ctx.shell.run({ command: "echo" })
+    assertEquals(runner.specs[0].env, {
+      PATH: "C:\\Windows\\System32",
+      SYSTEMROOT: "C:\\Windows",
+      LOCALAPPDATA: "C:\\Users\\alice\\AppData\\Local",
+    })
   })
 })
 

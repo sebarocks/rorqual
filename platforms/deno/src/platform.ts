@@ -366,6 +366,19 @@ export const denoCommandRunner: CommandRunner = {
       stderr: "piped",
     }).spawn()
     const onAbort = (): void => {
+      if (Deno.build.os === "windows") {
+        try {
+          new Deno.Command("taskkill", {
+            args: ["/pid", String(child.pid), "/T", "/F"],
+            stdin: "null",
+            stdout: "null",
+            stderr: "null",
+          }).spawn()
+          return
+        } catch {
+          // Sin permiso para `taskkill` o binario ausente: mata al hijo directo.
+        }
+      }
       try {
         child.kill("SIGTERM")
       } catch {

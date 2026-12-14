@@ -18,6 +18,8 @@ export interface PackageSpec {
   readonly npm: boolean
   /** Dependencias npm de runtime, con la versión exacta de la familia. */
   readonly npmDependencies?: Readonly<Record<string, string>>
+  /** Dependencias npm opcionales (instaladas por defecto, no bloquean plataformas sin ellas). */
+  readonly npmOptionalDependencies?: Readonly<Record<string, string>>
   /** Subpaths de `exports` además de `"."`. */
   readonly subpaths?: readonly string[]
   /** Si el paquete aporta un `bin` de npm. */
@@ -124,6 +126,9 @@ export const PACKAGES: readonly PackageSpec[] = Object.freeze([
       "@rorqual/webui": V,
       "@rorqual/web-basic": V,
       "@rorqual/web-a2ui": V,
+    },
+    npmOptionalDependencies: {
+      "@microsoft/mxc-sdk": "^1.2.0",
     },
     subpaths: ["./bun"],
     bin: { rorqual: "dist/bin.js", "rorqual-bun": "dist/bin-bun.js" },

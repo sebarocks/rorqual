@@ -3,7 +3,13 @@ import { assert, assertEquals } from "@std/assert"
 import { compose, launch, type LaunchLayout, parse, resolveLayout } from "@rorqual/launcher"
 import { runModesContract } from "../../../tools/platform-contract/modes.ts"
 import { bwrapBackend, readBwrapVerdict } from "@rorqual/sandbox"
-import { createDenoHarness, rootOptions, VERSION } from "../mod.ts"
+import {
+  createDenoHarness,
+  denoMxcRunnerCommand,
+  resolveDenoMxcExec,
+  rootOptions,
+  VERSION,
+} from "../mod.ts"
 
 const baseHarness = createDenoHarness({ output: () => {} })
 runModesContract({ host: "deno", harness: baseHarness }, (name, fn) => Deno.test(name, fn))
@@ -366,6 +372,53 @@ Deno.test("deno: XDG por defecto, adopción de ~/.rorqual heredado y migrate-hom
   } finally {
     await Deno.remove(root, { recursive: true })
     await Deno.remove(workspace, { recursive: true })
+  }
+})
+
+Deno.test("deno: denoMxcRunnerCommand apunta a mxc-runner.ts con permisos mínimos", async () => {
+  const cmd = denoMxcRunnerCommand("C:\\tools\\wxc-exec.exe")
+  assertEquals(cmd.command, Deno.execPath())
+  assertEquals(cmd.args.includes("--allow-run=C:\\tools\\wxc-exec.exe"), true)
+  const target = cmd.args[cmd.args.length - 1]
+  assertEquals(target.endsWith("/mxc-runner.ts"), true)
+  const info = await Deno.stat(new URL(target))
+  assertEquals(info.isFile, true)
+})
+
+Deno.test("deno: resolveDenoMxcExec prioriza override explícito y resuelve bin/<arch>/wxc-exec.exe en @microsoft/mxc-sdk", async () => {
+  assertEquals(
+    await resolveDenoMxcExec({ explicit: "C:\\custom\\wxc-exec.exe" }),
+    "C:\\custom\\wxc-exec.exe",
+  )
+  const temp = await Deno.makeTempDir({ prefix: "rorqual-mxc-resolve-" })
+  try {
+    const older = `${temp}/npm/registry.npmjs.org/@microsoft/mxc-sdk/1.0.0/bin/x64`
+    const newer = `${temp}/npm/registry.npmjs.org/@microsoft/mxc-sdk/1.2.0/bin/x64`
+    await Deno.mkdir(older, { recursive: true })
+    await Deno.mkdir(newer, { recursive: true })
+    await Deno.writeTextFile(`${older}/wxc-exec.exe`, "old")
+    await Deno.writeTextFile(`${newer}/wxc-exec.exe`, "new")
+
+    const fromRoot = await resolveDenoMxcExec({
+      arch: "x86_64",
+      sdkRoots: [`${temp}/npm/registry.npmjs.org/@microsoft/mxc-sdk/1.2.0`],
+    })
+    assertEquals(fromRoot, `${newer}/wxc-exec.exe`)
+
+    const fromCache = await resolveDenoMxcExec({
+      arch: "x86_64",
+      cwd: temp,
+      env: { DENO_DIR: temp },
+    })
+    assertEquals(fromCache, `${newer}/wxc-exec.exe`)
+
+    const missing = await resolveDenoMxcExec({
+      arch: "aarch64",
+      sdkRoots: [`${temp}/npm/registry.npmjs.org/@microsoft/mxc-sdk/1.2.0`],
+    })
+    assertEquals(missing, undefined)
+  } finally {
+    await Deno.remove(temp, { recursive: true })
   }
 })
 

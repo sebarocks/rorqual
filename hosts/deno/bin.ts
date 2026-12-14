@@ -1,11 +1,8 @@
-#!/usr/bin/env -S deno run --allow-env --allow-net --allow-read --allow-write --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc
+#!/usr/bin/env -S deno run --allow-env --allow-net --allow-read --allow-write --allow-run
 /**
  * Bin de Rorqual para Deno.
  *
- *   deno run --allow-env --allow-net \
- *     --allow-read="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,$HOME/.agents,." \
- *     --allow-write="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,." \
- *     --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+ *   deno run --allow-env --allow-net --allow-read --allow-write --allow-run \
  *     hosts/deno/bin.ts serve
  *
  * Los proveedores salen de `providers.json`; el entorno solo se consulta en el modo `config` y en
@@ -18,7 +15,8 @@
  * un `~/.rorqual` heredado se adopta con aviso hasta ejecutar `rorqual migrate-home`. `--local`
  * mueve sesiones, extensiones y reglas a `<workspace>/.rorqual` y `--sessions` fija la raíz de
  * sesiones. `--allow-run` solo hace falta para el perfil `dev`, que monta `run_command` con la
- * allowlist del despliegue, y `bwrap` para el probe y los procesos del sandbox (Fase 16).
+ * allowlist del despliegue, y para el probe y los procesos del sandbox (`bwrap` en Linux,
+ * `wxc-exec.exe` / `mxc-runner` en Windows 11 24H2+).
  *
  * El arnés aporta los puertos, el registro y el driver; el bin solo construye las `RootOptions` y
  * entrega la línea de comandos al lanzador.
@@ -88,6 +86,8 @@ Deno.exitCode = await launch({
       layout,
       containment: await containmentProbe({
         binary: env("RORQUAL_BWRAP"),
+        mxcExec: env("RORQUAL_MXC_EXEC"),
+        mxcContract: env("RORQUAL_MXC_CONTRACT"),
         cwd: layout.workspace,
       }),
     }),

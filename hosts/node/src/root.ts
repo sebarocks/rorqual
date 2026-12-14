@@ -25,8 +25,11 @@ import {
 } from "@rorqual/harness"
 import { a2uiComposition, type LaunchLayout, type RootOptions } from "@rorqual/launcher"
 import { llmAudit, providerDeployment } from "@rorqual/providers"
-import { probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
+import { resolveNodeMxcExec } from "./mxc-resolve.ts"
+import { type MxcRunnerCommand, probeSandbox, type SandboxSetup } from "@rorqual/sandbox"
+import { existsSync } from "node:fs"
 import process from "node:process"
+import { fileURLToPath } from "node:url"
 import { bunHostPlatform, type HostPlatform, nodeHostPlatform } from "./platform.ts"
 
 /**
@@ -35,7 +38,7 @@ import { bunHostPlatform, type HostPlatform, nodeHostPlatform } from "./platform
  * Es dato del despliegue, no del perfil: un perfil elige `capabilities`, pero no puede ampliar los
  * comandos que el host declara. La aprobación por clase `shell` sigue decidiendo en cada llamada.
  */
-const SHELL_COMMANDS: readonly string[] = Object.freeze([
+const SHELL_COMMANDS_POSIX: readonly string[] = Object.freeze([
   "cat",
   "cp",
   "find",
@@ -52,8 +55,15 @@ const SHELL_COMMANDS: readonly string[] = Object.freeze([
   "wc",
 ])
 
-/** Variables que el proceso hijo recibe; fuera de la lista arranca sin ellas. */
-const SHELL_ENV: readonly string[] = Object.freeze([
+/** En Windows añade utilidades estándar no intérpretes (`findstr`, `where`) junto a las POSIX. */
+const SHELL_COMMANDS_WINDOWS: readonly string[] = Object.freeze([
+  ...SHELL_COMMANDS_POSIX,
+  "findstr",
+  "where",
+])
+
+/** Variables POSIX que el proceso hijo recibe; fuera de la lista arranca sin ellas. */
+const SHELL_ENV_POSIX: readonly string[] = Object.freeze([
   "HOME",
   "LANG",
   "LC_ALL",
@@ -61,6 +71,22 @@ const SHELL_ENV: readonly string[] = Object.freeze([
   "TERM",
   "TMPDIR",
   "USER",
+])
+
+/** Variables Windows mínimas (MXC exige `SYSTEMROOT` y `LOCALAPPDATA`, además del entorno base). */
+const SHELL_ENV_WINDOWS: readonly string[] = Object.freeze([
+  "COMSPEC",
+  "LOCALAPPDATA",
+  "PATH",
+  "PATHEXT",
+  "PROGRAMFILES",
+  "PROGRAMFILES(X86)",
+  "SYSTEMDRIVE",
+  "SYSTEMROOT",
+  "TEMP",
+  "TMP",
+  "USERPROFILE",
+  "WINDIR",
 ])
 
 export interface RootEnvironment {
@@ -99,10 +125,14 @@ function createRootOptions(
 ): (environment?: RootEnvironment) => RootOptions {
   // El entorno del que `shell` copia su allowlist. El host lo lee del proceso, sin permiso aparte.
   const shellEnvironment = platform.environment
+  const shellCommands = platform.pathStyle === "win32"
+    ? SHELL_COMMANDS_WINDOWS
+    : SHELL_COMMANDS_POSIX
+  const shellEnvAllowlist = platform.pathStyle === "win32" ? SHELL_ENV_WINDOWS : SHELL_ENV_POSIX
   const shellOptions = Object.freeze({
     runner: platform.commandRunner,
-    shellCommands: SHELL_COMMANDS,
-    envAllowlist: SHELL_ENV,
+    shellCommands,
+    envAllowlist: shellEnvAllowlist,
     environment: shellEnvironment,
   })
   return (environment: RootEnvironment = {}): RootOptions => {
@@ -241,8 +271,12 @@ function createRootOptions(
 
 /** Lo que el bin aporta al probe de contención. */
 export interface ContainmentProbeOptions {
-  /** Binario de `bwrap`; el bin resuelve `RORQUAL_BWRAP`. */
+  /** Binario de `bwrap` en Linux; el bin resuelve `RORQUAL_BWRAP`. */
   readonly binary?: string
+  /** Binario de `wxc-exec.exe` en Windows; el bin resuelve `RORQUAL_MXC_EXEC`. */
+  readonly mxcExec?: string
+  /** Versión del contrato MXC en Windows; el bin resuelve `RORQUAL_MXC_CONTRACT`. */
+  readonly mxcContract?: string
   /** Directorio de trabajo del probe: el workspace del host. */
   readonly cwd: string
   /** Plazo del probe; el paquete usa 5 s por defecto. */
@@ -250,23 +284,101 @@ export interface ContainmentProbeOptions {
 }
 
 /**
- * Probe del sandbox con el runner y el SO de este host (Fase 16).
+ * Construye la invocación del puente `mxc-runner` para Node o Bun.
+ *
+ * Funciona tanto desde el repositorio fuente (`.ts`, añadiendo el loader/tsconfig local si existe)
+ * como desde el artefacto npm compilado (`dist/src/mxc-runner.js`, sin flags extra).
+ */
+export function nodeMxcRunnerCommand(runtime: "node" | "bun" = "node"): MxcRunnerCommand {
+  const fromSource = import.meta.url.endsWith(".ts")
+  const runnerPath = fileURLToPath(
+    new URL(fromSource ? "./mxc-runner.ts" : "./mxc-runner.js", import.meta.url),
+  )
+  if (runtime === "bun") {
+    if (fromSource) {
+      const tsconfigPath = fileURLToPath(
+        new URL("../../../tools/bun/tsconfig.json", import.meta.url),
+      )
+      if (existsSync(tsconfigPath)) {
+        return Object.freeze({
+          command: process.execPath,
+          args: Object.freeze(["run", "--tsconfig-override", tsconfigPath, runnerPath]),
+        })
+      }
+    }
+    return Object.freeze({
+      command: process.execPath,
+      args: Object.freeze(["run", runnerPath]),
+    })
+  }
+  if (fromSource) {
+    const loaderPath = fileURLToPath(
+      new URL("../../../tools/node/examples.mjs", import.meta.url),
+    )
+    if (existsSync(loaderPath)) {
+      return Object.freeze({
+        command: process.execPath,
+        args: Object.freeze(["--import", loaderPath, runnerPath]),
+      })
+    }
+  }
+  return Object.freeze({
+    command: process.execPath,
+    args: Object.freeze([runnerPath]),
+  })
+}
+
+/** Selecciona variables de entorno por nombre sin distinguir mayúsculas (Windows). */
+function pickCaseInsensitiveEnv(
+  source: Readonly<Record<string, string>>,
+  allowlist: readonly string[],
+): Readonly<Record<string, string>> {
+  const byUpper = new Map<string, string>()
+  for (const key of Object.keys(source)) {
+    const value = source[key]
+    if (typeof value !== "string") continue
+    const upper = key.toUpperCase()
+    if (!byUpper.has(upper)) byUpper.set(upper, value)
+  }
+  const entries: [string, string][] = []
+  for (const name of allowlist) {
+    const value = byUpper.get(name.toUpperCase())
+    if (value !== undefined) entries.push([name, value])
+  }
+  return Object.fromEntries(entries)
+}
+
+/**
+ * Probe del sandbox con el runner y el SO de este host (Fase 16, P37).
  *
  * Lo llama el bin como parte de la fuente de `RootOptions`: así el probe corre solo cuando el
- * arranque necesita el árbol —`--show` o montar— y no en `--help`, `--version` o `--list-modes`. El
- * binario entra por `binary` (el bin resuelve `RORQUAL_BWRAP`); sin él se usa `bwrap` del `PATH`.
+ * arranque necesita el árbol —`--show` o montar— y no en `--help`, `--version` o `--list-modes`.
+ * En Linux usa `binary` (`RORQUAL_BWRAP`); en Windows usa `mxcExec` (`RORQUAL_MXC_EXEC`),
+ * `mxcContract` (`RORQUAL_MXC_CONTRACT`) y `nodeMxcRunnerCommand`.
  */
 function createContainmentProbe(
   platform: HostPlatform,
+  runtime: "node" | "bun",
 ): (options: ContainmentProbeOptions) => Promise<SandboxSetup> {
-  return (options: ContainmentProbeOptions): Promise<SandboxSetup> =>
-    probeSandbox({
+  return (options: ContainmentProbeOptions): Promise<SandboxSetup> => {
+    const isWindows = process.platform === "win32"
+    const mxcExec = isWindows ? resolveNodeMxcExec({ explicit: options.mxcExec }) : options.mxcExec
+    return probeSandbox({
       runner: platform.commandRunner,
       platform: process.platform,
       binary: options.binary,
+      ...(isWindows
+        ? {
+          mxcExec,
+          mxcContract: options.mxcContract,
+          mxcRunner: nodeMxcRunnerCommand(runtime),
+          env: pickCaseInsensitiveEnv(platform.environment(), SHELL_ENV_WINDOWS),
+        }
+        : {}),
       cwd: options.cwd,
       timeoutMs: options.timeoutMs,
     })
+  }
 }
 
 /** `RootOptions` del host Node. */
@@ -276,7 +388,7 @@ export const rootOptions = createRootOptions(nodeHostPlatform)
 export const bunRootOptions = createRootOptions(bunHostPlatform)
 
 /** Probe de contención del host Node. */
-export const containmentProbe = createContainmentProbe(nodeHostPlatform)
+export const containmentProbe = createContainmentProbe(nodeHostPlatform, "node")
 
 /** Probe de contención del host Bun. */
-export const bunContainmentProbe = createContainmentProbe(bunHostPlatform)
+export const bunContainmentProbe = createContainmentProbe(bunHostPlatform, "bun")

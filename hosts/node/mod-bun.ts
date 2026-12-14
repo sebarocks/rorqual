@@ -6,10 +6,12 @@
  * `@rorqual/platform-node` en un runtime que no lo necesita.
  */
 export { type BunHarnessOptions, createBunHarness, type HarnessOptions } from "./src/harness.ts"
+export { type NodeMxcResolveOptions, resolveNodeMxcExec } from "./src/mxc-resolve.ts"
 export {
   bunContainmentProbe,
   bunRootOptions,
   type ContainmentProbeOptions,
+  nodeMxcRunnerCommand,
   type RootEnvironment,
 } from "./src/root.ts"
 export { VERSION } from "./src/version.ts"

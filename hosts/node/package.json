@@ -38,6 +38,9 @@
     "@rorqual/web-basic": "0.2.1",
     "@rorqual/web-a2ui": "0.2.1"
   },
+  "optionalDependencies": {
+    "@microsoft/mxc-sdk": "^1.2.0"
+  },
   "engines": {
     "node": ">=24"
   },

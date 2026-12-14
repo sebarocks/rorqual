@@ -7,32 +7,31 @@
  * `@std/assert`.
  */
 import { register } from "node:module"
-import { pathToFileURL } from "node:url"
 
-const root = new URL("../../", import.meta.url).pathname
+const root = new URL("../../", import.meta.url)
 const bare = {
-  "@rorqual/stroma": pathToFileURL(`${root}stroma/packages/core/mod.ts`).href,
-  "@rorqual/harness": pathToFileURL(`${root}rorqual/mod.ts`).href,
-  "@rorqual/launcher": pathToFileURL(`${root}launcher/mod.ts`).href,
-  "@rorqual/webui": pathToFileURL(`${root}web/ui/mod.ts`).href,
-  "@rorqual/webui/client": pathToFileURL(`${root}web/ui/src/client.ts`).href,
-  "@rorqual/webui/themes": pathToFileURL(`${root}web/ui/src/themes.ts`).href,
-  "@rorqual/webui/markdown": pathToFileURL(`${root}web/ui/src/markdown.ts`).href,
-  "@rorqual/webui/widgets": pathToFileURL(`${root}web/ui/src/widgets.ts`).href,
-  "@rorqual/web-basic": pathToFileURL(`${root}web/basic/mod.ts`).href,
-  "@rorqual/web-a2ui": pathToFileURL(`${root}web/a2ui/mod.ts`).href,
-  "@rorqual/sandbox": pathToFileURL(`${root}sandbox/mod.ts`).href,
-  "@rorqual/providers": pathToFileURL(`${root}plugins/providers/mod.ts`).href,
-  "@rorqual/providers/openai": pathToFileURL(`${root}plugins/providers/openai/mod.ts`).href,
-  "@rorqual/providers/openrouter": pathToFileURL(`${root}plugins/providers/openrouter/mod.ts`).href,
-  "@rorqual/providers/anthropic": pathToFileURL(`${root}plugins/providers/anthropic/mod.ts`).href,
-  "@rorqual/providers/google": pathToFileURL(`${root}plugins/providers/google/mod.ts`).href,
-  "@rorqual/harness-deno": pathToFileURL(`${root}hosts/deno/mod.ts`).href,
-  "@rorqual/harness-node": pathToFileURL(`${root}hosts/node/mod.ts`).href,
-  "@rorqual/harness-node/bun": pathToFileURL(`${root}hosts/node/mod-bun.ts`).href,
-  "@rorqual/platform-deno": pathToFileURL(`${root}platforms/deno/mod.ts`).href,
-  "@rorqual/platform-node": pathToFileURL(`${root}platforms/node/mod.ts`).href,
-  "@rorqual/platform-bun": pathToFileURL(`${root}platforms/bun/mod.ts`).href,
+  "@rorqual/stroma": new URL("stroma/packages/core/mod.ts", root).href,
+  "@rorqual/harness": new URL("rorqual/mod.ts", root).href,
+  "@rorqual/launcher": new URL("launcher/mod.ts", root).href,
+  "@rorqual/webui": new URL("web/ui/mod.ts", root).href,
+  "@rorqual/webui/client": new URL("web/ui/src/client.ts", root).href,
+  "@rorqual/webui/themes": new URL("web/ui/src/themes.ts", root).href,
+  "@rorqual/webui/markdown": new URL("web/ui/src/markdown.ts", root).href,
+  "@rorqual/webui/widgets": new URL("web/ui/src/widgets.ts", root).href,
+  "@rorqual/web-basic": new URL("web/basic/mod.ts", root).href,
+  "@rorqual/web-a2ui": new URL("web/a2ui/mod.ts", root).href,
+  "@rorqual/sandbox": new URL("sandbox/mod.ts", root).href,
+  "@rorqual/providers": new URL("plugins/providers/mod.ts", root).href,
+  "@rorqual/providers/openai": new URL("plugins/providers/openai/mod.ts", root).href,
+  "@rorqual/providers/openrouter": new URL("plugins/providers/openrouter/mod.ts", root).href,
+  "@rorqual/providers/anthropic": new URL("plugins/providers/anthropic/mod.ts", root).href,
+  "@rorqual/providers/google": new URL("plugins/providers/google/mod.ts", root).href,
+  "@rorqual/harness-deno": new URL("hosts/deno/mod.ts", root).href,
+  "@rorqual/harness-node": new URL("hosts/node/mod.ts", root).href,
+  "@rorqual/harness-node/bun": new URL("hosts/node/mod-bun.ts", root).href,
+  "@rorqual/platform-deno": new URL("platforms/deno/mod.ts", root).href,
+  "@rorqual/platform-node": new URL("platforms/node/mod.ts", root).href,
+  "@rorqual/platform-bun": new URL("platforms/bun/mod.ts", root).href,
 }
 
 register("./hooks.mjs", import.meta.url, { data: { bare, local: {} } })

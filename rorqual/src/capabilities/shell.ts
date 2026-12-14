@@ -264,15 +264,31 @@ export function shellProvider(options: ShellProviderOptions): Component {
       // llega con el código estable de un permiso denegado.
       throw mapPortError(error, "environment")
     }
-    // `hasOwn` y no una lectura a secas: el origen es un objeto que la aplicación entrega, y una
-    // variable «permitida» que solo exista en su cadena de prototipos no forma parte del entorno.
-    // `Object.fromEntries` construye el resultado con propiedades propias, así que un nombre
-    // `__proto__` real (POSIX lo admite) viaja como variable y no toca el prototipo.
+    // `hasOwn` / `Object.keys` y no una lectura a secas: el origen es un objeto que la aplicación
+    // entrega, y una variable «permitida» que solo exista en su cadena de prototipos no forma parte
+    // del entorno. `Object.fromEntries` construye el resultado con propiedades propias, así que un
+    // nombre `__proto__` real (POSIX lo admite) viaja como variable y no toca el prototipo.
+    // En Windows las claves del entorno no distinguen mayúsculas (`Path`, `SystemRoot`), así que la
+    // coincidencia es case-insensitive y se emite con el nombre canónico de `envAllowlist`.
     const entries: [string, string][] = []
-    for (const name of envAllowlist) {
-      if (!Object.hasOwn(source, name)) continue
-      const value = source[name]
-      if (typeof value === "string") entries.push([name, value])
+    if (pathPort.pathStyle === "win32") {
+      const byUpper = new Map<string, string>()
+      for (const key of Object.keys(source)) {
+        const value = source[key]
+        if (typeof value !== "string") continue
+        const upper = key.toUpperCase()
+        if (!byUpper.has(upper)) byUpper.set(upper, value)
+      }
+      for (const name of envAllowlist) {
+        const value = byUpper.get(name.toUpperCase())
+        if (value !== undefined) entries.push([name, value])
+      }
+    } else {
+      for (const name of envAllowlist) {
+        if (!Object.hasOwn(source, name)) continue
+        const value = source[name]
+        if (typeof value === "string") entries.push([name, value])
+      }
     }
     return Object.fromEntries(entries)
   }

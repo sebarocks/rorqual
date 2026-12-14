@@ -2,7 +2,8 @@
   "version": "5",
   "specifiers": {
     "jsr:@std/assert@1": "1.0.19",
-    "jsr:@std/internal@^1.0.12": "1.0.12"
+    "jsr:@std/internal@^1.0.12": "1.0.12",
+    "npm:@microsoft/mxc-sdk@^1.2.0": "1.2.0"
   },
   "jsr": {
     "@std/assert@1.0.19": {
@@ -15,11 +16,166 @@
       "integrity": "972a634fd5bc34b242024402972cd5143eac68d8dffaca5eaa4dba30ce17b027"
     }
   },
+  "npm": {
+    "@koromix/koffi-android-arm64@3.5.0": {
+      "integrity": "sha512-OlO3+WVHnJnOi3+1r8itk19zU+0GOfU2gTnnE8NXJ6LSZthLPUXGqCWwOmEiNX2BIrTsaGN8Vaw7AXB2vU8UGA==",
+      "os": ["android"],
+      "cpu": ["arm64"]
+    },
+    "@koromix/koffi-android-x64@3.5.0": {
+      "integrity": "sha512-nYvSjkGhTbJd3FeccSLvcNnlebd8yU+xC/abFlIYMe4gYL96Rk3phVFluN6btEzEyrdppofP7uiL7EWcHAmVsg==",
+      "os": ["android"],
+      "cpu": ["x64"]
+    },
+    "@koromix/koffi-darwin-arm64@3.5.0": {
+      "integrity": "sha512-EGWvbal8+RnOKZeHSI1QNlTq6Ce+H0CTwKalN2Up7WmM+GkjQZMXc9nR7Ozj2cezgYko7Q5uP+FZD1XkE8e41w==",
+      "os": ["darwin"],
+      "cpu": ["arm64"]
+    },
+    "@koromix/koffi-darwin-x64@3.5.0": {
+      "integrity": "sha512-Fni2JGhIkzg5Zd9+R18fMeoSxDn70JxIPebv+F+TiWitPg8k/aF4POH0XO1GCjOdc9IVkulcP+s9fpiH8Is1yQ==",
+      "os": ["darwin"],
+      "cpu": ["x64"]
+    },
+    "@koromix/koffi-freebsd-arm64@3.5.0": {
+      "integrity": "sha512-CiMrWyYIAFyxozCpGModg3ekxPp+K3H3SUXkDuRkyETEr5vLXJmG6T7aelU0B6XgAEq3z4o4WuL3A/2ehGDdIg==",
+      "os": ["freebsd"],
+      "cpu": ["arm64"]
+    },
+    "@koromix/koffi-freebsd-ia32@3.5.0": {
+      "integrity": "sha512-75N6YRf2Ha6QDFNuJjRl8/ZEKVUcnrbwqaN5owZBosWeCC0kT6OfdX73AG2CkN6NbRHRga4CqWjIOYW+MFJ2pA==",
+      "os": ["freebsd"],
+      "cpu": ["ia32"]
+    },
+    "@koromix/koffi-freebsd-x64@3.5.0": {
+      "integrity": "sha512-76B0IUhXCJQ20eN8xGUoQriPvum8tS2XIAp0XnWOF2JeJ9pj3qGFeF0wy4RS16IhUmojjwMz6KzLw44Gh8r6Pw==",
+      "os": ["freebsd"],
+      "cpu": ["x64"]
+    },
+    "@koromix/koffi-linux-arm64@3.5.0": {
+      "integrity": "sha512-uZp7bpbzcoPz5dYD4dsAlcxDDA7FWUCKWQBCuUa2/jME/gOvkkAg44QtyNeg4/aHqJkuOdM+yjowVFU69o7Oig==",
+      "os": ["linux"],
+      "cpu": ["arm64"]
+    },
+    "@koromix/koffi-linux-arm@3.5.0": {
+      "integrity": "sha512-c+pVeVBz7fn0GcMBbjtwRz3ejCBzM9bLW0nBxHfypIY7jgOEPooDer4a/6lOsw8DpEQ1Oq4R0qNF4t8Ft5mUQg==",
+      "os": ["linux"],
+      "cpu": ["arm"]
+    },
+    "@koromix/koffi-linux-ia32@3.5.0": {
+      "integrity": "sha512-ic8TLb5dFEWnMPjAG7WK3hjmUwVsH63bBn4rDJ85AGT9NTPDtYmzcmSuSa6GNrM+6X1CO5lDRpwcPh5kS0dykA==",
+      "os": ["linux"],
+      "cpu": ["ia32"]
+    },
+    "@koromix/koffi-linux-loong64@3.5.0": {
+      "integrity": "sha512-KLx8Vceu9xneLOR79yRkkIPFNfNzmyAgSlmbgMvPyzyR7UaIp3ngHFjlbeAy7pGk/6h6Ujdo9cQdWtX2U4f6LA==",
+      "os": ["linux"],
+      "cpu": ["loong64"]
+    },
+    "@koromix/koffi-linux-ppc64@3.5.0": {
+      "integrity": "sha512-bbmdfwn1jPJEXMZX6u7p7ZAdWgR3PzAsrQj5G/3qpWxQlw+huNjgz6mPNnPkBk5udubCr2WevIZChH5+doQ73g==",
+      "os": ["linux"],
+      "cpu": ["ppc64"]
+    },
+    "@koromix/koffi-linux-riscv64@3.5.0": {
+      "integrity": "sha512-ld4vS+s+SBBOWTjP4iXagqv7HXAZESKX9wd6TWRnKirUoWDawPILJZZ9YyG2qxnbIxbWtcPdLVKkMSK678DQBg==",
+      "os": ["linux"],
+      "cpu": ["riscv64"]
+    },
+    "@koromix/koffi-linux-x64@3.5.0": {
+      "integrity": "sha512-X7PbJvrqh9M6Z+lQsZB9Mr9YbOYlHVoUUdrS1wfXhAvXB3NYzPcqpoMHZMbdAbjoB8poW6/xCkZcOiPgjFEtNg==",
+      "os": ["linux"],
+      "cpu": ["x64"]
+    },
+    "@koromix/koffi-openbsd-arm64@3.5.0": {
+      "integrity": "sha512-0xdyotNdhLXLSuv17Vhn6ZzlTRkmvtyHlgVrt5+OscgCe+Ppf/lfBV14IGbXrv4HUteT5MrHAniVmx3ZSckAZA==",
+      "os": ["openbsd"],
+      "cpu": ["arm64"]
+    },
+    "@koromix/koffi-openbsd-ia32@3.5.0": {
+      "integrity": "sha512-vIpUqhFwLBtGD+O4/RRoSQeWXAM9bAdryJhjVwaGnUOFNZJpTaTOCRWmXE2xP+jPA7y7V23rzsiUXds36HuK6A==",
+      "os": ["openbsd"],
+      "cpu": ["ia32"]
+    },
+    "@koromix/koffi-openbsd-x64@3.5.0": {
+      "integrity": "sha512-poy+SQKuI2Fm52LNAJXvVoo39B6o3BIlUyQKewXinq1WEPorNgaJC1yDvupSSc752ZjV1v6XxBT3ezPlU8n58Q==",
+      "os": ["openbsd"],
+      "cpu": ["x64"]
+    },
+    "@koromix/koffi-win32-arm64@3.5.0": {
+      "integrity": "sha512-Pnny5h5NiVdD1eIPsdUpaKKMJzYOjGjiSQ3pZM3GvR3TJYD+npGCQVJtxrTbwsD4o8c8AKt+YAZyZeiGxRpJdg==",
+      "os": ["win32"],
+      "cpu": ["arm64"]
+    },
+    "@koromix/koffi-win32-ia32@3.5.0": {
+      "integrity": "sha512-0FvQaDyPa3IUk1odhFEspirPu/Pw9s+YbaRwqfjW1bllvWxahp0oeuLazJiY3wzNhF/hcgPGve/B3WezepxC1A==",
+      "os": ["win32"],
+      "cpu": ["ia32"]
+    },
+    "@koromix/koffi-win32-x64@3.5.0": {
+      "integrity": "sha512-eiQ6mC8nEPL9VzEk6PgvglH4CV/vEl0eSvkwGFg2XCTQeZ/9FpQBm5dB0kzCiiIfhfVdRrU4oHwi/AJRKHOUcg==",
+      "os": ["win32"],
+      "cpu": ["x64"]
+    },
+    "@microsoft/mxc-sdk@1.2.0": {
+      "integrity": "sha512-8WxW0V+vEEMhINVF5/qxKqIwSPk97QoqMRYHiFfTDp5MiFG1RUVPufFpik1elGchxxZQpYKe+8gqz2l8ZDTdAg==",
+      "dependencies": [
+        "koffi",
+        "node-pty",
+        "semver"
+      ]
+    },
+    "koffi@3.5.0": {
+      "integrity": "sha512-1csUJlk/M0evwpzrppEldrjExoNW+MHDOIfiunvNaWNL6bi9TlQxE/eUjKDSfKrW8Wy3QHjILd+1hYLh1dM5Lw==",
+      "optionalDependencies": [
+        "@koromix/koffi-android-arm64",
+        "@koromix/koffi-android-x64",
+        "@koromix/koffi-darwin-arm64",
+        "@koromix/koffi-darwin-x64",
+        "@koromix/koffi-freebsd-arm64",
+        "@koromix/koffi-freebsd-ia32",
+        "@koromix/koffi-freebsd-x64",
+        "@koromix/koffi-linux-arm",
+        "@koromix/koffi-linux-arm64",
+        "@koromix/koffi-linux-ia32",
+        "@koromix/koffi-linux-loong64",
+        "@koromix/koffi-linux-ppc64",
+        "@koromix/koffi-linux-riscv64",
+        "@koromix/koffi-linux-x64",
+        "@koromix/koffi-openbsd-arm64",
+        "@koromix/koffi-openbsd-ia32",
+        "@koromix/koffi-openbsd-x64",
+        "@koromix/koffi-win32-arm64",
+        "@koromix/koffi-win32-ia32",
+        "@koromix/koffi-win32-x64"
+      ],
+      "scripts": true
+    },
+    "node-addon-api@7.1.1": {
+      "integrity": "sha512-5m3bsyrjFWE1xf7nz7YXdN4udnVtXK6/Yfgn5qnahL6bCkf2yKt4k3nuTKAtT4r3IG8JNR2ncsIMdZuAzJjHQQ=="
+    },
+    "node-pty@1.1.0": {
+      "integrity": "sha512-20JqtutY6JPXTUnL0ij1uad7Qe1baT46lyolh2sSENDd4sTzKZ4nmAFkeAARDKwmlLjPx6XKRlwRUxwjOy+lUg==",
+      "dependencies": [
+        "node-addon-api"
+      ],
+      "scripts": true
+    },
+    "semver@7.8.6": {
+      "integrity": "sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==",
+      "bin": true
+    }
+  },
   "workspace": {
     "dependencies": [
       "jsr:@std/assert@1"
     ],
     "members": {
+      "hosts/deno": {
+        "dependencies": [
+          "npm:@microsoft/mxc-sdk@^1.2.0"
+        ]
+      },
       "hosts/node": {
         "packageJson": {
           "dependencies": [

@@ -4,7 +4,13 @@ import { assert, assertEquals } from "../../../tools/platform-contract/assert.ts
 import { compose, launch, type LaunchLayout, parse } from "@rorqual/launcher"
 import { runModesContract } from "../../../tools/platform-contract/modes.ts"
 import { bwrapBackend, readBwrapVerdict } from "@rorqual/sandbox"
-import { createNodeHarness, rootOptions, VERSION } from "../mod.ts"
+import {
+  createNodeHarness,
+  nodeMxcRunnerCommand,
+  resolveNodeMxcExec,
+  rootOptions,
+  VERSION,
+} from "../mod.ts"
 
 const baseHarness = createNodeHarness({ output: () => {} })
 runModesContract({ host: "node", harness: baseHarness }, test)
@@ -308,6 +314,40 @@ test("node: XDG por defecto, adopción de ~/.rorqual heredado y migrate-home e2e
   } finally {
     await rm(root, { recursive: true, force: true })
     await rm(workspace, { recursive: true, force: true })
+  }
+})
+
+test("node: nodeMxcRunnerCommand apunta a mxc-runner.ts existente", async () => {
+  const { stat } = await import("node:fs/promises")
+  const cmd = nodeMxcRunnerCommand("node")
+  assert(cmd.command.length > 0)
+  const target = cmd.args[cmd.args.length - 1]
+  assert(target.endsWith("mxc-runner.ts") || target.endsWith("mxc-runner.js"))
+  const info = await stat(target)
+  assertEquals(info.isFile(), true)
+})
+
+test("node: resolveNodeMxcExec prioriza override explícito y resuelve bin/<arch>/wxc-exec.exe", async () => {
+  const { mkdir, rm, writeFile } = await import("node:fs/promises")
+  assertEquals(
+    resolveNodeMxcExec({ explicit: "C:\\custom\\wxc-exec.exe" }),
+    "C:\\custom\\wxc-exec.exe",
+  )
+  const temp = await tempDirectory()
+  try {
+    const binDir = `${temp}/bin/x64`
+    await mkdir(binDir, { recursive: true })
+    await writeFile(`${binDir}/wxc-exec.exe`, "stub")
+    assertEquals(
+      resolveNodeMxcExec({ arch: "x64", sdkRoot: temp }),
+      `${binDir}/wxc-exec.exe`,
+    )
+    assertEquals(
+      resolveNodeMxcExec({ arch: "arm64", sdkRoot: temp }),
+      undefined,
+    )
+  } finally {
+    await rm(temp, { recursive: true, force: true })
   }
 })
 

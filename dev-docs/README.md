@@ -47,9 +47,10 @@ conservan el diseño que llevó a ellos.
 | [`subagentes.md`](subagentes.md)                     | Subagentes en proceso, autoridad heredada y fan-out acotado (M11).                                                      |
 | [`proveedores.md`](proveedores.md)                   | Kernel de proveedores, plugins, catálogo, credenciales y transcript (D265–D287).                                        |
 | [`distribucion.md`](distribucion.md)                 | Publicación dual JSR + npm: mapa de paquetes, invariantes y release.                                                    |
-| [`web-paquetes.md`](web-paquetes.md)                 | Paquetes web: D317 y D318 (`@rorqual/webui`) implementadas en el repositorio (reemplazan D312).                          |
+| [`web-paquetes.md`](web-paquetes.md)                 | Paquetes web: D317 y D318 (`@rorqual/webui`) implementadas en el repositorio (reemplazan D312).                         |
 | [`smoke-tests.md`](smoke-tests.md)                   | Smoke tests opt-in: qué son, catálogo y diferencia con la suite.                                                        |
 | [`stroma-portabilidad.md`](stroma-portabilidad.md)   | Análisis de portabilidad entre runtimes: fases, matriz y lo que falta.                                                  |
+| [`windows.md`](windows.md)                           | Compatibilidad y funcionamiento en Windows: soporte por versión, sandbox MXC (**P37**) y exclusión de Windows 10.       |
 | [`a2ui/prototipo.md`](a2ui/prototipo.md)             | Contrato del prototipo A2UI v1.0, catálogo, congelado y los cinco cortes (D288–D306).                                   |
 | [`a2ui/ui-generativa.md`](a2ui/ui-generativa.md)     | Visión de la composición `web-a2ui`, su shell y su sistema de diseño.                                                   |
 | [`a2ui/kit.md`](a2ui/kit.md)                         | Especificación del kit A2UI: tokens de forma, contrato de temas v2, invariantes de contraste, procedencia y versionado. |
@@ -66,6 +67,7 @@ abiertas y esperan decisión.
 | [`mejoras/contexto.md`](mejoras/contexto.md)                             | Piezas de P12: prompt, tokens, compactación, recuperación y memoria.                                       |
 | [`mejoras/mcp.md`](mejoras/mcp.md)                                       | Piezas de P15: transporte, sesión, contenido, autenticación y observabilidad de MCP.                       |
 | [`mejoras/contenedores.md`](mejoras/contenedores.md)                     | P39: granularidad, imagen, almacenamiento, kill y Docker/Podman como sandbox.                              |
+| [`mejoras/sandbox-windows-mxc.md`](mejoras/sandbox-windows-mxc.md)       | P37: sandbox de procesos en Windows 11 24H2+ con Microsoft MXC (`wxc-exec.exe`) y postura para Windows 10. |
 | [`mejoras/modo-tui.md`](mejoras/modo-tui.md)                             | Propuesta de modo TUI: entrada cruda, editor, historial, multilínea y renderer.                            |
 | [`mejoras/modo-en-caliente.md`](mejoras/modo-en-caliente.md)             | Cambiar modo y aprobación sin cerrar la conversación; registro v8 y lo que falta para portar DSH (V1–V10). |
 | [`mejoras/extensiones-en-escala.md`](mejoras/extensiones-en-escala.md)   | Autoridad declarada, análisis de capacidades, composición y atomicidad cuando las extensiones crecen.      |

@@ -3183,3 +3183,58 @@ reales de adopción y `migrate-home` en Deno, Node y Bun; `deno task verify`, `d
 comprobaciones), `deno task build:npm` (11 paquetes), `deno task publish:dry-run` (10 paquetes JSR
 sin `--allow-slow-types`) y `deno task smoke:artifacts` (consumidor TS estricto con los 4 subpaths)
 en 0.
+
+## Sandbox de procesos en Windows 11 24H2+ con Microsoft MXC (D321)
+
+- **Backend puro en `@rorqual/sandbox`.** `sandbox/src/inputs.ts` incorpora validación y
+  normalización de rutas Win32 (rechazando raíces de volumen `C:\`, rutas UNC `\\server\share` y
+  rutas WSL `\\wsl.localhost\…`). `sandbox/src/mxc.ts` implementa `quoteWin32Argv`,
+  `buildMxcRequest` (contrato `1.0.0`, `processcontainer`, UI básica sin clipboard ni inyección,
+  `allowDaclMutation: false`, red abierta según D235, `captureDenials` en modo `"block"`),
+  `mxcHostProbeCommand`/`readMxcHostProbeVerdict`, `mxcProbeCommand`/`readMxcVerdict`,
+  `mxcBackend` (`enforcement: "partial"`, firma `[rorqual-mxc: denied]`) y `executeMxcRunner`.
+- **Probe en dos pasos y entorno Windows.** `sandbox/src/probe.ts` despacha `"win32"` / `"windows"`
+  a `wxc-exec.exe --probe` (rechazando fallback DACL y `wxc-host-prep`) seguido de una corrida real
+  en `read-only` vía `mxc-runner`. `rorqual/src/capabilities/shell.ts` aplica coincidencia
+  case-insensitive en `envAllowlist` cuando `pathStyle === "win32"`.
+- **Puentes `mxc-runner`, resolución automática desde `@microsoft/mxc-sdk` y hosts.**
+  `hosts/deno/src/mxc-runner.ts` y `hosts/node/src/mxc-runner.ts` aportan el puerto de I/O sobre
+  `Deno.*` y `node:*` (Node y Bun). `@rorqual/harness-node` declara `@microsoft/mxc-sdk` (`^1.2.0`)
+  en `optionalDependencies` y `@rorqual/harness-deno` declara `npm:@microsoft/mxc-sdk@^1.2.0/package.json`
+  en `imports`; `hosts/node/src/mxc-resolve.ts` y `hosts/deno/src/mxc-resolve.ts` resuelven
+  automáticamente `bin/<arch>/wxc-exec.exe` (`RORQUAL_MXC_EXEC` → `@microsoft/mxc-sdk` → `PATH`)
+  sin cargar `koffi` ni `node-pty`. Los hosts añaden `SHELL_ENV_WINDOWS` y `findstr`/`where` en
+  Windows, `denoCommandRunner` usa `taskkill /T /F` en Windows al abortar, y
+  `tools/node/examples.mjs` resuelve rutas con URLs estándar compatibles con Windows.
+- **Smoke cross-platform.** `examples/containment-smoke.ts` añade la rama de Windows 11 24H2+ con
+  MXC (escritura permitida en workspace, escritura bloqueada fuera con `[sandbox: mxc]` y
+  `[rorqual-mxc: denied]`, `%TEMP%` privado, fallo sin firma con código normal, `read-only` bloqueado
+  y timeout con corte del árbol).
+
+**Validación.** `sandbox/tests/mxc.test.ts`, `sandbox/tests/probe.test.ts`,
+`rorqual/tests/shell.test.ts` y pruebas de `mxc-runner` y resolución de `@microsoft/mxc-sdk` en
+Deno, Node y Bun; `deno task verify`, `deno fmt --check`, `deno lint`, `deno task build:npm` y
+`deno task publish:dry-run` en 0 en Linux. En Windows 11 24H2+ real, `deno task smoke:containment`
+pasó las 16 comprobaciones (reporte `workspace-write`/`partial`/`mxc`, escritura permitida en
+workspace, bloqueo fuera con `[sandbox: mxc]` y `[rorqual-mxc: denied]`, `%TEMP%` aislado en
+AppContainer, fallo normal `exit 7` sin firma tras filtrar lecturas incidentales y aperturas de
+directorio con barra final en `extractMxcFileDenials`, `read-only` bloqueado y `timeout` cortando
+el árbol en 736 ms). Cierra P37.
+
+## Portabilidad de tareas Deno en Windows, `.gitattributes` y deuda P62
+
+- **`.gitattributes`.** Normaliza los archivos de texto a `eol=lf` (con `eol=crlf` para `*.bat` y
+  `*.cmd`) para que `web/tests/assets.test.ts` y el resto de pruebas no fallen por checkouts CRLF
+  en Windows.
+- **Flags de Deno sin rutas POSIX ni comandos Linux hardcodeados.** `deno.json` (`rorqual`,
+  `example:deno:*`), el shebang de `hosts/deno/bin.ts` y la documentación (`README.md`,
+  `hosts/deno/README.md`, `docs/uso-deno.md`, `dev-docs/guia-uso.md`, `dev-docs/confianza.md`)
+  pasan a `--allow-env --allow-net --allow-read --allow-write --allow-run` (sin `--allow-run` en
+  `example:deno:ask`). Así el CLI funciona en Windows sin rutas `$HOME/...` ni binarios POSIX en los
+  flags de Deno, manteniendo la misma postura que Node y Bun; quien quiera una barrera extra de Deno
+  puede acotar los flags al instalar.
+- **Deuda P62.** La allowlist hardcodeada `SHELL_COMMANDS` en `hosts/deno/src/root.ts` y
+  `hosts/node/src/root.ts` (D93, D145) no se modifica aquí y queda registrada como **P62** (S3) en
+  [`confianza.md`](confianza.md) para resolverse en una decisión dedicada.
+
+**Validación.** `deno fmt --check`, `deno lint` y `deno task verify` en 0.

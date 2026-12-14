@@ -67,6 +67,8 @@ process.exitCode = await launch({
       layout,
       containment: await containmentProbe({
         binary: process.env.RORQUAL_BWRAP,
+        mxcExec: process.env.RORQUAL_MXC_EXEC,
+        mxcContract: process.env.RORQUAL_MXC_CONTRACT,
         cwd: layout.workspace,
       }),
     }),
