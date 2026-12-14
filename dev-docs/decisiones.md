@@ -2754,8 +2754,7 @@ explícito `rorqual migrate-home`; anunciada en `CHANGELOG.md` y `docs/versiones
 ## Sandbox de procesos en Windows 11 24H2+ con Microsoft MXC (D320)
 
 **D320 · El backend de Windows usa Microsoft MXC (`@microsoft/mxc-sdk` / `wxc-exec.exe`) con
-patrón de dos mitades y grado `partial` (P37).** (implementada — pendiente de smoke real en Windows
-11 24H2+)
+patrón de dos mitades y grado `partial` (cierra P37).** (cerrada)
 
 **Contexto.** En la Fase 16 (**D233–D238**), Windows quedó sin backend nativo de contención
 (**P37**) porque compilar y distribuir un helper propio violaba **D238** y abría **P38**. Microsoft
@@ -2793,18 +2792,20 @@ cerrado.
 (`check:no-host`) y sin binarios propios, y al instalar el CLI en Windows `wxc-exec.exe` ya queda
 disponible sin pasos manuales. Las denegaciones se clasifican con la firma canónica
 `[rorqual-mxc: denied]` emitida por `mxc-runner` solo cuando `captureDenials` registra una
-denegación de archivo del kernel, evitando falsos positivos y dependencias del idioma/OEM de
-Windows. Como `@microsoft/mxc-sdk` empaca binarios de varias plataformas (~124 MB descomprimido),
-quedar en `optionalDependencies` en npm evita romper entornos restringidos si falla un postinstall
-de `node-pty`. La decisión pasa a `cerrada` (y cierra **P37**) una vez ejecutado en verde
-`deno task smoke:containment` en un Windows 11 24H2+ real.
+denegación de escritura de archivo del kernel (`accessType` de escritura, descartando lecturas
+incidentales como `read C:\` y aperturas de directorio con barra final como `WindowsApps\…\`),
+evitando falsos positivos y dependencias del idioma/OEM de Windows. Como `@microsoft/mxc-sdk` empaca
+binarios de varias plataformas (~124 MB descomprimido), quedar en `optionalDependencies` en npm
+evita romper entornos restringidos si falla un postinstall de `node-pty`. **P37 queda cerrada.**
 
 **Verificación.** Pruebas puras y de orquestación en `sandbox/tests/mxc.test.ts` y
 `sandbox/tests/probe.test.ts`, prueba de `envAllowlist` Win32 en `rorqual/tests/shell.test.ts`,
 pruebas de `mxc-runner` y resolución automática de `@microsoft/mxc-sdk` en los tres arneses,
 `deno task verify`, `deno fmt --check`, `deno lint`, `deno task build:npm` y
-`deno task publish:dry-run` en 0; falta corrida real de `deno task smoke:containment` en Windows 11
-24H2+.
+`deno task publish:dry-run` en 0 en Linux, más corrida verde de `deno task smoke:containment`
+(16 comprobaciones: escritura en workspace, bloqueo fuera con `[sandbox: mxc]` y
+`[rorqual-mxc: denied]`, `%TEMP%` aislado en AppContainer, fallo normal `exit 7` sin firma,
+`read-only` bloqueado y `timeout` matando el árbol en 736 ms) en Windows 11 24H2+ real.
 
 **Compatibilidad.** Aditiva en `@rorqual/sandbox` y en los arneses (`@microsoft/mxc-sdk`,
 `RORQUAL_MXC_EXEC`, `RORQUAL_MXC_CONTRACT`); sin cambios de comportamiento en Linux ni macOS.

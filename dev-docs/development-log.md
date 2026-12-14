@@ -3173,6 +3173,11 @@ reales de adopción y `migrate-home` en Deno, Node y Bun; `deno task verify`, `d
   y timeout con corte del árbol).
 
 **Validación.** `sandbox/tests/mxc.test.ts`, `sandbox/tests/probe.test.ts`,
-`rorqual/tests/shell.test.ts` y pruebas de `mxc-runner` en Deno, Node y Bun; `deno task verify`,
-`deno fmt --check`, `deno lint`, `deno task build:npm` y `deno task publish:dry-run` en 0.
-Pendiente corrida de `deno task smoke:containment` en una máquina Windows 11 24H2+ real.
+`rorqual/tests/shell.test.ts` y pruebas de `mxc-runner` y resolución de `@microsoft/mxc-sdk` en
+Deno, Node y Bun; `deno task verify`, `deno fmt --check`, `deno lint`, `deno task build:npm` y
+`deno task publish:dry-run` en 0 en Linux. En Windows 11 24H2+ real, `deno task smoke:containment`
+pasó las 16 comprobaciones (reporte `workspace-write`/`partial`/`mxc`, escritura permitida en
+workspace, bloqueo fuera con `[sandbox: mxc]` y `[rorqual-mxc: denied]`, `%TEMP%` aislado en
+AppContainer, fallo normal `exit 7` sin firma tras filtrar lecturas incidentales y aperturas de
+directorio con barra final en `extractMxcFileDenials`, `read-only` bloqueado y `timeout` cortando
+el árbol en 736 ms). Cierra P37.

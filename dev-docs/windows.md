@@ -4,18 +4,18 @@ Este documento concentra el estado vigente, los requisitos, las decisiones aplic
 limitaciones conocidas de Rorqual en **Windows**. Se irá ampliando a medida que se verifiquen y
 cierren los distintos frentes de compatibilidad en esta plataforma.
 
-> **Estado actual.** El backend nativo de Windows con Microsoft MXC (**D320**, **P37**) está
-> **implementado y cubierto por pruebas unitarias desde Linux** (`@rorqual/sandbox`, `mxc-runner`
-> en Deno/Node/Bun, normalización de entorno en `shell` y rama Windows de `smoke:containment`), y
-> está **pendiente de verificación real en Windows 11 24H2+** antes de cerrar **D320** y **P37**.
-> Sin `wxc-exec.exe` compatible o fuera de Windows 11 24H2+, el probe falla cerrado
-> (`available: false`) y solo queda disponible `--execution-mode full` (`enforcement: "none"`).
+> **Estado actual.** La contención nativa de procesos en Windows 11 24H2+ con **Microsoft MXC**
+> (**D320**, cierra **P37**) está **implementada y verificada en Windows 11 24H2+ real**
+> (`deno task smoke:containment` en verde, 16 comprobaciones). `wxc-exec.exe` viene incluido en los
+> arneses vía `@microsoft/mxc-sdk` y se resuelve automáticamente. En Windows 10 y Windows 11 < 24H2
+> el probe falla cerrado (`available: false`) y solo queda disponible `--execution-mode full`
+> (`enforcement: "none"`).
 
 ## 1. Matriz de soporte (contención de procesos)
 
-| Sistema operativo                         | Sandbox nativo (`workspace-write` / `read-only`) | Estado hoy                                                 | Alternativas vigentes                                            |
-| ----------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------- | ---------------------------------------------------------------- |
-| **Windows 11 24H2 (build 26100) o mayor** | **Microsoft MXC** (`wxc-exec.exe`, **D320**)     | Implementado; pendiente de smoke real en VM (**P37**)      | WSL2 + `bwrap`, contenedor externo, o `--execution-mode full`    |
+| Sistema operativo                         | Sandbox nativo (`workspace-write` / `read-only`) | Estado hoy                                                | Alternativas vigentes                                            |
+| ----------------------------------------- | ------------------------------------------------ | --------------------------------------------------------- | ---------------------------------------------------------------- |
+| **Windows 11 24H2 (build 26100) o mayor** | **Microsoft MXC** (`wxc-exec.exe`, **D320**)     | **Disponible y verificado** (`enforcement: "partial"`)    | WSL2 + `bwrap`, contenedor externo, o `--execution-mode full`    |
 | **Windows 11 < 24H2**                     | **No disponible**                                | Falla cerrado (`available: false`)                         | Actualizar a 24H2+, WSL2 + `bwrap`, contenedor o `full`          |
 | **Windows 10**                            | **No disponible**                                | Falla cerrado (`available: false`)                         | WSL2 + `bwrap`, contenedor externo, o `--execution-mode full`    |
 
@@ -81,10 +81,14 @@ una build distinta de `wxc-exec.exe` o un esquema pre-1.0/experimental, se puede
   fuera de una raíz autorizada, el tier de lecturas depende de la build de Windows 11 y la red queda
   abierta por **D235**.
 - **Denegaciones deterministas:** se utiliza la captura estructurada de denegaciones de MXC en modo
-  bloqueo para emitir una firma canónica independiente del idioma y de la página de códigos OEM de
+  bloqueo (`captureDenials`) filtrando únicamente escrituras de archivo (descartando lecturas
+  incidentales como `read C:\` y aperturas de directorio AppX con barra final `\`) para emitir la
+  firma canónica `[rorqual-mxc: denied]`, independiente del idioma y de la página de códigos OEM de
   Windows.
-- **Criterio de activación:** igual que con Seatbelt en macOS (**P40**), el backend no se conectará
-  a `probeSandbox` hasta pasar un smoke real de contención en Windows 11 24H2+.
+- **Verificación real en Windows 11 24H2+:** `deno task smoke:containment` verificado en verde (16
+  comprobaciones: reporte `workspace-write`/`partial`/`mxc`, escritura permitida en workspace,
+  escritura bloqueada fuera con `[sandbox: mxc]`, `%TEMP%` aislado en AppContainer, fallo normal
+  `exit 7` sin firma, `read-only` bloqueado y timeout matando el árbol).
 
 ## 3. Por qué Windows 10 no está disponible
 

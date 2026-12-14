@@ -3,11 +3,11 @@
 | Campo        | Valor                                                                                                                                                                     |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Origen       | Deuda **P37** (backend de Windows, abierta al cerrar la Fase 16 con **D233–D238**) y disponibilidad GA de Microsoft Execution Containers (MXC v1.0, octubre de 2026)      |
-| Estado       | **Implementado (D320), pendiente de verificación real en Windows 11 24H2+.**                                                                                              |
+| Estado       | **Implementado y verificado en Windows 11 24H2+ (D320 cierra P37).**                                                                                                      |
 | Ámbito       | `@rorqual/sandbox`, hosts (`deno`, `node`, `bun`), `shell` (normalización de `env` en Windows), `examples/containment-smoke.ts`, `dev-docs/windows.md` y CI de Windows    |
-| Decisiones   | **D320** (implementada; respeta **D233–D238**). Preguntas abiertas residuales **W1, W3–W8** (**W2** cerrada por **D320**)                                                 |
+| Decisiones   | **D320** (cerrada; respeta **D233–D238**). Preguntas abiertas residuales **W1, W3–W8** (**W2** cerrada por **D320**)                                                      |
 | Relación     | [`windows.md`](../windows.md), [`confianza.md`](../confianza.md), [`contenedores.md`](contenedores.md) (**P39**), [`fase-16-plan.md`](../archive/fase-16-plan.md)         |
-| Verificación | Pruebas puras y de resolución en Linux en verde (`deno task verify`); falta smoke real `deno task smoke:containment` en Windows 11 24H2+                                  |
+| Verificación | `deno task verify` en 0 (Linux) + `deno task smoke:containment` en 0 (16 comprobaciones en Windows 11 24H2+ real)                                                         |
 
 ## 0. Cómo leerlo
 

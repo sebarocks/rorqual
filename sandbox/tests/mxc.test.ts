@@ -409,11 +409,19 @@ Deno.test("parseMxcDenialPointer y extractMxcFileDenials clasifican solo denegac
 
   const report = JSON.stringify({
     denials: [
+      { resource: "C:\\", resourceType: "file", accessType: "read", pid: 42 },
+      {
+        resource:
+          "C:\\Users\\sebas\\AppData\\Local\\Microsoft\\WindowsApps\\Microsoft.PowerShell_8wekyb3d8bbwe\\",
+        resourceType: "file",
+        accessType: "write",
+        pid: 2348,
+      },
       { resource: "C:\\outside\\x.txt", resourceType: "file", accessType: "write", pid: 42 },
       { resource: "HKLM\\Software\\Foo", resourceType: "other", accessType: "read", pid: 42 },
       { resource: "clipboard", resourceType: "ui", accessType: "read", pid: 42 },
     ],
-    summary: { exitCode: 1, totalDenials: 3, deniedResourcesTruncated: false },
+    summary: { exitCode: 1, totalDenials: 5, deniedResourcesTruncated: false },
   })
   const denials = extractMxcFileDenials(report)
   assertEquals(denials, [{ resource: "C:\\outside\\x.txt", accessType: "write" }])
@@ -543,10 +551,23 @@ Deno.test("executeMxcRunner escribe request.json, emite firma solo en denegació
     "C:\\Users\\alice\\AppData\\Local\\Temp\\rorqual-mxc-run-123",
   ])
 
-  // 2. Código != 0 SIN denegaciones de archivo: conserva código y no emite firma.
+  // 2. Código != 0 con solo lecturas incidentales (`read C:\`) o aperturas de directorio AppX
+  //    con barra final (`...\WindowsApps\...\`) no se clasifica como denegación del sandbox.
   const normalFail = makeIo({
     extraFiles: (scratchDir) => ({
-      [`${scratchDir}\\denials.json`]: JSON.stringify({ denials: [], summary: { exitCode: 7 } }),
+      [`${scratchDir}\\denials.json`]: JSON.stringify({
+        denials: [
+          { resource: "C:\\", resourceType: "file", accessType: "read", pid: 10008 },
+          {
+            resource:
+              "C:\\Users\\sebas\\AppData\\Local\\Microsoft\\WindowsApps\\Microsoft.PowerShell_8wekyb3d8bbwe\\",
+            resourceType: "file",
+            accessType: "write",
+            pid: 2348,
+          },
+        ],
+        summary: { exitCode: 7, totalDenials: 2 },
+      }),
     }),
     execResult: () => ({ code: 7, stderr: "command failed\n" }),
   })

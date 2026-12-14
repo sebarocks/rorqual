@@ -9,8 +9,8 @@
  *
  * Backends disponibles:
  * - Linux: `bwrap` (`full`), montado y verificado.
- * - Windows 11 24H2+: `mxc` (`partial`, Microsoft Execution Containers con `wxc-exec.exe` +
- *   `mxc-runner` del host), pendiente de verificación final en Windows 11 real (**P37**).
+ * - Windows 11 24H2+: `mxc` (`partial`, Microsoft Execution Containers con `@microsoft/mxc-sdk` /
+ *   `wxc-exec.exe` + `mxc-runner` del host), montado y verificado (**D320**, cierra **P37**).
  * - macOS: Seatbelt existe como punto de partida sin verificar (**P40**).
  * Red y lecturas quedan en **P35** y **P36**.
  */

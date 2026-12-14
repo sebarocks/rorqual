@@ -790,11 +790,17 @@ export function parseMxcDenialPointer(stderr: string): MxcDenialPointerResult {
   })
 }
 
+/** Tipos de acceso en `captureDenials` que corresponden a una escritura denegada (D236). */
+const WRITE_ACCESS_TYPES = new Set(["write", "delete", "modify", "create"])
+
 /**
- * Extrae las denegaciones de archivo registradas por el kernel en el JSON de `captureDenials`.
+ * Extrae las denegaciones de **escritura** de archivo registradas por el kernel en el JSON de
+ * `captureDenials`.
  *
- * Ignora denegaciones no relacionadas con archivos (p. ej. registro, UI o capacidades) para evitar
- * falsos positivos al clasificar `stderr` en `shell.ts`.
+ * Filtra únicamente `resourceType: "file"` con `accessType` de escritura (`"write"`, etc.): los
+ * procesos Windows (`cmd.exe`, `git.exe`, `node.exe`) suelen sondear directorios padre (`read C:\`)
+ * al arrancar, y clasificar esas lecturas incidentales convertiría un fallo normal (`exit 7`) en
+ * una falsa denegación del sandbox. Coincide con la frontera de `bwrap` (`EROFS`, solo escrituras).
  */
 export function extractMxcFileDenials(reportJson: string): readonly MxcFileDenial[] {
   let parsed: unknown
@@ -823,21 +829,27 @@ export function extractMxcFileDenials(reportJson: string): readonly MxcFileDenia
       ? record.type
       : undefined
     if (kind === undefined || kind.toLowerCase() !== "file") continue
+    const accessType = typeof record.accessType === "string"
+      ? record.accessType
+      : typeof record.operation === "string"
+      ? record.operation
+      : undefined
+    if (accessType === undefined || !WRITE_ACCESS_TYPES.has(accessType.toLowerCase())) continue
     const resource = typeof record.resource === "string"
       ? record.resource
       : typeof record.path === "string"
       ? record.path
       : undefined
     if (resource === undefined || resource.length === 0) continue
-    const accessType = typeof record.accessType === "string"
-      ? record.accessType
-      : typeof record.operation === "string"
-      ? record.operation
-      : undefined
+    // Las aperturas de manejador sobre directorios con barra final (p. ej. `C:\` o
+    // `...\WindowsApps\Microsoft.PowerShell_...\` por sondeo AppX/ConPTY) no son escrituras de
+    // archivo: una escritura o creación real (`echo > x.txt`, `mkdir sub`) apunta a un nombre sin
+    // barra final. Ignorarlas evita falsos positivos sin relajar la contención del kernel.
+    if (resource.endsWith("\\") || resource.endsWith("/")) continue
     result.push(
       Object.freeze({
         resource,
-        ...(accessType === undefined || accessType.length === 0 ? {} : { accessType }),
+        accessType,
       }),
     )
   }
