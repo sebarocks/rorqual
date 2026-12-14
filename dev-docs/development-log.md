@@ -3181,3 +3181,21 @@ workspace, bloqueo fuera con `[sandbox: mxc]` y `[rorqual-mxc: denied]`, `%TEMP%
 AppContainer, fallo normal `exit 7` sin firma tras filtrar lecturas incidentales y aperturas de
 directorio con barra final en `extractMxcFileDenials`, `read-only` bloqueado y `timeout` cortando
 el árbol en 736 ms). Cierra P37.
+
+## Portabilidad de tareas Deno en Windows, `.gitattributes` y deuda P62
+
+- **`.gitattributes`.** Normaliza los archivos de texto a `eol=lf` (con `eol=crlf` para `*.bat` y
+  `*.cmd`) para que `web/tests/assets.test.ts` y el resto de pruebas no fallen por checkouts CRLF
+  en Windows.
+- **Flags de Deno sin rutas POSIX ni comandos Linux hardcodeados.** `deno.json` (`rorqual`,
+  `example:deno:*`), el shebang de `hosts/deno/bin.ts` y la documentación (`README.md`,
+  `hosts/deno/README.md`, `docs/uso-deno.md`, `dev-docs/guia-uso.md`, `dev-docs/confianza.md`)
+  pasan a `--allow-env --allow-net --allow-read --allow-write --allow-run` (sin `--allow-run` en
+  `example:deno:ask`). Así el CLI funciona en Windows sin rutas `$HOME/...` ni binarios POSIX en los
+  flags de Deno, manteniendo la misma postura que Node y Bun; quien quiera una barrera extra de Deno
+  puede acotar los flags al instalar.
+- **Deuda P62.** La allowlist hardcodeada `SHELL_COMMANDS` en `hosts/deno/src/root.ts` y
+  `hosts/node/src/root.ts` (D93, D145) no se modifica aquí y queda registrada como **P62** (S3) en
+  [`confianza.md`](confianza.md) para resolverse en una decisión dedicada.
+
+**Validación.** `deno fmt --check`, `deno lint` y `deno task verify` en 0.

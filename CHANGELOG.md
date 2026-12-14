@@ -23,6 +23,13 @@ en `dev-docs/`.
   mayúsculas cuando `pathStyle === "win32"` (`Path`/`SystemRoot` → `PATH`/`SYSTEMROOT`), los hosts
   aportan la allowlist de entorno de Windows y `denoCommandRunner` usa `taskkill /T /F` al abortar
   en Windows.
+- **Permisos portables del CLI en Deno y fin de línea LF en el repositorio.** `deno task rorqual`,
+  las tareas `example:deno:*`, el shebang de `hosts/deno/bin.ts` y los comandos de instalación en la
+  documentación pasan a usar `--allow-env --allow-net --allow-read --allow-write --allow-run` sin
+  rutas `$HOME/...` ni lista fija de comandos Linux en los flags de Deno, para funcionar igual en
+  Linux, macOS y Windows (la frontera sigue en `fs`, `shell`, `approval` y el sandbox del SO). Se
+  añade `.gitattributes` con `eol=lf` (y `eol=crlf` para `*.bat`/`*.cmd`) para evitar fallos de
+  checkouts CRLF en Windows.
 
 ## 0.2.1 — publicado
 

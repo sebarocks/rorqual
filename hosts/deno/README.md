@@ -15,10 +15,7 @@ permisos que se le pasan en la instalación:
 
 ```sh
 deno install -g -n rorqual \
-  --allow-env --allow-net \
-  --allow-read="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,$HOME/.agents,." \
-  --allow-write="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,." \
-  --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+  --allow-env --allow-net --allow-read --allow-write --allow-run \
   jsr:@rorqual/harness-deno/bin
 ```
 

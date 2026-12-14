@@ -124,8 +124,7 @@ cuenta. Para incluirlo en Deno, por ejemplo:
 
 ```bash
 deno run --env-file=.env --allow-env --allow-net \
-  --allow-read="$HOME/.agents,$HOME/.rorqual,." --allow-write="$HOME/.rorqual,." \
-  --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+  --allow-read --allow-write --allow-run \
   hosts/deno/bin.ts web-basic  # o config / web-a2ui
 ```
 
@@ -184,9 +183,9 @@ deno task rorqual ask --provider gateway-ci --model ID_DESCUBIERTO
 ```
 
 El endpoint es ilustrativo y no funciona sin un gateway real. Deno necesita permisos de
-lectura/escritura para las rutas elegidas y de red para `connect`; la tarea `rorqual` solo autoriza
-`$HOME/.rorqual` y el workspace para escritura, por lo que un archivo o home fuera de esos
-directorios requiere un `deno run` con permisos ajustados. No imprimas ni versiones el secreto.
+lectura/escritura para las rutas elegidas y de red para `connect`; si en tu entorno acotas
+`--allow-read` o `--allow-write`, asegúrate de incluir la ruta de `RORQUAL_PROVIDERS_FILE` y del
+home elegido. No imprimas ni versiones el secreto.
 
 `ask`, `repl` y `serve` comprueban antes de arrancar que el default o la selección explícita sea una
 ruta lista y un modelo de su catálogo; en caso contrario salen con error. ACP difiere el error a la
@@ -244,8 +243,7 @@ los permisos a mano.
 
 ```bash
 # Deno
-deno run --allow-env --allow-net \
-  --allow-read="$HOME/.rorqual,." --allow-write="$HOME/.rorqual,." hosts/deno/bin.ts repl
+deno run --allow-env --allow-net --allow-read --allow-write --allow-run hosts/deno/bin.ts repl
 
 # Node
 node --import ./tools/node/examples.mjs hosts/node/bin.ts repl
@@ -345,8 +343,7 @@ modelo**.
 
 ```bash
 # Deno
-deno run --allow-env --allow-net --allow-read="$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual,." hosts/deno/bin.ts serve
+deno run --allow-env --allow-net --allow-read --allow-write --allow-run hosts/deno/bin.ts serve
 
 # Node
 node --import ./tools/node/examples.mjs hosts/node/bin.ts serve
@@ -467,10 +464,7 @@ identidad bearer.
 
 ```bash
 # Deno
-deno run --allow-env --allow-net --allow-read="$HOME/.agents,$HOME/.rorqual,." \
-  --allow-write="$HOME/.rorqual,." \
-  --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
-  hosts/deno/bin.ts web-basic
+deno run --allow-env --allow-net --allow-read --allow-write --allow-run hosts/deno/bin.ts web-basic
 
 # Node
 node --import ./tools/node/examples.mjs hosts/node/bin.ts web-basic
@@ -484,8 +478,8 @@ bun run --tsconfig-override ./tools/bun/tsconfig.json hosts/node/bin-bun.ts web-
 
 `web-basic` aplica el perfil `dev` cuando no se pasa `--profile`, así que las sesiones nacen con
 `fs`, `run_command` y `http_fetch`, y con aprobación por llamada. En Deno eso exige `--allow-run`
-con la allowlist del despliegue y `bwrap` para `workspace-write`; sin ellos las tools de proceso
-fallan cerradas. `--profile minimal` arranca el cliente sin herramientas.
+para `run_command` y el sandbox (`bwrap` en Linux, MXC en Windows 11 24H2+); sin él las tools de
+proceso fallan cerradas. `--profile minimal` arranca el cliente sin herramientas.
 
 Atajo de desarrollo: `deno task example:<host>:ui`.
 

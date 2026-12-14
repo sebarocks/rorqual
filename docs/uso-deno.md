@@ -6,7 +6,8 @@ cliente web, los perfiles y las sesiones son comunes a los tres runtimes: ver [`
 ## Requisitos
 
 - Deno 2.9 o superior.
-- `bwrap` en Linux para el sandbox de procesos (opcional).
+- `bwrap` en Linux para el sandbox de procesos (opcional). En Windows 11 24H2+ el ejecutable de MXC
+  (`wxc-exec.exe`) viene incluido a través de `@microsoft/mxc-sdk`.
 
 ## Instalación global
 
@@ -14,10 +15,7 @@ Para usar Rorqual en todo el sistema, sin depender de un proyecto:
 
 ```bash
 deno install -g -n rorqual \
-  --allow-env --allow-net \
-  --allow-read="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,$HOME/.agents,." \
-  --allow-write="$HOME/.config/rorqual,$HOME/.local/share/rorqual,$HOME/.cache/rorqual,$HOME/.rorqual,." \
-  --allow-run=bwrap,cat,cp,find,git,grep,head,ls,mkdir,mv,rg,rm,sed,tail,wc \
+  --allow-env --allow-net --allow-read --allow-write --allow-run \
   jsr:@rorqual/harness-deno/bin
 ```
 
@@ -32,9 +30,8 @@ rorqual web-basic
 ```
 
 La instalación global es la más directa para una herramienta de sistema: sirve en cualquier
-workspace, incluye `web-basic` y `web-a2ui` y deja los permisos fijados en el lanzador. Incluir
-`$HOME/.rorqual` en los permisos permite detectar un home heredado de `0.1.x` y ejecutar
-`rorqual migrate-home`.
+workspace y en cualquier sistema operativo (Linux, macOS y Windows), incluye `web-basic` y
+`web-a2ui` y deja los permisos fijados en el lanzador.
 
 ## Librería en un proyecto
 
@@ -49,23 +46,27 @@ deno add jsr:@rorqual/harness
 Deno no concede nada por defecto: cada capacidad del CLI es un permiso. En la instalación global
 quedan fijados en el lanzador.
 
-| Permiso         | Para qué                                                                       |
-| --------------- | ------------------------------------------------------------------------------ |
-| `--allow-env`   | credenciales y configuración que llegan por el entorno                         |
-| `--allow-net`   | proveedores, `serve` y MCP por HTTP                                            |
-| `--allow-read`  | workspace, skills (`$HOME/.agents`), raíces XDG y `~/.rorqual` heredado        |
-| `--allow-write` | raíces XDG, `~/.rorqual` heredado y workspace: sesiones, reglas y tools        |
-| `--allow-run`   | procesos: `run_command` con la allowlist; `bwrap` habilita el sandbox en Linux |
+| Permiso         | Para qué                                                                                       |
+| --------------- | ---------------------------------------------------------------------------------------------- |
+| `--allow-env`   | credenciales y configuración que llegan por el entorno                                         |
+| `--allow-net`   | proveedores, `serve` y MCP por HTTP                                                            |
+| `--allow-read`  | workspace, skills (`~/.agents`), raíces XDG / `%APPDATA%` y `~/.rorqual` heredado              |
+| `--allow-write` | raíces XDG / `%APPDATA%`, `~/.rorqual` heredado y workspace: sesiones, reglas y tools          |
+| `--allow-run`   | procesos: `run_command` y el sandbox del sistema operativo (`bwrap` en Linux, MXC en Windows) |
 
-`--allow-run` con la allowlist limita qué binarios puede ejecutar `run_command`. Sin ese permiso,
-las tools de proceso fallan cerradas.
+El comando de instalación concede estas cinco categorías sin listas fijas de rutas ni binarios para
+funcionar igual en Linux, macOS y Windows (con la misma postura que Node y Bun): la frontera del
+agente la aplican Rorqual (raíces de `fs`, allowlist de `shell`, aprobación por llamada) y el
+sandbox del sistema operativo. Sin `--allow-run`, las tools de proceso fallan cerradas. Si quieres
+añadir una barrera extra a nivel de Deno en un entorno concreto, puedes acotar cualquiera de los
+flags al instalar (por ejemplo `--allow-read=<rutas>`, `--allow-write=<rutas>` o
+`--allow-run=<binarios>`).
 
 Deno no guarda aprobaciones: pide los permisos en cada ejecución. Hay tres caminos:
 
-- **Por categoría** (el bloque de instalación): es el mínimo que necesita el despliegue y el
-  recomendado.
-- **`--allow-all`** (`-A`): no hay que enumerar nada, pero el proceso puede leer y escribir
-  cualquier archivo, usar la red y lanzar cualquier binario.
+- **Por categoría** (el bloque de instalación): portable entre sistemas operativos y recomendado.
+- **`--allow-all`** (`-A`): equivale a conceder todas las categorías de Deno sin listarlas (incluidas
+  `ffi` y `sys`).
 
   ```bash
   deno install -g -n rorqual --allow-all jsr:@rorqual/harness-deno/bin

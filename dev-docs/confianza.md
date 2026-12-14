@@ -204,8 +204,9 @@ cambia lo que este documento promete.
 
 **No hace:**
 
-- Seatbelt (macOS, **P40**), Landlock (**P38**), sandbox de Windows (**P37**) ni un backend Docker
-  (Q4).
+- Seatbelt (macOS, **P40**), Landlock (**P38**) ni un backend Docker (Q4). El sandbox nativo de
+  Windows 11 24H2+ (**P37**) quedó cerrado con Microsoft MXC (**D320**; ver
+  [`windows.md`](windows.md)).
 - Contención de red por host o destino (**P35**).
 - Contención de artefactos in-process (D216).
 - Aplicar el modo a la red, los artefactos in-process o los servidores MCP: el modo lo aplican `fs`
@@ -216,9 +217,11 @@ cambia lo que este documento promete.
 `--allow-run`) acota el **proceso del harness**; las raíces de `fs`, el `cwd` de `shell` y la
 aprobación por llamada acotan al **agente**. Un agente que edita archivos necesita escritura del
 workspace en las dos: sin ella, `write_file` falla con `NotCapable` aunque la raíz de `fs` lo
-permita. Por eso las tareas `example:deno:*` y la guía conceden `--allow-write="$HOME/.rorqual,."`,
-mientras que la receta de contenedor de §4 la deja fuera a propósito: ahí el workspace se monta como
-autoridad de solo lectura y el estado vive en el home.
+permita. Las tareas `rorqual` y `example:deno:*` conceden los permisos por categoría
+(`--allow-env --allow-net --allow-read --allow-write --allow-run`) para ser portables entre Linux,
+macOS y Windows (misma postura que Node y Bun), dejando el límite al propio harness y al sandbox del
+SO; la receta de contenedor de §4 acota `--allow-write` a propósito para que el workspace quede como
+autoridad de solo lectura y el estado viva en el home.
 
 **El modo no cambia en caliente.** Se elige al crear la sesión y la cabecera lo conserva; no hay
 ruta HTTP ni método del store para cambiarlo. DSH sí lo hace: `setSandboxMode(session, mode)` anexa
@@ -244,9 +247,10 @@ una decisión pendiente, no una promesa de este documento.
 
 - **Trabajo local de confianza:** `full` con `approval` y reglas exactas; el reporte dice `none`, y
   es verdad.
-- **Trabajo que escribe en Linux:** `workspace-write` con `bwrap` instalado. Confirma con `--show`
-  que el reporte dice `full` y con `deno task smoke:containment` que la frontera existe en ese host.
-  Deno necesita `bwrap` en `--allow-run`.
+- **Trabajo que escribe en Linux / Windows 11 24H2+:** `workspace-write` con `bwrap` en Linux o MXC
+  (`@microsoft/mxc-sdk`, incluido en los arneses) en Windows 11 24H2+. Confirma con `--show` el
+  grado reportado (`full` en Linux, `partial` en Windows) y con `deno task smoke:containment` que la
+  frontera existe en ese host. En Deno hace falta `--allow-run`.
 - **Código o artefactos que no controlas:** contenedor con el workspace montado y el home en un
   volumen; no confíes en la aprobación como aislamiento, ni en el sandbox de procesos para la red o
   las lecturas.
@@ -254,3 +258,26 @@ una decisión pendiente, no una promesa de este documento.
   única escritura.
 - **Nunca** trates `workspace-write` como una jaula si el reporte dice `none` o si no hay backend:
   el contrato no lo permite montar, y si un día lo permite será porque el backend lo aplica.
+
+## 7. Deuda abierta relacionada
+
+**P62 · Revisar la allowlist fija `SHELL_COMMANDS` de los hosts (`D93`, `D145`).** Severidad S3 ·
+Dueño: `hosts` / `shell` · Release objetivo: 0.3.0
+
+**Qué falta.** `hosts/deno/src/root.ts` y `hosts/node/src/root.ts` fijan en código una lista
+hardcodeada de binarios permitidos (`SHELL_COMMANDS_POSIX` / `SHELL_COMMANDS_WINDOWS`: `cat`, `cp`,
+`find`, `git`, `grep`, …, `findstr`, `where`) que impide al usuario ejecutar comandos habituales del
+workspace (`deno`, `node`, `npm`, `cargo`, `powershell`, etc.) sin recompilar o construir su propio
+entrypoint, y exige mantener listas distintas por sistema operativo.
+
+**Por qué no se hace ahora.** Cambiar el contrato de autorización de `shell` (por ejemplo permitir
+configurar la allowlist desde el despliegue/perfil, sustituirla por una política combinada con
+`approval` + sandbox del SO o distinguir modos con y sin sandbox) afecta **D93** y **D145** y
+merece una decisión dedicada fuera del corte de Windows MXC (**D320**). Como paso inmediato se
+retiraron únicamente las listas hardcodeadas de rutas POSIX y comandos Linux de los flags de permisos
+de Deno (`deno.json`, `hosts/deno/bin.ts` y guías de instalación).
+
+**Condición de cierre.** Decisión registrada en [`decisiones.md`](decisiones.md) que defina cómo se
+gobierna la lista de comandos de `shell` en los arneses oficiales (y si sigue siendo fija,
+configurable o delegada en `approval` + sandbox), con implementación en `hosts/deno` y `hosts/node`,
+pruebas en los tres runtimes y documentación de usuario actualizada.
