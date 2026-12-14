@@ -108,3 +108,31 @@ del proceso` agotó el timeout de 5 s de `bun test` tras `child.kill()` + `await
 - **Reproducción en local:** `tools/platform-contract/contract.ts` deja salida pendiente en `stdout`
   antes de matar el proceso MCP, y `platforms/bun/tests/platform.test.ts` ejercita explícitamente un
   nieto que retiene `stdout` unos milisegundos tras morir el padre.
+
+### Trusted Publishing en npm: `npm publish` directo (`0.2.1`)
+
+En el primer intento de `release.yml` sobre `v0.2.1`, los 10 paquetes de JSR se publicaron bien pero
+npm rechazó `@rorqual/stroma` con `403 Forbidden - OIDC permission denied for this action` porque el
+Trusted Publisher de npm no tenía habilitada la publicación directa (`npm publish`) y exigía modo
+*staged publish*.
+
+Se habilitó `npm publish` directo con OIDC en los 11 paquetes npm para mantener la publicación en
+una sola pasada en orden de dependencias (`tools/release.ts`), manteniendo provenance firmado con
+Sigstore y sin `NPM_TOKEN` estático. Como `tools/release.ts` es idempotente (`alreadyPublishedJsr` /
+`alreadyPublishedNpm`), re-ejecutar el job de `v0.2.1` omite JSR y completa npm.
+
+## Mejoras pendientes
+
+### Endurecimiento del release OIDC sin staging manual por paquete
+
+Para conservar una puerta de aprobación humana en la publicación a npm sin tener que aprobar 11
+paquetes manualmente en `npmjs.com`:
+
+1. **Proteger los tags `v*` en GitHub** mediante un Ruleset que limite la creación y actualización de
+   tags de release al mantenedor.
+2. **Deshabilitar publicación por tokens en npm** (dejar los paquetes en modo *solo OIDC /
+   disallow tokens* en la configuración de cada paquete).
+3. **Añadir un GitHub Actions Environment (p. ej. `release`) con *Required reviewers*:** declarar
+   `environment: release` en [`.github/workflows/release.yml`](../.github/workflows/release.yml) y
+   vincular ese mismo nombre de environment en el Trusted Publisher de cada paquete en `npmjs.com`.
+   Así un solo clic de aprobación humana autoriza la publicación ordenada de toda la familia.

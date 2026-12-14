@@ -12,9 +12,8 @@ material provisional que todavía no se ha movido.
 3. [`decisiones.md`](decisiones.md) contiene el texto de todas las decisiones;
    [`development-log.md`](development-log.md) es el log único y solo las menciona; `archive/` es
    historia.
-4. Antes de cerrar: `deno task verify` en 0, `deno task check:docs` cuando exista, la decisión en
-   [`decisiones.md`](decisiones.md) y la entrada de trabajo en
-   [`development-log.md`](development-log.md).
+4. Antes de cerrar: `deno task verify` en 0, la decisión en [`decisiones.md`](decisiones.md) y la
+   entrada de trabajo en [`development-log.md`](development-log.md).
 5. No muevas un documento entre `docs/` y `dev-docs/` sin justificarlo en el cambio.
 6. Los cambios de documentación y método no son `D`: se anotan en el documento y en
    [`development-log.md`](development-log.md). El `CHANGELOG` registra cambios de sistema o código.

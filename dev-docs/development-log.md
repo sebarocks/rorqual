@@ -3144,3 +3144,11 @@ reales de adopción y `migrate-home` en Deno, Node y Bun; `deno task verify`, `d
 
 **Validación.** `deno task verify`, `deno fmt --check`, `deno lint`, `deno task build:npm` y
 `deno task publish:dry-run` en 0.
+
+## Nota de CI sobre Trusted Publishing en npm y endurecimiento pendiente
+
+- Se registra en [`ci.md`](ci.md) el fallo `403 OIDC permission denied for this action` de `v0.2.1`
+  al publicar `@rorqual/stroma` en npm sin `npm publish` directo habilitado en el Trusted Publisher.
+- Queda documentada como mejora pendiente en [`ci.md`](ci.md) la protección de tags `v*`, la
+  política solo-OIDC en npm y el uso de un *GitHub Environment* con *Required reviewers* en
+  `.github/workflows/release.yml` para tener una sola aprobación humana para los 11 paquetes.

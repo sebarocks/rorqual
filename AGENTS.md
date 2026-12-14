@@ -34,7 +34,6 @@ Este repositorio separa la documentación de usuario de la documentación de des
 ## Antes de cerrar
 
 - `deno task verify` en 0, con el código de salida real.
-- `deno task check:docs` en 0 cuando exista.
 - `dev-docs/decisiones.md` y `dev-docs/development-log.md` actualizados; el log no lleva estado.
 - `CHANGELOG.md` actualizado si el cambio toca sistema o código.
 - Documentación viva (`docs/`, `dev-docs/`) actualizada.

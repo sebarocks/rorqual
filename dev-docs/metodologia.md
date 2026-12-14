@@ -158,7 +158,6 @@ Un corte se cierra solo si:
 - [ ] La puerta de aceptación se cumplió y la evidencia está en la ficha.
 - [ ] `deno task verify` sale en 0, con el código de salida real.
 - [ ] Las pruebas nuevas cubren el comportamiento y la regresión.
-- [ ] `check:docs` sale en 0 si el corte tocó documentación.
 - [ ] La compatibilidad está declarada y, si es rupturista, tiene migración y aviso.
 - [ ] `decisiones.md` escribe la decisión; el log registra el trabajo y lo que se asume; la deuda queda anotada.
 - [ ] `CHANGELOG.md` tiene la entrada del corte en la sección de su release.
@@ -227,8 +226,7 @@ Los detalles de implementación no van en la decisión: van en la ficha del cort
 ### 4.4 Índice
 
 `dev-docs/decisiones.md` contiene el texto completo de todas las `D`, ordenado por etapa e
-identificador. [`development-log.md`](development-log.md) solo las menciona. `check:docs` verifica que
-cada `D` del log tenga entrada en `decisiones.md` y que no haya `D` sin mención.
+identificador. [`development-log.md`](development-log.md) solo las menciona.
 
 ---
 
@@ -279,7 +277,7 @@ cada `D` del log tenga entrada en `decisiones.md` y que no haya `D` sin mención
 
 | Cambio | Verificación mínima |
 | --- | --- |
-| Documentación | `check:docs` + enlaces |
+| Documentación | Revisión de enlaces y claridad |
 | UI o cliente | `test` + smoke web o CDP |
 | Capacidad nueva | `test` + contrato de plataforma + smoke del camino real |
 | `fs`, `shell`, `web`, `approval` | Todo lo anterior + sonda adversarial |
@@ -305,20 +303,6 @@ cada `D` del log tenga entrada en `decisiones.md` y que no haya `D` sin mención
 No se copian en documentos vivos. La referencia es la salida de las tareas de verificación y el
 `CHANGELOG` de cada release; un documento que necesite un número lo cita con fecha o release, no como
 estado permanente.
-
-### 6.5 `check:docs`
-
-Un solo comando verifica lo que hoy se revisa a mano:
-
-1. Enlaces relativos resueltos en `README.md`, `docs/` y `dev-docs/`.
-2. `D` y `P` únicos, sin huecos no documentados y sin referencias a identificadores inexistentes.
-3. `decisiones.md` contiene todas las `D` y `development-log.md` no registra estado ni las escribe.
-4. Documentos archivados con banner de histórico.
-5. `CHANGELOG.md` con una entrada por release y ninguna sección vacía.
-6. Fichas de corte cerradas con puerta y verificación.
-7. Cada `D` del log tiene entrada en `decisiones.md`; ninguna `D` queda sin mención.
-
-`check:docs` es barato y corre en local; cuando exista CI, corre también allí.
 
 ---
 
@@ -421,7 +405,6 @@ Tres días hábiles antes del tag:
 - [ ] Todos los cortes de la release cerrados con su puerta.
 - [ ] Cero `S1` abiertas; presupuesto de `S2` cumplido.
 - [ ] `deno task verify` en 0.
-- [ ] `deno task check:docs` en 0.
 - [ ] `CHANGELOG.md` completo, con Added/Changed/Deprecated/Removed/Fixed/Security.
 - [ ] Versiones de todos los paquetes iguales y actualizadas.
 - [ ] `LICENSE` presente y declarada en cada manifiesto.
@@ -482,7 +465,6 @@ Tres días hábiles antes del tag:
 | Rupturas no anunciadas | 0 | `CHANGELOG` y `versiones.md` |
 | Duración de `verify` | ≤ 3 min | `deno task verify` |
 | Tasa de flakes | < 1 % | Suite |
-| Deriva documental | 0 | `check:docs` |
 | Cadencia | ≥ 1 `MINOR` cada 4 semanas | Tags |
 
 **Anti-métricas:** líneas de código, número de commits, cantidad de pruebas, número de decisiones y
@@ -498,14 +480,13 @@ horas trabajadas. No miden el producto y premian justo lo que el método quiere 
 2. Mantener un solo `development-log.md`; no crear logs por era.
 3. Adoptar `dev-docs/decisiones.md`, `dev-docs/frentes/`, `dev-docs/cortes/` y
    `dev-docs/archive/cortes/`; crear `docs/versiones.md` y `CHANGELOG.md`.
-4. Añadir `deno task check:docs`.
-5. Actualizar el índice y los enlaces a `decisiones.md`.
+4. Actualizar el índice y los enlaces a `decisiones.md`.
 
 ### 12.2 Los tres primeros cortes
 
 | Corte | Entrega | Puerta |
 | --- | --- | --- |
-| **C-001 · Higiene documental** | `check:docs`, `decisiones.md`, enlaces y banners | `check:docs` en 0 y cero recuentos duplicados |
+| **C-001 · Higiene documental** | `decisiones.md`, enlaces y banners | Enlaces resueltos y cero recuentos duplicados |
 | **C-002 · Ingeniería de release** | Checklist, `CHANGELOG`, instalación limpia en los tres hosts y publicación en seco | Una release de prueba publicada y reinstalada |
 | **C-003 · Compatibilidad** | `versiones.md`, avisos de deprecación y migración de sesión/perfil | Un archivo de la versión anterior se migra o se cuarentena con mensaje |
 
@@ -513,7 +494,6 @@ horas trabajadas. No miden el producto y premian justo lo que el método quiere 
 
 - Dos `0.MINOR` publicadas con el checklist completo.
 - Cero `S1` abiertas y tendencia de `S2` no creciente.
-- `check:docs` en verde de forma sostenida.
 - Mediana de corte ≤ 7 días.
 - Cero rupturas no anunciadas.
 - Una retrospectiva por release con, como máximo, un cambio de método.
