@@ -16,8 +16,8 @@ import { enhanceCodeBlocks } from "./lib/code-copy.js"
 import { createConfirmation } from "./lib/confirm.js"
 import { modeHelp, modeLabel } from "./lib/execution-modes.js"
 import { markdownNodes } from "./lib/markdown.js"
-import { createProviderPanel } from "./lib/model-catalog.js"
-import { createSettingsTabs } from "./lib/settings-tabs.js"
+import { createProviderPanel } from "./lib/provider-panel.js"
+import { createTabs } from "./lib/tabs.js"
 import { renderThemePanel } from "./lib/theme-settings.js"
 import {
   initialRunState,
@@ -225,7 +225,7 @@ const providerPanel = createProviderPanel({
   },
 })
 els.providerPanel.append(providerPanel.element)
-const settingsTabs = createSettingsTabs({
+const settingsTabs = createTabs({
   tabs: {
     providers: { tab: els.settingsTabProviders, panel: els.settingsProviders },
     theme: { tab: els.settingsTabTheme, panel: els.settingsTheme },
@@ -1165,7 +1165,7 @@ create.text = (value) => document.createTextNode(value)
  * resto. El escape es por construcción: el mapper solo produce nodos y atributos que él decide.
  */
 function messageContent(text) {
-  const container = el("div", { class: "message-content" }, markdownNodes(text, create))
+  const container = el("div", { class: "message-content rq-prose" }, markdownNodes(text, create))
   enhanceCodeBlocks(container)
   return container
 }

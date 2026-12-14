@@ -3,6 +3,34 @@
 Los cambios de sistema o código se registran aquí. El detalle de desarrollo y las decisiones viven
 en `dev-docs/`.
 
+## Sin publicar
+
+### Añadido
+
+- **Subpaths programáticos tipados en `@rorqual/webui` (`D320`).** Se publican
+  `@rorqual/webui/client` (capa headless con `createApi`, `streamEvents`,
+  `createSessionController`, `run-state`, `streaming`, `approval`, `execution-modes` y
+  `model-catalog`), `@rorqual/webui/themes`, `@rorqual/webui/widgets` (`createTabs`,
+  `createProviderPanel`, `renderThemePanel`) y `@rorqual/webui/markdown` (opt-in), con tipos
+  compatibles con JSR y TypeScript `strict` sin requerir `lib: ["DOM"]`.
+- **Sistema de diseño general y temas v2 reactivos (`D320`).** Nuevas hojas `/lib/tokens.css`
+  (fuente única de tokens de forma del kit), `/lib/kit.css` (primitivas neutras `.rq-*`) y
+  `/lib/theme-settings.css` (desacoplado de `settings-window.css`). El gestor de temas añade modo
+  **Sistema** reactivo (`prefers-color-scheme`) y swatches CSP-safe en las tarjetas de paleta;
+  `web/tests/themes.test.ts` verifica automáticamente paridad `themes.css` ↔ `themes.js` y
+  contrastes WCAG/kit.
+- **Controlador headless de sesión y mejoras en widgets (`D320`).** Nuevo `session-stream.js`
+  (`createSessionController`), `api.request(path, init)` genérico, *jitter* en `sse.js`, teclas
+  `Home`/`End` y `destroy()` en `tabs.js`, y `provider-panel.js` separado de `model-catalog.js` con
+  `doc` inyectable, filtro de modelos y mensajes seguros por `ApiError.code`.
+
+### Cambios
+
+- **Desacoplamiento de chat y A2UI en `@rorqual/webui` (`D320`).** `api.js` retira `sendAction`
+  (que pasa a `web/a2ui/app.js` vía `api.request`), `markdown.css` usa clases neutras (`.rq-prose`,
+  `.md-code`) aportando estilos GFM completos a `web-a2ui`, y `web-basic`/`web-a2ui` eliminan la
+  duplicación de `:root` y de reglas markdown en favor de `/lib/tokens.css` y `/lib/markdown.css`.
+
 ## 0.2.1 — publicado
 
 ### Correcciones

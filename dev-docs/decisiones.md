@@ -3,7 +3,7 @@
 | Campo        | Valor                                                       |
 | ------------ | ----------------------------------------------------------- |
 | Estado       | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito       | D1–D319.                                                    |
+| Ámbito       | D1–D320.                                                    |
 | Fuente       | `development-log.md` y los documentos de cada frente.       |
 | Verificación | `deno task check:docs` cuando exista.                       |
 
@@ -2751,3 +2751,60 @@ en 0.
 
 **Compatibilidad.** Aditiva con adopción del home heredado `~/.rorqual` y comando de migración
 explícito `rorqual migrate-home`; anunciada en `CHANGELOG.md` y `docs/versiones.md`.
+
+## `@rorqual/webui` generalizado en capas y subpaths tipados (D320)
+
+**D320 · `@rorqual/webui` es una base general de cliente web, sistema de diseño y widgets del
+harness, no una librería de chat; se organiza en capas ortogonales con subpaths tipados.** (cerrada)
+
+**Contexto.** Tras `D318`, `@rorqual/webui` nació como el paquete de `/lib/*` compartidos entre
+`web-basic` y `web-a2ui`. Eso dejó acoplamientos de chat y de A2UI dentro del paquete (`sendAction`
+en `api.js`, `.message-content` en `markdown.css`, estilos de tema dentro de `settings-window.css`,
+helpers legados de `web-basic` junto al panel de proveedores en `model-catalog.js`), tokens de
+forma duplicados en `basic/styles.css` y `a2ui/styles.css`, y un único export raíz (`assets`,
+`version`) que impedía importar el cliente o los widgets desde código en otras aplicaciones web.
+
+**Alternativas.** (1) Mantener `webui` como cajón de activos internos de `web-basic`/`web-a2ui` y
+esperar a `0.4.0` para abrir subpaths. (2) Convertir `webui` en una librería de componentes de chat.
+(3) Separar `webui` en capas generales sin acoplamiento a chat (headless, sistema de diseño/temas
+v2, widgets de infraestructura del harness y markdown opt-in) y publicar sus subpaths tipados ahora
+manteniendo intacta la raíz de assets.
+
+**Decisión.** Se adopta la alternativa 3 ([`mejoras/webui.md`](mejoras/webui.md)).
+- **Frontera limpia:** `api.js` retira `sendAction` (específico de A2UI) y expone `request(path, init)`
+  genérico; `sse.js` añade *jitter* al backoff y omite `?since=` tras recibir `Last-Event-ID`;
+  `tabs.js` generaliza `settings-tabs.js` (que queda como alias compatible) con soporte `Home`/`End`
+  y `destroy()`; `provider-panel.js` se separa de `model-catalog.js` con `doc` inyectable, filtro de
+  modelos en catálogos largos y mensajes seguros por `ApiError.code`; `markdown.css` pasa a clases
+  neutras (`.rq-prose`, `.md-code`) y `code-copy.js` añade respaldo de portapapeles sin
+  `navigator.clipboard`.
+- **Sistema de diseño y temas v2:** `tokens.css` centraliza los tokens de forma del kit (eliminando
+  el `:root` duplicado en `web-basic` y `web-a2ui`); `kit.css` ofrece primitivas neutras `.rq-*`;
+  `theme-settings.css` se separa de `settings-window.css`; `theme.js` y `theme-settings.js` añaden
+  preferencia `system` reactiva (`matchMedia`) y swatches CSP-safe mediante `[data-tema][data-theme]`
+  en `themes.css`.
+- **Capa headless y subpaths programáticos:** se añade `session-stream.js`
+  (`createSessionController`, sin DOM) y se publican cuatro subpaths tipados en JSR y npm:
+  `@rorqual/webui/client`, `@rorqual/webui/themes`, `@rorqual/webui/markdown` y
+  `@rorqual/webui/widgets`, con tipos estructurales que no requieren `lib: ["DOM"]` y publican sin
+  `--allow-slow-types`. El entrypoint raíz `@rorqual/webui` conserva `{ assets, WebAsset, version }`.
+
+**Consecuencias y lo que se asume.** Cualquier aplicación web sobre `rorqual serve` (dashboard,
+monitor, panel operativo, IDE o chat) puede reutilizar por separado el cliente headless, los tokens/
+temas v2, los widgets de infraestructura o el markdown seguro. Lo específico de chat (composer,
+colas, burbujas, `followTail`) permanece en los shells conversacionales aunque se repita. La
+paridad y contrastes del contrato de temas v2 vuelven a verificarse automáticamente en
+`web/tests/themes.test.ts`.
+
+**Verificación.** `deno task verify` en 0 (Deno, Node y Bun: `check`, `check:no-host`,
+`check:version`, suites compartidas con `web/tests/themes.test.ts` y `web/tests/webui.test.ts`,
+contratos de plataforma y de modos); `deno fmt --check` y `deno lint` sobre lo tocado en 0;
+`deno task smoke:web` en 0 (36 comprobaciones); `deno task build:npm` (11 paquetes),
+`deno task publish:dry-run` (10 paquetes JSR sin `--allow-slow-types`) y `deno task smoke:artifacts`
+(incluyendo consumidor TypeScript estricto con `skipLibCheck: false` importando los 4 subpaths
+nuevos sin `lib: ["DOM"]`) en 0.
+
+**Compatibilidad.** Aditiva en exports públicos (`./client`, `./themes`, `./markdown`, `./widgets`)
+y rutas `/lib/*` nuevas; `sendAction` sale de `api.js` (era interno de `web-a2ui`, que pasa a usar
+`api.request`); `settings-tabs.js` y las re-exportaciones de `model-catalog.js` conservan
+compatibilidad con las rutas existentes.

@@ -20,20 +20,43 @@ export function extractCodeLanguage(className) {
 }
 
 /**
- * Copia texto usando el portapapeles inyectado o `navigator.clipboard`.
+ * Copia texto usando el portapapeles inyectado, `navigator.clipboard` o un respaldo con `textarea`
+ * cuando el contexto del navegador no expone la API asíncrona (por ejemplo, HTTP fuera de localhost).
  *
  * @param {string} text
  * @param {{ writeText?: (value: string) => Promise<void> }} [clipboard]
+ * @param {Document | undefined} [doc]
  * @returns {Promise<boolean>}
  */
-export async function copyCodeText(text, clipboard = globalThis.navigator?.clipboard) {
-  if (clipboard === undefined || typeof clipboard.writeText !== "function") return false
-  try {
-    await clipboard.writeText(text)
-    return true
-  } catch {
-    return false
+export async function copyCodeText(
+  text,
+  clipboard = globalThis.navigator?.clipboard,
+  doc = globalThis.document,
+) {
+  if (clipboard !== undefined && typeof clipboard.writeText === "function") {
+    try {
+      await clipboard.writeText(text)
+      return true
+    } catch {
+      // Sigue al respaldo si hay documento disponible.
+    }
   }
+  if (doc !== undefined && typeof doc.execCommand === "function" && doc.body !== null) {
+    try {
+      const area = doc.createElement("textarea")
+      area.value = text
+      area.setAttribute("readonly", "")
+      area.className = "rq-sr-only sr-only"
+      doc.body.append(area)
+      area.select()
+      const copied = doc.execCommand("copy")
+      area.remove()
+      return copied === true
+    } catch {
+      return false
+    }
+  }
+  return false
 }
 
 /**
@@ -82,7 +105,7 @@ export function enhanceCodeBlocks(container, options = {}) {
 
     let timer
     button.addEventListener("click", async () => {
-      const ok = await copyCodeText(code.textContent ?? "", options.clipboard)
+      const ok = await copyCodeText(code.textContent ?? "", options.clipboard, doc)
       if (timer !== undefined) cancel(timer)
       button.textContent = ok ? "Copiado" : "Error"
       button.setAttribute("data-copied", ok ? "true" : "error")

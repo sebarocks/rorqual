@@ -14,11 +14,11 @@
 
 import { formatApprovalDetails } from "/lib/approval.js"
 import { ApiError, createApi } from "/lib/api.js"
-import { enhanceCodeBlocks } from "/lib/code-copy.js"
+import { copyCodeText, enhanceCodeBlocks } from "/lib/code-copy.js"
 import { modeHelp, modeLabel } from "/lib/execution-modes.js"
 import { markdownNodes } from "/lib/markdown.js"
-import { createProviderPanel } from "/lib/model-catalog.js"
-import { createSettingsTabs } from "/lib/settings-tabs.js"
+import { createProviderPanel } from "/lib/provider-panel.js"
+import { createTabs } from "/lib/tabs.js"
 import { renderThemePanel } from "/lib/theme-settings.js"
 import {
   initialRunState,
@@ -232,7 +232,7 @@ async function boot() {
     },
   })
   els.providerPanel.append(state.providerPanel.element)
-  state.settingsTabs = createSettingsTabs({
+  state.settingsTabs = createTabs({
     tabs: {
       providers: { tab: els.settingsTabProviders, panel: els.settingsProviders },
       theme: { tab: els.settingsTabTheme, panel: els.settingsTheme },
@@ -863,7 +863,10 @@ async function onAction(message, detail) {
     )
   }
   try {
-    const sent = await state.api.sendAction(state.sessionId, fits ? body : message)
+    const sent = await state.api.request(
+      `/a2ui/sessions/${encodeURIComponent(state.sessionId)}/actions`,
+      { method: "POST", body: fits ? body : message },
+    )
     // El user del turno puede haber llegado antes que la respuesta y consumido la acción: el
     // origen se completa igual, y la acción pendiente solo si sigue siéndolo.
     if (
@@ -1407,28 +1410,8 @@ async function copyTrajectory() {
       messages: state.messages,
     })
     : trajectoryText(state.trajectoryItems)
-  const copied = await copyText(text)
+  const copied = await copyCodeText(text)
   setTrajectoryStatus(copied ? "Copiado" : "No se pudo copiar")
-}
-
-async function copyText(text) {
-  try {
-    if (navigator.clipboard?.writeText !== undefined) {
-      await navigator.clipboard.writeText(text)
-      return true
-    }
-  } catch { /* el portapapeles puede estar bloqueado; se intenta el respaldo */ }
-  try {
-    const area = el("textarea", { class: "sr-only" })
-    area.value = text
-    document.body.append(area)
-    area.select()
-    const copied = document.execCommand("copy")
-    area.remove()
-    return copied
-  } catch {
-    return false
-  }
 }
 
 function setTrajectoryStatus(text) {
@@ -1804,6 +1787,9 @@ function wire() {
   els.providerBannerAction.addEventListener("click", () => openSettings("providers"))
   // Cualquier cierre de Ajustes, también Escape o el fondo, completa el onboarding si hay default.
   els.settingsDialog.addEventListener("close", () => void state.providerPanel?.completeOnboarding())
+  els.settingsDialog.addEventListener("click", (event) => {
+    if (event.target === els.settingsDialog) els.settingsDialog.close()
+  })
   // Solo el gesto del lector mueve `followTail`: el scroll programático hacia el fondo lo reactiva.
   els.chatScroll.addEventListener("scroll", () => {
     followTail = atTail()
@@ -1921,7 +1907,7 @@ function create(tag, props, children) {
 
 /** Markdown para el modelo; el resto de roles es texto literal. */
 function messageContent(text) {
-  const container = el("div", { class: "message-content" }, markdownNodes(text, create))
+  const container = el("div", { class: "message-content rq-prose" }, markdownNodes(text, create))
   enhanceCodeBlocks(container)
   return container
 }

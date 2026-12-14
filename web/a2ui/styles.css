@@ -1,79 +1,9 @@
 /* Estilos del sistema de diseño A2UI y del shell del cliente.
  *
- * Los dieciocho roles de color y los cinco temas viven en `themes.css`: esta hoja solo fija
- * sombras, densidad y tipografía (los tokens de forma) y las clases `.a2ui-*` que el renderer
- * necesita. El contrato y sus invariantes están en `dev-docs/a2ui/kit.md`. Si una primitiva no está
- * aquí, se ve sin el sistema de diseño.
+ * Los tokens de forma y sombras viven en `/lib/tokens.css`, los dieciocho roles de color y los
+ * cinco temas en `/lib/themes.css`, y la tipografía markdown en `/lib/markdown.css`. Esta hoja
+ * fija el shell de A2UI y las clases `.a2ui-*` que el renderer necesita (`dev-docs/a2ui/kit.md`).
  */
-
-:root {
-  color-scheme: light;
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-  --text-xs: 12px;
-  --text-sm: 13px;
-  --text-md: 14px;
-  --text-lg: 16px;
-  --text-xl: 20px;
-  --text-2xl: 26px;
-  --leading: 1.5;
-  --s1: 4px;
-  --s2: 8px;
-  --s3: 12px;
-  --s4: 16px;
-  --s5: 24px;
-  --s6: 32px;
-  --s7: 48px;
-  --r1: 6px;
-  --r2: 10px;
-  --r3: 14px;
-  --r-pill: 999px;
-  --control-h: 38px;
-  --control-px: 14px;
-  --card-pad: 20px;
-  --fast: 120ms;
-  --med: 200ms;
-  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
-  --canvas: #f6f4ef;
-  --surface: #fffdf8;
-  --surface-2: #f0ede5;
-  --ink: #1b1a17;
-  --muted: #6a665d;
-  --border: #ddd7ca;
-  --border-strong: #c4bdae;
-  --accent: #0e6b5a;
-  --accent-ink: #ffffff;
-  --accent-weak: #e2f1ec;
-  --danger: #a2352b;
-  --danger-ink: #ffffff;
-  --danger-weak: #f7e5e2;
-  --warning: #8a5a00;
-  --warning-weak: #fbf0d9;
-  --success: #1f6b3a;
-  --success-weak: #e2f2e7;
-  --focus: #0e6b5a;
-  --shadow-1: 0 1px 2px rgb(27 26 23 / 8%), 0 1px 1px rgb(27 26 23 / 4%);
-  --shadow-2: 0 8px 20px rgb(27 26 23 / 10%);
-}
-
-/* El modo lo fija el cliente en `data-theme`; no se adivina por la preferencia del sistema, porque
- * el fixture necesita verse en claro y en oscuro con los cinco temas. El color por rol llega de
- * `themes.css` (contrato v2); aquí quedan solo las sombras, que son del kit. */
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-
-:root[data-theme="dark"] {
-  color-scheme: dark;
-  --shadow-1: 0 1px 2px rgb(0 0 0 / 35%);
-  --shadow-2: 0 10px 24px rgb(0 0 0 / 45%);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    transition: none !important;
-  }
-}
 
 * {
   box-sizing: border-box;
@@ -1153,54 +1083,9 @@ textarea.a2ui-input {
   }
 }
 
-/* Markdown del transcript: nodos del mapper, sin HTML. */
+/* Ancho máximo del bloque de mensaje; el estilo GFM completo vive en `/lib/markdown.css` (`.rq-prose`). */
 .message-content {
   max-width: 72ch;
-  overflow-wrap: anywhere;
-}
-
-.message-content > * + * {
-  margin-top: var(--s2);
-}
-
-.message-content ul,
-.message-content ol {
-  margin: 0;
-  padding-left: var(--s5);
-}
-
-.message-content code {
-  padding: 1px 4px;
-  border-radius: var(--r1);
-  background: var(--surface-2);
-  font-family: var(--font-mono);
-  font-size: 0.92em;
-}
-
-.message-content pre {
-  margin: 0;
-  padding: var(--s3);
-  overflow: auto;
-  border: 1px solid var(--border);
-  border-radius: var(--r2);
-  background: var(--canvas);
-  font-size: var(--text-sm);
-}
-
-.message-content pre code {
-  padding: 0;
-  background: transparent;
-}
-
-.message-content h1,
-.message-content h2,
-.message-content h3 {
-  font-size: var(--text-lg);
-  font-weight: 600;
-}
-
-.message-content a {
-  color: var(--accent);
 }
 
 /* ---- Llamada de tool -------------------------------------------------

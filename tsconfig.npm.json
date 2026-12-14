@@ -58,6 +58,18 @@
       "@rorqual/webui": [
         "web/ui/dist/mod.d.ts"
       ],
+      "@rorqual/webui/client": [
+        "web/ui/dist/src/client.d.ts"
+      ],
+      "@rorqual/webui/themes": [
+        "web/ui/dist/src/themes.d.ts"
+      ],
+      "@rorqual/webui/markdown": [
+        "web/ui/dist/src/markdown.d.ts"
+      ],
+      "@rorqual/webui/widgets": [
+        "web/ui/dist/src/widgets.d.ts"
+      ],
       "@rorqual/web-basic": [
         "web/basic/dist/mod.d.ts"
       ],

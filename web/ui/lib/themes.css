@@ -1,13 +1,14 @@
-/* Rorqual · contrato de temas v2 · 5 temas.
+/* Rorqual · contrato de temas v2 · 5 temas (`@rorqual/webui`).
  *
- * Solo color por rol. Las sombras, la densidad y la tipografía las pone `styles.css`. Las dos
- * copias —`web/a2ui/themes.css` y `web/basic/themes.css`— deben ser idénticas; el contrato que
- * implementan está en `dev-docs/a2ui/kit.md`.
+ * Solo color por rol. Las sombras, la densidad y la tipografía viven en `tokens.css`.
+ * Los selectores usan `[data-tema]` sin `:root` para que tanto `<html>` como cualquier muestra
+ * de paleta (`.theme-swatches`) hereden los mismos 18 roles sin estilos inline (CSP `style-src 'self'`).
+ * El contrato está en `dev-docs/a2ui/kit.md`.
  */
 
 /* Rorqual Classic · paleta propia */
 
-:root[data-tema="classic"]:not([data-theme="dark"]) {
+[data-tema="classic"]:not([data-theme="dark"]) {
   --canvas: #f6f4ef;
   --surface: #fffdf8;
   --surface-2: #f0ede5;
@@ -28,7 +29,7 @@
   --focus: #0e6b5a;
 }
 
-:root[data-tema="classic"][data-theme="dark"] {
+[data-tema="classic"][data-theme="dark"] {
   --canvas: #121310;
   --surface: #1b1d19;
   --surface-2: #23261f;
@@ -51,7 +52,7 @@
 
 /* Rorqual Zenbones · derivado no oficial de Zenbones · mcchrish · MIT */
 
-:root[data-tema="zenbones"]:not([data-theme="dark"]) {
+[data-tema="zenbones"]:not([data-theme="dark"]) {
   --canvas: #f0edec;
   --surface: #f8f7f6;
   --surface-2: #e5e3e2;
@@ -72,7 +73,7 @@
   --focus: #286486;
 }
 
-:root[data-tema="zenbones"][data-theme="dark"] {
+[data-tema="zenbones"][data-theme="dark"] {
   --canvas: #1c1917;
   --surface: #221f1d;
   --surface-2: #272523;
@@ -95,7 +96,7 @@
 
 /* Rorqual Nord · derivado no oficial de Nord · Arctic Ice Studio (Sven Greb) · MIT */
 
-:root[data-tema="nord"]:not([data-theme="dark"]) {
+[data-tema="nord"]:not([data-theme="dark"]) {
   --canvas: #e5e9f0;
   --surface: #eceff4;
   --surface-2: #d8dee9;
@@ -116,7 +117,7 @@
   --focus: #476993;
 }
 
-:root[data-tema="nord"][data-theme="dark"] {
+[data-tema="nord"][data-theme="dark"] {
   --canvas: #2e3440;
   --surface: #3b4252;
   --surface-2: #434c5e;
@@ -139,7 +140,7 @@
 
 /* Rorqual Catppuccin · derivado no oficial de Catppuccin · Catppuccin · MIT */
 
-:root[data-tema="catppuccin"]:not([data-theme="dark"]) {
+[data-tema="catppuccin"]:not([data-theme="dark"]) {
   --canvas: #e6e9ef;
   --surface: #eff1f5;
   --surface-2: #ccd0da;
@@ -160,7 +161,7 @@
   --focus: #8535eb;
 }
 
-:root[data-tema="catppuccin"][data-theme="dark"] {
+[data-tema="catppuccin"][data-theme="dark"] {
   --canvas: #181825;
   --surface: #1e1e2e;
   --surface-2: #313244;
@@ -183,7 +184,7 @@
 
 /* Rorqual Rosé Pine · derivado no oficial de Rosé Pine · mvllow · MIT */
 
-:root[data-tema="rosepine"]:not([data-theme="dark"]) {
+[data-tema="rosepine"]:not([data-theme="dark"]) {
   --canvas: #faf4ed;
   --surface: #fffaf3;
   --surface-2: #f2e9e1;
@@ -204,7 +205,7 @@
   --focus: #286983;
 }
 
-:root[data-tema="rosepine"][data-theme="dark"] {
+[data-tema="rosepine"][data-theme="dark"] {
   --canvas: #232136;
   --surface: #2a273f;
   --surface-2: #393552;

@@ -1,11 +1,137 @@
 /*
- * Estilos compartidos de bloques de código markdown (`@rorqual/webui`).
+ * Estilos generales de contenido markdown y bloques de código (`@rorqual/webui`).
  *
- * Usa únicamente tokens del kit y roles de `themes.css`, que `web-basic` y `web-a2ui` declaran
- * iguales.
+ * Desacoplado de clases de chat (`.message-content`): `.md-code` funciona dentro de cualquier
+ * contenedor y `.rq-prose` aporta la tipografía y bloques GFM completos (tablas, citas, reglas,
+ * task lists, código e imágenes degradadas) sobre los tokens del kit y `themes.css`.
  */
 
-.message-content .md-code {
+.rq-prose {
+  overflow-wrap: anywhere;
+}
+
+.rq-prose > * {
+  margin: 0;
+}
+
+.rq-prose > * + * {
+  margin-top: var(--s2);
+}
+
+.rq-prose h1,
+.rq-prose h2,
+.rq-prose h3,
+.rq-prose h4,
+.rq-prose h5,
+.rq-prose h6 {
+  margin: var(--s3) 0 var(--s1);
+  line-height: 1.25;
+  font-weight: 600;
+  font-size: var(--text-md);
+}
+
+.rq-prose h1 {
+  font-size: var(--text-xl);
+}
+
+.rq-prose h2 {
+  font-size: var(--text-lg);
+}
+
+.rq-prose ul,
+.rq-prose ol {
+  padding-left: var(--s5);
+}
+
+.rq-prose li + li {
+  margin-top: 2px;
+}
+
+.rq-prose blockquote {
+  padding-left: var(--s3);
+  border-left: 2px solid var(--border-strong);
+  color: var(--muted);
+}
+
+.rq-prose hr {
+  margin: var(--s3) 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.rq-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.rq-prose :not(pre) > code {
+  padding: 1px var(--s1);
+  border-radius: var(--r1);
+  background: var(--surface-2);
+}
+
+.rq-prose pre {
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  background: var(--canvas);
+  overflow-x: auto;
+  font-size: var(--text-xs);
+}
+
+.rq-prose pre code {
+  padding: 0;
+  background: transparent;
+  white-space: pre;
+}
+
+.rq-prose a {
+  color: var(--accent);
+}
+
+.rq-prose .md-table {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--r1);
+}
+
+.rq-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+
+.rq-prose th,
+.rq-prose td {
+  padding: var(--s1) var(--s2);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.rq-prose th {
+  background: var(--surface-2);
+}
+
+.rq-prose .md-align-center {
+  text-align: center;
+}
+
+.rq-prose .md-align-right {
+  text-align: right;
+}
+
+.rq-prose .md-task {
+  margin-right: var(--s1);
+  vertical-align: middle;
+}
+
+.rq-prose .md-image {
+  color: var(--muted);
+  font-style: italic;
+}
+
+/* Bloque de código enriquecido por `code-copy.js`, utilizable en cualquier contenedor. */
+.md-code {
   margin: 0 0 var(--s2);
   border: 1px solid var(--border);
   border-radius: var(--r2);
@@ -13,7 +139,7 @@
   overflow: hidden;
 }
 
-.message-content .md-code > pre {
+.md-code > pre {
   margin: 0;
   border: 0;
   border-radius: 0;

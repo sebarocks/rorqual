@@ -86,6 +86,7 @@ export const PACKAGES: readonly PackageSpec[] = Object.freeze([
     name: "@rorqual/webui",
     jsr: true,
     npm: true,
+    subpaths: ["./client", "./themes", "./markdown", "./widgets"],
   }),
   Object.freeze({
     dir: "web/basic",

@@ -3,7 +3,11 @@
   "version": "0.2.1",
   "license": "MIT",
   "exports": {
-    ".": "./mod.ts"
+    ".": "./mod.ts",
+    "./client": "./src/client.ts",
+    "./themes": "./src/themes.ts",
+    "./markdown": "./src/markdown.ts",
+    "./widgets": "./src/widgets.ts"
   },
   "publish": {
     "exclude": [
@@ -13,6 +17,6 @@
     ]
   },
   "tasks": {
-    "check": "deno check mod.ts"
+    "check": "deno check mod.ts src/client.ts src/themes.ts src/markdown.ts src/widgets.ts"
   }
 }

@@ -1,8 +1,8 @@
-/* Rorqual · contrato de temas v2.
+/* Rorqual · contrato de temas v2 (`@rorqual/webui`).
  *
  * `RORQUAL_TEMAS`: roles, cinco paletas con su procedencia, sus tokens y sus retoques. Lo consume
- * la pestaña Tema de `web-basic`. El contrato está en `dev-docs/a2ui/kit.md` y los selectores, en
- * `themes.css`.
+ * cualquier cliente web sobre `@rorqual/webui`. El contrato está en `dev-docs/a2ui/kit.md` y los
+ * selectores, en `themes.css`.
  */
 (function (root) {
   root.RORQUAL_TEMAS = {

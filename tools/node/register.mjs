@@ -30,6 +30,9 @@ const map = buildMap({
 map.bare["@rorqual/harness"] = pathToFileURL(`${root}rorqual/mod.ts`).href
 map.bare["@rorqual/launcher"] = pathToFileURL(`${root}launcher/mod.ts`).href
 map.bare["@rorqual/webui"] = pathToFileURL(`${root}web/ui/mod.ts`).href
+for (const name of ["client", "themes", "markdown", "widgets"]) {
+  map.bare[`@rorqual/webui/${name}`] = pathToFileURL(`${root}web/ui/src/${name}.ts`).href
+}
 map.bare["@rorqual/web-basic"] = pathToFileURL(`${root}web/basic/mod.ts`).href
 map.bare["@rorqual/web-a2ui"] = pathToFileURL(`${root}web/a2ui/mod.ts`).href
 map.bare["@rorqual/sandbox"] = pathToFileURL(`${root}sandbox/mod.ts`).href

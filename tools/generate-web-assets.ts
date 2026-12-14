@@ -27,25 +27,31 @@ interface AssetSpec {
   readonly contentType: string
 }
 
-/** Capa compartida `/lib/*` en `@rorqual/webui` (D318). */
+/** Capa compartida `/lib/*` en `@rorqual/webui` (D318, D320). */
 const UI: readonly AssetSpec[] = [
   { route: "/lib/api.js", file: "lib/api.js", contentType: JS },
   { route: "/lib/approval.js", file: "lib/approval.js", contentType: JS },
   { route: "/lib/code-copy.js", file: "lib/code-copy.js", contentType: JS },
   { route: "/lib/execution-modes.js", file: "lib/execution-modes.js", contentType: JS },
+  { route: "/lib/kit.css", file: "lib/kit.css", contentType: CSS },
   { route: "/lib/markdown.css", file: "lib/markdown.css", contentType: CSS },
   { route: "/lib/markdown.js", file: "lib/markdown.js", contentType: JS },
   { route: "/lib/model-catalog.js", file: "lib/model-catalog.js", contentType: JS },
+  { route: "/lib/provider-panel.js", file: "lib/provider-panel.js", contentType: JS },
   { route: "/lib/provider-settings.css", file: "lib/provider-settings.css", contentType: CSS },
+  { route: "/lib/run-state.js", file: "lib/run-state.js", contentType: JS },
+  { route: "/lib/session-stream.js", file: "lib/session-stream.js", contentType: JS },
   { route: "/lib/settings-tabs.js", file: "lib/settings-tabs.js", contentType: JS },
   { route: "/lib/settings-window.css", file: "lib/settings-window.css", contentType: CSS },
-  { route: "/lib/run-state.js", file: "lib/run-state.js", contentType: JS },
   { route: "/lib/sse.js", file: "lib/sse.js", contentType: JS },
   { route: "/lib/streaming.js", file: "lib/streaming.js", contentType: JS },
+  { route: "/lib/tabs.js", file: "lib/tabs.js", contentType: JS },
   { route: "/lib/theme.js", file: "lib/theme.js", contentType: JS },
+  { route: "/lib/theme-settings.css", file: "lib/theme-settings.css", contentType: CSS },
   { route: "/lib/theme-settings.js", file: "lib/theme-settings.js", contentType: JS },
   { route: "/lib/themes.css", file: "lib/themes.css", contentType: CSS },
   { route: "/lib/themes.js", file: "lib/themes.js", contentType: JS },
+  { route: "/lib/tokens.css", file: "lib/tokens.css", contentType: CSS },
   { route: "/lib/vendor/marked.esm.js", file: "lib/vendor/marked.esm.js", contentType: JS },
 ]
 

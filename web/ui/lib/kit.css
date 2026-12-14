@@ -1,0 +1,257 @@
+/*
+ * Primitivas visuales neutras de `@rorqual/webui`.
+ *
+ * Construidas exclusivamente sobre `tokens.css` y `themes.css` para construir cualquier interfaz
+ * web sobre Rorqual (paneles, dashboards, monitores, clientes propios) sin acoplarse a un layout
+ * de chat. Prefijo `.rq-*` para no colisionar con hojas propias del consumidor.
+ */
+
+.rq-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.rq-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: var(--control-h);
+  padding: 0 var(--control-px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r1);
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 var(--text-sm) / 1 var(--font-sans);
+  cursor: pointer;
+  transition:
+    background var(--fast) var(--ease),
+    border-color var(--fast) var(--ease),
+    color var(--fast) var(--ease),
+    filter var(--fast) var(--ease);
+}
+
+.rq-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--surface-2);
+}
+
+.rq-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.rq-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.rq-btn--sm {
+  min-height: 28px;
+  padding: 0 var(--s2);
+  font-size: var(--text-xs);
+}
+
+.rq-btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.rq-btn--primary:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--accent);
+  filter: brightness(0.95);
+}
+
+.rq-btn--danger {
+  border-color: var(--danger);
+  background: transparent;
+  color: var(--danger);
+}
+
+.rq-btn--danger:hover:not(:disabled) {
+  border-color: var(--danger);
+  background: var(--danger-weak);
+}
+
+.rq-btn--ghost {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.rq-btn--ghost:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--surface-2);
+  color: var(--ink);
+}
+
+.rq-field {
+  display: grid;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.rq-field > span {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.rq-input,
+.rq-select {
+  width: 100%;
+  min-height: var(--control-h);
+  padding: 0 var(--s3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r1);
+  background: var(--canvas);
+  color: var(--ink);
+  font: var(--text-md) / 1.2 var(--font-sans);
+}
+
+.rq-input::placeholder {
+  color: var(--muted);
+}
+
+.rq-input:focus-visible,
+.rq-select:focus-visible {
+  border-color: var(--focus);
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.rq-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s1);
+  padding: 2px var(--s2);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.rq-badge[data-tone="ok"] {
+  background: var(--accent-weak);
+  color: var(--ink);
+}
+
+.rq-badge[data-tone="success"] {
+  background: var(--success-weak);
+  color: var(--ink);
+}
+
+.rq-badge[data-tone="warning"] {
+  background: var(--warning-weak);
+  color: var(--ink);
+}
+
+.rq-badge[data-tone="danger"] {
+  background: var(--danger-weak);
+  color: var(--ink);
+}
+
+.rq-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  flex-wrap: wrap;
+  margin: 0;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: var(--text-sm);
+}
+
+.rq-banner[hidden] {
+  display: none;
+}
+
+.rq-banner[data-tone="ok"] {
+  border-color: var(--accent);
+  background: var(--accent-weak);
+}
+
+.rq-banner[data-tone="warning"] {
+  border-color: var(--warning);
+  background: var(--warning-weak);
+}
+
+.rq-banner[data-tone="danger"] {
+  border-color: var(--danger);
+  background: var(--danger-weak);
+}
+
+.rq-card {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--card-pad);
+  border: 1px solid var(--border);
+  border-radius: var(--r3);
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+}
+
+.rq-dialog {
+  width: min(36rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r2);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-2);
+  overflow: hidden;
+}
+
+.rq-dialog::backdrop {
+  background: rgb(0 0 0 / 55%);
+}
+
+.rq-tabs {
+  display: flex;
+  gap: var(--s1);
+}
+
+.rq-tabs[aria-orientation="vertical"] {
+  flex-direction: column;
+}
+
+.rq-tab {
+  padding: var(--s2) var(--s3);
+  border: 1px solid transparent;
+  border-radius: var(--r1);
+  background: transparent;
+  color: var(--muted);
+  font: 500 var(--text-sm) / 1.2 var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rq-tab:hover:not(:disabled) {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.rq-tab[aria-selected="true"] {
+  border-color: var(--border);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-1);
+}

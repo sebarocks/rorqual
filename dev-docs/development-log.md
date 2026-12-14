@@ -3152,3 +3152,34 @@ reales de adopción y `migrate-home` en Deno, Node y Bun; `deno task verify`, `d
 - Queda documentada como mejora pendiente en [`ci.md`](ci.md) la protección de tags `v*`, la
   política solo-OIDC en npm y el uso de un *GitHub Environment* con *Required reviewers* en
   `.github/workflows/release.yml` para tener una sola aprobación humana para los 11 paquetes.
+
+## Generalización de `@rorqual/webui` en capas y subpaths tipados (D320)
+
+- **Frontera general y desacoplamiento.** Se separa `@rorqual/webui` de los acoplamientos a chat y
+  A2UI: `api.js` retira `sendAction` y expone `request(path, init)` genérico (`web/a2ui/app.js` lo
+  usa para `/a2ui/sessions/:id/actions`); `sse.js` suma *jitter* en backoff y omite `?since=` al
+  tener `Last-Event-ID`; `tabs.js` generaliza `settings-tabs.js` con `Home`/`End` y `destroy()`;
+  `provider-panel.js` se extrae de `model-catalog.js` con `doc` inyectable, filtro de modelos,
+  traducción segura de códigos `ApiError` y corrección de `draft.advanced`; `markdown.css` usa
+  clases neutras (`.rq-prose`, `.md-code`) y `code-copy.js` agrega respaldo sin
+  `navigator.clipboard`.
+- **Sistema de diseño general y temas v2.** Se añaden `tokens.css` (fuente única del bloque `:root`
+  retirado de `web/basic/styles.css` y `web/a2ui/styles.css`), `kit.css` (primitivas neutras
+  `.rq-*`) y `theme-settings.css` (separado de `settings-window.css`). `theme.js` y
+  `theme-settings.js` suman preferencia `system` reactiva (`matchMedia`) y swatches de color
+  CSP-safe mediante `[data-tema][data-theme]` en `themes.css`.
+- **Capa headless y subpaths programáticos.** Se añade `session-stream.js`
+  (`createSessionController`) sin DOM y cuatro subpaths tipados (`./client`, `./themes`,
+  `./markdown`, `./widgets`) en `web/ui/src/*.ts`, manifiestos, `tools/packages.ts`, runners de
+  Node/Bun y `tools/artifact-smoke.ts`.
+- **Documentación y pruebas.** Nueva nota [`mejoras/webui.md`](mejoras/webui.md), actualización de
+  [`a2ui/kit.md`](a2ui/kit.md), [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)
+  y `web/ui/README.md`. `web/tests/themes.test.ts` verifica paridad `themes.css` ↔ `themes.js`,
+  contrastes del contrato v2 y `theme.js`; `web/tests/webui.test.ts` cubre `session-stream.js`,
+  `tabs.js`, `provider-panel.js`, swatches/modo sistema y los 4 subpaths.
+
+**Validación.** `deno task generate:web` (`web/ui`: 24, `web/basic`: 7, `web/a2ui`: 15);
+`deno task verify`, `deno fmt --check` y `deno lint` sobre lo tocado, `deno task smoke:web` (36
+comprobaciones), `deno task build:npm` (11 paquetes), `deno task publish:dry-run` (10 paquetes JSR
+sin `--allow-slow-types`) y `deno task smoke:artifacts` (consumidor TS estricto con los 4 subpaths)
+en 0.

@@ -5,7 +5,7 @@
 | Estado     | **Vigente.** Especificación del sistema de diseño; el contrato de color está cerrado en v2.                                                  |
 | Ámbito     | El cromo de `web-a2ui` y `web-basic`: tokens de forma, dieciocho roles de color, cinco paletas y dos modos.                                  |
 | No toca    | El renderer y el catálogo A2UI ([`prototipo.md`](prototipo.md)); el tema no viaja al servidor ni forma parte de `createSurface` (A2UI v1.0). |
-| Artefactos | `web/a2ui/themes.css`, `web/basic/themes.css`, `web/basic/themes.js`, `web/basic/theme.js`, `web/a2ui/styles.css` y `web/basic/styles.css`.  |
+| Artefactos | `web/ui/lib/tokens.css`, `web/ui/lib/themes.css`, `web/ui/lib/themes.js`, `web/ui/lib/theme.js`, `web/ui/lib/theme-settings.css`, `web/ui/lib/theme-settings.js`, `web/ui/lib/kit.css`. |
 
 ## 1. Qué es
 
@@ -23,20 +23,22 @@ es el CSS servido que se enumera en §3.1.
 
 ## 2. Tokens de forma
 
-El color es el contrato (§3); todo lo demás es forma y no cambia con la paleta. Vive en el bloque
-`:root` de `web/a2ui/styles.css`, que `web/basic/styles.css` repite.
+El color es el contrato (§3); todo lo demás es forma y no cambia con la paleta. Vive en un único
+bloque `:root` en `web/ui/lib/tokens.css` (servido en `/lib/tokens.css`), que comparten `web-a2ui`,
+`web-basic` y cualquier interfaz construida sobre `@rorqual/webui`.
 
 | Familia    | Tokens y valores                                                                                                                         |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | Espaciado  | `--s1` 4, `--s2` 8, `--s3` 12, `--s4` 16, `--s5` 24, `--s6` 32, `--s7` 48 px                                                             |
 | Radios     | `--r1` 6 px (control), `--r2` 10 px (bloque), `--r3` 14 px (tarjeta), `--r-pill` 999 px                                                  |
 | Control    | `--control-h` 38 px, `--control-px` 14 px, `--card-pad` 20 px                                                                            |
-| Tipografía | `--text-xs` 12, `--text-sm` 13, `--text-md` 14, `--text-lg` 16, `--text-xl` 20, `--text-2xl` 26 px; `--leading` 1,5; una sans y una mono |
+| Tipografía | `--text-xs` 12, `--text-sm` 13, `--text-md` 14, `--text-lg` 16, `--text-xl` 20, `--text-2xl` 26, `--text-3xl` 34 px; `--leading` 1,5; una sans y una mono |
 | Sombras    | `--shadow-1` y `--shadow-2`, dos niveles                                                                                                 |
 | Movimiento | `--fast` 120 ms, `--med` 200 ms, una curva (`--ease`)                                                                                    |
 
-`web/basic/styles.css` agrega `--text-3xl` (34 px) y un fallback de Classic claro para que la página
-nunca quede sin color si el contrato no carga. Esa diferencia es de forma, no de paleta.
+`tokens.css` incluye el respaldo de Classic claro para que la página nunca quede sin color si
+`themes.css` no carga. Las primitivas visuales neutras (`.rq-*`) viven aparte en
+`web/ui/lib/kit.css`.
 
 ## 3. Contrato de temas v2
 
@@ -45,15 +47,18 @@ qué invariantes debe cumplir.
 
 ### 3.1 Artefactos
 
-| Archivo                | Qué es                                                                        | Quién lo consume                            |
-| ---------------------- | ----------------------------------------------------------------------------- | ------------------------------------------- |
-| `web/a2ui/themes.css`  | Variables por `[data-tema][data-theme]`. Solo color.                          | `web-a2ui`, enlazado en `/a2ui/themes.css`. |
-| `web/basic/themes.css` | Copia **idéntica** del anterior.                                              | `web-basic`, enlazado en `./themes.css`.    |
-| `web/basic/themes.js`  | `RORQUAL_TEMAS`: roles, paletas con procedencia, tokens y retoques.           | La pestaña Tema de Ajustes de `web-basic`.  |
-| `web/basic/theme.js`   | Script clásico del `<head>`: aplica el par guardado antes del primer pintado. | `web-basic`.                                |
+Desde `D318` y `D320`, todos los artefactos del contrato viven una sola vez en `@rorqual/webui`:
 
-Los dos `themes.css` y los `tokens` de `themes.js` repiten los mismos hex: un cambio de color se
-hace en los tres archivos o queda fuera de contrato.
+| Archivo                        | Qué es                                                                                           | Quién lo consume                                        |
+| ------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
+| `web/ui/lib/tokens.css`        | Tokens de forma, sombras y respaldo de Classic claro.                                            | `/lib/tokens.css` en cualquier cliente.                 |
+| `web/ui/lib/themes.css`        | Variables por `[data-tema][data-theme]` (sirve en `<html>` y en muestras `.theme-swatches`).     | `/lib/themes.css` en cualquier cliente.                 |
+| `web/ui/lib/themes.js`         | `RORQUAL_TEMAS`: roles, paletas con procedencia, tokens y retoques.                              | `/lib/themes.js` y el selector `theme-settings.js`.     |
+| `web/ui/lib/theme.js`          | Script clásico del `<head>`: aplica paleta y preferencia (`system` \| `light` \| `dark`) sin parpadeo. | `/lib/theme.js` en `web-basic`, `web-a2ui` y terceros. |
+| `web/ui/lib/theme-settings.js` | Selector composable de paletas (con swatches CSP-safe) y modo Sistema / Claro / Oscuro.          | `/lib/theme-settings.js` y `@rorqual/webui/widgets`.    |
+
+`themes.css` y los `tokens` de `themes.js` declaran los mismos hex y `web/tests/themes.test.ts`
+verifica su paridad exacta en cada ejecución de `deno task test`.
 
 ### 3.2 Los dieciocho roles
 
@@ -140,47 +145,41 @@ Cada entrada de `RORQUAL_TEMAS.themes` declara:
 ## 4. Consumo en los clientes
 
 - El par se aplica en `<html data-tema="classic" data-theme="light">`: `data-tema` elige la paleta y
-  `data-theme` el modo, que son decisiones independientes (D297).
-- **`web-a2ui`.** Ajustes > Tema ofrece los dos selectores (`#tema` y `#modo`); `applyTheme` escribe
-  los datasets y el modo inicial sigue la preferencia del sistema. La elección no se guarda en
-  `localStorage`: al recargar se vuelve a Classic y al modo preferido.
-- **`web-basic`.** `theme.js` corre desde el `<head>` —la CSP no permite scripts en línea—, lee
-  `rorqual-tema` y `rorqual-tema-modo` y aplica el par antes del primer pintado; si no hay nada
-  guardado cae a Classic claro. Ajustes > Tema pinta una tarjeta por entrada de `RORQUAL_TEMAS` con
-  su procedencia y botones de modo.
+  `data-theme` el modo resuelto, que son decisiones independientes (D297).
+- **`web-basic` y `web-a2ui`.** Ambos cargan `/lib/theme.js` en `<head>` —la CSP no permite scripts
+  en línea—, leen `rorqual-tema` y `rorqual-tema-modo` (`system` | `light` | `dark`) y aplican el
+  par antes del primer pintado; en modo `system` reaccionan en vivo a `prefers-color-scheme`. Ambos
+  montan `renderThemePanel` (`/lib/theme-settings.js`) con swatches CSP-safe.
 - El tema no viaja al servidor: el estado es local del cliente.
 
 ## 5. Cómo cambia
 
-**Un color.** Editar el hex en `web/a2ui/themes.css`, copiar el archivo en `web/basic/themes.css` y
-actualizar `tokens` en `web/basic/themes.js`; auditar el par que toca según §3.3, anotar el retoque
-en `changes`, subir `version` y registrar el cambio en el log de desarrollo.
+**Un color.** Editar el hex en `web/ui/lib/themes.css` y en `tokens` de `web/ui/lib/themes.js`;
+correr `deno task generate:web` y `deno test --allow-read web/tests/themes.test.ts` para validar
+paridad y contrastes de §3.3, anotar el retoque en `changes`, subir `version` y registrar el cambio
+en el log de desarrollo.
 
-**Una paleta.** Escribir sus dieciocho roles × dos modos en los dos `themes.css` (idénticos),
-agregar la entrada con `tokens` y procedencia en `web/basic/themes.js`, sumar el `<option>` en el
-selector `#tema` de `web/a2ui/index.html` y, si el id debe resolverse antes de que cargue el
-catálogo, en el `FALLBACK_TEMAS` de `web/basic/theme.js`. `web-basic` no necesita marcado: sus
-tarjetas salen del catálogo.
+**Una paleta.** Escribir sus dieciocho roles × dos modos en `web/ui/lib/themes.css`, agregar la
+entrada con `tokens` y procedencia en `web/ui/lib/themes.js` y añadir el id en `THEME_IDS`
+(`web/ui/src/themes.ts`) y `FALLBACK_TEMAS` (`web/ui/lib/theme.js`). Los clientes no necesitan
+marcado propio: sus tarjetas salen del catálogo.
 
-**Un rol.** Subir `contract` a `3`, migrar los diez juegos y las entradas de `themes.js`, adaptar
-los consumidores y actualizar esta especificación. No se improvisa con un hex suelto.
+**Un rol.** Subir `contract` a `3`, migrar los diez juegos, `THEME_ROLES` y las entradas de
+`themes.js`, adaptar los consumidores y actualizar esta especificación. No se improvisa con un hex
+suelto.
 
-**Retirar una paleta.** Quitarla de los tres archivos y del selector de `web-a2ui`, y dejar el
-fallback de `theme.js` coherente.
+**Retirar una paleta.** Quitarla de `themes.css`, `themes.js`, `THEME_IDS` y `FALLBACK_TEMAS`.
 
 ## 6. Verificación
 
-No hay tarea que compruebe el contrato: `check:themes` se retiró con el generador y `verify` ya no
-la ejecuta. La comprobación es de revisión:
+`web/tests/themes.test.ts` corre dentro de `deno task test` (y `test:node`) y verifica
+automáticamente:
 
-1. Los dos `themes.css` son idénticos byte a byte.
-2. Cada uno de los diez juegos declara los dieciocho roles de §3.2, en hex minúsculo.
-3. `focus === accent` y los contrastes de §3.3 se cumplen; el relleno de peligro se dibuja con
-   `var(--danger)` y `var(--danger-ink)`.
-4. `themes.js` declara las mismas paletas, tokens y versiones, con procedencia y `changes`.
-
-Las pruebas de los clientes siguen cubriendo el renderer y las superficies; el contrato de color no
-tiene prueba automática.
+1. Paridad exacta entre `web/ui/lib/themes.css` y `web/ui/lib/themes.js` en las 5 paletas × 2 modos.
+2. Los dieciocho roles exactos de §3.2 en hex minúsculo `#rrggbb`.
+3. `focus === accent`, procedencia obligatoria (`official: true` solo en `classic`) y todos los
+   contrastes WCAG AA (≥ 4,5:1) y borde estructural (≥ 1,3:1) de §3.3.
+4. Preferencia `system` reactiva, persistencia y suscripción en `web/ui/lib/theme.js`.
 
 ## 7. Relación
 

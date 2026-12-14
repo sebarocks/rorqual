@@ -1,0 +1,79 @@
+/*
+ * Tokens de forma y respaldo de color del sistema de diseño Rorqual (`@rorqual/webui`).
+ *
+ * Fuente única de tipografía, espaciado, radios, dimensiones de control, sombras y movimiento
+ * definidos en `dev-docs/a2ui/kit.md` §2. El color por paleta y modo vive en `themes.css`; aquí
+ * queda un respaldo de Classic claro para que ninguna página quede sin color si `themes.css` no
+ * carga. Independiente de cualquier layout de chat o shell concreto.
+ */
+
+:root {
+  color-scheme: light;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-md: 14px;
+  --text-lg: 16px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+  --text-3xl: 34px;
+  --leading: 1.5;
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+  --r1: 6px;
+  --r2: 10px;
+  --r3: 14px;
+  --r-pill: 999px;
+  --control-h: 38px;
+  --control-px: 14px;
+  --card-pad: 20px;
+  --fast: 120ms;
+  --med: 200ms;
+  --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
+
+  /* Respaldo de Rorqual Classic claro. `themes.css` lo pisa con `[data-tema]`. */
+  --canvas: #f6f4ef;
+  --surface: #fffdf8;
+  --surface-2: #f0ede5;
+  --ink: #1b1a17;
+  --muted: #6a665d;
+  --border: #ddd7ca;
+  --border-strong: #c4bdae;
+  --accent: #0e6b5a;
+  --accent-ink: #ffffff;
+  --accent-weak: #e2f1ec;
+  --danger: #a2352b;
+  --danger-ink: #ffffff;
+  --danger-weak: #f7e5e2;
+  --warning: #8a5a00;
+  --warning-weak: #fbf0d9;
+  --success: #1f6b3a;
+  --success-weak: #e2f2e7;
+  --focus: #0e6b5a;
+
+  --shadow-1: 0 1px 2px rgb(27 26 23 / 8%), 0 1px 1px rgb(27 26 23 / 4%);
+  --shadow-2: 0 8px 20px rgb(27 26 23 / 10%);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+
+/* El color por rol viene de `themes.css`; aquí viven las sombras oscuras del kit. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 35%);
+  --shadow-2: 0 10px 24px rgb(0 0 0 / 45%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

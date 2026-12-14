@@ -132,6 +132,8 @@ export async function* readFrames(body, parser = new SseParser()) {
  *   fetchImpl?: typeof fetch,
  *   retryBaseMs?: number,
  *   retryMaxMs?: number,
+ *   jitter?: boolean,
+ *   random?: () => number,
  * }} options
  */
 export async function streamEvents(options) {
@@ -147,6 +149,8 @@ export async function streamEvents(options) {
     fetchImpl = fetch,
     retryBaseMs = 500,
     retryMaxMs = 15_000,
+    jitter = true,
+    random = Math.random,
   } = options
   let lastEventId = options.lastEventId
   let attempt = 0
@@ -154,7 +158,11 @@ export async function streamEvents(options) {
 
   while (!signal?.aborted) {
     const target = new URL(url)
-    if (since !== undefined) target.searchParams.set("since", String(since))
+    // Una vez que existe `Last-Event-ID`, es el punto autoritativo de reanudación y no hace falta
+    // reenviar el `since` inicial en la query.
+    if (lastEventId === undefined && since !== undefined) {
+      target.searchParams.set("since", String(since))
+    }
     const headers = { accept: "text/event-stream" }
     if (token) headers.authorization = `Bearer ${token}`
     if (lastEventId !== undefined) headers["last-event-id"] = String(lastEventId)
@@ -183,7 +191,8 @@ export async function streamEvents(options) {
     if (signal?.aborted) break
     if (parser.retry !== undefined) suggestedRetry = parser.retry
     attempt += 1
-    const backoff = Math.min(retryMaxMs, retryBaseMs * 2 ** Math.min(attempt - 1, 10))
+    const baseBackoff = Math.min(retryMaxMs, retryBaseMs * 2 ** Math.min(attempt - 1, 10))
+    const backoff = jitter ? Math.round(baseBackoff * (0.5 + random() * 0.5)) : baseBackoff
     await sleep(suggestedRetry ?? backoff, signal)
   }
 }

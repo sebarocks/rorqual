@@ -90,6 +90,13 @@ export function createApi(options) {
 
   return {
     baseUrl,
+    /**
+     * Petición JSON genérica contra cualquier ruta del harness o de una composición.
+     *
+     * Comparte autenticación (`Bearer` + canje de cookie), plazo y mapeo de errores `ApiError`, de
+     * modo que cada cliente o extensión puede añadir sus propias rutas sin acoplarlas a este módulo.
+     */
+    request: (path, init = {}) => request(path, init),
     /** Canjea el token por la cookie de sesión (`POST /auth/exchange`). */
     exchange: () => exchange(token),
     /**
@@ -192,15 +199,6 @@ export function createApi(options) {
       }),
     /** `POST /sessions/:id/cancel` — `{ cancelled }`. */
     cancelRun: (id) => request(`/sessions/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
-    /**
-     * `POST /a2ui/sessions/:id/actions` — acción de una superficie (corte 4 de A2UI).
-     *
-     * La sirve la composición `web-a2ui`, no el arnés: el cuerpo es el mensaje `action` de A2UI tal
-     * cual lo emite el renderer. Responde `202` con `{ runId, via }` —y `callId` si resolvió a una
-     * tool—. Vive aquí para compartir credencial, manejo de error y el sobre `{ error }`.
-     */
-    sendAction: (id, action) =>
-      request(`/a2ui/sessions/${encodeURIComponent(id)}/actions`, { method: "POST", body: action }),
     /**
      * `POST /sessions/:id/approvals/:approvalId` — resuelve una solicitud pendiente.
      *

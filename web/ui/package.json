@@ -1,7 +1,7 @@
 {
   "name": "@rorqual/webui",
   "version": "0.2.1",
-  "description": "Assets compartidos (`/lib/*`) de los clientes web de Rorqual.",
+  "description": "Base general de cliente web, sistema de diseño, temas v2 y widgets del harness de Rorqual.",
   "type": "module",
   "license": "MIT",
   "repository": {
@@ -12,6 +12,22 @@
     ".": {
       "types": "./dist/mod.d.ts",
       "default": "./dist/mod.js"
+    },
+    "./client": {
+      "types": "./dist/src/client.d.ts",
+      "default": "./dist/src/client.js"
+    },
+    "./themes": {
+      "types": "./dist/src/themes.d.ts",
+      "default": "./dist/src/themes.js"
+    },
+    "./markdown": {
+      "types": "./dist/src/markdown.d.ts",
+      "default": "./dist/src/markdown.js"
+    },
+    "./widgets": {
+      "types": "./dist/src/widgets.d.ts",
+      "default": "./dist/src/widgets.js"
     }
   },
   "files": [

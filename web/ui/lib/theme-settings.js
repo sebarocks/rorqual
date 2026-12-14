@@ -1,7 +1,8 @@
 /**
- * Panel compartido de la pestaña Tema en Ajustes (`@rorqual/webui`, D297, D318).
+ * Selector general de temas del contrato v2 (`@rorqual/webui`, D297, D318).
  *
- * Pinta las cinco paletas del contrato v2 con su procedencia y los botones de modo Claro/Oscuro,
+ * Pinta las cinco paletas del contrato v2 con su procedencia, muestras de color compatibles con
+ * CSP (`data-tema` + `data-theme`, sin estilos inline) y selector de modo Sistema / Claro / Oscuro,
  * delegando la persistencia y aplicación en `globalThis.rorqualTheme` (`/lib/theme.js`).
  */
 
@@ -18,19 +19,21 @@ export function themeSourceLabel(entry) {
 }
 
 /**
- * Etiqueta del estado activo (`Activo: <nombre> · claro|oscuro`).
+ * Etiqueta del estado activo (`Activo: <nombre> · claro|oscuro[ (sistema)]`).
  *
  * @param {readonly { readonly id: string; readonly name: string }[]} themes
- * @param {{ readonly tema: string; readonly mode: string }} active
+ * @param {{ readonly tema: string; readonly mode: string; readonly preference?: string }} active
  * @returns {string}
  */
 export function activeThemeSummary(themes, active) {
   const nombre = themes.find((entry) => entry.id === active.tema)?.name ?? active.tema
-  return `Activo: ${nombre} · ${active.mode === "dark" ? "oscuro" : "claro"}`
+  const modeLabel = active.mode === "dark" ? "oscuro" : "claro"
+  const suffix = active.preference === "system" ? " (sistema)" : ""
+  return `Activo: ${nombre} · ${modeLabel}${suffix}`
 }
 
 /**
- * Pinta las tarjetas de paleta, el selector de modo y el resumen activo en el contenedor dado.
+ * Pinta las tarjetas de paleta (con swatches), el selector de modo y el resumen activo.
  *
  * @param {{
  *   readonly grid: Element
@@ -54,6 +57,7 @@ export function renderThemePanel(options) {
   }
 
   const active = theme.actual()
+  const activePreference = active.preference ?? active.mode
   const themes = Array.isArray(catalogo?.themes) && catalogo.themes.length > 0
     ? catalogo.themes
     : theme.temario().map((id) => ({ id, name: id, official: true }))
@@ -67,11 +71,25 @@ export function renderThemePanel(options) {
         class: "theme-card",
         "aria-pressed": entry.id === active.tema ? "true" : "false",
         onclick: () => {
-          theme.definir(entry.id, theme.actual().mode)
+          const current = theme.actual()
+          theme.definir(entry.id, current.preference ?? current.mode)
           rerender()
         },
       }, [
-        make("span", { class: "theme-card-name", text: entry.name }),
+        make("span", { class: "theme-card-head" }, [
+          make("span", { class: "theme-card-name", text: entry.name }),
+          make("span", {
+            class: "theme-swatches",
+            "data-tema": entry.id,
+            "data-theme": active.mode,
+            "aria-hidden": "true",
+          }, [
+            make("span", { class: "theme-swatch theme-swatch--canvas" }),
+            make("span", { class: "theme-swatch theme-swatch--surface" }),
+            make("span", { class: "theme-swatch theme-swatch--accent" }),
+            make("span", { class: "theme-swatch theme-swatch--ink" }),
+          ]),
+        ]),
         make("span", { class: "theme-card-source", text: themeSourceLabel(entry) }),
         make("span", { class: "theme-card-check", text: entry.id === active.tema ? "activo" : "" }),
       ])
@@ -80,13 +98,14 @@ export function renderThemePanel(options) {
 
   options.mode.replaceChildren(
     ...[
+      { id: "system", label: "Sistema" },
       { id: "light", label: "Claro" },
       { id: "dark", label: "Oscuro" },
     ].map((entry) =>
       make("button", {
         type: "button",
         class: "theme-mode-btn",
-        "aria-pressed": entry.id === active.mode ? "true" : "false",
+        "aria-pressed": entry.id === activePreference ? "true" : "false",
         onclick: () => {
           theme.definir(theme.actual().tema, entry.id)
           rerender()

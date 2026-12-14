@@ -25,6 +25,18 @@
       "@rorqual/webui": [
         "../../web/ui/mod.ts"
       ],
+      "@rorqual/webui/client": [
+        "../../web/ui/src/client.ts"
+      ],
+      "@rorqual/webui/themes": [
+        "../../web/ui/src/themes.ts"
+      ],
+      "@rorqual/webui/markdown": [
+        "../../web/ui/src/markdown.ts"
+      ],
+      "@rorqual/webui/widgets": [
+        "../../web/ui/src/widgets.ts"
+      ],
       "@rorqual/web-basic": [
         "../../web/basic/mod.ts"
       ],

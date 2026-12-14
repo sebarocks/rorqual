@@ -1,15 +1,38 @@
 # @rorqual/webui
 
-Assets compartidos (`/lib/*`: transporte, SSE, markdown, temas y utilidades de ajustes) de los
-clientes web de Rorqual (`@rorqual/web-basic` y `@rorqual/web-a2ui`).
+Base general de cliente web, sistema de diseño, temas v2 y widgets del harness de Rorqual. Sin
+dependencias de runtime y sin acoplamiento a un layout de chat: sirve para construir dashboards,
+monitores de ejecuciones, paneles operativos, clientes A2UI o interfaces conversacionales sobre
+`rorqual serve`.
 
 ## Instalación
 
 ```sh
 npm install @rorqual/webui
+# o en Deno / JSR
+deno add jsr:@rorqual/webui
 ```
 
-Se incluye directamente como dependencia de `@rorqual/web-basic`, `@rorqual/web-a2ui` y los arneses
-CLI (`@rorqual/harness-deno`, `@rorqual/harness-node`). Es un paquete puro de datos sin dependencias
-de runtime. También se publica en JSR. El artefacto npm es JavaScript con declaraciones en `dist/`;
-los archivos de `lib/` viajan en el paquete y la tabla que los sirve se genera en el build.
+## Subpaths y capas
+
+| Import                    | Qué expone                                                                                                                                                                                       |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `@rorqual/webui`          | Tabla pura de assets `/lib/*` (`assets`, `WebAsset`, `version`) para arneses HTTP                                                                                                                |
+| `@rorqual/webui/client`   | Capa headless (sin DOM): `createApi`, `ApiError`, `SseParser`, `readFrames`, `streamEvents`, `createSessionController`, `run-state`, `streaming`, `approval`, `execution-modes`, `model-catalog` |
+| `@rorqual/webui/themes`   | Contrato de temas v2 (`THEME_ROLES`, `THEME_IDS`, `themeSourceLabel`, `activeThemeSummary`, tipos)                                                                                               |
+| `@rorqual/webui/widgets`  | Controladores/widgets composables: `createTabs`, `createProviderPanel`, `providerDefaultReady`, `providerErrorMessage`, `renderThemePanel`                                                       |
+| `@rorqual/webui/markdown` | Utilidades opt-in de Markdown seguro sin HTML y copia de código: `markdownNodes`, `enhanceCodeBlocks`, `copyCodeText`, `extractCodeLanguage`                                                     |
+
+## Hojas CSS en `/lib/*`
+
+- `/lib/tokens.css` — tokens de forma del kit (espaciado, tipografía, radios, sombras, movimiento).
+- `/lib/themes.css` — 18 roles de color × 5 paletas × 2 modos (compatible con swatches CSP-safe).
+- `/lib/kit.css` — primitivas visuales neutras `.rq-*` (botones, campos, badges, banners, tarjetas,
+  diálogos, pestañas).
+- `/lib/theme-settings.css`, `/lib/provider-settings.css`, `/lib/settings-window.css` — estilos de
+  widgets de infraestructura.
+- `/lib/markdown.css` — tipografía GFM genérica (`.rq-prose`) y cabecera de bloques de código
+  (`.md-code`).
+
+También se publica en JSR y npm. El artefacto npm publica JavaScript con declaraciones `.d.ts` en
+`dist/` (compatibles con `strict` y `skipLibCheck: false` sin requerir `lib: ["DOM"]`).
