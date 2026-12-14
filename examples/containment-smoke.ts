@@ -326,15 +326,30 @@ async function runWindowsSmoke(): Promise<void> {
     )
     check("la escritura fuera no llega al host", !(await exists(`${outside}\\x.txt`)))
 
+    const hostTemp = Deno.env.get("TEMP") ?? Deno.env.get("TMP")
+    const probeName = `rorqual-smoke-${crypto.randomUUID()}.txt`
     const tempCheck = await shell!.run({
       command: "cmd.exe",
-      args: ["/d", "/c", "echo ok> %TEMP%\\probe.txt && echo %TEMP%"],
+      args: ["/d", "/c", `echo ok> %TEMP%\\${probeName} && echo %TEMP%`],
     })
+    const sandboxTemp = tempCheck.stdout.trim()
+    const sandboxTempLower = sandboxTemp.toLowerCase()
+    const hostTempLower = hostTemp?.trim().replace(/[\\/]+$/, "").toLowerCase()
     check("escribir en %TEMP% privado dentro de workspace-write se permite", tempCheck.code === 0)
     check(
-      "%TEMP% apunta al directorio scratch privado de mxc-runner",
-      tempCheck.stdout.toLowerCase().includes("rorqual-mxc-"),
+      `%TEMP% está aislado del host (${sandboxTemp})`,
+      sandboxTemp.length > 0 &&
+        sandboxTempLower.replace(/[\\/]+$/, "") !== hostTempLower &&
+        (sandboxTempLower.includes("rorqual-mxc-") ||
+          sandboxTempLower.includes("\\ac\\temp") ||
+          sandboxTempLower.includes("sandbox.")),
     )
+    if (hostTemp !== undefined && hostTemp.length > 0) {
+      check(
+        "lo escrito en %TEMP% del sandbox no aparece en el %TEMP% del host",
+        !(await exists(`${hostTemp.replace(/[\\/]+$/, "")}\\${probeName}`)),
+      )
+    }
 
     const failed = await shell!.run({ command: "cmd.exe", args: ["/d", "/c", "exit 7"] })
     check("un fallo sin firma sigue siendo un resultado con código", failed.code === 7)
