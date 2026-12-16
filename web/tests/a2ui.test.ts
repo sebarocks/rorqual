@@ -4,7 +4,7 @@
  * Los fixtures usan el catálogo real (`launcher/src/a2ui/catalog.json`) para que la prueba también
  * cubra el documento: si el catálogo y el núcleo se separan, esto falla.
  */
-import { assert, assertEquals, assertThrows } from "@std/assert"
+import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert"
 import catalogDocument from "../../launcher/src/a2ui/catalog.json" with { type: "json" }
 import { BindingError, readPath, resolve, writePath } from "../a2ui/lib/a2ui/binding.js"
 import { compileCatalog } from "../a2ui/lib/a2ui/catalog.js"
@@ -112,7 +112,9 @@ Deno.test("el documento declara lo que exige catalog_definition", () => {
 
 Deno.test("el sobre exige version y una sola clave de tipo", () => {
   assertEquals(readEnvelope({ version: "1.0", createSurface: { surfaceId: "x" } }).ok, true)
-  assertEquals(failure(readEnvelope({ createSurface: {} })).path, "/version")
+  const missingVersion = failure(readEnvelope({ createSurface: {} }))
+  assertEquals(missingVersion.path, "/version")
+  assertStringIncludes(missingVersion.message, "en la raíz del mensaje")
   assertEquals(readEnvelope({ version: "1.0", createSurface: {}, updateComponents: {} }).ok, false)
   assertEquals(
     failure(readEnvelope({ version: "1.0", action: { name: "x" } })).code,
@@ -391,4 +393,50 @@ Deno.test("el snapshot no comparte referencias con la superficie", () => {
   assertEquals(saved?.text, before)
   surface.dataModel.order = { id: "B-7" }
   assertEquals(readPath(snapshot.dataModel, "/order/id"), "A-42")
+})
+
+Deno.test("los errores de validación indican claves permitidas y tipos esperados (D322)", () => {
+  const store = fresh()
+  assert(store.applyAll([create(orderComponents, { order: { id: "A-42", total: 680 } })]).ok)
+
+  const unknownType = failure(
+    fresh().applyAll([create([{ id: "root", component: "Boton" }])]),
+  )
+  assertStringIncludes(unknownType.message, "disponibles:")
+  assertStringIncludes(unknownType.message, "Button")
+
+  const unknownProp = failure(
+    fresh().applyAll([create([{ id: "root", component: "Text", text: "x", extra: 1 }])]),
+  )
+  assertStringIncludes(unknownProp.message, "en Text")
+  assertStringIncludes(unknownProp.message, "permitidas:")
+
+  const badUpdate = failure(
+    store.apply({
+      version: "1.0",
+      updateDataModel: { surfaceId: "s-1", dataModel: { a: 1 } },
+    }),
+  )
+  assertStringIncludes(badUpdate.message, "permitidas: surfaceId, path, value")
+
+  const badCheck = failure(
+    fresh().applyAll([
+      create([{
+        id: "root",
+        component: "TextField",
+        label: "A",
+        value: { "@path": "/a" },
+        "@checks": [{ "@call": "required", args: { value: { "@path": "/a" } } }],
+      }]),
+    ]),
+  )
+  assertStringIncludes(badCheck.message, "permitidas: condition, message")
+
+  const badFn = failure(
+    fresh().applyAll([
+      create([{ id: "root", component: "Text", text: { "@call": "noExiste" } }]),
+    ]),
+  )
+  assertStringIncludes(badFn.message, "disponibles:")
+  assertStringIncludes(badFn.message, "formatString")
 })

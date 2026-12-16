@@ -1040,6 +1040,7 @@ textarea.a2ui-input {
 
 .message--call,
 .message--action {
+  padding: var(--s2) var(--s3);
   background: var(--surface-2);
   box-shadow: none;
 }
@@ -1134,6 +1135,11 @@ textarea.a2ui-input {
 
 .call__state[data-state="rejected"] {
   color: var(--danger);
+}
+
+.call__state[data-state="frozen"],
+.call__state[data-state="superseded"] {
+  color: var(--muted);
 }
 
 .call__toggle {

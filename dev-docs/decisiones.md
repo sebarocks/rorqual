@@ -2866,3 +2866,112 @@ pruebas de `mxc-runner` y resolución automática de `@microsoft/mxc-sdk` en los
 
 **Compatibilidad.** Aditiva en `@rorqual/sandbox` y en los arneses (`@microsoft/mxc-sdk`,
 `RORQUAL_MXC_EXEC`, `RORQUAL_MXC_CONTRACT`); sin cambios de comportamiento en Linux ni macOS.
+
+## Endurecimiento de A2UI y re-montaje de superficies congeladas (D322)
+
+**D322 · A2UI conserva JSON directo como formato de inferencia con prompt y errores accionables, y
+el cliente re-monta abajo una superficie congelada cuando el agente la actualiza.** (cerrada)
+
+**Contexto.** Una sesión real en `web-a2ui` con `deepseek-flash` destapó dos fallos de contrato:
+(1) tras dispararse una `action.event`, el cliente congelaba la superficie y descartaba cualquier
+`updateComponents`/`updateDataModel` posterior con un aviso gris mientras el host seguía aceptando
+el lote como válido, rompiendo los flujos multi-turno sobre un mismo `surfaceId`; y (2) el modelo
+produjo cinco rechazos de validación consecutivos en piezas que `launcher/src/a2ui/prompt.ts` no
+documentaba (`updateDataModel` con `path`/`value` en lugar de `dataModel`, `@checks` con
+`{ condition, message }`, y los tipos internos de `KeyValue.rows` y `Select.options`), agravados
+por errores de `protocol.js`/`surface.js` que no indicaban las claves permitidas ni la forma
+esperada.
+
+**Alternativas.** (1) Rechazar desde el host toda actualización a superficies congeladas y obligar
+al modelo a emitir nuevos `surfaceId` por turno (contradice el contrato estándar de A2UI v1.0,
+donde los agentes actualizan la misma superficie tras una acción, y choca con `maxSurfaces: 4`).
+(2) Sustituir o duplicar el JSON directo de `render_ui` con un DSL compacto como **A2UI Express**
+(introduce un compilador propio antes de medir el rendimiento del JSON directo bien documentado y
+reduce compatibilidad con modelos pequeños o rápidos en OpenRouter). (3) Conservar JSON directo
+endureciendo el prompt y los mensajes de error del validador, y hacer que el cliente re-monte una
+instancia viva nueva en el turno actual cuando llega una actualización sobre una superficie ya
+congelada, preservando arriba el bloque congelado como registro histórico.
+
+**Decisión.** Se adopta la alternativa 3. En el cliente (`web/a2ui/lib/surfaces.js` y
+`web/a2ui/app.js`), el ciclo de vida de superficies en el transcript distingue cuatro transiciones
+aplicadas tanto en vivo como en replay cronológico: una superficie viva se actualiza en su sitio
+sin remontar; una superficie congelada por acción permanece inerte arriba y, si recibe
+`updateComponents` o `updateDataModel` sobre el mismo `surfaceId`, monta una nueva instancia viva
+en el turno actual; y `deleteSurface` retira del DOM una superficie viva pero solo desvincula una
+congelada para conservar el historial. En el host y núcleo (`launcher/src/a2ui/prompt.ts`,
+`web/a2ui/lib/a2ui/protocol.js`, `web/a2ui/lib/a2ui/surface.js`), el prompt documenta explícitamente
+los cuatro sobres, la forma de `@checks`, `Action` y los campos de `KeyValue.rows`/`Select.options`
+derivados de `catalog.json`, añade `@checks` a `EXAMPLE_MESSAGES` y suma `EXAMPLE_UPDATE_MESSAGES`
+validado contra el store; los errores de validación añaden claves permitidas, componentes/funciones
+disponibles y tipos dinámicos esperados. **A2UI Express** queda anotado como idea abierta futura,
+sin compromiso.
+
+**Consecuencias y lo que se asume.** Conviven los flujos _one-shot_ (la tarjeta se congela y no
+vuelve a abrirse) y los multi-turno sobre un mismo `surfaceId` sin pedirle reglas especiales al
+modelo ni agotar el límite de 4 superficies vivas; al recargar, cada `uiSnapshot` congela la
+instancia de su turno en orden cronológico y deja viva la última si hubo actualización posterior.
+Se asume que el formato de inferencia sigue siendo JSON directo estándar A2UI v1.0; solo si
+pruebas reales con varios modelos muestran fricción por verbosidad en superficies grandes se
+evaluará un compilador opcional de A2UI Express en el host.
+
+**Verificación.** Pruebas unitarias en `web/tests/surfaces.test.ts` (re-montaje de congeladas,
+múltiples ciclos sin agotar `maxSurfaces`, `deleteSurface` viva vs congelada y replay cronológico
+con múltiples snapshots), `launcher/tests/a2ui.test.ts` (validación de `EXAMPLE_MESSAGES` con
+`@checks`, `EXAMPLE_UPDATE_MESSAGES`, cobertura del prompt y errores accionables) y
+`web/tests/a2ui.test.ts`, paridad de assets (`web/tests/assets.test.ts`), `deno task generate:web`,
+`deno lint` y `deno task verify` en 0 (Deno, Node y Bun).
+
+**Compatibilidad.** Aditiva en `@rorqual/web-a2ui` (nuevo asset `/a2ui/lib/surfaces.js`) y en los
+mensajes de error de validación del núcleo A2UI; el formato de sesión `.jsonl`, el catálogo v1 y el
+protocolo de transporte no cambian.
+
+## Colapsado uniforme de bloques y reubicación de superficies actualizadas en `web-a2ui` (D323)
+
+**D323 · En `web-a2ui`, todos los bloques no conversacionales se colapsan a una línea con resumen
+truncado, las superficies congeladas se minimizan automáticamente y toda actualización de superficie
+re-renderiza la versión más reciente expandida en el turno actual.** (cerrada)
+
+**Contexto.** Una partida completa de varias jugadas en móvil sobre `web-a2ui` tras **D322**
+confirmó el re-montaje de congeladas, pero expuso dos problemas de ergonomía en el transcript:
+(1) las tarjetas `render_ui` congeladas, los rechazos de `render_ui` y los recibos de acción
+(`message--action`) permanecían abiertos a pantalla completa, saturando el scroll entre turnos; y
+(2) cuando la persona respondía por texto en el composer (sin congelar la superficie previa) y el
+agente actualizaba el mismo `surfaceId`, el cliente actualizaba la tarjeta varios turnos arriba y
+en el turno actual solo mostraba `"Actualizó la superficie …"`, obligando a scrollear hacia arriba
+en cada jugada.
+
+**Alternativas.** (1) Mantener `render_ui` sin botón de plegado y actualizar en el sitio original
+(mantiene la fricción de scroll cuando se alterna chat y superficie, y llena el historial de
+tarjetas congeladas abiertas). (2) Crear un panel lateral separado del chat para la superficie viva
+(rompe la premisa inline del canvas en móvil y añade cromo nuevo). (3) Unificar todos los bloques no
+conversacionales (`render_ui`, tools y recibos de acción) en la fila colapsable de una línea con
+resumen truncado y botón `Expandir`/`Contraer`, contrayendo automáticamente toda tarjeta congelada o
+reemplazada y reubicando/re-renderizando siempre la superficie actualizada expandida en el turno
+actual.
+
+**Decisión.** Se adopta la alternativa 3. En `web/a2ui/lib/calls.js`, `callSummary("render_ui", …)`
+resume la operación y los `surfaceId` del lote (`renderUiSummary`), y `actionSummary` compone una
+sola línea truncada con `…` para los recibos de acción. En `web/a2ui/lib/surfaces.js`, una nueva
+llamada `render_ui` sobre una superficie aún viva emite `{ kind: "relocate", previousRef }` en lugar
+de actualizar en silencio arriba. En `web/a2ui/app.js` y `web/a2ui/styles.css`, todas las tarjetas
+`render_ui` y los recibos de acción usan la misma cabecera `.call__head` de una línea con
+`Expandir`/`Contraer` y padding compacto: la superficie viva o recién actualizada nace expandida en
+el turno actual (reubicando su `figure` cuando venía viva y contrayendo la tarjeta previa como
+`actualizada`); al congelarse por acción (en vivo o en replay cronológico) su tarjeta se contrae a
+una línea como `congelada` preservando el bloque congelado en su cuerpo; los rechazos, borrados y
+recibos de acción exitosos nacen colapsados a una línea (un envío de acción fallido nace expandido
+para mantener visible el error). Los mensajes de texto del usuario y del agente no se colapsan.
+
+**Consecuencias y lo que se asume.** La persona siempre tiene la superficie activa lista y expandida
+al pie de la conversación —tanto si interactúa por botones como por chat—, mientras el historial de
+tools, acciones, rechazos y estados congelados queda en filas compactas de una línea inspeccionables
+a demanda. Las ediciones locales en inputs (`onDataChange`) siguen actualizando el contenedor vivo en
+su sitio sin remontar ni perder foco.
+
+**Verificación.** Pruebas unitarias en `web/tests/calls.test.ts` (`renderUiSummary` y
+`actionSummary`), `web/tests/surfaces.test.ts` (`relocate` con `previousRef`, re-montaje de
+congeladas y replay cronológico) y `web/tests/assets.test.ts`, más `deno task generate:web`,
+`deno fmt --check`, `deno lint` y `deno task verify` en 0 (Deno, Node y Bun).
+
+**Compatibilidad.** Puramente visual y de cliente en `@rorqual/web-a2ui`; sin cambios en el
+protocolo A2UI, el host, las rutas HTTP ni el formato `.jsonl`.

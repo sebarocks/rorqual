@@ -6,7 +6,7 @@
  * formateada). El resumen no puede inventar: si el argumento principal no es texto, cae al JSON.
  */
 import { assertEquals } from "@std/assert"
-import { callSummary, formatInput } from "../a2ui/lib/calls.js"
+import { actionSummary, callSummary, formatInput, renderUiSummary } from "../a2ui/lib/calls.js"
 
 Deno.test("llamada: el resumen de la fila cerrada es el argumento que la persona reconoce", () => {
   assertEquals(callSummary("run_command", { command: "ls -la" }), "ls -la")
@@ -34,8 +34,48 @@ Deno.test("llamada: sin argumento principal el resumen es el JSON compacto", () 
   assertEquals(callSummary("noop", "texto suelto"), "texto suelto")
 })
 
-Deno.test("llamada: render_ui no lleva resumen porque la superficie es la entrada", () => {
+Deno.test("llamada: render_ui resume la operación y el surfaceId en una línea (D323)", () => {
+  assertEquals(
+    callSummary("render_ui", {
+      messages: [{ version: "1.0", createSurface: { surfaceId: "ahogado" } }],
+    }),
+    "crear ahogado",
+  )
+  assertEquals(
+    renderUiSummary({
+      messages: [
+        { version: "1.0", updateDataModel: { surfaceId: "ahogado", path: "/x", value: 1 } },
+        { version: "1.0", updateComponents: { surfaceId: "ahogado", components: [] } },
+      ],
+    }),
+    "actualizar datos ahogado · actualizar ahogado",
+  )
+  assertEquals(
+    renderUiSummary({
+      messages: [{ version: "1.0", deleteSurface: { surfaceId: "ahogado" } }],
+    }),
+    "eliminar ahogado",
+  )
   assertEquals(callSummary("render_ui", { messages: [{ version: "1.0" }] }), "")
+})
+
+Deno.test("acción: actionSummary resume acción, mensaje y contexto en una línea truncada (D323)", () => {
+  assertEquals(
+    actionSummary({
+      name: "ahogado.guess",
+      userMessage: "Pruebo la letra E",
+      entries: [["letra", "E"]],
+    }),
+    "ahogado.guess · Pruebo la letra E · letra=E",
+  )
+  const long = actionSummary({
+    name: "order.cancel",
+    userMessage: `Motivo:\n${"x".repeat(120)}`,
+    entries: [["orderId", "A-42"]],
+  })
+  assertEquals(long.includes("\n"), false)
+  assertEquals(long.endsWith("…"), true)
+  assertEquals(long.length, 96)
 })
 
 Deno.test("llamada: la entrada abierta va formateada y con tope", () => {

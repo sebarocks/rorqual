@@ -3,6 +3,34 @@
 Los cambios de sistema o código se registran aquí. El detalle de desarrollo y las decisiones viven
 en `dev-docs/`.
 
+## Sin publicar
+
+### Cambios
+
+- **Colapsado uniforme de bloques y reubicación de superficies actualizadas en `web-a2ui` (`D323`).**
+  Todas las tarjetas de tool (incluida `render_ui`) y los recibos de acción usan la misma fila
+  compacta de una línea con resumen truncado y botón `Expandir`/`Contraer`; solo las respuestas de
+  texto permanecen siempre abiertas. La superficie activa o recién actualizada queda expandida en el
+  turno actual (reubicando el bloque vivo cuando el usuario respondió por chat, sin obligar a
+  scrollear arriba), mientras que las tarjetas congeladas, reemplazadas, rechazadas y los recibos de
+  acción exitosos se contraen automáticamente a una línea.
+- **Endurecimiento del prompt y errores accionables en A2UI (`D322`).** `render_ui` documenta en su
+  prompt los cuatro sobres del protocolo (`createSurface`, `updateComponents`, `updateDataModel` con
+  `path`/`value`, y `deleteSurface`), el formato de `@checks`, la estructura de `Action` y los
+  campos internos de `KeyValue.rows` y `Select.options` derivados de `catalog.json`, e incluye
+  ejemplos validados de creación con `@checks` y actualización parcial. Los rechazos de
+  `protocol.js` y `surface.js` informan claves permitidas, tipos/funciones disponibles y tipos
+  dinámicos esperados.
+
+### Correcciones
+
+- **Re-montaje de superficies A2UI congeladas al actualizarse y replay cronológico (`D322`).** En
+  `web-a2ui`, cuando el agente envía `updateComponents` o `updateDataModel` sobre un `surfaceId` ya
+  congelado por una acción, el cliente conserva el bloque congelado en su turno como historial y
+  monta una nueva instancia viva en el turno actual; `deleteSurface` retira una superficie viva pero
+  preserva en el DOM los bloques congelados. Al recargar la sesión, los `uiSnapshot` se aplican en
+  orden cronológico sobre la instancia de cada turno (`web/a2ui/lib/surfaces.js`).
+
 ## 0.2.2 — publicado
 
 ### Añadido

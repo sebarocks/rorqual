@@ -83,6 +83,17 @@ una tarjeta por llamada, cada autorización queda auditada en el `.jsonl` con `d
 `capabilities.approval.auto: false`, y `--approve-all` lo enciende en cualquier modo que monte
 `approval`. Cambiar el modo durante la conversación queda fuera por ahora: se fija al crear.
 
+**Endurecimiento en JSON directo y re-montaje de congeladas (D322, D323).** `render_ui` conserva
+JSON directo como formato de inferencia (A2UI Express queda como idea futura a evaluar) con un
+prompt completo derivado de `catalog.json` —los cuatro sobres, `@checks`, `Action`, `KeyValue.rows`,
+`Select.options` y ejemplos validados de creación y actualización— y errores de validación
+accionables (`protocol.js` y `surface.js`). En el cliente, `web/a2ui/lib/surfaces.js` y
+`web/a2ui/lib/calls.js` gestionan el ciclo de vida en vivo y en replay cronológico: todos los
+bloques no conversacionales (`render_ui`, tools y recibos de acción) se contraen a una línea con
+resumen truncado; la superficie viva o recién actualizada queda expandida en el turno actual
+(remontando nueva instancia si la previa se congeló, o reubicando el bloque vivo si seguía abierto),
+y toda tarjeta congelada o reemplazada se minimiza automáticamente a una línea.
+
 ## Relación
 
 - [`modo-serve.md`](../modo-serve.md) — `serve` y `web-basic` como composiciones de plugins.

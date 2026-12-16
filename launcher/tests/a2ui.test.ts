@@ -21,7 +21,7 @@ import { compileCatalog } from "../src/a2ui/lib/a2ui/catalog.js"
 import { createSurfaceStore } from "../src/a2ui/lib/a2ui/surface.js"
 import { surfaceOfSnapshot } from "../src/a2ui/lib/a2ui/snapshot.js"
 import { createSnapshot } from "../src/a2ui/lib/a2ui/tree.js"
-import { catalogPrompt, EXAMPLE_MESSAGES } from "../src/a2ui/prompt.ts"
+import { catalogPrompt, EXAMPLE_MESSAGES, EXAMPLE_UPDATE_MESSAGES } from "../src/a2ui/prompt.ts"
 import {
   checkedSnapshot,
   createReadUiTool,
@@ -133,7 +133,7 @@ function modelResult(tool: ReturnType<typeof createRenderUiTool>, result: unknow
   return String(tool.modelResult?.(result))
 }
 
-Deno.test("a2ui: el prompt sale del catálogo y el ejemplo compone", () => {
+Deno.test("a2ui: el prompt sale del catálogo y los ejemplos componen", () => {
   const prompt = catalogPrompt(catalogDocument)
   assertStringIncludes(prompt, "rorqual.dev:a2ui-kit@1")
   assertStringIncludes(prompt, "render_ui")
@@ -143,10 +143,106 @@ Deno.test("a2ui: el prompt sale del catálogo y el ejemplo compone", () => {
   for (const name of ["formatString", "formatCurrency", "required", "email"]) {
     assertStringIncludes(prompt, `- ${name}(`)
   }
+  // D322: el prompt documenta sobres de actualización, @checks y formas internas de rows/options.
+  assertStringIncludes(prompt, "`updateDataModel`: `{ surfaceId, path?, value }`")
+  assertStringIncludes(prompt, "no `dataModel`")
+  assertStringIncludes(prompt, "`@checks`")
+  assertStringIncludes(prompt, "condition")
+  assertStringIncludes(prompt, "label*: string, @path o @call")
+  assertStringIncludes(prompt, "value*: string, @path o @call")
+  assertStringIncludes(prompt, "value*: string")
+
   const store = createSurfaceStore({ catalog })
-  const result = store.applyAll(EXAMPLE_MESSAGES)
-  assert(result.ok, `el ejemplo no compone: ${JSON.stringify(result)}`)
+  const created = store.applyAll(EXAMPLE_MESSAGES)
+  assert(created.ok, `el ejemplo de creación no compone: ${JSON.stringify(created)}`)
   assertEquals(store.list().length, 1)
+
+  const updated = store.applyAll(EXAMPLE_UPDATE_MESSAGES)
+  assert(updated.ok, `el ejemplo de actualización no compone: ${JSON.stringify(updated)}`)
+  const surface = store.surface("order-card")
+  assert(surface !== undefined)
+  assertEquals(
+    (surface.dataModel as { order: { note: string } }).order.note,
+    "Llamar antes de entregar",
+  )
+  assertEquals(surface.components.get("status")?.text, "En revisión")
+})
+
+Deno.test("a2ui: los rechazos orientan la corrección con claves y tipos esperados (D322)", () => {
+  const { tool } = toolWithStore()
+  assert(!("error" in (tool.execute({ messages: EXAMPLE_MESSAGES }) as Record<string, unknown>)))
+
+  // Clave equivocada en `updateDataModel` (`dataModel` en vez de `path`/`value`).
+  const badUpdate = modelResult(
+    tool,
+    tool.execute({
+      messages: [{
+        version: "1.0",
+        updateDataModel: { surfaceId: "order-card", dataModel: { order: { note: "x" } } },
+      }],
+    }),
+  )
+  assertStringIncludes(badUpdate, "permitidas: surfaceId, path, value")
+
+  // `@checks` con objeto o con clave `required` fuera de `condition`.
+  const badChecksObj = modelResult(
+    tool,
+    tool.execute({
+      messages: [{
+        version: "1.0",
+        updateComponents: {
+          surfaceId: "order-card",
+          components: [{
+            id: "note",
+            component: "TextField",
+            label: "Nota",
+            value: { "@path": "/order/note" },
+            "@checks": { required: { message: "x" } },
+          }],
+        },
+      }],
+    }),
+  )
+  assertStringIncludes(badChecksObj, "{ condition")
+
+  const badChecksKey = modelResult(
+    tool,
+    tool.execute({
+      messages: [{
+        version: "1.0",
+        updateComponents: {
+          surfaceId: "order-card",
+          components: [{
+            id: "note",
+            component: "TextField",
+            label: "Nota",
+            value: { "@path": "/order/note" },
+            "@checks": [{ required: true, message: "x" }],
+          }],
+        },
+      }],
+    }),
+  )
+  assertStringIncludes(badChecksKey, "permitidas: condition, message")
+
+  // Literal numérico donde se espera `DynamicString`.
+  const badKv = modelResult(
+    tool,
+    tool.execute({
+      messages: [{
+        version: "1.0",
+        updateComponents: {
+          surfaceId: "order-card",
+          components: [{
+            id: "totals",
+            component: "KeyValue",
+            rows: [{ label: "Letras", value: 8 }],
+          }],
+        },
+      }],
+    }),
+  )
+  assertStringIncludes(badKv, "string, @path o @call")
 })
 
 Deno.test("a2ui: render_ui valida, devuelve el wrapper y proyecta la superficie", () => {

@@ -33,7 +33,8 @@ import { createRenderer, failureBlock } from "/a2ui/lib/a2ui/renderer.js"
 import { createSurfaceStore } from "/a2ui/lib/a2ui/surface.js"
 import { checkSnapshotSize, MAX_ACTION_BYTES, surfaceOfSnapshot } from "/a2ui/lib/a2ui/snapshot.js"
 import { createSnapshot } from "/a2ui/lib/a2ui/tree.js"
-import { callSummary, formatInput } from "/a2ui/lib/calls.js"
+import { actionSummary, callSummary, formatInput } from "/a2ui/lib/calls.js"
+import { createSurfaceLifecycle } from "/a2ui/lib/surfaces.js"
 import {
   contextValue,
   deriveTrajectory,
@@ -140,7 +141,7 @@ const state = {
   streaming: "",
   stream: undefined,
   generation: 0,
-  surfaces: new Map(),
+  surfaces: createSurfaceLifecycle(),
   /** Tarjeta de cada llamada (`toolCallId` → nodo y piezas): el resultado la rellena en el sitio. */
   callNodes: new Map(),
   /** Sesiones agrupadas por workspace, tal como las publica `GET /sessions`. */
@@ -334,10 +335,9 @@ async function selectSession(id) {
     state.messages = Array.isArray(detail.messages) ? detail.messages : []
     state.approvals = Array.isArray(detail.approvals) ? detail.approvals : []
     state.run = withSequence(runStateFromStatus(detail.status), Number(detail.lastSeq ?? 0))
+    // El historial se recorre en orden cronológico: cada `render_ui` monta o actualiza su
+    // superficie y cada turno con `uiSnapshot` congela la instancia correspondiente en su sitio.
     renderTranscript()
-    // El historial trae la superficie original y el snapshot de la acción: se congela en su sitio,
-    // no se pinta una segunda copia en el turno.
-    freezeSnapshottedSurfaces()
     renderApprovals()
     renderTrajectory()
     updateRunUi()
@@ -453,6 +453,8 @@ async function createSessionFromDialog() {
 function renderTranscript() {
   const previousTop = els.chatScroll.scrollTop
   els.transcript.replaceChildren()
+  if (state.catalog !== undefined) state.store = createSurfaceStore({ catalog: state.catalog })
+  state.surfaces.clear()
   // Las tarjetas se recrean en el recorrido: una que apunte a un nodo retirado no se podría rellenar.
   state.callNodes.clear()
   for (const message of state.messages) {
@@ -578,10 +580,13 @@ function callNode(call) {
  * @param {{ id: string, name: string, input?: unknown }} call
  */
 function buildCallCard({ id, name, input }) {
-  // `render_ui` no se pliega: su entrada es el lote del catálogo y su salida es la superficie.
+  // Todas las tarjetas de tool —incluida `render_ui`— comparten fila compacta de una línea con
+  // resumen truncado y botón `Expandir`/`Contraer` (D323). Las superficies vivas se abren al
+  // llegar su resultado y se contraen automáticamente al congelarse o al actualizarse más abajo.
   const surface = name === "render_ui"
   const key = callKey(id)
   const inputText = formatInput(input)
+  const summaryEl = el("span", { class: "call__summary", text: callSummary(name, input) })
   const stateLabel = el("span", { class: "call__state", "data-state": "pending", text: "en curso" })
   const toggle = el("button", {
     type: "button",
@@ -591,36 +596,51 @@ function buildCallCard({ id, name, input }) {
   })
   const head = el("div", { class: "call__head" }, [
     el("span", { class: "call__name", text: name }),
-    el("span", { class: "call__summary", text: callSummary(name, input) }),
+    summaryEl,
     stateLabel,
+    toggle,
   ])
-  if (!surface) head.append(toggle)
   const body = el("div", { class: "call__body", hidden: true })
   const node = el("article", { class: "message message--call", "data-tool": name }, [head, body])
-  const card = { body, expanded: false, key, node, output: undefined, stateLabel, surface, toggle }
-
-  if (!surface) {
-    const io = el("div", { class: "call__io" })
-    if (inputText !== "") {
-      io.append(el("div", { class: "call__section" }, [
-        el("span", { class: "call__label", text: "Entrada" }),
-        el("pre", { class: "call__text", text: inputText }),
-      ]))
-    }
-    const outputText = el("pre", { class: "call__text call__text--output" })
-    card.output = outputText
-    card.outputSection = el("div", { class: "call__section", hidden: true }, [
-      el("span", { class: "call__label", text: "Salida" }),
-      outputText,
-    ])
-    io.append(card.outputSection)
-    body.append(io)
-    // Lo plegado se recuerda por sesión y `toolCallId`: recargar no reabre lo que el lector cerró.
-    card.expanded = key !== undefined && state.expanded.has(key)
-    applyCallExpanded(card, card.expanded)
-    card.toggle.disabled = inputText === ""
-    toggle.addEventListener("click", () => toggleCallExpanded(card))
+  const card = {
+    body,
+    expanded: false,
+    key,
+    node,
+    output: undefined,
+    stateLabel,
+    summary: summaryEl,
+    surface,
+    toggle,
   }
+
+  toggle.addEventListener("click", () => toggleCallExpanded(card))
+
+  if (surface) {
+    applyCallExpanded(card, false)
+    card.toggle.disabled = true
+    return card
+  }
+
+  const io = el("div", { class: "call__io" })
+  if (inputText !== "") {
+    io.append(el("div", { class: "call__section" }, [
+      el("span", { class: "call__label", text: "Entrada" }),
+      el("pre", { class: "call__text", text: inputText }),
+    ]))
+  }
+  const outputText = el("pre", { class: "call__text call__text--output" })
+  card.output = outputText
+  card.outputSection = el("div", { class: "call__section", hidden: true }, [
+    el("span", { class: "call__label", text: "Salida" }),
+    outputText,
+  ])
+  io.append(card.outputSection)
+  body.append(io)
+  // Lo plegado se recuerda por sesión y `toolCallId`: recargar no reabre lo que el lector cerró.
+  card.expanded = key !== undefined && state.expanded.has(key)
+  applyCallExpanded(card, card.expanded)
+  card.toggle.disabled = inputText === ""
   return card
 }
 
@@ -636,8 +656,17 @@ function fillCall(card, message) {
   card.stateLabel.textContent = rejected ? "rechazado" : "resultado"
   if (rejected) card.node.classList.add("message--call--failed")
   if (card.surface) {
-    card.body.append(renderUiBlock(message))
-    card.body.hidden = false
+    const rendered = renderUiBlock(message, card)
+    card.body.append(rendered.block)
+    if (rendered.summary !== "") card.summary.textContent = rendered.summary
+    if (rendered.rejected) {
+      card.stateLabel.dataset.state = "rejected"
+      card.stateLabel.textContent = "rechazado"
+      card.node.classList.add("message--call--failed")
+    }
+    card.toggle.disabled = false
+    // La superficie viva o recién actualizada queda maximizada; rechazos y borrados nacen en 1 línea.
+    applyCallExpanded(card, rendered.activeSurface)
     return
   }
   const text = outputOf(message)
@@ -657,10 +686,21 @@ function applyCallExpanded(card, value) {
   card.body.hidden = !card.expanded
 }
 
-/** Plegado del lector: lo aplica y lo persiste, por sesión y `toolCallId`. */
+/** Contrae una tarjeta `render_ui` al congelarse o ser reemplazada por una versión posterior. */
+function collapseSurfaceCard(card, label, stateName, summary) {
+  if (card === undefined) return
+  card.stateLabel.dataset.state = stateName
+  card.stateLabel.textContent = label
+  if (typeof summary === "string" && summary.trim() !== "") {
+    card.summary.textContent = summary.trim()
+  }
+  applyCallExpanded(card, false)
+}
+
+/** Plegado del lector: lo aplica y lo persiste para tools normales, por sesión y `toolCallId`. */
 function toggleCallExpanded(card) {
   applyCallExpanded(card, !card.expanded)
-  if (card.key === undefined) return
+  if (card.surface || card.key === undefined) return
   state.expanded.delete(card.key)
   if (card.expanded) state.expanded.add(card.key)
   persistExpanded()
@@ -698,101 +738,118 @@ function persistExpanded() {
 }
 
 /**
- * Bloque de una llamada `render_ui`: aplica el lote al store y dibuja o actualiza sus superficies.
+ * Bloque de una llamada `render_ui`: aplica el lote al store y dibuja o reubica sus superficies.
  *
- * La superficie se dibuja inline en el bloque que la creó. Una llamada posterior que la actualiza
- * deja una nota en su bloque y vuelve a renderizar el bloque original, que es el que conserva el
- * foco y el estado de los inputs.
+ * La superficie más reciente aparece siempre expandida en la tarjeta del turno actual (D322, D323):
+ * - Si la anterior estaba congelada, se queda arriba dentro de su tarjeta colapsada y aquí se monta
+ *   una instancia viva nueva.
+ * - Si la anterior seguía viva, su `figure` se reubica y re-renderiza aquí y la tarjeta previa se
+ *   contrae a una línea para que el lector no tenga que scrollear hacia arriba.
  */
-function renderUiBlock(message) {
+function renderUiBlock(message, card) {
   const block = el("div", { class: "render-ui" })
   const result = message.toolResult
   if (isRecord(result) && isRecord(result.error)) {
     block.append(failureBlock(result.error))
-    return block
+    return {
+      block,
+      activeSurface: false,
+      rejected: true,
+      summary: `${String(result.error.code ?? "error")} · ${String(result.error.path ?? "")}: ${
+        String(result.error.message ?? "")
+      }`,
+    }
   }
   const messages = isRecord(result) && Array.isArray(result.messages) ? result.messages : undefined
   if (messages === undefined) {
-    block.append(el("p", { class: "hint", text: resultText(message) }))
-    return block
+    const text = resultText(message)
+    block.append(el("p", { class: "hint", text }))
+    return { block, activeSurface: false, rejected: false, summary: text }
   }
   const projection = typeof message.content === "string" ? message.content : ""
-  if (projection.length > 0) {
-    block.append(el("p", { class: "render-ui__caption", text: projection }))
-  }
   const applied = state.store.applyAll(messages)
   if (!applied.ok) {
     block.append(failureBlock(applied.error))
     noteEvent("reject", `render_ui local · ${applied.error.code}`, applied.error.path)
-    return block
+    return {
+      block,
+      activeSurface: false,
+      rejected: true,
+      summary: `${applied.error.code} · ${applied.error.path}: ${applied.error.message}`,
+    }
   }
-  for (const id of surfaceIdsOf(messages)) {
-    const surface = state.store.surface(id)
-    if (surface === undefined) {
-      unmountSurface(id)
+  let activeSurface = false
+  for (const step of state.surfaces.planBatch(state.store, messages)) {
+    if (step.kind === "unmount") {
+      step.ref.figure.remove()
+      collapseSurfaceCard(step.ref.card, "eliminada", "superseded")
       continue
     }
-    let entry = state.surfaces.get(id)
-    if (entry === undefined) {
+    if (step.kind === "detach") {
+      // Una superficie congelada es historial del turno: `deleteSurface` la desconecta como activa
+      // sin retirar del DOM el registro congelado.
+      collapseSurfaceCard(step.ref.card, "congelada", "frozen")
+      continue
+    }
+    if (step.kind === "mount") {
+      if (step.reopened) collapseSurfaceCard(step.previousRef.card, "congelada", "frozen")
       const figure = el("figure", { class: "surface" })
       const container = el("div", { class: "a2ui-surface" })
       figure.append(container)
       block.append(figure)
-      entry = { container, figure, frozen: false }
-      state.surfaces.set(id, entry)
-    } else if (entry.frozen === true) {
-      // Una superficie congelada es el registro de la acción: sus actualizaciones posteriores no
-      // se dibujan ni la descongelan.
-      block.append(el("p", { class: "hint", text: `La superficie ${id} está congelada.` }))
+      state.surfaces.bind(step.surfaceId, { block, card, container, figure })
+      state.renderer.render(container, step.surface)
+      activeSurface = true
       continue
-    } else {
-      block.append(el("p", { class: "hint", text: `Actualizó la superficie ${id}.` }))
     }
-    state.renderer.render(entry.container, surface)
+    // `relocate`: mueve el bloque vivo a la tarjeta actual y contrae la tarjeta previa a una línea.
+    block.append(step.previousRef.figure)
+    step.previousRef.block.append(
+      el("p", { class: "hint", text: `Actualizada más abajo (${step.surfaceId}).` }),
+    )
+    collapseSurfaceCard(step.previousRef.card, "actualizada", "superseded")
+    state.surfaces.bind(step.surfaceId, {
+      block,
+      card,
+      container: step.previousRef.container,
+      figure: step.previousRef.figure,
+    })
+    state.renderer.render(step.previousRef.container, step.surface)
+    activeSurface = true
+  }
+  if (!activeSurface && projection.length > 0) {
+    block.append(el("p", { class: "render-ui__caption", text: projection }))
   }
   updateSessionMeta()
-  return block
+  return { block, activeSurface, rejected: false, summary: projection }
 }
 
 /**
- * Congela en su sitio original las superficies que tienen un snapshot en el historial.
+ * Congela la instancia activa de una superficie aplicando el snapshot persistido del turno y
+ * contrae su tarjeta a una línea.
  *
- * Al recargar, el `render_ui` del historial dibuja la superficie viva y el turno de la acción trae
- * su `uiSnapshot`. Pintar otra copia en el turno duplicaba la superficie; en su lugar se aplica el
- * snapshot sobre el bloque original, que es donde la persona la vio. La marca `frozen` del entry
- * impide que una actualización posterior la descongele.
+ * Se ejecuta en orden cronológico al reconstruir el transcript (o al recibir un turno con snapshot
+ * sin acción local pendiente): así cada acción congela y minimiza la instancia que la disparó, y
+ * una actualización posterior del mismo `surfaceId` puede montar una instancia viva nueva abajo.
  */
-function freezeSnapshottedSurfaces() {
-  for (const [id, entry] of state.surfaces) {
-    if (entry.frozen === true) continue
-    const snapshot = latestSnapshotOf(id)
-    if (snapshot === undefined) continue
-    const checked = surfaceOfSnapshot(snapshot, { catalog: state.catalog })
-    if (!checked.ok) {
-      noteEvent("reject", `snapshot de ${id} · ${checked.error.code}`, checked.error.path)
-      continue
-    }
-    state.renderer.render(entry.container, checked.surface, { frozen: true })
-    entry.frozen = true
+function freezeSurfaceWithSnapshot(snapshot, label) {
+  if (!isRecord(snapshot) || typeof snapshot.surfaceId !== "string") return
+  const ref = state.surfaces.freeze(snapshot.surfaceId)
+  if (ref === undefined) return
+  const checked = surfaceOfSnapshot(snapshot, { catalog: state.catalog })
+  if (!checked.ok) {
+    noteEvent(
+      "reject",
+      `snapshot de ${snapshot.surfaceId} · ${checked.error.code}`,
+      checked.error.path,
+    )
+    return
   }
-}
-
-/** Snapshot más reciente de una superficie en los mensajes `user` del historial. */
-function latestSnapshotOf(surfaceId) {
-  for (let index = state.messages.length - 1; index >= 0; index -= 1) {
-    const message = state.messages[index]
-    if (!isRecord(message) || message.role !== "user") continue
-    const snapshot = message.uiSnapshot
-    if (isRecord(snapshot) && snapshot.surfaceId === surfaceId) return snapshot
-  }
-  return undefined
-}
-
-function unmountSurface(id) {
-  const entry = state.surfaces.get(id)
-  if (entry === undefined) return
-  entry.figure.remove()
-  state.surfaces.delete(id)
+  state.renderer.render(ref.container, checked.surface, { frozen: true })
+  const summary = typeof label === "string" && label.trim() !== ""
+    ? `${snapshot.surfaceId} · ${label.trim()}`
+    : undefined
+  collapseSurfaceCard(ref.card, "congelada", "frozen", summary)
 }
 
 /**
@@ -827,10 +884,17 @@ async function onAction(message, detail) {
     runId: undefined,
   }
   state.pendingAction = pending
-  // El renderer ya congeló la superficie; el entry lo recuerda para que una actualización posterior
-  // no la descongele.
-  const entry = state.surfaces.get(detail.surfaceId)
-  if (entry !== undefined) entry.frozen = true
+  // El renderer ya congeló la superficie; el gestor la marca congelada y contrae su tarjeta a una
+  // línea para dejar foco a la respuesta siguiente (D322, D323).
+  const frozenRef = state.surfaces.freeze(detail.surfaceId)
+  if (frozenRef !== undefined) {
+    collapseSurfaceCard(
+      frozenRef.card,
+      "congelada",
+      "frozen",
+      `${detail.surfaceId} · ${userMessage}`,
+    )
+  }
   // Origen provisional: si la aprobación llega antes de que responda el POST, la tarjeta ya lo
   // muestra; el runId se completa con la respuesta.
   state.origin = {
@@ -904,33 +968,60 @@ function appendFailedAction(pending, error) {
 }
 
 /**
- * Recibo compacto de una acción de superficie.
+ * Recibo compacto de una acción de superficie, plegable a una línea por defecto (D323).
  *
- * La superficie congelada ya está en su bloque original (con la capa gris); repetirla aquí la
- * duplicaba y confundía. El recibo cuenta qué se envió: la acción, el mensaje de la persona y el
- * contexto resuelto, sin volcar el árbol ni el JSON del protocolo.
+ * Cerrada, la fila muestra `Acción`, el resumen truncado con puntos suspensivos y el estado; al
+ * expandir muestra el mensaje completo, el contexto resuelto y el puntero a la superficie original.
+ * Solo un envío fallido nace expandido para que el motivo quede visible de inmediato.
  */
 function actionReceipt(action) {
-  const article = el("article", { class: "message message--action" }, [
-    el("p", {
-      class: "message__meta",
-      text: `${
-        action.failed === true ? "Acción no enviada" : "Acción de superficie"
-      } · ${action.name}`,
-    }),
-  ])
-  if (typeof action.userMessage === "string" && action.userMessage.length > 0) {
-    article.append(el("p", { class: "message__body", text: action.userMessage }))
-  }
+  const failed = action.failed === true
   const entries = contextEntries(action.context)
-  if (entries.length > 0) article.append(contextList(entries))
-  if (typeof action.error === "string") {
-    article.append(el("p", { class: "hint", text: action.error }))
+  const summaryText = actionSummary({
+    name: action.name,
+    userMessage: action.userMessage,
+    entries,
+    error: action.error,
+  })
+  const toggle = el("button", {
+    type: "button",
+    class: "shell-btn shell-btn--sm call__toggle",
+    "aria-expanded": failed ? "true" : "false",
+    text: failed ? "Contraer" : "Expandir",
+  })
+  const head = el("div", { class: "call__head" }, [
+    el("span", { class: "call__name", text: failed ? "Acción fallida" : "Acción" }),
+    el("span", { class: "call__summary", text: summaryText }),
+    el("span", {
+      class: "call__state",
+      "data-state": failed ? "rejected" : "done",
+      text: failed ? "error" : "enviada",
+    }),
+    toggle,
+  ])
+  const body = el("div", { class: "call__body" })
+  body.hidden = !failed
+  if (typeof action.userMessage === "string" && action.userMessage.length > 0) {
+    body.append(el("p", { class: "message__body", text: action.userMessage }))
   }
-  article.append(el("p", {
+  if (entries.length > 0) body.append(contextList(entries))
+  if (typeof action.error === "string") {
+    body.append(el("p", { class: "hint", text: action.error }))
+  }
+  body.append(el("p", {
     class: "hint",
     text: `La superficie original «${action.surfaceId}» está arriba.`,
   }))
+  const article = el("article", {
+    class: failed ? "message message--action message--call--failed" : "message message--action",
+  }, [head, body])
+  let expanded = failed
+  toggle.addEventListener("click", () => {
+    expanded = !expanded
+    toggle.textContent = expanded ? "Contraer" : "Expandir"
+    toggle.setAttribute("aria-expanded", expanded ? "true" : "false")
+    body.hidden = !expanded
+  })
   return article
 }
 
@@ -940,13 +1031,18 @@ function actionNode(pending) {
 }
 
 /**
- * Turno de acción reconstruido del historial. El `uiSnapshot` se aplica a la superficie original;
- * aquí solo queda el recibo, reconstruido del texto compuesto y del `frozenBy` persistido.
+ * Turno de acción reconstruido del historial. El `uiSnapshot` congela y contrae la instancia activa
+ * de la superficie original; aquí queda el recibo colapsable, reconstruido del texto compuesto y
+ * del `frozenBy`.
  */
 function snapshotTurnNode(message) {
   const snapshot = message.uiSnapshot
   const frozenBy = snapshot.frozenBy
   const parsed = parseActionContent(message.content)
+  freezeSurfaceWithSnapshot(
+    snapshot,
+    parsed.userMessage !== "" ? parsed.userMessage : String(frozenBy.name),
+  )
   return actionReceipt({
     name: String(frozenBy.name),
     userMessage: parsed.userMessage,
@@ -992,10 +1088,10 @@ function onDataChange(change) {
     noteEvent("reject", `updateDataModel local · ${result.error.code}`, result.error.path)
     return
   }
-  const entry = state.surfaces.get(change.surfaceId)
+  const ref = state.surfaces.liveRef(change.surfaceId)
   const surface = state.store.surface(change.surfaceId)
-  if (entry !== undefined && surface !== undefined) {
-    state.renderer.render(entry.container, surface)
+  if (ref !== undefined && surface !== undefined) {
+    state.renderer.render(ref.container, surface)
   }
 }
 
@@ -1862,22 +1958,6 @@ function outputOf(message) {
 /** Llamadas que declara un mensaje `assistant`. */
 function toolCallsOf(message) {
   return isRecord(message) && Array.isArray(message.toolCalls) ? message.toolCalls : []
-}
-
-function surfaceIdsOf(messages) {
-  const ids = []
-  for (const message of messages) {
-    if (!isRecord(message)) continue
-    const type = Object.keys(message).find((key) => key !== "version")
-    if (type === undefined) continue
-    const payload = message[type]
-    if (
-      isRecord(payload) && typeof payload.surfaceId === "string" && !ids.includes(payload.surfaceId)
-    ) {
-      ids.push(payload.surfaceId)
-    }
-  }
-  return ids
 }
 
 function parseData(data) {

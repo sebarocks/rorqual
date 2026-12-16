@@ -39,7 +39,11 @@ export function fail(code, path, message) {
 export function readEnvelope(message) {
   if (!isPlainObject(message)) return fail("VALIDATION_FAILED", "", "el mensaje no es un objeto")
   if (message.version !== A2UI_VERSION) {
-    return fail("VALIDATION_FAILED", "/version", `version debe ser "${A2UI_VERSION}"`)
+    return fail(
+      "VALIDATION_FAILED",
+      "/version",
+      `version debe ser "${A2UI_VERSION}" en la raíz del mensaje`,
+    )
   }
   const keys = Object.keys(message).filter((key) => key !== "version")
   if (keys.length !== 1) {
@@ -138,10 +142,11 @@ function validateComponent(component, { catalog, path }) {
   }
   const spec = catalog.components.get(component.component)
   if (spec === undefined) {
+    const available = [...catalog.components.keys()].join(", ")
     return fail(
       "VALIDATION_FAILED",
       `${path}/component`,
-      `tipo no declarado: ${component.component}`,
+      `tipo no declarado: ${component.component} (disponibles: ${available})`,
     )
   }
   const envelope = new Set([
@@ -156,14 +161,23 @@ function validateComponent(component, { catalog, path }) {
     if (envelope.has(prop)) continue
     const descriptor = spec.props.get(prop)
     if (descriptor === undefined) {
-      return fail("VALIDATION_FAILED", `${path}/${prop}`, `prop no declarada: ${prop}`)
+      const allowed = [...spec.props.keys()].join(", ")
+      return fail(
+        "VALIDATION_FAILED",
+        `${path}/${prop}`,
+        `prop no declarada: ${prop} en ${component.component} (permitidas: ${allowed})`,
+      )
     }
     const checked = validateProp(value, descriptor, { catalog, path: `${path}/${prop}` })
     if (!checked.ok) return checked
   }
   for (const prop of spec.required) {
     if (!Object.hasOwn(component, prop)) {
-      return fail("VALIDATION_FAILED", `${path}/${prop}`, `falta la prop obligatoria: ${prop}`)
+      return fail(
+        "VALIDATION_FAILED",
+        `${path}/${prop}`,
+        `falta la prop obligatoria: ${prop} en ${component.component}`,
+      )
     }
   }
   if (component["@catalogId"] !== undefined && component["@catalogId"] !== catalog.id) {
@@ -225,19 +239,19 @@ function validateDynamic(value, { catalog, path, type }) {
     case "DynamicString":
       return typeof value === "string"
         ? { ok: true }
-        : fail("VALIDATION_FAILED", path, "se esperaba un string")
+        : fail("VALIDATION_FAILED", path, "se esperaba un string, @path o @call")
     case "DynamicNumber":
       return typeof value === "number"
         ? { ok: true }
-        : fail("VALIDATION_FAILED", path, "se esperaba un número")
+        : fail("VALIDATION_FAILED", path, "se esperaba un número, @path o @call")
     case "DynamicBoolean":
       return typeof value === "boolean"
         ? { ok: true }
-        : fail("VALIDATION_FAILED", path, "se esperaba un booleano")
+        : fail("VALIDATION_FAILED", path, "se esperaba un booleano, @path o @call")
     case "DynamicStringList":
       return Array.isArray(value) && value.every((item) => typeof item === "string")
         ? { ok: true }
-        : fail("VALIDATION_FAILED", path, "se esperaba un arreglo de strings")
+        : fail("VALIDATION_FAILED", path, "se esperaba un arreglo de strings, @path o @call")
     default:
       return { ok: true }
   }
@@ -273,7 +287,7 @@ function validateFunctionCall(value, { catalog, path }) {
       return fail(
         "VALIDATION_FAILED",
         `${path}/${key}`,
-        `clave no permitida en una llamada: ${key}`,
+        `clave no permitida en una llamada: ${key} (permitidas: @call, catalogId, args)`,
       )
     }
   }
@@ -282,7 +296,12 @@ function validateFunctionCall(value, { catalog, path }) {
   }
   const name = value["@call"]
   if (name !== "@index" && !catalog.functions.has(name)) {
-    return fail("VALIDATION_FAILED", `${path}/@call`, `función no declarada: ${name}`)
+    const available = [...catalog.functions.keys()].join(", ")
+    return fail(
+      "VALIDATION_FAILED",
+      `${path}/@call`,
+      `función no declarada: ${name} (disponibles: ${available})`,
+    )
   }
   if (value.args !== undefined) {
     if (!isPlainObject(value.args)) {
@@ -325,7 +344,11 @@ function validateAction(value, { catalog, path }) {
   }
   for (const key of Object.keys(event)) {
     if (!["name", "userMessage", "context"].includes(key)) {
-      return fail("VALIDATION_FAILED", `${path}/event/${key}`, `clave no permitida: ${key}`)
+      return fail(
+        "VALIDATION_FAILED",
+        `${path}/event/${key}`,
+        `clave no permitida: ${key} (permitidas: name, userMessage, context)`,
+      )
     }
   }
   if (typeof event.name !== "string" || event.name.length === 0) {
@@ -360,7 +383,13 @@ function validateAction(value, { catalog, path }) {
  * @param {{ catalog: object, path: string }} options
  */
 function validateChecks(value, { catalog, path }) {
-  if (!Array.isArray(value)) return fail("VALIDATION_FAILED", path, "@checks debe ser un arreglo")
+  if (!Array.isArray(value)) {
+    return fail(
+      "VALIDATION_FAILED",
+      path,
+      "@checks debe ser un arreglo de { condition: @path | @call, message? }",
+    )
+  }
   for (const [index, check] of value.entries()) {
     const checkPath = `${path}/${index}`
     if (!isPlainObject(check)) {
@@ -368,11 +397,19 @@ function validateChecks(value, { catalog, path }) {
     }
     for (const key of Object.keys(check)) {
       if (!["condition", "message"].includes(key)) {
-        return fail("VALIDATION_FAILED", `${checkPath}/${key}`, `clave no permitida: ${key}`)
+        return fail(
+          "VALIDATION_FAILED",
+          `${checkPath}/${key}`,
+          `clave no permitida: ${key} (permitidas: condition, message)`,
+        )
       }
     }
     if (!isDataBinding(check.condition) && !isFunctionCall(check.condition)) {
-      return fail("VALIDATION_FAILED", `${checkPath}/condition`, "condition debe ser @path o @call")
+      return fail(
+        "VALIDATION_FAILED",
+        `${checkPath}/condition`,
+        'condition debe ser { "@path": "..." } o { "@call": "required" | "email", args: { value: ... } }',
+      )
     }
     const checked = validateBindingOrCall(check.condition, {
       catalog,
@@ -396,7 +433,11 @@ function validateAccessibility(value, { catalog, path }) {
   }
   for (const key of Object.keys(value)) {
     if (!["label", "description", "live", "hidden"].includes(key)) {
-      return fail("VALIDATION_FAILED", `${path}/${key}`, `clave no permitida: ${key}`)
+      return fail(
+        "VALIDATION_FAILED",
+        `${path}/${key}`,
+        `clave no permitida: ${key} (permitidas: label, description, live, hidden)`,
+      )
     }
   }
   for (const key of ["label", "description"]) {
@@ -478,7 +519,9 @@ function validateLiteral(value, schema, { catalog, path }) {
       const child = schema.properties?.[key]
       if (child === undefined) {
         if (schema.additionalProperties === false) {
-          return fail("VALIDATION_FAILED", `${path}/${key}`, `prop no permitida: ${key}`)
+          const allowed = Object.keys(schema.properties ?? {}).join(", ")
+          const suffix = allowed.length > 0 ? ` (permitidas: ${allowed})` : ""
+          return fail("VALIDATION_FAILED", `${path}/${key}`, `prop no permitida: ${key}${suffix}`)
         }
         continue
       }

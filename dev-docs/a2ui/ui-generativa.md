@@ -108,13 +108,17 @@ activa es estado de UI por sesión y se recuerda en `localStorage`.
 Cada llamada de tool es **una sola entrada** en el canvas, como en el chat de `web-basic` y en los
 otros arneses del estudio: la tarjeta nace con la llamada —el nombre y el resumen de los argumentos
 en la fila cerrada, con su estado `en curso`— y el resultado la rellena en el sitio. Al abrirla, el
-cuerpo muestra la **entrada** y la **salida** juntas, en ese orden; cerrada ocupa una línea. Así una
-llamada larga no deja el canvas mudo y su resultado no aparece en una segunda entrada. El estado de
-apertura se recuerda por sesión y `toolCallId` en `localStorage`. Una llamada sin resultado se queda
-en `en curso`: cancelar un run no la inventa. `render_ui` no se pliega —su entrada es el lote del
-catálogo y su salida es la superficie, que se dibuja entera— y un rechazo se marca en la fila y se
-ve en el cuerpo. Un resultado huérfano —un historial compactado a medias— abre su propia tarjeta. El
-resumen de la fila cerrada se deriva de los argumentos en `web/a2ui/lib/calls.js`, puro y con suite.
+cuerpo muestra la **entrada** y la **salida** juntas, en ese orden; cerrada ocupa una línea con el
+resumen truncado con puntos suspensivos. Así una llamada larga no deja el canvas mudo y su resultado
+no aparece en una segunda entrada. El estado de apertura de las tools normales se recuerda por
+sesión y `toolCallId` en `localStorage`. Una llamada sin resultado se queda en `en curso`: cancelar
+un run no la inventa. Desde **D323**, las tarjetas `render_ui` y los recibos de acción comparten la
+misma fila plegable de una línea: la superficie activa o recién actualizada queda expandida en el
+turno actual (reubicando la instancia viva si se actualiza desde un turno posterior), mientras que
+las tarjetas congeladas, reemplazadas, rechazadas y los recibos de acción exitosos se contraen
+automáticamente a una línea; solo las respuestas de texto quedan siempre abiertas. Un resultado
+huérfano —un historial compactado a medias— abre su propia tarjeta. El resumen de la fila cerrada se
+deriva en `web/a2ui/lib/calls.js`, puro y con suite.
 
 La trayectoria es la prueba de lo que hizo el agente: si una superficie no se dibujó, ahí se ve por
 qué. **La duración de una tool se mide en vivo**, mientras el run está abierto; el log de mensajes
@@ -157,10 +161,12 @@ generativo separado del historial.
    catálogo— y no abre turno ni congela; el RPC de funciones de v1.0, el que permitiría ejecutar una
    tool desde una función, queda fuera (§5). Por eso el camino con efectos es una `action.event`
    cuyo `name` resuelve a una tool: la ejecuta el host con la política del perfil y también congela.
-3. El resultado de un turno llega como turno nuevo y puede dibujar otra superficie o actualizar una
-   que siga viva; la que disparó la acción queda congelada. Una validación de función deja su
-   mensaje en el componente, sin tocar el data model desde el cliente. Una denegación o un error
-   queda visible: no hay un no-op silencioso.
+3. El resultado de un turno llega como turno nuevo y puede dibujar otra superficie o actualizar la
+   misma (`updateComponents` / `updateDataModel`). Si la superficie anterior quedó congelada por la
+   acción, su bloque congelado se queda arriba como historial y el cliente monta una nueva instancia
+   viva en el turno actual (D322): así conviven tarjetas de un solo envío y flujos multi-turno sobre
+   el mismo `surfaceId`. Una validación de función deja su mensaje en el componente, sin tocar el
+   data model desde el cliente. Una denegación o un error queda visible: no hay un no-op silencioso.
 
 **Una superficie principal por turno.** Varias solo si el caso lo justifica; el límite es de
 atención y layout, no de protocolo.
@@ -285,8 +291,10 @@ Reglas:
   catálogo: `allowedParents`/`allowedChildren` por componente y
   `allowedCallers`/`requiresUserActivation` por función.
 - **El prompt lleva el catálogo, no el JSON de la superficie.** `launcher/src/a2ui/prompt.ts`
-  construye las instrucciones desde el catálogo —componentes, funciones y un ejemplo—; así el modelo
-  conoce lo que puede usar sin arrastrar la superficie entera en cada turno.
+  construye las instrucciones desde el catálogo —sobres, componentes con sus formas internas,
+  funciones y ejemplos validados de creación y actualización en JSON directo (D322)—; así el modelo
+  conoce lo que puede usar sin arrastrar la superficie entera en cada turno. Formatos compactos como
+  **A2UI Express** quedan como alternativa futura a evaluar si hace falta.
 - **Toda superficie tiene representación textual.** CLI, TUI y lectores de pantalla no renderizan
   A2UI en la primera etapa, pero nunca se quedan sin la respuesta.
 

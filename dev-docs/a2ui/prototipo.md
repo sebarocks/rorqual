@@ -264,10 +264,16 @@ interface Message {
 }
 ```
 
-- El cliente indexa por `surfaceId` y aplica el último snapshot sobre la superficie original, que
-  queda inerte bajo una capa gris. El turno que abrió la acción muestra un **recibo compacto**
-  —acción, mensaje y contexto—, no una segunda copia de la superficie. La referencia `@ui:` está
-  diferida en el cliente; `read_ui` sigue en el host para una versión futura.
+- El cliente aplica cada snapshot en orden cronológico sobre la instancia activa de su superficie,
+  que queda inerte bajo una capa gris y se contrae automáticamente a una línea dentro de su tarjeta
+  `render_ui` (expandible a demanda); el turno que abrió la acción muestra un **recibo compacto**
+  colapsable a una línea —acción, mensaje y contexto truncados—, no una segunda copia de la
+  superficie (D323). Si en un turno posterior el agente envía `updateComponents` o `updateDataModel`
+  sobre ese mismo `surfaceId`, el cliente muestra la versión actualizada y expandida en el turno
+  actual (montando una instancia viva nueva si la previa estaba congelada, o reubicando el bloque
+  vivo y contrayendo la tarjeta anterior si seguía viva, D322–D323); `deleteSurface` retira una
+  superficie viva pero preserva en el DOM los bloques congelados. La referencia `@ui:` está diferida
+  en el cliente; `read_ui` sigue en el host para una versión futura.
 - **Validación (D296).** El cliente manda el snapshot dentro del mensaje de acción
   (`action.uiSnapshot`), como extensión aditiva del producto. El host lo recompone con
   `surfaceOfSnapshot` y el **mismo validador del store** (`validateComponents` y `validateSurface`):
@@ -518,6 +524,9 @@ caso `web-a2ui` del smoke de arranque, y con la suite pura de la trayectoria:
 - Adjuntos, menciones `@` y comandos `/` del composer: el host no expone API para ellos.
 - Preview y aprobación de recetas en el perfil, y descarte automático de la superficie parcial de un
   turno cancelado.
+- Formatos de inferencia alternativos como **A2UI Express** (DSL compilado en el host a mensajes
+  v1.0): `render_ui` conserva JSON directo por compatibilidad multi-modelo (D322) y deja Express
+  como idea a evaluar en el futuro si pruebas reales muestran fricción por verbosidad.
 
 ---
 

@@ -3269,3 +3269,48 @@ el árbol en 736 ms). Cierra P37.
 `deno fmt --check` sobre los archivos tocados salvo `development-log.md` (el log no se reformatea)
 en 0. `deno lint` conserva los dos avisos previos de `rorqual/tests/install-plan.test.ts` y
 `rorqual/tests/http-admission.test.ts`.
+
+## Endurecimiento de A2UI JSON directo y re-montaje de superficies congeladas (D322)
+
+- **Prompt del catálogo y ejemplos (`launcher/src/a2ui/prompt.ts`).** Se documentan las claves de
+  los cuatro sobres (`createSurface`, `updateComponents`, `updateDataModel` aclarando `path`/`value`
+  y no `dataModel`, y `deleteSurface`), la forma de `@checks` (`{ condition, message? }`), la de
+  `Action` y las props internas de arreglos de objetos (`KeyValue.rows`, `Select.options`) derivadas
+  del esquema de `catalog.json`. `EXAMPLE_MESSAGES` incluye `@checks` en el `TextField` y se añade
+  `EXAMPLE_UPDATE_MESSAGES` (`updateDataModel` + `updateComponents` parcial), ambos validados contra
+  el store real.
+- **Errores de validación accionables (`web/a2ui/lib/a2ui/protocol.js`, `surface.js`).** Los
+  rechazos de claves no permitidas, tipos o funciones no declaradas, `@checks` y props dinámicas
+  incluyen las claves permitidas, opciones disponibles o tipos esperados (`string, @path o @call`)
+  para acortar el loop de autocorrección del modelo.
+- **Re-montaje de congeladas y replay cronológico (`web/a2ui/lib/surfaces.js`, `web/a2ui/app.js`).**
+  Se extrae el gestor puro `createSurfaceLifecycle` y se registra `/a2ui/lib/surfaces.js` en
+  `tools/generate-web-assets.ts`. Cuando el agente actualiza un `surfaceId` ya congelado por una
+  acción, el bloque congelado queda arriba como historial y el cliente monta una nueva instancia
+  viva en el turno actual; `deleteSurface` retira una viva y solo desvincula una congelada.
+  `renderTranscript` reconstruye el store y congela cada `uiSnapshot` en orden cronológico.
+- **A2UI Express.** Queda documentado como alternativa futura a evaluar en `dev-docs/a2ui/`,
+  manteniendo JSON directo como único formato de inferencia por ahora (**D322**).
+
+**Validación.** `deno task generate:web`, `deno fmt --check` y `deno lint` sobre los archivos
+tocados, y `deno task verify` en 0 (Deno, Node y Bun), incluyendo `web/tests/surfaces.test.ts` y los
+nuevos casos de `launcher/tests/a2ui.test.ts` y `web/tests/a2ui.test.ts`.
+
+## Colapsado uniforme de bloques y reubicación de superficies actualizadas en `web-a2ui` (D323)
+
+- **Resúmenes en una línea (`web/a2ui/lib/calls.js`).** `callSummary` pasa a describir `render_ui`
+  mediante `renderUiSummary` (`crear`/`actualizar`/`actualizar datos`/`eliminar` + `surfaceId`), y
+  se añade `actionSummary` para resumir recibos de acción en una sola línea truncada con `…`.
+- **Reubicación de superficies vivas (`web/a2ui/lib/surfaces.js`).** `planBatch` emite `relocate`
+  con `previousRef` cuando llega un nuevo `render_ui` sobre una superficie aún viva, y conserva
+  `previousRef` al reabrir una congelada (`mount` con `reopened: true`).
+- **Tarjetas colapsables en el shell (`web/a2ui/app.js`, `web/a2ui/styles.css`).** Las tarjetas
+  `render_ui` incorporan `Expandir`/`Contraer`, nacen expandidas cuando muestran una superficie viva
+  o recién actualizada y se contraen automáticamente a una línea al congelarse (`congelada`) o ser
+  reubicadas más abajo (`actualizada`); rechazos, borrados y recibos de acción exitosos nacen
+  colapsados en una sola línea (los fallos de envío de acción nacen expandidos). Los mensajes de
+  texto de usuario y agente no se colapsan (**D323**).
+
+**Validación.** `deno task generate:web`, `deno fmt --check`, `deno lint` y `deno task verify` en 0
+(Deno, Node y Bun), con pruebas actualizadas en `web/tests/calls.test.ts`,
+`web/tests/surfaces.test.ts` y `web/tests/assets.test.ts`.

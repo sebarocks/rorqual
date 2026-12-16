@@ -294,9 +294,14 @@ function clone(value) {
  * @param {string} basePath
  */
 function rejectKeys(payload, allowed, basePath) {
+  const expected = [...allowed].join(", ")
   for (const key of Object.keys(payload)) {
     if (!allowed.has(key)) {
-      return fail("VALIDATION_FAILED", `${basePath}${key}`, `clave no permitida: ${key}`)
+      return fail(
+        "VALIDATION_FAILED",
+        `${basePath}${key}`,
+        `clave no permitida: ${key} (permitidas: ${expected})`,
+      )
     }
   }
   return { ok: true }
