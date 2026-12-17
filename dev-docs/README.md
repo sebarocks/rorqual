@@ -1,36 +1,38 @@
 # Documentación de desarrollo
 
-Registro de desarrollo de Rorqual: decisiones, metodología, diseño e historia. La documentación de
-usuario vive en [`../docs/`](../docs/); este registro conserva el detalle operativo completo y el
-material provisional que todavía no se ha movido.
+Registro de desarrollo de Rorqual: decisiones, deuda, metodología, diseño e historia. La
+documentación de usuario vive en [`../docs/`](../docs/); este registro conserva el detalle operativo
+completo y el material provisional que todavía no se ha movido.
 
 ## Para agentes
 
-1. Empieza por [`metodologia.md`](metodologia.md) y por la ficha del corte o el frente que vayas a
-   tocar.
+1. Empieza por [`metodologia.md`](metodologia.md) y consulta la deuda abierta en
+   [`deuda.md`](deuda.md).
 2. `docs/` es de usuario: no escribas allí planes, decisiones, deuda ni historia.
 3. [`decisiones.md`](decisiones.md) contiene el texto de todas las decisiones;
+   [`deuda.md`](deuda.md) es el registro único de la deuda;
    [`development-log.md`](development-log.md) es el log único y solo las menciona; `archive/` es
    historia.
-4. Antes de cerrar: `deno task verify` en 0, la decisión en [`decisiones.md`](decisiones.md) y la
-   entrada de trabajo en [`development-log.md`](development-log.md).
+4. Antes de cerrar: `deno task verify` en 0, la decisión en [`decisiones.md`](decisiones.md), la
+   deuda en [`deuda.md`](deuda.md) y la entrada de trabajo en
+   [`development-log.md`](development-log.md).
 5. No muevas un documento entre `docs/` y `dev-docs/` sin justificarlo en el cambio.
 6. Los cambios de documentación y método no son `D`: se anotan en el documento y en
    [`development-log.md`](development-log.md). El `CHANGELOG` registra cambios de sistema o código.
 
 ## Proceso
 
-| Documento                                              | Qué es                                                                                             |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
-| [`metodologia-historica.md`](metodologia-historica.md) | Diagnóstico histórico: las seis épocas del método, el ciclo hasta 0.1.0 y la deriva observada.     |
-| [`metodologia.md`](metodologia.md)                     | Manual operativo desde 0.1.0: cortes, carriles, compatibilidad, release, métricas y plantillas.    |
-| [`decisiones.md`](decisiones.md)                       | Texto completo de todas las decisiones, ordenado por etapa y por D.                                |
-| [`development-log.md`](development-log.md)             | Log único del proyecto: qué se hizo y en qué orden; menciona D, no las escribe ni registra estado. |
-| [`instalacion-limpia.md`](instalacion-limpia.md)       | Probar el artefacto publicado como usuario en Deno, Node y Bun, sin clonar el repositorio.         |
-| [`instalacion-global.md`](instalacion-global.md)       | Nota histórica cerrada (0.1.x): binario sin `npx`/`bunx` y limitación de los addons web.           |
-| [`ci.md`](ci.md)                                       | Workflows de GitHub Actions, entorno del runner (`ubuntu-latest`) e incidencias registradas.       |
-| [`archive/`](archive/)                                 | Historia: tesis, planes, revisiones y backlog archivado. No se actualiza.                          |
-| `frentes/`, `cortes/`                                  | Artefactos de la metodología nueva; se crean al adoptarla en 0.1.0.                                |
+| Documento                                              | Qué es                                                                                               |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- |
+| [`metodologia-historica.md`](metodologia-historica.md) | Diagnóstico histórico: las seis épocas del método, el ciclo hasta 0.1.0 y la deriva observada.       |
+| [`metodologia.md`](metodologia.md)                     | Manual operativo: cambios, decisiones, deuda, compatibilidad, release, métricas y plantillas.        |
+| [`decisiones.md`](decisiones.md)                       | Texto completo de todas las decisiones, ordenado por etapa y por D.                                  |
+| [`deuda.md`](deuda.md)                                 | Registro único de deuda abierta y cerrada: severidad, dueño, release objetivo y condición de cierre. |
+| [`development-log.md`](development-log.md)             | Log único del proyecto: qué se hizo y en qué orden; menciona D, no las escribe ni registra estado.   |
+| [`instalacion-limpia.md`](instalacion-limpia.md)       | Probar el artefacto publicado como usuario en Deno, Node y Bun, sin clonar el repositorio.           |
+| [`instalacion-global.md`](instalacion-global.md)       | Nota histórica cerrada (0.1.x): binario sin `npx`/`bunx` y limitación de los addons web.             |
+| [`ci.md`](ci.md)                                       | Workflows de GitHub Actions, entorno del runner (`ubuntu-latest`) e incidencias registradas.         |
+| [`archive/`](archive/)                                 | Historia: tesis, planes, revisiones y backlog archivado. No se actualiza.                            |
 
 ## Diseño y contratos
 
@@ -121,7 +123,8 @@ estado vigente.
 2. El detalle de una fase cerrada no se reescribe: su plan vive en `archive/`, su relato en
    [`development-log.md`](development-log.md) y las decisiones en [`decisiones.md`](decisiones.md).
 3. Cada decisión de producto o contrato se escribe en [`decisiones.md`](decisiones.md) con su `D`;
-   el log solo la menciona. La deuda `P` se anota donde corresponda.
+   el log solo la menciona. La deuda `P` se escribe en [`deuda.md`](deuda.md), con severidad, dueño
+   y condición de cierre.
 4. Un plan implementado se archiva en [`archive/`](archive/) sin reescribirlo.
 5. Los recuentos y versiones no se copian en `docs/` ni en las notas: se leen de la salida de las
    tareas y del `CHANGELOG` de cada release.

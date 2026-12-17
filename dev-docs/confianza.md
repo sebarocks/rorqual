@@ -270,23 +270,7 @@ una decisión pendiente, no una promesa de este documento.
 
 ## 7. Deuda abierta relacionada
 
-**P62 · Revisar la allowlist fija `SHELL_COMMANDS` de los hosts (`D93`, `D145`).** Severidad S3 ·
-Dueño: `hosts` / `shell` · Release objetivo: 0.3.0
-
-**Qué falta.** `hosts/deno/src/root.ts` y `hosts/node/src/root.ts` fijan en código una lista
-hardcodeada de binarios permitidos (`SHELL_COMMANDS_POSIX` / `SHELL_COMMANDS_WINDOWS`: `cat`, `cp`,
-`find`, `git`, `grep`, …, `findstr`, `where`) que impide al usuario ejecutar comandos habituales del
-workspace (`deno`, `node`, `npm`, `cargo`, `powershell`, etc.) sin recompilar o construir su propio
-entrypoint, y exige mantener listas distintas por sistema operativo.
-
-**Por qué no se hace ahora.** Cambiar el contrato de autorización de `shell` (por ejemplo permitir
-configurar la allowlist desde el despliegue/perfil, sustituirla por una política combinada con
-`approval` + sandbox del SO o distinguir modos con y sin sandbox) afecta **D93** y **D145** y merece
-una decisión dedicada fuera del corte de Windows MXC (**D321**). Como paso inmediato se retiraron
-únicamente las listas hardcodeadas de rutas POSIX y comandos Linux de los flags de permisos de Deno
-(`deno.json`, `hosts/deno/bin.ts` y guías de instalación).
-
-**Condición de cierre.** Decisión registrada en [`decisiones.md`](decisiones.md) que defina cómo se
-gobierna la lista de comandos de `shell` en los arneses oficiales (y si sigue siendo fija,
-configurable o delegada en `approval` + sandbox), con implementación en `hosts/deno` y `hosts/node`,
-pruebas en los tres runtimes y documentación de usuario actualizada.
+La deuda de esta área vive en el registro único [`deuda.md`](deuda.md): **P35** (red), **P36**
+(lecturas), **P40** (macOS), **P43** (`fs` confinado), **P44** (DACL y symlinks), **P46**
+(`shell`/`web`) y **P62** (allowlist de los arneses). Allí están la severidad, el dueño, el release
+objetivo y la condición de cierre; este documento conserva la postura y el contexto.

@@ -3314,3 +3314,25 @@ nuevos casos de `launcher/tests/a2ui.test.ts` y `web/tests/a2ui.test.ts`.
 **Validación.** `deno task generate:web`, `deno fmt --check`, `deno lint` y `deno task verify` en 0
 (Deno, Node y Bun), con pruebas actualizadas en `web/tests/calls.test.ts`,
 `web/tests/surfaces.test.ts` y `web/tests/assets.test.ts`.
+
+## Metodología simplificada y registro único de deuda
+
+- **Método.** [`metodologia.md`](metodologia.md) se alinea con la práctica: se retiran los frentes y
+  cortes como unidades obligatorias (nunca se crearon), la deuda pasa a un registro único y la
+  cadencia fija de cuatro semanas se sustituye por publicar cuando hay un conjunto verificado. Se
+  simplifican las unidades, el ciclo del cambio, la revisión por riesgo, la verificación, la
+  documentación, el release, los rituales, las métricas, las plantillas y los apéndices. Es un
+  cambio de método: no consume `D` ni va al `CHANGELOG`.
+- **Registro de deuda.** Nuevo [`deuda.md`](deuda.md) con las deudas abiertas citadas por los
+  documentos vivos, cada una con severidad, dueño, release objetivo y condición de cierre, más las
+  tablas de cerradas y retiradas. Se cierran P9.3, P10.5, P10.6, P13, P14, P16, P21, P29, P30, P37
+  y P61 y se retira P41; el resto de referencias vivas quedan registradas. La ficha de P62 sale de
+  [`confianza.md`](confianza.md) y las notas de diseño conservan el contexto y enlazan al registro.
+- **Documentación auxiliar.** [`AGENTS.md`](../AGENTS.md), [`README.md`](../README.md) y el índice
+  de [`dev-docs/`](README.md) apuntan a `deuda.md` y dejan de pedir frentes o cortes; el índice
+  retira las filas de `frentes/` y `cortes/`.
+
+**Validación.** `deno task verify` en 0 (Deno, Node y Bun), `deno fmt --check` en
+`AGENTS.md`, `README.md`, `dev-docs/README.md`, `dev-docs/confianza.md`, `dev-docs/deuda.md` y
+`dev-docs/metodologia.md`, `git diff --check` limpio y enlaces relativos comprobados. No hay cambio
+de código, contrato ni formato persistente. El log se añade sin reformatear entradas anteriores.

@@ -6,7 +6,7 @@ Este repositorio separa la documentación de usuario de la documentación de des
 
 - `docs/` — documentación de usuario vigente: guías de uso, capacidades, proveedores y versiones.
 - `dev-docs/` — registro de desarrollo y material provisional: guías, proceso, diseño, decisiones,
-  planes, notas y archivo histórico.
+  deuda, planes, notas y archivo histórico.
 - `.scratch/` — evidencia temporal de smokes y revisiones; no es código del proyecto.
 - `research/` — clones y material de estudio; no se versiona. El kit de A2UI no depende de esta
   carpeta: su contrato es [`dev-docs/a2ui/kit.md`](dev-docs/a2ui/kit.md).
@@ -15,8 +15,8 @@ Este repositorio separa la documentación de usuario de la documentación de des
 
 1. Lee [`dev-docs/README.md`](dev-docs/README.md).
 2. Lee [`dev-docs/metodologia.md`](dev-docs/metodologia.md).
-3. Si existe, busca el corte o el frente activo en `dev-docs/cortes/` o `dev-docs/frentes/`; el
-   trabajo se registra en `dev-docs/development-log.md`.
+3. Consulta la deuda abierta en [`dev-docs/deuda.md`](dev-docs/deuda.md); el trabajo se registra en
+   `dev-docs/development-log.md`.
 4. Consulta la decisión (`D`) que gobierna el área en
    [`dev-docs/decisiones.md`](dev-docs/decisiones.md); el log solo la menciona y no registra estado.
 
@@ -26,7 +26,7 @@ Este repositorio separa la documentación de usuario de la documentación de des
 - No presentes un documento de desarrollo como guía de usuario.
 - No reescribas `dev-docs/archive/`: es historia.
 - Una decisión de producto o contrato se escribe con su `D` en `dev-docs/decisiones.md`; una deuda,
-  con su `P` y su condición de cierre.
+  con su `P` y su condición de cierre en `dev-docs/deuda.md`.
 - No muevas documentos entre `docs/` y `dev-docs/` sin justificarlo en el cambio.
 - Los cambios de documentación y método no son decisiones `D`: se anotan en el documento y en
   `dev-docs/development-log.md`. El `CHANGELOG.md` registra cambios de sistema o código.
@@ -34,7 +34,8 @@ Este repositorio separa la documentación de usuario de la documentación de des
 ## Antes de cerrar
 
 - `deno task verify` en 0, con el código de salida real.
-- `dev-docs/decisiones.md` y `dev-docs/development-log.md` actualizados; el log no lleva estado.
+- `dev-docs/decisiones.md`, `dev-docs/deuda.md` y `dev-docs/development-log.md` actualizados; el log
+  no lleva estado.
 - `CHANGELOG.md` actualizado si el cambio toca sistema o código.
 - Documentación viva (`docs/`, `dev-docs/`) actualizada.
-- Ficha del corte cerrada o parqueada con su motivo.
+- Deuda abierta o cerrada anotada en `dev-docs/deuda.md`.

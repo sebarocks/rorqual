@@ -185,6 +185,7 @@ La documentación de usuario está en [`docs/`](docs/README.md):
 - [`docs/plataformas.md`](docs/plataformas.md): Deno, Node, Bun y el contrato de puertos.
 - [`docs/versiones.md`](docs/versiones.md): compatibilidad y migración entre versiones.
 - [`dev-docs/decisiones.md`](dev-docs/decisiones.md): decisiones del proyecto.
+- [`dev-docs/deuda.md`](dev-docs/deuda.md): registro único de deuda.
 - [`dev-docs/development-log.md`](dev-docs/development-log.md): registro de trabajo.
 - [`dev-docs/metodologia.md`](dev-docs/metodologia.md): método de desarrollo.
 
