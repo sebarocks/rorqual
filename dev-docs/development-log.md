@@ -3370,3 +3370,33 @@ de código, contrato ni formato persistente. El log se añade sin reformatear en
   la jerarquía `read-only < workspace-write < full` y la lógica de restricciones del techo;
   `dev-docs/confianza.md` debe reemplazar «El selector no es un tope» por la política nueva y
   `docs/versiones.md` debe anotar el cambio de comportamiento de `--execution-mode`.
+
+## Posicionamiento SDK-first y camino dorado web-a2ui (D325)
+
+- **Decisión aceptada.** [`decisiones.md`](decisiones.md) registra D325: SDK/harness-first,
+  `web-a2ui` como camino dorado de uso y dogfooding, `web-basic` como alternativa minimalista, ACP
+  como integración con editores, CLI como automatización y A2UI como diferenciador. El camino
+  dorado funciona al mismo nivel en Deno, Node y Bun.
+- **Puerta de aceptación.** Se registra el recorrido de seis pasos (arranque limpio, sesión con
+  perfil/modo/modelo, tarea real con streaming/tools/aprobaciones/`render_ui`, control y
+  persistencia, resultado visible y dogfooding real) y lo que queda fuera de la puerta. No hay
+  cambio de código en este registro.
+- **Documentación futura.** El README, la presentación del repositorio y `docs/uso.md` deberán
+  reflejar la jerarquía y el recorrido cuando se actualicen.
+
+## Propuesta de API pública y contratos del SDK
+
+- **API pública (`dev-docs/mejoras/api-publica.md`).** Propuesta no comprometida para delimitar la
+  API pública de `@rorqual/harness`, implementar la fachada `createAgent` en `./agent` (D314),
+  dividir `contracts.ts` por dominio con reexportación temporal, documentar la API de embebido y
+  añadir una prueba de contrato de exports. Quedan abiertas **API1–API4**.
+- **Índice (`dev-docs/README.md`).** Se enlaza junto a las demás propuestas pendientes.
+
+## Núcleo estable, superficies en evolución y versionado en bloque (D326)
+
+- **Decisión aceptada.** [`decisiones.md`](decisiones.md) registra D326: el núcleo estable es la
+  librería publicada y los formatos persistentes; A2UI y `@rorqual/webui` quedan en evolución; las
+  superficies de aplicación conservan su política; y todos los paquetes mantienen versionado en
+  bloque. No hay cambio de código en este registro.
+- **Documentación futura.** `docs/versiones.md` deberá publicar la clasificación y la regla de
+  versionado cuando se actualice; la propuesta de API pública se apoya en esta decisión.

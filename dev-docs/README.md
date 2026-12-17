@@ -62,25 +62,26 @@ conservan el diseño que llevó a ellos.
 Documentos de trabajo que **no** son planes ni compromisos: separan un frente, fijan preguntas
 abiertas y esperan decisión.
 
-| Documento                                                                | Qué discute                                                                                                       |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| [`ptc.md`](mejoras/ptc.md)                                               | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención (Q22–Q26).                      |
-| [`sdk.md`](mejoras/sdk.md)                                               | SDK embebido: `createAgent`, bundle `Platform`, `openapi.json` y publicación (SDK-1–SDK-7).                       |
-| [`mejoras/contexto.md`](mejoras/contexto.md)                             | Piezas de P12: prompt, tokens, compactación, recuperación y memoria.                                              |
-| [`mejoras/mcp.md`](mejoras/mcp.md)                                       | Piezas de P15: transporte, sesión, contenido, autenticación y observabilidad de MCP.                              |
-| [`mejoras/contenedores.md`](mejoras/contenedores.md)                     | P39: granularidad, imagen, almacenamiento, kill y Docker/Podman como sandbox.                                     |
-| [`mejoras/sandbox-windows-mxc.md`](mejoras/sandbox-windows-mxc.md)       | P37: sandbox de procesos en Windows 11 24H2+ con Microsoft MXC (`wxc-exec.exe`) y postura para Windows 10.        |
-| [`mejoras/modo-tui.md`](mejoras/modo-tui.md)                             | Propuesta de modo TUI: entrada cruda, editor, historial, multilínea y renderer.                                   |
-| [`mejoras/modo-en-caliente.md`](mejoras/modo-en-caliente.md)             | Cambiar modo y aprobación sin cerrar la conversación; registro v8 y lo que falta para portar DSH (V1–V10).        |
-| [`mejoras/extensiones-en-escala.md`](mejoras/extensiones-en-escala.md)   | Autoridad declarada, análisis de capacidades, composición y atomicidad cuando las extensiones crecen.             |
-| [`mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md)                 | Qué debe contener el documento que lee el modelo al escribir una extensión y cómo se mide.                        |
-| [`mejoras/red-extensiones.md`](mejoras/red-extensiones.md)               | Allowlist opcional de `web`, aprobación por llamada y comparación con Codex, DSH, OpenCode y Kilo.                |
-| [`mejoras/plan-extensiones-0.1.0.md`](mejoras/plan-extensiones-0.1.0.md) | C (despliegue atómico) y A-lite (informe veraz); B, D y §6 siguen en estudio.                                     |
-| [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)     | Hoja de ruta 0.2.0–0.4.0: web en CLI (`D317`–`D319`), cierres P19 y contrato de runtime (`E1`–`E9`).              |
-| [`mejoras/webui.md`](mejoras/webui.md)                                   | `@rorqual/webui` como base general: frontera sin chat, capas ortogonales, subpaths tipados (`D320`) y pendientes. |
-| [`mejoras/perfil-chat.md`](mejoras/perfil-chat.md)                       | Propuesta del perfil `chat`: conversación sin workspace, lectura web acotada y postura sin scratch (CH1–CH5).     |
-| [`mejoras/web-search.md`](mejoras/web-search.md)                         | Propuesta de `web_search` transversal a los perfiles: contrato, backends, server tools y política (WS1–WS5).      |
-| [`mejoras/eval-agente.md`](mejoras/eval-agente.md)                       | Propuesta de eval general del agente: tareas ocultas, métricas y presupuesto (EA1–EA6).                           |
+| Documento                                                                | Qué discute                                                                                                            |
+| ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| [`ptc.md`](mejoras/ptc.md)                                               | Modo código/PTC: intérprete, binding de tools, aprobación, auditoría y contención (Q22–Q26).                           |
+| [`sdk.md`](mejoras/sdk.md)                                               | SDK embebido: `createAgent`, bundle `Platform`, `openapi.json` y publicación (SDK-1–SDK-7).                            |
+| [`mejoras/contexto.md`](mejoras/contexto.md)                             | Piezas de P12: prompt, tokens, compactación, recuperación y memoria.                                                   |
+| [`mejoras/mcp.md`](mejoras/mcp.md)                                       | Piezas de P15: transporte, sesión, contenido, autenticación y observabilidad de MCP.                                   |
+| [`mejoras/contenedores.md`](mejoras/contenedores.md)                     | P39: granularidad, imagen, almacenamiento, kill y Docker/Podman como sandbox.                                          |
+| [`mejoras/sandbox-windows-mxc.md`](mejoras/sandbox-windows-mxc.md)       | P37: sandbox de procesos en Windows 11 24H2+ con Microsoft MXC (`wxc-exec.exe`) y postura para Windows 10.             |
+| [`mejoras/modo-tui.md`](mejoras/modo-tui.md)                             | Propuesta de modo TUI: entrada cruda, editor, historial, multilínea y renderer.                                        |
+| [`mejoras/modo-en-caliente.md`](mejoras/modo-en-caliente.md)             | Cambiar modo y aprobación sin cerrar la conversación; registro v8 y lo que falta para portar DSH (V1–V10).             |
+| [`mejoras/extensiones-en-escala.md`](mejoras/extensiones-en-escala.md)   | Autoridad declarada, análisis de capacidades, composición y atomicidad cuando las extensiones crecen.                  |
+| [`mejoras/prompt-autoria.md`](mejoras/prompt-autoria.md)                 | Qué debe contener el documento que lee el modelo al escribir una extensión y cómo se mide.                             |
+| [`mejoras/red-extensiones.md`](mejoras/red-extensiones.md)               | Allowlist opcional de `web`, aprobación por llamada y comparación con Codex, DSH, OpenCode y Kilo.                     |
+| [`mejoras/plan-extensiones-0.1.0.md`](mejoras/plan-extensiones-0.1.0.md) | C (despliegue atómico) y A-lite (informe veraz); B, D y §6 siguen en estudio.                                          |
+| [`mejoras/web-como-extensiones.md`](mejoras/web-como-extensiones.md)     | Hoja de ruta 0.2.0–0.4.0: web en CLI (`D317`–`D319`), cierres P19 y contrato de runtime (`E1`–`E9`).                   |
+| [`mejoras/webui.md`](mejoras/webui.md)                                   | `@rorqual/webui` como base general: frontera sin chat, capas ortogonales, subpaths tipados (`D320`) y pendientes.      |
+| [`mejoras/perfil-chat.md`](mejoras/perfil-chat.md)                       | Propuesta del perfil `chat`: conversación sin workspace, lectura web acotada y postura sin scratch (CH1–CH5).          |
+| [`mejoras/web-search.md`](mejoras/web-search.md)                         | Propuesta de `web_search` transversal a los perfiles: contrato, backends, server tools y política (WS1–WS5).           |
+| [`mejoras/eval-agente.md`](mejoras/eval-agente.md)                       | Propuesta de eval general del agente: tareas ocultas, métricas y presupuesto (EA1–EA6).                                |
+| [`mejoras/api-publica.md`](mejoras/api-publica.md)                       | Propuesta de API pública y contratos del SDK: mapa de superficie, `createAgent`, docs y prueba de exports (API1–API4). |
 
 ## Historia
 

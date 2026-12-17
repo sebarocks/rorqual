@@ -3,7 +3,7 @@
 | Campo        | Valor                                                       |
 | ------------ | ----------------------------------------------------------- |
 | Estado       | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito       | D1–D324.                                                    |
+| Ámbito       | D1–D326.                                                    |
 | Fuente       | `development-log.md` y los documentos de cada frente.       |
 
 Cada decisión se lee aquí, ordenada por etapa y por identificador. El log solo las menciona.
@@ -3047,3 +3047,127 @@ en Deno, Node y Bun.
 pre-1.0 en el comportamiento de `--execution-mode` cuando se usa como techo implícito y en el
 rechazo de sesiones que antes se abrían. No cambia el formato `.jsonl` ni la versión del paquete. Se
 anuncia en `docs/versiones.md` y en el `CHANGELOG` al publicarse.
+
+## Posicionamiento SDK-first y camino dorado web-a2ui (D325)
+
+**D325 · Rorqual se posiciona como harness/SDK embebible primero; `web-a2ui` es el camino dorado
+para usarlo y usarlo en el desarrollo de sí mismo, `web-basic` la alternativa minimalista, ACP la
+integración con editores, CLI la superficie de automatización y A2UI el diferenciador. El camino
+dorado debe funcionar al mismo nivel en Deno, Node y Bun.** (aceptada)
+
+**Contexto.** El README presenta a la vez una librería embebible y un CLI de código; el repo tiene
+SDK, servicios y clientes web, y ACP está cerrado y validado contra un editor. ACP resuelve el uso
+sin UI propia, pero no ejerce el potencial completo del harness: el protocolo no tiene `fork`, el
+modo se fija al crear la sesión, el cliente no elige modelo, los MCP del cliente se ignoran y no hay
+imágenes ni audio. Los clientes web ejercitan sesiones, streaming, tools, aprobaciones, perfiles,
+subagentes, MCP, extensiones y A2UI, y además usan `@rorqual/webui`, que forma parte de la oferta
+SDK. Faltaba fijar cuál era la superficie de referencia y el recorrido que la valida.
+
+**Alternativas.** (1) SDK-first con ACP como camino dorado: barato porque ACP ya está hecho, pero no
+valida A2UI, la UI ni la mayoría de las superficies del harness y obliga a depender del editor.
+(2) CLI-first: compite de frente con agentes de código maduros y arrastra el roadmap hacia UX y
+soporte de sistema operativo. (3) SDK-first con `web-a2ui` como camino dorado, `web-basic` como
+alternativa minimalista, ACP como integración de editor y CLI como automatización. Se adopta (3).
+
+**Decisión.**
+
+- **Jerarquía de producto.** SDK/harness embebible primero; `web-a2ui` como camino dorado de uso y
+  dogfooding; `web-basic` como alternativa minimalista; ACP como integración con editores; CLI como
+  superficie de automatización; A2UI y `@rorqual/webui` como diferenciador y base para quien
+  construye su propia interfaz, no como identidad única del producto.
+- **Tres runtimes equivalentes.** El camino dorado se define y verifica al mismo nivel en Deno,
+  Node y Bun. No hay un runtime canónico distinto de los otros para este recorrido.
+- **Puerta del camino dorado.** Se acepta si se cumple este recorrido: (1) arranque limpio con el
+  CLI publicado y `rorqual web-a2ui` sin pasos manuales adicionales, con onboarding de proveedor
+  desde la web si falta; (2) sesión sobre el repositorio de Rorqual con el perfil `a2ui`, el modo de
+  ejecución y el modelo elegibles desde la interfaz; (3) tarea real con lectura, edición y
+  ejecución de pruebas, con streaming, tool calls, aprobaciones y al menos una superficie
+  generada con `render_ui`; (4) cancelar un run, recargar la página y reabrir la sesión después de
+  reiniciar el proceso sin perder el historial; (5) ver los cambios y el resultado de las pruebas
+  desde la web sin abrir una terminal; (6) usar ese recorrido para un cambio real en Rorqual y
+  registrar como `P` o propuesta las fricciones.
+- **Fuera de la puerta.** Paridad visual con otros productos, móvil, todos los componentes A2UI y
+  detalles de tema o configuración que no bloqueen el recorrido. `web-basic` se mantiene y se prueba,
+  pero no es el objetivo de nuevas capacidades salvo que el camino dorado lo pida. ACP se conserva
+  como integración de editor, sin ampliar su alcance para cubrir lo que el camino dorado ya cubre.
+- **Dogfooding.** El uso de `web-a2ui` para desarrollar Rorqual es un criterio de validación real,
+  no una prueba automática más; las fricciones relevantes se registran como deuda o propuesta y no
+  se exige que cualquier carencia de UI bloquee un release.
+
+**Documentación requerida al reflejar la decisión.** El README y la presentación del repositorio
+deben ordenar la propuesta como SDK/harness primero y explicar el papel de `web-a2ui`, `web-basic`,
+ACP y CLI. `docs/uso.md` debe presentar `web-a2ui` como recorrido de referencia y `web-basic` como
+alternativa minimalista, sin fijar Deno como runtime preferente.
+
+**Consecuencias y lo que se asume.** Se acepta invertir en la UI de `web-a2ui` hasta que el bucle de
+dogfooding sea fiable, aunque la UI no compita en pulido; A2UI y `@rorqual/webui` ganan prioridad
+como parte del producto y no solo como muestra. La verificación del camino dorado cuesta más porque
+se exige en tres runtimes. ACP no desaparece ni se degrada, pero no absorbe el trabajo de UI. No hay
+cambio de código en este registro: la decisión queda aceptada para el cambio que la implemente.
+
+**Verificación (pendiente de implementación).** Recorrido completo de la puerta en Deno, Node y Bun;
+smoke CDP de onboarding y de la sesión en `web-a2ui` donde sea automatizable; registro del
+dogfooding real sobre el repositorio; comprobación de que `web-basic` sigue funcionando y de que ACP
+no se rompe. Sin cambio de formato de sesión, de API pública ni de paquetes en este registro.
+
+**Compatibilidad.** La decisión es de posicionamiento y prioridades; no cambia contratos, formato de
+sesión ni paquetes. Las eventuales mejoras del camino dorado seguirán la política de compatibilidad
+de cada superficie.
+
+## Núcleo estable, superficies en evolución y versionado en bloque (D326)
+
+**D326 · El núcleo estable es la librería publicada y los formatos persistentes; A2UI y
+`@rorqual/webui` quedan en evolución, las superficies de aplicación conservan su política y todos
+los paquetes se versionan en bloque.** (aceptada)
+
+**Contexto.** D325 fija el posicionamiento SDK/harness-first. La política de compatibilidad de la
+serie 0.x ya permite rupturas en `MINOR` con aviso y migración, pero no había una clasificación de
+qué parte del producto debe tratarse como núcleo estable. El consumidor de la librería tiene que
+poder saber qué superficie puede usar con confianza y qué otra puede moverse con más frecuencia;
+sin esa frontera, la política de versionado se queda en una intención. La API pública del SDK aún
+está por definir en [`mejoras/api-publica.md`](mejoras/api-publica.md).
+
+**Alternativas.** (1) Estabilidad solo en la práctica, sin clasificación explícita. (2) Declarar
+estable todo lo publicado, incluidos A2UI y `@rorqual/webui`. (3) Declarar núcleo estable solo la
+librería publicada y los formatos persistentes, con las superficies de aplicación en su política y
+A2UI/`@rorqual/webui` en evolución; versiones independientes por paquete. (4) La misma
+clasificación de la opción 3 con versionado en bloque de toda la familia. Se adopta (4).
+
+**Decisión.**
+
+- **Núcleo estable.** La librería publicada —`@rorqual/stroma`, `@rorqual/harness` (raíz y futuro
+  subpath `./agent`), los paquetes de plataforma, `@rorqual/providers` y `@rorqual/sandbox`— y los
+  formatos persistentes de sesión y perfil. En esta superficie, un `PATCH` es compatible y una
+  ruptura exige `MINOR`, aviso, documentación y migración cuando toque datos, según la política de
+  [`metodologia.md`](metodologia.md) §8.
+- **Superficies de aplicación.** CLI, HTTP/SSE, ACP y los clientes web mantienen la política de
+  compatibilidad de su superficie documentada; no se presentan como parte del núcleo estable del
+  SDK.
+- **En evolución.** El contrato y el kit A2UI y los subpaths de `@rorqual/webui` pueden cambiar con
+  más frecuencia. Los cambios que afecten a consumidores se anuncian y se documentan cuando
+  corresponda, pero no se promete estabilidad de SDK sobre ellos por ahora.
+- **Versionado en bloque.** Todos los paquetes publicados de la familia comparten versión y se
+  publican juntos. No se introducen versiones independientes por paquete; el mapa de paquetes y
+  `deno task check:version` siguen siendo la fuente de esa igualdad.
+- **Alcance temporal.** La serie `0.MINOR.PATCH` sigue siendo el marco de trabajo; no se fija una
+  meta de versión ni una fecha para cambiar este esquema.
+- **Documentación futura.** Cuando se actualice [`docs/versiones.md`](../docs/versiones.md), debe
+  publicar esta clasificación y la regla de versionado en bloque. La propuesta de API pública del
+  SDK debe apoyarse en ella para delimitar qué se promete.
+
+**Consecuencias y lo que se asume.** Un consumidor puede distinguir la superficie de librería y los
+formatos que tiene derecho a esperar estables de las piezas que siguen moviéndose. A2UI y
+`@rorqual/webui` conservan libertad para evolucionar y el camino dorado `web-a2ui` sigue usándolos.
+Todo el tooling de release mantiene una sola versión, a cambio de no poder publicar una pieza
+experimental por separado sin revisar esa decisión. No cambia la política de deprecación ni la
+necesidad de migrar formatos. No hay cambio de código en este registro.
+
+**Verificación (pendiente de implementación).** `deno task check:version` y el mapa de paquetes
+mantienen la versión compartida; cuando exista, la prueba de contrato de API de
+[`mejoras/api-publica.md`](mejoras/api-publica.md) debe cubrir la superficie del núcleo estable; las
+migraciones de formato y la documentación de compatibilidad deben actualizarse en los cambios que
+las toquen.
+
+**Compatibilidad.** Es una decisión de clasificación y política; no cambia contratos de código,
+formato de sesión ni versiones en este registro. Las futuras rupturas del núcleo siguen la regla
+anunciada de `MINOR` con aviso y migración.
