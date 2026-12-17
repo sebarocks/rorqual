@@ -3315,6 +3315,18 @@ nuevos casos de `launcher/tests/a2ui.test.ts` y `web/tests/a2ui.test.ts`.
 (Deno, Node y Bun), con pruebas actualizadas en `web/tests/calls.test.ts`,
 `web/tests/surfaces.test.ts` y `web/tests/assets.test.ts`.
 
+## Propuestas de perfil `chat` y búsqueda web `web_search`
+
+- **Perfil `chat` (`dev-docs/mejoras/perfil-chat.md`).** Propuesta no comprometida para una
+  composición y perfil sembrado sin workspace, sin `fs`, sin `shell`, sin `AGENTS.md` de proyecto y
+  sin scratch temporal en v1, con `environment` solo de fecha y lectura web acotada (`http_fetch` y
+  `web_search` cuando exista); fija preguntas abiertas **CH1–CH5**.
+- **Búsqueda web transversal (`dev-docs/mejoras/web-search.md`).** Propuesta no comprometida para
+  dotar de `web_search` a los perfiles con capacidades (`dev`, `a2ui`, `creator` y futuro `chat`),
+  comparando server tools de proveedor, servicio pluggable sobre `WebFetchPort` y MCP, con clase de
+  aprobación propia `web.search` y preguntas abiertas **WS1–WS5**.
+- **Índice (`dev-docs/README.md`).** Se enlazan ambas propuestas en la tabla de notas y propuestas.
+
 ## Metodología simplificada y registro único de deuda
 
 - **Método.** [`metodologia.md`](metodologia.md) se alinea con la práctica: se retiran los frentes y
@@ -3336,3 +3348,25 @@ nuevos casos de `launcher/tests/a2ui.test.ts` y `web/tests/a2ui.test.ts`.
 `AGENTS.md`, `README.md`, `dev-docs/README.md`, `dev-docs/confianza.md`, `dev-docs/deuda.md` y
 `dev-docs/metodologia.md`, `git diff --check` limpio y enlaces relativos comprobados. No hay cambio
 de código, contrato ni formato persistente. El log se añade sin reformatear entradas anteriores.
+
+## Propuesta de evaluación general del agente
+
+- **Evaluación general (`dev-docs/mejoras/eval-agente.md`).** Propuesta no comprometida de
+  evaluación de extremo a extremo (tarea × modelo/proveedor × perfil/composición × repetición) con
+  workspace y home aislados, comprobaciones ocultas, presupuesto y métricas de éxito, coste,
+  seguridad y fiabilidad de sesión; opt-in fuera de `verify`, con preguntas abiertas **EA1–EA6**.
+  Se distingue de P49, que cubre la autoría de extensiones, y propone compartir runner si se adopta.
+- **Índice (`dev-docs/README.md`).** Se enlaza junto a las propuestas de perfil `chat` y
+  `web_search`.
+
+## Techo de modo de ejecución por despliegue (D324)
+
+- **Decisión aceptada.** [`decisiones.md`](decisiones.md) registra D324 con el contrato completo:
+  `--max-execution-mode`, el techo derivado de `--execution-mode`, el error de uso por conflicto de
+  flags, el recorte con aviso de los defaults de perfil, el `403 mode_exceeds_ceiling` de las
+  peticiones explícitas previo al `501` del backend, el `GET /execution-modes` enriquecido y las
+  sesiones bloqueadas sin tocar el `.jsonl`. No hay cambio de código en este registro.
+- **Documentación pendiente.** Al implementar, `docs/uso.md` y `docs/capacidades.md` deben explicar
+  la jerarquía `read-only < workspace-write < full` y la lógica de restricciones del techo;
+  `dev-docs/confianza.md` debe reemplazar «El selector no es un tope» por la política nueva y
+  `docs/versiones.md` debe anotar el cambio de comportamiento de `--execution-mode`.

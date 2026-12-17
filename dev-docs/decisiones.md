@@ -3,7 +3,7 @@
 | Campo        | Valor                                                       |
 | ------------ | ----------------------------------------------------------- |
 | Estado       | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito       | D1–D321.                                                    |
+| Ámbito       | D1–D324.                                                    |
 | Fuente       | `development-log.md` y los documentos de cada frente.       |
 
 Cada decisión se lee aquí, ordenada por etapa y por identificador. El log solo las menciona.
@@ -2975,3 +2975,75 @@ congeladas y replay cronológico) y `web/tests/assets.test.ts`, más `deno task 
 
 **Compatibilidad.** Puramente visual y de cliente en `@rorqual/web-a2ui`; sin cambios en el
 protocolo A2UI, el host, las rutas HTTP ni el formato `.jsonl`.
+
+## Techo de modo de ejecución por despliegue (D324)
+
+**D324 · El despliegue fija un techo de modo de ejecución con `--max-execution-mode`: las peticiones
+explícitas que lo superan fallan cerradas con `mode_exceeds_ceiling` (403), las sesiones existentes
+con un modo mayor quedan bloqueadas sin tocar su `.jsonl`, y el perfil solo puede recortar su
+default con aviso.** (aceptada)
+
+**Contexto.** `--execution-mode` fija el default de las sesiones nuevas, no un máximo. `POST
+/sessions` acepta `{ mode }` de cualquier principal autenticado y no lo compara con el arranque; el
+perfil vive en el home del usuario y no es límite del operador. Un cliente con cookie o bearer puede
+crear una sesión `full` aunque el proceso se arrancara en `read-only`, como reconoce
+`dev-docs/confianza.md` §5. La jerarquía de modos es `read-only < workspace-write < full`; el techo
+debe ser una política del host y no una opción del perfil.
+
+**Alternativas.** (1) Mantener `--execution-mode` como default sin techo. (2) Añadir un techo con
+default `full` siempre, que solo protege si el operador lo activa. (3) Añadir `--max-execution-mode`
+cuyo default derive de `--execution-mode`, con fallo cerrado en peticiones explícitas, recorte con
+aviso en defaults de perfil y bloqueo de sesiones existentes por encima. Se adopta (3).
+
+**Decisión.**
+
+- **Flag y precedencia.** `--max-execution-mode` acepta `read-only`, `workspace-write` o `full`; si no
+  se indica, el techo es el valor resuelto de `--execution-mode`. Si ambos flags se indican y
+  `execution-mode > max-execution-mode`, es un error de uso con salida 2 antes de montar nada. Si
+  solo se indica `--max-execution-mode`, el default implícito se recorta al techo con aviso; si el
+  perfil fija un modo mayor que el techo, se recorta al techo con aviso y el perfil no puede
+  elevarlo.
+- **Fallo en peticiones explícitas.** Un `mode` explícito por encima del techo falla cerrado con
+  `mode_exceeds_ceiling`, HTTP 403. La comprobación del techo ocurre antes que la de disponibilidad
+  del backend (501). No hay recorte silencioso para una petición explícita.
+- **HTTP.** `GET /execution-modes` publica el techo como campo nuevo y mantiene el formato actual,
+  incluido `available: false` para los modos que el cliente no debe ofrecer; informa del default
+  efectivo. `POST /sessions` sigue acotado a la sesión: el cuerpo mantiene solo `mode` y `model`,
+  sin default ni techo del host, y solo valida un `mode` explícito contra el techo.
+- **Sesiones existentes.** Si el modo almacenado en una sesión supera el techo vigente, `open`,
+  `run`, `reload`, `fork` y `clone` fallan con `403 mode_exceeds_ceiling`; `list`, `view` y `delete`
+  siguen funcionando y exponen la sesión como bloqueada, con
+  `blocked: { reason: "mode_exceeds_ceiling", mode, ceiling }`. El `.jsonl` no se modifica y el
+  formato no sube de versión.
+- **Cobertura.** La regla se aplica en CLI, HTTP, clientes web, ACP y subagentes; la UI puede ocultar
+  opciones, pero el servidor es quien decide. El techo no es un sandbox: si el modo es permitido
+  pero el backend no puede aplicarlo, sigue fallando el backend (501). El modo sigue siendo inmutable
+  en la sesión; no se abre el cambio en caliente.
+- **Documentación requerida al implementar.** Explicar en `docs/uso.md` la jerarquía
+  `read-only < workspace-write < full`, el flag `--max-execution-mode`, la precedencia entre perfil,
+  `--execution-mode` y techo, el recorte con aviso, el error de uso de flags, el 403 de peticiones
+  explícitas y la señal `blocked` de sesiones existentes. En `docs/capacidades.md` debe quedar claro
+  que el techo no sustituye al sandbox y cómo se combina con la disponibilidad del backend.
+  Sustituir en `dev-docs/confianza.md` la frase «El selector no es un tope» por la política nueva.
+  Anotar en `docs/versiones.md` el cambio de comportamiento cuando `--execution-mode` deje de ser
+  solo un default.
+
+**Consecuencias y lo que se asume.** Un despliegue puede limitar de forma real el modo de sus
+sesiones sin confiar en el cliente ni en el perfil; el caso por defecto (sin flags, `full`) no
+cambia. Un arranque con `--execution-mode` menor que `full` pasa a limitar también a los clientes,
+cambio de comportamiento que se anuncia en `docs/versiones.md`. Las sesiones existentes con un modo
+mayor quedan visibles pero no ejecutables hasta que el operador suba el techo o las elimine. No hay
+techo por usuario o tenant, no cambia la inmutabilidad del modo y no se implementa ahora: la
+decisión queda aceptada como contrato para el cambio que la implemente.
+
+**Verificación (pendiente de implementación).** Matriz de resolución de flags y perfil (default,
+recorte con aviso, error de uso con salida 2); `POST /sessions` con `mode` explícito por encima del
+techo devuelve 403 antes del 501 de backend; `list`/`view`/`delete` funcionan con sesiones
+bloqueadas y `open`/`run`/`reload`/`fork`/`clone` devuelven 403 sin modificar el `.jsonl`;
+`GET /execution-modes` conserva `available: false` y publica el techo; prueba con cookie y bearer y
+en Deno, Node y Bun.
+
+**Compatibilidad.** Aditiva en el flag, el campo del endpoint y la señal `blocked`; rupturista
+pre-1.0 en el comportamiento de `--execution-mode` cuando se usa como techo implícito y en el
+rechazo de sesiones que antes se abrían. No cambia el formato `.jsonl` ni la versión del paquete. Se
+anuncia en `docs/versiones.md` y en el `CHANGELOG` al publicarse.
