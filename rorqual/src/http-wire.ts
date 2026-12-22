@@ -37,6 +37,8 @@ const STATUS_BY_CODE: Readonly<Record<string, number>> = {
   unknown_provider: 400,
   unknown_model: 400,
   dialect_unsupported: 400,
+  // El techo de ejecución del despliegue es una política del host, no una entrada inválida.
+  mode_exceeds_ceiling: 403,
   // Transporte de la superficie (antes en el runtime HTTP, D68).
   unauthorized: 401,
   rate_limited: 429,

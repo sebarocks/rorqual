@@ -777,6 +777,43 @@ Deno.test("launch: un modo sin backend falla cerrado con la acción", async () =
   assertEquals(text.includes("--execution-mode full"), true)
 })
 
+Deno.test("launch: el recorte al techo avisa por diagnostics y --show publica el techo (D324)", async () => {
+  const lines: string[] = []
+  const diagnostics: string[] = []
+  const ports = basePorts({
+    output: (line: string) => void lines.push(line),
+    diagnostics: (line: string) => void diagnostics.push(line),
+  })
+  const code = await launch({
+    ...common,
+    argv: ["--show", "repl", "--max-execution-mode", "workspace-write"],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 0)
+  assertEquals(diagnostics.some((line) => line.includes("techo")), true)
+  const text = lines.join("\n")
+  assertEquals(text.includes("execution-mode=workspace-write"), true)
+  assertEquals(text.includes("max-execution-mode=workspace-write"), true)
+})
+
+Deno.test("launch: --execution-mode por encima del techo sale 2 antes de montar (D324)", async () => {
+  const ports = basePorts()
+  const code = await launch({
+    ...common,
+    argv: [
+      "repl",
+      "--execution-mode",
+      "full",
+      "--max-execution-mode",
+      "read-only",
+    ],
+    ports,
+    driver: unreachable,
+  })
+  assertEquals(code, 2)
+})
+
 Deno.test("launch: el motivo del probe viaja al arranque", async () => {
   const ports = basePorts()
   const code = await launch({

@@ -49,7 +49,7 @@ export interface ModeRegistryInput<P extends LauncherPorts> {
 }
 
 const FLAG_NAME = /^[a-z][a-z0-9-]{0,63}$/
-const ROOT_FLAGS = new Set(["sessions", "execution-mode", "local", "json"])
+const ROOT_FLAGS = new Set(["sessions", "execution-mode", "max-execution-mode", "local", "json"])
 const FLAG_KINDS = new Set(["boolean", "string", "number", "list"])
 
 /**

@@ -177,6 +177,7 @@ export type {
   SandboxVerdict,
   SequencedEvent,
   Session,
+  SessionBlocked,
   SessionCreateOptions,
   SessionEntryInfo,
   SessionInfo,

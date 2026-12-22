@@ -3,6 +3,27 @@
 Guía de cambios de compatibilidad y migración entre releases de Rorqual. El detalle técnico por
 release está en [`../CHANGELOG.md`](../CHANGELOG.md).
 
+## Sin publicar
+
+### `--execution-mode` también fija el techo de ejecución
+
+Anteriormente `--execution-mode` solo fijaba el default de las sesiones nuevas: un cliente
+autenticado podía crear una sesión con un modo mayor. Ahora, si no se indica
+`--max-execution-mode`, el techo del despliegue es el modo de ejecución resuelto. Arrancar con
+`--execution-mode read-only` o `--execution-mode workspace-write` rechaza las peticiones
+explícitas que lo superan con `403 mode_exceeds_ceiling` y bloquea las sesiones existentes con un
+modo mayor, sin modificar su `.jsonl`.
+
+- Sin flags el default sigue siendo `full` y no cambia nada.
+- Para mantener un default bajo y permitir modos superiores, indica un techo explícito:
+  `--execution-mode workspace-write --max-execution-mode full`.
+- Un `--execution-mode` explícito por encima de `--max-execution-mode` es un error de uso con
+  salida 2.
+- Los modos por encima del techo aparecen con `available: false` en `GET /execution-modes`, que
+  publica además el campo `ceiling`.
+
+El formato de sesión no cambia y no hay migración de datos.
+
 ## De `0.2.1` a `0.2.2`
 
 ### Permisos portables del CLI en Deno

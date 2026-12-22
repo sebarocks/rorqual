@@ -89,8 +89,26 @@ Windows):
 - `--local` mueve sesiones, extensiones y reglas a `<workspace>/.rorqual`. No cambia el home de
   perfiles, proveedores ni credenciales.
 - `--sessions <dir>` fija la raíz de sesiones.
-- `--execution-mode <read-only|workspace-write|full>` fija el modo de las sesiones nuevas.
+- `--execution-mode <read-only|workspace-write|full>` fija el modo por defecto de las sesiones
+  nuevas. Si no se indica `--max-execution-mode`, también fija el techo del despliegue.
+- `--max-execution-mode <read-only|workspace-write|full>` fija el techo de ejecución. El orden de
+  alcance es `read-only < workspace-write < full`: una petición explícita por encima del techo se
+  rechaza con `403 mode_exceeds_ceiling` y una sesión existente con un modo mayor queda bloqueada.
 - `--approve-all` pone las sesiones nuevas en modo automático de aprobación.
+
+La precedencia del modo por defecto es flag `--execution-mode`, luego el perfil y luego `full`. El
+techo sale de `--max-execution-mode`; sin ese flag es el modo de ejecución ya resuelto (incluido el
+del perfil si la línea no dio uno). Si el default del perfil o el implícito supera el techo, se
+recorta al techo con un aviso; el perfil no puede elevar el techo. Pasar a la vez
+`--execution-mode` por encima de `--max-execution-mode` es un error de uso con salida 2.
+
+`--execution-mode` y `--max-execution-mode` no abren sesiones existentes por encima del techo: el
+`.jsonl` no se modifica. `GET /execution-modes` publica el default efectivo, el techo y cada modo
+con `available`; los modos por encima del techo o sin backend se marcan `available: false`. Las
+sesiones bloqueadas siguen apareciendo en `list` y `view` con
+`blocked: { reason: "mode_exceeds_ceiling", mode, ceiling }` y se pueden eliminar, pero `open`,
+`run`, `reload`, `fork` y `clone` fallan cerrados. El techo no sustituye al sandbox: si el modo está
+permitido pero ningún backend lo aplica, el alta sigue fallando con `501`.
 
 Un **perfil** es un archivo del home que elige una composición y fija sus opciones. Un home nuevo
 siembra `dev`, `minimal`, `creator` y `a2ui`; no se pisan si ya existen. El formato vigente es v2:

@@ -125,10 +125,10 @@ export function createApi(options) {
       })
     },
     /**
-     * `GET /execution-modes` — `{ default, modes: [{ mode, available, enforcement?, backend? }] }`.
+     * `GET /execution-modes` — `{ default, ceiling, modes: [{ mode, available, enforcement?, backend? }] }`.
      *
-     * Los modos que este despliegue puede aplicar. Un modo con `available: false` no se ofrece:
-     * el alta fallaría cerrada.
+     * Los modos que este despliegue puede aplicar bajo su techo. Un modo con `available: false` no
+     * se ofrece: el alta fallaría cerrada.
      */
     executionModes: () => request("/execution-modes"),
     /**

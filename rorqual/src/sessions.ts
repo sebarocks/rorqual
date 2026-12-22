@@ -24,6 +24,7 @@ import type {
   Reversibility,
   SandboxBackend,
   Session,
+  SessionBlocked,
   SessionCreateOptions,
   SessionEntryInfo,
   SessionInfo,
@@ -105,6 +106,14 @@ export interface SessionStoreOptions {
    * se vuelve a validar al abrir, así que reabrir una sesión no la degrada a este default.
    */
   readonly mode?: ExecutionMode
+  /**
+   * Techo de ejecución del despliegue (D324). Por defecto, el mismo que `mode`.
+   *
+   * Una petición explícita por encima del techo falla cerrada con `mode_exceeds_ceiling` antes de
+   * consultar el backend; una sesión existente con un modo mayor queda visible pero bloqueada.
+   * El techo es una política del proceso y no se escribe en el `.jsonl`.
+   */
+  readonly ceiling?: ExecutionMode
   /**
    * Workspace con el que nacen las sesiones que crea este store (D119).
    *
@@ -439,12 +448,19 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
   const plan = options.plan
   const planAvailable = options.planAvailable
   const approvalMode = readApprovalMode(options.approvalMode)
-  const defaultContainment = resolveContainment(options.mode ?? "full", sandbox)
+  const defaultMode = readExecutionMode(options.mode ?? "full")
+  const ceiling = options.ceiling === undefined ? defaultMode : readExecutionMode(options.ceiling)
+  if (modeIndex(ceiling) < modeIndex(defaultMode)) {
+    throw new TypeError(
+      `execution ceiling "${ceiling}" cannot be below the default execution mode "${defaultMode}"`,
+    )
+  }
+  const defaultContainment = resolveContainment(defaultMode, sandbox)
   // D88: la composición falla donde se declara, no en la primera ejecución.
   if (defaultContainment === undefined) {
     throw new HarnessError(
       "not_implemented",
-      `Execution mode "${options.mode ?? "full"}" is not available: no sandbox backend applies it`,
+      `Execution mode "${defaultMode}" is not available: no sandbox backend applies it`,
     )
   }
 
@@ -464,6 +480,7 @@ export function sessionStoreComponent(options: SessionStoreOptions): Component {
         fileSystem,
         approvalRules,
         defaultContainment,
+        ceiling,
         sandbox,
         defaultWorkspace,
         defaultProfile,
@@ -546,6 +563,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   readonly #fileSystem: SessionFileSystem
   readonly #approvalRules: ApprovalRuleStore | undefined
   readonly #defaultContainment: ContainmentService
+  readonly #ceiling: ExecutionMode
   readonly #sandbox: SandboxBackend | undefined
   readonly #defaultWorkspace: string | undefined
   /**
@@ -589,6 +607,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     fileSystem: SessionFileSystem,
     approvalRules: ApprovalRuleStore | undefined,
     defaultContainment: ContainmentService,
+    ceiling: ExecutionMode,
     sandbox: SandboxBackend | undefined,
     defaultWorkspace: string | undefined,
     profile: string | undefined,
@@ -610,6 +629,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#fileSystem = fileSystem
     this.#approvalRules = approvalRules
     this.#defaultContainment = defaultContainment
+    this.#ceiling = ceiling
     this.#sandbox = sandbox
     this.#defaultWorkspace = defaultWorkspace
     this.#profile = profile
@@ -724,9 +744,11 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     const workspace = options.workspace === undefined
       ? this.#defaultWorkspace
       : readOptionalName(options.workspace, "workspace")
-    const containment = options.mode === undefined
+    const requestedMode = options.mode === undefined ? undefined : readExecutionMode(options.mode)
+    if (requestedMode !== undefined) this.#assertModeWithinCeiling(requestedMode)
+    const containment = requestedMode === undefined
       ? this.#defaultContainment
-      : resolveContainment(readExecutionMode(options.mode), this.#sandbox)
+      : resolveContainment(requestedMode, this.#sandbox)
     // Un modo pedido para una sesión que ningún backend aplica no se degrada: falla el alta.
     if (containment === undefined) {
       throw new HarnessError(
@@ -792,6 +814,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#assertLive()
     const entry = this.#sessions.get(id)
     if (!entry) return undefined
+    this.#assertWithinCeiling(entry)
     // Los servidores MCP son de la apertura, no del archivo: se refrescan antes de montar y no
     // tocan una sesión ya montada, que conserva los que tenía (M23, D188).
     if (entry.managed === undefined && options.mcpServers !== undefined) {
@@ -823,6 +846,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
     this.#assertLive()
     const entry = this.#sessions.get(id)
     if (!entry) throw new HarnessError("not_found", `Unknown session: ${id}`)
+    this.#assertWithinCeiling(entry)
     if (entry.profile === undefined) {
       throw new HarnessError("invalid_input", `Session ${id} has no profile to reload`)
     }
@@ -888,6 +912,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
    */
   #containmentFor(entry: SessionEntry): ContainmentService {
     const mode = entry.mode ?? this.#defaultContainment.mode
+    this.#assertModeWithinCeiling(mode)
     const containment = resolveContainment(mode, this.#sandbox)
     if (containment === undefined) {
       throw new HarnessError(
@@ -900,14 +925,18 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
 
   list(): readonly SessionInfo[] {
     return [...this.#sessions.values()]
-      .map(({ id, createdAt, workspace, profile, model, catalog }) => ({
-        id,
-        createdAt,
-        ...(workspace === undefined ? {} : { workspace }),
-        ...(profile === undefined ? {} : { profile }),
-        ...(model === undefined ? {} : { model }),
-        ...(catalog === undefined ? {} : { catalog }),
-      }))
+      .map((entry) => {
+        const blocked = this.#blockedOf(entry)
+        return {
+          id: entry.id,
+          createdAt: entry.createdAt,
+          ...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),
+          ...(entry.profile === undefined ? {} : { profile: entry.profile }),
+          ...(entry.model === undefined ? {} : { model: entry.model }),
+          ...(entry.catalog === undefined ? {} : { catalog: entry.catalog }),
+          ...(blocked === undefined ? {} : { blocked }),
+        }
+      })
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
   }
 
@@ -929,8 +958,11 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   executionModes(): ExecutionModesReport {
     return {
       defaultMode: this.#defaultContainment.mode,
+      ceiling: this.#ceiling,
       modes: EXECUTION_MODES.map((mode) => {
-        const containment = resolveContainment(mode, this.#sandbox)
+        const containment = exceedsCeiling(mode, this.#ceiling)
+          ? undefined
+          : resolveContainment(mode, this.#sandbox)
         return containment === undefined ? { mode, available: false } : {
           mode,
           available: true,
@@ -964,6 +996,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       : approval.auto()
       ? "auto" as const
       : "ask" as const
+    const blocked = this.#blockedOf(entry)
     return {
       id: entry.id,
       createdAt: entry.createdAt,
@@ -991,6 +1024,7 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
       // sesión no pregunta» sin deducirlo de la ausencia de tarjetas.
       ...(approvalMode === undefined ? {} : { approvalMode }),
       ...(containment === undefined ? {} : { containment: containmentReport(containment) }),
+      ...(blocked === undefined ? {} : { blocked }),
     }
   }
 
@@ -1055,7 +1089,9 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
    */
   async fork(id: string, entryId?: string): Promise<ManagedSession> {
     this.#assertLive()
-    if (!this.#sessions.has(id)) throw new HarnessError("not_found", `Unknown session: ${id}`)
+    const source = this.#sessions.get(id)
+    if (!source) throw new HarnessError("not_found", `Unknown session: ${id}`)
+    this.#assertWithinCeiling(source)
     // Una sesión en ejecución tiene el árbol a medias; el conflicto es la respuesta correcta.
     const lease = this.acquire(id)
     try {
@@ -1279,6 +1315,30 @@ class SessionStoreRuntime implements SessionStore, SessionRuns {
   /** Ref efectiva de un alta: la pedida o el default del store (D275). */
   #modelFor(model: ModelRef | undefined): ModelRef | undefined {
     return model === undefined ? this.#defaultModel : assertModelRef(model)
+  }
+
+  #modeOf(entry: SessionEntry): ExecutionMode {
+    return entry.mode ?? this.#defaultContainment.mode
+  }
+
+  #blockedOf(entry: SessionEntry): SessionBlocked | undefined {
+    const mode = this.#modeOf(entry)
+    return exceedsCeiling(mode, this.#ceiling)
+      ? { reason: "mode_exceeds_ceiling", mode, ceiling: this.#ceiling }
+      : undefined
+  }
+
+  #assertWithinCeiling(entry: SessionEntry): void {
+    this.#assertModeWithinCeiling(this.#modeOf(entry))
+  }
+
+  #assertModeWithinCeiling(mode: ExecutionMode): void {
+    if (exceedsCeiling(mode, this.#ceiling)) {
+      throw new HarnessError(
+        "mode_exceeds_ceiling",
+        `Execution mode "${mode}" exceeds the deployment ceiling "${this.#ceiling}"`,
+      )
+    }
   }
 
   /** Hash del snapshot vigente de la ruta del modelo; ausente sin modelo o sin snapshot (M2). */
@@ -2366,6 +2426,15 @@ function isExtensionDeployment(value: unknown): value is ExtensionDeployment {
 }
 
 /** Valida el modo de autorización que el lanzador declara para la vista de sesiones cerradas. */
+/** Orden de los modos de ejecución: el techo compara por índice (D324). */
+function modeIndex(mode: ExecutionMode): number {
+  return EXECUTION_MODES.indexOf(mode)
+}
+
+function exceedsCeiling(mode: ExecutionMode, ceiling: ExecutionMode): boolean {
+  return modeIndex(mode) > modeIndex(ceiling)
+}
+
 function readApprovalMode(value: unknown): "ask" | "auto" | undefined {
   if (value === undefined) return undefined
   if (value !== "ask" && value !== "auto") {

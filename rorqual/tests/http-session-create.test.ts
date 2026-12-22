@@ -36,9 +36,11 @@ Deno.test("GET /execution-modes publica el default y los modos aplicables", asyn
     assertEquals(response.status, 200)
     const body = await response.json() as {
       default: string
+      ceiling: string
       modes: Array<{ mode: string; available: boolean; backend?: string }>
     }
     assertEquals(body.default, "full")
+    assertEquals(body.ceiling, "full")
     // Sin backend de sandbox, solo `full` se aplica; los otros dos se enumeran como no disponibles
     // para que el selector no los ofrezca.
     assertEquals(body.modes.map((entry) => entry.mode), ["read-only", "workspace-write", "full"])

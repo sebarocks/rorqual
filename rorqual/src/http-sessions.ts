@@ -84,6 +84,7 @@ export function sessionRoutesComponent(options: SessionRoutesOptions = {}): Comp
             // no romper un store que no lo implemente: en ese caso solo se declara `full`.
             const report = ctx.sessionStore.executionModes?.() ?? {
               defaultMode: "full" as const,
+              ceiling: "full" as const,
               modes: [{
                 mode: "full" as const,
                 available: true,
@@ -93,6 +94,7 @@ export function sessionRoutesComponent(options: SessionRoutesOptions = {}): Comp
             }
             return wire.json(200, {
               default: report.defaultMode,
+              ceiling: report.ceiling,
               modes: report.modes.map((entry) =>
                 entry.available
                   ? {

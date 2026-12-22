@@ -185,6 +185,9 @@ function showData(
     composition: selection.composition,
     root: {
       executionMode: selection.root.executionMode,
+      ...(selection.root.maxExecutionMode === undefined
+        ? {}
+        : { maxExecutionMode: selection.root.maxExecutionMode }),
       local: selection.root.local === true,
     },
     options,
@@ -378,7 +381,11 @@ export function renderShow(
     `modo: ${data.mode}`,
     `origen: ${data.origin}`,
     `composición: ${data.composition}`,
-    `raíz: execution-mode=${data.root.executionMode} local=${data.root.local === true}`,
+    `raíz: execution-mode=${data.root.executionMode}${
+      data.root.maxExecutionMode === undefined
+        ? ""
+        : ` max-execution-mode=${data.root.maxExecutionMode}`
+    } local=${data.root.local === true}`,
     containmentLine(data.containment),
     ...modelLines(data.model, data.credential),
     `opciones: ${options.join(" ")}`,

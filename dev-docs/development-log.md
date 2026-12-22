@@ -3400,3 +3400,32 @@ de código, contrato ni formato persistente. El log se añade sin reformatear en
   bloque. No hay cambio de código en este registro.
 - **Documentación futura.** `docs/versiones.md` deberá publicar la clasificación y la regla de
   versionado cuando se actualice; la propuesta de API pública se apoya en esta decisión.
+
+## Techo de modo de ejecución por despliegue (D324)
+
+- **Flag y resolución (`launcher/src/args.ts`, `launcher/src/contracts.ts`,
+  `launcher/src/launch.ts`, `launcher/src/compose.ts`, `launcher/src/render.ts`).** Se añade
+  `--max-execution-mode`; sin él el techo es el modo de ejecución resuelto. El conflicto entre
+  `--execution-mode` y el techo es error de uso con salida 2; el default implícito o de perfil por
+  encima del techo se recorta con aviso por diagnóstico, sin que el perfil pueda elevarlo. El
+  techo se transporta a la selección y al store; `--show` lo publica.
+- **Núcleo y HTTP (`rorqual/src/sessions.ts`, `rorqual/src/http-sessions.ts`,
+  `rorqual/src/errors.ts`, `rorqual/src/http-wire.ts`, `rorqual/src/contracts.ts`).** El store
+  rechaza un modo explícito por encima del techo con `mode_exceeds_ceiling` (403) antes de
+  consultar el backend, expone `ceiling` y `available: false` para los modos fuera del techo en
+  `GET /execution-modes`, y marca las sesiones existentes por encima con
+  `blocked: { reason, mode, ceiling }` en `list` y `view`. `open`, `run`, `reload`, `fork` y
+  `clone` fallan cerrados sin tocar el `.jsonl`; `delete` sigue funcionando.
+- **Pruebas.** `rorqual/tests/execution-ceiling.test.ts` cubre el rechazo explícito, el endpoint,
+  las sesiones bloqueadas y el `.jsonl` intacto; `launcher/tests/args.test.ts` y
+  `launcher/tests/launch.test.ts` cubren la matriz de flags, perfil y avisos; el contrato de
+  plataforma añade la comprobación con bearer y cookie para `serve` y `web-basic`, que corre en
+  Deno, Node y Bun.
+- **Documentación.** `docs/uso.md` y `docs/capacidades.md` explican jerarquía, techo y diferencia
+  con el sandbox; `docs/versiones.md` anuncia el cambio de comportamiento de `--execution-mode`;
+  `dev-docs/confianza.md` reemplaza la postura anterior; `CHANGELOG.md` registra el flag y el
+  cambio; `decisiones.md` actualiza el contrato de D324.
+
+**Validación.** `deno task generate:web`, `deno fmt` sobre los archivos tocados, `deno lint` en
+los TypeScript del cambio y `deno task verify` en 0 (Deno, Node y Bun), con pruebas nuevas de
+unidad, contrato HTTP y contrato de plataforma.

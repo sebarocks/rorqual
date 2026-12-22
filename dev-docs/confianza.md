@@ -246,11 +246,16 @@ Queda como trabajo aparte; el selector actual es inmutable al crear a propósito
 preguntas abiertas están en
 [`mejoras/modo-en-caliente.md`](../dev-docs/mejoras/modo-en-caliente.md).
 
-**El selector no es un tope.** `POST /sessions` acepta `{ mode }` de cualquier principal autenticado
-y no lo compara con el `--execution-mode` del despliegue: ese flag es el **default** de las sesiones
-nuevas, no un máximo. Un cliente con cookie o bearer puede crear una sesión `full` aunque el proceso
-se arrancara con otro modo. Si el despliegue necesita un techo, hoy no hay un flag que lo fije; es
-una decisión pendiente, no una promesa de este documento.
+**El selector está acotado por el techo del despliegue (D324).** `--max-execution-mode` fija el
+techo y, sin él, el techo es el modo de ejecución resuelto de `--execution-mode`. La jerarquía es
+`read-only < workspace-write < full`. `POST /sessions` falla cerrado con
+`403 mode_exceeds_ceiling` para un `mode` explícito por encima del techo, y la comprobación ocurre
+antes de la disponibilidad del backend (`501`). El perfil puede recortar su default con aviso, pero
+no elevar el techo. Las sesiones existentes con un modo mayor quedan visibles y bloqueadas sin
+tocar su `.jsonl`; `list`/`view` publican
+`blocked: { reason: "mode_exceeds_ceiling", mode, ceiling }`, `delete` sigue funcionando y
+`open`/`run`/`reload`/`fork`/`clone` fallan con `403`. El techo no es un sandbox: si el modo está
+permitido pero el backend no lo aplica, el alta sigue fallando cerrada.
 
 ## 6. Recomendaciones
 

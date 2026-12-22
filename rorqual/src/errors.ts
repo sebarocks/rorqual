@@ -59,6 +59,8 @@ export const HarnessErrorCode = {
   UNKNOWN_MODEL: "unknown_model",
   /** La ruta declara una credencial y ninguna de sus fuentes la tiene (M0c, D278). */
   MISSING_CREDENTIAL: "missing_credential",
+  /** El modo pedido supera el techo de ejecución del despliegue (D324). */
+  MODE_EXCEEDS_CEILING: "mode_exceeds_ceiling",
 } as const
 
 export type HarnessErrorCode = (typeof HarnessErrorCode)[keyof typeof HarnessErrorCode]

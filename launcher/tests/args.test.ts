@@ -118,6 +118,76 @@ Deno.test("parse: --execution-mode inválido es error de uso", () => {
   assertEquals(error.exitCode, 2)
 })
 
+Deno.test("parse: --max-execution-mode resuelve el techo y recorta el default con aviso (D324)", () => {
+  const onlyMax = parse(["repl", "--max-execution-mode", "workspace-write"], registry)
+  if (onlyMax.kind !== "selection") throw new Error("expected a selection")
+  assertEquals(onlyMax.selection.root.executionMode, "workspace-write")
+  assertEquals(onlyMax.selection.root.maxExecutionMode, "workspace-write")
+  assertEquals(onlyMax.notices?.length, 1)
+  assertEquals(onlyMax.notices?.[0]?.includes("workspace-write"), true)
+
+  const both = parse(
+    ["repl", "--execution-mode", "read-only", "--max-execution-mode", "workspace-write"],
+    registry,
+  )
+  if (both.kind !== "selection") throw new Error("expected a selection")
+  assertEquals(both.selection.root.executionMode, "read-only")
+  assertEquals(both.selection.root.maxExecutionMode, "workspace-write")
+  assertEquals(both.notices, undefined)
+
+  const noMax = parse(["repl", "--execution-mode", "read-only"], registry)
+  if (noMax.kind !== "selection") throw new Error("expected a selection")
+  assertEquals(noMax.selection.root, {
+    executionMode: "read-only",
+    local: false,
+    verbose: false,
+  })
+  assertEquals(noMax.notices, undefined)
+})
+
+Deno.test("parse: --execution-mode por encima del techo es error de uso con salida 2 (D324)", () => {
+  const error = failure([
+    "repl",
+    "--execution-mode",
+    "full",
+    "--max-execution-mode",
+    "read-only",
+  ])
+  assertEquals(error.code, "usage")
+  assertEquals(error.exitCode, 2)
+  assertEquals(error.message.includes("--max-execution-mode"), true)
+})
+
+Deno.test("parse: el perfil no puede elevar el techo y su modo alto se recorta (D324)", () => {
+  const clipped = parse(
+    ["repl", "--max-execution-mode", "workspace-write"],
+    registry,
+    { root: { executionMode: "full" } },
+  )
+  if (clipped.kind !== "selection") throw new Error("expected a selection")
+  assertEquals(clipped.selection.root.executionMode, "workspace-write")
+  assertEquals(clipped.selection.root.maxExecutionMode, "workspace-write")
+  assertEquals(clipped.notices?.[0]?.includes("perfil"), true)
+
+  const explicit = parse(
+    ["repl", "--execution-mode", "read-only", "--max-execution-mode", "workspace-write"],
+    registry,
+    { root: { executionMode: "full" } },
+  )
+  if (explicit.kind !== "selection") throw new Error("expected a selection")
+  assertEquals(explicit.selection.root.executionMode, "read-only")
+  assertEquals(explicit.notices, undefined)
+
+  const below = parse(
+    ["repl", "--max-execution-mode", "workspace-write"],
+    registry,
+    { root: { executionMode: "read-only" } },
+  )
+  if (below.kind !== "selection") throw new Error("expected a selection")
+  assertEquals(below.selection.root.executionMode, "read-only")
+  assertEquals(below.notices, undefined)
+})
+
 Deno.test("parse: un puerto no numérico o fuera de rango es error de uso", () => {
   assertEquals(failure(["serve", "--port", "abc"]).code, "usage")
   assertEquals(failure(["serve", "--port", "70000"]).code, "usage")
@@ -215,6 +285,7 @@ Deno.test("parse: los flags del lanzador son estables", () => {
   assertEquals(ROOT_FLAGS.map((flag) => flag.name), [
     "sessions",
     "execution-mode",
+    "max-execution-mode",
     "approve-all",
     "local",
     "verbose",

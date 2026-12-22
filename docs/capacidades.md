@@ -80,6 +80,17 @@ recordar en el workspace). `/approve`, `/deny`, `/rules` y `/revoke` son la vía
 El backend reporta `full`, `partial` o `none`. Sin backend, solo `full` es aplicable y los modos que
 prometen contención fallan cerrados.
 
+El despliegue puede fijar un techo con `--max-execution-mode`. Los modos se ordenan
+`read-only < workspace-write < full`; una petición explícita por encima del techo recibe
+`403 mode_exceeds_ceiling`, y las sesiones existentes con un modo mayor quedan bloqueadas sin
+cambiar su `.jsonl` (`list` y `view` lo señalan con `blocked`). Sin el flag, el techo es el modo de
+ejecución resuelto, así que arrancar con `--execution-mode read-only` o `workspace-write` ya limita
+a los clientes; `--max-execution-mode` permite separar un default bajo de un techo más alto.
+
+El techo es una política de admisión, no un sandbox. Si un modo está permitido pero el backend no
+puede aplicarlo, el alta sigue fallando cerrada con `501`; el techo solo decide qué modos acepta el
+despliegue, no cuánta contención aplica el sistema operativo.
+
 En Linux el sandbox `bwrap` deja el workspace como única escritura, `/` en solo lectura y `/tmp`
 privado (grado `full`). En Windows 11 24H2+ el backend MXC bloquea la escritura fuera del workspace
 con grado `partial`. Ninguno contiene la red, las lecturas, los artefactos in-process, macOS ni

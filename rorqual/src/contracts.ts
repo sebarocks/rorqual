@@ -1155,6 +1155,21 @@ export interface SessionInfo {
    * Es metadata: permite notar que la metadata del modelo cambió al reabrir, sin reescribir nada.
    */
   readonly catalog?: string
+  /**
+   * Sesión visible pero no ejecutable porque su modo supera el techo del despliegue (D324).
+   *
+   * El `.jsonl` no se modifica: el bloqueo es una política del proceso vigente. `list` y `view`
+   * lo publican y `delete` sigue funcionando; `open`, `run`, `reload`, `fork` y `clone` fallan
+   * cerrados con `mode_exceeds_ceiling`.
+   */
+  readonly blocked?: SessionBlocked
+}
+
+/** Motivo por el que una sesión existente no puede abrirse bajo el techo vigente (D324). */
+export interface SessionBlocked {
+  readonly reason: "mode_exceeds_ceiling"
+  readonly mode: ExecutionMode
+  readonly ceiling: ExecutionMode
 }
 
 /** Frontera de compactación vigente de una sesión (M9). */
@@ -3894,6 +3909,8 @@ export interface ExecutionModeAvailability {
 /** Modos que el despliegue puede aplicar y el default de las sesiones nuevas. */
 export interface ExecutionModesReport {
   readonly defaultMode: ExecutionMode
+  /** Techo vigente del despliegue para las sesiones nuevas y existentes (D324). */
+  readonly ceiling: ExecutionMode
   readonly modes: readonly ExecutionModeAvailability[]
 }
 

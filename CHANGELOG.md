@@ -5,8 +5,23 @@ en `dev-docs/`.
 
 ## Sin publicar
 
+### Añadido
+
+- **Techo de modo de ejecución por despliegue (`D324`).** Nuevo flag `--max-execution-mode`
+  (`read-only < workspace-write < full`). Sin el flag, el techo es el modo de ejecución resuelto; un
+  default de perfil o implícito por encima se recorta con aviso y el perfil no puede elevarlo. Las
+  peticiones explícitas por encima del techo fallan con `403 mode_exceeds_ceiling` antes de
+  consultar el backend, y las sesiones existentes con un modo mayor quedan bloqueadas sin tocar su
+  `.jsonl` (`list`/`view` publican `blocked`, `delete` sigue funcionando y
+  `open`/`run`/`reload`/`fork`/`clone` fallan con `403`). `GET /execution-modes` publica el campo
+  `ceiling` y marca `available: false` para los modos por encima del techo.
+
 ### Cambios
 
+- **`--execution-mode` pasa a fijar también el techo implícito (`D324`).** Un despliegue arrancado
+  con `--execution-mode read-only` o `workspace-write` ya limita a los clientes autenticados en
+  lugar de fijar solo el default de las sesiones nuevas. Sin flags el comportamiento sigue siendo
+  `full`; para separar default y techo se usa `--max-execution-mode`. El formato `.jsonl` no cambia.
 - **Colapsado uniforme de bloques y reubicación de superficies actualizadas en `web-a2ui` (`D323`).**
   Todas las tarjetas de tool (incluida `render_ui`) y los recibos de acción usan la misma fila
   compacta de una línea con resumen truncado y botón `Expandir`/`Contraer`; solo las respuestas de

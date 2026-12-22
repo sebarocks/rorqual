@@ -5,7 +5,7 @@
  * `--help`, `--version`, `--list-modes` y `--show`; el primer token que no empieza por `-` es el
  * modo, y a partir de ahí todo es del modo. La selección es dato y los secretos viajan aparte.
  */
-import { isJsonSerializable, isProfileName } from "@rorqual/harness"
+import { EXECUTION_MODES, isJsonSerializable, isProfileName } from "@rorqual/harness"
 import type { ExecutionMode } from "@rorqual/harness"
 import type {
   Composition,
@@ -47,6 +47,17 @@ export const ROOT_FLAGS: readonly FlagSpec[] = [
       const mode = value as ExecutionMode
       if (mode !== "read-only" && mode !== "workspace-write" && mode !== "full") {
         throw usageError("--execution-mode must be read-only, workspace-write or full")
+      }
+    },
+  },
+  {
+    name: "max-execution-mode",
+    kind: "string",
+    description: "Techo de modo de ejecución; sin él rige el default de ejecución",
+    validate: (value) => {
+      const mode = value as ExecutionMode
+      if (mode !== "read-only" && mode !== "workspace-write" && mode !== "full") {
+        throw usageError("--max-execution-mode must be read-only, workspace-write or full")
       }
     },
   },
@@ -210,8 +221,14 @@ export function parse<P extends LauncherPorts>(
       // selección, que es dato y no lleva la forma en que se imprime.
       const json = rest.includes("--json")
       const flags = rest.filter((token) => token !== "--json")
-      const { selection, secrets } = parseModeFlags(composition, flags, seed)
-      return { kind: "show", selection, secrets, json }
+      const { selection, secrets, notices } = parseModeFlags(composition, flags, seed)
+      return {
+        kind: "show",
+        selection,
+        secrets,
+        json,
+        ...(notices === undefined ? {} : { notices }),
+      }
     }
     throw usageError(`unknown option: ${token}`)
   }
@@ -271,13 +288,19 @@ function parseMode<P extends LauncherPorts>(
 ): Parsed {
   if (tokens.includes("--help")) return { kind: "help", mode: composition.name }
   if (tokens.includes("--json")) throw usageError("--json is only valid with --show")
-  const { selection, secrets } = parseModeFlags(composition, tokens, seed)
-  return { kind: "selection", selection, secrets }
+  const { selection, secrets, notices } = parseModeFlags(composition, tokens, seed)
+  return {
+    kind: "selection",
+    selection,
+    secrets,
+    ...(notices === undefined ? {} : { notices }),
+  }
 }
 
 interface ParsedFlags {
   readonly selection: Selection
   readonly secrets: Secrets
+  readonly notices?: readonly string[]
 }
 
 function parseModeFlags<P extends LauncherPorts>(
@@ -316,7 +339,7 @@ function parseModeFlags<P extends LauncherPorts>(
     provided.set(name, value)
   }
 
-  const root = readRoot(provided, seed)
+  const { root, notices } = readRoot(provided, seed)
   const capabilities = readCapabilities(seed?.capabilities, provided.get("approve-all") === true)
   const options: Record<string, unknown> = {}
   for (const spec of specs) {
@@ -342,14 +365,20 @@ function parseModeFlags<P extends LauncherPorts>(
       `the selection for mode "${composition.name}" is not JSON serializable`,
     )
   }
-  return { selection, secrets: Object.freeze(secrets) }
+  return {
+    selection,
+    secrets: Object.freeze(secrets),
+    ...(notices.length === 0 ? {} : { notices }),
+  }
 }
 
 function readRoot(
   provided: ReadonlyMap<string, unknown>,
   seed?: SelectionSeed,
-): SelectionRoot {
-  const executionMode = ROOT_FLAGS.find((flag) => flag.name === "execution-mode")?.default
+): { readonly root: SelectionRoot; readonly notices: readonly string[] } {
+  const defaultMode = ROOT_FLAGS.find((flag) => flag.name === "execution-mode")?.default as
+    | ExecutionMode
+    | undefined
   const sessions = provided.get("sessions")
   const provider = provided.get("provider")
   const model = provided.get("model")
@@ -379,15 +408,43 @@ function readRoot(
       ...(chosenModel === undefined ? {} : { model: chosenModel }),
       ...(dialect === undefined ? {} : { dialect: String(dialect) }),
     })
-  return {
-    ...(sessions === undefined ? {} : { sessions: String(sessions) }),
-    executionMode: (provided.get("execution-mode") ??
-      seed?.root?.executionMode ??
-      executionMode) as ExecutionMode,
-    local: provided.get("local") === true,
-    verbose: provided.get("verbose") === true,
-    ...(llm === undefined ? {} : { llm }),
+  // El techo es una política del despliegue (D324): un flag explícito por encima es error de uso;
+  // el perfil o el default alto se recortan al techo con aviso y el perfil no puede elevarlo.
+  const flagMode = provided.get("execution-mode") as ExecutionMode | undefined
+  const maxMode = provided.get("max-execution-mode") as ExecutionMode | undefined
+  const profileMode = seed?.root?.executionMode
+  const requested = flagMode ?? profileMode ?? defaultMode ?? "full"
+  const notices: string[] = []
+  let executionMode = requested
+  if (maxMode !== undefined) {
+    if (flagMode !== undefined && modeRank(flagMode) > modeRank(maxMode)) {
+      throw usageError(
+        `--execution-mode ${flagMode} cannot exceed --max-execution-mode ${maxMode}`,
+      )
+    }
+    if (modeRank(requested) > modeRank(maxMode)) {
+      const source = flagMode === undefined && profileMode !== undefined
+        ? `el modo del perfil "${profileMode}"`
+        : `el modo de ejecución implícito "${requested}"`
+      notices.push(`${source} supera el techo "${maxMode}"; se usa "${maxMode}"`)
+      executionMode = maxMode
+    }
   }
+  return {
+    root: {
+      ...(sessions === undefined ? {} : { sessions: String(sessions) }),
+      executionMode,
+      ...(maxMode === undefined ? {} : { maxExecutionMode: maxMode }),
+      local: provided.get("local") === true,
+      verbose: provided.get("verbose") === true,
+      ...(llm === undefined ? {} : { llm }),
+    },
+    notices,
+  }
+}
+
+function modeRank(mode: ExecutionMode): number {
+  return EXECUTION_MODES.indexOf(mode)
 }
 
 /**

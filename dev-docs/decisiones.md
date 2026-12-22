@@ -2981,7 +2981,7 @@ protocolo A2UI, el host, las rutas HTTP ni el formato `.jsonl`.
 **D324 · El despliegue fija un techo de modo de ejecución con `--max-execution-mode`: las peticiones
 explícitas que lo superan fallan cerradas con `mode_exceeds_ceiling` (403), las sesiones existentes
 con un modo mayor quedan bloqueadas sin tocar su `.jsonl`, y el perfil solo puede recortar su
-default con aviso.** (aceptada)
+default con aviso.** (cerrada)
 
 **Contexto.** `--execution-mode` fija el default de las sesiones nuevas, no un máximo. `POST
 /sessions` acepta `{ mode }` de cualquier principal autenticado y no lo compara con el arranque; el
@@ -3033,10 +3033,9 @@ sesiones sin confiar en el cliente ni en el perfil; el caso por defecto (sin fla
 cambia. Un arranque con `--execution-mode` menor que `full` pasa a limitar también a los clientes,
 cambio de comportamiento que se anuncia en `docs/versiones.md`. Las sesiones existentes con un modo
 mayor quedan visibles pero no ejecutables hasta que el operador suba el techo o las elimine. No hay
-techo por usuario o tenant, no cambia la inmutabilidad del modo y no se implementa ahora: la
-decisión queda aceptada como contrato para el cambio que la implemente.
+techo por usuario o tenant y no cambia la inmutabilidad del modo.
 
-**Verificación (pendiente de implementación).** Matriz de resolución de flags y perfil (default,
+**Verificación.** Matriz de resolución de flags y perfil (default,
 recorte con aviso, error de uso con salida 2); `POST /sessions` con `mode` explícito por encima del
 techo devuelve 403 antes del 501 de backend; `list`/`view`/`delete` funcionan con sesiones
 bloqueadas y `open`/`run`/`reload`/`fork`/`clone` devuelven 403 sin modificar el `.jsonl`;

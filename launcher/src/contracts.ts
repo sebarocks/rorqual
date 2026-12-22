@@ -165,6 +165,13 @@ export interface SelectionRoot {
   readonly sessions?: string
   /** Modo de ejecución de las sesiones que crea el store. Por defecto, `full`. */
   readonly executionMode?: ExecutionMode
+  /**
+   * Techo de ejecución fijado con `--max-execution-mode` (D324).
+   *
+   * Sin el flag, el techo es el `executionMode` resuelto. Su presencia en la selección no cambia
+   * el formato del `.jsonl`: es una política del proceso.
+   */
+  readonly maxExecutionMode?: ExecutionMode
   /** `--local`: sesiones, extensiones y reglas bajo `<workspace>/.rorqual` (D119). */
   readonly local?: boolean
   /** `--verbose`: diagnóstico del transporte de proveedores (D303). */
@@ -495,7 +502,13 @@ export type ModeRegistry<P extends LauncherPorts = LauncherPorts> = ReadonlyMap<
 
 /** Resultado de interpretar la línea de comandos. */
 export type Parsed =
-  | { readonly kind: "selection"; readonly selection: Selection; readonly secrets: Secrets }
+  | {
+    readonly kind: "selection"
+    readonly selection: Selection
+    readonly secrets: Secrets
+    /** Avisos de resolución, como el recorte del default al techo (D324). */
+    readonly notices?: readonly string[]
+  }
   | { readonly kind: "help"; readonly mode?: string }
   | { readonly kind: "version" }
   | { readonly kind: "list-modes" }
@@ -506,6 +519,8 @@ export type Parsed =
     readonly secrets: Secrets
     /** Imprime el cierre como JSON en vez de la vista legible (D218). */
     readonly json: boolean
+    /** Avisos de resolución; nunca van al JSON de la presentación. */
+    readonly notices?: readonly string[]
   }
   | {
     /**

@@ -132,6 +132,13 @@ export async function launch<P extends LauncherPorts>(
     return failure.exitCode
   }
 
+  if (
+    (parsed.kind === "selection" || parsed.kind === "show") &&
+    parsed.notices !== undefined
+  ) {
+    for (const notice of parsed.notices) report(`${config.host}: ${notice}`)
+  }
+
   if (parsed.kind === "help") {
     const composition = parsed.mode === undefined ? undefined : registry.get(parsed.mode)
     output(composition === undefined ? renderHelp(registry) : renderModeHelp(composition))
@@ -281,7 +288,11 @@ export async function launch<P extends LauncherPorts>(
       const showSelection = resolveContainment(mode, root.containment) === undefined
         ? {
           ...selection,
-          root: { ...selection.root, executionMode: "full" as const },
+          root: {
+            ...selection.root,
+            executionMode: "full" as const,
+            maxExecutionMode: "full" as const,
+          },
         }
         : selection
       resolved = await resolveComposition(root, showSelection, config.ports, layout)

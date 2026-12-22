@@ -507,6 +507,7 @@ function rootComponents<P extends LauncherPorts>(
       workspace: ports.workspace,
       fileSystem: ports.sessionFileSystem,
       mode: selection.root.executionMode ?? "full",
+      ceiling: selection.root.maxExecutionMode ?? selection.root.executionMode ?? "full",
       // La ref que abre cada sesión: la explícita de la línea de comandos o el default del
       // despliegue. Sin ninguna, la sesión abre y el primer mensaje explica qué configurar (D275).
       ...(storeModel(selection, root) === undefined ? {} : { model: storeModel(selection, root) }),

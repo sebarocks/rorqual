@@ -19,11 +19,14 @@ import {
 } from "@rorqual/launcher"
 import { staticModels } from "@rorqual/harness"
 import type {
+  ContainmentEnforcement,
+  ExecutionMode,
   ExtensionStore,
   ExtensionStoreFactory,
   Llm,
   LlmRequest,
   ProfileReader,
+  SandboxBackend,
   ServeFn,
   SessionFileSystem,
   StdinPort,
@@ -386,6 +389,74 @@ export function runModesContract<P extends LauncherPorts>(
     }
     assertEquals(failure.code, "invalid_selection")
   })
+
+  register(`${host}: el techo de ejecución se aplica con bearer y con cookie (D324)`, async () => {
+    const backend: SandboxBackend = {
+      name: "fake",
+      probeCommand: () => ({ command: "fake-probe", args: [] }),
+      enforcement: (mode: ExecutionMode): ContainmentEnforcement | undefined =>
+        mode === "full" ? "none" : "full",
+      denialSignatures: [],
+      confine: (spec) => ({ command: spec.command, args: spec.args }),
+    }
+    const cappedRoot = fakeRoot({ containment: backend })
+    const token = "token-de-prueba"
+    for (
+      const [mode, useCookie] of [["serve", false], ["web-basic", true]] as const
+    ) {
+      const ports = fakePorts(host)
+      const capture = capturingServe()
+      ports.serve = capture.serve
+      const parsed = parse([
+        mode,
+        "--token",
+        token,
+        "--max-execution-mode",
+        "workspace-write",
+      ], modes)
+      if (parsed.kind !== "selection") throw new Error("expected a selection")
+      const handle = await compose(
+        modes,
+        parsed.selection,
+        ports as unknown as P,
+        cappedRoot,
+        parsed.secrets,
+      )
+      try {
+        const auth: Record<string, string> = useCookie
+          ? { cookie: `rorqual_token=${token}` }
+          : { authorization: `Bearer ${token}` }
+        const modesResponse = await capture.request(
+          new Request("http://127.0.0.1/execution-modes", { headers: auth }),
+        )
+        assertEquals(modesResponse.status, 200)
+        const report = await modesResponse.json() as {
+          default: string
+          ceiling: string
+          modes: Array<{ mode: string; available: boolean }>
+        }
+        assertEquals(report.default, "workspace-write")
+        assertEquals(report.ceiling, "workspace-write")
+        assertEquals(
+          report.modes.find((entry) => entry.mode === "full")?.available,
+          false,
+        )
+
+        const rejected = await capture.request(
+          new Request("http://127.0.0.1/sessions", {
+            method: "POST",
+            headers: { ...auth, "content-type": "application/json" },
+            body: JSON.stringify({ mode: "full" }),
+          }),
+        )
+        assertEquals(rejected.status, 403)
+        const rejectedBody = await rejected.json() as { error: { code: string } }
+        assertEquals(rejectedBody.error.code, "mode_exceeds_ceiling")
+      } finally {
+        await handle.stop()
+      }
+    }
+  })
 }
 
 function selectionFor<P extends LauncherPorts>(
@@ -472,6 +543,24 @@ function fakeTerminal(): TerminalPort {
 
 function fakeServe(): ServeFn {
   return () => ({ shutdown: () => Promise.resolve() })
+}
+
+/** Servidor falso que guarda el handler para ejercitar el pipeline de admisión real. */
+function capturingServe(): {
+  readonly serve: ServeFn
+  readonly request: (request: Request) => Promise<Response>
+} {
+  let handler: ((request: Request) => Promise<Response>) | undefined
+  return {
+    serve: (_options, next) => {
+      handler = next
+      return { shutdown: () => Promise.resolve() }
+    },
+    request: (request) => {
+      if (handler === undefined) throw new Error("the fake server did not receive a handler")
+      return handler(request)
+    },
+  }
 }
 
 function memoryFileSystem(): SessionFileSystem {
