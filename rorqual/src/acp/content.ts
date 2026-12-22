@@ -95,6 +95,7 @@ const TOOL_KINDS: Readonly<Record<string, ToolKind>> = {
   edit_file: "edit",
   run_command: "execute",
   http_fetch: "fetch",
+  web_search: "search",
 }
 
 export function toolKindOf(name: string): ToolKind {

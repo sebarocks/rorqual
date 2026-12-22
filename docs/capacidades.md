@@ -6,7 +6,7 @@
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `fs`        | `read_file`, `list_dir`, `write_file`, `edit_file`, `remove_path`, `make_dir`, `move_path`, `create_symlink`, `read_binary_file`, `write_binary_file`, `apply_patch` |
 | `shell`     | `run_command`                                                                                                                                                        |
-| `web`       | `http_fetch`                                                                                                                                                         |
+| `web`       | `http_fetch`, `web_search` (si hay backend configurado)                                                                                                              |
 | MCP         | tools del servidor y `tool_search`                                                                                                                                   |
 | Skills      | `load_skill`                                                                                                                                                         |
 | Subagentes  | `subagent_explore`, `subagent_work`                                                                                                                                  |
@@ -16,6 +16,25 @@
 `fs` escribe de forma atómica, observa los cambios como plugin y expone solo las tools que el
 backend declara. `apply_patch` usa la gramática de Codex. `run_command` y `http_fetch` aplican
 allowlist, timeout y límites de salida o tamaño.
+
+## Búsqueda web
+
+Las composiciones con capacidades (`dev`, `a2ui`, `delegating`, `creator`) montan `webSearch` en
+cascada; `minimal` permanece sin herramientas.
+
+- **Nivel 1 (backend propio, opt-in):** cuando el despliegue tiene configurado un motor de búsqueda,
+  se registra la tool `web_search` con límites de resultados, longitud de extracto, tamaño de
+  respuesta, plazo y cupo por turno. Los resultados llegan saneados y delimitados como datos
+  externos no confiables.
+  - **Brave Search:** `BRAVE_API_KEY` o clave `web-search:brave` en `<config>/credentials.json`.
+  - **Tavily:** `TAVILY_API_KEY` o clave `web-search:tavily` en `<config>/credentials.json`.
+  - **SearXNG:** `SEARXNG_URL` o clave `web-search:searxng-url` en `<config>/credentials.json`
+    (instancia con `format: json` habilitado).
+  - **Selección explícita:** `RORQUAL_WEB_SEARCH=brave|tavily|searxng|none`. Sin definir, se elige
+    el primero configurado en orden `brave → tavily → searxng`.
+- **Nivel 2 (respaldo del proveedor LLM):** sin backend propio, la sesión no registra `web_search` y
+  delega en la búsqueda nativa cuando el `Llm` activo declara `capabilities.webSearch` y la clase
+  `web.search` está autorizada. Sin backend propio ni soporte del proveedor, degrada cerrado.
 
 ## Prompt y contexto
 
@@ -58,8 +77,9 @@ plan y no cambia el transcript. Editar `profile.json` exige reiniciar el proceso
 ## Aprobación
 
 Cada tool que lo requiere pasa por `allow`, `deny` o `ask`. La política se declara por clase de
-operación (`shell`, `fs.write`, `fs.delete`, `fs.patch`, `web.fetch`, `web.mutate`,
-`extension.install`); lo omitido decide `ask`. Las reglas por workspace afinan el `ask` y la
+operación (`shell`, `fs.write`, `fs.delete`, `fs.patch`, `web.fetch`, `web.mutate`, `web.search`,
+`extension.install`); lo omitido decide `ask`, salvo `web.search` que nace en `allow` (y puede
+endurecerse a `ask` o `deny` en `approval.policy`). Las reglas por workspace afinan el `ask` y la
 auditoría es durable.
 
 `--approve-all` pone la sesión en modo automático: convierte `ask` en `allow`, audita cada

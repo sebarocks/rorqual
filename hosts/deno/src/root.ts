@@ -14,6 +14,7 @@ import {
   llmTransport,
   minimalCompositionEntry,
   resolveUserDirectory,
+  resolveWebSearchBackend,
   type SkillsOptions,
   userSkillsRoots,
 } from "@rorqual/harness"
@@ -229,6 +230,9 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     root: home.cache,
     fileSystem: denoSessionFileSystem,
   })
+  const webSearch = {
+    resolveBackend: () => resolveWebSearchBackend({ credentials, environment: shellEnvironment() }),
+  }
   const capabilityOptions = layout === undefined ? undefined : {
     workspace: layout.workspace,
     fileSystem: denoFileSystem,
@@ -237,6 +241,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
     skills,
     ...SHELL_OPTIONS,
     web: true,
+    webSearch,
     // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
     // con el transporte del host y se cierran con la sesión.
     mcp: { stdio: denoMcpStdio, diagnostics: (line: string) => console.error(line) },
@@ -280,6 +285,7 @@ export function rootOptions(environment: RootEnvironment = {}): RootOptions {
           skills,
           ...SHELL_OPTIONS,
           web: true,
+          webSearch,
           extensionStore,
         }),
       ]),

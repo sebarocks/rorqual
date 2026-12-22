@@ -597,6 +597,27 @@ export interface LlmRequest {
    * cuando el consumidor no la pone; un consumidor que quiere otro modelo la nombra aquí.
    */
   readonly model?: ModelRef
+  /**
+   * Habilita la búsqueda web nativa del proveedor en esta petición (D327, respaldo de nivel 2).
+   *
+   * Solo se envía cuando la sesión no tiene backend propio de `web_search`, el `Llm` activo
+   * declara `capabilities.webSearch === true` y `approval` autorizó la clase `web.search`.
+   */
+  readonly webSearch?: LlmWebSearchOptions
+}
+
+/** Opciones portables para la búsqueda web nativa del proveedor (D327). */
+export interface LlmWebSearchOptions {
+  /** Tope sugerido de resultados que el dialecto traduce cuando su API lo admite. */
+  readonly maxResults?: number
+  /** Lista opcional de dominios permitidos para la búsqueda del proveedor. */
+  readonly allowedDomains?: readonly string[]
+}
+
+/** Capacidades de servidor que un `Llm` declara soportar en su ruta y modelo activos (D327). */
+export interface LlmCapabilities {
+  /** `true` si la ruta y el modelo activos soportan búsqueda web nativa en el servidor. */
+  readonly webSearch?: boolean
 }
 
 /** Metadata que un proveedor declara sobre el modelo activo (M8). */
@@ -610,6 +631,8 @@ export interface LlmModelInfo {
 export interface Llm {
   /** Metadata del modelo activo; la ventana permite decidir cuándo compactar. */
   readonly model?: LlmModelInfo
+  /** Capacidades de servidor declaradas por el dialecto para la ruta y modelo activos (D327). */
+  readonly capabilities?: LlmCapabilities
   complete(input: LlmRequest): Promise<LlmResponse>
   /**
    * Versión incremental de `complete` (M1).
@@ -3411,6 +3434,100 @@ export interface WebPolicyUpdate {
   readonly maxRedirects?: number
 }
 
+/** Ventana de recencia portable para búsqueda web (D327). */
+export type WebSearchRecency = "day" | "week" | "month" | "year"
+
+/**
+ * Modo efectivo de la cascada de búsqueda web en la sesión (D327).
+ *
+ * - `backend`: hay un adaptador propio configurado (nivel 1); se registra la tool `web_search` y no
+ *   se activa búsqueda nativa del proveedor.
+ * - `provider`: no hay backend propio, pero la sesión habilita el respaldo nativo (nivel 2) cuando
+ *   el `Llm` activo declara `capabilities.webSearch === true`.
+ * - `none`: búsqueda deshabilitada (nivel 3); ni tool local ni respaldo de proveedor.
+ */
+export type WebSearchMode = "backend" | "provider" | "none"
+
+/** Petición de búsqueda web acotada (D327). */
+export interface WebSearchRequest {
+  /** Consulta de búsqueda (no vacía, sin caracteres de control). */
+  readonly query: string
+  /** Número máximo de resultados; acorta el tope del provider, nunca lo amplía. */
+  readonly maxResults?: number
+  /** Allowlist opcional de dominios para esta consulta. */
+  readonly domains?: readonly string[]
+  /** Filtro temporal opcional cuando el backend lo admite. */
+  readonly recency?: WebSearchRecency
+  /** Plazo de esta llamada en milisegundos; acorta el del provider, nunca lo amplía. */
+  readonly timeoutMs?: number
+}
+
+/** Un resultado estructurado y acotado de búsqueda web (D327). */
+export interface WebSearchResultItem {
+  readonly title: string
+  readonly url: string
+  readonly snippet: string
+  readonly publishedAt?: string
+}
+
+/** Respuesta normalizada de una búsqueda web (D327). */
+export interface WebSearchResponse {
+  readonly query: string
+  /** Identificador del backend que resolvió la consulta (`brave`, `tavily`, `searxng`, …). */
+  readonly provider: string
+  readonly results: readonly WebSearchResultItem[]
+  /** `true` si algún snippet o el listado se recortó por los límites de la capacidad. */
+  readonly truncated?: boolean
+}
+
+/** Límites operacionales vigentes de `webSearch` en una sesión (D327). */
+export interface WebSearchLimits {
+  readonly timeoutMs: number
+  readonly maxResults: number
+  readonly maxSnippetChars: number
+  readonly maxSearchesPerTurn: number
+  readonly maxResponseBytes: number
+}
+
+/** Actualización viva de los límites de `webSearch` (D327). */
+export interface WebSearchPolicyUpdate {
+  readonly timeoutMs?: number
+  readonly maxResults?: number
+  readonly maxSnippetChars?: number
+  readonly maxSearchesPerTurn?: number
+  readonly maxResponseBytes?: number
+}
+
+/**
+ * Servicio de búsqueda web con respaldo en cascada (D327).
+ *
+ * Unifica el nivel 1 (adaptadores sobre `WebFetchPort` + tool `web_search`) y la puerta de
+ * autorización/auditoría del nivel 2 (búsqueda nativa del proveedor LLM vía `LlmRequest.webSearch`),
+ * siempre pasando por `approval.authorize` con clase `web.search` y emitiendo
+ * `capability.operation`.
+ */
+export interface WebSearchService {
+  /** Nivel efectivo de la cascada en esta sesión (`backend`, `provider` o `none`). */
+  readonly mode: WebSearchMode
+  /** Nombre del backend activo en nivel 1; `"provider"` o `"none"` en los demás modos. */
+  readonly provider: string
+  /** Límites vigentes de la sesión. */
+  readonly limits: WebSearchLimits
+  /** Ejecuta una búsqueda local (nivel 1). Falla cerrado si `mode !== "backend"`. */
+  search(request: WebSearchRequest, signal?: AbortSignal): Promise<WebSearchResponse>
+  /**
+   * Autoriza y devuelve las opciones de búsqueda de proveedor para el turno (nivel 2).
+   *
+   * Devuelve `undefined` si `mode !== "provider"`, si falta `approval` o si la política no concede
+   * `allowed`. Nunca lanza por denegación para no interrumpir la conversación sin búsqueda.
+   */
+  authorizeProviderSearch?(signal?: AbortSignal): Promise<LlmWebSearchOptions | undefined>
+  /** Reinicia el contador de búsquedas por turno al abrir un nuevo turno del agente. */
+  resetTurn?(): void
+  /** Sustituye los límites vivos de esta sesión. */
+  update(patch: WebSearchPolicyUpdate): void
+}
+
 /**
  * Desenlace de una autorización.
  *
@@ -4037,6 +4154,7 @@ export interface RorqualServices {
   subagent: SubagentService
   shell: ShellService
   web: WebService
+  webSearch: WebSearchService
   extensions: Extensions
   /** Archivos del árbol del artefacto que corre en esta fiber (D210). */
   artifact: ArtifactReader

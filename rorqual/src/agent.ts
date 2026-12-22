@@ -6,11 +6,13 @@ import type {
   Llm,
   LlmRequest,
   LlmResponse,
+  LlmWebSearchOptions,
   Message,
   PromptService,
   Session,
   ToolCall,
   ToolSet,
+  WebSearchService,
 } from "./contracts.ts"
 
 export interface AgentOptions {
@@ -40,6 +42,8 @@ export interface AgentLoopOptions {
   readonly maxTurns?: number
   readonly prompt?: PromptService
   readonly compaction?: CompactionService
+  /** Servicio de búsqueda web: reinicia el cupo por turno y coordina el respaldo de nivel 2 (D327). */
+  readonly webSearch?: WebSearchService
   readonly onTextDelta?: (text: string) => void
   readonly signal?: AbortSignal
   /**
@@ -69,18 +73,28 @@ export interface AgentLoopResult {
  * responde sin llamadas o se agotan los turnos cuando hay tope.
  */
 export async function runLoop(options: AgentLoopOptions): Promise<AgentLoopResult> {
-  const { llm, tools, session, prompt, compaction, signal, onTextDelta, uiSnapshot } = options
+  const { llm, tools, session, prompt, compaction, webSearch, signal, onTextDelta, uiSnapshot } =
+    options
   const maxTurns = options.maxTurns
   if (maxTurns !== undefined && (!Number.isInteger(maxTurns) || maxTurns < 1)) {
     throw new RangeError("maxTurns must be a positive integer")
   }
 
   signal?.throwIfAborted()
+  // Cada turno del usuario reinicia el presupuesto de búsquedas locales (D327).
+  webSearch?.resetTurn?.()
   // El prompt se confirma **antes** del input del usuario: así el primer commit del
   // `system prompt` queda primero en el `.jsonl` y los refrescos de contexto posteriores
   // aparecen donde tocó. `prepare()` es idempotente: sin cambios no escribe.
   await prompt?.prepare()
   signal?.throwIfAborted()
+  // Respaldo de nivel 2 (D327): solo se evalúa una vez por turno cuando no hay backend local
+  // (`mode === "provider"`) y el modelo activo declara soporte nativo (`capabilities.webSearch`).
+  let providerWebSearch: LlmWebSearchOptions | undefined
+  if (webSearch?.mode === "provider" && llm.capabilities?.webSearch === true) {
+    providerWebSearch = await webSearch.authorizeProviderSearch?.(signal)
+    signal?.throwIfAborted()
+  }
   // El snapshot es metadato aditivo del turno (A2UI, corte 5): viaja en el `user` que lo abre y no
   // entra en la petición al modelo. El loop no lo interpreta.
   await session.append({
@@ -103,6 +117,7 @@ export async function runLoop(options: AgentLoopOptions): Promise<AgentLoopResul
         messages: session.context?.() ?? session.messages(),
         tools: tools.list(),
         signal,
+        ...(providerWebSearch === undefined ? {} : { webSearch: providerWebSearch }),
       },
       onTextDelta,
       signal,
@@ -146,11 +161,12 @@ export function agentComponent(options: AgentOptions = {}): Component {
     inject: ["llm", "tools", "session"],
     // El prompt es opcional: una composición mínima (agente sobre un `session` de memoria) sigue
     // siendo válida y el loop no inventa instrucciones.
-    optional: ["prompt", "compaction"],
+    optional: ["prompt", "compaction", "webSearch"],
     provide: ["agent"],
     apply: async function* (ctx) {
       const prompt = ctx.get("prompt") as PromptService | undefined
       const compaction = ctx.get("compaction") as CompactionService | undefined
+      const webSearch = ctx.get("webSearch") as WebSearchService | undefined
       const agent: Agent = {
         async run(input, { signal, onTextDelta, uiSnapshot } = {}) {
           const result = await runLoop({
@@ -161,6 +177,7 @@ export function agentComponent(options: AgentOptions = {}): Component {
             ...(maxTurns === undefined ? {} : { maxTurns }),
             ...(prompt === undefined ? {} : { prompt }),
             ...(compaction === undefined ? {} : { compaction }),
+            ...(webSearch === undefined ? {} : { webSearch }),
             ...(signal === undefined ? {} : { signal }),
             ...(onTextDelta === undefined ? {} : { onTextDelta }),
             ...(uiSnapshot === undefined ? {} : { uiSnapshot }),

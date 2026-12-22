@@ -7,6 +7,16 @@ en `dev-docs/`.
 
 ### Añadido
 
+- **Búsqueda web (`web_search`) con contrato único en cascada (`D327`).** `@rorqual/harness`
+  incorpora `WebSearchService`, `webSearchProvider`, `webSearchTools`, el contrato de respaldo de
+  nivel 2 (`Llm.capabilities.webSearch` y `LlmRequest.webSearch` preservado en `projectLlm`,
+  `stampLlm` y `boundLlm`) y tres adaptadores portables sobre `WebFetchPort`: `braveSearchBackend`,
+  `tavilySearchBackend` y `searxngSearchBackend`, más el resolutor `resolveWebSearchBackend`
+  (`credentials.json` y `BRAVE_API_KEY`/`TAVILY_API_KEY`/`SEARXNG_URL`/`RORQUAL_WEB_SEARCH`). Las
+  composiciones con capacidades (`dev`, `a2ui`, `delegating`, `creator`) montan `webSearch` con la
+  clase `web.search` en `allow` por defecto (configurable a `ask`/`deny`), excluyendo `minimal`.
+  Incluye vistas CLI (`toolView`) y ACP (`kind: "search"`), proyección `modelResult` delimitada como
+  datos externos no confiables y smoke opt-in `deno task smoke:web-search`.
 - **Techo de modo de ejecución por despliegue (`D324`).** Nuevo flag `--max-execution-mode`
   (`read-only < workspace-write < full`). Sin el flag, el techo es el modo de ejecución resuelto; un
   default de perfil o implícito por encima se recorta con aviso y el perfil no puede elevarlo. Las
@@ -51,11 +61,11 @@ en `dev-docs/`.
 ### Añadido
 
 - **Subpaths programáticos tipados en `@rorqual/webui` (`D320`).** Se publican
-  `@rorqual/webui/client` (capa headless con `createApi`, `streamEvents`,
-  `createSessionController`, `run-state`, `streaming`, `approval`, `execution-modes` y
-  `model-catalog`), `@rorqual/webui/themes`, `@rorqual/webui/widgets` (`createTabs`,
-  `createProviderPanel`, `renderThemePanel`) y `@rorqual/webui/markdown` (opt-in), con tipos
-  compatibles con JSR y TypeScript `strict` sin requerir `lib: ["DOM"]`.
+  `@rorqual/webui/client` (capa headless con `createApi`, `streamEvents`, `createSessionController`,
+  `run-state`, `streaming`, `approval`, `execution-modes` y `model-catalog`),
+  `@rorqual/webui/themes`, `@rorqual/webui/widgets` (`createTabs`, `createProviderPanel`,
+  `renderThemePanel`) y `@rorqual/webui/markdown` (opt-in), con tipos compatibles con JSR y
+  TypeScript `strict` sin requerir `lib: ["DOM"]`.
 - **Sistema de diseño general y temas v2 reactivos (`D320`).** Nuevas hojas `/lib/tokens.css`
   (fuente única de tokens de forma del kit), `/lib/kit.css` (primitivas neutras `.rq-*`) y
   `/lib/theme-settings.css` (desacoplado de `settings-window.css`). El gestor de temas añade modo
@@ -63,23 +73,23 @@ en `dev-docs/`.
   `web/tests/themes.test.ts` verifica automáticamente paridad `themes.css` ↔ `themes.js` y
   contrastes WCAG/kit.
 - **Controlador headless de sesión y mejoras en widgets (`D320`).** Nuevo `session-stream.js`
-  (`createSessionController`), `api.request(path, init)` genérico, *jitter* en `sse.js`, teclas
+  (`createSessionController`), `api.request(path, init)` genérico, _jitter_ en `sse.js`, teclas
   `Home`/`End` y `destroy()` en `tabs.js`, y `provider-panel.js` separado de `model-catalog.js` con
   `doc` inyectable, filtro de modelos y mensajes seguros por `ApiError.code`.
 - **Backend de sandbox de Windows 11 24H2+ con Microsoft MXC (`D321`, `P37`).** `@rorqual/sandbox`
   incorpora validación de rutas Win32 (rechazando raíces de volumen, UNC y WSL), el backend `mxc`
   (`buildMxcRequest`, `quoteWin32Argv`, `mxcProbeCommand`, `readMxcVerdict`, `mxcBackend`,
   `executeMxcRunner`) con grado `partial`, telemetría desactivada y denegaciones deterministas vía
-  `captureDenials` (`[rorqual-mxc: denied]`), y el probe en dos pasos en `probeSandbox`. Los
-  arneses de Deno, Node y Bun incluyen su puente `mxc-runner`, empaquetan la dependencia
+  `captureDenials` (`[rorqual-mxc: denied]`), y el probe en dos pasos en `probeSandbox`. Los arneses
+  de Deno, Node y Bun incluyen su puente `mxc-runner`, empaquetan la dependencia
   `@microsoft/mxc-sdk` (`^1.2.0`) y resuelven automáticamente `bin/<arch>/wxc-exec.exe`
   (`RORQUAL_MXC_EXEC` → `@microsoft/mxc-sdk` → `PATH`) sin pasos manuales;
   `examples/containment-smoke.ts` cubre Windows MXC además de Linux `bwrap`.
 
 ### Cambios
 
-- **Desacoplamiento de chat y A2UI en `@rorqual/webui` (`D320`).** `api.js` retira `sendAction`
-  (que pasa a `web/a2ui/app.js` vía `api.request`), `markdown.css` usa clases neutras (`.rq-prose`,
+- **Desacoplamiento de chat y A2UI en `@rorqual/webui` (`D320`).** `api.js` retira `sendAction` (que
+  pasa a `web/a2ui/app.js` vía `api.request`), `markdown.css` usa clases neutras (`.rq-prose`,
   `.md-code`) aportando estilos GFM completos a `web-a2ui`, y `web-basic`/`web-a2ui` eliminan la
   duplicación de `:root` y de reglas markdown en favor de `/lib/tokens.css` y `/lib/markdown.css`.
 - **Entorno de `shell` en Windows.** `shellProvider` compara `envAllowlist` de forma insensible a
@@ -107,8 +117,8 @@ en `dev-docs/`.
 
 ### Añadido
 
-- **Raíces XDG Base Directory y `rorqual migrate-home` (`D319`).** Las instalaciones nuevas
-  separan configuración (`~/.config/rorqual`: `profiles/`, `credentials.json`, `providers.json`,
+- **Raíces XDG Base Directory y `rorqual migrate-home` (`D319`).** Las instalaciones nuevas separan
+  configuración (`~/.config/rorqual`: `profiles/`, `credentials.json`, `providers.json`,
   `AGENTS.md`), datos (`~/.local/share/rorqual`: `sessions/`, `extensions/`, `rules/`, `skills/`) y
   caché (`~/.cache/rorqual`: `providers/<id>/models.json`), usando `%APPDATA%`/`%LOCALAPPDATA%` en
   Windows. `RORQUAL_HOME` prevalece sobre las cuatro raíces. Si existe `~/.rorqual` con datos y no
@@ -118,11 +128,11 @@ en `dev-docs/`.
 - **Guía de compatibilidad `docs/versiones.md`.** Documenta la migración de `0.1.x` a `0.2.0`
   (retiro de addons globales y migración a XDG).
 - **Paquete compartido `@rorqual/webui` (`D318`).** Reúne los 18 assets compartidos de `/lib/*`
-  (incluyendo `marked.esm.js` con su licencia, el sistema de temas `themes.css`/`theme.js`/`themes.js`,
-  el panel de temas `theme-settings.js` y la copia rápida de bloques de código `code-copy.js` +
-  `markdown.css`) en un paquete puro de datos publicado en JSR y npm. `@rorqual/web-basic` y
-  `@rorqual/web-a2ui` dependen de él y dejan de incluir copias duplicadas de `/lib/*` y `themes.css`
-  (mapa actualizado a 13 paquetes y 21 publicaciones).
+  (incluyendo `marked.esm.js` con su licencia, el sistema de temas
+  `themes.css`/`theme.js`/`themes.js`, el panel de temas `theme-settings.js` y la copia rápida de
+  bloques de código `code-copy.js` + `markdown.css`) en un paquete puro de datos publicado en JSR y
+  npm. `@rorqual/web-basic` y `@rorqual/web-a2ui` dependen de él y dejan de incluir copias
+  duplicadas de `/lib/*` y `themes.css` (mapa actualizado a 13 paquetes y 21 publicaciones).
 - **Temas persistentes en `web-a2ui` y botón «Copiar» en bloques de código.** Ambos clientes web
   comparten el panel de paletas v2 con persistencia en `localStorage`, detección de modo oscuro del
   sistema sin parpadeo y copia rápida en todos los bloques de código markdown.

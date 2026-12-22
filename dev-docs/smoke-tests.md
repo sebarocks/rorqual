@@ -53,24 +53,25 @@ resto sigue la receta de su tarea.
 
 ## 4. Catálogo
 
-| Tarea                  | Qué comprueba                                                    | Necesita                    |
-| ---------------------- | ---------------------------------------------------------------- | --------------------------- |
-| `smoke:store`          | El store de sesiones persiste y reabre un `.jsonl` real.         | `.rorqual`                  |
-| `smoke:http`           | HTTP/SSE contra un socket real, con admisión y reanudación.      | Loopback                    |
-| `smoke:web`            | El cliente web y la API en el mismo origen.                      | Loopback                    |
-| `smoke:web-onboarding-cdp` | Onboarding real en ambos clientes; alta, detección y recarga. | Navegador CDP y loopback    |
-| `smoke:surface`        | La superficie de perfil en `serve`.                              | Loopback                    |
-| `smoke:mcp`            | MCP por stdio contra un servidor hijo.                           | Proceso hijo                |
-| `smoke:mcp-http`       | MCP por HTTP con sesión y SSE.                                   | Loopback                    |
-| `smoke:acp`            | ACP contra un editor/proceso hijo.                               | Proceso, disco, entorno     |
-| `smoke:shell`          | El runner real de `shell` con la allowlist del despliegue.       | Proceso, disco              |
-| `smoke:web-cap`        | El puerto real de red de `web`.                                  | Loopback                    |
-| `smoke:skills`         | Descubrimiento y activación de skills con el puerto real.        | Disco                       |
-| `smoke:containment`    | Contención de procesos con `bwrap` en Linux.                     | `bwrap`, Linux              |
-| `smoke:deployment`     | Instalar, montar y usar una extensión con el store real de Deno. | `.rorqual`                  |
-| `smoke:authoring`      | Un LLM real escribe, construye e instala una extensión.          | `OPENAI_*`, red, `.scratch` |
-| `smoke:authoring-open` | Un LLM real escribe la extensión desde una especificación.       | `OPENAI_*`, red, `.scratch` |
-| `smoke:providers`      | Un turno real por ruta (ejemplo de plugins).                     | `ANTHROPIC_*`, red          |
+| Tarea                      | Qué comprueba                                                      | Necesita                    |
+| -------------------------- | ------------------------------------------------------------------ | --------------------------- |
+| `smoke:store`              | El store de sesiones persiste y reabre un `.jsonl` real.           | `.rorqual`                  |
+| `smoke:http`               | HTTP/SSE contra un socket real, con admisión y reanudación.        | Loopback                    |
+| `smoke:web`                | El cliente web y la API en el mismo origen.                        | Loopback                    |
+| `smoke:web-onboarding-cdp` | Onboarding real en ambos clientes; alta, detección y recarga.      | Navegador CDP y loopback    |
+| `smoke:surface`            | La superficie de perfil en `serve`.                                | Loopback                    |
+| `smoke:mcp`                | MCP por stdio contra un servidor hijo.                             | Proceso hijo                |
+| `smoke:mcp-http`           | MCP por HTTP con sesión y SSE.                                     | Loopback                    |
+| `smoke:acp`                | ACP contra un editor/proceso hijo.                                 | Proceso, disco, entorno     |
+| `smoke:shell`              | El runner real de `shell` con la allowlist del despliegue.         | Proceso, disco              |
+| `smoke:web-cap`            | El puerto real de red de `web`.                                    | Loopback                    |
+| `smoke:web-search`         | `webSearch` y adaptadores Brave/Tavily/SearXNG (y en vivo opt-in). | Loopback (o clave/URL real) |
+| `smoke:skills`             | Descubrimiento y activación de skills con el puerto real.          | Disco                       |
+| `smoke:containment`        | Contención de procesos con `bwrap` en Linux.                       | `bwrap`, Linux              |
+| `smoke:deployment`         | Instalar, montar y usar una extensión con el store real de Deno.   | `.rorqual`                  |
+| `smoke:authoring`          | Un LLM real escribe, construye e instala una extensión.            | `OPENAI_*`, red, `.scratch` |
+| `smoke:authoring-open`     | Un LLM real escribe la extensión desde una especificación.         | `OPENAI_*`, red, `.scratch` |
+| `smoke:providers`          | Un turno real por ruta (ejemplo de plugins).                       | `ANTHROPIC_*`, red          |
 
 La receta detallada de cada smoke está en [`examples/README.md`](../examples/README.md).
 
@@ -147,11 +148,11 @@ BROWSER=chromium deno task smoke:web-onboarding-cdp
 ```
 
 Arranca `web-basic` y `web-a2ui` con un home temporal y un proveedor local falso, y los conduce por
-CDP en un navegador headless. Comprueba el primer arranque y el cierre del onboarding, el alta manual
-con `connect` y la ventana de contexto descubierta, el default persistido, la recarga, el alta de una
-sesión y la ausencia de secretos en la proyección. Después repite el arranque con `OPENAI_API_KEY` y
-`OPENAI_BASE_URL` en el entorno para ejercitar la detección, la importación al almacén (0600) y la
-elección automática del único modelo listo.
+CDP en un navegador headless. Comprueba el primer arranque y el cierre del onboarding, el alta
+manual con `connect` y la ventana de contexto descubierta, el default persistido, la recarga, el
+alta de una sesión y la ausencia de secretos en la proyección. Después repite el arranque con
+`OPENAI_API_KEY` y `OPENAI_BASE_URL` en el entorno para ejercitar la detección, la importación al
+almacén (0600) y la elección automática del único modelo listo.
 
 Requiere un Chromium compatible con CDP (`BROWSER`, por defecto `microsoft-edge`), `DENO_DIR`
 apuntando a una caché ya poblada y permiso para lanzar procesos. No usa claves reales y borra el

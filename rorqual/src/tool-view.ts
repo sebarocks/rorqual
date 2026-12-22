@@ -380,6 +380,46 @@ const writeBinaryFileView: ToolView = {
   },
 }
 
+const webSearchView: ToolView = {
+  call(input) {
+    const record = asRecord(input)
+    const query = record?.query
+    if (typeof query !== "string" || query.trim().length === 0) return undefined
+    return line(seg("web_search", "name"), seg(" "), seg(shortTarget(query.trim()), "target"))
+  },
+  result(content) {
+    const parsed = parseObject(content)
+    if (parsed !== undefined) {
+      const failure = failureOf(parsed)
+      if (failure !== undefined) return [failureLine(failure)]
+      if (typeof parsed.provider === "string" && Array.isArray(parsed.results)) {
+        const count = parsed.results.length
+        const head: Segment[] = [
+          seg(count === 1 ? "1 result" : `${count} results`, "ok"),
+          seg(` · ${parsed.provider}`, "dim"),
+        ]
+        if (parsed.truncated === true) head.push(seg(" · truncated", "warn"))
+        return [head]
+      }
+      return undefined
+    }
+    const header = content.match(
+      /^<web_search_results provider="([^"]*)" query="[^"]*" count="(\d+)"/,
+    )
+    if (header === null) return undefined
+    const provider = header[1]
+    const count = Number(header[2])
+    const head: Segment[] = [
+      seg(count === 1 ? "1 result" : `${count} results`, "ok"),
+      seg(` · ${provider}`, "dim"),
+    ]
+    if (content.includes("[results or snippets truncated to session limits]")) {
+      head.push(seg(" · truncated", "warn"))
+    }
+    return [head]
+  },
+}
+
 const applyPatchView: ToolView = {
   call(input) {
     const record = asRecord(input)
@@ -454,6 +494,7 @@ const VIEWS: Readonly<Record<string, ToolView>> = {
   read_binary_file: readBinaryFileView,
   write_binary_file: writeBinaryFileView,
   apply_patch: applyPatchView,
+  web_search: webSearchView,
 }
 
 /** Vista de una tool por nombre; `undefined` si no tiene formato propio. */

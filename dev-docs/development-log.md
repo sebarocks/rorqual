@@ -3553,3 +3553,37 @@ sistema ni código.
 
 **Validación.** `deno task verify` en 0 (Deno, Node y Bun), `deno fmt --check` sobre
 `dev-docs/deuda.md` y `git diff --check` limpio.
+
+## Búsqueda web (`web_search`) con contrato único en cascada — Paso 1 (D327)
+
+- **Contrato y servicio (`@rorqual/harness`).** Se añaden `WebSearchService`, `webSearchProvider`,
+  `webSearchTools` y `formatWebSearchModelResult` en `rorqual/src/capabilities/web-search.ts`, más
+  `Llm.capabilities.webSearch` y `LlmRequest.webSearch` en `rorqual/src/contracts.ts` (preservados
+  en `projectLlm`, `stampLlm` y `boundLlm` de `rorqual/src/models.ts`). `runLoop` en
+  `rorqual/src/agent.ts` reinicia el cupo por turno (`resetTurn`) y, en nivel 2 (`mode: "provider"`
+  sin backend local), solicita `authorizeProviderSearch` antes de adjuntar `LlmRequest.webSearch`.
+- **Adaptadores de nivel 1 (`rorqual/src/capabilities/web-search-backends.ts`).** Se implementan
+  `braveSearchBackend`, `tavilySearchBackend` y `searxngSearchBackend` sobre `WebFetchPort`, con
+  lectura por stream acotada (`maxResponseBytes`), rechazo de redirects y errores saneados sin
+  fugas de credenciales ni cuerpo crudo, junto con `resolveWebSearchBackend` y
+  `WEB_SEARCH_CREDENTIAL_REFS` (`credentials.json` → env + `RORQUAL_WEB_SEARCH`).
+- **Composiciones, hosts y vistas.** `rorqual/src/composition.ts` monta `webSearch` en
+  `capabilities` (y por extensión `a2ui`, `delegating` y `creator`, dejando `minimal` sin tools),
+  añade `web.search` a `kinds` con postura por defecto `"allow"` y admite overrides por perfil en
+  `approval.policy` y `webSearch`. `hosts/deno/src/root.ts` y `hosts/node/src/root.ts` cablean
+  `resolveWebSearchBackend` de forma asíncrona sin exponer `Credentials` al árbol de Stroma. Se
+  añaden vista CLI en `rorqual/src/tool-view.ts` y categoría `"search"` en
+  `rorqual/src/acp/content.ts`.
+- **Deuda registrada.** **P63** en [`deuda.md`](deuda.md) sigue el paso 2: conectar el respaldo de
+  nivel 2 en `openrouter-chat`, `google-interactions`, `openai-responses` y `anthropic-messages`.
+- **Sonda adversarial.** Ejecutada contra el harness real y servidor loopback local (9
+  comprobaciones, guion temporal eliminado al cerrar): redirect con credencial (0 hits al
+  atacante), 401 con secreto en cuerpo, ausencia de secretos en `approval.requested`, flood de
+  2 MiB cortado con `too_large` en 4 ms, descarte de `javascript:`/`file:`/`data:`/credenciales en
+  URL, neutralización de etiquetas `</web_search_results>` inyectadas, bloqueo de llamada directa
+  bajo `deny` y carrera de 5 llamadas concurrentes contra `maxSearchesPerTurn: 2`. La sonda
+  descubrió la carrera del contador por turno antes del primer `await`, cerrada con reserva
+  sincrónica y devolución si la autorización falla o se cancela.
+- **Validación.** `rorqual/tests/web-search.test.ts` (12 pruebas sin red en Deno y Node),
+  `deno task smoke:web-search` (5 comprobaciones HTTP reales), `deno fmt --check`, `deno lint` y
+  `deno task verify` en 0 (Deno, Node y Bun).

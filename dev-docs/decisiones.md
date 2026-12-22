@@ -3,7 +3,7 @@
 | Campo        | Valor                                                       |
 | ------------ | ----------------------------------------------------------- |
 | Estado       | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito       | D1–D326.                                                    |
+| Ámbito       | D1–D327.                                                    |
 | Fuente       | `development-log.md` y los documentos de cada frente.       |
 
 Cada decisión se lee aquí, ordenada por etapa y por identificador. El log solo las menciona.
@@ -3174,3 +3174,78 @@ toquen.
 **Compatibilidad.** Es una decisión de clasificación y política; no cambia contratos de código,
 formato de sesión ni versiones en este registro. Las futuras rupturas del núcleo siguen la regla
 anunciada de `MINOR` con aviso y migración.
+
+## Búsqueda web (`web_search`) con contrato único en cascada (D327)
+
+**D327 · La búsqueda web usa un contrato único en cascada (`WebSearchService` + `web_search` en
+`@rorqual/harness`), con adaptadores opt-in de nivel 1 (Brave, Tavily y SearXNG), respaldo nativo
+de proveedor de nivel 2 vía `Llm.capabilities.webSearch`/`LlmRequest.webSearch`, y política por
+defecto `web.search: "allow"` en las composiciones con capacidades.** (cerrada)
+
+**Contexto.** Rorqual contaba únicamente con `http_fetch` (`web.ts`), que exige conocer la URL de
+antemano. La propuesta [`mejoras/web-search.md`](mejoras/web-search.md) planteó cinco preguntas
+abiertas (**WS1–WS5**) para dotar de búsqueda web transversal a los perfiles operativos sin acoplar
+el núcleo a APIs de host ni a un buscador comercial único.
+
+**Alternativas.** (1) Solo server tools nativas de proveedor LLM (excluye modelos locales y
+gateways compatibles como DeepSeek, y saca la ejecución de `approval`). (2) Solo tool local con
+API key propia (mayor fricción en el primer arranque). (3) Contrato único en cascada: nivel 1 con
+adaptadores propios sobre `WebFetchPort` y nivel 2 como respaldo sobre búsqueda nativa del
+proveedor LLM cuando no hay backend propio. Se adopta (3) en dos entregas: paso 1 en
+`@rorqual/harness` y hosts (esta decisión) y paso 2 en los dialectos de `@rorqual/providers`
+(**P63**).
+
+**Decisión.**
+
+- **WS1 (Backend inicial, opt-in).** Se implementan tres adaptadores de nivel 1 sobre
+  `WebFetchPort` sin APIs de host: **Brave Search** (`X-Subscription-Token`), **Tavily**
+  (`Authorization: Bearer`) y **SearXNG** (`GET <baseUrl>/search?format=json`). Se resuelven de
+  forma asíncrona al activar la sesión mediante `resolveWebSearchBackend` reutilizando
+  `Credentials` (`<config>/credentials.json` con claves `web-search:brave`, `web-search:tavily`,
+  `web-search:searxng-url` → variables `BRAVE_API_KEY`, `TAVILY_API_KEY`, `SEARXNG_URL`), con
+  precedencia determinista `brave → tavily → searxng` o selector explícito `RORQUAL_WEB_SEARCH`
+  (`brave`, `tavily`, `searxng` o `none`). Nunca se hace scraping oculto ni se siguen redirects
+  automáticamente (evita fuga de cabeceras de credencial).
+- **WS2 (Precedencia estricta en cascada).** `webSearchProvider` publica `WebSearchService` con
+  `mode: "backend" | "provider" | "none"`:
+  - Nivel 1 (`backend`): `webSearchTools` registra `web_search` en `ToolSet` y `runLoop` no envía
+    `LlmRequest.webSearch`.
+  - Nivel 2 (`provider`): `webSearchTools` no registra tool local; si el `Llm` activo declara
+    `capabilities.webSearch === true`, `runLoop` solicita `authorizeProviderSearch` una vez por
+    turno (misma puerta `approval.authorize` + auditoría `capability.operation`) y, si se autoriza,
+    adjunta `LlmRequest.webSearch`.
+  - Nivel 3 (`none` o `llm.capabilities?.webSearch !== true`): ni tool local ni `LlmRequest.webSearch`.
+  `projectLlm`, `stampLlm` y `boundLlm` preservan `Llm.capabilities`.
+- **WS3 (Política por defecto).** En las composiciones que montan `web` (`capabilities`, `a2ui`,
+  `delegating`, `creator`), la clase `web.search` se añade a `kinds` con postura por defecto
+  `"allow"` (sin pedir confirmación); cualquier perfil puede endurecerla a `"ask"` o `"deny"` en
+  `approval.policy`, y el resto de las clases omitidas conservan `"ask"`. En nivel 2, un `"deny"`
+  omite `LlmRequest.webSearch` sin interrumpir la conversación.
+- **WS4 (`minimal`).** `minimalCompositionEntry` no monta `webSearch` ni `web_search` y conserva su
+  contrato de cero herramientas.
+- **WS5 (Limpieza HTML en `http_fetch`).** Queda fuera de este cambio; `http_fetch` no cambia su
+  contrato ni su formato de salida.
+- **Seguridad y límites.** Validación estricta de entrada (`query`, `maxResults`, `domains`,
+  `recency`, `timeoutMs`), cupo por turno con reserva sincrónica (`maxSearchesPerTurn`, reiniciado
+  por `runLoop` al abrir cada turno), lectura por stream con tope `maxResponseBytes`, rechazo de
+  URLs no `http(s)` o con credenciales embebidas, saneo de controles y proyección `modelResult`
+  delimitada como datos externos no confiables (`<web_search_results ... untrusted="true">`) con
+  neutralización de etiquetas de cierre inyectadas.
+
+**Consecuencias y lo que se asume.** El núcleo y los tres arneses (Deno, Node y Bun) quedan listos
+para búsqueda web de nivel 1 con Brave, Tavily o SearXNG y fijan el contrato estable para el
+respaldo nativo de proveedores sin romper el formato `.jsonl` ni `http_fetch`. El cableado de
+nivel 2 en `openrouter-chat`, `google-interactions`, `openai-responses` y `anthropic-messages` se
+sigue en **P63**.
+
+**Verificación.** Pruebas unitarias y de integración sin red en `rorqual/tests/web-search.test.ts`
+(12 pruebas en Deno y Node: adaptadores, errores sin fuga de secretos, precedencia de credenciales,
+aprobación, cupo concurrente, cascada de 3 niveles, composiciones, `boundLlm`, `toolView` y ACP),
+smoke opt-in `deno task smoke:web-search` (5 comprobaciones sobre HTTP real), sonda adversarial
+contra harness y servidor local (9 comprobaciones, incluida la carrera concurrente de cupo que
+motivó la reserva sincrónica antes del primer `await`), `deno fmt --check`, `deno lint` y
+`deno task verify` en 0.
+
+**Compatibilidad.** Aditiva en `@rorqual/harness` (`WebSearchService`, `webSearchProvider`,
+`webSearchTools`, adaptadores, `Llm.capabilities`, `LlmRequest.webSearch`), `hosts/deno` y
+`hosts/node`; sin cambios en el formato `.jsonl`, `http_fetch` ni `minimal`.

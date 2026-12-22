@@ -39,6 +39,11 @@ import type { PathPort } from "./capabilities/paths.ts"
 import { type CommandRunner, shellProvider, shellTools } from "./capabilities/shell.ts"
 import { subagentComponent, subagentTool } from "./capabilities/subagent.ts"
 import { webProvider, webTools } from "./capabilities/web.ts"
+import {
+  webSearchProvider,
+  type WebSearchProviderOptions,
+  webSearchTools,
+} from "./capabilities/web-search.ts"
 import { instructionsComponent, type InstructionsOptions } from "./capabilities/instructions.ts"
 import { skillsComponent, type SkillsOptions } from "./capabilities/skills.ts"
 import { tokenMeterComponent, type TokenMeterOptions } from "./capabilities/meter.ts"
@@ -206,6 +211,17 @@ export interface CapabilitiesCompositionOptions {
   readonly web?: boolean
   /** Allowlist de hosts; declararla monta `web` y acota los hosts. Omitida, todos. */
   readonly webHosts?: readonly string[]
+  /**
+   * Monta `webSearch` (D327). Por defecto se activa cuando `web` está montado (`web: true` o
+   * `webHosts`) en modo cascada; pasar `false` lo omite y pasar un objeto aporta el backend o
+   * resolutor de nivel 1.
+   */
+  readonly webSearch?:
+    | boolean
+    | Pick<
+      WebSearchProviderOptions,
+      "backend" | "resolveBackend" | "providerFallback" | "fetch"
+    >
   /** Variables que el proceso hijo recibe; por defecto ninguna. */
   readonly envAllowlist?: readonly string[]
   readonly environment?: () => Readonly<Record<string, string>>
@@ -231,6 +247,14 @@ const CAPABILITY_KEYS: Readonly<Record<string, readonly string[]>> = Object.free
   fs: ["maxBytes", "maxEntries"],
   shell: ["timeoutMs", "maxOutputBytes"],
   web: ["timeoutMs", "maxBytes", "maxBodyBytes", "maxRedirects", "methods"],
+  webSearch: [
+    "timeoutMs",
+    "maxResults",
+    "maxSnippetChars",
+    "maxSearchesPerTurn",
+    "maxResponseBytes",
+    "providerFallback",
+  ],
   approval: ["policy", "auto", "timeoutMs", "defaultOutcome"],
   extensions: ["maxExtensions"],
   compaction: ["reserveTokens", "keepRecentTokens", "contextWindowTokens", "charsPerToken"],
@@ -474,6 +498,12 @@ function sessionEntry(
   const webHosts = options.webHosts ?? []
   // `webHosts` sin `web` sigue montando la capacidad: es el camino anterior y no debe romperse.
   const webMount = options.web === true || webHosts.length > 0
+  const webSearchMount = options.webSearch === false
+    ? false
+    : (webMount || options.webSearch !== undefined)
+  const webSearchDeployment = typeof options.webSearch === "object" && options.webSearch !== null
+    ? options.webSearch
+    : {}
   const envAllowlist = options.envAllowlist ?? []
   if (shellCommands.length > 0 && options.runner === undefined) {
     throw new TypeError(`${extra.name}Composition requires a runner to mount shell`)
@@ -493,6 +523,7 @@ function sessionEntry(
     ...(fsFeatures.write || fsFeatures.move ? ["fs.delete"] : []),
     ...(fsFeatures.write ? ["fs.patch"] : []),
     ...(webMount ? ["web.fetch", "web.mutate"] : []),
+    ...(webSearchMount ? ["web.search"] : []),
     ...(shellCommands.length === 0 ? [] : ["shell"]),
     ...(options.extensionStore === undefined ? [] : ["extension.install"]),
     ...(options.kinds ?? []),
@@ -505,6 +536,7 @@ function sessionEntry(
     "instructions",
     "skills",
     ...(webMount ? ["web"] : []),
+    ...(webSearchMount ? ["webSearch"] : []),
     ...(shellCommands.length === 0 ? [] : ["shell"]),
     ...(options.extensionStore === undefined ? [] : ["extensions"]),
   ])
@@ -534,6 +566,12 @@ function sessionEntry(
       if (raw.approval?.auto !== undefined && typeof raw.approval.auto !== "boolean") {
         throw new TypeError("approval.auto must be a boolean")
       }
+      if (
+        raw.webSearch?.providerFallback !== undefined &&
+        typeof raw.webSearch.providerFallback !== "boolean"
+      ) {
+        throw new TypeError("webSearch.providerFallback must be a boolean")
+      }
       if (policy !== undefined) {
         for (const [kind, verdict] of Object.entries(policyTable(policy))) {
           if (!kinds.includes(kind)) {
@@ -559,9 +597,18 @@ function sessionEntry(
     build(settings) {
       const approval = settings.approval ?? {}
       const fs = settings.fs ?? {}
-      const policy = approval.policy === undefined
+      // Postura por defecto de `web.search` (D327): `allow` salvo que el perfil declare `ask` o
+      // `deny` explícitamente; el resto de las clases omitidas siguen en `ask`.
+      const defaultPolicy: Readonly<Record<string, "allow" | "ask" | "deny">> = webSearchMount
+        ? { "web.search": "allow" }
+        : {}
+      const policy = approval.policy === undefined && Object.keys(defaultPolicy).length === 0
         ? undefined
-        : policyFromTable(policyTable(approval.policy), kinds)
+        : policyFromTable(
+          approval.policy === undefined ? {} : policyTable(approval.policy),
+          kinds,
+          defaultPolicy,
+        )
       const backend = fsBackendOf(options)
       const nodes: SessionNode[] = [
         sessionNode(
@@ -621,6 +668,32 @@ function sessionEntry(
             }),
           ),
           sessionNode("web-tools", webTools()),
+        )
+      }
+      if (webSearchMount) {
+        const ws = settings.webSearch ?? {}
+        nodes.push(
+          sessionNode(
+            "web-search",
+            webSearchProvider({
+              ...webSearchDeployment,
+              ...(ws.providerFallback === undefined
+                ? {}
+                : { providerFallback: ws.providerFallback as boolean }),
+              ...(ws.timeoutMs === undefined ? {} : { timeoutMs: ws.timeoutMs as number }),
+              ...(ws.maxResults === undefined ? {} : { maxResults: ws.maxResults as number }),
+              ...(ws.maxSnippetChars === undefined
+                ? {}
+                : { maxSnippetChars: ws.maxSnippetChars as number }),
+              ...(ws.maxSearchesPerTurn === undefined
+                ? {}
+                : { maxSearchesPerTurn: ws.maxSearchesPerTurn as number }),
+              ...(ws.maxResponseBytes === undefined
+                ? {}
+                : { maxResponseBytes: ws.maxResponseBytes as number }),
+            }),
+          ),
+          sessionNode("web-search-tools", webSearchTools()),
         )
       }
       if (shellCommands.length > 0 && runner !== undefined) {
@@ -713,10 +786,11 @@ function policyTable(value: unknown): Readonly<Record<string, unknown>> {
   return value as Record<string, unknown>
 }
 
-/** Traduce la tabla de aprobación del perfil a una política; lo omitido decide `ask`. */
+/** Traduce la tabla de aprobación del perfil a una política; lo omitido usa `defaults` o `ask`. */
 function policyFromTable(
   table: Readonly<Record<string, unknown>>,
   kinds: readonly string[],
+  defaults: Readonly<Record<string, "allow" | "ask" | "deny">> = {},
 ): ApprovalPolicy {
   const verdicts = new Map<string, "allow" | "ask" | "deny">()
   for (const [kind, verdict] of Object.entries(table)) {
@@ -730,5 +804,5 @@ function policyFromTable(
     }
     verdicts.set(kind, verdict)
   }
-  return (context) => verdicts.get(context.kind) ?? "ask"
+  return (context) => verdicts.get(context.kind) ?? defaults[context.kind] ?? "ask"
 }

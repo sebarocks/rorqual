@@ -120,6 +120,7 @@ function projectLlm(llm: Llm, info: ModelInfo): Llm {
   }
   return {
     model,
+    ...(llm.capabilities === undefined ? {} : { capabilities: llm.capabilities }),
     complete: (input) => llm.complete(input),
     ...(llm.stream === undefined ? {} : { stream: (input) => llm.stream!(input) }),
   }
@@ -143,6 +144,7 @@ function stampLlm(llm: Llm, ref: ModelRef, dialect: string): Llm {
   })
   return {
     ...(llm.model === undefined ? {} : { model: llm.model }),
+    ...(llm.capabilities === undefined ? {} : { capabilities: llm.capabilities }),
     complete: async (input) => stamp(await llm.complete(input)),
     ...(llm.stream === undefined ? {} : {
       stream: (input) =>
@@ -191,6 +193,7 @@ export function boundLlm(
   }
   return {
     ...(llm.model === undefined ? {} : { model: llm.model }),
+    ...(llm.capabilities === undefined ? {} : { capabilities: llm.capabilities }),
     complete: (input) => forRequest(input).complete({ ...input, model: input.model ?? bound }),
     ...(llm.stream === undefined ? {} : {
       stream: (input) => forRequest(input).stream!({ ...input, model: input.model ?? bound }),

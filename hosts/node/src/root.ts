@@ -20,6 +20,7 @@ import {
   llmTransport,
   minimalCompositionEntry,
   resolveUserDirectory,
+  resolveWebSearchBackend,
   type SkillsOptions,
   userSkillsRoots,
 } from "@rorqual/harness"
@@ -209,6 +210,10 @@ function createRootOptions(
       root: home.cache,
       fileSystem: platform.sessionFileSystem,
     })
+    const webSearch = {
+      resolveBackend: () =>
+        resolveWebSearchBackend({ credentials, environment: shellEnvironment() }),
+    }
     const capabilityOptions = layout === undefined ? undefined : {
       workspace: layout.workspace,
       fileSystem: platform.fileSystem,
@@ -217,6 +222,7 @@ function createRootOptions(
       skills,
       ...shellOptions,
       web: true,
+      webSearch,
       // MCP por sesión (M23): los servidores que el cliente asocie al alta se montan
       // con el transporte del host y se cierran con la sesión.
       mcp: { stdio: platform.mcpStdio, diagnostics: (line: string) => console.error(line) },
@@ -260,6 +266,7 @@ function createRootOptions(
             skills,
             ...shellOptions,
             web: true,
+            webSearch,
             extensionStore,
           }),
         ]),
