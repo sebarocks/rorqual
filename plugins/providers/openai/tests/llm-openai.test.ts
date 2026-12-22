@@ -706,3 +706,53 @@ Deno.test("llm-openai: un listado inválido no se persiste", async () => {
   assertEquals(cache.files.size, 0)
   assertEquals(models.providers()[0]?.source, "pinned")
 })
+
+Deno.test("llm-openai: respaldo webSearch (P63) en Responses oficial, ausente en compatible y proxy", async () => {
+  const captured = capture(() =>
+    jsonResponse({
+      id: "resp_ws_1",
+      status: "completed",
+      output: [
+        { type: "web_search_call", id: "ws_1", status: "completed" },
+        {
+          type: "message",
+          content: [{ type: "output_text", text: "Encontrado en la web." }],
+        },
+      ],
+      usage: { input_tokens: 10, output_tokens: 5 },
+    })
+  )
+  const transport = llmTransport({
+    fetch: captured.fetch,
+    credential: () => Promise.resolve("sk-test"),
+  })
+  const official = modelService({ providers: openAiProvider(), transport })
+  const officialLlm = official.resolve({ provider: "openai", model: "gpt-5.2" }).llm
+  assertEquals(officialLlm.capabilities, { webSearch: true })
+
+  // openai-compatible (p. ej. DeepSeek) nunca anuncia webSearch nativo
+  const compatLlm = official.resolve({
+    provider: "openai-compatible",
+    model: "deepseek-chat",
+  }).llm
+  assertEquals(compatLlm.capabilities, undefined)
+
+  // Ruta openai apuntando a un proxy no oficial tampoco anuncia webSearch nativo
+  const proxy = modelService({
+    providers: openAiProvider({ baseUrl: "https://proxy.example.com/v1" }),
+    transport,
+  })
+  assertEquals(proxy.resolve({ provider: "openai", model: "gpt-5.2" }).llm.capabilities, undefined)
+
+  const res = await officialLlm.complete({
+    messages: [{ role: "user", content: "noticias" }],
+    tools: [{ name: "read_file", inputSchema: { type: "object", properties: {} } }],
+    webSearch: { maxResults: 5, allowedDomains: ["openai.com", "github.com"] },
+  })
+  assertEquals(res.content, "Encontrado en la web.")
+  const sent = captured.calls[0].body as Record<string, unknown>
+  assertEquals(sent.tools, [
+    { type: "function", name: "read_file", parameters: { type: "object", properties: {} } },
+    { type: "web_search", filters: { allowed_domains: ["openai.com", "github.com"] } },
+  ])
+})

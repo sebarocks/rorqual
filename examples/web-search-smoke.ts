@@ -17,7 +17,11 @@ import {
   Context,
   eventsComponent,
   HarnessError,
+  llmTransport,
+  type ModelRef,
+  modelService,
   modelsProvider,
+  type ProviderContribution,
   resolveWebSearchBackend,
   runManagerComponent,
   searxngSearchBackend,
@@ -30,6 +34,10 @@ import {
   type WebSearchResponse,
   webSearchTools,
 } from "@rorqual/harness"
+import { anthropicProvider } from "@rorqual/providers/anthropic"
+import { googleProvider } from "@rorqual/providers/google"
+import { openAiProvider } from "@rorqual/providers/openai"
+import { openRouterProvider } from "@rorqual/providers/openrouter"
 
 const checks: string[] = []
 const check = (label: string, ok: boolean): void => {
@@ -243,7 +251,7 @@ try {
     await slow.dispose()
   }
 
-  // Consulta en vivo opcional si el operador proveyó credenciales reales
+  // Consulta en vivo opcional de nivel 1 si el operador proveyó credenciales reales
   const liveBackend = await resolveWebSearchBackend({
     environment: {
       BRAVE_API_KEY: Deno.env.get("BRAVE_API_KEY"),
@@ -257,12 +265,78 @@ try {
     try {
       const res = await live.execute({ query: "Deno runtime", maxResults: 3 }) as WebSearchResponse
       check(
-        `búsqueda real contra ${liveBackend.name} devolvió resultados (${res.results.length})`,
+        `búsqueda real nivel 1 contra ${liveBackend.name} devolvió resultados (${res.results.length})`,
         res.results.length > 0,
       )
     } finally {
       await live.dispose()
     }
+  }
+
+  // Consulta en vivo opcional de nivel 2 (respaldo nativo del proveedor LLM junto a function tool)
+  const firstEnv = (names: readonly string[]): string | undefined => {
+    for (const name of names) {
+      const value = Deno.env.get(name)?.trim()
+      if (value !== undefined && value.length > 0) return value
+    }
+    return undefined
+  }
+  const providerSpecs: readonly {
+    readonly id: string
+    readonly env: readonly string[]
+    readonly model: string
+    readonly providers: readonly ProviderContribution[]
+  }[] = [
+    {
+      id: "openrouter",
+      env: ["OPENROUTER_API_KEY"],
+      model: Deno.env.get("OPENROUTER_MODEL")?.trim() || "openai/gpt-5.2",
+      providers: [openRouterProvider()],
+    },
+    {
+      id: "openai",
+      env: ["OPENAI_API_KEY"],
+      model: Deno.env.get("OPENAI_MODEL")?.trim() || "gpt-5.2",
+      providers: openAiProvider(),
+    },
+    {
+      id: "google",
+      env: ["GOOGLE_API_KEY", "GEMINI_API_KEY"],
+      model: Deno.env.get("GOOGLE_MODEL")?.trim() || "gemini-2.5-flash",
+      providers: [googleProvider()],
+    },
+    {
+      id: "anthropic",
+      env: ["ANTHROPIC_API_KEY"],
+      model: Deno.env.get("ANTHROPIC_MODEL")?.trim() || "claude-sonnet-4.5",
+      providers: [anthropicProvider()],
+    },
+  ]
+  for (const spec of providerSpecs) {
+    const key = firstEnv(spec.env)
+    if (key === undefined) continue
+    const ref: ModelRef = { provider: spec.id, model: spec.model }
+    const transport = llmTransport({
+      fetch: globalThis.fetch.bind(globalThis),
+      credential: () => Promise.resolve(key),
+    })
+    const models = modelService({ providers: spec.providers, transport, default: ref })
+    const { llm } = models.resolve(ref)
+    check(`${spec.id}: declara capabilities.webSearch`, llm.capabilities?.webSearch === true)
+    const response = await llm.complete({
+      messages: [{ role: "user", content: "What is the official website URL of Deno?" }],
+      tools: [{
+        name: "noop_tool",
+        description: "Test function tool coexistence",
+        inputSchema: { type: "object", properties: {} },
+      }],
+      webSearch: { maxResults: 3 },
+      model: ref,
+    })
+    check(
+      `${spec.id}: nivel 2 responde con contenido junto a function tool`,
+      (response.content?.trim().length ?? 0) > 0,
+    )
   }
 } finally {
   controller.abort()

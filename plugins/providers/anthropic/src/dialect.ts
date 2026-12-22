@@ -80,7 +80,10 @@ export function anthropicMessagesDialect(options: AnthropicDialectOptions = {}):
             `model "${context.ref.model}" does not offer the "messages" endpoint`,
           )
         }
-        if (request.tools.length > 0 && lacksMessagesTools(context.info)) {
+        if (
+          (request.tools.length > 0 || request.webSearch !== undefined) &&
+          lacksMessagesTools(context.info)
+        ) {
           throw new HarnessError(
             "dialect_unsupported",
             `model "${context.ref.model}" does not support tools on dialect "${ANTHROPIC_MESSAGES}"`,
@@ -101,8 +104,13 @@ export function anthropicMessagesDialect(options: AnthropicDialectOptions = {}):
         })
       }
 
+      const supportsWebSearch = !lacksEndpoint(context.info, "messages") &&
+        !lacksMessagesTools(context.info) &&
+        context.info.supportsTools !== false &&
+        isOfficialAnthropicOrigin(context.route.baseUrl)
       const llm: Llm = {
         model: { name: context.ref.model },
+        ...(supportsWebSearch ? { capabilities: { webSearch: true } } : {}),
         async complete(request) {
           const response = await send(request, false)
           const raw = await readJsonBody(response)
@@ -238,5 +246,14 @@ function parseJson(raw: string): unknown {
     return JSON.parse(raw)
   } catch {
     throw new Error("LLM response was not valid JSON")
+  }
+}
+
+function isOfficialAnthropicOrigin(baseUrl: string | undefined): boolean {
+  if (typeof baseUrl !== "string" || baseUrl.trim().length === 0) return false
+  try {
+    return new URL(baseUrl).origin === "https://api.anthropic.com"
+  } catch {
+    return false
   }
 }

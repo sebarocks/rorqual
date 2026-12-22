@@ -3,7 +3,7 @@
 | Campo        | Valor                                                       |
 | ------------ | ----------------------------------------------------------- |
 | Estado       | **Vigente.** Texto completo de las decisiones del proyecto. |
-| Ámbito       | D1–D327.                                                    |
+| Ámbito       | D1–D328.                                                    |
 | Fuente       | `development-log.md` y los documentos de cada frente.       |
 
 Cada decisión se lee aquí, ordenada por etapa y por identificador. El log solo las menciona.
@@ -3249,3 +3249,58 @@ motivó la reserva sincrónica antes del primer `await`), `deno fmt --check`, `d
 **Compatibilidad.** Aditiva en `@rorqual/harness` (`WebSearchService`, `webSearchProvider`,
 `webSearchTools`, adaptadores, `Llm.capabilities`, `LlmRequest.webSearch`), `hosts/deno` y
 `hosts/node`; sin cambios en el formato `.jsonl`, `http_fetch` ni `minimal`.
+
+## Respaldo nivel 2 de búsqueda web en `@rorqual/providers` (D328)
+
+**D328 · Los dialectos oficiales de `@rorqual/providers` (`openrouter-chat`, `google-interactions`,
+`openai-responses` y `anthropic-messages`) declaran `capabilities.webSearch: true` únicamente sobre
+su origen oficial y traducen `LlmRequest.webSearch` a su server tool nativa; las rutas compatibles
+(como DeepSeek en `openai-compatible` o `anthropic`) quedan excluidas para evitar fallos 400.**
+(cerrada)
+
+**Contexto.** D327 dejó fijado el contrato de respaldo de nivel 2 en `@rorqual/harness`
+(`Llm.capabilities.webSearch` y `LlmRequest.webSearch`), pero los dialectos de `@rorqual/providers`
+aún no anunciaban esa capacidad ni traducían el campo al cable. Un punto crítico era que plantillas
+como `openai-compatible` o `anthropic` apuntada a DeepSeek (`https://api.deepseek.com/anthropic`)
+comparten dialecto pero no soportan las server tools propietarias del proveedor oficial.
+
+**Alternativas.** (1) Declarar `capabilities.webSearch: true` por dialecto sin mirar `baseUrl`
+(provocaría 400 en DeepSeek y gateways compatibles). (2) Usar plugins legados (`plugins: [{ id:
+"web" }]` en OpenRouter, deprecado). (3) Comprobar el origen oficial del endpoint en cada dialecto
+y emitir la server tool vigente en el array `tools` junto a las function tools de Rorqual. Se
+adopta (3).
+
+**Decisión.**
+
+- **Guarda de origen oficial y de capacidades del modelo.** Un dialecto declara
+  `capabilities: { webSearch: true }` solo cuando `route.baseUrl` apunta al origen oficial del
+  proveedor (`https://openrouter.ai`, `https://api.openai.com`,
+  `https://generativelanguage.googleapis.com`, `https://api.anthropic.com`), el modelo no declara
+  `supportsTools: false` ni carece de tools/endpoint (`responses` en OpenAI, no `:batch` en
+  OpenRouter). `openai-auto` propaga las capacidades del protocolo elegido (`responses` en
+  `openai`, `chat` sin `webSearch` en `openai-compatible`).
+- **Traducción en `tools[]` por dialecto:**
+  - `openrouter-chat`: `{ type: "openrouter:web_search", parameters?: { max_results, allowed_domains } }`.
+  - `openai-responses`: `{ type: "web_search", filters?: { allowed_domains } }`.
+  - `google-interactions`: `{ type: "google_search" }`.
+  - `anthropic-messages`: `{ type: "web_search_20250305", name: "web_search", max_uses?, allowed_domains? }`.
+- **Tolerancia en lectura y stream.** `fromResponsesPayload`, `fromGoogleInteraction`/`GoogleInteractionStream`
+  y `fromAnthropicPayload`/`anthropicMessagesDialect.stream` ignoran de forma segura los bloques/pasos
+  de ejecución en servidor (`web_search_call`, `google_search_call`/`google_search_result`,
+  `server_tool_use`/`web_search_tool_result`) sin alterar el contrato neutral de texto y function
+  calling.
+
+**Consecuencias y lo que se asume.** Al arrancar sin backend de nivel 1 configurado, las sesiones
+sobre rutas oficiales de OpenRouter, OpenAI, Google o Anthropic habilitan búsqueda web en cascada
+con cero configuración adicional y bajo la política `web.search` de la sesión; DeepSeek y los
+gateways compatibles degradan limpiamente a nivel 1 o nivel 3 sin errores 400. La verificación en
+vivo contra APIs reales con clave (en particular Anthropic, implementado sin cuenta activa) queda
+en **P63** usando `deno task smoke:web-search`.
+
+**Verificación.** Pruebas unitarias de cable, guarda de origen y stream en
+`plugins/providers/{openai,openrouter,google,anthropic}/tests/llm-*.test.ts`, soporte opcional de
+nivel 2 en `examples/web-search-smoke.ts`, `deno task publish:dry-run`, `deno fmt --check`,
+`deno lint` y `deno task verify` en 0 (Deno, Node y Bun).
+
+**Compatibilidad.** Aditiva en `@rorqual/providers`; sin cambios en el formato `.jsonl` ni en las
+rutas compatibles existentes.

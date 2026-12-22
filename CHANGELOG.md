@@ -7,6 +7,14 @@ en `dev-docs/`.
 
 ### Añadido
 
+- **Respaldo nivel 2 de búsqueda web en `@rorqual/providers` (`D328`).** Los cuatro dialectos
+  oficiales (`openrouter-chat`, `google-interactions`, `openai-responses` vía `openai-auto` y
+  `anthropic-messages`) declaran `capabilities.webSearch: true` exclusivamente sobre su origen
+  oficial y traducen `LlmRequest.webSearch` a su server tool nativa (`openrouter:web_search`,
+  `google_search`, `web_search` y `web_search_20250305`) junto a las function tools de Rorqual. Las
+  rutas compatibles (`openai-compatible`, DeepSeek sobre plantilla `anthropic` y proxies no
+  oficiales) quedan excluidas para evitar errores 400. `deno task smoke:web-search` incluye pruebas
+  opt-in en vivo contra esos cuatro proveedores.
 - **Búsqueda web (`web_search`) con contrato único en cascada (`D327`).** `@rorqual/harness`
   incorpora `WebSearchService`, `webSearchProvider`, `webSearchTools`, el contrato de respaldo de
   nivel 2 (`Llm.capabilities.webSearch` y `LlmRequest.webSearch` preservado en `projectLlm`,
@@ -32,13 +40,13 @@ en `dev-docs/`.
   con `--execution-mode read-only` o `workspace-write` ya limita a los clientes autenticados en
   lugar de fijar solo el default de las sesiones nuevas. Sin flags el comportamiento sigue siendo
   `full`; para separar default y techo se usa `--max-execution-mode`. El formato `.jsonl` no cambia.
-- **Colapsado uniforme de bloques y reubicación de superficies actualizadas en `web-a2ui` (`D323`).**
-  Todas las tarjetas de tool (incluida `render_ui`) y los recibos de acción usan la misma fila
-  compacta de una línea con resumen truncado y botón `Expandir`/`Contraer`; solo las respuestas de
-  texto permanecen siempre abiertas. La superficie activa o recién actualizada queda expandida en el
-  turno actual (reubicando el bloque vivo cuando el usuario respondió por chat, sin obligar a
-  scrollear arriba), mientras que las tarjetas congeladas, reemplazadas, rechazadas y los recibos de
-  acción exitosos se contraen automáticamente a una línea.
+- **Colapsado uniforme de bloques y reubicación de superficies actualizadas en `web-a2ui`
+  (`D323`).** Todas las tarjetas de tool (incluida `render_ui`) y los recibos de acción usan la
+  misma fila compacta de una línea con resumen truncado y botón `Expandir`/`Contraer`; solo las
+  respuestas de texto permanecen siempre abiertas. La superficie activa o recién actualizada queda
+  expandida en el turno actual (reubicando el bloque vivo cuando el usuario respondió por chat, sin
+  obligar a scrollear arriba), mientras que las tarjetas congeladas, reemplazadas, rechazadas y los
+  recibos de acción exitosos se contraen automáticamente a una línea.
 - **Endurecimiento del prompt y errores accionables en A2UI (`D322`).** `render_ui` documenta en su
   prompt los cuatro sobres del protocolo (`createSurface`, `updateComponents`, `updateDataModel` con
   `path`/`value`, y `deleteSurface`), el formato de `@checks`, la estructura de `Action` y los

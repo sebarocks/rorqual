@@ -37,8 +37,12 @@ export function openAiAutoDialect(
         if (endpoints.includes("responses")) return responsesLlm
         return chatLlm
       }
+      const defaultLlm = endpoints !== undefined && endpoints.includes("responses")
+        ? responsesLlm
+        : chatLlm
       return {
         model: { name: context.ref.model },
+        ...(defaultLlm.capabilities === undefined ? {} : { capabilities: defaultLlm.capabilities }),
         complete: (request) => choose(request).complete(request),
         stream: (request) => {
           const chosen = choose(request)

@@ -10,6 +10,7 @@ import {
   type LlmReplay,
   type LlmRequest,
   type LlmResponse,
+  type LlmWebSearchOptions,
   type Message,
   renderPrompt,
   replayPrompt,
@@ -291,11 +292,13 @@ export function responsesBody(input: {
 }): Record<string, unknown> {
   const { request, context } = input
   const instructions = foldPrompt(request.messages)
+  const tools: Record<string, unknown>[] = request.tools.map(toResponsesTool)
+  if (request.webSearch !== undefined) tools.push(toResponsesWebSearchTool(request.webSearch))
   return {
     model: context.model,
     input: responsesInput(request.messages, context.model),
     ...(instructions.length > 0 ? { instructions } : {}),
-    ...(request.tools.length > 0 ? { tools: request.tools.map(toResponsesTool) } : {}),
+    ...(tools.length > 0 ? { tools } : {}),
     store: false,
     include: ["reasoning.encrypted_content"],
     ...reasoningFields(context.params, "responses"),
@@ -310,6 +313,16 @@ function toResponsesTool(tool: ToolSummary): Record<string, unknown> {
     name: tool.name,
     ...(tool.description === undefined ? {} : { description: tool.description }),
     ...(tool.inputSchema === undefined ? {} : { parameters: tool.inputSchema }),
+  }
+}
+
+/** Traduce la opción portable de búsqueda web a la server tool nativa de OpenAI Responses (P63). */
+function toResponsesWebSearchTool(options: LlmWebSearchOptions): Record<string, unknown> {
+  return {
+    type: "web_search",
+    ...(options.allowedDomains?.length
+      ? { filters: { allowed_domains: [...options.allowedDomains] } }
+      : {}),
   }
 }
 

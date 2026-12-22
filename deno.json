@@ -78,7 +78,7 @@
     "smoke:acp": "deno run --allow-run --allow-read --allow-write --allow-env examples/acp-smoke.ts",
     "smoke:shell": "deno run --allow-run --allow-read=. examples/shell-smoke.ts",
     "smoke:web-cap": "deno run --allow-net=127.0.0.1 examples/web-capability-smoke.ts",
-    "smoke:web-search": "deno run --allow-env=BRAVE_API_KEY,TAVILY_API_KEY,SEARXNG_URL,RORQUAL_WEB_SEARCH --allow-net examples/web-search-smoke.ts",
+    "smoke:web-search": "deno run --allow-env=BRAVE_API_KEY,TAVILY_API_KEY,SEARXNG_URL,RORQUAL_WEB_SEARCH,OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENAI_API_KEY,OPENAI_MODEL,GOOGLE_API_KEY,GEMINI_API_KEY,GOOGLE_MODEL,ANTHROPIC_API_KEY,ANTHROPIC_MODEL --allow-net examples/web-search-smoke.ts",
     "smoke:skills": "deno run --allow-read=. examples/skills-smoke.ts",
     "smoke:containment": "deno run --allow-run --allow-read --allow-write --allow-env examples/containment-smoke.ts",
     "smoke:deployment": "deno run --allow-read=.rorqual --allow-write=.rorqual examples/deployment-smoke.ts",

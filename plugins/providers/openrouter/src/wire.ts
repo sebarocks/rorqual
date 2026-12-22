@@ -18,6 +18,7 @@ import {
   type LlmRequest,
   type LlmResponse,
   type LlmServed,
+  type LlmWebSearchOptions,
   type TokenUsage,
 } from "@rorqual/harness"
 import {
@@ -51,15 +52,28 @@ export function openRouterChatBody(input: {
     .filter((message) => message.role !== "system")
     .map(toChatMessage)
   const system = foldPrompt(request.messages)
+  const tools: Record<string, unknown>[] = request.tools.map(toChatTool)
+  if (request.webSearch !== undefined) tools.push(toOpenRouterWebSearchTool(request.webSearch))
   return {
     model: context.model,
     messages: system.length > 0
       ? [{ role: "system", content: system }, ...conversation]
       : conversation,
-    ...(request.tools.length > 0 ? { tools: request.tools.map(toChatTool) } : {}),
+    ...(tools.length > 0 ? { tools } : {}),
     ...(input.temperature === undefined ? {} : { temperature: input.temperature }),
     ...reasoningFields(context.params),
     ...(input.stream ? { stream: true } : {}),
+  }
+}
+
+/** Traduce la opción portable de búsqueda web a la server tool `openrouter:web_search` (P63). */
+function toOpenRouterWebSearchTool(options: LlmWebSearchOptions): Record<string, unknown> {
+  const parameters: Record<string, unknown> = {}
+  if (options.maxResults !== undefined) parameters.max_results = options.maxResults
+  if (options.allowedDomains?.length) parameters.allowed_domains = [...options.allowedDomains]
+  return {
+    type: "openrouter:web_search",
+    ...(Object.keys(parameters).length === 0 ? {} : { parameters }),
   }
 }
 

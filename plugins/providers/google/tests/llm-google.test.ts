@@ -858,3 +858,102 @@ Deno.test("llm-google: una respuesta sin pasos de pensamiento no produce sobre",
   assertEquals(response.content, "hola")
   assertEquals(response.usage, { input: 1, output: 1 })
 })
+
+Deno.test("llm-google: respaldo webSearch (P63) añade google_search y tolera pasos de búsqueda", async () => {
+  const captured = capture(() =>
+    jsonResponse({
+      id: "int_ws_1",
+      status: "completed",
+      steps: [
+        { type: "google_search_call", queries: ["deno 2"] },
+        { type: "google_search_result", results: [] },
+        { type: "model_output", content: [{ type: "text", text: "Respuesta con Google Search." }] },
+      ],
+      usage: { total_input_tokens: 15, total_output_tokens: 8 },
+    })
+  )
+  const transport = llmTransport({
+    fetch: captured.fetch,
+    credential: () => Promise.resolve("goog-test"),
+  })
+  const official = modelService({ providers: [googleProvider()], transport })
+  const llm = official.resolve({ provider: "google", model: "gemini-2.5-pro" }).llm
+  assertEquals(llm.capabilities, { webSearch: true })
+
+  const proxy = modelService({
+    providers: [googleProvider({ baseUrl: "https://proxy.example.com" })],
+    transport,
+  })
+  assertEquals(
+    proxy.resolve({ provider: "google", model: "gemini-2.5-pro" }).llm.capabilities,
+    undefined,
+  )
+
+  const res = await llm.complete({
+    messages: [{ role: "user", content: "deno 2" }],
+    tools: [{ name: "read_file", inputSchema: { type: "object", properties: {} } }],
+    webSearch: { maxResults: 5 },
+  })
+  assertEquals(res.content, "Respuesta con Google Search.")
+  const sent = captured.calls[0].body as Record<string, unknown>
+  assertEquals(sent.tools, [
+    { type: "function", name: "read_file", parameters: { type: "object", properties: {} } },
+    { type: "google_search" },
+  ])
+
+  // El stream tolera pasos google_search_call/result y entrega el texto de model_output
+  const sse = [
+    `event: step.start\ndata: ${
+      JSON.stringify({ event_type: "step.start", index: 0, step: { type: "google_search_call" } })
+    }\n\n`,
+    `event: step.start\ndata: ${
+      JSON.stringify({ event_type: "step.start", index: 1, step: { type: "model_output" } })
+    }\n\n`,
+    `event: step.delta\ndata: ${
+      JSON.stringify({
+        event_type: "step.delta",
+        index: 1,
+        delta: { type: "text", text: "Google stream ok" },
+      })
+    }\n\n`,
+    `event: interaction.completed\ndata: ${
+      JSON.stringify({
+        event_type: "interaction.completed",
+        interaction: {
+          id: "int_ws_s1",
+          status: "completed",
+          steps: [
+            { type: "google_search_call" },
+            { type: "model_output", content: [{ type: "text", text: "Google stream ok" }] },
+          ],
+          usage: { total_input_tokens: 10, total_output_tokens: 4 },
+        },
+      })
+    }\n\n`,
+  ].join("")
+  const streamCapture = capture(() =>
+    new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } })
+  )
+  const streamModels = modelService({
+    providers: [googleProvider()],
+    transport: llmTransport({
+      fetch: streamCapture.fetch,
+      credential: () => Promise.resolve("goog-test"),
+    }),
+  })
+  const streamLlm = streamModels.resolve({ provider: "google", model: "gemini-2.5-pro" }).llm
+  const deltas: string[] = []
+  let finalText = ""
+  for await (
+    const ev of streamLlm.stream!({
+      messages: [{ role: "user", content: "deno" }],
+      tools: [],
+      webSearch: { maxResults: 5 },
+    })
+  ) {
+    if (ev.type === "content") deltas.push(ev.text)
+    if (ev.type === "done") finalText = ev.response.content ?? ""
+  }
+  assertEquals(deltas.join(""), "Google stream ok")
+  assertEquals(finalText, "Google stream ok")
+})

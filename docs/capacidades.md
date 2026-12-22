@@ -34,7 +34,10 @@ cascada; `minimal` permanece sin herramientas.
     el primero configurado en orden `brave → tavily → searxng`.
 - **Nivel 2 (respaldo del proveedor LLM):** sin backend propio, la sesión no registra `web_search` y
   delega en la búsqueda nativa cuando el `Llm` activo declara `capabilities.webSearch` y la clase
-  `web.search` está autorizada. Sin backend propio ni soporte del proveedor, degrada cerrado.
+  `web.search` está autorizada. Los cuatro dialectos oficiales lo soportan sobre su endpoint oficial
+  (`openrouter:web_search`, `google_search`, `web_search` en OpenAI Responses y
+  `web_search_20250305` en Anthropic Messages); las rutas compatibles (`openai-compatible`, DeepSeek
+  o proxies propios) quedan excluidas y degradan cerrado o a nivel 1.
 
 ## Prompt y contexto
 

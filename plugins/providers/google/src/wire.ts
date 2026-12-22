@@ -69,12 +69,14 @@ export function googleInteractionsBody(input: {
   const { request, context } = input
   const system = foldPrompt(request.messages)
   const generationConfig = configOf(context.params, context.maxOutput)
+  const tools: Record<string, unknown>[] = request.tools.map(toGoogleTool)
+  if (request.webSearch !== undefined) tools.push({ type: "google_search" })
   return {
     model: context.model,
     store: false,
     input: googleInputSteps(request.messages, context.model),
     ...(system.length > 0 ? { system_instruction: system } : {}),
-    ...(request.tools.length > 0 ? { tools: request.tools.map(toGoogleTool) } : {}),
+    ...(tools.length > 0 ? { tools } : {}),
     ...(generationConfig === undefined ? {} : { generation_config: generationConfig }),
     ...(input.stream ? { stream: true } : {}),
   }

@@ -535,3 +535,48 @@ Deno.test("llm-openrouter: un listado inválido no se persiste", async () => {
   assertEquals(cache.files.size, 0)
   assertEquals(models.providers()[0]?.source, "pinned")
 })
+
+Deno.test("llm-openrouter: respaldo webSearch (P63) emite openrouter:web_search solo en ruta oficial", async () => {
+  const captured = capture(() =>
+    jsonResponse({
+      id: "gen_ws_1",
+      choices: [{ message: { role: "assistant", content: "Resultado OpenRouter." } }],
+      usage: { prompt_tokens: 12, completion_tokens: 6 },
+    })
+  )
+  const transport = llmTransport({
+    fetch: captured.fetch,
+    credential: () => Promise.resolve("sk-or-test"),
+  })
+  const official = modelService({ providers: [openRouterProvider()], transport })
+  const llm = official.resolve({ provider: "openrouter", model: "openai/gpt-5.2" }).llm
+  assertEquals(llm.capabilities, { webSearch: true })
+
+  // Proxy no oficial no declara capabilities.webSearch
+  const proxy = modelService({
+    providers: [openRouterProvider({ baseUrl: "https://proxy.example.com/api/v1" })],
+    transport,
+  })
+  assertEquals(
+    proxy.resolve({ provider: "openrouter", model: "openai/gpt-5.2" }).llm.capabilities,
+    undefined,
+  )
+
+  const res = await llm.complete({
+    messages: [{ role: "user", content: "última versión de deno" }],
+    tools: [{ name: "http_fetch", inputSchema: { type: "object", properties: {} } }],
+    webSearch: { maxResults: 4, allowedDomains: ["deno.com"] },
+  })
+  assertEquals(res.content, "Resultado OpenRouter.")
+  const sent = captured.calls[0].body as Record<string, unknown>
+  assertEquals(sent.tools, [
+    {
+      type: "function",
+      function: { name: "http_fetch", parameters: { type: "object", properties: {} } },
+    },
+    {
+      type: "openrouter:web_search",
+      parameters: { max_results: 4, allowed_domains: ["deno.com"] },
+    },
+  ])
+})

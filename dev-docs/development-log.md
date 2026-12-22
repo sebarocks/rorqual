@@ -3587,3 +3587,20 @@ sistema ni código.
 - **Validación.** `rorqual/tests/web-search.test.ts` (12 pruebas sin red en Deno y Node),
   `deno task smoke:web-search` (5 comprobaciones HTTP reales), `deno fmt --check`, `deno lint` y
   `deno task verify` en 0 (Deno, Node y Bun).
+
+## Respaldo nivel 2 de búsqueda web en `@rorqual/providers` — Paso 2 (D328)
+
+- **Dialectos oficiales (`plugins/providers/`).** Se conectan `openrouter-chat`
+  (`openrouter:web_search` con `parameters.max_results`/`allowed_domains`), `openai-responses` y
+  `openai-auto` (`web_search` con `filters.allowed_domains`), `google-interactions`
+  (`google_search`) y `anthropic-messages` (`web_search_20250305` con `max_uses`/`allowed_domains`).
+  Cada dialecto expone `capabilities.webSearch: true` únicamente cuando `route.baseUrl` apunta a su
+  origen oficial y el modelo admite tools/endpoint, dejando fuera `openai-compatible`, DeepSeek
+  sobre plantilla `anthropic` y proxies no oficiales.
+- **Pruebas y smoke.** Se añaden pruebas de cable, guarda de origen y tolerancia de respuesta/stream
+  en los cuatro paquetes (`plugins/providers/{openai,openrouter,google,anthropic}/tests/llm-*.test.ts`)
+  y soporte opt-in de nivel 2 en `examples/web-search-smoke.ts` (`deno task smoke:web-search`).
+  **P63** en [`deuda.md`](deuda.md) se acota a la corrida en vivo con credenciales reales (incluido
+  Anthropic, implementado a ciegas hasta reactivar cuenta).
+- **Validación.** `deno fmt --check`, `deno lint`, `deno task smoke:web-search`,
+  `deno task publish:dry-run` (10 paquetes JSR) y `deno task verify` en 0 (Deno, Node y Bun).

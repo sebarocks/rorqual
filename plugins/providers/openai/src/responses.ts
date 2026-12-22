@@ -83,8 +83,12 @@ export function openAiResponsesDialect(options: OpenAiResponsesOptions = {}): Ll
         })
       }
 
+      const supportsWebSearch = !lacksEndpoint(context.info, "responses") &&
+        context.info.supportsTools !== false &&
+        isOfficialOpenAiOrigin(context.route.baseUrl)
       const llm: Llm = {
         model: { name: context.ref.model },
+        ...(supportsWebSearch ? { capabilities: { webSearch: true } } : {}),
         async complete(request) {
           const response = await send(request, false)
           const raw = await readJsonBody(response)
@@ -153,5 +157,14 @@ function parseJson(raw: string, message: string): unknown {
     return JSON.parse(raw)
   } catch {
     throw new Error(message)
+  }
+}
+
+function isOfficialOpenAiOrigin(baseUrl: string | undefined): boolean {
+  if (typeof baseUrl !== "string" || baseUrl.trim().length === 0) return false
+  try {
+    return new URL(baseUrl).origin === "https://api.openai.com"
+  } catch {
+    return false
   }
 }

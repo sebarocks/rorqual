@@ -515,6 +515,132 @@ Deno.test("llm-anthropic: el hash del snapshot corresponde a las filas", async (
   assertEquals(hash, ANTHROPIC_TABLE_HASH)
 })
 
+Deno.test("llm-anthropic: respaldo webSearch (P63) emite web_search_20250305 solo en ruta oficial", async () => {
+  const captured = capture(() =>
+    jsonResponse({
+      id: "msg_ws_1",
+      type: "message",
+      role: "assistant",
+      stop_reason: "end_turn",
+      content: [
+        { type: "server_tool_use", id: "srvtoolu_1", name: "web_search", input: { query: "deno" } },
+        { type: "web_search_tool_result", tool_use_id: "srvtoolu_1", content: [] },
+        { type: "text", text: "Respuesta con búsqueda Anthropic." },
+      ],
+      usage: { input_tokens: 20, output_tokens: 10 },
+    })
+  )
+  const transport = llmTransport({
+    fetch: captured.fetch,
+    credential: () => Promise.resolve("sk-ant-test"),
+  })
+  const official = modelService({ providers: [anthropicProvider()], transport })
+  const llm = official.resolve({ provider: "anthropic", model: "claude-sonnet-4.5" }).llm
+  assertEquals(llm.capabilities, { webSearch: true })
+
+  // DeepSeek vía plantilla anthropic NO declara capabilities.webSearch
+  const deepseek = modelService({
+    providers: [anthropicProvider({ baseUrl: "https://api.deepseek.com/anthropic" })],
+    transport,
+  })
+  assertEquals(
+    deepseek.resolve({ provider: "anthropic", model: "claude-sonnet-4.5" }).llm.capabilities,
+    undefined,
+  )
+
+  const res = await llm.complete({
+    messages: [{ role: "user", content: "deno" }],
+    tools: [{ name: "read_file", inputSchema: { type: "object", properties: {} } }],
+    webSearch: { maxResults: 3, allowedDomains: ["anthropic.com"] },
+  })
+  assertEquals(res.content, "Respuesta con búsqueda Anthropic.")
+  const sent = captured.calls[0].body as Record<string, unknown>
+  assertEquals(sent.tools, [
+    { name: "read_file", input_schema: { type: "object", properties: {} } },
+    {
+      type: "web_search_20250305",
+      name: "web_search",
+      max_uses: 3,
+      allowed_domains: ["anthropic.com"],
+    },
+  ])
+
+  // El stream ignora bloques server_tool_use / web_search_tool_result sin romper el texto
+  const sse = [
+    `event: message_start\ndata: ${
+      JSON.stringify({
+        type: "message_start",
+        message: { id: "msg_ws_s1", usage: { input_tokens: 10 } },
+      })
+    }\n\n`,
+    `event: content_block_start\ndata: ${
+      JSON.stringify({
+        type: "content_block_start",
+        index: 0,
+        content_block: { type: "server_tool_use", id: "srv_1", name: "web_search" },
+      })
+    }\n\n`,
+    `event: content_block_delta\ndata: ${
+      JSON.stringify({
+        type: "content_block_delta",
+        index: 0,
+        delta: { type: "input_json_delta", partial_json: '{"query":"deno"}' },
+      })
+    }\n\n`,
+    `event: content_block_start\ndata: ${
+      JSON.stringify({
+        type: "content_block_start",
+        index: 1,
+        content_block: { type: "web_search_tool_result", tool_use_id: "srv_1", content: [] },
+      })
+    }\n\n`,
+    `event: content_block_start\ndata: ${
+      JSON.stringify({
+        type: "content_block_start",
+        index: 2,
+        content_block: { type: "text", text: "" },
+      })
+    }\n\n`,
+    `event: content_block_delta\ndata: ${
+      JSON.stringify({
+        type: "content_block_delta",
+        index: 2,
+        delta: { type: "text_delta", text: "Stream ok" },
+      })
+    }\n\n`,
+    `event: message_delta\ndata: ${
+      JSON.stringify({
+        type: "message_delta",
+        delta: { stop_reason: "end_turn" },
+        usage: { output_tokens: 4 },
+      })
+    }\n\n`,
+  ].join("")
+  const streamCapture = capture(() =>
+    new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } })
+  )
+  const streamModels = modelService({
+    providers: [anthropicProvider()],
+    transport: llmTransport({
+      fetch: streamCapture.fetch,
+      credential: () => Promise.resolve("sk-ant-test"),
+    }),
+  })
+  const streamLlm = streamModels.resolve({ provider: "anthropic", model: "claude-sonnet-4.5" }).llm
+  const chunks: string[] = []
+  const done = await collect(
+    streamLlm.stream!({
+      messages: [{ role: "user", content: "deno" }],
+      tools: [],
+      webSearch: { maxResults: 2 },
+    }),
+    chunks,
+  )
+  assertEquals(chunks.join(""), "Stream ok")
+  assertEquals(done.content, "Stream ok")
+  assertEquals(done.toolCalls, undefined)
+})
+
 /** Consume el stream y devuelve la respuesta del evento `done`. */
 async function collect(
   stream: AsyncIterable<

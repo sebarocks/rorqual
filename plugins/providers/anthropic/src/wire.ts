@@ -14,6 +14,7 @@ import {
   HarnessError,
   type LlmRequest,
   type LlmResponse,
+  type LlmWebSearchOptions,
   type Message,
   renderPrompt,
   replayPrompt,
@@ -53,17 +54,31 @@ export function anthropicBody(input: {
   const temperature = input.temperature ?? numberParam(params.temperature)
   const topP = numberParam(params.top_p)
   const stop = stringList(params.stop_sequences)
+  const tools: Record<string, unknown>[] = input.request.tools.map(toAnthropicTool)
+  if (input.request.webSearch !== undefined) {
+    tools.push(toAnthropicWebSearchTool(input.request.webSearch))
+  }
   return {
     model: input.context.model,
     max_tokens: maxTokens(input.context),
     messages: anthropicMessages(input.request.messages),
     ...(system.length > 0 ? { system } : {}),
-    ...(input.request.tools.length > 0 ? { tools: input.request.tools.map(toAnthropicTool) } : {}),
+    ...(tools.length > 0 ? { tools } : {}),
     ...(temperature === undefined ? {} : { temperature }),
     ...(topP === undefined ? {} : { top_p: topP }),
     ...(stop === undefined ? {} : { stop_sequences: stop }),
     thinking: thinkingParam(params.thinking),
     ...(input.stream ? { stream: true } : {}),
+  }
+}
+
+/** Traduce la opción portable de búsqueda web a la server tool `web_search_20250305` (P63). */
+function toAnthropicWebSearchTool(options: LlmWebSearchOptions): Record<string, unknown> {
+  return {
+    type: "web_search_20250305",
+    name: "web_search",
+    ...(options.maxResults === undefined ? {} : { max_uses: options.maxResults }),
+    ...(options.allowedDomains?.length ? { allowed_domains: [...options.allowedDomains] } : {}),
   }
 }
 

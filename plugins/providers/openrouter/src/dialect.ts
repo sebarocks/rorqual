@@ -79,7 +79,10 @@ export function openRouterChatDialect(options: OpenRouterDialectOptions = {}): L
 
       const assertUsable = (request: LlmRequest): void => {
         assertOpenRouterChatModel(context.ref.model, context.info)
-        if (request.tools.length > 0 && lacksChatTools(context.info)) {
+        if (
+          (request.tools.length > 0 || request.webSearch !== undefined) &&
+          lacksChatTools(context.info)
+        ) {
           throw new HarnessError(
             "dialect_unsupported",
             `model "${context.ref.model}" does not support tools on dialect "${OPENROUTER_CHAT}"`,
@@ -100,8 +103,13 @@ export function openRouterChatDialect(options: OpenRouterDialectOptions = {}): L
         })
       }
 
+      const supportsWebSearch = !context.ref.model.includes(":batch") &&
+        !lacksChatTools(context.info) &&
+        context.info.supportsTools !== false &&
+        isOfficialOpenRouterOrigin(context.route.baseUrl)
       const llm: Llm = {
         model: { name: context.ref.model },
+        ...(supportsWebSearch ? { capabilities: { webSearch: true } } : {}),
         async complete(request) {
           const response = await send(request, false)
           const raw = await readJsonBody(response)
@@ -163,5 +171,14 @@ function parseJson(raw: string, message: string): unknown {
     return JSON.parse(raw)
   } catch {
     throw new Error(message)
+  }
+}
+
+function isOfficialOpenRouterOrigin(baseUrl: string | undefined): boolean {
+  if (typeof baseUrl !== "string" || baseUrl.trim().length === 0) return false
+  try {
+    return new URL(baseUrl).origin === "https://openrouter.ai"
+  } catch {
+    return false
   }
 }
