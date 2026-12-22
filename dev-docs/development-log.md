@@ -3429,3 +3429,20 @@ de código, contrato ni formato persistente. El log se añade sin reformatear en
 **Validación.** `deno task generate:web`, `deno fmt` sobre los archivos tocados, `deno lint` en
 los TypeScript del cambio y `deno task verify` en 0 (Deno, Node y Bun), con pruebas nuevas de
 unidad, contrato HTTP y contrato de plataforma.
+
+## Implementación de D326: superficies y versionado en bloque
+
+- **Documentación de usuario (`docs/versiones.md`).** Publica la clasificación entre núcleo estable
+  (librería publicada y formatos persistentes), superficies de aplicación (CLI, HTTP/SSE, ACP y
+  clientes web) y en evolución (contrato/kit A2UI y subpaths de `@rorqual/webui`), más la regla de
+  versionado en bloque y la permanencia de la serie `0.MINOR.PATCH`. El índice de `docs/` y el
+  README describen la guía con las superficies incluidas.
+- **Método (`dev-docs/metodologia.md`).** §8.1 incorpora la clasificación de D326 y §8.2 registra
+  el versionado en bloque de la familia.
+- **Decisión (`dev-docs/decisiones.md`).** D326 pasa a cerrada con la verificación documentada. No
+  hay cambio de código, contrato ni formato persistente.
+
+**Validación.** `deno task verify` en 0 (Deno, Node y Bun), que incluye `check:version`;
+`deno fmt --check` sobre `docs/versiones.md`, `docs/README.md`, `README.md` y
+`dev-docs/metodologia.md`, y `git diff --check` limpio. `CHANGELOG.md` no cambia porque no hay
+cambio de sistema ni de código.

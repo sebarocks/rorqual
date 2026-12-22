@@ -3117,7 +3117,7 @@ de cada superficie.
 
 **D326 · El núcleo estable es la librería publicada y los formatos persistentes; A2UI y
 `@rorqual/webui` quedan en evolución, las superficies de aplicación conservan su política y todos
-los paquetes se versionan en bloque.** (aceptada)
+los paquetes se versionan en bloque.** (cerrada)
 
 **Contexto.** D325 fija el posicionamiento SDK/harness-first. La política de compatibilidad de la
 serie 0.x ya permite rupturas en `MINOR` con aviso y migración, pero no había una clasificación de
@@ -3150,9 +3150,9 @@ clasificación de la opción 3 con versionado en bloque de toda la familia. Se a
   `deno task check:version` siguen siendo la fuente de esa igualdad.
 - **Alcance temporal.** La serie `0.MINOR.PATCH` sigue siendo el marco de trabajo; no se fija una
   meta de versión ni una fecha para cambiar este esquema.
-- **Documentación futura.** Cuando se actualice [`docs/versiones.md`](../docs/versiones.md), debe
-  publicar esta clasificación y la regla de versionado en bloque. La propuesta de API pública del
-  SDK debe apoyarse en ella para delimitar qué se promete.
+- **Documentación.** [`docs/versiones.md`](../docs/versiones.md) publica esta clasificación y la
+  regla de versionado en bloque. La propuesta de API pública del SDK se apoya en ella para
+  delimitar qué se promete.
 
 **Consecuencias y lo que se asume.** Un consumidor puede distinguir la superficie de librería y los
 formatos que tiene derecho a esperar estables de las piezas que siguen moviéndose. A2UI y
@@ -3161,11 +3161,13 @@ Todo el tooling de release mantiene una sola versión, a cambio de no poder publ
 experimental por separado sin revisar esa decisión. No cambia la política de deprecación ni la
 necesidad de migrar formatos. No hay cambio de código en este registro.
 
-**Verificación (pendiente de implementación).** `deno task check:version` y el mapa de paquetes
-mantienen la versión compartida; cuando exista, la prueba de contrato de API de
+**Verificación.** `deno task check:version` y el mapa de paquetes mantienen la versión compartida;
+`docs/versiones.md` publica la clasificación y el versionado en bloque;
+[`metodologia.md`](metodologia.md) §8.1 y §8.2 reflejan la política. Cuando exista, la prueba de
+contrato de API de
 [`mejoras/api-publica.md`](mejoras/api-publica.md) debe cubrir la superficie del núcleo estable; las
-migraciones de formato y la documentación de compatibilidad deben actualizarse en los cambios que
-las toquen.
+migraciones de formato y la documentación de compatibilidad se actualizan en los cambios que las
+toquen.
 
 **Compatibilidad.** Es una decisión de clasificación y política; no cambia contratos de código,
 formato de sesión ni versiones en este registro. Las futuras rupturas del núcleo siguen la regla

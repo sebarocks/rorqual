@@ -3,16 +3,30 @@
 Guía de cambios de compatibilidad y migración entre releases de Rorqual. El detalle técnico por
 release está en [`../CHANGELOG.md`](../CHANGELOG.md).
 
+## Superficies y versionado
+
+La política de compatibilidad distingue tres superficies:
+
+| Superficie                    | Qué incluye                                                                                                                                                                                                                     | Política                                                                                                                                                  |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Núcleo estable**            | La librería publicada (`@rorqual/stroma`, `@rorqual/harness` y, cuando exista, `@rorqual/harness/agent`, los paquetes de plataforma, `@rorqual/providers` y `@rorqual/sandbox`) y los formatos persistentes de sesión y perfil. | Un `PATCH` es compatible. Una ruptura exige `MINOR`, aviso, documentación y migración cuando toque datos.                                                 |
+| **Superficies de aplicación** | CLI, API HTTP/SSE, ACP y clientes web.                                                                                                                                                                                          | Conservan la política de compatibilidad de su superficie documentada; no forman parte del núcleo estable del SDK.                                         |
+| **En evolución**              | El contrato y el kit A2UI y los subpaths de `@rorqual/webui`.                                                                                                                                                                   | Pueden cambiar con más frecuencia. Los cambios que afectan a consumidores se anuncian y se documentan, pero no se promete estabilidad de SDK sobre ellos. |
+
+Todos los paquetes publicados de la familia comparten versión y se publican juntos; no hay versiones
+independientes por paquete. La serie `0.MINOR.PATCH` sigue siendo el marco de trabajo y no hay una
+fecha fijada para cambiar de esquema.
+
 ## Sin publicar
 
 ### `--execution-mode` también fija el techo de ejecución
 
 Anteriormente `--execution-mode` solo fijaba el default de las sesiones nuevas: un cliente
-autenticado podía crear una sesión con un modo mayor. Ahora, si no se indica
-`--max-execution-mode`, el techo del despliegue es el modo de ejecución resuelto. Arrancar con
-`--execution-mode read-only` o `--execution-mode workspace-write` rechaza las peticiones
-explícitas que lo superan con `403 mode_exceeds_ceiling` y bloquea las sesiones existentes con un
-modo mayor, sin modificar su `.jsonl`.
+autenticado podía crear una sesión con un modo mayor. Ahora, si no se indica `--max-execution-mode`,
+el techo del despliegue es el modo de ejecución resuelto. Arrancar con `--execution-mode read-only`
+o `--execution-mode workspace-write` rechaza las peticiones explícitas que lo superan con
+`403 mode_exceeds_ceiling` y bloquea las sesiones existentes con un modo mayor, sin modificar su
+`.jsonl`.
 
 - Sin flags el default sigue siendo `full` y no cambia nada.
 - Para mantener un default bajo y permitir modos superiores, indica un techo explícito:

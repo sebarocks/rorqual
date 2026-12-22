@@ -280,6 +280,11 @@ El log no se reescribe: se añade. Si una decisión se retira, se marca en el lo
 
 ### 8.1 Superficie pública
 
+La clasificación de estabilidad es la de D326: el núcleo estable (la librería publicada y los
+formatos persistentes de sesión y perfil) sigue §8.2; las superficies de aplicación (CLI, API
+HTTP/SSE, ACP y clientes web) conservan su política documentada; el contrato A2UI y los subpaths de
+`@rorqual/webui` están en evolución.
+
 Desde 0.1.0 son públicas y requieren política:
 
 - Los paquetes de `deno.json` y sus exports.
@@ -296,6 +301,8 @@ Lo demás es interno y puede cambiar sin aviso, pero se documenta igual.
 - `0.MINOR.PATCH`. Un `MINOR` puede romper, pero **no en silencio**: se anuncia, se documenta y, si
   toca datos, se migra.
 - `PATCH`: solo correcciones compatibles.
+- El versionado es en bloque: todos los paquetes publicados de la familia comparten versión y se
+  publican juntos (D326).
 - Después de 1.0, semver estricto: ruptura solo en `MAJOR`.
 - Un cambio rupturista sin aviso no es un `MINOR`: es un incidente.
 

@@ -14,7 +14,7 @@ Guías de uso de Rorqual. El registro de desarrollo, las decisiones y el método
 | [Proveedores](proveedores.md) | Rutas, credenciales, catálogo y variables de entorno.                  |
 | [Capacidades](capacidades.md) | Tools, skills, MCP, subagentes, extensiones, aprobación y contención.  |
 | [Plataformas](plataformas.md) | Deno, Node, Bun y el contrato de puertos.                              |
-| [Versiones](versiones.md)     | Compatibilidad y migración entre versiones.                            |
+| [Versiones](versiones.md)     | Superficies, compatibilidad y migración entre versiones.               |
 
 ## Referencia
 
