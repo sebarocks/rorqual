@@ -1,15 +1,31 @@
 # Rorqual
 
-Rorqual es un harness de agentes: ejecuta un loop con tool calls, streaming y cancelación, y conecta
-el modelo con tools, sesiones y permisos. Se ejecuta en Deno, Node y Bun, y expone CLI, HTTP/SSE,
-cliente web y ACP. La composición usa Stroma, un runtime de componentes con efectos revertibles.
+Rorqual es un harness de agentes embebible como SDK: ejecuta un loop con tool calls, streaming y
+cancelación, y conecta el modelo con tools, sesiones y permisos. Se ejecuta en Deno, Node y Bun. La
+composición usa Stroma, un runtime de componentes con efectos revertibles.
 
 Versión 0.2.2, publicada en JSR y npm.
+
+## Formas de uso
+
+La librería `@rorqual/harness` es la superficie principal. Sobre ella se ofrecen estas formas de
+uso:
+
+| Superficie                   | Para qué                                                                                                       |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| SDK `@rorqual/harness`       | Embeber el harness en una aplicación propia sin UI.                                                            |
+| `web-a2ui`                   | Camino dorado de uso y dogfooding: cliente web con superficies A2UI y la tool `render_ui`. Incluido en el CLI. |
+| `web-basic`                  | Alternativa minimalista: cliente web sin A2UI. Incluido en el CLI.                                             |
+| `acp`                        | Integración con editores que hablan ACP.                                                                       |
+| CLI (`repl`, `ask`, `serve`) | Automatización y uso desde terminal.                                                                           |
+| `@rorqual/webui` y kit A2UI  | Base y diferenciador para construir una interfaz propia.                                                       |
+
+El camino dorado funciona al mismo nivel en Deno, Node y Bun; no hay un runtime preferente.
 
 ## Instalación
 
 Los paquetes se publican en JSR y npm con la misma versión. El CLI de cada runtime incluye ya los
-clientes web (`web-basic` y `web-a2ui`); `@rorqual/harness` sigue libre de UI para uso como
+clientes web (`web-a2ui` y `web-basic`); `@rorqual/harness` sigue libre de UI para uso como
 librería.
 
 ### Deno
@@ -48,29 +64,30 @@ rorqual-bun --help
 
 ## Empezar desde el repositorio
 
-Requisitos: Deno 2.9 o superior. Node 24 o superior y Bun 1.4.3 o superior son opcionales.
+Requisitos para las tareas del repositorio: Deno 2.9 o superior. Node 24 o superior y Bun 1.4.3 o
+superior son opcionales para ejecutar el producto en esos runtimes.
 
 ```bash
 git clone https://github.com/sebarocks/rorqual.git
 cd rorqual
 
-deno task rorqual config      # elige proveedor y modelo
-deno task rorqual repl        # sesión interactiva
+deno task rorqual web-a2ui     # camino dorado de uso
 ```
+
+`web-a2ui` arranca sin proveedor y ofrece onboarding desde la web. `web-basic` es la alternativa
+minimalista. Ambos clientes sirven la API y el cliente en el mismo origen, vienen incluidos en los
+arneses CLI (`@rorqual/harness-deno` y `@rorqual/harness-node`) sobre el paquete compartido
+`@rorqual/webui`, y el bin imprime la URL y un enlace de lanzamiento de un solo uso.
 
 `config` detecta credenciales en el entorno, pide confirmación y las importa al almacén. También
 permite crear rutas, iniciar sesión sin eco y ejecutar `connect`. `ask`, `repl` y `serve` exigen un
-proveedor listo antes de arrancar; `web-basic` y `web-a2ui` arrancan sin él y ofrecen onboarding.
-
-La API y el cliente web comparten origen en `web-basic`:
+proveedor listo antes de arrancar. Para usar el CLI desde el repositorio:
 
 ```bash
-deno task rorqual web-basic
+deno task rorqual config       # elige proveedor y modelo
+deno task rorqual repl         # sesión interactiva de terminal
+deno task rorqual ask "..."    # una pregunta sin tools
 ```
-
-El bin imprime la URL y un enlace de lanzamiento de un solo uso. Ambos clientes (`web-basic` y
-`web-a2ui`) vienen incluidos en los arneses CLI (`@rorqual/harness-deno` y `@rorqual/harness-node`),
-sobre el paquete compartido `@rorqual/webui`.
 
 Sin credenciales ni red:
 
@@ -108,18 +125,18 @@ Transcripción:
   procesos de `run_command` en `bwrap`, y en Windows 11 24H2+ usa Microsoft MXC.
 - Superficies: CLI, HTTP+SSE, cliente web, ACP y librería.
 
-## Superficies
+## Modos del CLI
 
-| Modo        | Qué hace                                                                    |
-| ----------- | --------------------------------------------------------------------------- |
-| `repl`      | CLI interactiva con historial, aprobaciones y comandos.                     |
-| `ask`       | Una pregunta; no crea sesión ni usa tools.                                  |
-| `serve`     | API HTTP+SSE con bearer token.                                              |
-| `web-basic` | API y cliente web en el mismo origen, con cookie. Incluido en el CLI.       |
-| `web-a2ui`  | Cliente web con superficies A2UI y la tool `render_ui`. Incluido en el CLI. |
-| `acp`       | Agente para editores que hablan ACP.                                        |
-| `profile`   | Instala, retira o recolecta artefactos de un perfil.                        |
-| `config`    | Configura proveedores y el modelo predeterminado.                           |
+| Modo        | Qué hace                                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------- |
+| `repl`      | CLI interactiva con historial, aprobaciones y comandos.                                     |
+| `ask`       | Una pregunta; no crea sesión ni usa tools.                                                  |
+| `serve`     | API HTTP+SSE con bearer token.                                                              |
+| `web-a2ui`  | Camino dorado: cliente web con superficies A2UI y la tool `render_ui`. Incluido en el CLI.  |
+| `web-basic` | Alternativa minimalista: API y cliente web sin A2UI en el mismo origen. Incluido en el CLI. |
+| `acp`       | Agente para editores que hablan ACP.                                                        |
+| `profile`   | Instala, retira o recolecta artefactos de un perfil.                                        |
+| `config`    | Configura proveedores y el modelo predeterminado.                                           |
 
 `repl`, `web-basic` y `acp` aplican el perfil `dev` cuando no se pasa `--profile`; `web-a2ui` aplica
 `a2ui`. `ask`, `serve` y `profile` arrancan en `minimal` salvo que se elija otro perfil.

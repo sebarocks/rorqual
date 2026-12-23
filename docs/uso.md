@@ -15,21 +15,27 @@ cliente web, directorios del home, perfiles y sesiones. Los cambios de compatibi
 entre versiones están en [`versiones.md`](versiones.md); el registro de desarrollo y los contratos
 de diseño están en [`../dev-docs/README.md`](../dev-docs/README.md).
 
+Rorqual se usa primero como SDK embebible (`@rorqual/harness`). Los modos de esta guía son sus
+superficies de aplicación: `web-a2ui` es el recorrido de referencia, `web-basic` la alternativa
+minimalista, `acp` la integración con editores y `repl`, `ask` y `serve` la automatización. El
+recorrido de referencia funciona al mismo nivel en Deno, Node y Bun; no hay un runtime preferente.
+
 ## Modos
 
-| Modo        | Uso                                                                    |
-| ----------- | ---------------------------------------------------------------------- |
-| `repl`      | CLI interactiva. Aplica el perfil `dev` por defecto.                   |
-| `ask`       | Una pregunta. No crea sesión ni usa tools.                             |
-| `serve`     | API HTTP+SSE con bearer.                                               |
-| `web-basic` | API y cliente web en el mismo origen, con cookie. Incluido en el CLI.  |
-| `web-a2ui`  | Cliente A2UI. Aplica el perfil `a2ui` por defecto. Incluido en el CLI. |
-| `acp`       | Agente para editores que hablan ACP.                                   |
-| `profile`   | Instala, retira o recolecta artefactos de un perfil.                   |
-| `config`    | Configura proveedores y el modelo predeterminado.                      |
+| Modo        | Uso                                                                                                                   |
+| ----------- | --------------------------------------------------------------------------------------------------------------------- |
+| `repl`      | CLI interactiva. Aplica el perfil `dev` por defecto.                                                                  |
+| `ask`       | Una pregunta. No crea sesión ni usa tools.                                                                            |
+| `serve`     | API HTTP+SSE con bearer.                                                                                              |
+| `web-a2ui`  | Recorrido de referencia. Cliente A2UI con `render_ui`; perfil `a2ui` por defecto. Incluido en el CLI.                 |
+| `web-basic` | Alternativa minimalista. API y cliente web sin A2UI en el mismo origen; perfil `dev` por defecto. Incluido en el CLI. |
+| `acp`       | Agente para editores que hablan ACP.                                                                                  |
+| `profile`   | Instala, retira o recolecta artefactos de un perfil.                                                                  |
+| `config`    | Configura proveedores y el modelo predeterminado.                                                                     |
 
 `repl`, `web-basic` y `acp` aplican `dev` sin `--profile`; `web-a2ui` aplica `a2ui`. `ask`, `serve`
-y `profile` arrancan en `minimal` salvo que se elija otro perfil. Un `--profile` explícito gana.
+y `profile` arrancan en `minimal` salvo que se elija otro perfil. Un `--profile` explícito gana. Los
+ejemplos de esta guía usan el bin `rorqual`; en Bun el bin del CLI se llama `rorqual-bun`.
 
 `repl` acepta `/new`, `/sessions`, `/use`, `/history`, `/entries`, `/fork`, `/clone`, `/cancel`,
 `/tools`, `/containment`, `/usage`, `/compact`, `/prompt`, `/delete`, `/approve`, `/deny`, `/rules`,
@@ -51,17 +57,21 @@ explican en [`capacidades.md`](capacidades.md).
 
 ## Cliente web
 
-`web-basic` sirve el cliente en el mismo origen. Muestra las sesiones agrupadas por workspace,
-markdown con copia rápida en bloques de código, resultados de tools plegados, aprobaciones, selector
-de temas persistente y alta con modo y modelo. `web-a2ui` usa el shell A2UI: elige el modo de
-ejecución al crear la sesión, comparte temas persistentes y renderiza superficies con `render_ui`.
+`web-a2ui` es el recorrido de referencia. Sirve la API y el cliente en el mismo origen, arranca sin
+proveedor y ofrece onboarding desde la web. Permite elegir el modo de ejecución al crear la sesión y
+el modelo en Ajustes, comparte temas persistentes, muestra sesiones, streaming, tools, aprobaciones
+e historial, y renderiza superficies con `render_ui`.
 
-Ambos clientes vienen incluidos al instalar el CLI en Deno, Node o Bun: no hace falta instalar
-paquetes aparte.
+`web-basic` es la alternativa minimalista. Sirve la API y el cliente en el mismo origen y muestra
+las sesiones agrupadas por workspace, markdown con copia rápida en bloques de código, resultados de
+tools plegados, aprobaciones, selector de temas persistente y alta con modo y modelo.
+
+Ambos clientes vienen incluidos al instalar el CLI en Deno, Node o Bun y funcionan en los tres
+runtimes: no hace falta instalar paquetes aparte.
 
 ```bash
-rorqual web-basic
 rorqual web-a2ui
+rorqual web-basic
 ```
 
 ## Home y perfiles
@@ -99,8 +109,8 @@ Windows):
 La precedencia del modo por defecto es flag `--execution-mode`, luego el perfil y luego `full`. El
 techo sale de `--max-execution-mode`; sin ese flag es el modo de ejecución ya resuelto (incluido el
 del perfil si la línea no dio uno). Si el default del perfil o el implícito supera el techo, se
-recorta al techo con un aviso; el perfil no puede elevar el techo. Pasar a la vez
-`--execution-mode` por encima de `--max-execution-mode` es un error de uso con salida 2.
+recorta al techo con un aviso; el perfil no puede elevar el techo. Pasar a la vez `--execution-mode`
+por encima de `--max-execution-mode` es un error de uso con salida 2.
 
 `--execution-mode` y `--max-execution-mode` no abren sesiones existentes por encima del techo: el
 `.jsonl` no se modifica. `GET /execution-modes` publica el default efectivo, el techo y cada modo

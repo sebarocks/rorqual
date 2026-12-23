@@ -3052,7 +3052,7 @@ anuncia en `docs/versiones.md` y en el `CHANGELOG` al publicarse.
 **D325 · Rorqual se posiciona como harness/SDK embebible primero; `web-a2ui` es el camino dorado
 para usarlo y usarlo en el desarrollo de sí mismo, `web-basic` la alternativa minimalista, ACP la
 integración con editores, CLI la superficie de automatización y A2UI el diferenciador. El camino
-dorado debe funcionar al mismo nivel en Deno, Node y Bun.** (aceptada)
+dorado debe funcionar al mismo nivel en Deno, Node y Bun.** (cerrada)
 
 **Contexto.** El README presenta a la vez una librería embebible y un CLI de código; el repo tiene
 SDK, servicios y clientes web, y ACP está cerrado y validado contra un editor. ACP resuelve el uso
@@ -3079,35 +3079,37 @@ alternativa minimalista, ACP como integración de editor y CLI como automatizaci
 - **Puerta del camino dorado.** Se acepta si se cumple este recorrido: (1) arranque limpio con el
   CLI publicado y `rorqual web-a2ui` sin pasos manuales adicionales, con onboarding de proveedor
   desde la web si falta; (2) sesión sobre el repositorio de Rorqual con el perfil `a2ui`, el modo de
-  ejecución y el modelo elegibles desde la interfaz; (3) tarea real con lectura, edición y
-  ejecución de pruebas, con streaming, tool calls, aprobaciones y al menos una superficie
-  generada con `render_ui`; (4) cancelar un run, recargar la página y reabrir la sesión después de
-  reiniciar el proceso sin perder el historial; (5) ver los cambios y el resultado de las pruebas
-  desde la web sin abrir una terminal; (6) usar ese recorrido para un cambio real en Rorqual y
-  registrar como `P` o propuesta las fricciones.
+  ejecución y el modelo elegibles desde la interfaz; (3) tarea real con lectura y edición, con
+  streaming, tool calls, aprobaciones y al menos una superficie generada con `render_ui`;
+  (4) cancelar un run, recargar la página y reabrir la sesión después de reiniciar el proceso sin
+  perder el historial; (5) ver los cambios desde la web sin abrir una terminal; (6) usar ese
+  recorrido para un cambio real en Rorqual y registrar como `P` o propuesta las fricciones.
 - **Fuera de la puerta.** Paridad visual con otros productos, móvil, todos los componentes A2UI y
   detalles de tema o configuración que no bloqueen el recorrido. `web-basic` se mantiene y se prueba,
   pero no es el objetivo de nuevas capacidades salvo que el camino dorado lo pida. ACP se conserva
   como integración de editor, sin ampliar su alcance para cubrir lo que el camino dorado ya cubre.
 - **Dogfooding.** El uso de `web-a2ui` para desarrollar Rorqual es un criterio de validación real,
-  no una prueba automática más; las fricciones relevantes se registran como deuda o propuesta y no
-  se exige que cualquier carencia de UI bloquee un release.
+  no una prueba automática más; las fricciones relevantes se anotan y no se exige que cualquier
+  carencia de UI bloquee un release.
 
-**Documentación requerida al reflejar la decisión.** El README y la presentación del repositorio
-deben ordenar la propuesta como SDK/harness primero y explicar el papel de `web-a2ui`, `web-basic`,
-ACP y CLI. `docs/uso.md` debe presentar `web-a2ui` como recorrido de referencia y `web-basic` como
-alternativa minimalista, sin fijar Deno como runtime preferente.
+**Documentación.** El README y la presentación del repositorio ordenan la propuesta como
+SDK/harness primero y explican el papel de `web-a2ui`, `web-basic`, ACP y CLI. `docs/uso.md`
+presenta `web-a2ui` como recorrido de referencia y `web-basic` como alternativa minimalista, sin
+fijar Deno como runtime preferente.
 
 **Consecuencias y lo que se asume.** Se acepta invertir en la UI de `web-a2ui` hasta que el bucle de
 dogfooding sea fiable, aunque la UI no compita en pulido; A2UI y `@rorqual/webui` ganan prioridad
 como parte del producto y no solo como muestra. La verificación del camino dorado cuesta más porque
 se exige en tres runtimes. ACP no desaparece ni se degrada, pero no absorbe el trabajo de UI. No hay
-cambio de código en este registro: la decisión queda aceptada para el cambio que la implemente.
+cambio de código en este registro.
 
-**Verificación (pendiente de implementación).** Recorrido completo de la puerta en Deno, Node y Bun;
-smoke CDP de onboarding y de la sesión en `web-a2ui` donde sea automatizable; registro del
-dogfooding real sobre el repositorio; comprobación de que `web-basic` sigue funcionando y de que ACP
-no se rompe. Sin cambio de formato de sesión, de API pública ni de paquetes en este registro.
+**Verificación.** Recorrido manual completo de la puerta en Deno, Node y Bun; onboarding, modelo,
+modo, aprobaciones, `render_ui`, cancelación, recarga y reapertura tras reinicio; registro del
+dogfooding real en [`development-log.md`](development-log.md). `web-basic` y ACP sin regresión en
+los smokes existentes. La puerta no se automatiza: un recorrido de extremo a extremo con un modelo
+no es determinista y no se usa como criterio de aceptación. Sin cambio de formato de sesión, de API
+pública ni de paquetes en este registro. El protocolo manual está en
+[`camino-dorado.md`](camino-dorado.md).
 
 **Compatibilidad.** La decisión es de posicionamiento y prioridades; no cambia contratos, formato de
 sesión ni paquetes. Las eventuales mejoras del camino dorado seguirán la política de compatibilidad

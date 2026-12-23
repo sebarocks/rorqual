@@ -3446,3 +3446,110 @@ unidad, contrato HTTP y contrato de plataforma.
 `deno fmt --check` sobre `docs/versiones.md`, `docs/README.md`, `README.md` y
 `dev-docs/metodologia.md`, y `git diff --check` limpio. `CHANGELOG.md` no cambia porque no hay
 cambio de sistema ni de código.
+
+## README y guía de uso alineados con el posicionamiento SDK-first (D325)
+
+- **Presentación (`README.md`).** Declara la librería `@rorqual/harness` como superficie principal y
+  añade la tabla de formas de uso: SDK, `web-a2ui` como camino dorado, `web-basic` como alternativa
+  minimalista, `acp` como integración con editores, CLI (`repl`, `ask`, `serve`) para automatización
+  y `@rorqual/webui` con el kit A2UI como base para interfaces propias. El arranque desde el
+  repositorio usa `web-a2ui`, y la tabla de modos del CLI mantiene el papel de cada uno.
+- **Guía de uso (`docs/uso.md`).** Presenta `web-a2ui` como recorrido de referencia y de dogfooding
+  y `web-basic` como alternativa minimalista; aclara que ambos clientes sirven la API y el cliente
+  en el mismo origen, que funcionan en Deno, Node y Bun sin runtime preferente y que en Bun el bin
+  es `rorqual-bun`.
+- **Alcance.** Es un cambio de documentación; no toca código, contratos, formato de sesión ni
+  paquetes. Sigue pendiente la puerta del camino dorado en los tres runtimes y el registro del
+  dogfooding real.
+
+**Validación.** `deno task verify` en 0 (Deno, Node y Bun), `deno fmt --check` sobre `README.md` y
+`docs/uso.md`, y `git diff --check` limpio. `CHANGELOG.md` no cambia porque no hay cambio de
+sistema ni de código.
+
+## Verificación automatizable de la puerta D325
+
+- **Onboarding y sesión (`smoke:web-onboarding-cdp`).** Pasó en `web-basic` y `web-a2ui`: alta
+  manual y detección de credencial, persistencia, recarga, los tres modos de ejecución en el alta y
+  la sesión A2UI en modo automático, sin excepciones de JavaScript.
+- **Cliente web (`smoke:web`).** 36 comprobaciones en 0, incluidas stream, reconexión, aprobación y
+  borrado de sesión.
+- **ACP (`smoke:acp`).** En 0; el turno real se omite por ausencia de credenciales de proveedor.
+- **Bloqueo para la puerta (P62).** La allowlist fija de `shell` en `hosts/deno` y `hosts/node` no
+  incluye `deno`, `node` ni `bun`, así que el paso de ejecución de pruebas desde la web no se puede
+  cumplir con el CLI publicado sin resolver antes P62.
+- **Versión publicada.** El CLI vigente es 0.2.2; `master` conserva cambios sin publicar de A2UI
+  (D322, D323), D324 y D326.
+
+**Validación.** `deno task smoke:web`, `deno task smoke:acp` y
+`BROWSER=... deno task smoke:web-onboarding-cdp` en 0. No hay cambio de código ni de contrato.
+
+## D325: puerta manual sin pruebas automatizadas
+
+- **Decisión (`decisiones.md`).** La puerta del camino dorado deja de exigir la ejecución de
+  pruebas desde la web y el resultado de pruebas en la web. La verificación se hace de forma manual
+  en Deno, Node y Bun, con registro del dogfooding real y comprobación de `web-basic` y ACP; no se
+  automatiza el recorrido de extremo a extremo porque el modelo no es determinista.
+- **Alcance.** P62 sigue abierta y sin cambios en [`deuda.md`](deuda.md); deja de bloquear la puerta
+  de D325. Los smokes ya ejecutados siguen como evidencia diagnóstica, pero no son requisito de la
+  puerta. No hay cambio de código, contrato ni paquete.
+
+**Validación.** `deno task verify` en 0 (Deno, Node y Bun), `git diff --check` limpio y
+`deno fmt --check` sobre `README.md` y `docs/uso.md`. `CHANGELOG.md` no cambia porque no toca
+sistema ni código.
+
+## Protocolo manual del camino dorado
+
+- **Nuevo documento (`dev-docs/camino-dorado.md`).** Fija el recorrido manual de D325 en Deno, Node
+  y Bun: instalación aislada del CLI publicado, home limpio por runtime, onboarding, modelo y modo
+  desde la interfaz, aprobación en modo `ask`, tarea real con `render_ui`, cancelación, recarga,
+  reinicio con historial y registro de la evidencia y de las fricciones. No incluye pruebas
+  automatizadas ni ejecución de pruebas desde la web.
+- **Índice y decisión.** El índice de `dev-docs` ([`README.md`](README.md)) enlaza el protocolo y
+  D325 apunta a él desde su verificación.
+- **Alcance.** Es documentación de desarrollo; no toca código, contratos, formato de sesión ni
+  paquetes.
+
+**Validación.** `deno task verify` en 0 (Deno, Node y Bun), `deno fmt --check` sobre
+`dev-docs/camino-dorado.md` y `dev-docs/README.md`, y `git diff --check` limpio.
+
+## Guía del camino dorado simplificada
+
+- **Instalación y arranque (`dev-docs/camino-dorado.md`).** Reemplaza la instalación aislada y las
+  variables `GATE_BASE`, `RORQUAL_BIN` y `RORQUAL_HOME` por los comandos de las guías de uso:
+  instalación global del CLI publicado por runtime, `cd` a la raíz de Rorqual y `rorqual web-a2ui`
+  (o `rorqual-bun`). La limpieza se delega a un estado limpio antes de cada runtime.
+- **Recorrido.** El perfil de aprobación se edita en la ruta XDG estándar del usuario y los pasos
+  de cancelación y reinicio usan solo el workspace, sin variables de entorno artificiales.
+
+**Validación.** `deno task verify` en 0 (Deno, Node y Bun), `deno fmt --check` sobre
+`dev-docs/camino-dorado.md`, `deno fmt --check` sobre `README.md` y `docs/uso.md`, y
+`git diff --check` limpio.
+
+## Guía del camino dorado sin referencias al registro interno
+
+- **Protocolo ([`camino-dorado.md`](camino-dorado.md)).** Se retiran las indicaciones de registrar
+  el recorrido en [`development-log.md`](development-log.md) y de pasar las fricciones a
+  [`deuda.md`](deuda.md) o [`mejoras/`](mejoras/); el protocolo solo pide anotar las fricciones
+  encontradas.
+- **Alcance.** Es documentación de desarrollo; no toca código, contratos, formato de sesión ni
+  paquetes.
+
+**Validación.** `deno task verify` en 0 (Deno, Node y Bun), `deno fmt --check` sobre
+`dev-docs/camino-dorado.md` y `git diff --check` limpio.
+
+## Verificación manual de D325 en Deno, Node y Bun
+
+- **Recorrido.** Se completó manualmente la puerta de D325 con el CLI 0.2.2 en Deno, Node y Bun:
+  arranque limpio y onboarding desde la web, modelo y modo elegidos en la interfaz, sesión A2UI con
+  aprobaciones, streaming, tool calls y `render_ui`, cancelación, recarga y reapertura tras
+  reiniciar sin perder el historial.
+- **Tareas reales.** Se usó el recorrido para un juego del ahorcado con A2UI y para escribir un HTML
+  sobre la historia de Siracusa, hacer fact-checking con fuentes en internet —el run se detuvo y se
+  reanudó— y borrar el archivo.
+- **Aviso.** Apareció el aviso `string too long` en una respuesta HTTP 400 del LLM; no afectó el
+  recorrido.
+- **Cierre.** D325 pasa a cerrada en [`decisiones.md`](decisiones.md); no hay cambio de código,
+  contrato ni paquete.
+
+**Validación.** `deno task verify` en 0 (Deno, Node y Bun), `deno fmt --check` sobre
+`dev-docs/deuda.md` y `git diff --check` limpio.

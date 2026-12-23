@@ -30,6 +30,7 @@ completo y el material provisional que todavía no se ha movido.
 | [`deuda.md`](deuda.md)                                 | Registro único de deuda abierta y cerrada: severidad, dueño, release objetivo y condición de cierre. |
 | [`development-log.md`](development-log.md)             | Log único del proyecto: qué se hizo y en qué orden; menciona D, no las escribe ni registra estado.   |
 | [`instalacion-limpia.md`](instalacion-limpia.md)       | Probar el artefacto publicado como usuario en Deno, Node y Bun, sin clonar el repositorio.           |
+| [`camino-dorado.md`](camino-dorado.md)                 | Protocolo manual de la puerta de D325: recorrido de `web-a2ui` en Deno, Node y Bun y evidencia.      |
 | [`instalacion-global.md`](instalacion-global.md)       | Nota histórica cerrada (0.1.x): binario sin `npx`/`bunx` y limitación de los addons web.             |
 | [`ci.md`](ci.md)                                       | Workflows de GitHub Actions, entorno del runner (`ubuntu-latest`) e incidencias registradas.         |
 | [`archive/`](archive/)                                 | Historia: tesis, planes, revisiones y backlog archivado. No se actualiza.                            |
